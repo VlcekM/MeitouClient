@@ -68,7 +68,6 @@ sealed class GroundItemSync(GameHost host)
     /// </summary>
     internal void UpdateGroundItems(WorldSnapshot snapshot)
     {
-        host.Session.GroundItemLimit = host.Config.GroundItemLimit;   // the setting, applied at the next drop
         if (snapshot.GroundItemsRevision == _groundRevision) return;
         _groundRevision = snapshot.GroundItemsRevision;
         var headless = host.ObjectSpace as Rendering.Objects.HeadlessObjects;

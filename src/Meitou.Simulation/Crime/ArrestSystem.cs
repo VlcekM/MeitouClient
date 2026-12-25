@@ -330,6 +330,21 @@ public sealed partial class ArrestSystem(CrimeSystem crimes, GameConstants const
     /// The settings; the defaults when none were given.
     /// </summary>
     public ArrestSettings Settings { get; } = settings ?? new ArrestSettings();
+
+    /// <summary>
+    /// The guards' lift switch (<see cref="ArrestSettings.LiftFix"/>), changed live by the host.
+    /// </summary>
+    public bool LiftFix { get; set; } = settings?.LiftFix ?? true;
+
+    /// <summary>
+    /// The lost suspects switch (<see cref="ArrestSettings.LostFix"/>), changed live by the host.
+    /// </summary>
+    public bool LostFix { get; set; } = settings?.LostFix ?? true;
+
+    /// <summary>
+    /// The jail release switch (<see cref="ArrestSettings.ReleaseOutsideFix"/>), changed live by the host.
+    /// </summary>
+    public bool ReleaseOutsideFix { get; set; } = settings?.ReleaseOutsideFix ?? true;
     /// <summary>
     /// The crime system whose bookings and police tests the arrests use.
     /// </summary>
@@ -1312,7 +1327,7 @@ public sealed partial class ArrestSystem(CrimeSystem crimes, GameConstants const
     /// (#1312): the original plans the fight again at any distance, and with Meitou's end of a fight on a lost target the guard ran straight to a
     /// culprit who had slipped away unseen; now the order leaves the queue and he goes back to his routine.
     /// </summary>
-    bool LostTarget(World world, int g, CharacterId target) => Settings.LostFix && !CharacterFacts.Knows(world, g, target);
+    bool LostTarget(World world, int g, CharacterId target) => LostFix && !CharacterFacts.Knows(world, g, target);
 
     /// <summary>
     /// The target is down: the guard lifts it, weapons and all (the order's list B has no 118 TARGET_IS_UNARMED), giving up after 10 s of failed
@@ -1360,7 +1375,7 @@ public sealed partial class ArrestSystem(CrimeSystem crimes, GameConstants const
     internal bool LiftHeld(World world, int g, OrderEntry order)
     {
         var table = world.Characters;
-        if (!Settings.LiftFix || order.Row == TaskType.LiftPersonSnatchingAllowed) return false;
+        if (!LiftFix || order.Row == TaskType.LiftPersonSnatchingAllowed) return false;
         if (!table.TryResolveNext(order.Target, out int t)) return false;
         if (table.Cold(t) is not { } tc || !DownedOrCarried(tc)) return false;
 

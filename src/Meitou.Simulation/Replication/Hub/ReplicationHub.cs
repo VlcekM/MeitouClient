@@ -204,6 +204,7 @@ public sealed class ReplicationHub : IDisposable
         _host.AnswerEndedSaves();
         int sendRate = Math.Max(1, server.SendRate);
         _joiner.Step(world, _clients, _sender.Epoch, sendRate);
+        _host.SendWorldSettings(_clients);
         _inbound.Refresh(world, _clients);
         _voice.Refresh(world, _clients);
         _inbound.Cull(world, _clients);

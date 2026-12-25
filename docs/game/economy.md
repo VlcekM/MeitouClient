@@ -609,7 +609,7 @@ arrested, attacking them is still no crime, and the turn-in line is still offere
   **Verified** (1.0.68, `FUN_1403570a0`, `FUN_140859680`, `FUN_140852350`): release grants no access pass. The trespass rules in 11.2
   still apply to a freed character inside a locked home. **Observed** on a Meitou server in Heng after midnight: the same officer gave event 46
   and then event 17 to the released player 29 ticks later.
-  Meitou **Release outside locked jails** (`FixJailExit`, on by default, read at load): on release by the jail's booking faction or bail,
+  Meitou **Release outside locked jails** (`FixJailExit`, on by default): on release by the jail's booking faction or bail,
   a non-slave player character steps outside the first door of an NPC jail if the residents consider it locked or all doors block paths.
   The ordinary cage exit applies if the door has no geometry or no landing is found. Locks and access rules are unchanged.
 - **Bail** (dialogue action 43 `CHOOSE_PRISONER_BAIL` opens `CharacterTrading_PrisonerBailout` `FUN_1406ab890`, "Pay Bounty", **Observed**): the list

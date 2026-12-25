@@ -16,6 +16,11 @@ namespace Meitou.Game.Multiplayer;
 /// </summary>
 sealed class ServerSessions(GameHost host) : IServerJoin
 {
+    /// <summary>
+    /// The world settings of the server played on.
+    /// </summary>
+    internal ServerWorldSettings WorldSettings { get; } = new(host);
+
     #region Joining
 
     /// <summary>
@@ -75,12 +80,14 @@ sealed class ServerSessions(GameHost host) : IServerJoin
     }
 
     /// <summary>
-    /// Once a frame between ticks: a reconnect's next attempt starts when due; an attempt that ended is taken once no load runs: its server entered, its
-    /// mods offered to fix (<see cref="ModParityPrompt"/>) or its failure kept for the window (a reconnect's tries again or gives up). An attempt is
-    /// given up when another world replaced the one it started over meanwhile (a new game or a save started), since entering would drop that game.
+    /// Once a frame between ticks: the server's world settings; a reconnect's next attempt starts when due; an attempt that ended is taken once no
+    /// load runs: its server entered, its mods offered to fix (<see cref="ModParityPrompt"/>) or its failure kept for the window (a reconnect's tries
+    /// again or gives up). An attempt is given up when another world replaced the one it started over meanwhile (a new game or a save started), since
+    /// entering would drop that game.
     /// </summary>
     internal void Step()
     {
+        WorldSettings.Step();
         if (host.Transitions.ActiveSceneLoad is not null) return;
 
         StepReconnect();

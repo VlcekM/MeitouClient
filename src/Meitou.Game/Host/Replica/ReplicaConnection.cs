@@ -504,13 +504,14 @@ public sealed class ReplicaConnection : IDisposable
 
     /// <summary>
     /// Asks the server to carry out a host request (a moderation request refused unless <see cref="IsAdmin"/>, any other unless <see cref="IsHost"/>;
-    /// a feedback save goes through <see cref="AskHost"/>); the answer lands in <see cref="LastHostReply"/>.
+    /// a feedback save and the world settings go through <see cref="AskHost"/>); the answer lands in <see cref="LastHostReply"/>.
     /// </summary>
     public bool SendHostRequest(HostRequestKind kind, string text) => _link.SendHostRequest(kind, text);
 
     /// <summary>
     /// Sends a host request and waits for the server's answer of that kind; null when it could not be sent, the connection ended or no answer came
-    /// within <paramref name="timeout"/>. A feedback save's answer comes only here, never to <see cref="LastHostReply"/>.
+    /// within <paramref name="timeout"/>. A feedback save's and the world settings' answers come only here, never to
+    /// <see cref="LastHostReply"/>.
     /// </summary>
     public async Task<HostResult?> AskHost(HostRequestKind kind, string text, TimeSpan timeout)
     {
@@ -574,7 +575,9 @@ public sealed class ReplicaConnection : IDisposable
     /// </summary>
     void OnHostAnswered(HostRequestKind kind, HostResult result)
     {
-        if (kind == HostRequestKind.FeedbackSave) return;   // the feedback form's, through AskHost: not a server window's request
+        // The feedback form's and the settings menu's, through AskHost: not a server window's request.
+        if (kind is HostRequestKind.FeedbackSave or HostRequestKind.WorldSettings) return;
+
 
         var reply = new HostReply(kind, result, Interlocked.Increment(ref _hostReplies));
         if (kind == HostRequestKind.Save && result != HostResult.Soon) LastSaveReply = reply;

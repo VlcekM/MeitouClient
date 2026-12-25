@@ -297,6 +297,7 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
         OffscreenFights = this._settings.OffscreenFights;
         OffscreenHealing = this._settings.OffscreenHealing;
         CampaignAncestorsOnce = this._settings.CampaignAncestorsOnce;
+        KeepCampaignClocks = this._settings.KeepCampaignClocks;
         KeepWild = this._settings.KeepWild;
         ResidentSchedule = this._settings.ResidentSchedule;
         KeepDowned = this._settings.KeepDowned;
@@ -344,6 +345,11 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
     /// The campaign inheritance switch (<see cref="PopulationSettings.CampaignAncestorsOnce"/>), changed live by the host.
     /// </summary>
     public bool CampaignAncestorsOnce { get; set; }
+
+    /// <summary>
+    /// The raid clocks switch (<see cref="PopulationSettings.KeepCampaignClocks"/>), changed live by the host; read when a save is written or read.
+    /// </summary>
+    public bool KeepCampaignClocks { get; set; }
     /// <summary>
     /// The wild-squad switch (<see cref="PopulationSettings.KeepWild"/>), changed live by the host.
     /// </summary>

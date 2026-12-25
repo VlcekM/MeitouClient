@@ -11437,6 +11437,9 @@ msgstr "Una partita a Clan non può tornare a Cooperativa."
 msgid "Overridden by host"
 msgstr "Deciso dall'host"
 
+msgid "Set when hosting starts"
+msgstr "Si imposta quando avvii l'hosting"
+
 msgid "Rule"
 msgstr "Regola"
 

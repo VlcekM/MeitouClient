@@ -12243,6 +12243,9 @@ msgstr "氏族模式的游戏无法改回合作。"
 msgid "Overridden by host"
 msgstr "由主机决定"
 
+msgid "Set when hosting starts"
+msgstr "开始主持时确定"
+
 msgid "Rule"
 msgstr "规则"
 

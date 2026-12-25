@@ -11853,6 +11853,9 @@ msgstr "Um jogo de Clãs não pode voltar para Cooperativo."
 msgid "Overridden by host"
 msgstr "Definido pelo anfitrião"
 
+msgid "Set when hosting starts"
+msgstr "Definido ao iniciar a hospedagem"
+
 msgid "Rule"
 msgstr "Regra"
 

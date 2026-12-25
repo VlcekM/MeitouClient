@@ -11433,6 +11433,9 @@ msgstr "클랜 게임은 협동으로 되돌릴 수 없습니다."
 msgid "Overridden by host"
 msgstr "호스트 설정이 우선"
 
+msgid "Set when hosting starts"
+msgstr "호스팅 시작 시 결정"
+
 msgid "Rule"
 msgstr "규칙"
 

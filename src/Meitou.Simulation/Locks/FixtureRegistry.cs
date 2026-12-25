@@ -3297,7 +3297,7 @@ public sealed partial class FixtureRegistry
     static Vector3? JailExit(World world, Fixture cage, CharacterCold? leaving)
     {
         if (leaving is not { IsPlayer: true, SlaveState: 0 } || world.Players.IsPlayed(cage.Owner)) return null;
-        if (world.SystemOf<ArrestSystem>() is not { Settings.ReleaseOutsideFix: true }) return null;
+        if (world.SystemOf<ArrestSystem>() is not { ReleaseOutsideFix: true }) return null;
 
         // Residents can still report trespass after a stranger has picked the door. A locked door can also block exit without the house flag.
         if (!world.Fixtures.IsShut(cage.Building) && world.SystemOf<LockSystem>()?.IsHouseLocked(world, cage.Building) != true) return null;

@@ -11393,6 +11393,9 @@ msgstr "Гра кланів не може повернутися до коопе
 msgid "Overridden by host"
 msgstr "Змінено господарем"
 
+msgid "Set when hosting starts"
+msgstr "Задається під час запуску сервера"
+
 msgid "Rule"
 msgstr "Правило"
 

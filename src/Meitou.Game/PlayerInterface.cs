@@ -691,6 +691,11 @@ sealed partial class PlayerInterface(ClientSession session, Func<float, float, f
     internal bool PlaysOnServer => HostMenu.Connection is not null;
 
     /// <summary>
+    /// The world settings of the server the game plays on; null in a run without servers.
+    /// </summary>
+    internal Multiplayer.ServerWorldSettings? ServerSettings { get; set; }
+
+    /// <summary>
     /// Whether the server this client plays on limits building moves whatever <see cref="LimitBuildMoveDistance"/> says
     /// (<see cref="Simulation.Session.WorldRules.LimitBuildingMoves"/>).
     /// </summary>

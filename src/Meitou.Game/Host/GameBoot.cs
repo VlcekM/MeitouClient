@@ -264,11 +264,12 @@ sealed class GameBoot(GameHost host, NewGameStart? start) : IDisposable
     }
 
     /// <summary>
-    /// Applies the world switches, action log, terrain patch ground and fast speeds before the shared session setup.
+    /// Applies the world switches, ground item limit, action log, terrain patch ground and fast speeds before the shared session setup.
     /// </summary>
     internal void ConfigureWorldSession()
     {
         WorldSwitch.ApplyAll(host.Config, host.LocalSession.World);
+        host.LocalSession.GroundItemLimit = host.Config.GroundItemLimit;
         host.LocalSession.World.ActionLog = host.ActionLogs.Log;
         if (host.ServerHub?.Economy is { } economy)
         {

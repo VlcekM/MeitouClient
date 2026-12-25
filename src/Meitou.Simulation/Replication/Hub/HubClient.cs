@@ -69,6 +69,11 @@ sealed class HubClient(IConnection connection)
     public IConnection Connection { get; } = connection;
 
     /// <summary>
+    /// The world settings the client was last sent (<see cref="HubHost.SendWorldSettings"/>, tick thread); null: none yet.
+    /// </summary>
+    public string? WorldSettingsSent { get; set; }
+
+    /// <summary>
     /// Where the client is in joining (tick thread).
     /// </summary>
     public ClientPhase Phase { get; set; }

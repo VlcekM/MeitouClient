@@ -686,54 +686,14 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
     public int LoadedAttackSlots { get; set; } = 1;
 
     /// <summary>
-    /// Applies a new attackers-per-target setting to the running combat system.
+    /// Hands changed world settings (their <see cref="UserConfig"/> properties; the config holds the new values) to the running world.
     /// </summary>
-    public Action<int?>? AttackSlotsChanged { get; set; }
-
-    /// <summary>
-    /// Applies the turret gunner facing fix to the running combat system.
-    /// </summary>
-    public Action<bool>? GunnerFacingChanged { get; set; }
-
-    /// <summary>
-    /// Applies the punch reach fix (<see cref="UserConfig.FixPunchReach"/>) to the running combat system.
-    /// </summary>
-    public Action<bool>? PunchReachChanged { get; set; }
-
-    /// <summary>
-    /// Applies the indoor shots fix (<see cref="UserConfig.FixIndoorShots"/>) to the running combat system.
-    /// </summary>
-    public Action<bool>? IndoorShotsChanged { get; set; }
-
-    /// <summary>
-    /// Applies the gate shots option (<see cref="UserConfig.FixGateShots"/>) to the running combat system.
-    /// </summary>
-    public Action<bool>? GateShotsChanged { get; set; }
-
-    /// <summary>
-    /// Applies the animal moves fix (<see cref="UserConfig.FixAnimalMoves"/>) to the running combat system.
-    /// </summary>
-    public Action<bool>? AnimalMovesChanged { get; set; }
-
-    /// <summary>
-    /// Applies the arm-out kick fix (<see cref="UserConfig.FixArmOutKick"/>) to the running combat system.
-    /// </summary>
-    public Action<bool>? ArmOutKickChanged { get; set; }
-
-    /// <summary>
-    /// Applies the turret assault fix (<see cref="UserConfig.FixTurretAssault"/>) to the running combat system.
-    /// </summary>
-    public Action<bool>? TurretAssaultChanged { get; set; }
+    public Action<IEnumerable<string>>? WorldSettingsChanged { get; set; }
 
     /// <summary>
     /// Sets a switch of the world on the running world (<see cref="WorldSwitch"/>) when its toggle or Restore defaults changes it.
     /// </summary>
     public Action<WorldSwitch, bool>? WorldSwitchChanged { get; set; }
-
-    /// <summary>
-    /// Called when an off-screen switch changes (the config holds the new values).
-    /// </summary>
-    public Action? OffscreenChanged { get; set; }
 
     /// <summary>
     /// The Tutorials option changed (the config holds it).
@@ -744,11 +704,6 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
     /// The Reset Tutorials button.
     /// </summary>
     public Action? ResetTutorials { get; set; }
-
-    /// <summary>
-    /// The animals' pick-up switch changed (<see cref="UserConfig.AnimalsPickUp"/>).
-    /// </summary>
-    public Action<bool>? AnimalsPickUpChanged { get; set; }
 
     /// <summary>
     /// The fast speeds changed (<see cref="UserConfig.FastSpeed"/>, <see cref="UserConfig.FastestSpeed"/>).
@@ -2296,12 +2251,46 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
     }
 
     /// <summary>
-    /// Stores <paramref name="on"/> as <paramref name="worldSwitch"/>'s setting and sets it on the running world (<see cref="WorldSwitchChanged"/>).
+    /// The settings the world plays by, which the world's rows show and change: the server's while the game plays on one (once it sent them), else
+    /// the player's own.
+    /// </summary>
+    internal UserConfig WorldConfig => Player.ServerSettings?.View ?? Config;
+
+    /// <summary>
+    /// Stores <paramref name="on"/> as <paramref name="worldSwitch"/>'s setting and sets it on the running world (<see cref="WorldSwitchChanged"/>);
+    /// on a server the host's change goes to it.
     /// </summary>
     internal void SetWorldSwitch(WorldSwitch worldSwitch, bool on)
     {
-        worldSwitch.Store(Config, on);
-        WorldSwitchChanged?.Invoke(worldSwitch, on);
+        worldSwitch.Store(WorldConfig, on);
+        if (Player.ServerSettings is { View: not null } server) server.Edited();
+        else WorldSwitchChanged?.Invoke(worldSwitch, on);
+    }
+
+    /// <summary>
+    /// Stores a world setting other than a <see cref="WorldSwitch"/> with <paramref name="store"/> and hands it to the running world by its name
+    /// <paramref name="setting"/>, its <see cref="UserConfig"/> property (<see cref="WorldSettingsChanged"/>); on a server the host's change goes to it.
+    /// </summary>
+    internal void SetWorldSetting(string setting, Action<UserConfig> store)
+    {
+        store(WorldConfig);
+        if (Player.ServerSettings is { View: not null } server) server.Edited();
+        else WorldSettingsChanged?.Invoke([setting]);
+    }
+
+    /// <summary>
+    /// Every world setting to its default, in the player's own config and, for a server's host, on the server.
+    /// </summary>
+    void ResetWorldSettings()
+    {
+        var defaults = new UserConfig { Gameplay = new() }.WorldSettings();
+        Config.TakeWorldSettings(defaults);
+        WorldSettingsChanged?.Invoke(defaults.Select(setting => setting.Key));
+        foreach (var worldSwitch in WorldSwitch.All) WorldSwitchChanged?.Invoke(worldSwitch, worldSwitch.Setting(Config));
+        if (Player.ServerSettings is not { MayChange: true, View: { } server }) return;
+
+        server.TakeWorldSettings(defaults);
+        Player.ServerSettings.Edited();
     }
 
     /// <summary>
@@ -2328,10 +2317,6 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
         Config.KeepTexturesAtCharacters = true;
         Config.KeepTexturesAtAllSquads = false;
         Config.CharacterFlightSeconds = UserConfig.DefaultFlightSeconds;
-        GamePages.AttackSlotsSlider.Set(LoadedAttackSlots);
-        Config.KeepRoamers = Config.OffscreenFights = Config.OffscreenHealing = Config.CampaignAncestorsOnce = Config.KeepWild
-            = Config.ResidentSchedule = Config.OffscreenOverrides = Config.UnloadedProduction = Config.KeepDowned = true;
-        Config.Decapitation = true;
         Config.AdvancedRagdolls = true;
         Player.FormationDrag = Config.FormationDrag = false;
         Player.SquadFormations = Config.SquadFormations = false;
@@ -2340,27 +2325,8 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
         Config.LoadingPause = false;
         Player.InventoryWindows.AutoOpenBags = Config.AutoOpenBags = true;
         Player.InventoryWindows.SplitStacks = Config.SplitStacks = true;
-        Config.AnimalsPickUp = false;
-        AnimalsPickUpChanged?.Invoke(false);
-        Config.CagesSpareOwn = false;
-        var defaults = new UserConfig();
-        foreach (var worldSwitch in WorldSwitch.All) SetWorldSwitch(worldSwitch, worldSwitch.Setting(defaults));
         Config.FixDoorBreak = Config.FixAmbienceSuffix = Config.FixWindStop = true;
         Player.Frontend.FixLoadButton = Config.FixLoadButton = true;
-        Config.FixGunnerFacing = true;
-        GunnerFacingChanged?.Invoke(true);
-        Config.FixPunchReach = true;
-        PunchReachChanged?.Invoke(true);
-        Config.FixIndoorShots = true;
-        IndoorShotsChanged?.Invoke(true);
-        Config.FixGateShots = false;
-        GateShotsChanged?.Invoke(false);
-        Config.FixAnimalMoves = true;
-        AnimalMovesChanged?.Invoke(true);
-        Config.FixArmOutKick = true;
-        ArmOutKickChanged?.Invoke(true);
-        Config.FixTurretAssault = true;
-        TurretAssaultChanged?.Invoke(true);
         Config.FixHeadTurnBack = true;
         Config.FixArmourClipping = Rendering.Characters.ArmourClipFix.Enabled = true;
         Config.KeepInfoPanel = true;
@@ -2369,19 +2335,15 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
         Player.FixBuildingWindowClear = Config.FixBuildingWindowClear = true;
         Player.FixFloaterRange = Config.FixFloaterRange = true;
         Player.FixReplaceTargetWindow = Config.FixReplaceTargetWindow = true;
-        Config.FixRaidClocks = true;
-        Config.FixArrestLifts = true;
-        Config.FixArrestChases = true;
-        Config.FixJailExit = true;
         Config.FixGround = true;
-        OffscreenChanged?.Invoke();
         Config.Audio = new();
         AudioChanged?.Invoke();
         Config.MuteCorpseFlies = false;
         Config.QuietCorpseFlies = false;
         Config.CorpseFlyRange = UserConfig.DefaultCorpseFlyRange;
         Config.MaxFactionSize = Config.MaxSquadSize = Config.MaxSquads = null;
-        GamePages.SetGameplay(new());
+        ResetWorldSettings();
+        GameplayChanged?.Invoke();
         Config.HardwareMouse = false;
         Config.EnhancedHardwareMouse = true;
         GamePages.CameraRotateSpeed.Set(Data.World.KenshiCamera.DefaultRotateSpeed);
@@ -2406,13 +2368,11 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
         Player.AttackMove = Config.AttackMove = true;
         Config.DisableChristmas = false;
         Config.DisabledChristmasEffects = UserConfig.DefaultDisabledChristmasEffects;
-        Config.LuckyrenMode = false;
         Rendering.Characters.BigHeadMode.Enabled = Config.BigHeadMode = false;
         Rendering.Characters.BigHeadMode.Wobble = Config.BobbleheadWobble = false;
         Rendering.Characters.GearBlood.KeptStains = Config.KeptStains = true;
         Config.CameraLeash = true;
         GamePages.ResetOptional();
-        Config.GroundItemLimit = Simulation.Items.GroundItems.DefaultLimit;
         (Config.FastSpeed, Config.FastestSpeed) = (SimulationClock.DefaultSpeeds[1], SimulationClock.DefaultSpeeds[2]);
         TimeSpeedsChanged?.Invoke();
         Player.SetUiMode(UiMode.Meitou);

@@ -11437,6 +11437,9 @@ msgstr "Una partida de Clanes no puede volver a Cooperativo."
 msgid "Overridden by host"
 msgstr "Lo decide el anfitrión"
 
+msgid "Set when hosting starts"
+msgstr "Se fija al empezar a alojar"
+
 msgid "Rule"
 msgstr "Regla"
 

@@ -109,15 +109,14 @@ sealed partial class BloodDecals(GameHost host)
     }
 
     /// <summary>
-    /// Once a frame: luckyren Mode handed to the world, the marks of the ticks since the last frame into the store (bursts thrown), and the decals
-    /// aged and the pieces moved by the game time they took.
+    /// Once a frame: the marks of the ticks since the last frame into the store (bursts thrown), and the decals aged and the pieces moved by the
+    /// game time they took.
     /// </summary>
     internal void UpdateBlood()
     {
         float tick = (float)host.Session.Simulation.TickSeconds;
-        host.Session.Luckyren = host.Config.LuckyrenMode;
         UpdateBlockSparks();
-        if (DecalStore is null && !host.Config.LuckyrenMode && host.Debris.Pieces.Count == 0)
+        if (DecalStore is null && !host.Session.Luckyren && host.Debris.Pieces.Count == 0)
         {
             host.Session.Events.Want(EventStreams.Blood, false);
             host.Gpu.DebrisPieces.Clear();

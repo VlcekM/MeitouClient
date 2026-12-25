@@ -249,6 +249,12 @@ public enum HostRequestKind : byte
     /// Makes a connected member the owner of their current faction. The text is the login, a line break and the faction id.
     /// </summary>
     RecoverOwnership = 15,
+
+    /// <summary>
+    /// Changes the server's world settings while it runs: the text is a JSON object of the changed settings only, keyed as in meitou.user.json. The
+    /// server applies them to its world and sends every client the new settings (<see cref="ServerMessage.WorldSettings"/>).
+    /// </summary>
+    WorldSettings = 16,
 }
 
 /// <summary>
@@ -448,6 +454,12 @@ public enum ServerMessage : byte
     /// The outcome of a custom chat channel action or an invitation/kick notice (<see cref="ChatChannelNotice"/>, docs/replication.md "Chat").
     /// </summary>
     ChatChannelNotice = 14,
+
+    /// <summary>
+    /// The settings the server's world plays by: a JSON object keyed as in meitou.user.json (docs/replication.md "World settings"). Sent after the
+    /// welcome and again whenever the host changes one.
+    /// </summary>
+    WorldSettings = 15,
 
     /// <summary>
     /// The hello was refused because the client's mods are not the server's: the server's <c>ModParityManifest</c> (a length, then its bytes); a
@@ -872,8 +884,10 @@ public static class HubProtocol
     /// Version 124 removes town tax controls from property snapshots and commands.
     /// Version 125 adds quoted town house buybacks and voluntary plot returns.
     /// Version 126 publishes the NPC town upkeep and buyback percentages in the world rules.
+    /// Version 127 sends the server's world settings (<see cref="ServerMessage.WorldSettings"/>) and lets the host change them while it runs
+    /// (<see cref="HostRequestKind.WorldSettings"/>).
     /// </summary>
-    public const int Version = 126;
+    public const int Version = 127;
 
     /// <summary>
     /// The first <see cref="Version"/> whose servers answer a <see cref="ClientMessage.ModList"/>.
@@ -1167,6 +1181,15 @@ public static class HubProtocol
     {
         writer.WriteByte((byte)ServerMessage.HostGrant);
         writer.WriteByte(granted ? (byte)1 : (byte)0);
+    }
+
+    /// <summary>
+    /// Writes the server's world settings, <paramref name="json"/>.
+    /// </summary>
+    public static void WriteWorldSettings(WireWriter writer, string json)
+    {
+        writer.WriteByte((byte)ServerMessage.WorldSettings);
+        writer.WriteString(json);
     }
 
     /// <summary>

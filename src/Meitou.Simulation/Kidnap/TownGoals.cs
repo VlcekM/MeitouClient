@@ -836,7 +836,7 @@ internal sealed class TownGoals(TownDutySystem owner) : IRoundLook<TownGoals.Tow
     /// a lift goal has 112, so only a mod's package comes to this.
     /// </summary>
     internal static bool NowhereToTake(World world, int slot) =>
-        world.SystemOf<Crime.ArrestSystem>() is not { Settings.LiftFix: false }
+        world.SystemOf<Crime.ArrestSystem>() is not { LiftFix: false }
         && !AiSystem.WeighsGoal(world, slot, TaskType.FindCageAndPutIn) && !TakesAnyBodyOn(world, slot);
 
     /// <summary>

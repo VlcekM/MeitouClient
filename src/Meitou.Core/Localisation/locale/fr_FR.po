@@ -11437,6 +11437,9 @@ msgstr "Une partie en Clans ne peut pas revenir en Coop."
 msgid "Overridden by host"
 msgstr "Imposé par l'hôte"
 
+msgid "Set when hosting starts"
+msgstr "Fixé au lancement de l'hébergement"
+
 msgid "Rule"
 msgstr "Règle"
 
