@@ -928,7 +928,8 @@ seen it; the raw meter `AggroSystem.Spotted` stays full for minutes out of view,
 another clan's sneaker through the meter as an NPC does, its squad's shared sightings left out, and is on the list at `Detected` exactly while it sees it, plus the list's 4 s
 ([perception](game/perception.md#spotting-a-sneaker)); a clan that saw the character before it sneaked does not keep it. A faction off the sneaker's side gets the record without `Stealth`, `Light` and
 `Watchers`, which are its own side's to know. NPC lookers do not count: only human factions have overlays. The overlay is not limited to the client's zones: a faction's sneakers
-travel wherever they are.
+travel wherever they are. The same visibility check excludes hidden characters from faction, inspection and seat overlays, even when an
+inspection or window stays open after detection lapses (`StealthMasks.VisibleTo`).
 
 **Replica** (`ReplicaAssembler`, `ReplicaCharacters`). Single consumer thread; `Apply(frame)` makes a new `WorldSnapshot` per frame. It keeps apart the public characters of each held zone,
 the revealed sneakers, the faction's, the faction's details' and the seat's holders, and composes them in slot order the way `ReplicationParts.ComposeFor` does (the seat's holder if the

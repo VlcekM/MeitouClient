@@ -430,13 +430,13 @@ public sealed class ReplicationSend
                 var held = before?._factions.GetValueOrDefault(faction);
                 var part = capture.Factions[faction];
                 ownZones[index] = capture.ZonesAround(part);
-                factionStates[index] = StreamEncoders.Faction(part, tables, capture.RevealedTo(faction), capture.DetailsOf(faction), held);
+                factionStates[index] = StreamEncoders.Faction(capture, faction, tables, held);
             }
             else
             {
                 int index = i - factionEnd;
                 int seat = seatKeys[index];
-                seatStates[index] = StreamEncoders.Seat(capture.Seats[seat], parts, tables, before?._seats.GetValueOrDefault(seat));
+                seatStates[index] = StreamEncoders.Seat(capture.Seats[seat], capture, tables, before?._seats.GetValueOrDefault(seat));
             }
         }
     }

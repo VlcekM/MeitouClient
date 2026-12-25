@@ -37,9 +37,48 @@ internal sealed class StealthMasks
     public IReadOnlyList<Sneaker> Sneakers { get; }
 
     /// <summary>
+    /// Visibility by identity for the copies held in the faction and seat overlays.
+    /// </summary>
+    readonly Dictionary<CharacterId, Sneaker> _byId;
+
+    /// <summary>
     /// The masks of <paramref name="sneakers"/>.
     /// </summary>
-    StealthMasks(IReadOnlyList<Sneaker> sneakers) => Sneakers = sneakers;
+    StealthMasks(IReadOnlyList<Sneaker> sneakers)
+    {
+        Sneakers = sneakers;
+        _byId = sneakers.ToDictionary(static s => s.Character.Id);
+    }
+
+    /// <summary>
+    /// Drops hidden characters from the sparse overlays too, including a previous inspection that outlasts detection.
+    /// </summary>
+    public IReadOnlyList<CharacterSnapshot> VisibleTo(int faction, IReadOnlyList<CharacterSnapshot> characters)
+    {
+        if (Sneakers.Count == 0) return characters;
+
+        List<CharacterSnapshot>? visible = null;
+        for (int i = 0; i < characters.Count; i++)
+        {
+            var c = characters[i];
+            if (_byId.TryGetValue(c.Id, out var sneaker) && !Revealed(sneaker, faction, out _))
+                visible ??= [.. characters.Take(i)];
+            else
+                visible?.Add(c);
+        }
+
+        return visible ?? characters;
+    }
+
+    /// <summary>
+    /// Whether a faction receives the character and may also see its private stealth readings.
+    /// </summary>
+    static bool Revealed(Sneaker sneaker, int faction, out bool ownSide)
+    {
+        ownSide = sneaker.Side.Contains(faction);
+
+        return ownSide || sneaker.Spotters.Contains(faction);
+    }
 
     /// <summary>
     /// Whether a public character is masked: it is sneaking.
@@ -76,8 +115,7 @@ internal sealed class StealthMasks
     {
         foreach (var s in Sneakers)
         {
-            if (s.Side.Contains(faction)) yield return (s.Character, true);
-            else if (s.Spotters.Contains(faction)) yield return (s.Character, false);
+            if (Revealed(s, faction, out bool ownSide)) yield return (s.Character, ownSide);
         }
     }
 

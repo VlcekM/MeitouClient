@@ -14,6 +14,11 @@ public sealed class SeatPart
     public PlayerSeat Seat { get; }
 
     /// <summary>
+    /// The faction at publication. The encoder can run after the live seat has changed factions.
+    /// </summary>
+    internal int FactionIndex { get; }
+
+    /// <summary>
     /// A snapshot that carries the seat's world members (<see cref="WorldSnapshot.OpenLoot"/>, <see cref="WorldSnapshot.Held"/>,
     /// <see cref="WorldSnapshot.Machines"/> and the other <see cref="SnapshotBucket.Seat"/> ones); its other members hold neutral values and are not
     /// the seat's to send. Its <see cref="WorldSnapshot.Machines"/> is the whole list as the seat sees it: <see cref="ShownMachines"/> in place of
@@ -52,6 +57,7 @@ public sealed class SeatPart
         CharacterId koAttacker)
     {
         Seat = seat;
+        FactionIndex = seat.Faction.Index;
         Views = views;
         Characters = characters;
         ShownMachines = shownMachines;

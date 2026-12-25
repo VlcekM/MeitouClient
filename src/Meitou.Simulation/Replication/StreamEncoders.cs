@@ -71,11 +71,15 @@ internal static class StreamEncoders
 
     /// <summary>
     /// A faction's stream: its members, its relation row, the characters it singles out, the sneakers it may see and the details of the characters its
-    /// seats select or inspect (<paramref name="details"/>, <see cref="ReplicationParts.DetailsOf"/>).
+    /// seats select or inspect (<see cref="ReplicationCapture.DetailsOf"/>).
     /// </summary>
-    public static StreamState Faction(FactionPart part, WireTables tables, IReadOnlyList<CharacterSnapshot> revealed,
-        IReadOnlyList<CharacterSnapshot> details, StreamState? previous)
+    public static StreamState Faction(ReplicationCapture capture, int faction, WireTables tables, StreamState? previous)
     {
+        var part = capture.Factions[faction];
+        var characters = capture.Masks.VisibleTo(faction, part.Characters);
+        var details = capture.Masks.VisibleTo(faction, capture.DetailsOf(faction));
+        var revealed = capture.RevealedTo(faction);
+
         int hostileIndex = WorldMembers.Faction.Count;
         var members = MemberEncoder.Encode(WorldMembers.Faction, part.Views, previous, [HostileBytes(part, previous, hostileIndex)]);
         members.Values[hostileIndex] = part.HostileRow;
@@ -83,7 +87,7 @@ internal static class StreamEncoders
 
         CharSet[] sets =
         [
-            CharSetEncoder.Encode(OverlayUnits.Faction, tables, part.Characters, previous?.Sets[0]),
+            CharSetEncoder.Encode(OverlayUnits.Faction, tables, characters, previous?.Sets[0]),
             CharSetEncoder.Encode(PublicUnits.Table, tables, revealed, previous?.Sets[1]),
             CharSetEncoder.Encode(OverlayUnits.Details, tables, details, previous?.Sets[2]),
         ];
@@ -157,14 +161,16 @@ internal static class StreamEncoders
     /// <summary>
     /// A seat's stream: its members, its changes to the machines list, the knock-out member and the characters it singles out.
     /// </summary>
-    public static StreamState Seat(SeatPart part, ReplicationParts parts, WireTables tables, StreamState? previous)
+    public static StreamState Seat(SeatPart part, ReplicationCapture capture, WireTables tables, StreamState? previous)
     {
+        var parts = capture.Parts;
+        var characters = capture.Masks.VisibleTo(part.FactionIndex, part.Characters);
         int extras = WorldMembers.Seat.Count;
         var members = MemberEncoder.Encode(WorldMembers.Seat, part.Views, previous,
             [MachineChanges(part, parts, previous, extras), KoBytes(part, previous, extras + 1)]);
         members.Values[extras + 1] = part.KoAttacker;
 
-        CharSet[] sets = [CharSetEncoder.Encode(OverlayUnits.Seat, tables, part.Characters, previous?.Sets[0])];
+        CharSet[] sets = [CharSetEncoder.Encode(OverlayUnits.Seat, tables, characters, previous?.Sets[0])];
         return new StreamState(members, sets, [], null, false, previous);
     }
 
