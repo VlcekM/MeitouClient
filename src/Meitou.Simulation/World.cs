@@ -938,10 +938,14 @@ public sealed partial class World : IDisposable
     public float InteractionTime => Settings.Server?.InteractionTime ?? 1;
 
     /// <summary>
-    /// The server's <see cref="ServerScaling.BedrollHealRate"/> for a <paramref name="bedroll"/>, else its <see cref="ServerScaling.BedHealRate"/>
-    /// (Meitou, <c>--bedroll-heal-rate</c>, <c>--bed-heal-rate</c>): what a BF_BED's healing bonus is multiplied by; 1 without a server.
+    /// What a BF_BED's healing bonus is multiplied by for a <paramref name="bedroll"/> or a raised bed: on a server,
+    /// <see cref="ServerScaling.BedrollHealRate"/> / <see cref="ServerScaling.BedHealRate"/> (<c>--bedroll-heal-rate</c>, <c>--bed-heal-rate</c>);
+    /// in singleplayer, <see cref="Bodies.BodyOptions.BedrollHealRate"/> / <see cref="Bodies.BodyOptions.BedHealRate"/> (1 by default).
     /// </summary>
-    public float BedHealRate(bool bedroll) => (bedroll ? Settings.Server?.BedrollHealRate : Settings.Server?.BedHealRate) ?? 1;
+    public float BedHealRate(bool bedroll) =>
+        Settings.Server is { } server ? (bedroll ? server.BedrollHealRate : server.BedHealRate)
+        : SystemOf<Bodies.BodySystem>()?.Options is { } bodies ? (bedroll ? bodies.BedrollHealRate : bodies.BedHealRate)
+        : 1;
 
     /// <summary>
     /// The server's PvP zone (<see cref="ServerScaling.PvpZone"/>, Meitou, <c>--pvp-zone</c>; docs/simulation.md "PvP zone"); null without one.

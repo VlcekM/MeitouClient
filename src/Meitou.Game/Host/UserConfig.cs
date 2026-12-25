@@ -908,6 +908,16 @@ sealed class UserConfig
     /// </summary>
     public const float MinHealingRate = 0.25f, MaxHealingRate = 10;
     /// <summary>
+    /// What a raised bed's (BF_BED, <c>sleepinbed</c>) healing bonus is multiplied by in singleplayer (Advanced settings "Bed healing"; 1, as in
+    /// the game; docs/game/character-stats.md "Beds"). On a server, <c>--bed-heal-rate</c> is used instead.
+    /// </summary>
+    public float BedHealRate { get; set; } = 1;
+    /// <summary>
+    /// What a bedroll's (BF_BED, <c>sleeponfloor</c>) healing bonus is multiplied by in singleplayer (Advanced settings "Bedroll healing"; 1, as in
+    /// the game; docs/game/character-stats.md "Beds"). On a server, <c>--bedroll-heal-rate</c> is used instead.
+    /// </summary>
+    public float BedrollHealRate { get; set; } = 1;
+    /// <summary>
     /// How many characters and animals the player faction may recruit (Advanced settings "Max faction size", <see cref="MinSquadLimit"/> …
     /// <see cref="MaxSquadLimit"/>; null: the loaded CONSTANTS <c>max faction size</c>, 30 in the base game).
     /// </summary>
@@ -2335,6 +2345,10 @@ sealed class UserConfig
         SquadXp = float.IsFinite(SquadXp) ? Math.Clamp(SquadXp, MinXpRate, MaxXpRate) : 1;
         OthersXp = float.IsFinite(OthersXp) ? Math.Clamp(OthersXp, MinXpRate, MaxXpRate) : 1;
         HealingRate = float.IsFinite(HealingRate) ? Math.Clamp(HealingRate, MinHealingRate, MaxHealingRate) : 1;
+        BedHealRate = float.IsFinite(BedHealRate)
+            ? Math.Clamp(BedHealRate, Simulation.ServerScaling.MinBedHealRate, Simulation.ServerScaling.MaxBedHealRate) : 1;
+        BedrollHealRate = float.IsFinite(BedrollHealRate)
+            ? Math.Clamp(BedrollHealRate, Simulation.ServerScaling.MinBedHealRate, Simulation.ServerScaling.MaxBedHealRate) : 1;
         HighlightReach = Simulation.Player.PlayerSeat.ClampHighlightReach(HighlightReach);
         PlayerTagRange = ClampPlayerTagRange(PlayerTagRange);
         SquadSkillXp = SkillXp.Kept(SquadSkillXp);

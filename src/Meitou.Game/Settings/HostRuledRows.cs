@@ -24,11 +24,12 @@ static class HostRuledRows
     const string DyeLabel = "Dye all colourable player gear";
 
     /// <summary>
-    /// The rows a server is given when it starts: the faction's limits (it takes these from its character limits) and the dye choice
-    /// (docs/replication.md "Server rules").
+    /// The rows a server is given when it starts: the bed healing rates, the faction's limits (it takes these from its character limits) and the dye
+    /// choice (docs/replication.md "Server rules").
     /// </summary>
     static readonly HashSet<string> SetAtStart =
     [
+        GamePages.BedHealRateLabel, GamePages.BedrollHealRateLabel,
         GamePages.MaxFactionSizeLabel, GamePages.MaxSquadSizeLabel, GamePages.MaxSquadsLabel, DyeLabel,
     ];
 

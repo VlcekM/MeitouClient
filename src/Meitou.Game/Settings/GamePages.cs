@@ -35,6 +35,11 @@ sealed class GamePages(SettingsMenu menu)
     internal const string MaxFactionSizeLabel = "Max faction size", MaxSquadSizeLabel = "Max squad size", MaxSquadsLabel = "Max squads";
 
     /// <summary>
+    /// The singleplayer bed and bedroll healing sliders' labels (Advanced settings).
+    /// </summary>
+    internal const string BedHealRateLabel = "Bed healing", BedrollHealRateLabel = "Bedroll healing";
+
+    /// <summary>
     /// The Main menu transition speed slider (the sky flight's speed from the title).
     /// </summary>
     readonly Slider _mainMenuTransitionSpeed = new("Main menu transition speed", SkyArrival.MinSpeed, SkyArrival.MaxSpeed,
@@ -115,6 +120,11 @@ sealed class GamePages(SettingsMenu menu)
     /// The healing rate slider, made on first use.
     /// </summary>
     Slider? _healingRateSlider;
+
+    /// <summary>
+    /// The singleplayer bed and bedroll healing sliders, made on first use.
+    /// </summary>
+    Slider? _bedHealRateSlider, _bedrollHealRateSlider;
 
     /// <summary>
     /// The skills' own Squad XP sliders, in <see cref="SkillXp.Skills"/>' order, made on first use.
@@ -379,6 +389,30 @@ sealed class GamePages(SettingsMenu menu)
         float rate = Math.Clamp(MathF.Round(value * 100) / 100, UserConfig.MinHealingRate, UserConfig.MaxHealingRate);
         menu.SetWorldSetting(nameof(UserConfig.HealingRate), c => c.HealingRate = rate);
     }
+
+    /// <summary>
+    /// The raised-bed healing slider, marked at the game's rate; a change reaches the running singleplayer world at once.
+    /// </summary>
+    Slider BedHealRateSlider => _bedHealRateSlider ??=
+        BedRate(BedHealRateLabel, () => menu.Config.BedHealRate, v => menu.Config.BedHealRate = v);
+
+    /// <summary>
+    /// The bedroll healing slider, marked at the game's rate; a change reaches the running singleplayer world at once.
+    /// </summary>
+    Slider BedrollHealRateSlider => _bedrollHealRateSlider ??=
+        BedRate(BedrollHealRateLabel, () => menu.Config.BedrollHealRate, v => menu.Config.BedrollHealRate = v);
+
+    /// <summary>
+    /// A singleplayer bed healing multiplier slider (0.25x to 10x, marked at the game's 1x), applied to the running world at once.
+    /// </summary>
+    Slider BedRate(string label, Func<float> get, Action<float> set) =>
+        new(label, Simulation.ServerScaling.MinBedHealRate, Simulation.ServerScaling.MaxBedHealRate, get,
+            v =>
+            {
+                set(Math.Clamp(MathF.Round(v * 100) / 100, Simulation.ServerScaling.MinBedHealRate, Simulation.ServerScaling.MaxBedHealRate));
+                menu.GameplayChanged?.Invoke();
+            },
+            "0.##", Text: v => $"{v:0.##}x", Faithful: 1, Step: 0.25f);
 
     /// <summary>
     /// The skills' own Squad XP sliders, folded under Squad XP (<see cref="FeatureGrouping.FeatureGroups"/>).
@@ -1558,6 +1592,12 @@ sealed class GamePages(SettingsMenu menu)
             "How fast every character recovers: treated wounds heal, stun wears off and lost blood comes back this many times faster (the game: 1x). "
             + "Bleeding, untreated wounds and repair beds are unchanged.",
             Slider: HealingRateSlider));
+        result.Add(new(BedHealRateSlider.Label,
+            "What a bed's healing bonus is multiplied by (the game: 1).",
+            Slider: BedHealRateSlider));
+        result.Add(new(BedrollHealRateSlider.Label,
+            "What a bedroll's healing bonus is multiplied by (the game: 1).",
+            Slider: BedrollHealRateSlider));
         result.Add(new(MaxFactionSizeSlider.Label,
             "The faction's recruitment limit: how many characters and animals your faction may hold (the game: 30). Existing members stay if you lower "
             + "it. Click the number to type an exact value.",

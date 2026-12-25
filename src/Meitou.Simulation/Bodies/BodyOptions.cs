@@ -90,6 +90,20 @@ public sealed record BodyOptions
     public float HealingRate { get; set; } = 1;
 
     /// <summary>
+    /// Meitou (Advanced settings "Bed healing"; 1, as in the game): what a raised bed's (BF_BED, <c>sleepinbed</c>) healing bonus is multiplied by
+    /// in singleplayer (<see cref="World.BedHealRate"/>). On a server, <see cref="ServerScaling.BedHealRate"/> is used instead. Settable, as
+    /// <see cref="Dismemberment"/>.
+    /// </summary>
+    public float BedHealRate { get; set; } = 1;
+
+    /// <summary>
+    /// Meitou (Advanced settings "Bedroll healing"; 1, as in the game): what a bedroll's (BF_BED, <c>sleeponfloor</c>) healing bonus is multiplied
+    /// by in singleplayer (<see cref="World.BedHealRate"/>). On a server, <see cref="ServerScaling.BedrollHealRate"/> is used instead. Settable, as
+    /// <see cref="Dismemberment"/>.
+    /// </summary>
+    public float BedrollHealRate { get; set; } = 1;
+
+    /// <summary>
     /// Meitou (Advanced settings "Max faction size"; null: the loaded CONSTANTS <c>max faction size</c>, 30 in the base game): the player
     /// faction's recruitment cap. Settable, as <see cref="Dismemberment"/>.
     /// </summary>
