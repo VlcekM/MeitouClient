@@ -72,11 +72,6 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
     #region State and wiring
 
     /// <summary>
-    /// Last real second checked for expired sites. Pauses and changes of simulation rate do not move their deadlines.
-    /// </summary>
-    long _expiryCheck;
-
-    /// <summary>
     /// The delivery bar fills at this much per second (<b>Verified</b>, <c>Task_AddMaterialsToBuilding</c>: 5 s).
     /// </summary>
     public const float BarRate = 0.2f;
@@ -375,57 +370,41 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
     public void Inputs(World world, IReadOnlyList<SimCommand> commands)
     {
         foreach (var command in commands) Apply(world, command);
-
-        if (world.Settings.Server is not null) CheckExpiry(world);
     }
 
     /// <summary>
-    /// Update deadlines once per real second. Removing a wall can also remove its pieces, so finish the scan before changing the registry.
+    /// Remove at most one abandoned ruin each second, children first. Wall removal also takes its pieces, so scan before mutating.
     /// </summary>
-    void CheckExpiry(World world)
+    internal void CheckExpiry(World world, long now)
     {
-        long now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
-        if (now == _expiryCheck) return;
-
-        _expiryCheck = now;
         List<BuildSite>? expired = null;
+        HashSet<string>? parents = null;
+        bool ruinSelected = false;
         foreach (var site in world.Buildings.All)
         {
-            int days = LifetimeDays(world, site);
-            if (days == 0 && site.ExpiryUnixSeconds == 0) continue;
-
-            if (days == 0 || site.ExpiryUnixSeconds == 0)
+            long deadline = SiteLifetime.Deadline(world, site, now, out bool abandoned);
+            if (deadline != site.ExpiryUnixSeconds)
             {
-                site.ExpiryUnixSeconds = days == 0 ? 0 : now + days * TimeSpan.SecondsPerDay;
+                site.ExpiryUnixSeconds = deadline;
                 world.Buildings.Touch();
-                continue;
             }
 
-            if (site.ExpiryUnixSeconds <= now && !Occupied(world, site)) (expired ??= []).Add(site);
+            if (deadline <= 0 || deadline > now || abandoned && ruinSelected) continue;
+            if (Occupied(world, site) || RentalRefusal(world, site.Id) is not null) continue;
+            parents ??= world.Buildings.All
+                .Select(child => child.Container)
+                .OfType<string>()
+                .ToHashSet(StringComparer.Ordinal);
+            if (parents.Contains(site.Id)) continue;
+
+            (expired ??= []).Add(site);
+            ruinSelected |= abandoned;
         }
 
         if (expired is null) return;
 
         foreach (var site in expired)
             if (world.Buildings.Find(site.Id) == site) Remove(world, site);
-    }
-
-    /// <summary>
-    /// Player camp gear expires from placement. Other plans lose their timer with the first delivery or work. Wall pieces follow the root.
-    /// </summary>
-    static int LifetimeDays(World world, BuildSite site)
-    {
-        if (site.LevelPlacement is not null || site.TownBuilt || site.WallParent is not null) return 0;
-
-        int days = site.Record switch
-        {
-            "16848-nodes_otto1.mod" => 1,
-            "16845-nodes_otto1.mod" => 2,
-            _ when !site.Complete && !site.Upgrading && !site.Dismantling && !site.Destroyed && site.Progress == 0 && site.Deliverable == 0 => 2,
-            _ => 0,
-        };
-
-        return days > 0 && world.Players.Of(site.Owner) is not null ? days : 0;
     }
 
     /// <summary>

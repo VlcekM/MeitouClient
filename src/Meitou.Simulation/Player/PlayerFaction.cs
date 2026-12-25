@@ -57,6 +57,16 @@ public sealed class PlayerFaction
     public bool Dissolved { get; internal set; }
 
     /// <summary>
+    /// Last observation of a connected member, in Unix seconds. Zero until first seen.
+    /// </summary>
+    public long LastOnlineUtc { get; internal set; }
+
+    /// <summary>
+    /// Start of the abandoned property claim period in Unix seconds, zero until observed dissolved by a server.
+    /// </summary>
+    internal long DissolvedUtc { get; set; }
+
+    /// <summary>
     /// Whether no living player character of the faction is in the table, as of the last look (<see cref="ClanDissolution.Step"/>): its player is
     /// offered a new clan (<see cref="SeatView.NobodyLeft"/>). False until a look finds it so, as for a clan just started. Derived: not saved, not
     /// hashed.

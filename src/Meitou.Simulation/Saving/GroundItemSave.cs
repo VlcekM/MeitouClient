@@ -16,6 +16,28 @@ namespace Meitou.Simulation.Saving;
 public static class GroundItemSave
 {
     /// <summary>
+    /// A timer belongs to the loose placement, not to the underlying inventory item.
+    /// </summary>
+    const string ExpiryKey = "meitou drop expiry";
+
+    /// <summary>
+    /// A picked-up item may still carry keys from an earlier placement. Replace or clear that deadline on the newly written record.
+    /// </summary>
+    static void WriteDeadline(FcsRecord? record, long expiry)
+    {
+        if (record is null) return;
+
+        if (expiry > 0) record.Strings[ExpiryKey] = expiry.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        else record.Strings.Remove(ExpiryKey);
+    }
+
+    /// <summary>
+    /// Missing on old saves and on ordinary world loot.
+    /// </summary>
+    internal static long Deadline(FcsRecord? record) =>
+        long.TryParse(record?.Strings.GetValueOrDefault(ExpiryKey), out long time) && time > 0 ? time : 0;
+
+    /// <summary>
     /// Puts the save's loose items on the ground, in zone and list order; returns how many the data could not make. <paramref name="factionOf"/>
     /// gives a faction id's index for <see cref="GroundItem.OwnedBy"/>, -1 for one that does not count (unknown, or <c>not real</c>).
     /// </summary>
@@ -104,6 +126,8 @@ public static class GroundItemSave
                 if (items[k].Camp is { } camp && items[k].Item.Saved is null) camps.Add((saved[k].Item, camp));
 
             SaveGroundItems.Write(zone, saved, kept);
+            for (int k = 0; k < items.Count; k++) WriteDeadline(saved[k].Item.Written, items[k].ExpiryUtc);
+
             if (zone.File.Records.Count == 0) game.Zones.Remove(z);
         }
 
@@ -142,6 +166,7 @@ public static class GroundItemSave
     {
         if (item.Item.Saved is not { } saved || !placed.TryGetValue(saved.StringId, out var entry)) return false;
         if (pose.Position != entry.Position || pose.Rotation != entry.Rotation) return false;
+        if (Deadline(saved) != item.ExpiryUtc) return false;
         if (item.Item.Contents is { Items.Count: > 0 } || held.Contains(saved.StringId)) return false;
 
         return SaveItem.TagsOf(saved) == item.Item.Tags;

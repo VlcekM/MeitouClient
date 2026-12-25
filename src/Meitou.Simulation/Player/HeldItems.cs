@@ -1072,7 +1072,7 @@ sealed class HeldItems(PopulationData? data)
         }
 
         seat.Held = null;
-        Ground(world, held.Item, at, slot);
+        Ground(world, held.Item, at, slot, discarded: true);
     }
 
     /// <summary>
@@ -1092,7 +1092,7 @@ sealed class HeldItems(PopulationData? data)
         int units = item.Quantity;
         (item.Death, item.Mark) = (false, HeldItemTheft.MarkForDrop(world, held));
         seat.Held = null;
-        Ground(world, item, at, slot);
+        Ground(world, item, at, slot, discarded: true);
 
         HeldItemTheft.LeftLoot(world, seat, held, death);
         HeldItemTheft.ReportTake(world, seat, held, units, caught: false);
@@ -1177,10 +1177,11 @@ sealed class HeldItems(PopulationData? data)
     /// <summary>
     /// An item on the ground, turned at random (the original's physics tumbles it) by a roll of the character and the tick.
     /// </summary>
-    static void Ground(World world, ItemInstance item, Vector3 at, int slot)
+    static void Ground(World world, ItemInstance item, Vector3 at, int slot, bool discarded = false)
     {
         item.Section = "main";
-        world.GroundItems.Drop(item, at, Rng.Float(Rng.Hash(world.Seed, (ulong)slot, RngPurpose.Loot, (ulong)world.Tick)) * MathF.Tau);
+        float yaw = Rng.Float(Rng.Hash(world.Seed, (ulong)slot, RngPurpose.Loot, (ulong)world.Tick)) * MathF.Tau;
+        world.GroundItems.Drop(item, at, yaw, null, discarded);
     }
 
     #endregion

@@ -244,6 +244,12 @@ public sealed partial class World : IDisposable
     /// Pending server-wide announcements queued for multiplayer global chat delivery (<see cref="Announce"/>).
     /// </summary>
     readonly List<string> _announcements = [];
+
+    /// <summary>
+    /// Last real second sampled for server property and loose item maintenance.
+    /// </summary>
+    long _lastMaintenance;
+
     /// <summary>
     /// The animation system (null: none).
     /// </summary>
@@ -1948,6 +1954,7 @@ public sealed partial class World : IDisposable
 
         // 1. Inputs (serial), then the code mods' modifiers caught up for characters made or changed since the last tick.
         RunInputs(table, prof);
+        if (Settings.Server is not null) MaintainServer();
         _modifiers?.Step();
         AfterPhase?.Invoke(this, "inputs");
 
@@ -2012,6 +2019,20 @@ public sealed partial class World : IDisposable
         Terrain.Take(due);
         Terrain.MoveStanding(Characters, before);
         Maps.Take(due);
+    }
+
+    /// <summary>
+    /// Real deadlines count pauses and downtime. Apply them after commands so ownership changes take effect first.
+    /// </summary>
+    void MaintainServer()
+    {
+        long now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+        if (now == _lastMaintenance) return;
+
+        _lastMaintenance = now;
+        Players.RecordPresence(now);
+        GroundItems.Expire(now);
+        SystemOf<Construction.ConstructionSystem>()?.CheckExpiry(this, now);
     }
 
     /// <summary>

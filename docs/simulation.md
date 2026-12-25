@@ -2091,6 +2091,10 @@ limb: the sever's third argument gates the item, 1 from a blow, the medical tick
 fitted and removed by holding them onto or off the limbs window's slots (a `*_replace` section takes a LIMB_REPLACEMENT of its side on a stump; lifting a fitted one leaves a
 stump; [held item](#items-and-eating), rules in [character-stats.md](game/character-stats.md)) or by a right click (`QuickMoveItem`).
 
+**Engine**. Multiplayer drops carry a real-time deadline (`meitou drop expiry` on the loose ITEM, Unix seconds as text). Severed limbs
+last at most one hour. Weapons, crossbows, armour and prosthetics explicitly discarded from inventory or loot last at most 24 hours.
+The timer ends on pickup. Bags, camp and slot loot, older unmarked drops and other placements have no such timer.
+
 Ground items: `World.GroundItems`, loose items: the save's (zone `1-itemlist`, read and written by `Saving/GroundItemSave`,
 [save.md](formats/save.md#zone-files)) and the severed limbs combat drops; at most `GroundItems.Limit` dropped in play (default 1024, up to 4096 by the Advanced setting "Dropped items kept"; the oldest of those goes; read ones
 and a camp's are not capped); those not kept go when their zone unloads, as in the original ([zone unload](game/carry-loot.md#ground-items-and-zone-unload)); published with a revision. A dropped limb lies 5 units to its side of the character on the floor at or next to that spot within 20 of the character's height (`IWalkability.FloorNear`), else next to the character, else at its place (engine choice: the ground under the spot alone was the storey below where the spot is off the character's floor, past its edge or in the hole a rack or bed cuts in the floor's navmesh), an item dropped from the inventory 3 units ahead (nearer, down to its feet, while the spot is not one the character could stand on within 4 units of its own height: the simulation knows the height of walkable ground only, and off it answered the terrain under a walkway or a wall's top, **Observed** on a town platform: 37 to 40 below and 78 to 90 above within 2 units of the walkable edge; the original casts a ray down 99 from 25 above the point, [carry-loot](game/carry-loot.md#dropped-item-placement)), both at a random
@@ -3128,8 +3132,10 @@ gather jobs while walking home under 43, and a job that waited on that walk reac
 
 ## Buildings
 
-**Engine**. Multiplayer servers remove player Campfires after 24 real hours and Camp Beds after 48, once vacant. Other unstarted plans
-expire after 48 hours unless work or material delivery begins. Wall pieces follow their root. No refund. Deadlines start on first observation,
+**Engine**. Multiplayer servers remove player Campfires after 24 real hours and Camp Beds after 48, once vacant. Other empty plans expire
+after 48 hours. Any progress or material delivery protects a partial build indefinitely. Upgrades and dismantling are excluded.
+A dissolved clan's player-built ruins remain claimable for 72 hours before removal starts, one root site per real second, children first.
+Claiming cancels ruin removal. Leased and occupied sites wait. Wall pieces follow their root. No refund. Deadlines start on first observation,
 including older saves, and run through pauses and downtime. Both building inspectors show the countdown. GAMESTATE_BUILDING stores Unix
 seconds as text in `meitou site expiry` (also reads `meitou campfire expiry`). BuildingSnapshot sends the deadline in protocol 120.
 **Verified** by reading BUILDING headers in `gamedata.base` and `rebirth.mod`: Campfire is `16848-nodes_otto1.mod`, Camp Bed is `16845-nodes_otto1.mod`.

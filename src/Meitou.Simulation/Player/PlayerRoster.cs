@@ -123,6 +123,15 @@ public sealed class PlayerRoster
     public IReadOnlyList<PlayerFaction> Factions => _factions;
 
     /// <summary>
+    /// Observe real connections only. The server owns seat zero even when nobody plays.
+    /// </summary>
+    internal void RecordPresence(long now)
+    {
+        foreach (var seat in _seats)
+            if (seat.Id > 0 && !seat.Away) seat.Faction.LastOnlineUtc = now;
+    }
+
+    /// <summary>
     /// The <see cref="PlayerState"/> over <paramref name="seat"/> and its faction, the one object per seat (seat 0's is <see cref="World.Player"/>):
     /// what a publish for that seat reads instead of the world's player.
     /// </summary>

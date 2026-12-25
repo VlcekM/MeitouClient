@@ -73,7 +73,7 @@ public sealed record BuildingSnapshot(
     public bool Hibernated { get; init; }
 
     /// <summary>
-    /// Server deadline for temporary player buildings and unstarted construction, in Unix seconds. Zero for permanent sites.
+    /// Server deadline for temporary player buildings, ruins and unfinished construction, in Unix seconds. Zero for permanent sites.
     /// </summary>
     public long ExpiryUnixSeconds { get; init; }
 

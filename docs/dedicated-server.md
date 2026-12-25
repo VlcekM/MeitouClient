@@ -134,6 +134,10 @@ with `-p 127.0.0.1:8080:8080` on a trusted container network. Framework-dependen
 The dashboard has six tabs (Overview, Map, Chat, Players, History and Server). Use the arrow keys on a tab to switch views.
 Server holds saves and the console. The address remembers the active tab.
 
+The property filters apply to both map markers and list entries, per owner within each town. Abandoned means a dissolved clan.
+Minimum inactivity uses real days since the last observed connection of any clan member. Unknown times are excluded for a positive minimum.
+In both game maps, foreign level-zero outposts appear only at the closest multiplayer zoom tier. See [site cleanup](simulation.md#buildings).
+
 Map reads the installed `GUI_Map.dds`. A green marker follows each connected player's first living selected
 character in their faction. Brass shows their camera centre when no such character is selected. Players without either position have no marker.
 The server samples the markers at most four times a second and the page asks for them twice a second; players and chat refresh every second.

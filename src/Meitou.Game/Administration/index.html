@@ -68,6 +68,9 @@ dialog input{width:100%;flex:auto}
 #layers{display:flex;gap:6px 16px;flex-wrap:wrap;margin-top:8px}
 #layers label{display:flex;align-items:center;gap:6px;font-size:14px;cursor:pointer}
 #layers input{flex:none;min-width:0;padding:0;accent-color:#a8b774}
+#propertyFilters{display:flex;align-items:center;gap:8px 16px;flex-wrap:wrap;margin-bottom:8px}
+#propertyFilters input{min-width:0;vertical-align:middle}
+#idleDays{width:72px}
 #property{overflow:auto;margin-top:8px}
 #property article{display:block;padding:8px 0}
 #property button{padding:0;border:none;background:transparent;color:#f3f1ee;text-align:left}
@@ -304,6 +307,11 @@ select{font:inherit;background:#0b0908;color:inherit;padding:9px;border:1px soli
         <label><input type="checkbox" data-layer="houses"> Owned city buildings</label>
     </div>
     <h2>Player property</h2>
+    <div id="propertyFilters">
+        <label><input id="abandoned" type="checkbox"> Abandoned only</label>
+        <label>Inactive for at least <input id="idleDays" type="number" min="0" step="1" value="0"> days</label>
+    </div>
+    <small>Abandoned means the clan dissolved. Unknown activity is excluded when a minimum is set.</small>
     <div id="property"></div>
 </section>
 </div>
@@ -935,6 +943,42 @@ for (const box of document.querySelectorAll("#layers input")) {
 
 let locations = [];
 let property = [];
+const abandoned = find("#abandoned");
+const idleDays = find("#idleDays");
+abandoned.onchange = draw;
+idleDays.oninput = draw;
+
+function filteredProperty() {
+    const days = Math.max(0, idleDays.valueAsNumber || 0);
+    const now = Date.now() / 1000;
+    const groups = [];
+    for (const group of property) {
+        if (!shown(group.outpost ? "outposts" : "houses")) continue;
+
+        const buildings = [];
+        const owners = [];
+        for (const holding of group.holdings) {
+            if (abandoned.checked && !holding.abandoned) continue;
+            const elapsed = holding.lastOnlineUtc ? Math.max(0, now - holding.lastOnlineUtc) : null;
+            if (days && (elapsed === null || elapsed < days * 86400)) continue;
+
+            const age = elapsed === null ? "unknown activity"
+                : elapsed < 60 ? "seen just now"
+                : elapsed < 3600 ? Math.floor(elapsed / 60) + "m ago"
+                : elapsed < 86400 ? Math.floor(elapsed / 3600) + "h ago"
+                : Math.floor(elapsed / 86400) + "d ago";
+            const label = holding.owner + (holding.abandoned ? " · abandoned" : "") + " · " + age;
+            owners.push(label);
+            for (const building of holding.buildings) buildings.push([label, building]);
+        }
+        if (!owners.length) continue;
+
+        const owner = owners.length === 1 ? owners[0] : owners.length + " factions";
+        const names = buildings.map(([label, building]) => owners.length === 1 ? building : label + " — " + building);
+        groups.push({name: group.name, outpost: group.outpost, x: group.x, y: group.y, buildings: names, owner});
+    }
+    return groups;
+}
 
 function pin(className, x, y, name, title) {
     const node = document.createElement("div");
@@ -958,11 +1002,11 @@ function groupPin(group) {
 
 // The players first, so their nameplates get the spots nearest their pins.
 function draw() {
-    const groups = property.filter(group => shown(group.outpost ? "outposts" : "houses"));
+    const groups = filteredProperty();
     const pins = [...(shown("players") ? locations.map(playerPin) : []), ...groups.map(groupPin)];
     find("#markers").replaceChildren(...pins);
     layoutLabels();
-    render("#property", groups, propertyRow, "");
+    render("#property", groups, propertyRow, "No matching property.");
 }
 
 function propertyRow(group) {

@@ -877,6 +877,7 @@ sealed class WorldMap(PlayerInterface player)
             foreach (var outpost in snapshot.Outposts)
             {
                 if (outpost.Twin) continue;
+                if (frame.Level < 2 && outpost.Level == 0 && outpost.Owner != snapshot.Viewer.Faction && player.Chat.OnServer) continue;
 
                 populations.TryGetValue((MapPlaceKind.Outpost, outpost.Number), out var pop);
                 AddPlace(ref frame, "map-outpost-" + outpost.Number, TownType.Outpost,
