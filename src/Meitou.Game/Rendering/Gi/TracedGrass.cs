@@ -1682,8 +1682,10 @@ sealed unsafe class TracedGrass : IDisposable
             if (pending)
             {
                 complete = false;
+
+                // The incremental queue only adds missing patches. Retry replacements of shown entries in the full scan.
                 if (entry is null && !budgetFull) _pendingPatches.Add(i);
-                else if (budgetFull) canIncrement = false;
+                else canIncrement = false;
             }
             if (entry is null)
             {

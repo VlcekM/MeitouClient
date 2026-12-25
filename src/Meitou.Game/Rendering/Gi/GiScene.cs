@@ -2109,7 +2109,9 @@ internal sealed unsafe class GiScene : IDisposable
         ulong stamp = foliage.RayStamp(anchor, gatherRange);
         float smallSlack = SmallFoliageSlackFor(gatherRange, anchorGap);
 
-        var lod = foliage.PrepareRayGather(anchor, gatherRange, FoliageMinSize, casters ? TracedFoliageMinSize : float.PositiveInfinity,
+        // The small threshold also culls whole groups. Keep probe-sized foliage even without shadow casters.
+        float minRadius = casters ? TracedFoliageMinSize : FoliageMinSize;
+        var lod = foliage.PrepareRayGather(anchor, gatherRange, FoliageMinSize, minRadius,
             casters ? angle : 0f, _foliageGatherGroups, smallSlack);
         _rayFoliage.Clear();
         _raySmallFoliage.Clear();
@@ -2120,7 +2122,7 @@ internal sealed unsafe class GiScene : IDisposable
 
         _foliageJob = Task.Run(() =>
         {
-            FoliageRayScene.RunGatherPair(groups, scratch, anchor, FoliageMinSize, casters ? TracedFoliageMinSize : float.PositiveInfinity,
+            FoliageRayScene.RunGatherPair(groups, scratch, anchor, FoliageMinSize, minRadius,
                 casters ? angle : 0f, smallSlack, lod, bigInto, room + extra, smallInto, casters ? SmallFoliageInstances + extra : 0, sortTop);
             return new FoliageGather(reason, anchor, gatherRange, casters, angle, stamp, room, bigInto, smallInto);
         });

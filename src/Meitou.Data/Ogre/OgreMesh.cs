@@ -111,9 +111,7 @@ public sealed class OgreMesh : IDisposable
         for (int s = 0; s < SubMeshes.Count; s++)
         {
             var sub = SubMeshes[s];
-            if (sub.Operation != OgreOperationType.TriangleList) continue;
-            var data = sub.UseSharedVertices ? SharedVertexData : sub.VertexData;
-            if (data is null || data.VertexCount == 0 || data.Find(OgreVertexSemantic.Position) is null) continue;
+            if (TriangleVertices(sub) is not { } data) continue;
 
             total += (sub.Indices.Indices.Length / 3) * 3;
             maxVertices = Math.Max(maxVertices, (int)data.VertexCount);
@@ -128,9 +126,7 @@ public sealed class OgreMesh : IDisposable
             for (int s = 0; s < SubMeshes.Count; s++)
             {
                 var sub = SubMeshes[s];
-                if (sub.Operation != OgreOperationType.TriangleList) continue;
-                var data = sub.UseSharedVertices ? SharedVertexData : sub.VertexData;
-                if (data is null || data.VertexCount == 0) continue;
+                if (TriangleVertices(sub) is not { } data) continue;
 
                 int vertexCount = (int)data.VertexCount;
                 var span = pos.AsSpan(0, vertexCount);
@@ -155,6 +151,19 @@ public sealed class OgreMesh : IDisposable
         }
 
         return [.. corners];
+    }
+
+    /// <summary>
+    /// Selects the same position streams when sizing the scratch buffer and extracting triangle corners.
+    /// </summary>
+    OgreVertexData? TriangleVertices(OgreSubMesh sub)
+    {
+        if (sub.Operation != OgreOperationType.TriangleList) return null;
+
+        var data = sub.UseSharedVertices ? SharedVertexData : sub.VertexData;
+        if (data is null || data.VertexCount == 0) return null;
+
+        return data.Find(OgreVertexSemantic.Position) is null ? null : data;
     }
 }
 
