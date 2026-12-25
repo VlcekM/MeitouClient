@@ -5,6 +5,49 @@ notes and refuses to release a version without one: add a `## vX.Y.Z` section be
 `### Category` subheadings (as in `v0.37.0`, e.g. `### Multiplayer`, `### Gameplay and controls`, `### Graphics and loading`) rather
 than inline `Category:` prefixes.
 
+## v0.49.0
+
+### Multiplayer
+
+- Added server economy systems: NPC shopping, market cleanup, property upkeep, town recovery, boss regear and a PvP zone banner.
+- Reworked the Market tab into a compact item browser with sortable orders, unit-weighted average prices, collapsed categories and Houses.
+- Shops can now restock daily while players are inside. Wiped boss home squads rebuild in loaded towns once due.
+- Fixed choppy voice chat by relaying frames as they arrive with an adaptive playback buffer. Hide mute icons on own characters and when muted.
+- Faithful chat is now smaller and resizable, and both UIs have a chat collapse toggle.
+- Folded the Meitou UI Clan tab into the Faction right-pane sub-tabs.
+- Abandoned multiplayer ruins and discarded gear clear automatically. Outpost markers are decluttered and property filters by clan activity.
+- Multiplayer campfires expire after 24 real hours (with a panel countdown); camp beds and untouched construction plans expire after 48 real hours.
+- Players can offer to pick up prisoners from unlocked cages. Stealth visibility now applies to faction, inspection and seat updates.
+- Fixed remaining host/seat-0 coupling for build levels, discovery, announcement cuts and floater tints.
+
+### Dedicated servers
+
+- Added configurable infrastructure maintenance (including NPC turret repair, defaulting to 48 game hours) and zone-local nest relocation on respawn.
+- Hardened servers against malformed join keys, repeated clan restarts and background spawn failures.
+- Expanded RCON with character rename/age/looks/appearance, clan and coalition management, allowlist, givefaction, recoverowner, announced stop countdown and `unstuck --release`.
+- Improved the admin dashboard with faster live stat refreshes, real loop work, cadence thresholds, background NPC modes and chat channel filters.
+
+### Gameplay and building
+
+- Added an Outposts filter toggle to the world map in both UIs.
+- Added toggleable white town limit walls in build mode and when hovering the town panel.
+- Furniture build gizmos now keep surface-relative height until moved vertically, stay relative to the surface underneath and no longer flicker on hover delete.
+- Picking up goods already marked stolen no longer grants repeat Thievery XP.
+- Feature requests from the in-game feedback dialog now post to GitHub issues.
+
+### Graphics and performance
+
+- Added AMD FSR 4 frame generation with FSR 3 fallback and bundled FidelityFX providers (#3704).
+- Major travel performance improvements: amortized town spawning, pre-warmed travel pipelines, paced grass/foliage and much lower allocation and GC pause rates.
+- Optimized ray-traced sun shadows and radiance cache updates for lower per-frame cost.
+- Furnace smoke now stays upright across wind pushes (#3159).
+
+### Code mods
+
+- Widened `IPoseModifier` with `AdjustPose` (`PosedSkeleton` `Turn`, `Move`, `LeanAtLeast`), character-aware `NeedsRepose` and richer context (#3697).
+- Added `WithheldResidents` to withhold and release individual town residents without killing or despawning them (#3701).
+- Added `IStockFillFilter` to inspect and modify vendor and home stock fills before placement (#3701).
+
 ## v0.48.0
 
 ### Multiplayer
