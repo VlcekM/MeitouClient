@@ -3128,10 +3128,11 @@ gather jobs while walking home under 43, and a job that waited on that walk reac
 
 ## Buildings
 
-**Engine**. In multiplayer, player-built Campfires expire 24 real hours after the server first sees them, including those in older saves.
-The next simulation tick after expiry removes the site without a refund. Pauses and downtime count. Both building inspectors show the countdown.
-The server saves the UTC deadline (Unix seconds as text, `meitou campfire expiry`) on GAMESTATE_BUILDING and sends it in BuildingSnapshot (protocol 119).
-**Verified** by reading the Campfire BUILDING headers in `gamedata.base` and `rebirth.mod`: both identify `16848-nodes_otto1.mod`.
+**Engine**. Multiplayer servers remove player Campfires after 24 real hours and Camp Beds after 48, once vacant. Other unstarted plans
+expire after 48 hours unless work or material delivery begins. Wall pieces follow their root. No refund. Deadlines start on first observation,
+including older saves, and run through pauses and downtime. Both building inspectors show the countdown. GAMESTATE_BUILDING stores Unix
+seconds as text in `meitou site expiry` (also reads `meitou campfire expiry`). BuildingSnapshot sends the deadline in protocol 120.
+**Verified** by reading BUILDING headers in `gamedata.base` and `rebirth.mod`: Campfire is `16848-nodes_otto1.mod`, Camp Bed is `16845-nodes_otto1.mod`.
 
 Player construction contract (Faithful UI). Facts: [construction](game/buildings-production.md#construction),
 [placement](game/buildings-production.md#placement), [build menu](game/buildings-production.md#build-menu),

@@ -73,9 +73,9 @@ public sealed record BuildingSnapshot(
     public bool Hibernated { get; init; }
 
     /// <summary>
-    /// Real-time deadline for a player campfire on a server, in Unix seconds. Zero for sites without a deadline.
+    /// Server deadline for temporary player buildings and unstarted construction, in Unix seconds. Zero for permanent sites.
     /// </summary>
-    public long CampfireExpiry { get; init; }
+    public long ExpiryUnixSeconds { get; init; }
 
     /// <summary>
     /// A camp building's town (<see cref="Population.NestBuildings"/>: the nest or town that stood it up), for the owner its name bar shows; none

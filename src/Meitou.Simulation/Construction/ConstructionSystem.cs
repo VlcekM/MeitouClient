@@ -72,9 +72,9 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
     #region State and wiring
 
     /// <summary>
-    /// Last real second checked for expired campfires. Pauses and changes of simulation rate do not move their deadlines.
+    /// Last real second checked for expired sites. Pauses and changes of simulation rate do not move their deadlines.
     /// </summary>
-    long _campfireCheck;
+    long _expiryCheck;
 
     /// <summary>
     /// The delivery bar fills at this much per second (<b>Verified</b>, <c>Task_AddMaterialsToBuilding</c>: 5 s).
@@ -376,32 +376,67 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
     {
         foreach (var command in commands) Apply(world, command);
 
-        if (world.Settings.Server is not null) CheckCampfires(world);
+        if (world.Settings.Server is not null) CheckExpiry(world);
     }
 
     /// <summary>
-    /// Give new and legacy player campfires a day from first observation. Remove through the normal site path so machines and towns follow.
+    /// Update deadlines once per real second. Removing a wall can also remove its pieces, so finish the scan before changing the registry.
     /// </summary>
-    void CheckCampfires(World world)
+    void CheckExpiry(World world)
     {
         long now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
-        if (now == _campfireCheck) return;
+        if (now == _expiryCheck) return;
 
-        _campfireCheck = now;
-        var sites = world.Buildings.All;
-        for (int i = sites.Count - 1; i >= 0; i--)
+        _expiryCheck = now;
+        List<BuildSite>? expired = null;
+        foreach (var site in world.Buildings.All)
         {
-            var site = sites[i];
-            if (site.Record != "16848-nodes_otto1.mod" || site.LevelPlacement is not null || site.TownBuilt) continue;
-            if (world.Players.Of(site.Owner) is null) continue;
+            int days = LifetimeDays(world, site);
+            if (days == 0 && site.ExpiryUnixSeconds == 0) continue;
 
-            if (site.CampfireExpiry == 0)
+            if (days == 0 || site.ExpiryUnixSeconds == 0)
             {
-                site.CampfireExpiry = now + TimeSpan.SecondsPerDay;
+                site.ExpiryUnixSeconds = days == 0 ? 0 : now + days * TimeSpan.SecondsPerDay;
                 world.Buildings.Touch();
+                continue;
             }
-            else if (site.CampfireExpiry <= now) Remove(world, site);
+
+            if (site.ExpiryUnixSeconds <= now && !Occupied(world, site)) (expired ??= []).Add(site);
         }
+
+        if (expired is null) return;
+
+        foreach (var site in expired)
+            if (world.Buildings.Find(site.Id) == site) Remove(world, site);
+    }
+
+    /// <summary>
+    /// Player camp gear expires from placement. Other plans lose their timer with the first delivery or work. Wall pieces follow the root.
+    /// </summary>
+    static int LifetimeDays(World world, BuildSite site)
+    {
+        if (site.LevelPlacement is not null || site.TownBuilt || site.WallParent is not null) return 0;
+
+        int days = site.Record switch
+        {
+            "16848-nodes_otto1.mod" => 1,
+            "16845-nodes_otto1.mod" => 2,
+            _ when !site.Complete && !site.Upgrading && !site.Dismantling && !site.Destroyed && site.Progress == 0 && site.Deliverable == 0 => 2,
+            _ => 0,
+        };
+
+        return days > 0 && world.Players.Of(site.Owner) is not null ? days : 0;
+    }
+
+    /// <summary>
+    /// An expired bed waits for its last occupant to get up, including a sleeper held offline.
+    /// </summary>
+    static bool Occupied(World world, BuildSite site)
+    {
+        foreach (var fixture in world.Fixtures.OfBuilding(site.Id))
+            if (Locks.FixtureRegistry.HeldCount(world.Characters, fixture) > 0) return true;
+
+        return false;
     }
 
     /// <summary>

@@ -585,9 +585,9 @@ sealed class BuildingSelection(PlayerInterface player)
     {
         if (buildingType is { Length: > 0 } type) state.Add(new("Type:", type));
 
-        if (player.Chat.OnServer && site is { CampfireExpiry: > 0 })
+        if (player.Chat.OnServer && site is { ExpiryUnixSeconds: > 0 })
         {
-            long seconds = Math.Clamp(site.CampfireExpiry - DateTimeOffset.UtcNow.ToUnixTimeSeconds(), 0, TimeSpan.SecondsPerDay);
+            long seconds = Math.Max(0, site.ExpiryUnixSeconds - DateTimeOffset.UtcNow.ToUnixTimeSeconds());
             string left = string.Create(CultureInfo.InvariantCulture, $"{seconds / 3600:00}:{seconds / 60 % 60:00}:{seconds % 60:00}");
             stats.Add(new(Loc.Tr("Expires in:"), left, PlayerInterface.BadBrightColour));
         }

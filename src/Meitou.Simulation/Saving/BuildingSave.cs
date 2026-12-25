@@ -48,7 +48,12 @@ public static class BuildingSave
     /// <summary>
     /// Unix seconds stored as decimal text to outlive the 32-bit GAMESTATE_BUILDING integer range.
     /// </summary>
-    const string CampfireExpiryKey = "meitou campfire expiry";
+    const string ExpiryKey = "meitou site expiry";
+
+    /// <summary>
+    /// Earlier servers saved a deadline only for campfires.
+    /// </summary>
+    const string FormerExpiryKey = "meitou campfire expiry";
 
     /// <summary>
     /// A hibernated building (<see cref="BuildSite.Hibernated"/>), written only when hibernated so normal saves add no keys.
@@ -271,6 +276,7 @@ public static class BuildingSave
         float target = data.Target;
         bool complete = state.Bools.GetValueOrDefault("is complete", true);   // absent means complete
         bool townBuilt = state.Bools.GetValueOrDefault(TownBuiltKey);
+        string? deadline = state.Strings.GetValueOrDefault(ExpiryKey) ?? state.Strings.GetValueOrDefault(FormerExpiryKey);
         bool hibernated = state.Bools.GetValueOrDefault(HibernatedKey);
         float y = hibernated && state.Floats.TryGetValue(HibernatedYKey, out float hibY)
             ? hibY
@@ -289,7 +295,7 @@ public static class BuildingSave
                 && (state.Ints.TryGetValue("flags", out int flags) ? (flags & 1) != 0 : state.Bools.GetValueOrDefault("is outside")),
             MountedOn = links.MountedOn,
             Hibernated = hibernated,
-            CampfireExpiry = long.TryParse(state.Strings.GetValueOrDefault(CampfireExpiryKey), out long expiry) && expiry > 0 ? expiry : 0,
+            ExpiryUnixSeconds = long.TryParse(deadline, out long expiry) && expiry > 0 ? expiry : 0,
             Town = townBuilt ? 0 : links.Town,
             ForeignTown = townBuilt ? Hand.NoTown : links.ForeignTown,
             InNoTown = townBuilt || links.InNoTown,
@@ -1025,8 +1031,9 @@ public static class BuildingSave
         else state.Ints.Remove("meitou trade access");
         if (site.ShopSign is { } sign) state.Strings[ShopSignKey] = sign;
         else state.Strings.Remove(ShopSignKey);
-        if (site.CampfireExpiry > 0) state.Strings[CampfireExpiryKey] = site.CampfireExpiry.ToString(System.Globalization.CultureInfo.InvariantCulture);
-        else state.Strings.Remove(CampfireExpiryKey);
+        state.Strings.Remove(FormerExpiryKey);
+        if (site.ExpiryUnixSeconds > 0) state.Strings[ExpiryKey] = site.ExpiryUnixSeconds.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        else state.Strings.Remove(ExpiryKey);
 
         if (site.Hibernated)
         {
