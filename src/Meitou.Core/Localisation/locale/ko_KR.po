@@ -12957,3 +12957,12 @@ msgstr "채팅 숨기기"
 
 msgid "Show chat"
 msgstr "채팅 표시"
+
+msgid "Show town limits"
+msgstr "마을 경계 표시"
+
+msgid "Draws town limits as a white circle with a fading wall in build mode and when hovering the town panel."
+msgstr "건설 모드와 마을 패널에 마우스를 올렸을 때 마을 경계를 흰색 원과 투명하게 사라지는 벽으로 표시합니다."
+
+msgid "Limits"
+msgstr "경계"

@@ -610,6 +610,10 @@ sealed class GamePages(SettingsMenu menu)
             "Draws the world's roads over the terrain in normal view (with no-build boundaries when the server restricts road building).",
             Toggle: new("Show world roads", () => menu.Config.ShowWorldRoads,
                 v => menu.Player.ShowWorldRoads = menu.Config.ShowWorldRoads = v, OnOff: true)));
+        result.Add(new("Show town limits",
+            "Draws town limits as a white circle with a fading wall in build mode and when hovering the town panel.",
+            Toggle: new("Show town limits", () => menu.Config.ShowTownLimits,
+                v => menu.Player.ShowTownLimits = menu.Config.ShowTownLimits = v, OnOff: true)));
         result.Add(new("Censorship", "Swaps a few strong words in the dialogue for milder ones (the game's censorship option).",
             Toggle: new("Censorship", () => menu.Config.Censorship, v => menu.Config.Censorship = v, OnOff: true)));
         result.Add(new("Discord Rich Presence", "Share your region, combat, day and squad or player count on Discord.",

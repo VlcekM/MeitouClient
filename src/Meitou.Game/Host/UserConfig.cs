@@ -567,6 +567,13 @@ sealed class UserConfig
     /// </summary>
     [BenchmarkNeutral]
     public bool ShowWorldRoads { get; set; }
+
+    /// <summary>
+    /// Draws player town limits as a white ground circle with a fading vertical wall in build mode and when hovering the town panel (Interface
+    /// settings and Meitou UI build mode, on by default).
+    /// </summary>
+    [BenchmarkNeutral]
+    public bool ShowTownLimits { get; set; } = true;
     /// <summary>
     /// The Meitou UI's windows, HUD and settings window open, close, slide, fade, glow and scroll at once and pulses hold steady (Interface
     /// settings, No animations; off by default; <see cref="Ui.Kit.KitMotion.Instant"/>).

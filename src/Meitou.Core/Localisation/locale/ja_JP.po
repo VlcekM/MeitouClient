@@ -12957,3 +12957,12 @@ msgstr "チャットを隠す"
 
 msgid "Show chat"
 msgstr "チャットを表示"
+
+msgid "Show town limits"
+msgstr "街の境界を表示"
+
+msgid "Draws town limits as a white circle with a fading wall in build mode and when hovering the town panel."
+msgstr "建築モード中および街パネルにカーソルを合わせたとき、街の境界を白い円と透明へ薄れる壁で表示します。"
+
+msgid "Limits"
+msgstr "境界"

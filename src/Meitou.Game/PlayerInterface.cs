@@ -747,6 +747,12 @@ sealed partial class PlayerInterface(ClientSession session, Func<float, float, f
     public bool ShowWorldRoads { get; set; }
 
     /// <summary>
+    /// Draws player town limits as a white ground circle with a fading vertical wall in build mode and when hovering the town panel
+    /// (<see cref="UserConfig.ShowTownLimits"/>).
+    /// </summary>
+    public bool ShowTownLimits { get; set; } = true;
+
+    /// <summary>
     /// How far horizontally from the viewer's living characters another clan's overhead name tags show in multiplayer
     /// (<see cref="UserConfig.PlayerTagRange"/>; 0 hides them).
     /// </summary>

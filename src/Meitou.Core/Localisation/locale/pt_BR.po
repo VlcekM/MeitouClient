@@ -13377,3 +13377,12 @@ msgstr "Ocultar chat"
 
 msgid "Show chat"
 msgstr "Mostrar chat"
+
+msgid "Show town limits"
+msgstr "Mostrar limites da cidade"
+
+msgid "Draws town limits as a white circle with a fading wall in build mode and when hovering the town panel."
+msgstr "Desenha os limites da cidade como um círculo branco com uma parede em degradê no modo de construção e ao passar o mouse no painel da cidade."
+
+msgid "Limits"
+msgstr "Limites"

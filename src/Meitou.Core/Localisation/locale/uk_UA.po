@@ -12954,3 +12954,12 @@ msgstr "Сховати чат"
 
 msgid "Show chat"
 msgstr "Показати чат"
+
+msgid "Show town limits"
+msgstr "Показати межі міста"
+
+msgid "Draws town limits as a white circle with a fading wall in build mode and when hovering the town panel."
+msgstr "Малює межі міста білим колом зі стіною, що зникає вгорі, у режимі будівництва та при наведенні на панель міста."
+
+msgid "Limits"
+msgstr "Межі"

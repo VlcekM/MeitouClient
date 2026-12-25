@@ -12961,3 +12961,12 @@ msgstr "Chat ausblenden"
 
 msgid "Show chat"
 msgstr "Chat einblenden"
+
+msgid "Show town limits"
+msgstr "Stadtgrenzen anzeigen"
+
+msgid "Draws town limits as a white circle with a fading wall in build mode and when hovering the town panel."
+msgstr "Zeichnet Stadtgrenzen im Baumodus und beim Überfahren des Stadtfensters als weißen Kreis mit verblassender Wand."
+
+msgid "Limits"
+msgstr "Grenzen"
