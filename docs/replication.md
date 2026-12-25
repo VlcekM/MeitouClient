@@ -1914,10 +1914,10 @@ name, the channel tooltip and Metal have not run against a live server; the cont
   `/ignore <name>` mutes both text and voice via the shared `SenderTag`, the Players window (Meitou and Faithful) offers per-player local
   `Mute voice` / `Unmute voice` to all players (with an inline speaker toggle per row in Meitou UI), persisted per server in
   `MultiplayerSettings.VoiceMutes`, and the chat panel's top bar (`MeitouChatPanel` and `FaithfulChatPanel`) includes a `Mute voice`
-  checkbox that toggles and persists `VoiceChatEnabled` while on a voice-enabled server. `HubProtocol` version 108 replicates each player's
-  self-muted / voice-disabled state (`SeatInterestMessage.VoiceMuted`, `PlayerSeat.VoiceMuted`, `SeatListing.VoiceMuted`). Speaking indicators
-  and muted speaker icons (red for locally muted, slate for self-muted or voice disabled) draw on overhead tags (`StealthView` via
-  `UiPainter.SpeakerIconType`, both Vulkan and Metal) and in HUD overlays (`MeitouVoiceHud` on Vulkan and Metal, `FaithfulVoiceHud` in
+  checkbox that toggles and persists `VoiceChatEnabled` while on a voice-enabled server. `HubProtocol` version 110 replicates each player's
+  self-muted / voice-disabled state (`SeatInterestMessage.VoiceMuted`, `PlayerSeat.VoiceMuted`, `SeatListing.VoiceMuted`). Only unmuted viewers
+  see mute icons on other players' overhead tags (red for locally muted, slate for self-muted or voice disabled). `StealthView` uses
+  `UiPainter.SpeakerIconType` on Vulkan and Metal. HUD overlays show speakers and local mic status (`MeitouVoiceHud` on Vulkan and Metal, `FaithfulVoiceHud` in
   Faithful UI). Metal runtime is untested beyond compilation (`-p:MeitouMetal=true`).
 
 ## Unstuck

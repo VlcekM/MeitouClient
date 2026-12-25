@@ -325,14 +325,9 @@ sealed class VoiceChat(PlayerInterface player) : IDisposable
     public bool IsCharacterVoiceMuted(CharacterSnapshot c, bool own, out bool locallyMuted)
     {
         locallyMuted = false;
-        if (!ServerEnabled || !c.IsPlayer || c.Id.IsNone || IsCharacterSpeaking(c.Id)) return false;
 
-        if (own)
-        {
-            if (Enabled && !_selfMuted) return false;
-
-            return c.Id == _localSpeaker || (_localSpeaker.IsNone && c.Selected);
-        }
+        if (own || !ServerEnabled || player.Session.VoiceMuted) return false;
+        if (!c.IsPlayer || c.Id.IsNone || IsCharacterSpeaking(c.Id)) return false;
 
         int connected = 0;
         bool allSelfMuted = true;
