@@ -105,9 +105,40 @@ internal sealed class OverviewFactionTab
     const float DiplomacyRowH = 28f;
 
     /// <summary>
-    /// Active right-pane sub-view in FreeClans multiplayer: 0 = Faction info, 1 = Coalition, 2 = Active Wars.
+    /// Right-pane sub-views available in multiplayer.
     /// </summary>
-    int _rightMode;
+    enum RightMode
+    {
+        /// <summary>
+        /// Faction name, uniform dye colour picker, and Information ledger.
+        /// </summary>
+        Faction,
+
+        /// <summary>
+        /// Clan members, roles, invites, property offers, and Leave faction picker.
+        /// </summary>
+        Clan,
+
+        /// <summary>
+        /// Temporary Coalition management and roster.
+        /// </summary>
+        Coalition,
+
+        /// <summary>
+        /// Active N-to-N Wars and war proposals.
+        /// </summary>
+        Wars,
+    }
+
+    /// <summary>
+    /// Active right-pane sub-view in multiplayer.
+    /// </summary>
+    RightMode _rightMode;
+
+    /// <summary>
+    /// Clan members, invites, and Leave faction picker drawn under the Clan sub-tab.
+    /// </summary>
+    readonly OverviewClanTab _clanPanel = new();
 
     /// <summary>
     /// Coalition, N-to-N War Room, and Declare War confirmation panel.
@@ -115,17 +146,25 @@ internal sealed class OverviewFactionTab
     readonly OverviewCoalitionPanel _coalitionPanel = new();
 
     /// <summary>
+    /// Selects the Clan right-pane sub-view (used when redirecting from <see cref="ClanTab.Index"/>, such as accepting a clan invite).
+    /// </summary>
+    internal void OpenClan() => _rightMode = RightMode.Clan;
+
+    /// <summary>
     /// Draws the Faction tab inside <paramref name="r"/>.
     /// </summary>
     public void Draw(KitCanvas canvas, PlayerInterface player, UiRect r, float s)
     {
         var snapshot = player.Session.CurrentSnapshot;
+        bool clanAvailable = ClanTab.Available(snapshot);
         bool freeClans = snapshot.Viewer.Mode == PlayerMode.FreeClans && FactionWindow.Multiplayer(snapshot);
         player.FactionWindow.Diplomacy.OnOpenDeclareWar = freeClans ? _coalitionPanel.OpenDeclareWar : null;
-        if (!freeClans)
+        if (!freeClans) _coalitionPanel.CloseDeclareWar();
+
+        if ((_rightMode == RightMode.Clan && !clanAvailable)
+            || ((_rightMode == RightMode.Coalition || _rightMode == RightMode.Wars) && !freeClans))
         {
-            _rightMode = 0;
-            _coalitionPanel.CloseDeclareWar();
+            _rightMode = RightMode.Faction;
         }
 
         float gap = 14f * s;
@@ -134,39 +173,61 @@ internal sealed class OverviewFactionTab
         var rightR = new UiRect(r.X + leftW + gap, r.Y, r.Width - leftW - gap, r.Height);
 
         DrawRelationsPane(canvas, player, leftR, s);
-        if (freeClans) DrawMultiplayerRightPane(canvas, player, snapshot, rightR, s);
+        if (clanAvailable || freeClans) DrawMultiplayerRightPane(canvas, player, snapshot, rightR, clanAvailable, freeClans, s);
         else DrawInfoPane(canvas, player, rightR, s);
 
         if (_coalitionPanel.DeclareWarOpen) _coalitionPanel.DrawDeclareWarModal(canvas, player, snapshot, r, s);
     }
 
     /// <summary>
-    /// Draws the right pane in FreeClans multiplayer with a compact Faction / Coalition / Wars selector bar at the top.
+    /// Draws the right pane in multiplayer with a compact Faction / Clan / Coalition / Wars selector bar at the top.
     /// </summary>
-    void DrawMultiplayerRightPane(KitCanvas canvas, PlayerInterface player, WorldSnapshot snapshot, UiRect r, float s)
+    void DrawMultiplayerRightPane(KitCanvas canvas, PlayerInterface player, WorldSnapshot snapshot, UiRect r, bool clanAvailable, bool freeClans,
+        float s)
     {
+        var tabs = new List<(RightMode Mode, string Label)>(4) { (RightMode.Faction, Loc.Tr("Faction")) };
+        if (clanAvailable) tabs.Add((RightMode.Clan, Loc.Tr("Clan")));
+
+        if (freeClans)
+        {
+            int inviteCount = snapshot.Viewer.CoalitionInvites.Count(i => i.Expires > snapshot.Tick);
+            string coalLabel = inviteCount > 0 ? Loc.Tr("Coalition ({1})", inviteCount) : Loc.Tr("Coalition");
+            int warCount = snapshot.ActiveWars.Count + snapshot.Viewer.WarProposals.Count(p => p.Expires > snapshot.Tick);
+            string warLabel = warCount > 0 ? Loc.Tr("Wars ({1})", warCount) : Loc.Tr("Wars");
+            tabs.Add((RightMode.Coalition, coalLabel));
+            tabs.Add((RightMode.Wars, warLabel));
+        }
+
         float tabH = 24f * s;
         float gap = 6f * s;
-        float btnW = (r.Width - gap * 2f) / 3f;
-        int warCount = snapshot.ActiveWars.Count + snapshot.Viewer.WarProposals.Count(p => p.Expires > snapshot.Tick);
-        string warLabel = warCount > 0 ? Loc.Tr("Wars ({1})", warCount) : Loc.Tr("Wars");
-        int inviteCount = snapshot.Viewer.CoalitionInvites.Count(i => i.Expires > snapshot.Tick);
-        string coalLabel = inviteCount > 0 ? Loc.Tr("Coalition ({1})", inviteCount) : Loc.Tr("Coalition");
+        float btnW = (r.Width - gap * (tabs.Count - 1)) / tabs.Count;
 
-        if (canvas.ForgedButton(KitMotion.Id(0x73B0u), new UiRect(r.X, r.Y, btnW, tabH), Loc.Tr("Faction"), selected: _rightMode == 0,
-            fontSize: 11f, uppercase: false))
-            _rightMode = 0;
-        if (canvas.ForgedButton(KitMotion.Id(0x73B1u), new UiRect(r.X + btnW + gap, r.Y, btnW, tabH), coalLabel, selected: _rightMode == 1,
-            fontSize: 11f, uppercase: false))
-            _rightMode = 1;
-        if (canvas.ForgedButton(KitMotion.Id(0x73B2u), new UiRect(r.X + (btnW + gap) * 2f, r.Y, r.Width - (btnW + gap) * 2f, tabH), warLabel,
-            selected: _rightMode == 2, fontSize: 11f, uppercase: false))
-            _rightMode = 2;
+        for (int i = 0; i < tabs.Count; i++)
+        {
+            var (mode, label) = tabs[i];
+            float x = r.X + i * (btnW + gap);
+            float w = i == tabs.Count - 1 ? r.Width - i * (btnW + gap) : btnW;
+            if (canvas.ForgedButton(KitMotion.Id(0x73B0u + (uint)mode), new UiRect(x, r.Y, w, tabH), label, selected: _rightMode == mode,
+                fontSize: 11f, uppercase: false))
+                _rightMode = mode;
+        }
 
         var contentR = new UiRect(r.X, r.Y + tabH + 8f * s, r.Width, MathF.Max(40f, r.Height - tabH - 8f * s));
-        if (_rightMode == 1) _coalitionPanel.DrawCoalitionPane(canvas, player, snapshot, contentR, s);
-        else if (_rightMode == 2) _coalitionPanel.DrawWarsPane(canvas, player, snapshot, contentR, s);
-        else DrawInfoPane(canvas, player, contentR, s);
+        switch (_rightMode)
+        {
+            case RightMode.Clan:
+                _clanPanel.Draw(canvas, player, contentR, s);
+                break;
+            case RightMode.Coalition:
+                _coalitionPanel.DrawCoalitionPane(canvas, player, snapshot, contentR, s);
+                break;
+            case RightMode.Wars:
+                _coalitionPanel.DrawWarsPane(canvas, player, snapshot, contentR, s);
+                break;
+            default:
+                DrawInfoPane(canvas, player, contentR, s);
+                break;
+        }
     }
 
     /// <summary>
@@ -183,7 +244,7 @@ internal sealed class OverviewFactionTab
         _search = "";
         _playerFilter = multiplayer && target == snapshot.Viewer.Faction ? true : null;
         _selectedFaction = target;
-        _rightMode = 0;
+        _rightMode = RightMode.Faction;
 
         return target;
     }
