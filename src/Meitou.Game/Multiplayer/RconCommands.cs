@@ -74,9 +74,14 @@ sealed class RconCommands(GameHost host, ServerHostActions hostActions, ServerCl
     readonly RconMembers _members = new(() => host.ServerHub?.Hub, () => Scope(host));
 
     /// <summary>
+    /// Characters' names, ages and looks.
+    /// </summary>
+    readonly RconLooks _looks = new(() => Scope(host));
+
+    /// <summary>
     /// The read-only commands of those groups, which <see cref="Audit"/> does not record.
     /// </summary>
-    static readonly string[] Queries = ["characters", "npcs", "towns", "buildings", "clans", "coalitions", "allowlist"];
+    static readonly string[] Queries = ["characters", "npcs", "towns", "buildings", "clans", "coalitions", "allowlist", "looks"];
 
     /// <summary>
     /// Records a cheat or world edit that was carried out (the web console's history, docs/dedicated-server.md "History"); null: none.
@@ -167,7 +172,8 @@ sealed class RconCommands(GameHost host, ServerHostActions hostActions, ServerCl
     {
         try
         {
-            return _cheats.TryRun(cmd, args, out reply) || _edits.TryRun(cmd, args, out reply) || _members.TryRun(cmd, args, out reply);
+            return _cheats.TryRun(cmd, args, out reply) || _edits.TryRun(cmd, args, out reply) || _members.TryRun(cmd, args, out reply)
+                || _looks.TryRun(cmd, args, out reply);
         }
         catch (Exception e) when (e is InvalidOperationException or ArgumentException or KeyNotFoundException or NullReferenceException
             or IndexOutOfRangeException)
@@ -189,6 +195,7 @@ sealed class RconCommands(GameHost host, ServerHostActions hostActions, ServerCl
     {
         var entries = HelpEntries
             .Concat(RconMembers.HelpEntries)
+            .Concat(RconLooks.HelpEntries)
             .Concat(RconCheats.HelpEntries)
             .Concat(RconWorldEdits.HelpEntries)
             .ToArray();

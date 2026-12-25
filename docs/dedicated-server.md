@@ -214,7 +214,7 @@ on graceful shutdown. A full queue or storage error drops samples and logs a war
 ## RCON
 
 **Engine** (not in the original). Code: `src/Meitou.Game/Multiplayer/RconServer.cs`, `RconCommands.cs`, `RconCheats.cs`, `RconWorldEdits.cs`,
-`RconMembers.cs`, `StopCountdown.cs`, `RconTargets.cs` in the same folder.
+`RconMembers.cs`, `RconLooks.cs`, `StopCountdown.cs`, `RconTargets.cs` in the same folder.
 
 A standard Valve Source RCON TCP listener (`mcrcon`, `rcon-cli`, game-server panels) enabled on `--server --listen` when both `--rcon-port <port>`
 (or `rconPort` in `meitou.server.json`) and `MEITOU_RCON_PASSWORD` (or `rconPassword` in `meitou.server.json`) are set. Binds to `127.0.0.1` by default (`--rcon-bind` / `rconBind` changes the
@@ -272,6 +272,12 @@ Seats are not saved: after a load a player is found only once they have joined a
   robotic limb onto the stump of its slot (`removelimb` first; the dev console's `give --equip` does the same)
 - `clearcorpses [radius <x> <z>]`: removes dead non-player corpses (not carried or held) and severed limbs on the ground, everywhere or within the
   radius of a point
+- `rename <who> <new name...>`: one character or animal; 30 characters, the server's name script rule
+- `age <who> [0-1.5]`: shows or sets animals' age (1 is adult)
+- `looks <who> [filter]`: one character's appearance keys and values
+- `appearance <who> set <key> <value> [...]` (keys from `looks`, quoted when they hold spaces; `head`, `hair style` and `beard` take a name of the
+  race's, the last two also `none`), `copy <c:slot.gen>`, `race <name>` (playable ones), `sex male|female`: as the debug menu's Edit characters
+  window, values are limited to the race's ranges and a new race drops gear it cannot wear. Humans only
 - `remove <who>`: takes characters out of the world at once, living or dead, with what they carry, as a decayed corpse goes (no removal veto
   is asked: it is no engine removal)
 - `recruit <player> --id <c:slot.gen>`: the character joins the player's faction (refused with the game's reason, as the F10 Recruit row)
