@@ -404,7 +404,7 @@ internal sealed class NavMeshService : IDisposable
         uint settingsHash = NavMeshCache.SettingsHash(Settings) * 16777619 ^ NavMeshCache.ContentHash(_install, _db, _levels);
         try
         {
-            while (_queue.Take(NavTilePool.Clear) is { } zone)
+            while (_queue.Take(Walkability, NavTilePool.Clear) is { } zone)
             {
                 if (_disposed) break;
 
