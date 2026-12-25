@@ -1280,7 +1280,8 @@ static class PostProcessShaders
                 for (int x = 0; x < 4; x++)
                 {
                     vec2 uv = vUv + (vec2(x, y) - 1.5) * 0.25 * uCell;
-                    sum += max(dot(texture(uScene, uv).rgb, vec3(0.299, 0.587, 0.114)), 0.0001);
+                    float lum = dot(texture(uScene, uv).rgb, vec3(0.299, 0.587, 0.114));
+                    sum += isnan(lum) || isinf(lum) ? 0.0001 : clamp(lum, 0.0001, 65000.0);
                 }
             fragColour = vec4(sum / 16.0, 0.0, 0.0, 1.0);
         }
@@ -1300,10 +1301,13 @@ static class PostProcessShaders
         void main()
         {
             float mean = textureLod(uLuminance, vec2(0.5), uLevel).r;
-            float last = texture(uLast, vec2(0.5)).r;
+            if (isnan(mean) || isinf(mean)) mean = uBand.x;
+            vec2 lastRg = texture(uLast, vec2(0.5)).rg;
+            float last = isnan(lastRg.r) || isinf(lastRg.r) ? mean : lastRg.r;
+            float lastG = isnan(lastRg.g) || isinf(lastRg.g) ? mean : lastRg.g;
             float adapted = mix(last, mean, uBlend);
             // G: the same smoothing of the mean without the band (Meitou's night grading reads it; equal to the mean when the blend is 1)
-            float smoothMean = mix(texture(uLast, vec2(0.5)).g, mean, uBlend);
+            float smoothMean = mix(lastG, mean, uBlend);
             adapted = clamp(adapted, uBand.x, max(uBand.x, uBand.y));
 
             // Adaptive exposure: the target is the band's own above its minimum, the mean scaled under it; smoothed towards, not clamped after.
@@ -1335,11 +1339,15 @@ static class PostProcessShaders
             for (int j = 0; j < 4; j++)
                 for (int i = 0; i < 4; i++)
                 {
-                    vec3 c = pow(max(texelFetch(uScene, clamp(2 * p - 1 + ivec2(i, j), ivec2(0), last), 0).rgb, 0.0), vec3(2.2));
+                    vec3 s = texelFetch(uScene, clamp(2 * p - 1 + ivec2(i, j), ivec2(0), last), 0).rgb;
+                    if (any(isnan(s)) || any(isinf(s)))
+                        s = vec3(isnan(s.r) || isinf(s.r) ? 0.0 : s.r, isnan(s.g) || isinf(s.g) ? 0.0 : s.g, isnan(s.b) || isinf(s.b) ? 0.0 : s.b);
+                    vec3 c = pow(clamp(s, 0.0, 65000.0), vec3(2.2));
                     if (uFirefly > 0.0)
                     {
-                        float r = dot(c, vec3(0.2126, 0.7152, 0.0722)) / uFirefly, r2 = r * r;
-                        c *= inversesqrt(sqrt(1.0 + r2 * r2));
+                        float r = dot(c, vec3(0.2126, 0.7152, 0.0722)) / uFirefly;
+                        if (r > 1000.0) c *= 1.0 / r;
+                        else { float r2 = r * r; c *= inversesqrt(sqrt(1.0 + r2 * r2)); }
                     }
                     sum += c;
                 }
@@ -1535,16 +1543,28 @@ static class PostProcessShaders
             return mix(mix(a, b, f.x), mix(c, d, f.x), f.y) - 0.5;
         }
 
+        vec3 finite3(vec3 v)
+        {
+            if (any(isnan(v)) || any(isinf(v)))
+                return vec3(isnan(v.r) || isinf(v.r) ? 0.0 : v.r, isnan(v.g) || isinf(v.g) ? 0.0 : v.g, isnan(v.b) || isinf(v.b) ? 0.0 : v.b);
+            return v;
+        }
+
         void main()
         {
             float exposure = uExposure;
             vec2 adapted = uAuto != 0 ? texture(uAdapted, vec2(0.5)).rg : vec2(1.0);   // the clamped adapted luminance, the smoothed mean
-            if (uAuto != 0) exposure *= max(EXPOSURE_KEY / adapted.r, 0.001);   // Kenshi's exposure: key over the adapted luminance
-            vec3 raw = max(uSharpen > 0.0 && uSceneSize.x <= 0.0 ? sharpened(vUv) : sceneAt(vUv), 0.0);
+            if (uAuto != 0)
+            {
+                if (isnan(adapted.r) || isinf(adapted.r) || adapted.r <= 0.0) adapted.r = EXPOSURE_KEY;
+                if (isnan(adapted.g) || isinf(adapted.g) || adapted.g <= 0.0) adapted.g = adapted.r;
+                exposure *= max(EXPOSURE_KEY / adapted.r, 0.001);   // Kenshi's exposure: key over the adapted luminance
+            }
+            vec3 raw = max(finite3(uSharpen > 0.0 && uSceneSize.x <= 0.0 ? sharpened(vUv) : sceneAt(vUv)), 0.0);
             float fire = fireShare(raw);
             // The bloom mixed in, not added: that share of every pixel's light moves into its neighbourhood, so a uniform image stays itself. In linear
             // light, before the exposure (a scale, which commutes with the gamma), then back to the scene's gamma.
-            if (uBloomStrength > 0.0) raw = pow(mix(pow(raw, vec3(2.2)), max(bloomAt(vUv), 0.0), uBloomStrength), vec3(1.0 / 2.2));
+            if (uBloomStrength > 0.0) raw = pow(mix(pow(raw, vec3(2.2)), max(finite3(bloomAt(vUv)), 0.0), uBloomStrength), vec3(1.0 / 2.2));
             vec3 c = raw * exposure * uBalance;
             float ao = texture(uAo, vUv).r;
             if (uUseAo != 0) c *= ao;

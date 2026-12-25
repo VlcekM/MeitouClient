@@ -316,7 +316,8 @@ static class MergedShaders
                 for (int x = 0; x < 4; x++)
                 {
                     vec2 uv = centre + (vec2(x, y) - 1.5) * 0.25 * cell;
-                    sum += max(dot(textureLod(uScene, uv, 0.0).rgb, vec3(0.299, 0.587, 0.114)), 0.0001);
+                    float lum = dot(textureLod(uScene, uv, 0.0).rgb, vec3(0.299, 0.587, 0.114));
+                    sum += isnan(lum) || isinf(lum) ? 0.0001 : clamp(lum, 0.0001, 65000.0);
                 }
             tile[li] = sum / 16.0;
             barrier();
@@ -336,17 +337,20 @@ static class MergedShaders
             if (li == 0u)
             {
                 st.counter = 0u;
+                if (isnan(mean) || isinf(mean)) mean = pc.bandMin;
                 vec2 last = imageLoad(uLast, ivec2(0)).rg;
-                float adapted = clamp(mix(last.r, mean, pc.blend), pc.bandMin, pc.bandMax);
+                float lastR = isnan(last.r) || isinf(last.r) ? mean : last.r;
+                float lastG = isnan(last.g) || isinf(last.g) ? mean : last.g;
+                float adapted = clamp(mix(lastR, mean, pc.blend), pc.bandMin, pc.bandMax);
 
                 // Adaptive exposure (PostProcess.ShadeExposure): the target is the band's own above its minimum, the mean scaled under it; smoothed
                 // towards, not clamped after.
                 if (pc.shadeScale > 0.0)
                 {
                     float target = mean >= pc.bandMin ? min(mean, pc.bandMax) : clamp(mean * pc.shadeScale, pc.shadeFloor, pc.bandMin);
-                    adapted = mix(last.r, target, pc.blend);
+                    adapted = mix(lastR, target, pc.blend);
                 }
-                float smoothMean = mix(last.g, mean, pc.blend);   // without the band: the night grading reads it
+                float smoothMean = mix(lastG, mean, pc.blend);   // without the band: the night grading reads it
                 imageStore(uAdapted, ivec2(0), vec4(adapted, smoothMean, 0.0, 1.0));
             }
         }

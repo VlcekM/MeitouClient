@@ -298,6 +298,11 @@ interface IWorldPostChain
     void MarkParticles();
 
     /// <summary>
+    /// Forgets the temporal passes' history (upscaler, shafts, previous camera): the next frame starts afresh.
+    /// </summary>
+    void ResetHistory() { }
+
+    /// <summary>
     /// Runs the chain's remaining passes into <see cref="Target"/>.
     /// </summary>
     void End();

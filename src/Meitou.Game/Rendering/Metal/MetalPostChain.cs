@@ -980,6 +980,11 @@ sealed class MetalPostChain : IWorldPostChain, IDisposable
     public void MarkParticles() { }
 
     /// <summary>
+    /// Forgets the temporal upscaler's history (MetalFX / TAA and previous camera): the next frame starts afresh.
+    /// </summary>
+    public void ResetHistory() => _taa.ResetHistory();
+
+    /// <summary>
     /// Runs TAA (unless it is off), the depth of field when it is on, then the composite into <see cref="Target"/>.
     /// </summary>
     public void End()

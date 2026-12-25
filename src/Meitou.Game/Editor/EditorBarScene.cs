@@ -191,6 +191,7 @@ sealed class EditorBarScene(GameHost host, CharacterEditorHost editor)
         }
         EditorBar = bar;
         _editorBarEpoch = epoch;
+        host.Gpu.PostChain?.ResetHistory();
         objects.AddRuntime(bar.Placement);
         var lamps = WorldLights.ForBuilding(db, world.Levels, new ResolvedBuilding(bar.Placement, record, bar.Origin, false), world.Layouts);
         for (int i = 0; i < lamps.Count; i++)
@@ -225,6 +226,7 @@ sealed class EditorBarScene(GameHost host, CharacterEditorHost editor)
         (EditorBarReady, _editorBarLaidOut) = (false, null);
         if (!host.Player.CharacterEditor.EditorOpen) _editorBarMissing = false;
         if (EditorBar is null) return;
+        host.Gpu.PostChain?.ResetHistory();
         if (host.ActiveObjects is { } objects && objects.Staged == EditorBar.Ground) objects.Staged = null;
         _editorCrowd.Clear();
         EditorBar = null;

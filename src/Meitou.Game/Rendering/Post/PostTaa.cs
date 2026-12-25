@@ -195,6 +195,17 @@ sealed class PostTaa : IDisposable
         _taa.Dispose();
     }
 
+    /// <summary>
+    /// Forgets the temporal history (TAA, external upscaler, previous camera and sun motion): the next frame starts afresh.
+    /// </summary>
+    public void ResetHistory()
+    {
+        _historyValid = false;
+        _externalValid = false;
+        _previousValid = false;
+        _sunTracker.Reset();
+    }
+
     #endregion
 
     #region Frame
@@ -439,10 +450,7 @@ sealed class PostTaa : IDisposable
                 Use: TextureUse.ColourTarget | TextureUse.Sampled, Name: "post taa history"));
         }
 
-        _historyValid = false;
-        _externalValid = false;
-        _previousValid = false;
-        _sunTracker.Reset();
+        ResetHistory();
     }
 
     /// <summary>
