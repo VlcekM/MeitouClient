@@ -168,7 +168,8 @@ any sneaker in sight within 0.5 to 2 s. A player's character instead spots a **c
 its drawn facing, the light and contrast range, the posture and sneaking factors, the ray and the spot meter, with the sneaker's stealth term less
 the looker's perception (`StatGetter`'s modified perception, the crossbows' term with the worn gear's bonus and the light, as a share of 100; never
 below 0) in both the view factor and the spot time. Contested: the sneaker is of a human faction off the looker's side (a rival clan), or a code mod
-set `CharacterCold.ContestedSneak` on it, and is not of the looker's side (the same human faction, or allied by treaty or coalition). Such a sneaker
+set `CharacterCold.ContestedSneak` on it, and is not of the looker's side (the same human faction, or allied by treaty or coalition; a mod's mark
+is not weighed against NPC relations). Such a sneaker
 skips the squad's shared sightings, as a rival clan's does above. NPC lookers and every other pair keep the original's rules. Meitou:
 `SightMap.Contests` and `SneakStealth`, read by `SightMap.Sees` (aggro, crime witnesses, bounty spotting) and the spot meter
 (`AggroSystem.SpotsSneaker`). **Verified** by `ContestedSneakTests` and `AggroTests` (synthetic worlds).

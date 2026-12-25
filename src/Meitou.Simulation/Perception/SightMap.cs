@@ -1371,8 +1371,9 @@ public sealed class SightMap
     /// <summary>
     /// Whether the player's character in <paramref name="looker"/> spots the sneaker in <paramref name="target"/> as an NPC spots the player's
     /// (<b>Engine</b>, docs/game/perception.md "Contested sneaking"): the target is of a human faction off the looker's side (multiplayer), or a
-    /// code mod marked it (<see cref="CharacterCold.ContestedSneak"/>), and is not of the looker's side. Off a side: neither the same faction nor
-    /// allied by treaty or coalition (<see cref="FactionRelations.IsTacticalAlly"/>). An NPC looker never contests: it has the cone anyway.
+    /// code mod marked it (<see cref="CharacterCold.ContestedSneak"/>), and is not of the looker's side (<see cref="AggroSystem.SameSide"/>: the
+    /// same human faction, or allied by treaty or coalition). A mark is not weighed against NPC relations: the mod chose it. An NPC looker never
+    /// contests: it has the cone anyway.
     /// </summary>
     public bool Contests(int looker, int target)
     {
@@ -1380,7 +1381,8 @@ public sealed class SightMap
 
         var a = _side[looker];
         var b = _side[target];
-        if (a is not null && b is not null && (a == b || _relations?.IsTacticalAlly(a.Index, b.Index) == true)) return false;
+        bool sameSide = _relations is not null ? AggroSystem.SameSide(_relations, a, b) : a is not null && a == b;
+        if (sameSide) return false;
 
         return _contested[target] || b is not null;
     }

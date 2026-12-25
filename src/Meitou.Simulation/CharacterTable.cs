@@ -1818,7 +1818,8 @@ public sealed class CharacterCold
     /// <summary>
     /// <b>Engine</b> (code mods): while this character sneaks, the player's characters spot it as an NPC spots the player's sneaker, with the
     /// view cone, the light and its stealth less the looker's perception (docs/game/perception.md "Contested sneaking"), not by their all-round
-    /// sight. A rival human clan's sneaker is spotted that way without it. Not saved: a mod sets it again after a load.
+    /// sight. A rival human clan's sneaker is spotted that way without it. Not saved: a mod sets it again after a load. One flag for every mod:
+    /// a mod clears only a mark it set itself.
     /// </summary>
     public bool ContestedSneak { get; set; }
 
