@@ -1891,16 +1891,21 @@ name, the channel tooltip and Metal have not run against a live server; the cont
 `MeitouVoiceHud.cs`, `FaithfulVoiceHud.cs`.
 
 - **Codec and capture**: 24 kHz mono, 20 ms frames (480 samples) captured via OpenAL Soft (`ALC_EXT_CAPTURE`, loaded only when audio is active)
-  and encoded with Opus (`Concentus` 2.2.3, VOIP mode, 24 kbps, in-band FEC, up to 512 bytes per frame; 0-byte payload marks end of speech).
+  and encoded with Opus (`Concentus` 2.2.3, VOIP mode, 24 kbps, up to 512 bytes per frame; 0-byte payload marks end of speech).
+  Concentus writes no FEC copies at these settings even with `UseInbandFEC` on (**Observed**: same packet sizes at any expected loss, and an FEC
+  decode equals PLC).
 - **Transport**: sent through `IConnection.TrySendUnreliable` (`DeliveryMethod.Unreliable` on UDP without consuming the reliable ACK window;
   `k_nSteamNetworkingSend_Unreliable | k_nSteamNetworkingSend_NoDelay` on Steam P2P with a single-chunk `Unreliable` framing byte; queue-capped
   fallback on TCP).
-- **Server routing (`HubVoice`)**: runs on the tick thread beside `HubChat` (works while paused). Server-muted identities (`HubModeration.IsMuted`)
+- **Server routing (`HubVoice`)**: while a player speaks, the tick thread renews who hears it every 50 ms (`VoiceRoute`; works while paused) and
+  the transport's thread relays each frame by it on arrival (`IConnection.UnreliableReceived`), so a tick's length adds no delay or bursts. The
+  first frame, and every frame on TCP and loopback, goes through the tick thread. Server-muted identities (`HubModeration.IsMuted`)
   are dropped, and a per-identity token bucket (75 burst, 60/s refill) caps floods. Speaker is the sender's first living selected character (falling
   back to the faction's first living character). Relayed to seated clients (excluding sender) whose camera view (within 1.5x radius) or active speaker
   is within `--voice-radius` (default: same as `--chat-local-radius`, 2250 world units, `WorldRules.VoiceRadius`); under `ForceCameraLeash` in Clans mode, non-admins also require a
   living faction character within `--voice-radius`. `--no-voice` disables voice (`WorldRules.VoiceChat`).
-- **Playback and spatialisation (`VoiceMixer`)**: per-seat jitter ring buffer (40 ms target prefill, Opus PLC up to 3 lost frames) resampled to the
+- **Playback and spatialisation (`VoiceMixer`)**: per-seat jitter buffer (`VoiceJitterBuffer`: 60 to 240 ms gathered first, one frame longer for each
+  late frame waited for, shorter again by playing 3% faster while frames stay spare; Opus PLC fills in lost and late frames), resampled to the
   output rate and mixed into `AudioOutput` after `WwisePlayer.Mix` (before the peak limiter), so voice is unaffected by Wwise pause ducking or
   voice caps. Stereo panning follows the audio listener (`Spatial.Locate`); quadratic distance rolloff runs from `min(150, radius * 0.15)` to
   `VoiceRadius` from the camera pivot (with gentle high-zoom attenuation) or the selected character's ears when `HearFromSelected` is on.

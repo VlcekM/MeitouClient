@@ -205,6 +205,7 @@ public sealed class ReplicationHub : IDisposable
         int sendRate = Math.Max(1, server.SendRate);
         _joiner.Step(world, _clients, _sender.Epoch, sendRate);
         _inbound.Refresh(world, _clients);
+        _voice.Refresh(world, _clients);
         _inbound.Cull(world, _clients);
         foreach (string line in world.TakeAnnouncements()) _chat.AnnounceWorld(_clients, line);
         Stats.Pump.Add(HubStats.MsSince(start));
@@ -222,6 +223,7 @@ public sealed class ReplicationHub : IDisposable
         _sender.Settle();
         _joiner.NewWorld();
         HubInbound.Reseat(_clients);
+        HubVoice.DropRoutes(_clients);
         _world = world;
     }
 
