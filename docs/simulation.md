@@ -3817,6 +3817,10 @@ Engine rules (`Population/NestRespawn`, each roam check, serial, loaded or not):
   then make its squads: its next load fills it, a loaded one makes a squad a turn, none with a player character within 1250.
 - It waits while an outpost of a player's faction reaches the nest (centres within the outpost's radius plus the nest's `size radius`), and
   never comes for a nest with no `roaming squads` or whose new pool is below one member. A nest found wiped out again starts a new clock.
+- With `--relocate-nests` (`relocateNests`, default off), freely placed nests wait for their zone to load, players and cameras to clear
+  the old camp and a walkable spot in the same zone and biome at least 1250 units away. Each check tries up to 16 spots, avoiding players,
+  cameras, towns, outposts and other nests. The outpost check applies at the destination. Fixed-marker and ungrouped nests respawn in place.
+  Moving a camp resets discovery for every faction and moves its furniture without granting fresh loot.
 - Saved: the clock in the nest's state ([save keys](formats/save.md)). A save without it starts a `ded` nest's clock at the first check after
   the load.
 

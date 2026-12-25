@@ -11,7 +11,7 @@ namespace Meitou.Simulation.Population;
 /// <item>Once due the nest is wiped out no more and its roaming pool is a new nest's (<see cref="PopulationSettings.NestShare"/> of its desired
 /// max), so its next load, or its next turn while loaded, makes its squads again under the nest's own rules: none with a player character within
 /// <see cref="PopulationSystem.NestGuardRadius"/>.</item>
-/// <item>It waits while a player's outpost reaches the nest (<see cref="Free"/>), and never comes for a nest whose new pool holds no one.</item>
+/// <item>It waits while a player's outpost reaches the nest (<see cref="Ready"/>), and never comes for a nest whose new pool holds no one.</item>
 /// </list>
 /// Runs on the population's roam check, serial.
 /// </summary>
@@ -19,7 +19,7 @@ internal sealed class NestRespawn(PopulationSystem population, PopulationData da
 {
     /// <summary>
     /// Each wiped-out nest's clock, in wild site order: it starts at this check and, once the option's hours old, the nest stands again
-    /// (<see cref="Revive"/>) unless something holds it (<see cref="Free"/>).
+    /// (<see cref="Revive"/>) unless something holds it (<see cref="Ready"/>).
     /// </summary>
     internal void Step(World world)
     {
@@ -32,7 +32,10 @@ internal sealed class NestRespawn(PopulationSystem population, PopulationData da
             if (sites[i].Kind != WildKind.Nest || population.NestPoolsOf(i) is not { Ded: true } pools) continue;
 
             if (pools.WipedSince < 0) pools.WipedSince = world.GameHours;
-            else if (world.GameHours - pools.WipedSince >= hours && Free(world, sites[i], pools)) Revive(sites[i], pools);
+            else if (world.GameHours - pools.WipedSince >= hours && Ready(world, sites[i], pools))
+            {
+                Revive(sites[i], pools);
+            }
         }
     }
 
@@ -41,10 +44,21 @@ internal sealed class NestRespawn(PopulationSystem population, PopulationData da
     /// again at its first turn), and no outpost of a player's faction reaches it (the outpost's radius and the nest's <c>size radius</c> from
     /// centre to centre), so no squad is made among a player's buildings.
     /// </summary>
-    bool Free(World world, WildSite site, SitePools pools)
+    bool Ready(World world, WildSite site, SitePools pools)
     {
-        if (site.Nest is not { RoamingSquads.Count: > 0 } nest || NewPool(pools) < 1) return false;
-        if (population.WildCentreOf(site.Index) is not { } centre) return true;
+        if (site.Nest is not { RoamingSquads.Count: > 0 } || NewPool(pools) < 1) return false;
+        if (world.Settings.Server?.RelocateNests == true && population.CanRelocate(site))
+            return population.TryRelocate(world, site, this);
+
+        return population.WildCentreOf(site.Index) is not { } centre || Free(world, site, centre);
+    }
+
+    /// <summary>
+    /// Whether a nest at this centre would clear every player outpost.
+    /// </summary>
+    internal bool Free(World world, WildSite site, Vector2 centre)
+    {
+        var nest = site.Nest!;
 
         foreach (var town in world.Buildings.Towns)
         {

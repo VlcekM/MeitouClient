@@ -155,6 +155,11 @@ sealed class GameOptions
     public float NestRespawn { get; set; }
 
     /// <summary>
+    /// Try a new location in the same zone when a nest respawns on the server.
+    /// </summary>
+    public bool RelocateNests { get; set; }
+
+    /// <summary>
     /// Camp loot and home container stock come back after this many game hours (<c>--loot-respawn</c>, with <c>--server</c>;
     /// <see cref="Simulation.ServerScaling.LootRespawnHours"/>); 0: never.
     /// </summary>
@@ -831,6 +836,7 @@ sealed class GameOptions
           --boss-leash <metres>     with --server: pursuit radius for bosses and guards at home, 0-500 (default 500, 0 disables)
           --boss-guards <factor>     with --server: a living unique character's guard squads at home are made this many times as large, 1-10 (default 1)
           --boss-guard-respawn <hours> with --server: boss guards under that size for that many game hours are made again (default 0: never)
+          --relocate-nests           with --server: try a new location in the same zone on nest respawn (default off)
           --nest-respawn <hours>     with --server: a nest wiped out for that many game hours stands again as a new one (default 0: never)
           --loot-respawn <hours>     with --server: nest loot and town container stock come back that many game hours after being taken or opened (default 0: never)
           --unique-respawn <hours>   with --server: a town's artifacts and special items gone from its containers are put back after that many game hours (default 0: never)
@@ -1277,6 +1283,9 @@ sealed class GameOptions
             case "--boss-guard-respawn":
                 g.BossGuardRespawn = ParseRespawnHours(Next(), a);
                 break;
+            case "--relocate-nests":
+                g.RelocateNests = true;
+                break;
             case "--nest-respawn":
                 g.NestRespawn = ParseRespawnHours(Next(), a);
                 break;
@@ -1628,6 +1637,7 @@ sealed class GameOptions
             BossAttackSlots = BossAttackSlots,
             BossRespawnHours = BossRespawn,
             NestRespawnHours = NestRespawn,
+            RelocateNests = RelocateNests,
             LootRespawnHours = LootRespawn,
             UniqueRespawnHours = UniqueRespawn,
             BarRecruitRespawnHours = BarRecruitRespawn,

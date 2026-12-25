@@ -11221,6 +11221,12 @@ msgstr "Nester kehren zurück"
 msgid "A wiped-out nest stands again after this many game hours (0: never)."
 msgstr "Ein ausgelöschtes Nest entsteht nach so vielen Spielstunden neu (0: nie)."
 
+msgid "Relocate nests"
+msgstr "Nester verlegen"
+
+msgid "When nests respawn, try a new spot in the same zone."
+msgstr "Beim Wiedererscheinen von Nestern einen neuen Platz in derselben Zone suchen."
+
 msgid "Loot respawn"
 msgstr "Beute kehrt zurück"
 

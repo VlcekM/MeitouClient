@@ -12027,6 +12027,12 @@ msgstr "巢穴重生"
 msgid "A wiped-out nest stands again after this many game hours (0: never)."
 msgstr "被清空的巢穴在这么多游戏小时后重新出现（0：从不）。"
 
+msgid "Relocate nests"
+msgstr "迁移巢穴"
+
+msgid "When nests respawn, try a new spot in the same zone."
+msgstr "巢穴重生时，在同一区域内尝试寻找新位置。"
+
 msgid "Loot respawn"
 msgstr "战利品刷新"
 

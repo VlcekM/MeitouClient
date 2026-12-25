@@ -41,6 +41,25 @@ public sealed record WildSite(int Index, WildKind Kind, ZoneCoordinate Zone, int
     /// in the world stay and count where they stand until its zone unloads.
     /// </summary>
     public bool Retired { get; init; }
+
+    /// <summary>
+    /// Original spot of a relocated nest, used to match its seeded layout roll after a reload.
+    /// </summary>
+    internal Vector2? OriginalSpot { get; init; }
+
+    /// <summary>
+    /// The saved horizontal coordinates of the original spot.
+    /// </summary>
+    internal const string OriginalX = "meitou nest origin x", OriginalZ = "meitou nest origin z";
+
+    /// <summary>
+    /// A saved nest's original spot if it moved.
+    /// </summary>
+    internal static Vector2? OriginOf(Saving.SavedNest nest)
+    {
+        var values = nest.State.Floats;
+        return values.TryGetValue(OriginalX, out float x) && values.TryGetValue(OriginalZ, out float z) ? new Vector2(x, z) : null;
+    }
 }
 
 /// <summary>
@@ -903,7 +922,7 @@ public sealed partial class PopulationSystem
             int faction = town.Faction is { } f ? _data.FactionIndex(f) : -1;
             _sites.Add(new WildSite(_sites.Count, WildKind.Nest, WorldLayout.ZoneOf(n.Position.X, n.Position.Z), g, town, faction,
                 [new Vector2(n.Position.X, n.Position.Z)], n.Instance,
-                rollKey ?? Rng.Mix(SeedSalts.NestLayout ^ Rng.StableHash(n.Instance))));
+                rollKey ?? Rng.Mix(SeedSalts.NestLayout ^ Rng.StableHash(n.Instance))) { OriginalSpot = WildSite.OriginOf(n) });
         }
 
         /// <summary>
@@ -911,7 +930,11 @@ public sealed partial class PopulationSystem
         /// for none.
         /// </summary>
         Saving.SavedNest? SavedAt(List<Vector2> spots, float near) =>
-            _saved.FirstOrDefault(n => spots.Any(s => Vector2.DistanceSquared(s, new Vector2(n.Position.X, n.Position.Z)) < near * near));
+            _saved.FirstOrDefault(n =>
+            {
+                var origin = WildSite.OriginOf(n) ?? new Vector2(n.Position.X, n.Position.Z);
+                return spots.Any(s => Vector2.DistanceSquared(s, origin) < near * near);
+            });
 
         /// <summary>
         /// The save's nest <paramref name="held"/> takes over roll <paramref name="key"/> of group <paramref name="g"/>; returns whether it takes a
@@ -1946,8 +1969,92 @@ public sealed partial class PopulationSystem
         }
 
         // keyed by place: a save names its cages
-        var layout = topUp ? null : NestFurniture.Scatter(_data.Db, nest, c, walk, seed, $"nest{(int)c.X},{(int)c.Y}:");
+        var layout = topUp ? null : NestLayoutAt(nest, c, walk, seed);
         return new BuiltWild(site.Index, loadId, c, squads, rolls, exhausted, topUp, layout);
+    }
+
+    /// <summary>
+    /// Both initial placement and relocation name the camp's cages by position.
+    /// </summary>
+    NestLayout NestLayoutAt(TownData nest, Vector2 c, IWalkability walk, ulong seed) =>
+        NestFurniture.Scatter(_data.Db, nest, c, walk, seed, $"nest{(int)c.X},{(int)c.Y}:");
+
+    #endregion
+
+    #region Server nest relocation
+
+    /// <summary>
+    /// Only freely placed nests may move. Fixed markers and ungrouped saves retain their positions.
+    /// </summary>
+    internal bool CanRelocate(WildSite site) => site.Group >= 0 && _data.Biomes is { } biomes && !biomes.Groups[site.Group].NestsAtFixedMarkersOnly;
+
+    /// <summary>
+    /// Wait for the loaded zone so the navmesh can validate the new camp. Leave an occupied old camp alone.
+    /// </summary>
+    internal bool TryRelocate(World world, WildSite site, NestRespawn respawn)
+    {
+        var state = _wildStates[site.Index];
+        if (state.Status != SiteStatus.Loaded || state.Pending || !_active.Contains(site.Zone)) return false;
+
+        var old = WildCentreOf(site.Index) ?? site.Spots[0];
+        var players = PlayerSpots(world);
+        if (PlayerNear(players, old, NestGuardRadius) || FocusBlocksNest(world, old)) return false;
+
+        var (x, z) = WorldLayout.ZoneOrigin(site.Zone);
+        ulong draw = SeedSalts.NestPlace;
+        float Offset() => WorldLayout.ZoneSize * Rng.Float(Rng.Hash(world.Seed, site.Key ^ (ulong)world.Tick, RngPurpose.Spawn, draw++));
+
+        for (int i = 0; i < 16; i++)
+        {
+            var next = new Vector2((float)x + Offset(), (float)z + Offset());
+            if (Vector2.DistanceSquared(old, next) < NestGuardRadius * NestGuardRadius) continue;
+            if (!ClearNestSpot(world, site, next, players) || !respawn.Free(world, site, next)) continue;
+
+            MoveNest(world, site, old, next);
+            return true;
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// Keep the nest in its biome and away from players, towns and other nests.
+    /// </summary>
+    bool ClearNestSpot(World world, WildSite site, Vector2 at, Vector2[] players)
+    {
+        var (cx, cz) = WeatherAreas.CellOf(at.X, at.Y);
+        if (_data.Biomes!.GroupOf(cx, cz) != site.Group || WorldLayout.ZoneOf(at.X, at.Y) != site.Zone) return false;
+        if (PlayerNear(players, at, NestGuardRadius) || FocusBlocksNest(world, at)) return false;
+        if (InsideNearestTown(_data, at, SideOf(world).Towns)) return false;
+        if (SpotGround(at, world.Walkability, RegionsOf(world)) is null) return false;
+
+        foreach (var other in WildSites)
+        {
+            if (other.Index == site.Index || other.Nest is null) continue;
+
+            float gap = Math.Max(NestGuardRadius, other.Nest.SizeRadius + site.Nest!.SizeRadius);
+            var centre = WildCentreOf(other.Index) ?? other.Spots[0];
+            if (Vector2.DistanceSquared(centre, at) < gap * gap) return false;
+        }
+
+        return ZoneGate is null || LayoutZonesReady(site.Nest!, at);
+    }
+
+    /// <summary>
+    /// Keep the site and its save handle. Rebuild the furniture without issuing another set of loot.
+    /// </summary>
+    void MoveNest(World world, WildSite site, Vector2 old, Vector2 next)
+    {
+        int i = site.Index;
+        var layout = NestLayoutAt(site.Nest!, next, world.Walkability, world.Seed);
+        if (layout.IsEmpty) FoldCamp(world, i);
+        else StandCamp(world, i, layout, site.Faction, next, site.Nest!.Id, -1, fresh: false);
+
+        _wildSites![i] = site with { Spots = [next], OriginalSpot = site.OriginalSpot ?? old };
+        _wildCentres[i] = next;
+        _placedNests = null;
+
+        foreach (var faction in world.Players.Factions) faction.ForgetCamp(i);
     }
 
     #endregion

@@ -11637,6 +11637,12 @@ msgstr "Reaparecimento de ninhos"
 msgid "A wiped-out nest stands again after this many game hours (0: never)."
 msgstr "Um ninho aniquilado volta a existir após este número de horas de jogo (0: nunca)."
 
+msgid "Relocate nests"
+msgstr "Realocar ninhos"
+
+msgid "When nests respawn, try a new spot in the same zone."
+msgstr "Quando os ninhos reaparecerem, procurar outro local na mesma zona."
+
 msgid "Loot respawn"
 msgstr "Reaparecimento de saque"
 

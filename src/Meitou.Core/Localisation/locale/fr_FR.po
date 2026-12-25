@@ -11221,6 +11221,12 @@ msgstr "Réapparition des nids"
 msgid "A wiped-out nest stands again after this many game hours (0: never)."
 msgstr "Un nid anéanti réapparaît après ce nombre d'heures de jeu (0 : jamais)."
 
+msgid "Relocate nests"
+msgstr "Déplacer les nids"
+
+msgid "When nests respawn, try a new spot in the same zone."
+msgstr "Chercher un autre emplacement dans la même zone quand un nid réapparaît."
+
 msgid "Loot respawn"
 msgstr "Réapparition du butin"
 

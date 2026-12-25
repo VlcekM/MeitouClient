@@ -11225,6 +11225,12 @@ msgstr "Возрождение гнёзд"
 msgid "A wiped-out nest stands again after this many game hours (0: never)."
 msgstr "Уничтоженное гнездо появляется снова через столько игровых часов (0: никогда)."
 
+msgid "Relocate nests"
+msgstr "Перемещать гнёзда"
+
+msgid "When nests respawn, try a new spot in the same zone."
+msgstr "При возрождении гнезда искать другое место в той же зоне."
+
 msgid "Loot respawn"
 msgstr "Возрождение добычи"
 

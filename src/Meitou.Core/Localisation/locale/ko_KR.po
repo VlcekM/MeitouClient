@@ -11217,6 +11217,12 @@ msgstr "둥지 재등장"
 msgid "A wiped-out nest stands again after this many game hours (0: never)."
 msgstr "전멸한 둥지가 이만큼의 게임 시간 뒤에 다시 생깁니다(0: 안 함)."
 
+msgid "Relocate nests"
+msgstr "둥지 위치 변경"
+
+msgid "When nests respawn, try a new spot in the same zone."
+msgstr "둥지가 다시 생성될 때 같은 구역 안에서 다른 위치를 찾습니다."
+
 msgid "Loot respawn"
 msgstr "전리품 재생성"
 

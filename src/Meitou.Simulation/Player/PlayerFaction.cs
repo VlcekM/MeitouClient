@@ -288,6 +288,14 @@ public sealed class PlayerFaction
     public IReadOnlyList<CampView> Camps { get; private set; } = [];
 
     /// <summary>
+    /// A relocated nest must be discovered again at its new position.
+    /// </summary>
+    internal void ForgetCamp(int site)
+    {
+        if (Camps.Any(c => c.Site == site)) Camps = [.. Camps.Where(c => c.Site != site)];
+    }
+
+    /// <summary>
     /// Adds <paramref name="flags"/> to a camp's knowledge (adding the camp when new) and fills in its position when it has none; true when that
     /// changed it.
     /// </summary>

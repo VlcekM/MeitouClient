@@ -11217,6 +11217,12 @@ msgstr "巣の復活"
 msgid "A wiped-out nest stands again after this many game hours (0: never)."
 msgstr "全滅した巣は、このゲーム内時間が経つと復活します（0: なし）。"
 
+msgid "Relocate nests"
+msgstr "巣の位置を変更"
+
+msgid "When nests respawn, try a new spot in the same zone."
+msgstr "巣が再出現するときに、同じゾーン内で別の場所を探します。"
+
 msgid "Loot respawn"
 msgstr "戦利品の再配置"
 

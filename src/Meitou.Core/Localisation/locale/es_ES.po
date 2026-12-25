@@ -11221,6 +11221,12 @@ msgstr "Reaparición de nidos"
 msgid "A wiped-out nest stands again after this many game hours (0: never)."
 msgstr "Un nido aniquilado vuelve a levantarse tras estas horas de juego (0: nunca)."
 
+msgid "Relocate nests"
+msgstr "Reubicar nidos"
+
+msgid "When nests respawn, try a new spot in the same zone."
+msgstr "Al reaparecer los nidos, buscar otro lugar en la misma zona."
+
 msgid "Loot respawn"
 msgstr "Reaparición de botín"
 
