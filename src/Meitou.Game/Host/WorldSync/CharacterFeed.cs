@@ -632,12 +632,12 @@ sealed class CharacterFeed(GameHost host)
         bool hidden = host.Interiors.HiddenIndoors.Contains(c.Id);
         var pos = EffectivePosition(c);
         var instance = new CharacterInstance(DrawKey(c.Id), look, pos, CharacterPoseBlending.DrawnYaw(c), [])
-            { Scale = c.Scale, Hidden = hidden, Build = c.Build, IsPlayer = c.IsPlayer };
+            { Scale = c.Scale, Hidden = hidden, Build = c.Build, IsPlayer = c.IsPlayer, Character = c.Id };
         list.Distant.Add(instance);
         if (hatless is not null) HatLooks.ListHidden(list.Distant, in instance, hatless);
         if (heldPending is not null)
             list.Distant.Add(new CharacterInstance(DrawKey(c.Id) ^ (1L << 55), heldPending, pos, CharacterPoseBlending.DrawnYaw(c), [])
-                { Hidden = true, IsPlayer = c.IsPlayer });
+                { Hidden = true, IsPlayer = c.IsPlayer, Character = c.Id });
     }
 
     /// <summary>
@@ -850,7 +850,7 @@ sealed class CharacterFeed(GameHost host)
         if (pending is null) return;
 
         list.Add(new CharacterInstance(DrawKey(c.Id) ^ (1L << 55), pending, instance.Position, instance.Yaw, instance.Poses)
-            { Hidden = true, IsPlayer = c.IsPlayer });
+            { Hidden = true, IsPlayer = c.IsPlayer, Character = c.Id });
     }
 
     /// <summary>
@@ -898,7 +898,7 @@ sealed class CharacterFeed(GameHost host)
         var anchor = AnchorOf(before, c, fill.Alpha);
         bool staged = inBar is null ? fill.Editing is not null : inBar is { Clip: not null };
         var instance = Drawn(c, look, position, yaw, poses, rotation, bones, hidden, fullRated)
-            with { Anchor = anchor, UnitMovement = c.InBed, Ik = IkModeOf(c, anchor, staged) };
+            with { Anchor = anchor, UnitMovement = c.InBed, Ik = IkModeOf(c, anchor, staged), Character = c.Id };
 
         if (photoLook.Weapon is { } weaponDrawn) instance = instance with { WeaponDrawn = weaponDrawn };
         if (photoLook.NoWeapon || photoLook.HeadPitch != 0)

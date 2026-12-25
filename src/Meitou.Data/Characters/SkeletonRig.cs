@@ -723,6 +723,63 @@ public sealed class PoseScratch
     }
 
     /// <summary>
+    /// Turns a posed bone and everything under it about the bone's joint by <paramref name="turn"/>, in model space (+X left, +Y up, +Z
+    /// forward). For after <see cref="PoseDerived"/> and before the skin matrices are written.
+    /// </summary>
+    public void Turn(int bone, Quaternion turn)
+    {
+        var pivot = DerivedPosition[bone];
+        foreach (int h in _rig.Order)
+        {
+            if (!Under(h, bone)) continue;
+
+            DerivedRotation[h] = Quaternion.Normalize(turn * DerivedRotation[h]);
+            DerivedPosition[h] = pivot + Vector3.Transform(DerivedPosition[h] - pivot, turn);
+        }
+    }
+
+    /// <summary>
+    /// Moves a posed bone and everything under it by <paramref name="offset"/> in model space.
+    /// </summary>
+    public void Move(int bone, Vector3 offset)
+    {
+        foreach (int h in _rig.Order)
+        {
+            if (Under(h, bone)) DerivedPosition[h] += offset;
+        }
+    }
+
+    /// <summary>
+    /// Turns <paramref name="bone"/> only as far as needed for the line from it to <paramref name="tip"/> to lean at least
+    /// <paramref name="radians"/> towards <paramref name="toward"/> (the lean: the line's angle out of the plane square to that direction). A
+    /// limb that already leans that far stays, so callers asking for one direction get the largest request and not their sum.
+    /// <paramref name="weight"/> (0 to 1) is the share of the missing angle that is turned. Nothing happens unless the tip is under the bone,
+    /// as turning the bone would not move it.
+    /// </summary>
+    public void LeanAtLeast(int bone, int tip, Vector3 toward, float radians, float weight = 1)
+    {
+        var along = DerivedPosition[tip] - DerivedPosition[bone];
+        if (!Under(tip, bone) || along.LengthSquared() < 1e-12f || toward.LengthSquared() < 1e-12f) return;
+
+        along = Vector3.Normalize(along);
+        toward = Vector3.Normalize(toward);
+        float missing = Math.Min(radians, MathF.PI / 2) - MathF.Asin(Math.Clamp(Vector3.Dot(along, toward), -1, 1));
+        var axis = Vector3.Cross(along, toward);
+        if (missing <= 0 || axis.LengthSquared() < 1e-12f) return;
+
+        Turn(bone, Quaternion.CreateFromAxisAngle(Vector3.Normalize(axis), missing * Math.Clamp(weight, 0, 1)));
+    }
+
+    /// <summary>
+    /// Whether bone <paramref name="h"/> is <paramref name="bone"/> or a descendant of it.
+    /// </summary>
+    bool Under(int h, int bone)
+    {
+        while (h >= 0 && h != bone) h = _rig.Parent[h];
+        return h == bone;
+    }
+
+    /// <summary>
     /// Poses the derived transforms; <paramref name="overrides"/> (null: none) replaces the model-space rotations of some bones afterwards, and their
     /// children follow. <paramref name="unitMovement"/>: the translations at scale 1 whatever the shape's movement scale (the original sets the
     /// skeleton's to 1 while the character lies in a bed, <c>FUN_14052bb10</c>, docs/animation.md "In a bed or a cage").
