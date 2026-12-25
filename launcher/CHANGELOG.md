@@ -3,6 +3,32 @@
 Released with tags `launcher-v<version>` by `.github/workflows/launcher-release.yml`; each release needs its `## v<version>` section,
 grouping `- ` bullets under `### Category` subheadings (omit subheadings only for tiny single-topic releases).
 
+## v1.31.0
+
+### Mods
+
+- Organize mods on a board with color-coded categories. Drag mods between columns and enable or disable a whole category at once.
+- Scan enabled mods for conflicting records, overridden files and dependency problems. See which mod wins each conflict.
+- Filter conflicts by mod, record or file, hide expected patch overrides and copy the report.
+- Copy enabled mods from the current list or a saved preset for feedback, or copy a shareable load order for Paste.
+- The compact two-row toolbar leaves more room for mods. Dragging shows the drop position and scrolls smoothly near the list edges.
+
+### Graphics
+
+- Faithful and Meitou have separate presets. Faithful shows original Kenshi settings, while Meitou also includes enhanced effects.
+- Search across all Graphics tabs and see each setting's performance impact. Tabs and preset controls stay visible as you scroll.
+- Selecting a preset shows its values immediately. Medium turns off terrain parallax (#3491, #3492).
+- Added Potato to Graphics and the benchmark, and revised Low. Existing Low selections move to Potato to keep their previous settings (#3522).
+- Manage custom visual styles and share codes from one menu. Fixed the blank selection for Faithful and custom styles.
+- First hardware detection enables DLSS Frame Generation on supported RTX 40 series and newer cards. Saved choices take priority.
+
+### Interface and startup
+
+- Added Ukrainian (#3520) and smoother mouse wheel scrolling throughout the launcher.
+- The server browser can read mod lists from newer server builds (#3627).
+- On Linux, **Launch as Kenshi on Steam** now loads the Steam overlay (#3542).
+- Fixed muffled headphone audio during video playback (#3513).
+
 ## v1.30.0
 
 - Enable **Leave new mods disabled** to review new subscriptions and local mods before adding them to your load order (#3269).
