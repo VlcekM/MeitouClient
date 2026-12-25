@@ -243,11 +243,12 @@ then stops. The push does not move live particles. It copies the unit wind direc
 direction times the wind speed times `wind speed mult`, and when `max wind span rate` is above 0 scales the remembered fixed
 emission rates by `clamp((speed − min) / (max − min), 0, 1)`. With `wind direction emission`, each emitter's original direction
 keeps its Y and takes the unit wind's X and Z; that vector is normalised and stored as the emitter's direction and as the new
-original, so a later push reads the rewritten direction. `Furnace_smoke` has `wind affected` and `wind direction emission`,
-direction `400 500 40`, span 0–0 and no `LinearForce`: the first push leaves the plume nearly upright, and pushes during a wind
-change turn later emissions toward the wind. Meitou applies the same push when the simulation starts and on those weather frames,
-scales emission by the span factor while the effect is wind-affected, and does not slide particles by the wind. Wandering units
-still add the wind to the node's step.
+original, so a later push reads the rewritten direction. `Furnace_smoke` has `wind affected` and `wind direction emission`, direction `400 500 40`, span 0–0 and no `LinearForce`:
+the first push leaves the plume nearly upright, and in the original repeated pushes during a wind change divide Y by
+`sqrt(1 + Y²)` each frame (`setParticleDirection` overwrites `mOriginalParticleDirection` in `Plugin_ParticleUniverse_x64.dll`),
+flattening the plume horizontally. Meitou applies the same push when the simulation starts and on those weather frames,
+keeps the script's original Y instead of overwriting it (#3159), scales emission by the span factor while the effect is
+wind-affected, and does not slide particles by the wind. Wandering units still add the wind to the node's step.
 
 ## Unknowns
 

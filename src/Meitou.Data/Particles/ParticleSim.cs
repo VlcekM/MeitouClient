@@ -239,11 +239,6 @@ public sealed class ParticleSimulation
         /// </summary>
         public bool CycleEmitted;
         /// <summary>
-        /// The direction a wind push reads: the script <c>direction</c> until the first push, then the unit direction that push stored
-        /// (ParticleUniverse <c>setParticleDirection</c> writes the vector it is given back as the original).
-        /// </summary>
-        public Vector3 OriginalDirection;
-        /// <summary>
         /// The unit direction particles leave along, before the cone.
         /// </summary>
         public Vector3 EmissionDirection;
@@ -336,7 +331,6 @@ public sealed class ParticleSimulation
             Def = def;
             Emitters = [.. def.Emitters.Select(e => new EmitterState
             {
-                OriginalDirection = e.Direction,
                 EmissionDirection = e.Direction.LengthSquared() > 1e-12f ? Vector3.Normalize(e.Direction) : Vector3.UnitY,
             })];
             Forces = [.. def.Affectors.Select(a => a.Force)];
@@ -965,9 +959,10 @@ public sealed class ParticleSimulation
     }
 
     /// <summary>
-    /// One weather wind push (<c>FUN_1404077c0</c>, <c>FUN_140407610</c>): with <c>wind direction emission</c>, each emitter keeps its original Y and
-    /// takes the unit wind's X and Z, then that vector is normalised and stored as the new original; each <c>LinearForce</c> whose name contains
-    /// <c>Wind</c> gets the wind direction times the speed times <c>wind speed mult</c>.
+    /// One weather wind push (<c>FUN_1404077c0</c>, <c>FUN_140407610</c>): with <c>wind direction emission</c>, each emitter keeps its script Y and
+    /// takes the unit wind's X and Z, then normalises it (without writing it back as the original, so repeated pushes during a wind change do not
+    /// collapse Y toward 0 and flatten <c>Furnace_smoke</c>, #3159); each <c>LinearForce</c> whose name contains <c>Wind</c> gets the wind
+    /// direction times the speed times <c>wind speed mult</c>.
     /// </summary>
     void ApplyWind(in ParticleEnvironment env)
     {
@@ -977,13 +972,12 @@ public sealed class ParticleSimulation
         {
             if (env.WindDirectionEmission)
             {
+                var emitters = t.Def.Emitters;
                 for (int e = 0; e < t.Emitters.Length; e++)
                 {
-                    var st = t.Emitters[e];
-                    var rewritten = new Vector3(wind.X, st.OriginalDirection.Y, wind.Y);
+                    var rewritten = new Vector3(wind.X, emitters[e].Direction.Y, wind.Y);
                     if (rewritten.LengthSquared() > 1e-12f) rewritten = Vector3.Normalize(rewritten);
-                    st.OriginalDirection = rewritten;
-                    st.EmissionDirection = rewritten;
+                    t.Emitters[e].EmissionDirection = rewritten;
                 }
             }
 
