@@ -68,7 +68,7 @@ bindings start at 0.
 
 ### Half precision
 
-A shader marks the values it may compute in 16 bits with `HALF` (a local, a parameter or a return type: `HALF vec3 colour`). The compiler
+A shader marks the values it may compute in 16 bits with `HALF` (a local, parameter, return type or struct field: `HALF vec3 colour`). The compiler
 defines it as `mediump` on Metal (`ShaderCompileOptions.HalfPrecision`) and as nothing on Vulkan, whose SPIR-V is then the same as without
 the mark. glslang decorates a `mediump` value, and every operation whose operands are all `mediump` or constants, `RelaxedPrecision`; an
 operation with an unmarked operand stays 32-bit, so the 16-bit set is exactly what is marked (an unmarked value converts on assignment).
@@ -87,6 +87,12 @@ of a test shader compiled both ways, and the Meitou water's MSL.
   light, weight and foam values marked (`WaterRenderer`) took its stage from 9.14 / 7.85 / 5.69 ms to 8.90 / 7.62 / 5.52 and the frame
   0.2 ms down at sea and lake. Marking the shared sky, haze and shadow-filter helpers too took the water stage another 0.1 ms down and the
   terrain stage 0.08 ms up (the frame unchanged), so they are not marked.
+- The terrain layers' colours, weights and shade are marked because Metal's compiler rejects the meshes' marching program without it.
+  **Observed** (Apple M4 Max, macOS 27.3.1, a new game at High): once the layers' coordinates added `uWorldOrigin`, making the pipeline
+  `terrain meshes solid` (parallax on, no probes, Meitou's shadows) failed with "Internal compiler error"; the MSL library itself builds. No
+  single construct is at fault: with one function's body emptied at a time, 25 of 178 copies still failed, 11 of 178 from before the origin,
+  and 2 of 178 with the marks. All 216 mesh variants then compile with each set of attachments a pass can have. A probe of a pipeline must use
+  the pass's own attachment formats: the program that failed in the game compiled with others.
 
 **Observed**, macOS Metal with `Haircut08-hobo`: the shaded, depth-tested editor loses hair layers while an unlit mask agrees with native Kenshi 1.0.68 D3D11.
 Writing the unchanged `gl_FragCoord.z` to `gl_FragDepth` restores 98.9% mask overlap at matched cameras, with depth testing and writes enabled;
