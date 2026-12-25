@@ -456,7 +456,7 @@ internal sealed class TierRungs : ITierRungs
     {
         if (_world.Characters.Cold(_slot) is not { Carrying.IsNone: false } cold) return false;
         if (!Carrying.CarrySystem.CarriesLeader(_world, _slot, cold)) return false;
-        if (_world.SystemOf<Crime.ArrestSystem>() is { Settings.LiftFix: false }) return false;
+        if (_world.SystemOf<Crime.ArrestSystem>() is { LiftFix: false }) return false;
 
         // Started, the goal is the current one, which the scorer raises.
         if (_mind.Goal?.Task.Type != g.Task.Type) score *= _ai.Settings.Continuity;

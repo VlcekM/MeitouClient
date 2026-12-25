@@ -11431,6 +11431,9 @@ msgstr "Ein Clans-Spiel kann nicht zurück zu Koop wechseln."
 msgid "Overridden by host"
 msgstr "Vom Host überschrieben"
 
+msgid "Set when hosting starts"
+msgstr "Wird beim Hosten festgelegt"
+
 msgid "Rule"
 msgstr "Regel"
 

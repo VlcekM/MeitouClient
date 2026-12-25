@@ -53,6 +53,16 @@ sealed class HubReplies : IDisposable
     }
 
     /// <summary>
+    /// Sends <paramref name="client"/> the settings the server's world plays by, <paramref name="json"/>.
+    /// </summary>
+    public void WorldSettings(HubClient client, string json)
+    {
+        _writer.Reset();
+        HubProtocol.WriteWorldSettings(_writer, json);
+        client.Connection.TrySend(_writer.Written);
+    }
+
+    /// <summary>
     /// Tells <paramref name="client"/> why it is refused and closes its connection once the message is written.
     /// </summary>
     public void Reject(HubClient client, string reason)

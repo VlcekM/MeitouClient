@@ -1,3 +1,4 @@
+using System.Text.Json.Nodes;
 using Meitou.Content;
 using Meitou.Game.Rendering.Characters;
 using Meitou.Game.Tutorials;
@@ -34,23 +35,86 @@ static class SettingsLink
 
         if (host.Scene.Database is { } data) menu.LoadedAttackSlots = Simulation.Combat.CombatSystem.LoadedAttackSlots(data);
 
-        // The settings that reach into the running world's systems.
-        menu.AttackSlotsChanged = slots => EachSystem<Simulation.Combat.CombatSystem>(host, combat => combat.UseAttackSlots(slots));
-        menu.GunnerFacingChanged = on => EachSystem<Simulation.Combat.CombatSystem>(host, combat => combat.GunnerFacesBarrel = on);
-        menu.PunchReachChanged = on => EachSystem<Simulation.Combat.CombatSystem>(host, combat => combat.PunchReachFix = on);
-        menu.AnimalMovesChanged = on => EachSystem<Simulation.Combat.CombatSystem>(host, combat => combat.AnimalMovesFix = on);
-        menu.ArmOutKickChanged = on => EachSystem<Simulation.Combat.CombatSystem>(host, combat => combat.ArmOutKickFix = on);
-        menu.TurretAssaultChanged = on => EachSystem<Simulation.Combat.CombatSystem>(host, combat => combat.TurretAssault = on);
-        menu.IndoorShotsChanged = on => EachSystem<Simulation.Combat.CombatSystem>(host, combat => combat.IndoorTargetsNeedSight = on);
-        menu.GateShotsChanged = on => EachSystem<Simulation.Combat.CombatSystem>(host, combat => combat.GatesStopShots = on);
+        // The settings that reach into the running world.
+        menu.WorldSettingsChanged = settings => ApplyWorldSettings(host, settings);
         menu.WorldSwitchChanged = (s, on) =>
         {
             if (host.LocalWorld is { } world) s.Set(world, on);
         };
         menu.TimeSpeedsChanged = () => host.Session.Simulation.SetFastSpeeds(host.Config.FastSpeed, host.Config.FastestSpeed);
-        menu.AnimalsPickUpChanged = on => EachSystem<Simulation.Player.PlayerSystem>(host, players => players.AnimalsPickUp = on);
-        menu.OffscreenChanged = () => ApplyOffscreenSettings(host);
         menu.NoDiskWrites = host.GameOptions.Benchmark is not null;   // nor the look presets beside meitou.user.json
+    }
+
+    /// <summary>
+    /// How each world setting that is not a <see cref="WorldSwitch"/> reaches the running world, by its <see cref="UserConfig"/> property. A new one
+    /// (<see cref="WorldSettingAttribute"/>) gets its line here: the settings menu and a server whose host changes it both apply it through this table.
+    /// </summary>
+    static readonly Dictionary<string, Action<GameHost>> WorldSettingActions = new(StringComparer.OrdinalIgnoreCase)
+    {
+        [nameof(UserConfig.Gameplay)] = ApplyGameplay,
+        [nameof(UserConfig.CagesSpareOwn)] = ApplyGameplay,
+        [nameof(UserConfig.Decapitation)] = ApplyGameplay,
+        [nameof(UserConfig.SquadXp)] = ApplyGameplay,
+        [nameof(UserConfig.SquadSkillXp)] = ApplyGameplay,
+        [nameof(UserConfig.OthersXp)] = ApplyGameplay,
+        [nameof(UserConfig.HealingRate)] = ApplyGameplay,
+        [nameof(UserConfig.AttackSlots)] = Combat((combat, config) => combat.UseAttackSlots(config.AttackSlotsOption)),
+        [nameof(UserConfig.FixGunnerFacing)] = Combat((combat, config) => combat.GunnerFacesBarrel = config.FixGunnerFacing),
+        [nameof(UserConfig.FixPunchReach)] = Combat((combat, config) => combat.PunchReachFix = config.FixPunchReach),
+        [nameof(UserConfig.FixAnimalMoves)] = Combat((combat, config) => combat.AnimalMovesFix = config.FixAnimalMoves),
+        [nameof(UserConfig.FixArmOutKick)] = Combat((combat, config) => combat.ArmOutKickFix = config.FixArmOutKick),
+        [nameof(UserConfig.FixTurretAssault)] = Combat((combat, config) => combat.TurretAssault = config.FixTurretAssault),
+        [nameof(UserConfig.FixIndoorShots)] = Combat((combat, config) => combat.IndoorTargetsNeedSight = config.FixIndoorShots),
+        [nameof(UserConfig.FixGateShots)] = Combat((combat, config) => combat.GatesStopShots = config.FixGateShots),
+        [nameof(UserConfig.FixArrestLifts)] = Arrest((arrests, config) => arrests.LiftFix = config.FixArrestLifts),
+        [nameof(UserConfig.FixArrestChases)] = Arrest((arrests, config) => arrests.LostFix = config.FixArrestChases),
+        [nameof(UserConfig.FixJailExit)] = Arrest((arrests, config) => arrests.ReleaseOutsideFix = config.FixJailExit),
+        [nameof(UserConfig.KeepRoamers)] = ApplyOffscreenSettings,
+        [nameof(UserConfig.OffscreenFights)] = ApplyOffscreenSettings,
+        [nameof(UserConfig.OffscreenHealing)] = ApplyOffscreenSettings,
+        [nameof(UserConfig.CampaignAncestorsOnce)] = ApplyOffscreenSettings,
+        [nameof(UserConfig.FixRaidClocks)] = host =>
+            EachSystem<Simulation.Population.PopulationSystem>(host, population => population.KeepCampaignClocks = host.Config.FixRaidClocks),
+        [nameof(UserConfig.KeepWild)] = ApplyOffscreenSettings,
+        [nameof(UserConfig.KeepDowned)] = ApplyOffscreenSettings,
+        [nameof(UserConfig.ResidentSchedule)] = ApplyOffscreenSettings,
+        [nameof(UserConfig.OffscreenOverrides)] = ApplyOffscreenSettings,
+        [nameof(UserConfig.UnloadedProduction)] = ApplyOffscreenSettings,
+        [nameof(UserConfig.AnimalsPickUp)] = host =>
+            EachSystem<Simulation.Player.PlayerSystem>(host, players => players.AnimalsPickUp = host.Config.AnimalsPickUp),
+        [nameof(UserConfig.GroundItemLimit)] = host => host.Session.GroundItemLimit = host.Config.GroundItemLimit,   // from the next drop on
+    };
+
+    /// <summary>
+    /// Hands the config's <paramref name="settings"/> (<see cref="UserConfig"/> properties or their file keys) to the running world, each action once.
+    /// </summary>
+    static void ApplyWorldSettings(GameHost host, IEnumerable<string> settings)
+    {
+        foreach (var apply in settings.Select(WorldSettingActions.GetValueOrDefault).Distinct()) apply?.Invoke(host);
+    }
+
+    /// <summary>
+    /// Takes the world settings <paramref name="changes"/> into the config and hands the ones that changed to the running world (the
+    /// Gameplay page's and the offscreen world's settings each as a group); the others are left alone, as a mod may have set the world's own value
+    /// of one. False, with nothing changed, when a value cannot be read.
+    /// </summary>
+    internal static bool TakeWorldSettings(GameHost host, JsonObject changes)
+    {
+        var before = new UserConfig();
+        before.TakeWorldSettings(host.Config.WorldSettings());
+        if (!host.Config.TakeWorldSettings(changes)) return false;
+
+        if (host.LocalWorld is { } world)
+        {
+            foreach (var worldSwitch in WorldSwitch.All)
+            {
+                bool on = worldSwitch.Setting(host.Config);
+                if (on != worldSwitch.Setting(before)) worldSwitch.Set(world, on);
+            }
+        }
+
+        ApplyWorldSettings(host, UserConfig.WorldSettingChanges(before, host.Config).Select(change => change.Key));
+        return true;
     }
 
     /// <summary>
@@ -60,6 +124,23 @@ static class SettingsLink
     {
         foreach (var system in host.LocalWorld?.Systems.OfType<T>() ?? []) act(system);
     }
+
+    /// <summary>
+    /// The Gameplay page's settings, the body rates and the cage guards' switch (<see cref="GameSaves.ApplyGameplay"/>).
+    /// </summary>
+    static void ApplyGameplay(GameHost host) => host.Saves.ApplyGameplay();
+
+    /// <summary>
+    /// The action that hands one setting to the combat system, the others left as they are.
+    /// </summary>
+    static Action<GameHost> Combat(Action<Simulation.Combat.CombatSystem, UserConfig> set) =>
+        host => EachSystem<Simulation.Combat.CombatSystem>(host, combat => set(combat, host.Config));
+
+    /// <summary>
+    /// The action that hands one setting to the arrest system, the others left as they are.
+    /// </summary>
+    static Action<GameHost> Arrest(Action<Simulation.Crime.ArrestSystem, UserConfig> set) =>
+        host => EachSystem<Simulation.Crime.ArrestSystem>(host, arrests => set(arrests, host.Config));
 
     /// <summary>
     /// The offscreen world's settings into the population and production systems.

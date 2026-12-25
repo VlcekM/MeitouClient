@@ -11433,6 +11433,9 @@ msgstr "クランのゲームは協力に戻せません。"
 msgid "Overridden by host"
 msgstr "ホストの設定が優先"
 
+msgid "Set when hosting starts"
+msgstr "ホスト開始時に決定"
+
 msgid "Rule"
 msgstr "ルール"
 

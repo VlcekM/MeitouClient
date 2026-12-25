@@ -103,6 +103,36 @@ sealed class ServerHostActions(GameHost host) : IHubHostActions
     /// </summary>
     bool Occupied => host.Saves.Busy() || host.Saves.RequestPending;
 
+    /// <inheritdoc/>
+    public string? WorldSettings => _worldSettings ??= WorldSettingsText();
+
+    /// <summary>
+    /// <see cref="WorldSettings"/>' text, kept until the host changes a setting.
+    /// </summary>
+    string? _worldSettings;
+
+    /// <summary>
+    /// The settings this server's world plays by, the Gameplay ones read from the install's settings.cfg when the config has none.
+    /// </summary>
+    string WorldSettingsText()
+    {
+        _ = host.Saves.Gameplay;
+        return host.Config.WorldSettings().ToJsonString();
+    }
+
+    /// <inheritdoc/>
+    public HostResult ChangeWorldSettings(string json)
+    {
+        if (Occupied) return HostResult.Busy;   // a load makes its world from the config, so none changes under it
+        if (UserConfig.ParseWorldSettings(json) is not { } changes || !SettingsLink.TakeWorldSettings(host, changes)) return HostResult.BadText;
+
+        _worldSettings = WorldSettingsText();
+        host.LocalWorld?.MarkSeatInterestChanged();   // a paused world publishes the rules the players read
+        if (!host.GameOptions.StopWithHost) host.Config.Save();   // a hosted game's config is its host's, which keeps the change itself
+        Console.WriteLine($"server    the host changed {changes.ToJsonString()}");
+        return HostResult.Ok;
+    }
+
     /// <summary>
     /// Whether a feedback save is queued, being written or being uploaded (one at a time; 0 or 1).
     /// </summary>

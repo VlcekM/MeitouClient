@@ -246,6 +246,17 @@ public sealed class ReplicaLink : IDisposable
     ServerRulesPayload? _serverRules;
 
     /// <summary>
+    /// The settings the server's world plays by, as last sent (<see cref="ServerMessage.WorldSettings"/>); null before the first. Each message is a new
+    /// string, so a reader tells a new one by reference.
+    /// </summary>
+    public string? WorldSettings => Volatile.Read(ref _worldSettings);
+
+    /// <summary>
+    /// <see cref="WorldSettings"/>'s value.
+    /// </summary>
+    string? _worldSettings;
+
+    /// <summary>
     /// Frames applied.
     /// </summary>
     public long FramesApplied { get; private set; }
@@ -404,6 +415,9 @@ public sealed class ReplicaLink : IDisposable
                     return false;
                 case ServerMessage.Warning:
                     WarningReceived?.Invoke(HubProtocol.ReadWarning(_reader));
+                    return false;
+                case ServerMessage.WorldSettings:
+                    Volatile.Write(ref _worldSettings, _reader.ReadString());
                     return false;
                 case ServerMessage.ServerRules:
                     Volatile.Write(ref _serverRules, HubProtocol.ReadServerRules(_reader));

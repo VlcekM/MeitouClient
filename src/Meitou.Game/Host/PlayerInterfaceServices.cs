@@ -131,6 +131,7 @@ sealed class PlayerInterfaceServices(GameHost host)
         ui.MultiplayerDialog.Joins = host.Servers;
         ui.MultiplayerDialog.Browser.LocalMods = LocalModsHash;
         ui.HostMenu.Connection = host.Replica;
+        ui.ServerSettings = host.Servers.WorldSettings;
         ui.Frontend.StartNotice = host.GameOptions.TitleNotice;
     }
 

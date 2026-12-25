@@ -1029,6 +1029,7 @@ Version 93 adds `ServerMessage.ServerRules` and `ClientMessage.RulesAccepted`.
 Version 94 adds per-outpost ally build access (`OutpostSnapshot.AllyBuildAccess`, `BuildingSnapshot.Town`, `SetTownAllyBuildAccess` 286).
 Version 97 adds `SetMapOrigin` (command 289), `WorldSnapshot` map origin fields (`MapOrigin`, `MapOriginShiftSeq`, `MapOriginCameraOffset`),
 `BuildingSnapshot.Hibernated`, and `MapKind.Clear` replication for streaming and floating-origin mods.
+Version 127 adds the server's [world settings](#world-settings) (`ServerMessage.WorldSettings` 15, `HostRequestKind.WorldSettings` 16).
 The version is the hello's first field after the magic, so a hub reads it from a hello of any version and rejects another with which side is older ("the game is older than the server's
 (protocol 11, the server's 12): update the game to the server's version"). A hello of another schema, or with no valid name, or (where the hub checks mods) with another mod hash, or with
 no key, is rejected. The frame header's flags byte (`FrameFlags`) has one bit, `Reset`: the frame is made of
@@ -1636,7 +1637,8 @@ Whatever the rules, the characters of players who are not there leave the world 
   the server does not check `MoveBuilding`). `freeBuildingMoves` (`--free-building-moves`) leaves each client to its own setting; a server the
   Host game window starts (`--stop-with-host`) never limits them.
 - `dyeAllGear` (`--dye-all-gear <off|per-item|on>`, default `per-item`) sets how extra player gear marked `dont colorise` handles dyes for
-  every client (`WorldRules.DyeAllGear`, protocol 80; *Dye all colourable player gear* is shown greyed and tagged "Overridden by host"):
+  every client (`WorldRules.DyeAllGear`, protocol 80; *Dye all colourable player gear* is shown greyed and tagged "Overridden by host", for the
+  host "Set when hosting starts"):
   `per-item` lets players enable dye per item while leaving extra gear undyed by default, `on` dyes it by default, and `off` honours
   `dont colorise` (and the server rejects enabling dye on exempt gear).
 - `mutualWar` (`--mutual-war`) turns [mutual war](simulation.md#mutual-war) on at each world the server starts (`HubSettings.MutualWar`, a
@@ -1714,6 +1716,26 @@ Whatever the rules, the characters of players who are not there leave the world 
   Clans onboarding guide (`ClansGuideSlides`, embedded screenshots with forward/backward navigation and arrow keys) on the right; on the player's
   first join to a Clans server (`MultiplayerSettings.ClansGuideSeen` false) it opens even when the server set no MOTD, and `/motd` in chat
   reopens it on demand.
+
+### World settings
+
+**Engine** (not in the original). Code: `src/Meitou.Game/Multiplayer/ServerWorldSettings.cs` (the client), `ServerHostActions.cs`, `Host/SettingsLink.cs`,
+`UserConfig.WorldSettings`, `HubHost.SendWorldSettings`.
+
+The settings menu's rows that set the world (`UserConfig` properties marked `WorldSettingAttribute`) are the server's while the game plays on one, and
+the host changes them while it runs.
+
+- **To the clients**: `ServerMessage.WorldSettings`, a JSON object of all of them keyed as in `meitou.user.json`, once a client is seated and again to
+  everyone after each change. The settings menu shows these values.
+- **From the host**: `HostRequestKind.WorldSettings` (the host's connection only), a JSON object of the changed settings, sent once the menu was left alone
+  for 0.3 s, so a dragged slider is one request. The server takes all of them or, when one cannot be read, none (`BadText`). `Busy` while a save or load
+  runs: the client asks again a second later. A change the server had not taken when the link was lost is sent once the game joined it again.
+- **Applied** between ticks through the table the settings menu uses in a game of one's own (`SettingsLink.WorldSettingActions`, `WorldSwitch.All`), only for
+  the settings that changed, so a value a mod set on the world stays; the Gameplay page's and the offscreen world's settings each go as a group.
+- **Kept**: a dedicated server saves its `meitou.user.json` (one on its host's computer needs a `MEITOU_DATA_DIR` of its own: the game writes the
+  same file when it closes). A server started from the Host page shares its host's file, so there the host's game keeps
+  the change in its own settings too, for the next game.
+- **Not among them**: what a server is given when it starts (the faction limits, the dye mode and the other [server rules](#server-rules)).
 
 ### Server join rules
 

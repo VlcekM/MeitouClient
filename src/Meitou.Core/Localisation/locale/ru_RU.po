@@ -11441,6 +11441,9 @@ msgstr "Игру в режиме «Кланы» нельзя вернуть в �
 msgid "Overridden by host"
 msgstr "Задано хостом"
 
+msgid "Set when hosting starts"
+msgstr "Задаётся при запуске сервера"
+
 msgid "Rule"
 msgstr "Правило"
 

@@ -244,6 +244,12 @@ sealed class WorldSwitch(Func<UserConfig, bool> setting, Action<UserConfig, bool
         w => w.RotateItems, (w, on) => w.RotateItems = on);
 
     /// <summary>
+    /// "luckyren Mode" (<see cref="UserConfig.LuckyrenMode"/>, <see cref="World.Luckyren"/>).
+    /// </summary>
+    internal static readonly WorldSwitch Luckyren = new(c => c.LuckyrenMode, (c, on) => c.LuckyrenMode = on,
+        w => w.Luckyren, (w, on) => w.Luckyren = on);
+
+    /// <summary>
     /// Every switch.
     /// </summary>
     internal static readonly WorldSwitch[] All =
@@ -253,7 +259,7 @@ sealed class WorldSwitch(Func<UserConfig, bool> setting, Action<UserConfig, bool
         SleepersStay, RepairBeds, ResearchOrder, AnimalStayClose, AnimalBed, RelaxWithLeader, TalkOverStarter, FreedThanks, HungerFloor, ShopRestockClear,
         SlaveSale, StealthKoRetaliation, HungryRobotsEat, FullBagStoreEat, CounterTalk, AnimalsEatLimbs, KeepGroupSpeedInCombat,
         TakeIntoBackpack, DropFromLoot, RotateItems, FullHaulLoads,
-        CarryUnstoredOutput, CopperDrills, StockBuildings,
+        CarryUnstoredOutput, CopperDrills, StockBuildings, Luckyren,
     ];
 
     /// <summary>

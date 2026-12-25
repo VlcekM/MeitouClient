@@ -223,6 +223,7 @@ sealed class HubHost(HubSettings settings, HubReplies replies, HubAllowlist allo
         HostRequestKind.Allow => Allow(world, text),
         HostRequestKind.GiveFaction => Enqueued(world, GiveFaction(world, clients, text, out var give), give),
         HostRequestKind.RecoverOwnership => Enqueued(world, RecoverOwnership(world, clients, text, out var recover), recover),
+        HostRequestKind.WorldSettings => Actions?.ChangeWorldSettings(text) ?? HostResult.Busy,
         _ => HostResult.BadText,
     };
 
@@ -311,6 +312,27 @@ sealed class HubHost(HubSettings settings, HubReplies replies, HubAllowlist allo
 
         command = recovery;
         return HostResult.Ok;
+    }
+
+    #endregion
+
+    #region World settings
+
+    /// <summary>
+    /// Sends the server's world settings to each seated client that does not have them as they are now: a client that just joined, or everyone after
+    /// the host changed one.
+    /// </summary>
+    public void SendWorldSettings(IReadOnlyList<HubClient> clients)
+    {
+        if (Actions?.WorldSettings is not { } current) return;
+
+        foreach (var client in clients)
+        {
+            if (client.Phase != ClientPhase.Active || ReferenceEquals(client.WorldSettingsSent, current)) continue;
+
+            client.WorldSettingsSent = current;
+            replies.WorldSettings(client, current);
+        }
     }
 
     #endregion
