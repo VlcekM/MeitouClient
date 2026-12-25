@@ -189,7 +189,7 @@ sealed class HeadlessGameLoop(GameHost host)
         _clockPolicy = new ServerClockPolicy(host.GameOptions.PauseWhenEmpty, host.GameOptions.ReleaseNormalSpeed ?? false);
         if (!host.GameOptions.StopWithHost) _workload = new ServerWorkload(host.GameOptions.Slowshift ?? true);
         _rcon = Multiplayer.RconServer.Start(host.GameOptions);
-        _site = Administration.AdminSite.Start(host, _hub.Hub);
+        _site = Administration.AdminSite.Start(host, _hub.Hub, _workload);
         if (_rcon is not null || _site is not null) _rconCommands = new Multiplayer.RconCommands(host, hostActions, _clockPolicy);
         if (_rconCommands is not null && _site is not null) _rconCommands.Audit = _site.Audit;
     }

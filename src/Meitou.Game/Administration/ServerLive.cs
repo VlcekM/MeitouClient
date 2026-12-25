@@ -13,7 +13,7 @@ namespace Meitou.Game.Administration;
 /// The server's figures right now, for the dashboard's live stats: the characters simulated, the world's size, the tick, the network and the
 /// process. The frame thread samples twice a second, between ticks, while a browser asks; a request reads the last sample and touches nothing live.
 /// </summary>
-sealed class ServerLive(GameHost host, HubStats stats)
+sealed class ServerLive(GameHost host, HubStats stats, ServerWorkload workload)
 {
     /// <summary>
     /// The characters: alive now, and as of the last tick those it simulates (alive in it and not dormant, each stepping as often as its
@@ -62,7 +62,8 @@ sealed class ServerLive(GameHost host, HubStats stats)
     /// <summary>
     /// One sample: when (Unix seconds) and the figures. The characters and the world's size are null while no world is loaded.
     /// </summary>
-    sealed record Sample(long At, Characters? Characters, Extent? World, Tick Tick, Network Network, Machine Process);
+    sealed record Sample(long At, Characters? Characters, Extent? World, Tick Tick, Network Network, Machine Process,
+        ServerWorkload.Reading? Workload);
 
     /// <summary>
     /// The counters a rate is taken between: when they were read (<see cref="Stopwatch.GetTimestamp"/>), the ticks the clock ran, the
@@ -165,7 +166,9 @@ sealed class ServerLive(GameHost host, HubStats stats)
         var characters = world is null ? null : CharactersOf(world);
         var extent = world is null ? null : ExtentOf(world);
 
-        return new Sample(DateTimeOffset.UtcNow.ToUnixTimeSeconds(), characters, extent, TickOf(world), NetworkOf(), MachineOf(rates));
+        var reading = workload.Read(world, host.Session.Simulation);
+
+        return new Sample(DateTimeOffset.UtcNow.ToUnixTimeSeconds(), characters, extent, TickOf(world), NetworkOf(), MachineOf(rates), reading);
     }
 
     /// <summary>

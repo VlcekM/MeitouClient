@@ -56,6 +56,25 @@ sealed class ServerWorkload(bool slowshift = true)
     (double Time, double Work) _between;
 
     /// <summary>
+    /// The two sides of the cadence comparison in milliseconds per step at the current speed, and unpaused time towards the next switch.
+    /// </summary>
+    internal readonly record struct Reading(double WorkMs, double ThresholdMs, double PendingSeconds, double SettleSeconds,
+        bool Reduced, bool SlowshiftEnabled);
+
+    /// <summary>
+    /// Reads the controller between frames. Hide a previous world's reading and any held value while paused or before the first measured step.
+    /// </summary>
+    internal Reading? Read(World? world, SimulationClock clock)
+    {
+        if (world is null || world.Epoch != _last.Epoch || world.Tick < _last.Tick || clock.IsPaused || _seconds == 0) return null;
+
+        bool busy = Busy(world, clock);
+        double scale = 1000 / Pace(clock);
+
+        return new Reading(_seconds * scale, Threshold(busy) * scale, _pending, LoadSpeedLimit.SettleSeconds, busy, slowshift);
+    }
+
+    /// <summary>
     /// Samples a completed frame, changing cadence only after the load has settled. A new world starts at full cadence.
     /// </summary>
     public void Observe(World world, SimulationClock clock, double dt, double work)
@@ -93,8 +112,9 @@ sealed class ServerWorkload(bool slowshift = true)
     void Track(World world, SimulationClock clock, double cost, double elapsed)
     {
         _seconds += (cost * Pace(clock) - _seconds) * 0.1;
-        bool busy = world.ReduceBackgroundWork || clock.Slowshift;
-        if (busy ? _seconds >= _release : _seconds <= Budget)
+        bool busy = Busy(world, clock);
+        double threshold = Threshold(busy);
+        if (busy ? _seconds >= threshold : _seconds <= threshold)
         {
             if (!busy && _release < Release)
             {
@@ -116,6 +136,16 @@ sealed class ServerWorkload(bool slowshift = true)
         Set(world, clock, !busy);
         _pending = 0;
     }
+
+    /// <summary>
+    /// Both forms of reduced work use the recovery threshold.
+    /// </summary>
+    static bool Busy(World world, SimulationClock clock) => world.ReduceBackgroundWork || clock.Slowshift;
+
+    /// <summary>
+    /// The current mark, including the tighter recovery requirement after an unsuccessful return to normal cadence.
+    /// </summary>
+    double Threshold(bool busy) => busy ? _release : Budget;
 
     /// <summary>
     /// How many times faster than at 1x the steps of <paramref name="clock"/> fall due.

@@ -24,10 +24,10 @@ sealed class AdminSite(WebApplication app, ReplicationHub hub, AdminMap map, Adm
     /// <summary>
     /// Starts only on explicit configuration, independently of Source RCON.
     /// </summary>
-    internal static AdminSite? Start(GameHost host, ReplicationHub hub)
+    internal static AdminSite? Start(GameHost host, ReplicationHub hub, ServerWorkload? workload)
     {
         var options = host.GameOptions;
-        if (!options.Server || options.StopWithHost || options.AdminPort is not { } port) return null;
+        if (!options.Server || workload is null || options.AdminPort is not { } port) return null;
 
         string? password = ServerHubHost.ResolveAdminPassword(options);
         if (string.IsNullOrEmpty(password))
@@ -36,7 +36,28 @@ sealed class AdminSite(WebApplication app, ReplicationHub hub, AdminMap map, Adm
             return null;
         }
 
-        var address = IPAddress.Parse(options.AdminBind ?? "127.0.0.1");
+        var web = BuildServer(IPAddress.Parse(options.AdminBind ?? "127.0.0.1"), port);
+        var map = new AdminMap(host.Assets.Find("GUI_Map.dds"));
+        var property = new AdminProperty(() => RconCommands.Scope(host));
+        var history = new CharacterHistory(host.ActionLogs.Log);
+        var sendRate = (options.ServerSettings() ?? new Meitou.Simulation.ServerScaling()).SendRate;
+        var load = new ServerLoad(host, hub.Stats, sendRate, workload);
+        var live = new ServerLive(host, hub.Stats, workload);
+        var chat = new AdminChat(hub);
+        var site = new AdminSite(web, hub, map, property, history, load, live);
+
+        site.MapRoutes(new OperatorLogin(password), chat);
+        ListenFailure.Guard("admin", port, web.Start);
+        hub.Published = chat.Record;
+
+        return site;
+    }
+
+    /// <summary>
+    /// Binds the admin listener and limits the request body to a console command.
+    /// </summary>
+    static WebApplication BuildServer(IPAddress address, int port)
+    {
         var builder = WebApplication.CreateBuilder(new WebApplicationOptions
         {
             Args = [],
@@ -46,30 +67,25 @@ sealed class AdminSite(WebApplication app, ReplicationHub hub, AdminMap map, Adm
         builder.WebHost.ConfigureKestrel(server => server.Listen(address, port));
         builder.WebHost.ConfigureKestrel(server => server.Limits.MaxRequestBodySize = 8192);
 
-        var web = builder.Build();
-        var map = new AdminMap(host.Assets.Find("GUI_Map.dds"));
-        var property = new AdminProperty(() => RconCommands.Scope(host));
-        var history = new CharacterHistory(host.ActionLogs.Log);
-        var load = new ServerLoad(host, hub.Stats, (options.ServerSettings() ?? new Meitou.Simulation.ServerScaling()).SendRate);
-        var live = new ServerLive(host, hub.Stats);
-        var chat = new AdminChat(hub);
-        var site = new AdminSite(web, hub, map, property, history, load, live);
-        var login = new OperatorLogin(password);
-        web.Use((context, next) => Authenticate(context, next, login));
-        web.MapGet("/", Page);
-        web.MapGet("/meitou.png", Icon);
-        web.MapGet("/api/history", history.Search);
-        web.MapGet("/api/chat", chat.Lines);
-        web.MapGet("/api/map.png", map.Image);
-        web.MapGet("/api/locations", map.Locations);
-        web.MapGet("/api/property", property.Groups);
-        web.MapGet("/api/load", load.Samples);
-        web.MapGet("/api/live", live.Stats);
-        web.MapPost("/api/rcon", site.Command);
-        ListenFailure.Guard("admin", port, web.Start);
+        return builder.Build();
+    }
 
-        hub.Published = chat.Record;
-        return site;
+    /// <summary>
+    /// Requires operator authentication for every route, including the page and its assets.
+    /// </summary>
+    void MapRoutes(OperatorLogin login, AdminChat chat)
+    {
+        app.Use((context, next) => Authenticate(context, next, login));
+        app.MapGet("/", Page);
+        app.MapGet("/meitou.png", Icon);
+        app.MapGet("/api/history", history.Search);
+        app.MapGet("/api/chat", chat.Lines);
+        app.MapGet("/api/map.png", map.Image);
+        app.MapGet("/api/locations", map.Locations);
+        app.MapGet("/api/property", property.Groups);
+        app.MapGet("/api/load", load.Samples);
+        app.MapGet("/api/live", live.Stats);
+        app.MapPost("/api/rcon", Command);
     }
 
     /// <summary>

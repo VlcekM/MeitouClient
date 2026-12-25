@@ -8,12 +8,13 @@ namespace Meitou.Game.Administration;
 /// <summary>
 /// History of the hub's completed profile windows. The frame thread samples, a request copies under the lock.
 /// </summary>
-sealed class ServerLoad(GameHost host, HubStats stats, int sendRate)
+sealed class ServerLoad(GameHost host, HubStats stats, int sendRate, ServerWorkload workload)
 {
     /// <summary>
     /// A window ending at Unix time At. No tick cost is reported when the world stood still.
     /// </summary>
-    readonly record struct Sample(long At, double? TickMs, double SendsPerSecond, int Clients, double BudgetMs, double EffectiveSpeed);
+    readonly record struct Sample(long At, double? TickMs, double SendsPerSecond, int Clients, double BudgetMs, double EffectiveSpeed,
+        double? WorkMs, double? ThresholdMs);
 
     /// <summary>
     /// A day of log windows.
@@ -46,7 +47,9 @@ sealed class ServerLoad(GameHost host, HubStats stats, int sendRate)
         _last = report;
 
         double budget = report.BudgetMs ?? host.Session.Simulation.TickSeconds * 1000;
-        var sample = new Sample(report.At, report.Profile?.TickMs, report.SendsPerSecond, stats.Clients, budget, report.EffectiveSpeed);
+        var reading = report.Profile is null ? null : workload.Read(host.LocalWorld, host.Session.Simulation);
+        var sample = new Sample(report.At, report.Profile?.TickMs, report.SendsPerSecond, stats.Clients, budget, report.EffectiveSpeed,
+            reading?.WorkMs, reading?.ThresholdMs);
 
         lock (_samples)
         {
@@ -58,7 +61,7 @@ sealed class ServerLoad(GameHost host, HubStats stats, int sendRate)
 
     /// <summary>
     /// The samples after <paramref name="since"/> (Unix seconds; all of them without it) as rows of time, tick ms, sends a second, clients,
-    /// mean tick budget at 1x and effective speed. The reference budget is the unshifted one.
+    /// mean tick budget at 1x, effective speed, loop work and the active threshold at the window's end. The reference budget is the unshifted one.
     /// </summary>
     internal IResult Samples(long? since)
     {
@@ -88,5 +91,7 @@ sealed class ServerLoad(GameHost host, HubStats stats, int sendRate)
         s.Clients,
         Math.Round(s.BudgetMs, 2),
         Math.Round(s.EffectiveSpeed, 3),
+        s.WorkMs is { } work ? Math.Round(work, 2) : null,
+        s.ThresholdMs is { } threshold ? Math.Round(threshold, 2) : null,
     ];
 }

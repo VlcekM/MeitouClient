@@ -155,11 +155,16 @@ alone (the row filled, its name brighter); a click anywhere else but in a dialog
 The page posts each line as a JSON string to `/api/rcon` with `X-Meitou: admin` and reads `/api/chat`.
 Both use the same HTTP login. Commands share the RCON dispatcher without opening a TCP RCON listener. Dedicated servers ignore the local TCP playtest channel. Host-game sessions and client playtests retain it.
 
-Server load keeps up to 24 hours of completed hub log windows (about 10 seconds each) in memory. The charts show the mean profiled
-tick time against the 1x budget, effective game speed against 1x and updates sent per second against the configured send rate.
+Server load keeps up to 24 hours of completed hub log windows (about 10 seconds each) in memory.
+**Loop work / tick** shows the [cadence controller](simulation.md#server-scaling)'s smoothed main-thread time per step, including replication
+capture and excluding frame limiting. The dashed line is its current threshold at the clock speed. Both are sampled at the window's end.
+The live heading shows the switch condition and any time left to sustain it. With Slowshift off the same comparison controls background work.
+The other charts show mean simulation time per tick against the 1x budget, effective game speed against 1x and updates sent per second
+against the configured send rate.
 Amber shading marks slowshift. Each tick contributes its actual game duration (normally 33.3 ms, shifted 66.7 ms) to the window's
 mean budget and to effective speed (game seconds advanced per real second). A window without ticks shows a gap and zero speed.
-`GET /api/load` takes `since` (Unix seconds, exclusive). Rows give window end, tick ms or null, sends/s, clients, budget ms and effective speed.
+`GET /api/load` takes `since` (Unix seconds, exclusive). Rows give window end, simulation ms or null, sends/s, clients, budget ms, effective speed,
+loop work ms and threshold ms. The last two and `/api/live`'s `workload` are null while paused or before a measurement.
 
 Overview shows live server figures (`ServerLive`) below the charts. While open it requests
 `GET /api/live` twice a second. The server samples at that rate between ticks while asked (the first request gets `204` and starts it),
@@ -169,7 +174,10 @@ so a closed panel costs nothing. Process rates cover the last five seconds.
   not loaded); left out (of players who are away or still joining, which no tick takes). And everyone in the world now.
 - **World**: active zones, loaded towns, squads, the buildings players built (`BuildingRegistry`), items on the ground.
 - **Clock now** shows the current cadence, slowshift, requested speed, target ticks/s, 1x budget, reduced background work and worker threads.
-- **Tick profile** and the chart headings average the current log window so far, using the last completed window for the first half second.
+  **Background NPCs** stays **Normal** during Slowshift. **Reduced** means [routine NPC work](simulation.md#server-scaling) slows separately
+  under sustained load with Slowshift disabled. Hover, focus or tap the information button for both meanings.
+- **Tick profile** and the simulation, speed and send headings average the current log window so far, using the last completed window
+  for the first half second.
   Chart lines keep completed windows only.
   The bars show that window's `tickprof` phases and eight largest systems as shares of the mean tick time.
 - **Network**: players, bytes a second (all, per player, the busiest), the `hub` line's running averages (capture, encode, fan-out, pump)
