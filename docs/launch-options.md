@@ -122,8 +122,6 @@ Parsed in `src/Meitou.Game/Host/GameOptions.cs` and `Program.cs`. Any flags not 
 | `--no-landlords` | | off | With `--server`: no landlords: houses of outposts are not sold, given or traded on their own and nobody reclaims a house by [eminent domain](simulation.md#eminent-domain) (pending reclaims are called off), and nothing is [rented out](simulation.md#renting) (leases end). Town-house sales stay. |
 | `--no-road-building` | | off | With `--server`: blocks placing or moving exterior buildings within 25 m (250 world units) beyond any road's half-width ([server rules](replication.md#server-rules)); interior furniture and non-obstacle camp items stay allowed. |
 | `--interaction-time <x>` | 0.01-100 | `1` | With `--server`: picking a lock and cutting a lock or shackles with a tool take x times the game's time (0.5: half as long; [server rules](replication.md#server-rules)). |
-| `--bed-heal-rate <x>` | 0.25-10 | `2` | With `--server`: a raised bed's (Bed, Old Bed) healing bonus is multiplied by x; 1 is the game's ([beds](game/character-stats.md#beds-fun_140652000-verified-decompile)). |
-| `--bedroll-heal-rate <x>` | 0.25-10 | `2` | With `--server`: the same for a bedroll (Camp Bed, Fish Bed). |
 | `--motd <text>` | text | empty | Greet the joining player in a message box they close with Ok. |
 | `--send-rate <n>` | integer | `15` | With `--listen`, target updates per real second at every game speed (`ServerScaling.SendRate`). |
 | `--adaptive-send-rate <on\|off>` | `on`, `off` | `on` | Dedicated server with `--listen`. Below 15 actual ticks per second, send twice every three ticks ([server config](dedicated-server.md#server-config)). |

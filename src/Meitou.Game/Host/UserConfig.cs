@@ -908,14 +908,16 @@ sealed class UserConfig
     /// </summary>
     public const float MinHealingRate = 0.25f, MaxHealingRate = 10;
     /// <summary>
-    /// What a raised bed's (BF_BED, <c>sleepinbed</c>) healing bonus is multiplied by in singleplayer (Advanced settings "Bed healing"; 1, as in
-    /// the game; docs/game/character-stats.md "Beds"). On a server, <c>--bed-heal-rate</c> is used instead.
+    /// What a raised bed's (BF_BED, <c>sleepinbed</c>) healing bonus is multiplied by (Advanced settings "Bed healing"; 1, as in the game;
+    /// docs/game/character-stats.md "Beds").
     /// </summary>
+    [WorldSetting]
     public float BedHealRate { get; set; } = 1;
     /// <summary>
-    /// What a bedroll's (BF_BED, <c>sleeponfloor</c>) healing bonus is multiplied by in singleplayer (Advanced settings "Bedroll healing"; 1, as in
-    /// the game; docs/game/character-stats.md "Beds"). On a server, <c>--bedroll-heal-rate</c> is used instead.
+    /// What a bedroll's (BF_BED, <c>sleeponfloor</c>) healing bonus is multiplied by (Advanced settings "Bedroll healing"; 1, as in the game;
+    /// docs/game/character-stats.md "Beds").
     /// </summary>
+    [WorldSetting]
     public float BedrollHealRate { get; set; } = 1;
     /// <summary>
     /// How many characters and animals the player faction may recruit (Advanced settings "Max faction size", <see cref="MinSquadLimit"/> …

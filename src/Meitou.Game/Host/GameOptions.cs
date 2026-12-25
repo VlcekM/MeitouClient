@@ -416,18 +416,6 @@ sealed class GameOptions
     public float InteractionTime { get; set; } = 1;
 
     /// <summary>
-    /// What a raised bed's healing bonus is multiplied by (<c>--bed-heal-rate</c>, with <c>--server</c>;
-    /// <see cref="Simulation.ServerScaling.BedHealRate"/>); null: the server's default.
-    /// </summary>
-    public float? BedHealRate { get; set; }
-
-    /// <summary>
-    /// What a bedroll's healing bonus is multiplied by (<c>--bedroll-heal-rate</c>, with <c>--server</c>;
-    /// <see cref="Simulation.ServerScaling.BedrollHealRate"/>); null: the server's default.
-    /// </summary>
-    public float? BedrollHealRate { get; set; }
-
-    /// <summary>
     /// The server greeting shown to each joining player in a message box.
     /// </summary>
     public string? Motd { get; set; }
@@ -989,8 +977,6 @@ sealed class GameOptions
           --voice-radius <units>     with --listen: how far proximity voice chat carries from the speaker, 1-100000 world units (default: same as --chat-local-radius, 2250)
           --pvp-zone <names>         with --listen: biome groups (comma-separated names or ids) where factions fight without a war (default Bast; off: none)
           --interaction-time <x>     with --server: picking a lock and cutting one or shackles with a tool take x times as long (default 1; 0.5: half)
-          --bed-heal-rate <x>        with --server: a bed's healing bonus is multiplied by x (0.25-10, default 2; 1: the game's)
-          --bedroll-heal-rate <x>    with --server: a bedroll's (camp bed's) healing bonus is multiplied by x (0.25-10, default 2; 1: the game's)
           --motd <text>              The greeting each joining player gets in a message box.
           --player-mode <coop|clans> with --listen: the seats' mode before the first client joins (default: as the world is)
           --stop-with-host           with --listen: end the server when its host (MEITOU_HOST_TOKEN) has gone (the Host game dialog starts servers so)
@@ -1576,12 +1562,6 @@ sealed class GameOptions
             case "--interaction-time":
                 g.InteractionTime = ParseInteractionTime(Next());
                 break;
-            case "--bed-heal-rate":
-                g.BedHealRate = ParseBedHealRate(Next(), a);
-                break;
-            case "--bedroll-heal-rate":
-                g.BedrollHealRate = ParseBedHealRate(Next(), a);
-                break;
             case "--motd":
                 g.Motd = Next();
                 break;
@@ -1696,18 +1676,6 @@ sealed class GameOptions
         if (time is >= Simulation.ServerScaling.MinInteractionTime and <= Simulation.ServerScaling.MaxInteractionTime) return time;
 
         throw new ArgumentException("--interaction-time must be from 0.01 to 100");
-    }
-
-    /// <summary>
-    /// The multiple of <c>--bed-heal-rate</c> or <c>--bedroll-heal-rate</c> (<paramref name="option"/>) <paramref name="value"/>, within
-    /// <see cref="Simulation.ServerScaling.MinBedHealRate"/> to <see cref="Simulation.ServerScaling.MaxBedHealRate"/>.
-    /// </summary>
-    static float ParseBedHealRate(string value, string option)
-    {
-        float rate = float.Parse(value, CultureInfo.InvariantCulture);
-        if (rate is >= Simulation.ServerScaling.MinBedHealRate and <= Simulation.ServerScaling.MaxBedHealRate) return rate;
-
-        throw new ArgumentException(option + " must be from 0.25 to 10");
     }
 
     /// <summary>
@@ -1919,8 +1887,6 @@ sealed class GameOptions
             WarOpenReinforcements = WarOpenReinforcements,
             PvpZone = PvpZone,
             InteractionTime = InteractionTime,
-            BedHealRate = BedHealRate ?? defaults.BedHealRate,
-            BedrollHealRate = BedrollHealRate ?? defaults.BedrollHealRate,
             NavPrebake = NavPrebake ?? defaults.NavPrebake,
             NavPrebakeTownRadius = NavPrebakeRadius ?? defaults.NavPrebakeTownRadius,
             NavZoneBudget = StopWithHost ? Simulation.ServerScaling.NoNavZoneBudget : defaults.NavZoneBudget,

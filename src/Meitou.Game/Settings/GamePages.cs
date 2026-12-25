@@ -35,7 +35,7 @@ sealed class GamePages(SettingsMenu menu)
     internal const string MaxFactionSizeLabel = "Max faction size", MaxSquadSizeLabel = "Max squad size", MaxSquadsLabel = "Max squads";
 
     /// <summary>
-    /// The singleplayer bed and bedroll healing sliders' labels (Advanced settings).
+    /// The bed and bedroll healing sliders' labels (Advanced settings).
     /// </summary>
     internal const string BedHealRateLabel = "Bed healing", BedrollHealRateLabel = "Bedroll healing";
 
@@ -122,7 +122,7 @@ sealed class GamePages(SettingsMenu menu)
     Slider? _healingRateSlider;
 
     /// <summary>
-    /// The singleplayer bed and bedroll healing sliders, made on first use.
+    /// The bed and bedroll healing sliders, made on first use.
     /// </summary>
     Slider? _bedHealRateSlider, _bedrollHealRateSlider;
 
@@ -391,26 +391,26 @@ sealed class GamePages(SettingsMenu menu)
     }
 
     /// <summary>
-    /// The raised-bed healing slider, marked at the game's rate; a change reaches the running singleplayer world at once.
+    /// The raised-bed healing slider, marked at the game's rate; a change reaches the running world at once.
     /// </summary>
     Slider BedHealRateSlider => _bedHealRateSlider ??=
-        BedRate(BedHealRateLabel, () => menu.Config.BedHealRate, v => menu.Config.BedHealRate = v);
+        BedRate(BedHealRateLabel, nameof(UserConfig.BedHealRate), c => c.BedHealRate, (c, v) => c.BedHealRate = v);
 
     /// <summary>
-    /// The bedroll healing slider, marked at the game's rate; a change reaches the running singleplayer world at once.
+    /// The bedroll healing slider, marked at the game's rate; a change reaches the running world at once.
     /// </summary>
     Slider BedrollHealRateSlider => _bedrollHealRateSlider ??=
-        BedRate(BedrollHealRateLabel, () => menu.Config.BedrollHealRate, v => menu.Config.BedrollHealRate = v);
+        BedRate(BedrollHealRateLabel, nameof(UserConfig.BedrollHealRate), c => c.BedrollHealRate, (c, v) => c.BedrollHealRate = v);
 
     /// <summary>
-    /// A singleplayer bed healing multiplier slider (0.25x to 10x, marked at the game's 1x), applied to the running world at once.
+    /// A bed healing multiplier slider (0.25x to 10x, marked at the game's 1x), applied to the running world at once.
     /// </summary>
-    Slider BedRate(string label, Func<float> get, Action<float> set) =>
-        new(label, Simulation.ServerScaling.MinBedHealRate, Simulation.ServerScaling.MaxBedHealRate, get,
+    Slider BedRate(string label, string setting, Func<UserConfig, float> get, Action<UserConfig, float> set) =>
+        new(label, Simulation.ServerScaling.MinBedHealRate, Simulation.ServerScaling.MaxBedHealRate, () => get(menu.WorldConfig),
             v =>
             {
-                set(Math.Clamp(MathF.Round(v * 100) / 100, Simulation.ServerScaling.MinBedHealRate, Simulation.ServerScaling.MaxBedHealRate));
-                menu.GameplayChanged?.Invoke();
+                float rate = Math.Clamp(MathF.Round(v * 100) / 100, Simulation.ServerScaling.MinBedHealRate, Simulation.ServerScaling.MaxBedHealRate);
+                menu.SetWorldSetting(setting, c => set(c, rate));
             },
             "0.##", Text: v => $"{v:0.##}x", Faithful: 1, Step: 0.25f);
 

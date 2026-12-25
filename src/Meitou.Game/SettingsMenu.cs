@@ -2341,7 +2341,6 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
         Config.MuteCorpseFlies = false;
         Config.QuietCorpseFlies = false;
         Config.CorpseFlyRange = UserConfig.DefaultCorpseFlyRange;
-        Config.BedHealRate = Config.BedrollHealRate = 1;
         Config.MaxFactionSize = Config.MaxSquadSize = Config.MaxSquads = null;
         ResetWorldSettings();
         GameplayChanged?.Invoke();

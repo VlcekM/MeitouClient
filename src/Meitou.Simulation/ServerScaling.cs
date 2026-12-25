@@ -452,18 +452,18 @@ public sealed record ServerScaling
     public const float MinInteractionTime = 0.01f, MaxInteractionTime = 100;
 
     /// <summary>
-    /// What a bed's healing bonus is multiplied by in a raised bed (a BF_BED lain in with <c>sleepinbed</c>: Bed, Old Bed; <c>--bed-heal-rate</c>;
-    /// docs/game/character-stats.md "Beds"). From <see cref="MinBedHealRate"/> to <see cref="MaxBedHealRate"/>; 2 by default (engine choice).
+    /// Unused by the simulation (bed healing moved to <see cref="Bodies.BodyOptions.BedHealRate"/>); kept for API compatibility.
     /// </summary>
     public float BedHealRate { get; init; } = 2;
 
     /// <summary>
-    /// The same in a bedroll (a BF_BED lain in with <c>sleeponfloor</c>: Camp Bed, Fish Bed; <c>--bedroll-heal-rate</c>); 2 by default.
+    /// Unused by the simulation (bedroll healing moved to <see cref="Bodies.BodyOptions.BedrollHealRate"/>); kept for API compatibility.
     /// </summary>
     public float BedrollHealRate { get; init; } = 2;
 
     /// <summary>
-    /// The range <see cref="BedHealRate"/> and <see cref="BedrollHealRate"/> are taken from (engine choice, as the Healing rate setting's).
+    /// The range <see cref="Bodies.BodyOptions.BedHealRate"/> and <see cref="Bodies.BodyOptions.BedrollHealRate"/> are taken from (engine choice, as
+    /// the Healing rate setting's).
     /// </summary>
     public const float MinBedHealRate = 0.25f, MaxBedHealRate = 10;
 

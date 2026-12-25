@@ -58,6 +58,8 @@ static class SettingsLink
         [nameof(UserConfig.SquadSkillXp)] = ApplyGameplay,
         [nameof(UserConfig.OthersXp)] = ApplyGameplay,
         [nameof(UserConfig.HealingRate)] = ApplyGameplay,
+        [nameof(UserConfig.BedHealRate)] = ApplyGameplay,
+        [nameof(UserConfig.BedrollHealRate)] = ApplyGameplay,
         [nameof(UserConfig.AttackSlots)] = Combat((combat, config) => combat.UseAttackSlots(config.AttackSlotsOption)),
         [nameof(UserConfig.FixGunnerFacing)] = Combat((combat, config) => combat.GunnerFacesBarrel = config.FixGunnerFacing),
         [nameof(UserConfig.FixPunchReach)] = Combat((combat, config) => combat.PunchReachFix = config.FixPunchReach),

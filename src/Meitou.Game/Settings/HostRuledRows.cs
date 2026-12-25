@@ -24,12 +24,11 @@ static class HostRuledRows
     const string DyeLabel = "Dye all colourable player gear";
 
     /// <summary>
-    /// The rows a server is given when it starts: the bed healing rates, the faction's limits (it takes these from its character limits) and the dye
-    /// choice (docs/replication.md "Server rules").
+    /// The rows a server is given when it starts: the faction's limits (it takes these from its character limits) and the dye choice
+    /// (docs/replication.md "Server rules").
     /// </summary>
     static readonly HashSet<string> SetAtStart =
     [
-        GamePages.BedHealRateLabel, GamePages.BedrollHealRateLabel,
         GamePages.MaxFactionSizeLabel, GamePages.MaxSquadSizeLabel, GamePages.MaxSquadsLabel, DyeLabel,
     ];
 
@@ -55,7 +54,8 @@ static class HostRuledRows
         "Attackers per target", "Harpoon limit", "Keep group speed in combat",
         "Squads keep their people", "Fights far away", "Healing far away", "Wild squads stay", "Knocked out stay", "Towns keep their schedule",
         "Towns change far away", "Production far away",
-        "Decapitation", "Squad XP", "Others' XP", "Healing rate", "Animals pick up items", "Animals eat severed limbs",
+        "Decapitation", "Squad XP", "Others' XP", "Healing rate", GamePages.BedHealRateLabel, GamePages.BedrollHealRateLabel,
+        "Animals pick up items", "Animals eat severed limbs",
         "Haulers carry full loads", "Workers carry what no storage takes", "Copper drills", "Research town buildings",
         "Talk across shop counters", "Drop from loot", "Item rotation", "Loot into backpack", "Dropped items kept", "luckyren Mode",
     ];
