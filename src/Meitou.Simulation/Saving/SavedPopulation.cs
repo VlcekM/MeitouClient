@@ -91,6 +91,11 @@ public sealed class SavedMember
     /// Whether it led its squad when its platoon left the world.
     /// </summary>
     public bool Leader { get; set; }
+    /// <summary>
+    /// The code mod (its manifest id) withholding it while its platoon is out of the world (<see cref="Population.WithheldResidents"/>); null for
+    /// none. Its platoon is made without it, and it stays withheld. Not saved: a save writes it as a member.
+    /// </summary>
+    public string? WithheldBy { get; set; }
 }
 
 /// <summary>
@@ -945,6 +950,7 @@ internal static class SavedCharacters
             // a body that left the world after its platoon came back is not in the record any more; a dead one kept at the unload is made
             // again as a corpse
             if (m.Gone) continue;
+            if (m.WithheldBy is not null) continue;   // a code mod's withheld resident (WithheldResidents.Restore)
 
             var p = m.Position is null ? Read(m.Source, sp.Name, data, appearances, races, parts, context.Log) : Again(m, data, races);
             if (p is null) continue;

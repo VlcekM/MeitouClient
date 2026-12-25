@@ -315,7 +315,7 @@ public sealed partial class World : IDisposable
         _ragdolls = this._systems.OfType<Ragdolls.IRagdollSource>().FirstOrDefault();
         _hookHolders =
         [
-            CombatHitObservers, CombatHitFilters, TradePriceFilters, TradeObservers, CombatSpeedFilters, ArmourFilters,
+            CombatHitObservers, CombatHitFilters, TradePriceFilters, StockFillFilters, TradeObservers, CombatSpeedFilters, ArmourFilters,
             CombatDefenceObservers, StorageHooks, ItemUseObservers, GoodsTakenObservers, TownSwitchObservers,
             RaidObservers, RelationObservers, DeathObservers, PlatoonObservers, OffscreenFightRules, ExperienceFilters,
             CrimeObservers, BountyPaymentObservers, NeedRateFilters, HealthObservers, StateObservers, DialogueChoiceObservers,
@@ -1085,6 +1085,10 @@ public sealed partial class World : IDisposable
     /// The systems adjusting trade prices (<see cref="Trading.ITradePriceFilter"/>).
     /// </summary>
     internal Trading.TradePriceFilters TradePriceFilters { get; } = new();
+    /// <summary>
+    /// The systems changing stock fills (<see cref="Trading.IStockFillFilter"/>).
+    /// </summary>
+    internal Trading.StockFillFilters StockFillFilters { get; } = new();
     /// <summary>
     /// The systems hearing of completed deals (<see cref="Trading.ITradeObserver"/>).
     /// </summary>

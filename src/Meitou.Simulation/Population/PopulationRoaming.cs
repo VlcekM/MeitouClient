@@ -233,7 +233,8 @@ public sealed partial class PopulationSystem
                         break;
                     }
 
-                    if (p.State == PlatoonState.Unloaded && Dwelt(world, p, dt) && Wanted(world, p)) Activate(world, p);
+                    if (p.State == PlatoonState.Unloaded && Dwelt(world, p, dt) && Wanted(world, p) && !WithheldResidents.AllOut(p))
+                        Activate(world, p);
                     break;
                 case PlatoonState.Loaded:
                     StepLoaded(world, p, dt);
@@ -954,6 +955,13 @@ public sealed partial class PopulationSystem
     void StepLoaded(World world, Platoon p, float dt)
     {
         var squad = world.Squads.Find(p.SquadId);
+        // A squad whose every member a code mod withholds leaves the world at once, kept, and is not made again until one is given back.
+        if (squad is { Members.Count: 0, Withheld.Count: > 0 })
+        {
+            Unload(world, p, squad);
+            return;
+        }
+
         if (squad is null || squad.Members.Count == 0 || squad.Leader.IsNone)
         {
             RemoveWiped(world, p, squad);
@@ -1077,7 +1085,7 @@ public sealed partial class PopulationSystem
     {
         var table = world.Characters;
         if (squad.Members.Count >= 2) SplitCaptives(world, p, squad);   // before the members are released: a prisoner is not a stray
-        if (squad.Members.Count == 0)
+        if (squad.Members.Count == 0 && squad.Withheld.Count == 0)
         {
             RemoveWiped(world, p, squad);
             return;
@@ -1131,7 +1139,12 @@ public sealed partial class PopulationSystem
         if (squad.Shop is { } openShop) Trading.TradeSystem.Settle(world, squad, openShop);
 
         // a made never-made one keeps its squad in Stored
-        if (p.Saved is { } saved && p.Stored is null) Saving.SavedCharacters.Store(world, saved, p.Position);
+        if (p.Saved is { } saved && p.Stored is null)
+        {
+            Saving.SavedCharacters.Store(world, saved, p.Position);
+            WithheldResidents.Store(squad, null);
+        }
+
         p.Purse = squad.Purse;
 
         // One on the road takes the town it is in when it comes back as already entered, like a squad just made (AiSystem.Attach).
@@ -1308,6 +1321,8 @@ public sealed partial class PopulationSystem
     /// </summary>
     internal static bool AllDead(World world, Squad squad)
     {
+        if (squad.Withheld.Count > 0) return false;   // a code mod's withheld residents live on out of the world (WithheldResidents)
+
         foreach (var m in squad.Members)
         {
             if (NotDead(world, m) is not null) return false;
@@ -1697,6 +1712,7 @@ public sealed partial class PopulationSystem
             sp.SquadId = -1;
         }
 
+        if (p.Saved is { } back && p.Stored is null) WithheldResidents.Restore(squad, back);
         if (squad.SpawnSize == 0) squad.SpawnSize = p.Saved?.Members.Count ?? p.Size;
         squad.Purse = p.Purse;
         MoveOutOfPlayerWalls(world, squad);
