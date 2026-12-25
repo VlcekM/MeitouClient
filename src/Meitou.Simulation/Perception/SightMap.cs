@@ -1,6 +1,9 @@
 using System.Numerics;
+using Meitou.Data.Gameplay;
+using Meitou.Data.Gameplay.Bodies;
 using Meitou.Data.World;
 using Meitou.Simulation.Aggro;
+using Meitou.Simulation.Bodies;
 using Meitou.Simulation.Movement;
 using Meitou.Simulation.Population;
 
@@ -445,6 +448,7 @@ public sealed class SightMap
         Daylight = WorldLights.DaylightFactor((float)(world.GameHours % 24), world.Settings.Sunrise, world.Settings.Sunset);
         _machines = world.Machines;
         _world = world;
+        _relations = world.SystemOf<AggroSystem>()?.Relations;
         _count = world.Characters.HighWater;
         if (_place.Length < _count) Grow();
 
@@ -574,6 +578,9 @@ public sealed class SightMap
         Array.Resize(ref _probed, size);
         Array.Resize(ref _low, size);
         Array.Resize(ref _player, size);
+        Array.Resize(ref _side, size);
+        Array.Resize(ref _contested, size);
+        Array.Resize(ref _perception, size);
         Array.Resize(ref _facing, size);
         Array.Resize(ref _facingSin, size);
         Array.Resize(ref _facingCos, size);
@@ -592,6 +599,7 @@ public sealed class SightMap
         _place[s] = -1;
         _low[s] = c?.Medical is { Prone: true };
         _player[s] = c is { IsPlayer: true };
+        Contest(world, s, c);
         float yaw = c?.Animation is { HasDrawYaw: true } drawn ? drawn.DrawYaw : prev[s].Yaw;
         _facing[s] = yaw;
         _facingSin[s] = StrictMathF.Sin(yaw);
@@ -744,6 +752,23 @@ public sealed class SightMap
     /// Each character of the player's faction at the last update (its sight has no view cone, <see cref="AllRound"/>).
     /// </summary>
     bool[] _player = [];
+    /// <summary>
+    /// Each character's human faction at the last update (<see cref="Meitou.Simulation.Player.PlayerRoster.OfCharacter"/>), null for any other.
+    /// </summary>
+    Meitou.Simulation.Player.PlayerFaction?[] _side = [];
+    /// <summary>
+    /// Each character a code mod marked as a contested sneaker at the last update (<see cref="CharacterCold.ContestedSneak"/>).
+    /// </summary>
+    bool[] _contested = [];
+    /// <summary>
+    /// Each player character's perception at the last update as a share of 100, the crossbows' term (<see cref="StatGetter"/>: the worn gear's
+    /// bonus, the light and the body), clamped to [0, 1]; 0 for any other.
+    /// </summary>
+    float[] _perception = [];
+    /// <summary>
+    /// The relations <see cref="Contests"/> reads for treaties and coalitions between human factions (the aggro system's), null without them.
+    /// </summary>
+    FactionRelations? _relations;
     /// <summary>
     /// Each character's sight-cone forward: its drawn facing (<see cref="CharacterAnimation.DrawYaw"/>), else its facing.
     /// </summary>
@@ -1324,11 +1349,14 @@ public sealed class SightMap
     /// The whole sight test of a looker at <paramref name="eye"/>, its cone along its drawn facing as the schedule phase found it (FUN_140852f70
     /// reads the drawn node), on the character in <paramref name="target"/> at <paramref name="at"/>: the view factor
     /// (<see cref="AggroSystem.Visibility"/>, or <see cref="AggroSystem.SneakVisibility"/> with the target's <paramref name="stealth"/> when it
-    /// sneaks) within <see cref="Range"/>. A looker of the player's faction has no cone (<see cref="AllRound"/>).
+    /// sneaks) within <see cref="Range"/>. A looker of the player's faction has no cone (<see cref="AllRound"/>), except on a sneaker it
+    /// contests (<see cref="Contests"/>), which it sees as an NPC does, with the sneaker's stealth less its perception (<see cref="SneakStealth"/>).
     /// </summary>
     public float Sees(int looker, int target, Vector3 eye, Vector3 at, float outdoor, float stealth = -1)
     {
-        if (Known(looker) && _player[looker]) return AllRound(looker, target, eye, at, outdoor);
+        if (Known(looker) && _player[looker] && !(stealth >= 0 && Contests(looker, target)))
+            return AllRound(looker, target, eye, at, outdoor);
+        stealth = SneakStealth(looker, target, stealth);
         float range = Range(looker, target, outdoor);
         if (!(range > 0)) return 0;
         // A target crawling or staying low is half as visible (FUN_140852f70: ground posture x0.5, before the sneaking factors).
@@ -1339,6 +1367,44 @@ public sealed class SightMap
         return stealth >= 0
             ? AggroSystem.SneakVisibility(eye, sinYaw, cosYaw, at, range, stealth, posture)
             : AggroSystem.Visibility(eye, sinYaw, cosYaw, at, range, posture);
+    }
+
+    /// <summary>
+    /// Whether the player's character in <paramref name="looker"/> spots the sneaker in <paramref name="target"/> as an NPC spots the player's
+    /// (<b>Engine</b>, docs/game/perception.md "Contested sneaking"): the target is of a human faction off the looker's side (multiplayer), or a
+    /// code mod marked it (<see cref="CharacterCold.ContestedSneak"/>), and is not of the looker's side (<see cref="AggroSystem.SameSide"/>: the
+    /// same human faction, or allied by treaty or coalition). A mark is not weighed against NPC relations: the mod chose it. An NPC looker never
+    /// contests: it has the cone anyway.
+    /// </summary>
+    public bool Contests(int looker, int target)
+    {
+        if (!Known(looker) || !_player[looker] || !Known(target)) return false;
+
+        var a = _side[looker];
+        var b = _side[target];
+        bool sameSide = _relations is not null ? AggroSystem.SameSide(_relations, a, b) : a is not null && a == b;
+        if (sameSide) return false;
+
+        return _contested[target] || b is not null;
+    }
+
+    /// <summary>
+    /// The stealth term the looker tests the sneaker in <paramref name="target"/> with (<see cref="Meitou.Simulation.Player.Orders.Stealth"/>,
+    /// 0 to 1): for a sneaker it contests (<see cref="Contests"/>) the term less the looker's perception share, at least 0; else
+    /// <paramref name="stealth"/> as given (-1: not sneaking). Both the view test and the spot meter's time read it.
+    /// </summary>
+    public float SneakStealth(int looker, int target, float stealth) =>
+        stealth >= 0 && Contests(looker, target) ? MathF.Max(0, stealth - _perception[looker]) : stealth;
+
+    /// <summary>
+    /// Character <paramref name="s"/>'s side, mod mark and perception for <see cref="Contests"/> (place pass; its own slot only).
+    /// </summary>
+    void Contest(World world, int s, CharacterCold? c)
+    {
+        bool player = c is { IsPlayer: true };
+        _side[s] = player ? world.Players.OfCharacter(c) : null;
+        _contested[s] = c is { ContestedSneak: true };
+        _perception[s] = player ? Math.Clamp(StatGetter.Get(c!, StatsEnumerated.Perception, unmodified: false) * 0.01f, 0, 1) : 0;
     }
 
     /// <summary>

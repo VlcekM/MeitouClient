@@ -193,8 +193,14 @@ public sealed class AggroSystem(FactionRelations relations, AggroSettings? setti
     /// Whether two human factions are on one side (<b>Engine</b>): the same faction, permanent allies by treaty, or temporary coalition mates
     /// (<see cref="FactionRelations.IsTacticalAlly"/>).
     /// </summary>
-    bool SameSide(PlayerFaction? a, PlayerFaction? b) =>
-        a is not null && b is not null && Relations.IsTacticalAlly(a.Index, b.Index);
+    bool SameSide(PlayerFaction? a, PlayerFaction? b) => SameSide(Relations, a, b);
+
+    /// <summary>
+    /// Whether two human factions are on one side by <paramref name="relations"/>: the same, or allied by treaty or coalition
+    /// (<see cref="FactionRelations.IsTacticalAlly"/>); false when either is none. The one rule for who keeps no spot meter on whose sneaker.
+    /// </summary>
+    internal static bool SameSide(FactionRelations relations, PlayerFaction? a, PlayerFaction? b) =>
+        a is not null && b is not null && relations.IsTacticalAlly(a.Index, b.Index);
 
     /// <summary>
     /// Whether a human player's character looks for its own clan only (<see cref="ServerScaling.ClanKinLooks"/>; a server's world).
@@ -1867,9 +1873,9 @@ public sealed class AggroSystem(FactionRelations relations, AggroSettings? setti
             && !(s.Player && c.IsPlayer && s.Aggro.SameSide(s.Side, s.World.Players.OfCharacter(c)));
         heard = false;
 
-        // Engine (multiplayer, #2775): a rival human clan's sneaker is spotted through the meter as an NPC spots the player's, so the squad's
-        // shared sightings do not stand in for it; one the squad saw before it sneaked must be spotted again.
-        var shared = metered && c.IsPlayer ? null : s.SharedSquad;
+        // Engine (multiplayer, #2775): a rival human clan's sneaker, or one a code mod marks contested, is spotted through the meter as an NPC
+        // spots the player's, so the squad's shared sightings do not stand in for it; one the squad saw before it sneaked must be spotted again.
+        var shared = metered && (c.IsPlayer || c.ContestedSneak) ? null : s.SharedSquad;
 
         // A character in the squad's shared sightings is seen within twice the range, and not at all beyond it: can-see's first test, before the
         // place test, the cone, the spot meter and the ray (FUN_140857b10, Verified).
@@ -1924,7 +1930,7 @@ public sealed class AggroSystem(FactionRelations relations, AggroSettings? setti
         bool seen = v > 0 && (full || slot == s.FightTarget);
 
         if (s.Meters && v > 0 && !Sighted(s.Sightings!, slot))
-            s.Sightings!.Add(new Sighting(slot, generation, Orders.SpotSeconds(v, stealth, alertness)));
+            s.Sightings!.Add(new Sighting(slot, generation, Orders.SpotSeconds(v, s.Sight.SneakStealth(s.Self, slot, stealth), alertness)));
 
         // A looker that keeps no meters but sees it all the same (a meter still full from before) detects it too.
         if ((s.Meters || seen) && s.Effects is { } effects && Vector3.DistanceSquared(at, s.Eye) <= s.Range * s.Range)

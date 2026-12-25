@@ -352,6 +352,28 @@ public class AggroTests
     #region Crossroads fight hashes
 
     /// <summary>
+    /// Contested sneaking (docs/game/perception.md "Contested sneaking"): a raider sneaking right behind the player's character fills its spot meter
+    /// within the original's 2 s (its all-round sight); marked contested by a mod, it stays behind the character's view cone and is never spotted.
+    /// </summary>
+    [Theory]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    public void A_contested_sneaker_behind_a_player_character_stays_unspotted(bool contested, bool spotted)
+    {
+        using var a = Make(5, 1);
+        var me = a.PlayerCharacter(new Vector2(2000, 2000));
+        var raiders = a.SquadOf(Raiders, new Vector2(2000, 1900), true, (new Vector2(2000, 1900), 0f));
+        var sneaker = raiders.Members[0];
+        var cold = a.World.Characters.Cold(sneaker.Slot)!;
+        cold.Orders |= CharacterOrders.Sneak;
+        cold.ContestedSneak = contested;
+
+        a.World.RunTicks(150);
+
+        Assert.Equal(spotted, a.Aggro.Spotted(me.Slot, sneaker));
+    }
+
+    /// <summary>
     /// The crossroads with a player character among the raiders who then assaults a villager; pinned in <see cref="GoldenHashTests"/>.
     /// </summary>
     internal static List<ulong> Hashes(int threads)
