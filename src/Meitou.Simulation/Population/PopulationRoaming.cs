@@ -48,7 +48,8 @@ public sealed partial class PopulationSystem
     /// <summary>
     /// A platoon's characters built on the build thread: the squad made afresh, or the saved members with their parts.
     /// </summary>
-    sealed record BuiltRoamer(int Platoon, BuiltSquad? Squad, List<(Saving.SavedMember Member, Saving.SavedParts Parts)>? Saved = null);
+    sealed record BuiltRoamer(int Platoon, BuiltSquad? Squad, List<(Saving.SavedMember Member, Saving.SavedParts Parts)>? Saved = null,
+        bool Failed = false);
 
     /// <summary>
     /// Whether a town type is a settlement (town, village, outpost or military).
@@ -1461,6 +1462,16 @@ public sealed partial class PopulationSystem
     }
 
     /// <summary>
+    /// Report failure separately from an empty squad, which would delete the platoon.
+    /// </summary>
+    void QueueRoamer(int id, Func<BuiltRoamer> build)
+    {
+        _work!.Add(new PopulationBuild(
+            () => _builtRoamers.Enqueue(build()),
+            () => _builtRoamers.Enqueue(new BuiltRoamer(id, null, Failed: true))));
+    }
+
+    /// <summary>
     /// Starts bringing a platoon's characters into the world: a stand-in that travelled comes back on walkable ground, and its characters are built
     /// (on the build thread when there is one). A wiped shop squad kept for its new vendor stays out until its shop's day is up
     /// (<see cref="ShopVendorRespawn.Holds"/>).
@@ -1532,8 +1543,7 @@ public sealed partial class PopulationSystem
                 FinishRoamer(world, new BuiltRoamer(id, null, Saving.SavedCharacters.Prepare(saved, _data, context.Appearances, context)));
             else
             {
-                _work.Add(() => _builtRoamers.Enqueue(new BuiltRoamer(id, null,
-                    Saving.SavedCharacters.Prepare(saved, _data, context.Appearances, context))));
+                QueueRoamer(id, () => new BuiltRoamer(id, null, Saving.SavedCharacters.Prepare(saved, _data, context.Appearances, context)));
             }
 
             return;
@@ -1561,8 +1571,8 @@ public sealed partial class PopulationSystem
             int faction = p.Faction;
             ulong key = p.Key;
             int cap = p.MemberCap;
-            _work.Add(() => _builtRoamers.Enqueue(new BuiltRoamer(id, BuildRoamer(template, faction, key, seed, position, cap, overrides, siteIndex,
-                customizers, tick))));
+            QueueRoamer(id, () => new BuiltRoamer(id,
+                BuildRoamer(template, faction, key, seed, position, cap, overrides, siteIndex, customizers, tick)));
         }
     }
 
@@ -1605,6 +1615,14 @@ public sealed partial class PopulationSystem
     {
         var p = world.Platoons.Find(b.Platoon);
         if (p is null || p.State != PlatoonState.Activating) return;
+
+        if (b.Failed)
+        {
+            p.State = PlatoonState.Unloaded;
+            p.AwaitsLeave = true;
+            return;
+        }
+
         using var setup = world.BeginCharacterSetup();
         SpawnRoamer(world, b, p);
         setup.Complete();

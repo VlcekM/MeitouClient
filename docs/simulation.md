@@ -1391,7 +1391,8 @@ survivors, or from the HUD's top button shown while every one of its characters 
 or from the message box that asks once when nobody is left (`RestartPrompt`: a player seated on a wiped-out clan, or whose last character died), from the start the game
 was begun with (`PlayerRoster.StartId`, set by `StartPlayer` and [saved](formats/save.md#clans); the Wanderer start
 when unknown); the client picks none. Confirmation sends `RestartClanCommand` (seat key 208) with the old faction; its `StartId` is not read. The
-server checks the faction, moves the seat and its binding to a fresh clan, and offers first-join creation. The old clan's members die in place with their gear and it is
+server admits one remote restart per player identity every five real minutes, including across reconnects to the same hub.
+It checks the faction, moves the seat and its binding to a fresh clan, and offers first-join creation. The old clan's members die in place with their gear and it is
 [dissolved](#dissolved-clans) at once, so the new clan takes its name ("<player>'s Faction", not a numbered one), unless it is the main
 faction or another seat or saved binding still plays it. The world continues.
 "Nobody is left" is the server's word (**Engine**): `PlayerFaction.NobodyLeft`, set at the dissolution's look for every human faction with no living

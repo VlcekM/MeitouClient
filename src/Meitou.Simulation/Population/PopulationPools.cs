@@ -1364,7 +1364,7 @@ public sealed partial class PopulationSystem
         if (_work is null)
             SpawnWild(world, BuildNest(site, loadId, seed, walk, regions, spots, budget, customizers, tick));
         else
-            _work.Add(() => _builtWild.Enqueue(BuildNest(site, loadId, seed, walk, regions, spots, budget, customizers, tick)));
+            QueueWild(site, loadId, centre, () => BuildNest(site, loadId, seed, walk, regions, spots, budget, customizers, tick));
     }
 
     /// <summary>

@@ -1261,6 +1261,17 @@ public sealed partial class PopulationSystem
     }
 
     /// <summary>
+    /// A failed wild build must release the site's loading or top-up reservation without declaring a nest exhausted.
+    /// </summary>
+    void QueueWild(WildSite site, long loadId, Vector2? centre, Func<BuiltWild> build)
+    {
+        var fallback = centre ?? site.Spots.FirstOrDefault();
+        _work!.Add(new PopulationBuild(
+            () => _builtWild.Enqueue(build()),
+            () => _builtWild.Enqueue(new BuiltWild(site.Index, loadId, fallback, [], TopUp: centre.HasValue))));
+    }
+
+    /// <summary>
     /// Starts loading a wild site: its squads built (on the build thread when there is one) with the players' spots it keeps clear of.
     /// </summary>
     void LoadWild(World world, WildSite site, SiteState state)
@@ -1292,7 +1303,7 @@ public sealed partial class PopulationSystem
             long tick = world.Tick;
             var budget = new NestBudget(cap, (hold?.Members ?? 0) + remade, counts, 0, 64, 64, Guard: true);
             if (_work is null) SpawnWild(world, BuildNest(site, loadId, seed, walk, regions, players, budget, customizers, tick));
-            else _work.Add(() => _builtWild.Enqueue(BuildNest(site, loadId, seed, walk, regions, players, budget, customizers, tick)));
+            else QueueWild(site, loadId, null, () => BuildNest(site, loadId, seed, walk, regions, players, budget, customizers, tick));
             return;
         }
 
@@ -1311,8 +1322,8 @@ public sealed partial class PopulationSystem
         }
         else
         {
-            _work.Add(() => _builtWild.Enqueue(BuildSector(site, loadId, seed, walk, regions, players, side, hold, worldShare, room: room,
-                customizers: sectorCustomizers, tick: sectorTick)));
+            QueueWild(site, loadId, null, () => BuildSector(site, loadId, seed, walk, regions, players, side, hold, worldShare,
+                room: room, customizers: sectorCustomizers, tick: sectorTick));
         }
     }
 

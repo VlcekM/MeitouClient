@@ -80,7 +80,7 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
     /// <summary>
     /// The build thread's work queue (null: built on the tick's thread, <see cref="PopulationSettings.Background"/> off).
     /// </summary>
-    readonly BlockingCollection<Action>? _work;
+    readonly BlockingCollection<PopulationBuild>? _work;
     /// <summary>
     /// The build thread (null without <see cref="_work"/>).
     /// </summary>
@@ -303,12 +303,17 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
         _campLoot = new CampLootRespawn(this);
         if (!this._settings.Background) return;
         _work = [];
-        _worker = new Thread(() =>
-        {
-            Platform.LinuxAffinity.PinCurrentToBackground();
-            foreach (var job in _work.GetConsumingEnumerable()) job();
-        }) { IsBackground = true, Name = "Meitou.Sim population" };
+        _worker = new Thread(BuildPopulation) { IsBackground = true, Name = "Meitou.Sim population" };
         _worker.Start();
+    }
+
+    /// <summary>
+    /// Runs each build independently so one broken spawn cannot stop subsequent loads.
+    /// </summary>
+    void BuildPopulation()
+    {
+        Platform.LinuxAffinity.PinCurrentToBackground();
+        foreach (var job in _work!.GetConsumingEnumerable()) job.Run();
     }
 
     /// <summary>
@@ -1473,12 +1478,14 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
         {
             var readShapes = CampShapes(world, site);
             var readSight = SightAhead(world, site.Index);
-            _work.Add(() =>
+            _work.Add(new PopulationBuild(Build, () => _built.Enqueue(new BuiltTown(site.Index, loadId, [], []))));
+
+            void Build()
             {
                 readShapes?.Invoke();
                 readSight?.Invoke();
                 _built.Enqueue(BuildTown(site, loadId, seed, walk, held, owned, admit, customizers, tick));
-            });
+            }
         }
     }
 
