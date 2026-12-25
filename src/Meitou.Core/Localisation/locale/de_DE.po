@@ -12970,3 +12970,64 @@ msgstr "Zeichnet Stadtgrenzen im Baumodus und beim Überfahren des Stadtfensters
 
 msgid "Limits"
 msgstr "Grenzen"
+
+
+msgid "Weapons"
+msgstr "Waffen"
+
+msgid "Crossbows"
+msgstr "Armbrüste"
+
+msgid "Bags"
+msgstr "Taschen"
+
+msgid "Limbs"
+msgstr "Gliedmaßen"
+
+msgid "Food"
+msgstr "Nahrung"
+
+msgid "Medical"
+msgstr "Medizin"
+
+msgid "Maps"
+msgstr "Karten"
+
+msgid "{1} listed"
+msgstr "{1} gelistet"
+
+msgid "No orders"
+msgstr "Keine Aufträge"
+
+msgid "{1} sell"
+msgstr "{1} Verkauf"
+
+msgid "{1} buy"
+msgstr "{1} Kauf"
+
+msgid "Show only listed"
+msgstr "Nur gelistete anzeigen"
+
+msgid "Select an item or Houses on the left to inspect market orders."
+msgstr "Wähle links einen Gegenstand oder Häuser, um Marktaufträge zu prüfen."
+
+msgid "Filter shop, town, owner, or quality..."
+msgstr "Laden, Stadt, Besitzer oder Qualität filtern..."
+
+msgid "Qty"
+msgstr "Menge"
+
+msgid "Distance"
+msgstr "Entfernung"
+
+msgid "No active orders for this item."
+msgstr "Keine aktiven Aufträge für diesen Gegenstand."
+
+msgid "No orders match your filter."
+msgstr "Keine Aufträge entsprechen deinem Filter."
+
+msgid "No houses match your filter."
+msgstr "Keine Häuser entsprechen deinem Filter."
+
+msgid "Filter house, town, or owner..."
+msgstr "Haus, Stadt oder Besitzer filtern..."

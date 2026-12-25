@@ -12974,3 +12974,64 @@ msgstr "Рисует границы города белым кругом с пр
 
 msgid "Limits"
 msgstr "Границы"
+
+
+msgid "Weapons"
+msgstr "Оружие"
+
+msgid "Crossbows"
+msgstr "Арбалеты"
+
+msgid "Bags"
+msgstr "Сумки"
+
+msgid "Limbs"
+msgstr "Протезы"
+
+msgid "Food"
+msgstr "Еда"
+
+msgid "Medical"
+msgstr "Медицина"
+
+msgid "Maps"
+msgstr "Карты"
+
+msgid "{1} listed"
+msgstr "{1} в продаже"
+
+msgid "No orders"
+msgstr "Нет заявок"
+
+msgid "{1} sell"
+msgstr "{1} прод."
+
+msgid "{1} buy"
+msgstr "{1} пок."
+
+msgid "Show only listed"
+msgstr "Только с заявками"
+
+msgid "Select an item or Houses on the left to inspect market orders."
+msgstr "Выберите предмет или Дома слева, чтобы посмотреть заявки на рынке."
+
+msgid "Filter shop, town, owner, or quality..."
+msgstr "Фильтр по лавке, городу, владельцу или качеству..."
+
+msgid "Qty"
+msgstr "Кол-во"
+
+msgid "Distance"
+msgstr "Дистанция"
+
+msgid "No active orders for this item."
+msgstr "Нет активных заявок на этот предмет."
+
+msgid "No orders match your filter."
+msgstr "Нет заявок по вашему фильтру."
+
+msgid "No houses match your filter."
+msgstr "Нет домов по вашему фильтру."
+
+msgid "Filter house, town, or owner..."
+msgstr "Фильтр по дому, городу или владельцу..."

@@ -12963,3 +12963,64 @@ msgstr "Малює межі міста білим колом зі стіною, 
 
 msgid "Limits"
 msgstr "Межі"
+
+
+msgid "Weapons"
+msgstr "Зброя"
+
+msgid "Crossbows"
+msgstr "Арбалети"
+
+msgid "Bags"
+msgstr "Сумки"
+
+msgid "Limbs"
+msgstr "Протези"
+
+msgid "Food"
+msgstr "Їжа"
+
+msgid "Medical"
+msgstr "Медицина"
+
+msgid "Maps"
+msgstr "Мапи"
+
+msgid "{1} listed"
+msgstr "{1} у продажу"
+
+msgid "No orders"
+msgstr "Немає заявок"
+
+msgid "{1} sell"
+msgstr "{1} прод."
+
+msgid "{1} buy"
+msgstr "{1} куп."
+
+msgid "Show only listed"
+msgstr "Лише з заявками"
+
+msgid "Select an item or Houses on the left to inspect market orders."
+msgstr "Оберіть предмет або Будинки ліворуч, щоб переглянути заявки на ринку."
+
+msgid "Filter shop, town, owner, or quality..."
+msgstr "Фільтр за крамницею, містом, власником або якістю..."
+
+msgid "Qty"
+msgstr "К-сть"
+
+msgid "Distance"
+msgstr "Відстань"
+
+msgid "No active orders for this item."
+msgstr "Немає активних заявок на цей предмет."
+
+msgid "No orders match your filter."
+msgstr "Немає заявок за вашим фільтром."
+
+msgid "No houses match your filter."
+msgstr "Немає будинків за вашим фільтром."
+
+msgid "Filter house, town, or owner..."
+msgstr "Фільтр за будинком, містом або власником..."

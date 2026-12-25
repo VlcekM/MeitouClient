@@ -12966,3 +12966,64 @@ msgstr "건설 모드와 마을 패널에 마우스를 올렸을 때 마을 경�
 
 msgid "Limits"
 msgstr "경계"
+
+
+msgid "Weapons"
+msgstr "무기"
+
+msgid "Crossbows"
+msgstr "석궁"
+
+msgid "Bags"
+msgstr "가방"
+
+msgid "Limbs"
+msgstr "의수족"
+
+msgid "Food"
+msgstr "식량"
+
+msgid "Medical"
+msgstr "의료품"
+
+msgid "Maps"
+msgstr "지도"
+
+msgid "{1} listed"
+msgstr "{1}개 등록"
+
+msgid "No orders"
+msgstr "주문 없음"
+
+msgid "{1} sell"
+msgstr "판매 {1}"
+
+msgid "{1} buy"
+msgstr "구매 {1}"
+
+msgid "Show only listed"
+msgstr "등록된 항목만 표시"
+
+msgid "Select an item or Houses on the left to inspect market orders."
+msgstr "왼쪽에서 아이템이나 집을 선택해 시장 주문을 확인하세요."
+
+msgid "Filter shop, town, owner, or quality..."
+msgstr "상점, 마을, 소유자, 품질 필터..."
+
+msgid "Qty"
+msgstr "수량"
+
+msgid "Distance"
+msgstr "거리"
+
+msgid "No active orders for this item."
+msgstr "이 아이템에 대한 활성 주문이 없습니다."
+
+msgid "No orders match your filter."
+msgstr "필터와 일치하는 주문이 없습니다."
+
+msgid "No houses match your filter."
+msgstr "필터와 일치하는 집이 없습니다."
+
+msgid "Filter house, town, or owner..."
+msgstr "집, 마을, 소유자 필터..."

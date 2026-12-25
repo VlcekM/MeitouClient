@@ -12970,3 +12970,64 @@ msgstr "Disegna i limiti della città come un cerchio bianco con un muro sfumato
 
 msgid "Limits"
 msgstr "Limiti"
+
+
+msgid "Weapons"
+msgstr "Armi"
+
+msgid "Crossbows"
+msgstr "Balestre"
+
+msgid "Bags"
+msgstr "Borse"
+
+msgid "Limbs"
+msgstr "Arti"
+
+msgid "Food"
+msgstr "Cibo"
+
+msgid "Medical"
+msgstr "Medico"
+
+msgid "Maps"
+msgstr "Mappe"
+
+msgid "{1} listed"
+msgstr "{1} in elenco"
+
+msgid "No orders"
+msgstr "Nessun ordine"
+
+msgid "{1} sell"
+msgstr "{1} vendita"
+
+msgid "{1} buy"
+msgstr "{1} acquisto"
+
+msgid "Show only listed"
+msgstr "Mostra solo in elenco"
+
+msgid "Select an item or Houses on the left to inspect market orders."
+msgstr "Seleziona un oggetto o Case a sinistra per vedere gli ordini di mercato."
+
+msgid "Filter shop, town, owner, or quality..."
+msgstr "Filtra negozio, città, proprietario o qualità..."
+
+msgid "Qty"
+msgstr "Qtà"
+
+msgid "Distance"
+msgstr "Distanza"
+
+msgid "No active orders for this item."
+msgstr "Nessun ordine attivo per questo oggetto."
+
+msgid "No orders match your filter."
+msgstr "Nessun ordine corrisponde al filtro."
+
+msgid "No houses match your filter."
+msgstr "Nessuna casa corrisponde al filtro."
+
+msgid "Filter house, town, or owner..."
+msgstr "Filtra casa, città o proprietario..."

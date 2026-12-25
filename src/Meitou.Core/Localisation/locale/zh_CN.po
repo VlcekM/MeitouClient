@@ -13773,3 +13773,64 @@ msgstr "在建造模式及悬停城镇面板时，以白色圆圈和渐变透明
 
 msgid "Limits"
 msgstr "边界"
+
+
+msgid "Weapons"
+msgstr "武器"
+
+msgid "Crossbows"
+msgstr "弩"
+
+msgid "Bags"
+msgstr "背包"
+
+msgid "Limbs"
+msgstr "义肢"
+
+msgid "Food"
+msgstr "食物"
+
+msgid "Medical"
+msgstr "医疗"
+
+msgid "Maps"
+msgstr "地图"
+
+msgid "{1} listed"
+msgstr "{1} 条挂牌"
+
+msgid "No orders"
+msgstr "暂无订单"
+
+msgid "{1} sell"
+msgstr "{1} 卖单"
+
+msgid "{1} buy"
+msgstr "{1} 买单"
+
+msgid "Show only listed"
+msgstr "仅显示已挂牌"
+
+msgid "Select an item or Houses on the left to inspect market orders."
+msgstr "请在左侧选择物品或房屋以查看市场订单。"
+
+msgid "Filter shop, town, owner, or quality..."
+msgstr "筛选商店、城镇、所有者或品质..."
+
+msgid "Qty"
+msgstr "数量"
+
+msgid "Distance"
+msgstr "距离"
+
+msgid "No active orders for this item."
+msgstr "该物品暂无活跃订单。"
+
+msgid "No orders match your filter."
+msgstr "没有符合筛选条件的订单。"
+
+msgid "No houses match your filter."
+msgstr "没有符合筛选条件的房屋。"
+
+msgid "Filter house, town, or owner..."
+msgstr "筛选房屋、城镇或所有者..."

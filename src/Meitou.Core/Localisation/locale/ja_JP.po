@@ -12966,3 +12966,64 @@ msgstr "建築モード中および街パネルにカーソルを合わせたと
 
 msgid "Limits"
 msgstr "境界"
+
+
+msgid "Weapons"
+msgstr "武器"
+
+msgid "Crossbows"
+msgstr "クロスボウ"
+
+msgid "Bags"
+msgstr "バッグ"
+
+msgid "Limbs"
+msgstr "義肢"
+
+msgid "Food"
+msgstr "食料"
+
+msgid "Medical"
+msgstr "医療品"
+
+msgid "Maps"
+msgstr "地図"
+
+msgid "{1} listed"
+msgstr "{1}件出品"
+
+msgid "No orders"
+msgstr "注文なし"
+
+msgid "{1} sell"
+msgstr "売り {1}"
+
+msgid "{1} buy"
+msgstr "買い {1}"
+
+msgid "Show only listed"
+msgstr "出品中のみ表示"
+
+msgid "Select an item or Houses on the left to inspect market orders."
+msgstr "左側からアイテムまたは家を選択して市場の注文を確認してください。"
+
+msgid "Filter shop, town, owner, or quality..."
+msgstr "店、町、所有者、品質で絞り込み..."
+
+msgid "Qty"
+msgstr "数量"
+
+msgid "Distance"
+msgstr "距離"
+
+msgid "No active orders for this item."
+msgstr "このアイテムの有効な注文はありません。"
+
+msgid "No orders match your filter."
+msgstr "条件に一致する注文はありません。"
+
+msgid "No houses match your filter."
+msgstr "条件に一致する家はありません。"
+
+msgid "Filter house, town, or owner..."
+msgstr "家、町、所有者で絞り込み..."
