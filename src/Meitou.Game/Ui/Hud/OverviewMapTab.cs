@@ -877,7 +877,7 @@ internal sealed class OverviewMapTab
     /// </summary>
     static UiRect ResolveFiltersRect(UiRect viewport, bool multiplayer, float s)
     {
-        int rows = multiplayer ? 8 : 5;
+        int rows = multiplayer ? 9 : 6;
         float w = 186f * s;
         float h = 34f * s + rows * 25f * s + 10f * s;
         return new(viewport.X + 10f * s, viewport.Y + 10f * s, w, h);
@@ -907,6 +907,7 @@ internal sealed class OverviewMapTab
 
         int idx = 0;
         map.ShowOwnPins = DrawFilterRow(canvas, ref y, x, w, idx++, WorldMap.PlayerColour, Loc.Tr("Own characters"), map.ShowOwnPins, s);
+        map.ShowOutposts = DrawFilterRow(canvas, ref y, x, w, idx++, WorldMap.PlayerColour, Loc.Tr("Outposts"), map.ShowOutposts, s);
         if (multiplayer)
         {
             map.ShowCoalitionPins = DrawFilterRow(canvas, ref y, x, w, idx++, WorldMap.CoalitionColour, Loc.Tr("Coalition"), map.ShowCoalitionPins, s);

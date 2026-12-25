@@ -10681,6 +10681,9 @@ msgstr "已装备"
 msgid "Outpost"
 msgstr "前哨站"
 
+msgid "Outposts"
+msgstr "前哨站"
+
 msgid "Near {1}"
 msgstr "{1}附近"
 

@@ -9869,6 +9869,9 @@ msgstr "装備中"
 msgid "Outpost"
 msgstr "拠点"
 
+msgid "Outposts"
+msgstr "拠点"
+
 msgid "Near {1}"
 msgstr "{1}の近く"
 

@@ -9875,6 +9875,9 @@ msgstr "Надето"
 msgid "Outpost"
 msgstr "Аванпост"
 
+msgid "Outposts"
+msgstr "Аванпосты"
+
 msgid "Near {1}"
 msgstr "Рядом с {1}"
 

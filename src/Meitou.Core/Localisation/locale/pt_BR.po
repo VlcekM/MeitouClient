@@ -10290,6 +10290,9 @@ msgstr "Equipado"
 msgid "Outpost"
 msgstr "Posto avançado"
 
+msgid "Outposts"
+msgstr "Postos avançados"
+
 msgid "Near {1}"
 msgstr "Perto de {1}"
 

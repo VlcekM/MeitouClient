@@ -390,6 +390,7 @@ sealed class WorldMap(PlayerInterface player)
                 MapScale + (widget == "MapZoomInButton" ? MapMinScale : -MapMinScale));
         }
         else if (widget == "MapFilterOwn") ShowOwnPins = !ShowOwnPins;
+        else if (widget == "MapFilterOutposts") ShowOutposts = !ShowOutposts;
         else if (widget == "MapFilterCoalition") ShowCoalitionPins = !ShowCoalitionPins;
         else if (widget == "MapFilterAlly") ShowAllyPins = !ShowAllyPins;
         else if (widget == "MapFilterOther") ShowOtherPlayerPins = !ShowOtherPlayerPins;
@@ -402,6 +403,11 @@ sealed class WorldMap(PlayerInterface player)
     /// Map pin visibility toggles shared by Meitou UI and Faithful UI checkboxes.
     /// </summary>
     internal bool ShowOwnPins { get; set; } = true;
+
+    /// <summary>
+    /// Whether player outpost markers show on the map.
+    /// </summary>
+    internal bool ShowOutposts { get; set; } = true;
 
     /// <summary>
     /// Whether live coalition mate player pins show on the map.
@@ -866,14 +872,17 @@ sealed class WorldMap(PlayerInterface player)
 
         // The player's outposts: TOWN player_town_template (type 1), in the same town list, made discovered and explored (FUN_140934e10). A placed
         // town's twin is that town, drawn above with its own marker.
-        foreach (var outpost in snapshot.Outposts)
+        if (ShowOutposts)
         {
-            if (outpost.Twin) continue;
+            foreach (var outpost in snapshot.Outposts)
+            {
+                if (outpost.Twin) continue;
 
-            populations.TryGetValue((MapPlaceKind.Outpost, outpost.Number), out var pop);
-            AddPlace(ref frame, "map-outpost-" + outpost.Number, TownType.Outpost,
-                player.ShownName("outpost", Simulation.Construction.PlayerTown.Template, outpost.Name), "", MapFactionId?.Invoke(outpost.Owner),
-                outpost.Position, TownKnowledge.Discovered | TownKnowledge.Explored, outpost.Level, pop);
+                populations.TryGetValue((MapPlaceKind.Outpost, outpost.Number), out var pop);
+                AddPlace(ref frame, "map-outpost-" + outpost.Number, TownType.Outpost,
+                    player.ShownName("outpost", Simulation.Construction.PlayerTown.Template, outpost.Name), "", MapFactionId?.Invoke(outpost.Owner),
+                    outpost.Position, TownKnowledge.Discovered | TownKnowledge.Explored, outpost.Level, pop);
+            }
         }
     }
 
@@ -1258,6 +1267,7 @@ sealed class WorldMap(PlayerInterface player)
             items.Add(("MapFilterPings", Loc.Tr("Pings"), ShowPings));
         }
 
+        items.Add(("MapFilterOutposts", Loc.Tr("Outposts"), ShowOutposts));
         items.Add(("MapFilterRoads", Loc.Tr("Roads"), ShowRoads));
 
         float rowH = 22f * ui;

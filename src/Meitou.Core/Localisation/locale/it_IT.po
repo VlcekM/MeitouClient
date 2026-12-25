@@ -9872,6 +9872,9 @@ msgstr "Equipaggiato"
 msgid "Outpost"
 msgstr "Avamposto"
 
+msgid "Outposts"
+msgstr "Avamposti"
+
 msgid "Near {1}"
 msgstr "Vicino a {1}"
 
