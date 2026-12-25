@@ -154,4 +154,49 @@ public class StockFillFilterTests
         Assert.Equal((-1, "vault-t", true), (fill.Squad, fill.Template, fill.Home));
         Assert.DoesNotContain(Chests(world).SelectMany(c => c.Contents!.Items), i => i.Record == "junk-t");
     }
+
+    /// <summary>
+    /// Empties every fill, then throws.
+    /// </summary>
+    sealed class Throws : IStockFillFilter
+    {
+        internal int Asked;
+
+        public void Filter(SimWorld world, in StockFill fill, List<ItemInstance> units)
+        {
+            Asked++;
+            units.Clear();
+            throw new InvalidOperationException("test");
+        }
+    }
+
+    /// <summary>
+    /// Catches a throwing filter's change kept (the fill left empty), or the filters after it not asked.
+    /// </summary>
+    [Fact]
+    public void A_throwing_stock_fill_filter_is_undone_and_the_next_still_has_its_say()
+    {
+        var thrower = new Throws();
+        var after = new NoJunk();
+        using var world = World(Data(), StandardParts.Trade, thrower, after);
+        Visit(world, 30);
+
+        Assert.Equal(1, thrower.Asked);
+        Assert.Single(after.Fills);
+        var items = Chests(world).SelectMany(c => c.Contents!.Items).ToList();
+        Assert.DoesNotContain(items, i => i.Record == "junk-t");
+        Assert.Equal(3, items.Where(i => i.Record == "book-t" && i.Unique).Sum(i => i.Quantity));
+    }
+
+    /// <summary>
+    /// Catches a throwing filter's change kept: the fill is placed as the vendor lists rolled it.
+    /// </summary>
+    [Fact]
+    public void A_throwing_stock_fill_filter_leaves_the_fill_as_rolled()
+    {
+        using var world = World(Data(), StandardParts.Trade, new Throws());
+        Visit(world, 30);
+
+        Assert.Contains(Chests(world).SelectMany(c => c.Contents!.Items), i => i.Record == "junk-t");
+    }
 }

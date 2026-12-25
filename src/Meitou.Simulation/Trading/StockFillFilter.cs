@@ -1,16 +1,16 @@
 namespace Meitou.Simulation.Trading;
 
 /// <summary>
-/// A stock fill about to be placed (<see cref="IStockFillFilter"/>): the world's tick, the squad it is for (-1: a home no squad lives in), the
-/// town site (-1: none) and faction of its terms, the SQUAD_TEMPLATE whose vendor lists rolled it, and whether it fills a home's storage
-/// containers for a squad that keeps no shop (a barracks', a house's) rather than a shop's stock.
+/// A stock fill about to be placed (<see cref="IStockFillFilter"/>): the world's tick, the squad whose own fill it is (-1: a home stocked by its
+/// town, at its build or by the server's loot respawn, and a home no squad lives in), the town site (-1: none) and faction of its terms, the
+/// SQUAD_TEMPLATE whose vendor lists rolled it, and whether it fills a home's storage containers (a barracks', a house's) rather than a shop's stock.
 /// </summary>
 public readonly record struct StockFill(long Tick, int Squad, int Town, int Faction, string Template, bool Home);
 
 /// <summary>
 /// A system that changes what a shop or a home is stocked with (docs/modding.md "Stock fills"): asked for every fill the vendor lists roll (a
-/// trader's stock, a building shop's containers, a housed squad's home containers, a squadless home's first fill), serially on the tick thread, in
-/// system order, before the item-created observers hear of the units and before they are placed. It may remove units, change their quantities
+/// trader's stock or worn bags, a building shop's containers, a home's containers: a housed squad's, a squadless one's, its town's stocking at
+/// its build and the server's loot respawn), serially on the tick thread, in system order, before the item-created observers hear of the units and before they are placed. It may remove units, change their quantities
 /// or add units of its own to <c>units</c>; the special items are not offered. One that throws is undone for that fill and disabled for that
 /// world, and the fault enters the state hash. Engine API, not in the original.
 /// </summary>
