@@ -11,7 +11,7 @@ namespace Meitou.Simulation.Construction;
 /// <item>Broken NPC town gates repair automatically after <see cref="ServerScaling.NpcGateRepairHours"/> game hours.</item>
 /// <item>Destroyed or damaged NPC doors repair overnight when <see cref="ServerScaling.NpcDoorRepair"/> is enabled.</item>
 /// <item>Damaged NPC buildings gradually repair while out of combat over <see cref="ServerScaling.NpcBuildingRepairHours"/> game hours.</item>
-/// <item>Broken NPC turret sites repair after <see cref="ServerScaling.NpcTurretRepairHours"/> game hours (default 72, matching guard replenishment).</item>
+/// <item>Broken NPC turret sites repair after <see cref="ServerScaling.NpcTurretRepairHours"/> game hours (default 48).</item>
 /// <item>Abandoned player-owned city houses are reclaimed after <see cref="ServerScaling.AbandonedHouseReclaimDays"/> real days of clan inactivity.</item>
 /// <item>Empty player outposts with no meaningful structures remaining are removed when <see cref="ServerScaling.RemoveEmptyOutposts"/> is enabled.</item>
 /// </list>

@@ -198,10 +198,9 @@ public sealed record ServerScaling
     public float NpcBuildingRepairHours { get; init; } = 24;
 
     /// <summary>
-    /// Repair broken NPC turret sites after this many game hours (<c>--npc-turret-repair</c>; 0 disables). Defaults to 72 to match guard
-    /// replenishment.
+    /// Repair broken NPC turret sites after this many game hours (<c>--npc-turret-repair</c>; 0 disables).
     /// </summary>
-    public float NpcTurretRepairHours { get; init; } = 72;
+    public float NpcTurretRepairHours { get; init; } = 48;
 
     /// <summary>
     /// Reclaim abandoned player-owned city houses after this many real days of clan inactivity (<c>--abandoned-house-reclaim</c>; 0 disables).

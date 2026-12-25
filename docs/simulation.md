@@ -3140,8 +3140,8 @@ abandoned holdings according to `ServerScaling`:
 - **NPC buildings** (`--npc-building-repair`, default `24` game hours to full, `0` disables): damaged or destroyed NPC-owned `BuildSite`s (and
   non-ruined static-town buildings with `BuildingConditions` between `0` and `1`) repair gradually while no living character is in combat within
   60 m (600 world units) and nobody is bashing them.
-- **NPC turrets** (`--npc-turret-repair`, default `72` game hours, `0` disables): broken NPC-owned turret `BuildSite`s repair after that many
-  game hours while out of combat (matching the guard replenishment default). Static `TownBuilding` turrets have no damage or broken state.
+- **NPC turrets** (`--npc-turret-repair`, default `48` game hours, `0` disables): broken NPC-owned turret `BuildSite`s repair after that many
+  game hours while out of combat. Static `TownBuilding` turrets have no damage or broken state.
 - **Abandoned city houses** (`--abandoned-house-reclaim`, default `14` real days, `0` disables): player-owned houses in towns no human faction owns
   are reclaimed via `HouseReclaims` once the owning clan has been offline for at least that many real days (`LastOnlineUtc > 0`; unknown times are
   skipped).
