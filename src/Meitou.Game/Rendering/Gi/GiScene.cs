@@ -274,12 +274,6 @@ internal sealed unsafe class GiScene : IDisposable
     const int FrameBlasCostBudget = 65_000;
 
     /// <summary>
-    /// Alignment granularity for padding dynamic moving TLAS instance counts with inactive zero-reference slots so +/-1 character churn stays
-    /// refittable.
-    /// </summary>
-    const int TopCountGranularity = 32;
-
-    /// <summary>
     /// The most instances that may differ from the top level's last build for it to be refitted over them rather than built again: a walking
     /// character or a turning object changes its own, a new set of instances shifts the list and changes most.
     /// </summary>
@@ -1367,27 +1361,15 @@ internal sealed unsafe class GiScene : IDisposable
     /// </summary>
     void BuildTop(FrameSlot slot, FrameSlot topSlot, AccelerationStructure top)
     {
-        int activeCount = _instances.Count;
-        bool moving = (_people?.Shown ?? 0) > 0 || (Casters && _grass is { SwayedTriangles: > 0 });
-        if (moving && activeCount > 0 && activeCount < MaxInstances)
-        {
-            int paddedCount = Math.Min(MaxInstances, (activeCount + TopCountGranularity - 1) & ~(TopCountGranularity - 1));
-            for (int i = activeCount; i < paddedCount; i++) _instances.Add(default);
-        }
-
         var bytes = MemoryMarshal.AsBytes(CollectionsMarshal.AsSpan(_instances));
         bool equal = false, close = false;
         if (ReuseTop && topSlot.BuiltTrace == TopFastTrace && topSlot.BuiltBytes is { } built && topSlot.BuiltLength == bytes.Length)
             (equal, close) = CompareInstances(bytes, built.AsSpan(0, bytes.Length), TopRefitChanges);
-        bool same = equal && !moving;
+        bool moving = (_people?.Shown ?? 0) > 0 || (Casters && _grass is { SwayedTriangles: > 0 }), same = equal && !moving;
         bool refitTop = close && moving && topSlot.BuiltUpdatable && topSlot.Refits < TopRefits;
-        NoteTop(topSlot, bytes, activeCount, same, refitTop, close, moving);
+        NoteTop(topSlot, bytes, same, refitTop, close, moving);
         TopReused = same;
-        if (same)
-        {
-            if (_instances.Count > activeCount) CollectionsMarshal.SetCount(_instances, activeCount);
-            return;
-        }
+        if (same) return;
 
         var cmd = _seg ?? OpenForTop();
         EndStepSpan();
@@ -1417,18 +1399,17 @@ internal sealed unsafe class GiScene : IDisposable
         topSlot.Refits = refitTop ? topSlot.Refits + 1 : 0;
         topSlot.BuiltUpdatable = moving;
         if (!equal) RememberTop(topSlot, bytes);
-        if (_instances.Count > activeCount) CollectionsMarshal.SetCount(_instances, activeCount);
     }
 
     /// <summary>
     /// The GI diagnostics of the top level, before it is built: its instances and refits, those that differ from its last build, what it does
     /// (<paramref name="same"/>: reused, <paramref name="refit"/>: refitted, else built) and why it is built.
     /// </summary>
-    void NoteTop(FrameSlot topSlot, ReadOnlySpan<byte> bytes, int activeCount, bool same, bool refit, bool close, bool moving)
+    void NoteTop(FrameSlot topSlot, ReadOnlySpan<byte> bytes, bool same, bool refit, bool close, bool moving)
     {
         if (!GiDiagnostics.Recording) return;
 
-        GiDiagnostics.Set(GiDiag.TopInstances, activeCount);
+        GiDiagnostics.Set(GiDiag.TopInstances, _instances.Count);
         GiDiagnostics.Set(GiDiag.TopRefits, topSlot.Refits);
         if (topSlot.BuiltBytes is { } built && topSlot.BuiltLength == bytes.Length)
             GiDiagnostics.Set(GiDiag.TopChanged, CountChanged(bytes, built.AsSpan(0, bytes.Length)));

@@ -5,6 +5,10 @@ notes and refuses to release a version without one: add a `## vX.Y.Z` section be
 `### Category` subheadings (as in `v0.37.0`, e.g. `### Multiplayer`, `### Gameplay and controls`, `### Graphics and loading`) rather
 than inline `Category:` prefixes.
 
+## v0.49.1
+
+- Fixed a Vulkan GPU device-lost crash on AMD graphics cards when moving the camera with ray-traced global illumination enabled (#3715, #3713).
+
 ## v0.49.0
 
 ### Multiplayer
