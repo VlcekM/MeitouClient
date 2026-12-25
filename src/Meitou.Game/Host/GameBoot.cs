@@ -269,6 +269,7 @@ sealed class GameBoot(GameHost host, NewGameStart? start) : IDisposable
     internal void ConfigureWorldSession()
     {
         WorldSwitch.ApplyAll(host.Config, host.LocalSession.World);
+        host.LocalSession.AutoSlowshift = host.GameOptions.Listen is null && host.GameOptions.PlayBench is null && !host.Duel.IsDuel;
         host.LocalSession.GroundItemLimit = host.Config.GroundItemLimit;
         host.LocalSession.World.ActionLog = host.ActionLogs.Log;
         if (host.ServerHub?.Economy is { } economy)

@@ -144,6 +144,7 @@ public sealed class WorldSession : ClientSession
         Camera.Bounds = null;
         // Ticks the old world ran ahead go with it, and so does its loading pause.
         (_aheadTicks, _held, _heldPrevious, _heldCurrent) = (0, false, null, null);
+        (_workloadDt, _workloadWork) = (0, 0);
         (Simulation.LoadingHold, _zonesLoading) = (false, false);
         Discard(old);
         // The navmesh door table follows the new world: the old one's locked doors are forgotten, the new one's told.
@@ -354,6 +355,12 @@ public sealed class WorldSession : ClientSession
     #region Frame advance
 
     /// <summary>
+    /// Whether this session runs <see cref="ServerWorkload"/> slowshift (15 Hz under sustained simulation load) automatically; enabled for local
+    /// interactive play, off for dedicated servers (which own their own workload controller), benches and tests.
+    /// </summary>
+    public bool AutoSlowshift { get; set; }
+
+    /// <summary>
     /// A world tick's wall time (ms), smoothed over the last ten or so ticks, whether run in the frame or ahead (the host's dynamic tick ahead reads
     /// it).
     /// </summary>
@@ -363,6 +370,14 @@ public sealed class WorldSession : ClientSession
     /// The smoothed tick time (see <see cref="TickMs"/>).
     /// </summary>
     double _tickMs;
+    /// <summary>
+    /// Local slowshift controller, created lazily when <see cref="AutoSlowshift"/> is enabled.
+    /// </summary>
+    ServerWorkload? _workload;
+    /// <summary>
+    /// Real frame time and simulation work (seconds) accumulated until no ticks remain buffered ahead, then fed to <see cref="_workload"/>.
+    /// </summary>
+    double _workloadDt, _workloadWork;
     /// <summary>
     /// Folds a tick's wall time into <see cref="TickMs"/> (a tenth of the change each tick).
     /// </summary>
@@ -403,7 +418,26 @@ public sealed class WorldSession : ClientSession
         int publishFrom = DeferPublish ? run : PublishPrevious ? run - 2 : run - 1;
         for (int i = 0; i < run; i++) SimulationTick(publish: i >= publishFrom, views: i == run - 1);
         if (Simulation.IsPaused) World.ApplyPausedInterfaceCommands();
+        ObserveWorkload(realSeconds);
         return n;
+    }
+
+    /// <summary>
+    /// Feeds accumulated frame time and simulation work to <see cref="_workload"/> once no pre-simulated ahead ticks remain buffered, adjusting
+    /// <see cref="_owedPerFrame"/> immediately if slowshift changes the tick period.
+    /// </summary>
+    void ObserveWorkload(double realSeconds)
+    {
+        if (!AutoSlowshift) return;
+
+        _workloadDt += realSeconds;
+        if (_aheadTicks > 0) return;
+
+        _workload ??= new ServerWorkload(slowshift: true);
+        double tickBefore = Simulation.TickSeconds;
+        _workload.Observe(World, Simulation, _workloadDt, _workloadWork);
+        (_workloadDt, _workloadWork) = (0, 0);
+        if (Simulation.TickSeconds != tickBefore) _owedPerFrame *= tickBefore / Simulation.TickSeconds;
     }
 
     /// <summary>
@@ -464,7 +498,9 @@ public sealed class WorldSession : ClientSession
         TakeViewInputs();
         long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
         World.RunTick(publish, views);
-        Measure(System.Diagnostics.Stopwatch.GetElapsedTime(t0).TotalMilliseconds);
+        var elapsed = System.Diagnostics.Stopwatch.GetElapsedTime(t0);
+        Measure(elapsed.TotalMilliseconds);
+        if (AutoSlowshift) _workloadWork += elapsed.TotalSeconds;
         Clock.Advance(Simulation.TickSeconds);
     }
 
@@ -538,6 +574,12 @@ public sealed class WorldSession : ClientSession
     bool _running;
 
     /// <summary>
+    /// Wall-time budget (ms) for one tick-ahead batch so fast speeds stay responsive instead of spiraling into multi-tick stalls on slower CPUs
+    /// (at least one tick always runs).
+    /// </summary>
+    const double AheadBudgetMs = 20;
+
+    /// <summary>
     /// The wall time (ms) of the last ticks run ahead, until <see cref="TakeAheadMs"/> takes it.
     /// </summary>
     double _aheadMs;
@@ -575,6 +617,7 @@ public sealed class WorldSession : ClientSession
         // below the least.
         double limit = Math.Max(1, Simulation.MaxTicksPerFrame * Simulation.Speed);
         int count = (int)Math.Clamp(Math.Floor(_owedPerFrame + Simulation.Alpha + 0.08), 1, limit);
+        if (_tickMs > 0) count = Math.Min(count, Math.Max(1, (int)Math.Floor(AheadBudgetMs / _tickMs)));
         (_heldPrevious, _heldCurrent, _heldTick, _held) = (World.PreviousSnapshot, World.Snapshot, World.Tick, true);
         // Each tick's start, as SimulationTick sets it (the clock summed tick by tick); the game clock moves when the ticks fall due.
         var starts = new (double Hours, bool Daytime)[count];
@@ -597,6 +640,7 @@ public sealed class WorldSession : ClientSession
         _running = false;
         _aheadMs = _runner!.Wait();   // one batch a frame at most: the last one, whether or not the profiler took the one before
         Measure(_aheadMs / _aheadTicks);
+        if (AutoSlowshift) _workloadWork += _aheadMs / 1000;
     }
 
     /// <summary>
