@@ -239,7 +239,7 @@ public static class CommandTable
 
         // World-wide state a server derives from its seats
         new(133, typeof(Bodies.CameraViewCommand), CommandAccess.World),
-        new(134, typeof(Construction.BuildModeClosed), CommandAccess.World),
+        new(134, typeof(Construction.BuildModeClosed), CommandAccess.Seat),
 
         // The simulation's own commands (deferred by its systems, the navmesh, dialogue effects)
         new(135, typeof(Dialogue.DialogueEvent), CommandAccess.Server),

@@ -980,7 +980,7 @@ public sealed partial class CombatSystem : IProjectileSource
             ? HitResolver.LandLethal(dc.Medical, ctx, DebugCheats.OnePunchDamage, false, true, events)
             : HitResolver.LandDetailed(dc.Medical, ctx, packet, armour, cover, toughness, false, true, _combat, events);
         Bodies.HealthObservers.After(world, v, Bodies.HealthChangeKind.Hit);
-        FloatHit(world, v, dc, p.ShooterIsPlayer, part, damage, absorbed);
+        FloatHit(world, v, dc, p.ShooterIsPlayer, p.ShooterFaction, part, damage, absorbed);
         Sound(world, SoundKind.BoltHit, v, p.Shooter, prev[v].Position, armoured: absorbed.Cut + absorbed.Blunt + absorbed.Pierce > 0, robot: false);
         Splash(world, v, dc, new Vector2(p.Direction.X, p.Direction.Z), damage.Cut + damage.Blunt + damage.Pierce);
 

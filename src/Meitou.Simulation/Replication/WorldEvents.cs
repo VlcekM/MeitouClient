@@ -189,6 +189,15 @@ public sealed class FloaterWorldEvent(long tick, in Floater floater) : WorldEven
     /// </summary>
     public Floater Floater { get; } = floater;
 
+    /// <summary>
+    /// This event with damage tint flags resolved for <paramref name="viewer"/>, or <c>this</c> when nothing changes.
+    /// </summary>
+    public FloaterWorldEvent ForViewer(EventViewer viewer)
+    {
+        var resolved = Floater.ForViewer(viewer.Faction, viewer.Seat, out bool changed);
+        return changed ? new FloaterWorldEvent(Tick, in resolved) : this;
+    }
+
     /// <inheritdoc />
     public override WorldEventKind Kind => WorldEventKind.Floater;
 }

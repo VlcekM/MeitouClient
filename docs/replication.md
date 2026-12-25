@@ -252,7 +252,7 @@ answer for any seat); `ISnapshotSource.Publish(world)` keeps its signature (its 
 | `CharacterTrade` | Seat | the seat's open character trading window (`IDialogueSource.PublishCharacterTrade(seat)`) | neutral null |
 | `Speech` | Public | speech bubbles and barks |  |
 | `DialogueRequest` | Seat | the last request to the host for the seat (`IDialogueSource.PublishRequest(seat)`) | neutral null |
-| `CameraCut` | Public | announcement camera cut of the dialogue system | the one cut the host shows: not per seat |
+| `CameraCut` | Faction | announcement camera cut of the dialogue system (`IDialogueSource.PublishCut(faction)`) | neutral null; carries a monotonic `Id` so replica keyframes do not re-trigger the jump (protocol 121) |
 | `Towns` | Faction | `PlayerFaction.Towns` |  |
 | `Camps` | Faction | `PlayerFaction.Camps` |  |
 | `KnownFactions` | Faction | `PlayerFaction.KnownFactions` |  |
@@ -315,7 +315,7 @@ answer for any seat); `ISnapshotSource.Publish(world)` keeps its signature (its 
 | `Machines` | Seat | every machine's view; the storage of a machine whose window the seat shows, and the seat's open container as a last machine | neutral: every machine unshown (`ReplicationParts.PublicMachines`); `SeatPart.ShownMachines` and the container are the overlay |
 | `MachinesVersion` | Public | the machines' view list, which changes only when a neutral view does |  |
 | `ContainerSections` | Seat | `ContainerSections.Published(world, seat)`: the sections of the containers the seat shows | neutral empty |
-| `Research` | Faction | `ProductionSystem.ResearchView(world, faction)` | the cost counts use the benches near the camera focus the simulation keeps (seat 0's on a server too) |
+| `Research` | Faction | `ProductionSystem.ResearchView(world, faction)` | on a server, the cost counts use the benches near every present seat of `faction` that sent a focus (`FactionFocusZones`) |
 | `CraftStations` | Faction | crafting machines of the faction, its allies and [public use](simulation.md#public-use) sites |  |
 | `Crafts` | Faction | options of the stations in `CraftStations`, unlocked by the faction's research |  |
 | `Smiths` | Public | each crafting bench's smith |  |
@@ -462,7 +462,7 @@ with the same seat rule. Every built-in codec, and the codecs the hand-written o
 | `Server` (13) | `DialogueEvent`, `OpenTradeNow`, `ChangeAi`, `StartContract`, `EndContract`, `VisitTown`, `SetSquadPackages`, `RepathCommand`, the five `Script*` | deferred by the simulation's own systems; no interface sends them; their handlers check no seat |
 | `Mod` (14) | `SetSquad*` (autonomy, conduct, home, work, uncounted, options, purse, dormant, shop), `SquadFormationSlots`, the four map and terrain patch commands | the code-mod API, sent from the world's own process |
 | `Tool` (1) | `SandboxMovement` | the sandbox's fixed speed |
-| `World` (2) | `CameraViewCommand`, `BuildModeClosed` | they write the world's one camera and build-mode flag; a server derives them from its seats (`FocusCommand` is the seat's view) |
+| `World` (1) | `CameraViewCommand` | writes the world's one camera view; a server derives it from its seats (`FocusCommand` is the seat's view) |
 
 `GateRegionsCommand` carries the host's live navmesh object, and the Lua assembly's `LuaUiCommand`s (`LuaKeyDown`, `LuaHudClick`; outside this assembly, so declared by their base type's
 name) hand keys and clicks to scripts that run in the world's own process: neither is encodable (`CommandTable.LocalOnly`, with why). `CommandWire.Undeclared(assemblies)` lists the
@@ -772,7 +772,7 @@ of an explosion and the attacker of a weapon's splash; floaters below; hits and 
 `Floater.TextArg` and `Floater.NoXp`, and `Floater.Phrase` (the one place that translates them, which the simulation's producers call too, so a single player's text is unchanged) makes
 them again in the receiver's language; a floater whose words are not the stock phrase (a mod's `Floater.Text`, or a factory given a text) is sent with its words. A damage floater carries its part name and the seven damage numbers as floats (the floater shows them cut to whole numbers), a machine label its
 text, a price and a building's damage their number. Item and part names are the server's data text. The tints that depend on who looks (`TargetIsPlayer`, `SourceIsPlayer`,
-`TargetTempEnemy`, `TargetTempAlly`) are the simulation's, which computes them for the first seat. Messages, dialogue lines and notices are the server's text.
+`TargetTempEnemy`, `TargetTempAlly`) are resolved per viewer when building each client's event segment (`FloaterWorldEvent.ForViewer`): target and source ownership compare against the viewer's faction, and temporary enemy/ally tags are checked against each present remote seat's active squad (`CombatSystem.CollectTempSeats`). Messages, dialogue lines and notices are the server's text.
 
 **Verified** by a probe over the same server world: the segments decode to the events sent (the viewer's 3x3: nothing lost, in order, ticks and kinds equal); a viewer six zones away, of
 another faction and without `Blood`, gets no placed event, no faction message or dialogue line and no blood, but the interface sound and the stop; every floater kind, the knock-out

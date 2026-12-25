@@ -248,7 +248,7 @@ public sealed partial class CombatSystem
             : HitResolver.LandDetailed(medical, ctx, packet, world.ArmourFilters.Pieces(world, CombatHitSource.Melee, table.IdOf(d), target), cover,
                 toughness, tech.LowStrike, direction == 6, _combat, events);
         Bodies.HealthObservers.After(world, d, Bodies.HealthChangeKind.Hit);
-        FloatHit(world, d, dc, ac.IsPlayer, part, damage, absorbed);
+        FloatHit(world, d, dc, ac.IsPlayer, ac.Faction, part, damage, absorbed);
         aSlot.Landed++;
         dSlot.Taken++;
         dSlot.HitTick = now;
@@ -542,21 +542,53 @@ public sealed partial class CombatSystem
     }
 
     /// <summary>
-    /// Queues the damage floater of a landed hit when the host shows them (<see cref="World.Floaters"/>).
+    /// Queues the damage floater of a landed hit when the host shows them (<see cref="World.Floaters"/>). On a server also records each present
+    /// remote seat whose active squad holds temporary enemy or ally tags on the target, so each viewer receives its own tints.
     /// </summary>
-    void FloatHit(World world, int d, CharacterCold dc, bool sourceIsPlayer, int part, in HitDamage damage, in ArmourAbsorbed absorbed)
+    void FloatHit(World world, int d, CharacterCold dc, bool sourceIsPlayer, int sourceFaction, int part, in HitDamage damage,
+        in ArmourAbsorbed absorbed)
     {
         if (world.Floaters is not { } queue || part < 0) return;
 
         var id = world.Characters.IdOf(d);
-        bool tagged = Memory is { } memory && world.Player.Squad >= 0;
+        bool tagged = Memory is not null && world.Player.Squad >= 0;
+        int[]? tempEnemySeats = null;
+        int[]? tempAllySeats = null;
+        if (world.Settings.Server is not null && Memory is { IsEmpty: false } memory)
+            CollectTempSeats(world, memory, id, out tempEnemySeats, out tempAllySeats);
+
         queue.Enqueue(Floater.Hit(id, world.Characters.Previous[d].Position, dc.IsPlayer, sourceIsPlayer,
             dc.Medical!.Parts[part].Template.Name, damage, absorbed)
             with
         {
             TargetTempEnemy = tagged && Memory!.HasShort(world, world.Player.Squad, id, Dialogue.MemoryTag.TempEnemy),
             TargetTempAlly = tagged && Memory!.HasShort(world, world.Player.Squad, id, Dialogue.MemoryTag.TempAlly),
+            TargetFaction = dc.Faction,
+            SourceFaction = sourceFaction,
+            TempEnemySeats = tempEnemySeats,
+            TempAllySeats = tempAllySeats,
         });
+    }
+
+    /// <summary>
+    /// Finds present remote seats whose active squad holds <see cref="Dialogue.MemoryTag.TempEnemy"/> or <see cref="Dialogue.MemoryTag.TempAlly"/>
+    /// on <paramref name="target"/>.
+    /// </summary>
+    static void CollectTempSeats(World world, Dialogue.SquadMemory memory, CharacterId target, out int[]? enemySeats, out int[]? allySeats)
+    {
+        List<int>? enemies = null;
+        List<int>? allies = null;
+        foreach (var seat in world.Players.Seats)
+        {
+            if (seat.Id == 0 || seat.Away || seat.Squad < 0) continue;
+
+            uint tags = memory.Read(world, seat.Squad, target).Short;
+            if ((tags >> Dialogue.MemoryTag.TempEnemy & 1) != 0) (enemies ??= []).Add(seat.Id);
+            if ((tags >> Dialogue.MemoryTag.TempAlly & 1) != 0) (allies ??= []).Add(seat.Id);
+        }
+
+        enemySeats = enemies?.ToArray();
+        allySeats = allies?.ToArray();
     }
 
     /// <summary>

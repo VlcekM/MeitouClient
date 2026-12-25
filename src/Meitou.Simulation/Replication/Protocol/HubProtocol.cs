@@ -866,8 +866,9 @@ public static class HubProtocol
     /// Version 118 sends compact clock, character, panel and variable-length record changes and shares duplicate appearance data.
     /// Version 119 sends the player campfire deadline on each building snapshot.
     /// Version 120 generalizes the deadline to temporary buildings and unstarted sites, changing the building snapshot's field order.
+    /// Version 121 moves <see cref="WorldSnapshot.CameraCut"/> to the faction overlay with a cut id, and admits <see cref="Construction.BuildModeClosed"/> from remote seats.
     /// </summary>
-    public const int Version = 120;
+    public const int Version = 121;
 
     /// <summary>
     /// The first <see cref="Version"/> whose servers answer a <see cref="ClientMessage.ModList"/>.

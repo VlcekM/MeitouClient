@@ -174,7 +174,11 @@ sealed class WorldSessionEvents(Func<World> world) : ISessionEvents
 
         var viewer = new EventViewer(FirstFaction(collector.World), 0, _wanted | EventStreams.Notices, null);
         foreach (var entry in collector.Log.Since(_tapCursor, out _tapCursor))
-            tap.Feed([.. entry.Events.Where(viewer.Admits)]);
+        {
+            tap.Feed([.. entry.Events
+                .Where(viewer.Admits)
+                .Select(e => e is FloaterWorldEvent floater ? floater.ForViewer(viewer) : e)]);
+        }
 
         return tap;
     }

@@ -177,10 +177,10 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
     /// </summary>
     readonly TownLevels _levels;
     /// <summary>
-    /// Build mode closed this tick (<see cref="Construction.BuildModeClosed"/>): the level is recalculated in <see cref="SlowWorld"/>, once this tick's
-    /// placements are in, as the original's close follows its commit.
+    /// Seats that closed build mode this tick (<see cref="Construction.BuildModeClosed"/>): their town levels are recalculated in
+    /// <see cref="SlowWorld"/>, once this tick's placements are in, as the original's close follows its commit.
     /// </summary>
-    bool _buildModeClosed;
+    readonly List<int> _buildModeClosedSeats = [];
     /// <summary>
     /// Whether a loaded save's pending overrides were read (<see cref="RestoreOverrides"/>).
     /// </summary>
@@ -477,7 +477,10 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
             else if (c is WarBlocCommand warBloc) world.Players.Wars.Apply(world, _data, warBloc);
             else if (c is LeadershipCommand leadership) Leadership.Apply(world, leadership);
             else if (c is ReleaseCarriedCommand release) ClanShield.Release(world, release);
-            else if (c is Construction.BuildModeClosed) _buildModeClosed = true;
+            else if (c is Construction.BuildModeClosed)
+            {
+                if (!_buildModeClosedSeats.Contains(c.Seat)) _buildModeClosedSeats.Add(c.Seat);
+            }
         }
 
         // A clan the commands founded or seated has its owner from this tick on.
@@ -653,8 +656,12 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
     public void SlowWorld(World world)
     {
         long t0 = SimDiag ? Stopwatch.GetTimestamp() : 0;
-        if (_buildModeClosed) RecalculateLevelAtFocus(world);
-        _buildModeClosed = false;
+        if (_buildModeClosedSeats.Count > 0)
+        {
+            foreach (int seat in _buildModeClosedSeats) RecalculateLevelAtFocus(world, seat);
+
+            _buildModeClosedSeats.Clear();
+        }
 
         if (_resetAsked) ResetPopulation(world);
         _resetAsked = false;
@@ -783,8 +790,8 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
 
     /// <summary>
     /// Takes a camera's focus in. A single player's world has one camera. A server's keeps each seat's own (<see cref="SeatCameras"/>), and
-    /// <see cref="Focus"/> is seat 0's alone, so a seat's camera never moves what only the host's does (build levels); a seat's talks and campaign
-    /// announcements are measured against its own camera (<see cref="FocusOf"/>).
+    /// <see cref="Focus"/> is seat 0's alone; each seat's talks, discoveries, build levels and campaign announcements read its own camera
+    /// (<see cref="FocusOf"/>).
     /// </summary>
     void NoteFocus(World world, FocusCommand focus)
     {
@@ -889,8 +896,7 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
     }
 
     /// <summary>
-    /// <see cref="Discover(World)"/> for what faction <paramref name="player"/>'s characters find (the camera focus counts for the
-    /// first player's only).
+    /// <see cref="Discover(World)"/> for what faction <paramref name="player"/>'s characters and active camera focuses find.
     /// </summary>
     void Discover(World world, PlayerFaction player, List<(Vector2 At, ZoneCoordinate Zone)>? preGathered)
     {
@@ -901,7 +907,7 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
         {
             _viewers.Clear();
             _viewers.AddRange(preGathered);
-            if (player == world.Players.Factions[0]) AddFocusViewer(world);
+            AddFocusViewers(world, player);
         }
         else
             GatherViewers(world, player);
@@ -922,7 +928,7 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
     }
 
     /// <summary>
-    /// Fills <see cref="_viewers"/> with where faction <paramref name="player"/>'s characters stand, and the camera focus for the first player's.
+    /// Fills <see cref="_viewers"/> with where faction <paramref name="player"/>'s characters stand and its active camera focuses.
     /// </summary>
     void GatherViewers(World world, PlayerFaction player)
     {
@@ -934,7 +940,7 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
                 _viewers.Add(Viewer(prev[i].Position));
         }
 
-        if (player == world.Players.Factions[0]) AddFocusViewer(world);
+        AddFocusViewers(world, player);
     }
 
     /// <summary>
@@ -988,17 +994,53 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
     const float CameraReach = 2250;
 
     /// <summary>
-    /// The camera focus counts as one more viewer when it lies inside the zone grid (<c>FUN_14092f6b0</c>:166-173). Meitou's camera is unclamped, so
-    /// the original's pull-in is applied first: beyond <see cref="CameraReach"/> (XZ) of the nearest player character the focus is taken that far
-    /// from it, toward the focus.
+    /// Adds the relevant camera focus viewers for <paramref name="player"/>: in singleplayer, <see cref="_focus"/> for the first player's faction;
+    /// on a server, every present remote seat of <paramref name="player"/>, clamped against <paramref name="player"/>'s characters alone.
     /// </summary>
-    void AddFocusViewer(World world)
+    void AddFocusViewers(World world, PlayerFaction player)
     {
-        if (_focus is not { } f || _viewers.Count == 0) return;
+        if (_viewers.Count == 0) return;
+
+        int characters = _viewers.Count;
+        if (world.Settings.Server is null)
+        {
+            if (player == world.Players.Factions[0]) AddFocusViewer(_focus, characters);
+            return;
+        }
+
+        foreach (var seat in world.Players.Seats)
+        {
+            if (seat.Id == 0 || seat.Away || seat.Faction != player) continue;
+
+            AddFocusViewer(FocusOf(seat.Id) ?? seat.ViewPosition, characters);
+        }
+    }
+
+    /// <summary>
+    /// The camera focus counts as one more viewer when it lies inside the zone grid (<c>FUN_14092f6b0</c>:166-173). Meitou's camera is unclamped, so
+    /// the original's pull-in is applied first: beyond <see cref="CameraReach"/> (XZ) of the nearest player character (among the first
+    /// <paramref name="characterCount"/> viewers) the focus is taken that far from it, toward the focus.
+    /// </summary>
+    void AddFocusViewer(Vector3? focus, int characterCount)
+    {
+        if (focus is not { } f || characterCount == 0) return;
+
         var at = new Vector2(f.X, f.Z);
-        var nearest = _viewers.Select(v => v.At).MinBy(p => Vector2.DistanceSquared(p, at));
+        var nearest = _viewers[0].At;
+        float bestD2 = Vector2.DistanceSquared(nearest, at);
+        for (int i = 1; i < characterCount; i++)
+        {
+            float d2 = Vector2.DistanceSquared(_viewers[i].At, at);
+            if (d2 < bestD2)
+            {
+                bestD2 = d2;
+                nearest = _viewers[i].At;
+            }
+        }
+
         float away = Vector2.Distance(nearest, at);
         if (away > CameraReach) at = nearest + (at - nearest) * (CameraReach / away);
+
         var zone = WorldLayout.ZoneOf(at.X, at.Y);
         if (zone.X is >= 0 and < WorldLayout.ZoneCount && zone.Y is >= 0 and < WorldLayout.ZoneCount) _viewers.Add((at, zone));
     }
