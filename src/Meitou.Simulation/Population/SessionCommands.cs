@@ -16,7 +16,8 @@ static class SessionCommands
     /// </summary>
     internal static bool Is(SimCommand command) =>
         command is SeatJoinCommand or PlayerModeCommand or MutualWarCommand or TreatyCommand or SeatFactionCommand
-            or RecoverOwnershipCommand or RestartClanCommand;
+            or RecoverOwnershipCommand or RestartClanCommand
+            or OperatorFactionCommand;
 
     /// <summary>
     /// Applies <paramref name="command"/> when it is a session command from an eligible seat.
@@ -50,6 +51,15 @@ static class SessionCommands
                 break;
             case TreatyCommand treaty:
                 SetTreaty(world, data, treaty);
+                break;
+            case OperatorKickCommand kick:
+                ClanMembership.Expel(world, data, kick.Member);
+                break;
+            case OperatorRenameCommand rename:
+                Rename(world, data, rename);
+                break;
+            case OperatorCoalitionCommand coalition:
+                world.Players.Coalitions.Operate(world, data, coalition);
                 break;
         }
     }
@@ -298,6 +308,15 @@ static class SessionCommands
         if (!data.Relations.IsClan(index) || world.Players.Of(index) is not { Dissolved: false } clan) return null;
 
         return world.Players.Seats.Any(seat => seat.Faction == clan) ? null : clan;
+    }
+
+    /// <summary>
+    /// The operator's rename, under the same rules as the faction tab's.
+    /// </summary>
+    static void Rename(World world, PopulationData data, OperatorRenameCommand rename)
+    {
+        if (world.Players.Of(data.Relations.IndexOf(rename.FactionId)) is { Dissolved: false } faction)
+            world.SystemOf<PlayerSystem>()?.RenameFaction(world, faction, rename.Name);
     }
 
     /// <summary>

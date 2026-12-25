@@ -10,8 +10,9 @@ using Meitou.Simulation.Replication.Protocol;
 namespace Meitou.Game.Multiplayer;
 
 /// <summary>
-/// RCON's commands on who may join and who belongs to which clan (docs/dedicated-server.md "RCON"): the allowlist, the list of clans, and the host's
-/// recovery actions (giving a faction, naming its owner), which a dedicated server without a host token has no other way to do. Always called on the
+/// RCON's commands on who may join and who belongs to which clan and coalition (docs/dedicated-server.md "RCON"): the allowlist, the lists of clans
+/// and coalitions, renaming and kicking, and the host's recovery actions (giving a faction, naming its owner), which a dedicated server without a
+/// host token has no other way to do. Always called on the
 /// frame thread.
 /// </summary>
 /// <param name="runningHub">The server's hub; null while none runs.</param>
@@ -33,6 +34,11 @@ sealed class RconMembers(Func<ReplicationHub?> runningHub, Func<(World World, Po
         ("givefaction", "givefaction <player|identity> <clan id|name|player>",
             "give a connected or seated player a faction no present player plays (a lost key's)"),
         ("recoverowner", "recoverowner <player|identity>", "make a connected player the owner of their faction; the old owner becomes a leader"),
+        ("clan", "clan rename <clan id|name|player> <new name...> | clan kick <player|identity>",
+            "rename a player faction, or remove a member from theirs (the owner too, never the last member)"),
+        ("coalitions", "coalitions [--json]", "list coalitions: id, name, member factions and leader"),
+        ("coalition", "coalition kick <clan> | leader <clan> | disband <clan>",
+            "take a faction out of its coalition, make it the leader, or end its coalition"),
     ];
 
     /// <summary>
@@ -68,7 +74,10 @@ sealed class RconMembers(Func<ReplicationHub?> runningHub, Func<(World World, Po
         {
             "clans" => Clans(world, data, args),
             "givefaction" => GiveFaction(hub, world, data, args),
-            _ => RecoverOwner(hub, world, data, args),
+            "recoverowner" => RecoverOwner(hub, world, data, args),
+            "clan" => Clan(hub, world, data, args),
+            "coalitions" => Coalitions(world, data, args),
+            _ => Coalition(world, data, args),
         };
     }
 
@@ -269,6 +278,159 @@ sealed class RconMembers(Func<ReplicationHub?> runningHub, Func<(World World, Po
 
     #endregion
 
+    #region Renaming, kicking and coalitions
+
+    /// <summary>
+    /// The <c>clan</c> command.
+    /// </summary>
+    static string Clan(ReplicationHub hub, World world, PopulationData data, List<string> args) =>
+        args.FirstOrDefault()?.ToLowerInvariant() switch
+        {
+            "rename" when args.Count >= 3 => Rename(world, data, args[1], string.Join(' ', args.Skip(2))),
+            "kick" when args.Count == 2 => Kick(hub, world, data, args[1]),
+            _ => Usage("clan"),
+        };
+
+    /// <summary>
+    /// <c>clan rename</c>: refused as the faction tab's rename is (a taken name, one the server does not allow).
+    /// </summary>
+    static string Rename(World world, PopulationData data, string query, string name)
+    {
+        if (!RconTargets.Faction(world, data, query, out var faction, out string error)) return $"error: {error} (see 'clans')";
+
+        if (name.Length > PlayerSystem.FactionNameLength) name = name[..PlayerSystem.FactionNameLength];
+        string old = ClanMembership.FactionLabel(data, faction);
+        if (name == old) return $"error: {old} is already its name";
+        if (PlayerNames.FactionError(world, name) is { } refused) return $"error: {refused}";
+        if (ClanMembership.NameTaken(world, data.Relations, name, faction)) return $"error: another faction is named {name}";
+
+        Apply(world, new OperatorRenameCommand(data.FactionRecord(faction.Index).Id, name) { Tick = world.Tick });
+        string now = ClanMembership.FactionLabel(data, faction);
+        return now == name ? $"clan rename: {old} is now {name}" : $"error: {old} was not renamed";
+    }
+
+    /// <summary>
+    /// <c>clan kick</c> (<see cref="ClanMembership.Expel"/>).
+    /// </summary>
+    static string Kick(ReplicationHub hub, World world, PopulationData data, string query)
+    {
+        if (!RconCommands.ResolvePlayer(hub, query, out string identity, out string error)) return $"error: {error}";
+
+        var players = world.Players;
+        string member = players.Logins.MemberOf(identity);
+        var seat = SeatOf(world, member);
+        if ((seat?.Faction ?? players.FactionOfPlayer(member)) is not { Dissolved: false } faction) return $"error: {identity} is in no clan";
+        if (seat is { Id: 0 }) return "error: the host's seat keeps its faction";
+
+        string name = ClanMembership.FactionLabel(data, faction);
+        bool hostPlays = ClanMembership.IsPlayed(world, players.Seats[0]);
+        if (players.MembersOf(faction, hostPlays).Count < 2) return $"error: they are the only member of {name}";
+
+        Apply(world, new OperatorKickCommand(member) { Tick = world.Tick });
+        bool gone = !players.MembersOf(faction, hostPlays).Contains(member);
+        return gone ? $"clan kick: {seat?.Name ?? member} is out of {name}" : "error: the clan kick was refused (see the server log)";
+    }
+
+    /// <summary>
+    /// The <c>coalitions</c> command.
+    /// </summary>
+    static string Coalitions(World world, PopulationData data, List<string> args)
+    {
+        bool json = RconTargets.TakeFlag(args, "--json");
+        if (args.Count > 0) return Usage("coalitions");
+
+        var coalitions = world.Players.Coalitions.All;
+        if (json) return CoalitionsJson(world, data, coalitions);
+
+        return coalitions.Count > 0 ? string.Join('\n', coalitions.Select(c => CoalitionLines(world, data, c))) : "no coalitions";
+    }
+
+    /// <summary>
+    /// A coalition's line and one for each member faction.
+    /// </summary>
+    static string CoalitionLines(World world, PopulationData data, Simulation.Factions.Coalition coalition)
+    {
+        var sb = new StringBuilder();
+        sb.Append(CultureInfo.InvariantCulture, $"#{coalition.Id} {coalition.Name}");
+        foreach (var (id, name, leads) in MembersOf(world, data, coalition))
+            sb.Append(CultureInfo.InvariantCulture, $"\n  {id} {name}{(leads ? " (leader)" : "")}");
+
+        return sb.ToString();
+    }
+
+    /// <summary>
+    /// The factions of <paramref name="coalition"/>: record id, name and whether it leads.
+    /// </summary>
+    static IEnumerable<(string Id, string Name, bool Leads)> MembersOf(World world, PopulationData data, Simulation.Factions.Coalition coalition)
+    {
+        foreach (int index in coalition.Members)
+        {
+            if (world.Players.Of(index) is not { } faction) continue;
+
+            yield return (data.FactionRecord(index).Id, ClanMembership.FactionLabel(data, faction), index == coalition.LeadFaction);
+        }
+    }
+
+    /// <summary>
+    /// JSON representation of <see cref="Coalitions"/>.
+    /// </summary>
+    static string CoalitionsJson(World world, PopulationData data, IReadOnlyList<Simulation.Factions.Coalition> coalitions) =>
+        RconCommands.WriteJson(w =>
+        {
+            w.WriteStartArray();
+            foreach (var coalition in coalitions)
+            {
+                w.WriteStartObject();
+                w.WriteNumber("id", coalition.Id);
+                w.WriteString("name", coalition.Name);
+                w.WriteStartArray("members");
+                foreach (var (id, name, leads) in MembersOf(world, data, coalition))
+                {
+                    w.WriteStartObject();
+                    w.WriteString("id", id);
+                    w.WriteString("name", name);
+                    w.WriteBoolean("leader", leads);
+                    w.WriteEndObject();
+                }
+
+                w.WriteEndArray();
+                w.WriteEndObject();
+            }
+
+            w.WriteEndArray();
+        });
+
+    /// <summary>
+    /// The <c>coalition</c> command, on the coalition of the faction it names.
+    /// </summary>
+    static string Coalition(World world, PopulationData data, List<string> args)
+    {
+        OperatorCoalitionAction? picked = args.FirstOrDefault()?.ToLowerInvariant() switch
+        {
+            "kick" => OperatorCoalitionAction.Kick,
+            "leader" => OperatorCoalitionAction.Lead,
+            "disband" => OperatorCoalitionAction.Disband,
+            _ => null,
+        };
+        if (picked is not { } action || args.Count != 2) return Usage("coalition");
+        if (!RconTargets.Faction(world, data, args[1], out var faction, out string error)) return $"error: {error} (see 'clans')";
+
+        var registry = world.Players.Coalitions;
+        string name = ClanMembership.FactionLabel(data, faction);
+        if (registry.OfFaction(faction.Index) is not { } coalition) return $"error: {name} is in no coalition";
+        if (action == OperatorCoalitionAction.Lead && coalition.LeadFaction == faction.Index) return $"error: {name} already leads {coalition.Name}";
+
+        Apply(world, new OperatorCoalitionCommand(action, faction.Index) { Tick = world.Tick });
+        return action switch
+        {
+            OperatorCoalitionAction.Kick => $"coalition kick: {name} is out of {coalition.Name}",
+            OperatorCoalitionAction.Lead => $"coalition leader: {name} now leads {coalition.Name}",
+            _ => $"coalition disband: {coalition.Name} is disbanded",
+        };
+    }
+
+    #endregion
+
     #region Recovery
 
     /// <summary>
@@ -316,6 +478,11 @@ sealed class RconMembers(Func<ReplicationHub?> runningHub, Func<(World World, Po
     #endregion
 
     #region Helpers
+
+    /// <summary>
+    /// Applies the operator's <paramref name="command"/> at once, also while paused.
+    /// </summary>
+    static void Apply(World world, SimCommand command) => world.ApplyOperatorCommands([command]);
 
     /// <summary>
     /// Whether two names are the same in any case.

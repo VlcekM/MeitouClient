@@ -127,11 +127,11 @@ public sealed class PlayerSystem(PopulationData? data = null) : ITickSystem, ITa
                 && faction.Index < data.Factions.Count ? data.FactionRecord(faction.Index).Name : null);
 
     /// <summary>
-    /// Renames the faction of <paramref name="seat"/> (<see cref="RenameFactionCommand"/>), cut to <see cref="FactionNameLength"/>.
+    /// Renames <paramref name="faction"/> (<see cref="RenameFactionCommand"/>, <see cref="OperatorRenameCommand"/>), cut to
+    /// <see cref="FactionNameLength"/>.
     /// </summary>
-    void RenameFaction(World world, PlayerSeat seat, string text)
+    internal void RenameFaction(World world, PlayerFaction faction, string text)
     {
-        var faction = seat.Faction;
         string name = text;   // FUN_1404923d0 keeps the text as typed (no trim)
         if (name.Length > FactionNameLength) name = name[..FactionNameLength];
         if (!faction.Exists || name == PlayerFactionName(faction)) return;
@@ -145,7 +145,7 @@ public sealed class PlayerSystem(PopulationData? data = null) : ITickSystem, ITa
         // FUN_1402e7950: any other faction already named so. (The faction's own old name is free again.)
         if (ClanMembership.NameTaken(world, data?.Relations, name, faction))
         {
-            world.Post(seat.Faction, "This faction name already exists");
+            world.Post(faction, "This faction name already exists");
             return;
         }
         faction.FactionName = name == data?.FactionRecord(faction.Index).Name ? null : name;
@@ -385,7 +385,7 @@ public sealed class PlayerSystem(PopulationData? data = null) : ITickSystem, ITa
                 RotateItem(world, rotate);
                 break;
             case RenameFactionCommand rename:
-                RenameFaction(world, seat, rename.Name);
+                RenameFaction(world, seat.Faction, rename.Name);
                 break;
             case ChristmasCostume costume:
                 costume.Apply(world, seat);

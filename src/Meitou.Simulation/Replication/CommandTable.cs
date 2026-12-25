@@ -221,6 +221,9 @@ public static class CommandTable
         new(132, typeof(Editing.FinishCreation), CommandAccess.Seat),
         new(203, typeof(SeatFactionCommand), CommandAccess.Host),
         new(281, typeof(RecoverOwnershipCommand), CommandAccess.Host),
+        new(295, typeof(Factions.OperatorKickCommand), CommandAccess.Host),
+        new(296, typeof(Factions.OperatorRenameCommand), CommandAccess.Host),
+        new(297, typeof(Factions.OperatorCoalitionCommand), CommandAccess.Host),
 
         // War and peace between human factions
         new(204, typeof(Factions.DeclareWarCommand), CommandAccess.Seat),

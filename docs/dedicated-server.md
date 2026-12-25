@@ -190,8 +190,8 @@ Web administration records player characters from the first observed tick in `ch
 The initial entry describes the character at load or first sight. Later entries record tasks, names, combat entry and exit, loss and recovery
 of consciousness, and death. Each includes real time, game time, faction and X/Z. The server assigns saved `LastingId` values so selecting a
 name follows the same character across renames and subsequent saves. History spans saves in that folder and has no automatic expiry.
-Each cheat, world edit, allowlist change or faction recovery via [RCON](#rcon) or the web console creates an `Admin` entry with the command line and no character.
-Read-only queries such as `characters`, `npcs`, `towns` and `clans` leave no history entry.
+Each cheat, world edit, allowlist change or faction recovery, rename, kick or coalition change via [RCON](#rcon) or the web console creates an `Admin` entry with the command line and no character.
+Read-only queries such as `characters`, `npcs`, `towns`, `clans` and `coalitions` leave no history entry.
 
 `GET /api/history` accepts `q` (literal text, case-insensitive), `kind`, `character` (lasting ID) and `before` (exclusive row ID).
 The page shows 50 entries newest first. A 51st result indicates another page. Writes queue off the simulation thread and drain on graceful
@@ -244,6 +244,13 @@ frame thread. The web console runs the same commands:
 - `givefaction <player|identity> <clan id|name|player>`: gives a faction no present player plays to a seated player or a waiting guest, as the host's
   **Give** does ([recovery](replication.md#identity)); quote names with spaces
 - `recoverowner <player|identity>`: makes a connected player the owner of their faction, as the host's **Make owner**; the old owner becomes a leader
+- `clan rename <clan id|name|player> <new name...>`: renames a player faction, under the faction tab's name rules
+- `clan kick <player|identity>`: removes a member, the owner too (another member then owns it), never the only one. A member with a seat, present
+  or away, moves to a new clan as the owner's kick does it; one not seated since the load only loses their binding and joins as a new player, their
+  characters staying
+- `coalitions [--json]`: each coalition's id, name, member factions and leader
+- `coalition kick|leader|disband <clan id|name|player>`: takes the faction out (a leader's lead passes on first; the last member's coalition ends),
+  makes it the leader, or ends its coalition
 
 Cheats and world edits (the F10 menu's and the dev console's, always on). They apply at once, also while the server is paused (`World.ApplyOperatorCommands`,
 no time passes), as the seat of the player they name, so a faction cheat reaches that player's faction and never falls back to the first one. A player

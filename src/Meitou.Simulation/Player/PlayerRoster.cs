@@ -877,6 +877,16 @@ public sealed class PlayerRoster
     }
 
     /// <summary>
+    /// Forgets the binding of <paramref name="playerId"/> and their role in that faction: they next join as a new player.
+    /// </summary>
+    internal void Unbind(string playerId)
+    {
+        FactionOfPlayer(playerId)?.Roles.Forget(playerId);
+        _bindings.RemoveAll(b => b.PlayerId == playerId);
+        Membership++;
+    }
+
+    /// <summary>
     /// How many times a seat was added or moved or a player id bound: <see cref="Factions.Leadership"/> checks the owners again when it changes.
     /// </summary>
     internal int Membership { get; private set; } = 1;
