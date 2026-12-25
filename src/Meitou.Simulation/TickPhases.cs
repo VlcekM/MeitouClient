@@ -110,4 +110,9 @@ static class TickPhases
     /// A server's pass over every machine's power state (every 4).
     /// </summary>
     public const int ServerPowerStates = 3;
+
+    /// <summary>
+    /// Dedicated-server infrastructure maintenance (every 30).
+    /// </summary>
+    public const int Infrastructure = 10;
 }

@@ -299,6 +299,35 @@ public sealed class HouseReclaims
         return houses;
     }
 
+    /// <summary>
+    /// Reclaims a player-owned city house in a town no human faction owns once its owning clan has been inactive for at least
+    /// <paramref name="days"/> real days (<see cref="PlayerFaction.LastOnlineUtc"/>; unknown times are skipped).
+    /// </summary>
+    internal bool ReclaimAbandoned(World world, PopulationData data, string building, long now, float days)
+    {
+        if (_pending.ContainsKey(building)) return false;
+        if (TargetOf(world, data, building) is not { ByAdmin: true } target) return false;
+        if (target.Holder.LastOnlineUtc <= 0 || HasOnlineMember(world, target.Holder)) return false;
+        if (now - target.Holder.LastOnlineUtc < (long)(days * TimeSpan.SecondsPerDay)) return false;
+
+        long cost = CostOf(data, target);
+        var pending = new Pending(target.Scope.Name, target.Landlord, IdOf(data, target.Landlord), true, target.Holder.Index,
+            IdOf(data, target.Holder.Index), cost, world.GameHours);
+        Complete(world, data, building, pending);
+        return true;
+    }
+
+    /// <summary>
+    /// Whether any connected remote seat plays <paramref name="faction"/>.
+    /// </summary>
+    static bool HasOnlineMember(World world, PlayerFaction faction)
+    {
+        foreach (var seat in world.Players.Seats)
+            if (seat.Id > 0 && !seat.Away && seat.Faction == faction) return true;
+
+        return false;
+    }
+
     #endregion
 
     #region Stepping

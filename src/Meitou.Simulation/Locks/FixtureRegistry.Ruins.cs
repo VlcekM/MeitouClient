@@ -61,6 +61,31 @@ public sealed partial class FixtureRegistry
     public float Condition(string building) => _conditions.Of(building);
 
     /// <summary>
+    /// Gradually repairs damaged (non-ruined) NPC-owned town buildings whose <see cref="BuildingConditions"/> value lies between 0 and 1.
+    /// </summary>
+    internal void RepairDamagedConditions(World world, float delta, Func<System.Numerics.Vector3, bool> outOfCombat)
+    {
+        if (delta <= 0) return;
+
+        var current = _conditions.Published();
+        if (current.Count == 0) return;
+
+        List<(string Building, float Next)>? updates = null;
+        foreach (var (building, condition) in current)
+        {
+            if (condition <= 0 || condition >= 1) continue;
+            if (RegisteredBuilding(world, building) is not var (data, site, b)) continue;
+            if (HumanOwned(data, site, b, world) || IsDestroyed(b) || !outOfCombat(b.Position)) continue;
+
+            (updates ??= []).Add((building, condition + delta));
+        }
+
+        if (updates is null) return;
+
+        foreach (var (building, next) in updates) _conditions.Set(building, next);
+    }
+
+    /// <summary>
     /// The kept conditions (<see cref="Condition"/>, each below 1) by building key, as a copy made again only when they changed (the snapshot's).
     /// </summary>
     public IReadOnlyDictionary<string, float> PublishedConditions() => _conditions.Published();

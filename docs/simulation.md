@@ -3129,6 +3129,27 @@ gather jobs while walking home under 43, and a job that waited on that walk reac
 - Not built: short-term tag 6 of the strip. Town workers run real machines:
   [NPC town machines](game/buildings-production.md#npc-town-machines).
 
+### Infrastructure maintenance
+
+**Engine** (not in the original; `InfrastructureMaintenance` in `Construction/`). Dedicated servers maintain NPC infrastructure and clean up
+abandoned holdings according to `ServerScaling`:
+- **NPC town gates** (`--npc-gate-repair`, default `24` game hours, `0` disables): broken or damaged static-town gate fixtures repair once that
+  many game hours pass since first observation, unless currently being bashed.
+- **NPC doors** (`--npc-door-repair`, default `on`): destroyed or damaged non-gate static-town doors repair once each game day when crossing 03:00,
+  unless currently being bashed.
+- **NPC buildings** (`--npc-building-repair`, default `24` game hours to full, `0` disables): damaged or destroyed NPC-owned `BuildSite`s (and
+  non-ruined static-town buildings with `BuildingConditions` between `0` and `1`) repair gradually while no living character is in combat within
+  60 m (600 world units) and nobody is bashing them.
+- **NPC turrets** (`--npc-turret-repair`, default `72` game hours, `0` disables): broken NPC-owned turret `BuildSite`s repair after that many
+  game hours while out of combat (matching the guard replenishment default). Static `TownBuilding` turrets have no damage or broken state.
+- **Abandoned city houses** (`--abandoned-house-reclaim`, default `14` real days, `0` disables): player-owned houses in towns no human faction owns
+  are reclaimed via `HouseReclaims` once the owning clan has been offline for at least that many real days (`LastOnlineUtc > 0`; unknown times are
+  skipped).
+- **Empty outposts** (`--remove-empty-outposts`, default `on`): non-twin, non-hibernated player outposts with no meaningful or occupied sites are
+  removed, clearing `BuildSite.Town` on any leftover temporary camp items so they continue normal expiry. Partially built structures
+  (`Progress > 0` or `Deliverable > 0`), ruins, active upgrades/dismantles, completed non-camp buildings and unexpired non-camp plans keep their
+  outpost alive.
+
 ## Buildings
 
 **Engine**. Multiplayer servers remove player Campfires after 24 real hours and Camp Beds after 48, once vacant. Other empty plans expire

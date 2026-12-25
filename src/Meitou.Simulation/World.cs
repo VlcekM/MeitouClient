@@ -248,7 +248,15 @@ public sealed partial class World : IDisposable
     /// <summary>
     /// Last real second sampled for server property and loose item maintenance.
     /// </summary>
+    /// <summary>
+    /// Last real-time maintenance pass, in Unix seconds.
+    /// </summary>
     long _lastMaintenance;
+
+    /// <summary>
+    /// Dedicated-server infrastructure maintenance state (<see cref="Construction.InfrastructureMaintenance"/>).
+    /// </summary>
+    readonly Construction.InfrastructureMaintenance _infrastructure = new();
 
     /// <summary>
     /// The animation system (null: none).
@@ -2033,6 +2041,7 @@ public sealed partial class World : IDisposable
         Players.RecordPresence(now);
         GroundItems.Expire(now);
         SystemOf<Construction.ConstructionSystem>()?.CheckExpiry(this, now);
+        _infrastructure.StepRealTime(this, now);
     }
 
     /// <summary>
@@ -2315,6 +2324,7 @@ public sealed partial class World : IDisposable
 
             TaskStart.CheckStarts(this);
             prof?.Part("task starts");
+            if (Settings.Server is not null && Beat(30, TickPhases.Infrastructure)) _infrastructure.StepGame(this);
             Claims.Now = Tick;
             if (GoalSources.Active)
                 SquadGoals.Of(this);   // the duties running now refresh their entries; the ones past their 3 s go
