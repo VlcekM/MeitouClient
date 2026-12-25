@@ -3686,7 +3686,8 @@ A dedicated server's rule, off by default (`--daily-restock`, `dailyRestock` in 
 - NPC shops restock at midnight each game day regardless of trading or the template interval. A delayed refill still schedules
   the next midnight. Player faction shops keep their template interval.
 - The trader window shows the remaining game time beside the money box (`TradeView.RestockHours`, protocol 30).
-  A building shop still waits while a player is inside and shows 0 once due.
+  Building shops restock even with players inside, waiting only while a container window in the building is open or a stock item is held
+  (showing 0 once due).
 - The [saved deadline](formats/save.md#npc-platoons-meitou-mapping) preserves an overdue midnight on load.
   Other deadlines align to the next midnight.
 

@@ -31,7 +31,7 @@ internal static class DailyRestock
 
     /// <summary>
     /// Records a world-clock deadline and projects it onto the current tick rate for readers of <see cref="Shop.NextRestockTick"/>.
-    /// On load a missed midnight remains due, including a restock deferred because a player was inside.
+    /// On load a missed midnight remains due, including a deferred restock.
     /// </summary>
     public static void ScheduleMidnight(World world, Shop shop, double? saved = null)
     {
@@ -46,8 +46,8 @@ internal static class DailyRestock
 
     /// <summary>
     /// The game hours until the shop restocks, as the trader window shows them: in whole game minutes (all the window prints, so the view changes
-    /// once a minute), never below 0 (a building shop's restock waits while its interior is shown); null with the daily restock off, or for a shop
-    /// that never restocks or restocks as without it (<paramref name="restocks"/> false).
+    /// once a minute), never below 0 (a restock can wait while a container or held stock item is open); null with the daily restock off, or for a
+    /// shop that never restocks or restocks as without it (<paramref name="restocks"/> false).
     /// </summary>
     public static float? HoursLeft(World world, Shop shop, bool restocks)
     {
