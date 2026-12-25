@@ -84,7 +84,12 @@ public sealed class Platoon
     /// <summary>
     /// The purse while the squad is not loaded (<see cref="Squad.Money"/> while it is; save key <c>money</c>).
     /// </summary>
-    public long Money { get; set; }
+    public long Money { get => Purse.Money; set => Purse = Purse with { Money = value }; }
+
+    /// <summary>
+    /// The unloaded balance and its shopping day, transferred together to the active squad.
+    /// </summary>
+    internal SquadPurse Purse { get; set; }
     /// <summary>
     /// Where it is in its life: a stand-in, being made, or loaded (<see cref="PlatoonState"/>).
     /// </summary>
@@ -632,7 +637,7 @@ public sealed class PlatoonRegistry
             h.Add(p.Faction);
             h.Add(p.Key);
             h.Add(p.Size);
-            h.Add(p.Money);
+            p.Purse.Hash(ref h);
             h.Add(p.Position);
             h.Add(p.Target);
             h.Add(p.GoingHome);

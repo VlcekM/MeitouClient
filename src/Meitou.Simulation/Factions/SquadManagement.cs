@@ -697,8 +697,13 @@ public static class SquadManagement
     {
         if (squad.OwnPurse)
         {
-            world.Players.OfOrFirst(squad.Faction).Money += squad.Money;
+            long amount = squad.Money;
+            var faction = world.Players.OfOrFirst(squad.Faction);
+            faction.Money += amount;
             squad.Money = 0;
+            if (amount != 0)
+                world.Economy?.Record(world, Trading.EconomyEvent.Cash(world.Tick, Trading.EconomyFlowKind.Transfer,
+                    Trading.EconomySource.PurseMerge, Math.Abs(amount), faction.Index, faction.Index));
         }
 
         squad.OwnPurse = false;

@@ -73,6 +73,7 @@ public sealed partial class ProductionSystem
         if (m.BurnLevel > 0.001f && output.Progress < 0.999f) return;
         int iron = (int)FurnaceMetal(grid);
         output.Count += Math.Max(iron, 0);
+        if (iron > 0) world.Economy?.Produced(world, Site(world, m)?.Owner ?? -1, m, iron);
         var smelted = world.ItemUseObservers.Active ? grid.Items.ToArray() : [];
         grid.Items.Clear();
         Incinerate(m);

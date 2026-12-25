@@ -194,6 +194,7 @@ public sealed record SetTownTradeVisibility(int Town, OutpostTradeVisibility Vis
 /// </summary>
 public sealed record SetTownAllyBuildAccess(int Town, OutpostBuildAccess Access) : SimCommand;
 
+
 /// <summary>
 /// Moves an already-placed player building or furniture piece in build mode (Meitou UI): updates its world transform, floor, parent and outside
 /// flag in place while keeping its construction progress, machine inventory, locks and occupants intact.

@@ -31,13 +31,39 @@ static class SlaveEscape
     public static void Step(World world)
     {
         var table = world.Characters;
-        foreach (int s in table.Slots(ColdColumn.SlaveState, 1))
+        foreach (int s in table.AnyBitSlots(ColdColumn.SlaveState, 3))
         {
-            if (!table.Next[s].Alive || table.Cold(s) is not { SlaveState: 1, SlaveMaster: >= 0, IsImprisoned: false } c) continue;
-            if (CharacterFacts.Down(c) || c.Save is { Slaver.IsNull: false }) continue;
+            if (!table.Next[s].Alive || table.Cold(s) is not { SlaveMaster: >= 0 } c) continue;
+            if (world.Settings.Server?.FreeOrphanedSlaves == true && Orphaned(world, c))
+            {
+                FixtureRegistry.FreeSlave(world, s, c);
+                continue;
+            }
+
+            if (c.SlaveState != 1 || c.IsImprisoned || CharacterFacts.Down(c) || c.Save is { Slaver.IsNull: false }) continue;
 
             Check(world, s, c);
         }
+    }
+
+    /// <summary>
+    /// Require a confirmed death and no surviving captors. Missing or suspended squads are insufficient.
+    /// </summary>
+    static bool Orphaned(World world, CharacterCold slave)
+    {
+        if (slave.Medical?.Dead == true || !NpcRedress.IsNpc(world, slave)) return false;
+        if (world.Squads.Find(slave.SlaveMaster) is not { } squad) return false;
+
+        bool confirmed = false;
+        foreach (var member in squad.Members)
+        {
+            if (!world.Characters.TryResolveKept(member, out int slot)) continue;
+            if (world.Characters.Cold(slot)?.Medical?.Dead != true) return false;
+
+            confirmed = true;
+        }
+
+        return confirmed;
     }
 
     /// <summary>

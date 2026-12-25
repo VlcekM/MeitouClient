@@ -129,6 +129,85 @@ public sealed record SavedShopPrice(string Item, int Price)
 public sealed record SavedShopOrder(string Item, int Price, int Count, sbyte Grade, bool Exact);
 
 /// <summary>
+/// Persisted dedicated-server daily property upkeep billing state (<see cref="SaveGame.PropertyUpkeep"/>).
+/// </summary>
+/// <param name="LastDay">The last in-game day index (<c>floor(gameHours / 24)</c>) initialized or billed for upkeep.</param>
+/// <param name="Carries">Fractional remainder of daily town property upkeep in <c>(0, 1)</c>, keyed by faction string id.</param>
+public sealed record SavedPropertyUpkeep(int LastDay, IReadOnlyDictionary<string, double> Carries)
+{
+    /// <summary>
+    /// Activity on LastDay, independent of the billing calculation.
+    /// </summary>
+    public IReadOnlyList<SavedPropertyAccount> Accounts { get; init; } = [];
+
+    /// <summary>
+    /// Recent transactions by persistent faction id, newest first.
+    /// </summary>
+    public IReadOnlyDictionary<string, PropertyTransaction[]> Ledger { get; init; } = new Dictionary<string, PropertyTransaction[]>();
+}
+
+/// <summary>
+/// A faction's daily transactions for a house key or an outpost instance id.
+/// </summary>
+public sealed record SavedPropertyAccount(string Faction, string Building, string Town, PropertyFinances Amounts);
+
+/// <summary>
+/// A single settlement. Amount is signed before any shop withholding, which is positive and applies only to sales.
+/// </summary>
+public sealed record PropertyTransaction(double Hours, PropertyTransactionKind Kind, string Name, long Amount, long Withheld = 0);
+
+/// <summary>
+/// Stable transaction codes used by both the save and the faction snapshot.
+/// </summary>
+public enum PropertyTransactionKind : byte
+{
+    /// <summary>
+    /// Property upkeep.
+    /// </summary>
+    Property = 0,
+
+    /// <summary>
+    /// Building upkeep.
+    /// </summary>
+    Buildings = 1,
+
+    /// <summary>
+    /// Shop sale outside a player town.
+    /// </summary>
+    Sale = 2,
+
+    /// <summary>
+    /// Shop sale in a player town.
+    /// </summary>
+    TownSale = 3,
+
+    /// <summary>
+    /// Tax collected by a town.
+    /// </summary>
+    TaxIncome = 4,
+
+    /// <summary>
+    /// House or inn rent.
+    /// </summary>
+    Rent = 5,
+
+    /// <summary>
+    /// Unused rent refunded.
+    /// </summary>
+    Refund = 6,
+
+    /// <summary>
+    /// House purchase or sale.
+    /// </summary>
+    House = 7,
+}
+
+/// <summary>
+/// Actual property payments and shop receipts in cats for one game day. Sales are gross and proceeds are the amount credited to the seller.
+/// </summary>
+public sealed record PropertyFinances(long PropertyPaid, long BuildingPaid, long Sales, long Fees, long TaxPaid, long TaxReceived, long Proceeds);
+
+/// <summary>
 /// Meitou's house-market sidecar (<see cref="SaveGame.HouseMarketName"/>, docs/formats/save.md "House market"): UTF-8 JSON
 /// <c>{ "format": 1, "listings": [...], "deeds": [...], "reclaims": [...], "plots": [...], "leases": [...], "counters": [...] }</c>, all but the
 /// listings left out while empty. A malformed file loads as none, with a console warning.
@@ -220,6 +299,8 @@ static class HouseMarketFile
         {
             if (ReadCounter(item) is { } counter) game.ShopCounters.Add(counter);
         }
+
+        game.PropertyUpkeep = ReadUpkeep(root);
     }
 
     /// <summary>
@@ -369,6 +450,70 @@ static class HouseMarketFile
     }
 
     /// <summary>
+    /// Persisted daily property upkeep billing state; null when missing or malformed.
+    /// </summary>
+    static SavedPropertyUpkeep? ReadUpkeep(JsonElement root)
+    {
+        if (!root.TryGetProperty("upkeep", out var upkeep) || upkeep.ValueKind != JsonValueKind.Object) return null;
+        if (Number(upkeep, "lastDay") is not { } lastDayEl || !lastDayEl.TryGetInt32(out int lastDay)) return null;
+
+        var carries = new Dictionary<string, double>(StringComparer.Ordinal);
+        if (upkeep.TryGetProperty("carries", out var carriesEl) && carriesEl.ValueKind == JsonValueKind.Object)
+        {
+            foreach (var prop in carriesEl.EnumerateObject())
+            {
+                if (prop.Name.Length == 0 || prop.Value.ValueKind != JsonValueKind.Number) continue;
+                if (!prop.Value.TryGetDouble(out double value) || !double.IsFinite(value) || value <= 0 || value >= 1) continue;
+
+                carries[prop.Name] = value;
+            }
+        }
+
+        return new SavedPropertyUpkeep(lastDay, carries) { Accounts = ReadAccounts(upkeep), Ledger = ReadLedger(upkeep) };
+    }
+
+    /// <summary>
+    /// Keep a damaged ledger independent of ownership and billing state.
+    /// </summary>
+    static Dictionary<string, PropertyTransaction[]> ReadLedger(JsonElement upkeep)
+    {
+        if (!upkeep.TryGetProperty("ledger", out var ledger) || ledger.ValueKind != JsonValueKind.Object) return [];
+
+        try
+        {
+            return ledger.Deserialize<Dictionary<string, PropertyTransaction[]>>() ?? [];
+        }
+        catch (JsonException)
+        {
+            return [];
+        }
+    }
+
+    /// <summary>
+    /// Older saves have no activity. Ignore malformed report rows independently of the billing state.
+    /// </summary>
+    static List<SavedPropertyAccount> ReadAccounts(JsonElement upkeep)
+    {
+        List<SavedPropertyAccount> result = [];
+        if (!upkeep.TryGetProperty("accounts", out var rows) || rows.ValueKind != JsonValueKind.Array) return result;
+
+        foreach (var row in rows.EnumerateArray())
+        {
+            try
+            {
+                if (row.Deserialize<SavedPropertyAccount>() is { Faction.Length: > 0, Building: not null, Town: not null, Amounts: not null } account)
+                    result.Add(account);
+            }
+            catch (JsonException)
+            {
+                continue;
+            }
+        }
+
+        return result;
+    }
+
+    /// <summary>
     /// The number member <paramref name="name"/> as an int above 0; null when missing, no number or not positive.
     /// </summary>
     static int? Positive(JsonElement item, string name) => Number(item, name) is { } e && e.GetInt32() is > 0 and var value ? value : null;
@@ -400,7 +545,7 @@ static class HouseMarketFile
     public static bool IsEmpty(SaveGame game) =>
         game.HouseListings.Count == 0 && game.HouseDeeds.Count == 0 && game.HouseReclaims.Count == 0 && game.HousePlots.Count == 0
         && game.HouseLeases.Count == 0 && game.InnRates.Count == 0 && game.InnLinks.Count == 0 && game.InnLeases.Count == 0
-        && game.ShopCounters.Count == 0;
+        && game.ShopCounters.Count == 0 && game.PropertyUpkeep is null;
 
     /// <summary>
     /// The sidecar's bytes for <paramref name="game"/>.
@@ -421,6 +566,7 @@ static class HouseMarketFile
             if (game.InnLinks.Count > 0) WriteInnLinks(w, game.InnLinks);
             if (game.InnLeases.Count > 0) WriteInnLeases(w, game.InnLeases);
             if (game.ShopCounters.Count > 0) WriteCounters(w, game.ShopCounters);
+            if (game.PropertyUpkeep is { } upkeep) WriteUpkeep(w, upkeep);
             w.WriteEndObject();
         }
 
@@ -644,6 +790,39 @@ static class HouseMarketFile
         }
 
         w.WriteEndArray();
+    }
+
+    /// <summary>
+    /// The persisted daily property upkeep billing state.
+    /// </summary>
+    static void WriteUpkeep(Utf8JsonWriter w, SavedPropertyUpkeep upkeep)
+    {
+        w.WriteStartObject("upkeep");
+        w.WriteNumber("lastDay", upkeep.LastDay);
+        if (upkeep.Ledger.Count > 0)
+        {
+            w.WritePropertyName("ledger");
+            JsonSerializer.Serialize(w, upkeep.Ledger);
+        }
+
+        if (upkeep.Accounts.Count > 0)
+        {
+            w.WritePropertyName("accounts");
+            JsonSerializer.Serialize(w, upkeep.Accounts);
+        }
+
+        if (upkeep.Carries.Count > 0)
+        {
+            w.WriteStartObject("carries");
+            foreach (var (id, value) in upkeep.Carries.OrderBy(static c => c.Key, StringComparer.Ordinal))
+            {
+                if (value > 0 && value < 1 && double.IsFinite(value)) w.WriteNumber(id, value);
+            }
+
+            w.WriteEndObject();
+        }
+
+        w.WriteEndObject();
     }
 
     #endregion

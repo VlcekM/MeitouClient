@@ -1,3 +1,5 @@
+using Meitou.Simulation.Ai;
+using Meitou.Simulation.Factions;
 using Meitou.Simulation.Population;
 
 namespace Meitou.Simulation.Trading;
@@ -39,18 +41,51 @@ sealed class SquadWages(PopulationData data)
             bool appeared = _paidSquads.Add(squad.Id);
             if (first || !appeared || squad.Restored) continue;
 
-            foreach (var id in squad.Members)
-            {
-                if (!world.Characters.TryResolveNext(id, out int s) || world.Characters.Cold(s) is not { } c || c.IsPlayer
-                    || data.PlayerFaction >= 0 && c.Faction == data.PlayerFaction)
-                {
-                    continue;
-                }
-
-                if (!_wages.TryGetValue(c.RecordId, out int pay))
-                    _wages[c.RecordId] = pay = data.Db.Find(c.RecordId) is { Type: Data.Fcs.FcsRecordType.Character } r ? r.GetInt("wages", 0) : 0;
-                if (pay >= 1) squad.Money = pay;
-            }
+            int pay = WageOf(world, squad);
+            if (pay > 0) squad.Money = pay;
         }
+    }
+
+    /// <summary>
+    /// The server's optional shopping budget. Check once per game day even when the squad already has enough or the sale fails.
+    /// </summary>
+    internal void TopUp(World world, Squad squad, ServerScaling server)
+    {
+        int today = ShoppingList.DayOf(world.GameHours);
+        if (squad.Purse.ShoppingDay == today) return;
+
+        int wage = WageOf(world, squad);
+        if (wage > 0 && !server.DailyNpcWages) return;
+
+        int budget = wage > 0 ? wage : server.NpcShoppingAllowance;
+        if (budget <= 0) return;
+
+        // A newly made squad reaching a shop before the next trade check must not get paid again at that check.
+        _paidSquads.Add(squad.Id);
+        squad.Purse = new SquadPurse(Math.Max(squad.Money, budget), today);
+    }
+
+    /// <summary>
+    /// The last non-player member whose CHARACTER record specifies positive wages sets the squad's pay.
+    /// </summary>
+    int WageOf(World world, Squad squad)
+    {
+        var table = world.Characters;
+        for (int i = squad.Members.Count - 1; i >= 0; i--)
+        {
+            if (!table.TryResolveNext(squad.Members[i], out int slot) || table.Cold(slot) is not { } c || c.IsPlayer) continue;
+            if (data.PlayerFaction >= 0 && c.Faction == data.PlayerFaction) continue;
+
+            if (!_wages.TryGetValue(c.RecordId, out int pay))
+            {
+                var record = data.Db.Find(c.RecordId);
+                pay = record is { Type: Data.Fcs.FcsRecordType.Character } ? record.GetInt("wages", 0) : 0;
+                _wages[c.RecordId] = pay;
+            }
+
+            if (pay > 0) return pay;
+        }
+
+        return 0;
     }
 }

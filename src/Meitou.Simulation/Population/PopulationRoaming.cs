@@ -273,6 +273,8 @@ public sealed partial class PopulationSystem
         _nestRespawn.Step(world);
         _barRecruits.Step(world);
         _redress.Step(world);
+        _recovery.Step(world);
+        _replenishment.Step(world);
         CheckTownWipes(world);
         FillPools(world);
     }
@@ -1130,7 +1132,7 @@ public sealed partial class PopulationSystem
 
         // a made never-made one keeps its squad in Stored
         if (p.Saved is { } saved && p.Stored is null) Saving.SavedCharacters.Store(world, saved, p.Position);
-        p.Money = squad.Money;
+        p.Purse = squad.Purse;
 
         // One on the road takes the town it is in when it comes back as already entered, like a squad just made (AiSystem.Attach).
         if (!p.Pinned && squad.Ai is not null) p.Stay = Ai.TownStay.Of(squad) is { Town.IsNone: false } stay ? stay : null;
@@ -1696,7 +1698,7 @@ public sealed partial class PopulationSystem
         }
 
         if (squad.SpawnSize == 0) squad.SpawnSize = p.Saved?.Members.Count ?? p.Size;
-        squad.Money = p.Money;
+        squad.Purse = p.Purse;
         MoveOutOfPlayerWalls(world, squad);
         p.State = PlatoonState.Loaded;
         p.SquadId = squad.Id;

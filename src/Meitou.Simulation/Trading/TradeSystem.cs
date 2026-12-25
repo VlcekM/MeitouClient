@@ -342,7 +342,7 @@ public sealed class TradeSystem : ITickSystem, ITradeSource
     /// </summary>
     Market? _market;
     /// <summary>
-    /// The waged NPCs' initial pay into newly spawned squads' purses.
+    /// Initial NPC pay and the server's optional daily shopping budgets.
     /// </summary>
     readonly SquadWages _wages;
 
@@ -375,6 +375,17 @@ public sealed class TradeSystem : ITickSystem, ITradeSource
     /// The level editor placed a town: the market made already takes it in.
     /// </summary>
     internal void TownAdded(World world) => _market?.TownAdded(world.Seed);
+
+    /// <summary>
+    /// Top up the first purchase attempt of the day. Exclude player squads and traders, including those still waiting for their first stock pass.
+    /// </summary>
+    internal void TopUpShopper(World world, Squad squad, ServerScaling server)
+    {
+        if (!server.DailyNpcWages && server.NpcShoppingAllowance <= 0) return;
+        if (PlayersSquad(world, squad) || squad.Shop is not null || TemplateOf(squad.TemplateId) is not null) return;
+
+        _wages.TopUp(world, squad, server);
+    }
 
     #region Commands and the open trades
 
@@ -2331,6 +2342,14 @@ public sealed class TradeSystem : ITickSystem, ITradeSource
 
         purse.Money -= price;
         PayShop(world, squad, shop, purse, price);
+        if (price > 0)
+        {
+            bool playerShop = PlayersSquad(world, squad);
+            var flow = playerShop ? EconomyFlowKind.Transfer : EconomyFlowKind.Outflow;
+            var channel = playerShop ? TradeChannel.PlayerToPlayer : TradeChannel.PlayerToNpc;
+            world.Economy?.Record(world, new EconomyEvent(world.Tick, flow, EconomySource.BlueprintRead, channel, price, 1,
+                purse.Index, squad.Faction, item.Record));
+        }
     }
 
     /// <summary>
@@ -2589,6 +2608,9 @@ public sealed class TradeSystem : ITickSystem, ITradeSource
             TradingSeat = seat,
         });
 
+        if (world.Economy is { } economy && units > 0)
+            RecordEconomy(world, economy, seat, c, t, sell, record, units, price, back);
+
         if (!world.TradeObservers.Active) return;
 
         var customer = TradeObservers.Party(world, c);
@@ -2597,6 +2619,39 @@ public sealed class TradeSystem : ITickSystem, ITradeSource
         var (buyer, seller) = sell ? (trader, customer) : (customer, trader);
         if (back.Units > 0) TradeObservers.Report(world, kind, record, back.Units, back.Price, buyer, seller, buyback: true);
         if (units > back.Units) TradeObservers.Report(world, kind, record, units - back.Units, price - back.Price, buyer, seller, buyback: false);
+    }
+
+    /// <summary>
+    /// Reports a trade-window deal (splitting any buy-back portion from fresh units) to the dedicated server's economy observer.
+    /// </summary>
+    static void RecordEconomy(World world, IEconomyObserver economy, int seat, int c, int t, bool sell, string record, int units, long price,
+        (int Units, long Price) back)
+    {
+        var customer = world.Characters.Cold(c);
+        var trader = world.Characters.Cold(t);
+        int customerFaction = world.Players.OfCharacter(customer)?.Index
+            ?? (seat >= 0 && seat < world.Players.Seats.Count ? world.Players.Seats[seat].Faction.Index : customer?.Faction ?? -1);
+        int traderFaction = trader?.Faction ?? -1;
+        bool playerShop = traderFaction >= 0 && world.Players.Of(traderFaction) is not null;
+        var flow = playerShop ? EconomyFlowKind.Transfer : (sell ? EconomyFlowKind.Inflow : EconomyFlowKind.Outflow);
+        var channel = playerShop ? TradeChannel.PlayerToPlayer : TradeChannel.PlayerToNpc;
+        int fromFaction = sell ? traderFaction : customerFaction;
+        int toFaction = sell ? customerFaction : traderFaction;
+
+        if (back.Units > 0)
+        {
+            var backSource = sell ? EconomySource.BuybackSell : EconomySource.BuybackBuy;
+            economy.Record(world, new EconomyEvent(world.Tick, flow, backSource, channel, back.Price, back.Units,
+                fromFaction, toFaction, record, Delivered: true, Buyback: true));
+        }
+
+        int freshUnits = units - back.Units;
+        if (freshUnits > 0)
+        {
+            var freshSource = sell ? EconomySource.TradeWindowSell : EconomySource.TradeWindowBuy;
+            economy.Record(world, new EconomyEvent(world.Tick, flow, freshSource, channel, price - back.Price, freshUnits,
+                fromFaction, toFaction, record, Delivered: true, Buyback: false));
+        }
     }
 
     #endregion

@@ -113,6 +113,21 @@ public sealed class SitePools
     public double BarRecruitsSince { get; set; } = -1;
 
     /// <summary>
+    /// First observed civilian shortage in game hours, negative when fully staffed.
+    /// </summary>
+    internal double CivilianSince { get; set; } = -1;
+
+    /// <summary>
+    /// First observed police shortage in game hours, negative when fully staffed.
+    /// </summary>
+    internal double PoliceSince { get; set; } = -1;
+
+    /// <summary>
+    /// First observed guard shortage in game hours, negative when fully staffed.
+    /// </summary>
+    internal double GuardSince { get; set; } = -1;
+
+    /// <summary>
     /// The save key of <see cref="BarRecruitsSince"/> in a town's state (float, Meitou's own; docs/formats/save.md).
     /// </summary>
     public const string BarRecruitsSinceKey = "meitou bar recruits since";
@@ -142,6 +157,9 @@ public sealed class SitePools
             LootSince = state.Floats.TryGetValue(LootSinceKey, out float loot) ? loot : -1,
             UniquesSince = state.Floats.TryGetValue(UniquesSinceKey, out float uniques) ? uniques : -1,
             BarRecruitsSince = state.Floats.TryGetValue(BarRecruitsSinceKey, out float bars) ? bars : -1,
+            CivilianSince = state.Floats.GetValueOrDefault("meitou civilian shortage", -1f),
+            PoliceSince = state.Floats.GetValueOrDefault("meitou police shortage", -1f),
+            GuardSince = state.Floats.GetValueOrDefault("meitou guard shortage", -1f),
         };
         p.Residents.Current = state.Floats.GetValueOrDefault("pop");
         p.Residents.Desired = (int)state.Floats.GetValueOrDefault("popd");
@@ -168,12 +186,15 @@ public sealed class SitePools
         WriteClock(state, LootSinceKey, LootSince);
         WriteClock(state, UniquesSinceKey, UniquesSince);
         WriteClock(state, BarRecruitsSinceKey, BarRecruitsSince);
+        WriteClock(state, "meitou civilian shortage", CivilianSince);
+        WriteClock(state, "meitou police shortage", PoliceSince);
+        WriteClock(state, "meitou guard shortage", GuardSince);
     }
 
     /// <summary>
     /// Writes a respawn clock under <paramref name="key"/> while it runs (<paramref name="since"/> at least 0), and takes the key out otherwise.
     /// </summary>
-    static void WriteClock(FcsRecord state, string key, double since)
+    internal static void WriteClock(FcsRecord state, string key, double since)
     {
         if (since >= 0) state.Floats[key] = (float)since;
         else state.Floats.Remove(key);
@@ -642,7 +663,7 @@ public sealed partial class PopulationSystem
         if (RollTemplate(world, p).Built is not { } built) return null;
 
         var squad = SpawnSquad(world, built, site, radius, platoonId: p.Id, spawnKind: CharacterSpawnKind.PlatoonRegenerate, isRespawn: true);
-        squad.Money = p.Money;
+        squad.Purse = p.Purse;
         squad.SpawnSize = built.Plan.TotalMembers;
         MoveOutOfPlayerWalls(world, squad);
         TakeRemade(p, squad, built, null, pinned: false);
@@ -786,14 +807,15 @@ public sealed partial class PopulationSystem
     /// server's replacement guards and shop squads. Null when the template plans no one. Serial.
     /// </summary>
     internal Squad? SpawnTownSquad(World world, TownSite site, SquadTemplate template, TownBuilding home,
-        CharacterSpawnKind spawnKind = CharacterSpawnKind.Town, bool isRespawn = false)
+        CharacterSpawnKind spawnKind = CharacterSpawnKind.Town, bool isRespawn = false, MemberPlan? resident = null)
     {
         var townFactionRecord = TownFaction(site);
         int townFaction = townFactionRecord is null ? -1 : _data.FactionIndex(site.Town.Faction!);
         ulong key = Rng.Mix(SeedSalts.VendorRespawn ^ Rng.Key(world.Characters.PeekNextId()));
         var (at, nearY) = SpotIn(home, world.Seed, key);
+        var plan = resident is null ? null : new SquadPlan(template, [resident with { Index = 0, Offset = default }], [], []);
         var built = BuildOne(template, townFaction, townFactionRecord, key, world.Seed, at, siteIndex: site.Index,
-            customizers: CustomizersOf(world), tick: world.Tick);
+            customizers: CustomizersOf(world), tick: world.Tick, residentPlan: plan);
         if (built is null) return null;
 
         using var setup = world.BeginCharacterSetup();
@@ -869,11 +891,12 @@ public sealed partial class PopulationSystem
     /// (<see cref="ResidentHomes.Assign(GameDatabase, TownData, FactionData, IReadOnlyList{TownBuilding}, string, IReadOnlySet{string})"/>: the
     /// buildings a human faction owns house nobody), for the town's faction record <paramref name="faction"/>.
     /// </summary>
-    internal List<(TownBuilding Building, SquadTemplate Template)> ResidentHomesOf(World world, TownSite site, FactionData? faction)
+    internal List<(TownBuilding Building, SquadTemplate Template)> ResidentHomesOf(World world, TownSite site, FactionData? faction,
+        Predicate<SquadTemplate>? admit = null)
     {
         string? player = _data.PlayerFaction >= 0 ? _data.FactionRecord(_data.PlayerFaction).Id : null;
         var owned = _data.PlayerOwnedIn(world, site.Index);
-        return ResidentHomes.Assign(_data.Db, site.Town, faction, site.Buildings, player, owned);
+        return ResidentHomes.Assign(_data.Db, site.Town, faction, site.Buildings, player, owned, admit);
     }
 
     /// <summary>
@@ -1011,7 +1034,7 @@ public sealed partial class PopulationSystem
         var ownerBuilt = built with { Home = home };
         var squad = SpawnSquad(world, ownerBuilt, site, radius, platoonId: p.Id, pinned: true,
             spawnKind: CharacterSpawnKind.PlatoonRegenerate, isRespawn: true);
-        squad.Money = p.Money;
+        squad.Purse = p.Purse;
         MoveOutOfPlayerWalls(world, squad);
         if (home is not null) world.Fixtures.StampResidents(home, p.TemplateId);
         TakeRemade(p, squad, built, home, pinned: true);
@@ -1084,7 +1107,7 @@ public sealed partial class PopulationSystem
 
         var ownerBuilt = built with { Home = home };
         var squad = SpawnSquad(world, ownerBuilt, site, radius, platoonId: p.Id, pinned: true);
-        squad.Money = p.Money;
+        squad.Purse = p.Purse;
         MoveOutOfPlayerWalls(world, squad);
         if (home is not null) world.Fixtures.StampResidents(home, p.TemplateId);
         p.Stored = new StoredSquad { Name = _data.Db.Find(p.TemplateId)?.Name ?? p.TemplateId, HomeBuilding = home };
@@ -1116,7 +1139,7 @@ public sealed partial class PopulationSystem
         squad.HomeCentre = centre;
         squad.HomeRadius = homeRadius;
         BindNest(squad, nest, sp.WildSite);
-        squad.Money = p.Money;
+        squad.Purse = p.Purse;
 
         p.Stored = new StoredSquad { Name = squad.Name, Pinned = false };
         p.Size = built.Plan.TotalMembers;
@@ -1229,7 +1252,7 @@ public sealed partial class PopulationSystem
             spawnKind: CharacterSpawnKind.PlatoonRegenerate, isRespawn: true);
         squad.HomeCentre = centre;
         squad.HomeRadius = homeRadius;
-        squad.Money = p.Money;
+        squad.Purse = p.Purse;
         BindNest(squad, nest, sp.WildSite);
         TakeRemade(p, squad, built, null, pinned: false);
         MakeSlavesForPlatoon(world, built, squad, p, null, 0,

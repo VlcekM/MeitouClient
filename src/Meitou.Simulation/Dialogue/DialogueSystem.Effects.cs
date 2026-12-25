@@ -572,7 +572,18 @@ public sealed partial class DialogueSystem
         if (world.Players.IsHumanSide(who))
         {
             var purse = world.Players.OfOrFirst(who);
-            purse.Money = Math.Max(0, purse.Money + amount);
+            long before = purse.Money;
+            purse.Money = Math.Max(0, before + amount);
+            long delta = purse.Money - before;
+            if (delta != 0)
+            {
+                world.Economy?.Record(world, Trading.EconomyEvent.Cash(world.Tick,
+                    delta > 0 ? Trading.EconomyFlowKind.Inflow : Trading.EconomyFlowKind.Outflow,
+                    delta > 0 ? Trading.EconomySource.DialogueReward : Trading.EconomySource.DialogueFee,
+                    Math.Abs(delta),
+                    delta > 0 ? -1 : purse.Index,
+                    delta > 0 ? purse.Index : -1));
+            }
         }
         else if (who.SquadId >= 0 && world.Squads.Find(who.SquadId) is { } squad) squad.Money = Math.Max(0, squad.Money + amount);
     }

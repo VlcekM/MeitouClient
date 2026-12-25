@@ -165,7 +165,7 @@ internal sealed class PropertyScope
     /// <summary>
     /// The scope of a building of an outpost: its root site and what stands in or on it.
     /// </summary>
-    static PropertyScope? PlotScope(World world, PropertyRef property, int owner)
+    internal static PropertyScope? PlotScope(World world, PropertyRef property, int owner)
     {
         var reg = world.Buildings;
         if (reg.Find(property.Building) is not { } root || !IsPlot(world, root, owner)) return null;
@@ -204,7 +204,7 @@ internal sealed class PropertyScope
     /// The canonical key of the building <paramref name="building"/> is, or stands in or on: <paramref name="building"/> itself when it is no site,
     /// else its <see cref="BuildingRegistry.TownRoot"/>'s resolved container key (<see cref="TownLookup.ContainerKeyOf"/>) or site id.
     /// </summary>
-    static string RootKey(World world, BuildingRegistry reg, BuildSite? site, string building)
+    internal static string RootKey(World world, BuildingRegistry reg, BuildSite? site, string building)
     {
         if (site is null) return building;
 

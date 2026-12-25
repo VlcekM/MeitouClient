@@ -216,6 +216,12 @@ public sealed class SaveGame
     public List<SavedShopCounter> ShopCounters { get; } = [];
 
     /// <summary>
+    /// The last in-game day and per-faction fractional remainders for dedicated-server property upkeep (<see cref="HouseMarketName"/>); null when
+    /// the save has none.
+    /// </summary>
+    public SavedPropertyUpkeep? PropertyUpkeep { get; set; }
+
+    /// <summary>
     /// What does not fit the format's own rules (a platoon file that is missing, a zone file the CAMERA list does not name...); loading goes on.
     /// </summary>
     public List<string> Problems { get; } = [];
@@ -494,6 +500,9 @@ public sealed class SaveGame
         copy.InnLinks.AddRange(InnLinks);
         copy.InnLeases.AddRange(InnLeases);
         copy.ShopCounters.AddRange(ShopCounters);
+        copy.PropertyUpkeep = PropertyUpkeep is { } upkeep
+            ? upkeep with { Carries = new Dictionary<string, double>(upkeep.Carries, StringComparer.Ordinal) }
+            : null;
         foreach (var (name, bytes) in RejectedFiles) copy.RejectedFiles[name] = bytes.ToArray();
         copy.Reindex();
         copy.Problems.AddRange(Problems);

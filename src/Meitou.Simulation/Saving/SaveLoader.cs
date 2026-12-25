@@ -888,7 +888,6 @@ public static class SaveLoader
             Key = key,
             Size = size,
             Position = new Vector2(platoon.Position.X, platoon.Position.Z),
-            Money = platoon.Money,
             State = PlatoonState.Unloaded,
             Package = package?.Id,
             Job = job,
@@ -1201,7 +1200,6 @@ public static class SaveLoader
             Key = KeyOf(platoon),
             Size = Math.Max(platoon.CharCount, platoon.Characters.Count),
             Position = new Vector2(platoon.Position.X, platoon.Position.Z),
-            Money = platoon.Money,
             State = PlatoonState.Unloaded,
             Package = package?.Id,
             Job = job,
@@ -1218,13 +1216,14 @@ public static class SaveLoader
     }
 
     /// <summary>
-    /// The state every loaded platoon reads off its saved record, NPC or wild: its imprisoned flag (and <see cref="Platoon.CagedAtLoad"/> when every
-    /// saved member is caged), dead and intact flags, a code mod's marks (its spawn flag, tags and named hold, <see cref="ModPlatoonSave"/>) and its
+    /// State common to NPC and wild platoons: purse, imprisoned flag (and <see cref="Platoon.CagedAtLoad"/> when every saved member is caged),
+    /// dead and intact flags, a code mod's marks (its spawn flag, tags and named hold, <see cref="ModPlatoonSave"/>) and its
     /// blackboard's town and arrival hour (<see cref="Platoon.SavedTown"/>).
     /// </summary>
     internal static void ReadSavedState(Platoon p, SavePlatoon platoon)
     {
         var record = platoon.Record;
+        p.Purse = SquadPurse.Read(platoon);
         p.Imprisoned = record.Bools.GetValueOrDefault("imprisoned");
         p.CagedAtLoad = AllCaged(platoon);
         p.Dead = record.Bools.GetValueOrDefault("dead");

@@ -9698,6 +9698,9 @@ msgstr "每日消息"
 msgid "PvP zone: {1}"
 msgstr "PvP 区域：{1}"
 
+msgid "Left PvP zone: {1}"
+msgstr "已离开 PvP 区域：{1}"
+
 msgid "Characters standing in the PvP zone may attack and rob each other without a war, and doing so starts none."
 msgstr "站在 PvP 区域内的角色可以在没有战争的情况下互相攻击和抢劫，这样做也不会引发战争。"
 
@@ -12414,6 +12417,12 @@ msgstr "NPC装备补充"
 msgid "An NPC whose worn gear a player took gets clothes, armour and weapons again after this many game hours (0: never)."
 msgstr "被玩家取走穿戴装备的NPC将在指定游戏小时后重新获得衣物、护甲和武器（0：从不）。"
 
+msgid "Boss gear respawn"
+msgstr "首领装备补充"
+
+msgid "A looted or partially looted unique boss re-gears emptied slots after this many game hours unless kidnapped (0: never)."
+msgstr "被全部或部分搜刮的独特首领只要未被绑架，将在指定游戏小时后重新装备空缺槽位（0：从不）。"
+
 msgid "Bar recruit respawn"
 msgstr "酒馆新兵补充"
 
@@ -13838,3 +13847,93 @@ msgstr "筛选房屋、城镇或所有者..."
 
 msgid "Average price"
 msgstr "平均价格"
+
+msgid "Finances today"
+msgstr "今日收支"
+
+msgid "Property upkeep"
+msgstr "房产维护费"
+
+msgid "Building upkeep"
+msgstr "建筑维护费"
+
+msgid "Gross sales"
+msgstr "销售总额"
+
+msgid "Shop fees"
+msgstr "商店手续费"
+
+msgid "Sales tax paid"
+msgstr "已缴销售税"
+
+msgid "Shop proceeds"
+msgstr "商店实收"
+
+msgid "Tax income"
+msgstr "税收收入"
+
+msgid "Paid c.{1,num} in upkeep."
+msgstr "已支付维护费 c.{1,num}。"
+
+msgid "Paid c.{1,num} in rent."
+msgstr "已支付租金 c.{1,num}。"
+
+msgid "Received c.{1,num} in rent."
+msgstr "已收到租金 c.{1,num}。"
+
+msgid "Fee ledger"
+msgstr "收支明细"
+
+msgid "No transactions yet"
+msgstr "暂无交易"
+
+msgid "Rent refund"
+msgstr "退还租金"
+
+msgid "House purchase"
+msgstr "购买房屋"
+
+msgid "House sale"
+msgstr "出售房屋"
+
+msgid "Income"
+msgstr "收入"
+
+msgid "Expenses"
+msgstr "支出"
+
+msgid "Net"
+msgstr "净额"
+
+msgid "+c.{1,num}"
+msgstr "+c.{1,num}"
+
+msgid "-c.{1,num}"
+msgstr "-c.{1,num}"
+
+msgid "Sell back to city"
+msgstr "卖回城镇"
+
+msgid "Return to owner"
+msgstr "归还所有者"
+
+msgid "Sell {1} back to the city for c.{2,num}? Furniture and stored items go with the house."
+msgstr "要以 c.{2,num} 的价格将{1}卖回城镇吗？家具和存放的物品也将一并移交。"
+
+msgid "Are you sure you want to return {1} to the owner of {2} for free? Furniture and stored items go with it."
+msgstr "确定要将{1}无偿归还给{2}的所有者吗？家具和存放的物品也将一并移交。"
+
+msgid "This property can no longer be returned on those terms."
+msgstr "无法再按这些条件归还此房产。"
+
+msgid "Returned {1} to the outpost owner."
+msgstr "已将{1}归还给前哨站所有者。"
+
+msgid "Sold {1} back to the city for c.{2,num}."
+msgstr "已将{1}以 c.{2,num} 的价格卖回城镇。"
+
+msgid "Houses in NPC towns cost {1,num}% of their assessed value per game day in upkeep."
+msgstr "在NPC城镇拥有房屋，每个游戏日需支付房屋估值的{1,num}%作为维护费。"
+
+msgid "In Properties, sell a house back to the city for {1,num}% of its current city price."
+msgstr "在“房产列表”中，你可以按城镇当前售价的{1,num}%将房屋卖回城镇。"

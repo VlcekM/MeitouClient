@@ -53,6 +53,11 @@ public sealed class PlayerSeat
     internal bool OwnsFactionCreation { get; set; }
 
     /// <summary>
+    /// True when this remote seat was retired after its player abandoned character creation; ignored by seat counts and dissolution checks.
+    /// </summary>
+    internal bool Retired { get; set; }
+
+    /// <summary>
     /// The faction the seat plays.
     /// </summary>
     public PlayerFaction Faction { get; internal set; }

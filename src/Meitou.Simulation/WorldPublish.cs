@@ -612,6 +612,7 @@ public sealed partial class World
             UnlockedBuildings = faction.Research.Offered(CopperDrills, StockBuildings),
             OwnedTownBuildings = Fixtures.OwnedProperties(faction.Index),
             FactionProperties = Construction.FactionProperties.ForFaction(this, population, faction.Index),
+            PropertyLedger = Settings.Server is null ? [] : Players.Upkeep.Ledger.For(faction.Index),
             Research = _production?.ResearchView(this, faction) ?? Production.ResearchSnapshot.Empty,
             OwnedTowns = _production?.OwnedTownsView(this, faction) ?? [],
             CraftStations = craftStations,

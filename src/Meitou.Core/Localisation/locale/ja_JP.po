@@ -8883,6 +8883,9 @@ msgstr "今日のメッセージ"
 msgid "PvP zone: {1}"
 msgstr "PvPゾーン: {1}"
 
+msgid "Left PvP zone: {1}"
+msgstr "PvPゾーンを離れました: {1}"
+
 msgid "Characters standing in the PvP zone may attack and rob each other without a war, and doing so starts none."
 msgstr "PvPゾーンにいるキャラクター同士は、戦争中でなくても互いに攻撃し強奪でき、それによって戦争は始まりません。"
 
@@ -11604,6 +11607,12 @@ msgstr "NPCの装備補充"
 msgid "An NPC whose worn gear a player took gets clothes, armour and weapons again after this many game hours (0: never)."
 msgstr "プレイヤーに装備を奪われたNPCは、指定のゲーム内時間後に服・防具・武器を再び身に着けます（0：なし）。"
 
+msgid "Boss gear respawn"
+msgstr "ボスの装備補充"
+
+msgid "A looted or partially looted unique boss re-gears emptied slots after this many game hours unless kidnapped (0: never)."
+msgstr "装備をすべてまたは一部奪われたユニークボスは、拉致されていない限り指定のゲーム内時間後に空いた枠を再装備します（0：なし）。"
+
 msgid "Bar recruit respawn"
 msgstr "酒場の新兵補充"
 
@@ -13031,3 +13040,93 @@ msgstr "家、町、所有者で絞り込み..."
 
 msgid "Average price"
 msgstr "平均価格"
+
+msgid "Finances today"
+msgstr "本日の収支"
+
+msgid "Property upkeep"
+msgstr "不動産維持費"
+
+msgid "Building upkeep"
+msgstr "建物維持費"
+
+msgid "Gross sales"
+msgstr "売上総額"
+
+msgid "Shop fees"
+msgstr "店舗手数料"
+
+msgid "Sales tax paid"
+msgstr "売上税支払額"
+
+msgid "Shop proceeds"
+msgstr "店舗の手取り"
+
+msgid "Tax income"
+msgstr "税収"
+
+msgid "Paid c.{1,num} in upkeep."
+msgstr "維持費としてc.{1,num}を支払いました。"
+
+msgid "Paid c.{1,num} in rent."
+msgstr "賃料としてc.{1,num}を支払いました。"
+
+msgid "Received c.{1,num} in rent."
+msgstr "賃料としてc.{1,num}を受け取りました。"
+
+msgid "Fee ledger"
+msgstr "収支台帳"
+
+msgid "No transactions yet"
+msgstr "取引はまだありません"
+
+msgid "Rent refund"
+msgstr "賃料の払い戻し"
+
+msgid "House purchase"
+msgstr "家屋購入"
+
+msgid "House sale"
+msgstr "家屋売却"
+
+msgid "Income"
+msgstr "収入"
+
+msgid "Expenses"
+msgstr "支出"
+
+msgid "Net"
+msgstr "差引額"
+
+msgid "+c.{1,num}"
+msgstr "+c.{1,num}"
+
+msgid "-c.{1,num}"
+msgstr "-c.{1,num}"
+
+msgid "Sell back to city"
+msgstr "街に売り戻す"
+
+msgid "Return to owner"
+msgstr "所有者に返す"
+
+msgid "Sell {1} back to the city for c.{2,num}? Furniture and stored items go with the house."
+msgstr "{1}をc.{2,num}で街に売り戻しますか？ 家具や保管中のアイテムも引き渡されます。"
+
+msgid "Are you sure you want to return {1} to the owner of {2} for free? Furniture and stored items go with it."
+msgstr "本当に{1}を{2}の所有者に無償で返しますか？ 家具や保管中のアイテムも引き渡されます。"
+
+msgid "This property can no longer be returned on those terms."
+msgstr "この条件では物件を返せなくなりました。"
+
+msgid "Returned {1} to the outpost owner."
+msgstr "{1}を前哨基地の所有者に返しました。"
+
+msgid "Sold {1} back to the city for c.{2,num}."
+msgstr "{1}をc.{2,num}で街に売り戻しました。"
+
+msgid "Houses in NPC towns cost {1,num}% of their assessed value per game day in upkeep."
+msgstr "NPCの街の家には、ゲーム内の1日ごとに評価額の{1,num}%の維持費がかかります。"
+
+msgid "In Properties, sell a house back to the city for {1,num}% of its current city price."
+msgstr "「所有・賃貸物件」から、街の現在の販売価格の{1,num}%で家を街に売り戻せます。"

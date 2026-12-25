@@ -283,6 +283,11 @@ public sealed class BuildSite
     public string? ShopSign { get; set; }
 
     /// <summary>
+    /// On a shop counter: serialized last-activity Unix timestamps for buy orders (save key <c>meitou shop order times</c>); null when none.
+    /// </summary>
+    internal string? ShopOrderTimes { get; set; }
+
+    /// <summary>
     /// Server deadline for temporary player buildings, ruins and unfinished construction, in Unix seconds. Zero for permanent sites.
     /// </summary>
     public long ExpiryUnixSeconds { get; internal set; }
@@ -513,6 +518,7 @@ public sealed class PlayerTown
     /// to <see cref="OutpostBuildAccess.Off"/>.
     /// </summary>
     public OutpostBuildAccess AllyBuildAccess { get; set; } = OutpostBuildAccess.Off;
+
     /// <summary>
     /// The save's instance id of its town-list entry (null until a save has named it); bookkeeping for <c>Saving.BuildingSave</c>, not hashed.
     /// </summary>

@@ -287,6 +287,16 @@ public sealed record WorldRules
     public bool Landlords { get; init; }
 
     /// <summary>
+    /// Daily upkeep as a percentage of the assessed value of houses in NPC towns.
+    /// </summary>
+    public float TownPropertyUpkeepPercent { get; init; }
+
+    /// <summary>
+    /// Share of the current city price paid for a voluntary house return, in percent.
+    /// </summary>
+    public float TownHouseBuybackPercent { get; init; }
+
+    /// <summary>
     /// Server character cap per human player in a faction in Clans mode (<see cref="ServerScaling.CharactersPerPlayer"/>); 0 when not on a server.
     /// </summary>
     public int CharactersPerPlayer { get; init; }
@@ -371,6 +381,8 @@ public sealed record WorldRules
         LearnInPlace = world.LearnInPlace,
         GroundItemLimit = world.GroundItems.Limit,
         Landlords = world.Landlords,
+        TownPropertyUpkeepPercent = world.Settings.Server?.TownPropertyUpkeepPercent ?? 0,
+        TownHouseBuybackPercent = world.Settings.Server?.TownHouseBuybackPercent ?? 0,
         CharactersPerPlayer = world.Settings.Server?.CharactersPerPlayer ?? 0,
         CoopMaxFactionSize = world.Settings.Server?.CoopMaxFactionSize ?? 0,
         CoopMaxSquadSize = world.Settings.Server?.CoopMaxSquadSize ?? 0,

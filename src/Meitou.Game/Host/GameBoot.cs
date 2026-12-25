@@ -270,6 +270,11 @@ sealed class GameBoot(GameHost host, NewGameStart? start) : IDisposable
     {
         WorldSwitch.ApplyAll(host.Config, host.LocalSession.World);
         host.LocalSession.World.ActionLog = host.ActionLogs.Log;
+        if (host.ServerHub?.Economy is { } economy)
+        {
+            host.LocalSession.World.Economy = economy;
+            economy.Attach(host.LocalSession.World);
+        }
         FollowTerrainGround();
         host.Session.Simulation.SetFastSpeeds(host.Config.FastSpeed, host.Config.FastestSpeed);
         ConfigureSession();

@@ -43,9 +43,31 @@ sealed class PlotsTab(PlayerInterface player)
     const string ShowAction = "plots:show";
     const string MapAction = "plots:map";
     const string SellAction = "plots:sell";
+
+    /// <summary>
+    /// Confirm a quoted city sale or a free return of a plot to a player town.
+    /// </summary>
+    const string ReturnAction = "plots:return";
+
     const string RentOutAction = "plots:rent-out";
     const string UnlistAction = "plots:unlist";
     const string EndLeaseAction = "plots:end-lease";
+
+
+    /// <summary>
+    /// Open or close the faction ledger.
+    /// </summary>
+    const string LedgerAction = "plots:ledger";
+
+    /// <summary>
+    /// Page through the retained transaction history.
+    /// </summary>
+    const string OlderAction = "plots:older", NewerAction = "plots:newer";
+
+    /// <summary>
+    /// A negative page shows the property inspector.
+    /// </summary>
+    int _ledgerPage = -1;
 
     /// <summary>
     /// Currently selected property key in the faithful UI.
@@ -135,6 +157,48 @@ sealed class PlotsTab(PlayerInterface player)
     #region Faithful Content & Actions
 
     /// <summary>
+    /// The faithful detail frame is fixed height. Reserve room for totals and navigation and keep both parts of a sale on the same page.
+    /// </summary>
+    void AddLedger(List<UiControl> controls, WorldSnapshot snapshot, float row)
+    {
+        if (controls.FirstOrDefault(c => c.Name == DetailPanel) is not { } host) return;
+
+        var rows = snapshot.PropertyLedger;
+        int perPage = Math.Max(1, ((int)(host.Bounds.Height * 0.96f / row) - 6) / 3);
+        int pages = Math.Max(1, (rows.Count + perPage - 1) / perPage);
+        _ledgerPage = Math.Clamp(_ledgerPage, 0, pages - 1);
+        var lines = new List<PlayerInterface.HudLine>
+        {
+            new(Loc.Tr("Fee ledger"), string.Create(CultureInfo.InvariantCulture, $"{_ledgerPage + 1}/{pages}")),
+        };
+
+        if (rows.Count == 0) lines.Add(new(Loc.Tr("No transactions yet"), ""));
+        else
+        {
+            foreach (var (label, cats) in PropertyReceipts.Totals(rows)) lines.Add(CashLine(label, cats));
+        }
+
+        if (_ledgerPage > 0) lines.Add(new("", Loc.Tr("Previous"), Action: NewerAction, ButtonWidth: 0.95f));
+        if (_ledgerPage + 1 < pages) lines.Add(new("", Loc.Tr("Next"), Action: OlderAction, ButtonWidth: 0.95f));
+
+        foreach (var item in rows.Skip(_ledgerPage * perPage).Take(perPage))
+        {
+            lines.Add(new(PropertyReceipts.Time(item), item.Name, PlayerInterface.GreyColour));
+            lines.Add(CashLine(PropertyReceipts.Label(item), item.Amount));
+            if (item.Withheld > 0) lines.Add(CashLine(PropertyReceipts.Charge(item), -item.Withheld));
+        }
+
+        AddLines(controls, DetailPanel, lines, row);
+    }
+
+    /// <summary>
+    /// Signed amount and direction colour for a faithful ledger line.
+    /// </summary>
+    static PlayerInterface.HudLine CashLine(string label, decimal cats) =>
+        new(label, PropertyReceipts.Amount(cats), PlayerInterface.MainColour, cats < 0 ? PlayerInterface.BadBrightColour : PlayerInterface.GoodColour);
+
+
+    /// <summary>
     /// Populates the faithful Plots tab panels when selected.
     /// </summary>
     internal void AddContent(List<UiControl> controls)
@@ -147,7 +211,8 @@ sealed class PlotsTab(PlayerInterface player)
         float row = 26 * player.UiScale;
 
         AddLines(controls, ListPanel, BuildListLines(properties, selected), row);
-        AddLines(controls, DetailPanel, BuildDetailLines(snapshot, selected), row);
+        if (_ledgerPage >= 0 && player.Chat.OnServer) AddLedger(controls, snapshot, row);
+        else AddLines(controls, DetailPanel, BuildDetailLines(snapshot, selected), row);
     }
 
     /// <summary>
@@ -155,8 +220,21 @@ sealed class PlotsTab(PlayerInterface player)
     /// </summary>
     internal bool Action(MyGuiEvent e)
     {
+        if (e.Action is LedgerAction or OlderAction or NewerAction)
+        {
+            _ledgerPage = e.Action switch
+            {
+                OlderAction => _ledgerPage + 1,
+                NewerAction => Math.Max(0, _ledgerPage - 1),
+                _ => _ledgerPage < 0 ? 0 : -1,
+            };
+            player.InterfaceSounds.Sound("General_Click");
+            return true;
+        }
+
         if (e.Action.StartsWith(SelectPrefix, StringComparison.Ordinal))
         {
+            _ledgerPage = -1;
             _selectedKey = e.Action[SelectPrefix.Length..];
             player.InterfaceSounds.Sound("General_Click");
             return true;
@@ -167,6 +245,9 @@ sealed class PlotsTab(PlayerInterface player)
 
         switch (e.Action)
         {
+            case ReturnAction:
+                ConfirmReturn(player, entry);
+                return true;
             case RenameAction:
                 AskRename(player, entry);
                 return true;
@@ -213,6 +294,9 @@ sealed class PlotsTab(PlayerInterface player)
             new(Loc.Tr("Rented"), summary.RentedCount.ToString(CultureInfo.InvariantCulture)),
         };
 
+        if (player.Chat.OnServer)
+            lines.Add(new("", Loc.Tr("Fee ledger"), Action: LedgerAction, ButtonWidth: 0.95f) { Switched = _ledgerPage >= 0 });
+
         if (summary.DailyRentOut > 0)
         {
             string rentCol = summary.OverdueCount > 0 ? PlayerInterface.BadBrightColour : PlayerInterface.MainColour;
@@ -255,6 +339,23 @@ sealed class PlotsTab(PlayerInterface player)
         }
 
         return lines;
+    }
+
+    /// <summary>
+    /// Shared daily cash movements for the two property detail panels. Rental rates are shown separately in Lease.
+    /// </summary>
+    internal static IEnumerable<(string Label, string Value)> FinanceRows(FactionPropertyEntry entry)
+    {
+        if (entry.Finances is not { } a) yield break;
+
+        yield return (Loc.Tr("Finances today"), "");
+        if (a.PropertyPaid > 0) yield return (Loc.Tr("Property upkeep"), Loc.Tr("c.{1,num}", a.PropertyPaid));
+        if (a.BuildingPaid > 0) yield return (Loc.Tr("Building upkeep"), Loc.Tr("c.{1,num}", a.BuildingPaid));
+        if (a.Sales > 0) yield return (Loc.Tr("Gross sales"), Loc.Tr("c.{1,num}", a.Sales));
+        if (a.Fees > 0) yield return (Loc.Tr("Shop fees"), Loc.Tr("c.{1,num}", a.Fees));
+        if (a.TaxPaid > 0) yield return (Loc.Tr("Sales tax paid"), Loc.Tr("c.{1,num}", a.TaxPaid));
+        if (a.Sales > 0) yield return (Loc.Tr("Shop proceeds"), Loc.Tr("c.{1,num}", a.Proceeds));
+        if (a.TaxReceived > 0) yield return (Loc.Tr("Tax income"), Loc.Tr("c.{1,num}", a.TaxReceived));
     }
 
     /// <summary>
@@ -301,6 +402,8 @@ sealed class PlotsTab(PlayerInterface player)
             lines.Add(new(subLabel, entry.SubCount.ToString(CultureInfo.InvariantCulture)));
         }
 
+        foreach (var (label, value) in FinanceRows(entry)) lines.Add(new(label, value));
+
         if (entry.ReclaimHoursLeft >= 0)
         {
             int left = (int)Math.Ceiling(entry.ReclaimHoursLeft);
@@ -325,6 +428,8 @@ sealed class PlotsTab(PlayerInterface player)
         }
 
         lines.Add(new("---" + Loc.Tr("Actions") + "---", "", PlayerInterface.GreyColour));
+        if (CanReturn(snapshot, entry)) lines.Add(new("", ReturnLabel(entry), Action: ReturnAction));
+
         if (entry.CanManageAccess)
         {
             if (entry.Kind == FactionPropertyKind.Outpost)
@@ -338,6 +443,7 @@ sealed class PlotsTab(PlayerInterface player)
                     Action: CycleAccessAction, ButtonWidth: 0.36f));
             }
         }
+
 
         if (entry.CanRename) lines.Add(new("", Loc.Tr("Rename"), Action: RenameAction, ButtonWidth: 0.45f));
         if (HasPosition(entry) && player.Session.Camera.InRange(entry.Position))
@@ -422,6 +528,36 @@ sealed class PlotsTab(PlayerInterface player)
     #endregion
 
     #region Shared Helpers & Remote Actions
+
+    /// <summary>
+    /// Only faction leaders can accept a current offer.
+    /// </summary>
+    internal static bool CanReturn(WorldSnapshot snapshot, FactionPropertyEntry entry) =>
+        entry.ReturnTerms is not null && ClanSection.LeadsFaction(snapshot);
+
+    /// <summary>
+    /// A player-town return never offers money.
+    /// </summary>
+    internal static string ReturnLabel(FactionPropertyEntry entry) =>
+        entry.ReturnTerms is { Town: > 0 } ? Loc.Tr("Return to owner") : Loc.Tr("Sell back to city");
+
+    /// <summary>
+    /// Send only the terms the user saw, even if a new snapshot arrives while the confirmation is open.
+    /// </summary>
+    internal static void ConfirmReturn(PlayerInterface player, FactionPropertyEntry entry)
+    {
+        if (entry.ReturnTerms is not { } terms || !CanReturn(player.Session.CurrentSnapshot, entry)) return;
+
+        string body = terms.Town == 0
+            ? Loc.Tr("Sell {1} back to the city for c.{2,num}? Furniture and stored items go with the house.", entry.Name, terms.Price)
+            : Loc.Tr("Are you sure you want to return {1} to the owner of {2} for free? Furniture and stored items go with it.",
+                entry.Name, entry.LocationName);
+        player.Confirm(entry.Name, body, () =>
+        {
+            player.Say(new ReturnHouseCommand(entry.Id, terms) { Tick = player.Session.CommandTick });
+        }, yes: ReturnLabel(entry), cancel: Loc.Tr("Cancel"));
+    }
+
 
     /// <summary>
     /// Summary counters displayed across the Plots tab header.

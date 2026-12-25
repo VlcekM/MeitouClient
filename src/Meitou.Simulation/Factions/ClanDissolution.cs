@@ -48,7 +48,7 @@ static class ClanDissolution
         foreach (var faction in players.Factions)
         {
             if (faction == players.Factions[0] || faction.Dissolved || !relations.IsClan(faction.Index)) continue;
-            if (players.Seats.Any(seat => seat.Faction == faction) || players.Bindings.Any(b => b.Faction == faction)) continue;
+            if (players.Seats.Any(seat => !seat.Retired && seat.Faction == faction) || players.Bindings.Any(b => b.Faction == faction)) continue;
 
             clans.Add(faction);
         }
@@ -82,15 +82,59 @@ static class ClanDissolution
     internal static void Dissolve(World world, PopulationData data, PlayerFaction clan)
     {
         string name = ClanMembership.FactionLabel(data, clan);
-        clan.Dissolved = true;
-        EndDealings(world, data.Relations, clan.Index);
-        RemoveEmptySquads(world, clan);
-        world.Players.Leases.Dissolving(world, data, clan.Index);
-        world.Players.InnRentals.Dissolving(world, clan.Index);
-        int ruined = RuinBuildings(world, clan.Index);
+        int ruined = DissolveCore(world, data, clan);
 
         world.PostAll(Loc.Tr("The clan {1} is no more. What it owned lies abandoned for anyone to claim.", name));
         world.Events.Line(world, "relations", $"{name} ({clan.Index}) dissolved: nobody is left in it; {ruined} building(s) ruined");
+    }
+
+    /// <summary>
+    /// Dissolves <paramref name="clan"/> without posting a world announcement (used when a player abandons character creation before entering the
+    /// world).
+    /// </summary>
+    internal static void DissolveSilently(World world, PopulationData data, PlayerFaction clan) => DissolveCore(world, data, clan);
+
+    /// <summary>
+    /// Shared dissolution steps: marks <paramref name="clan"/>, clears its dealings, known-faction references, empty squads, leases, inn rentals,
+    /// market deeds and squad memory entries, and ruins what it built.
+    /// </summary>
+    static int DissolveCore(World world, PopulationData data, PlayerFaction clan)
+    {
+        if (world.Economy is { } economy)
+        {
+            long left = Math.Max(0, clan.Money);
+            foreach (var squad in world.Squads.All)
+                if (squad.Faction == clan.Index && squad.OwnPurse && squad.Money > 0) left += squad.Money;
+
+            if (left > 0)
+                economy.Record(world, Trading.EconomyEvent.Cash(world.Tick, Trading.EconomyFlowKind.DissolvedExit,
+                    Trading.EconomySource.DissolvedExit, left, clan.Index, -1));
+        }
+
+        clan.Dissolved = true;
+        EndDealings(world, data.Relations, clan.Index);
+        PruneKnown(world, clan.Index);
+        RemoveEmptySquads(world, clan);
+        world.Players.Leases.Dissolving(world, data, clan.Index);
+        world.Players.InnRentals.Dissolving(world, clan.Index);
+        world.Players.Reclaims.Dissolving(data, clan.Index);
+        world.SystemOf<Dialogue.DialogueSystem>()?.Memory.DropFaction(clan.Ordinal);
+        return RuinBuildings(world, clan.Index);
+    }
+
+    /// <summary>
+    /// Removes <paramref name="faction"/> from every surviving human faction's met-factions set so dissolved clans do not linger in saves.
+    /// </summary>
+    static void PruneKnown(World world, int faction)
+    {
+        foreach (var other in world.Players.Factions)
+        {
+            if (!other.KnownFactions.Contains(faction)) continue;
+
+            var known = new HashSet<int>(other.KnownFactions);
+            known.Remove(faction);
+            other.KnownFactions = known;
+        }
     }
 
     /// <summary>
@@ -128,6 +172,7 @@ static class ClanDissolution
             if (site.Owner != faction || site.LevelPlacement is not null || site.Destroyed) continue;
 
             site.Destroyed = true;
+            world.Players.Exchange.ForgetSite(site);
             ruined++;
         }
 

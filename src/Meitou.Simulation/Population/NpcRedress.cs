@@ -6,9 +6,11 @@ using Meitou.Simulation.Items;
 namespace Meitou.Simulation.Population;
 
 /// <summary>
-/// The server's NPC redress (<c>--npc-redress</c>, <see cref="World.NpcRedressHours"/>; Meitou, not in the original, where a stripped NPC stays so;
-/// docs/simulation.md "NPC redress"): an NPC whose worn gear a player took gets new gear of its record in the emptied sections that many game hours
-/// after a player last took from it or gave to it (<see cref="CharacterCold.Stripped"/>, saved). Uniques are left to <see cref="BossRespawn"/>.
+/// The server's NPC redress (<c>--npc-redress</c>, <see cref="World.NpcRedressHours"/>) and boss re-gear (<c>--boss-regear</c>,
+/// <see cref="World.BossRegearHours"/>; Meitou, not in the original, where a stripped character stays so; docs/simulation.md "NPC redress"):
+/// an NPC or unique boss whose worn gear a player took (all or part of it) gets new gear of its record in the emptied sections that many game
+/// hours after a player last took from it or gave to it (<see cref="CharacterCold.Stripped"/>, saved), unless kidnapped, imprisoned, enslaved,
+/// dead, down or fighting.
 /// Runs on the population's roam check, serial.
 /// </summary>
 internal sealed class NpcRedress(PopulationSystem population, PopulationData data, CharacterAssembly assembly)
@@ -29,7 +31,8 @@ internal sealed class NpcRedress(PopulationSystem population, PopulationData dat
     /// </summary>
     internal static void Taken(World world, CharacterCold taker, CharacterCold victim, string section)
     {
-        if (world.NpcRedressHours <= 0 || !taker.IsPlayer || !IsNpc(world, victim)) return;
+        if (world.NpcRedressHours <= 0 && world.BossRegearHours <= 0) return;
+        if (!taker.IsPlayer || !IsNpc(world, victim)) return;
 
         if (InventoryCommands.IsEquipmentSection(section) && section != "backpack_attach")
             (victim.Stripped ??= new StrippedGear()).Sections.Add(section);
@@ -46,22 +49,30 @@ internal sealed class NpcRedress(PopulationSystem population, PopulationData dat
     }
 
     /// <summary>
-    /// Dresses every stripped NPC in the world whose hours are up and that can be dressed now.
+    /// Dresses every stripped NPC or unique boss in the world whose hours are up and that can be dressed now.
     /// </summary>
     internal void Step(World world)
     {
-        double hours = world.NpcRedressHours;
-        if (hours <= 0) return;
+        if (world.NpcRedressHours <= 0 && world.BossRegearHours <= 0) return;
 
         var table = world.Characters;
         for (int i = 0; i < table.Next.Length; i++)
         {
             if (!table.Next[i].Alive || table.Cold(i) is not { Stripped: { } stripped } cold) continue;
+
+            bool boss = !cold.FormerUnique && UniqueCharacters.IsUnique(data.Db.Find(cold.RecordId));
+            double hours = boss ? world.BossRegearHours : world.NpcRedressHours;
+            if (hours <= 0)
+            {
+                cold.Stripped = null;
+                continue;
+            }
+
             if (world.GameHours - stripped.Since < hours || !Ready(cold)) continue;
             if (PopulationSystem.PlayerNear(world, table.Next[i].Position, NearRange)) continue;
 
-            // One recruited since, or a unique: not this rule's.
-            if (IsNpc(world, cold) && !UniqueCharacters.IsUnique(data.Db.Find(cold.RecordId))) Dress(world, table.IdOf(i), cold, stripped);
+            // One recruited since: not this rule's.
+            if (IsNpc(world, cold)) Dress(world, table.IdOf(i), cold, stripped);
 
             cold.Stripped = null;
         }
@@ -70,12 +81,12 @@ internal sealed class NpcRedress(PopulationSystem population, PopulationData dat
     /// <summary>
     /// Whether <paramref name="cold"/> is a character of no human faction.
     /// </summary>
-    static bool IsNpc(World world, CharacterCold cold) => !cold.IsPlayer && world.Players.Of(cold.Faction) is null;
+    internal static bool IsNpc(World world, CharacterCold cold) => !cold.IsPlayer && world.Players.Of(cold.Faction) is null;
 
     /// <summary>
     /// Whether an NPC is free to dress itself: up, not carried, held or enslaved, and not fighting.
     /// </summary>
-    static bool Ready(CharacterCold cold) =>
+    internal static bool Ready(CharacterCold cold) =>
         cold is { Medical: { Dead: false, Incapacitated: false }, IsImprisoned: false, SlaveState: 0, InCombat: false } && cold.CarriedBy.IsNone;
 
     /// <summary>

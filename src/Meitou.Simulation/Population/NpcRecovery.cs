@@ -1,0 +1,136 @@
+using System.Numerics;
+using Meitou.Data.Fcs;
+using Meitou.Data.Gameplay.Bodies;
+using Meitou.Simulation.Ai;
+using Meitou.Simulation.Bodies;
+using Meitou.Simulation.Movement;
+
+namespace Meitou.Simulation.Population;
+
+/// <summary>
+/// First observation in game hours, independent for each limb and for inactivity away from town.
+/// </summary>
+internal sealed class NpcRecoveryState
+{
+    /// <summary>
+    /// Left arm, right arm, left leg and right leg. Negative means no pending fitting.
+    /// </summary>
+    internal double[] Missing { get; } = [-1, -1, -1, -1];
+
+    /// <summary>
+    /// Beginning of the current stationary period outside town.
+    /// </summary>
+    internal double Stranded { get; set; } = -1;
+
+    /// <summary>
+    /// Location at the beginning of that period.
+    /// </summary>
+    internal Vector2 Anchor { get; set; }
+}
+
+/// <summary>
+/// Dedicated server maintenance for living NPCs on the population sweep.
+/// </summary>
+internal sealed class NpcRecovery(PopulationSystem population, PopulationData data)
+{
+    /// <summary>
+    /// Lowest base price replacement for each slot in the active content.
+    /// </summary>
+    Dictionary<int, string>? _limbs;
+
+    /// <summary>
+    /// Keep a clock only for a currently missing limb or a stationary resident far from town.
+    /// </summary>
+    internal void Step(World world)
+    {
+        if (world.Settings.Server is not { } rules || rules.NpcProstheticsHours <= 0 && rules.NpcReturnHomeHours <= 0) return;
+
+        var table = world.Characters;
+        for (int i = 0; i < table.Next.Length; i++)
+        {
+            if (!table.Next[i].Alive || table.Cold(i) is not { Medical.Dead: false, Animal: null } cold) continue;
+            if (!NpcRedress.IsNpc(world, cold)) continue;
+
+            bool pending = Prosthetics(world, cold, rules.NpcProstheticsHours);
+            if (Stranded(world, i, cold, rules.NpcReturnHomeHours)) continue;
+            if (!pending) cold.Recovery = null;
+            else cold.Recovery!.Stranded = -1;
+        }
+    }
+
+    /// <summary>
+    /// Delay each fitting independently. A patient unable to walk can still receive legs.
+    /// </summary>
+    bool Prosthetics(World world, CharacterCold cold, float hours)
+    {
+        if (hours <= 0) return false;
+
+        bool pending = false;
+        for (int limb = 0; limb < 4; limb++)
+        {
+            if (cold.Medical!.LimbPart(limb)?.Limb is not (LimbState.Stump or LimbState.Crushed))
+            {
+                if (cold.Recovery is { } previous) previous.Missing[limb] = -1;
+                continue;
+            }
+
+            var state = cold.Recovery ??= new();
+            if (state.Missing[limb] < 0) state.Missing[limb] = world.GameHours;
+
+            if (world.GameHours - state.Missing[limb] >= hours && Fit(world, cold, limb)) state.Missing[limb] = -1;
+            else pending = true;
+        }
+
+        return pending;
+    }
+
+    /// <summary>
+    /// Fit through the normal inventory and limb change path, leaving occupied slots alone.
+    /// </summary>
+    bool Fit(World world, CharacterCold cold, int limb)
+    {
+        if (cold.InCombat || !cold.CarriedBy.IsNone || cold.InSomething != Locks.HeldState.None || cold.SlaveState != 0) return false;
+
+        _limbs ??= data.Db.OfType(FcsRecordType.LimbReplacement)
+            .Where(LimbReplacement.IsProsthetic)
+            .OrderBy(r => r.GetInt("value"))
+            .ThenBy(r => r.StringId, StringComparer.Ordinal)
+            .GroupBy(LimbReplacement.LimbSlotOf)
+            .ToDictionary(g => g.Key, g => g.First().StringId);
+
+        return _limbs.TryGetValue(limb, out var record) && data.Items.Create(record) is { } item
+            && LimbSurgery.Fit(world, data, cold.Id, item, allowCrushed: true);
+    }
+
+    /// <summary>
+    /// Watch only residents outside twice their home radius. Orders, work and movement restart the wait.
+    /// </summary>
+    bool Stranded(World world, int slot, CharacterCold cold, float hours)
+    {
+        if (hours <= 0 || !NpcRedress.Ready(cold) || cold.Ordered || !cold.Carrying.IsNone || cold.InSomething != Locks.HeldState.None) return false;
+        ref var hot = ref world.Characters.Next[slot];
+        if ((CharacterTask)hot.Task is not (CharacterTask.Idle or CharacterTask.Wander or CharacterTask.GoTo)) return false;
+        if (world.Squads.Find(cold.SquadId) is not { TownOwn: true, HomeRadius: > 0 } squad || (uint)squad.Town >= (uint)data.Sites.Count) return false;
+
+        var at = new Vector2(hot.Position.X, hot.Position.Z);
+        if (Vector2.DistanceSquared(at, squad.HomeCentre) <= 4 * squad.HomeRadius * squad.HomeRadius) return false;
+
+        var state = cold.Recovery ??= new();
+        if (state.Stranded < 0 || Vector2.DistanceSquared(at, state.Anchor) > 25)
+        {
+            state.Anchor = at;
+            state.Stranded = world.GameHours;
+        }
+
+        if (world.GameHours - state.Stranded < hours) return true;
+
+        var site = data.Sites[squad.Town];
+        var home = population.Place(site, world.Seed, Rng.Key(cold.Id), world.Walkability);
+        if (!world.Walkability.IsWalkable(home.X, home.Y)) return true;
+
+        TaskStart.Stand(world.Characters, slot);
+        hot.Position = new Vector3(home.X, world.Walkability.GroundHeight(home.X, home.Y, site.Position.Y), home.Y);
+        hot.Velocity = Vector3.Zero;
+        return false;
+    }
+}

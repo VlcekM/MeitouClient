@@ -127,9 +127,15 @@ internal static class MarketListings
     {
         var groups = new Dictionary<(int Owner, int Number, string Name), GroupBuilder>();
         PlayerShops.ShopStockIndex? stockIndex = null;
+        var rules = world.Settings.Server;
+        bool hideUnfunded = rules?.HideUnfundedBuyOrders == true;
+        float expiryDays = rules?.MarketOrderExpiryDays ?? 0;
+        long now = expiryDays > 0 || rules?.SuspendAbandonedShops == true ? DateTimeOffset.UtcNow.ToUnixTimeSeconds() : 0;
+
         foreach (var (site, counter) in world.Players.Exchange.Shops)
         {
-            if (!counter.Enabled || site.Owner != counter.Owner.Index || !counter.Owner.Exists) continue;
+            if (!counter.Enabled || counter.Suspended || site.Owner != counter.Owner.Index || !counter.Owner.Exists) continue;
+            if (Exchange.IsAbandoned(world, counter.Owner, now)) continue;
             if (world.Buildings.Find(site.Id) != site) continue;
             if (PlayerShops.CounterOf(world, site, site.Owner) is not { } stock) continue;
 
@@ -140,7 +146,8 @@ internal static class MarketListings
             if (!groups.TryGetValue(key, out var group))
             {
                 string ownerName = ClanMembership.FactionLabel(data, counter.Owner);
-                group = new GroupBuilder(place.Number, place.Name, counter.Owner.Index, ownerName, place.Position, effectiveVis);
+                group = new GroupBuilder(place.Number, place.Name, counter.Owner.Index, ownerName, place.Position, effectiveVis,
+                    hideUnfunded ? counter.Owner : null);
                 groups[key] = group;
             }
             else if (VisibilityRank(effectiveVis) > VisibilityRank(group.Visibility))
@@ -148,7 +155,7 @@ internal static class MarketListings
                 group.Visibility = effectiveVis;
             }
 
-            var orders = CollectOrders(data, counter, stockIndex.StockOf(world, site, stock), group);
+            var orders = CollectOrders(data, counter, stockIndex.StockOf(world, site, stock), group, hideUnfunded, now, expiryDays);
             if (orders.Count == 0 && !group.HasOrders) groups.Remove(key);
             else group.AddRange(orders);
         }
@@ -206,16 +213,19 @@ internal static class MarketListings
     /// quality-specific price and claiming each (inventory, item record) once per counter within the settlement group.
     /// </summary>
     static List<MarketOrderEntry> CollectOrders(PopulationData data, Counter counter,
-        List<(Items.Inventory Grid, Production.Machine? Storage)> stocks, GroupBuilder group)
+        List<(Items.Inventory Grid, Production.Machine? Storage)> stocks, GroupBuilder group, bool hideUnfunded, long now, float expiryDays)
     {
         var list = new List<MarketOrderEntry>();
 
         foreach (var (key, bid) in counter.Orders)
         {
-            if (bid.Price <= 0 || bid.Count <= 0) continue;
+            if (Counter.IsExpired(bid, now, expiryDays)) continue;
+
+            int count = Counter.EffectiveOrderCount(bid, counter.Owner, hideUnfunded);
+            if (count <= 0) continue;
 
             string tag = ShopQuality.FilterLabel(bid.Type, key.QualityGrade, key.ExactQuality);
-            list.Add(new(key.Record, bid.Name, bid.Price, bid.Count, IsBuyOrder: true)
+            list.Add(new(key.Record, bid.Name, bid.Price, count, IsBuyOrder: true)
             {
                 QualityGrade = key.QualityGrade,
                 ExactQuality = key.ExactQuality,
@@ -264,7 +274,8 @@ internal static class MarketListings
     /// <summary>
     /// Accumulates orders from one or more shop counters belonging to the same settlement.
     /// </summary>
-    sealed class GroupBuilder(int number, string name, int ownerFaction, string ownerName, Vector3 position, OutpostTradeVisibility visibility)
+    sealed class GroupBuilder(int number, string name, int ownerFaction, string ownerName, Vector3 position, OutpostTradeVisibility visibility,
+        PlayerFaction? fundsOwner)
     {
         /// <summary>
         /// Settlement display name.
@@ -314,9 +325,19 @@ internal static class MarketListings
             foreach (var e in entries)
             {
                 var k = (e.ItemRecord, e.Price, e.IsBuyOrder, e.QualityGrade, e.ExactQuality, e.QualityTag);
-                _orders[k] = _orders.TryGetValue(k, out var existing)
-                    ? existing with { Count = existing.Count + e.Count }
-                    : e;
+                int count = _orders.TryGetValue(k, out var existing)
+                    ? (int)Math.Min(int.MaxValue, (long)existing.Count + e.Count)
+                    : e.Count;
+                if (e.IsBuyOrder && fundsOwner is not null)
+                    count = Counter.CapToFunds(count, e.Price, fundsOwner);
+
+                if (count <= 0)
+                {
+                    _orders.Remove(k);
+                    continue;
+                }
+
+                _orders[k] = e with { Count = count };
             }
         }
 

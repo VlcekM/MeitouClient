@@ -773,6 +773,7 @@ internal static class SavedCharacters
         FormerVendorSave.Read(sc.GameState, cold);
         FormerUniqueSave.Read(sc.GameState, cold);
         StrippedGearSave.Read(sc.GameState, cold);
+        NpcRecoverySave.Read(sc.GameState, cold);
         SlaveSave.Read(sc.GameState, cold, data);
         cold.SetHiddenSlots(SavedKit.ReadHiddenSlots(sc.GameState));
         cold.HeadgearHair = SavedKit.ReadHeadgearHair(sc.GameState);

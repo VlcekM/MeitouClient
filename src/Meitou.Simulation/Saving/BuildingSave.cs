@@ -46,6 +46,11 @@ public static class BuildingSave
     public const string ShopSignKey = "meitou shop sign";
 
     /// <summary>
+    /// Serialized last-activity Unix timestamps for a shop counter's buy orders (<see cref="BuildSite.ShopOrderTimes"/>).
+    /// </summary>
+    public const string ShopOrderTimesKey = "meitou shop order times";
+
+    /// <summary>
     /// Unix seconds stored as decimal text to outlive the 32-bit GAMESTATE_BUILDING integer range.
     /// </summary>
     const string ExpiryKey = "meitou site expiry";
@@ -317,6 +322,7 @@ public static class BuildingSave
                 ? Data.Gameplay.AccessTier.Public : Data.Gameplay.AccessTier.Private),
             TradeAccess = ReadAccessTier(state, "meitou trade access", Data.Gameplay.AccessTier.Public),
             ShopSign = state.Strings.GetValueOrDefault(ShopSignKey) is { Length: > 0 } sign ? sign : null,
+            ShopOrderTimes = state.Strings.GetValueOrDefault(ShopOrderTimesKey) is { Length: > 0 } orderTimes ? orderTimes : null,
         };
     }
 
@@ -1031,6 +1037,8 @@ public static class BuildingSave
         else state.Ints.Remove("meitou trade access");
         if (site.ShopSign is { } sign) state.Strings[ShopSignKey] = sign;
         else state.Strings.Remove(ShopSignKey);
+        if (site.ShopOrderTimes is { Length: > 0 } orderTimes) state.Strings[ShopOrderTimesKey] = orderTimes;
+        else state.Strings.Remove(ShopOrderTimesKey);
         state.Strings.Remove(FormerExpiryKey);
         if (site.ExpiryUnixSeconds > 0) state.Strings[ExpiryKey] = site.ExpiryUnixSeconds.ToString(System.Globalization.CultureInfo.InvariantCulture);
         else state.Strings.Remove(ExpiryKey);

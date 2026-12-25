@@ -65,7 +65,7 @@ sealed class PlayerShopSites
         if (PlayerShops.CounterOf(world, site, site.Owner) is { } counter)
         {
             of.Counters.Add((site, counter));
-            if (world.Players.Exchange.SellsToTownsfolk(site))
+            if (world.Players.Exchange.SellsToTownsfolk(world, site))
             {
                 string key = PlayerShops.BuildingOf(world, site);
                 (CounterIds.TryGetValue(key, out var ids) ? ids : CounterIds[key] = []).Add(site.Id);

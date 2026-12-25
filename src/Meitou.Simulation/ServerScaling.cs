@@ -76,6 +76,83 @@ public sealed record ServerScaling
     public bool DailyRestock { get; init; }
 
     /// <summary>
+    /// Top up an NPC customer squad to its last waged member's pay on the first shopping attempt of each game day.
+    /// </summary>
+    public bool DailyNpcWages { get; init; }
+
+    /// <summary>
+    /// Daily shopping budget in cats for NPC customer squads without wages. Zero disables it.
+    /// </summary>
+    public int NpcShoppingAllowance { get; init; } = 2000;
+
+    /// <summary>
+    /// NPC shoppers consume purchases at the counter without occupying inventory space.
+    /// </summary>
+    public bool NpcConsumePurchases { get; init; }
+
+    /// <summary>
+    /// Proposed percentage ceiling of normal item price that NPC shoppers will pay at player counters when enabled.
+    /// </summary>
+    public const int DefaultNpcPriceCeilingPercent = 150;
+
+    /// <summary>
+    /// Highest allowed value for <see cref="NpcPriceCeilingPercent"/>.
+    /// </summary>
+    public const int MaxNpcPriceCeilingPercent = 10000;
+
+    /// <summary>
+    /// Maximum percentage of normal item price that NPC shoppers may pay at player counters (<c>--npc-price-ceiling</c>; 0 disables, proposed 150).
+    /// </summary>
+    public int NpcPriceCeilingPercent { get; init; }
+
+    /// <summary>
+    /// Proposed inactive buy-order lifetime in real days when <see cref="MarketOrderExpiryDays"/> is enabled.
+    /// </summary>
+    public const float DefaultMarketOrderExpiryDays = 7;
+
+    /// <summary>
+    /// Highest allowed value for <see cref="MarketOrderExpiryDays"/> (10 real years).
+    /// </summary>
+    public const float MaxMarketOrderExpiryDays = 3650;
+
+    /// <summary>
+    /// Expire inactive player shop buy orders after this many real days (<c>--market-order-expiry</c>; 0 disables, proposed 7).
+    /// </summary>
+    public float MarketOrderExpiryDays { get; init; }
+
+    /// <summary>
+    /// Hide unfunded player shop buy orders and cap advertised quantities to what the owning faction can afford (<c>--hide-unfunded-buy-orders</c>).
+    /// </summary>
+    public bool HideUnfundedBuyOrders { get; init; }
+
+    /// <summary>
+    /// Suspend player shops owned by inactive or dissolved factions using <see cref="AbandonedHouseReclaimDays"/>, resuming on return
+    /// (<c>--suspend-abandoned-shops</c>).
+    /// </summary>
+    public bool SuspendAbandonedShops { get; init; }
+
+    /// <summary>
+    /// Default daily upkeep rate in percent on player-owned NPC-town real estate (<see cref="TownPropertyUpkeepPercent"/>).
+    /// </summary>
+    public const float DefaultTownPropertyUpkeepPercent = 1;
+
+    /// <summary>
+    /// Percentage of a town house's current city price refunded when the owner sells it back. Zero disables city purchases.
+    /// </summary>
+    public float TownHouseBuybackPercent { get; init; } = 75;
+
+    /// <summary>
+    /// Maximum percentage of the city price for house returns or the assessed value for daily upkeep.
+    /// </summary>
+    public const float MaxTaxPercent = 100;
+
+    /// <summary>
+    /// Daily percentage upkeep charged per in-game day on player-owned NPC-town real estate from its reference value
+    /// (<c>--town-property-upkeep</c>; default 1, 0 disables).
+    /// </summary>
+    public float TownPropertyUpkeepPercent { get; init; } = DefaultTownPropertyUpkeepPercent;
+
+    /// <summary>
     /// Former trader time limit switch retained for mods built against 0.39.1. Shared traders ignore it.
     /// </summary>
     public bool TraderTimeLimit { get; init; }
@@ -181,6 +258,48 @@ public sealed record ServerScaling
     /// (<c>--npc-redress</c>; docs/simulation.md "NPC redress"). Set to 0 to disable. From 0 to <see cref="MaxRespawnHours"/>.
     /// </summary>
     public float NpcRedressHours { get; init; } = 24;
+
+    /// <summary>
+    /// A unique boss whose worn gear a player took (all or part of it) gets its record's clothes, armour and weapons again in the emptied slots
+    /// after this many game hours unless kidnapped (<c>--boss-regear</c>; docs/simulation.md "NPC redress"). Set to 0 to disable. From 0 to
+    /// <see cref="MaxRespawnHours"/>.
+    /// </summary>
+    public float BossRegearHours { get; init; } = 72;
+
+    /// <summary>
+    /// Replace missing town guards after this many game hours (0 disables).
+    /// </summary>
+    public float TownGuardRespawnHours { get; init; } = 72;
+
+    /// <summary>
+    /// Replace police chiefs and bounty collectors after this many game hours (0 disables).
+    /// </summary>
+    public float PoliceRespawnHours { get; init; } = 48;
+
+    /// <summary>
+    /// Replenish missing civilian residents after this many game hours (0 disables).
+    /// </summary>
+    public float CivilianRespawnHours { get; init; } = 12;
+
+    /// <summary>
+    /// Fit prosthetics to NPCs with missing limbs after this many game hours (0 disables).
+    /// </summary>
+    public float NpcProstheticsHours { get; init; } = 72;
+
+    /// <summary>
+    /// Return stranded town residents after inactivity after this many game hours (0 disables).
+    /// </summary>
+    public float NpcReturnHomeHours { get; init; } = 24;
+
+    /// <summary>
+    /// Remove dead NPC prisoners from cages after this many game hours (0 disables).
+    /// </summary>
+    public float PrisonerDecayHours { get; init; } = 12;
+
+    /// <summary>
+    /// Free NPC slaves when their entire captor squad dies.
+    /// </summary>
+    public bool FreeOrphanedSlaves { get; init; } = true;
 
     /// <summary>
     /// Repair broken NPC town gates after this many game hours (<c>--npc-gate-repair</c>; 0 disables).

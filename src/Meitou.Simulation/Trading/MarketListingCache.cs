@@ -24,6 +24,16 @@ internal sealed class MarketListingCache
     long _serverTick = long.MinValue;
 
     /// <summary>
+    /// Exchange version at which <see cref="_all"/> was last grouped.
+    /// </summary>
+    int _shopVersion = -1;
+
+    /// <summary>
+    /// Order-independent stamp of shop owners' funds at which <see cref="_all"/> was last grouped (used when unfunded buy-order filtering is on).
+    /// </summary>
+    ulong _fundsStamp;
+
+    /// <summary>
     /// Dedicated-server minimum tick interval between full market listing rescans (1 s at 15-30 TPS).
     /// </summary>
     const int ServerRefreshTicks = 30;
@@ -80,14 +90,20 @@ internal sealed class MarketListingCache
     {
         if (world.ViewBatch.Holds(_batch)) return;
 
+        int shopVersion = world.Players.Exchange.ShopVersion;
+        ulong fundsStamp = FundsStamp(world);
+
         if (world.Players.Exchange.Shops.Count == 0)
         {
             _batch = world.ViewBatch.Current;
+            _shopVersion = shopVersion;
+            _fundsStamp = fundsStamp;
             _all = [];
             return;
         }
 
-        if (world.Settings.Server is not null && world.Tick > _serverTick && world.Tick < _serverTick + ServerRefreshTicks)
+        bool stale = shopVersion != _shopVersion || fundsStamp != _fundsStamp;
+        if (!stale && world.Settings.Server is not null && world.Tick > _serverTick && world.Tick < _serverTick + ServerRefreshTicks)
         {
             _batch = world.ViewBatch.Current;
             return;
@@ -99,7 +115,28 @@ internal sealed class MarketListingCache
 
         _batch = world.ViewBatch.Current;
         _serverTick = world.Tick;
+        _shopVersion = shopVersion;
+        _fundsStamp = fundsStamp;
         _all = fresh;
+    }
+
+    /// <summary>
+    /// Computes an order-independent stamp of shop counter owners' funds so market listings refresh immediately when treasury balances change.
+    /// </summary>
+    static ulong FundsStamp(World world)
+    {
+        if (world.Settings.Server is not { HideUnfundedBuyOrders: true }) return 0;
+
+        ulong stamp = 0;
+        foreach (var (_, counter) in world.Players.Exchange.Shops)
+        {
+            var owner = counter.Owner;
+            if (!owner.Exists) continue;
+
+            stamp = unchecked(stamp + Rng.Mix(((ulong)(uint)owner.Index << 32) ^ (ulong)owner.Money));
+        }
+
+        return stamp;
     }
 
     /// <summary>

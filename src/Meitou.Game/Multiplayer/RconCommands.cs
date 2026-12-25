@@ -34,6 +34,8 @@ sealed class RconCommands(GameHost host, ServerHostActions hostActions, ServerCl
         ("help", "help [command]", "list commands or show one command's usage"),
         ("status", "status [--json]", "server version, connected players, game day/clock and pause state"),
         ("players", "players [--json]", "list all seats with identity, faction, ping and mute state"),
+        ("economy", "economy [gdp [--faction <name-or-id>]] [--days <1-30>] [--json]",
+            "show economy stats, inflows/outflows, reconciliation, wealth, trading volume, item cashflows and alerts"),
         ("bans", "bans [search] [--json]", "list active bans, optionally filtered by text"),
         ("warnings", "warnings [player|identity] [--json]", "list every warning, newest first, or one player's"),
         ("say", "say <text...>", "announce text to every player in chat and on screen"),
@@ -149,6 +151,7 @@ sealed class RconCommands(GameHost host, ServerHostActions hostActions, ServerCl
         {
             "status" => Status(args),
             "players" => Players(args),
+            "economy" => Economy(args),
             "bans" => Bans(args),
             "warnings" => Warnings(args),
             "saves" => Saves(args),
@@ -274,6 +277,32 @@ sealed class RconCommands(GameHost host, ServerHostActions hostActions, ServerCl
         }
 
         return sb.ToString().TrimEnd();
+    }
+
+    /// <summary>
+    /// The <c>economy</c> command: read-only server economy report in plain text or JSON (<c>--json</c>), over 1 to 30 real days (default 7).
+    /// </summary>
+    string Economy(List<string> args)
+    {
+        if (host.ServerHub?.Economy is not { } economy) return "error: economy monitoring is not running";
+
+        const string usage = "usage: economy [gdp [--faction <name-or-id>]] [--days <1-30>] [--json]";
+        bool gdp = args.Count > 0 && args[0].Equals("gdp", StringComparison.OrdinalIgnoreCase);
+        if (gdp) args.RemoveAt(0);
+
+        bool json = RconTargets.TakeFlag(args, "--json");
+        int days = 7;
+        if (!RconTargets.TakeOption(args, "--days", out string? daysText, out string error)) return $"error: {error}";
+        if (daysText is not null && (!int.TryParse(daysText, NumberStyles.Integer, CultureInfo.InvariantCulture, out days)
+            || days is < 1 or > Administration.EconomyStore.RetentionDays))
+            return usage;
+
+        string? faction = null;
+        if (gdp && !RconTargets.TakeOption(args, "--faction", out faction, out error)) return $"error: {error}";
+        if (args.Count > 0) return usage;
+        if (gdp) return economy.ReportGdp(days, faction, json);
+
+        return json ? economy.ReportJson(days) : economy.ReportText(days);
     }
 
     /// <summary>

@@ -1261,8 +1261,9 @@ public static partial class SaveCapture
     {
         foreach (var lp in loaded)
         {
-            if (!kept.Contains(lp.Platoon.Name) && world.Squads.Find(lp.Squad.Id) is null && names.First(lp.Platoon.Name) is { } gone)
-                RemovePlatoon(builder, names, gone);
+            if (kept.Contains(lp.Platoon.Name)) continue;
+            if (world.Squads.Find(lp.Squad.Id) is not null && !(lp.Squad.Dead && lp.Squad.Members.Count == 0)) continue;
+            if (names.First(lp.Platoon.Name) is { } gone) RemovePlatoon(builder, names, gone);
         }
     }
 
@@ -1383,6 +1384,7 @@ public static partial class SaveCapture
         FormerVendorSave.Write(g, cold);
         FormerUniqueSave.Write(g, cold);
         StrippedGearSave.Write(g, cold);
+        NpcRecoverySave.Write(g, cold);
         SlaveSave.Write(g, cold, data);
         SavedKit.WriteHiddenSlots(g, cold);
         SavedKit.WriteHeadgearHair(g, cold);
@@ -1733,7 +1735,7 @@ public static partial class SaveCapture
         // A stand-in that travelled since its characters left (a hired squad on its way to its employer): its place, the characters where they
         // left (FUN_140372ef0 writes the unloaded platoon's mover place, FUN_14036bad0 its records as they are).
         if (job.UnloadedPos is { } moved) platoon.Position = moved;
-        if (p is not null) platoon.Money = (int)Math.Clamp(squad?.Money ?? p.Money, int.MinValue, int.MaxValue);
+        if (p is not null) (squad?.Purse ?? p.Purse).Write(platoon);
         if (p is not null) WritePlatoonFaction(platoon, data, p.Faction);
 
         // `imprisoned` as it was at the platoon's last unload, else the save's value (FUN_1407ef4b0).
@@ -2329,7 +2331,7 @@ public static partial class SaveCapture
         SavePlatoon WriteWorldSquad(Squad squad, Platoon? roamer, List<FreshMember> members, SavePlatoon? into, bool declared)
         {
             var written = WritePlatoon(
-                HomeOf(squad, roamer), squad.Faction, squad.TemplateId, squad.Money, roamer is { Pinned: false }, squad.HomeBuilding,
+                HomeOf(squad, roamer), squad.Faction, squad.TemplateId, squad.Purse, roamer is { Pinned: false }, squad.HomeBuilding,
                 squad.Ai?.Current?.Id ?? roamer?.Package,
                 members, squad.Shop, ai: AiSave.OfSquad(squad), memory: SnapshotOf(_world, squad.Id),
                 imprisoned: roamer?.Imprisoned ?? false, dead: roamer?.Dead ?? declared, intact: roamer?.IntactFlag ?? squad.Ai?.Intact ?? true,
@@ -2371,8 +2373,9 @@ public static partial class SaveCapture
 
                 var members = stored.Members.Concat(stored.Dead).Select(m => (m.Cold, m.Position, m.Yaw, CharacterId.None, m.Leader)).ToList();
                 _written[p.Id] = WritePlatoon(
-                    p.Origin, p.Faction, p.TemplateId, p.Money, !stored.Pinned, stored.HomeBuilding, p.Package ?? stored.Package, members, stored.Shop,
-                    Ground(_world, p.Position), ai: stored.Ai, memory: stored.Memory, imprisoned: p.Imprisoned, dead: p.Dead, intact: p.IntactFlag,
+                    p.Origin, p.Faction, p.TemplateId, p.Purse, !stored.Pinned, stored.HomeBuilding, p.Package ?? stored.Package,
+                    members, stored.Shop, Ground(_world, p.Position), ai: stored.Ai, memory: stored.Memory,
+                    imprisoned: p.Imprisoned, dead: p.Dead, intact: p.IntactFlag,
                     into: into, missionTown: p.Target, slaveCreated: p.SlaveCreated, canRegenerate: p.CanRegenerate);
                 if (p.Persistent) _written[p.Id].Record.Bools["persistent"] = true;   // a split-off prisoner's platoon
                 NoteSlaves(_written[p.Id].Record, stored.SquadId);
@@ -2411,7 +2414,7 @@ public static partial class SaveCapture
                 // file, `never been activated`, its size as `char count` (which the load reads back as the men its campaign counts), filed in no
                 // squad list (`squad index` -1) and with no package run yet.
                 var written = _written[p.Id] = WritePlatoon(
-                    p.Origin, p.Faction, p.TemplateId, p.Money, true, null, null, [], null, Ground(_world, p.Position), imprisoned: p.Imprisoned,
+                    p.Origin, p.Faction, p.TemplateId, p.Purse, true, null, null, [], null, Ground(_world, p.Position), imprisoned: p.Imprisoned,
                     dead: p.Dead, intact: p.IntactFlag, missionTown: p.Target, slaveCreated: p.SlaveCreated, canRegenerate: p.CanRegenerate);
                 written.Record.Bools["never been activated"] = true;
                 written.Record.Ints["squad index"] = -1;
@@ -2424,8 +2427,8 @@ public static partial class SaveCapture
         /// written back, as the original's saver does (FUN_140372ef0: <c>never been activated</c> 0, its file and char count); its pool, residency,
         /// town and home stay as the record has them.
         /// </summary>
-        SavePlatoon WritePlatoon(int town, int factionIndex, string templateId, long money, bool roaming, TownBuilding? homeBuilding, string? package,
-            List<FreshMember> members, Trading.Shop? shop, Vector3 at = default,
+        SavePlatoon WritePlatoon(int town, int factionIndex, string templateId, SquadPurse purse, bool roaming, TownBuilding? homeBuilding,
+            string? package, List<FreshMember> members, Trading.Shop? shop, Vector3 at = default,
             AiSave? ai = null, SquadMemoryData? memory = null, bool imprisoned = false, bool dead = false, bool intact = true, SavePlatoon? into = null,
             int missionTown = -1, bool slaveCreated = false, bool canRegenerate = true)
         {
@@ -2434,7 +2437,8 @@ public static partial class SaveCapture
             if (lead.Cold is null && members.Count > 0) lead = members[0];
             if (members.Count == 0) lead.Position = at;
 
-            var platoon = PlatoonRecord(faction, templateId, money, members.Count, lead.Position, into);
+            var platoon = PlatoonRecord(faction, templateId, members.Count, lead.Position, into);
+            purse.Write(platoon);
             var record = platoon.Record;
 
             if (into is null) SetTown(record, town, templateId, roaming, homeBuilding, package, slaveCreated, canRegenerate);
@@ -2511,22 +2515,20 @@ public static partial class SaveCapture
         /// <summary>
         /// The platoon's record: the made never-made or remade one given its file back, else a new one (a stand-in with no characters gets no file).
         /// </summary>
-        SavePlatoon PlatoonRecord(FactionData faction, string templateId, long money, int count, Vector3 at, SavePlatoon? into)
+        SavePlatoon PlatoonRecord(FactionData faction, string templateId, int count, Vector3 at, SavePlatoon? into)
         {
-            int purse = (int)Math.Clamp(money, int.MinValue, int.MaxValue);
             if (into is not null)
             {
                 // Made from its template into this platoon, its old characters deleted (FUN_1404ffad0): the squad is written anew.
                 _builder.GiveFile(into);
                 foreach (var old in into.Characters.ToList()) _builder.RemoveCharacter(into, old);
                 into.Position = at;
-                into.Money = purse;
                 into.Record.Bools["never been activated"] = false;
                 return into;
             }
 
             _factions.TryGetValue(faction.Id, out var state);
-            var platoon = _builder.AddPlatoon(FreshName(_builder, state, faction.Name), faction.Name, faction.Id, templateId, at, purse);
+            var platoon = _builder.AddPlatoon(FreshName(_builder, state, faction.Name), faction.Name, faction.Id, templateId, at);
             if (count == 0)
             {
                 // A stand-in with no characters: no platoon file, as the original writes a platoon that is not loaded (`content file` "platoon/").

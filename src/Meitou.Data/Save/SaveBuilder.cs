@@ -580,6 +580,10 @@ public sealed class SaveBuilder
         {
             if (!doomed.Add(id) || !byId.TryGetValue(id, out var r)) return;
             foreach (var i in r.Instances) { Take(i.Target); foreach (var s in i.States) Take(s); }
+            if (r.RecordType == FcsRecordType.MedicalState && r.References.TryGetValue(SaveLimbs.Key, out var limbs))
+            {
+                foreach (var limb in limbs) Take(limb.TargetStringId);
+            }
         }
         foreach (var id in character.Instance.States) Take(id);
         file.Records.RemoveAll(r => doomed.Contains(r.StringId));

@@ -1574,6 +1574,7 @@ fails the start. A point is in the zone when its zone cell's group is (`WeatherA
 - **No war started.** Clans mode without mutual war: an Attack Unprovoked between two characters both in the zone declares no war
   (`Diplomacy.Provoke`), and a member may give it (`Diplomacy.WouldProvoke`).
 - **Shown.** `WorldRules.PvpZone` carries the groups' names (protocol 25); each player faction's war and peace lines on the Faction tab end with "PvP zone: {1}".
+  A top-center click-through banner (`PvpZoneBanner`, Meitou `HudBanners` and Faithful `MultiplayerLayouts.PvpZoneBanner`, Metal untested) stays visible while the camera pivot stands inside the zone and briefly reports leaving it.
   Its Get dropped rows do not know the zone: one for a body carried in it does nothing.
 
 #### Ownership and leadership
@@ -3698,6 +3699,62 @@ lost 60 % at the town's load is made afresh ([pools](#population)). Engine rules
   rechecked after the town places its residents and discarded on a server restart.
 - Saved: the wait on the platoon, the mark on the character ([save keys](formats/save.md#npc-platoons-meitou-mapping)).
 
+### NPC shopping
+
+Ordinary NPCs share a squad purse. Of these [server options](dedicated-server.md#server-config), only the unwaged allowance is enabled by default.
+[Starting wages](game/economy.md#who-trades) normally apply once. Vendor cash follows [restocking](#daily-restock-meitou-only).
+
+- `dailyNpcWages` restores a shopping squad's cash up to the last positive wage in roster order.
+  `npcShoppingAllowance` independently sets the target for unwaged shopping squads (2,000 cats by default, 0 disables it).
+  The first eligible shopping attempt with matching stock checks the purse once per game day. Surplus cash stays.
+  Changing towns or reloading a save gives no second top-up. Player and vendor purses are excluded.
+- `npcConsumePurchases` lets NPC shoppers consume a purchase immediately, including at a player counter.
+  A full bag no longer blocks the purchase. The seller receives payment and loses one unit as usual.
+  Existing inventory is untouched. Trade observers receive `Delivered = false`.
+- `npcPriceCeiling` (default `0`, disabled; proposed `150`) rejects NPC purchases at player counters and their linked shop-stock storages priced
+  above that percentage of the normal unit market price (`Market.StackPrice` with `Trader.None`), before any daily shopping top-up, payment or stock
+  change. Human-to-human prices and single-player worlds are unaffected.
+
+### Player market cleanup
+
+Opt-in dedicated-server rules (all off by default; single-player worlds unchanged), configured in
+[server config](dedicated-server.md#server-config). All cleanup leaves physical counter stock, sale prices and faction funds intact.
+
+- `marketOrderExpiry` (default `0`, disabled; proposed `7` real days) expires inactive player shop buy orders and rejects trades against them.
+  Activity timestamps (creation, edits and partial fills) persist per counter under `meitou shop order times`
+  ([save keys](formats/save.md#house-market)). Legacy orders without a timestamp are stamped when first seen while the rule is enabled instead of
+  expiring immediately. Filled orders are removed.
+- `hideUnfundedBuyOrders` hides buy orders the owning faction cannot afford at least one unit of, caps advertised and matched quantities to whole
+  affordable units (across merged counters in the same settlement), and invalidates `MarketListingCache` whenever a shop owner's balance changes.
+- `suspendAbandonedShops` suspends player shops owned by dissolved factions or factions inactive for `abandonedHouseReclaim` real days
+  (`PlayerRoster.IsInactive`), removing them from market listings, town notices, townsfolk sales and customer trade panels while preserving their
+  `Enabled` flag, prices, orders, goods and funds. Shops resume automatically when a member reconnects or the owner reopens the counter. Invalid
+  counters (destroyed, removed or transferred) are dropped and their open panels closed.
+
+### Property upkeep
+
+In **Properties**, faction leaders may confirm a return of an owned house, including its furniture and stored items.
+Unlist it first and resolve any pending reclaim, house lease or active inn rental. The server rechecks ownership, recipient and price.
+
+- **Sell back to city** returns a purchased NPC-town house to its city and makes it available for purchase again.
+  `townHouseBuyback` defaults to 75% of the current city price, including the faction multiplier and ruin discount, rounded down to whole cats.
+  Zero disables city buybacks. The ledger records a house sale and the Economy dashboard records a `city_buyback` inflow.
+- **Return to owner** gives a house in another player's outpost back to its current owner for free, independently of the city setting.
+
+Dedicated servers charge `townPropertyUpkeep` (default 1%, 0 disables) on the reference value of player-owned NPC-town real estate
+once per game day. This includes registered purchases, takeovers and admin-placed town houses. A leased house bills its landlord.
+Outposts carry no upkeep. Sellers receive the full price for counter sales and filled purchase orders, including in player towns.
+
+- `Construction/PropertyUpkeep` initializes without charging, then bills elapsed days at midnight. Fractional cats carry per faction.
+  Payment is capped at available cash. A shortfall clears the fraction and incurs no debt. The last billed day and fractions persist
+  in [the house market save](formats/save.md#house-market).
+- **Properties** shows today's actual payments and shop receipts. Faction payments are divided by house value. The admin map groups
+  the same figures per faction at each marker. The daily report survives saves and resets at game midnight.
+- **Fee ledger** shows the last 64 settlements per faction across saves, including rent, refunds and house market transfers.
+  Income, expenses and net cover the retained rows. Older receipts retain their original deductions.
+- **Payment notices** combine upkeep and recurring rent by payment type between deliveries and report amounts actually paid or received.
+- **Telemetry** records `property_upkeep` outflows and gross sales under `npc_shop_sale` or `player_shop_counter`.
+
 ### Daily restock (Meitou only)
 
 A dedicated server's rule, off by default (`--daily-restock`, `dailyRestock` in [`meitou.server.json`](dedicated-server.md#server-config);
@@ -3936,21 +3993,40 @@ a multi-clan server bars empty out permanently. Engine rules (`Population/BarRec
   when the recruit is hired and open no hire dialogue (**Verified**: the templates in the base data; **Observed**: every Talk with a drifter in a
   live server's dialogue log opened a hire dialogue or the surgeon's, none with a patron).
 
+### Town recovery
+
+Dedicated server rules in [server config](dedicated-server.md#server-config). Timers use game hours, with 0 disabling each rule.
+
+- Each population sweep checks one loaded, living town. The original seeded home and housemate plans set the targets. Occupied player homes,
+  destroyed buildings, traders and pending platoons are skipped. Living squad members count even when unconscious or captive.
+- A town replaces missing military and law enforcement guards after `townGuardRespawn` (72). Bounty and bail dialogue posts and law enforcement
+  leaders use `policeRespawn` (48). Dead unique officers go through the unique respawn registry. Other uniques retain their own rules.
+  Each eligible town restores one missing civilian every `civilianRespawn` hours (12 by default, up to two per game day).
+  Each group times its first observed shortage independently.
+- Each missing or permanently crushed NPC limb gets the cheapest compatible prosthetic by base price after `npcProsthetics` (72).
+  No regrowth. Combat, captivity and being carried delay fitting. Existing prosthetics stay equipped.
+- Free, conscious town residents beyond twice their home radius who stay within five metres while idle, wandering or trying to walk
+  return to town after `npcReturnHome` (24). Combat, orders and other tasks interrupt the wait.
+- `prisonerDecay` (12) expires dead NPC prisoners in their cages through normal corpse removal, including removal vetoes.
+  `freeOrphanedSlaves` (true) frees NPC slaves and breaks their shackles when the last confirmed captor dies.
+  Unconscious or unloaded captors alone do not trigger it. Cage locks remain separate.
+
 ### NPC redress (Meitou only)
 
-A dedicated server's rule, 24 game hours by default, 0 to disable (`--npc-redress <hours>`, `npcRedress` in [`meitou.server.json`](dedicated-server.md#server-config);
-`ServerScaling.NpcRedressHours`). In the original an NPC stripped by the player stays so, and on a shared server towns fill with naked, unarmed
-people. Engine rules (`Population/NpcRedress`, on the roam check, serial):
+A dedicated server's rule, 24 game hours by default for ordinary NPCs and 72 game hours (3 days) for unique bosses, 0 to disable either
+(`--npc-redress <hours>`, `npcRedress`, and `--boss-regear <hours>`, `bossRegear` in [`meitou.server.json`](dedicated-server.md#server-config);
+`ServerScaling.NpcRedressHours`, `ServerScaling.BossRegearHours`). In the original an NPC stripped by the player stays so, and on a shared
+server towns fill with naked, unarmed people. Engine rules (`Population/NpcRedress`, on the roam check, serial):
 
-- A player's character taking worn clothing, armour or a weapon off an NPC (a right-click take or a drag, down or standing) notes the emptied section and
-  the hour in `CharacterCold.Stripped`; each later take from it or gift to it by a player starts the hours again. Backpacks, prosthetics and
-  carried goods are not noted, nor what NPCs take.
+- A player's character taking worn clothing, armour or a weapon off an NPC or unique boss (a right-click take or a drag, down or standing) notes
+  the emptied section and the hour in `CharacterCold.Stripped`; each later take from it or gift to it by a player starts the hours again.
+  Taking any single worn piece (partially looted) starts the timer. Backpacks, prosthetics and carried goods are not noted, nor what NPCs take.
 - Once the hours are up, the noted sections that are still empty get gear rolled from its CHARACTER record as a new one's is
   (`CharacterAssembly.WearNewGear`, up to `MaxRolls` rolls, as one can leave a section empty), and bolts with a crossbow when it has none.
   Sections it never wore anything in stay empty.
-- It waits while the NPC is dead, down, carried, imprisoned, enslaved or fighting, and while a player's character is within 300 units (`NearRange`).
-  The hours run on while the NPC is out of the world.
-- Uniques are left out: [boss respawn](#boss-respawn-meitou-only) makes those again.
+- It waits while the character is dead, down, carried/kidnapped, imprisoned, enslaved or fighting, and while a player's character is within
+  300 units (`NearRange`). Recruited characters never re-gear. The hours run on while the character is out of the world.
+- Unique bosses (not `FormerUnique`) use `bossRegear`; ordinary NPCs use `npcRedress`.
 - Saved as `meitou stripped` and `meitou stripped since` ([save keys](formats/save.md)).
 
 ### No takeovers (Meitou only)

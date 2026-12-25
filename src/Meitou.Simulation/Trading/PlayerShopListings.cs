@@ -35,9 +35,10 @@ public sealed record PlayerShopListing(string Building, string Name, int OwnerFa
 internal sealed class PlayerShopListings
 {
     /// <summary>
-    /// The building registry version, custom name revision and roster version the list was made at.
+    /// The building registry version, custom name revision, roster version and (when abandoned-shop suspension is enabled) exchange version the list
+    /// was made at.
     /// </summary>
-    (long Buildings, long Names, int Roster) _madeAt = (-1, -1, -1);
+    (long Buildings, long Names, int Roster, int Shops) _madeAt = (-1, -1, -1, -1);
 
     /// <summary>
     /// The list as last made.
@@ -51,7 +52,8 @@ internal sealed class PlayerShopListings
     {
         if (data is null || world.Settings.Server is null || world.Players.Exchange.Disabled) return [];
 
-        var stamp = (world.Buildings.Version, world.Fixtures.CustomNamesRevision, world.Players.Version);
+        int shops = world.Settings.Server is { SuspendAbandonedShops: true } ? world.Players.Exchange.ShopVersion : 0;
+        var stamp = (world.Buildings.Version, world.Fixtures.CustomNamesRevision, world.Players.Version, shops);
         if (stamp == _madeAt) return _list;
 
         _madeAt = stamp;
@@ -68,11 +70,13 @@ internal sealed class PlayerShopListings
         var counters = PlayerShops.CounterSites(world);
         if (counters.Count == 0) return list;
 
+        long now = world.Settings.Server is { SuspendAbandonedShops: true } ? DateTimeOffset.UtcNow.ToUnixTimeSeconds() : 0;
         var seen = new HashSet<string>(StringComparer.Ordinal);
         foreach (var site in world.Buildings.All)
         {
             if (!counters.Contains(site)) continue;
             if (world.Players.Of(site.Owner) is not { Exists: true, Dissolved: false } owner) continue;
+            if (Exchange.IsAbandoned(world, owner, now)) continue;
             if (PlayerShops.CounterOf(world, site, site.Owner) is null) continue;
 
             string building = PlayerShops.BuildingOf(world, site);

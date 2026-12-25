@@ -297,6 +297,8 @@ answer for any seat); `ISnapshotSource.Publish(world)` keeps its signature (its 
 | `UnlockedBuildings` | Faction | `faction.Research.Unlocked` |  |
 | `Doors` | Public | fixtures |  |
 | `OwnedTownBuildings` | Faction | `FixtureRegistry.OwnedProperties` of the faction |  |
+| `FactionProperties` | Faction | `FactionProperties.ForFaction` | Includes daily finances and current return terms for owned houses. |
+| `PropertyLedger` | Faction | `PropertyLedger.For` | Recent settlements for the viewing faction only. |
 | `ShopSigns` | Public | `ShopSigns`: each shop building's sign spot and the sign its owner chose (`ShopSignPlacement`: key, sign record or "", a position and rotation per sign family) | the same list until the buildings, roster or ruins change |
 | `PlayerShops` | Public | `PlayerShopListings`: every building with a shop counter its human owner built inside (`PlayerShopListing`: key, shown name, owner, position, town) | the same list until the buildings, town building names or roster change; empty with `--no-player-shops` |
 | `PlayedTownBuildings` | Public | `FixtureRegistry.PlayedProperties`: the town houses any human faction owns (a ghost refuses another's) | the same set while unchanged |
@@ -1669,6 +1671,8 @@ Whatever the rules, the characters of players who are not there leave the world 
   not in `WorldRules`.
 - `npcRedress` (`--npc-redress <hours>`, 0-2400, default 24, 0 = never) gives an NPC whose worn gear a player took new gear that many game hours
   later ([NPC redress](simulation.md#npc-redress-meitou-only)); server only, not in `WorldRules`.
+- `bossRegear` (`--boss-regear <hours>`, 0-2400, default 72, 0 = never) re-gears emptied slots of a looted or partially looted unique boss that many
+  game hours later unless kidnapped ([NPC redress](simulation.md#npc-redress-meitou-only)); server only, not in `WorldRules`.
 - `blueprintRecovery` (`--blueprint-recovery <days>`, 0 or 1-60, default 0 = never) brings a lost one-time-loot blueprint back once that many
   game days after its last copy went ([recovery](game/loot-recovery.md#recovery)); server only, not in `WorldRules`.
 - `noMeitouChatHighlight` (`--no-meitou-chat-highlight`) turns off the yellow chat name highlight and hover tooltip for players carrying a

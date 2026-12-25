@@ -115,6 +115,55 @@ sealed class GameOptions
     public bool DailyRestock { get; set; }
 
     /// <summary>
+    /// Top up an NPC customer squad to its last waged member's pay on the first shopping attempt of each game day.
+    /// </summary>
+    public bool DailyNpcWages { get; set; }
+
+    /// <summary>
+    /// Daily shopping budget in cats for NPC customer squads without wages. Zero disables it.
+    /// </summary>
+    public int NpcShoppingAllowance { get; set; } = Simulation.ServerScaling.Default.NpcShoppingAllowance;
+
+    /// <summary>
+    /// NPC shoppers consume purchases at the counter without occupying inventory space.
+    /// </summary>
+    public bool NpcConsumePurchases { get; set; }
+
+    /// <summary>
+    /// Maximum percentage of normal item price that NPC shoppers may pay at player counters (<c>--npc-price-ceiling</c>, with <c>--server</c>;
+    /// 0 disables, proposed 150).
+    /// </summary>
+    public int NpcPriceCeiling { get; set; }
+
+    /// <summary>
+    /// Expire inactive player shop buy orders after this many real days (<c>--market-order-expiry</c>, with <c>--server</c>; 0 disables, proposed 7).
+    /// </summary>
+    public float MarketOrderExpiry { get; set; }
+
+    /// <summary>
+    /// Hide unfunded player shop buy orders and limit advertised quantities to affordable amounts (<c>--hide-unfunded-buy-orders</c>, with
+    /// <c>--server</c>).
+    /// </summary>
+    public bool HideUnfundedBuyOrders { get; set; }
+
+    /// <summary>
+    /// Suspend player shops owned by inactive or dissolved factions using <see cref="AbandonedHouseReclaim"/> (<c>--suspend-abandoned-shops</c>,
+    /// with <c>--server</c>).
+    /// </summary>
+    public bool SuspendAbandonedShops { get; set; }
+
+    /// <summary>
+    /// Daily percentage upkeep charged per in-game day on player-owned NPC-town real estate (<c>--town-property-upkeep</c>, with <c>--server</c>;
+    /// default 1, 0 disables).
+    /// </summary>
+    public float TownPropertyUpkeep { get; set; } = Simulation.ServerScaling.Default.TownPropertyUpkeepPercent;
+
+    /// <summary>
+    /// Share of the NPC town's house price paid to sellers, in percent.
+    /// </summary>
+    public float TownHouseBuyback { get; set; } = Simulation.ServerScaling.Default.TownHouseBuybackPercent;
+
+    /// <summary>
     /// Each player faction trades with its own share of an NPC trader's purse (<c>--per-player-vendor-cats</c>, with <c>--server</c>;
     /// <see cref="Simulation.ServerScaling.PerPlayerVendorCats"/>).
     /// </summary>
@@ -182,6 +231,47 @@ sealed class GameOptions
     /// (<c>--npc-redress</c>, with <c>--server</c>; <see cref="Simulation.ServerScaling.NpcRedressHours"/>); 0: never.
     /// </summary>
     public float NpcRedress { get; set; } = Simulation.ServerScaling.Default.NpcRedressHours;
+
+    /// <summary>
+    /// A unique boss whose worn gear a player took (all or part of it) gets new gear in the emptied slots after this many game hours unless
+    /// kidnapped (<c>--boss-regear</c>, with <c>--server</c>; <see cref="Simulation.ServerScaling.BossRegearHours"/>); 0: never.
+    /// </summary>
+    public float BossRegear { get; set; } = Simulation.ServerScaling.Default.BossRegearHours;
+
+    /// <summary>
+    /// Replace missing town guards after this many game hours (0 disables).
+    /// </summary>
+    public float TownGuardRespawn { get; set; } = Simulation.ServerScaling.Default.TownGuardRespawnHours;
+
+    /// <summary>
+    /// Replace police chiefs and bounty collectors after this many game hours (0 disables).
+    /// </summary>
+    public float PoliceRespawn { get; set; } = Simulation.ServerScaling.Default.PoliceRespawnHours;
+
+    /// <summary>
+    /// Replenish missing civilian residents after this many game hours (0 disables).
+    /// </summary>
+    public float CivilianRespawn { get; set; } = Simulation.ServerScaling.Default.CivilianRespawnHours;
+
+    /// <summary>
+    /// Fit prosthetics to NPCs with missing limbs after this many game hours (0 disables).
+    /// </summary>
+    public float NpcProsthetics { get; set; } = Simulation.ServerScaling.Default.NpcProstheticsHours;
+
+    /// <summary>
+    /// Return stranded town residents after inactivity after this many game hours (0 disables).
+    /// </summary>
+    public float NpcReturnHome { get; set; } = Simulation.ServerScaling.Default.NpcReturnHomeHours;
+
+    /// <summary>
+    /// Remove dead NPC prisoners from cages after this many game hours (0 disables).
+    /// </summary>
+    public float PrisonerDecay { get; set; } = Simulation.ServerScaling.Default.PrisonerDecayHours;
+
+    /// <summary>
+    /// Free NPC slaves when their entire captor squad dies.
+    /// </summary>
+    public bool FreeOrphanedSlaves { get; set; } = Simulation.ServerScaling.Default.FreeOrphanedSlaves;
 
     /// <summary>
     /// Repair broken NPC town gates after this many game hours (<c>--npc-gate-repair</c>; 0 disables).
@@ -860,9 +950,19 @@ sealed class GameOptions
           --learn-in-place           Blueprints and maps are read where they lie, for the reader's faction, and never move (docs/game/loot-recovery.md).
           --vendor-respawn           with --server: a town shop whose vendor is dead, held or gone for a game day gets a new one (docs/simulation.md)
           --daily-restock            with --server: traders restock at midnight each game day (docs/simulation.md)
+          --daily-npc-wages          with --server: top up NPC shopping squads to their wage once per game day
+          --npc-shopping-allowance <cats>  with --server: daily budget for unwaged NPC shopping squads (default 2000, 0 disables)
+          --npc-consume-purchases    with --server: NPC shoppers consume purchases immediately
+          --npc-price-ceiling <pct>  with --server: max % of normal price NPCs pay at player counters, 0-10000 (default 0: off, proposed 150)
+          --market-order-expiry <d>  with --server: expire inactive player shop buy orders after d real days, 0-3650 (default 0: off, proposed 7)
+          --hide-unfunded-buy-orders with --server: hide unfunded buy orders and cap advertised counts to affordable units
+          --suspend-abandoned-shops  with --server: suspend shops of inactive or dissolved factions using --abandoned-house-reclaim days
+          --town-property-upkeep <pct> with --server: daily % upkeep on player-owned NPC-town real estate, 0-100 (default 1, 0 disables)
+          --town-house-buyback <pct> with --server: NPC town buyback percentage of house price, 0-100 (default 75, 0 disables)
           --per-player-vendor-cats   with --server: each player faction trades with its own share of a trader's purse (docs/simulation.md)
           --boss-attack-slots <n>   with --server: simultaneous melee attackers per NPC boss, 1-5 (default 1)
           --boss-respawn <hours>     with --server: a unique character dead, held or unconscious for that many game hours is made again (default 0: never)
+          --boss-regear <hours>      with --server: a looted or partially looted unique boss re-gears emptied slots after that many game hours unless kidnapped (default 72, 0: never)
           --boss-leash <metres>     with --server: pursuit radius for bosses and guards at home, 0-500 (default 500, 0 disables)
           --boss-guards <factor>     with --server: a living unique character's guard squads at home are made this many times as large, 1-10 (default 1)
           --boss-guard-respawn <hours> with --server: boss guards under that size for that many game hours are made again (default 0: never)
@@ -1291,6 +1391,37 @@ sealed class GameOptions
             case "--daily-restock":
                 g.DailyRestock = true;
                 break;
+            case "--daily-npc-wages":
+                g.DailyNpcWages = true;
+                break;
+            case "--npc-shopping-allowance":
+                g.NpcShoppingAllowance = int.Parse(Next(), CultureInfo.InvariantCulture);
+                if (g.NpcShoppingAllowance >= 0) break;
+
+                throw new ArgumentException("--npc-shopping-allowance must be nonnegative");
+            case "--npc-consume-purchases":
+                g.NpcConsumePurchases = true;
+                break;
+            case "--npc-price-ceiling":
+                g.NpcPriceCeiling = int.Parse(Next(), CultureInfo.InvariantCulture);
+                if (g.NpcPriceCeiling is >= 0 and <= Simulation.ServerScaling.MaxNpcPriceCeilingPercent) break;
+
+                throw new ArgumentException("--npc-price-ceiling must be from 0 to 10000");
+            case "--market-order-expiry":
+                g.MarketOrderExpiry = ParseReclaimDays(Next(), a);
+                break;
+            case "--hide-unfunded-buy-orders":
+                g.HideUnfundedBuyOrders = true;
+                break;
+            case "--suspend-abandoned-shops":
+                g.SuspendAbandonedShops = true;
+                break;
+            case "--town-property-upkeep":
+                g.TownPropertyUpkeep = ParseTaxPercent(Next(), a);
+                break;
+            case "--town-house-buyback":
+                g.TownHouseBuyback = ParseTaxPercent(Next(), a);
+                break;
             case "--per-player-vendor-cats":
                 g.PerPlayerVendorCats = true;
                 break;
@@ -1330,6 +1461,30 @@ sealed class GameOptions
                 break;
             case "--npc-redress":
                 g.NpcRedress = ParseRespawnHours(Next(), a);
+                break;
+            case "--boss-regear":
+                g.BossRegear = ParseRespawnHours(Next(), a);
+                break;
+            case "--town-guard-respawn":
+                g.TownGuardRespawn = ParseRespawnHours(Next(), a);
+                break;
+            case "--police-respawn":
+                g.PoliceRespawn = ParseRespawnHours(Next(), a);
+                break;
+            case "--civilian-respawn":
+                g.CivilianRespawn = ParseRespawnHours(Next(), a);
+                break;
+            case "--npc-prosthetics":
+                g.NpcProsthetics = ParseRespawnHours(Next(), a);
+                break;
+            case "--npc-return-home":
+                g.NpcReturnHome = ParseRespawnHours(Next(), a);
+                break;
+            case "--prisoner-decay":
+                g.PrisonerDecay = ParseRespawnHours(Next(), a);
+                break;
+            case "--free-orphaned-slaves":
+                g.FreeOrphanedSlaves = ParseOnOff(Next(), a);
                 break;
             case "--npc-gate-repair":
                 g.NpcGateRepair = ParseRespawnHours(Next(), a);
@@ -1604,6 +1759,18 @@ sealed class GameOptions
     }
 
     /// <summary>
+    /// A percentage rate for <paramref name="option"/>'s <paramref name="value"/>, from 0 (disabled) to
+    /// <see cref="Simulation.ServerScaling.MaxTaxPercent"/>.
+    /// </summary>
+    static float ParseTaxPercent(string value, string option)
+    {
+        float percent = float.Parse(value, CultureInfo.InvariantCulture);
+        if (float.IsFinite(percent) && percent is >= 0 and <= Simulation.ServerScaling.MaxTaxPercent) return percent;
+
+        throw new ArgumentException(option + " must be from 0 to 100");
+    }
+
+    /// <summary>
     /// The house cap of <c>--max-houses-per-town</c> <paramref name="value"/>: from 0 (none) to <see cref="Simulation.ServerScaling.MaxHouseCap"/>.
     /// </summary>
     static int ParseHouseCap(string value)
@@ -1693,6 +1860,15 @@ sealed class GameOptions
             LearnInPlace = LearnInPlace,
             VendorRespawn = VendorRespawn,
             DailyRestock = DailyRestock,
+            DailyNpcWages = DailyNpcWages,
+            NpcShoppingAllowance = NpcShoppingAllowance,
+            NpcConsumePurchases = NpcConsumePurchases,
+            NpcPriceCeilingPercent = NpcPriceCeiling,
+            MarketOrderExpiryDays = MarketOrderExpiry,
+            HideUnfundedBuyOrders = HideUnfundedBuyOrders,
+            SuspendAbandonedShops = SuspendAbandonedShops,
+            TownPropertyUpkeepPercent = TownPropertyUpkeep,
+            TownHouseBuybackPercent = TownHouseBuyback,
             PerPlayerVendorCats = PerPlayerVendorCats,
             BossAttackSlots = BossAttackSlots,
             BossRespawnHours = BossRespawn,
@@ -1702,6 +1878,14 @@ sealed class GameOptions
             UniqueRespawnHours = UniqueRespawn,
             BarRecruitRespawnHours = BarRecruitRespawn,
             NpcRedressHours = NpcRedress,
+            BossRegearHours = BossRegear,
+            TownGuardRespawnHours = TownGuardRespawn,
+            PoliceRespawnHours = PoliceRespawn,
+            CivilianRespawnHours = CivilianRespawn,
+            NpcProstheticsHours = NpcProsthetics,
+            NpcReturnHomeHours = NpcReturnHome,
+            PrisonerDecayHours = PrisonerDecay,
+            FreeOrphanedSlaves = FreeOrphanedSlaves,
             NpcGateRepairHours = NpcGateRepair,
             NpcDoorRepair = NpcDoorRepair,
             NpcBuildingRepairHours = NpcBuildingRepair,

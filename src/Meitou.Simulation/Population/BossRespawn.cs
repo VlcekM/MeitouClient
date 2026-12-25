@@ -59,6 +59,48 @@ internal sealed class BossRespawn(PopulationSystem population, PopulationData da
     readonly Dictionary<string, bool> _returns = new(StringComparer.Ordinal);
 
     /// <summary>
+    /// Dialogue and role classification for each resident post.
+    /// </summary>
+    readonly Dictionary<(string Record, string Template, SquadRole Role), bool> _desks = [];
+
+    /// <summary>
+    /// Dead uniques whose resident role has been resolved.
+    /// </summary>
+    readonly Dictionary<string, bool> _police = new(StringComparer.Ordinal);
+
+    /// <summary>
+    /// A bounty or bail dialogue, or the chief of a law enforcement squad without dialogue.
+    /// </summary>
+    internal bool PoliceDesk(World world, string record, string template, SquadRole role)
+    {
+        var key = (record, template, role);
+        if (_desks.TryGetValue(key, out bool known)) return known;
+
+        bool leader = role == SquadRole.Leader;
+        bool desk = world.SystemOf<Dialogue.DialogueSystem>()?.BountyDesk(record, template, leader) == true
+            || leader && Bodies.CharacterAssembly.NpcClassOf(data.Db.Find(record)) == FundamentalType.LawEnforcement;
+        _desks[key] = desk;
+        return desk;
+    }
+
+    /// <summary>
+    /// Dead unique officers use the desk interval while retaining the unique registry's single owner and retirement rules.
+    /// </summary>
+    double Delay(World world, string record, UniqueEntry entry)
+    {
+        if (entry.State != UniqueState.Dead || world.Settings.Server is not { PoliceRespawnHours: > 0 } server)
+            return world.BossRespawnHours;
+
+        if (!_police.TryGetValue(record, out bool police))
+        {
+            police = TownHome(world, record) is { Resident: true } home && PoliceDesk(world, record, home.TemplateId, home.Role);
+            _police[record] = police;
+        }
+
+        return police ? server.PoliceRespawnHours : world.BossRespawnHours;
+    }
+
+    /// <summary>
     /// Each unique's clock, in record id order: alive, it ends; away, it starts at this look and, once the option's hours old, the unique comes
     /// back (<see cref="Return"/>). After the look's refresh of the unique states.
     /// </summary>
@@ -68,13 +110,13 @@ internal sealed class BossRespawn(PopulationSystem population, PopulationData da
         _heldByPlayer.Clear();
         _due.Clear();
         _holdingKnown = false;
-        double hours = world.BossRespawnHours;
-        if (hours <= 0) return;
+        if (world.BossRespawnHours <= 0 && world.Settings.Server is not { PoliceRespawnHours: > 0 }) return;
 
         List<string>? due = null;
         foreach (var (recordId, e) in world.Uniques.All)
         {
-            if (!Away(world, recordId, e)) continue;
+            double hours = Delay(world, recordId, e);
+            if (hours <= 0 || !Away(world, recordId, e)) continue;
 
             _awaited.Add(recordId);
             if (world.GameHours - e.AwaySince >= hours)
@@ -198,7 +240,7 @@ internal sealed class BossRespawn(PopulationSystem population, PopulationData da
     /// </summary>
     internal bool LostUnique(World world, Squad squad)
     {
-        if (world.BossRespawnHours <= 0) return false;
+        if (world.BossRespawnHours <= 0 && world.Settings.Server is not { PoliceRespawnHours: > 0 }) return false;
 
         var posts = PostsOf(squad.TemplateId);
         if (posts.Count == 0) return false;
@@ -208,7 +250,10 @@ internal sealed class BossRespawn(PopulationSystem population, PopulationData da
         {
             if (!table.TryResolveNext(id, out int slot) || table.Cold(slot) is not { FormerUnique: false } cold) continue;
             foreach (var post in posts)
-                if (post.Record == cold.RecordId) return true;
+            {
+                if (post.Record != cold.RecordId) continue;
+                if (world.BossRespawnHours > 0 || PoliceDesk(world, post.Record, squad.TemplateId, post.Role)) return true;
+            }
         }
 
         return false;
@@ -226,7 +271,7 @@ internal sealed class BossRespawn(PopulationSystem population, PopulationData da
     /// </summary>
     internal bool BeforeRegenerate(World world, Platoon p)
     {
-        if (_due.Count == 0 || world.BossRespawnHours <= 0 || !HomePlatoon(world, p)) return false;
+        if (_due.Count == 0 || !HomePlatoon(world, p)) return false;
 
         bool released = false;
         foreach (var post in PostsOf(p.TemplateId))

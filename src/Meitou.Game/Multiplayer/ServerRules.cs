@@ -181,6 +181,9 @@ static class ServerRules
         Hours("--npc-redress", ServerRuleScope.Both, ServerScaling.MaxRespawnHours,
             ServerScaling.Default.NpcRedressHours.ToString(CultureInfo.InvariantCulture), Loc.Mark("NPC gear respawn"),
             Loc.Mark("An NPC whose worn gear a player took gets clothes, armour and weapons again after this many game hours (0: never).")),
+        Hours("--boss-regear", ServerRuleScope.Both, ServerScaling.MaxRespawnHours,
+            ServerScaling.Default.BossRegearHours.ToString(CultureInfo.InvariantCulture), Loc.Mark("Boss gear respawn"),
+            Loc.Mark("A looted or partially looted unique boss re-gears emptied slots after this many game hours unless kidnapped (0: never).")),
         Number("--blueprint-recovery", ServerRuleScope.Both, 0, LootRecovery.MaxDelayDays, "0", Loc.Mark("Blueprint recovery"),
             Loc.Mark("A one-time blueprint whose last copy was destroyed comes back after this many game days, 1 to 60 (0: never).")) with
         {

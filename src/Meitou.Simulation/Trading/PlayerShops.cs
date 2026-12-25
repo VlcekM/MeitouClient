@@ -28,7 +28,7 @@ static class PlayerShops
 
         foreach (var (site, storage) in sites.CountersOf(player))
         {
-            if (!world.Players.Exchange.SellsToTownsfolk(site)) continue;
+            if (!world.Players.Exchange.SellsToTownsfolk(world, site)) continue;
 
             string key = BuildingOf(world, site);
             (counters.TryGetValue(key, out var list) ? list : counters[key] = []).Add(storage);
@@ -59,7 +59,7 @@ static class PlayerShops
 
         foreach (var (site, storage) in sites.CountersOf(player))
         {
-            if (!world.Players.Exchange.SellsToTownsfolk(site)) continue;
+            if (!world.Players.Exchange.SellsToTownsfolk(world, site)) continue;
             if (world.Buildings.Find(site.Parent!) is not { } host) continue;
 
             string hostId = site.Parent!;
@@ -223,7 +223,7 @@ static class PlayerShops
         foreach (var site in world.Buildings.All)
         {
             if (site.Parent != id || CounterOf(world, site, player) is not { } storage) continue;
-            if (world.Players.Exchange.TownsfolkCounterOf(site) is not { } counter) continue;
+            if (world.Players.Exchange.TownsfolkCounterOf(world, site) is not { } counter) continue;
 
             primary ??= counter;
             yield return (site.Id, storage, counter);
@@ -251,7 +251,7 @@ static class PlayerShops
         foreach (var site in world.Buildings.All)
         {
             if (CounterOf(world, site, player) is not { } storage || TownLookup.ParentKeyOf(world, site) != key) continue;
-            if (world.Players.Exchange.TownsfolkCounterOf(site) is not { } counter) continue;
+            if (world.Players.Exchange.TownsfolkCounterOf(world, site) is not { } counter) continue;
 
             primary ??= counter;
             yield return (site.Id, storage, counter);

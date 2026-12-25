@@ -9307,6 +9307,9 @@ msgstr "Mensagem do dia"
 msgid "PvP zone: {1}"
 msgstr "Zona PvP: {1}"
 
+msgid "Left PvP zone: {1}"
+msgstr "Saiu da zona PvP: {1}"
+
 msgid "Characters standing in the PvP zone may attack and rob each other without a war, and doing so starts none."
 msgstr "Personagens na zona PvP podem atacar e roubar uns aos outros sem estar em guerra, e isso não inicia nenhuma."
 
@@ -12024,6 +12027,12 @@ msgstr "Reposição de equipamento dos NPCs"
 msgid "An NPC whose worn gear a player took gets clothes, armour and weapons again after this many game hours (0: never)."
 msgstr "Um NPC de quem um jogador tirou o equipamento vestido volta a ter roupas, armadura e armas após tantas horas de jogo (0: nunca)."
 
+msgid "Boss gear respawn"
+msgstr "Reposição de equipamento de chefes"
+
+msgid "A looted or partially looted unique boss re-gears emptied slots after this many game hours unless kidnapped (0: never)."
+msgstr "Um chefe único saqueado total ou parcialmente reequipa os espaços vazios após tantas horas de jogo, salvo se sequestrado (0: nunca)."
+
 msgid "Bar recruit respawn"
 msgstr "Reposição de recrutas de bar"
 
@@ -13451,3 +13460,93 @@ msgstr "Filtrar casa, cidade ou dono..."
 
 msgid "Average price"
 msgstr "Preço médio"
+
+msgid "Finances today"
+msgstr "Finanças de hoje"
+
+msgid "Property upkeep"
+msgstr "Custos da propriedade"
+
+msgid "Building upkeep"
+msgstr "Manutenção de edifícios"
+
+msgid "Gross sales"
+msgstr "Vendas brutas"
+
+msgid "Shop fees"
+msgstr "Taxas da loja"
+
+msgid "Sales tax paid"
+msgstr "Imposto pago sobre vendas"
+
+msgid "Shop proceeds"
+msgstr "Receita líquida da loja"
+
+msgid "Tax income"
+msgstr "Impostos recebidos"
+
+msgid "Paid c.{1,num} in upkeep."
+msgstr "Você pagou c.{1,num} de manutenção."
+
+msgid "Paid c.{1,num} in rent."
+msgstr "Você pagou c.{1,num} de aluguel."
+
+msgid "Received c.{1,num} in rent."
+msgstr "Você recebeu c.{1,num} de aluguel."
+
+msgid "Fee ledger"
+msgstr "Livro-caixa"
+
+msgid "No transactions yet"
+msgstr "Nenhuma transação ainda"
+
+msgid "Rent refund"
+msgstr "Reembolso de aluguel"
+
+msgid "House purchase"
+msgstr "Compra de casa"
+
+msgid "House sale"
+msgstr "Venda de casa"
+
+msgid "Income"
+msgstr "Receitas"
+
+msgid "Expenses"
+msgstr "Despesas"
+
+msgid "Net"
+msgstr "Saldo"
+
+msgid "+c.{1,num}"
+msgstr "+c.{1,num}"
+
+msgid "-c.{1,num}"
+msgstr "-c.{1,num}"
+
+msgid "Sell back to city"
+msgstr "Revender à cidade"
+
+msgid "Return to owner"
+msgstr "Devolver ao proprietário"
+
+msgid "Sell {1} back to the city for c.{2,num}? Furniture and stored items go with the house."
+msgstr "Revender {1} à cidade por c.{2,num}? A venda inclui os móveis e os itens armazenados."
+
+msgid "Are you sure you want to return {1} to the owner of {2} for free? Furniture and stored items go with it."
+msgstr "Tem certeza de que deseja devolver {1} de graça ao proprietário de {2}? Os móveis e os itens armazenados também serão entregues."
+
+msgid "This property can no longer be returned on those terms."
+msgstr "Não é mais possível devolver esta propriedade nessas condições."
+
+msgid "Returned {1} to the outpost owner."
+msgstr "Você devolveu {1} ao proprietário do posto avançado."
+
+msgid "Sold {1} back to the city for c.{2,num}."
+msgstr "Você revendeu {1} à cidade por c.{2,num}."
+
+msgid "Houses in NPC towns cost {1,num}% of their assessed value per game day in upkeep."
+msgstr "A manutenção de casas em cidades de NPCs custa {1,num}% do valor de avaliação por dia de jogo."
+
+msgid "In Properties, sell a house back to the city for {1,num}% of its current city price."
+msgstr "Em Propriedades, você pode revender uma casa à cidade por {1,num}% do preço que ela cobra atualmente."

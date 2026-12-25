@@ -441,6 +441,8 @@ public sealed partial class ProductionSystem
                 && d.Quantity < d.StackLimit) is { } stack)
                 stack.Quantity++;
             else state.Done.Add(made);
+
+            world.Economy?.Produced(world, Site(world, m)?.Owner ?? -1, m, 1, made);
         }
 
         if (state.Repeat) state.Queue.Add(new CraftJob(RecipeOf(m, option)));

@@ -1,5 +1,6 @@
 using System.Numerics;
 using Meitou.Data.Gameplay;
+using Meitou.Data.Save;
 using Meitou.Simulation.Population;
 using Meitou.Simulation.Production;
 
@@ -121,7 +122,19 @@ public sealed record FactionPropertyEntry(
     bool Destroyed,
     bool Complete,
     int SubCount,
-    double ReclaimHoursLeft);
+    double ReclaimHoursLeft)
+{
+    /// <summary>
+    /// Current game day activity visible to this faction alone.
+    /// </summary>
+    public PropertyFinances? Finances { get; init; }
+
+    /// <summary>
+    /// Current city offer or free return to the owning player town.
+    /// </summary>
+    public HouseReturnTerms? ReturnTerms { get; init; }
+
+}
 
 /// <summary>
 /// Builds each human faction's remote plot and property ledger (<see cref="WorldSnapshot.FactionProperties"/>) from live outposts, owned town
@@ -193,6 +206,18 @@ internal static class FactionProperties
         AddInnUnits(innUnits, faction, entries);
 
         if (entries.Count == 0) return [];
+
+        for (int i = 0; i < entries.Count; i++)
+        {
+            var entry = entries[i];
+            var amounts = world.Players.Upkeep.Accounts.For(world, faction, entry.Id, entry.TownNumber);
+            HouseReturnTerms? terms = null;
+            if (data is not null && entry.Role == FactionPropertyRole.Owned
+                && entry.Kind is FactionPropertyKind.TownHouse or FactionPropertyKind.OutpostPlot)
+                terms = HouseReturns.Quote(world, data, faction, entry.Id);
+
+            if (terms is not null || amounts is not null) entries[i] = entry with { Finances = amounts, ReturnTerms = terms };
+        }
 
         entries.Sort(CompareEntries);
         return entries;

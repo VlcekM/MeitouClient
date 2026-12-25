@@ -531,6 +531,8 @@ static class ClanMembership
         long money = from.Money;
         from.Money = 0;
         target.Money += money;
+        world.Economy?.Record(world, Trading.EconomyEvent.Cash(world.Tick, Trading.EconomyFlowKind.Transfer,
+            Trading.EconomySource.ClanMerge, money, from.Index, target.Index));
         world.Post(target, Loc.Tr("{1} brought {2,num} cats.", seat.Name, money));
     }
 

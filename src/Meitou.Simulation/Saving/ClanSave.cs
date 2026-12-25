@@ -50,6 +50,11 @@ static class ClanSave
         /// The faction id of each roster faction, by its ordinal (what a platoon's memory names a human faction by).
         /// </summary>
         public required string[] RosterIds { get; init; }
+
+        /// <summary>
+        /// The faction ids of dissolved clans, omitted from memory rows.
+        /// </summary>
+        public required HashSet<string> DissolvedClanIds { get; init; }
     }
 
     /// <summary>
@@ -61,11 +66,18 @@ static class ClanSave
         var players = world.Players;
         bool any = data.Relations.ClanCount > 0 || players.Mode != PlayerMode.SharedCoop || players.MutualWar || players.Bindings.Count > 0
             || RolesOf(world, data).Any() || HaulReachesOf(world, data).Any() || players.Pins.All.Count > 0;
+        var dissolvedIds = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var f in players.Factions)
+        {
+            if (f.Dissolved && f.Index >= 0 && data.Relations.IsClan(f.Index)) dissolvedIds.Add(data.Relations.Record(f.Index).Id);
+        }
+
         return new Frozen
         {
             ClanIds = ClanIds(data),
             Model = any ? Model(world, data, loaded) : null,
             RosterIds = [.. world.Players.Factions.Select(f => f.Index >= 0 ? data.FactionRecord(f.Index).Id : "")],
+            DissolvedClanIds = dissolvedIds,
         };
     }
 
@@ -123,7 +135,11 @@ static class ClanSave
                 captured[0] = ClanOf(faction, data, world, loadedClan, index, talk);
             }
 
-            clans.Clans.AddRange(captured);
+            var characterFactions = CharacterFactions(world.Characters);
+            for (int i = 0; i < clanFactions.Count; i++)
+            {
+                if (!CanCompactDissolved(world, clanFactions[i], captured[i], characterFactions)) clans.Clans.Add(captured[i]);
+            }
         }
 
         foreach (var (playerId, faction) in world.Players.Bindings)
@@ -136,14 +152,20 @@ static class ClanSave
         clans.HaulReaches.AddRange(HaulReachesOf(world, data));
 
         foreach (var ((a, b), treaty) in relations.Treaties.OrderBy(t => t.Key))
-            clans.Treaties.Add(new SaveTreaty(relations.Record(a).Id, relations.Record(b).Id, treaty));
+        {
+            if (IsDissolved(players, a) || IsDissolved(players, b)) continue;
 
-        var metByPlayer = world.Players.Factions[0].KnownFactions.Where(relations.IsClan).Order();
+            clans.Treaties.Add(new SaveTreaty(relations.Record(a).Id, relations.Record(b).Id, treaty));
+        }
+
+        var metByPlayer = world.Players.Factions[0].KnownFactions
+            .Where(f => relations.IsClan(f) && !IsDissolved(players, f))
+            .Order();
         clans.PlayerKnown.AddRange(metByPlayer.Select(f => relations.Record(f).Id));
 
         foreach (var pin in players.Pins.All)
         {
-            if (!relations.Knows(pin.Faction)) continue;
+            if (!relations.Knows(pin.Faction) || IsDissolved(players, pin.Faction)) continue;
 
             clans.Pins.Add(new SaveMapPin(pin.Name, pin.X, pin.Z, (int)pin.Scope, relations.Record(pin.Faction).Id, pin.OwnerKey, pin.OwnerName,
                 pin.ColourIndex));
@@ -151,9 +173,12 @@ static class ClanSave
 
         foreach (var coal in players.Coalitions.All)
         {
-            if (!relations.Knows(coal.LeadFaction)) continue;
+            if (!relations.Knows(coal.LeadFaction) || IsDissolved(players, coal.LeadFaction)) continue;
 
-            var members = coal.Members.Where(relations.Knows).Select(f => relations.Record(f).Id).ToArray();
+            var members = coal.Members
+                .Where(f => relations.Knows(f) && !IsDissolved(players, f))
+                .Select(f => relations.Record(f).Id)
+                .ToArray();
             if (members.Length == 0) continue;
 
             clans.Coalitions.Add(new SaveCoalition(coal.Id, coal.Name, relations.Record(coal.LeadFaction).Id, members));
@@ -162,12 +187,20 @@ static class ClanSave
         foreach (var war in players.Wars.All)
         {
             if (!relations.Knows(war.LeaderA) || !relations.Knows(war.LeaderB)) continue;
+            if (IsDissolved(players, war.LeaderA) || IsDissolved(players, war.LeaderB)) continue;
 
-            var sideA = war.SideA.Where(relations.Knows).Select(f => relations.Record(f).Id).ToArray();
-            var sideB = war.SideB.Where(relations.Knows).Select(f => relations.Record(f).Id).ToArray();
+            var sideA = war.SideA
+                .Where(f => relations.Knows(f) && !IsDissolved(players, f))
+                .Select(f => relations.Record(f).Id)
+                .ToArray();
+            var sideB = war.SideB
+                .Where(f => relations.Knows(f) && !IsDissolved(players, f))
+                .Select(f => relations.Record(f).Id)
+                .ToArray();
             if (sideA.Length == 0 || sideB.Length == 0) continue;
 
-            var casualties = war.Casualties.Where(kv => relations.Knows(kv.Key))
+            var casualties = war.Casualties
+                .Where(kv => relations.Knows(kv.Key) && !IsDissolved(players, kv.Key))
                 .Select(kv => new SaveWarCasualty(relations.Record(kv.Key).Id, kv.Value))
                 .ToArray();
             clans.Wars.Add(new SaveActiveWar(war.Id, war.Name, relations.Record(war.LeaderA).Id, relations.Record(war.LeaderB).Id,
@@ -175,6 +208,40 @@ static class ClanSave
         }
 
         return clans;
+    }
+
+    /// <summary>
+    /// Whether <paramref name="faction"/> is a dissolved human clan.
+    /// </summary>
+    static bool IsDissolved(PlayerRoster players, int faction) => players.Of(faction) is { Dissolved: true };
+
+    /// <summary>
+    /// The faction indexes that still have at least one kept character (living or dead) in <paramref name="table"/>.
+    /// </summary>
+    static HashSet<int> CharacterFactions(CharacterTable table)
+    {
+        var factions = new HashSet<int>();
+        foreach (int i in table.Slots(ColdColumn.Player))
+        {
+            if (table.IsKept(i) && table.Cold(i) is { IsPlayer: true } cold) factions.Add(cold.Faction);
+        }
+
+        return factions;
+    }
+
+    /// <summary>
+    /// Whether a dissolved clan has no remaining seats, bindings, characters, non-empty squads, buildings, properties, camps or reclaims and can be
+    /// omitted from the save.
+    /// </summary>
+    static bool CanCompactDissolved(World world, PlayerFaction faction, SaveClan saved, HashSet<int> characterFactions)
+    {
+        if (!faction.Dissolved) return false;
+        if (world.Players.SeatsOf(faction) > 0 || world.Players.Bindings.Any(b => b.Faction == faction)) return false;
+        if (characterFactions.Contains(faction.Index)) return false;
+        if (world.Squads.OfFaction(faction.Index).Any(s => s.Members.Count > 0)) return false;
+        if (saved.Sites.Count > 0 || saved.Outposts.Count > 0 || saved.Properties.Count > 0 || saved.Camps.Count > 0) return false;
+
+        return !world.Players.Reclaims.References(saved.Id);
     }
 
     /// <summary>
@@ -275,12 +342,18 @@ static class ClanSave
         {
             foreach (var other in others)
             {
-                if (other.Faction < frozen.RosterIds.Length) rows.Add(MemoryRowOf(platoon, frozen.RosterIds[other.Faction], other));
+                if (other.Faction >= frozen.RosterIds.Length) continue;
+
+                string clanId = frozen.RosterIds[other.Faction];
+                if (frozen.DissolvedClanIds.Contains(clanId)) continue;
+
+                rows.Add(MemoryRowOf(platoon, clanId, other));
             }
         }
 
         var present = game.Platoons.Select(p => p.Record.StringId).ToHashSet(StringComparer.Ordinal);
-        rows.AddRange((game.Clans?.Memory ?? []).Where(r => !extras.NotedPlatoons.Contains(r.Platoon) && present.Contains(r.Platoon)));
+        rows.AddRange((game.Clans?.Memory ?? [])
+            .Where(r => !extras.NotedPlatoons.Contains(r.Platoon) && present.Contains(r.Platoon) && !frozen.DissolvedClanIds.Contains(r.Clan)));
         return rows;
     }
 
@@ -320,7 +393,10 @@ static class ClanSave
         clan.Research = ResearchOf(faction, data);
         clan.Camps.AddRange(faction.Camps.Select(c => new SaveClanCamp(c.Site, c.TownId, (int)c.Known)));
         ClanBuildingSave.Capture(world, data, faction, clan, loadedClan, index);
-        clan.Known.AddRange(faction.KnownFactions.Order().Where(f => relations.FactionOf(f) is not null).Select(f => relations.Record(f).Id));
+        clan.Known.AddRange(faction.KnownFactions
+            .Order()
+            .Where(f => relations.FactionOf(f) is not null && !IsDissolved(world.Players, f))
+            .Select(f => relations.Record(f).Id));
         clan.MapsRead.AddRange(faction.MapsRead);
         for (int site = 0; site < faction.Towns.Length && site < data.Sites.Count; site++)
         {

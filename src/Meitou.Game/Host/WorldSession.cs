@@ -115,6 +115,7 @@ public sealed class WorldSession : ClientSession
         next.SquadFormations = World.SquadFormations;
         WorldSwitch.CopyAll(World, next);
         next.ActionLog = World.ActionLog;
+        next.Economy = World.Economy;
         next.Terrain.Ground = World.Terrain.Ground;   // the host's heightmap, which moves the characters standing on patched ground
         try
         {

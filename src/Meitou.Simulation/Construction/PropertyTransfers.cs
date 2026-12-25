@@ -439,6 +439,7 @@ static class PropertyTransfers
             if (site.Owner != from || world.Players.Locked(site.Id)) continue;
 
             site.Owner = to;
+            world.Players.Exchange.ForgetSite(site);
             world.Fixtures.GiveFixtures(site.Id, to);
             extraIds.Add(site.Id);
             movedExtras = true;
@@ -470,11 +471,17 @@ static class PropertyTransfers
             if (claimed) site.ExpiryUnixSeconds = 0;
 
             site.Owner = to;
+            world.Players.Reclaims.ForgetDeed(site.Id);
+            world.Players.Exchange.ForgetSite(site);
             world.Fixtures.GiveFixtures(site.Id, to);
         }
 
         foreach (var rock in scope.Rocks) rock.Owner = to;
-        if (scope.Property.IsHouse) world.Fixtures.GiveHouse(world, scope.Property.Building, to);
+        if (scope.Property.IsHouse)
+        {
+            world.Players.Reclaims.ForgetDeed(scope.Property.Building);
+            world.Fixtures.GiveHouse(world, scope.Property.Building, to);
+        }
         scope.Town?.GiveTo(to);
 
         ForgetHomes(world, ids);

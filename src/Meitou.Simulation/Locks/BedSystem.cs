@@ -731,6 +731,9 @@ public sealed class BedSystem(PopulationData data, BedSettings? settings = null)
         }
 
         purse.Money -= cost;
+        if (cost > 0)
+            world.Economy?.Record(world, Trading.EconomyEvent.Cash(world.Tick, Trading.EconomyFlowKind.Outflow,
+                Trading.EconomySource.BedRental, cost, purse.Index, -1));
         _paid[(bed.Id, purse.Index)] = world.GameHours;
         world.Post(purse, Loc.Tr("Paid c.{1} for bed rental.", cost));
         return true;

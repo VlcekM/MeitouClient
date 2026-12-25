@@ -1190,7 +1190,9 @@ public sealed partial class PopulationSystem
         foreach (int id in state.Squads)
         {
             // A persistent squad (a save's, an occupier) is filed in the uncounted set A.
-            if (world.Squads.Find(id) is not { } squad || (persistent ??= PersistentSquads(world)).Contains(id) || Occupying(squad)) continue;
+            if (world.Squads.Find(id) is not { } squad || squad.Members.Count == 0
+                || (persistent ??= PersistentSquads(world)).Contains(id) || Occupying(squad))
+                continue;
             bool intact = SquadIntact(world, squad);
             held += intact ? 1 : 0.5f;
             var zone = sectorZone;

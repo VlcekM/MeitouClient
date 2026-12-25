@@ -2122,6 +2122,11 @@ public sealed class CharacterCold
     public Population.StrippedGear? Stripped { get; set; }
 
     /// <summary>
+    /// Pending server prosthetics and inactivity clocks, allocated only while needed.
+    /// </summary>
+    internal Population.NpcRecoveryState? Recovery { get; set; }
+
+    /// <summary>
     /// The backing store of <see cref="KidnapVictim"/>.
     /// </summary>
     bool _kidnapVictim;

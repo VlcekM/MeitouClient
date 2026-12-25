@@ -252,6 +252,16 @@ public sealed partial class DialogueSystem : ITickSystem, IStateHashed, IDialogu
     internal int TalkVersion => _talkVersion;
 
     /// <summary>
+    /// Last observed <see cref="SquadRegistry.Removals"/> for pruning gone squads.
+    /// </summary>
+    int _prunedSquadRemovals = -1;
+
+    /// <summary>
+    /// Last observed <see cref="CharacterTable.Removals"/> for pruning gone characters.
+    /// </summary>
+    long _prunedCharRemovals = -1;
+
+    /// <summary>
     /// The NPCs on order 102, walking up to a player character to talk (<c>DA_TALK_TO_LEADER</c>).
     /// </summary>
     readonly ApproachQueue _npcApproaches;
@@ -554,6 +564,7 @@ public sealed partial class DialogueSystem : ITickSystem, IStateHashed, IDialogu
     {
         ExpireSpeech(world);
         _characterTrading.KeepCharacterTrade(world);
+        PruneGone(world);
         Memory.Age(world);
         if (_bubbles.Count > 0) StepBubbles(world);
         if (Settings.AmbientEvents) SeeGettingUp(world);
@@ -561,6 +572,64 @@ public sealed partial class DialogueSystem : ITickSystem, IStateHashed, IDialogu
         _starters.DropGone(world);
         _orders.Step(world);
         RefreshView(world);
+    }
+
+    /// <summary>
+    /// Prunes squad memories for removed squads and per-character dialogue state for removed characters whenever removals occur.
+    /// </summary>
+    void PruneGone(World world)
+    {
+        if (world.Squads.Removals != _prunedSquadRemovals)
+        {
+            _prunedSquadRemovals = world.Squads.Removals;
+            Memory.PruneRemovedSquads(world);
+        }
+
+        if (world.Characters.Removals == _prunedCharRemovals) return;
+
+        _prunedCharRemovals = world.Characters.Removals;
+        var table = world.Characters;
+        if (_permanent.Count > 0)
+        {
+            List<(CharacterId, string)>? gone = null;
+            foreach (var key in _permanent.Keys)
+            {
+                if (!table.TryResolveNext(key.Item1, out _)) (gone ??= []).Add(key);
+            }
+
+            if (gone is not null)
+            {
+                foreach (var key in gone) _permanent.Remove(key);
+            }
+        }
+
+        if (_counters.Count > 0)
+        {
+            List<(CharacterId, int)>? gone = null;
+            foreach (var key in _counters.Keys)
+            {
+                if (!table.TryResolveNext(key.Item1, out _)) (gone ??= []).Add(key);
+            }
+
+            if (gone is not null)
+            {
+                foreach (var key in gone) _counters.Remove(key);
+            }
+        }
+
+        if (_interrupts.Count > 0)
+        {
+            List<CharacterId>? gone = null;
+            foreach (var id in _interrupts.Keys)
+            {
+                if (!table.TryResolveNext(id, out _)) (gone ??= []).Add(id);
+            }
+
+            if (gone is not null)
+            {
+                foreach (var id in gone) _interrupts.Remove(id);
+            }
+        }
     }
 
     /// <summary>
@@ -948,6 +1017,15 @@ public sealed partial class DialogueSystem : ITickSystem, IStateHashed, IDialogu
     /// </summary>
     internal bool WouldTrade(string recordId, string templateId, bool leader) =>
         _data.Db.Find(recordId)?.GetBool("is trader") == true || _dialogue.SetFor(recordId, templateId, leader, false, false).Trades;
+
+    /// <summary>
+    /// Whether this resident post offers bounty payments or prisoner bail.
+    /// </summary>
+    internal bool BountyDesk(string recordId, string templateId, bool leader)
+    {
+        var set = _dialogue.SetFor(recordId, templateId, leader, false, false);
+        return set.HasEffect(DialogueActions.PayBounty) || set.HasEffect(ChoosePrisonerBail);
+    }
 
     /// <inheritdoc/>
     public bool CanTalk(World world, int slot, CharacterId? talker = null)

@@ -116,6 +116,11 @@ public sealed class HouseMarket
     /// </summary>
     public int Count => _entries.Count;
 
+    /// <summary>
+    /// A voluntary return requires any existing market listing to be withdrawn first.
+    /// </summary>
+    internal bool Listed(string building) => _entries.ContainsKey(building) || _pendingSaved.Any(entry => entry.Building == building);
+
     #endregion
 
     #region Commands
@@ -124,7 +129,8 @@ public sealed class HouseMarket
     /// Whether <paramref name="command"/> is one of the house market's.
     /// </summary>
     internal static bool Is(SimCommand command) =>
-        command is ListHouseForSaleCommand or BuyListedHouseCommand or ListHouseForRentCommand or RentListedHouseCommand;
+        command is ListHouseForSaleCommand or BuyListedHouseCommand or ListHouseForRentCommand
+            or RentListedHouseCommand or ReturnHouseCommand;
 
     /// <summary>
     /// Applies a house-market command (<see cref="Is"/>) for the seat that issued it.
@@ -135,6 +141,9 @@ public sealed class HouseMarket
 
         switch (command)
         {
+            case ReturnHouseCommand handBack:
+                HouseReturns.Apply(world, data, seat, handBack);
+                break;
             case ListHouseForSaleCommand list:
                 List(world, data, seat, list, list.Building, list.Price, rent: false);
                 break;
@@ -270,6 +279,13 @@ public sealed class HouseMarket
 
         buyer.Money -= entry.Price;
         seller.Money += entry.Price;
+
+        var kind = rent ? PropertyTransactionKind.Rent : PropertyTransactionKind.House;
+        world.Players.Upkeep.Ledger.Transfer(world, buyer.Index, seller.Index, entry.Name, entry.Price, kind);
+
+        if (entry.Price > 0)
+            world.Economy?.Record(world, Trading.EconomyEvent.Cash(world.Tick, Trading.EconomyFlowKind.Transfer,
+                Trading.EconomySource.HouseMarket, entry.Price, buyer.Index, seller.Index));
         _entries.Remove(building);
         Revision++;
         return (entry, scope, seller, buyer);

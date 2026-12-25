@@ -429,6 +429,11 @@ public sealed partial class World : IDisposable
     public ActionLog? ActionLog { get; set; }
 
     /// <summary>
+    /// Read-only economy observer attached by a dedicated server (null: none). Not saved, not hashed.
+    /// </summary>
+    internal Trading.IEconomyObserver? Economy { get; set; }
+
+    /// <summary>
     /// The event lines for the game's log (fights, relations, crimes, deaths; <see cref="EventLog"/>): the host takes them between ticks.
     /// </summary>
     public EventLog Events { get; } = new();
@@ -838,6 +843,12 @@ public sealed partial class World : IDisposable
     /// (<see cref="Population.NpcRedress"/>); 0: never, as in the game.
     /// </summary>
     public float NpcRedressHours => Settings.Server?.NpcRedressHours ?? 0;
+    /// <summary>
+    /// The server's boss re-gear (<c>--boss-regear</c>, Meitou; docs/simulation.md "NPC redress"): a unique boss whose worn gear a player took
+    /// (all or part of it) gets new gear of its record in the emptied slots this many game hours later unless kidnapped
+    /// (<see cref="Population.NpcRedress"/>); 0: never, as in the game.
+    /// </summary>
+    public float BossRegearHours => Settings.Server?.BossRegearHours ?? 0;
     /// <summary>
     /// The notice a reclaim by eminent domain gives a house's holder, in game hours (<c>--reclaim-notice</c>, Meitou; docs/simulation.md "Eminent
     /// domain"): the server's, else <see cref="Construction.HouseReclaims.DefaultNoticeHours"/>.
@@ -2042,6 +2053,7 @@ public sealed partial class World : IDisposable
         GroundItems.Expire(now);
         SystemOf<Construction.ConstructionSystem>()?.CheckExpiry(this, now);
         _infrastructure.StepRealTime(this, now);
+        Players.Exchange.Maintain(this, now);
     }
 
     /// <summary>
@@ -2772,6 +2784,9 @@ public sealed partial class World : IDisposable
 
         // only while an inn rental rate, link or lease exists
         ("inn rentals", static (World w, ref StateHasher h) => w.Players.InnRentals.Hash(ref h)),
+
+        // only once dedicated-server property upkeep has initialized or stored carries
+        ("property upkeep", static (World w, ref StateHasher h) => w.Players.Upkeep.Hash(ref h)),
 
         ("systems", static (World w, ref StateHasher h) => w.HashSystems(ref h)),
         ("hook faults", static (World w, ref StateHasher h) => w.HashHookFaults(ref h)),

@@ -240,6 +240,9 @@ public static class CharacterEditing
         }
 
         faction.Money -= cost;
+        if (cost > 0)
+            world.Economy?.Record(world, Trading.EconomyEvent.Cash(world.Tick, Trading.EconomyFlowKind.Outflow,
+                Trading.EconomySource.Surgery, cost, faction.Index, -1));
         return true;
     }
 

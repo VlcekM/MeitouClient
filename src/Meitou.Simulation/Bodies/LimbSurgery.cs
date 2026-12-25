@@ -121,7 +121,13 @@ public static class LimbSurgery
     /// section. The item must be a single unit already taken out of the inventory it was in. False, changing nothing, for an item that is no
     /// prosthetic or still in the patient's inventory, a character without an inventory or that stump, and a limb slot already taken.
     /// </summary>
-    public static bool Fit(World world, PopulationData data, CharacterId patient, ItemInstance limb)
+    public static bool Fit(World world, PopulationData data, CharacterId patient, ItemInstance limb) =>
+        Fit(world, data, patient, limb, allowCrushed: false);
+
+    /// <summary>
+    /// Server recovery can fit a destroyed limb directly without creating a severed item or inflicting a wound.
+    /// </summary>
+    internal static bool Fit(World world, PopulationData data, CharacterId patient, ItemInstance limb, bool allowCrushed)
     {
         ArgumentNullException.ThrowIfNull(world);
         ArgumentNullException.ThrowIfNull(data);
@@ -131,7 +137,7 @@ public static class LimbSurgery
         if (table.Phase == TablePhase.Parallel || limb.Quantity != 1 || !table.TryResolveNext(patient, out int slot))
             return false;
         if (table.Cold(slot) is not { Inventory: { } inventory } cold) return false;
-        if (inventory.All().Contains(limb) || InventoryCommands.TryFitLimb(inventory, limb, cold, data.Items) != true)
+        if (inventory.All().Contains(limb) || InventoryCommands.TryFitLimb(inventory, limb, cold, data.Items, allowCrushed) != true)
             return false;
 
         table.LimbsChanged.Enqueue((slot, InventoryCommands.LimbSlotOf(limb.Section), false));

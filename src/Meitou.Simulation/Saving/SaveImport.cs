@@ -389,6 +389,24 @@ public static class SaveImport
             clans.Coalitions.Clear();
             clans.Wars.Clear();
         }
+
+        var dissolvedIds = clans.Clans.Where(c => c.Dissolved).Select(c => c.Id).ToHashSet(StringComparer.Ordinal);
+        if (dissolvedIds.Count > 0)
+        {
+            var boundClans = clans.Bindings.Select(b => b.Faction).ToHashSet(StringComparer.Ordinal);
+            var platoonClans = game.Platoons.Select(p => p.FactionId).ToHashSet(StringComparer.Ordinal);
+            clans.Clans.RemoveAll(c => c.Dissolved
+                && c.Sites.Count == 0
+                && c.Outposts.Count == 0
+                && c.Properties.Count == 0
+                && c.Camps.Count == 0
+                && !boundClans.Contains(c.Id)
+                && !platoonClans.Contains(c.Id));
+
+            clans.PlayerKnown.RemoveAll(dissolvedIds.Contains);
+            foreach (var clan in clans.Clans) clan.Known.RemoveAll(dissolvedIds.Contains);
+            clans.Treaties.RemoveAll(t => dissolvedIds.Contains(t.A) || dissolvedIds.Contains(t.B));
+        }
     }
 
     /// <summary>

@@ -1,4 +1,6 @@
+using Meitou.Data.Save;
 using Meitou.Game.Ui;
+using Meitou.Simulation.Construction;
 using Meitou.Simulation;
 using Meitou.Simulation.Factions;
 using Meitou.Simulation.Player;
@@ -23,7 +25,7 @@ sealed class AdminProperty(Func<(World World, PopulationData Data)?> scope)
     /// <summary>
     /// Ownership and server presence are per clan, even when several share a town marker.
     /// </summary>
-    sealed record Holding(string Owner, bool Abandoned, long LastOnlineUtc, string[] Buildings);
+    sealed record Holding(string Owner, bool Abandoned, long LastOnlineUtc, string[] Buildings, PropertyFinances? Finances);
 
     /// <summary>
     /// The last set published by the frame thread.
@@ -72,11 +74,24 @@ sealed class AdminProperty(Func<(World World, PopulationData Data)?> scope)
         {
             if (world.Players.Of(town.Owner) is not { } faction) continue;
 
-            var names = world.Buildings.All
-                .Where(site => site.Town == town.Number && site.Parent is null)
-                .Select(site => PlayerShops.NameOf(world, site.Id));
+            var sites = world.Buildings.All.Where(site => site.Town == town.Number && site.Parent is null);
+            var holdings = new List<Holding>();
+            var accounts = world.Players.Upkeep.Accounts;
+            var owners = sites.ToLookup(site => world.Players.Of(site.Owner) ?? faction);
+            var names = owners[faction].Select(site => PlayerShops.NameOf(world, site.Id));
+            holdings.Add(Describe(data, faction, names, accounts.For(world, faction.Index, "", town.Number)));
+
+            foreach (var plots in owners)
+            {
+                if (plots.Key == faction) continue;
+
+                var receipts = plots.Select(site => accounts.For(world, plots.Key.Index, site.Id, 0));
+                var buildings = plots.Select(site => PlayerShops.NameOf(world, site.Id));
+                holdings.Add(Describe(data, plots.Key, buildings, Total(receipts)));
+            }
+
             var point = WorldMap.MapPoint(town.Position);
-            yield return new Group(town.Name, point.X, point.Y, true, [Describe(data, faction, names)]);
+            yield return new Group(town.Name, point.X, point.Y, true, [.. holdings]);
         }
     }
 
@@ -86,7 +101,7 @@ sealed class AdminProperty(Func<(World World, PopulationData Data)?> scope)
     /// </summary>
     static IEnumerable<Group> Houses(World world, PopulationData data)
     {
-        var towns = new SortedDictionary<int, List<(PlayerFaction Owner, string House)>>();
+        var towns = new SortedDictionary<int, List<(PlayerFaction Owner, string House, PropertyFinances? Finances)>>();
         foreach (string building in world.Fixtures.TownHouses(world))
         {
             int? owner = world.Fixtures.PropertyOwner(building) ?? world.Buildings.Find(building)?.Owner;
@@ -94,7 +109,13 @@ sealed class AdminProperty(Func<(World World, PopulationData Data)?> scope)
             if (world.Fixtures.TownSiteOf(world, building) is not { } site || site < 0 || site >= data.Sites.Count) continue;
 
             if (!towns.TryGetValue(site, out var houses)) towns[site] = houses = [];
-            houses.Add((faction, PlayerShops.NameOf(world, building)));
+            string name = PlayerShops.NameOf(world, building);
+            var accounts = world.Players.Upkeep.Accounts;
+            houses.Add((faction, name, accounts.For(world, index, building, 0)));
+
+            int landlord = world.Players.Leases.LandlordOf(building);
+            if (landlord >= 0 && landlord != index && world.Players.Of(landlord) is { } lessor)
+                houses.Add((lessor, name + " (landlord)", accounts.For(world, landlord, building, 0)));
         }
 
         foreach (var (site, houses) in towns)
@@ -102,7 +123,7 @@ sealed class AdminProperty(Func<(World World, PopulationData Data)?> scope)
             var town = data.Sites[site];
             var point = WorldMap.MapPoint(town.Position);
             var holdings = houses.GroupBy(h => h.Owner)
-                .Select(group => Describe(data, group.Key, group.Select(h => h.House)))
+                .Select(group => Describe(data, group.Key, group.Select(h => h.House), Total(group.Select(h => h.Finances))))
                 .ToArray();
 
             yield return new Group(town.Town.Name, point.X, point.Y, false, holdings);
@@ -110,10 +131,26 @@ sealed class AdminProperty(Func<(World World, PopulationData Data)?> scope)
     }
 
     /// <summary>
+    /// Sum only the selected faction's properties at this town marker.
+    /// </summary>
+    static PropertyFinances? Total(IEnumerable<PropertyFinances?> amounts)
+    {
+        PropertyFinances? total = null;
+        foreach (var amount in amounts)
+        {
+            if (amount is null) continue;
+
+            total = total is null ? amount : PropertyAccounts.Combine(total, amount);
+        }
+
+        return total;
+    }
+
+    /// <summary>
     /// Use faction identity for grouping. A dissolved clan's name may already be in use again.
     /// </summary>
-    static Holding Describe(PopulationData data, PlayerFaction faction, IEnumerable<string> names) =>
-        new(ClanMembership.FactionLabel(data, faction), faction.Dissolved, faction.LastOnlineUtc, Tally(names));
+    static Holding Describe(PopulationData data, PlayerFaction faction, IEnumerable<string> names, PropertyFinances? finances) =>
+        new(ClanMembership.FactionLabel(data, faction), faction.Dissolved, faction.LastOnlineUtc, Tally(names), finances);
 
     /// <summary>
     /// The names in order, each once, alike ones counted (<c>Wall ×12</c>).

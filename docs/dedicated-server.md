@@ -94,8 +94,12 @@ or pass `--adaptive-send-rate off` to use only the usual send deadlines. This le
 Keys: `listen`, `listenBind`, `transport`, `playerMode`, `maxPlayers`, `public`, `serverName`, `publicPort`, `pauseWhenEmpty`, `adminPauseKey`, `releaseNormalSpeed`, `slowshift`, `sendRate`, `adaptiveSendRate`, `motd`, `freezeOffline`,
 `allowNonLatinNames`, `noOfflineRaids`, `offlineCagesOpen`, `forceCameraLeash`, `noCameraLeash`, `freeBuildingMoves`, `localHiddenSlots`, `sharedHiddenSlots`, `dyeAllGear`, `mutualWar`, `pvpZone`, `learnInPlace`,
 `interactionTime`, `bedHealRate`, `bedrollHealRate`, `navPrebake`, `navPrebakeRadius`, `ragdollProxy`, `animationProxy`, `simThreads`, `pinCores`, `hugePages`, `vendorRespawn`, `dailyRestock`,
+`dailyNpcWages`, `npcShoppingAllowance`, `npcConsumePurchases`, `npcPriceCeiling` ([NPC shopping](simulation.md#npc-shopping)),
+`marketOrderExpiry`, `hideUnfundedBuyOrders`, `suspendAbandonedShops` ([player market cleanup](simulation.md#player-market-cleanup)),
+`townPropertyUpkeep`, `townHouseBuyback` ([property upkeep and house returns](simulation.md#property-upkeep)),
 `perPlayerVendorCats`, `bossAttackSlots`, `bossRespawn`, `bossLeash`, `bossGuards`, `bossGuardRespawn`,
-`nestRespawn`, [`relocateNests`](simulation.md#nest-respawn-meitou-only), `lootRespawn`, `uniqueRespawn`, `barRecruitRespawn`, `npcRedress`,
+`nestRespawn`, [`relocateNests`](simulation.md#nest-respawn-meitou-only), `lootRespawn`, `uniqueRespawn`, `barRecruitRespawn`, `npcRedress`, `bossRegear`,
+`townGuardRespawn`, `policeRespawn`, `civilianRespawn`, `npcProsthetics`, `npcReturnHome`, `prisonerDecay`, `freeOrphanedSlaves` ([town recovery](simulation.md#town-recovery)),
 `npcGateRepair`, `npcDoorRepair`, `npcBuildingRepair`, `npcTurretRepair`, `abandonedHouseReclaim`, `removeEmptyOutposts` ([infrastructure maintenance](simulation.md#infrastructure-maintenance)), `reclaimNotice`, `noLandlords`, `noRoadBuilding`, `noMeitouChatHighlight`, `blueprintRecovery`, `noTakeovers`, `npcRelationsChange`, `noBossAssassination`, `noPlayerShops`,
 `noFeedbackSaves`, `playerQuicksaves`, `playerChatChannels`, `globalChatOptOut`, `maxHousesPerTown`, `chatLocalRadius`, `noVoice`, `voiceRadius`, `charactersPerPlayer`, `coopFactionSize`, `coopSquadSize`, `coopMaxSquads`, `maxCoalitionFactions`, `bossLootClaimSeconds`, `noSparring`, `warOpenReinforcements`, `adminPort`, `adminBind`, `adminPassword`, `rconPort`, `rconBind`, `rconPassword`, `hostToken`, `pluginsDir` ([launch options](launch-options.md)).
 
@@ -132,10 +136,11 @@ Open `http://127.0.0.1:8080/` and sign in as `admin` with that password. HTTP Ba
 Keep the default loopback binding and use an SSH tunnel for remote access. In Docker use `--admin-bind 0.0.0.0`
 with `-p 127.0.0.1:8080:8080` on a trusted container network. Framework-dependent builds require the ASP.NET Core 11 runtime.
 
-The dashboard has six tabs (Overview, Map, Chat, Players, History and Server). Use the arrow keys on a tab to switch views.
+The dashboard has seven tabs (Overview, Economy, Map, Chat, Players, History and Server). Use the arrow keys on a tab to switch views.
 Server holds saves and the console. The address remembers the active tab.
 
 The property filters apply to both map markers and list entries, per owner within each town. Abandoned means a dissolved clan.
+The list includes [today's property finances](simulation.md#property-upkeep) for each visible faction at that marker.
 Minimum inactivity uses real days since the last observed connection of any clan member. Unknown times are excluded for a positive minimum.
 In both game maps, foreign level-zero outposts appear only at the closest multiplayer zoom tier. See [site cleanup](simulation.md#buildings).
 
@@ -191,6 +196,43 @@ so a closed panel costs nothing. Process rates cover the last five seconds.
   and its counts of sends skipped and abandoned and frames dropped. The line's maxima are not read: reading one starts it over.
 - **Process**: uptime, cores busy, working set, managed heap, allocation rate, the GC's share of the time, collections by generation.
 
+### Economy monitoring
+
+Dedicated servers (without `--stop-with-host`) record economy statistics in `economy.sqlite3` under the server data folder,
+retained for 30 real UTC calendar days across restarts even with web administration disabled. Telemetry is read-only and never affects
+gameplay, saves, or state hashes.
+
+- **Access**: the dashboard **Economy** tab (`GET /api/economy?days=<1-30>`, default `7`, protected by the same admin auth) and RCON
+  `economy [--days <1-30>] [--json]` (default `7`).
+- **Circulating cats**: active player faction purses plus code-mod squad `OwnPurse` balances, reserved empty host faction balance (when
+  unplayed in Clans mode), and dissolved faction balances reported separately.
+- **Flows and reconciliation**: inflows (creation into player circulation), outflows (destruction or NPC sinks), internal player-to-player
+  transfers (zero net creation), NPC-only shopping, and `dissolved_exit`. `unattributedCats = (endCats - startCats) - (inflows - outflows -
+  dissolvedExits)` per loaded world. Server restarts with changed balances, save loads, and imports reset the live baseline (`baselineResets`).
+- **Trading volumes**: four mutually exclusive channels (`npc_to_npc`, `npc_to_player`, `player_to_npc`, `player_to_player`) with delivered vs
+  consumed units; trade-window buybacks are tracked separately (`buyback_buy`, `buyback_sell`) to avoid inflating volumes or cashflows.
+- **Item cashflows**: ranked by player sales revenue minus player purchase spend per item record over the window, with same-window buybacks
+  subtracted as reversals. The item cashflow report does not track inventory acquisition costs.
+- **Wealth and alerts**: Gini, median (p50), p90, mean, top-1 and top-10% shares, fixed histogram, active faction table, and deduplicated
+  1-hour unusual wealth growth alerts (`abs_jump_1h`, `rel_jump_1h`, `from_zero_1h`) with top-source attribution and cooldowns.
+- **Overhead**: O(1) in-memory aggregation flushed to SQLite every 60 seconds on a bounded background queue, periodic snapshots every 5 minutes,
+  and capped pending item (`2048`), reported faction (`200`), item (`25`), snapshot (`144`), and alert (`50`) counts.
+
+#### Player GDP
+
+The Economy tab, the `gdp` field of `GET /api/economy` and `economy gdp [--days <1-30>] [--faction <name-or-id>] [--json]`
+report player production in cats. The default window covers seven UTC calendar days including today so far.
+Growth compares the preceding equal window when retained and positive. Thirty-day growth is unavailable with 30 days of retention.
+A faction filter selects one exact name or record ID and keeps its share relative to all player factions.
+
+- Output uses the no-trader item value at completion, including crafted gear quality. The owner's faction receives the credit.
+  Natural resource nodes use the working character's faction. NPC factions and the reserved empty host seat are excluded.
+- Mining and manufacturing deduct recipe inputs per finished unit. Smelting deducts the items destroyed.
+  Farming credits crops that fit in output storage and deducts physical irrigation supplies when drawn. Negative values are possible.
+- New construction uses the house assessment less required materials. Upgrades, repairs, administrative town construction and free builds are excluded.
+- The leaderboard uses current member counts and cash for per-member output and wealth ratios. Imports and exports cover completed
+  player counter sales between factions. They affect the trade balance only. Loot, wages, price changes and transfers add no GDP.
+
 ### Character history
 
 Web administration records player characters from the first observed tick in `characters.sqlite3` under the server data folder.
@@ -230,6 +272,8 @@ idle timeout, and per-IP brute-force lockout (5 wrong passwords lock the IP for 
 frame thread. The web console runs the same commands:
 
 - `help [command]`, `status [--json]`, `players [--json]`, `bans [search] [--json]`, `saves [--json]`
+- `economy gdp [--days <1-30>] [--faction <name-or-id>] [--json]` reports [player GDP](#player-gdp).
+- `economy [--days <1-30>] [--json]`: show economy stats, inflows/outflows by source, reconciliation, wealth distribution, active faction wealth, mutually exclusive trade volumes, item cashflows (with buyback reversals), and unusual wealth growth alerts (30 real days retained)
 - `warnings [player|identity] [--json]`: every warning, the newest first, or one player's (a name of a seat or of an earlier warning); JSON `id`,
   `identity`, `name`, `reason`, `by`, `at` and `seen` (once confirmed)
 - `say <text...>`: announces to every player in chat and on screen (admins in game can also type `/announce <text>` or `/say <text>`)
@@ -275,7 +319,8 @@ Seats are not saved: after a load a player is found only once they have joined a
   (a `StatsEnumerated` name), `hunger <who> <1-300>`, `damage <who> <cut>`, `removelimb <who> [part id]`, `strip <who> [--backpack]`,
   `clear-bounties <who>`, `tp <who> <place>`
 - `kill --radius <m> <place> [--animals]`: everyone living within the radius (at most 2000 m) but player characters; animals only when asked
-- `give <who> "<item>" [qty] [quality] [--equip]`: each target gets the items (quantity 1-1000, quality 0-100); `--equip` wears one and fits a
+- `give <who> "<item>" [qty] [quality] [--equip] [--maker <id or name>] [--model <id or name>] [--level <n>]`: each target gets the items
+  (quantity 1-1000, quality 0-100, or exact weapon grade flags matching the dev console's `give`); `--equip` wears one and fits a
   robotic limb onto the stump of its slot (`removelimb` first; the dev console's `give --equip` does the same)
 - `clearcorpses [radius <x> <z>]`: removes dead non-player corpses (not carried or held) and severed limbs on the ground, everywhere or within the
   radius of a point

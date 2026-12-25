@@ -1,6 +1,5 @@
 using Meitou.Simulation.Factions;
 using Meitou.Simulation.Items;
-using Meitou.Simulation.Player;
 using TownBuilding = Meitou.Data.World.TownBuilding;
 
 namespace Meitou.Simulation.Trading;
@@ -15,7 +14,7 @@ public enum NpcSale : byte
     /// </summary>
     NoItem,
     /// <summary>
-    /// The buyer could not pay or had no room: nothing moved (the unit still counts as bought on the shopping list).
+    /// The buyer could not pay or had no room. No sale took place, but the shopping list counts the unit and any daily top-up stands.
     /// </summary>
     Failed,
     /// <summary>
@@ -61,60 +60,65 @@ public static class NpcTrade
 
         foreach (var (stock, owner, counter, site, priceCounter) in Sellers(world, building, playerFaction))
         {
-            int count = 0;
-            foreach (var item in stock.Items)
-                if (Offered(market, item, function)) count++;
-            if (count == 0) continue;
+            bool human = world.Players.Of(cold.Faction) is not null;
+            bool player = playerFaction >= 0 && (cold.Faction == playerFaction || human);
+            var rules = player || human || cold.IsPlayer ? null : world.Settings.Server;
+            int seller = counter ?? owner?.Faction ?? -1;
+            bool playerShop = seller >= 0 && (seller == playerFaction || world.Players.Of(seller) is not null);
+            int ceilingPercent = playerShop && rules is not null ? rules.NpcPriceCeilingPercent : 0;
 
-            int pick = Rng.Int(roll, count);
-            ItemInstance? chosen = null;
+            bool filterCeiling = ceilingPercent > 0 && priceCounter is not null && !world.TradePriceFilters.Active;
+            if (Choose(stock, market, function, roll, filterCeiling ? priceCounter : null, seller, player, ceilingPercent) is not { } chosen)
+                continue;
 
-            foreach (var item in stock.Items)
-            {
-                if (Offered(market, item, function) && pick-- == 0)
-                {
-                    chosen = item;
-                    break;
-                }
-            }
-
-            if (chosen is null) continue;
-
-            bool player = playerFaction >= 0 && (cold.Faction == playerFaction || world.Players.Of(cold.Faction) is not null);
+            var unit = chosen.WithQuantity(1);
+            long price = Price(world, market, unit, player, buyer, seller, owner, priceCounter);
+            if (ceilingPercent > 0 && ExceedsCeiling(price, market.StackPrice(unit, player, Trader.None, seller), ceilingPercent)) continue;
 
             // A player squad a code mod gave its own purse pays from it, as an NPC squad does (Squad.OwnPurse).
             var squad = world.Squads.Find(cold.SquadId);
             bool shared = player && squad is not { OwnPurse: true };
             var purse = shared ? null : squad;
-            var unit = chosen.WithQuantity(1);
-            int seller = counter ?? owner?.Faction ?? -1;
-            long price = priceCounter is not null && priceCounter.TryGetSalePrice(unit, out int customPrice)
-                ? customPrice
-                : market.StackPrice(unit, player, Trader.None, seller);
-            if (world.TradePriceFilters.Active)
-            {
-                var deal = new TradeDeal(world.Tick, unit.Record, 1, false, table.IdOf(buyer), owner?.Id ?? -1) { Item = unit };
-                price = world.TradePriceFilters.Pass(world, deal, price);
-            }
-            var buyerPurse = Purse(world, cold.Faction);
+
+            if (rules is not null && purse is not null && purse != owner)
+                world.SystemOf<TradeSystem>()?.TopUpShopper(world, purse, rules);
+
+            // Before a game starts the data's player faction has no human faction yet. The first player's purse stands in for it.
+            var buyerPurse = world.Players.OfOrFirst(cold.Faction);
             if ((shared ? buyerPurse.Money : purse?.Money ?? 0) < price) return NpcSale.Failed;
 
-            bool toBuyer = seller >= 0 && (seller == playerFaction || world.Players.Of(seller) is not null) || Rng.Float(Rng.Mix(roll)) <= KeepChance;
-            if (toBuyer && (cold.Inventory is null || TradeSystem.Place(cold.Inventory, unit, 1) == 0))
-                return NpcSale.Failed;
+            bool toBuyer = rules?.NpcConsumePurchases != true && (playerShop || Rng.Float(Rng.Mix(roll)) <= KeepChance);
+
+            if (toBuyer && (cold.Inventory is null || TradeSystem.Place(cold.Inventory, unit, 1) == 0)) return NpcSale.Failed;
 
             TradeSystem.Take(stock, chosen, 1);
             if (shared) buyerPurse.Money -= price;
             else if (purse is not null) purse.Money -= price;
 
-            if (counter is { } counterFaction) Purse(world, counterFaction).Money += price;
-            else if (owner is not null) owner.Money += price;
+            int sellerFaction = owner?.Faction ?? seller;
+            if (counter is { } counterFaction)
+            {
+                var sellerPurse = world.Players.OfOrFirst(counterFaction);
+                sellerFaction = sellerPurse.Index;
+                world.Players.Upkeep.Accounts.SettleSale(world, world.Buildings.Find(site), sellerPurse, price);
+            }
+            else if (owner is not null)
+            {
+                owner.Money += price;
+            }
+
+            if (world.Economy is { } economy)
+            {
+                int buyerFaction = shared ? buyerPurse.Index : cold.Faction;
+                RecordEconomy(world, economy, player, playerShop, buyerFaction, sellerFaction, unit.Record, price, toBuyer);
+            }
 
             if (world.TradeObservers.Active) Report(world, buyer, unit.Record, price, owner?.Id ?? -1, seller, site, toBuyer);
 
             // FUN_1409a14b0: a sale worth more than nothing floats the price over the shopper and posts Sell_Item on it (both only while the interface
             // is shown, which the host decides).
             if (price > 0) Announce(world, buyer, price);
+
             return NpcSale.Sold;
         }
 
@@ -122,10 +126,83 @@ public static class NpcTrade
     }
 
     /// <summary>
-    /// The purse of the human faction at <paramref name="faction"/>; the first player's for any other (<paramref name="faction"/> is then the game
-    /// data's player faction, which a world with no game started has no human faction on).
+    /// Choose a random stack of the wanted function from this seller. No match leaves the shopper's budget untouched. When
+    /// <paramref name="ceilingCounter"/> is provided, stacks priced above <paramref name="ceilingPercent"/> percent of normal are excluded.
     /// </summary>
-    static PlayerFaction Purse(World world, int faction) => world.Players.Of(faction) ?? world.Players.Factions[0];
+    static ItemInstance? Choose(Inventory stock, Market market, int function, ulong roll, Counter? ceilingCounter, int seller, bool player,
+        int ceilingPercent)
+    {
+        int count = 0;
+        foreach (var item in stock.Items)
+            if (Offered(market, item, function) && WithinCeiling(market, item, player, seller, ceilingCounter, ceilingPercent)) count++;
+
+        if (count == 0) return null;
+
+        int pick = Rng.Int(roll, count);
+        foreach (var item in stock.Items)
+        {
+            if (Offered(market, item, function) && WithinCeiling(market, item, player, seller, ceilingCounter, ceilingPercent) && pick-- == 0)
+                return item;
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// Whether <paramref name="price"/> exceeds <paramref name="ceilingPercent"/> percent of <paramref name="normalPrice"/>.
+    /// </summary>
+    static bool ExceedsCeiling(long price, long normalPrice, int ceilingPercent) =>
+        (Int128)price > (Int128)Math.Max(0, normalPrice) * ceilingPercent / 100;
+
+    /// <summary>
+    /// Whether a candidate stack's single-unit price at <paramref name="counter"/> stays within <paramref name="ceilingPercent"/> percent of normal.
+    /// </summary>
+    static bool WithinCeiling(Market market, ItemInstance item, bool player, int seller, Counter? counter, int ceilingPercent)
+    {
+        if (counter is null || ceilingPercent <= 0) return true;
+
+        var unit = item.Quantity == 1 ? item : item.WithQuantity(1);
+        long normal = market.StackPrice(unit, player, Trader.None, seller);
+        long price = counter.TryGetSalePrice(unit, out int customPrice) ? customPrice : normal;
+        return !ExceedsCeiling(price, normal, ceilingPercent);
+    }
+
+    /// <summary>
+    /// The listed or market price after the world's trade price filters.
+    /// </summary>
+    static long Price(World world, Market market, ItemInstance unit, bool player, int buyer, int seller, Squad? owner, Counter? counter)
+    {
+        long price = counter is not null && counter.TryGetSalePrice(unit, out int customPrice)
+            ? customPrice
+            : market.StackPrice(unit, player, Trader.None, seller);
+
+        if (!world.TradePriceFilters.Active) return price;
+
+        var deal = new TradeDeal(world.Tick, unit.Record, 1, false, world.Characters.IdOf(buyer), owner?.Id ?? -1) { Item = unit };
+
+        return world.TradePriceFilters.Pass(world, deal, price);
+    }
+
+    /// <summary>
+    /// Reports a completed shopping purchase across the four mutually exclusive trade channels to the dedicated server's economy observer.
+    /// </summary>
+    static void RecordEconomy(World world, IEconomyObserver economy, bool buyerPlayer, bool playerShop, int buyerFaction, int sellerFaction,
+        string record, long price, bool delivered)
+    {
+        var flow = buyerPlayer && playerShop ? EconomyFlowKind.Transfer
+            : buyerPlayer ? EconomyFlowKind.Outflow
+            : playerShop ? EconomyFlowKind.Inflow
+            : EconomyFlowKind.NpcOnly;
+        var source = buyerPlayer && playerShop ? EconomySource.PlayerShopCounter
+            : buyerPlayer ? EconomySource.PlayerNpcPurchase
+            : playerShop ? EconomySource.NpcShopSale
+            : EconomySource.NpcToNpcShopping;
+        var channel = buyerPlayer && playerShop ? TradeChannel.PlayerToPlayer
+            : buyerPlayer ? TradeChannel.PlayerToNpc
+            : playerShop ? TradeChannel.NpcToPlayer
+            : TradeChannel.NpcToNpc;
+        economy.Record(world, new EconomyEvent(world.Tick, flow, source, channel, price, 1, buyerFaction, sellerFaction, record, delivered));
+    }
 
     /// <summary>
     /// Tells the trade observers of the sale (<see cref="ITradeObserver"/>): one unit from the stock of <paramref name="site"/>, owned by

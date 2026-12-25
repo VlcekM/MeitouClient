@@ -229,7 +229,11 @@ public sealed partial class ArrestSystem : IOrderOwner
     {
         var table = world.Characters;
         var prisoner = table.IdOf(p);
-        world.Players.OfOrFirst(table.Cold(payer)).Money -= price;
+        var payerFaction = world.Players.OfOrFirst(table.Cold(payer));
+        payerFaction.Money -= price;
+        if (price > 0)
+            world.Economy?.Record(world, Trading.EconomyEvent.Cash(world.Tick, Trading.EconomyFlowKind.Outflow,
+                Trading.EconomySource.Bail, price, payerFaction.Index, -1));
         if (pc.Bounties is { } ledger && ledger.BookedFor(Crimes.Factions.Relations, cage.Owner) is { } entry)
         {
             CrimeSystem.ClearBounty(world, p, pc, ledger, entry, CrimeEndReason.Bailed,
@@ -476,6 +480,9 @@ public sealed partial class ArrestSystem : IOrderOwner
 
         int amount = bc.Medical is { Dead: true } ? entry.Amount / 2 : entry.Amount;
         claimer.Money += amount;
+        if (amount > 0)
+            world.Economy?.Record(world, Trading.EconomyEvent.Cash(world.Tick, Trading.EconomyFlowKind.Inflow,
+                Trading.EconomySource.Bounty, amount, -1, claimer.Index));
         entry.Claimed = true;
         world.Post(claimer, Loc.Tr("Received c.{1} reward.", amount));
         world.EmitSound(SoundKind.BountyPaid, carrier, table.Next[carrier].Position);
@@ -527,6 +534,9 @@ public sealed partial class ArrestSystem : IOrderOwner
         int amount = bc.Medical is { Dead: true } ? entry.Amount / 2 : entry.Amount;
         var claimer = world.Players.OfOrFirst(cc);
         claimer.Money += amount;
+        if (amount > 0)
+            world.Economy?.Record(world, Trading.EconomyEvent.Cash(world.Tick, Trading.EconomyFlowKind.Inflow,
+                Trading.EconomySource.Bounty, amount, -1, claimer.Index));
         entry.Claimed = true;
         world.Post(claimer, Loc.Tr("Received c.{1} reward.", amount));
         world.EmitSound(SoundKind.BountyPaid, c, table.Next[c].Position);

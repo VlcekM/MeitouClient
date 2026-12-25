@@ -131,6 +131,27 @@ public sealed class HouseReclaims
     /// </summary>
     internal void Sold(PopulationData data, string building, int buyer, long price) => _deeds[building] = new Deed(IdOf(data, buyer), price);
 
+    /// <summary>
+    /// Drops the market deed recorded for <paramref name="building"/> when it is dismantled, expired or transferred outside the house market.
+    /// </summary>
+    internal void ForgetDeed(string building) => _deeds.Remove(building);
+
+    /// <summary>
+    /// Drops all market deeds held by <paramref name="faction"/> when it dissolves.
+    /// </summary>
+    internal void Dissolving(PopulationData data, int faction)
+    {
+        string id = IdOf(data, faction);
+        foreach (string key in _deeds.Where(kv => kv.Value.HolderId == id).Select(kv => kv.Key).ToList()) _deeds.Remove(key);
+    }
+
+    /// <summary>
+    /// Whether any pending reclaim or market deed still names <paramref name="clanId"/>.
+    /// </summary>
+    internal bool References(string clanId) =>
+        _pending.Values.Any(p => p.HolderId == clanId || p.LandlordId == clanId)
+        || _deeds.Values.Any(d => d.HolderId == clanId);
+
     #endregion
 
     #region Commands
@@ -307,25 +328,13 @@ public sealed class HouseReclaims
     {
         if (_pending.ContainsKey(building)) return false;
         if (TargetOf(world, data, building) is not { ByAdmin: true } target) return false;
-        if (target.Holder.LastOnlineUtc <= 0 || HasOnlineMember(world, target.Holder)) return false;
-        if (now - target.Holder.LastOnlineUtc < (long)(days * TimeSpan.SecondsPerDay)) return false;
+        if (!world.Players.IsInactive(target.Holder, now, days)) return false;
 
         long cost = CostOf(data, target);
         var pending = new Pending(target.Scope.Name, target.Landlord, IdOf(data, target.Landlord), true, target.Holder.Index,
             IdOf(data, target.Holder.Index), cost, world.GameHours);
         Complete(world, data, building, pending);
         return true;
-    }
-
-    /// <summary>
-    /// Whether any connected remote seat plays <paramref name="faction"/>.
-    /// </summary>
-    static bool HasOnlineMember(World world, PlayerFaction faction)
-    {
-        foreach (var seat in world.Players.Seats)
-            if (seat.Id > 0 && !seat.Away && seat.Faction == faction) return true;
-
-        return false;
     }
 
     #endregion
@@ -390,13 +399,26 @@ public sealed class HouseReclaims
 
         if (payer is not null) payer.Money -= pending.Cost;
         target.Holder.Money += pending.Cost;
+        if (pending.Cost > 0)
+            world.Economy?.Record(world, Trading.EconomyEvent.Cash(world.Tick,
+                payer is null ? Trading.EconomyFlowKind.Inflow : Trading.EconomyFlowKind.Transfer,
+                Trading.EconomySource.HouseReclaim, pending.Cost, payer?.Index ?? -1, target.Holder.Index));
 
         // told before the lease ends, so its tenant hears it too
         Tell(world, building, pending, Loc.Tr("{1} was reclaimed by eminent domain for c.{2,num}.", pending.Name, pending.Cost));
         world.Players.Leases.Reclaimed(world, building);
-        PropertyTransfers.Give(world, target.Scope, target.Landlord);
+        HandBack(world, target.Scope, target.Landlord, pending.ByAdmin);
+    }
+
+    /// <summary>
+    /// Restore the town's ownership and release a city house for purchase after a reclaim or a voluntary return.
+    /// </summary>
+    internal void HandBack(World world, PropertyScope scope, int owner, bool city)
+    {
+        string building = scope.Property.Building;
+        PropertyTransfers.Give(world, scope, owner);
         if (world.Buildings.Find(building) is { TownBuilt: true } site) site.Public = true;
-        if (pending.ByAdmin) world.Fixtures.ForSaleAgain(building);
+        if (city) world.Fixtures.ForSaleAgain(building);
 
         _deeds.Remove(building);
     }
@@ -481,7 +503,7 @@ public sealed class HouseReclaims
     /// <summary>
     /// A house's value: its build target times <see cref="ValuePerTarget"/>, at least <see cref="MinimumValue"/>.
     /// </summary>
-    static long ValueOf(PopulationData data, string? record)
+    internal static long ValueOf(PopulationData data, string? record)
     {
         float target = record is not null && data.Db.Find(record) is { } r ? BuildingBuildData.From(r).Target : 0;
         return Math.Max(MinimumValue, (long)(target * ValuePerTarget));

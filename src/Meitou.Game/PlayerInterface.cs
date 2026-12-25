@@ -286,6 +286,11 @@ sealed partial class PlayerInterface(ClientSession session, Func<float, float, f
     internal BiomeBanner BiomeBanner => field ??= new(this);
 
     /// <summary>
+    /// The top-center banner tracking whether the camera pivot is inside the server's PvP zone.
+    /// </summary>
+    internal PvpZoneBanner PvpZoneBanner => field ??= new(this);
+
+    /// <summary>
     /// The multiplayer banner of the player shops in the town the viewer's characters entered.
     /// </summary>
     internal TownShopsNotice TownShops => field ??= new(this);
@@ -991,6 +996,7 @@ sealed partial class PlayerInterface(ClientSession session, Func<float, float, f
         Width = width;
         Height = height;
         BiomeBanner.PollBiome();
+        PvpZoneBanner.Poll();
         TownShops.Poll();
         MessageRoller.PollNotice();
         Chat.Poll();

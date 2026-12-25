@@ -408,7 +408,11 @@ public sealed class InnRentals
 
         tenant.Money -= rent;
         landlord.Money += rent;
+        if (rent > 0)
+            world.Economy?.Record(world, Trading.EconomyEvent.Cash(world.Tick, Trading.EconomyFlowKind.Transfer,
+                Trading.EconomySource.InnRental, rent, tenant.Index, landlord.Index));
         string name = UnitName(data.Db, site);
+        world.Players.Upkeep.Ledger.Transfer(world, tenant.Index, landlord.Index, name, rent, PropertyTransactionKind.Rent);
         var lease = new Lease(name, landlord.Index, HouseReclaims.IdOf(data, landlord.Index), tenant.Index, HouseReclaims.IdOf(data, tenant.Index),
             rent, world.GameHours + PeriodHours, false, -1);
         _leases[primary] = lease;
@@ -535,6 +539,13 @@ public sealed class InnRentals
         {
             tenant.Money -= lease.Rent;
             landlord.Money += lease.Rent;
+
+            FactionMessages.RentPaid(world, tenant, landlord, lease.Rent);
+            world.Players.Upkeep.Ledger.Transfer(world, tenant.Index, landlord.Index, lease.Name, lease.Rent, PropertyTransactionKind.Rent);
+
+            if (lease.Rent > 0)
+                world.Economy?.Record(world, Trading.EconomyEvent.Cash(world.Tick, Trading.EconomyFlowKind.Transfer,
+                    Trading.EconomySource.InnRental, lease.Rent, tenant.Index, landlord.Index));
             _leases[primary] = lease with { Due = lease.Due + PeriodHours, Warned = false };
             return;
         }
@@ -616,6 +627,10 @@ public sealed class InnRentals
         long refund = Math.Min((long)(lease.Rent * unused), Math.Max(0, landlord.Money));
         landlord.Money -= refund;
         tenant.Money += refund;
+        world.Players.Upkeep.Ledger.Transfer(world, landlord.Index, tenant.Index, lease.Name, refund, PropertyTransactionKind.Refund);
+        if (refund > 0)
+            world.Economy?.Record(world, Trading.EconomyEvent.Cash(world.Tick, Trading.EconomyFlowKind.Transfer,
+                Trading.EconomySource.InnRental, refund, landlord.Index, tenant.Index));
     }
 
     /// <summary>

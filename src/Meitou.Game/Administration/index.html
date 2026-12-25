@@ -46,7 +46,8 @@ dialog input{width:100%;flex:auto}
 #tabs{margin:0;gap:2px}
 #tabs button{padding:7px clamp(8px,1.3vw,24px);color:var(--muted);background:none;border-color:transparent;font-weight:400}
 #tabs button:hover{color:var(--ink);background:#201c18}
-#tabs [aria-selected=true],#ranges [aria-pressed=true]{color:var(--ink);background:#494542;border-color:#918b85}
+#ranges button:hover,#econRanges button:hover{color:var(--ink)}
+#tabs [aria-selected=true],#ranges [aria-pressed=true],#econRanges [aria-pressed=true]{color:var(--ink);background:#494542;border-color:#918b85}
 #unread{display:inline-block;width:3ch;margin-left:5px;font-variant-numeric:tabular-nums;font-weight:bold;color:#edb68d}
 #feedback{position:fixed;bottom:22px;left:50%;transform:translateX(-50%);max-width:90vw;max-height:30vh;overflow:auto;z-index:6;
     border:1px solid #795b42;background:#29211b;color:var(--ink);box-shadow:0 4px 24px #0008;padding:12px 20px;overflow-wrap:anywhere}
@@ -213,9 +214,43 @@ select{font:inherit;background:#0b0908;color:inherit;padding:9px;border:1px soli
     #messages{grid-template-columns:minmax(0,1fr) 240px}
     #mapPanel:not(.large) #viewport{max-width:68vh;margin:auto}
 }
+#economy{display:grid;gap:10px}
+#economy h3{font-weight:600;font-size:13px;line-height:1.5;letter-spacing:1px;text-transform:uppercase;color:#cfc4ae;margin:0 0 10px}
+#econRanges{display:flex;gap:2px;align-items:center}
+#econRanges button{font-size:13px;padding:3px 11px;font-weight:400}
+#econSummary dl,#econWealth dl,#econGdp dl{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,140px),1fr));gap:12px;margin:0}
+#econSummary dt,#econWealth dt,#econGdp dt{font-size:13px;color:var(--muted)}
+#econSummary dd,#econWealth dd,#econGdp dd{margin:0;font-size:17px;color:#f3f1ee;font-variant-numeric:tabular-nums}
+#econSummary .warn dd,#econGdp .neg dd{color:#ff9883}
+#econSummary .ok dd,#econGdp .pos dd{color:var(--olive)}
+#econGdp .subhead{display:flex;align-items:baseline;justify-content:space-between;gap:8px;flex-wrap:wrap;margin:14px 0 6px}
+#econGdp h4{margin:0;font-size:12px;font-weight:600;letter-spacing:.7px;text-transform:uppercase;color:var(--muted)}
+#econGdpDaily{min-height:160px}
+#econGdpDaily svg{display:block}
+#econGdpDaily text{font-size:11px;fill:#b8ad9e;font-variant-numeric:tabular-nums}
+#economy .muted{color:var(--muted)}
+.econCharts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.econCharts .plot{min-height:160px}
+.econCharts svg{display:block}
+.econCharts text{font-size:11px;fill:#b8ad9e;font-variant-numeric:tabular-nums}
+.econTables{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;align-items:start}
+.econScroll{overflow:auto;max-height:360px;scrollbar-color:#51483e transparent;scrollbar-width:thin}
+#economy table{width:100%;border-collapse:collapse;font-size:13px;font-variant-numeric:tabular-nums}
+#economy th{text-align:left;color:var(--muted);font-weight:600;padding:6px 8px;border-bottom:1px solid #493e32;white-space:nowrap}
+#economy td{padding:5px 8px;border-bottom:1px solid #2b2621;white-space:nowrap}
+#economy td.num,#economy th.num{text-align:right}
+#economy td.wrap{white-space:normal;overflow-wrap:anywhere;min-width:140px}
+#economy .neg{color:#ff9883}
+#economy .pos{color:var(--olive)}
+#economy .note{display:block;margin-top:8px}
+#econHist .bar{display:grid;grid-template-columns:72px 1fr 48px;align-items:center;gap:8px;font-size:13px;line-height:1.7}
+#econHist .bar i{height:6px;background:#332c26}
+#econHist .bar b{display:block;height:100%;min-width:2px;background:var(--brass)}
+#econHist .bar span:last-child{text-align:right;color:#f3f1ee;font-variant-numeric:tabular-nums}
+@media(max-width:980px){.econCharts,.econTables{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:740px){
     #load .charts{grid-template-columns:minmax(0,1fr)}
-    #tabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:2px}
+    #tabs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:2px}
     #tabs button{font-size:13px;padding:5px 0}
     header{padding:6px 0;margin-bottom:8px}
     #messages{grid-template-columns:minmax(0,1fr)}
@@ -242,6 +277,7 @@ select{font:inherit;background:#0b0908;color:inherit;padding:9px;border:1px soli
     <h1><img src="/meitou.png" alt="" width="34" height="34">Meitou</h1>
     <nav id="tabs" aria-label="Server" role="tablist">
         <button role="tab" id="tab-overview" aria-controls="overview">Overview</button>
+        <button role="tab" id="tab-economy" aria-controls="economy">Economy</button>
         <button role="tab" id="tab-world" aria-controls="world">Map</button>
         <button role="tab" id="tab-chat" aria-controls="messages">Chat<span id="unread"></span></button>
         <button role="tab" id="tab-players" aria-controls="roster">Players</button>
@@ -286,6 +322,82 @@ select{font:inherit;background:#0b0908;color:inherit;padding:9px;border:1px soli
 <section id="live">
     <div id="liveStats"><small>Collecting live stats…</small></div>
     <small>Live stats refresh twice a second. Tick and send rates average the current 10 s interval. Process rates cover five seconds.</small>
+</section>
+</div>
+<div id="economy" role="tabpanel" aria-labelledby="tab-economy" hidden>
+<section id="econSummary">
+    <div class="sectionHead">
+        <h2>Economy &amp; reconciliation</h2>
+        <div id="econRanges" role="group" aria-label="Economy window">
+            <button data-days="1">1d</button>
+            <button data-days="7" aria-pressed="true">7d</button>
+            <button data-days="30">30d</button>
+            <button type="button" id="econRefresh">Refresh</button>
+        </div>
+    </div>
+    <dl id="econKpis"><small>Loading economy statistics…</small></dl>
+    <small id="econRecNote" class="note"></small>
+</section>
+<div class="econCharts">
+    <section>
+        <h3>Circulating player cats</h3>
+        <div class="plot" id="econTrend"></div>
+    </section>
+    <section>
+        <h3>Daily inflows vs outflows</h3>
+        <div class="plot" id="econDaily"></div>
+        <small class="note">Olive: inflows. Coral: outflows. Retained for 30 real UTC days across restarts.</small>
+    </section>
+</div>
+<section id="econGdp">
+    <div class="sectionHead">
+        <h3>Player GDP</h3>
+        <small id="econGdpWindow"></small>
+    </div>
+    <small class="note" style="margin-top:0;margin-bottom:10px">Player factions only (NPCs excluded). Fixed-price output minus inputs. Imports and exports mean player counter trade and do not count toward GDP.</small>
+    <dl id="econGdpKpis"><small>Loading player GDP…</small></dl>
+    <div class="subhead">
+        <h4>Daily player GDP trend (UTC)</h4>
+        <small>Olive bars show gains. Coral bars show losses.</small>
+    </div>
+    <div class="plot" id="econGdpDaily"></div>
+    <div class="subhead">
+        <h4>Faction leaderboard &amp; industry breakdown</h4>
+        <small>* Player counter trade only. Excluded from GDP.</small>
+    </div>
+    <div class="econScroll" id="econGdpFactions"></div>
+</section>
+<div class="econTables">
+    <section>
+        <h3>Flows by source</h3>
+        <div class="econScroll" id="econFlows"></div>
+    </section>
+    <section>
+        <h3>Trading volumes</h3>
+        <div class="econScroll" id="econChannels"></div>
+        <small class="note">Mutually exclusive channels (no double counting). Buyback reversals are shown separately from fresh trades.</small>
+    </section>
+</div>
+<div class="econTables">
+    <section id="econWealth">
+        <h3>Wealth distribution</h3>
+        <dl id="econWealthKpis"></dl>
+        <div id="econHist" style="margin-top:12px"></div>
+    </section>
+    <section>
+        <h3>Active factions</h3>
+        <div class="econScroll" id="econFactions"></div>
+    </section>
+</div>
+<section>
+    <h3>Top items by net cashflow</h3>
+    <small id="econItemNote" class="note" style="margin-top:0;margin-bottom:8px"></small>
+    <div class="econScroll" id="econItems"></div>
+</section>
+<section>
+    <h3>Unusual wealth growth alerts</h3>
+    <small id="econAlertNote" class="note" style="margin-top:0;margin-bottom:8px"></small>
+    <div class="econScroll" id="econAlerts"></div>
 </section>
 </div>
 <div class="grid" id="world" role="tabpanel" aria-labelledby="tab-world" hidden>
@@ -957,6 +1069,7 @@ function filteredProperty() {
 
         const buildings = [];
         const owners = [];
+        const finances = [];
         for (const holding of group.holdings) {
             if (abandoned.checked && !holding.abandoned) continue;
             const elapsed = holding.lastOnlineUtc ? Math.max(0, now - holding.lastOnlineUtc) : null;
@@ -969,13 +1082,14 @@ function filteredProperty() {
                 : Math.floor(elapsed / 86400) + "d ago";
             const label = holding.owner + (holding.abandoned ? " · abandoned" : "") + " · " + age;
             owners.push(label);
+            if (holding.finances) finances.push(propertyFinance(holding.owner, holding.finances));
             for (const building of holding.buildings) buildings.push([label, building]);
         }
         if (!owners.length) continue;
 
         const owner = owners.length === 1 ? owners[0] : owners.length + " factions";
         const names = buildings.map(([label, building]) => owners.length === 1 ? building : label + " — " + building);
-        groups.push({name: group.name, outpost: group.outpost, x: group.x, y: group.y, buildings: names, owner});
+        groups.push({name: group.name, outpost: group.outpost, x: group.x, y: group.y, buildings: names, owner, finances});
     }
     return groups;
 }
@@ -1009,11 +1123,22 @@ function draw() {
     render("#property", groups, propertyRow, "No matching property.");
 }
 
+function propertyFinance(owner, a) {
+    const rows = [
+        ["Property upkeep", a.propertyPaid], ["Building upkeep", a.buildingPaid], ["Gross sales", a.sales],
+        ["Shop fees", a.fees], ["Sales tax paid", a.taxPaid], ["Shop proceeds", a.proceeds], ["Tax income", a.taxReceived]
+    ];
+    const amounts = rows.filter(([label, amount]) => amount || (label === "Shop proceeds" && a.sales))
+        .map(([label, amount]) => label + " " + amount.toLocaleString());
+    return owner + " (today, cats) " + amounts.join(", ");
+}
+
 function propertyRow(group) {
     const article = document.createElement("article");
     const type = group.outpost ? "Player town" : "Owned city buildings";
     article.append(action(group.name, () => scale(Math.max(zoom, 4), group.x, group.y)), " ", element("small", group.owner + " · " + type),
         document.createElement("br"), element("small", group.buildings.join(", ")));
+    for (const line of group.finances) article.append(document.createElement("br"), element("small", line));
     return article;
 }
 
@@ -1747,6 +1872,410 @@ async function watch() {
     }
     if (turn === live.turn && active("overview")) live.timer = setTimeout(watch, wait);
 }
+const econ = {days: 7, timer: 0, loading: false, data: null};
+const econNum = value => Number(value ?? 0).toLocaleString();
+const econPct = value => (Number(value ?? 0) * 100).toFixed(1) + "%";
+const econWhole = value => Number.isFinite(Number(value)) ? Number(value).toLocaleString() : "N/A";
+const econPerMember = value => value != null && Number.isFinite(Number(value)) ? Number(value).toLocaleString(undefined, {maximumFractionDigits: 1}) : "N/A";
+const econSharePct = value => value != null && Number.isFinite(Number(value)) ? Number(value).toFixed(1) + "%" : "N/A";
+const econGrowthPct = value => value === null || value === undefined || !Number.isFinite(Number(value))
+    ? null
+    : Number(value);
+const econGrowthText = value => {
+    const n = econGrowthPct(value);
+    if (n === null) return "N/A";
+    return (n > 0 ? "+" : "") + n.toFixed(1) + "%";
+};
+const econGrowthCls = value => {
+    const n = econGrowthPct(value);
+    if (n === null) return "muted";
+    return n > 0 ? "pos" : n < 0 ? "neg" : "";
+};
+const econWealthRatio = (wealth, gdp) => {
+    const w = Number(wealth), g = Number(gdp);
+    if (!Number.isFinite(w) || !Number.isFinite(g) || g <= 0) return null;
+    return w / g;
+};
+
+function econTile(label, value, cls = "", hint = "") {
+    const box = document.createElement("div");
+    if (cls) box.className = cls;
+    if (hint) box.title = hint;
+    box.append(element("dt", label), element("dd", value));
+    return box;
+}
+
+function econTable(host, headers, rows, emptyText) {
+    if (!rows.length) {
+        host.replaceChildren(element("small", emptyText));
+        return;
+    }
+
+    const table = document.createElement("table");
+    const thead = document.createElement("thead");
+    const hrow = document.createElement("tr");
+    for (const [label, num] of headers) {
+        const th = element("th", label);
+        if (num) th.className = "num";
+        hrow.append(th);
+    }
+    thead.append(hrow);
+    const tbody = document.createElement("tbody");
+    for (const cells of rows) {
+        const tr = document.createElement("tr");
+        for (const cell of cells) {
+            const td = element("td", cell.text);
+            if (cell.cls) td.className = cell.cls;
+            if (cell.title) td.title = cell.title;
+            tr.append(td);
+        }
+        tbody.append(tr);
+    }
+    table.append(thead, tbody);
+    host.replaceChildren(table);
+}
+
+function drawEconTrend(snaps) {
+    const host = find("#econTrend");
+    host.replaceChildren();
+    if (!snaps || snaps.length < 2) {
+        host.append(element("small", "Collecting snapshots (every 5 minutes)"));
+        return;
+    }
+
+    const width = Math.max(260, host.clientWidth), height = 160, left = 56, right = 12, top = 12, bottom = 22;
+    const minT = snaps[0].utcMs, maxT = Math.max(snaps[snaps.length - 1].utcMs, minT + 1);
+    const most = Math.max(1, ...snaps.map(s => s.circulatingCats));
+    const x = t => left + (t - minT) / (maxT - minT) * (width - left - right);
+    const y = v => height - bottom - v / most * (height - top - bottom);
+    const svg = shape("svg", {width, height, role: "img", "aria-label": "Circulating player cats over time"}, host);
+    for (let i = 0; i <= 3; i++) {
+        const v = most / 3 * i;
+        shape("line", {x1: left, x2: width - right, y1: y(v), y2: y(v), stroke: i ? "#2c2622" : "#514539"}, svg);
+        shape("text", {x: left - 6, y: y(v) + 4, "text-anchor": "end"}, svg).textContent = Math.round(v).toLocaleString();
+    }
+    const d = snaps.map((s, i) => (i ? "L" : "M") + x(s.utcMs).toFixed(1) + " " + y(s.circulatingCats).toFixed(1)).join(" ");
+    shape("path", {d, fill: "none", stroke: "#baa87f", "stroke-width": 2, "stroke-linejoin": "round"}, svg);
+    shape("text", {x: left, y: height - 5}, svg).textContent = snaps[0].day;
+    shape("text", {x: width - right, y: height - 5, "text-anchor": "end"}, svg).textContent = snaps[snaps.length - 1].day;
+}
+
+function drawEconDaily(days) {
+    const host = find("#econDaily");
+    host.replaceChildren();
+    if (!days || !days.length) {
+        host.append(element("small", "No daily records yet"));
+        return;
+    }
+
+    const width = Math.max(260, host.clientWidth), height = 160, left = 56, right = 12, top = 12, bottom = 22;
+    const most = Math.max(1, ...days.map(d => Math.max(d.inflowsCats, d.outflowsCats)));
+    const plotW = width - left - right, plotH = height - top - bottom;
+    const slot = plotW / days.length;
+    const barW = Math.max(2, Math.min(18, slot * 0.36));
+    const y = v => height - bottom - v / most * plotH;
+    const svg = shape("svg", {width, height, role: "img", "aria-label": "Daily inflows and outflows"}, host);
+    for (let i = 0; i <= 3; i++) {
+        const v = most / 3 * i;
+        shape("line", {x1: left, x2: width - right, y1: y(v), y2: y(v), stroke: i ? "#2c2622" : "#514539"}, svg);
+        shape("text", {x: left - 6, y: y(v) + 4, "text-anchor": "end"}, svg).textContent = Math.round(v).toLocaleString();
+    }
+    days.forEach((d, i) => {
+        const cx = left + slot * (i + 0.5);
+        const hIn = d.inflowsCats / most * plotH;
+        const hOut = d.outflowsCats / most * plotH;
+        const rIn = shape("rect", {x: (cx - barW - 1).toFixed(1), y: (height - bottom - hIn).toFixed(1), width: barW.toFixed(1), height: hIn.toFixed(1), fill: "#a8b774"}, svg);
+        rIn.append(Object.assign(document.createElementNS("http://www.w3.org/2000/svg", "title"), {textContent: d.day + " inflows: " + econNum(d.inflowsCats)}));
+        const rOut = shape("rect", {x: (cx + 1).toFixed(1), y: (height - bottom - hOut).toFixed(1), width: barW.toFixed(1), height: hOut.toFixed(1), fill: "#e08e79"}, svg);
+        rOut.append(Object.assign(document.createElementNS("http://www.w3.org/2000/svg", "title"), {textContent: d.day + " outflows: " + econNum(d.outflowsCats)}));
+    });
+    shape("text", {x: left, y: height - 5}, svg).textContent = days[0].day;
+    shape("text", {x: width - right, y: height - 5, "text-anchor": "end"}, svg).textContent = days[days.length - 1].day;
+}
+
+function drawEconGdpDaily(days) {
+    const host = find("#econGdpDaily");
+    host.replaceChildren();
+    if (!Array.isArray(days) || !days.length) {
+        host.append(element("small", "No daily player GDP records for this window."));
+        return;
+    }
+
+    const vals = days.map(d => Number(d?.cats ?? 0));
+    const minV = Math.min(0, ...vals);
+    const maxV = Math.max(0, ...vals);
+    const span = Math.max(1, maxV - minV);
+    const width = Math.max(260, host.clientWidth), height = 160, left = 56, right = 12, top = 12, bottom = 22;
+    const plotW = width - left - right, plotH = height - top - bottom;
+    const slot = plotW / days.length;
+    const barW = Math.max(2, Math.min(24, slot * 0.65));
+    const y = v => height - bottom - (v - minV) / span * plotH;
+    const y0 = y(0);
+    const svg = shape("svg", {width, height, role: "img", "aria-label": "Daily player GDP in cats"}, host);
+
+    for (let i = 0; i <= 3; i++) {
+        const v = minV + span / 3 * i;
+        shape("line", {x1: left, x2: width - right, y1: y(v), y2: y(v), stroke: i ? "#2c2622" : "#514539"}, svg);
+        shape("text", {x: left - 6, y: y(v) + 4, "text-anchor": "end"}, svg).textContent = Math.round(v).toLocaleString();
+    }
+    if (minV < 0 && maxV > 0) shape("line", {x1: left, x2: width - right, y1: y0, y2: y0, stroke: "#6e6559"}, svg);
+
+    days.forEach((d, i) => {
+        const v = Number(d?.cats ?? 0);
+        const cx = left + slot * (i + 0.5);
+        const yv = y(v);
+        const topY = Math.min(y0, yv);
+        const barH = Math.abs(yv - y0);
+        const bar = shape("rect", {
+            x: (cx - barW / 2).toFixed(1),
+            y: topY.toFixed(1),
+            width: barW.toFixed(1),
+            height: barH.toFixed(1),
+            fill: v < 0 ? "#e08e79" : "#a8b774",
+        }, svg);
+        const tipText = (d?.day || "Unknown day") + " UTC: " + econNum(v) + " cats";
+        bar.append(Object.assign(document.createElementNS("http://www.w3.org/2000/svg", "title"), {textContent: tipText}));
+    });
+
+    shape("text", {x: left, y: height - 5}, svg).textContent = days[0]?.day || "";
+    if (days.length > 1) shape("text", {x: width - right, y: height - 5, "text-anchor": "end"}, svg).textContent = days[days.length - 1]?.day || "";
+    if (vals.every(v => v === 0)) host.append(element("small", "All daily player GDP values are 0 in this window."));
+}
+
+function drawEconomyGdp(gdp, windowDays) {
+    const windowLabel = find("#econGdpWindow");
+    windowLabel.textContent = windowDays ? windowDays + "d UTC window including today so far" : "";
+    if (!gdp || typeof gdp !== "object") {
+        find("#econGdpKpis").replaceChildren(element("small", "Player GDP data is unavailable."));
+        find("#econGdpDaily").replaceChildren(element("small", "Player GDP trend is unavailable."));
+        find("#econGdpFactions").replaceChildren(element("small", "Player GDP breakdown is unavailable."));
+        return;
+    }
+
+    const factions = Array.isArray(gdp.factions) ? gdp.factions : [];
+    const totalCats = Number(gdp.totalCats ?? 0);
+    const totalMembers = factions.reduce((s, f) => s + Number(f?.members ?? 0), 0);
+    const totalWealth = factions.reduce((s, f) => s + Number(f?.wealthCats ?? 0), 0);
+    const totalMining = factions.reduce((s, f) => s + Number(f?.miningCats ?? 0), 0);
+    const totalAgri = factions.reduce((s, f) => s + Number(f?.agricultureCats ?? 0), 0);
+    const totalMfg = factions.reduce((s, f) => s + Number(f?.manufacturingCats ?? 0), 0);
+    const totalBuild = factions.reduce((s, f) => s + Number(f?.constructionCats ?? 0), 0);
+    const growth = econGrowthPct(gdp.growthPercent);
+    const ratio = econWealthRatio(totalWealth, totalCats);
+
+    find("#econGdpKpis").replaceChildren(
+        econTile("Player GDP (" + windowDays + "d)", econNum(totalCats), totalCats > 0 ? "pos" : totalCats < 0 ? "neg" : "",
+            "Fixed-price player output minus inputs in cats (NPCs excluded)"),
+        econTile("Growth vs prior " + windowDays + "d", growth === null ? "Unavailable" : econGrowthText(growth),
+            econGrowthCls(growth), growth === null ? "Prior equal period unavailable" : "Change vs prior " + windowDays + "-day UTC period"),
+        econTile("Per member", totalMembers > 0 ? econPerMember(totalCats / totalMembers) : "N/A", "",
+            totalMembers > 0 ? econNum(totalMembers) + " total player faction members" : "No player faction members"),
+        econTile("Wealth / GDP", ratio === null ? "N/A" : ratio.toFixed(2) + "x", "",
+            ratio === null ? "Unavailable when player GDP is 0 or negative" : "Total wealth " + econNum(totalWealth) + " cats / player GDP"),
+        econTile("Mining", econNum(totalMining)),
+        econTile("Agriculture", econNum(totalAgri)),
+        econTile("Manufacturing", econNum(totalMfg)),
+        econTile("Construction", econNum(totalBuild)),
+    );
+
+    drawEconGdpDaily(gdp.daily);
+
+    econTable(find("#econGdpFactions"), [
+        ["#", true],
+        ["Faction", false],
+        ["Members", true],
+        ["GDP", true],
+        ["Share", true],
+        ["Growth", true],
+        ["Per member", true],
+        ["Wealth / GDP", true],
+        ["Mining", true],
+        ["Agriculture", true],
+        ["Manufacturing", true],
+        ["Construction", true],
+        ["Imports*", true],
+        ["Exports*", true],
+        ["Trade balance*", true],
+    ], factions.map((f, i) => {
+        const gdpVal = Number(f?.gdpCats ?? 0);
+        const fRatio = econWealthRatio(f?.wealthCats, gdpVal);
+        const fGrowth = econGrowthPct(f?.growthPercent);
+        return [
+            {text: String(i + 1), cls: "num muted"},
+            {text: f?.name || f?.id || "Unknown", cls: "wrap", title: f?.id || ""},
+            {text: econWhole(f?.members), cls: "num"},
+            {text: econNum(gdpVal), cls: "num " + (gdpVal > 0 ? "pos" : gdpVal < 0 ? "neg" : "")},
+            {text: econSharePct(f?.sharePercent), cls: "num"},
+            {
+                text: econGrowthText(f?.growthPercent),
+                cls: "num " + econGrowthCls(f?.growthPercent),
+                title: fGrowth === null ? "Prior equal period unavailable" : "Growth vs prior " + windowDays + "-day UTC period",
+            },
+            {text: econPerMember(f?.perMemberCats), cls: "num"},
+            {
+                text: fRatio === null ? "N/A" : fRatio.toFixed(2) + "x",
+                cls: "num" + (fRatio === null ? " muted" : ""),
+                title: fRatio === null ? "Unavailable when GDP is 0 or negative (wealth: " + econNum(f?.wealthCats) + " cats)" : "Wealth: " + econNum(f?.wealthCats) + " cats",
+            },
+            {text: econNum(f?.miningCats), cls: "num"},
+            {text: econNum(f?.agricultureCats), cls: "num"},
+            {text: econNum(f?.manufacturingCats), cls: "num"},
+            {text: econNum(f?.constructionCats), cls: "num"},
+            {text: econNum(f?.importsCats), cls: "num"},
+            {text: econNum(f?.exportsCats), cls: "num"},
+            {text: econNum(f?.tradeBalanceCats), cls: "num"},
+        ];
+    }), "No player GDP activity recorded in this window.");
+}
+
+function drawEconomy(d) {
+    econ.data = d;
+    const c = d.circulating, r = d.reconciliation, w = d.wealthDistribution;
+    const transferTotal = d.flows.filter(f => f.flowKind === "transfer").reduce((s, f) => s + f.cats, 0);
+    const unattrCls = r.unattributedCats === 0 ? "ok" : "warn";
+    find("#econKpis").replaceChildren(
+        econTile("Circulating cats", econNum(c.total), "", "Active factions + reserved host + own-purse shops"),
+        econTile("Active factions", econNum(c.activeFactions) + " (" + c.activeFactionCount + ")"),
+        econTile("Own-purse shops", econNum(c.ownPurse)),
+        econTile("Reserved host", econNum(c.reservedHost)),
+        econTile("Dissolved (inactive)", econNum(c.dissolved)),
+        econTile("Inflows (" + d.windowDays + "d)", econNum(r.inflowsCats), "ok"),
+        econTile("Outflows (" + d.windowDays + "d)", econNum(r.outflowsCats)),
+        econTile("Transfers (" + d.windowDays + "d)", econNum(transferTotal), "", "Internal player-to-player moves (zero net creation)"),
+        econTile("Unattributed", econNum(r.unattributedCats), unattrCls, "Actual minus attributed balance change inside loaded worlds"),
+        econTile("Baseline resets", econNum(r.baselineResets), "", "Restarts with changed balance, save loads, and imports"),
+    );
+    find("#econRecNote").textContent = r.definition + " Window: " + d.minDay + " to " + d.maxDay + " UTC.";
+
+    drawEconTrend(d.snapshots);
+    drawEconDaily(d.daily);
+    drawEconomyGdp(d.gdp, d.windowDays);
+
+    econTable(find("#econFlows"), [["Kind", false], ["Source", false], ["Cats", true], ["Tx", true], ["Units", true]],
+        d.flows.map(f => [
+            {text: f.flowKind},
+            {text: f.source},
+            {text: econNum(f.cats), cls: "num"},
+            {text: econNum(f.count), cls: "num"},
+            {text: econNum(f.units), cls: "num"},
+        ]), "No flows recorded in this window.");
+
+    econTable(find("#econChannels"), [["Channel", false], ["Cats", true], ["Deals", true], ["Units", true], ["Delivered", true], ["Consumed", true], ["Buyback cats", true]],
+        d.tradeChannels.map(ch => [
+            {text: ch.channel},
+            {text: econNum(ch.cats), cls: "num"},
+            {text: econNum(ch.count), cls: "num"},
+            {text: econNum(ch.units), cls: "num"},
+            {text: econNum(ch.deliveredUnits), cls: "num"},
+            {text: econNum(ch.consumedUnits), cls: "num"},
+            {text: econNum(ch.buybackCats), cls: "num"},
+        ]), "No trades recorded in this window.");
+
+    find("#econWealthKpis").replaceChildren(
+        econTile("Factions", econNum(w.count)),
+        econTile("Gini", w.count ? Number(w.gini).toFixed(3) : "0.000"),
+        econTile("Median (p50)", econNum(w.p50)),
+        econTile("p90", econNum(w.p90)),
+        econTile("Mean", econNum(w.mean)),
+        econTile("Top 1 share", econPct(w.top1Share)),
+        econTile("Top 10% share", econPct(w.top10Share)),
+    );
+    const maxBucket = Math.max(1, ...(w.histogram || []).map(b => b.count));
+    const histNodes = (w.histogram || []).map(b => {
+        const row = document.createElement("div");
+        const track = document.createElement("i");
+        const fill = document.createElement("b");
+        row.className = "bar";
+        fill.style.width = (b.count / maxBucket * 100).toFixed(1) + "%";
+        track.append(fill);
+        row.append(element("span", b.label), track, element("span", econNum(b.count)));
+        return row;
+    });
+    find("#econHist").replaceChildren(...histNodes);
+
+    econTable(find("#econFactions"), [["Faction", false], ["Cats", true], ["Own purse", true], ["Total", true], ["Share", true], ["In today", true], ["Out today", true], ["Deals", true], ["Chars", true], ["On", true]],
+        d.factions.items.map(f => [
+            {text: f.name, cls: "wrap", title: f.id},
+            {text: econNum(f.money), cls: "num"},
+            {text: econNum(f.ownPurse), cls: "num"},
+            {text: econNum(f.totalWealth), cls: "num"},
+            {text: econPct(f.share), cls: "num"},
+            {text: econNum(f.inflowsToday), cls: "num"},
+            {text: econNum(f.outflowsToday), cls: "num"},
+            {text: econNum(f.tradeDealsToday), cls: "num"},
+            {text: econNum(f.characters), cls: "num"},
+            {text: econNum(f.online), cls: "num"},
+        ]), "No active player factions.");
+
+    find("#econItemNote").textContent = d.topItems.definition;
+    econTable(find("#econItems"), [["Item", false], ["Net cashflow", true], ["Sell rev", true], ["Sell units", true], ["NPC sell", true], ["Player sell", true], ["Buy spend", true], ["Buy units", true], ["Buyback rev", true], ["Avg sell", true], ["Avg buy", true]],
+        d.topItems.items.map(i => [
+            {text: i.name, cls: "wrap", title: i.record},
+            {text: econNum(i.netCashflowCats), cls: "num " + (i.netCashflowCats < 0 ? "neg" : i.netCashflowCats > 0 ? "pos" : "")},
+            {text: econNum(i.sellRevenueCats), cls: "num"},
+            {text: econNum(i.sellUnits), cls: "num"},
+            {text: econNum(i.npcSellCats), cls: "num"},
+            {text: econNum(i.playerSellCats), cls: "num"},
+            {text: econNum(i.buySpendCats), cls: "num"},
+            {text: econNum(i.buyUnits), cls: "num"},
+            {text: econNum(i.buybackReversalCats), cls: "num"},
+            {text: econNum(i.avgSellPrice), cls: "num"},
+            {text: econNum(i.avgBuyPrice), cls: "num"},
+        ]), "No player item trades recorded in this window.");
+
+    const t = d.alerts.thresholds;
+    find("#econAlertNote").textContent = "Triggers inside " + t.windowMinutes + " min: gain >= " + econNum(t.absJumpCats)
+        + " cats, or >= " + econNum(t.relMinCats) + " cats and >= " + Math.round(t.relRatio * 100) + "% growth, or >= "
+        + econNum(t.fromZeroCats) + " from zero (cooldown " + t.cooldownMinutes + " min unless doubled).";
+    econTable(find("#econAlerts"), [["Time (UTC)", false], ["Faction", false], ["Kind", false], ["Delta", true], ["From", true], ["To", true], ["Top source", false], ["In", true], ["Out", true], ["Net xfer", true], ["Detail", false]],
+        d.alerts.items.map(a => [
+            {text: new Date(a.utcMs).toISOString().slice(0, 16).replace("T", " ")},
+            {text: a.factionName, title: a.factionId},
+            {text: a.kind},
+            {text: "+" + econNum(a.deltaCats), cls: "num pos"},
+            {text: econNum(a.startCats), cls: "num"},
+            {text: econNum(a.endCats), cls: "num"},
+            {text: a.topSource},
+            {text: econNum(a.inflowsCats), cls: "num"},
+            {text: econNum(a.outflowsCats), cls: "num"},
+            {text: econNum(a.netTransfersCats), cls: "num"},
+            {text: a.detail, cls: "wrap"},
+        ]), "No unusual wealth growth alerts recorded in the last 30 days.");
+}
+
+async function loadEconomy() {
+    clearTimeout(econ.timer);
+    if (!active("economy") || econ.loading) return;
+
+    econ.loading = true;
+    try {
+        const text = await request("/api/economy?days=" + econ.days);
+        if (text) drawEconomy(JSON.parse(text));
+    } catch {
+        // The header shows server reachability; keep the last rendered snapshot.
+    } finally {
+        econ.loading = false;
+    }
+    if (active("economy")) econ.timer = setTimeout(loadEconomy, 15000);
+}
+
+for (const button of document.querySelectorAll("#econRanges button[data-days]")) {
+    button.onclick = () => {
+        econ.days = Number(button.dataset.days);
+        for (const other of document.querySelectorAll("#econRanges button[data-days]"))
+            other.setAttribute("aria-pressed", other === button);
+        loadEconomy();
+    };
+}
+find("#econRefresh").onclick = loadEconomy;
+new ResizeObserver(() => {
+    if (active("economy") && econ.data) {
+        drawEconTrend(econ.data.snapshots);
+        drawEconDaily(econ.data.daily);
+        if (econ.data.gdp) drawEconGdpDaily(econ.data.gdp.daily);
+    }
+}).observe(find("#economy"));
+
 const tabs = [...document.querySelectorAll("#tabs button")];
 function openTab(tab, push = true) {
     for (const item of tabs) {
@@ -1763,6 +2292,7 @@ function openTab(tab, push = true) {
     showPlayers();
     if (active("messages") && following) follow();
     if (active("overview")) drawLoad();
+    if (active("economy")) loadEconomy();
     if (active("world")) relayout();
     if (active("events") && !historyRequest) historyPage();
     watch();

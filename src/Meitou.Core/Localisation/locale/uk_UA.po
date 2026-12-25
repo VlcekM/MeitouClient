@@ -8864,6 +8864,9 @@ msgstr "Повідомлення дня"
 msgid "PvP zone: {1}"
 msgstr "Зона PvP: {1}"
 
+msgid "Left PvP zone: {1}"
+msgstr "Ви покинули зону PvP: {1}"
+
 msgid "Characters standing in the PvP zone may attack and rob each other without a war, and doing so starts none."
 msgstr "Персонажі, що стоять у зоні PvP, можуть нападати одне на одного й грабувати без війни, і це її не починає."
 
@@ -11570,6 +11573,12 @@ msgstr "Відновлення спорядження NPC"
 msgid "An NPC whose worn gear a player took gets clothes, armour and weapons again after this many game hours (0: never)."
 msgstr "NPC, у якого гравець забрав надіте спорядження, знову отримує одяг, броню й зброю через стільки ігрових годин (0: ніколи)."
 
+msgid "Boss gear respawn"
+msgstr "Відновлення спорядження босів"
+
+msgid "A looted or partially looted unique boss re-gears emptied slots after this many game hours unless kidnapped (0: never)."
+msgstr "Повністю або частково обчищений унікальний бос знову споряджає порожні комірки через стільки ігрових годин, якщо його не викрадено (0: ніколи)."
+
 msgid "Bar recruit respawn"
 msgstr "Відновлення рекрутів у барах"
 
@@ -13028,3 +13037,93 @@ msgstr "Фільтр за будинком, містом або власнико
 
 msgid "Average price"
 msgstr "Середня ціна"
+
+msgid "Finances today"
+msgstr "Фінанси за сьогодні"
+
+msgid "Property upkeep"
+msgstr "Утримання нерухомості"
+
+msgid "Building upkeep"
+msgstr "Утримання будівель"
+
+msgid "Gross sales"
+msgstr "Валові продажі"
+
+msgid "Shop fees"
+msgstr "Комісії крамниці"
+
+msgid "Sales tax paid"
+msgstr "Сплачений податок з продажу"
+
+msgid "Shop proceeds"
+msgstr "Чистий виторг крамниці"
+
+msgid "Tax income"
+msgstr "Податкові надходження"
+
+msgid "Paid c.{1,num} in upkeep."
+msgstr "На утримання сплачено c.{1,num}."
+
+msgid "Paid c.{1,num} in rent."
+msgstr "За оренду сплачено c.{1,num}."
+
+msgid "Received c.{1,num} in rent."
+msgstr "За оренду отримано c.{1,num}."
+
+msgid "Fee ledger"
+msgstr "Журнал платежів"
+
+msgid "No transactions yet"
+msgstr "Операцій ще немає"
+
+msgid "Rent refund"
+msgstr "Повернення орендної плати"
+
+msgid "House purchase"
+msgstr "Купівля будинку"
+
+msgid "House sale"
+msgstr "Продаж будинку"
+
+msgid "Income"
+msgstr "Доходи"
+
+msgid "Expenses"
+msgstr "Витрати"
+
+msgid "Net"
+msgstr "Разом"
+
+msgid "+c.{1,num}"
+msgstr "+c.{1,num}"
+
+msgid "-c.{1,num}"
+msgstr "-c.{1,num}"
+
+msgid "Sell back to city"
+msgstr "Продати місту"
+
+msgid "Return to owner"
+msgstr "Повернути власнику"
+
+msgid "Sell {1} back to the city for c.{2,num}? Furniture and stored items go with the house."
+msgstr "Продати {1} місту за c.{2,num}? Меблі та речі у сховищах перейдуть місту разом із будинком."
+
+msgid "Are you sure you want to return {1} to the owner of {2} for free? Furniture and stored items go with it."
+msgstr "Ви впевнені, що хочете безкоштовно повернути {1} власнику аванпосту \"{2}\"? Меблі та речі у сховищах також перейдуть власнику."
+
+msgid "This property can no longer be returned on those terms."
+msgstr "Повернути нерухомість на цих умовах уже неможливо."
+
+msgid "Returned {1} to the outpost owner."
+msgstr "Ви повернули {1} власнику аванпосту."
+
+msgid "Sold {1} back to the city for c.{2,num}."
+msgstr "Ви продали {1} місту за c.{2,num}."
+
+msgid "Houses in NPC towns cost {1,num}% of their assessed value per game day in upkeep."
+msgstr "Утримання будинків у містах НІП коштує {1,num}% від оціночної вартості за ігровий день."
+
+msgid "In Properties, sell a house back to the city for {1,num}% of its current city price."
+msgstr "У розділі \"Володіння\" можна продати будинок місту за {1,num}% від його поточної ціни в місті."

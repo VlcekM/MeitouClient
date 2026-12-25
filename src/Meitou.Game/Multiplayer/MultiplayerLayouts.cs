@@ -418,6 +418,21 @@ static class MultiplayerLayouts
         """);
 
     /// <summary>
+    /// The Faithful HUD banner shown while the camera is inside the server's PvP zone and briefly after leaving it (<see cref="Ui.PvpZoneBanner"/>).
+    /// </summary>
+    public static MyGuiLayout PvpZoneBanner() => MyGuiReader.ParseLayout($"""
+        <MyGUI type="Layout">
+          <Widget type="Widget" skin="Kenshi_FloatingPanelSkin" position_real="0.38 0.012 0.24 0.036" layer="Middle" name="PvpZoneBanner">
+            <Widget type="TextBox" skin="Kenshi_TextboxStandardText" position_real="0.03 0.08 0.94 0.84" name="PvpZoneTitle">
+              <Property key="TextAlign" value="Center"/>
+              <Property key="TextColour" value="{MyGuiColours.PanelInk}"/>
+              <Property key="NeedMouse" value="false"/>
+            </Widget>
+          </Widget>
+        </MyGUI>
+        """);
+
+    /// <summary>
     /// The Faithful HUD notification widget for incoming player pick-up offers (<see cref="Ui.CarryOfferBanner"/>), below the town shops banner.
     /// </summary>
     public static MyGuiLayout CarryOfferBanner() => MyGuiReader.ParseLayout($"""

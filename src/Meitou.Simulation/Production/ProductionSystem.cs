@@ -2273,7 +2273,7 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
             return CraftStep(world, m, skill, s, dt, fast);
         }
 
-        if (m.Farm is null) return ProduceStep(world, m, s, dt);
+        if (m.Farm is null) return ProduceStep(world, m, s, dt, cold.Faction);
 
         m.FarmerSkillTotal += Effective(cold, StatsEnumerated.Farming) / 100;
         return HarvestStep(world, i, m, skill, s, dt);
@@ -2323,7 +2323,7 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
     /// One operator's work on a producer (<b>Observed</b>, <c>FUN_140298700</c>): <c>yield x rate x dt x P x s x option</c>, clamped to what the
     /// inputs hold and the output has room for (<c>vfunc_185</c>); the inputs are drawn and each 0.999 of progress makes one output item.
     /// </summary>
-    bool ProduceStep(World world, Machine m, float s, float dt)
+    bool ProduceStep(World world, Machine m, float s, float dt, int? operatorFaction = null)
     {
         if (m.Output is not { } output) return false;
 
@@ -2354,6 +2354,7 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
             input.Level = MathF.Max(0, input.Level - need);
         }
 
+        int before = output.Count;
         output.Progress += amount;
         while (output.Progress >= 0.999f && !output.Full)
         {
@@ -2362,6 +2363,12 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
         }
 
         if (output.Full) output.Progress = 0;
+        if (output.Count > before && world.Economy is { } economy)
+        {
+            int owner = IsNatural(m.Site) && operatorFaction is { } worker ? worker : Site(world, m)?.Owner ?? -1;
+            economy.Produced(world, owner, m, output.Count - before);
+        }
+
         return true;
     }
 
@@ -2550,6 +2557,7 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
     {
         input.Count--;
         input.Level += 1;
+        if (m.Farm is not null) world.Economy?.Irrigated(world, world.Buildings.Find(m.Site)?.Owner ?? -1, input.Item);
         ItemUseObservers.Report(world, ItemUseKind.MachineInput, input.Item, CharacterId.None, m.Site, 1, true);
     }
 
@@ -2637,7 +2645,10 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
             }
 
             int made = PlantYield(world, m, farming);
-            output.Count = Math.Min(output.Recipe.Capacity, output.Count + made);
+            int before = output.Count;
+            output.Count = Math.Min(output.Recipe.Capacity, before + made);
+            if (output.Count > before) world.Economy?.Produced(world, Site(world, m)?.Owner ?? -1, m, output.Count - before);
+
             f.HarvestProgress = 0;
             NextPlant(f);
             if (made == 0) HarvestFailed(world, worker);

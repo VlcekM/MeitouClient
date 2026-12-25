@@ -216,6 +216,19 @@ public static class MachineSave
 
         if (saveItems.Count == 0)
         {
+            if (inventoryId is null)
+            {
+                while (inventory is not null)
+                {
+                    SaveInventory.Replace(file, inventory, [], IdOf);
+                    file.Records.Remove(inventory);
+                    inventory = ListedInventory(file, instance);
+                    if (inventory is not null) instance.States.Remove(inventory.StringId);
+                }
+
+                return null;
+            }
+
             if (inventory is null) return null;
             SaveInventory.Replace(file, inventory, [], IdOf);
             file.Records.Remove(inventory);

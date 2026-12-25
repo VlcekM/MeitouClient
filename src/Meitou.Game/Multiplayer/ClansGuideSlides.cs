@@ -73,7 +73,7 @@ static class ClansGuideSlides
                 Loc.Tr("List bought town houses or outpost plots for daily rent on the Market, giving tenants full use of doors, storages, and outpost gates. You can also set daily rent on beds and linked chests for an inn, or configure four-tier building access.")),
             new(SlideAssets[5].Id, SlideAssets[5].ResourceName, SlideAssets[5].TextureKey,
                 Loc.Tr("Property Transfers & Town Rules"),
-                Loc.Tr("Select any house or outpost you own and click Give to transfer or sell it directly to another clan. Servers can cap how many houses one clan may own per town, and towns can reclaim unused houses via eminent domain with compensation after the notice period.")),
+                PropertyGuide(rules)),
             new(SlideAssets[6].Id, SlideAssets[6].ResourceName, SlideAssets[6].TextureKey,
                 Loc.Tr("Coalitions, Wars & Pings"),
                 Loc.Tr("Form temporary Coalitions on the Faction tab to share allies, Coalition chat, live map pins, four-tier building access, and boss loot claims without merging bases. Hold Alt and drag in the world to drop Rally, Target, Defend, or Medic pings.")),
@@ -93,6 +93,23 @@ static class ClansGuideSlides
                 Loc.Tr("Unstuck & Clan Restart"),
                 Loc.Tr("Type /unstuck in chat to move selected characters out of terrain or another player's walled outpost to the nearest safe walkable spot. If your clan is wiped out or you want a fresh start, use Restart Clan from the pause menu to begin anew.")),
         ];
+    }
+
+    /// <summary>
+    /// Show enabled city charges and refunds first, using the connected server's rates.
+    /// </summary>
+    static string PropertyGuide(WorldRules rules)
+    {
+        var lines = new List<string>(3);
+        if (rules.TownPropertyUpkeepPercent > 0)
+            lines.Add(Loc.Tr("Houses in NPC towns cost {1,num}% of their assessed value per game day in upkeep.", rules.TownPropertyUpkeepPercent));
+
+        if (rules.TownHouseBuybackPercent > 0)
+            lines.Add(Loc.Tr("In Properties, sell a house back to the city for {1,num}% of its current city price.", rules.TownHouseBuybackPercent));
+
+        lines.Add(Loc.Tr("Select any house or outpost you own and click Give to transfer or sell it directly to another clan. Servers can cap how many houses one clan may own per town, and towns can reclaim unused houses via eminent domain with compensation after the notice period."));
+
+        return string.Join("\n\n", lines);
     }
 
     #endregion

@@ -1736,6 +1736,12 @@ public sealed record WorldSnapshot(
     /// </summary>
     [SnapshotBucket(SnapshotBucket.Faction)]
     public IReadOnlyList<Construction.FactionPropertyEntry> FactionProperties { get; init; } = [];
+
+    /// <summary>
+    /// Recent property payments and income for this faction, including properties since sold.
+    /// </summary>
+    [SnapshotBucket(SnapshotBucket.Faction)]
+    public IReadOnlyList<Data.Save.PropertyTransaction> PropertyLedger { get; init; } = [];
     /// <summary>
     /// The town houses any player's faction owns (<see cref="Locks.FixtureRegistry.PlayedProperties"/>): indoor placement refuses those of another
     /// player's faction.
@@ -2137,6 +2143,7 @@ public sealed record WorldSnapshot(
             UnlockedBuildings = faction.UnlockedBuildings,
             OwnedTownBuildings = faction.OwnedTownBuildings,
             FactionProperties = faction.FactionProperties,
+            PropertyLedger = faction.PropertyLedger,
             Research = faction.Research,
             OwnedTowns = faction.OwnedTowns,
             CraftStations = faction.CraftStations,

@@ -414,8 +414,20 @@ sealed class CharacterTrading(DialogueSystem system, PopulationData data)
             else Sell(world, c, sc, t.Player);
         }
 
-        if (t.Kind == CharacterTradeKind.SlaveSelling) customer.Money += total;   // the slaver's purse is not touched
-        else if (customer.Money >= total) customer.Money -= total;
+        if (t.Kind == CharacterTradeKind.SlaveSelling)
+        {
+            customer.Money += total;   // the slaver's purse is not touched
+            if (total > 0)
+                world.Economy?.Record(world, Trading.EconomyEvent.Cash(world.Tick, Trading.EconomyFlowKind.Inflow,
+                    Trading.EconomySource.SlaveSale, total, -1, customer.Index, chosen.Count));
+        }
+        else if (customer.Money >= total)
+        {
+            customer.Money -= total;
+            if (total > 0)
+                world.Economy?.Record(world, Trading.EconomyEvent.Cash(world.Tick, Trading.EconomyFlowKind.Outflow,
+                    Trading.EconomySource.SlavePurchase, total, customer.Index, -1, chosen.Count));
+        }
     }
 
     /// <summary>
@@ -507,7 +519,13 @@ sealed class CharacterTrading(DialogueSystem system, PopulationData data)
             bought.Add(table.IdOf(slot));
         }
 
-        if (customerFaction.Money >= total) customerFaction.Money -= total;
+        if (customerFaction.Money >= total)
+        {
+            customerFaction.Money -= total;
+            if (total > 0)
+                world.Economy?.Record(world, Trading.EconomyEvent.Cash(world.Tick, Trading.EconomyFlowKind.Outflow,
+                    Trading.EconomySource.AnimalPurchase, total, customerFaction.Index, -1, chosen.Count));
+        }
 
         system.OpenAnimalEditor(buyerSeat.Id, t.Slaver, bought);
     }

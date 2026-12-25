@@ -59,6 +59,16 @@ sealed class ServerHubHost : IDisposable
     readonly PlayerPositionHistory? _positions;
 
     /// <summary>
+    /// Dedicated server 30-day economy statistics and monitoring, independent of the web dashboard.
+    /// </summary>
+    readonly Administration.EconomyMonitor? _economy;
+
+    /// <summary>
+    /// Dedicated server economy monitor, or null on client-hosted runs.
+    /// </summary>
+    internal Administration.EconomyMonitor? Economy => _economy;
+
+    /// <summary>
     /// What the server says of itself to anyone who asks on its UDP port.
     /// </summary>
     readonly ServerIdentity _identity;
@@ -121,7 +131,11 @@ sealed class ServerHubHost : IDisposable
 
         _identity = new ServerIdentity(options, parity);
         if (listener is UdpServerListener udp) udp.Query = () => _identity.Info;
-        if (!options.StopWithHost) _positions = new PlayerPositionHistory();
+        if (!options.StopWithHost)
+        {
+            _positions = new PlayerPositionHistory();
+            _economy = new Administration.EconomyMonitor();
+        }
         if (options.Public) _listing = new ServerListing(options.PublicPort ?? port);
     }
 
@@ -256,6 +270,11 @@ sealed class ServerHubHost : IDisposable
     {
         _hub.Frame(world);
         _positions?.Sample(_hub, world);
+        if (_economy is not null)
+        {
+            world.Economy ??= _economy;
+            _economy.Sample(world);
+        }
         _watchdog?.Observe(_hub.HostConnected, _hub.HostLeft);
         _identity.Update(_hub, world);
         TellHostOfListing();
@@ -306,5 +325,6 @@ sealed class ServerHubHost : IDisposable
         _hosting?.Dispose();
         _hub.Dispose();
         _positions?.Dispose();
+        _economy?.Dispose();
     }
 }

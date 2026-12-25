@@ -141,6 +141,16 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
     /// The server's NPC redress (<see cref="World.NpcRedressHours"/>): NPCs players stripped get gear of their record again.
     /// </summary>
     readonly NpcRedress _redress;
+
+    /// <summary>
+    /// Dedicated server prosthetics and stranded residents.
+    /// </summary>
+    readonly NpcRecovery _recovery;
+
+    /// <summary>
+    /// Dedicated server town population targets.
+    /// </summary>
+    readonly TownReplenishment _replenishment;
     /// <summary>
     /// The server's loot respawn for camps (<see cref="World.LootRespawnHours"/>): a camp's items that are gone are laid again.
     /// </summary>
@@ -300,6 +310,8 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
         _nestRespawn = new NestRespawn(this, data, this._settings);
         _barRecruits = new BarRecruitRespawn(this, data);
         _redress = new NpcRedress(this, data, _assembly);
+        _recovery = new NpcRecovery(this, data);
+        _replenishment = new TownReplenishment(this, data, _vendors, _bosses);
         _campLoot = new CampLootRespawn(this);
         if (!this._settings.Background) return;
         _work = [];
@@ -447,12 +459,13 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
         world.Players.Reclaims.Step(world, _data);
         world.Players.Leases.Step(world, _data);
         world.Players.InnRentals.Step(world, _data);
+        world.Players.Upkeep.Step(world, _data);
         Diplomacy.Step(world, _data);
+        ClanDissolution.Step(world, _data);
         world.Players.Coalitions.Step(world, _data);
         world.Players.Wars.Step(world, _data);
         world.Players.BossClaims.Step(world);
         Leadership.Step(world);
-        ClanDissolution.Step(world, _data);
         foreach (var c in commands)
         {
             if (c is FocusCommand f) NoteFocus(world, f);
@@ -2322,7 +2335,7 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
         Size = Math.Max(squad.SpawnSize, loaded ? squad.Members.Count : stored!.Members.Count),
         Regenerate = !loaded && stored!.Members.Count == 0,
         Position = at,
-        Money = squad.Money,
+        Purse = squad.Purse,
         Package = package,
         Stored = stored,
         IntactFlag = squad.Ai?.Intact ?? true,

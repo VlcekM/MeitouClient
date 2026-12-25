@@ -47,9 +47,20 @@ static class ServerConfigFile
         ("--nav-prebake-radius", true), ("--ragdoll-proxy", true), ("--animation-proxy", true), ("--sim-threads", true),
         ("--pin-cores", true), ("--huge-pages", true), ("--vendor-respawn", false),
         ("--daily-restock", false), ("--per-player-vendor-cats", false),
+        ("--daily-npc-wages", false), ("--npc-shopping-allowance", true), ("--npc-consume-purchases", false),
+        ("--npc-price-ceiling", true), ("--market-order-expiry", true), ("--hide-unfunded-buy-orders", false),
+        ("--suspend-abandoned-shops", false),
+        ("--town-property-upkeep", true), ("--town-house-buyback", true),
         ("--boss-attack-slots", true), ("--boss-respawn", true), ("--boss-leash", true), ("--boss-guards", true),
         ("--boss-guard-respawn", true), ("--nest-respawn", true), ("--relocate-nests", false), ("--loot-respawn", true),
-        ("--unique-respawn", true), ("--bar-recruit-respawn", true), ("--npc-redress", true),
+        ("--unique-respawn", true), ("--bar-recruit-respawn", true), ("--npc-redress", true), ("--boss-regear", true),
+        ("--town-guard-respawn", true),
+        ("--police-respawn", true),
+        ("--civilian-respawn", true),
+        ("--npc-prosthetics", true),
+        ("--npc-return-home", true),
+        ("--prisoner-decay", true),
+        ("--free-orphaned-slaves", true),
         ("--npc-gate-repair", true),
         ("--npc-door-repair", true),
         ("--npc-building-repair", true),
@@ -142,6 +153,10 @@ static class ServerConfigFile
         {
             if (TryReadSecret(file, key, value, ref adminPassword, ref rconPassword, ref hostToken, ref overridden)) continue;
             string option = OptionOf(key);
+            // Retired charges in older configs must not block startup or collect money.
+            if (option is "--player-shop-tax" or "--player-town-shop-tax" or "--building-upkeep") continue;
+
+
             var entry = Array.Find(Options, o => o.Option == option);
             if (entry.Option is null) throw new ArgumentException($"{file}: unknown key {key}");
 
@@ -259,7 +274,7 @@ static class ServerConfigFile
     {
         string option = entry.Option;
 
-        bool onOff = option is "--slowshift" or "--adaptive-send-rate" or "--admin-pause-key"
+        bool onOff = option is "--free-orphaned-slaves" or "--slowshift" or "--adaptive-send-rate" or "--admin-pause-key"
             or "--npc-door-repair" or "--remove-empty-outposts";
         if (onOff && value is JsonValue toggle && toggle.TryGetValue(out bool enabled))
             return [option, enabled ? "on" : "off"];

@@ -132,6 +132,30 @@ public sealed class PlayerRoster
     }
 
     /// <summary>
+    /// Whether any connected remote seat plays <paramref name="faction"/>.
+    /// </summary>
+    internal bool HasOnlineMember(PlayerFaction faction)
+    {
+        foreach (var seat in _seats)
+        {
+            if (seat.Id > 0 && !seat.Away && seat.Faction == faction) return true;
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// Whether <paramref name="faction"/> has been inactive for at least <paramref name="days"/> real days with no connected member. Unknown
+    /// <see cref="PlayerFaction.LastOnlineUtc"/> values are never treated as abandoned.
+    /// </summary>
+    internal bool IsInactive(PlayerFaction faction, long now, float days)
+    {
+        if (days <= 0 || faction.LastOnlineUtc <= 0 || HasOnlineMember(faction)) return false;
+
+        return now - faction.LastOnlineUtc >= (long)(days * TimeSpan.SecondsPerDay);
+    }
+
+    /// <summary>
     /// The <see cref="PlayerState"/> over <paramref name="seat"/> and its faction, the one object per seat (seat 0's is <see cref="World.Player"/>):
     /// what a publish for that seat reads instead of the world's player.
     /// </summary>
@@ -145,7 +169,7 @@ public sealed class PlayerRoster
         int seats = 0;
         foreach (var seat in _seats)
         {
-            if (seat.Faction == faction) seats++;
+            if (!seat.Retired && seat.Faction == faction) seats++;
         }
 
         return seats;
@@ -159,7 +183,7 @@ public sealed class PlayerRoster
         int seats = 0;
         foreach (var seat in _seats)
         {
-            if (seat.Id > 0 && seat.Faction == faction) seats++;
+            if (seat.Id > 0 && !seat.Retired && seat.Faction == faction) seats++;
         }
 
         return seats;
@@ -174,7 +198,7 @@ public sealed class PlayerRoster
         int count = 0;
         foreach (var seat in _seats)
         {
-            if (seat.Id > 0 && seat.Faction == faction) count++;
+            if (seat.Id > 0 && !seat.Retired && seat.Faction == faction) count++;
         }
 
         foreach (var (playerId, bound) in _bindings)
@@ -194,7 +218,7 @@ public sealed class PlayerRoster
         counts.Clear();
         foreach (var seat in _seats)
         {
-            if (seat.Id > 0) CollectionsMarshal.GetValueRefOrAddDefault(counts, seat.Faction, out _)++;
+            if (seat.Id > 0 && !seat.Retired) CollectionsMarshal.GetValueRefOrAddDefault(counts, seat.Faction, out _)++;
         }
 
         foreach (var (playerId, bound) in _bindings)
@@ -231,7 +255,7 @@ public sealed class PlayerRoster
         int seats = 0;
         foreach (var seat in _seats)
         {
-            if (seat.Faction == faction && !seat.Away) seats++;
+            if (!seat.Retired && seat.Faction == faction && !seat.Away) seats++;
         }
 
         return seats;
@@ -803,6 +827,12 @@ public sealed class PlayerRoster
     /// Per-bed, per-chest and bed+chest combo rentals between human factions (docs/simulation.md "Inn rentals"); saved with the house market.
     /// </summary>
     public Construction.InnRentals InnRentals { get; } = new();
+
+    /// <summary>
+    /// Dedicated-server daily NPC-town property upkeep billing state (docs/simulation.md "Property upkeep"); saved with
+    /// the house market.
+    /// </summary>
+    public Construction.PropertyUpkeep Upkeep { get; } = new();
 
     /// <summary>
     /// Whether <paramref name="building"/>, a house or a building of an outpost, may not change hands now: a reclaim's notice holds it

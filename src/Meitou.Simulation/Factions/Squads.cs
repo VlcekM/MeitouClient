@@ -199,7 +199,12 @@ public sealed class Squad
     /// <summary>
     /// The squad's purse in cats (save key <c>money</c> of the platoon; a roaming squad carries it over its unloading). The economy stage spends it.
     /// </summary>
-    public long Money { get; set; }
+    public long Money { get => Purse.Money; set => Purse = Purse with { Money = value }; }
+
+    /// <summary>
+    /// The balance and its shopping day, transferred together to the unloaded platoon.
+    /// </summary>
+    internal SquadPurse Purse { get; set; }
     /// <summary>
     /// The squad's shop, when it is a trader (<see cref="Trading.TradeSystem"/>), or a squad of the player's faction a code mod gave one
     /// (<see cref="Trading.SetSquadShop"/>); null otherwise.
@@ -490,6 +495,11 @@ public sealed class SquadRegistry
     Squad[]? _dense;
 
     /// <summary>
+    /// Number of squad removals since the registry started.
+    /// </summary>
+    int _removals;
+
+    /// <summary>
     /// Whether any squad has had its own squad AI options this session (<see cref="Squad.OwnOptions"/>; set by <see cref="SquadManagement"/> and
     /// the save reader, never cleared): until then <see cref="AnyOwnOptions"/> answers without a pass. Derived, not saved or hashed.
     /// </summary>
@@ -499,6 +509,11 @@ public sealed class SquadRegistry
     /// The number of squads.
     /// </summary>
     public int Count => _squads.Count;
+
+    /// <summary>
+    /// Monotonic counter bumped whenever a squad is removed.
+    /// </summary>
+    internal int Removals => _removals;
 
     /// <summary>
     /// Dense array of all squads in id order, published with release semantics for safe parallel reads.
@@ -706,6 +721,7 @@ public sealed class SquadRegistry
         if (!_byId.Remove(id, out var squad)) return false;
 
         _squads.Remove(id);
+        _removals++;
         FactionChanged(squad.Faction, null);
         SquadsChanged();
         return true;
@@ -739,7 +755,15 @@ public sealed class SquadRegistry
         {
             var squad = all[i];
             squad.LeaderCleared = false;
-            if (prune) PruneRemoved(squad.Members, table);
+            if (prune)
+            {
+                PruneRemoved(squad.Members, table);
+                if (squad.Dead && squad.Members.Count == 0)
+                {
+                    Remove(squad.Id);
+                    continue;
+                }
+            }
             if (squad.Leader.IsNone || !table.TryResolveKept(squad.Leader, out int slot)
                 || squad.Faction != playerFaction && IsDead(table, slot) && HasLivingMember(squad.Members, table))
                 squad.Leader = Successor(squad.Members, table);
@@ -822,7 +846,7 @@ public sealed class SquadRegistry
             hasher.Add(s.Faction);
             hasher.Add(s.Town);
             hasher.Add(s.PlatoonId);
-            hasher.Add(s.Money);
+            s.Purse.Hash(ref hasher);
             hasher.Add(s.HomeCentre);
             hasher.Add(s.HomeRadius);
             if (s.PatrolPoint is { } patrol)

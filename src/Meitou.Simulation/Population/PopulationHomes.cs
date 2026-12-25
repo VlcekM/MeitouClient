@@ -34,6 +34,23 @@ public sealed partial class PopulationSystem
     {
         string? player = _data.PlayerFaction >= 0 ? _data.FactionRecord(_data.PlayerFaction).Id : null;
         var housed = ResidentHomes.Assign(_data.Db, site.Town, faction, site.Buildings, player, playerOwned, admit);
+        foreach (var (b, template, key) in ResidentPlans(site, housed, seed))
+        {
+            var (at, nearY) = SpotIn(b, seed, key);
+            if (BuildOne(template, factionIndex, faction, key, seed, at, siteIndex: site.Index, customizers: customizers, tick: tick) is { } one)
+                squads.Add(one with { NearY = nearY, Home = b });
+        }
+
+        homes.AddRange(housed);
+        return [.. housed.Where(x => x.Template.BuildingDesignation == DesignationBar || x.Building.IsBar).Select(x => x.Building)];
+    }
+
+    /// <summary>
+    /// The original order, faction and random seed for each resident squad, including housemates.
+    /// </summary>
+    internal IEnumerable<(TownBuilding Home, SquadTemplate Template, ulong Key)> ResidentPlans(TownSite site,
+        IReadOnlyList<(TownBuilding Building, SquadTemplate Template)> housed, ulong seed)
+    {
         for (int h = 0; h < housed.Count; h++)
         {
             var (b, t) = housed[h];
@@ -49,23 +66,18 @@ public sealed partial class PopulationSystem
                     ? least + Rng.Int(
                         Rng.Hash(seed, (ulong)site.Index << 20 ^ (ulong)h, RngPurpose.Spawn, SeedSalts.Housemates + (ulong)n), most - least + 1)
                     : least;
-                for (int k = 0; k < count; k++) Make(mt, n++);
+                for (int k = 0; k < count; k++) yield return (b, mt, ResidentKey(site.Index, h, n++));
             }
 
-            Make(t, n);
-
-            void Make(SquadTemplate template, int index)
-            {
-                ulong key = Rng.Mix(SeedSalts.ResidentHome ^ (ulong)site.Index << 40 ^ (ulong)h << 12 ^ (uint)index);
-                var (at, nearY) = SpotIn(b, seed, key);
-                if (BuildOne(template, factionIndex, faction, key, seed, at, siteIndex: site.Index, customizers: customizers, tick: tick) is { } one)
-                    squads.Add(one with { NearY = nearY, Home = b });
-            }
+            yield return (b, t, ResidentKey(site.Index, h, n));
         }
-
-        homes.AddRange(housed);
-        return [.. housed.Where(x => x.Template.BuildingDesignation == DesignationBar || x.Building.IsBar).Select(x => x.Building)];
     }
+
+    /// <summary>
+    /// Stable roll key within the building assignment.
+    /// </summary>
+    static ulong ResidentKey(int site, int home, int index) =>
+        Rng.Mix(SeedSalts.ResidentHome ^ (ulong)site << 40 ^ (ulong)home << 12 ^ (uint)index);
 
     /// <summary>
     /// A floor of <paramref name="home"/> for a resident whose spot at height <paramref name="y"/> has none near it (engine choice; null: none, the

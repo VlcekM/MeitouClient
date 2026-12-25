@@ -17,7 +17,7 @@ namespace Meitou.Game.Administration;
 /// Dedicated server dashboard. Only the frame thread reads the hub or runs operator commands.
 /// </summary>
 sealed class AdminSite(WebApplication app, ReplicationHub hub, AdminMap map, AdminProperty property, CharacterHistory history, ServerLoad load,
-    ServerLive live) : IDisposable
+    ServerLive live, EconomyMonitor? economy) : IDisposable
 {
     #region Hosting
 
@@ -44,7 +44,7 @@ sealed class AdminSite(WebApplication app, ReplicationHub hub, AdminMap map, Adm
         var load = new ServerLoad(host, hub.Stats, sendRate, workload);
         var live = new ServerLive(host, hub.Stats, workload);
         var chat = new AdminChat(hub);
-        var site = new AdminSite(web, hub, map, property, history, load, live);
+        var site = new AdminSite(web, hub, map, property, history, load, live, host.ServerHub?.Economy);
 
         site.MapRoutes(new OperatorLogin(password), chat);
         ListenFailure.Guard("admin", port, web.Start);
@@ -85,6 +85,7 @@ sealed class AdminSite(WebApplication app, ReplicationHub hub, AdminMap map, Adm
         app.MapGet("/api/property", property.Groups);
         app.MapGet("/api/load", load.Samples);
         app.MapGet("/api/live", live.Stats);
+        app.MapGet("/api/economy", Economy);
         app.MapPost("/api/rcon", Command);
     }
 
@@ -157,6 +158,11 @@ sealed class AdminSite(WebApplication app, ReplicationHub hub, AdminMap map, Adm
     /// The same planet and moon as the game window.
     /// </summary>
     static IResult Icon() => Results.Stream(typeof(AdminSite).Assembly.GetManifestResourceStream("meitou-128.png")!, "image/png");
+
+    /// <summary>
+    /// Serves the dedicated server economy report, or 204 when economy monitoring is unavailable.
+    /// </summary>
+    IResult Economy(HttpRequest request) => economy is { } monitor ? monitor.HttpReport(request) : Results.NoContent();
 
     /// <summary>
     /// A JSON string is one RCON command. Require a custom header to exclude simple cross-origin requests.

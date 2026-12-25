@@ -206,6 +206,13 @@ public sealed class HouseLeases
         {
             tenant.Money -= lease.Rent;
             landlord.Money += lease.Rent;
+
+            FactionMessages.RentPaid(world, tenant, landlord, lease.Rent);
+            world.Players.Upkeep.Ledger.Transfer(world, tenant.Index, landlord.Index, lease.Name, lease.Rent, PropertyTransactionKind.Rent);
+
+            if (lease.Rent > 0)
+                world.Economy?.Record(world, Trading.EconomyEvent.Cash(world.Tick, Trading.EconomyFlowKind.Transfer,
+                    Trading.EconomySource.HouseLease, lease.Rent, tenant.Index, landlord.Index));
             _leases[building] = lease with { Due = lease.Due + PeriodHours, Warned = false };
             return;
         }
@@ -257,6 +264,10 @@ public sealed class HouseLeases
         long refund = Math.Min((long)(lease.Rent * unused), Math.Max(0, landlord.Money));
         landlord.Money -= refund;
         tenant.Money += refund;
+        world.Players.Upkeep.Ledger.Transfer(world, landlord.Index, tenant.Index, lease.Name, refund, PropertyTransactionKind.Refund);
+        if (refund > 0)
+            world.Economy?.Record(world, Trading.EconomyEvent.Cash(world.Tick, Trading.EconomyFlowKind.Transfer,
+                Trading.EconomySource.HouseLease, refund, landlord.Index, tenant.Index));
     }
 
     /// <summary>

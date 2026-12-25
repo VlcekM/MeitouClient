@@ -266,6 +266,14 @@ public sealed class WarRegistry
                 continue;
             }
 
+            if (removedA || removedB)
+            {
+                foreach (int key in w.Casualties.Keys.ToList())
+                {
+                    if (!IsActiveFaction(world, key)) w.Casualties.Remove(key);
+                }
+            }
+
             if (!w.SideA.Contains(w.LeaderA)) w.LeaderA = w.SideA[0];
             if (!w.SideB.Contains(w.LeaderB)) w.LeaderB = w.SideB[0];
         }

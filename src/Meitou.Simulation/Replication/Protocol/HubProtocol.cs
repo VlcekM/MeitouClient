@@ -867,8 +867,13 @@ public static class HubProtocol
     /// Version 119 sends the player campfire deadline on each building snapshot.
     /// Version 120 generalizes the deadline to temporary buildings and unstarted sites, changing the building snapshot's field order.
     /// Version 121 moves <see cref="WorldSnapshot.CameraCut"/> to the faction overlay with a cut id, and admits <see cref="Construction.BuildModeClosed"/> from remote seats.
+    /// Version 122 adds the faction's daily finances to each property.
+    /// Version 123 adds the faction property ledger and per-town sales tax switch.
+    /// Version 124 removes town tax controls from property snapshots and commands.
+    /// Version 125 adds quoted town house buybacks and voluntary plot returns.
+    /// Version 126 publishes the NPC town upkeep and buyback percentages in the world rules.
     /// </summary>
-    public const int Version = 121;
+    public const int Version = 126;
 
     /// <summary>
     /// The first <see cref="Version"/> whose servers answer a <see cref="ClientMessage.ModList"/>.

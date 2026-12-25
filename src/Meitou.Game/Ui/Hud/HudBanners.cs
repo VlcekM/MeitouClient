@@ -178,6 +178,10 @@ internal sealed class HudBanners
         if (player.ChristmasNotice is { } noticeCard && noticeCard.Visible(player))
             cursorY = DrawChristmas(canvas, noticeCard, centerX, cursorY, viewportW, s, pausedBounds);
 
+        // 1c. Server PvP zone indicator (persistent while inside, brief notice on leaving)
+        if (player.PvpZoneBanner.Shown)
+            cursorY = DrawPvpZoneBanner(canvas, player.PvpZoneBanner, centerX, cursorY, viewportW, s, pausedBounds);
+
         // 2. Restart, while everyone of the player's clan is down
         if (RestartOffered(player)) cursorY = DrawRestart(canvas, player, centerX, cursorY, s, pausedBounds);
 
@@ -235,6 +239,113 @@ internal sealed class HudBanners
     {
         float a = Math.Clamp(rawAlpha, 0f, 1f);
         return a * a * (3f - 2f * a);
+    }
+
+    /// <summary>
+    /// Draws the compact click-through PvP zone pill: danger-rimmed with crossed swords and the region name while inside, or a brief muted green
+    /// notice on leaving.
+    /// </summary>
+    static float DrawPvpZoneBanner(KitCanvas canvas, PvpZoneBanner banner, float centerX, float cursorY, float viewportW, float s, UiRect avoid)
+    {
+        float a = SmoothAlpha(banner.Alpha);
+        bool inside = banner.Inside;
+        float padX = 12f * s;
+        float iconSz = 12f * s;
+        float iconGap = 8f * s;
+        float h = 28f * s;
+
+        float labelPx = 11.5f * s;
+        float zonePx = 12f * s;
+        string label = inside ? Loc.Tr("PvP zone") : Loc.Tr("Left PvP zone: {1}", banner.ZoneName);
+        float labelW = canvas.Renderer.MeasureText(label, labelPx, inside ? 0.9f * s : 0f, uppercase: inside);
+        string sep = "  |  ";
+        float sepW = inside ? canvas.Renderer.MeasureText(sep, labelPx) : 0f;
+        float zoneW = inside ? canvas.Renderer.MeasureText(banner.ZoneName, zonePx) : 0f;
+        float maxW = viewportW * 0.72f;
+        float w = MathF.Min(maxW, padX * 2f + iconSz + iconGap + labelW + sepW + zoneW);
+
+        cursorY = ClearOf(cursorY, w, h, centerX, avoid, 8f * s);
+        var r = new UiRect(centerX - w * 0.5f, cursorY, w, h);
+
+        canvas.Renderer.PushOpacity(a);
+        DrawPvpZonePlate(canvas, r, inside, s);
+
+        var accent = inside ? canvas.Tokens.BadBright : canvas.Tokens.Good;
+        float x = r.X + padX;
+        float iconCx = x + iconSz * 0.5f;
+        float cy = r.Y + r.Height * 0.5f;
+        if (inside) DrawCrossedSwords(canvas, iconCx, cy, iconSz * 0.5f, accent, s);
+        else DrawSafeDiamond(canvas, iconCx, cy, iconSz * 0.46f, accent, s);
+
+        x += iconSz + iconGap;
+        float maxTextW = MathF.Max(24f * s, r.X + r.Width - padX - x);
+        if (inside)
+        {
+            float labelY = r.Y + (r.Height - canvas.Renderer.LineHeight(labelPx)) * 0.5f;
+            float drawnLabel = canvas.Renderer.DrawText(label, x, labelY, labelPx, accent, 0.9f * s, uppercase: true);
+            x += drawnLabel;
+
+            float drawnSep = canvas.Renderer.DrawText(sep, x, labelY, labelPx, canvas.Tokens.GreyedBright);
+            x += drawnSep;
+
+            float zoneMaxW = MathF.Max(20f * s, r.X + r.Width - padX - x);
+            float zoneY = r.Y + (r.Height - canvas.Renderer.LineHeight(zonePx)) * 0.5f;
+            string fitted = canvas.Renderer.FitText(banner.ZoneName, zoneMaxW, zonePx);
+            canvas.Renderer.DrawText(fitted, x, zoneY, zonePx, canvas.Tokens.PaperLight);
+        }
+        else
+        {
+            float textY = r.Y + (r.Height - canvas.Renderer.LineHeight(labelPx)) * 0.5f;
+            string fitted = canvas.Renderer.FitText(label, maxTextW, labelPx);
+            canvas.Renderer.DrawText(fitted, x, textY, labelPx, canvas.Tokens.PaperLight);
+        }
+
+        canvas.Renderer.PopOpacity();
+        return cursorY + h + 8f * s;
+    }
+
+    /// <summary>
+    /// Draws the PvP zone pill's rust plate and coloured inner rim (subtle breathing glow while inside).
+    /// </summary>
+    static void DrawPvpZonePlate(KitCanvas canvas, UiRect r, bool inside, float s)
+    {
+        canvas.Plate(r, 4f, tileOffset: new Vector2(-18f, 10f));
+        float rimAlpha = inside ? 0.34f + 0.14f * canvas.Motion.Pulse(0.45f) : 0.30f;
+        var rimColour = (inside ? canvas.Tokens.BadBright : canvas.Tokens.Good) with { W = rimAlpha };
+        var innerRimR = new UiRect(r.X + 2.5f * s, r.Y + 2.5f * s, r.Width - 5f * s, r.Height - 5f * s);
+        canvas.Renderer.Rect(innerRimR, Vector4.Zero, 3f * s, rimColour, 1f);
+    }
+
+    /// <summary>
+    /// Draws a small crossed-swords glyph centred at (<paramref name="cx"/>, <paramref name="cy"/>).
+    /// </summary>
+    static void DrawCrossedSwords(KitCanvas canvas, float cx, float cy, float radius, Vector4 colour, float s)
+    {
+        float t = MathF.Max(1.2f, 1.4f * s);
+        float d = radius * 0.92f;
+        canvas.Renderer.Line(new Vector2(cx - d, cy + d), new Vector2(cx + d, cy - d), t, colour);
+        canvas.Renderer.Line(new Vector2(cx - d, cy - d), new Vector2(cx + d, cy + d), t, colour);
+
+        float g0 = radius * 0.25f;
+        float g1 = radius * 0.68f;
+        canvas.Renderer.Line(new Vector2(cx - g1, cy + g0), new Vector2(cx - g0, cy + g1), t, colour);
+        canvas.Renderer.Line(new Vector2(cx + g0, cy + g1), new Vector2(cx + g1, cy + g0), t, colour);
+    }
+
+    /// <summary>
+    /// Draws a small hollow diamond glyph centred at (<paramref name="cx"/>, <paramref name="cy"/>).
+    /// </summary>
+    static void DrawSafeDiamond(KitCanvas canvas, float cx, float cy, float radius, Vector4 colour, float s)
+    {
+        float t = MathF.Max(1.2f, 1.3f * s);
+        var top = new Vector2(cx, cy - radius);
+        var right = new Vector2(cx + radius, cy);
+        var bottom = new Vector2(cx, cy + radius);
+        var left = new Vector2(cx - radius, cy);
+        canvas.Renderer.Line(top, right, t, colour);
+        canvas.Renderer.Line(right, bottom, t, colour);
+        canvas.Renderer.Line(bottom, left, t, colour);
+        canvas.Renderer.Line(left, top, t, colour);
     }
 
     /// <summary>

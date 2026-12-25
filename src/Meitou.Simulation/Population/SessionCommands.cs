@@ -283,6 +283,62 @@ static class SessionCommands
     }
 
     /// <summary>
+    /// Cleans up a remote seat that disconnected before confirming character creation: removes its unconfirmed starter characters and emptied
+    /// squads, unbinds its player id so they can rejoin cleanly, retires the seat, and silently dissolves an empty clan founded for them.
+    /// </summary>
+    internal static void AbandonCreation(World world, PlayerSeat seat)
+    {
+        if (seat.Id == 0 || seat.Retired || seat.OwnsFactionCreation) return;
+        if (seat.Starter.IsNone && seat.CreationMembers is not { Length: > 0 }) return;
+
+        var faction = seat.Faction;
+        CharacterId[] members = seat.CreationMembers is { Length: > 0 } list ? list : [seat.Starter];
+        Bodies.Deaths.Remove(world, members);
+
+        foreach (var squad in SquadManagement.PlayerSquads(world, faction).ToList())
+        {
+            if (squad.Members.All(m => !world.Characters.TryResolveNext(m, out _))) world.Squads.Remove(squad.Id);
+        }
+
+        seat.Starter = CharacterId.None;
+        seat.CreationMembers = null;
+        if (seat.PlayerId is { } playerId)
+        {
+            world.Players.Unbind(playerId);
+            seat.PlayerId = null;
+            seat.PlayerName = null;
+        }
+
+        seat.Retired = true;
+        if (faction == world.Players.Factions[0] || faction.Dissolved) return;
+        if (world.Players.SeatsOf(faction) > 0 || world.Players.Bindings.Any(b => b.Faction == faction)) return;
+        if (HasAnyFactionCharacter(world.Characters, faction.Index) || HasAnyFactionBuilding(world, faction.Index)) return;
+
+        if (world.SystemOf<PopulationSystem>() is { } population) ClanDissolution.DissolveSilently(world, population.Data, faction);
+        else faction.Dissolved = true;
+    }
+
+    /// <summary>
+    /// Whether any character (living or dead) of <paramref name="faction"/> remains in <paramref name="table"/>.
+    /// </summary>
+    static bool HasAnyFactionCharacter(CharacterTable table, int faction)
+    {
+        foreach (int i in table.Slots(ColdColumn.Player))
+        {
+            if (table.IsKept(i) && table.Cold(i) is { IsPlayer: true } cold && cold.Faction == faction) return true;
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// Whether any building site or owned town house belongs to <paramref name="faction"/>.
+    /// </summary>
+    static bool HasAnyFactionBuilding(World world, int faction) =>
+        world.Buildings.All.Any(site => site.Owner == faction)
+        || world.Fixtures.OwnedProperties(faction).Count > 0;
+
+    /// <summary>
     /// Opens one editor for the seat's entire start, with the same town offer through confirmation.
     /// </summary>
     static void BeginCreation(World world, PlayerSeat seat, CharacterId[] members, NewGameStart? start = null)

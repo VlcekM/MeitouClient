@@ -160,7 +160,7 @@ public sealed partial class PopulationSystem
     /// A kept wild squad: its characters, what it was made from, the circle it keeps to, its patrol's group (<see cref="Squad.PatrolGroup"/>) and
     /// its stay in a town (<see cref="Ai.TownStay"/>).
     /// </summary>
-    internal sealed record KeptWild(StoredSquad Stored, string TemplateId, int Faction, long Money, int SpawnSize, Vector2 Centre, float Radius,
+    internal sealed record KeptWild(StoredSquad Stored, string TemplateId, int Faction, SquadPurse Purse, int SpawnSize, Vector2 Centre, float Radius,
         bool SlaveCreated = false, int PatrolGroup = -1, Ai.TownStay? Stay = null);
 
     /// <summary>
@@ -1153,7 +1153,7 @@ public sealed partial class PopulationSystem
             Store(world, squad, stored);
             world.Squads.Remove(id);
             if (stored.Members.Count == 0) continue;
-            (kept ??= []).Add(new KeptWild(stored, squad.TemplateId, squad.Faction, squad.Money, squad.SpawnSize, squad.HomeCentre,
+            (kept ??= []).Add(new KeptWild(stored, squad.TemplateId, squad.Faction, squad.Purse, squad.SpawnSize, squad.HomeCentre,
                 squad.HomeRadius, squad.SlaveCreated, squad.PatrolGroup, stay));
         }
 
@@ -1270,7 +1270,7 @@ public sealed partial class PopulationSystem
             if (SpawnKept(world, k.Stored, k.TemplateId, k.Faction, -1, -1, k.Stored.Anchor, k.Centre, k.Radius, k.SpawnSize) is not { } squad)
                 continue;
 
-            squad.Money = k.Money;
+            squad.Purse = k.Purse;
             squad.SlaveCreated = k.SlaveCreated;
             squad.PatrolGroup = k.PatrolGroup;
             if (k.Stay is { } stay) (squad.StayTown, squad.StaySince) = stay;

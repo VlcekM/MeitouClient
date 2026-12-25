@@ -952,7 +952,7 @@ public sealed class BodySystem(GameConstants constants, BodyOptions? options = n
 
     /// <summary>
     /// The serial corpse and collapse step: a leg's first collapse stops the character, a burst blows, and a corpse past <see cref="CorpseTicksOf"/>
-    /// (or in a zone that is not loaded) is removed; one carried or held in a bed or cage is kept at most <see cref="HeldCorpseHours"/> old.
+    /// (or in a zone that is not loaded) is removed; unless the server expires a prisoner, a held body is kept at most <see cref="HeldCorpseHours"/> old.
     /// </summary>
     public void SlowWorld(World world)
     {
@@ -981,6 +981,20 @@ public sealed class BodySystem(GameConstants constants, BodyOptions? options = n
     }
 
     /// <summary>
+    /// Use the configured prisoner lifetime. Other held bodies keep at most six hours of age, leaving six more once released.
+    /// </summary>
+    static long CorpseLifetime(World world, CharacterCold cold)
+    {
+        if (cold.IsImprisoned && world.Settings.Server is { PrisonerDecayHours: > 0 } server && Population.NpcRedress.IsNpc(world, cold))
+            return (long)(server.PrisonerDecayHours * World.SecondsPerGameHour / world.TickSeconds);
+
+        if (!cold.CarriedBy.IsNone || cold.InSomething != Locks.HeldState.None)
+            cold.KeepDeadAtMost(world.Tick, (long)(HeldCorpseHours * World.SecondsPerGameHour / world.TickSeconds));
+
+        return CorpseTicksOf(world);
+    }
+
+    /// <summary>
     /// Applies collapse, luckyren burst, or corpse decay/unload for one slot <paramref name="i"/>.
     /// </summary>
     void StepSlowSlot(World world, CharacterTable table, int i)
@@ -989,10 +1003,7 @@ public sealed class BodySystem(GameConstants constants, BodyOptions? options = n
         if (table.Next[i].Alive && table.Cold(i) is { Burst: { } blow } burst) Burst(world, i, burst, blow);
         else if (table.Next[i].Alive && table.Cold(i) is { DiedTick: >= 0 } cold)
         {
-            // A corpse that is carried or held in a bed or cage does not decay: its clock is kept at most 6 hours old, so it lies 6 more hours
-            // once let go.
-            if (!cold.CarriedBy.IsNone || cold.InSomething != Locks.HeldState.None)
-                cold.KeepDeadAtMost(world.Tick, (long)(HeldCorpseHours * World.SecondsPerGameHour / world.TickSeconds));
+            long lifetime = CorpseLifetime(world, cold);
 
             // "corpse unloaded": a corpse in a zone of the map that is not active goes at once, carried or not (FUN_1405ccd90, after the decay
             // test; Verified). Meitou (engine choice): once its zone is no longer asked for, not while the zone is still loading, as loose items
@@ -1001,7 +1012,7 @@ public sealed class BodySystem(GameConstants constants, BodyOptions? options = n
             bool unloaded = world.RequestedZones is { } requested
                 && WorldLayout.ZoneOf(table.Next[i].Position.X, table.Next[i].Position.Z) is { IsInsideGrid: true } zone
                 && !requested.Contains(zone);
-            if (!unloaded && cold.DeadTicks(world.Tick) <= CorpseTicksOf(world))
+            if (!unloaded && cold.DeadTicks(world.Tick) <= lifetime)
             {
                 Flies(world, i, cold);
                 return;
@@ -1009,6 +1020,7 @@ public sealed class BodySystem(GameConstants constants, BodyOptions? options = n
             var corpse = new CharacterId(i, table.Next[i].Generation);
             if (world.RemovalVetoes.Keeps(world, corpse, unloaded ? RemovalKind.CorpseUnloaded : RemovalKind.CorpseDecayed)) return;
 
+            if (cold.IsImprisoned) world.Fixtures.ClearHold(world, corpse);
             Deaths.RemoveBody(world, corpse);
         }
     }

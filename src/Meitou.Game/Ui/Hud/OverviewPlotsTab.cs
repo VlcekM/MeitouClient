@@ -25,7 +25,7 @@ internal sealed class OverviewPlotsTab
     const uint BaseId = 0x8200u;
 
     /// <summary>
-    /// Active filter mode: 0 = All, 1 = Owned, 2 = Rented, 3 = Rented out.
+    /// Active filter mode: 0 = All, 1 = Owned, 2 = Rented, 3 = Rented out, 4 = Fee ledger.
     /// </summary>
     int _filterMode;
 
@@ -80,6 +80,62 @@ internal sealed class OverviewPlotsTab
     #region Drawing
 
     /// <summary>
+    /// Fixed totals above the scrollable settlement history. A withheld fee stays alongside its gross sale.
+    /// </summary>
+    static void DrawLedger(KitCanvas canvas, WorldSnapshot snapshot, UiRect r, float s)
+    {
+        var rows = snapshot.PropertyLedger;
+        if (rows.Count == 0)
+        {
+            canvas.KeyValueRow(new UiRect(r.X, r.Y, r.Width, 32f * s), Loc.Tr("No transactions yet"), "");
+            return;
+        }
+
+        float column = r.Width / 3;
+        float x = r.X;
+        foreach (var (label, cats) in PropertyReceipts.Totals(rows))
+        {
+            var colour = cats < 0 ? canvas.Tokens.BadBright : canvas.Tokens.Good;
+            DrawStatCard(canvas, new UiRect(x, r.Y, column - 6f * s, 54f * s), label, PropertyReceipts.Amount(cats), colour, s);
+            x += column;
+        }
+
+        var body = new UiRect(r.X, r.Y + 64f * s, r.Width, MathF.Max(1, r.Height - 64f * s));
+        float height = 50f * s;
+        float content = rows.Count * height;
+        ulong id = KitMotion.Id(BaseId + 0x400u);
+        float offset = canvas.Input.Scroll(id, body, content, stepPx: height, viewHeight: body.Height, barPadY: 4f * s, barHitW: 14f * s);
+        canvas.Renderer.PushClip(body);
+        for (int i = Math.Max(0, (int)(offset / height)); i < rows.Count; i++)
+        {
+            float y = body.Y + i * height - offset;
+            if (y >= body.Y + body.Height) break;
+
+            DrawReceipt(canvas, new UiRect(body.X, y, body.Width - 16f * s, height), rows[i], s);
+        }
+
+        canvas.Renderer.PopClip();
+        canvas.Scrollbar(id, body, content, body.Height, insetRight: 4f, padY: 4f);
+    }
+
+    /// <summary>
+    /// Time and property at left, gross amount and deductions at right.
+    /// </summary>
+    static void DrawReceipt(KitCanvas canvas, UiRect r, Data.Save.PropertyTransaction row, float s)
+    {
+        float mid = r.Width * 0.52f;
+        float line = 22f * s;
+        var colour = row.Amount < 0 ? canvas.Tokens.BadBright : canvas.Tokens.Good;
+        canvas.KeyValueRow(new UiRect(r.X, r.Y, mid - 12f * s, line), PropertyReceipts.Time(row), "");
+        canvas.KeyValueRow(new UiRect(r.X, r.Y + line, mid - 12f * s, line), row.Name, "", fontSize: 11f);
+        canvas.KeyValueRow(new UiRect(r.X + mid, r.Y, r.Width - mid, line), PropertyReceipts.Label(row), PropertyReceipts.Amount(row.Amount), colour);
+        if (row.Withheld <= 0) return;
+
+        var fee = new UiRect(r.X + mid, r.Y + line, r.Width - mid, line);
+        canvas.KeyValueRow(fee, PropertyReceipts.Charge(row), PropertyReceipts.Amount(-row.Withheld), canvas.Tokens.BadBright);
+    }
+
+    /// <summary>
     /// Draws the Plots tab inside <paramref name="r"/>.
     /// </summary>
     public void Draw(KitCanvas canvas, PlayerInterface player, UiRect r, float s)
@@ -95,7 +151,15 @@ internal sealed class OverviewPlotsTab
         // Filter pills row + lease alerts.
         float filterY = r.Y + stripH + 10f * s;
         float filterH = 28f * s;
-        DrawFilterBar(canvas, new UiRect(r.X, filterY, r.Width, filterH), summary, s);
+        if (!player.Chat.OnServer && _filterMode == 4) _filterMode = 0;
+        DrawFilterBar(canvas, new UiRect(r.X, filterY, r.Width, filterH), summary, s, player.Chat.OnServer);
+
+        if (_filterMode == 4)
+        {
+            float top = filterY + filterH + 10f * s;
+            DrawLedger(canvas, snapshot, new UiRect(r.X, top, r.Width, r.Y + r.Height - top), s);
+            return;
+        }
 
         var filtered = _sort.Sorted(CollectMatching(player, all), Compare);
         var selected = ResolveSelection(all, filtered);
@@ -118,7 +182,7 @@ internal sealed class OverviewPlotsTab
     void DrawSummaryStrip(KitCanvas canvas, UiRect r, PlotsTab.Summary summary, float s)
     {
         float gap = 8f * s;
-        float searchW = MathF.Min(290f * s, r.Width * 0.27f);
+        float searchW = _filterMode == 4 ? 0 : MathF.Min(290f * s, r.Width * 0.27f);
         float cardsW = r.Width - searchW - gap * 2f;
         float cardW = MathF.Floor((cardsW - gap * 3f) / 4f);
 
@@ -139,6 +203,8 @@ internal sealed class OverviewPlotsTab
         string incVal = summary.DailyIncome > 0 ? Loc.Tr("+c.{1,num}/d", summary.DailyIncome) : "-";
         var incCol = summary.DailyIncome > 0 ? canvas.Tokens.Good : canvas.Tokens.GreyedBright;
         DrawStatCard(canvas, new UiRect(r.X + (cardW + gap) * 3f, r.Y, cardW, r.Height), Loc.Tr("Income / day"), incVal, incCol, s);
+
+        if (_filterMode == 4) return;
 
         var searchR = new UiRect(r.X + r.Width - searchW, r.Y + (r.Height - 30f * s) * 0.5f, searchW, 30f * s);
         _search = MeitouPanelHelpers.DrawSearchBox(canvas, KitMotion.Id(BaseId + 1u), KitMotion.Id(BaseId + 2u), searchR, _search,
@@ -166,7 +232,7 @@ internal sealed class OverviewPlotsTab
     /// <summary>
     /// Draws the All / Owned / Rented / Rented out filter pills and right-aligned lease alerts or helper note.
     /// </summary>
-    void DrawFilterBar(KitCanvas canvas, UiRect r, PlotsTab.Summary summary, float s)
+    void DrawFilterBar(KitCanvas canvas, UiRect r, PlotsTab.Summary summary, float s, bool onServer)
     {
         float gap = 6f * s;
         float x = r.X;
@@ -178,11 +244,14 @@ internal sealed class OverviewPlotsTab
             (1, Loc.Tr("Owned"), summary.OwnedCount, 94f * s),
             (2, Loc.Tr("Rented"), summary.RentedCount, 96f * s),
             (3, Loc.Tr("Rented out"), summary.RentedOutCount, 114f * s),
+            (4, Loc.Tr("Fee ledger"), 0, 94f * s),
         ];
 
         for (int i = 0; i < filters.Length; i++)
         {
             var (mode, label, count, minW) = filters[i];
+            if (mode == 4 && !onServer) continue;
+
             string text = count > 0
                 ? label + " (" + count.ToString(CultureInfo.InvariantCulture) + ")"
                 : label;
@@ -193,6 +262,8 @@ internal sealed class OverviewPlotsTab
 
             x += w + gap;
         }
+
+        if (_filterMode == 4) return;
 
         string statusText;
         Vector4 statusCol;
@@ -564,6 +635,12 @@ internal sealed class OverviewPlotsTab
             y += rowH;
         }
 
+        foreach (var (label, value) in PlotsTab.FinanceRows(entry))
+        {
+            canvas.KeyValueRow(new UiRect(x, y, w, rowH), label, value, fontSize: 12f);
+            y += rowH;
+        }
+
         if (entry.ReclaimHoursLeft >= 0)
         {
             int left = (int)Math.Ceiling(entry.ReclaimHoursLeft);
@@ -657,6 +734,7 @@ internal sealed class OverviewPlotsTab
         }
 
         // Multiplayer outpost settings.
+
         if (PlotsTab.ShowOutpostTradeVis(player, snapshot, entry))
         {
             float ddRowH = 26f * s;
@@ -792,6 +870,16 @@ internal sealed class OverviewPlotsTab
                     y += btnH + 8f * s;
                 }
             }
+        }
+
+        if (PlotsTab.CanReturn(snapshot, entry))
+        {
+            var returnBox = new UiRect(x, y, w, btnH);
+            if (canvas.ForgedButton(KitMotion.Id(BaseId + 0x323u), returnBox, PlotsTab.ReturnLabel(entry),
+                danger: true, fontSize: 11f, uppercase: false))
+                PlotsTab.ConfirmReturn(player, entry);
+
+            y += btnH + 8f * s;
         }
 
         // End renting / End lease action (clearly separated danger zone).
@@ -1002,11 +1090,13 @@ internal sealed class OverviewPlotsTab
     static float EstimateDetailHeight(PlayerInterface player, WorldSnapshot snapshot, FactionPropertyEntry entry, float s)
     {
         float h = 210f * s;
+        if (entry.Finances is not null) h += PlotsTab.FinanceRows(entry).Count() * 21f * s;
         if (entry.Role is FactionPropertyRole.Rented or FactionPropertyRole.RentedOut) h += 115f * s;
         if (entry.CanManageAccess) h += 36f * s;
         if (PlotsTab.ShowOutpostTradeVis(player, snapshot, entry)) h += 36f * s;
         if (PlotsTab.ShowOutpostAllyBuild(player, snapshot, entry)) h += 36f * s;
         if (PlotsTab.CanShowMarketActions(snapshot, entry)) h += 40f * s;
+        if (PlotsTab.CanReturn(snapshot, entry)) h += 40f * s;
         if (PlotsTab.CanEndLease(entry) || (entry.Role == FactionPropertyRole.RentedOut && entry.EndsIn >= 0)) h += 52f * s;
         return h + 56f * s;
     }

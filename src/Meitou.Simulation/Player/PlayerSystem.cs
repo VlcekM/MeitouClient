@@ -672,6 +672,9 @@ public sealed class PlayerSystem(PopulationData? data = null) : ITickSystem, ITa
     {
         long cats = (long)(data?.Items.Info(item.Record)?.Value ?? 0) * units;
         faction.Money += cats;
+        if (cats > 0)
+            world.Economy?.Record(world, Trading.EconomyEvent.Cash(world.Tick, Trading.EconomyFlowKind.Inflow, Trading.EconomySource.CatsItem,
+                cats, -1, faction.Index, units));
         world.Post(faction, $"{cats} cats added.");
     }
 

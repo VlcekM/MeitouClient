@@ -1067,7 +1067,18 @@ static class DebugCheats
                 break;
             case DebugMoney money:
                 var payee = FactionOf(world, money);
-                payee.Money = Math.Max(0, payee.Money + money.Delta);
+                long before = payee.Money;
+                payee.Money = Math.Max(0, before + money.Delta);
+                long actual = payee.Money - before;
+                if (actual != 0)
+                {
+                    world.Economy?.Record(world, Trading.EconomyEvent.Cash(world.Tick,
+                        actual > 0 ? Trading.EconomyFlowKind.Inflow : Trading.EconomyFlowKind.Outflow,
+                        Trading.EconomySource.AdminDebug,
+                        Math.Abs(actual),
+                        actual > 0 ? -1 : payee.Index,
+                        actual > 0 ? payee.Index : -1));
+                }
                 break;
             case DebugTeleport teleport:
                 Teleport(world, teleport);

@@ -8883,6 +8883,9 @@ msgstr "오늘의 메시지"
 msgid "PvP zone: {1}"
 msgstr "PvP 구역: {1}"
 
+msgid "Left PvP zone: {1}"
+msgstr "PvP 구역 이탈: {1}"
+
 msgid "Characters standing in the PvP zone may attack and rob each other without a war, and doing so starts none."
 msgstr "PvP 구역에 서 있는 캐릭터들은 전쟁 없이도 서로 공격하고 약탈할 수 있으며, 그렇게 해도 전쟁이 시작되지 않습니다."
 
@@ -11604,6 +11607,12 @@ msgstr "NPC 장비 보충"
 msgid "An NPC whose worn gear a player took gets clothes, armour and weapons again after this many game hours (0: never)."
 msgstr "플레이어에게 착용 장비를 빼앗긴 NPC가 지정한 게임 시간 후에 옷, 방어구, 무기를 다시 갖춥니다(0: 안 함)."
 
+msgid "Boss gear respawn"
+msgstr "보스 장비 보충"
+
+msgid "A looted or partially looted unique boss re-gears emptied slots after this many game hours unless kidnapped (0: never)."
+msgstr "전부 또는 일부 약탈당한 고유 보스가 납치되지 않은 경우 지정한 게임 시간 후에 빈 슬롯을 다시 갖춥니다(0: 안 함)."
+
 msgid "Bar recruit respawn"
 msgstr "술집 신병 보충"
 
@@ -13031,3 +13040,93 @@ msgstr "집, 마을, 소유자 필터..."
 
 msgid "Average price"
 msgstr "평균 가격"
+
+msgid "Finances today"
+msgstr "오늘의 수지"
+
+msgid "Property upkeep"
+msgstr "부동산 유지비"
+
+msgid "Building upkeep"
+msgstr "건물 유지비"
+
+msgid "Gross sales"
+msgstr "총매출"
+
+msgid "Shop fees"
+msgstr "상점 수수료"
+
+msgid "Sales tax paid"
+msgstr "납부한 판매세"
+
+msgid "Shop proceeds"
+msgstr "상점 실수령액"
+
+msgid "Tax income"
+msgstr "세수"
+
+msgid "Paid c.{1,num} in upkeep."
+msgstr "유지비로 c.{1,num}을 지불했습니다."
+
+msgid "Paid c.{1,num} in rent."
+msgstr "임대료로 c.{1,num}을 지불했습니다."
+
+msgid "Received c.{1,num} in rent."
+msgstr "임대료로 c.{1,num}을 받았습니다."
+
+msgid "Fee ledger"
+msgstr "수입·지출 장부"
+
+msgid "No transactions yet"
+msgstr "아직 거래가 없습니다"
+
+msgid "Rent refund"
+msgstr "임대료 환불"
+
+msgid "House purchase"
+msgstr "주택 구입"
+
+msgid "House sale"
+msgstr "주택 판매"
+
+msgid "Income"
+msgstr "수입"
+
+msgid "Expenses"
+msgstr "지출"
+
+msgid "Net"
+msgstr "순수입"
+
+msgid "+c.{1,num}"
+msgstr "+c.{1,num}"
+
+msgid "-c.{1,num}"
+msgstr "-c.{1,num}"
+
+msgid "Sell back to city"
+msgstr "도시에 되팔기"
+
+msgid "Return to owner"
+msgstr "소유자에게 반환"
+
+msgid "Sell {1} back to the city for c.{2,num}? Furniture and stored items go with the house."
+msgstr "{1}을(를) 도시에 c.{2,num}에 되파시겠습니까? 가구와 보관 중인 물품도 함께 넘어갑니다."
+
+msgid "Are you sure you want to return {1} to the owner of {2} for free? Furniture and stored items go with it."
+msgstr "정말로 {1}을(를) {2} 소유자에게 무상으로 반환하시겠습니까? 가구와 보관 중인 물품도 함께 넘어갑니다."
+
+msgid "This property can no longer be returned on those terms."
+msgstr "이 조건으로는 더 이상 부동산을 반환할 수 없습니다."
+
+msgid "Returned {1} to the outpost owner."
+msgstr "{1}을(를) 전초기지 소유자에게 반환했습니다."
+
+msgid "Sold {1} back to the city for c.{2,num}."
+msgstr "{1}을(를) 도시에 c.{2,num}에 되팔았습니다."
+
+msgid "Houses in NPC towns cost {1,num}% of their assessed value per game day in upkeep."
+msgstr "NPC 마을의 주택은 게임 내 하루마다 감정가의 {1,num}%가 유지비로 듭니다."
+
+msgid "In Properties, sell a house back to the city for {1,num}% of its current city price."
+msgstr "부동산 목록에서 마을의 현재 판매가의 {1,num}%를 받고 주택을 마을에 되팔 수 있습니다."

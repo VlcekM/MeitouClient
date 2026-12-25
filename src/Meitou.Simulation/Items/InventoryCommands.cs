@@ -223,20 +223,15 @@ public static class InventoryCommands
 
     /// <summary>
     /// Fits a prosthetic <paramref name="unit"/> onto the stump of its limb slot, worn in that slot's section (a right click on it, a debug give with
-    /// equip): true when fitted, false when the section holds one already, null when it is no prosthetic of slot 0-3 or that limb is not a stump.
+    /// equip). Server recovery also accepts crushed limbs. True when fitted, false for an occupied section, null for an incompatible item or limb.
     /// </summary>
-    internal static bool? TryFitLimb(Inventory root, ItemInstance unit, CharacterCold cold, ItemFactory items)
+    internal static bool? TryFitLimb(Inventory root, ItemInstance unit, CharacterCold cold, ItemFactory items, bool allowCrushed = false)
     {
         if (unit.Type != FcsRecordType.LimbReplacement || items.Limb(unit.Record) is not { LimbSlot: >= 0 and <= 3 } limb) return null;
-        if (cold.Medical?.LimbPart(limb.LimbSlot) is not { Limb: Bodies.LimbState.Stump }) return null;
+        if (cold.Medical?.LimbPart(limb.LimbSlot) is not { } part) return null;
+        if (part.Limb != Bodies.LimbState.Stump && !(allowCrushed && part.Limb == Bodies.LimbState.Crushed)) return null;
 
-        string section = limb.LimbSlot switch
-        {
-            0 => "left_arm_replace",
-            1 => "right_arm_replace",
-            2 => "left_leg_replace",
-            _ => "right_leg_replace",
-        };
+        string section = Data.Gameplay.Bodies.LimbReplacement.SlotOf(limb.LimbSlot);
         if (root.Items.Exists(i => i.Section == section)) return false;
 
         (unit.Section, unit.X, unit.Y) = (section, 0, 0);
