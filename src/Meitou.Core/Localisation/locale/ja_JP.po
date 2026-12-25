@@ -3459,8 +3459,8 @@ msgstr "このセーブから MOD とそのロード順を取り込む："
 msgid "Tech level:"
 msgstr "技術レベル："
 
-msgid "Bugs and other reports become public GitHub issues (with version, settings and load order); feature requests are posted to #suggestions on Discord."
-msgstr "バグやその他の報告は GitHub の公開 Issue（バージョン、設定、ロード順付き）になり、機能リクエストは Discord の #suggestions に投稿されます。"
+msgid "Tell us what went wrong or what you think. It becomes a public issue on GitHub, with your Meitou version, settings and load order."
+msgstr "何がうまくいかなかったか、ご意見をお聞かせください。Meitou のバージョン、設定、ロード順を添えて、GitHub の公開 Issue になります。"
 
 msgid "Temperature"
 msgstr "気温"
@@ -3494,9 +3494,6 @@ msgstr "テクスチャ解像度。地形の変更は再起動が必要です。
 
 msgid "Thanks for the feedback! It is now issue #{1} on GitHub."
 msgstr "フィードバックありがとうございます！GitHub の Issue #{1} になりました。"
-
-msgid "Thanks for the feedback! It is now a post in #suggestions on Discord."
-msgstr "フィードバックありがとうございます！Discord の #suggestions に投稿されました。"
 
 msgid "That key is reserved. Choose another key, or Esc to cancel."
 msgstr "そのキーは予約されています。別のキーを選ぶか、Esc でキャンセルしてください。"

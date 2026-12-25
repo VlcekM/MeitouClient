@@ -24,10 +24,9 @@ sealed record FeedbackPackage(FeedbackForm Form, string Version, string Commit, 
     IReadOnlyList<string> Logs, SaveNames Names, string? Mode = null, string? Settings = null, Func<string, Task<string?>>? ServerSave = null);
 
 /// <summary>
-/// A sent report's GitHub issue (or Discord forum post when <paramref name="Discord"/> is true, with <paramref name="Number"/> = 0), or why it was
-/// not sent.
+/// A sent report's GitHub issue, or why it was not sent.
 /// </summary>
-readonly record struct FeedbackResult(int Number, string? Url, string? Error, bool Discord = false);
+readonly record struct FeedbackResult(int Number, string? Url, string? Error);
 
 /// <summary>
 /// Sends a feedback report to the reports service (services/Meitou.Services, docs/feedback.md): the form first, then each
@@ -133,11 +132,9 @@ static class FeedbackSender
             status("The server is saving the game and sending the save...");
             if (await p.ServerSave(token) is { } why) return new(0, null, why);
         }
-        status(p.Form.Kind == FeedbackPanel.KindFeature ? "Posting to Discord..." : "Opening the issue...");
+        status("Opening the issue...");
         var issue = await Answer(await Http.PostAsync($"{ServiceUrl}/feedback/{token}/send", null));
-        int number = (int)issue["number"]!;
-        bool discord = string.Equals((string?)issue["destination"], "discord", StringComparison.Ordinal) || number == 0;
-        return new(number, (string)issue["url"]!, null, discord);
+        return new((int)issue["number"]!, (string)issue["url"]!, null);
     }
 
     /// <summary>

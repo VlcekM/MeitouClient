@@ -3446,8 +3446,8 @@ msgstr "Узяти моди та їхній порядок завантажен�
 msgid "Tech level:"
 msgstr "Технологічний рівень:"
 
-msgid "Bugs and other reports become public GitHub issues (with version, settings and load order); feature requests are posted to #suggestions on Discord."
-msgstr "Повідомлення про вади й інші звіти стають публічними завданнями на GitHub (з версією, налаштуваннями й порядком завантаження); пропозиції публікуються в #suggestions у Discord."
+msgid "Tell us what went wrong or what you think. It becomes a public issue on GitHub, with your Meitou version, settings and load order."
+msgstr "Розкажіть, що пішло не так або що ви думаєте. Це стане публічним завданням на GitHub із вашою версією Meitou, налаштуваннями й порядком завантаження."
 
 msgid "Temperature"
 msgstr "Температура"
@@ -3481,9 +3481,6 @@ msgstr "Роздільність текстур; зміни місцевості
 
 msgid "Thanks for the feedback! It is now issue #{1} on GitHub."
 msgstr "Дякуємо за відгук! Тепер це завдання #{1} на GitHub."
-
-msgid "Thanks for the feedback! It is now a post in #suggestions on Discord."
-msgstr "Дякуємо за відгук! Тепер це допис у #suggestions у Discord."
 
 msgid "That key is reserved. Choose another key, or Esc to cancel."
 msgstr "Цю клавішу зарезервовано. Виберіть іншу клавішу або Esc, щоб скасувати."

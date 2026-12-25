@@ -3459,8 +3459,8 @@ msgstr "Tomar los mods y su orden de carga de esta partida:"
 msgid "Tech level:"
 msgstr "Nivel tecnológico:"
 
-msgid "Bugs and other reports become public GitHub issues (with version, settings and load order); feature requests are posted to #suggestions on Discord."
-msgstr "Los errores y otros informes se convierten en incidencias públicas en GitHub (con versión, ajustes y orden de carga); las peticiones de funciones se publican en #suggestions en Discord."
+msgid "Tell us what went wrong or what you think. It becomes a public issue on GitHub, with your Meitou version, settings and load order."
+msgstr "Cuéntanos qué ha fallado o qué opinas. Se convierte en una incidencia pública en GitHub, con tu versión de Meitou, tus ajustes y tu orden de carga."
 
 msgid "Temperature"
 msgstr "Temperatura"
@@ -3494,9 +3494,6 @@ msgstr "Resolución de las texturas; los cambios del terreno requieren reiniciar
 
 msgid "Thanks for the feedback! It is now issue #{1} on GitHub."
 msgstr "¡Gracias por tus comentarios! Ahora es la incidencia #{1} en GitHub."
-
-msgid "Thanks for the feedback! It is now a post in #suggestions on Discord."
-msgstr "¡Gracias por tus comentarios! Ahora es una publicación en #suggestions en Discord."
 
 msgid "That key is reserved. Choose another key, or Esc to cancel."
 msgstr "Esa tecla está reservada. Elige otra tecla, o Esc para cancelar."

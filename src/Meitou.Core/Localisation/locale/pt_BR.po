@@ -1493,9 +1493,6 @@ msgstr "Configurações padrão restauradas."
 msgid "Thanks for the feedback! It is now issue #{1} on GitHub."
 msgstr "Obrigado pelo feedback! Agora é a issue #{1} no GitHub."
 
-msgid "Thanks for the feedback! It is now a post in #suggestions on Discord."
-msgstr "Obrigado pelo feedback! Agora é uma publicação em #suggestions no Discord."
-
 msgid "That key is reserved. Choose another key, or Esc to cancel."
 msgstr "Essa tecla é reservada. Escolha outra tecla ou pressione Esc para cancelar."
 
@@ -4749,8 +4746,8 @@ msgstr "COPIAR LINK"
 msgid "Send feedback"
 msgstr "Enviar feedback"
 
-msgid "Bugs and other reports become public GitHub issues (with version, settings and load order); feature requests are posted to #suggestions on Discord."
-msgstr "Bugs e outros relatos viram issues públicas no GitHub (com versão, configurações e ordem de carregamento); pedidos de recursos são publicados em #suggestions no Discord."
+msgid "Tell us what went wrong or what you think. It becomes a public issue on GitHub, with your Meitou version, settings and load order."
+msgstr "Conte o que deu errado ou o que você acha. Isso vira uma issue pública no GitHub, com sua versão do Meitou, suas configurações e a ordem de carregamento."
 
 msgid "What happened"
 msgstr "O que aconteceu"

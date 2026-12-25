@@ -33,7 +33,6 @@ static void AddServices(WebApplicationBuilder builder, Config config)
     builder.Services.AddSingleton(NewReleases);
     builder.Services.AddSingleton<Reporters>();
     builder.Services.AddSingleton<GithubAuth>();
-    builder.Services.AddSingleton<DiscordSuggestions>();
     builder.Services.AddSingleton<Feedback>();
     builder.Services.AddSingleton<Bench>();
     builder.Services.AddSingleton<Servers>();
