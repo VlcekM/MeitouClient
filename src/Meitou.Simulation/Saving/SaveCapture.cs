@@ -89,8 +89,8 @@ public static partial class SaveCapture
     /// <summary>
     /// The save a capture starts from: a copy of the loaded save, or a new one made from the data (all factions with the data's relations, a default
     /// state per placed town). It holds nothing of the world, and costs tens of milliseconds, so a host makes it ahead on a worker and hands it to
-    /// <see cref="Capture"/> (which changes it: one use). Reads <paramref name="data"/>'s relations and the loaded save, neither of which a running
-    /// world changes.
+    /// <see cref="Capture"/> (which changes it: one use). For a new game, <see cref="UpdateFactions"/> refreshes every faction's live trust, rank,
+    /// relations and war flags at capture time.
     /// </summary>
     public static SaveBuilder PrepareBase(PopulationData data, LoadedSave? loaded = null, SaveCaptureOptions? options = null) =>
         PrepareBase(data, loaded, options, visitedZones: null);
@@ -848,8 +848,9 @@ public static partial class SaveCapture
     }
 
     /// <summary>
-    /// Writes the factions' prosperity and platoon counters back into the save, and the global trust, rank and relations the world changed
-    /// since loading.
+    /// Writes the factions' prosperity and platoon counters back into the save, and their global trust, rank, relations and war flags: for a loaded
+    /// save only the values the world changed since loading, and for a new game (<paramref name="loaded"/> is null) the live values (a base built
+    /// ahead by <see cref="PrepareBase"/> may hold stale ones).
     /// </summary>
     static void UpdateFactions(SaveGame game, PopulationData data, LoadedSave? loaded, World world, PopulationSystem? population)
     {
@@ -864,32 +865,35 @@ public static partial class SaveCapture
                 f.PlatoonCounter = Math.Max(f.PlatoonCounter, state.PlatoonCounter);
             }
 
-            // The population's running prosperity (it started at the loaded value or the cap).
-            if (population is not null && index.TryGetValue(f.Id, out int own)) f.Prosperity = (float)population.ProsperityOf(world, own);
-            if (loaded is null || !index.TryGetValue(f.Id, out int a) || loaded.RelationBaseline.Length != index.Count * index.Count) continue;
+            if (!index.TryGetValue(f.Id, out int a)) continue;
 
-            if (a < loaded.TrustBaseline.Length && data.Relations.GlobalTrust(a) != loaded.TrustBaseline[a])
+            // The population's running prosperity (it started at the loaded value or the cap).
+            if (population is not null) f.Prosperity = (float)population.ProsperityOf(world, a);
+            if (loaded is not null && loaded.RelationBaseline.Length != index.Count * index.Count) continue;
+
+            if (loaded is null || a < loaded.TrustBaseline.Length && data.Relations.GlobalTrust(a) != loaded.TrustBaseline[a])
                 f.GlobalTrust = data.Relations.GlobalTrust(a);
 
             if (f.IsPlayer) continue;
 
-            if (a < loaded.RankBaseline.Length && data.Relations.Rank(a) != loaded.RankBaseline[a]) f.Rank = data.Relations.Rank(a);
+            if (loaded is null || a < loaded.RankBaseline.Length && data.Relations.Rank(a) != loaded.RankBaseline[a])
+                f.Rank = data.Relations.Rank(a);
             UpdateRelations(f, data, loaded, index, a);
         }
     }
 
     /// <summary>
-    /// The relations of a faction the world changed since loading: a value it changed is written, one it did not touch stays as the save had it.
-    /// A faction the saved table lacks (all of them after an import without relations) gets an entry once the world changes its relation.
+    /// Writes a faction's live relations and war flags into <paramref name="f"/>: for a loaded save only values the world changed since loading
+    /// (untouched values stay as the save had them, and missing factions are added only once changed); for a new game (<paramref name="loaded"/> is
+    /// null) every live relation and war flag.
     /// </summary>
-    static void UpdateRelations(SaveFaction f, PopulationData data, LoadedSave loaded, Dictionary<string, int> index, int a)
+    static void UpdateRelations(SaveFaction f, PopulationData data, LoadedSave? loaded, Dictionary<string, int> index, int a)
     {
         var table = f.Relations;
         var updated = new List<SaveRelation>(table.Count);
         bool changed = false;
         foreach (var r in table)
         {
-            // A value the world changed since loading is written; one it did not touch stays as the save had it.
             float value = r.Relation;
             bool war = r.War;
             if (index.TryGetValue(r.FactionId, out int b))
@@ -907,10 +911,10 @@ public static partial class SaveCapture
     }
 
     /// <summary>
-    /// Appends to <paramref name="table"/> an entry for every faction it lacks whose relation or war state with faction <paramref name="a"/> the
-    /// world changed since loading. Returns whether it added one.
+    /// Appends to <paramref name="table"/> an entry for every faction it lacks whose relation or war state with faction <paramref name="a"/> should
+    /// be written (any changed since loading, or every faction in a new game). Returns whether it added one.
     /// </summary>
-    static bool AddChangedMissing(List<SaveRelation> table, PopulationData data, LoadedSave loaded, int count, int a)
+    static bool AddChangedMissing(List<SaveRelation> table, PopulationData data, LoadedSave? loaded, int count, int a)
     {
         var present = table.Select(r => r.FactionId).ToHashSet(StringComparer.Ordinal);
         bool added = false;
@@ -928,17 +932,19 @@ public static partial class SaveCapture
     }
 
     /// <summary>
-    /// Whether the world changed faction <paramref name="a"/>'s relation to <paramref name="b"/> since loading.
+    /// Whether faction <paramref name="a"/>'s live relation to <paramref name="b"/> should be written (always for a new game, else when changed
+    /// since loading).
     /// </summary>
-    static bool RelationChanged(PopulationData data, LoadedSave loaded, int count, int a, int b) =>
-        data.Relations.Get(a, b) != loaded.RelationBaseline[a * count + b];
+    static bool RelationChanged(PopulationData data, LoadedSave? loaded, int count, int a, int b) =>
+        loaded is null || data.Relations.Get(a, b) != loaded.RelationBaseline[a * count + b];
 
     /// <summary>
-    /// Whether the world changed the war state of faction <paramref name="a"/> with <paramref name="b"/> since loading (false for a save loaded
-    /// without war baselines).
+    /// Whether faction <paramref name="a"/>'s live war state with <paramref name="b"/> should be written (always for a new game, else when changed
+    /// since loading and the loaded save has war baselines).
     /// </summary>
-    static bool WarChanged(PopulationData data, LoadedSave loaded, int count, int a, int b) =>
-        loaded.WarBaseline.Length == loaded.RelationBaseline.Length && data.Relations.AtWar(a, b) != loaded.WarBaseline[a * count + b];
+    static bool WarChanged(PopulationData data, LoadedSave? loaded, int count, int a, int b) =>
+        loaded is null
+        || loaded.WarBaseline.Length == loaded.RelationBaseline.Length && data.Relations.AtWar(a, b) != loaded.WarBaseline[a * count + b];
 
     /// <summary>
     /// The player faction's <c>known</c> list (on the record a load reads it from, <see cref="SaveGame.PlayerFaction"/>): the factions met, in
