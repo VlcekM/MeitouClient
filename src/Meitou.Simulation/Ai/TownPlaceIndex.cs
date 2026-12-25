@@ -158,23 +158,23 @@ sealed class TownPlaceIndex(PopulationData data)
     Refresher? _pass;
 
     /// <summary>
-    /// First machine at each (X, Z) coordinate in <see cref="Production.MachineRegistry.All"/>, rebuilt once per tick on demand for
+    /// First machine at each (X, Z) coordinate in <see cref="Production.MachineRegistry.All"/>, rebuilt on demand once one came, went or moved, for
     /// <see cref="AiSystem.RealWork(World, TownBuilding, Dictionary{ValueTuple{float, float}, Production.Machine}?)"/>.
     /// </summary>
     readonly Dictionary<(float X, float Z), Production.Machine> _machinesByPos = [];
 
     /// <summary>
-    /// Tick and machine registry revision that <see cref="_machinesByPos"/> was built for.
+    /// The machine registry with its revision and moves that <see cref="_machinesByPos"/> was built for.
     /// </summary>
-    (long Tick, long Revision, int Count) _machinesByPosKey = (-1, -1, -1);
+    (Production.MachineRegistry? Registry, long Revision, long Moves) _machinesByPosKey;
 
     /// <summary>
-    /// Returns <see cref="_machinesByPos"/> up to date for <paramref name="world"/>'s current tick and machine list.
+    /// Returns <see cref="_machinesByPos"/> up to date for <paramref name="world"/>'s machines and their places.
     /// </summary>
     Dictionary<(float X, float Z), Production.Machine> MachinesByPosition(World world)
     {
         var machines = world.Machines;
-        var key = (world.Tick, machines.Revision, machines.Count);
+        var key = (machines, machines.Revision, machines.Moves);
         if (_machinesByPosKey == key) return _machinesByPos;
 
         _machinesByPos.Clear();

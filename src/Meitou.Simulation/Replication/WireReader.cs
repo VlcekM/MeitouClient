@@ -91,7 +91,34 @@ public sealed class WireReader
     /// <summary>
     /// A reader for a reconstructed record, sharing this reader's string pool.
     /// </summary>
-    internal WireReader RecordReader => field ??= new WireReader(_pool);
+    WireReader RecordReader => field ??= new WireReader(_pool);
+
+    /// <summary>
+    /// Reads the next <paramref name="length"/> bytes as one bounded record, with its own string table.
+    /// </summary>
+    internal WireReader ReadRecord(ulong length)
+    {
+        int size = LengthOf(length);
+        Take(size);
+        return ReadRecord(_buffer, _position - size, size);
+    }
+
+    /// <summary>
+    /// Reads one record from reconstructed bytes.
+    /// </summary>
+    internal WireReader ReadRecord(byte[] bytes) => ReadRecord(bytes, 0, bytes.Length);
+
+    /// <summary>
+    /// Starts a bounded reader for a record, sharing the parent's pool and settings.
+    /// </summary>
+    internal WireReader ReadRecord(byte[] bytes, int offset, int length)
+    {
+        var record = RecordReader;
+        record.Reset(bytes, offset, length);
+        record.Strict = Strict;
+        record.Records = Records;
+        return record;
+    }
 
     /// <summary>
     /// The bits not read yet: the whole bytes left and the bits of the byte being read.
@@ -333,14 +360,7 @@ public sealed class WireReader
     /// <summary>
     /// Reads a world position (<see cref="WireWriter.WritePosition"/>).
     /// </summary>
-    public Vector3 ReadPosition()
-    {
-        const float half = Meitou.Data.World.WorldLayout.HalfWorldSize;
-        float x = ReadQuantised(-half, half, WireQuantisation.WorldHorizontalBits);
-        float y = ReadQuantised(WireQuantisation.WorldHeightMin, WireQuantisation.WorldHeightMax, WireQuantisation.WorldHeightBits);
-        float z = ReadQuantised(-half, half, WireQuantisation.WorldHorizontalBits);
-        return new Vector3(x, y, z);
-    }
+    public Vector3 ReadPosition() => PositionSteps.Read(this).ToPosition();
 
     /// <summary>
     /// Reads a yaw in [-π, π) (<see cref="WireWriter.WriteYaw"/>).

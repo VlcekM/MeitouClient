@@ -153,6 +153,22 @@ public sealed class WorldTexture
     internal float NeedPass = float.PositiveInfinity;
 
     /// <summary>
+    /// A pass outside the main view needs every mip allowed by the quality setting at the next rebalance. The world view's GPU feedback
+    /// cannot see that pass. A zero distance alone also occurs on meshes with unknown UV scale.
+    /// </summary>
+    internal bool FullQualityRequested;
+
+    /// <summary>
+    /// Requests the finest allowed image for an offscreen draw, including a reload if evicted. Repeat while waiting for it to become resident.
+    /// </summary>
+    internal void RequestFullQuality()
+    {
+        FullQualityRequested = true;
+        OfferNow(0);
+        Touch();
+    }
+
+    /// <summary>
     /// A user of the texture at <paramref name="need"/> (distance over the world length of a texture-coordinate unit): this pass's smallest counts.
     /// </summary>
     public void Offer(float need) { if (need < NeedPass) NeedPass = need; }

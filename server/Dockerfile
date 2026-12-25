@@ -21,11 +21,13 @@ COPY --from=package /opt/meitou /opt/meitou
 RUN mkdir -p /data /kenshi && chown ubuntu:ubuntu /data
 # The shared client disables tiering and limits Server GC to 4 heaps to avoid desktop frame stalls.
 # Let long-running multi-core servers specialize hot code and spread GC work across 8 unpinned heaps. GCHighMemPercent is hexadecimal (97):
-# at the default 90 % of the memory limit every full collection stops the world for about a second (docs/engine.md "GC").
+# at the default 90 % of the memory limit every full collection stops the world for about a second. GCgen0MaxBudget is 32 MB a heap, hexadecimal,
+# twice the client's (docs/engine.md "GC").
 ENV KENSHI_PATH=/kenshi \
     MEITOU_DATA_DIR=/data \
     DOTNET_TieredCompilation=1 \
     DOTNET_TieredPGO=1 \
+    DOTNET_GCgen0MaxBudget=0x2000000 \
     DOTNET_GCHeapCount=8 \
     DOTNET_GCNoAffinitize=1 \
     DOTNET_GCHighMemPercent=0x61

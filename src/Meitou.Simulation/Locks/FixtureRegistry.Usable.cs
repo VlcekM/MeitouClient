@@ -1,4 +1,3 @@
-using System.Collections.Concurrent;
 using System.Numerics;
 using Meitou.Data.Gameplay;
 using Meitou.Simulation.Ai;
@@ -98,7 +97,12 @@ public sealed partial class FixtureRegistry
     /// Cage membership by the two search discs, in registry order. Workers in the same arrest round can ask for a new area at once.
     /// Only positions are indexed. Occupants, permissions, reservations and lost walks are checked for each request.
     /// </summary>
-    readonly ConcurrentDictionary<TownArea, Fixture[]> _cagesByArea = new();
+    readonly TownAreaIndex<Fixture> _cagesByArea = new(static f => f.Position);
+
+    /// <summary>
+    /// The containers (<see cref="Containers"/>) by search area, as <see cref="_cagesByArea"/>.
+    /// </summary>
+    readonly TownAreaIndex<Fixture> _containersByArea = new(static f => f.Position);
 
     /// <summary>
     /// Which cages the finder of goals 112/281 considers for <paramref name="carrier"/> at <paramref name="at"/> (the gatherer <c>FUN_1408cbea0</c>
@@ -130,8 +134,12 @@ public sealed partial class FixtureRegistry
     /// <summary>
     /// The cages of <paramref name="area"/>, indexed on its first ask.
     /// </summary>
-    IReadOnlyList<Fixture> CagesIn(TownArea area) =>
-        area.Town is null ? Cages : _cagesByArea.GetOrAdd(area, static (a, cages) => [.. cages.Where(f => a.Contains(f.Position))], Cages);
+    IReadOnlyList<Fixture> CagesIn(TownArea area) => _cagesByArea.In(area, Cages);
+
+    /// <summary>
+    /// The containers of <paramref name="area"/>, in the order of <see cref="Containers"/>.
+    /// </summary>
+    internal IReadOnlyList<Fixture> ContainersIn(in TownArea area) => _containersByArea.In(area, Containers);
 
     /// <summary>
     /// The building gatherer's town rule (<c>FUN_1408cbea0</c> -> <c>FUN_140a00690</c>, <b>Verified</b>) as a test on a position: within
@@ -165,12 +173,19 @@ public sealed partial class FixtureRegistry
     }
 
     /// <summary>
-    /// <see cref="TownCandidates"/> as a pure read, for the parallel think (row 94's finder): the towns' fixtures are those registered so far.
+    /// <see cref="TownCandidates"/> as a pure read: the towns' fixtures are those registered so far.
     /// </summary>
-    public Func<Vector3, bool> RegisteredTownCandidates(World world, PopulationData data, CharacterCold carrier, Vector3 at)
+    public Func<Vector3, bool> RegisteredTownCandidates(World world, PopulationData data, CharacterCold carrier, Vector3 at) =>
+        RegisteredArea(world, data, carrier, at).Contains;
+
+    /// <summary>
+    /// <see cref="GatherArea(World, PopulationData, CharacterCold, Vector3)"/> as a pure read, for the parallel think (row 94's finder): the towns'
+    /// fixtures are those registered so far.
+    /// </summary>
+    internal TownArea RegisteredArea(World world, PopulationData data, CharacterCold carrier, Vector3 at)
     {
         var (town, home) = CandidateTowns(world, data, carrier, at);
-        return AreaOf(world, data, town, home).Contains;
+        return AreaOf(world, data, town, home);
     }
 
     /// <summary>

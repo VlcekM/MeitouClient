@@ -33,6 +33,65 @@ internal static class NavSolidCarving
         [.. Enumerable.Range(0, 8).Select(k => new Vector3(StrictMathF.Cos(k * MathF.PI / 4), 0, StrictMathF.Sin(k * MathF.PI / 4)))];
 
     /// <summary>
+    /// A mesh crossing of a cell's middle line: its height, whether that triangle faces up, how far over it the floor of a span standing on it can lie
+    /// (<see cref="StandOver"/>), and the cell's next crossing (-1: none) in <see cref="CellCrossings.All"/>.
+    /// </summary>
+    record struct Crossing(float Y, bool Up, float Over, int Next);
+
+    /// <summary>
+    /// The crossings of a box of cells, each cell's in the order they were added. One per building thread, reused by every solid: a list a cell was a
+    /// large share of what a server allocated while it built zones.
+    /// </summary>
+    sealed class CellCrossings
+    {
+        /// <summary>
+        /// Every cell's crossings.
+        /// </summary>
+        public readonly List<Crossing> All = [];
+
+        /// <summary>
+        /// Each cell's first and last crossing in <see cref="All"/> (-1: none).
+        /// </summary>
+        (int First, int Last)[] _ends = [];
+
+        /// <summary>
+        /// Forgets the crossings and makes room for <paramref name="cells"/> cells.
+        /// </summary>
+        public void Reset(int cells)
+        {
+            All.Clear();
+            if (_ends.Length < cells) _ends = new (int, int)[cells];
+            Array.Fill(_ends, (-1, -1), 0, cells);
+        }
+
+        /// <summary>
+        /// The first crossing of <paramref name="cell"/> in <see cref="All"/>, -1 when it has none.
+        /// </summary>
+        public int First(int cell) => _ends[cell].First;
+
+        /// <summary>
+        /// Adds a crossing after the others of <paramref name="cell"/>.
+        /// </summary>
+        public void Add(int cell, float y, bool up, float over)
+        {
+            ref var ends = ref _ends[cell];
+            int at = All.Count;
+            All.Add(new Crossing(y, up, over, -1));
+
+            if (ends.First < 0) ends.First = at;
+            else All[ends.Last] = All[ends.Last] with { Next = at };
+
+            ends.Last = at;
+        }
+    }
+
+    /// <summary>
+    /// The building thread's crossings (<see cref="Crossings"/>).
+    /// </summary>
+    [ThreadStatic]
+    static CellCrossings? s_crossings;
+
+    /// <summary>
     /// Removes the walkable spans whose floor, at the middle of their cell, lies inside the solid (docs/game/pathfinding.md, "Solids").
     /// </summary>
     internal static void RemoveInside(NavSolid solid, RcCompactHeightfield chf)
@@ -87,15 +146,15 @@ internal static class NavSolidCarving
     }
 
     /// <summary>
-    /// The mesh's crossings of each cell's middle line in the box: height, whether that triangle faces up, and how far over it the floor of a span
-    /// standing on it can lie (<see cref="StandOver"/>).
+    /// The mesh's crossings of each cell's middle line in the box; the thread's own, valid until its next call.
     /// </summary>
-    static List<(float Y, bool Up, float Over)>?[] Crossings(NavMeshSolid solid, RcCompactHeightfield chf, int x0, int x1, int z0, int z1)
+    static CellCrossings Crossings(NavMeshSolid solid, RcCompactHeightfield chf, int x0, int x1, int z0, int z1)
     {
         float cs = chf.cs;
         float walkableCos = StrictMathF.Cos(solid.WalkableSlope * MathF.PI / 180);
         int w = x1 - x0 + 1;
-        var hits = new List<(float Y, bool Up, float Over)>?[w * (z1 - z0 + 1)];
+        var hits = s_crossings ??= new CellCrossings();
+        hits.Reset(w * (z1 - z0 + 1));
         var t = solid.Triangles;
         for (int i = 0; i < t.Length; i += 3)
         {
@@ -118,8 +177,7 @@ internal static class NavSolidCarving
                     if (!NavGeometry.Barycentric(px, pz, a, b, c, out float u, out float v, out float wt) || u < 0 || v < 0 || wt < 0)
                         continue;
 
-                    ref var list = ref hits[(z - z0) * w + x - x0];
-                    (list ??= []).Add((u * a.Y + v * b.Y + wt * c.Y, up, over));
+                    hits.Add((z - z0) * w + x - x0, u * a.Y + v * b.Y + wt * c.Y, up, over);
                 }
             }
         }
@@ -144,8 +202,7 @@ internal static class NavSolidCarving
     /// <summary>
     /// Removes the walkable spans of the box that see the mesh's back (<see cref="SeesBack"/>) and that it walls in.
     /// </summary>
-    static void RemoveCovered(NavMeshSolid solid, RcCompactHeightfield chf, List<(float Y, bool Up, float Over)>?[] hits, int x0, int x1, int z0,
-        int z1)
+    static void RemoveCovered(NavMeshSolid solid, RcCompactHeightfield chf, CellCrossings hits, int x0, int x1, int z0, int z1)
     {
         float cs = chf.cs, ch = chf.ch;
         int w = x1 - x0 + 1;
@@ -153,7 +210,8 @@ internal static class NavSolidCarving
         {
             for (int x = x0; x <= x1; x++)
             {
-                if (hits[(z - z0) * w + x - x0] is not { } list) continue;
+                int first = hits.First((z - z0) * w + x - x0);
+                if (first < 0) continue;
 
                 var cell = chf.cells[x + z * chf.width];
                 for (int i = cell.index, end = cell.index + cell.count; i < end; i++)
@@ -161,7 +219,7 @@ internal static class NavSolidCarving
                     if (chf.areas[i] == NavArea.Null) continue;
 
                     float floor = chf.bmin.Y + chf.spans[i].y * ch;
-                    if (!SeesBack(list, floor)) continue;
+                    if (!SeesBack(hits.All, first, floor)) continue;
 
                     // Obstacle meshes (zero slope) are admitted only when closed, so seeing the back already proves enclosure. Walkable
                     // meshes can be open: under a single-sided top (a trestle bridge's deck) the ground stays unless the mesh walls it in.
@@ -173,17 +231,18 @@ internal static class NavSolidCarving
     }
 
     /// <summary>
-    /// Whether a span with this floor sees the mesh's back: its nearest crossing more than <see cref="SolidTopInset"/> over the floor faces up. A span
+    /// Whether a span with this floor sees the mesh's back: its nearest crossing (its cell's start at <paramref name="first"/>) more than <see cref="SolidTopInset"/> over the floor faces up. A span
     /// standing on an upward face of the mesh itself (a walkable one crossing from its <see cref="StandOver"/> under the floor to
     /// <see cref="SolidTopInset"/> over it) is on the mesh, not in it, whatever lies above: a closed mesh is open air over each of its upward faces,
     /// and a stair ramp's lower landings and flights lie under its upper ones (#2362).
     /// </summary>
-    static bool SeesBack(List<(float Y, bool Up, float Over)> crossings, float floor)
+    static bool SeesBack(List<Crossing> crossings, int first, float floor)
     {
         float nearest = float.MaxValue;
         bool up = false;
-        foreach (var (y, faceUp, over) in crossings)
+        for (int at = first; at >= 0; at = crossings[at].Next)
         {
+            var (y, faceUp, over, _) = crossings[at];
             if (over >= 0 && y >= floor - over && y <= floor + SolidTopInset) return false;
 
             if (y > floor + SolidTopInset && y < nearest)

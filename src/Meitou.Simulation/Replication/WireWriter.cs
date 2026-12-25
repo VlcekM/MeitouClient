@@ -224,6 +224,11 @@ public sealed class WireWriter : IDisposable
     public void WriteFixed64(ulong value) => BinaryPrimitives.WriteUInt64LittleEndian(Reserve(8), value);
 
     /// <summary>
+    /// How many bytes <paramref name="value"/> takes as a varint.
+    /// </summary>
+    internal static int VarUIntLength(ulong value) => (BitOperations.Log2(value) / 7) + 1;
+
+    /// <summary>
     /// Writes <paramref name="value"/> in 1 to 10 bytes, 7 bits each, low first, the high bit set on all but the last: small numbers are one byte.
     /// </summary>
     public void WriteVarUInt(ulong value)
@@ -336,13 +341,7 @@ public sealed class WireWriter : IDisposable
     /// Writes a world position in 68 bits: X and Z over the world's width and Y over <see cref="WireQuantisation.WorldHeightMin"/> to
     /// <see cref="WireQuantisation.WorldHeightMax"/> (at most 0.0088 off on X and Z, 0.0059 on Y, before the rounding of the float they are read into).
     /// </summary>
-    public void WritePosition(Vector3 position)
-    {
-        const float half = Meitou.Data.World.WorldLayout.HalfWorldSize;
-        WriteQuantised(position.X, -half, half, WireQuantisation.WorldHorizontalBits);
-        WriteQuantised(position.Y, WireQuantisation.WorldHeightMin, WireQuantisation.WorldHeightMax, WireQuantisation.WorldHeightBits);
-        WriteQuantised(position.Z, -half, half, WireQuantisation.WorldHorizontalBits);
-    }
+    public void WritePosition(Vector3 position) => PositionSteps.FromPosition(position).Write(this);
 
     /// <summary>
     /// Writes a yaw (radians, any turn) in <paramref name="bits"/> bits over a full turn.

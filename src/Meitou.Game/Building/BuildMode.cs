@@ -279,6 +279,19 @@ sealed class BuildMode(PlayerInterface player)
     /// The host building of the <c>is node</c> snap point the current ghost snapped onto; null when not snapped to a building's node.
     /// </summary>
     SnapHost? _ghostSnappedOn;
+
+    /// <summary>
+    /// The snap socket the ghost joined this frame and the one it held the frame before (<see cref="SocketSnap"/>); null for none.
+    /// </summary>
+    Vector3? _ghostSocket, _heldSocket;
+    /// <summary>
+    /// The world epoch and <see cref="WorldSnapshot.BuildingsRevision"/> for which <see cref="_levelSiteIds"/> was built.
+    /// </summary>
+    (long Epoch, long Built) _levelSitesAt = (-1, -1);
+    /// <summary>
+    /// Cached ids of standing sites in the current snapshot, so <see cref="StillLevel"/> does not allocate a set each frame.
+    /// </summary>
+    readonly HashSet<string> _levelSiteIds = new(StringComparer.Ordinal);
     /// <summary>
     /// Scratch list for blue snap node marker positions collected each frame while holding a node-snapping ghost.
     /// </summary>
@@ -380,6 +393,7 @@ sealed class BuildMode(PlayerInterface player)
         _buildHeld.Clear();
         Ghost = null;
         _ghostSnappedOn = null;
+        _ghostSocket = _heldSocket = null;
         _buildMessage = null;
         _buildClock = 0;
         WallLine = null;
@@ -590,6 +604,7 @@ sealed class BuildMode(PlayerInterface player)
         BuildDiscarded = false;
         _buildGroup = entry.GroupIndex;
         BuildMember = member;
+        _ghostSocket = _heldSocket = null;
         FollowChoiceInLists(category: true);
         return true;
     }
@@ -604,6 +619,7 @@ sealed class BuildMode(PlayerInterface player)
         int index = ((group.Members.ToList().IndexOf(current) + step) % count + count) % count;
         BuildMember = group.Members[index];
         _ghostLift = 0;
+        _ghostSocket = _heldSocket = null;
     }
 
     /// <summary>
@@ -616,6 +632,7 @@ sealed class BuildMode(PlayerInterface player)
         _buildGroup = 0;
         BuildMember = null;
         _ghostLift = 0;
+        _ghostSocket = _heldSocket = null;
         Gizmo.ClearSelection();
         FollowChoiceInLists(category: false);
     }
@@ -635,6 +652,7 @@ sealed class BuildMode(PlayerInterface player)
         BuildDiscarded = false;
         BuildMember = null;
         _ghostLift = 0;
+        _ghostSocket = _heldSocket = null;
         Gizmo.ClearSelection();
     }
 
@@ -748,14 +766,53 @@ sealed class BuildMode(PlayerInterface player)
     }
 
     /// <summary>
-    /// Evaluates placement validity for a gizmo-dragged queued ghost or placed furniture piece, excluding itself from overlap checks.
+    /// Evaluates placement validity for a gizmo-dragged queued ghost or placed furniture piece, excluding itself from overlap checks;
+    /// <paramref name="joined"/> is the already-evaluated joint it stands at, when <see cref="GizmoSocket"/> put it there.
     /// </summary>
     internal (PlacementFailure Failure, string? Refusal, GhostFloor? Floor, Vector2[]? Hull) JudgeGizmoPosition(
         BuildingBuildData building, Vector3 position, Quaternion rotation, string? currentParent, int currentFloor,
-        string? ignoreSiteId, int ignoreQueueIndex)
+        string? ignoreSiteId, int ignoreQueueIndex, SocketSnap.SnapResult? joined = null)
     {
         if (Services is not { } host) return (PlacementFailure.None, null, null, null);
 
+        PlacementQuery query;
+        PlacementFailure failure;
+        string? refusal;
+        if (joined is { } snap)
+        {
+            (query, failure, refusal) = (snap.Query, player.LevelEditorPanel.LevelBuild ? PlacementFailure.None : snap.Failure, snap.Refusal);
+        }
+        else
+        {
+            query = AtJoints(GizmoQuery(host, building, position, rotation, currentParent, currentFloor, ignoreSiteId, ignoreQueueIndex));
+            refusal = null;
+            failure = player.LevelEditorPanel.LevelBuild ? PlacementFailure.None : PlacementCheck.Evaluate(query, out refusal);
+        }
+
+        var hull = host.Placement.Footprint(building.Id)?.Place(query.Position, Quaternion.CreateFromAxisAngle(Vector3.UnitY, query.Yaw));
+        return (failure, refusal, query.On, hull);
+    }
+
+    /// <summary>
+    /// A piece the gizmo moved to <paramref name="position"/> at the joint where one of its own ends meets another building's snap socket
+    /// (<see cref="SocketSnap"/>); null out of reach.
+    /// </summary>
+    internal SocketSnap.SnapResult? GizmoSocket(
+        BuildingBuildData building, Vector3 position, Quaternion rotation, string? currentParent, int currentFloor,
+        string? ignoreSiteId, int ignoreQueueIndex)
+    {
+        if (!JoinsSockets(building) || Services is not { } host) return null;
+
+        var query = GizmoQuery(host, building, position, rotation, currentParent, currentFloor, ignoreSiteId, ignoreQueueIndex);
+        return SocketSnap.Find(query, SocketHosts(query), SnapContextFor(host, query.On?.Parent, ignoreSiteId));
+    }
+
+    /// <summary>
+    /// What a piece the gizmo moves is judged by at <paramref name="position"/>, itself left out of the sites and the queue.
+    /// </summary>
+    PlacementQuery GizmoQuery(BuildServices host, BuildingBuildData building, Vector3 position, Quaternion rotation, string? currentParent,
+        int currentFloor, string? ignoreSiteId, int ignoreQueueIndex)
+    {
         var snapshot = player.Session.CurrentSnapshot;
         var otherQueue = ignoreQueueIndex >= 0
             ? BuildQueue.Where((_, i) => i != ignoreQueueIndex).ToList()
@@ -765,17 +822,12 @@ sealed class BuildMode(PlayerInterface player)
             : snapshot.Buildings;
 
         var on = GizmoFloor(host, building, currentParent, position, ignoreSiteId);
-        float yaw = PlacementCheck.YawOf(rotation);
-        var query = new PlacementQuery(building, position, rotation, yaw, on?.Floor ?? currentFloor, host.PartsAt(building.Id, position),
-            otherQueue, snapshot.Characters, otherSites, host.Towns(), host.PlayerFactionId(), host.Placement)
+        return new PlacementQuery(building, position, rotation, PlacementCheck.YawOf(rotation), on?.Floor ?? currentFloor,
+            host.PartsAt(building.Id, position), otherQueue, snapshot.Characters, otherSites, host.Towns(), host.PlayerFactionId(), host.Placement)
         {
             On = on,
             Carrier = FloorUnder(snapshot, position, player.Picking.CarrierHidden),
         };
-        string? refusal = null;
-        var failure = player.LevelEditorPanel.LevelBuild ? PlacementFailure.None : PlacementCheck.Evaluate(query, out refusal);
-        var hull = host.Placement.Footprint(building.Id)?.Place(position, Quaternion.CreateFromAxisAngle(Vector3.UnitY, yaw));
-        return (failure, refusal, on, hull);
     }
 
     #endregion
@@ -961,6 +1013,7 @@ sealed class BuildMode(PlayerInterface player)
         WallPieces.Clear();
         _wallEndSnap = _ghostSnap = null;
         _ghostSnappedOn = null;
+        (_heldSocket, _ghostSocket) = (_ghostSocket, null);
         if (WallLine is { } line && line.Master != CurrentBuilding()) WallLine = null;
 
         UpdateBlueNodes(host);
@@ -1050,7 +1103,7 @@ sealed class BuildMode(PlayerInterface player)
     /// <summary>
     /// The ghost of the chosen building under the cursor: on a building's floor when one is under the ray, else on a raised walkway (a wall top),
     /// else on the terrain, its bounds centre over the cursor (<see cref="GhostCentre"/>), tilted to the ground, settled and judged; a wall ghost
-    /// snaps to its link points first, a <c>snaps to</c> ghost to its target.
+    /// snaps to its link points first, a <c>snaps to</c> ghost to its target, one with snap sockets to a building that takes them.
     /// </summary>
     void PlaceGhost(BuildServices host, BuildingBuildData building, (Vector3 Origin, Vector3 Direction) ray, Vector3 terrainHit)
     {
@@ -1093,17 +1146,32 @@ sealed class BuildMode(PlayerInterface player)
             // FUN_140428290); a snapped one passes every wall (SnapToWall).
             QueuedPassThrough = building.LinksTogether ? IsConnectorOrWedge : null,
         };
-        query = SnapToWall(query) ?? SnapToTarget(host, query, hit, ray) ?? Settled(query);
-        if (query.Position != position) query = query with { Parts = host.PartsAt(building.Id, query.Position) };
+        SocketSnap.SnapResult? socketSnap = null;
+        query = SnapToWall(query) ?? SnapToTarget(host, query, hit, ray) ?? SnapToSocket(host, query, hit, ray, out socketSnap) ?? Settled(query);
+        if (socketSnap is null && query.Position != position) query = query with { Parts = host.PartsAt(building.Id, query.Position) };
 
         // A carrier's node: its floor.
         if (query.Snapped) query = query with { Carrier = FloorUnder(snapshot, query.Position, player.Picking.CarrierHidden) };
         _ghostSnappedOn = query.SnappedOn;
 
         string? refusal = null;
-        var failure = player.LevelEditorPanel.LevelBuild ? PlacementFailure.None
-            : !Unlocked().Contains(building.Id) ? PlacementFailure.NotAvailable
-            : PlacementCheck.Evaluate(query, out refusal);
+        PlacementFailure failure;
+        if (player.LevelEditorPanel.LevelBuild)
+        {
+            failure = PlacementFailure.None;
+        }
+        else if (!Unlocked().Contains(building.Id))
+        {
+            failure = PlacementFailure.NotAvailable;
+        }
+        else if (socketSnap is { } judged)
+        {
+            (failure, refusal) = (judged.Failure, judged.Refusal);
+        }
+        else
+        {
+            failure = PlacementCheck.Evaluate(query, out refusal);
+        }
         var hull = footprint?.Place(query.Position, Quaternion.CreateFromAxisAngle(Vector3.UnitY, query.Yaw));
         bool offTerrain = query.Surface is not null || query.Carrier is not null;
         Ghost = (query.Position, query.Rotation, failure, building, hull, query.On, refusal, query.Floor, offTerrain, query.PassThrough);
@@ -1233,6 +1301,133 @@ sealed class BuildMode(PlayerInterface player)
     }
 
     /// <summary>
+    /// A ghost with snap sockets joins the nearest building that takes one (<see cref="SocketSnap"/>, engine extension); null out of reach, for a
+    /// building without sockets, and while the player holds Precision (Shift), which places it freely beside a socket.
+    /// </summary>
+    PlacementQuery? SnapToSocket(BuildServices host, PlacementQuery q, Vector3 cursor, (Vector3 Origin, Vector3 Direction) ray,
+        out SocketSnap.SnapResult? result)
+    {
+        result = null;
+        if (!JoinsSockets(q.Building) || player.SlowModifier || player.NativeMeitouHud && Gizmo.PrecisionToggled) return null;
+
+        var pointer = new SocketSnap.Pointer(ray.Origin, ray.Direction, cursor);
+        var context = SnapContextFor(host, q.On?.Parent, ignoreSiteId: null);
+        if (SocketSnap.Find(q, SocketHosts(q, pointer), context, pointer, _heldSocket) is not { } snap) return null;
+
+        result = snap;
+        _ghostSocket = snap.At;
+        // The joint fixes the height, so the height keys have nothing to give.
+        _ghostMargins = new(0, 0);
+        return snap.Query;
+    }
+
+    /// <summary>
+    /// Host lookups for <see cref="SocketSnap.Find"/> at a candidate's snapped place.
+    /// </summary>
+    SocketSnap.SnapContext SnapContextFor(BuildServices host, string? currentParent, string? ignoreSiteId)
+    {
+        var snapshot = player.Session.CurrentSnapshot;
+        Func<Vector3, Simulation.Carriers.CarrierId?>? carrierAt = snapshot.CarrierFloors.Count > 0
+            ? at => FloorUnder(snapshot, at, player.Picking.CarrierHidden)
+            : null;
+        Func<Vector3, GhostFloor?>? floorAt = currentParent is not null
+            ? at => host.Placement.FloorAlong(at + new Vector3(0f, 8f, 0f), -Vector3.UnitY, 24f)?.Floor is { } floor
+                && !string.Equals(floor.Parent, ignoreSiteId, StringComparison.Ordinal) ? floor : null
+            : null;
+        return new SocketSnap.SnapContext(host.PartsAt, carrierAt, player.Picking.SurfaceBelow, IsWall, floorAt,
+            CheckPlacement: !player.LevelEditorPanel.LevelBuild);
+    }
+
+    /// <summary>
+    /// Whether <paramref name="building"/> joins others by its snap sockets: a wall that <c>links together</c> joins by its line instead, though a
+    /// piece with sockets may still join it.
+    /// </summary>
+    static bool JoinsSockets(BuildingBuildData building) => building.SnapSockets.Count > 0 && !building.LinksTogether;
+
+    /// <summary>
+    /// The query passing the pieces its snap sockets meet where it stands, so a piece already at a joint may stay there or be put there by hand
+    /// (<see cref="SocketSnap.Touching"/>).
+    /// </summary>
+    internal PlacementQuery AtJoints(PlacementQuery q) => JoinsSockets(q.Building) ? SocketSnap.Touching(q, SocketHosts(q)) : q;
+
+    /// <summary>
+    /// The buildings with snap sockets the ghost could join: the queued ghosts and the player's (or build-permitted allies') standing sites (anyone's
+    /// in the level editor) on the same floor of the same building, or on the same carrier, or on the terrain, and there the level data's buildings
+    /// round the ghost and, with a <paramref name="pointer"/>, along its view ray. Furniture of the level data inside a building is not covered.
+    /// </summary>
+    IEnumerable<SocketHost> SocketHosts(PlacementQuery q, SocketSnap.Pointer? pointer = null)
+    {
+        var snapshot = player.Session.CurrentSnapshot;
+        bool hasCarriers = snapshot.CarrierFloors.Count > 0;
+        foreach (var queued in q.Queued)
+        {
+            if (queued.Building.SnapSockets.Count > 0 && SamePlace(q, queued.Parent, queued.Floor)
+                && (!hasCarriers || FloorUnder(snapshot, queued.Position) == q.Carrier))
+                yield return new SocketHost(queued.Building, queued.Position, queued.Rotation, queued.Boxes);
+        }
+
+        var (centre, radius) = SocketSnap.LevelArea(q, pointer);
+        float siteReachSq = radius * radius;
+        bool anyone = player.LevelEditorPanel.LevelBuild;
+        int viewerFaction = player.Viewer.Faction;
+        foreach (var site in q.Sites)
+        {
+            if (site.Destroyed || site.Hibernated || site.Stowed) continue;
+            if (!anyone && site.Owner != viewerFaction && !Ui.DiplomacySection.CanBuildInSite(snapshot, site)) continue;
+            if (site.Carrier != q.Carrier || !SamePlace(q, site.Parent, site.Floor)) continue;
+            if (Vector2.DistanceSquared(new Vector2(site.Position.X, site.Position.Z), centre) > siteReachSq) continue;
+            if (BuildData(site.Record) is { SnapSockets.Count: > 0 } data)
+                yield return new SocketHost(data, site.Position, site.Rotation, Id: site.Id);
+        }
+
+        if (q.On is not null || q.Carrier is not null) yield break;
+
+        var level = q.Services.PlacedAround(centre, radius, record => BuildData(record) is { SnapSockets.Count: > 0 });
+        foreach (var (key, record, position, rotation) in StillLevel(level))
+        {
+            if (key != Gizmo.SelectedLevelKey && BuildData(record) is { } data)
+                yield return new SocketHost(data, position, rotation, Id: key, IsLevel: true);
+        }
+    }
+
+    /// <summary>
+    /// Whether a building with this parent and floor stands where the ghost does: both outside, or on the same floor of the same building.
+    /// </summary>
+    static bool SamePlace(PlacementQuery q, string? parent, int floor) =>
+        string.Equals(parent, q.On?.Parent, StringComparison.Ordinal) && (parent is null || floor == q.Floor);
+
+    /// <summary>
+    /// The buildings of <paramref name="level"/> (level data) that stand as such: not one a site has taken over, nor one the level editor cleared.
+    /// </summary>
+    IEnumerable<(string Key, string Record, Vector3 Position, Quaternion Rotation)> StillLevel(
+        IEnumerable<(string Key, string Record, Vector3 Position, Quaternion Rotation)> level)
+    {
+        HashSet<string>? sites = null;
+        foreach (var building in level)
+        {
+            sites ??= SiteIds();
+            if (!sites.Contains(building.Key) && player.LevelEditorPanel.Services?.IsCleared(building.Key) != true) yield return building;
+        }
+    }
+
+    /// <summary>
+    /// The ids of every site in the current snapshot, refreshed only when the world epoch or <see cref="WorldSnapshot.BuildingsRevision"/> changes.
+    /// </summary>
+    HashSet<string> SiteIds()
+    {
+        var snapshot = player.Session.CurrentSnapshot;
+        var at = (player.Session.Epoch, snapshot.BuildingsRevision);
+        if (at != _levelSitesAt)
+        {
+            _levelSitesAt = at;
+            _levelSiteIds.Clear();
+            foreach (var site in snapshot.Buildings) _levelSiteIds.Add(site.Id);
+        }
+
+        return _levelSiteIds;
+    }
+
+    /// <summary>
     /// A snapping ghost takes the place and turn of its nearest target (<see cref="GhostSnap"/>): a <c>snaps to</c> building, or a snap node of its
     /// <see cref="SnapNodeType"/> (such as <c>Node Light Mount</c>, or <c>Node Turret</c> for a turret) on an owned building or player site. A
     /// node-snapping ghost without a <c>gun turret</c> marks <see cref="PlacementQuery.NeedsSnap"/> so unsnapped placement fails with
@@ -1323,9 +1518,8 @@ sealed class BuildMode(PlayerInterface player)
     IEnumerable<SnapTarget> StandaloneSnapTargets(BuildServices host, BuildingBuildData building, Vector3 near)
     {
         var sites = player.Session.CurrentSnapshot.Buildings;
-        var known = sites.Select(s => s.Id).ToHashSet(StringComparer.Ordinal);
-        var level = host.Placement.PlacedAround(new Vector2(near.X, near.Z), GhostSnap.Reach + LevelWallReach, building.SnapsTo.Contains)
-            .Where(b => !known.Contains(b.Key) && player.LevelEditorPanel.Services?.IsCleared(b.Key) != true);
+        var level = StillLevel(
+            host.Placement.PlacedAround(new Vector2(near.X, near.Z), GhostSnap.Reach + LevelWallReach, building.SnapsTo.Contains));
         return BuildQueue.Select(g => BuildingTarget(host, g.Building.Id, g.Position, g.Rotation))
             .Concat(sites.Where(s => building.SnapsTo.Contains(s.Record)).Select(s => BuildingTarget(host, s.Record, s.Position, s.Rotation)))
             .Concat(level.Select(b => BuildingTarget(host, b.Record, b.Position, b.Rotation)));
@@ -1526,11 +1720,8 @@ sealed class BuildMode(PlayerInterface player)
     List<WallLink> WallLinks(Vector3 near)
     {
         var sites = player.Session.CurrentSnapshot.Buildings;
-        var known = sites.Select(s => s.Id).ToHashSet(StringComparer.Ordinal);
         var level = Services is { } host
-            ? Enumerable.Where<(string Key, string Record, Vector3 Position, Quaternion Rotation)>(
-                    host.Placement.LinkedAround(new Vector2(near.X, near.Z), LevelWallReach),
-                    w => !known.Contains(w.Key) && player.LevelEditorPanel.Services?.IsCleared(w.Key) != true)
+            ? StillLevel(host.Placement.LinkedAround(new Vector2(near.X, near.Z), LevelWallReach))
                 .Select(w => (Data: BuildData(w.Record), w.Position, w.Rotation))
             : [];
         return Building.WallLine.Links(
@@ -1558,7 +1749,7 @@ sealed class BuildMode(PlayerInterface player)
     /// <summary>
     /// The distance between two points on the ground plane (x, z).
     /// </summary>
-    static float FlatDistance(Vector3 a, Vector3 b) => Vector2.Distance(new(a.X, a.Z), new(b.X, b.Z));
+    internal static float FlatDistance(Vector3 a, Vector3 b) => Vector2.Distance(new(a.X, a.Z), new(b.X, b.Z));
 
     /// <summary>
     /// Lays the line from its start to the cursor (docs/game/buildings-production.md "Walls"): the end snaps to another wall's start (a backwards
@@ -1675,6 +1866,7 @@ sealed class BuildMode(PlayerInterface player)
         {
             BuildDiscarded = true;
             Ghost = null;
+            _ghostSocket = _heldSocket = null;
             return true;
         }
 
@@ -1734,6 +1926,7 @@ sealed class BuildMode(PlayerInterface player)
         BuildMember = ghost.Building;
         _ghostYaw = PlacementCheck.YawOf(ghost.Rotation);
         _ghostLift = 0;
+        _ghostSocket = _heldSocket = null;
     }
 
     /// <summary>

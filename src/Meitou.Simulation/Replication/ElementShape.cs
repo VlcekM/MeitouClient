@@ -55,6 +55,17 @@ internal abstract class ElementShape
     public abstract object Read(WireReader r);
 
     /// <summary>
+    /// Reads one element from a reader bounded to its bytes.
+    /// </summary>
+    internal object ReadExact(WireReader r)
+    {
+        var value = Read(r);
+        if (!r.IsAtEnd) throw new WireException("Trailing data after an element.");
+
+        return value;
+    }
+
+    /// <summary>
     /// The collection the elements make.
     /// </summary>
     public abstract object Assemble(object[] elements);

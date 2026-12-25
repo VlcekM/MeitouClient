@@ -179,15 +179,13 @@ public static class SquadManagement
     internal static int SquadsInUse(World world, PlayerFaction faction) => LedSquads(world, faction).Count(static s => s.InUse);
 
     /// <summary>
-    /// <see cref="LedSquads(World, PlayerFaction)"/> of every human faction, by faction index, from one pass over the squads (<see cref="SortOut"/>).
+    /// <see cref="LedSquads(World, PlayerFaction)"/> of the factions of <paramref name="seats"/>, by faction index, from one pass over the squads
+    /// (<see cref="SortOut"/>).
     /// </summary>
-    static Dictionary<int, List<Squad>> LedSquadsByFaction(World world)
+    static Dictionary<int, List<Squad>> LedSquadsOf(World world, List<(PlayerSeat Seat, bool Controlled)> seats)
     {
         var lists = new Dictionary<int, List<Squad>>();
-        foreach (var faction in world.Players.Factions)
-        {
-            if (faction.Exists) lists.TryAdd(faction.Index, []);
-        }
+        foreach (var (seat, _) in seats) lists.TryAdd(seat.Faction.Index, []);
 
         SortOut(world, lists);
         foreach (var list in lists.Values) DropIndependent(list);
@@ -209,10 +207,12 @@ public static class SquadManagement
     /// </summary>
     public static int FactionHeads(World world, PlayerFaction faction)
     {
-        var table = world.Characters;
         int heads = 0;
-        for (int i = 0; i < table.Next.Length; i++)
+        foreach (int i in world.Characters.Slots(ColdColumn.Player))
+        {
             if (HeadOf(world, i, out _) == faction) heads++;
+        }
+
         return heads;
     }
 
@@ -241,9 +241,8 @@ public static class SquadManagement
     /// </summary>
     public static int CappedHeads(World world, PlayerFaction faction)
     {
-        var table = world.Characters;
         int heads = 0;
-        for (int i = 0; i < table.Next.Length; i++)
+        foreach (int i in world.Characters.Slots(ColdColumn.Player))
         {
             if (HeadOf(world, i, out var cold) != faction) continue;
 
@@ -359,16 +358,17 @@ public static class SquadManagement
     /// </summary>
     internal static void KeepActive(World world)
     {
-        // The factions' led squads are sorted out once, by the first seat that needs them, for every seat after it: picking a seat's active squad
-        // changes no squad.
-        Dictionary<int, List<Squad>>? led = null;
+        List<(PlayerSeat Seat, bool Controlled)>? needy = null;
         foreach (var seat in world.Players.Seats)
         {
-            if (!NeedsActive(world, seat, out bool controlled)) continue;
-
-            led ??= LedSquadsByFaction(world);
-            PickActive(world, seat, led.GetValueOrDefault(seat.Faction.Index) ?? LedSquads(world, seat.Faction), controlled);
+            if (NeedsActive(world, seat, out bool controlled)) (needy ??= []).Add((seat, controlled));
         }
+
+        if (needy is null) return;
+
+        // The led squads of those seats' factions are sorted out once: picking a seat's active squad changes no squad.
+        var led = LedSquadsOf(world, needy);
+        foreach (var (seat, controlled) in needy) PickActive(world, seat, led[seat.Faction.Index], controlled);
     }
 
     /// <summary>
@@ -833,34 +833,22 @@ public static class SquadManagement
 
     /// <summary>
     /// The indexes of the human factions whose own squads (<see cref="Mine"/>) hold a member to bury (<see cref="ToBury"/>), from one pass over the
-    /// squads; null for none, as on most ticks. <see cref="BuryDead(World, GameDatabase?, PlayerFaction, bool)"/> does nothing for any other faction,
+    /// dead; null for none, as on most ticks. <see cref="BuryDead(World, GameDatabase?, PlayerFaction, bool)"/> does nothing for any other faction,
     /// and one faction's burial makes nobody in another's squads one to bury (it only moves its own dead into its squad of the dead).
     /// </summary>
     static HashSet<int>? FactionsWithDead(World world)
     {
         HashSet<int>? marked = null;
         var table = world.Characters;
-        foreach (var squad in world.Squads.All)
+        foreach (int slot in table.AnyBitSlots(ColdColumn.Died, 1))
         {
-            if (!OwnKind(squad) || marked?.Contains(squad.Faction) == true || world.Players.Of(squad.Faction) is null) continue;
+            if (table.Cold(slot) is not { } cold || world.Squads.Find(cold.SquadId) is not { } squad || !OwnKind(squad)) continue;
+            if (marked?.Contains(squad.Faction) == true || world.Players.Of(squad.Faction) is null) continue;
 
-            if (HoldsDead(table, squad)) (marked ??= []).Add(squad.Faction);
+            if (ToBury(table, table.IdOf(slot), squad.Faction, out _) is not null) (marked ??= []).Add(squad.Faction);
         }
 
         return marked;
-    }
-
-    /// <summary>
-    /// Whether a member of <paramref name="squad"/> is one to bury (<see cref="ToBury"/>, for the squad's faction).
-    /// </summary>
-    static bool HoldsDead(CharacterTable table, Squad squad)
-    {
-        foreach (var id in squad.Members)
-        {
-            if (ToBury(table, id, squad.Faction, out _) is not null) return true;
-        }
-
-        return false;
     }
 
     /// <summary>

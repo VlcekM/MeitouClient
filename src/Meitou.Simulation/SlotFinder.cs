@@ -1,6 +1,26 @@
 namespace Meitou.Simulation;
 
 /// <summary>
+/// The slots worth testing for a search (<see cref="SlotFinder.Find(World, SlotGate, Func{CharacterTable, int, bool})"/>): those with any of the
+/// <paramref name="Posture"/> bits, or with a value in the column <paramref name="First"/> or <paramref name="Second"/>.
+/// </summary>
+readonly record struct SlotGate(PostureBits Posture, ColdColumn? First = null, ColdColumn? Second = null)
+{
+    /// <summary>
+    /// The slots from <paramref name="at"/> on that pass, one bit each, for the next <paramref name="count"/> slots (at most
+    /// <see cref="ColumnBits.Word"/>).
+    /// </summary>
+    public ulong Bits(CharacterTable table, int at, int count)
+    {
+        ulong bits = ColumnBits.AnyBit(table.ColumnOf(ColdColumn.Posture).Slice(at, count), (byte)Posture);
+        if (First is { } first) bits |= ColumnBits.NonZero(table.ColumnOf(first).Slice(at, count));
+        if (Second is { } second) bits |= ColumnBits.NonZero(table.ColumnOf(second).Slice(at, count));
+
+        return bits;
+    }
+}
+
+/// <summary>
 /// Finds the slots of the character table that pass a test, in slot order: a sweep of the slow world that looks at one flag of every character and
 /// does its work for the few that have it. The test runs on the workers in blocks of slots (each test only reads), so a large table costs a
 /// fraction of a serial scan, whose time goes to fetching each character's record; the caller then works the slots it was given serially, in
@@ -67,6 +87,23 @@ internal sealed class SlotFinder
     public IReadOnlyList<int> Find(World world, ColdColumn column, Func<CharacterTable, int, bool> test)
     {
         CollectHits(world.Characters.ColumnOf(column));
+        return FindInHits(world, test);
+    }
+
+    /// <summary>
+    /// <see cref="Find(World, ColdColumn, Func{CharacterTable, int, bool})"/> for a test that holds only where <paramref name="gate"/> passes.
+    /// </summary>
+    public IReadOnlyList<int> Find(World world, SlotGate gate, Func<CharacterTable, int, bool> test)
+    {
+        CollectHits(world.Characters, gate);
+        return FindInHits(world, test);
+    }
+
+    /// <summary>
+    /// The slots of <see cref="_hits"/> that pass <paramref name="test"/>.
+    /// </summary>
+    List<int> FindInHits(World world, Func<CharacterTable, int, bool> test)
+    {
         int jobs = (_hits.Count + SlotsPerJob - 1) / SlotsPerJob;
 
         Run(world, jobs, test, TestHits);
@@ -119,10 +156,25 @@ internal sealed class SlotFinder
     {
         _hits.Clear();
         for (int at = 0; at < column.Length; at += ColumnBits.Word)
-        {
-            ulong bits = ColumnBits.NonZero(column.Slice(at, Math.Min(ColumnBits.Word, column.Length - at)));
-            for (; bits != 0; bits &= bits - 1) _hits.Add(at + System.Numerics.BitOperations.TrailingZeroCount(bits));
-        }
+            AddHits(at, ColumnBits.NonZero(column.Slice(at, Math.Min(ColumnBits.Word, column.Length - at))));
+    }
+
+    /// <summary>
+    /// Fills <see cref="_hits"/> with the slots <paramref name="gate"/> passes.
+    /// </summary>
+    void CollectHits(CharacterTable table, SlotGate gate)
+    {
+        _hits.Clear();
+        for (int at = 0; at < table.HighWater; at += ColumnBits.Word)
+            AddHits(at, gate.Bits(table, at, Math.Min(ColumnBits.Word, table.HighWater - at)));
+    }
+
+    /// <summary>
+    /// Adds the slots of the set <paramref name="bits"/>, the first being slot <paramref name="at"/>, to <see cref="_hits"/>.
+    /// </summary>
+    void AddHits(int at, ulong bits)
+    {
+        for (; bits != 0; bits &= bits - 1) _hits.Add(at + System.Numerics.BitOperations.TrailingZeroCount(bits));
     }
 
     /// <summary>

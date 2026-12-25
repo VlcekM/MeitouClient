@@ -36,9 +36,15 @@ internal sealed class NavBuildQueue
 
     /// <summary>
     /// How often (s) the ranking is made again while no zone waits, so the first zone of the next batch is taken by a recent one (with a zone
-    /// waiting, at every <see cref="Favour"/>).
+    /// waiting, at every <see cref="Favour"/>, on a dedicated server <see cref="ServerRankSeconds"/>).
     /// </summary>
     const double IdleRankSeconds = 1;
+
+    /// <summary>
+    /// How often (s) a dedicated server ranks again while zones wait: it follows the paths of every player's characters, which walk no zone in that
+    /// time.
+    /// </summary>
+    const double ServerRankSeconds = 0.1;
 
     /// <summary>
     /// The queued zones in request order (a zone may be in it twice; the worker skips one no longer pending). Guarded by itself.
@@ -90,7 +96,8 @@ internal sealed class NavBuildQueue
 
     /// <summary>
     /// Ranks the queued zones by the player's characters of <paramref name="world"/> as they stand now and the paths they follow; read between ticks,
-    /// before the zones of the frame are asked for. While no zone waits, at most every <see cref="IdleRankSeconds"/>.
+    /// before the zones of the frame are asked for. While no zone waits, at most every <see cref="IdleRankSeconds"/>; on a dedicated server at most
+    /// every <see cref="ServerRankSeconds"/>.
     /// </summary>
     /// <param name="world">The world whose player characters are looked at.</param>
     /// <param name="gameSpeed">The game speed (<see cref="NavmeshWalkability.GameSpeed"/>), for <see cref="Soon"/>.</param>
@@ -98,7 +105,8 @@ internal sealed class NavBuildQueue
     {
         bool empty;
         lock (_zones) empty = _zones.Count == 0;
-        if (empty && System.Diagnostics.Stopwatch.GetElapsedTime(_rankedAt).TotalSeconds < IdleRankSeconds) return;
+        double every = empty ? IdleRankSeconds : world.Settings.Server is not null ? ServerRankSeconds : 0;
+        if (every > 0 && System.Diagnostics.Stopwatch.GetElapsedTime(_rankedAt).TotalSeconds < every) return;
 
         _rankedAt = System.Diagnostics.Stopwatch.GetTimestamp();
 

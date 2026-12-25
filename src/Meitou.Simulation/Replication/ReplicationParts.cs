@@ -325,6 +325,7 @@ public sealed class ReplicationParts
         _world.ParallelFor(pending.Length, World.ParallelFromJobs, i => FinishFaction(pending[i], production));
 
         var kept = _world.FactionParts;
+        _factions.EnsureCapacity(_factions.Count + pending.Length);
 
         foreach (var made in pending) _factions[made.Faction.Index] = made.Finish(kept.KeepMachines(made.Faction.Index, made.Machines));
     }
@@ -400,11 +401,11 @@ public sealed class ReplicationParts
     {
         if (_playerSlotsByFaction is not null) return _playerSlotsByFaction;
 
-        var byFaction = new Dictionary<int, List<int>>();
         var table = _world.Characters;
         var prev = table.Previous;
         var next = table.Next;
         var roster = _world.Players;
+        var byFaction = new Dictionary<int, List<int>>(roster.Factions.Count);
         int fallbackFaction = roster.Factions[0].Index;
         foreach (int slot in table.Slots(ColdColumn.Player))
         {
@@ -701,9 +702,9 @@ public sealed class ReplicationParts
 
         var downed = new List<(CharacterSnapshot, List<int>)>();
         var scratch = new List<int>();
-        foreach (var c in Characters)
+        for (int slot = 0; slot < _bySlot.Length; slot++)
         {
-            if (!_world.IsDownedNpc(c.Id.Slot)) continue;
+            if (!_world.MayBeDowned(slot) || Character(slot) is not { } c || !_world.IsDownedNpc(slot)) continue;
 
             scratch.Clear();
             _world.BuildingOwnersAt(c.Position, scratch);
@@ -787,6 +788,7 @@ public sealed class ReplicationParts
 
         FillSingled(pending);
 
+        _seats.EnsureCapacity(_seats.Count + pending.Length);
         foreach (var made in pending) _seats[made.Seat.Id] = made.Finish();
     }
 
@@ -810,7 +812,7 @@ public sealed class ReplicationParts
     /// </summary>
     void FillSingled(PendingSeat[] pending)
     {
-        var bySlot = new Dictionary<int, List<(PendingSeat Seat, int Place)>>();
+        var bySlot = new Dictionary<int, List<(PendingSeat Seat, int Place)>>(pending.Sum(static s => s.Sources.Length));
 
         foreach (var seat in pending)
         {

@@ -25,6 +25,15 @@ internal sealed class BarRecruitRespawn(PopulationSystem population, PopulationD
     /// Cached check of whether a squad template names any unique character (immutable game data).
     /// </summary>
     readonly Dictionary<string, bool> _hasUnique = new(StringComparer.Ordinal);
+    /// <summary>
+    /// The bar squad templates read so far, by record id (immutable game data).
+    /// </summary>
+    readonly Dictionary<string, SquadTemplate> _templates = new(StringComparer.Ordinal);
+    /// <summary>
+    /// The living pinned platoons of each town, by site, as this step found them: one walk for all the towns. A town's replenishing changes only its
+    /// own, after they were read.
+    /// </summary>
+    ILookup<int, Platoon>? _townPlatoons;
 
     /// <summary>
     /// Checks every loaded living non-player town in site order: clears its clock while generic bar squads are full, starts the clock when depleted,
@@ -35,6 +44,7 @@ internal sealed class BarRecruitRespawn(PopulationSystem population, PopulationD
         double hours = world.BarRecruitRespawnHours;
         if (hours <= 0) return;
 
+        _townPlatoons = world.Platoons.All.Where(IsTownPlatoon).ToLookup(p => p.Origin);
         for (int i = 0; i < data.Sites.Count; i++)
         {
             if (!population.TownLoaded(i) || population.PoolsOf(i) is not { Started: true, Ded: false } pools) continue;
@@ -78,6 +88,7 @@ internal sealed class BarRecruitRespawn(PopulationSystem population, PopulationD
     /// </summary>
     List<Shortage>? MissingGeneric(World world, TownSite site, List<RecordLink> barEntries)
     {
+        List<Squad>? living = null;
         Dictionary<string, int>? liveCounts = null;
         List<Shortage>? missing = null;
 
@@ -89,9 +100,10 @@ internal sealed class BarRecruitRespawn(PopulationSystem population, PopulationD
                 Rng.Mix(SeedSalts.BarSquad ^ (ulong)site.Index << 40 ^ (ulong)e << 20 ^ 0xFFFFF));
             if (target <= 0) continue;
 
-            liveCounts ??= CountLiveTownSquads(world, site.Index);
+            living ??= LivingSquads(world, site.Index);
+            liveCounts ??= CountLiveTownSquads(living, site.Index);
             int needed = Math.Max(0, target - liveCounts.GetValueOrDefault(record.StringId));
-            var hired = HiredOut(world, site.Index, record);
+            var hired = HiredOut(world, living, record);
             if (needed == 0 && hired.Count == 0) continue;
 
             (missing ??= []).Add(new Shortage(record, needed, hired));
@@ -101,16 +113,16 @@ internal sealed class BarRecruitRespawn(PopulationSystem population, PopulationD
     }
 
     /// <summary>
-    /// The living squads of template <paramref name="record"/> in town <paramref name="siteIndex"/> whose recruit is gone: the template picks one
+    /// The squads of template <paramref name="record"/> among a town's <paramref name="living"/> ones whose recruit is gone: the template picks one
     /// from its <c>choosefrom list</c> and no living member is of a record on it. Empty for a template that always picks nobody.
     /// </summary>
-    List<Squad> HiredOut(World world, int siteIndex, GameRecord record)
+    List<Squad> HiredOut(World world, List<Squad> living, GameRecord record)
     {
         var hired = new List<Squad>();
-        var template = SquadTemplate.From(record);
+        var template = TemplateOf(record);
         if (template.NumRandomChars <= 0 || template.ChooseFrom.Count == 0) return hired;
 
-        foreach (var squad in LivingSquads(world, siteIndex))
+        foreach (var squad in living)
         {
             if (squad.TemplateId != record.StringId || HasLivingNpc(world.Characters, squad, template.ChooseFrom)) continue;
 
@@ -121,16 +133,17 @@ internal sealed class BarRecruitRespawn(PopulationSystem population, PopulationD
     }
 
     /// <summary>
-    /// Counts living non-player squads in town <paramref name="siteIndex"/> by template id (loaded squads plus unloaded non-dead pinned platoons).
+    /// Counts living non-player squads in town <paramref name="siteIndex"/> by template id: its <paramref name="living"/> squads in the world and its
+    /// platoons out of it.
     /// </summary>
-    Dictionary<string, int> CountLiveTownSquads(World world, int siteIndex)
+    Dictionary<string, int> CountLiveTownSquads(List<Squad> living, int siteIndex)
     {
         var counts = new Dictionary<string, int>(StringComparer.Ordinal);
-        foreach (var squad in LivingSquads(world, siteIndex)) Count(squad.TemplateId);
+        foreach (var squad in living) Count(squad.TemplateId);
 
-        foreach (var p in world.Platoons.All)
+        foreach (var p in _townPlatoons![siteIndex])
         {
-            if (p.State == PlatoonState.Loaded || !IsTownPlatoon(p, siteIndex) || p.TemplateId.Length == 0) continue;
+            if (p.State == PlatoonState.Loaded || p.TemplateId.Length == 0) continue;
             if (p.Stored is { HomeBuilding: not null }) continue;
 
             Count(p.TemplateId);
@@ -152,9 +165,9 @@ internal sealed class BarRecruitRespawn(PopulationSystem population, PopulationD
 
         foreach (int squadId in population.TownSquads(siteIndex)) Add(squadId);
 
-        foreach (var p in world.Platoons.All)
+        foreach (var p in _townPlatoons![siteIndex])
         {
-            if (p.State == PlatoonState.Loaded && IsTownPlatoon(p, siteIndex)) Add(p.SquadId);
+            if (p.State == PlatoonState.Loaded) Add(p.SquadId);
         }
 
         return squads;
@@ -167,9 +180,19 @@ internal sealed class BarRecruitRespawn(PopulationSystem population, PopulationD
     }
 
     /// <summary>
-    /// Whether platoon <paramref name="p"/> is a living pinned one of town <paramref name="siteIndex"/>.
+    /// Whether platoon <paramref name="p"/> is a living pinned one of its <see cref="Platoon.Origin"/> town.
     /// </summary>
-    static bool IsTownPlatoon(Platoon p, int siteIndex) => p is { Dead: false, Pinned: true, Wild: false } && p.Origin == siteIndex;
+    static bool IsTownPlatoon(Platoon p) => p is { Dead: false, Pinned: true, Wild: false };
+
+    /// <summary>
+    /// The squad template of <paramref name="record"/>, read once.
+    /// </summary>
+    SquadTemplate TemplateOf(GameRecord record)
+    {
+        if (!_templates.TryGetValue(record.StringId, out var template)) _templates[record.StringId] = template = SquadTemplate.From(record);
+
+        return template;
+    }
 
     /// <summary>
     /// Whether <paramref name="squad"/> has at least one living non-player member, of a record in <paramref name="among"/> when given.
@@ -195,7 +218,7 @@ internal sealed class BarRecruitRespawn(PopulationSystem population, PopulationD
         int spawned = 0;
         foreach (var (record, needed, hired) in missing)
         {
-            var template = SquadTemplate.From(record);
+            var template = TemplateOf(record);
             foreach (var squad in hired) AddRecruit(world, squad, template);
 
             for (int k = 0; k < needed; k++)

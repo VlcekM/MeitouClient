@@ -297,6 +297,21 @@ static class PlayerShops
         world.Fixtures.PropertyPosition(building) ?? world.Buildings.Find(building)?.Position;
 
     /// <summary>
+    /// The sites whose machine is a shop counter, whoever owns them: what a walk over every building tests before <see cref="CounterOf"/>.
+    /// </summary>
+    internal static HashSet<BuildSite> CounterSites(World world)
+    {
+        var counters = world.Machines.Counters;
+        var sites = new HashSet<BuildSite>(counters.Count, ReferenceEqualityComparer.Instance);
+        foreach (var counter in counters)
+        {
+            if (world.Buildings.Find(counter.Site) is { } site) sites.Add(site);
+        }
+
+        return sites;
+    }
+
+    /// <summary>
     /// The storage of <paramref name="site"/> when it is a complete, standing shop counter <paramref name="player"/> built inside a building.
     /// </summary>
     internal static Inventory? CounterOf(World world, BuildSite site, int player)

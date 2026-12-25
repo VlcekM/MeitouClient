@@ -344,8 +344,7 @@ public sealed partial class PopulationSystem
         if (p.SeparatedFrom >= 0) return p.SeparatedFrom;
         if (p.Saved is not { } saved || world.Saved is not { } population) return -1;
 
-        var hand = Hand.Read(saved.Source.Record, "separated");
-        return population.PlatoonOf(world, hand, wild: false)?.Id ?? -1;
+        return population.PlatoonOf(world, saved.Separated, wild: false)?.Id ?? -1;
     }
 
     /// <summary>

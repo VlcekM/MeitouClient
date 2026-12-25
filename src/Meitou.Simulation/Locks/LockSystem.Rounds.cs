@@ -315,9 +315,10 @@ public sealed partial class LockSystem : IStateHashed, Player.IDutyRelease, IDut
         Assaults.Step(world);
         Wardens.Look(world);
         Wardens.Step(world);
-        if (!world.Beat(RoundEveryTicks, TickPhases.LockRounds)) return;
 
-        LeaveSweep(world);
+        // A server looks at a share of the slots each tick, each still once a round.
+        if (world.Settings.Server is not null) LeaveSweep(world, (int)(world.Tick % RoundEveryTicks), RoundEveryTicks);
+        else if (world.Beat(RoundEveryTicks, TickPhases.LockRounds)) LeaveSweep(world, 0, 1);
     }
 
     /// <summary>
@@ -382,9 +383,10 @@ public sealed partial class LockSystem : IStateHashed, Player.IDutyRelease, IDut
     /// LOCATION_IS_ACCESSIBLE (<c>FUN_1405a2710</c>: false in a building with no open door when the destination is elsewhere), whose provider 84
     /// walks to the door here (83) and opens it through 74, which needs it unlocked (!55); only 80 Unlocking door here (list B 70
     /// <c>isObjectMine</c>) or 287 Bashing door gives that. A walker inside whose walk leads out (the paths stop at the shut doors) takes the
-    /// building's door its way (<see cref="StartDoorWay"/>); one without a way is not walked out (<see cref="CanLeave"/>).
+    /// building's door its way (<see cref="StartDoorWay"/>); one without a way is not walked out (<see cref="CanLeave"/>). Looks at every
+    /// <paramref name="step"/>th slot from <paramref name="first"/>.
     /// </summary>
-    void LeaveSweep(World world)
+    void LeaveSweep(World world, int first, int step)
     {
         var table = world.Characters;
         var nextTask = table.NextTaskColumn;
@@ -393,7 +395,7 @@ public sealed partial class LockSystem : IStateHashed, Player.IDutyRelease, IDut
         var carried = table.ColumnOf(ColdColumn.Carried);
         var bashing = table.ColumnOf(ColdColumn.Bashing);
         int started = 0;
-        for (int s = 0; s < table.HighWater && started < MaxNewDoorWays; s++)
+        for (int s = first; s < table.HighWater && started < MaxNewDoorWays; s += step)
         {
             if (nextTask[s] == HotColumns.DeadTask || held[s] == (byte)HeldState.Imprisoned || bashing[s] != 0
                 || carried[s] != 0 || (posture[s] & (byte)PostureBits.Incapacitated) != 0)

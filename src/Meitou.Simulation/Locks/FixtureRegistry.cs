@@ -176,6 +176,18 @@ public sealed partial class FixtureRegistry
     public IReadOnlyList<Fixture> OfBuilding(string buildingInstance) => _byBuilding.TryGetValue(buildingInstance, out var l) ? l : [];
 
     /// <summary>
+    /// The doors among <see cref="OfBuilding"/> of a placed building, in its order, remembered on the site until a fixture comes or goes.
+    /// </summary>
+    internal Fixture[] DoorsOf(Construction.BuildSite site)
+    {
+        if (site.Doors is { } known && known.Revision == IdsRevision) return known.Fixtures;
+
+        Fixture[] doors = [.. OfBuilding(site.Id).Where(f => f.Kind == FixtureKind.Door)];
+        site.Doors = new Construction.BuildSite.KnownDoors(IdsRevision, doors);
+        return doors;
+    }
+
+    /// <summary>
     /// Whether the site's buildings are registered.
     /// </summary>
     public bool IsRegistered(int site) => _sites.Contains(site);
@@ -553,6 +565,11 @@ public sealed partial class FixtureRegistry
     /// Every cage (null: build it again).
     /// </summary>
     List<Fixture>? _cageList;
+
+    /// <summary>
+    /// The ticks over which a server looks at every bed once (<see cref="HoldSleepers"/>).
+    /// </summary>
+    const int ServerBedTurns = 4;
 
     /// <summary>
     /// Every bed (null: build it again).
@@ -963,6 +980,21 @@ public sealed partial class FixtureRegistry
     }
 
     /// <summary>
+    /// What works out the rooms and lights of the site's standing buildings ahead of <see cref="RegisterSite"/> (<see cref="ISightSource.Prepare"/>),
+    /// for the build thread; null when the site is registered already.
+    /// </summary>
+    internal Action? SightReader(Perception.ISightSource sight, PopulationData data, int site)
+    {
+        if (_sites.Contains(site)) return null;
+
+        var standing = data.Sites[site].Buildings
+            .Where(b => !IsDestroyed(b))
+            .Select(b => SightBuilding(b, destroyed: false))
+            .ToList();
+        return () => standing.ForEach(sight.Prepare);
+    }
+
+    /// <summary>
     /// Registers a town building and adds it to the sight's occluders. A gate the last labelling listed gets its first code back on its first door.
     /// </summary>
     void RegisterWithSight(World world, PopulationData data, int site, TownBuilding b, int townFaction)
@@ -1100,8 +1132,7 @@ public sealed partial class FixtureRegistry
         bool takenOver = data.Relations.IsHuman(owner) && SavedTakenOver(b.Key);
         RegisterProperty(world, data, site, b, owner, purchased: players && !takenOver, takenOver);
         var list = FixturesOf(world, data, site, b, owner);
-        if (list.Count == 0 && !_properties.ContainsKey(b.Key) && !_seatSpots.Values.Any(s => s.Building == b.Key))
-            return;
+        if (list.Count == 0 && !_properties.ContainsKey(b.Key) && !_seatedBuildings.Contains(b.Key)) return;
 
         IndexBuilding(b.Key, list);
         _usableData ??= data;
@@ -1371,11 +1402,7 @@ public sealed partial class FixtureRegistry
     /// </summary>
     void DropSpots(Fixture f)
     {
-        if (f.Contents is not null)
-        {
-            _containerSpots = null;
-            _containersByCell = null;
-        }
+        if (f.Contents is not null) DropContainerSpots();
         if (f.Kind == FixtureKind.Door)
         {
             _doorPicks = null;
@@ -1826,8 +1853,7 @@ public sealed partial class FixtureRegistry
         IdsRevision++;
         DropOwnedLists();
         _containerList = null;
-        _containersByCell = null;
-        _containerSpots = null;
+        DropContainerSpots();
         _doorPicks = null;
         _doorsByCell = null;
         _doorsByBuilding = null;
@@ -1849,7 +1875,17 @@ public sealed partial class FixtureRegistry
     void DropCageSpots()
     {
         _publishedCages = null;
-        if (!_cagesByArea.IsEmpty) _cagesByArea.Clear();
+        _cagesByArea.Clear();
+    }
+
+    /// <summary>
+    /// A moved, added or removed container changes the published spots, the cells and the search areas it belongs to.
+    /// </summary>
+    void DropContainerSpots()
+    {
+        _containerSpots = null;
+        _containersByCell = null;
+        _containersByArea.Clear();
     }
 
     /// <summary>
@@ -3189,14 +3225,16 @@ public sealed partial class FixtureRegistry
     /// <summary>
     /// Re-places every sleeper at the bed's use node nearest where it is now, each update (<c>FUN_1405cf130</c> mode 1: the bed's position and
     /// direction markers are asked with the character's current position, <c>FUN_14054b850</c>, and written to it, <b>Verified</b>): a sleeper moved
-    /// off its node by anything else lies on the nearest one again.
+    /// off its node by anything else lies on the nearest one again. A server takes the beds in turns (<see cref="ServerBedTurns"/>).
     /// </summary>
     void HoldSleepers(World world)
     {
-        var table = world.Characters;
-        foreach (var f in _bedList ??= [.. _all.Where(x => x.Kind == FixtureKind.Bed)])
+        var beds = _bedList ??= [.. _all.Where(x => x.Kind == FixtureKind.Bed)];
+        int turns = world.Settings.Server is null ? 1 : ServerBedTurns;
+        for (int b = (int)(world.Tick % turns); b < beds.Count; b += turns)
         {
             // By index: a foreach over the read-only list would allocate an enumerator per bed each tick.
+            var f = beds[b];
             var sleepers = f.Occupants;
             for (int i = 0; i < sleepers.Count; i++)
                 HoldSleeper(world, f, sleepers[i]);

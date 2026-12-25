@@ -395,7 +395,10 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
         (_flee ??= world.SystemOf<Aggro.FleeSystem>())?.PrepareFlightMailbox(partitions);
         (_captives ??= world.SystemOf<Kidnap.CaptiveSystem>())?.PrepareCommitEndedMailbox(partitions);
 
-        foreach (var squad in world.Squads.All)
+        int turns = world.Settings.Server is null ? 1 : ServerSquadTurns;
+        int turn = (int)(world.Tick % turns);
+        world.Squads.OnTurn(turns, turn, _turnSquads);
+        foreach (var squad in _turnSquads)
         {
             if (squad.Requests is { Count: > 0 } requests) requests.Lapse(world.Tick);
             RelaxWithLeader.Stamp(world, squad);
@@ -404,7 +407,7 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
         _followMe.Stamp(world);
 
         long squadVersion = world.Characters.SquadVersion;
-        foreach (var squad in world.Squads.All)
+        foreach (var squad in _turnSquads)
         {
             bool isPlayers = IsPlayers(world, squad);
             var stamp = (squadVersion, squad.Members.Count, squad.Ai is not null, isPlayers);
@@ -417,13 +420,34 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
     }
 
     /// <summary>
-    /// After all systems' serial schedules, checks the AI's held seats before the chooser or movement can use them.
+    /// The ticks over which a server's schedule looks at every squad once (its board, minds and held seats): each squad on its own tick.
+    /// </summary>
+    const int ServerSquadTurns = 4;
+
+    /// <summary>
+    /// The squads whose turn this tick is (<see cref="SquadRegistry.OnTurn"/>). A scratch list.
+    /// </summary>
+    readonly List<Squad> _turnSquads = [];
+
+    /// <summary>
+    /// After all systems' serial schedules, checks the AI's held seats before the chooser or movement can use them; on a server a squad's on one
+    /// tick in <see cref="ServerSquadTurns"/>.
     /// </summary>
     internal void RevalidateSeats(World world)
     {
+        if (world.Settings.Server is null) RevalidateSeats(world, 1, 0);
+        else RevalidateSeats(world, ServerSquadTurns, (int)(world.Tick % ServerSquadTurns));
+    }
+
+    /// <summary>
+    /// Checks the held seats of the squads whose turn of <paramref name="turns"/> is <paramref name="turn"/>
+    /// (<see cref="TownPlaceClaims.RevalidateSeats"/>).
+    /// </summary>
+    void RevalidateSeats(World world, int turns, int turn)
+    {
         world.IdleSeats.StampOperators(world);
         StampJobWork(world);
-        _claims.RevalidateSeats(world);
+        _claims.RevalidateSeats(world, turns, turn);
         if (world.Furniture.HasSharedSeats) world.Furniture.RefreshSeatClocks(world);
     }
 
@@ -4587,11 +4611,18 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
         SendRequests(world);
         world.Profile.Part("ai requests");
         var cadence = new PackageCadence(world, Settings.PackageEveryTicks);
-        if (cadence.Reserves || cadence.Spread) RevalidateSeats(world);
 
         // Each town's turrets are claimed once per cadence, by the squads in squad order (derived, not hashed).
-        if (cadence.Reserves) ReserveClaims(world, cadence);
-        else if (cadence.Spread) RefreshPlaces(world, cadence);
+        if (cadence.Reserves)
+        {
+            RevalidateSeats(world, 1, 0);
+            ReserveClaims(world, cadence);
+        }
+        else if (cadence.Spread)
+        {
+            RevalidateSeats(world, cadence.Period, cadence.Slice);   // the squads due below
+            RefreshPlaces(world, cadence);
+        }
 
         foreach (var squad in world.Squads.All)
         {
@@ -4825,9 +4856,10 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
         if (squad.Ai is not { } board || squad.Autonomous) return;   // an autonomous squad's members keep player-faction minds (PlayerSideMinds)
 
         var table = world.Characters;
+        var minds = table.ColumnOf(ColdColumn.Mind);
         for (int k = 0; k < squad.Members.Count; k++)
         {
-            if (!table.TryResolveNext(squad.Members[k], out int s) || !table.Next[s].Alive || table.Cold(s) is not { Ai: null }) continue;
+            if (!table.TryResolveNext(squad.Members[k], out int s) || minds[s] != 0 || !table.Next[s].Alive || table.Cold(s) is null) continue;
 
             GiveMind(world, squad, board, k, s);
         }
@@ -5565,10 +5597,11 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
         var stamp = (table.SquadVersion, world.Players.Version, squad.Faction, squad.Members.Count);
         if (squad.IsPlayersStamp == stamp) return squad.IsPlayersCache;
 
+        var players = table.ColumnOf(ColdColumn.Player);
         bool found = false;
         foreach (var m in squad.Members)
         {
-            if (table.TryResolveNext(m, out int s) && table.Cold(s)!.IsPlayer)
+            if (table.TryResolveNext(m, out int s) && players[s] != 0)
             {
                 found = true;
                 break;
@@ -5582,17 +5615,9 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
 
     /// <summary>
     /// Whether a human faction's ownership keeps a resident of another faction out of building <paramref name="key"/> of town <paramref name="town"/>
-    /// (<see cref="FixtureRegistry.KeepsResidentsOut"/> for each faction a human plays).
+    /// (<see cref="FixtureRegistry.HumansKeepResidentsOut"/>).
     /// </summary>
-    bool KeepsResidentsOut(World world, int town, string key)
-    {
-        foreach (var played in world.Players.Factions)
-        {
-            if (world.Fixtures.KeepsResidentsOut(data, town, key, played.Index)) return true;
-        }
-
-        return false;
-    }
+    bool KeepsResidentsOut(World world, int town, string key) => world.Fixtures.HumansKeepResidentsOut(world, data, town, key);
 
     /// <summary>
     /// Whether building <paramref name="key"/> is for sale to a faction a human plays (<see cref="FixtureRegistry.SalePrice"/>).

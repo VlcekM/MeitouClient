@@ -225,7 +225,7 @@ internal static class CharacterIk
         var ikRig = CharacterIkRig.For(rig);
         if (ikRig.Roots.Length == 0 || ikRig.BindHeight < 1f) return;
 
-        float weight = ComputeOverallWeight(bodyHeight, scale, world, lowering, pixels, IsTrunkRagdolled(ikRig, ragdoll) ? ragdoll : null);
+        float weight = ComputeOverallWeight(bodyHeight, scale, world, lowering, pixels, IsBodyRagdolled(ikRig, ragdoll) ? ragdoll : null);
         if (weight <= 1e-3f || !Matrix4x4.Invert(world, out var invWorld))
         {
             state.Reset();
@@ -261,10 +261,10 @@ internal static class CharacterIk
     }
 
     /// <summary>
-    /// True when <paramref name="ragdoll"/> drives the character's trunk (whole-body ragdoll or get-up blend), as opposed to a partial-limb ragdoll
-    /// (e.g. a crippled leg while crawling or a crippled arm while standing) whose trunk remains animation-driven.
+    /// True when <paramref name="ragdoll"/> places the character's whole body, by its root or pelvis (whole-body ragdoll or get-up blend). A pose of
+    /// other bones leaves the hips, and so the legs, to the animation: a crippled limb, or a spine bent by a code mod's hit reaction.
     /// </summary>
-    static bool IsTrunkRagdolled(CharacterIkRig ikRig, BonePose? ragdoll)
+    static bool IsBodyRagdolled(CharacterIkRig ikRig, BonePose? ragdoll)
     {
         if (ragdoll is null) return false;
 
@@ -272,8 +272,6 @@ internal static class CharacterIk
         if (ikRig.Pelvis >= 0 && ikRig.Pelvis < set.Length && set[ikRig.Pelvis]) return true;
         foreach (int r in ikRig.Roots)
             if (r >= 0 && r < set.Length && set[r]) return true;
-        foreach (int s in ikRig.Spine)
-            if (s >= 0 && s < set.Length && set[s]) return true;
 
         return false;
     }

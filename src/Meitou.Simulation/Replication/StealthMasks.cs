@@ -60,7 +60,7 @@ internal sealed class StealthMasks
         {
             if (parts.Character(slot) is not { } c || !IsMasked(c) || table.Cold(slot) is not { } cold) continue;
 
-            sides ??= [];
+            sides ??= new Dictionary<int, List<int>>(world.Players.Factions.Count);
             if (!sides.TryGetValue(cold.Faction, out var side)) sides[cold.Faction] = side = SideOf(world, cold.Faction);
 
             (sneakers ??= []).Add(new Sneaker(c, side, Spotters(world, cold, side)));

@@ -1869,6 +1869,8 @@ unless marked; Meitou: `SquadPanel`, commands in `SquadManagement`.
     mostly not the record's own `color` reference (15 of 116 are), so it is the instance's colour ([clothing colours](../characters.md#clothing-colours)).
     A WEAPON's material is a manufacturer's model: the 19 saved Katana (476) pictures are named by exactly the `weapon models` (MATERIAL_SPECS_WEAPON) of the WEAPON_MANUFACTURERs
     whose `weapon types` list it (**Observed**, `meitou-tools icons` against the saved pictures). `meitou-tools icons <folder>` draws every item's icon by these names (a weapon once a model).
+    **Observed** (Steam 1.0.65, stock data, Trader's Edge): opening a Large Backpack draws both uncached Catun No.2 blades, Horse Chopper
+    and Holed Sabre. The tooltips identify the model and `kenshi.log` shows both 512×128 pictures ending in `.1061-gamedata.base.png`.
   - **How it is drawn** (**Verified** against FUN_1408473d0, FUN_140846060, FUN_140845f30 and FUN_140840380): a picture of 50 x 50 pixels a footprint cell, each side rounded up to a power of two (saved
     files: 5x4 256x256, 7x1 512x64, 8x2 512x128, 2x6 128x512, 3x3 256x256); a perspective camera, vertical field of view 45 degrees, aspect the footprint's, at (0, 0, 5 x `icon zoom`) looking at the origin;
     the item's node at (`icon offset H`, `icon offset V`, 0) turned by pitch (`icon offset pitch`), then yaw (`icon offset yaw` - 90), then roll (`icon offset roll`) about its own axes. A WEAPON uses the
@@ -1887,10 +1889,13 @@ unless marked; Meitou: `SquadPanel`, commands in `SquadManagement`.
     `icons` switch on Meitou, a mod's picture being drawn by its author), then Meitou's own saved one
     (`%LOCALAPPDATA%\Meitou\icons`, same names, emptied when its `version` file is not `ItemIconFiles.IconVersion`; an item without a material of its own is named by its first), else is drawn by `CharacterRenderer`
     (below); the other kinds take their static file, else `default_icon.png`; with nothing (or while the picture loads), the cell shows the item's name.
-  - **Meitou's drawing** (`CharacterRenderer.Icons.cs`, `ItemIconStyle`): the item's mesh through the character shader's item mode with the lighting above (a negative `FogDistance` in the view
-    constants selects it), into its own UNORM texture, drawn each frame until the textures it uses are resident at full quality (each asked for at its finest: mip streaming may hold a coarse image for a distant wearer), then kept (rows bottom first like every target: shown with `ImageFlipV`).
-    The mesh is read on a worker with its full level only (`CharacterContent.IconMeshReady`); up to 16 icons (4 supersampled) draw
-    and 8 upload a frame; one that gives up waiting for its textures is drawn plainly from then on. The final drawing is read back without stalling (`ReadbackBuffer`) and written as a PNG on a worker (`CharacterRenderer.IconSaveDirectory`).
+  - **Meitou's drawing** (`CharacterRenderer.Icons.cs`, `ItemIconStyle`): the character shader's item mode (negative `FogDistance`) draws
+    the full mesh into a UNORM texture shown with `ImageFlipV`. Workers read the meshes (`CharacterContent.IconMeshReady`). Up to 8 upload per frame.
+    **Observed** (#3532, Windows Vulkan): GPU feedback for a distant wearer can keep shared textures coarse. UI lookups request full quality
+    independently of the world view. Each frame checks up to 16 icons in queue order and draws up to 16 (4 supersampled). After 300 updates
+    an icon can draw once with available mips. A cut-out still needs a resident normal mip or a confirmed missing file. Under memory pressure
+    a displayed fallback can use full mips loaded by another user without keeping its source textures resident. Once pressure ends, the next
+    lookup requests full quality again. Only the final picture in the chosen mode is read back and saved (`CharacterRenderer.IconSaveDirectory`).
     The game writes its pictures into the install; Meitou leaves the install alone.
     The `icons` switch (Item icons): Faithful as above; Meitou (default) draws each icon 4 x 4 supersampled into a half-float picture and averages it by coverage into the icon
     (`CharacterRenderer.EnhancedIcons`, the portraits' `PreviewResolve` with no tone curve or grade), shows none of the game's saved pictures and saves its own in `icons\supersampled`.

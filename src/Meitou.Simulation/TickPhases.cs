@@ -78,4 +78,36 @@ static class TickPhases
     /// no 30 or 20-tick job shares it.
     /// </summary>
     public const int RoamCheck = PopulationCheck;
+
+    /// <summary>
+    /// A server's step of the squads (every 15), apart from its <see cref="PopulationCheck"/>: with many bases the whole check in one tick is a
+    /// heavy one. The squads go in <see cref="ServerSquadSlices"/> parts, <see cref="ServerSquadGap"/> ticks apart, the first here. The roaming
+    /// check follows on <see cref="ServerRoamCheck"/>, the rest of the check on <see cref="ServerPopulationRest"/>.
+    /// </summary>
+    public const int ServerSquads = 2;
+
+    /// <summary>
+    /// The parts a server's squads are stepped in.
+    /// </summary>
+    public const int ServerSquadSlices = 5;
+
+    /// <summary>
+    /// The ticks between two parts of a server's squads.
+    /// </summary>
+    public const int ServerSquadGap = 2;
+
+    /// <summary>
+    /// A server's roaming check (every 60): the first of its parts, the others one population check (15) apart each.
+    /// </summary>
+    public const int ServerRoamCheck = 11;
+
+    /// <summary>
+    /// The rest of a server's population check (every 15): the separated squads, the campaigns, the item slots and the ground items' unload.
+    /// </summary>
+    public const int ServerPopulationRest = 14;
+
+    /// <summary>
+    /// A server's pass over every machine's power state (every 4).
+    /// </summary>
+    public const int ServerPowerStates = 3;
 }

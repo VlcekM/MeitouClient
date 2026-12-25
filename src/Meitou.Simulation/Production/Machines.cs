@@ -329,7 +329,17 @@ public sealed class Machine : IPowerDraw
     /// <summary>
     /// Moves it with the carrier carrying its building (serial phases).
     /// </summary>
-    public void MoveTo(System.Numerics.Vector3 position) => _position = position;
+    public void MoveTo(System.Numerics.Vector3 position)
+    {
+        _position = position;
+        Registry?.NoteMove();
+    }
+
+    /// <summary>
+    /// The registry the machine was added to, which counts its moves (<see cref="MachineRegistry.Moves"/>); null before.
+    /// </summary>
+    internal MachineRegistry? Registry { get; set; }
+
     /// <summary>
     /// The items the machine held as saved once its saved inventory was read (null: none read); a save that finds them unchanged leaves that
     /// record as it was (<c>Saving/MachineSave</c>).
@@ -773,6 +783,10 @@ public sealed class MachineRegistry
     /// </summary>
     readonly List<Machine> _stores = [];
     /// <summary>
+    /// The machines of <see cref="Inventories"/>. Made again at each change of the set.
+    /// </summary>
+    readonly List<Machine> _inventories = [];
+    /// <summary>
     /// The machines of <see cref="Counters"/>.
     /// </summary>
     readonly List<Machine> _counters = [];
@@ -802,6 +816,11 @@ public sealed class MachineRegistry
     readonly List<Machine> _generators = [];
 
     /// <summary>
+    /// Cages and skeleton beds, whose operators are the characters in them, in registry order.
+    /// </summary>
+    readonly List<Machine> _occupied = [];
+
+    /// <summary>
     /// Crafting stations (<see cref="Machine.Craft"/> non-null), in registry order.
     /// </summary>
     readonly List<Machine> _craftStations = [];
@@ -819,6 +838,18 @@ public sealed class MachineRegistry
     /// The views of this publish before they are compared with <see cref="_published"/>, reused (<see cref="MakeViews"/>).
     /// </summary>
     MachineSnapshot?[] _views = [];
+    /// <summary>
+    /// The publishes a server takes to look at every idle machine again (<see cref="LooksAgain"/>).
+    /// </summary>
+    const int ServerViewTurns = 4;
+    /// <summary>
+    /// The turns the machines' views are looked at in: 1, all at every publish, but on a server.
+    /// </summary>
+    int _viewTurns = 1;
+    /// <summary>
+    /// The turn of this publish, below <see cref="_viewTurns"/>.
+    /// </summary>
+    int _viewTurn;
 
     /// <summary>
     /// The machines one worker job makes the views of (<see cref="MakeViews"/>).
@@ -846,6 +877,16 @@ public sealed class MachineRegistry
     long _publishedZonesAt = -1;
 
     /// <summary>
+    /// The <see cref="Stores"/> by gatherer's search area.
+    /// </summary>
+    readonly Locks.TownAreaIndex<Machine> _storesByArea = new(static m => m.Position);
+
+    /// <summary>
+    /// The <see cref="PutTargets"/> by gatherer's search area.
+    /// </summary>
+    readonly Locks.TownAreaIndex<Machine> _putTargetsByArea = new(static m => m.Position);
+
+    /// <summary>
     /// The number of machines.
     /// </summary>
     public int Count => _all.Count;
@@ -862,9 +903,21 @@ public sealed class MachineRegistry
     /// </summary>
     internal IReadOnlyList<Machine> Stores => _stores;
     /// <summary>
+    /// The machines with an inventory of their own (<see cref="Machine.Storage"/>), storages or not, in the order they were made.
+    /// </summary>
+    internal IReadOnlyList<Machine> Inventories => _inventories;
+    /// <summary>
     /// The machines the per-item storage finder may put output into (<see cref="Machine.IsPutTarget"/>), in the order they were made.
     /// </summary>
     internal IReadOnlyList<Machine> PutTargets => _putTargets;
+    /// <summary>
+    /// The <see cref="Stores"/> in <paramref name="area"/>, in their order.
+    /// </summary>
+    internal IReadOnlyList<Machine> StoresIn(in Locks.FixtureRegistry.TownArea area) => _storesByArea.In(area, _stores);
+    /// <summary>
+    /// The <see cref="PutTargets"/> in <paramref name="area"/>, in their order.
+    /// </summary>
+    internal IReadOnlyList<Machine> PutTargetsIn(in Locks.FixtureRegistry.TownArea area) => _putTargetsByArea.In(area, _putTargets);
     /// <summary>
     /// The machines a fetch may take from (<see cref="Machine.IsSupplier"/>), in the order they were made.
     /// </summary>
@@ -888,6 +941,11 @@ public sealed class MachineRegistry
     /// Power generators, in registry order.
     /// </summary>
     internal IReadOnlyList<Machine> Generators => _generators;
+
+    /// <summary>
+    /// Cages and skeleton beds, whose operators are the characters in them, in registry order.
+    /// </summary>
+    internal IReadOnlyList<Machine> Occupied => _occupied;
 
     /// <summary>
     /// Crafting stations (<see cref="Machine.Craft"/> non-null), in registry order.
@@ -918,6 +976,38 @@ public sealed class MachineRegistry
     /// down.
     /// </summary>
     internal long Revision { get; private set; }
+
+    /// <summary>
+    /// Bumped whenever a machine moves (<see cref="Machine.MoveTo"/>): what a cache of the machines' places compares with <see cref="Revision"/>.
+    /// </summary>
+    internal long Moves { get; private set; }
+
+    /// <summary>
+    /// Counts a machine's move.
+    /// </summary>
+    internal void NoteMove()
+    {
+        Moves++;
+        DropAreas();
+    }
+
+    /// <summary>
+    /// Notes a machine added, replaced or removed, once the lists by kind have it.
+    /// </summary>
+    void NoteSetChange()
+    {
+        Revision++;
+        DropAreas();
+    }
+
+    /// <summary>
+    /// Forgets which machines stand in which search area.
+    /// </summary>
+    void DropAreas()
+    {
+        _storesByArea.Clear();
+        _putTargetsByArea.Clear();
+    }
 
     /// <summary>
     /// Notes a change the host shows: bumps <see cref="Version"/>. The machines' views need no touch (each publish compares them value by value);
@@ -965,10 +1055,11 @@ public sealed class MachineRegistry
     internal void Add(Machine machine)
     {
         machine.ListIndex = _all.Count;
+        machine.Registry = this;
         _all.Add(machine);
         _bySite[machine.Site] = machine;
         AddToKinds(machine);
-        Revision++;
+        NoteSetChange();
         RecountPriorities();
         Touch();
     }
@@ -980,6 +1071,7 @@ public sealed class MachineRegistry
     internal void Replace(Machine machine)
     {
         int at = _bySite.TryGetValue(machine.Site, out var existing) ? existing.ListIndex : -1;
+        machine.Registry = this;
         if (at < 0)
         {
             machine.ListIndex = _all.Count;
@@ -991,8 +1083,8 @@ public sealed class MachineRegistry
             _all[at] = machine;
         }
         _bySite[machine.Site] = machine;
-        Revision++;
         CollectKinds();
+        NoteSetChange();
         RecountPriorities();
         Touch();
     }
@@ -1015,8 +1107,8 @@ public sealed class MachineRegistry
             _all.Remove(m);
             for (int i = 0; i < _all.Count; i++) _all[i].ListIndex = i;
         }
-        Revision++;
         CollectKinds();
+        NoteSetChange();
         RecountPriorities();
         Touch();
         return true;
@@ -1031,7 +1123,7 @@ public sealed class MachineRegistry
         _all.Clear();
         ClearKinds();
         _bySite.Clear();
-        Revision++;
+        NoteSetChange();
         AnyStoragePriority = false;
         Touch();
     }
@@ -1052,12 +1144,14 @@ public sealed class MachineRegistry
     {
         _seats.Clear();
         _stores.Clear();
+        _inventories.Clear();
         _counters.Clear();
         _putTargets.Clear();
         _suppliers.Clear();
         _researchBenches.Clear();
         _steppable.Clear();
         _generators.Clear();
+        _occupied.Clear();
         _craftStations.Clear();
     }
 
@@ -1068,12 +1162,14 @@ public sealed class MachineRegistry
     {
         if (m.Data.IsSeat) _seats.Add(m);
         if (m.IsStore) _stores.Add(m);
+        if (m.Storage is not null) _inventories.Add(m);
         if (m.Data.Function == Meitou.Data.World.TownBuildings.ShopFunction) _counters.Add(m);
         if (m.IsPutTarget) _putTargets.Add(m);
         if (m.IsSupplier) _suppliers.Add(m);
         if (m.Data.IsResearch) _researchBenches.Add(m);
         if (m.Farm is not null || m.Data.IsProducer || (m.Data.IsFurnace && m.Storage is not null)) _steppable.Add(m);
         if (m.Data.IsGenerator) _generators.Add(m);
+        if (m.Data.Function is Meitou.Data.World.TownBuildings.CageFunction or Meitou.Data.World.TownBuildings.SkeletonBedFunction) _occupied.Add(m);
         if (m.Craft is not null) _craftStations.Add(m);
     }
 
@@ -1110,10 +1206,13 @@ public sealed class MachineRegistry
     /// The machines as the host shows them: each machine's view is made again only when a value it shows changed
     /// (<see cref="MachineViewCache"/>), and the list and <see cref="Version"/> only when a view or the set of machines changed. Only the machines
     /// of <paramref name="shown"/> (sites) get their storage's items, stolen marked for their owner by <paramref name="holders"/> (null: no marks).
+    /// A server looks at an idle machine only at one publish in <see cref="ServerViewTurns"/>, and at all of them when a tick is published again (<see cref="World.RepeatedPublish"/>).
     /// </summary>
     internal IReadOnlyList<MachineSnapshot> Published(World world, ItemFactory items, IReadOnlyList<string> shown, StorageHolders? holders = null)
     {
         MachineSnapshot[]? fresh = null;
+        _viewTurns = world.Settings.Server is null || world.RepeatedPublish ? 1 : ServerViewTurns;
+        _viewTurn = (_viewTurn + 1) % _viewTurns;
         MakeViews(world, items, shown, holders);
 
         for (int i = 0; i < _all.Count; i++)
@@ -1134,6 +1233,12 @@ public sealed class MachineRegistry
         var freshZones = new int[_all.Count];
         for (int i = 0; i < _all.Count; i++)
         {
+            if (i < prevCount && i % _viewTurns != _viewTurn && ReferenceEquals(fresh[i], _published[i]))
+            {
+                freshZones[i] = _publishedZones[i];
+                continue;
+            }
+
             int z = Replication.ZoneKeys.KeyAt(_all[i].Position.X, _all[i].Position.Z);
             freshZones[i] = z;
             if (i >= prevCount)
@@ -1174,9 +1279,21 @@ public sealed class MachineRegistry
         world.ParallelFor((count + ViewBlock - 1) / ViewBlock, parallelFrom: 2, job =>
         {
             int end = Math.Min((job + 1) * ViewBlock, count);
-            for (int i = job * ViewBlock; i < end; i++) _views[i] = _all[i].View.ViewOf(world, _all[i], items, shown: false);
+            for (int i = job * ViewBlock; i < end; i++)
+            {
+                var m = _all[i];
+                _views[i] = LooksAgain(m, i) ? m.View.ViewOf(world, m, items, shown: false) : m.View.Last;
+            }
         });
     }
+
+    /// <summary>
+    /// Whether this publish looks at whether machine <paramref name="m"/>, number <paramref name="index"/>, changed: on its turn, while somebody works
+    /// it, and before its first view. The others keep their last view meanwhile (a machine whose window is open has a view of its own,
+    /// <see cref="World.ShownMachines"/>).
+    /// </summary>
+    bool LooksAgain(Machine m, int index) =>
+        index % _viewTurns == _viewTurn || m.Operators > 0 || m.LastOperators > 0 || m.View.Last is null;
 
     /// <summary>
     /// A new view list for every machine, its first <paramref name="kept"/> views the published ones.

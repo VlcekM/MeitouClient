@@ -103,7 +103,7 @@ internal static class OverlayUnits
         ElementUnits.Of("StoredSkills", static c => c.StoredSkills, static (c, v) => c.StoredSkills = v),
         CharacterUnit.Value("SkillXpMultipliers", static c => c.SkillXpMultipliers, static (c, v) => c.SkillXpMultipliers = v,
             static c => c.SkillXpMultipliers.Count == 0),
-        ElementUnits.Of("HealthParts", static c => c.HealthParts, static (c, v) => c.HealthParts = v),
+        ElementUnits.Of("HealthParts", static c => c.HealthParts, static (c, v) => c.HealthParts = v, patchRows: true),
         CharacterUnit.Value("Meters", static c => c.Meters, static (c, v) => c.Meters = v, static c => c.Meters.Count == 0),
         CharacterUnit.Value("ModSkills", static c => c.ModSkills, static (c, v) => c.ModSkills = v, static c => c.ModSkills.Count == 0),
         CharacterUnit.Value("Effects", static c => c.Effects, static (c, v) => c.Effects = v, static c => c.Effects.Count == 0),

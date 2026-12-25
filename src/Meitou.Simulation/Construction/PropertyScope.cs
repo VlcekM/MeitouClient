@@ -1,3 +1,4 @@
+using Meitou.Data;
 using Meitou.Simulation.Locks;
 using Meitou.Simulation.Population;
 using Meitou.Simulation.Production;
@@ -273,9 +274,14 @@ internal sealed class PropertyScope
     {
         if (world.SystemOf<PopulationSystem>()?.Data is not { } data) return true;
 
-        return data.Db.Find(record) is { } r && !r.GetBool("is wall gate") && !r.GetBool("links together")
-            && FixtureRegistry.IsHouse(data.Db, r, []);
+        return data.PlotHouses.GetOrAdd(record, IsHouseRecord, data.Db);
     }
+
+    /// <summary>
+    /// <see cref="IsHouseRecord(World, string)"/> read from <paramref name="db"/>.
+    /// </summary>
+    static bool IsHouseRecord(string record, GameDatabase db) =>
+        db.Find(record) is { } r && !r.GetBool("is wall gate") && !r.GetBool("links together") && FixtureRegistry.IsHouse(db, r, []);
 
     /// <summary>
     /// The player town <paramref name="site"/> belongs to by membership (<see cref="TownLookup.MemberKey"/>).

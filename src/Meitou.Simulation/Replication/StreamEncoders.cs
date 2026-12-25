@@ -20,9 +20,10 @@ internal static class StreamEncoders
     {
         var members = MemberEncoder.Encode(SpatialMembers.Global, parts.Snapshot, previous, []);
         var order = ElementList.Encode(SiteShape, parts.MachineSites, previous?.Lists[0]);
+        var clock = ClockDelta.Capture(parts.Snapshot.Clock, previous);
 
         bool grew = previous is not null && TablesGrew(previousCounts, counts);
-        return new StreamState(members, [], [order], TablePreamble(tables, previousCounts, counts), grew, previous);
+        return new StreamState(members, [], [order], TablePreamble(tables, previousCounts, counts), grew, previous, clock);
     }
 
     /// <summary>
@@ -54,9 +55,12 @@ internal static class StreamEncoders
     /// </summary>
     public static IReadOnlyList<object> ReadGlobal(WireReader r, WireTables tables, object?[] values, IReadOnlyList<object>? held)
     {
-        r.ReadByte();
+        byte flags = r.ReadByte();
+        bool compactClock = (flags & ClockDelta.Flag) != 0;
+        if (compactClock && (flags & 1) != 0) throw new WireException("Clock delta in a keyframe");
+
         tables.ReadDefinitions(r);
-        ReadMembers(r, SpatialMembers.Global, values, extras: 0, static (_, _) => null);
+        ReadMembers(r, SpatialMembers.Global, values, extras: 0, static (_, _) => null, compactClock);
 
         return ElementList.Apply(r, SiteShape, held);
     }
@@ -276,9 +280,11 @@ internal static class StreamEncoders
     /// Reads a member mask and the members it names into <paramref name="values"/> at their <see cref="WorldMember.Index"/>; the bits past the
     /// members belong to <paramref name="readExtra"/>, whose value comes back for the last extra (the global stream's machines).
     /// </summary>
-    static void ReadMembers(WireReader r, IReadOnlyList<WorldMember> members, object?[] values, int extras, Func<WireReader, int, object?> readExtra)
+    static void ReadMembers(WireReader r, IReadOnlyList<WorldMember> members, object?[] values, int extras, Func<WireReader, int, object?> readExtra,
+        bool compactClock = false)
     {
         ulong mask = r.ReadVarUInt();
+        if (compactClock && (mask & (1UL << ClockDelta.Ordinal)) == 0) throw new WireException("Clock delta without a clock member");
 
         for (int i = 0; i < members.Count + extras; i++)
         {
@@ -286,7 +292,7 @@ internal static class StreamEncoders
 
             r.ClearStrings();
 
-            if (i < members.Count) ReadMember(r, members[i], values);
+            if (i < members.Count) ReadMember(r, members[i], values, compactClock && i == ClockDelta.Ordinal);
             else readExtra(r, i - members.Count);
 
             r.AlignToByte();
@@ -297,11 +303,15 @@ internal static class StreamEncoders
     /// Reads one member into <paramref name="values"/>, naming it in the exception of bytes that are not one. A collection member's elements are
     /// applied to the elements of the collection held.
     /// </summary>
-    static void ReadMember(WireReader r, WorldMember member, object?[] values)
+    static void ReadMember(WireReader r, WorldMember member, object?[] values, bool compactClock)
     {
         try
         {
-            values[member.Index] = member.Shape is { } shape ? ReadCollection(r, shape, values[member.Index]) : member.Read(r);
+            var held = values[member.Index];
+
+            values[member.Index] = compactClock ? ClockDelta.Read(r, held)
+                : member.Shape is { } shape ? ReadCollection(r, shape, held)
+                : member.Read(r);
         }
         catch (WireException ex)
         {

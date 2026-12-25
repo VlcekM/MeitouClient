@@ -146,9 +146,10 @@ Parsed in `src/Meitou.Game/Host/GameOptions.cs` and `Program.cs`. Any flags not 
 
 ### Server PGO
 
-`--server` enables tiered compilation and dynamic PGO, including the Host menu's server process. The client keeps its original defaults.
-The runtime reads both switches before startup. A direct launch with missing switches restarts once (on Windows the parent waits for the
-child). Set `DOTNET_TieredCompilation=1` and `DOTNET_TieredPGO=1` before launch to skip this step, or both to `0` to opt out.
+`--server` enables tiered compilation and dynamic PGO and collects garbage at 32 MB a heap ([engine](engine.md) "GC"), including the Host menu's server process. The client keeps its original defaults.
+The runtime reads these settings before startup. A direct launch with one missing restarts once (on Windows the parent waits for the
+child). Set `DOTNET_TieredCompilation=1`, `DOTNET_TieredPGO=1` and `DOTNET_GCgen0MaxBudget=0x2000000` before launch to skip this step, or give them
+other values (tiering `0`, `0x1000000` for the client's 16 MB) to opt out.
 
 ### Agent channel (debug)
 

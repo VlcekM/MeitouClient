@@ -1632,17 +1632,30 @@ public sealed partial class CaptiveSystem(PopulationData data, CombatSystem? com
         if (!EatsCropsOf(data.Relations, cold.Faction, owner)) return null;
 
         List<string>? farms = null;
-        foreach (var m in world.Machines.All)
+        foreach (var m in world.Machines.Steppable)
         {
-            if (m.Farm is { } f && Production.ProductionSystem.HasFood(f) && world.Buildings.Find(m.Site) is { Complete: true } site
-                    && site.Town == town.PlayerTown
-                && !_jobs.Any(o => o.Kind == CaptiveJobKind.EatCrops && o.Cage == m.Site))
-                (farms ??= []).Add(m.Site);
+            if (m.Farm is not { } farm || !Production.ProductionSystem.HasFood(farm)) continue;
+            if (world.Buildings.Find(m.Site) is not { Complete: true } site || site.Town != town.PlayerTown || IsFarmEaten(m.Site)) continue;
+
+            (farms ??= []).Add(m.Site);
         }
 
         if (farms is null) return null;
         return farms[Rng.Int(Rng.Hash(world.Seed, (ulong)Rng.Key(world.Characters.IdOf(slot)) ^ (ulong)world.Tick, RngPurpose.Slow, CropSalt),
                 farms.Count)];
+    }
+
+    /// <summary>
+    /// Whether a crop-eating job is at the farm <paramref name="site"/> already.
+    /// </summary>
+    bool IsFarmEaten(string site)
+    {
+        foreach (var job in _jobs)
+        {
+            if (job.Kind == CaptiveJobKind.EatCrops && job.Cage == site) return true;
+        }
+
+        return false;
     }
 
     /// <summary>

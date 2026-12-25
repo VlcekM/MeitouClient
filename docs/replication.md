@@ -843,12 +843,17 @@ most of a keyframe, which is why keyframes are packed. A zone's delta is the cha
 left (slot gap and generation), then the records: slot gap with an enter bit, generation, the mask of the units that follow and their bytes. An entering character's mask lists the
 units that differ from a default `CharacterSnapshot`, a changed character's the units whose bytes differ from the send before, so a quiet crowd is empty and a moving character
 costs its changed units. A character that changes zone leaves the old zone's chunk and enters the new one's. A keyframe is the zone with every character entering.
+**Observed** in protocol 118. On an existing character, `PositionUnit` sends a mode bit and three signed 12-bit offsets in the original
+quantisation steps, or the absolute 68 bits when an offset is out of range. `RecordDeltaUnits` marks a literal with 0 and a fixed-length
+byte patch against the held Body, Build or Prison with 1. In a present appearance, `AppearanceWire` sets a bit when Body and Loadout.Appearance
+share an object and carries the body only in the loadout. Entries and keyframes never depend on a held character.
+
 A set keeps immutable blocks of four characters and shares byte-identical blocks with the previous send. Only consecutive zone publishes
 can skip encoding on snapshot identity (the far cadence skipped the character). A whole zone unchanged this way shares its arrays
 (`CharSet.Again`), and every empty zone shares one empty set per table. A collection unit is written from the
 collection itself (`ElementShape.WriteWhole`), without boxing its elements.
 
-**Overlays** (`StreamState`, `StreamEncoders`). A payload is a flag byte (1: a keyframe), the mask of the members that follow (varint) and their bytes (a member equal to the send
+**Overlays** (`StreamState`, `StreamEncoders`). A payload is a flag byte (1 for a keyframe, 2 for a compact global clock), the mask of the members that follow (varint) and their bytes (a member equal to the send
 before's is left out; a keyframe has them all), then the stream's character sets and lists. The **faction** overlay: the 14 faction members of `FactionPart.Views` (a list or a
 dictionary of them, such as the crafts, is an element list: only the changed elements travel), the relation row (`HostileToAll` and `HostileRow`, what `SnapshotDerive` reads), the
 characters it singles out (units `IsTrader`, `InPlayerBuilding` and `FightsPlayer`), the sneakers it may see (public records) and the machines of its own, its allies' and public use sites
@@ -873,10 +878,15 @@ the list before: an element that moved) and the element; a keyframe is the same 
 the length may not exceed the held count plus the places). A list that shrank sends the new length and no places. **Observed** (the fixture, 20 seats, 100 sends): the global stream's
 delta is 163 bytes a send, the machines' 42 bytes, and a farm view 134 bytes.
 
-**Observed** in protocol 117 (`MachineDelta`, `MachineBaseline`). Zone and faction machine lists reserve source *previous count + 1* for a patch
-against the same slot. Each run starts with a varint (8 times the gap from the preceding end plus the run length, 1 to 8), followed by replacement bytes.
-Zero ends the patch. The reader retains the exact encoded records up to 2048 bytes and carries them along on moves. Only equal-length records within
-that bound can use a patch. Keyframes, new slots and changes without a size saving use the ordinary list format.
+**Observed** in protocol 118. `ClockDelta` sends only GameHours (f64) and TickMs (f32) when the rest of the global clock matches
+the held send. Other clock updates and keyframes use the full member. `ElementList.EncodeStableSet` preserves surviving theft container
+IDs in slots within the new length, then fills holes with additions and displaced survivors. The set remains global.
+
+**Byte patches** (`ByteRunPatch`, **Observed**). Zone and faction machines use source *previous count + 1*, and changed HealthParts and HudStats
+rows use length zero, to patch the same held slot. A run starts with a varint (8 times the gap from the preceding end plus the run length,
+1 to 8), followed by replacement bytes. Zero ends the runs. For a resized machine or panel row, a leading zero instead introduces three
+varints (shared prefix length, shared suffix length, literal middle length) and the literal middle. Both records must fit in 2048 bytes
+and the patch including its marker must beat a literal. Moves preserve the machine's baseline bytes.
 
 **Spatial members** (`SpatialMembers`, `SpatialLists`, `ZoneItems`). The public lists of elements that stand somewhere (`GroundItems`, `Containers`, `Seats`, `Beds`, `Dummies`, `Cages`,
 `DoorPicks`, `Doors`, `Ruins`, `EmptiedHouses`, `NestBuildings`, `NestMeshes`, `CarrierFloors`, `Projectiles`, `LevelBuildings`, and the neutral `Machines`) travel in the zone chunk of
@@ -1908,7 +1918,7 @@ name, the channel tooltip and Metal have not run against a live server; the cont
 **Engine** (not in the original). Code: `src/Meitou.Simulation/Player/Unstuck.cs`, `CommandTable` key 224 (`UnstuckCommand`), `ChatBox.cs`, `FrontendScreens.cs`, `MeitouPauseMenu.cs`, `SettingsMenu.cs`, `RconCommands.cs`.
 
 - **Trigger**: `/unstuck` in chat or **Esc > Unstuck** (both UI styles, and the integrated Esc-menu sidebar; shown only on a server) sends `UnstuckCommand` for the seat's selected character(s).
-- **Safeguards**: refuses dead, imprisoned, carried, or in-combat characters. Starting stops the character's orders and runs a 10-game-second wind-up (`CharacterSnapshot.Bar` shows `"Unstucking"`), cancelled with no cooldown spent if the character enters combat, takes a hit (`CombatSlot.HitTick`), dies, is imprisoned, or is picked up. Completing a relocation sets a 5-minute per-character cooldown.
+- **Safeguards**: refuses dead, imprisoned, carried, or in-combat characters. Starting stops the character's orders and runs a 10-game-second wind-up (`CharacterSnapshot.Bar` shows `"Unstucking"`), cancelled with no cooldown spent if the character enters combat, takes a hit (`CombatSlot.HitTick`), dies, is imprisoned, or is picked up. Completing a relocation sets a 5-minute per-character cooldown. On a dedicated server at most 3 finished characters move per tick, the rest on the next ticks.
 - **Destination**: nudges the character to the nearest walkable, non-water, non-door navmesh polygon (preferring the same floor and ground that goes
   on into a zone that is not loaded, `NavFrontier.LeadsOut`: never ground closed inside the loaded zones, such as a pocket among rock arches; the
   original's tiles have such pockets too, **Verified** in `tile28.30.hkt` by joining its faces on shared edges: a 27-face region at about -16100,-6800

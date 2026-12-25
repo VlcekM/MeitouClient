@@ -1134,6 +1134,25 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
         _ = world.Fixtures.DoorPicks;   // the door spots and the doors by building, for the followers of a leader shut in (Think reads them)
         _ = world.Fixtures.DoorsByBuilding;
 
+        Paths.BeginBatch();
+        try
+        {
+            SubmitWanted(world, table, next);
+        }
+        finally
+        {
+            Paths.EndBatch();
+        }
+
+        // The synchronous service has the answers already.
+        if (Paths.IsSynchronous) ApplyAnswers(world);
+    }
+
+    /// <summary>
+    /// Submits the path of every character that wants one, in slot order; one whose goal is on a carrier's closed floor gives up its walk instead.
+    /// </summary>
+    void SubmitWanted(World world, CharacterTable table, Span<CharacterHot> next)
+    {
         for (int i = 0; i < next.Length; i++)
         {
             if (!next[i].Alive || (next[i].Flags & (ushort)MoveFlags.NeedPath) == 0) continue;
@@ -1141,7 +1160,7 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
             var cold = table.Cold(i)!;
             if (cold.Aboard is not null) continue;   // one on a carrier's closed floor walks where its mod has it, not a path
             if (WaitsAfterGivingUp(world, next[i], cold)) continue;
-            if (_carriers.Floors.Count > 0 && _carriers.ClosedAt(next[i].Goal))
+            if (_carriers!.Floors.Count > 0 && _carriers.ClosedAt(next[i].Goal))
             {
                 // Nothing outside a carrier's closed floor reaches it (Carriers.CarrierSpaces.ClosedAt): no way there.
                 FailWalk(world, i);
@@ -1150,9 +1169,6 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
 
             SubmitPath(world, i, ref next[i], cold);
         }
-
-        // The synchronous service has the answers already.
-        if (Paths.IsSynchronous) ApplyAnswers(world);
     }
 
     /// <summary>

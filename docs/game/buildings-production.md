@@ -432,7 +432,7 @@ shows the first failing message in this order (**Verified** unless marked):
   with two or more entrances (nearest to the old centre; Meitou uses the site position), the ray down onto a wall piece that moves the centre to that wall (**Observed**, rare), and
   the zone set the finder searches. Meitou: `TownRefit` (`ConstructionSystem.ReassessTown`, `TownLookup`, `WalkableSpots.Closest`; the walkability is 2D, ring search with 8-unit spacing). Loading does not reassess at all
   (the saved centre and radius stay as saved; **Verified**: `loadGame` only normalises overlaps, `FUN_14092ae80`). **Verified** (`FUN_14054d080`, `FUN_140931840`, `FUN_140927060`, `FUN_14092b3c0`): the touched town
-  is refitted, then every other player-faction town (an empty one is removed), then the first overlapping player-faction town in list order is merged, using `distance² < (radiusA + radiusB)²`; there is no early exit
+  is refitted, then every other player-faction town (an empty one is removed; Meitou: with several human factions, only the touched town's or building's owner's), then the first overlapping player-faction town in list order is merged, using `distance² < (radiusA + radiusB)²`; there is no early exit
   when the touched town has no centre building (Meitou: the merge scan is skipped only when the touched town was removed). A building whose town is not a player
   outpost (a level town) still triggers the other-town refit. The larger-radius town survives (ties keep the reassessed town), the other town's buildings move to it, and the other town is removed. The survivor is reassessed again, allowing chained merges. Not modelled:
   the other-town refit covers only towns with a loaded zone in the original, and a batch placement scans for merges once, for the last building's town (Meitou `ConstructionSystem.PlaceAll` does the same); a placed town of the player's faction is refitted too, which Meitou leaves out ([player-faction towns](factions-squads-towns.md#player-faction-towns)).
@@ -623,6 +623,16 @@ and pick-up `FUN_1404d4240`, `FUN_1404d5130`, `FUN_1404e1f70`, `FUN_1404e27e0`);
   the same host, and pass-through records such as walls under a wall-top turret) and, outdoors, of the level's buildings, and against the other
   queued ghosts' footprints, each within its height span (engine stand-in for the physics shapes; indoors the level building the ghost stands in is
   not told apart, so level buildings are not tested there). A node whose record has no part with a mesh has no marker.
+
+### Snap sockets
+
+Meitou only (the original joins only `links together` walls and `snaps to` pieces): a building whose record lists snap sockets joins the edges of
+others that take them, in build mode and under the gizmo's ground handle (`SocketSnap`, [modding](../modding.md#snap-sockets)). Distances and
+tolerances are engine choices. A ghost joined this way is judged for level ground by its own lean and its margins at the joint's height, with no
+settling step.
+
+It runs once a frame while the held building has sockets, and not at all for any other. Measured on a Core i3-1115G4 in an outpost of 17 sites:
+0.035 ms a frame with nothing in reach, 0.19 ms while joined; 0.38 ms with nothing in reach among 1,989 sites.
 
 ### Town range ring
 

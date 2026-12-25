@@ -25,13 +25,14 @@ internal static class RecordCodecs
 
     /// <summary>
     /// Gives <paramref name="shell"/> the code of the record <paramref name="shape"/>, its members written by <paramref name="memberCodecs"/> (the codec
-    /// of each member's type, in the shape's order, without <see cref="Nullable{T}"/>).
+    /// of each member's type, in the shape's order, without <see cref="Nullable{T}"/>). A derived member can be initialized from the decoded members.
     /// </summary>
-    public static void Build(WireCodec shell, RecordShape shape, IReadOnlyList<WireCodec> memberCodecs)
+    public static void Build(WireCodec shell, RecordShape shape, IReadOnlyList<WireCodec> memberCodecs,
+        Func<IReadOnlyList<ParameterExpression>, MemberAssignment>? derived = null)
     {
         var plan = new RecordPlan(shape, memberCodecs);
         var write = WriterOf(plan);
-        var read = ReaderOf(plan);
+        var read = ReaderOf(plan, derived);
 
         var description = shape.Type.Name + "{" + string.Join(",", shape.Members.Select((m, k) => Describe(m, memberCodecs[k]))) + "}";
         shell.Build(write, read, plan.MinBits, description, memberCodecs);
@@ -66,7 +67,7 @@ internal static class RecordCodecs
     /// <summary>
     /// The compiled reading delegate.
     /// </summary>
-    static Delegate ReaderOf(RecordPlan plan)
+    static Delegate ReaderOf(RecordPlan plan, Func<IReadOnlyList<ParameterExpression>, MemberAssignment>? derived)
     {
         var r = Expression.Parameter(typeof(WireReader), "r");
         var type = plan.Shape.Type;
@@ -79,7 +80,7 @@ internal static class RecordCodecs
 
         body.AddRange(FlagReads(plan, r, locals, flags));
         body.AddRange(ContentReads(plan, r, locals, flags));
-        body.Add(Expression.Assign(result, Construction(plan, locals)));
+        body.Add(Expression.Assign(result, Construction(plan, locals, derived?.Invoke(locals))));
         body.AddRange(Fills(plan, result, locals));
         if (!type.IsValueType) body.Add(Expression.Call(r, typeof(WireReader).GetMethod(nameof(WireReader.Exit))!));
 
@@ -222,9 +223,9 @@ internal static class RecordCodecs
     }
 
     /// <summary>
-    /// The record made: the constructor with its parameters' members, the other settable members bound.
+    /// The record made: the constructor with its parameters' members, the other settable members bound, including any derived member.
     /// </summary>
-    static Expression Construction(RecordPlan plan, List<ParameterExpression> locals)
+    static Expression Construction(RecordPlan plan, List<ParameterExpression> locals, MemberAssignment? derived)
     {
         var indexed = plan.Shape.Members.Select((member, k) => (Member: member, Local: locals[k])).ToList();
         var arguments = indexed.Where(p => p.Member.ConstructorIndex >= 0).OrderBy(p => p.Member.ConstructorIndex).Select(p => (Expression)p.Local);
@@ -232,6 +233,8 @@ internal static class RecordCodecs
 
         var set = indexed.Where(p => p.Member.ConstructorIndex < 0 && !p.Member.FillsInPlace);
         var bindings = set.Select(p => Expression.Bind(p.Member.Info, p.Local)).ToList();
+        if (derived is not null) bindings.Add(derived);
+
         return bindings.Count == 0 ? made : Expression.MemberInit(made, bindings);
     }
 

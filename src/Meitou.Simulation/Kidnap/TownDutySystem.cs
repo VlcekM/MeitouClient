@@ -267,6 +267,11 @@ public sealed class TownDutySystem(PopulationData data, PopulationSystem populat
     readonly SlotFinder _census = new();
 
     /// <summary>
+    /// Where <see cref="CountsInCensus"/> or <see cref="CorpseCandidates.IsBody"/> may hold.
+    /// </summary>
+    static readonly SlotGate CensusGate = new(PostureBits.Incapacitated, ColdColumn.CarryTarget, ColdColumn.Carrying);
+
+    /// <summary>
     /// A single pass finds both requests. Ditches still run first and both phases recheck the request before acting.
     /// </summary>
     readonly SlotFinder _requests = new();
@@ -539,7 +544,7 @@ public sealed class TownDutySystem(PopulationData data, PopulationSystem populat
         if (_countedTick == world.Tick) return;
 
         _countedTick = world.Tick;
-        CountBodies(world, _census.Find(world, CountsInCensus));
+        CountBodies(world, _census.Find(world, CensusGate, CountsInCensus));
     }
 
     /// <summary>
@@ -751,7 +756,8 @@ public sealed class TownDutySystem(PopulationData data, PopulationSystem populat
             return;
         }
 
-        var census = _census.Find(world, static (table, slot) => CountsInCensus(table, slot) || CorpseCandidates.IsBody(table, slot));
+        var census = _census.Find(world, CensusGate,
+            static (table, slot) => CountsInCensus(table, slot) || CorpseCandidates.IsBody(table, slot));
         _dead.Refresh(world, census);
         _corpseView = _dead;
         if (_countedTick != world.Tick)
@@ -1290,7 +1296,7 @@ public sealed class TownDutySystem(PopulationData data, PopulationSystem populat
         // A player-faction character's 243 also takes the player's storages in a placed town, standing in a house the player owns there (#762).
         if (town.PlayerTown > 0 || town.IsNone || owner >= 0)
         {
-            foreach (var m in world.Machines.All)
+            foreach (var m in world.Machines.Inventories)
             {
                 if (m.Storage is not { } inventory || !HasFood(inventory, animal, race)) continue;
                 if (world.Buildings.Find(m.Site) is not { Complete: true } site) continue;

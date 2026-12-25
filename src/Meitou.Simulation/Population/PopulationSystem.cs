@@ -643,7 +643,7 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
     /// <summary>
     /// The population's slow-world step: a closed build mode's level recalculated, factions met, nests topped up, the world states refreshed and
     /// towns discovered every tick; on every <see cref="PopulationSettings.CheckEveryTicks"/> the zones, towns (with their overrides off screen),
-    /// squads and campaigns.
+    /// squads and campaigns, in one tick or, on a server, each on its own (<see cref="TickPhases.ServerSquads"/>).
     /// </summary>
     public void SlowWorld(World world)
     {
@@ -662,24 +662,46 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
         RefreshStates(world);
         TickDiscover(world);
         long tEarly = SimDiag ? Stopwatch.GetTimestamp() : 0;
-        if (!world.Beat(_settings.CheckEveryTicks, TickPhases.PopulationCheck))
-        {
-            StartWildBuilds(world);
-            if (_wars is not null) StepWarManager(world);
+        bool spread = world.Settings.Server is not null;
+        int every = _settings.CheckEveryTicks;
+        bool check = world.Beat(every, TickPhases.PopulationCheck);
 
-            if (SimDiag)
-            {
-                long tFastEnd = Stopwatch.GetTimestamp();
-                double fastMs = ElapsedMs(t0, tFastEnd);
-                if (fastMs >= 0.5)
-                {
-                    Console.WriteLine(string.Create(CultureInfo.InvariantCulture,
-                        $"simdiag   pop.slow.fast tick={world.Tick} total={fastMs:F2}ms early={ElapsedMs(t0, tEarly):F2} wildWar={ElapsedMs(tEarly, tFastEnd):F2}"));
-                }
-            }
-            return;
-        }
+        if (check) CheckTowns(world);
+        else StartWildBuilds(world);
 
+        long tTowns = SimDiag ? Stopwatch.GetTimestamp() : 0;
+        if (spread) StepSquadSlice(world);
+        else if (check) StepSquads(world);
+
+        long tSquads = SimDiag ? Stopwatch.GetTimestamp() : 0;
+        CheckRoaming(world, check, spread);
+
+        long tRoaming = SimDiag ? Stopwatch.GetTimestamp() : 0;
+        if (spread ? world.Beat(every, TickPhases.ServerPopulationRest) : check) FinishCheck(world);
+        else if (_wars is not null) StepWarManager(world);
+
+        if (SimDiag) LogPopulationSlow(world, t0, tEarly, tTowns, tSquads, tRoaming, Stopwatch.GetTimestamp());
+    }
+
+    /// <summary>
+    /// Logs the actual population phases of a tick, including the independently scheduled server work.
+    /// </summary>
+    static void LogPopulationSlow(World world, long start, long early, long towns, long squads, long roaming, long end)
+    {
+        double totalMs = ElapsedMs(start, end);
+        if (totalMs < 0.5) return;
+
+        Console.WriteLine(string.Create(CultureInfo.InvariantCulture,
+            $"simdiag   pop.slow tick={world.Tick} total={totalMs:F2}ms early={ElapsedMs(start, early):F2} towns={ElapsedMs(early, towns):F2} "
+            + $"squads={ElapsedMs(towns, squads):F2} roam={ElapsedMs(squads, roaming):F2} rest={ElapsedMs(roaming, end):F2}"));
+    }
+
+    /// <summary>
+    /// The check's first part: the uniques and bosses, who sleeps offline, then the zones and the towns in them with their overrides.
+    /// </summary>
+    void CheckTowns(World world)
+    {
+        long t0 = SimDiag ? Stopwatch.GetTimestamp() : 0;
         TownTwins.Make(world, _data);
         world.Uniques.SeedPrisoners(_data.Db);
         RefreshUniques(world);
@@ -696,8 +718,23 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
         RefreshZones(world);
         long tZones = SimDiag ? Stopwatch.GetTimestamp() : 0;
         StepOverrides(world);
-        long tOverrides = SimDiag ? Stopwatch.GetTimestamp() : 0;
-        StepRoaming(world);
+
+        if (SimDiag)
+        {
+            long tEnd = Stopwatch.GetTimestamp();
+            if (ElapsedMs(t0, tEnd) >= 0.5)
+                Console.WriteLine(string.Create(CultureInfo.InvariantCulture,
+                    $"simdiag   pop.towns tick={world.Tick} total={ElapsedMs(t0, tEnd):F2}ms prep={ElapsedMs(t0, tPreZones):F2} "
+                    + $"zones={ElapsedMs(tPreZones, tZones):F2} ovr={ElapsedMs(tZones, tEnd):F2}"));
+        }
+    }
+
+    /// <summary>
+    /// The check's last part: the separated squads, the campaigns and wars, the item slots and the ground items' unload.
+    /// </summary>
+    void FinishCheck(World world)
+    {
+        long t0 = SimDiag ? Stopwatch.GetTimestamp() : 0;
         RejoinSeparated(world);
         long tRoaming = SimDiag ? Stopwatch.GetTimestamp() : 0;
         StepCampaigns(world);
@@ -705,15 +742,14 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
         long tCampaigns = SimDiag ? Stopwatch.GetTimestamp() : 0;
         world.ItemSlots.Step(world, _data);
         _itemUnload.Step(world, _data, _active);
+
         if (SimDiag)
         {
             long tEnd = Stopwatch.GetTimestamp();
-            double totalMs = ElapsedMs(t0, tEnd);
-            if (totalMs >= 0.5)
-            {
+            if (ElapsedMs(t0, tEnd) >= 0.5)
                 Console.WriteLine(string.Create(CultureInfo.InvariantCulture,
-                    $"simdiag   pop.slow tick={world.Tick} total={totalMs:F2}ms early={ElapsedMs(t0, tEarly):F2} prep={ElapsedMs(tEarly, tPreZones):F2} zones={ElapsedMs(tPreZones, tZones):F2} ovr={ElapsedMs(tZones, tOverrides):F2} roam={ElapsedMs(tOverrides, tRoaming):F2} camp={ElapsedMs(tRoaming, tCampaigns):F2} slots={ElapsedMs(tCampaigns, tEnd):F2}"));
-            }
+                    $"simdiag   pop.finish tick={world.Tick} total={ElapsedMs(t0, tEnd):F2}ms rejoin={ElapsedMs(t0, tRoaming):F2} "
+                    + $"camp={ElapsedMs(tRoaming, tCampaigns):F2} slots={ElapsedMs(tCampaigns, tEnd):F2}"));
         }
     }
 
@@ -1252,13 +1288,15 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
     /// <summary>
     /// Registers the buildings of a town in which a human faction's house stands in an active zone, without waiting for the town itself
     /// (<b>Engine</b>, #3409): the town loads with its own zone, once the navmesh of all its zones is ready, and until then the house was drawn as
-    /// the level's ruin round the furniture its owner had placed. The town's residents still come with the town.
+    /// the level's ruin round the furniture its owner had placed. The town's residents still come with the town. A server registers one town a look:
+    /// all at once, those of many players held it up as they joined.
     /// </summary>
     void RegisterHumanHouses(World world)
     {
         _houseTowns ??= HouseTowns(world);
         if (_houseTowns.Count == 0) return;
 
+        bool registered = false;
         foreach (int site in _houseTowns.Keys.Order().ToList())
         {
             if (!world.Fixtures.IsRegistered(site))
@@ -1266,9 +1304,11 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
                 if (!_houseTowns[site].Overlaps(_active)) continue;
 
                 world.Fixtures.RegisterSite(world, _data, site);
+                registered = true;
             }
 
             _houseTowns.Remove(site);
+            if (registered && world.Settings.Server is not null) return;
         }
     }
 
@@ -1431,9 +1471,23 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
         }
         else
         {
-            _work.Add(() => _built.Enqueue(BuildTown(site, loadId, seed, walk, held, owned, admit, customizers, tick)));
+            var readShapes = CampShapes(world, site);
+            var readSight = SightAhead(world, site.Index);
+            _work.Add(() =>
+            {
+                readShapes?.Invoke();
+                readSight?.Invoke();
+                _built.Enqueue(BuildTown(site, loadId, seed, walk, held, owned, admit, customizers, tick));
+            });
         }
     }
+
+    /// <summary>
+    /// On a server, works out the rooms and lights of a town's buildings on the build thread before <see cref="CommitTownStep"/> registers them.
+    /// Null elsewhere or when they are added already.
+    /// </summary>
+    Action? SightAhead(World world, int site) =>
+        world.Settings.Server is not null && _data.Sight is { } sight ? world.Fixtures.SightReader(sight, _data, site) : null;
 
     /// <summary>
     /// Finishes a placed site's population on the simulation thread after its build has been accepted, either synchronously when
@@ -1483,6 +1537,7 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
         var site = _data.Sites[town.Site];
         if (!pending.FixturesDone)
         {
+            bool registerAhead = world.Settings.Server is not null && maxBuildings != int.MaxValue && !world.Fixtures.IsRegistered(town.Site);
             if (!world.Fixtures.RegisterSiteStep(world, _data, town.Site, maxBuildings))
             {
                 if (SimDiag)
@@ -1495,6 +1550,11 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
             }
 
             pending.FixturesDone = true;
+            if (registerAhead) return false;
+        }
+
+        if (!pending.PreambleDone)
+        {
             SpawnPreamble(world, town, site, state);
             pending.PreambleDone = true;
             if (maxSquads != int.MaxValue && town.Squads.Count > 0)
@@ -1507,12 +1567,6 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
 
                 return false;
             }
-        }
-
-        if (!pending.PreambleDone)
-        {
-            SpawnPreamble(world, town, site, state);
-            pending.PreambleDone = true;
         }
 
         int end = maxSquads == int.MaxValue ? town.Squads.Count : Math.Min(town.Squads.Count, pending.SquadCursor + maxSquads);

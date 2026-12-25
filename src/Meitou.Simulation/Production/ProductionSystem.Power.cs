@@ -56,6 +56,10 @@ public sealed partial class ProductionSystem
     /// </summary>
     NpcOutputTable _npcOutputTable = new([], []);
     /// <summary>
+    /// The ticks a server keeps a town's output (<see cref="NpcOutputNow"/>), which only its generators' wind and wear move.
+    /// </summary>
+    const uint ServerOutputTicks = 16;
+    /// <summary>
     /// Per town, the grid's totals after the last tick (the town panel's power and battery bars, <see cref="TownPower"/>). Not saved.
     /// </summary>
     readonly Dictionary<int, TownPower> _townPower = [];
@@ -72,14 +76,9 @@ public sealed partial class ProductionSystem
     /// </summary>
     readonly List<HeldOutpostViews> _heldOutposts = [];
     /// <summary>
-    /// Shared per-faction plot outposts built once per <see cref="World.ViewBatch"/> (or on demand outside a batch) when any faction's
-    /// <see cref="HeldOutpostViews"/> is due to look.
+    /// The outposts every faction holds a plot in, for the <see cref="HeldOutpostViews"/> that are due to look.
     /// </summary>
-    readonly Dictionary<int, HashSet<int>> _plotOutposts = [];
-    /// <summary>
-    /// Batch number <see cref="_plotOutposts"/> was collected for (0 outside a batch).
-    /// </summary>
-    long _plotOutpostsBatch;
+    readonly PlotOutposts _plotOutposts = new();
     /// <summary>
     /// The machine the panel of the selected town building with no machine reads, by the building's key (<see cref="LevelMachine"/>); never in the
     /// world. Not saved.
@@ -121,6 +120,16 @@ public sealed partial class ProductionSystem
     /// Cached delegate for parallel <see cref="JoinGridStateBlock"/> execution.
     /// </summary>
     Action<int>? _joinGridJob;
+
+    /// <summary>
+    /// What the workers found of each machine of the registry, by its place there, for <see cref="JoinGrids"/> to register. A scratch array.
+    /// </summary>
+    GridRow[] _gridRows = [];
+
+    /// <summary>
+    /// Cached delegate for parallel <see cref="FindGridRows"/> execution.
+    /// </summary>
+    Action<int>? _gridRowsJob;
 
     /// <summary>
     /// Cached delegate for parallel <see cref="PowerStateBlock"/> execution.
@@ -232,13 +241,8 @@ public sealed partial class ProductionSystem
         HashSet<int>? plotTowns = null;
         if (held.NeedsLook(world))
         {
-            if (!world.ViewBatch.Holds(_plotOutpostsBatch))
-            {
-                _plotOutpostsBatch = world.ViewBatch.Current;
-                TownLookup.CollectPlotOutposts(world, _plotOutposts);
-            }
-
-            _plotOutposts.TryGetValue(faction.Index, out plotTowns);
+            _plotOutposts.Refresh(world);
+            plotTowns = _plotOutposts.Of(faction.Index);
         }
 
         IReadOnlyList<OutpostSnapshot> outposts = held.Any(world, faction.Index, plotTowns) ? OutpostView(world) : [];
@@ -326,6 +330,12 @@ public sealed partial class ProductionSystem
     readonly record struct PowerEntry(Machine Machine, BuildSite? Site, int Town, byte PowerMode);
 
     /// <summary>
+    /// What a worker found of one machine: whether it is all known (else <see cref="JoinGrids"/> looks it up itself, as it may note what it finds),
+    /// whether its base is suspended, and the entry it joins <see cref="_powerPass"/> with.
+    /// </summary>
+    readonly record struct GridRow(bool Known, bool Frozen, PowerEntry Entry);
+
+    /// <summary>
     /// The grids with machines this tick in ascending key (<see cref="ShareOneTown"/>). A scratch list.
     /// </summary>
     readonly List<int> _framedTowns = [];
@@ -358,7 +368,13 @@ public sealed partial class ProductionSystem
     /// of the level data (an NPC town, whose machines Meitou gives a frame of their own) is <c>-(index + 1)</c>; <see cref="NoPowerTown"/> when the
     /// world has none. A tie goes to the player town, then to the lower index.
     /// </summary>
-    int PowerTown(World world, BuildSite site)
+    int PowerTown(World world, BuildSite site) => KnownPowerTown(world, site) ?? NearestGrid(world, site.Id, site.Position);
+
+    /// <summary>
+    /// <see cref="PowerTown"/> where the site's handles name it or it was found before; null when the nearest town has to be looked for. Changes
+    /// nothing, so workers may ask while none looks.
+    /// </summary>
+    int? KnownPowerTown(World world, BuildSite site)
     {
         if (site.Carried is not null) return NoPowerTown;   // Meitou: a carried building is on no town's frame (docs/modding.md "Carriers")
         if (site.Town != 0) return site.Town;
@@ -371,16 +387,21 @@ public sealed partial class ProductionSystem
         if (root is { TownBuilt: true, TownSiteIndex: >= 0 }) return -(root.TownSiteIndex + 1);
         if (site.InNoTown || root.InNoTown) return NoPowerTown;
 
-        return NearestGrid(world, site.Id, site.Position);
+        return KnownGrid(site.Id, site.Position);
     }
+
+    /// <summary>
+    /// Workers only read cached grid assignments. Moved sites require a new serial lookup.
+    /// </summary>
+    int? KnownGrid(string id, Vector3 position) =>
+        _powerTowns.TryGetValue(id, out var known) && known.Layout == _townLayout && known.Position == position ? known.Town : null;
 
     /// <summary>
     /// Player sites and level buildings without a fixed town share the same nearest-town lookup.
     /// </summary>
     int NearestGrid(World world, string id, Vector3 position)
     {
-        if (_powerTowns.TryGetValue(id, out var known) && known.Layout == _townLayout && known.Position == position)
-            return known.Town;
+        if (KnownGrid(id, position) is { } known) return known;
 
         int found = TownLookup.NearestKey(world, position);
         _powerTowns[id] = (found, _townLayout, position);
@@ -416,19 +437,54 @@ public sealed partial class ProductionSystem
 
     /// <summary>
     /// The power step: every machine's indoor, active, wind and rain state, each town's grid sharing its power (<see cref="ShareOneTown"/>), the
-    /// generators' fuel burnt, then each machine's health, research multiplier and efficiency.
+    /// generators' fuel burnt, then each machine's health, research multiplier and efficiency. A server works the machines' states and grids out
+    /// anew once in <see cref="ServerMachineTicks"/> ticks; the grids share their power and burn their fuel on every one.
     /// </summary>
     void PowerTick(World world, float dt)
+    {
+        bool states = world.Settings.Server is null || world.Beat(ServerMachineTicks, TickPhases.ServerPowerStates);
+        if (states) FormGrids(world);
+
+        CountOccupants(world);
+        ShareOneTown(world, dt);
+        BurnGenerators(world, dt);
+        if (states) PowerStatePass(world);
+    }
+
+    /// <summary>
+    /// Forms the grids anew from the machines there are (<see cref="JoinGrids"/>).
+    /// </summary>
+    void FormGrids(World world)
     {
         int layout = TownLayout(world);
         if (layout != _townLayout) _powerTowns.Clear();   // every entry is stale now, and the removed sites' are gone with them
         _townLayout = layout;
         JoinGrids(world);
         JoinGridStatePass(world);
+    }
 
-        ShareOneTown(world, dt);
-        BurnGenerators(world, dt);
-        PowerStatePass(world);
+    /// <summary>
+    /// The operators of each machine that counts the characters in it (<see cref="MachineRegistry.Occupied"/>), but a suspended base's.
+    /// </summary>
+    void CountOccupants(World world)
+    {
+        foreach (var m in world.Machines.Occupied)
+        {
+            if (world.Offline.FrozenSite(world, m.Site, RegisteredSite(world, m))) continue;
+
+            if (m.Data.Function == TownBuildings.SkeletonBedFunction)
+            {
+                CountOperators(m, Users(world, m));   // the set Workers counts (FUN_1403075b0)
+                continue;
+            }
+
+            if (world.Fixtures.Find(m.Place) is not { Rack: true } rack) continue;
+
+            // TortureBuilding (FUN_14029af90) stores its busy flag in the "has operators" byte (+0x3a9) while its occupant is in users, so
+            // ProductionBuilding::getOutputBasedRotationSpeedMult turns ROTATION_OUTPUT parts (peeler blades) only while stripping or stretching.
+            m.Active = rack.RackBusy;
+            CountOperators(m, rack.RackBusy ? Math.Max(1, m.Data.PowerOperators) : 0);
+        }
     }
 
     /// <summary>
@@ -450,6 +506,9 @@ public sealed partial class ProductionSystem
             var e = _powerPass[i];
             if (e.Machine.Data.IsBattery && e.Site is not null && (!e.Site.Complete || IsTownWork(e.Machine.Site)))
                 PowerTown(world, e.Site);
+
+            // Its town's output too: the workers would wait for one another at the gate of NpcOutputNow.
+            if (e.PowerMode != 0 && TownSiteOf(e.Machine) is { } index) _ = NpcOutputNow(world, index);
         }
 
         _powerStateWorld = world;
@@ -477,7 +536,7 @@ public sealed partial class ProductionSystem
     /// <summary>
     /// The first pass of <see cref="PowerTick"/>: lists the machines it works (<see cref="_powerPass"/>, those not frozen: nothing later in the step
     /// freezes or thaws a site, and the item use observers <c>BurnFuel</c> calls may not change world state) with their site and power town, joins
-    /// each grid in machine order. Weather, indoor and activity checks still run every tick.
+    /// each grid in machine order. The state pass still runs on each grid update, even when membership is unchanged.
     /// </summary>
     void JoinGrids(World world)
     {
@@ -493,8 +552,20 @@ public sealed partial class ProductionSystem
         _powerPass.Clear();
         foreach (var list in _grids.Values) list.Clear();
 
-        foreach (var m in world.Machines.All)
+        var machines = world.Machines.All;
+        bool found = FindGridRows(world, machines.Count);
+        for (int i = 0; i < machines.Count; i++)
         {
+            if (found && _gridRows[i] is { Known: true } row)
+            {
+                if (row.Frozen) continue;
+
+                if (row.Entry.PowerMode == 0) GridAt(row.Entry.Town).Add(row.Entry.Machine);
+                _powerPass.Add(row.Entry);
+                continue;
+            }
+
+            var m = machines[i];
             var site = Site(world, m);
             if (site is null || RockPending(m.Site)) _unresolved.Add((m, site));
 
@@ -520,6 +591,75 @@ public sealed partial class ProductionSystem
     }
 
     /// <summary>
+    /// Fills <see cref="_gridRows"/> for the registry's <paramref name="count"/> machines on the workers; false when they are too few to hand out.
+    /// </summary>
+    bool FindGridRows(World world, int count)
+    {
+        if (count < PowerStateBlockSize * 2 || world.Settings.Threads <= 1) return false;
+
+        if (_gridRows.Length < count) _gridRows = new GridRow[count + count / 4];
+        _powerStateWorld = world;
+        try
+        {
+            world.ParallelFor((count + PowerStateBlockSize - 1) / PowerStateBlockSize, _gridRowsJob ??= FindGridRows);
+        }
+        finally
+        {
+            _powerStateWorld = null;
+        }
+
+        return true;
+    }
+
+    /// <summary>
+    /// Fills <see cref="_gridRows"/> for one block of the registry's machines.
+    /// </summary>
+    void FindGridRows(int job)
+    {
+        var world = _powerStateWorld!;
+        var machines = world.Machines.All;
+        long stamp = SiteStamp(world);
+        int end = Math.Min((job + 1) * PowerStateBlockSize, machines.Count);
+        for (int i = job * PowerStateBlockSize; i < end; i++) _gridRows[i] = GridRowOf(world, machines[i], stamp);
+    }
+
+    /// <summary>
+    /// The grid row of <paramref name="m"/>, read only: not known when its site was not resolved at <paramref name="stamp"/> or its power town was
+    /// not found yet, nor for a battery (a town layout's bank joins its house's town).
+    /// </summary>
+    GridRow GridRowOf(World world, Machine m, long stamp)
+    {
+        if (m.Data.IsBattery || m.Resolved is not { } resolved || resolved.Stamp != stamp) return default;
+
+        var site = resolved.Site;
+        if (world.Offline.FrozenSite(world, m.Site, resolved.Registered ? site : null)) return new GridRow(true, true, default);
+        if (!site.Complete || IsTownWork(m.Site)) return new GridRow(true, false, new PowerEntry(m, site, NoPowerTown, 1));
+        if (KnownPowerTown(world, site) is not { } town) return default;
+
+        return new GridRow(true, false, new PowerEntry(m, site, town, PowerModeOf(m, town)));
+    }
+
+    /// <summary>
+    /// The power mode of a machine at a complete site of power town <paramref name="town"/> (<see cref="PowerEntry"/>).
+    /// </summary>
+    static byte PowerModeOf(Machine m, int town)
+    {
+        if (!m.Data.IsConsumer && !m.Data.IsGenerator && !m.Data.IsBattery) return 1;
+
+        return town == NoPowerTown ? (byte)2 : (byte)0;
+    }
+
+    /// <summary>
+    /// The machines on the grid of <paramref name="town"/>, made when it has none.
+    /// </summary>
+    List<Machine> GridAt(int town)
+    {
+        if (!_grids.TryGetValue(town, out var grid)) _grids[town] = grid = [];
+
+        return grid;
+    }
+
+    /// <summary>
     /// Registers <paramref name="m"/> in its town's grid in machine order and returns its non-grid power mode (0: registered in a grid, 1: fixed
     /// power 1, 2: no-town power from <see cref="Rated"/>).
     /// </summary>
@@ -528,19 +668,16 @@ public sealed partial class ProductionSystem
         // A town layout's battery bank joins the frame of the town its house is in (FUN_1402973f0 registers it with FUN_140296940's town).
         if (TownBatteryGrid(m) is { } npcTown)
         {
-            if (!_grids.TryGetValue(npcTown, out var npcGrid)) _grids[npcTown] = npcGrid = [];
-            npcGrid.Add(m);
+            GridAt(npcTown).Add(m);
             return 0;
         }
 
-        if (!m.Data.IsConsumer && !m.Data.IsGenerator && !m.Data.IsBattery || IsTownWork(m.Site) || resolved is not { Complete: true })
-            return 1;
+        if (IsTownWork(m.Site) || resolved is not { Complete: true }) return 1;
 
-        if (town == NoPowerTown) return 2;
+        byte mode = PowerModeOf(m, town);
+        if (mode == 0) GridAt(town).Add(m);
 
-        if (!_grids.TryGetValue(town, out var grid)) _grids[town] = grid = [];
-        grid.Add(m);
-        return 0;
+        return mode;
     }
 
     /// <summary>
@@ -609,15 +746,6 @@ public sealed partial class ProductionSystem
         // Slot 59 (isIndoors): interior furniture standing in a building; slot 164: a light building outdoors works only while it is not daytime.
         SetCover(world, m, resolved);
         m.Active = !m.Data.IsLight || m.Indoors || !world.Daytime;
-        if (m.Data.Function == global::Meitou.Data.World.TownBuildings.CageFunction && world.Fixtures.Find(m.Place) is { Rack: true } rack)
-        {
-            // TortureBuilding (FUN_14029af90) stores its busy flag in the "has operators" byte (+0x3a9) while its occupant is in users, so
-            // ProductionBuilding::getOutputBasedRotationSpeedMult turns ROTATION_OUTPUT parts (peeler blades) only while stripping or stretching.
-            m.Active = rack.RackBusy;
-            m.Operators = rack.RackBusy ? Math.Max(1, m.Data.PowerOperators) : 0;
-        }
-        else if (m.Data.Function == TownBuildings.SkeletonBedFunction) m.Operators = Users(world, m);   // the set Workers counts (FUN_1403075b0)
-
         if (m.Data.IsWind) (m.Wind, m.WindRated) = (WindShare(world, m, resolved), Rated(world, m, resolved));
         if (m.Data.Function == MachineData.RainCollectorFunction)
             m.Rain = !m.Roofed && world.Weather?.At(m.Position.X, m.Position.Z) is { Affect: not WeatherAffecting.Acid } here ? here.Wetness : 0;
@@ -1449,14 +1577,15 @@ public sealed partial class ProductionSystem
     float RatedOfSite(World world, Machine m) => Rated(world, m, Site(world, m));
 
     /// <summary>
-    /// <see cref="NpcOutput"/> of a town with no player machine in its frame, once a tick (<see cref="_npcOutputTable"/>). Reads lock-free once
-    /// populated for the tick.
+    /// <see cref="NpcOutput"/> of a town with no player machine in its frame, once a tick, on a server once in <see cref="ServerOutputTicks"/>
+    /// (<see cref="_npcOutputTable"/>). Reads lock-free once populated.
     /// </summary>
     float NpcOutputNow(World world, int index)
     {
         var table = Volatile.Read(ref _npcOutputTable);
         long tick = world.Tick;
-        if ((uint)index < (uint)table.Ticks.Length && Volatile.Read(ref table.Ticks[index]) == tick)
+        ulong lasts = world.Settings.Server is null ? 1u : ServerOutputTicks;
+        if ((uint)index < (uint)table.Ticks.Length && (ulong)(tick - Volatile.Read(ref table.Ticks[index])) < lasts)
             return Volatile.Read(ref table.Values[index]);
 
         lock (_npcOutputsGate)
@@ -1478,7 +1607,7 @@ public sealed partial class ProductionSystem
                 table = new NpcOutputTable(nextTicks, nextValues);
                 Volatile.Write(ref _npcOutputTable, table);
             }
-            else if (table.Ticks[index] == tick)
+            else if ((ulong)(tick - table.Ticks[index]) < lasts)
             {
                 return table.Values[index];
             }

@@ -52,6 +52,10 @@ public sealed partial class FirstAidSystem
     /// null outside its proposals), whose finders read the state at the start of the look.
     /// </summary>
     List<int>? _unplacedInLook;
+    /// <summary>
+    /// A server's last answer of <see cref="_unplaced"/> and the tick and phase it was found in (<see cref="UnplacedNow"/>).
+    /// </summary>
+    (long Tick, TablePhase Phase, IReadOnlyList<int> Slots) _unplacedLast = (-1, default, []);
 
     // What one automatic sweep (SlowWorld) works out once instead of for every medic: nothing it reads changes while the sweep runs (a treatment only
     // sets a task).
@@ -559,7 +563,7 @@ public sealed partial class FirstAidSystem
 
         // What the snapshot cannot place: a character spawned, removed or moved farther than the margin allows since it was taken (spawns,
         // teleports into a cage or an interior) is added by its slot; every other one moved less than PatientGridJump, inside the margin.
-        candidates.AddRange(_unplacedInLook ?? _unplaced.Find(world, Unplaced));
+        candidates.AddRange(_unplacedInLook ?? UnplacedNow(world));
 
         candidates.Sort();
         for (int k = candidates.Count - 1; k > 0; k--)
@@ -569,12 +573,26 @@ public sealed partial class FirstAidSystem
     }
 
     /// <summary>
+    /// The slots the grid cannot place now, ascending (<see cref="Unplaced"/>). A server finds them once a phase, which holds dozens of looks: a
+    /// patient placed elsewhere in the middle of one is found at the medic's next look.
+    /// </summary>
+    IReadOnlyList<int> UnplacedNow(World world)
+    {
+        if (world.Settings.Server is null) return _unplaced.Find(world, Unplaced);
+
+        var phase = world.Characters.Phase;
+        if (_unplacedLast.Tick != world.Tick || _unplacedLast.Phase != phase) _unplacedLast = (world.Tick, phase, _unplaced.Find(world, Unplaced));
+
+        return _unplacedLast.Slots;
+    }
+
+    /// <summary>
     /// Readies a server's decision look round of the job finders on the tick thread (<see cref="MedicJobRound"/>): the slots the grid cannot place,
     /// and the cage list the finders read.
     /// </summary>
     internal void BeginJobRound(World world)
     {
-        _unplacedInLook = [.. _unplaced.Find(world, Unplaced)];
+        _unplacedInLook = [.. UnplacedNow(world)];
         _ = world.Fixtures.Cages;
     }
 

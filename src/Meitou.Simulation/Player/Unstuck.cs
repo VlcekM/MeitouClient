@@ -51,6 +51,11 @@ public sealed class CharacterUnstuck
     public const float CooldownSeconds = 300f;
 
     /// <summary>
+    /// The most finished wind-ups a server relocates in one tick; the others follow in the next ticks, so a large selection does not hold it up.
+    /// </summary>
+    const int ServerMovesPerTick = 3;
+
+    /// <summary>
     /// Minimum horizontal nudge (world units) when the character already stands on walkable ground, so unstuck moves off a stuck corner.
     /// </summary>
     const float MinNudge = 6f;
@@ -108,6 +113,11 @@ public sealed class CharacterUnstuck
     /// </summary>
     readonly Dictionary<CharacterId, long> _cooldownUntil = [];
 
+    /// <summary>
+    /// What the searches of a group of characters share.
+    /// </summary>
+    readonly SearchCache _cache = new();
+
     #endregion
 
     #region Player requests and upkeep
@@ -164,6 +174,8 @@ public sealed class CharacterUnstuck
 
         var combat = world.SystemOf<CombatSystem>();
         CharacterId[] active = [.. _pending.Keys.OrderBy(id => id.Slot)];
+        int most = world.Settings.Server is null ? int.MaxValue : ServerMovesPerTick;
+        int moves = 0;
         foreach (var id in active)
         {
             var entry = _pending[id];
@@ -177,12 +189,14 @@ public sealed class CharacterUnstuck
                 continue;
             }
 
-            if (world.Tick < entry.EndTick) continue;
+            if (world.Tick < entry.EndTick || moves == most) continue;
 
+            moves++;
             _pending.Remove(id);
             Finish(world, data, slot, id, cold!);
         }
 
+        if (_pending.Count == 0) _cache.Clear();
         if ((world.Tick & 255) == 0) PruneCooldowns(world);
     }
 
@@ -251,6 +265,8 @@ public sealed class CharacterUnstuck
 
         if (world.Characters.Phase == TablePhase.Outside) world.RunOperatorStep(Run);
         else Run();
+
+        if (_pending.Count == 0) _cache.Clear();
 
         return results;
     }
@@ -357,7 +373,7 @@ public sealed class CharacterUnstuck
     /// <summary>
     /// Finds a safe walkable spot for <paramref name="cold"/> and moves it there cleanly, clearing orders, fixtures and ragdolls.
     /// </summary>
-    static bool TryRelocate(World world, PopulationData? data, int slot, CharacterId id, CharacterCold cold, out Vector3 to)
+    bool TryRelocate(World world, PopulationData? data, int slot, CharacterId id, CharacterCold cold, out Vector3 to)
     {
         var table = world.Characters;
         var from = table.Next[slot].Position;
@@ -403,7 +419,7 @@ public sealed class CharacterUnstuck
     /// Context shared across candidate checks during one safe-spot search.
     /// </summary>
     sealed class SearchContext(World world, PopulationData? data, int faction, Vector3 from, IWalkability walk, NavmeshWalkability? nav,
-        IGateRegions? regions, int startCode, string? startBuilding, List<PlayerTown> foreignTowns, HashSet<int> foreignCodes)
+        IGateRegions? regions, int startCode, string? startBuilding, List<PlayerTown> foreignTowns, HashSet<int> foreignCodes, SearchCache cache)
     {
         /// <summary>
         /// The world being searched.
@@ -466,29 +482,80 @@ public sealed class CharacterUnstuck
         public List<int> OwnerScratch { get; } = [];
 
         /// <summary>
-        /// Whether each polygon walked so far leads out (<see cref="NavFrontier.LeadsOut"/>), by <see cref="NavRef.Key"/> in
-        /// <see cref="LeadsOutWorld"/>.
+        /// The answers shared with the other searches.
         /// </summary>
-        public Dictionary<long, bool> LeadsOut { get; } = [];
+        public SearchCache Cache { get; } = cache;
+    }
+
+    /// <summary>
+    /// Answers that hold for every search of a group of characters, which mostly stand together: each costs a walk over the buildings or the ground.
+    /// </summary>
+    sealed class SearchCache
+    {
+        /// <summary>
+        /// Whether each polygon walked so far leads out (<see cref="NavFrontier.LeadsOut"/>), by <see cref="NavRef.Key"/> in
+        /// <see cref="_leadsOutWorld"/>.
+        /// </summary>
+        readonly Dictionary<long, bool> _leadsOut = [];
 
         /// <summary>
-        /// The navmesh world <see cref="LeadsOut"/> was filled from (a newer world numbers its zones' slots anew).
+        /// The navmesh world <see cref="_leadsOut"/> was filled from (a newer world numbers its zones' slots anew).
         /// </summary>
-        public NavWorld? LeadsOutWorld { get; set; }
+        NavWorld? _leadsOutWorld;
+
+        /// <summary>
+        /// The outposts each faction holds a house in (<see cref="TownLookup.HeldOutposts"/>), as on <see cref="_heldTick"/>.
+        /// </summary>
+        readonly Dictionary<int, HashSet<int>> _held = [];
+
+        /// <summary>
+        /// The tick <see cref="_held"/> was filled on.
+        /// </summary>
+        long _heldTick = -1;
 
         /// <summary>
         /// Whether the ground <paramref name="polygon"/> lies on in <paramref name="world"/> leads out of the loaded zones
-        /// (<see cref="NavFrontier.LeadsOut"/>), the answers kept for the search.
+        /// (<see cref="NavFrontier.LeadsOut"/>).
         /// </summary>
         public bool Leads(NavWorld world, NavRef polygon)
         {
-            if (!ReferenceEquals(LeadsOutWorld, world))
+            if (!ReferenceEquals(_leadsOutWorld, world))
             {
-                LeadsOut.Clear();
-                LeadsOutWorld = world;
+                _leadsOut.Clear();
+                _leadsOutWorld = world;
             }
 
-            return NavFrontier.LeadsOut(world, polygon, LeadsOut);
+            return NavFrontier.LeadsOut(world, polygon, _leadsOut);
+        }
+
+        /// <summary>
+        /// The numbers of the other factions' outposts <paramref name="faction"/> holds a house in on this tick.
+        /// </summary>
+        public HashSet<int> HeldOutposts(World world, int faction)
+        {
+            if (_heldTick != world.Tick)
+            {
+                _held.Clear();
+                _heldTick = world.Tick;
+            }
+
+            if (_held.TryGetValue(faction, out var held)) return held;
+
+            held = [];
+            TownLookup.HeldOutposts(world, faction, held);
+            _held[faction] = held;
+            return held;
+        }
+
+        /// <summary>
+        /// Forgets every answer.
+        /// </summary>
+        public void Clear()
+        {
+            _leadsOut.Clear();
+            _leadsOutWorld = null;
+            _held.Clear();
+            _heldTick = -1;
         }
     }
 
@@ -496,7 +563,7 @@ public sealed class CharacterUnstuck
     /// Finds the nearest safe walkable spot for <paramref name="cold"/> starting at <paramref name="from"/>, avoiding water, closed doors,
     /// locked buildings, foreign player buildings and foreign player towns.
     /// </summary>
-    static Vector3? FindSafeSpot(World world, PopulationData? data, CharacterCold cold, Vector3 from)
+    Vector3? FindSafeSpot(World world, PopulationData? data, CharacterCold cold, Vector3 from)
     {
         var walk = world.Walkability;
         var nav = NavmeshWalkability.Of(walk);
@@ -504,9 +571,10 @@ public sealed class CharacterUnstuck
         int startCode = regions is not null ? AssaultGoals.CodeOrNear(regions, from) : -1;
         string? startBuilding = nav?.InteriorNear(from, 8f);
 
-        var foreignTowns = ForeignTownsNear(world, data, cold.Faction, from);
+        var foreignTowns = ForeignTownsNear(world, data, cold.Faction, from, _cache);
         var foreignCodes = ForeignTownGateCodes(world, data, regions, foreignTowns);
-        var ctx = new SearchContext(world, data, cold.Faction, from, walk, nav, regions, startCode, startBuilding, foreignTowns, foreignCodes);
+        var ctx = new SearchContext(world, data, cold.Faction, from, walk, nav, regions, startCode, startBuilding, foreignTowns, foreignCodes,
+            _cache);
 
         var trappedTown = ForeignTownAt(foreignTowns, from) ?? ForeignTownByCode(world, data, regions, foreignTowns, startCode);
         if (trappedTown is not null) return FindOutsideForeignTown(ctx, trappedTown);
@@ -638,7 +706,7 @@ public sealed class CharacterUnstuck
             if (!TryLandingPoint(ctx, mesh, poly, anchor, minDist, out var landing)) return true;
             if (!IsSpotAllowed(ctx, landing, building, mustBeOpenWorld, preferOpenCode)) return true;
 
-            return requireConnected && !ctx.Leads(navWorld, polyRef);
+            return requireConnected && !ctx.Cache.Leads(navWorld, polyRef);
         }
 
         if (!navWorld.TryFindPolygon(anchor, radius, out var chosen, out _, Skip, heightSlack)) return null;
@@ -789,18 +857,20 @@ public sealed class CharacterUnstuck
 
     /// <summary>
     /// Non-twin player outposts owned by a foreign non-allied human faction near <paramref name="from"/>, but those the character's faction holds a
-    /// building in (<see cref="TownLookup.HoldsIn"/>).
+    /// building in (<see cref="SearchCache.HeldOutposts"/>).
     /// </summary>
-    static List<PlayerTown> ForeignTownsNear(World world, PopulationData? data, int myFaction, Vector3 from)
+    static List<PlayerTown> ForeignTownsNear(World world, PopulationData? data, int myFaction, Vector3 from, SearchCache cache)
     {
         var towns = new List<PlayerTown>();
         foreach (var town in world.Buildings.Towns)
         {
             if (town.Twin || !IsForeignHuman(world, data, myFaction, town.Owner)) continue;
-            if (TownLookup.HoldsIn(world, town, myFaction)) continue;
 
             float reach = town.Radius + TownBuffer + 1000f;
-            if (DistanceXzSq(from, town.Position) <= reach * reach) towns.Add(town);
+            if (DistanceXzSq(from, town.Position) > reach * reach) continue;
+            if (cache.HeldOutposts(world, myFaction).Contains(town.Number)) continue;
+
+            towns.Add(town);
         }
 
         return towns;

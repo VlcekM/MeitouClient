@@ -25,7 +25,7 @@ internal static class HudUnits
     public static CharacterUnit[] All() =>
     [
         Core(),
-        Elements("HudStats", static h => h.Stats, static (h, v) => h with { Stats = v }),
+        Elements("HudStats", static h => h.Stats, static (h, v) => h with { Stats = v }, patchRows: true),
         Part("HudExtended", static h => h.Extended, static (h, v) => h with { Extended = v }),
         TipsCore(),
         TipsRows("HudTipsAthletics", static t => t.Athletics, static (t, v) => t with { Athletics = v }),
@@ -118,11 +118,12 @@ internal static class HudUnits
     /// A unit of one collection member of the view, sent element by element (<see cref="ElementUnits"/>). As <see cref="Part{T}"/>, a character without
     /// a view writes the blank view's collection and a reader without one drops what it reads.
     /// </summary>
-    static CharacterUnit Elements<T>(string name, Func<HudView, T?> get, Func<HudView, T, HudView> with) where T : class =>
+    static CharacterUnit Elements<T>(string name, Func<HudView, T?> get, Func<HudView, T, HudView> with, bool patchRows = false)
+        where T : class =>
         ElementUnits.Of<T>(name, ["Hud"], c => get(c.Hud ?? Blank), (c, v) =>
         {
             if (c.Hud is { } hud) c.Hud = with(hud, v);
-        }, static (_, _) => { });
+        }, static (_, _) => { }, patchRows);
 
     /// <summary>
     /// The extended tips' core unit: a presence bit and, for tips, their scalar members. Written for a view that has none as absent; a reader that
