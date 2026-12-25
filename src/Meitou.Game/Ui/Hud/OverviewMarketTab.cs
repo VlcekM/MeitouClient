@@ -40,14 +40,9 @@ internal sealed class OverviewMarketTab
     readonly MarketBrowserCatalog _catalog = new();
 
     /// <summary>
-    /// Categories explicitly collapsed while <see cref="_onlyListed"/> is enabled (categories default to expanded when showing only listed items).
+    /// Categories explicitly expanded by the user (all categories start collapsed by default and auto-expand while searching).
     /// </summary>
-    readonly HashSet<MarketCategory> _collapsedListed = [];
-
-    /// <summary>
-    /// Categories explicitly expanded while <see cref="_onlyListed"/> is disabled (categories default to collapsed when browsing all items).
-    /// </summary>
-    readonly HashSet<MarketCategory> _expandedAll = [];
+    readonly HashSet<MarketCategory> _expandedCategories = [];
 
     /// <summary>
     /// Left-hand item browser search query.
@@ -200,7 +195,7 @@ internal sealed class OverviewMarketTab
         ResolveSelection(groups, itemsById, snapshot.HouseListings);
 
         float gap = 12f * s;
-        float leftW = MathF.Round(Math.Clamp(r.Width * 0.32f, 290f * s, 380f * s));
+        float leftW = MathF.Round(Math.Clamp(r.Width * 0.30f, 276f * s, 350f * s));
         var leftR = new UiRect(r.X, r.Y, leftW, r.Height);
         var rightR = new UiRect(r.X + leftW + gap, r.Y, MathF.Max(200f, r.Width - leftW - gap), r.Height);
 
@@ -256,11 +251,12 @@ internal sealed class OverviewMarketTab
         bool showHouses = ShouldShowHousesEntry(houses, needle);
         var rows = FlattenBrowserRows(groups, needle.Length > 0);
 
-        float houseRowH = 48f * s;
-        float houseGap = 10f * s;
-        float catRowH = 28f * s;
-        float itemRowH = 44f * s;
-        float rowGap = 3f * s;
+        float houseRowH = 32f * s;
+        float houseGap = 8f * s;
+        float catRowH = 26f * s;
+        float itemRowH = 26f * s;
+        float rowGap = 1f * s;
+        float itemIndent = 12f * s;
 
         float contentH = showHouses ? houseRowH + houseGap : 0f;
         for (int i = 0; i < rows.Count; i++)
@@ -304,7 +300,9 @@ internal sealed class OverviewMarketTab
         {
             var row = rows[i];
             float h = row.IsCategory ? catRowH : itemRowH;
-            var rowR = new UiRect(innerR.X, y, innerR.Width, h);
+            var rowR = row.IsCategory
+                ? new UiRect(innerR.X, y, innerR.Width, h)
+                : new UiRect(innerR.X + itemIndent, y, MathF.Max(40f, innerR.Width - itemIndent), h);
             y += h + rowGap;
             if (rowR.Y + rowR.Height < innerR.Y || rowR.Y > innerR.Y + innerR.Height) continue;
 
@@ -331,17 +329,13 @@ internal sealed class OverviewMarketTab
         var fill = _housesSelected
             ? UiTokens.Rgba(56, 45, 33, 0.96f)
             : hovered
-                ? UiTokens.Rgba(46, 38, 30, 0.92f)
-                : UiTokens.Rgba(34, 28, 22, 0.86f);
-        var rim = _housesSelected
-            ? canvas.Tokens.BrassLight with { W = 0.84f }
-            : hovered
-                ? canvas.Tokens.BrassLight with { W = 0.48f }
-                : canvas.Tokens.BrassLight with { W = 0.28f };
-        canvas.Renderer.Rect(rowR, fill, 3f * s, rim, 1f);
+                ? UiTokens.Rgba(44, 36, 28, 0.85f)
+                : UiTokens.Rgba(30, 25, 20, 0.65f);
+        var rim = _housesSelected ? canvas.Tokens.BrassLight with { W = 0.78f } : Vector4.Zero;
+        canvas.Renderer.Rect(rowR, fill, 2f * s, rim, _housesSelected ? 1f : 0f);
 
-        float iconSz = 30f * s;
-        var iconR = new UiRect(rowR.X + 7f * s, rowR.Y + (rowR.Height - iconSz) * 0.5f, iconSz, iconSz);
+        float iconSz = 22f * s;
+        var iconR = new UiRect(rowR.X + 5f * s, rowR.Y + (rowR.Height - iconSz) * 0.5f, iconSz, iconSz);
         string sampleBuilding = "";
         for (int i = 0; i < houses.Count; i++)
         {
@@ -355,23 +349,25 @@ internal sealed class OverviewMarketTab
         if (sampleBuilding.Length == 0 || !MeitouPanelHelpers.TryDrawBuildingIcon(canvas, player, sampleBuilding, iconR, radius: 2f * s))
         {
             canvas.Renderer.Rect(iconR, UiTokens.Rgba(22, 18, 15, 0.92f), 2f * s, canvas.Tokens.BrassLight with { W = 0.35f }, 1f);
-            canvas.DrawCenteredText("H", iconR, 13f * s, canvas.Tokens.BrassLight);
+            canvas.DrawCenteredText("H", iconR, 11f * s, canvas.Tokens.BrassLight);
         }
 
-        float textX = iconR.X + iconSz + 9f * s;
-        float textW = MathF.Max(20f, rowR.X + rowR.Width - textX - 8f * s);
-        float titlePx = 12.5f * s;
+        float titlePx = 11.5f * s;
         float subPx = 10.5f * s;
-        float titleY = rowR.Y + 6f * s;
-        float subY = titleY + canvas.Renderer.LineHeight(titlePx) + 3f * s;
+        string sub = houses.Count > 0 ? Loc.Tr("{1} listed", houses.Count) : Loc.Tr("No orders");
+        float subW = canvas.Renderer.MeasureText(sub, subPx);
+        float subX = rowR.X + rowR.Width - subW - 6f * s;
+        float textX = iconR.X + iconSz + 7f * s;
+        float textW = MathF.Max(20f, subX - textX - 6f * s);
+        float titleY = rowR.Y + (rowR.Height - canvas.Renderer.LineHeight(titlePx)) * 0.5f;
+        float subY = rowR.Y + (rowR.Height - canvas.Renderer.LineHeight(subPx)) * 0.5f;
 
         var titleCol = _housesSelected ? canvas.Tokens.PaperLight : canvas.Tokens.BrassLight;
         canvas.Renderer.DrawText(canvas.Renderer.FitText(Loc.Tr("Houses"), textW, titlePx, 0.4f * s, uppercase: true), textX, titleY, titlePx,
             titleCol, 0.4f * s, uppercase: true);
 
-        string sub = houses.Count > 0 ? Loc.Tr("{1} listed", houses.Count) : Loc.Tr("No orders");
         var subCol = houses.Count > 0 ? canvas.Tokens.Good : canvas.Tokens.GreyedBright with { W = 0.65f };
-        canvas.Renderer.DrawText(canvas.Renderer.FitText(sub, textW, subPx), textX, subY, subPx, subCol);
+        canvas.Renderer.DrawText(sub, subX, subY, subPx, subCol);
     }
 
     /// <summary>
@@ -382,25 +378,24 @@ internal sealed class OverviewMarketTab
         var (hovered, _, clicked, _, _) = canvas.Input.Interact(KitMotion.Id(BaseId + 0x30u, (int)row.Category), rowR, focusable: true);
         if (clicked) ToggleCategory(row.Category);
 
-        var fill = hovered ? UiTokens.Rgba(44, 37, 30, 0.85f) : UiTokens.Rgba(30, 25, 20, 0.72f);
-        var rim = hovered ? canvas.Tokens.BrassLight with { W = 0.42f } : canvas.Tokens.PlateRimSoft;
-        canvas.Renderer.Rect(rowR, fill, 2f * s, rim, 1f);
+        var fill = hovered ? UiTokens.Rgba(44, 37, 30, 0.80f) : UiTokens.Rgba(28, 23, 19, 0.55f);
+        canvas.Renderer.Rect(rowR, fill, 2f * s);
 
-        float px = 11f * s;
+        float px = 10.5f * s;
         float ty = rowR.Y + (rowR.Height - canvas.Renderer.LineHeight(px)) * 0.5f;
         string arrow = row.Expanded ? "v " : "> ";
         string label = arrow + MarketBrowserCatalog.CategoryLabel(row.Category);
         string count = row.ItemCount.ToString(CultureInfo.InvariantCulture);
         float countW = canvas.Renderer.MeasureText(count, px);
-        float maxLblW = MathF.Max(20f, rowR.Width - countW - 18f * s);
+        float maxLblW = MathF.Max(20f, rowR.Width - countW - 14f * s);
 
-        canvas.Renderer.DrawText(canvas.Renderer.FitText(label, maxLblW, px, 0.5f * s, uppercase: true), rowR.X + 7f * s, ty, px,
+        canvas.Renderer.DrawText(canvas.Renderer.FitText(label, maxLblW, px, 0.5f * s, uppercase: true), rowR.X + 5f * s, ty, px,
             canvas.Tokens.BrassLight, 0.5f * s, uppercase: true);
-        canvas.Renderer.DrawText(count, rowR.X + rowR.Width - countW - 7f * s, ty, px, canvas.Tokens.GreyedBright);
+        canvas.Renderer.DrawText(count, rowR.X + rowR.Width - countW - 6f * s, ty, px, canvas.Tokens.GreyedBright);
     }
 
     /// <summary>
-    /// Draws a single selectable item entry with a small icon preview and sell/buy order counts.
+    /// Draws a single compact selectable item row indented under its category, with a small icon preview and right-aligned sell/buy order counts.
     /// </summary>
     void DrawItemBrowserRow(KitCanvas canvas, PlayerInterface player, MarketBrowserItem item, UiRect rowR, int index, float s)
     {
@@ -412,65 +407,50 @@ internal sealed class OverviewMarketTab
             _selectedItem = item.Record;
         }
 
-        var fill = selected
-            ? UiTokens.Rgba(52, 42, 32, 0.94f)
-            : hovered
-                ? UiTokens.Rgba(42, 35, 28, 0.88f)
-                : UiTokens.Rgba(24, 20, 17, 0.72f);
-        var rim = selected
-            ? canvas.Tokens.BrassLight with { W = 0.78f }
-            : hovered
-                ? canvas.Tokens.BrassLight with { W = 0.42f }
-                : canvas.Tokens.PlateRimSoft with { W = 0.55f };
-        canvas.Renderer.Rect(rowR, fill, 3f * s, rim, 1f);
+        if (selected)
+            canvas.Renderer.Rect(rowR, UiTokens.Rgba(54, 44, 33, 0.94f), 2f * s, canvas.Tokens.BrassLight with { W = 0.72f }, 1f);
+        else if (hovered)
+            canvas.Renderer.Rect(rowR, UiTokens.Rgba(42, 35, 28, 0.75f), 2f * s);
 
-        float iconSz = 28f * s;
-        var iconR = new UiRect(rowR.X + 7f * s, rowR.Y + (rowR.Height - iconSz) * 0.5f, iconSz, iconSz);
+        float iconSz = 18f * s;
+        var iconR = new UiRect(rowR.X + 4f * s, rowR.Y + (rowR.Height - iconSz) * 0.5f, iconSz, iconSz);
         MeitouPanelHelpers.TryDrawItemIcon(canvas, player, item.Record, iconR, radius: 2f);
 
-        float textX = iconR.X + iconSz + 8f * s;
-        float textW = MathF.Max(20f, rowR.X + rowR.Width - textX - 7f * s);
-        float namePx = 12f * s;
-        float infoPx = 10.5f * s;
-        float nameY = rowR.Y + 5f * s;
-        float infoY = nameY + canvas.Renderer.LineHeight(namePx) + 2f * s;
+        float namePx = 11f * s;
+        float infoPx = 10f * s;
+        float rightX = rowR.X + rowR.Width - 5f * s;
+        float countsW = DrawItemOrderCountsRight(canvas, item, rightX, rowR.Y + (rowR.Height - canvas.Renderer.LineHeight(infoPx)) * 0.5f, infoPx);
 
+        float textX = iconR.X + iconSz + 6f * s;
+        float textW = MathF.Max(20f, rightX - countsW - textX - 6f * s);
+        float nameY = rowR.Y + (rowR.Height - canvas.Renderer.LineHeight(namePx)) * 0.5f;
         var nameCol = selected
             ? canvas.Tokens.PaperLight
             : item.HasOrders ? canvas.Tokens.Main : canvas.Tokens.GreyedBright;
         canvas.Renderer.DrawText(canvas.Renderer.FitText(item.Name, textW, namePx), textX, nameY, namePx, nameCol);
-
-        DrawItemOrderCounts(canvas, item, textX, infoY, textW, infoPx);
     }
 
     /// <summary>
-    /// Draws the compact sell/buy order count summary under an item's name in the left browser.
+    /// Draws the compact sell/buy order count right-aligned to <paramref name="rightX"/> and returns the total width consumed.
     /// </summary>
-    static void DrawItemOrderCounts(KitCanvas canvas, MarketBrowserItem item, float x, float y, float maxW, float px)
+    static float DrawItemOrderCountsRight(KitCanvas canvas, MarketBrowserItem item, float rightX, float y, float px)
     {
-        if (!item.HasOrders)
-        {
-            canvas.Renderer.DrawText(canvas.Renderer.FitText(Loc.Tr("No orders"), maxW, px), x, y, px,
-                canvas.Tokens.GreyedBright with { W = 0.62f });
-            return;
-        }
+        if (!item.HasOrders) return 0f;
 
-        float curX = x;
-        if (item.SellOrders > 0)
-        {
-            string sellText = Loc.Tr("{1} sell", item.SellOrders);
-            curX += canvas.Renderer.DrawText(canvas.Renderer.FitText(sellText, maxW, px), curX, y, px, canvas.Tokens.Good);
-        }
+        string sellText = item.SellOrders > 0 ? Loc.Tr("{1} sell", item.SellOrders) : "";
+        string sep = item.SellOrders > 0 && item.BuyOrders > 0 ? " · " : "";
+        string buyText = item.BuyOrders > 0 ? Loc.Tr("{1} buy", item.BuyOrders) : "";
 
-        if (item.SellOrders > 0 && item.BuyOrders > 0)
-            curX += canvas.Renderer.DrawText(" · ", curX, y, px, canvas.Tokens.GreyedBright with { W = 0.7f });
+        float sellW = sellText.Length > 0 ? canvas.Renderer.MeasureText(sellText, px) : 0f;
+        float sepW = sep.Length > 0 ? canvas.Renderer.MeasureText(sep, px) : 0f;
+        float buyW = buyText.Length > 0 ? canvas.Renderer.MeasureText(buyText, px) : 0f;
+        float totalW = sellW + sepW + buyW;
+        float curX = rightX - totalW;
 
-        if (item.BuyOrders > 0)
-        {
-            float remW = MathF.Max(16f, x + maxW - curX);
-            string buyText = Loc.Tr("{1} buy", item.BuyOrders);
-            canvas.Renderer.DrawText(canvas.Renderer.FitText(buyText, remW, px), curX, y, px, canvas.Tokens.BrassLight);
-        }
+        if (sellW > 0f) curX += canvas.Renderer.DrawText(sellText, curX, y, px, canvas.Tokens.Good);
+        if (sepW > 0f) curX += canvas.Renderer.DrawText(sep, curX, y, px, canvas.Tokens.GreyedBright with { W = 0.7f });
+        if (buyW > 0f) canvas.Renderer.DrawText(buyText, curX, y, px, canvas.Tokens.BrassLight);
+        return totalW;
     }
 
     /// <summary>
@@ -533,8 +513,8 @@ internal sealed class OverviewMarketTab
         float pad = 10f * s;
         float innerW = paneR.Width - pad * 2f;
 
-        // Item header (icon + title + category + order counts).
-        float headH = 44f * s;
+        // Item header (large icon + title + category + order counts).
+        float headH = 64f * s;
         var headR = new UiRect(paneR.X + pad, paneR.Y + pad, innerW, headH);
         DrawSelectedItemHeader(canvas, player, item, headR, s);
 
@@ -558,21 +538,22 @@ internal sealed class OverviewMarketTab
     }
 
     /// <summary>
-    /// Draws the selected item's icon, name, category, and sell/buy summary at the top of the right pane.
+    /// Draws the selected item's large icon, name, category, and sell/buy summary at the top of the right pane.
     /// </summary>
     static void DrawSelectedItemHeader(KitCanvas canvas, PlayerInterface player, MarketBrowserItem item, UiRect r, float s)
     {
-        float iconSz = 36f * s;
+        float iconSz = 56f * s;
         var iconR = new UiRect(r.X, r.Y + (r.Height - iconSz) * 0.5f, iconSz, iconSz);
         MeitouPanelHelpers.TryDrawItemIcon(canvas, player, item.Record, iconR, radius: 3f);
         canvas.Renderer.Rect(iconR, Vector4.Zero, 3f * s, canvas.Tokens.PlateRimSoft, 1f);
 
-        float textX = iconR.X + iconSz + 10f * s;
+        float textX = iconR.X + iconSz + 12f * s;
         float textW = MathF.Max(40f, r.X + r.Width - textX);
-        float titlePx = 15f * s;
-        float subPx = 11f * s;
-        float titleY = r.Y + 3f * s;
-        float subY = titleY + canvas.Renderer.LineHeight(titlePx) + 4f * s;
+        float titlePx = 16.5f * s;
+        float subPx = 11.5f * s;
+        float blockH = canvas.Renderer.LineHeight(titlePx) + 5f * s + canvas.Renderer.LineHeight(subPx);
+        float titleY = r.Y + (r.Height - blockH) * 0.5f;
+        float subY = titleY + canvas.Renderer.LineHeight(titlePx) + 5f * s;
 
         canvas.Renderer.DrawText(canvas.Renderer.FitText(item.Name, textW, titlePx), textX, titleY, titlePx, canvas.Tokens.PaperLight);
 
@@ -665,8 +646,8 @@ internal sealed class OverviewMarketTab
             return;
         }
 
-        float rowH = 58f * s;
-        float rowGap = 3f * s;
+        float rowH = 32f * s;
+        float rowGap = 1f * s;
         float contentH = rows.Count * (rowH + rowGap);
         ulong scrollId = KitMotion.Id(BaseId + 0x60u);
         float scroll = canvas.Input.Scroll(scrollId, area, contentH, stepPx: ScrollRows * rowH, viewHeight: innerR.Height, barPadY: 5f * s,
@@ -689,20 +670,20 @@ internal sealed class OverviewMarketTab
     }
 
     /// <summary>
-    /// Draws a single sell or buy order row with kind badge, shop/location/owner, quality, quantity, price, camera distance, and action buttons.
+    /// Draws a single compact one-line sell or buy order row with kind badge, shop/location/owner, quality, quantity, price, camera distance, and
+    /// inline action buttons.
     /// </summary>
     void DrawOrderRow(KitCanvas canvas, PlayerInterface player, MarketOrderRow row, OrderColumns cols, UiRect rowR, int index, float s)
     {
         var outpost = row.Outpost;
         var order = row.Order;
-        float topPad = 6f * s;
 
-        // Kind tag + shop/town title on line 1, location and owner subtitle on line 2.
-        float tagPx = 10f * s;
+        // Compact kind pill + shop / owner on one line.
+        float tagPx = 9.5f * s;
         string kindLabel = order.IsBuyOrder ? Loc.Tr("Buy order") : Loc.Tr("For sale");
-        float tagW = canvas.Renderer.MeasureText(kindLabel, tagPx) + 10f * s;
-        float tagH = 18f * s;
-        var tagR = new UiRect(cols.ShopX, rowR.Y + topPad + 1f * s, tagW, tagH);
+        float tagW = canvas.Renderer.MeasureText(kindLabel, tagPx) + 8f * s;
+        float tagH = 17f * s;
+        var tagR = new UiRect(cols.ShopX, rowR.Y + (rowR.Height - tagH) * 0.5f, tagW, tagH);
         var tagCol = order.IsBuyOrder ? canvas.Tokens.BrassLight : canvas.Tokens.Good;
         canvas.Renderer.Rect(tagR, tagCol with { W = 0.14f }, 2f * s, tagCol with { W = 0.48f }, 1f);
         canvas.DrawCenteredText(kindLabel, tagR, tagPx, tagCol);
@@ -714,20 +695,13 @@ internal sealed class OverviewMarketTab
             OutpostTradeVisibility.Private => " [" + Loc.Tr("Private") + "]",
             _ => "",
         };
-        float titlePx = 12.5f * s;
-        float titleX = tagR.X + tagW + 6f * s;
-        float titleW = MathF.Max(20f, cols.ShopX + cols.ShopW - titleX - 6f * s);
-        var titleCol = outpost.Visibility != OutpostTradeVisibility.Everyone ? canvas.Tokens.BrassLight : canvas.Tokens.Main;
-        canvas.Renderer.DrawText(canvas.Renderer.FitText(row.ShopTitle + visBadge, titleW, titlePx), titleX, rowR.Y + topPad, titlePx, titleCol);
-
-        float subPx = 10.5f * s;
-        float subY = rowR.Y + topPad + canvas.Renderer.LineHeight(titlePx) + 5f * s;
-        var subCol = row.IsTown ? canvas.Tokens.BrassLight with { W = 0.82f } : canvas.Tokens.GreyedBright;
-        canvas.Renderer.DrawText(canvas.Renderer.FitText(row.ShopSubtitle, cols.ShopW - 6f * s, subPx), cols.ShopX, subY, subPx, subCol);
-
-        // Quality, quantity, price, and distance centered vertically.
-        float px = 12f * s;
+        float px = 11.5f * s;
         float midY = rowR.Y + (rowR.Height - canvas.Renderer.LineHeight(px)) * 0.5f;
+        float shopX = tagR.X + tagW + 6f * s;
+        float shopW = MathF.Max(20f, cols.ShopX + cols.ShopW - shopX - 6f * s);
+        string shopLabel = row.ShopTitle + visBadge + " · " + outpost.OwnerName;
+        var titleCol = outpost.Visibility != OutpostTradeVisibility.Everyone ? canvas.Tokens.BrassLight : canvas.Tokens.Main;
+        canvas.Renderer.DrawText(canvas.Renderer.FitText(shopLabel, shopW, px), shopX, midY, px, titleCol);
 
         string qualText = order.QualityTag.Length > 0 ? order.QualityTag : Loc.Tr("Any");
         var qualCol = order.QualityGrade >= 0
@@ -745,35 +719,36 @@ internal sealed class OverviewMarketTab
         string distText = MarketBrowserCatalog.FormatDistance(row.Distance);
         canvas.Renderer.DrawText(canvas.Renderer.FitText(distText, cols.DistW - 6f * s, px), cols.DistX, midY, px, canvas.Tokens.GreyedBright);
 
-        // Action buttons: View stock on top, Pin + Map below.
+        // Inline action buttons: View stock, Pin, Map.
         float btnGap = 4f * s;
-        float topBtnH = 22f * s;
-        var viewR = new UiRect(cols.ActionX, rowR.Y + topPad, cols.ActionW, topBtnH);
+        float btnH = 22f * s;
+        float btnY = rowR.Y + (rowR.Height - btnH) * 0.5f;
+        float mapW = 40f * s;
+        float pinW = 48f * s;
+        float viewW = MathF.Max(54f * s, cols.ActionW - pinW - mapW - btnGap * 2f);
+
+        var viewR = new UiRect(cols.ActionX, btnY, viewW, btnH);
         string viewTip = Loc.Tr("Open {1} to view all items for sale and buy orders.", row.ShopTitle);
-        if (canvas.ForgedButton(KitMotion.Id(BaseId + 0x200u, index), viewR, Loc.Tr("View stock"), fontSize: 10f, uppercase: false,
+        if (canvas.ForgedButton(KitMotion.Id(BaseId + 0x200u, index), viewR, Loc.Tr("View stock"), fontSize: 9.5f, uppercase: false,
             tooltip: viewTip))
             _dialog.Open(outpost);
-
-        float subBtnY = viewR.Y + topBtnH + 4f * s;
-        float subBtnH = 20f * s;
-        float halfW = (cols.ActionW - btnGap) * 0.5f;
 
         bool pinned = player.WorldMap.IsMarketOutpostPinned(outpost);
         string coordsTip = Loc.Tr("Location: X {1}, Z {2}. Toggle map pin for {3}.",
             (int)MathF.Round(outpost.Position.X), (int)MathF.Round(outpost.Position.Z), outpost.OutpostName);
-        var pinR = new UiRect(cols.ActionX, subBtnY, halfW, subBtnH);
+        var pinR = new UiRect(viewR.X + viewW + btnGap, btnY, pinW, btnH);
         if (canvas.ForgedButton(KitMotion.Id(BaseId + 0x300u, index), pinR, pinned ? Loc.Tr("Pinned") : Loc.Tr("Pin"), selected: pinned,
             fontSize: 9.5f, uppercase: false, tooltip: coordsTip))
             player.WorldMap.ToggleMarketOutpostPin(outpost);
 
-        var mapR = new UiRect(cols.ActionX + halfW + btnGap, subBtnY, halfW, subBtnH);
+        var mapR = new UiRect(pinR.X + pinW + btnGap, btnY, mapW, btnH);
         string mapTip = Loc.Tr("Pin and center the Map on {1}.", outpost.OutpostName);
         if (canvas.ForgedButton(KitMotion.Id(BaseId + 0x400u, index), mapR, Loc.Tr("Map"), fontSize: 9.5f, uppercase: false, tooltip: mapTip))
             player.WorldMap.FocusMarketOutpost(outpost);
 
         if (canvas.Input.HoveredTooltip is null && canvas.Input.PointerIn(rowR))
         {
-            canvas.Input.HoveredTooltip = OrderTooltip(order);
+            canvas.Input.HoveredTooltip = row.ShopTitle + " (" + row.ShopSubtitle + ")\n" + OrderTooltip(order);
             canvas.Input.HoveredRect = rowR;
         }
     }
@@ -816,7 +791,7 @@ internal sealed class OverviewMarketTab
             return;
         }
 
-        float rowH = 42f * s;
+        float rowH = 34f * s;
         float contentH = rows.Count * rowH;
         ulong scrollId = KitMotion.Id(BaseId + 0x70u);
         float scroll = canvas.Input.Scroll(scrollId, listArea, contentH, stepPx: ScrollRows * rowH, viewHeight: innerR.Height, barPadY: 5f * s,
@@ -1078,28 +1053,15 @@ internal sealed class OverviewMarketTab
     /// <summary>
     /// Whether <paramref name="category"/> is currently expanded in the left-hand item browser.
     /// </summary>
-    bool IsCategoryExpanded(MarketCategory category, bool searching)
-    {
-        if (searching) return true;
-
-        return _onlyListed
-            ? !_collapsedListed.Contains(category)
-            : _expandedAll.Contains(category);
-    }
+    bool IsCategoryExpanded(MarketCategory category, bool searching) =>
+        searching || _expandedCategories.Contains(category);
 
     /// <summary>
-    /// Toggles the expanded state of <paramref name="category"/> for the current <see cref="_onlyListed"/> mode.
+    /// Toggles the expanded state of <paramref name="category"/>.
     /// </summary>
     void ToggleCategory(MarketCategory category)
     {
-        if (_onlyListed)
-        {
-            if (!_collapsedListed.Add(category)) _collapsedListed.Remove(category);
-        }
-        else
-        {
-            if (!_expandedAll.Add(category)) _expandedAll.Remove(category);
-        }
+        if (!_expandedCategories.Add(category)) _expandedCategories.Remove(category);
     }
 
     /// <summary>
@@ -1160,14 +1122,14 @@ internal sealed class OverviewMarketTab
     /// </summary>
     static OrderColumns ComputeOrderColumns(UiRect r, float s)
     {
-        float actionW = MathF.Min(118f * s, r.Width * 0.19f);
+        float actionW = MathF.Min(164f * s, r.Width * 0.24f);
         float actionX = r.X + r.Width - actionW;
         float leftW = MathF.Max(220f * s, actionX - r.X - 8f * s);
 
-        float qualityW = MathF.Max(74f * s, leftW * 0.165f);
-        float qtyW = MathF.Max(46f * s, leftW * 0.095f);
-        float priceW = MathF.Max(74f * s, leftW * 0.155f);
-        float distW = MathF.Max(66f * s, leftW * 0.125f);
+        float qualityW = MathF.Max(92f * s, leftW * 0.19f);
+        float qtyW = MathF.Max(42f * s, leftW * 0.085f);
+        float priceW = MathF.Max(70f * s, leftW * 0.14f);
+        float distW = MathF.Max(60f * s, leftW * 0.12f);
         float shopW = MathF.Max(110f * s, leftW - qualityW - qtyW - priceW - distW);
 
         float shopX = r.X;
