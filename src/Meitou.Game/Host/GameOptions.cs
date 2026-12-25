@@ -22,6 +22,10 @@ sealed class GameOptions
     /// Prevent hostile campaigns against offline factions.
     /// </summary>
     public bool NoOfflineRaids { get; set; }
+    /// <summary>
+    /// Spawn hostile raids outside the target player outpost when the countdown ends.
+    /// </summary>
+    public bool LocalRaidSpawns { get; set; }
 
     /// <summary>
     /// Prevent declaring war on offline human factions (<c>--no-offline-war</c>, with <c>--server</c>;
@@ -926,6 +930,7 @@ sealed class GameOptions
           --send-rate <n>            with --listen: target sends to clients per second (default 15)
           --adaptive-send-rate <on|off>  dedicated server: send twice per three ticks below 15 ticks per second (default on)
           --freeze-offline           Suspend offline factions and protect their characters and buildings.
+          --local-raid-spawns        Spawn raids outside player outposts after the countdown.
           --no-offline-raids         Prevent hostile campaigns against offline factions.
           --no-offline-war           with --server: prevent declaring war on offline human factions
           --offline-cages-open       with --server: an offline clan's locked cages, poles and peelers do not hold other clans' player characters
@@ -1330,6 +1335,9 @@ sealed class GameOptions
         {
             case "--freeze-offline":
                 g.FreezeOffline = true;
+                break;
+            case "--local-raid-spawns":
+                g.LocalRaidSpawns = true;
                 break;
             case "--no-offline-raids":
                 g.NoOfflineRaids = true;
@@ -1828,6 +1836,7 @@ sealed class GameOptions
         {
             FreezeOffline = FreezeOffline,
             NoOfflineRaids = NoOfflineRaids,
+            LocalRaidSpawns = LocalRaidSpawns,
             NoOfflineWar = NoOfflineWar,
             OfflineCagesOpen = OfflineCagesOpen,
             ForceCameraLeash = ForceCameraLeash,

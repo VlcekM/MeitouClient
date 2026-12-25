@@ -1627,6 +1627,10 @@ Whatever the rules, the characters of players who are not there leave the world 
   door damage, machine work, farm growth and power consumption pause even with another player nearby. Natural deposits outside a player town remain
   mineable when the last miner's faction goes offline.
 - `noOfflineRaids` independently prevents hostile campaigns from targeting offline factions. Active raids retreat on their next manager update.
+- `localRaidSpawns` places hostile raids just outside the targeted player outpost when the countdown ends.
+  Upcoming Events names the target outpost. Scheduled delays stand.
+  Territorial rolls and immediate requests count down the straight-line trip from home at the campaign leader's unloaded speed.
+  The final approach, gate fights and retreat run normally. Friendly visits and raids already marching are unchanged.
 - `noOfflineWar` (`--no-offline-war`): prevents declaring war on (or starting unprovoked fights against) offline human factions and excludes offline allies from auto-joining as defenders ([war and peace](simulation.md#war-and-peace)).
 - `offlineCagesOpen` (`--offline-cages-open`): an offline faction's locked cages, poles and peelers do not hold other factions' player characters
   ([offline cages](simulation.md#server-scaling)); server only: clients see the cage unlocked.
