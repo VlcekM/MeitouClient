@@ -725,13 +725,8 @@ internal sealed class BuildGizmo(PlayerInterface player)
 
         if (gridSnap) next = _dragGrid.Snap(next, GridStepFor(_dragOriginPos, precision), ActiveAxis);
 
-        MoveLimitReached = false;
-        if (player.BuildMovesLimited && !player.LevelEditorPanel.LevelBuild
-            && MoveLimitOrigin(build) is { } originAnchor)
-        {
-            next = ClampToHalfBuildingSize(next, originAnchor, info.BoundsSize, out bool clamped);
-            MoveLimitReached = clamped;
-        }
+        next = ClampToMoveLimit(build, next, info.Data, info.Parent, info.BoundsSize, out bool clamped);
+        MoveLimitReached = clamped;
         var joined = JoinSocket(build, info.Data, info.Parent, info.Floor, info.BoundsSize, precision, ref next);
 
         DragDeltaVector = next - _dragOriginPos;
@@ -756,11 +751,8 @@ internal sealed class BuildGizmo(PlayerInterface player)
         if (build.GizmoSocket(data, next, _dragOriginRot, parent, floor, SelectedSiteId, SelectedQueuedIndex) is not { } joint) return null;
 
         var jointPos = joint.Query.Position;
-        if (player.BuildMovesLimited && !player.LevelEditorPanel.LevelBuild && MoveLimitOrigin(build) is { } anchor)
-        {
-            ClampToHalfBuildingSize(jointPos, anchor, boundsSize, out bool past);
-            if (past) return null;
-        }
+        ClampToMoveLimit(build, jointPos, data, parent, boundsSize, out bool past);
+        if (past) return null;
 
         MoveLimitReached = false;
         (next, DragRotation) = (jointPos, joint.Query.Rotation);
@@ -880,6 +872,59 @@ internal sealed class BuildGizmo(PlayerInterface player)
         }
 
         return null;
+    }
+
+    /// <summary>
+    /// Clamps <paramref name="candidate"/> to the build move limit when active: furniture is clamped only on Y (half its height, at least 2 units)
+    /// relative to the surface underneath it; other buildings are clamped horizontally and vertically to half their size from their move-limit anchor.
+    /// </summary>
+    Vector3 ClampToMoveLimit(BuildMode build, Vector3 candidate, BuildingBuildData data, string? parent, Vector3 boundsSize, out bool clamped)
+    {
+        clamped = false;
+        if (!player.BuildMovesLimited || player.LevelEditorPanel.LevelBuild) return candidate;
+
+        if (IsFurnitureRecord(data, parent))
+            return ClampFurnitureY(candidate, FurnitureSurfaceY(build, data, candidate), boundsSize, out clamped);
+
+        return MoveLimitOrigin(build) is { } anchor
+            ? ClampToHalfBuildingSize(candidate, anchor, boundsSize, out clamped)
+            : candidate;
+    }
+
+    /// <summary>
+    /// Height of the surface directly underneath <paramref name="candidate"/> for furniture Y-limit clamping: the building floor under it (or its
+    /// ceiling for ceiling-mounted pieces), else a raised walkable surface outside rooms (such as a wall walkway), else the terrain.
+    /// </summary>
+    float FurnitureSurfaceY(BuildMode build, BuildingBuildData data, Vector3 candidate)
+    {
+        float ground = player.Ground(candidate.X, candidate.Z);
+        float probeY = MathF.Max(_dragOriginPos.Y, ground) + 8f;
+        var probe = new Vector3(candidate.X, probeY, candidate.Z);
+        float reach = MathF.Max(24f, probeY - ground + 4f);
+
+        if (build.Services?.Placement.FloorAlong(probe, -Vector3.UnitY, reach) is { } floorHit
+            && !string.Equals(floorHit.Floor.Parent, SelectedSiteId, StringComparison.Ordinal))
+        {
+            return data.CeilingPlacement && floorHit.Floor.Ceiling is { } ceiling ? ceiling : floorHit.Position.Y;
+        }
+
+        if (player.Picking.SurfaceMoveHit?.Invoke(probe, -Vector3.UnitY, reach) is { } walkway)
+            return walkway.Y;
+
+        return ground;
+    }
+
+    /// <summary>
+    /// Clamps only <paramref name="candidate"/>'s Y coordinate to at most half the furniture piece's height (at least 2 units) above or below
+    /// <paramref name="surfaceY"/>.
+    /// </summary>
+    static Vector3 ClampFurnitureY(Vector3 candidate, float surfaceY, Vector3 boundsSize, out bool clamped)
+    {
+        float maxY = MathF.Max(2f, boundsSize.Y * 0.5f);
+        float dy = candidate.Y - surfaceY;
+        float clampedY = Math.Clamp(dy, -maxY, maxY);
+        clamped = MathF.Abs(clampedY - dy) > 1e-4f;
+        return candidate with { Y = surfaceY + clampedY };
     }
 
     /// <summary>
