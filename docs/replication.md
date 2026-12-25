@@ -1834,8 +1834,13 @@ default). The keys older builds kept directly under `multiplayer` (`freezeOfflin
   `Faction` only when another human belongs to the viewer's faction, and `Coalition` only while in an active coalition; clicking a channel also switches
   the active sending channel, leaving a faction or coalition resets a hidden view back to `All`, and non-presence system notices stay visible in filtered views) over the newest
   lines, which never fade (Faithful 8, Meitou as many as fit the box); while
-  typing it shows the scrollback over the typing line (the channel, the draft and its caret, or a hint). Faithful: `MultiplayerLayouts.Chat` (`Kenshi_FloatingPanelSkin`,
-  `Kenshi_TextboxStandardText`, `Kenshi_Button1` tabs packed left when optional tabs are hidden) added to the frame's controls, only the channel buttons taking the mouse, `#` doubled (`MyGuiColours.Literal`). Meitou: `MeitouChatPanel` in
+  typing it shows the scrollback over the typing line (the channel, the draft and its caret, or a hint). Faithful: `MultiplayerLayouts.Chat`
+  (default `0.22 x 0.18` of the screen, `Kenshi_FloatingPanelSkin`, `Kenshi_TextboxStandardText`, `Kenshi_Button1` tabs packed left when optional
+  tabs are hidden) added to the frame's controls; the top-right `-` button collapses it to a compact `Chat` pill (pulsing gold on unread messages
+  and starred on pings) and the bottom-right `//` grip drags to resize it (`UserConfig.FaithfulChatWidth` / `FaithfulChatHeight`, clamped to
+  `220x96` px up to `65% x 60%` of the screen); the voice HUD, `@name` drop-down and channels popup follow the panel's bounds; `#` doubled
+  (`MyGuiColours.Literal`). Both UIs share `UserConfig.ChatCollapsed` and the rebindable `ToggleChat` hotkey (unbound by default), and temporarily
+  expand while typing or with the channels popup open. Meitou: `MeitouChatPanel` in
   the HUD's dock pass (hidden with the docks, so also in build mode), the text drawn as it is, in the `chat` dock's box that HUD Edit Mode places, scales,
   resizes, fades (its opacity, 20-100%, whole while typing) and hides (a hidden chat still shows while typing); the same code on Metal. While typing, the Meitou panel holds the whole scrollback
   (as far back as puts the oldest line at its top), glides to each scroll (Kit's scroll easing, `ChatScrollback`) and shows Kit's scrollbar in its right padding when the

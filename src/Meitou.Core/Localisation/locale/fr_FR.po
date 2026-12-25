@@ -12949,3 +12949,18 @@ msgstr "Libération devant les prisons verrouillées"
 
 msgid "When guards release you or someone pays your bail, you leave a locked jail outside its door to avoid a trespassing charge."
 msgstr "Si la prison est verrouillée, les gardes vous libèrent devant la porte, même en cas de libération sous caution. Vous évitez ainsi une accusation d’intrusion."
+
+msgid "Voice"
+msgstr "Voix"
+
+msgid "Toggle Chat"
+msgstr "Afficher/masquer le chat"
+
+msgid "On a server: show or hide the chat panel."
+msgstr "Sur un serveur : afficher ou masquer le panneau de chat."
+
+msgid "Hide chat"
+msgstr "Masquer le chat"
+
+msgid "Show chat"
+msgstr "Afficher le chat"

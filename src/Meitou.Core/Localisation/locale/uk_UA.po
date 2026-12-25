@@ -12942,3 +12942,18 @@ msgstr "Звільнення за дверима замкненої в’язн�
 
 msgid "When guards release you or someone pays your bail, you leave a locked jail outside its door to avoid a trespassing charge."
 msgstr "Якщо в’язницю замкнено, після звільнення вартою або сплати застави ви опинитеся зовні, щоб вас не звинуватили в незаконному проникненні."
+
+msgid "Voice"
+msgstr "Голос"
+
+msgid "Toggle Chat"
+msgstr "Показати/сховати чат"
+
+msgid "On a server: show or hide the chat panel."
+msgstr "На сервері: показати або сховати панель чату."
+
+msgid "Hide chat"
+msgstr "Сховати чат"
+
+msgid "Show chat"
+msgstr "Показати чат"

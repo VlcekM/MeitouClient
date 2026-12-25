@@ -12949,3 +12949,18 @@ msgstr "Liberación fuera de cárceles cerradas"
 
 msgid "When guards release you or someone pays your bail, you leave a locked jail outside its door to avoid a trespassing charge."
 msgstr "Si la cárcel está cerrada, apareces fuera cuando los guardias te liberan o alguien paga tu fianza. Así evitas que te acusen de allanamiento."
+
+msgid "Voice"
+msgstr "Voz"
+
+msgid "Toggle Chat"
+msgstr "Alternar chat"
+
+msgid "On a server: show or hide the chat panel."
+msgstr "En un servidor: mostrar u ocultar el panel de chat."
+
+msgid "Hide chat"
+msgstr "Ocultar chat"
+
+msgid "Show chat"
+msgstr "Mostrar chat"

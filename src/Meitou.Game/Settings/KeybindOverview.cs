@@ -460,7 +460,8 @@ sealed class KeybindOverview(SettingsMenu menu)
     {
         if (InputBindings.IsBuildMap(action)) return Loc.Tr("Build mode");
         if (action == InputAction.RotateItem) return Loc.Tr("Inventory");
-        if (action is InputAction.OpenChat or InputAction.TogglePlayers or InputAction.PushToTalk or InputAction.ToggleVoiceMute)
+        if (action is InputAction.OpenChat or InputAction.ToggleChat or InputAction.TogglePlayers or InputAction.PushToTalk
+            or InputAction.ToggleVoiceMute)
             return Loc.Tr("Multiplayer");
 
         return Loc.Tr("General");

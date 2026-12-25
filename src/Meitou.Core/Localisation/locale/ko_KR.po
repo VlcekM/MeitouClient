@@ -12945,3 +12945,18 @@ msgstr "잠긴 감옥 밖에서 석방"
 
 msgid "When guards release you or someone pays your bail, you leave a locked jail outside its door to avoid a trespassing charge."
 msgstr "감옥이 잠겨 있을 때 간수가 풀어 주거나 누군가 보석금을 내면 무단 침입으로 고발당하지 않도록 감옥 문 밖으로 나옵니다."
+
+msgid "Voice"
+msgstr "음성"
+
+msgid "Toggle Chat"
+msgstr "채팅 표시 전환"
+
+msgid "On a server: show or hide the chat panel."
+msgstr "서버에서: 채팅 패널을 표시하거나 숨깁니다."
+
+msgid "Hide chat"
+msgstr "채팅 숨기기"
+
+msgid "Show chat"
+msgstr "채팅 표시"

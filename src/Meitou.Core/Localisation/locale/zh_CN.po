@@ -13752,3 +13752,18 @@ msgstr "在上锁的监狱外获释"
 
 msgid "When guards release you or someone pays your bail, you leave a locked jail outside its door to avoid a trespassing charge."
 msgstr "如果监狱已上锁，守卫释放你或有人替你缴纳保释金后，你会出现在监狱门外，避免被指控非法入侵。"
+
+msgid "Voice"
+msgstr "语音"
+
+msgid "Toggle Chat"
+msgstr "切换聊天"
+
+msgid "On a server: show or hide the chat panel."
+msgstr "在服务器上：显示或隐藏聊天面板。"
+
+msgid "Hide chat"
+msgstr "隐藏聊天"
+
+msgid "Show chat"
+msgstr "显示聊天"

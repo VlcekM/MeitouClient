@@ -12949,3 +12949,18 @@ msgstr "Freilassung vor verschlossenen Gefängnissen"
 
 msgid "When guards release you or someone pays your bail, you leave a locked jail outside its door to avoid a trespassing charge."
 msgstr "Wenn die Wachen dich freilassen oder jemand deine Kaution zahlt, stehst du vor der Tür des verschlossenen Gefängnisses. So vermeidest du eine Anzeige wegen Hausfriedensbruchs."
+
+msgid "Voice"
+msgstr "Sprache"
+
+msgid "Toggle Chat"
+msgstr "Chat umschalten"
+
+msgid "On a server: show or hide the chat panel."
+msgstr "Auf einem Server: das Chatfenster ein- oder ausblenden."
+
+msgid "Hide chat"
+msgstr "Chat ausblenden"
+
+msgid "Show chat"
+msgstr "Chat einblenden"

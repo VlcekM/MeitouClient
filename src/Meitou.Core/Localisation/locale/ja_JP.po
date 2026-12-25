@@ -12945,3 +12945,18 @@ msgstr "施錠中の監獄では門の外で釈放"
 
 msgid "When guards release you or someone pays your bail, you leave a locked jail outside its door to avoid a trespassing charge."
 msgstr "監獄が施錠されている場合、看守に釈放されたり保釈金が支払われたりすると、不法侵入の罪に問われないよう扉の外に出ます。"
+
+msgid "Voice"
+msgstr "ボイス"
+
+msgid "Toggle Chat"
+msgstr "チャット表示切替"
+
+msgid "On a server: show or hide the chat panel."
+msgstr "サーバー上: チャットパネルを表示または非表示にします。"
+
+msgid "Hide chat"
+msgstr "チャットを隠す"
+
+msgid "Show chat"
+msgstr "チャットを表示"

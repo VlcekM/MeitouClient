@@ -13365,3 +13365,18 @@ msgstr "Soltura fora de prisões trancadas"
 
 msgid "When guards release you or someone pays your bail, you leave a locked jail outside its door to avoid a trespassing charge."
 msgstr "Se a prisão estiver trancada, você sai do lado de fora quando os guardas libertam você ou alguém paga sua fiança. Assim, você evita uma acusação de invasão."
+
+msgid "Voice"
+msgstr "Voz"
+
+msgid "Toggle Chat"
+msgstr "Alternar chat"
+
+msgid "On a server: show or hide the chat panel."
+msgstr "Em um servidor: mostra ou oculta o painel de chat."
+
+msgid "Hide chat"
+msgstr "Ocultar chat"
+
+msgid "Show chat"
+msgstr "Mostrar chat"

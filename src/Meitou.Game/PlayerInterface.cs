@@ -2046,6 +2046,7 @@ sealed partial class PlayerInterface(ClientSession session, Func<float, float, f
             return;
         }
         if (NativeMeitouHud) HudComposer!.MouseMove(p);
+        if (!NativeMeitouHud && ChatPanel.PointerMove(p)) return;
         if (LevelEditorPanel.WorldMove(p, SlowModifier || (HeldModifiers & Host.Input.KeyModifiers.Shift) != 0)) return;
         Production.QueuePointerMove(p);
         if (CharacterEditor.EditorPointerMove(p)) return;
@@ -2072,6 +2073,7 @@ sealed partial class PlayerInterface(ClientSession session, Func<float, float, f
             return;
         }
         if (NativeMeitouHud) HudComposer!.MouseUp(button, p, shift);
+        if (button == MouseButton.Left && !NativeMeitouHud && ChatPanel.PointerUp(p)) return;
         if (button == MouseButton.Left) FeedbackPanel.FeedbackButtonUp(p);
         CharacterEditor.EditorPointerUp(button);
         bool contextRelease = ContextMenuWindow.ContextMenuRelease(button, p);

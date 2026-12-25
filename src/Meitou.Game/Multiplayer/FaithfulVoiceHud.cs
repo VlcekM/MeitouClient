@@ -14,9 +14,9 @@ sealed class FaithfulVoiceHud(PlayerInterface player)
     internal const string RootName = "VoicePanel", TextBoxName = "VoiceLines";
 
     /// <summary>
-    /// Panel screen-fraction placement (below the Faithful chat panel).
+    /// Panel screen-fraction placement and line metrics (sits below the Faithful chat panel's current bounds).
     /// </summary>
-    const float PanelX = 0.006f, PanelY = 0.296f, PanelW = 0.18f, FrameH = 0.018f, LineH = 0.018f, InsetX = 0.05f;
+    const float PanelX = 0.006f, PanelFallbackY = 0.010f, PanelGapPx = 4f, PanelW = 0.18f, FrameH = 0.018f, LineH = 0.018f, InsetX = 0.05f;
 
     /// <summary>
     /// Cached expanded MyGUI layout.
@@ -49,8 +49,11 @@ sealed class FaithfulVoiceHud(PlayerInterface player)
         b.Text[TextBoxName] = string.Join('\n', lines);
         b.Properties[TextBoxName] = new Dictionary<string, string> { ["NeedMouse"] = "false" };
 
-        var panel = new UiRect(PanelX * player.Width, PanelY * player.Height, PanelW * player.Width,
-            (FrameH + LineH * lines.Count) * player.Height);
+        var chatBounds = player.ChatPanel.LastBounds;
+        float topY = chatBounds.Height > 0f ? chatBounds.Y + chatBounds.Height + PanelGapPx : PanelFallbackY * player.Height;
+        float panelH = (FrameH + LineH * lines.Count) * player.Height;
+        topY = MathF.Min(topY, MathF.Max(0f, player.Height - panelH - 4f));
+        var panel = new UiRect(PanelX * player.Width, topY, PanelW * player.Width, panelH);
         float inset = InsetX * panel.Width, frame = FrameH * player.Height * 0.5f;
         b.Positions[RootName] = panel;
         b.Positions[TextBoxName] = new UiRect(panel.X + inset, panel.Y + frame, panel.Width - inset * 2f, panel.Height - frame * 2f);

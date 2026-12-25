@@ -594,6 +594,18 @@ sealed class UserConfig
     /// </summary>
     public bool ChatPings { get; set; } = true;
     /// <summary>
+    /// Whether the multiplayer chat panel is collapsed to its compact toggle button (both UIs; default expanded).
+    /// </summary>
+    public bool ChatCollapsed { get; set; }
+    /// <summary>
+    /// Saved width of the Faithful UI chat panel as a fraction of the screen width (null: default).
+    /// </summary>
+    public float? FaithfulChatWidth { get; set; }
+    /// <summary>
+    /// Saved height of the Faithful UI chat panel as a fraction of the screen height (null: default).
+    /// </summary>
+    public float? FaithfulChatHeight { get; set; }
+    /// <summary>
     /// The Meitou load window's Hide Kenshi saves tick: the base game's saves are left out of the list (off by default).
     /// </summary>
     [BenchmarkNeutral]

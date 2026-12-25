@@ -280,36 +280,39 @@ static class MultiplayerLayouts
 
     /// <summary>
     /// The chat panel (<see cref="FaithfulChatPanel"/>): a floating panel in the top-left corner of the screen with channel filter buttons along the
-    /// top and the lines over the message being typed, and under it the <c>@</c> name drop-down. Only the channel buttons take the mouse.
+    /// top, a collapse toggle button, the lines over the message being typed, a bottom-right resize grip, and under it the <c>@</c> name drop-down.
     /// </summary>
     public static MyGuiLayout Chat()
     {
         const string text = "Kenshi_TextboxStandardText";
         string tabs = string.Concat(
-            Button(FaithfulChatPanel.TabAll, 0.02, 0.03, 0.09, 0.11),
-            Button(FaithfulChatPanel.TabGlobal, 0.12, 0.03, 0.12, 0.11),
-            Button(FaithfulChatPanel.TabLocal, 0.25, 0.03, 0.11, 0.11),
-            Button(FaithfulChatPanel.TabFaction, 0.37, 0.03, 0.12, 0.11),
-            Button(FaithfulChatPanel.TabCoalition, 0.50, 0.03, 0.14, 0.11),
-            Button(FaithfulChatPanel.CustomTabPrefix + "0", 0.02, 0.03, 0.12, 0.11),
-            Button(FaithfulChatPanel.CustomTabPrefix + "1", 0.02, 0.03, 0.12, 0.11),
-            Button(FaithfulChatPanel.CustomTabPrefix + "2", 0.02, 0.03, 0.12, 0.11),
-            Button(FaithfulChatPanel.CustomTabPrefix + "3", 0.02, 0.03, 0.12, 0.11),
-            Button(FaithfulChatPanel.CustomTabPrefix + "4", 0.02, 0.03, 0.12, 0.11),
-            Button(FaithfulChatPanel.CustomTabPrefix + "5", 0.02, 0.03, 0.12, 0.11),
-            Button(FaithfulChatPanel.ChannelsButton, 0.65, 0.03, 0.09, 0.11),
-            Button(FaithfulChatPanel.MuteVoiceToggle, 0.75, 0.03, 0.23, 0.11));
-        string lines = Widget("TextBox", text, FaithfulChatPanel.LinesBox, 0.03, 0.16, 0.94, 0.64, "TextAlign", "Left Bottom", "WordWrap", "true");
-        string input = Widget("TextBox", text, FaithfulChatPanel.InputBox, 0.03, 0.82, 0.94, 0.14, "TextAlign", "Left VCenter");
+            Button(FaithfulChatPanel.TabAll, 0.02, 0.03, 0.09, 0.14),
+            Button(FaithfulChatPanel.TabGlobal, 0.12, 0.03, 0.12, 0.14),
+            Button(FaithfulChatPanel.TabLocal, 0.25, 0.03, 0.11, 0.14),
+            Button(FaithfulChatPanel.TabFaction, 0.37, 0.03, 0.12, 0.14),
+            Button(FaithfulChatPanel.TabCoalition, 0.50, 0.03, 0.14, 0.14),
+            Button(FaithfulChatPanel.CustomTabPrefix + "0", 0.02, 0.03, 0.12, 0.14),
+            Button(FaithfulChatPanel.CustomTabPrefix + "1", 0.02, 0.03, 0.12, 0.14),
+            Button(FaithfulChatPanel.CustomTabPrefix + "2", 0.02, 0.03, 0.12, 0.14),
+            Button(FaithfulChatPanel.CustomTabPrefix + "3", 0.02, 0.03, 0.12, 0.14),
+            Button(FaithfulChatPanel.CustomTabPrefix + "4", 0.02, 0.03, 0.12, 0.14),
+            Button(FaithfulChatPanel.CustomTabPrefix + "5", 0.02, 0.03, 0.12, 0.14),
+            Button(FaithfulChatPanel.ChannelsButton, 0.65, 0.03, 0.08, 0.14),
+            Button(FaithfulChatPanel.MuteVoiceToggle, 0.74, 0.03, 0.17, 0.14),
+            Button(FaithfulChatPanel.ToggleButton, 0.92, 0.03, 0.06, 0.14));
+        string lines = Widget("TextBox", text, FaithfulChatPanel.LinesBox, 0.03, 0.19, 0.94, 0.61, "TextAlign", "Left Bottom", "WordWrap", "true");
+        string input = Widget("TextBox", text, FaithfulChatPanel.InputBox, 0.03, 0.82, 0.89, 0.14, "TextAlign", "Left VCenter");
+        string grip = Button(FaithfulChatPanel.ResizeGrip, 0.93, 0.86, 0.06, 0.12);
         string suggestions = Widget("TextBox", text, FaithfulChatPanel.SuggestionsBox, 0.06, 0.04, 0.88, 0.92, "TextAlign", "Left Top");
         return MyGuiReader.ParseLayout($"""
             <MyGUI type="Layout">
-              <Widget type="Widget" skin="Kenshi_FloatingPanelSkin" position_real="0.006 0.01 0.30 0.28" layer="Middle" name="{FaithfulChatPanel.RootName}">
+              <Widget type="Widget" skin="Kenshi_FloatingPanelSkin" position_real="0.006 0.01 0.22 0.18" layer="Middle" name="{FaithfulChatPanel.RootName}">
                 {tabs}
                 {lines}
                 {input}
+                {grip}
               </Widget>
-              <Widget type="Widget" skin="Kenshi_FloatingPanelSkin" position_real="0.015 0.292 0.14 0.15" layer="Middle" name="{FaithfulChatPanel.SuggestionsRoot}">
+              <Widget type="Widget" skin="Kenshi_FloatingPanelSkin" position_real="0.006 0.195 0.14 0.15" layer="Middle" name="{FaithfulChatPanel.SuggestionsRoot}">
                 {suggestions}
               </Widget>
             </MyGUI>
@@ -335,7 +338,7 @@ static class MultiplayerLayouts
         return MyGuiReader.ParseLayout($"""
             <MyGUI type="Layout">
               <Widget type="Widget" skin="Kenshi_FloatingPanelSkin"
-                      position_real="0.006 0.292 0.30 0.34" layer="Window" name="{FaithfulChatPanel.PopupRoot}">
+                      position_real="0.006 0.195 0.22 0.30" layer="Window" name="{FaithfulChatPanel.PopupRoot}">
                 <Property key="Depth" value="1"/>
                 {popupItems}
               </Widget>
