@@ -505,7 +505,7 @@ internal sealed unsafe class MetalProbeGi : IProbeGi
     public void Update(Vector3 eye, HeightSnapshot heights, WorldObjectRenderer? objects, FoliageRenderer? foliage, WorldLamps? lamps,
         FogVolumes? fog, Vector3? interiorFocus, Characters.CharacterRenderer? characters)
     {
-        _scene.Update(eye, heights, objects, foliage, lamps, characters);
+        _scene.Update(eye, heights, objects, foliage, lamps, characters, interiorFocus);
         if (_scene.Top is null || !(Enabled && Active && Shade)) return;
 
         _slot = _ctx.Frame.Slot;

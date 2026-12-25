@@ -110,6 +110,11 @@ sealed class FoliageZoneState
     public int GrassRunning;
 
     /// <summary>
+    /// Incremented whenever a grass page in this zone finishes uploading or is freed, for local <see cref="FoliageRenderer.RayGrassStamp"/>.
+    /// </summary>
+    public int GrassVersion;
+
+    /// <summary>
     /// Mesh instances laid out.
     /// </summary>
     public int Instances;

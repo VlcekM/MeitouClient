@@ -166,7 +166,7 @@ public static class ObjectLodGen
     static FoliageLodSet? Load(string path, Model model, float radius, string variant)
     {
         string file;
-        try { file = FoliageLodCache.PathFor(path, File.ReadAllBytes(path), Root, Version, variant); }
+        try { file = FoliageLodCache.PathForFile(path, path, Root, Version, variant); }
         catch (IOException) { return null; }
         var parts = model.Parts.Count(p => p.Indices.Length > 0);
         var (hit, cached) = FoliageLodCache.TryLoad(file, parts, Version);

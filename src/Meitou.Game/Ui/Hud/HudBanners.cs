@@ -55,6 +55,11 @@ internal sealed class HudBanners
     readonly HashSet<(CharacterId Carried, CharacterId Carrier)> _announcedCarried = [];
 
     /// <summary>
+    /// Reused per-frame scratch set of active carried pairs so <see cref="DrawCarriedBanners"/> avoids allocating a <see cref="HashSet{T}"/> every frame.
+    /// </summary>
+    readonly HashSet<(CharacterId Carried, CharacterId Carrier)> _activeCarried = [];
+
+    /// <summary>
     /// Coalition / N-to-N war alerts locally dismissed with the close button.
     /// </summary>
     readonly HashSet<(string Key, long Expires)> _dismissedBlocAlerts = [];
@@ -763,13 +768,17 @@ internal sealed class HudBanners
     float DrawCarriedBanners(KitCanvas canvas, PlayerInterface player, float centerX, float cursorY, float viewportW, float s, UiRect avoid)
     {
         var snap = player.Session.CurrentSnapshot;
-        var active = new HashSet<(CharacterId Carried, CharacterId Carrier)>();
+        _activeCarried.Clear();
+        int own = snap.Viewer.Faction;
         int shown = 0;
 
-        foreach (var (carried, carrier, carrierFaction) in CarryOfferBanner.CarriedTargets(snap))
+        foreach (var carried in snap.Characters)
         {
+            if (carried.Faction != own || carried.CarriedBy.IsNone) continue;
+            if (!DiplomacySection.CanGetDropped(snap, carried, out var carrier, out int carrierFaction)) continue;
+
             var key = (carried.Id, carried.CarriedBy);
-            active.Add(key);
+            _activeCarried.Add(key);
             if (shown == 3) continue;
 
             if (_announcedCarried.Add(key)) player.InterfaceSounds.Chime();
@@ -783,7 +792,7 @@ internal sealed class HudBanners
             shown++;
         }
 
-        if (_announcedCarried.Count > 0) _announcedCarried.RemoveWhere(k => !active.Contains(k));
+        if (_announcedCarried.Count > 0) _announcedCarried.RemoveWhere(k => !_activeCarried.Contains(k));
         return cursorY;
     }
 

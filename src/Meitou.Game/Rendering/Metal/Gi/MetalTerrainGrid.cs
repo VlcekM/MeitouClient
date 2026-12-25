@@ -13,7 +13,8 @@ namespace Meitou.Game.Rendering.Metal.Gi;
 /// surface), then built into a bottom level; sampled again when the eye leaves the middle eighth, or when the finer grid <paramref name="holeOf"/>
 /// whose ground it leaves (its vertices there sunk, as <see cref="TerrainTiles"/>' are) moved.
 /// </summary>
-sealed unsafe class MetalTerrainGrid(MetalContext ctx, string name, int cells, float spacing, MetalTerrainGrid? holeOf = null) : IDisposable
+sealed unsafe class MetalTerrainGrid(MetalContext ctx, string name, int cells, float spacing, MetalTerrainGrid? holeOf = null,
+    float slack = 1f / 8f) : IDisposable
 {
     /// <summary>
     /// The finer grid's square the last sampling was asked with.
@@ -107,7 +108,7 @@ sealed unsafe class MetalTerrainGrid(MetalContext ctx, string name, int cells, f
         var wanted = new Vector3(MathF.Round(eye.X / spacing) * spacing, 0, MathF.Round(eye.Z / spacing) * spacing);
         var hole = Hole;
         bool far = !_hasRequested || heights.Version != _heightsVersion || hole != _requestedHole
-            || MathF.Max(MathF.Abs(wanted.X - _requested.X), MathF.Abs(wanted.Z - _requested.Z)) > Side / 8;
+            || MathF.Max(MathF.Abs(wanted.X - _requested.X), MathF.Abs(wanted.Z - _requested.Z)) > Side * slack;
         if (!far || _job is not null) return;
 
         _hasRequested = true;

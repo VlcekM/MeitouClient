@@ -2448,14 +2448,21 @@ public sealed unsafe class TerrainTextures : IDisposable
         {
             // A DDS that is taken as stored is read from the level the layer starts at (the levels above are three quarters or more
             // of the file).
-            var dds = DdsReader.ReadKept(file, w => DropMips(w, StoredShift(w, size, levelCount)), out _);
-            if (AsStored(dds, size, levelCount, diffuse) is { } stored) return stored;
-            if (UpscaleStored(dds, size, levelCount, diffuse) is { } upscaled) return upscaled;
-            int level = 0;
-            while (level + 1 < dds.MipCount && Math.Max(dds.Width >> (level + 1), 1) >= size) level++;
-            image = DdsDecoder.Decode(dds, 0, level);
+            var dds = DdsReader.ReadKept(file, w => DropMips(w, StoredShift(w, size, levelCount)), out _, Data.BoundedBytePool.Streaming);
+            try
+            {
+                if (AsStored(dds, size, levelCount, diffuse) is { } stored) return stored;
+                if (UpscaleStored(dds, size, levelCount, diffuse) is { } upscaled) return upscaled;
+                int level = 0;
+                while (level + 1 < dds.MipCount && Math.Max(dds.Width >> (level + 1), 1) >= size) level++;
+                image = DdsDecoder.Decode(dds, 0, level);
+            }
+            finally
+            {
+                Data.BoundedBytePool.Streaming.Return(dds.Data);
+            }
         }
-        else image = TextureLoader.LoadImage(File.ReadAllBytes(path));
+        else image = TextureLoader.LoadImageFile(path);
         return null;
     }
 
@@ -2689,23 +2696,30 @@ public sealed unsafe class TerrainTextures : IDisposable
                 || System.Buffers.Binary.BinaryPrimitives.ReadUInt32LittleEndian(magic) != DdsReader.Magic)
                 return null;
 
-            var dds = DdsReader.ReadKept(file, w => DropMips(w, StoredBc5Shift(w, size, levelCount)), out _);
-            if (dds.Format != DdsFormat.Bc5 || dds.IsCubemap || dds.IsVolume || dds.ImageCount != 1) return null;
-            if (dds.Width != dds.Height || dds.Width < size || !int.IsPow2(dds.Width)) return null;
-
-            int shift = (int)Math.Log2(dds.Width / size);
-            if (shift + levelCount > dds.MipCount || dds.Surfaces.Count < dds.MipCount) return null;
-
-            var levels = new byte[levelCount][];
-            for (int l = 0; l < levelCount; l++)
+            var dds = DdsReader.ReadKept(file, w => DropMips(w, StoredBc5Shift(w, size, levelCount)), out _, Data.BoundedBytePool.Streaming);
+            try
             {
-                var surface = dds.Surface(0, shift + l);
-                int expected = 16 * ((surface.Width + 3) / 4) * ((surface.Height + 3) / 4);
-                if (surface.Length < expected) return null;
+                if (dds.Format != DdsFormat.Bc5 || dds.IsCubemap || dds.IsVolume || dds.ImageCount != 1) return null;
+                if (dds.Width != dds.Height || dds.Width < size || !int.IsPow2(dds.Width)) return null;
 
-                levels[l] = dds.Data.AsSpan(surface.Offset, expected).ToArray();
+                int shift = (int)Math.Log2(dds.Width / size);
+                if (shift + levelCount > dds.MipCount || dds.Surfaces.Count < dds.MipCount) return null;
+
+                var levels = new byte[levelCount][];
+                for (int l = 0; l < levelCount; l++)
+                {
+                    var surface = dds.Surface(0, shift + l);
+                    int expected = 16 * ((surface.Width + 3) / 4) * ((surface.Height + 3) / 4);
+                    if (surface.Length < expected) return null;
+
+                    levels[l] = dds.Data.AsSpan(surface.Offset, expected).ToArray();
+                }
+                return levels;
             }
-            return levels;
+            finally
+            {
+                Data.BoundedBytePool.Streaming.Return(dds.Data);
+            }
         }
         catch (Exception e) when (e is DdsFormatException or InvalidOperationException or IOException or ArgumentException)
         {
@@ -2740,36 +2754,43 @@ public sealed unsafe class TerrainTextures : IDisposable
                 || System.Buffers.Binary.BinaryPrimitives.ReadUInt32LittleEndian(magic) != DdsReader.Magic)
                 return null;
 
-            var dds = DdsReader.ReadKept(file, w => DropUnusedNormalMips(w, size, first), out var whole);
-            if (whole.Format != DdsFormat.Bc5 || whole.IsCubemap || whole.IsVolume || whole.ImageCount != 1) return null;
-            if (whole.Width != whole.Height || whole.Width >= size || !int.IsPow2(whole.Width)) return null;
-
-            int gap = (int)Math.Log2(size / whole.Width), fileLevels = (int)Math.Log2(whole.Width) + 1;
-            if (whole.MipCount < fileLevels || whole.Surfaces.Count < whole.MipCount) return null;
-
-            int levelCount = (int)Math.Log2(size) + 1;
-            int dropped = whole.MipCount - dds.MipCount;
-            var levels = new byte[levelCount - first][];
-            RgbaImage? baseImage = null;
-            for (int l = first; l < levelCount; l++)
+            var dds = DdsReader.ReadKept(file, w => DropUnusedNormalMips(w, size, first), out var whole, Data.BoundedBytePool.Streaming);
+            try
             {
-                if (l < gap)
+                if (whole.Format != DdsFormat.Bc5 || whole.IsCubemap || whole.IsVolume || whole.ImageCount != 1) return null;
+                if (whole.Width != whole.Height || whole.Width >= size || !int.IsPow2(whole.Width)) return null;
+
+                int gap = (int)Math.Log2(size / whole.Width), fileLevels = (int)Math.Log2(whole.Width) + 1;
+                if (whole.MipCount < fileLevels || whole.Surfaces.Count < whole.MipCount) return null;
+
+                int levelCount = (int)Math.Log2(size) + 1;
+                int dropped = whole.MipCount - dds.MipCount;
+                var levels = new byte[levelCount - first][];
+                RgbaImage? baseImage = null;
+                for (int l = first; l < levelCount; l++)
                 {
-                    baseImage ??= DecodeDdsSurface(dds, 0);
-                    int side = Math.Max(size >> l, 1);
-                    var resized = Resize(baseImage, side);
-                    Normalise(resized);
-                    levels[l - first] = EncodeBc5(resized, side);
-                    continue;
+                    if (l < gap)
+                    {
+                        baseImage ??= DecodeDdsSurface(dds, 0);
+                        int side = Math.Max(size >> l, 1);
+                        var resized = Resize(baseImage, side);
+                        Normalise(resized);
+                        levels[l - first] = EncodeBc5(resized, side);
+                        continue;
+                    }
+
+                    var surface = dds.Surface(0, l - gap - dropped);
+                    int expected = 16 * ((surface.Width + 3) / 4) * ((surface.Height + 3) / 4);
+                    if (surface.Length < expected) return null;
+
+                    levels[l - first] = dds.Data.AsSpan(surface.Offset, expected).ToArray();
                 }
-
-                var surface = dds.Surface(0, l - gap - dropped);
-                int expected = 16 * ((surface.Width + 3) / 4) * ((surface.Height + 3) / 4);
-                if (surface.Length < expected) return null;
-
-                levels[l - first] = dds.Data.AsSpan(surface.Offset, expected).ToArray();
+                return levels;
             }
-            return levels;
+            finally
+            {
+                Data.BoundedBytePool.Streaming.Return(dds.Data);
+            }
         }
         catch (Exception e) when (e is DdsFormatException or InvalidOperationException or IOException or ArgumentException)
         {
@@ -2794,33 +2815,40 @@ public sealed unsafe class TerrainTextures : IDisposable
                 || System.Buffers.Binary.BinaryPrimitives.ReadUInt32LittleEndian(magic) != DdsReader.Magic)
                 return null;
 
-            var dds = DdsReader.ReadKept(file, w => DropUnusedNormalMips(w, size, first), out var whole);
-            if (whole.Width != whole.Height || !int.IsPow2(whole.Width) || whole.IsCubemap || whole.IsVolume) return null;
-
-            int levelCount = (int)Math.Log2(size) + 1;
-            int gap = whole.Width < size ? (int)Math.Log2(size / whole.Width) : 0;
-            int baseShift = whole.Width >= size ? (int)Math.Log2(whole.Width / size) : 0;
-            int neededFileMips = whole.Width >= size ? baseShift + levelCount : (int)Math.Log2(whole.Width) + 1;
-            if (neededFileMips > whole.MipCount) return null;
-
-            int dropped = whole.MipCount - dds.MipCount;
-            var levels = new byte[levelCount - first][];
-            RgbaImage? baseImage = null;
-            for (int l = first; l < levelCount; l++)
+            var dds = DdsReader.ReadKept(file, w => DropUnusedNormalMips(w, size, first), out var whole, Data.BoundedBytePool.Streaming);
+            try
             {
-                if (l < gap)
+                if (whole.Width != whole.Height || !int.IsPow2(whole.Width) || whole.IsCubemap || whole.IsVolume) return null;
+
+                int levelCount = (int)Math.Log2(size) + 1;
+                int gap = whole.Width < size ? (int)Math.Log2(size / whole.Width) : 0;
+                int baseShift = whole.Width >= size ? (int)Math.Log2(whole.Width / size) : 0;
+                int neededFileMips = whole.Width >= size ? baseShift + levelCount : (int)Math.Log2(whole.Width) + 1;
+                if (neededFileMips > whole.MipCount) return null;
+
+                int dropped = whole.MipCount - dds.MipCount;
+                var levels = new byte[levelCount - first][];
+                RgbaImage? baseImage = null;
+                for (int l = first; l < levelCount; l++)
                 {
-                    baseImage ??= DecodeDdsSurface(dds, 0);
-                    levels[l - first] = Resize(baseImage, Math.Max(size >> l, 1));
+                    if (l < gap)
+                    {
+                        baseImage ??= DecodeDdsSurface(dds, 0);
+                        levels[l - first] = Resize(baseImage, Math.Max(size >> l, 1));
+                    }
+                    else
+                    {
+                        int srcLevel = baseShift + l - gap - dropped;
+                        levels[l - first] = DecodeDdsSurface(dds, srcLevel).Pixels;
+                    }
+                    Normalise(levels[l - first]);
                 }
-                else
-                {
-                    int srcLevel = baseShift + l - gap - dropped;
-                    levels[l - first] = DecodeDdsSurface(dds, srcLevel).Pixels;
-                }
-                Normalise(levels[l - first]);
+                return levels;
             }
-            return levels;
+            finally
+            {
+                Data.BoundedBytePool.Streaming.Return(dds.Data);
+            }
         }
         catch (Exception e) when (e is DdsFormatException or InvalidOperationException or IOException or ArgumentException)
         {
@@ -3141,12 +3169,19 @@ public sealed unsafe class TerrainTextures : IDisposable
                     int drop = 0;
                     while (drop + 1 < w.MipCount && Math.Max(w.Width >> (drop + 1), 1) >= size) drop++;
                     return DropMips(w, drop);
-                }, out _);
-                int level = 0;
-                while (level + 1 < dds.MipCount && Math.Max(dds.Width >> (level + 1), 1) >= size) level++;
-                return DecodeDdsSurface(dds, level);
+                }, out _, Data.BoundedBytePool.Streaming);
+                try
+                {
+                    int level = 0;
+                    while (level + 1 < dds.MipCount && Math.Max(dds.Width >> (level + 1), 1) >= size) level++;
+                    return DecodeDdsSurface(dds, level);
+                }
+                finally
+                {
+                    Data.BoundedBytePool.Streaming.Return(dds.Data);
+                }
             }
-            return TextureLoader.LoadImage(File.ReadAllBytes(path));
+            return TextureLoader.LoadImageFile(path);
         }
         catch (Exception e) when (e is DdsFormatException or InvalidOperationException or IOException or ArgumentException)
         {
@@ -4691,7 +4726,7 @@ sealed class MapWindows
                     return hit.Image;
                 }
             var path = TerrainMaps.OverlayTile(install, kind, tx, tz);
-            var img = File.Exists(path) ? TextureLoader.LoadImage(File.ReadAllBytes(path)) : null;
+            var img = File.Exists(path) ? TextureLoader.LoadImageFile(path) : null;
             lock (_tiles) _tiles[(tx, tz)] = (img, ++_clock);
             return img;
         }

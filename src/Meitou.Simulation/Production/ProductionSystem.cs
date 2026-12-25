@@ -1,5 +1,9 @@
 using System.Collections.Concurrent;
+using System.Diagnostics;
+using System.Globalization;
 using System.Numerics;
+using System.Reflection;
+using System.Runtime.CompilerServices;
 using Meitou.Data;
 using Meitou.Data.Fcs;
 using Meitou.Data.Gameplay;
@@ -128,6 +132,11 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
     bool _sweep;
 
     /// <summary>
+    /// Whether <see cref="WarmForPlay"/> has already pre-populated building, town-index and power caches behind the loading screen.
+    /// </summary>
+    bool _warmedForPlay;
+
+    /// <summary>
     /// A production system on the game data (the resource nodes, when given, for the mines).
     /// </summary>
     public ProductionSystem(GameDatabase db, GameConstants constants, BodyOptions options, ItemFactory items, BiomeMap? biomes,
@@ -189,6 +198,103 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
     /// </summary>
     public MachineData? Data(string record) =>
         _machineData.GetOrAdd(record, static (id, db) => db.Find(id) is { Type: FcsRecordType.Building } r ? MachineData.From(db, r) : null, _db);
+
+    /// <summary>
+    /// Private power-tick methods pre-compiled during <see cref="WarmForPlay"/> so first town grid activation avoids Tier-0 JIT spikes.
+    /// </summary>
+    static readonly HashSet<string> WarmPowerMethods = new(StringComparer.Ordinal)
+    {
+        "PowerTick", "FormGrids", "CountOccupants", "JoinGrids", "FindGridRows", "GridRowOf", "KnownPowerTown", "KnownGrid",
+        "PowerModeOf", "RegisterInGrid", "JoinGridStatePass", "JoinGridState", "ShareOneTown", "NpcGeneration", "Share", "ConsumerOrder",
+        "ShareOut", "TopUpFromBatteries", "RecordPseudoGrants", "ChargeFromSurplus", "ChargeBatteries", "BurnGenerators", "PowerStatePass",
+        "PowerState", "GridFlows", "PanelPower", "Wanted", "Users", "Satisfaction", "Efficiency", "TownHasPower", "HasPower", "Output",
+        "Capacity", "Rated", "NpcOutput", "NpcOutputNow", "FillNpcDraws", "LayoutOutput", "AddTownlessDraws",
+    };
+
+    /// <summary>
+    /// Pre-warms read-only <see cref="MachineData"/>, town index, level power parts, wind rotors, townless-grid caches and power-sharing JIT paths
+    /// behind the loading screen so live travel town registrations never incur first-use database scans or cold JIT spikes.
+    /// </summary>
+    internal void WarmForPlay(World world)
+    {
+        if (_warmedForPlay) return;
+        _warmedForPlay = true;
+
+        foreach (var r in _db.OfType(FcsRecordType.Building)) Data(r.StringId);
+        if (_towns is { } data)
+        {
+            TownBuildingIndex();
+            var parts = LevelParts;
+            foreach (var site in data.Sites)
+            {
+                _ = parts.Draws(site);
+                foreach (var (b, own, pieces) in parts.Generators(site))
+                {
+                    if (own && Data(b.BuildingId) is { IsWind: true }) Rotor(b.Key, b.BuildingId, b.Position);
+                    foreach (var piece in pieces)
+                        if (Data(piece.RecordId) is { IsWind: true }) Rotor(piece.Id, piece.RecordId, piece.Position);
+                }
+            }
+
+            _townLayout = TownLayout(world);
+            TownlessByGrid(world);
+            if (data.Sites.Count > 0) _ = _resources.Yield(1, data.Sites[0].Position);
+        }
+
+        WarmPowerPaths();
+    }
+
+    /// <summary>
+    /// Pre-compiles power-frame methods and exercises scratch-list sorting and grant dictionaries without leaving persistent state.
+    /// </summary>
+    void WarmPowerPaths()
+    {
+        foreach (var method in typeof(ProductionSystem).GetMethods(BindingFlags.Instance | BindingFlags.Static | BindingFlags.NonPublic))
+        {
+            if (!method.IsGenericMethodDefinition && WarmPowerMethods.Contains(method.Name))
+                RuntimeHelpers.PrepareMethod(method.MethodHandle);
+        }
+
+        const int dummyGrid = int.MinValue;
+        const string dummyKey = "";
+        bool hadPower = _townPower.TryGetValue(dummyGrid, out var prevPower);
+        bool hadSupply = _townSupply.TryGetValue(dummyGrid, out var prevSupply);
+        bool hadMode = _batteryMode.TryGetValue(dummyGrid, out bool prevMode);
+        bool hadGrant = _pseudoGrants.TryGetValue(dummyKey, out var prevGrant);
+        bool hadDemand1 = _pseudoByDemand.TryGetValue((dummyGrid, 1f), out float prevDemand1);
+        bool hadDemand2 = _pseudoByDemand.TryGetValue((dummyGrid, 2f), out float prevDemand2);
+
+        _npcDrawScratch.Add(new PseudoDraw(dummyKey, 1f, true));
+        _npcDrawScratch.Add(new PseudoDraw(dummyKey, 2f, false));
+        var order = ConsumerOrder(_shareConsumers, _npcDrawScratch);
+        float supply = 1;
+        int @short = ShareOut(order, ref supply);
+        float bat = 1;
+        TopUpFromBatteries(order, ref bat, @short);
+        RecordPseudoGrants(dummyGrid, _npcDrawScratch);
+        _npcDrawScratch.Clear();
+        _npcSort.Clear();
+        _shareOrder.Clear();
+
+        if (hadGrant) _pseudoGrants[dummyKey] = prevGrant;
+        else _pseudoGrants.Remove(dummyKey);
+        if (hadDemand1) _pseudoByDemand[(dummyGrid, 1f)] = prevDemand1;
+        else _pseudoByDemand.Remove((dummyGrid, 1f));
+        if (hadDemand2) _pseudoByDemand[(dummyGrid, 2f)] = prevDemand2;
+        else _pseudoByDemand.Remove((dummyGrid, 2f));
+
+        _townPower[dummyGrid] = default;
+        if (hadPower) _townPower[dummyGrid] = prevPower;
+        else _townPower.Remove(dummyGrid);
+
+        _townSupply[dummyGrid] = default;
+        if (hadSupply) _townSupply[dummyGrid] = prevSupply;
+        else _townSupply.Remove(dummyGrid);
+
+        _batteryMode[dummyGrid] = false;
+        if (hadMode) _batteryMode[dummyGrid] = prevMode;
+        else _batteryMode.Remove(dummyGrid);
+    }
 
     #endregion
 
@@ -1638,11 +1744,19 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
     }
 
     /// <summary>
+    /// Enables simulation sub-span diagnostics when <c>MEITOU_SIM_DIAG=1</c>.
+    /// </summary>
+    static readonly bool SimDiag = Environment.GetEnvironmentVariable("MEITOU_SIM_DIAG") == "1";
+
+    /// <summary>
     /// The serial step: prospecting, the sync and the errands, the operator counts and the research bench, the town workers and obedient slaves; then
     /// the farms, the machines' own work and every operator's step, the power, and the work count (<see cref="MachineRegistry.Worked"/>).
     /// </summary>
     public void SlowWorld(World world)
     {
+        if (world.LoadingScreen && !_warmedForPlay) WarmForPlay(world);
+
+        long t0 = SimDiag ? Stopwatch.GetTimestamp() : 0;
         ProspectStep(world);
         Sync(world);
         Errands(world);
@@ -1652,20 +1766,43 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
         }
 
         ResetOperators(world);
+        long tPreTm = SimDiag ? Stopwatch.GetTimestamp() : 0;
         TownMachines(world);
+        long tTm = SimDiag ? Stopwatch.GetTimestamp() : 0;
         TownWorkers(world, world.TickSeconds);
         HomePretenders(world, world.TickSeconds);
         RaiseBenchLevels(world);
+        long tPreMach = SimDiag ? Stopwatch.GetTimestamp() : 0;
 
-        if (world.Machines.Count == 0) return;
+        if (world.Machines.Count == 0)
+        {
+            if (SimDiag) LogSlowWorld(world, t0, tPreTm, tTm, tPreMach, tPreMach, tPreMach, tPreMach);
+            return;
+        }
 
         float dt = world.TickSeconds;
         FrontUnheld(world);
         StepMachines(world, dt);
         OperatorsStep(world, dt);
+        long tPrePower = SimDiag ? Stopwatch.GetTimestamp() : 0;
         PowerTick(world, dt);
+        long tPower = SimDiag ? Stopwatch.GetTimestamp() : 0;
         TouchWorkedResearch(world);
         world.Machines.Work();
+        if (SimDiag) LogSlowWorld(world, t0, tPreTm, tTm, tPreMach, tPrePower, tPower, Stopwatch.GetTimestamp());
+    }
+
+    /// <summary>
+    /// Logs a sub-span breakdown of <see cref="SlowWorld"/> when <see cref="SimDiag"/> is set and elapsed time &gt;= 0.5 ms.
+    /// </summary>
+    static void LogSlowWorld(World world, long t0, long tPreTm, long tTm, long tPreMach, long tPrePower, long tPower, long tEnd)
+    {
+        double toMs = 1000.0 / Stopwatch.Frequency;
+        double totalMs = (tEnd - t0) * toMs;
+        if (totalMs < 0.5) return;
+
+        Console.WriteLine(string.Create(CultureInfo.InvariantCulture,
+            $"simdiag   prod.slow tick={world.Tick} machines={world.Machines.Count} total={totalMs:F2}ms pre={(tPreTm - t0) * toMs:F2} tm={(tTm - tPreTm) * toMs:F2} tw={(tPreMach - tTm) * toMs:F2} mach={(tPrePower - tPreMach) * toMs:F2} pwr={(tPower - tPrePower) * toMs:F2} work={(tEnd - tPower) * toMs:F2}"));
     }
 
     /// <summary>

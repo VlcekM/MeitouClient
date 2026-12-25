@@ -4,6 +4,7 @@ using System.Runtime.InteropServices;
 using Meitou.Data.World;
 using Meitou.Game.Rendering.Gpu;
 using Meitou.Game.Rendering.Gpu.Core;
+using Meitou.Game.Rendering.Profiling;
 using Meitou.Game.Rendering.Terrain;
 
 namespace Meitou.Game.Rendering.Gi;
@@ -15,7 +16,7 @@ namespace Meitou.Game.Rendering.Gi;
 /// <paramref name="holeOf"/> it leaves its ground to moved), never otherwise.
 /// </summary>
 internal sealed class TerrainTiles(GpuContext ctx, AccelerationStructureScratch scratch, string name, int cells, float spacing,
-    TerrainTiles? sharedWith = null, TerrainTiles? holeOf = null) : IDisposable
+    TerrainTiles? sharedWith = null, TerrainTiles? holeOf = null, float slack = 0.5f, int maxCache = 32) : IDisposable
 {
     #region Window
 
@@ -25,10 +26,9 @@ internal sealed class TerrainTiles(GpuContext ctx, AccelerationStructureScratch 
     public const int TileCells = 128;
 
     /// <summary>
-    /// The eye moves this many tiles from the window's centre before the window follows it: half a tile, so the grid reaches at least
-    /// (<see cref="Across"/> − 1) / 2 tiles from the eye, as far as the single grid it replaced reached at worst (recentred past a sixteenth of its side).
+    /// Weighted BLAS build cost per tile (triangles plus compaction/barrier overhead) for the scene's shared per-frame budget.
     /// </summary>
-    const float Slack = 0.5f;
+    public const int TileBuildCost = TileCells * TileCells * 2 + 4_000;
 
     /// <summary>
     /// A finished sampling waits for the scene's commit at most this many updates (a camera that stopped).
@@ -41,6 +41,11 @@ internal sealed class TerrainTiles(GpuContext ctx, AccelerationStructureScratch 
     readonly Dictionary<(int X, int Z), Tile> _tiles = [];
 
     /// <summary>
+    /// Recently dropped tiles kept for reuse when the camera orbits back, keyed by world index.
+    /// </summary>
+    readonly Dictionary<(int X, int Z), Tile> _cache = [];
+
+    /// <summary>
     /// The tiles outside a newly installed window (reused list).
     /// </summary>
     readonly List<(int X, int Z)> _leaving = [];
@@ -49,6 +54,16 @@ internal sealed class TerrainTiles(GpuContext ctx, AccelerationStructureScratch 
     /// The sampling running in the background, if any.
     /// </summary>
     Task<Sampling>? _job;
+
+    /// <summary>
+    /// A sampling currently being built across frames under the shared tile budget, awaiting atomic commit into <see cref="_tiles"/>.
+    /// </summary>
+    StagedInstall? _staged;
+
+    /// <summary>
+    /// Monotonic update counter for LRU eviction of <see cref="_cache"/>.
+    /// </summary>
+    long _update;
 
     /// <summary>
     /// The window centre (a tile corner's index) of the last sampling started.
@@ -118,62 +133,110 @@ internal sealed class TerrainTiles(GpuContext ctx, AccelerationStructureScratch 
     int Across => cells / TileCells;
 
     /// <summary>
-    /// Compacts the finished tiles, installs a finished sampling (on <paramref name="install"/>, the first one, or one that waited
-    /// <see cref="MaxWait"/> updates) and starts sampling when the window moved or the fine heights changed; the first window is made at once.
+    /// The grid's index among the scene's (0 fine, 1 middle, 2 coarse: the fine one shares no indices, the coarse one is sunk under the middle one),
+    /// for the GI diagnostics' per-grid columns.
     /// </summary>
-    public void Update(Func<CommandList> open, Vector3 eye, HeightSnapshot heights, bool install = true)
+    int Grid => sharedWith is null ? 0 : holeOf is null ? 1 : 2;
+
+    /// <summary>
+    /// Compacts the finished tiles, advances any staged install within <paramref name="buildBudget"/>, installs a finished sampling (on
+    /// <paramref name="install"/>, the first one, or one that waited <see cref="MaxWait"/> updates) and starts sampling when the window moved or the
+    /// fine heights changed; the first window is made at once.
+    /// </summary>
+    public void Update(Func<CommandList> open, Vector3 eye, HeightSnapshot heights, bool install, ref int buildBudget)
     {
+        _update++;
         CompactTiles(open);
 
-        if (_job is { IsCompleted: true } && ++_waited >= MaxWait) install = true;
-        if (_job is { IsCompleted: true } && (install || _tiles.Count == 0)) Install(open(), TakeJob());
+        if (_staged is not null) AdvanceStaged(open, ref buildBudget);
+
+        bool waited = _job is { IsCompleted: true } && ++_waited >= MaxWait;
+        if (_staged is null && _job is { IsCompleted: true } && (install || waited || _tiles.Count == 0))
+            BeginInstall(open, TakeJob(), install ? "commit" : waited ? "wait" : "empty", ref buildBudget);
 
         var centre = Centre(eye);
-        bool moved = !_hasRequested || centre != _requested || HeightsChanged(heights, Hole);
-        if (moved && _job is null) Request(open, centre, heights);
+        if (_staged is null && _job is null && RequestReason(centre, heights) is { } reason)
+        {
+            long cpu = GiDiagnostics.Now();
+            Request(open, centre, heights, reason, ref buildBudget);
+            GiDiagnostics.Lap(ref cpu, GiDiag.CpuTerrainRequest);
+        }
 
         QueueCompaction();
         _compaction.Flush(open);
     }
 
     /// <summary>
-    /// The window centre for <paramref name="eye"/>: the last requested one while the eye stays within <see cref="Slack"/> tiles of it, else the
-    /// tile corner nearest the eye.
+    /// Why the window around <paramref name="centre"/> is to be sampled: the first, the window moved, or the installed tiles' heights are stale (the
+    /// fine heights, the finer grid's square or a terrain patch changed them); null when none of these.
+    /// </summary>
+    string? RequestReason((int X, int Z) centre, HeightSnapshot heights) =>
+        !_hasRequested ? "first"
+        : centre != _requested ? "moved"
+        : !ReferenceEquals(heights.Fine, _sampledWith) ? "fine"
+        : Hole != _sampledHole ? "hole"
+        : heights.Version != _sampledVersion ? "version"
+        : null;
+
+    /// <summary>
+    /// The window centre for <paramref name="eye"/>: the last requested one while the eye stays within <paramref name="slack"/> tiles of it, else
+    /// the tile corner nearest the eye.
     /// </summary>
     (int X, int Z) Centre(Vector3 eye)
     {
         float x = eye.X / TileSide, z = eye.Z / TileSide;
-        if (_hasRequested && MathF.Abs(x - _requested.X) <= Slack && MathF.Abs(z - _requested.Z) <= Slack) return _requested;
+        if (_hasRequested && MathF.Abs(x - _requested.X) <= slack && MathF.Abs(z - _requested.Z) <= slack) return _requested;
 
         return ((int)MathF.Round(x), (int)MathF.Round(z));
     }
 
     /// <summary>
-    /// Starts sampling the window around <paramref name="centre"/>: its missing tiles, or all of them when the fine heights changed. The first
-    /// window is sampled and installed at once (the first frames see the terrain).
+    /// Starts sampling the window around <paramref name="centre"/>: only missing tiles and tiles whose heights or hole overlap changed (skipping
+    /// tiles already valid in <see cref="_cache"/>). The first window is sampled and installed at once (the first frames see the terrain).
     /// </summary>
-    void Request(Func<CommandList> open, (int X, int Z) centre, HeightSnapshot heights)
+    void Request(Func<CommandList> open, (int X, int Z) centre, HeightSnapshot heights, string reason, ref int buildBudget)
     {
         var hole = Hole;
-        bool all = HeightsChanged(heights, hole);
+        bool fineOrVersion = !ReferenceEquals(heights.Fine, _sampledWith) || heights.Version != _sampledVersion;
+        bool holeChanged = hole != _sampledHole;
         var keys = new List<(int X, int Z)>();
         foreach (var key in Window(centre))
-            if (all || !_tiles.ContainsKey(key)) keys.Add(key);
+        {
+            bool heldValid = _tiles.ContainsKey(key) && !fineOrVersion
+                && (!holeChanged || (!OverlapsHole(key, _sampledHole) && !OverlapsHole(key, hole)));
+            if (heldValid) continue;
 
+            if (_cache.TryGetValue(key, out var cached) && IsCacheValid(cached, key, heights, hole)) continue;
+
+            keys.Add(key);
+        }
+
+        GiDiagnostics.Note(GiDiagnostics.Grid(GiDiagText.TerrainRequestFine, Grid), reason);
+        GiDiagnostics.Add(GiDiagnostics.Grid(GiDiag.TerrainRequestedFine, Grid), keys.Count);
         _hasRequested = true;
         _requested = centre;
-        _job = Task.Run(() => Sample(centre, heights, hole, keys));
+        _job = keys.Count == 0
+            ? Task.FromResult(new Sampling(centre, heights.Fine, hole, heights.Version, [], 0))
+            : Task.Run(() => Sample(centre, heights, hole, keys));
         if (_tiles.Count > 0) return;
 
         _job.Wait();
-        Install(open(), TakeJob());
+        BeginInstall(open, TakeJob(), "first", ref buildBudget);
     }
 
     /// <summary>
-    /// Whether the installed tiles' heights are stale: the fine heights or the finer grid's square moved, or a terrain patch changed the heights.
+    /// Whether tile <paramref name="key"/> overlaps <paramref name="hole"/> in world XZ.
     /// </summary>
-    bool HeightsChanged(HeightSnapshot heights, Vector4 hole) =>
-        !ReferenceEquals(heights.Fine, _sampledWith) || hole != _sampledHole || heights.Version != _sampledVersion;
+    bool OverlapsHole((int X, int Z) key, Vector4 hole) =>
+        hole.Z > hole.X && (key.X + 1) * TileSide > hole.X && key.X * TileSide < hole.Z
+        && (key.Z + 1) * TileSide > hole.Y && key.Z * TileSide < hole.W;
+
+    /// <summary>
+    /// Whether a cached tile's sampled heights and hole overlap match the current snapshot.
+    /// </summary>
+    bool IsCacheValid(Tile cached, (int X, int Z) key, HeightSnapshot heights, Vector4 hole) =>
+        ReferenceEquals(cached.With, heights.Fine) && cached.Version == heights.Version
+        && (cached.Hole == hole || (!OverlapsHole(key, cached.Hole) && !OverlapsHole(key, hole)));
 
     /// <summary>
     /// The window's tiles around <paramref name="centre"/>.
@@ -210,11 +273,12 @@ internal sealed class TerrainTiles(GpuContext ctx, AccelerationStructureScratch 
     #region Sampling
 
     /// <summary>
-    /// A sampling's result: its window, the fine heights, the hole and the heights' version it used, and per tile its positions (pooled,
-    /// <see cref="Vertices"/> of them, relative to the tile's corner) and their hash.
+    /// A sampling's result: its window, the fine heights, the hole and the heights' version it used, per tile its positions (pooled,
+    /// <see cref="Vertices"/> of them, relative to the tile's corner) and their hash, and its time on the worker in ms.
     /// </summary>
     sealed record Sampling(
-        (int X, int Z) Centre, HeightWindow? With, Vector4 Hole, int Version, List<((int X, int Z) Key, Vector3[] Positions, ulong Hash)> Tiles);
+        (int X, int Z) Centre, HeightWindow? With, Vector4 Hole, int Version, List<((int X, int Z) Key, Vector3[] Positions, ulong Hash)> Tiles,
+        double Ms);
 
     /// <summary>
     /// A tile's vertices.
@@ -226,6 +290,7 @@ internal sealed class TerrainTiles(GpuContext ctx, AccelerationStructureScratch 
     /// </summary>
     Sampling Sample((int X, int Z) centre, HeightSnapshot heights, Vector4 hole, List<(int X, int Z)> keys)
     {
+        long started = System.Diagnostics.Stopwatch.GetTimestamp();
         var tiles = new List<((int, int), Vector3[], ulong)>(keys.Count);
         foreach (var key in keys)
         {
@@ -234,7 +299,8 @@ internal sealed class TerrainTiles(GpuContext ctx, AccelerationStructureScratch 
             tiles.Add((key, positions, Hash(positions.AsSpan(0, Vertices))));
         }
 
-        return new Sampling(centre, heights.Fine, hole, heights.Version, tiles);
+        double ms = System.Diagnostics.Stopwatch.GetElapsedTime(started).TotalMilliseconds;
+        return new Sampling(centre, heights.Fine, hole, heights.Version, tiles, ms);
     }
 
     /// <summary>
@@ -287,47 +353,142 @@ internal sealed class TerrainTiles(GpuContext ctx, AccelerationStructureScratch 
     DeviceBuffer Indices => sharedWith?.Indices ?? (_indices ??= MakeIndices());
 
     /// <summary>
-    /// Builds the sampled tiles whose heights changed (or that are new), then drops the tiles outside the sampling's window.
+    /// In-progress atomic install of a completed <see cref="Sampling"/>, built up to the shared per-frame budget before committing all tiles
+    /// into <see cref="_tiles"/> together so <see cref="Square"/> stays rectangular.
     /// </summary>
-    void Install(CommandList cmd, Sampling done)
+    sealed class StagedInstall(Sampling done, string trigger, List<((int X, int Z) Key, Tile Tile)> built)
     {
-        var built = new List<Tile>();
-        foreach (var (key, positions, hash) in done.Tiles)
-        {
-            if (!_tiles.TryGetValue(key, out var held) || held.Hash != hash) built.Add(Upload(key, positions, hash));
-            ArrayPool<Vector3>.Shared.Return(positions);
-        }
-
-        if (built.Count > 0) cmd.Barrier(BarrierBatch.Full);
-        foreach (var tile in built) Build(cmd, tile);
-
-        DropOutside(done.Centre);
-        _sampledWith = done.With;
-        _sampledHole = done.Hole;
-        _sampledVersion = done.Version;
+        public readonly Sampling Done = done;
+        public readonly string Trigger = trigger;
+        public readonly List<((int X, int Z) Key, Tile Tile)> Built = built;
+        public int Next;
     }
 
     /// <summary>
-    /// A tile's vertex buffer, written, in place of the tile held at <paramref name="key"/> (which is freed after the frames in flight).
+    /// Begins installing <paramref name="done"/>: uploads changed tiles, builds up to <paramref name="buildBudget"/> of them (unlimited when
+    /// <see cref="_tiles"/> is empty), and commits once all are built.
     /// </summary>
-    Tile Upload((int X, int Z) key, Vector3[] positions, ulong hash)
+    void BeginInstall(Func<CommandList> open, Sampling done, string trigger, ref int buildBudget)
+    {
+        long cpu = GiDiagnostics.Now();
+        var pending = new List<((int X, int Z) Key, Tile Tile)>();
+        foreach (var (key, positions, hash) in done.Tiles)
+        {
+            if (!_tiles.TryGetValue(key, out var held) || held.Hash != hash)
+                pending.Add((key, CreateTile(key, positions, hash, done.With, done.Hole, done.Version)));
+            ArrayPool<Vector3>.Shared.Return(positions);
+        }
+
+        _staged = new StagedInstall(done, trigger, pending);
+        AdvanceStaged(open, ref buildBudget, cpu);
+    }
+
+    /// <summary>
+    /// Builds the next batch of staged tiles within <paramref name="buildBudget"/> and commits the window once every tile is built.
+    /// </summary>
+    void AdvanceStaged(Func<CommandList> open, ref int buildBudget, long cpuStart = 0)
+    {
+        long cpu = cpuStart != 0 ? cpuStart : GiDiagnostics.Now();
+        var staged = _staged!;
+        bool unlimited = _tiles.Count == 0;
+        int limit = unlimited ? staged.Built.Count - staged.Next : Math.Max(buildBudget, 0);
+        int count = Math.Min(limit, staged.Built.Count - staged.Next);
+        if (count > 0)
+        {
+            var cmd = open();
+            var barrier = GiDiagnostics.Begin(ctx, cmd);
+            cmd.Barrier(BarrierBatch.Full);
+            GiDiagnostics.End(ctx, barrier, GiDiag.GpuTerrainBarrier, cmd);
+
+            var builds = GiDiagnostics.Begin(ctx, cmd);
+            for (int i = 0; i < count; i++) Build(cmd, staged.Built[staged.Next + i].Tile);
+            GiDiagnostics.End(ctx, builds, GiDiag.GpuTerrainBuild, cmd);
+
+            staged.Next += count;
+            if (!unlimited) buildBudget -= count;
+        }
+
+        if (staged.Next < staged.Built.Count)
+        {
+            GiDiagnostics.Lap(ref cpu, GiDiag.CpuTerrainInstall);
+            return;
+        }
+
+        CommitStaged(staged);
+        _staged = null;
+        GiDiagnostics.Lap(ref cpu, GiDiag.CpuTerrainInstall);
+    }
+
+    /// <summary>
+    /// Atomically swaps <paramref name="staged"/>'s built tiles and any valid <see cref="_cache"/> hits into <see cref="_tiles"/>, then moves
+    /// leaving tiles into <see cref="_cache"/>.
+    /// </summary>
+    void CommitStaged(StagedInstall staged)
+    {
+        var done = staged.Done;
+        foreach (var (key, tile) in staged.Built)
+        {
+            if (_tiles.Remove(key, out var old)) old.Dispose();
+            if (_cache.Remove(key, out var oldCached)) oldCached.Dispose();
+            tile.LastUsed = _update;
+            _tiles[key] = tile;
+        }
+
+        foreach (var key in Window(done.Centre))
+        {
+            if (_tiles.ContainsKey(key)) continue;
+            if (_cache.Remove(key, out var cached))
+            {
+                cached.Hole = done.Hole;
+                cached.LastUsed = _update;
+                _tiles[key] = cached;
+            }
+        }
+
+        int dropped = DropOutside(done.Centre);
+        _sampledWith = done.With;
+        _sampledHole = done.Hole;
+        _sampledVersion = done.Version;
+        NoteInstall(done, staged.Trigger, staged.Built.Count, dropped);
+    }
+
+    /// <summary>
+    /// The GI diagnostics of an installed sampling: why, its tiles, those built and dropped, the uploads and its time on the worker.
+    /// </summary>
+    void NoteInstall(Sampling done, string trigger, int built, int dropped)
+    {
+        if (!GiDiagnostics.Recording) return;
+
+        GiDiagnostics.Note(GiDiagnostics.Grid(GiDiagText.TerrainInstallFine, Grid), trigger);
+        GiDiagnostics.Add(GiDiagnostics.Grid(GiDiag.TerrainSampledFine, Grid), done.Tiles.Count);
+        GiDiagnostics.Add(GiDiagnostics.Grid(GiDiag.TerrainBuiltFine, Grid), built);
+        GiDiagnostics.Add(GiDiagnostics.Grid(GiDiag.TerrainDroppedFine, Grid), dropped);
+        GiDiagnostics.Add(GiDiag.TerrainUploadKb, built * Vertices * 12 / 1024.0);
+        GiDiagnostics.Add(GiDiag.TerrainSampleMs, done.Ms);
+    }
+
+    /// <summary>
+    /// Allocates and uploads a tile's vertex buffer without touching <see cref="_tiles"/> until commit.
+    /// </summary>
+    Tile CreateTile((int X, int Z) key, Vector3[] positions, ulong hash, HeightWindow? with, Vector4 hole, int version)
     {
         var vertices = DeviceBuffer.Create(ctx, (ulong)Vertices * 12, BufferUse.Vertex | BufferUse.RayInput, name);
         ctx.Uploads.Write(vertices, 0, MemoryMarshal.AsBytes(positions.AsSpan(0, Vertices)));
 
-        if (_tiles.Remove(key, out var old)) old.Dispose();
-        var tile = new Tile
+        return new Tile
         {
             Corner = new Vector3(key.X * TileSide, 0, key.Z * TileSide),
             Vertices = vertices,
             Hash = hash,
+            With = with,
+            Hole = hole,
+            Version = version,
+            LastUsed = _update,
             Record = new GeometryRecord
             {
                 Vertices = ctx.Device.Address(vertices.Handle), Indices = ctx.Device.Address(Indices.Handle), Stride = 12, Kind = GeometryRecord.Terrain,
             },
         };
-        _tiles[key] = tile;
-        return tile;
     }
 
     /// <summary>
@@ -341,9 +502,10 @@ internal sealed class TerrainTiles(GpuContext ctx, AccelerationStructureScratch 
     }
 
     /// <summary>
-    /// Frees the tiles outside the window around <paramref name="centre"/>.
+    /// Moves tiles outside the window around <paramref name="centre"/> into <see cref="_cache"/> (evicting oldest entries past
+    /// <paramref name="maxCache"/>); returns how many left the active window.
     /// </summary>
-    void DropOutside((int X, int Z) centre)
+    int DropOutside((int X, int Z) centre)
     {
         int half = Across / 2;
         _leaving.Clear();
@@ -354,7 +516,40 @@ internal sealed class TerrainTiles(GpuContext ctx, AccelerationStructureScratch 
         }
 
         foreach (var key in _leaving)
-            if (_tiles.Remove(key, out var tile)) tile.Dispose();
+        {
+            if (!_tiles.Remove(key, out var tile)) continue;
+            if (maxCache <= 0)
+            {
+                tile.Dispose();
+                continue;
+            }
+            if (_cache.Remove(key, out var prev)) prev.Dispose();
+            tile.LastUsed = _update;
+            _cache[key] = tile;
+        }
+
+        TrimCache();
+        return _leaving.Count;
+    }
+
+    /// <summary>
+    /// Evicts the least recently used tiles from <see cref="_cache"/> until at most <paramref name="maxCache"/> remain.
+    /// </summary>
+    void TrimCache()
+    {
+        while (_cache.Count > maxCache)
+        {
+            (int X, int Z) oldestKey = default;
+            Tile? oldestTile = null;
+            long oldestUse = long.MaxValue;
+            foreach (var (key, tile) in _cache)
+            {
+                if (tile.LastUsed < oldestUse) (oldestKey, oldestTile, oldestUse) = (key, tile, tile.LastUsed);
+            }
+            if (oldestTile is null) break;
+            _cache.Remove(oldestKey);
+            oldestTile.Dispose();
+        }
     }
 
     /// <summary>
@@ -398,6 +593,7 @@ internal sealed class TerrainTiles(GpuContext ctx, AccelerationStructureScratch 
     /// </summary>
     void CompactTiles(Func<CommandList> open)
     {
+        GiDiagnostics.GpuSpan copies = default;
         foreach (var (key, blas, label, size) in _compaction.Read())
         {
             var tile = (Tile)key;
@@ -405,8 +601,13 @@ internal sealed class TerrainTiles(GpuContext ctx, AccelerationStructureScratch 
 
             tile.Queued = false;
             tile.Compacted = true;
+            bool shrinks = size != 0 && size < entry.Blas.Bytes;   // StaticBlasQueries.Compact copies only then
+            if (shrinks && GiDiagnostics.Recording && !copies.IsValid) copies = GiDiagnostics.Begin(ctx, open());
             StaticBlasQueries.Compact(ref entry.Blas, open, size, label);
+            if (shrinks) GiDiagnostics.Add(GiDiagnostics.Grid(GiDiag.TerrainCompactedFine, Grid), 1);
         }
+
+        if (copies.IsValid) GiDiagnostics.End(ctx, copies, GiDiag.GpuTerrainCopy, open());
     }
 
     /// <summary>
@@ -463,6 +664,13 @@ internal sealed class TerrainTiles(GpuContext ctx, AccelerationStructureScratch 
 
         foreach (var tile in _tiles.Values) tile.Dispose();
         _tiles.Clear();
+        foreach (var tile in _cache.Values) tile.Dispose();
+        _cache.Clear();
+        if (_staged is not null)
+        {
+            for (int i = 0; i < _staged.Built.Count; i++) _staged.Built[i].Tile.Dispose();
+            _staged = null;
+        }
         _compaction.Dispose();
         _indices?.Dispose();
     }
@@ -486,6 +694,26 @@ internal sealed class TerrainTiles(GpuContext ctx, AccelerationStructureScratch 
         /// The hash of the positions it was built from.
         /// </summary>
         public required ulong Hash;
+
+        /// <summary>
+        /// The fine heights window, finer grid hole, and snapshot version this tile was sampled with.
+        /// </summary>
+        public HeightWindow? With;
+
+        /// <summary>
+        /// See <see cref="With"/>.
+        /// </summary>
+        public Vector4 Hole;
+
+        /// <summary>
+        /// See <see cref="With"/>.
+        /// </summary>
+        public int Version;
+
+        /// <summary>
+        /// Last update counter when this tile was active or cached.
+        /// </summary>
+        public long LastUsed;
 
         /// <summary>
         /// Its record (its vertices and the shared indices).

@@ -178,43 +178,67 @@ internal struct VertexSkin
     public static VertexSkin[] FromAssignments(int vertexCount, List<OgreBoneAssignment> assignments)
     {
         var result = new VertexSkin[vertexCount];
-        if (assignments.Count == 0 || vertexCount == 0) return result;
+        FillFromAssignments(result, assignments);
+        return result;
+    }
+
+    /// <summary>
+    /// Populates <paramref name="result"/> with per-vertex normalized <see cref="VertexSkin"/> entries from <paramref name="assignments"/> using
+    /// pooled scratch buffers.
+    /// </summary>
+    public static void FillFromAssignments(Span<VertexSkin> result, List<OgreBoneAssignment> assignments)
+    {
+        int vertexCount = result.Length;
+        result.Clear();
+        if (assignments.Count == 0 || vertexCount == 0) return;
 
         // Bucket assignment indices per vertex so every vertex keeps its exact top 4 bones regardless of assignment order.
-        var counts = new int[vertexCount];
-        for (int i = 0; i < assignments.Count; i++)
+        var counts = System.Buffers.ArrayPool<int>.Shared.Rent(vertexCount);
+        var offsets = System.Buffers.ArrayPool<int>.Shared.Rent(vertexCount + 1);
+        var cursor = System.Buffers.ArrayPool<int>.Shared.Rent(vertexCount + 1);
+        (ushort Bone, float Weight)[]? packed = null;
+        try
         {
-            uint v = assignments[i].VertexIndex;
-            if (v < (uint)vertexCount && assignments[i].Weight > 1e-6f) counts[v]++;
+            Array.Clear(counts, 0, vertexCount);
+            for (int i = 0; i < assignments.Count; i++)
+            {
+                uint v = assignments[i].VertexIndex;
+                if (v < (uint)vertexCount && assignments[i].Weight > 1e-6f) counts[v]++;
+            }
+
+            offsets[0] = 0;
+            for (int i = 0; i < vertexCount; i++) offsets[i + 1] = offsets[i] + counts[i];
+
+            int total = offsets[vertexCount];
+            if (total == 0) return;
+
+            Array.Copy(offsets, cursor, vertexCount + 1);
+            packed = System.Buffers.ArrayPool<(ushort Bone, float Weight)>.Shared.Rent(total);
+            for (int i = 0; i < assignments.Count; i++)
+            {
+                var a = assignments[i];
+                if (a.VertexIndex >= (uint)vertexCount || a.Weight <= 1e-6f) continue;
+                packed[cursor[a.VertexIndex]++] = (a.BoneIndex, a.Weight);
+            }
+
+            Span<(ushort Bone, float Weight)> acc = stackalloc (ushort, float)[16];
+            for (int v = 0; v < vertexCount; v++)
+            {
+                int start = offsets[v], end = offsets[v + 1];
+                if (start == end) continue;
+
+                int count = 0;
+                for (int k = start; k < end; k++) AddTerm(acc, ref count, packed[k].Bone, packed[k].Weight);
+                result[v] = FromAccumulated(acc, count);
+            }
         }
-
-        var offsets = new int[vertexCount + 1];
-        for (int i = 0; i < vertexCount; i++) offsets[i + 1] = offsets[i] + counts[i];
-
-        int total = offsets[vertexCount];
-        if (total == 0) return result;
-
-        var cursor = (int[])offsets.Clone();
-        var packed = new (ushort Bone, float Weight)[total];
-        for (int i = 0; i < assignments.Count; i++)
+        finally
         {
-            var a = assignments[i];
-            if (a.VertexIndex >= (uint)vertexCount || a.Weight <= 1e-6f) continue;
-            packed[cursor[a.VertexIndex]++] = (a.BoneIndex, a.Weight);
+            System.Buffers.ArrayPool<int>.Shared.Return(counts);
+            System.Buffers.ArrayPool<int>.Shared.Return(offsets);
+            System.Buffers.ArrayPool<int>.Shared.Return(cursor);
+            if (packed is not null) System.Buffers.ArrayPool<(ushort Bone, float Weight)>.Shared.Return(packed);
         }
-
-        Span<(ushort Bone, float Weight)> acc = stackalloc (ushort, float)[16];
-        for (int v = 0; v < vertexCount; v++)
-        {
-            int start = offsets[v], end = offsets[v + 1];
-            if (start == end) continue;
-
-            int count = 0;
-            for (int k = start; k < end; k++) AddTerm(acc, ref count, packed[k].Bone, packed[k].Weight);
-            result[v] = FromAccumulated(acc, count);
-        }
-
-        return result;
     }
 
     /// <summary>

@@ -218,6 +218,12 @@ public static class HeadgearSdfBuilder
     #region Geometry extraction
 
     /// <summary>
+    /// Thread-local corner and skin scratch lists reused by <see cref="ReadHeadLocalTriangles"/>.
+    /// </summary>
+    [ThreadStatic]
+    static (List<Vector3> Corners, List<VertexSkin> Skins)? s_triangleScratch;
+
+    /// <summary>
     /// Flattens <paramref name="mesh"/>'s drawable triangles into <paramref name="headOrigin"/>-local space (3 vertices per triangle), extracting
     /// optional per-corner bone skinning (<paramref name="shellSkin"/>, or <paramref name="singleBone"/> when every skinned vertex uses one bone).
     /// </summary>
@@ -226,63 +232,95 @@ public static class HeadgearSdfBuilder
     {
         min = new Vector3(float.MaxValue);
         max = new Vector3(float.MinValue);
-        var corners = new List<Vector3>();
-        var cornerSkins = new List<VertexSkin>();
+        var scratch = s_triangleScratch ??= ([], []);
+        var corners = scratch.Corners;
+        var cornerSkins = scratch.Skins;
+        corners.Clear();
+        cornerSkins.Clear();
         bool anySkinned = false;
         bool uniformSingle = true;
         ushort firstBone = 0;
 
-        foreach (var (data, tris, assigns) in OgreMeshArmourFit.SkinnedGeometryBlocks(mesh))
+        try
         {
-            if (data.ReadPositions() is not { } positions) continue;
-
-            var blockSkin = assigns.Count > 0 ? VertexSkin.FromAssignments(positions.Length, assigns) : null;
-            for (int i = 0; i + 2 < tris.Length; i += 3)
+            foreach (var (data, tris, assigns) in OgreMeshArmourFit.SkinnedGeometryBlocks(mesh))
             {
-                uint ia = tris[i], ib = tris[i + 1], ic = tris[i + 2];
-                if (ia >= positions.Length || ib >= positions.Length || ic >= positions.Length) continue;
+                int vcount = (int)data.VertexCount;
+                if (vcount == 0) continue;
 
-                var a = positions[ia] - headOrigin;
-                var b = positions[ib] - headOrigin;
-                var c = positions[ic] - headOrigin;
-                if (!(Vector3.Cross(b - a, c - a).LengthSquared() > 1e-12f)) continue;
+                var posBuf = System.Buffers.ArrayPool<Vector3>.Shared.Rent(vcount);
+                VertexSkin[]? skinBuf = null;
+                try
+                {
+                    var positions = posBuf.AsSpan(0, vcount);
+                    if (!data.ReadPositions(positions)) continue;
 
-                corners.Add(a);
-                corners.Add(b);
-                corners.Add(c);
-                min = Vector3.Min(min, Vector3.Min(a, Vector3.Min(b, c)));
-                max = Vector3.Max(max, Vector3.Max(a, Vector3.Max(b, c)));
+                    if (assigns.Count > 0)
+                    {
+                        skinBuf = System.Buffers.ArrayPool<VertexSkin>.Shared.Rent(vcount);
+                        VertexSkin.FillFromAssignments(skinBuf.AsSpan(0, vcount), assigns);
+                    }
 
-                var sa = blockSkin is not null ? blockSkin[ia] : default;
-                var sb = blockSkin is not null ? blockSkin[ib] : default;
-                var sc = blockSkin is not null ? blockSkin[ic] : default;
-                cornerSkins.Add(sa);
-                cornerSkins.Add(sb);
-                cornerSkins.Add(sc);
+                    corners.EnsureCapacity(corners.Count + tris.Length);
+                    cornerSkins.EnsureCapacity(cornerSkins.Count + tris.Length);
+                    for (int i = 0; i + 2 < tris.Length; i += 3)
+                    {
+                        uint ia = tris[i], ib = tris[i + 1], ic = tris[i + 2];
+                        if (ia >= (uint)vcount || ib >= (uint)vcount || ic >= (uint)vcount) continue;
 
-                TrackSingleBone(sa, ref anySkinned, ref uniformSingle, ref firstBone);
-                TrackSingleBone(sb, ref anySkinned, ref uniformSingle, ref firstBone);
-                TrackSingleBone(sc, ref anySkinned, ref uniformSingle, ref firstBone);
+                        var a = positions[(int)ia] - headOrigin;
+                        var b = positions[(int)ib] - headOrigin;
+                        var c = positions[(int)ic] - headOrigin;
+                        if (!(Vector3.Cross(b - a, c - a).LengthSquared() > 1e-12f)) continue;
+
+                        corners.Add(a);
+                        corners.Add(b);
+                        corners.Add(c);
+                        min = Vector3.Min(min, Vector3.Min(a, Vector3.Min(b, c)));
+                        max = Vector3.Max(max, Vector3.Max(a, Vector3.Max(b, c)));
+
+                        var sa = skinBuf is not null ? skinBuf[(int)ia] : default;
+                        var sb = skinBuf is not null ? skinBuf[(int)ib] : default;
+                        var sc = skinBuf is not null ? skinBuf[(int)ic] : default;
+                        cornerSkins.Add(sa);
+                        cornerSkins.Add(sb);
+                        cornerSkins.Add(sc);
+
+                        TrackSingleBone(sa, ref anySkinned, ref uniformSingle, ref firstBone);
+                        TrackSingleBone(sb, ref anySkinned, ref uniformSingle, ref firstBone);
+                        TrackSingleBone(sc, ref anySkinned, ref uniformSingle, ref firstBone);
+                    }
+                }
+                finally
+                {
+                    System.Buffers.ArrayPool<Vector3>.Shared.Return(posBuf);
+                    if (skinBuf is not null) System.Buffers.ArrayPool<VertexSkin>.Shared.Return(skinBuf);
+                }
             }
-        }
 
-        if (!anySkinned)
-        {
-            shellSkin = null;
-            singleBone = null;
-        }
-        else if (uniformSingle)
-        {
-            shellSkin = null;
-            singleBone = firstBone;
-        }
-        else
-        {
-            shellSkin = [.. cornerSkins];
-            singleBone = null;
-        }
+            if (!anySkinned)
+            {
+                shellSkin = null;
+                singleBone = null;
+            }
+            else if (uniformSingle)
+            {
+                shellSkin = null;
+                singleBone = firstBone;
+            }
+            else
+            {
+                shellSkin = [.. cornerSkins];
+                singleBone = null;
+            }
 
-        return [.. corners];
+            return [.. corners];
+        }
+        finally
+        {
+            corners.Clear();
+            cornerSkins.Clear();
+        }
     }
 
     /// <summary>

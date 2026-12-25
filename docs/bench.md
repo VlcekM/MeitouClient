@@ -312,6 +312,8 @@ is the launcher's benchmark: the play bench machinery with a fixed workload, com
     (`--load` required; a base of 163 player characters), in this order: settle, idle, orbit, zoom, pan, paths, fight, fight-on, speed-x2,
     speed-x5 (the fight goes on at x2 and x5). Groups: camera (idle, orbit, zoom, pan), simulation (paths to speed-x5).
     **Observed** (2026-11-29, Linux Debug build, `--headless`, Low, one run): exit 0, 114 s measured, the spawned fight engaged.
+  - [`hub-spin`](#hub-spin) compares a fixed view with fast rotation at maximum zoom out in The Hub. Groups `idle` and `spin`.
+  - `hub-to-bad-teeth`: a new game at the default start and seed 0; settles over The Hub then pans at Shift-pan speed (`3333.33` units/s) with maximum boom (`2000`), pitch `30°`, and full simulation speed (`x5`) towards Bad Teeth. Group `travel`.
   - Every scenario has `all` (every segment but settle); settle is never counted.
   - **Observed** (2026-11-23, RTX 4070, Linux, `--headless`, Medium and High): `bases` with all 62 player characters' flights measured
     about 1005 s (flights 744 s), hence the cap; `shark-flyby` measures 75 s, 108 s with loading, 198 s on a cold navmesh cache
@@ -343,6 +345,44 @@ A fingerprint that changed without the workload is retired in the service's `Ben
 replacement: version 1 builds up to 0.23.1 hashed every setting, so each release that added one had its own (**Verified**: all six recomputed from
 the 0.23.1 text minus the added keys). `applied` is SHA-256 of the settings panel's sliders and
 switches after the tier (`key=value\n`, sorted), which differs by device (ray queries, DLSS).
+
+### Hub spin
+
+```sh
+MeitouClient --headless --benchmark extreme --benchmark-scenario hub-spin --benchmark-out /tmp/hub-spin
+```
+
+A new Wanderer game (seed 0) with the camera centred on The Hub at maximum distance (2000) and the starting pitch (30°).
+After 15 s of unmeasured settle, `idle` holds yaw 0 for 10 s and `spin` turns 20 times in 30 s. The pivot, pitch and distance stay fixed.
+
+In `summary.md`, compare the F12 GI row's p50, p99 and peak between segments on the render thread and GPU (GPU stages on Vulkan only).
+The row sums `gi` and `lamp-shadows` per frame. Each stage also has its own peak. The table includes the peak frame's interval and
+the next one because `frame_ms` includes the previous frame's tail. Estimate yaw in degrees from `frames.csv` as
+`240 × (t − first spin t) mod 360`.
+
+**Observed** (2026-12-24, Linux Release, Vulkan, RX 9070 XT, Extreme, headless 1920×1080, two runs): 39 of 40 turns had their
+largest `gpu_gi` sample near yaw 213° (211–215°). Frame p99 rose from 9.2–9.6 ms stationary to 26.5–26.6 ms turning.
+
+#### GI diagnostics
+
+`MEITOU_GI_DIAG=1` with any play benchmark writes `gi-diag.csv` beside `frames.csv` (same `frame` index; `GiDiag` and `GiDiagText`
+list the columns). Without it nothing is recorded and the other outputs are unchanged.
+
+- Per frame: the drawn yaw and eye, the traced scene's commit cell, commit and origin shift, and the profiler's `gi` and `lamp-shadows`
+  stages on both sides, kept apart.
+- `cpu_*`: render-thread time of the GI's parts: the lamps, `GiScene.Update` and each of its steps, terrain requests and installs, the
+  foliage gathering, lamp tiles, the sun volume, probes, traced sun, resolve, lamp shadows, character occlusion, reflections.
+- `gpu_*` (Vulkan only): timestamp spans in the frame's own query pool, read a frame ring later without waiting: the scene's opening barrier,
+  each update step, terrain barrier, builds and compacted copies, grass copies, refits and map, the top level's barrier and build, the closing
+  barrier, lamp tiles, sun volume, probe barrier, trace and blend, traced sun rays and filter, radiance cache and its trace, resolve, reflections.
+- Counts per terrain grid (requested, sampled, built, compacted, dropped), foliage block, mesh builds and copies, grass patches and builds, and the
+  top level's instances, changed instances and refits; reasons for each terrain request and install, a foliage gathering, a grass gathering,
+  the grass map and the top level's mode.
+- An empty time was not measured (its part did not run or its timestamps never came back); an empty count is 0. Metal fills the shared CPU
+  columns only.
+
+Analyze benchmark outputs locally or remotely with [`tools/scripts/bench-analyze.py`](../tools/scripts/bench-analyze.py)
+(`summary`, `compare`, `verify-gi`, `gi-spikes`, `inspect`; pass `--ssh <host>` to run it over SSH without remote temp files).
 
 Detailed logs/screenshots belong outside the repository. Evidence for original-game claims
 belongs with the corresponding research and its Verified/Observed/Unknown label.

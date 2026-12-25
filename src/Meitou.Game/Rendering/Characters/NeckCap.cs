@@ -14,46 +14,165 @@ namespace Meitou.Game.Rendering.Characters;
 internal static class NeckCap
 {
     /// <summary>
+    /// Bounded shared pool of <see cref="ScratchBuffers"/> workspaces reused across <see cref="ThreadPool"/> and worker threads.
+    /// </summary>
+    static readonly ScratchBuffers?[] ScratchPool = new ScratchBuffers?[Math.Max(Environment.ProcessorCount * 2, 16)];
+
+    /// <summary>
+    /// Rents a reusable <see cref="ScratchBuffers"/> workspace from <see cref="ScratchPool"/> or creates one when all slots are busy.
+    /// </summary>
+    static ScratchBuffers RentScratch()
+    {
+        var slots = ScratchPool;
+        int start = Environment.CurrentManagedThreadId % slots.Length;
+        for (int i = 0; i < slots.Length; i++)
+        {
+            int idx = (start + i) % slots.Length;
+            if (slots[idx] is not null && Interlocked.Exchange(ref slots[idx], null) is { } s) return s;
+        }
+        return new ScratchBuffers();
+    }
+
+    /// <summary>
+    /// Returns <paramref name="scratch"/> to <see cref="ScratchPool"/> if a free slot is available.
+    /// </summary>
+    static void ReturnScratch(ScratchBuffers scratch)
+    {
+        var slots = ScratchPool;
+        int start = Environment.CurrentManagedThreadId % slots.Length;
+        for (int i = 0; i < slots.Length; i++)
+        {
+            int idx = (start + i) % slots.Length;
+            if (slots[idx] is null && Interlocked.CompareExchange(ref slots[idx], scratch, null) is null) return;
+        }
+    }
+
+    /// <summary>
+    /// Reusable collections for <see cref="Build"/> and <see cref="RimEdges"/>.
+    /// </summary>
+    sealed class ScratchBuffers
+    {
+        /// <summary>
+        /// All skinned vertices collected from the body parts.
+        /// </summary>
+        public readonly List<Vertex> All = [];
+
+        /// <summary>
+        /// Visible triangle edges before filtering against hidden edges.
+        /// </summary>
+        public readonly List<(int A, int B)> VisibleEdges = [];
+
+        /// <summary>
+        /// Undirected edges belonging to hidden triangles.
+        /// </summary>
+        public readonly HashSet<(Vector3, Vector3)> HiddenEdges = [];
+
+        /// <summary>
+        /// Rim edges that border hidden triangles.
+        /// </summary>
+        public readonly List<(int A, int B)> Rim = [];
+
+        /// <summary>
+        /// Staging cap vertices before creating the final exact-sized array.
+        /// </summary>
+        public readonly List<Vertex> Vertices = [];
+
+        /// <summary>
+        /// Staging cap indices before creating the final exact-sized array.
+        /// </summary>
+        public readonly List<uint> Indices = [];
+
+        /// <summary>
+        /// Resets all scratch collections while retaining their backing arrays.
+        /// </summary>
+        public void Clear()
+        {
+            All.Clear();
+            VisibleEdges.Clear();
+            HiddenEdges.Clear();
+            Rim.Clear();
+            Vertices.Clear();
+            Indices.Clear();
+        }
+    }
+
+    /// <summary>
     /// The cap of <paramref name="body"/> (its vertices marked by <c>CharacterContent.MarkBody</c>), one skinned part; null when the body has no head
     /// vertices. <paramref name="head"/>: the cut-off head's cap instead, over the rim of its triangles that have only head vertices (the triangles
     /// across the cut are drawn by neither side).
     /// </summary>
     public static ModelPart? Build(Model body, bool head = false)
     {
-        var all = new List<Vertex>();
-        var rim = RimEdges(body, head, all);
-        if (rim.Count < 3) return null;
+        if (!HasMixedHeadVertices(body)) return null;
 
-        var vertices = new List<Vertex>();
-        var indices = new List<uint>();
-        foreach (var group in JoinRims(all, rim))
+        var scratch = RentScratch();
+        scratch.Clear();
+        try
         {
-            var edges = group.ToList();
-            if (edges.Count < 3) continue;
-            AddFan(all, edges, vertices, indices, head);
+            var all = scratch.All;
+            var rim = RimEdges(body, head, all, scratch.VisibleEdges, scratch.HiddenEdges, scratch.Rim);
+            if (rim.Count < 3) return null;
+
+            var vertices = scratch.Vertices;
+            var indices = scratch.Indices;
+            foreach (var group in JoinRims(all, rim))
+            {
+                var edges = group.ToList();
+                if (edges.Count < 3) continue;
+                AddFan(all, edges, vertices, indices, head);
+            }
+
+            if (indices.Count == 0) return null;
+            return new ModelPart
+            {
+                SubMeshIndex = 0,
+                MaterialName = "neck cap",
+                Vertices = [.. vertices],
+                Indices = [.. indices],
+                HasUv = true,
+                HasTangents = true,
+                Skinned = true,
+            };
         }
-
-        if (indices.Count == 0) return null;
-        return new ModelPart
+        finally
         {
-            SubMeshIndex = 0,
-            MaterialName = "neck cap",
-            Vertices = [.. vertices],
-            Indices = [.. indices],
-            HasUv = true,
-            HasTangents = true,
-            Skinned = true,
-        };
+            scratch.Clear();
+            ReturnScratch(scratch);
+        }
+    }
+
+    /// <summary>
+    /// Returns true if the skinned parts of <paramref name="body"/> contain at least one head vertex and one non-head vertex.
+    /// </summary>
+    static bool HasMixedHeadVertices(Model body)
+    {
+        bool seenHead = false, seenBody = false;
+        foreach (var part in body.Parts)
+        {
+            if (!part.Skinned) continue;
+            var verts = part.Vertices;
+            for (int i = 0; i < verts.Length; i++)
+            {
+                if (IsHead(in verts[i])) seenHead = true;
+                else seenBody = true;
+                if (seenHead && seenBody) return true;
+            }
+        }
+        return false;
     }
 
     /// <summary>
     /// The skinned parts' vertices into <paramref name="all"/>, and the visible triangles' edges that a hidden triangle shares (the rim of the
     /// hole).
     /// </summary>
-    static List<(int A, int B)> RimEdges(Model body, bool head, List<Vertex> all)
+    static List<(int A, int B)> RimEdges(
+        Model body,
+        bool head,
+        List<Vertex> all,
+        List<(int A, int B)> visibleEdges,
+        HashSet<(Vector3, Vector3)> hiddenEdges,
+        List<(int A, int B)> rim)
     {
-        var visibleEdges = new List<(int A, int B)>();
-        var hiddenEdges = new HashSet<(Vector3, Vector3)>();
         foreach (var part in body.Parts)
         {
             if (!part.Skinned) continue;
@@ -64,15 +183,27 @@ internal static class NeckCap
             {
                 int a = first + (int)idx[t], b = first + (int)idx[t + 1], c = first + (int)idx[t + 2];
                 bool hidden = head ? !(IsHead(all[a]) && IsHead(all[b]) && IsHead(all[c])) : IsHead(all[a]) || IsHead(all[b]) || IsHead(all[c]);
-                foreach (var (p, q) in new[] { (a, b), (b, c), (c, a) })
+                if (hidden)
                 {
-                    if (hidden) hiddenEdges.Add(Key(all[p].Position, all[q].Position));
-                    else visibleEdges.Add((p, q));
+                    hiddenEdges.Add(Key(all[a].Position, all[b].Position));
+                    hiddenEdges.Add(Key(all[b].Position, all[c].Position));
+                    hiddenEdges.Add(Key(all[c].Position, all[a].Position));
+                }
+                else
+                {
+                    visibleEdges.Add((a, b));
+                    visibleEdges.Add((b, c));
+                    visibleEdges.Add((c, a));
                 }
             }
         }
 
-        return visibleEdges.Where(e => hiddenEdges.Contains(Key(all[e.A].Position, all[e.B].Position))).ToList();
+        for (int i = 0; i < visibleEdges.Count; i++)
+        {
+            var e = visibleEdges[i];
+            if (hiddenEdges.Contains(Key(all[e.A].Position, all[e.B].Position))) rim.Add(e);
+        }
+        return rim;
     }
 
     /// <summary>

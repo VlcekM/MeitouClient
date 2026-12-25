@@ -166,7 +166,8 @@ The views that list or count over the whole world are made again every 4 to 30 t
 `FactionViewCache`, `WorkSiteViews`, `OwnedTownViews`), and one outpost in 15 has its level counted at each publish (`OutpostViews`).
 One wild site starts loading a tick (`SpreadsWildStarts`), those started within a second share the counts of the population's squads (`SharedCountSeconds`),
 and at most one town is registered for a human faction's house a population check (`RegisterHumanHouses`). A town's rooms and lamps are worked out on the
-population's build thread (`ISightSource.Prepare`) before it is registered. The navmesh queue is ranked at most every 0.1 s (`NavBuildQueue.ServerRankSeconds`).
+population's build thread (`ISightSource.Prepare`) before it is registered. During incremental activation the spawn preamble follows on a later tick.
+The navmesh queue is ranked at most every 0.1 s (`NavBuildQueue.ServerRankSeconds`).
 A tick published again, after a command in a paused game, remakes all of these (`World.RepeatedPublish`).
 
 **Lookups that do not grow with the world** (both modes, same answers). A finder that only takes what stands in its character's town walks that town's
@@ -1066,7 +1067,7 @@ simulation thread; publish results at boundaries.
 `World.PreparePopulation` queues nearby residents/wild squads, activates existing nearby roaming
 platoons and drains completed builds during loading. It publishes matching snapshots without advancing
 ticks, game hours, AI, movement or roaming timers; readiness includes navmesh-gated sites.
-The original builds one queued squad request per rendered frame on the main thread (`FUN_140583310` pops one from the locked deque at world `+0x4a0` and builds it with `FUN_140581770`, **Verified**). Meitou, one tick standing for a frame: behind the loading screen all finished builds are taken; in play each tick finishes at most one roaming platoon build, else one squad of the finished wild builds (a wild build's site is marked loaded with its last squad); towns are built whole (`FUN_140583a10`, not this queue).
+The original builds one queued squad request per rendered frame on the main thread (`FUN_140583310` pops one from the locked deque at world `+0x4a0` and builds it with `FUN_140581770`, **Verified**). Meitou, one tick standing for a frame: behind the loading screen (`PrepareLoading` with `_drainAll`, or `World.LoadingScreen`) all finished builds are taken and town commits complete synchronously; in play each tick finishes at most one roaming platoon build, else one squad of the finished wild builds (a wild build's site is marked loaded with its last squad). Towns are built whole on the worker (`FUN_140583a10`, not this queue), and outside `BehindLoadingScreen(world)` `CommitTown` amortizes activation across ticks (`FixtureRegistry.RegisterSiteStep` at `RegisterBuildingsPerTick = 5` buildings/tick keeping `IsRegistered(site)` false until complete, then preamble, then `SpawnSquadsPerTick = 4` squads/tick, guarded against `TickPhases.PopulationCheck` ticks) before running `ItemSlots.RegisterSite` and marking `SiteStatus.Loaded`; `Unload`, `ResetZone`, `PrepareLoading`, and `SaveCapture.BeginState` (`FlushPartialSpawns`) drain or discard pending partial spawns synchronously.
 
 ### Unique characters
 
@@ -2472,7 +2473,7 @@ Hub bar's Ninja Guards "Thief!" with DA 6 (#1251, **Observed** with the probe on
 ## Cages, beds and locks
 
 `Locks/`: `World.Fixtures` (`FixtureRegistry`) holds every door, `has lock` container, cage (function 8, pole/peeler
-`Restrains`) and bed of a town (a destroyed building: no doors or own lock, `TownBuilding.Destroyed`), registered once when the population first spawns the town (`RegisterSite`), kept on
+`Restrains`) and bed of a town (a destroyed building: no doors or own lock, `TownBuilding.Destroyed`), registered once when the population first spawns the town (`RegisterSite`, or incrementally outside the loading screen via `RegisterSiteStep` at 5 buildings/tick while keeping `IsRegistered(site)` false until all buildings are registered and `Bind`/`EmptyPurchased` run; any synchronous `RegisterSite` call finishes remaining buildings at once), kept on
 unload, hashed only once non-empty. A town in which a loaded save gives a human faction a house is registered as soon as that house's zone is
 active (`PopulationSystem.RegisterHumanHouses`, engine choice, #3409): the town itself waits for its own zone and the navmesh of all its zones,
 and until a rebuilt house has its site it is drawn as the level's ruin, with the furniture placed in it standing free. A town squad with a home
@@ -3386,7 +3387,7 @@ crafting benches, generators and batteries. Facts: [production](game/buildings-p
   the rock's output (5) until taken: a left click selects the rock and opens its machine window once it has been mined (**Observed** by the
   owner: the base game's ore is picked up by hand); once mined, the held right-click menu adds Loot (26, [ui-input](game/ui-input.md#context-menu-verbs)),
   which walks the selection to the miner's walk point (`RockGoal`) and opens that window beside the character's inventory; or a storage within the haulers' 4.246733e7 bound takes it as for any machine. Engine choices: the rock is picked by its mesh's triangles where the instance places them (the original picks its building's collision); its radius, the longest half-extent of the mesh's bounds box scaled by the instance and at least `NodeRadius` 25, sizes its resource richness (the original takes the mesh's bounds the same way); without the mesh file a rock is picked as a sphere of 25 round its origin; the pointer over a rock is `mine` for a mine, else `use` (with characters selected, after sites and doors, as the click order is); level-placed `is foliage`
-  buildings (not drawn, not in `FoliageResourceNodes`) cannot be mined. An NPC town's farms and producers are machines of their own from its registration, saved in their buildings' zone states (`TownWork`, [NPC town machines](game/buildings-production.md#npc-town-machines)).
+  buildings (not drawn, not in `FoliageResourceNodes`) cannot be mined. An NPC town's farms and producers are machines of their own from its registration, saved in their buildings' zone states (`TownWork`, [NPC town machines](game/buildings-production.md#npc-town-machines)); `ProductionSystem.WarmForPlay` pre-warms `MachineData`, town/power lookup caches, wind rotors, and power-frame methods behind the loading screen (`PrepareLoading` / `World.LoadingScreen`).
 - **Town training dummies** (`ProductionSystem.TownDummy`, fixtures `FixtureKind.Training`, UI `FurnitureUse`). A town building's BF_TRAINING
   furniture (its interior layout's, or the building itself) is a fixture `<building>@dummy<n>` (n in layout order) of the building's owner; like a rock it is no
   registry site, so it is neither drawn, saved nor built: the production system makes a complete site of it once its town has registered, and its machine is kept in

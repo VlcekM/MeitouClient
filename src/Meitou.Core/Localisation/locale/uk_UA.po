@@ -12856,6 +12856,18 @@ msgstr "Увага: увімкнено автоматичну заміну бу�
 msgid "Skipped {1} duplicated buildings and {2} duplicated nodes saving this layout"
 msgstr "Під час збереження пропущено повторів: будівель {1}, вузлів {2}"
 
+msgid "Hub spin"
+msgstr "Оберт Хабу"
+
+msgid "Rapid rotation at maximum zoom out"
+msgstr "Швидке обертання на максимальному віддаленні"
+
+msgid "Hub spin: rapid rotation at maximum zoom out"
+msgstr "Оберт Хабу: швидке обертання на максимальному віддаленні"
+
+msgid "Fast orbit"
+msgstr "Швидка орбіта"
+
 msgid "No navmesh loaded."
 msgstr "Навігаційну сітку не завантажено."
 

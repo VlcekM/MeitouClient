@@ -395,6 +395,12 @@ public sealed partial class ProductionSystem
     }
 
     /// <summary>
+    /// Most town machines created per tick outside the loading screen (<see cref="TownMachines"/>), so registering a large town spreads its
+    /// machine initialization across a few ticks instead of spiking one frame.
+    /// </summary>
+    const int TownMachinesBudget = 8;
+
+    /// <summary>
     /// Every registered town's buildings that are machines get them (serial): the original makes every building of a loaded zone as its class,
     /// ProductionBuilding and FarmBuilding among them, with its production state from the saved GAMESTATE_BUILDING, so a mine's output and a farm's
     /// crop are there from the start for its workers, the player's loot and the AI's input finder; a farm grows and an unattended producer (an
@@ -418,7 +424,21 @@ public sealed partial class ProductionSystem
         }
 
         if (registered) JobMachines(world);
-        if (_townWaiting.Count > 0) _townWaiting.RemoveAll(w => MadeTownMachine(world, w.Building, w.Piece, w.Owner));
+        if (_townWaiting.Count == 0) return;
+
+        int budget = world.LoadingScreen ? int.MaxValue : TownMachinesBudget;
+        int made = 0, write = 0;
+        for (int i = 0; i < _townWaiting.Count; i++)
+        {
+            var w = _townWaiting[i];
+            if (made < budget && MadeTownMachine(world, w.Building, w.Piece, w.Owner))
+            {
+                made++;
+                continue;
+            }
+            _townWaiting[write++] = w;
+        }
+        if (write < _townWaiting.Count) _townWaiting.RemoveRange(write, _townWaiting.Count - write);
     }
 
     /// <summary>

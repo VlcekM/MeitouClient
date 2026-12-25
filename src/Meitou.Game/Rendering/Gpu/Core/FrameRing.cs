@@ -27,9 +27,13 @@ public sealed unsafe class FrameRing : IDisposable
         /// </summary>
         public Fence Fence;
         /// <summary>
-        /// The deletions to run once the slot's frame has completed (swapped for a new list when run).
+        /// The deletions to run once the slot's frame has completed.
         /// </summary>
         public List<Action> Deletions = new();
+        /// <summary>
+        /// Reusable swap buffer drained by <see cref="RunDeletions"/> so <see cref="Deletions"/> keeps its capacity across frames.
+        /// </summary>
+        public List<Action> RunningDeletions = new();
         /// <summary>
         /// Submitted and not yet seen complete.
         /// </summary>
@@ -415,11 +419,19 @@ public sealed unsafe class FrameRing : IDisposable
                     return;
                 }
                 list = s.Deletions;
-                s.Deletions = new List<Action>();
+                s.Deletions = s.RunningDeletions;
+                s.RunningDeletions = list;
             }
-            foreach (var a in list)
+            try
             {
-                a();
+                foreach (var a in list)
+                {
+                    a();
+                }
+            }
+            finally
+            {
+                list.Clear();
             }
         }
     }

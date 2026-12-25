@@ -2175,13 +2175,38 @@ public sealed partial class World
     }
 
     /// <summary>
+    /// <summary>
+    /// Thread-local staging list reused by <see cref="ItemsOf"/> so publishing avoids LINQ and resize allocations.
+    /// </summary>
+    [ThreadStatic]
+    static List<InventoryItemView>? s_itemViews;
+
+    /// <summary>
     /// The inventory panel's items shown in a grid, with <paramref name="steal"/>'s stealing chance of each (null: none);
     /// <paramref name="withoutDeath"/>: none of the main grid's death items.
     /// </summary>
     IReadOnlyList<InventoryItemView> ItemsOf(Items.Inventory grid, int faction, PopulationData? population,
-        Func<Items.ItemInstance, float?>? steal = null, bool withoutDeath = false) =>
-        Array.AsReadOnly(grid.Shown().Where(shown => !withoutDeath || shown.Item is not { Death: true, Section: "main" })
-            .Select(shown => ItemViewOf(shown.Index, shown.Item, faction, population, steal)).ToArray());
+        Func<Items.ItemInstance, float?>? steal = null, bool withoutDeath = false)
+    {
+        if (grid.Items.Count == 0) return Array.Empty<InventoryItemView>();
+
+        var views = s_itemViews ??= [];
+        views.Clear();
+        try
+        {
+            foreach (var shown in grid.Shown())
+            {
+                if (withoutDeath && shown.Item is { Death: true, Section: "main" }) continue;
+                views.Add(ItemViewOf(shown.Index, shown.Item, faction, population, steal));
+            }
+
+            return views.Count == 0 ? Array.Empty<InventoryItemView>() : Array.AsReadOnly(views.ToArray());
+        }
+        finally
+        {
+            views.Clear();
+        }
+    }
 
     /// <summary>
     /// One item of <see cref="ItemsOf"/>, with its stolen mark for its holder's <paramref name="faction"/> (<see cref="WithStolenMark"/>).

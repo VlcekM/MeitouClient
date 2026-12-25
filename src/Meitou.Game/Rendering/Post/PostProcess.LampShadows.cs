@@ -106,6 +106,11 @@ public sealed unsafe partial class PostProcess
     Target2D? _lampLost, _lampTotal, _lampTotal1, _lampScratch, _lampFiltered;
 
     /// <summary>
+    /// Scene colour format for which the tiled lamp-shadow apply and floor pipelines were last warmed.
+    /// </summary>
+    InternalFormat _lampShadowWarmedFormat;
+
+    /// <summary>
     /// The layers the last frame's lamps were dealt into and the rounds they were worked in (0 before the pass ran).
     /// </summary>
     public (int Layers, int Rounds) LampShadowLayers => _lampShadowTrace is { } t ? (t.LayersLast, t.RoundsLast) : default;
@@ -129,8 +134,10 @@ public sealed unsafe partial class PostProcess
     {
         var (colour, depth, surface) = (_sceneColour, _sceneDepth, _giAlbedo);
         if (!Options.LampShadows || GiResolve <= 0 || surface is null || colour is null || depth is null || !_haveScene) return;
-        if (scene?.Top is null || lamps is null || lamps.Grid.W <= 0 || !SupportsStorage(InternalFormat.Rgba16F))
-            return;
+        if (!SupportsStorage(InternalFormat.Rgba16F)) return;
+
+        WarmLampShadowApplyPipelines(colour.Format);
+        if (scene?.Top is null || lamps is null || lamps.Grid.W <= 0) return;
 
         MarkScene();
         var trace = _lampShadowTrace ??= new Gi.LampShadowPass(Gpu, SharedPenumbra());
@@ -164,6 +171,26 @@ public sealed unsafe partial class PostProcess
 
         ApplyLampShadows(colour, perLamp ? null : _lampFiltered, perLamp ? total1 : _lampTotal, total1,
             TracedTermTarget is not null ? _tracedTerm : null, perLamp);
+    }
+
+    /// <summary>
+    /// Ensures the tiled lamp-shadow apply and floor pipelines exist and are compiled for both the scene colour and linear lamps-apart formats.
+    /// </summary>
+    void WarmLampShadowApplyPipelines(InternalFormat colourFormat)
+    {
+        if (_lampShadowApplyTiled is not null && _lampShadowWarmedFormat == colourFormat) return;
+
+        _lampShadowWarmedFormat = colourFormat;
+        _lampShadowApplyTiled ??= new LampShadowApplyPass(Gpu, perLamp: true);
+        WarmPass(_lampShadowApplyTiled.P, colourFormat, GiSubtractState);
+        if (colourFormat != InternalFormat.R11FG11FB10F)
+            WarmPass(_lampShadowApplyTiled.P, InternalFormat.R11FG11FB10F, GiSubtractState);
+
+        if (colourFormat != InternalFormat.R11FG11FB10F)
+        {
+            _lampShadowFloor ??= new LampShadowFloorPass(Gpu);
+            WarmPass(_lampShadowFloor.P, colourFormat, LampShadowFloorState);
+        }
     }
 
     /// <summary>

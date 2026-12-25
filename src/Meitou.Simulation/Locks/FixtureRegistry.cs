@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Globalization;
 using System.Numerics;
 using Meitou.Data;
@@ -899,16 +900,67 @@ public sealed partial class FixtureRegistry
     const float LevelUp = 0.9999f;
 
     /// <summary>
+    /// Enables simulation sub-span diagnostics when <c>MEITOU_SIM_DIAG=1</c>.
+    /// </summary>
+    static readonly bool SimDiag = Environment.GetEnvironmentVariable("MEITOU_SIM_DIAG") == "1";
+
+    /// <summary>
+    /// Next building index per site currently mid-registration during amortized town loading (<see cref="RegisterSiteStep"/>).
+    /// </summary>
+    readonly Dictionary<int, int> _partialSites = [];
+
+    /// <summary>
+    /// Whether <paramref name="site"/> has buildings partially registered without yet completing <see cref="RegisterSite"/>.
+    /// </summary>
+    internal bool IsPartial(int site) => _partialSites.ContainsKey(site);
+
+    /// <summary>
     /// Registers the fixtures of a town's buildings (<see cref="TownSite.Buildings"/>) once, then binds the held characters whose
     /// <see cref="CharacterCold.InWhat"/> names one. Their rooms and lamps go to <see cref="World.Sight"/> with them.
     /// </summary>
-    public void RegisterSite(World world, PopulationData data, int site)
+    public void RegisterSite(World world, PopulationData data, int site) => RegisterSiteStep(world, data, site, int.MaxValue);
+
+    /// <summary>
+    /// Registers up to <paramref name="maxBuildings"/> buildings of <paramref name="site"/> in deterministic building order, returning
+    /// <see langword="true"/> once every building is registered, <see cref="Bind"/> has run and <see cref="IsRegistered"/> is set.
+    /// </summary>
+    internal bool RegisterSiteStep(World world, PopulationData data, int site, int maxBuildings)
     {
-        if (site < 0 || site >= data.Sites.Count || !_sites.Add(site)) return;
+        if (site < 0 || site >= data.Sites.Count || _sites.Contains(site)) return true;
+
+        long t0 = SimDiag ? Stopwatch.GetTimestamp() : 0;
+        var town = data.Sites[site];
+        var buildings = town.Buildings;
+        int cursor = _partialSites.GetValueOrDefault(site);
+        int end = maxBuildings == int.MaxValue ? buildings.Count : Math.Min(buildings.Count, cursor + maxBuildings);
         int townFaction = data.FactionOfSite(site);
-        foreach (var b in data.Sites[site].Buildings) RegisterWithSight(world, data, site, b, townFaction);
+        for (int i = cursor; i < end; i++) RegisterWithSight(world, data, site, buildings[i], townFaction);
+
+        if (end < buildings.Count)
+        {
+            _partialSites[site] = end;
+            if (SimDiag)
+            {
+                double ms = (Stopwatch.GetTimestamp() - t0) * 1000.0 / Stopwatch.Frequency;
+                Console.WriteLine(string.Create(CultureInfo.InvariantCulture,
+                    $"simdiag   fixtures.step tick={world.Tick} site={site}({town.Town.Name}) bldgs={cursor}..{end}/{buildings.Count} ms={ms:F2}"));
+            }
+
+            return false;
+        }
+
+        _partialSites.Remove(site);
+        _sites.Add(site);
         Bind(world);
         EmptyPurchased(world, site);
+        if (SimDiag)
+        {
+            double ms = (Stopwatch.GetTimestamp() - t0) * 1000.0 / Stopwatch.Frequency;
+            Console.WriteLine(string.Create(CultureInfo.InvariantCulture,
+                $"simdiag   fixtures.step tick={world.Tick} site={site}({town.Town.Name}) bldgs={cursor}..{end}/{buildings.Count} done ms={ms:F2}"));
+        }
+
+        return true;
     }
 
     /// <summary>

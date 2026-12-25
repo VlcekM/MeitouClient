@@ -25,6 +25,40 @@ public static class OgreMeshWeld
     }
 
     /// <summary>
+    /// Bounded shared pool of <see cref="WeldScratch"/> workspaces so <see cref="ThreadPool"/> churn never reallocates per-thread LOH buffers.
+    /// </summary>
+    static readonly WeldScratch?[] ScratchPool = new WeldScratch?[Math.Max(Environment.ProcessorCount * 2, 16)];
+
+    /// <summary>
+    /// Rents a reusable <see cref="WeldScratch"/> workspace from <see cref="ScratchPool"/> or creates one when all slots are busy.
+    /// </summary>
+    static WeldScratch RentScratch()
+    {
+        var slots = ScratchPool;
+        int start = Environment.CurrentManagedThreadId % slots.Length;
+        for (int i = 0; i < slots.Length; i++)
+        {
+            int idx = (start + i) % slots.Length;
+            if (slots[idx] is not null && Interlocked.Exchange(ref slots[idx], null) is { } s) return s;
+        }
+        return new WeldScratch();
+    }
+
+    /// <summary>
+    /// Returns a <see cref="WeldScratch"/> workspace to <see cref="ScratchPool"/> if a free slot is available.
+    /// </summary>
+    static void ReturnScratch(WeldScratch scratch)
+    {
+        var slots = ScratchPool;
+        int start = Environment.CurrentManagedThreadId % slots.Length;
+        for (int i = 0; i < slots.Length; i++)
+        {
+            int idx = (start + i) % slots.Length;
+            if (slots[idx] is null && Interlocked.CompareExchange(ref slots[idx], scratch, null) is null) return;
+        }
+    }
+
+    /// <summary>
     /// 1 when the frame is left-handed (a Float4 tangent's w below 0, or the binormal against cross(normal, tangent)), else 0.
     /// </summary>
     static byte Handedness(int v, Column? normal, Column? tangent, Column? binormal, bool tangentW)
@@ -36,23 +70,159 @@ public static class OgreMeshWeld
     }
 
     /// <summary>
-    /// The sum of each group's members' (each normalized) vectors of <paramref name="column"/>; zero-length vectors are left out.
+    /// Maximum vertex count retained per pooled <see cref="WeldScratch"/> instance.
     /// </summary>
-    static Vector3[] Sums(Column column, uint[] remap, int count)
+    sealed class WeldScratch
     {
-        var sums = new Vector3[count];
+        /// <summary>
+        /// Maximum vertex count retained per slot in <see cref="ScratchPool"/>.
+        /// </summary>
+        public const int MaxRetainedVertices = 262_144;
+
+        /// <summary>
+        /// Reusable hash bucket array.
+        /// </summary>
+        public int[] Buckets = [];
+
+        /// <summary>
+        /// Reusable bucket chain array.
+        /// </summary>
+        public int[] Next = [];
+
+        /// <summary>
+        /// Reusable arena byte offsets per group.
+        /// </summary>
+        public int[] KeyOffsets = [];
+
+        /// <summary>
+        /// Reusable arena key lengths per group.
+        /// </summary>
+        public int[] KeyLengths = [];
+
+        /// <summary>
+        /// Reusable key hashes per group.
+        /// </summary>
+        public int[] KeyHashes = [];
+
+        /// <summary>
+        /// Reusable bone-assignment prefix sums per vertex.
+        /// </summary>
+        public int[] BoneStart = [];
+
+        /// <summary>
+        /// Reusable single-vertex key buffer.
+        /// </summary>
+        public byte[] Key = new byte[256];
+
+        /// <summary>
+        /// Reusable vertex-to-group remap array.
+        /// </summary>
+        public uint[] Remap = [];
+
+        /// <summary>
+        /// Reusable filtered and sorted bone assignments array.
+        /// </summary>
+        public OgreBoneAssignment[] Assignments = [];
+
+        /// <summary>
+        /// Reusable tangent vector sums per group.
+        /// </summary>
+        public Vector3[] TangentSums = [];
+
+        /// <summary>
+        /// Reusable binormal vector sums per group.
+        /// </summary>
+        public Vector3[] BinormalSums = [];
+
+        /// <summary>
+        /// Reusable ordered source buffers list.
+        /// </summary>
+        public readonly List<KeyValuePair<ushort, OgreVertexBuffer>> Sources = [];
+
+        /// <summary>
+        /// Reusable poses list for the active submesh.
+        /// </summary>
+        public readonly List<OgrePose> Poses = [];
+
+        /// <summary>
+        /// Reusable first-vertex-per-group index buffer.
+        /// </summary>
+        public int[] First = [];
+
+        /// <summary>
+        /// Reusable vertex-to-pose-offsets lookup.
+        /// </summary>
+        public readonly Dictionary<uint, List<(int Pose, OgrePoseVertex Vertex)>> PoseEntries = [];
+
+        /// <summary>
+        /// Pool of pose entry lists returned on reset.
+        /// </summary>
+        public readonly Stack<List<(int Pose, OgrePoseVertex Vertex)>> PoseListPool = new();
+
+        /// <summary>
+        /// Reusable set of index arrays already remapped in place for shared LOD levels.
+        /// </summary>
+        public readonly HashSet<uint[]> DoneIndices = new(ReferenceEqualityComparer.Instance);
+
+        /// <summary>
+        /// Ensures <paramref name="array"/> has at least <paramref name="length"/> elements, doubling to avoid repeated stepwise reallocations on
+        /// worker threads, and retains reasonable capacities on this scratch instance.
+        /// </summary>
+        public static T[] Ensure<T>(ref T[] array, int length, int maxRetained = MaxRetainedVertices)
+        {
+            if (array.Length >= length) return array;
+
+            int cap = Math.Max(length, array.Length == 0 ? 16384 : array.Length * 2);
+            var next = new T[cap];
+            if (cap <= maxRetained) array = next;
+            return next;
+        }
+
+        /// <summary>
+        /// Clears all per-run lists and dictionaries, pooling pose lists back without retaining stale references.
+        /// </summary>
+        public void Reset()
+        {
+            Sources.Clear();
+            Poses.Clear();
+            DoneIndices.Clear();
+            if (PoseEntries.Count > 0)
+            {
+                foreach (var list in PoseEntries.Values)
+                {
+                    list.Clear();
+                    if (PoseListPool.Count < 4096) PoseListPool.Push(list);
+                }
+                PoseEntries.Clear();
+            }
+        }
+    }
+
+    /// <summary>
+    /// Orders bone assignments by vertex, then bone, then weight without allocating closures.
+    /// </summary>
+    static readonly Comparer<OgreBoneAssignment> AssignmentComparer = Comparer<OgreBoneAssignment>.Create(static (a, b) =>
+        a.VertexIndex != b.VertexIndex ? a.VertexIndex.CompareTo(b.VertexIndex)
+        : a.BoneIndex != b.BoneIndex ? a.BoneIndex.CompareTo(b.BoneIndex)
+        : a.Weight.CompareTo(b.Weight));
+
+    /// <summary>
+    /// Accumulates the sum of normalized vectors of <paramref name="column"/> into <paramref name="sums"/> by <paramref name="remap"/> group.
+    /// </summary>
+    static void Sums(Column column, ReadOnlySpan<uint> remap, Span<Vector3> sums)
+    {
+        sums.Clear();
         for (int v = 0; v < remap.Length; v++)
         {
             var d = column.Vector(v);
-            if (d.LengthSquared() > 1e-12f) sums[remap[v]] += Vector3.Normalize(d);
+            if (d.LengthSquared() > 1e-12f) sums[(int)remap[v]] += Vector3.Normalize(d);
         }
-        return sums;
     }
 
     /// <summary>
     /// Writes each group's normalized sum into its packed vertex, unless the sum is near zero.
     /// </summary>
-    static void Write(byte[] packed, int stride, OgreVertexElement element, Vector3[] sums)
+    static void Write(byte[] packed, int stride, OgreVertexElement element, ReadOnlySpan<Vector3> sums)
     {
         for (int g = 0; g < sums.Length; g++)
         {
@@ -86,14 +256,12 @@ public static class OgreMeshWeld
     }
 
     /// <summary>
-    /// The index buffer with every index below the vertex count renumbered to its group.
+    /// Renumbers every index in <paramref name="indices"/> below <paramref name="remap"/>'s length in place.
     /// </summary>
-    static OgreIndexBuffer Remapped(OgreIndexBuffer buffer, uint[] remap)
+    static void RemapInPlace(uint[] indices, ReadOnlySpan<uint> remap)
     {
-        var indices = new uint[buffer.Indices.Length];
         for (int i = 0; i < indices.Length; i++)
-            indices[i] = buffer.Indices[i] < remap.Length ? remap[buffer.Indices[i]] : buffer.Indices[i];
-        return buffer with { Indices = indices };
+            if (indices[i] < (uint)remap.Length) indices[i] = remap[(int)indices[i]];
     }
 
     /// <summary>
@@ -122,6 +290,11 @@ public static class OgreMeshWeld
         readonly OgreVertexData _data;
 
         /// <summary>
+        /// Reusable workspace for the active <see cref="Run"/>; rented and returned in <see cref="Run"/>.
+        /// </summary>
+        WeldScratch _scratch = null!;
+
+        /// <summary>
         /// The tangent frame's elements (null: not in the mesh).
         /// </summary>
         OgreVertexElement? _tangent, _binormal, _normal;
@@ -132,37 +305,12 @@ public static class OgreMeshWeld
         int _n;
 
         /// <summary>
-        /// The vertex buffers by source, in source order.
+        /// Active bone-assignment count for vertices below <see cref="_n"/>.
         /// </summary>
-        KeyValuePair<ushort, OgreVertexBuffer>[] _sources = [];
+        int _assignmentCount;
 
         /// <summary>
-        /// The submesh's bone assignments (of vertices below the count) sorted by vertex, bone and weight.
-        /// </summary>
-        OgreBoneAssignment[] _assignments = [];
-
-        /// <summary>
-        /// Where each vertex's assignments start in <see cref="_assignments"/>; vertex v's end where v + 1's start.
-        /// </summary>
-        int[] _boneStart = [];
-
-        /// <summary>
-        /// The mesh's poses that target the submesh.
-        /// </summary>
-        OgrePose[] _poses = [];
-
-        /// <summary>
-        /// Each vertex's offsets in those poses, with the pose's index in <see cref="_poses"/>.
-        /// </summary>
-        readonly Dictionary<uint, List<(int Pose, OgrePoseVertex Vertex)>> _poseEntries = [];
-
-        /// <summary>
-        /// The bytes of the key being built (grown as needed).
-        /// </summary>
-        byte[] _key = [];
-
-        /// <summary>
-        /// The bytes of <see cref="_key"/> in use.
+        /// The bytes of <see cref="WeldScratch.Key"/> in use.
         /// </summary>
         int _length;
 
@@ -172,14 +320,29 @@ public static class OgreMeshWeld
         Column? _tangents0, _binormals0;
 
         /// <summary>
-        /// Each vertex's group.
+        /// Each vertex's group for the current run (first <see cref="_n"/> entries).
         /// </summary>
         uint[] _remap = [];
 
         /// <summary>
-        /// Each group's first vertex, the one kept.
+        /// First vertex index kept for each group (<c>0.._firstCount - 1</c>).
         /// </summary>
-        List<int> _first = [];
+        int[] _first = [];
+
+        /// <summary>
+        /// Number of welded vertex groups produced by <see cref="GroupVertices"/>.
+        /// </summary>
+        int _firstCount;
+
+        /// <summary>
+        /// Filtered and sorted bone assignments for the current run.
+        /// </summary>
+        OgreBoneAssignment[] _assignments = [];
+
+        /// <summary>
+        /// Prefix sums into <see cref="_assignments"/> for vertices <c>0.._n</c>.
+        /// </summary>
+        int[] _boneStart = [];
 
         /// <summary>
         /// The weld of submesh <paramref name="s"/> of <paramref name="mesh"/>.
@@ -197,21 +360,32 @@ public static class OgreMeshWeld
         /// </summary>
         public int Run()
         {
-            if (!ReadFrame()) return 0;
-            if (!ReadSources()) return 0;
+            _scratch = RentScratch();
+            _scratch.Reset();
+            try
+            {
+                if (!ReadFrame()) return 0;
+                if (!ReadSources()) return 0;
 
-            SortAssignments();
-            CollectPoses();
+                SortAssignments();
+                CollectPoses();
 
-            GroupVertices();
-            int count = _first.Count;
-            if (count == _n) return 0;
+                GroupVertices();
+                int count = _firstCount;
+                if (count == _n) return 0;
 
-            Repack(count);
-            RemapIndices();
-            CompactAssignments();
-            CompactPoses();
-            return _n - count;
+                Repack(count);
+                RemapIndices();
+                CompactAssignments();
+                CompactPoses();
+                return _n - count;
+            }
+            finally
+            {
+                _scratch.Reset();
+                ReturnScratch(_scratch);
+                _scratch = null!;
+            }
         }
 
         /// <summary>
@@ -235,8 +409,26 @@ public static class OgreMeshWeld
         bool ReadSources()
         {
             _n = (int)_data.VertexCount;
-            _sources = _data.Buffers.OrderBy(b => b.Key).ToArray();
-            foreach (var (_, buffer) in _sources) if (buffer.Data.Length < _n * buffer.VertexSize) return false;
+            var sources = _scratch.Sources;
+            sources.Clear();
+            foreach (var pair in _data.Buffers)
+            {
+                if (pair.Value.Data.Length < _n * pair.Value.VertexSize) return false;
+                sources.Add(pair);
+            }
+
+            // Insertion-sort buffers by source index (usually 1-3 buffers).
+            for (int i = 1; i < sources.Count; i++)
+            {
+                var item = sources[i];
+                int j = i - 1;
+                while (j >= 0 && sources[j].Key > item.Key)
+                {
+                    sources[j + 1] = sources[j];
+                    j--;
+                }
+                sources[j + 1] = item;
+            }
             return true;
         }
 
@@ -246,13 +438,21 @@ public static class OgreMeshWeld
         void SortAssignments()
         {
             // Each vertex's bone assignments in a fixed order: one sort, then its range by a running count.
-            _assignments = _sub.BoneAssignments.Where(a => a.VertexIndex < _n).ToArray();
-            Array.Sort(_assignments, (a, b) =>
-                a.VertexIndex != b.VertexIndex ? a.VertexIndex.CompareTo(b.VertexIndex)
-                : a.BoneIndex != b.BoneIndex ? a.BoneIndex.CompareTo(b.BoneIndex)
-                : a.Weight.CompareTo(b.Weight));
-            _boneStart = new int[_n + 1];
-            foreach (var a in _assignments) _boneStart[a.VertexIndex + 1]++;
+            var src = _sub.BoneAssignments;
+            _assignments = WeldScratch.Ensure(ref _scratch.Assignments, src.Count);
+            int count = 0;
+            for (int i = 0; i < src.Count; i++)
+            {
+                var a = src[i];
+                if (a.VertexIndex < _n) _assignments[count++] = a;
+            }
+
+            _assignmentCount = count;
+            if (count > 1) Array.Sort(_assignments, 0, count, AssignmentComparer);
+
+            _boneStart = WeldScratch.Ensure(ref _scratch.BoneStart, _n + 1, WeldScratch.MaxRetainedVertices + 1);
+            Array.Clear(_boneStart, 0, _n + 1);
+            for (int i = 0; i < count; i++) _boneStart[_assignments[i].VertexIndex + 1]++;
             for (int v = 0; v < _n; v++) _boneStart[v + 1] += _boneStart[v];
         }
 
@@ -261,38 +461,115 @@ public static class OgreMeshWeld
         /// </summary>
         void CollectPoses()
         {
-            _poses = _mesh.Poses.Where(p => p.Target == _s + 1).ToArray();
-            for (int p = 0; p < _poses.Length; p++)
-                foreach (var v in _poses[p].Vertices)
-                    (_poseEntries.TryGetValue(v.Index, out var list) ? list : _poseEntries[v.Index] = []).Add((p, v));
+            var poses = _scratch.Poses;
+            int target = _s + 1;
+            for (int i = 0; i < _mesh.Poses.Count; i++)
+            {
+                var pose = _mesh.Poses[i];
+                if (pose.Target == target) poses.Add(pose);
+            }
+
+            var entries = _scratch.PoseEntries;
+            var pool = _scratch.PoseListPool;
+            for (int p = 0; p < poses.Count; p++)
+            {
+                var verts = poses[p].Vertices;
+                for (int i = 0; i < verts.Count; i++)
+                {
+                    var v = verts[i];
+                    if (!entries.TryGetValue(v.Index, out var list))
+                    {
+                        list = pool.Count > 0 ? pool.Pop() : [];
+                        entries[v.Index] = list;
+                    }
+                    list.Add((p, v));
+                }
+            }
         }
 
         /// <summary>
-        /// Groups the vertices by key: <see cref="_remap"/> gets each vertex's group, <see cref="_first"/> each group's first vertex.
+        /// Groups the vertices by key: <see cref="_remap"/> gets each vertex's group, <see cref="WeldScratch.First"/> each group's first vertex.
         /// </summary>
         void GroupVertices()
         {
             // The key: every buffer's bytes with the tangent frame's zeroed, the handedness, the bone assignments and the pose offsets.
-            var groups = new Dictionary<byte[], int>(_n, ByteKey.Instance);
-            var lookup = groups.GetAlternateLookup<ReadOnlySpan<byte>>();
-            _remap = new uint[_n];
-            _first = new List<int>(_n);
-            _key = new byte[256];
-            _length = 0;
-            Span<byte> scratch = stackalloc byte[4];
-            Column? normals = Column.Of(_data, _normal);
-            _tangents0 = Column.Of(_data, _tangent);
-            _binormals0 = Column.Of(_data, _binormal);
-            for (int v = 0; v < _n; v++)
+            // Stored in pooled workspace arrays and a BoundedBytePool arena so ThreadPool/worker threads allocate zero LOH buffers.
+            int bucketCount = (int)BitOperations.RoundUpToPowerOf2((uint)Math.Max(_n * 2, 16));
+            int bucketMask = bucketCount - 1;
+            int[] buckets = WeldScratch.Ensure(ref _scratch.Buckets, bucketCount, WeldScratch.MaxRetainedVertices * 2);
+            Array.Fill(buckets, -1, 0, bucketCount);
+            int[] next = WeldScratch.Ensure(ref _scratch.Next, _n);
+            int[] keyOffsets = WeldScratch.Ensure(ref _scratch.KeyOffsets, _n);
+            int[] keyLengths = WeldScratch.Ensure(ref _scratch.KeyLengths, _n);
+            int[] keyHashes = WeldScratch.Ensure(ref _scratch.KeyHashes, _n);
+            byte[] arena = BoundedBytePool.Streaming.Rent(Math.Max(_n * 96, 65536));
+            int arenaPos = 0;
+
+            try
             {
-                var k = Key(v, normals, scratch);
-                if (!lookup.TryGetValue(k, out int g))
+                _remap = WeldScratch.Ensure(ref _scratch.Remap, _n);
+                _first = WeldScratch.Ensure(ref _scratch.First, _n);
+                int firstCount = 0;
+                _length = 0;
+                Span<byte> scratch = stackalloc byte[4];
+                Column? normals = Column.Of(_data, _normal);
+                _tangents0 = Column.Of(_data, _tangent);
+                _binormals0 = Column.Of(_data, _binormal);
+                for (int v = 0; v < _n; v++)
                 {
-                    lookup[k] = g = _first.Count;
-                    _first.Add(v);
+                    var k = Key(v, normals, scratch);
+                    int hash = HashKey(k);
+                    int b = hash & bucketMask;
+                    int found = -1;
+                    for (int g = buckets[b]; g >= 0; g = next[g])
+                    {
+                        if (keyHashes[g] == hash && keyLengths[g] == k.Length && arena.AsSpan(keyOffsets[g], k.Length).SequenceEqual(k))
+                        {
+                            found = g;
+                            break;
+                        }
+                    }
+
+                    if (found < 0)
+                    {
+                        found = firstCount++;
+                        _first[found] = v;
+                        if (arenaPos + k.Length > arena.Length)
+                        {
+                            int nextSize = Math.Max(arena.Length * 2, arenaPos + k.Length);
+                            byte[] grown = BoundedBytePool.Streaming.Rent(nextSize);
+                            arena.AsSpan(0, arenaPos).CopyTo(grown);
+                            BoundedBytePool.Streaming.Return(arena);
+                            arena = grown;
+                        }
+                        k.CopyTo(arena.AsSpan(arenaPos));
+                        keyOffsets[found] = arenaPos;
+                        keyLengths[found] = k.Length;
+                        keyHashes[found] = hash;
+                        arenaPos += k.Length;
+                        next[found] = buckets[b];
+                        buckets[b] = found;
+                    }
+                    _remap[v] = (uint)found;
                 }
-                _remap[v] = (uint)g;
+                _firstCount = firstCount;
             }
+            finally
+            {
+                BoundedBytePool.Streaming.Return(arena);
+            }
+        }
+
+        /// <summary>
+        /// The hash of a vertex key span, mixed eight bytes at a time.
+        /// </summary>
+        static int HashKey(ReadOnlySpan<byte> k)
+        {
+            ulong h = 14695981039346656037UL ^ (ulong)k.Length;
+            var words = MemoryMarshal.Cast<byte, ulong>(k);
+            foreach (var w in words) h = BitOperations.RotateLeft(h ^ w, 29) * 0x9E3779B97F4A7C15UL;
+            for (int i = words.Length * 8; i < k.Length; i++) h = (h ^ k[i]) * 0x100000001B3UL;
+            return (int)(h ^ (h >> 32));
         }
 
         /// <summary>
@@ -301,18 +578,20 @@ public static class OgreMeshWeld
         ReadOnlySpan<byte> Key(int v, Column? normals, Span<byte> scratch)
         {
             _length = 0;
-            foreach (var (source, buffer) in _sources)
+            var sources = _scratch.Sources;
+            for (int s = 0; s < sources.Count; s++)
             {
+                var (source, buffer) = sources[s];
                 int start = _length;
                 Put(buffer.Data.AsSpan(v * buffer.VertexSize, buffer.VertexSize));
-                if (_tangent?.Source == source) _key.AsSpan(start + _tangent.Offset, _tangent.Type.Size()).Clear();
-                if (_binormal?.Source == source) _key.AsSpan(start + _binormal.Offset, _binormal.Type.Size()).Clear();
+                if (_tangent?.Source == source) _scratch.Key.AsSpan(start + _tangent.Offset, _tangent.Type.Size()).Clear();
+                if (_binormal?.Source == source) _scratch.Key.AsSpan(start + _binormal.Offset, _binormal.Type.Size()).Clear();
             }
             scratch[0] = Handedness(v, normals, _tangents0, _binormals0, _tangent?.Type == OgreVertexElementType.Float4);
             Put(scratch[..1]);
             PutBones(v, scratch);
             PutPoses(v, scratch);
-            return _key.AsSpan(0, _length);
+            return _scratch.Key.AsSpan(0, _length);
         }
 
         /// <summary>
@@ -334,7 +613,7 @@ public static class OgreMeshWeld
         /// </summary>
         void PutPoses(int v, Span<byte> scratch)
         {
-            if (_poseEntries.TryGetValue((uint)v, out var moves))
+            if (_scratch.PoseEntries.TryGetValue((uint)v, out var moves))
                 foreach (var (p, m) in moves)
                 {
                     BitConverter.TryWriteBytes(scratch, p);
@@ -351,9 +630,9 @@ public static class OgreMeshWeld
         /// </summary>
         void Put(ReadOnlySpan<byte> bytes)
         {
-            if (_length + bytes.Length > _key.Length)
-                Array.Resize(ref _key, Math.Max(_key.Length * 2, _length + bytes.Length));
-            bytes.CopyTo(_key.AsSpan(_length));
+            if (_length + bytes.Length > _scratch.Key.Length)
+                Array.Resize(ref _scratch.Key, Math.Max(_scratch.Key.Length * 2, _length + bytes.Length));
+            bytes.CopyTo(_scratch.Key.AsSpan(_length));
             _length += bytes.Length;
         }
 
@@ -363,35 +642,51 @@ public static class OgreMeshWeld
         void Repack(int count)
         {
             // The welded tangent frame: the normalized sum of the members' (each normalized), on the first member's bytes.
-            Vector3[]? tangents = _tangents0 is { } tc ? Sums(tc, _remap, count) : null;
-            Vector3[]? binormals = _binormals0 is { } bc ? Sums(bc, _remap, count) : null;
-            foreach (var (source, buffer) in _sources)
+            var remap = _remap.AsSpan(0, _n);
+            Span<Vector3> tangents = default;
+            Span<Vector3> binormals = default;
+            if (_tangents0 is { } tc)
             {
-                var packed = new byte[count * buffer.VertexSize];
+                tangents = WeldScratch.Ensure(ref _scratch.TangentSums, count).AsSpan(0, count);
+                Sums(tc, remap, tangents);
+            }
+            if (_binormals0 is { } bc)
+            {
+                binormals = WeldScratch.Ensure(ref _scratch.BinormalSums, count).AsSpan(0, count);
+                Sums(bc, remap, binormals);
+            }
+
+            var sources = _scratch.Sources;
+            var first = _first;
+            for (int s = 0; s < sources.Count; s++)
+            {
+                var (source, buffer) = sources[s];
+                var packed = _mesh.RentVertexBuffer(count * buffer.VertexSize);
                 for (int g = 0; g < count; g++)
-                    buffer.Data.AsSpan(_first[g] * buffer.VertexSize, buffer.VertexSize).CopyTo(packed.AsSpan(g * buffer.VertexSize));
-                if (_tangent?.Source == source) Write(packed, buffer.VertexSize, _tangent, tangents!);
-                if (_binormal?.Source == source) Write(packed, buffer.VertexSize, _binormal, binormals!);
+                    buffer.Data.AsSpan(first[g] * buffer.VertexSize, buffer.VertexSize).CopyTo(packed.AsSpan(g * buffer.VertexSize));
+                if (_tangent?.Source == source) Write(packed, buffer.VertexSize, _tangent, tangents);
+                if (_binormal?.Source == source) Write(packed, buffer.VertexSize, _binormal, binormals);
                 _data.Buffers[source] = new OgreVertexBuffer(buffer.VertexSize, packed);
+                _mesh.ReturnVertexBuffer(buffer.Data);
             }
             _data.VertexCount = (uint)count;
         }
 
         /// <summary>
-        /// The submesh's indices and its generated LOD levels' renumbered (a buffer shared by levels once).
+        /// The submesh's indices and its generated LOD levels' renumbered in place (each shared array remapped once).
         /// </summary>
         void RemapIndices()
         {
-            _sub.Indices = Remapped(_sub.Indices, _remap);
+            var remap = _remap.AsSpan(0, _n);
+            var done = _scratch.DoneIndices;
+            done.Clear();
+            if (done.Add(_sub.Indices.Indices)) RemapInPlace(_sub.Indices.Indices, remap);
+
             if (_mesh.Lod is { } lod)
             {
-                var done = new Dictionary<OgreIndexBuffer, OgreIndexBuffer>(ReferenceEqualityComparer.Instance);
                 foreach (var level in lod.Levels)
-                    if (_s < level.Faces.Count && level.Faces[_s].Buffer is { } buffer)
-                        level.Faces[_s] = level.Faces[_s] with
-                        {
-                            Buffer = done.TryGetValue(buffer, out var made) ? made : done[buffer] = Remapped(buffer, _remap)
-                        };
+                    if (_s < level.Faces.Count && level.Faces[_s].Buffer is { } buffer && done.Add(buffer.Indices))
+                        RemapInPlace(buffer.Indices, remap);
             }
         }
 
@@ -413,8 +708,10 @@ public static class OgreMeshWeld
         /// </summary>
         void CompactPoses()
         {
-            foreach (var pose in _poses)
+            var poses = _scratch.Poses;
+            for (int p = 0; p < poses.Count; p++)
             {
+                var pose = poses[p];
                 int w = 0;
                 var moves = pose.Vertices;
                 for (int i = 0; i < moves.Count; i++)
@@ -427,45 +724,5 @@ public static class OgreMeshWeld
         /// Whether vertex <paramref name="v"/> is its group's first (the one kept).
         /// </summary>
         bool Kept(uint v) => v < _n && _first[(int)_remap[v]] == v;
-    }
-
-    /// <summary>
-    /// Compares and hashes vertex keys by their bytes, with a lookup by span so a key is copied only when it is new.
-    /// </summary>
-    sealed class ByteKey : IEqualityComparer<byte[]>, IAlternateEqualityComparer<ReadOnlySpan<byte>, byte[]>
-    {
-        /// <summary>
-        /// The one comparer.
-        /// </summary>
-        public static readonly ByteKey Instance = new();
-        /// <summary>
-        /// Whether two keys hold the same bytes.
-        /// </summary>
-        public bool Equals(byte[]? a, byte[]? b) => a.AsSpan().SequenceEqual(b);
-        /// <summary>
-        /// The hash of a key's bytes (as for its span).
-        /// </summary>
-        public int GetHashCode(byte[] k) => GetHashCode(k.AsSpan());
-        /// <summary>
-        /// Whether a span holds the same bytes as a key.
-        /// </summary>
-        public bool Equals(ReadOnlySpan<byte> a, byte[] b) => a.SequenceEqual(b);
-        /// <summary>
-        /// The hash of a span's bytes, mixed eight bytes at a time; the same for a key and its span.
-        /// </summary>
-        public int GetHashCode(ReadOnlySpan<byte> k)
-        {
-            // Eight bytes at a time (a vertex key is some 50 to 100 bytes, hashed once per vertex).
-            ulong h = 14695981039346656037UL ^ (ulong)k.Length;
-            var words = MemoryMarshal.Cast<byte, ulong>(k);
-            foreach (var w in words) h = (BitOperations.RotateLeft(h ^ w, 29) * 0x9E3779B97F4A7C15UL);
-            for (int i = words.Length * 8; i < k.Length; i++) h = (h ^ k[i]) * 0x100000001B3UL;
-            return (int)(h ^ (h >> 32));
-        }
-
-        /// <summary>
-        /// Copies a new key out of its span.
-        /// </summary>
-        public byte[] Create(ReadOnlySpan<byte> k) => k.ToArray();
     }
 }

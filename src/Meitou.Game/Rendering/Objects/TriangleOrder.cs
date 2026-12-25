@@ -1,3 +1,5 @@
+using System.Buffers;
+
 namespace Meitou.Game.Rendering.Objects;
 
 /// <summary>
@@ -14,22 +16,53 @@ internal static class TriangleOrder
     const int BatchVertices = 32, BatchIndices = 96;
 
     /// <summary>
+    /// Thread-local batch lists reused across calls.
+    /// </summary>
+    [ThreadStatic]
+    static List<int>? s_batch, s_before;
+
+    /// <summary>
     /// Reorders the triangle list <paramref name="indices"/> in place.
     /// </summary>
     public static void Apply(Span<uint> indices)
     {
-        if (indices.Length > 3) new Run(indices.ToArray()).Write(indices);
+        if (indices.Length <= 3) return;
+
+        int indexCount = indices.Length;
+        uint[] source = ArrayPool<uint>.Shared.Rent(indexCount);
+        try
+        {
+            indices.CopyTo(source);
+            var run = new Run(source, indexCount);
+            try
+            {
+                run.Write(indices);
+            }
+            finally
+            {
+                run.Dispose();
+            }
+        }
+        finally
+        {
+            ArrayPool<uint>.Shared.Return(source);
+        }
     }
 
     /// <summary>
     /// One list being ordered: the triangles at each vertex, which are written, and the batch being grown.
     /// </summary>
-    sealed class Run
+    sealed class Run : IDisposable
     {
         /// <summary>
-        /// The list as it was given.
+        /// The list as it was given (pooled, valid up to <see cref="_indexCount"/>).
         /// </summary>
         readonly uint[] _source;
+
+        /// <summary>
+        /// Valid index count inside <see cref="_source"/>.
+        /// </summary>
+        readonly int _indexCount;
 
         /// <summary>
         /// The triangles at each vertex, vertex after vertex; a vertex's start at its entry of <see cref="_first"/> and end at the next one's.
@@ -59,7 +92,7 @@ internal static class TriangleOrder
         /// <summary>
         /// The vertices of the batch being grown, and those of the one before it.
         /// </summary>
-        List<int> _batch = new(BatchVertices), _before = new(BatchVertices);
+        List<int> _batch, _before;
 
         /// <summary>
         /// The number of the batch being grown, and how many indices it has.
@@ -72,26 +105,59 @@ internal static class TriangleOrder
         int _next;
 
         /// <summary>
-        /// Lists the triangles at each vertex of <paramref name="source"/>.
+        /// Lists the triangles at each vertex of <paramref name="source"/> (valid up to <paramref name="indexCount"/>).
         /// </summary>
-        public Run(uint[] source)
+        public Run(uint[] source, int indexCount)
         {
             _source = source;
-            int vertices = (int)source.Max() + 1;
-            _first = new int[vertices + 1];
-            foreach (uint v in source) _first[v + 1]++;
+            _indexCount = indexCount;
+            uint maxVertex = 0;
+            for (int i = 0; i < indexCount; i++)
+            {
+                if (source[i] > maxVertex) maxVertex = source[i];
+            }
+            int vertices = (int)maxVertex + 1;
+            int triCount = indexCount / 3;
+            _first = ArrayPool<int>.Shared.Rent(vertices + 1);
+            _triangles = ArrayPool<int>.Shared.Rent(indexCount);
+            _left = ArrayPool<int>.Shared.Rent(vertices);
+            _written = ArrayPool<bool>.Shared.Rent(triCount);
+            _batchOf = ArrayPool<int>.Shared.Rent(vertices);
+
+            Array.Clear(_first, 0, vertices + 1);
+            Array.Clear(_left, 0, vertices);
+            Array.Clear(_written, 0, triCount);
+            Array.Clear(_batchOf, 0, vertices);
+
+            for (int i = 0; i < indexCount; i++) _first[source[i] + 1]++;
             for (int v = 0; v < vertices; v++) _first[v + 1] += _first[v];
 
-            _triangles = new int[source.Length];
-            _left = new int[vertices];
-            for (int i = 0; i < source.Length; i++)
+            for (int i = 0; i < indexCount; i++)
             {
                 uint v = source[i];
                 _triangles[_first[v] + _left[v]++] = i / 3;
             }
 
-            _written = new bool[source.Length / 3];
-            _batchOf = new int[vertices];
+            _batch = s_batch ??= new List<int>(BatchVertices);
+            _before = s_before ??= new List<int>(BatchVertices);
+            _batch.Clear();
+            _before.Clear();
+        }
+
+        /// <summary>
+        /// Returns rented scratch arrays to <see cref="ArrayPool{T}.Shared"/>.
+        /// </summary>
+        public void Dispose()
+        {
+            _batch.Clear();
+            _before.Clear();
+            s_batch = _batch;
+            s_before = _before;
+            ArrayPool<int>.Shared.Return(_first);
+            ArrayPool<int>.Shared.Return(_triangles);
+            ArrayPool<int>.Shared.Return(_left);
+            ArrayPool<bool>.Shared.Return(_written);
+            ArrayPool<int>.Shared.Return(_batchOf);
         }
 
         /// <summary>

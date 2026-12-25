@@ -12267,6 +12267,18 @@ msgstr "Verlassen des globalen Chats erlauben"
 msgid "Allow players to opt out of Global chat; server announcements still reach everyone."
 msgstr "Erlaubt Spielern, den globalen Chat auszublenden; Server-Ankündigungen erreichen weiterhin alle."
 
+msgid "Hub spin"
+msgstr "Kameradrehung in The Hub"
+
+msgid "Rapid rotation at maximum zoom out"
+msgstr "Schnelle Drehung bei maximalem Kameraabstand"
+
+msgid "Hub spin: rapid rotation at maximum zoom out"
+msgstr "Kameradrehung in The Hub bei maximalem Abstand"
+
+msgid "Fast orbit"
+msgstr "Schnelle Drehung"
+
 msgid "Reset population"
 msgstr "Bevölkerung zurücksetzen"
 

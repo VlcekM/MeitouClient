@@ -1,4 +1,6 @@
 using System.Collections.Concurrent;
+using System.Diagnostics;
+using System.Globalization;
 using System.Numerics;
 using Meitou.Data;
 using Meitou.Data.Characters;
@@ -63,6 +65,18 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
     /// Sorted staging list of built towns waiting to be committed (at most one per play tick to avoid multi-town spawn spikes).
     /// </summary>
     readonly List<BuiltTown> _readyTowns = [];
+    /// <summary>
+    /// Town sites currently mid-commit across ticks outside the loading screen, in start order (<see cref="CommitTownStep"/>).
+    /// </summary>
+    readonly List<int> _committingSites = [];
+    /// <summary>
+    /// Maximum town buildings registered per tick outside the loading screen (<see cref="CommitTownStep"/>).
+    /// </summary>
+    const int RegisterBuildingsPerTick = 5;
+    /// <summary>
+    /// Maximum town squads spawned per tick outside the loading screen (<see cref="CommitTownStep"/>).
+    /// </summary>
+    const int SpawnSquadsPerTick = 4;
     /// <summary>
     /// The build thread's work queue (null: built on the tick's thread, <see cref="PopulationSettings.Background"/> off).
     /// </summary>
@@ -228,6 +242,33 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
         /// The tick of the last look at which it still waited.
         /// </summary>
         public long LayoutWaitSeen;
+        /// <summary>
+        /// In-progress multi-tick commit state when town registration and squad spawning are amortized outside the loading screen.
+        /// </summary>
+        public PendingCommit? PendingTown;
+    }
+
+    /// <summary>
+    /// Tracks incremental progress of a town commit spread across ticks outside the loading screen.
+    /// </summary>
+    sealed class PendingCommit
+    {
+        /// <summary>
+        /// Built town payload waiting to finish spawning.
+        /// </summary>
+        public required BuiltTown Town;
+        /// <summary>
+        /// Index of the next squad in <see cref="BuiltTown.Squads"/> to spawn.
+        /// </summary>
+        public int SquadCursor;
+        /// <summary>
+        /// Whether all town fixtures and sight entries have finished registering.
+        /// </summary>
+        public bool FixturesDone;
+        /// <summary>
+        /// Whether camp setup, artifacts, homes and visited zones have been applied.
+        /// </summary>
+        public bool PreambleDone;
     }
 
     /// <summary>
@@ -371,11 +412,22 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
     public bool CameraLoading { get; private set; }
 
     /// <summary>
+    /// Enables simulation sub-span diagnostics when <c>MEITOU_SIM_DIAG=1</c>.
+    /// </summary>
+    static readonly bool SimDiag = Environment.GetEnvironmentVariable("MEITOU_SIM_DIAG") == "1";
+
+    /// <summary>
+    /// Converts two <see cref="Stopwatch"/> timestamps into elapsed milliseconds.
+    /// </summary>
+    static double ElapsedMs(long start, long end) => (end - start) * 1000.0 / Stopwatch.Frequency;
+
+    /// <summary>
     /// The commands and the population's start of a tick: the artifacts, formations and forced speeds set up once, the camera's focus, the builds
     /// taken in.
     /// </summary>
     public void Inputs(World world, IReadOnlyList<SimCommand> commands)
     {
+        long t0 = SimDiag ? Stopwatch.GetTimestamp() : 0;
         _world = world;
         EnsureArtifacts(world);
         RestoreOverrides(world);
@@ -425,30 +477,24 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
 
         // A clan the commands founded or seated has its owner from this tick on.
         Leadership.Step(world);
+        long tCmd = SimDiag ? Stopwatch.GetTimestamp() : 0;
 
         while (_built.TryDequeue(out var b)) _readyTowns.Add(b);
         if (_readyTowns.Count > 1) _readyTowns.Sort(static (a, b) => a.Site.CompareTo(b.Site));
-        int committed = 0;
-        for (int i = 0; i < _readyTowns.Count;)
+        bool drain = _drainAll || world.LoadingScreen;
+        int committed = drain ? FlushPendingSpawns(world) : StepPendingCommits(world);
+
+        long tCommit = SimDiag ? Stopwatch.GetTimestamp() : 0;
+        int roamCount = 0, wildCount = 0;
+        if (_drainAll)
         {
-            var b = _readyTowns[i];
-            var state = _states[b.Site];
-            if (state.Status != SiteStatus.Loading || state.LoadId != b.LoadId)
-            {
-                _readyTowns.RemoveAt(i);
-                continue;   // no longer wanted
-            }
-
-            if (!_drainAll && committed >= 1) break;
-            if (!_drainAll && RegisterAhead(world, b.Site)) break;
-
-            _readyTowns.RemoveAt(i);
-            CommitTown(world, b, state);
-            committed++;
+            while (DrainRoamers(world)) roamCount++;
+            while (DrainWild(world)) wildCount++;
         }
+        else if (DrainRoamers(world)) roamCount = 1;
+        else if (DrainWild(world)) wildCount = 1;
 
-        if (_drainAll) { while (DrainRoamers(world)) { } while (DrainWild(world)) { } }
-        else if (!DrainRoamers(world)) DrainWild(world);
+        long tDrain = SimDiag ? Stopwatch.GetTimestamp() : 0;
         while (world.Characters.LimbsChanged.TryDequeue(out var cut))
         {
             if (world.Characters.Cold(cut.Character) is not { } cold) continue;
@@ -458,6 +504,88 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
             _assembly.RefreshEquipment(cold);
             if (cut.Drops) DropSeveredLimb(world, cut.Character, cold, cut.Limb);
         }
+
+        if (SimDiag)
+        {
+            long tEnd = Stopwatch.GetTimestamp();
+            double totalMs = ElapsedMs(t0, tEnd);
+            if (totalMs >= 0.5)
+            {
+                Console.WriteLine(string.Create(CultureInfo.InvariantCulture,
+                    $"simdiag   pop.inputs tick={world.Tick} total={totalMs:F2}ms cmd={ElapsedMs(t0, tCmd):F2} commit={ElapsedMs(tCmd, tCommit):F2}(n={committed}) drain={ElapsedMs(tCommit, tDrain):F2}(r={roamCount},w={wildCount}) limbs={ElapsedMs(tDrain, tEnd):F2}"));
+            }
+        }
+    }
+
+    /// <summary>
+    /// Advances at most one in-progress or queued town commit step for the current play tick, skipping ticks that run periodic
+    /// <see cref="TickPhases.PopulationCheck"/> work so town commits do not stack onto roaming/zone checks.
+    /// </summary>
+    int StepPendingCommits(World world)
+    {
+        if (_settings.CheckEveryTicks > 1 && world.Beat(_settings.CheckEveryTicks, TickPhases.PopulationCheck)) return 0;
+
+        if (_committingSites.Count > 0)
+        {
+            int site = _committingSites[0];
+            if (CommitTownStep(world, site, RegisterBuildingsPerTick, SpawnSquadsPerTick)) _committingSites.RemoveAt(0);
+            return 1;
+        }
+
+        for (int i = 0; i < _readyTowns.Count;)
+        {
+            var b = _readyTowns[i];
+            var state = _states[b.Site];
+            if (state.Status != SiteStatus.Loading || state.LoadId != b.LoadId)
+            {
+                _readyTowns.RemoveAt(i);
+                continue;
+            }
+
+            _readyTowns.RemoveAt(i);
+            CommitTown(world, b, state, drain: false);
+            return 1;
+        }
+
+        return 0;
+    }
+
+    /// <summary>
+    /// Synchronously finishes all in-progress and queued town commits (used behind the loading screen).
+    /// </summary>
+    int FlushPendingSpawns(World world)
+    {
+        int flushed = FlushPartialSpawns(world);
+        for (int i = 0; i < _readyTowns.Count;)
+        {
+            var b = _readyTowns[i];
+            var state = _states[b.Site];
+            _readyTowns.RemoveAt(i);
+            if (state.Status != SiteStatus.Loading || state.LoadId != b.LoadId) continue;
+
+            CommitTown(world, b, state, drain: true);
+            flushed++;
+        }
+
+        return flushed;
+    }
+
+    /// <summary>
+    /// Synchronously finishes any towns currently mid-spawn so save capture never observes a half-spawned town.
+    /// </summary>
+    internal int FlushPartialSpawns(World world)
+    {
+        if (_committingSites.Count == 0) return 0;
+
+        int flushed = 0;
+        for (int i = 0; i < _committingSites.Count; i++)
+        {
+            CommitTownStep(world, _committingSites[i], int.MaxValue, int.MaxValue);
+            flushed++;
+        }
+
+        _committingSites.Clear();
+        return flushed;
     }
 
     /// <summary>
@@ -519,6 +647,7 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
     /// </summary>
     public void SlowWorld(World world)
     {
+        long t0 = SimDiag ? Stopwatch.GetTimestamp() : 0;
         if (_buildModeClosed) RecalculateLevelAtFocus(world);
         _buildModeClosed = false;
 
@@ -532,6 +661,7 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
         // changed), not at the look.
         RefreshStates(world);
         TickDiscover(world);
+        long tEarly = SimDiag ? Stopwatch.GetTimestamp() : 0;
         bool spread = world.Settings.Server is not null;
         int every = _settings.CheckEveryTicks;
         bool check = world.Beat(every, TickPhases.PopulationCheck);
@@ -539,13 +669,31 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
         if (check) CheckTowns(world);
         else StartWildBuilds(world);
 
+        long tTowns = SimDiag ? Stopwatch.GetTimestamp() : 0;
         if (spread) StepSquadSlice(world);
         else if (check) StepSquads(world);
 
+        long tSquads = SimDiag ? Stopwatch.GetTimestamp() : 0;
         CheckRoaming(world, check, spread);
 
+        long tRoaming = SimDiag ? Stopwatch.GetTimestamp() : 0;
         if (spread ? world.Beat(every, TickPhases.ServerPopulationRest) : check) FinishCheck(world);
         else if (_wars is not null) StepWarManager(world);
+
+        if (SimDiag) LogPopulationSlow(world, t0, tEarly, tTowns, tSquads, tRoaming, Stopwatch.GetTimestamp());
+    }
+
+    /// <summary>
+    /// Logs the actual population phases of a tick, including the independently scheduled server work.
+    /// </summary>
+    static void LogPopulationSlow(World world, long start, long early, long towns, long squads, long roaming, long end)
+    {
+        double totalMs = ElapsedMs(start, end);
+        if (totalMs < 0.5) return;
+
+        Console.WriteLine(string.Create(CultureInfo.InvariantCulture,
+            $"simdiag   pop.slow tick={world.Tick} total={totalMs:F2}ms early={ElapsedMs(start, early):F2} towns={ElapsedMs(early, towns):F2} "
+            + $"squads={ElapsedMs(towns, squads):F2} roam={ElapsedMs(squads, roaming):F2} rest={ElapsedMs(roaming, end):F2}"));
     }
 
     /// <summary>
@@ -553,6 +701,7 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
     /// </summary>
     void CheckTowns(World world)
     {
+        long t0 = SimDiag ? Stopwatch.GetTimestamp() : 0;
         TownTwins.Make(world, _data);
         world.Uniques.SeedPrisoners(_data.Db);
         RefreshUniques(world);
@@ -565,8 +714,19 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
             world.Departures.Step(world, _data, server);
         }
 
+        long tPreZones = SimDiag ? Stopwatch.GetTimestamp() : 0;
         RefreshZones(world);
+        long tZones = SimDiag ? Stopwatch.GetTimestamp() : 0;
         StepOverrides(world);
+
+        if (SimDiag)
+        {
+            long tEnd = Stopwatch.GetTimestamp();
+            if (ElapsedMs(t0, tEnd) >= 0.5)
+                Console.WriteLine(string.Create(CultureInfo.InvariantCulture,
+                    $"simdiag   pop.towns tick={world.Tick} total={ElapsedMs(t0, tEnd):F2}ms prep={ElapsedMs(t0, tPreZones):F2} "
+                    + $"zones={ElapsedMs(tPreZones, tZones):F2} ovr={ElapsedMs(tZones, tEnd):F2}"));
+        }
     }
 
     /// <summary>
@@ -574,11 +734,23 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
     /// </summary>
     void FinishCheck(World world)
     {
+        long t0 = SimDiag ? Stopwatch.GetTimestamp() : 0;
         RejoinSeparated(world);
+        long tRoaming = SimDiag ? Stopwatch.GetTimestamp() : 0;
         StepCampaigns(world);
         StepWarManager(world);
+        long tCampaigns = SimDiag ? Stopwatch.GetTimestamp() : 0;
         world.ItemSlots.Step(world, _data);
         _itemUnload.Step(world, _data, _active);
+
+        if (SimDiag)
+        {
+            long tEnd = Stopwatch.GetTimestamp();
+            if (ElapsedMs(t0, tEnd) >= 0.5)
+                Console.WriteLine(string.Create(CultureInfo.InvariantCulture,
+                    $"simdiag   pop.finish tick={world.Tick} total={ElapsedMs(t0, tEnd):F2}ms rejoin={ElapsedMs(t0, tRoaming):F2} "
+                    + $"camp={ElapsedMs(tRoaming, tCampaigns):F2} slots={ElapsedMs(tCampaigns, tEnd):F2}"));
+        }
     }
 
     /// <summary>
@@ -1295,7 +1467,7 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
         long tick = world.Tick;
         if (_work is null)
         {
-            CommitTown(world, BuildTown(site, loadId, seed, walk, held, owned, admit, customizers, tick), state);
+            CommitTown(world, BuildTown(site, loadId, seed, walk, held, owned, admit, customizers, tick), state, drain: true);
         }
         else
         {
@@ -1311,34 +1483,119 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
     }
 
     /// <summary>
-    /// On a server, what works out the rooms and lights of a town's buildings on the build thread, before <see cref="RegisterAhead"/> adds them;
-    /// null elsewhere or when they are added already.
+    /// On a server, works out the rooms and lights of a town's buildings on the build thread before <see cref="CommitTownStep"/> registers them.
+    /// Null elsewhere or when they are added already.
     /// </summary>
     Action? SightAhead(World world, int site) =>
         world.Settings.Server is not null && _data.Sight is { } sight ? world.Fixtures.SightReader(sight, _data, site) : null;
 
     /// <summary>
-    /// On a server, registers the fixtures of a built town that has none yet, which its spawn then finds made a tick later (<b>Engine</b>): with
-    /// the residents in one tick, a large town held the whole server up. True when it did.
+    /// Finishes a placed site's population on the simulation thread after its build has been accepted, either synchronously when
+    /// <paramref name="drain"/> is true or incrementally across ticks via <see cref="CommitTownStep"/>.
     /// </summary>
-    bool RegisterAhead(World world, int site)
+    void CommitTown(World world, BuiltTown town, SiteState state, bool drain = false)
     {
-        if (world.Settings.Server is null || world.Fixtures.IsRegistered(site)) return false;
+        if (drain)
+        {
+            long t0 = SimDiag ? Stopwatch.GetTimestamp() : 0;
+            var site = _data.Sites[town.Site];
+            world.Fixtures.RegisterSite(world, _data, town.Site);
+            SpawnPreamble(world, town, site, state);
+            SpawnSquadsRange(world, town, site, state, 0, town.Squads.Count);
+            SpawnFinale(world, town, site, state);
+            state.PendingTown = null;
+            if (SimDiag)
+            {
+                double totalMs = ElapsedMs(t0, Stopwatch.GetTimestamp());
+                Console.WriteLine(string.Create(CultureInfo.InvariantCulture,
+                    $"simdiag   pop.commit tick={world.Tick} site={town.Site}({site.Town.Name}) drain squads={town.Squads.Count} total={totalMs:F2}ms"));
+            }
 
-        world.Fixtures.RegisterSite(world, _data, site);
-        return true;
+            return;
+        }
+
+        state.PendingTown = new PendingCommit { Town = town };
+        if (!_committingSites.Contains(town.Site)) _committingSites.Add(town.Site);
+        if (CommitTownStep(world, town.Site, RegisterBuildingsPerTick, SpawnSquadsPerTick)) _committingSites.Remove(town.Site);
     }
 
     /// <summary>
-    /// Finishes a placed site's population on the simulation thread after its build has been accepted.
+    /// Executes one deterministic step of an in-progress town commit (at most <paramref name="maxBuildings"/> fixture registrations or
+    /// <paramref name="maxSquads"/> spawned squads), returning <see langword="true"/> once the town reaches <see cref="SiteStatus.Loaded"/>.
     /// </summary>
-    void CommitTown(World world, BuiltTown town, SiteState state)
+    bool CommitTownStep(World world, int siteIndex, int maxBuildings, int maxSquads)
     {
-        Spawn(world, town);
-        state.Status = SiteStatus.Loaded;
-        state.UnloadAtTick = -1;
-        _vendors.RestoreQueued(world, _data.Sites[town.Site]);
-        world.TownSwitchObservers.Lifecycle?.Loaded(world, town.Site);
+        var state = _states[siteIndex];
+        if (state.PendingTown is not { } pending || state.Status != SiteStatus.Loading || state.LoadId != pending.Town.LoadId)
+        {
+            state.PendingTown = null;
+            return true;
+        }
+
+        long t0 = SimDiag ? Stopwatch.GetTimestamp() : 0;
+        var town = pending.Town;
+        var site = _data.Sites[town.Site];
+        if (!pending.FixturesDone)
+        {
+            bool registerAhead = world.Settings.Server is not null && maxBuildings != int.MaxValue && !world.Fixtures.IsRegistered(town.Site);
+            if (!world.Fixtures.RegisterSiteStep(world, _data, town.Site, maxBuildings))
+            {
+                if (SimDiag)
+                {
+                    Console.WriteLine(string.Create(CultureInfo.InvariantCulture,
+                        $"simdiag   pop.step tick={world.Tick} site={town.Site}({site.Town.Name}) fixtures ms={ElapsedMs(t0, Stopwatch.GetTimestamp()):F2}"));
+                }
+
+                return false;
+            }
+
+            pending.FixturesDone = true;
+            if (registerAhead) return false;
+        }
+
+        if (!pending.PreambleDone)
+        {
+            SpawnPreamble(world, town, site, state);
+            pending.PreambleDone = true;
+            if (maxSquads != int.MaxValue && town.Squads.Count > 0)
+            {
+                if (SimDiag)
+                {
+                    Console.WriteLine(string.Create(CultureInfo.InvariantCulture,
+                        $"simdiag   pop.step tick={world.Tick} site={town.Site}({site.Town.Name}) preamble ms={ElapsedMs(t0, Stopwatch.GetTimestamp()):F2}"));
+                }
+
+                return false;
+            }
+        }
+
+        int end = maxSquads == int.MaxValue ? town.Squads.Count : Math.Min(town.Squads.Count, pending.SquadCursor + maxSquads);
+        if (pending.SquadCursor < end)
+        {
+            int from = pending.SquadCursor;
+            SpawnSquadsRange(world, town, site, state, from, end);
+            pending.SquadCursor = end;
+            if (pending.SquadCursor < town.Squads.Count)
+            {
+                if (SimDiag)
+                {
+                    Console.WriteLine(string.Create(CultureInfo.InvariantCulture,
+                        $"simdiag   pop.step tick={world.Tick} site={town.Site}({site.Town.Name}) squads={from}..{end}/{town.Squads.Count} ms={ElapsedMs(t0, Stopwatch.GetTimestamp()):F2}"));
+                }
+
+                return false;
+            }
+        }
+
+        SpawnFinale(world, town, site, state);
+        state.PendingTown = null;
+        if (SimDiag)
+        {
+            Console.WriteLine(string.Create(CultureInfo.InvariantCulture,
+                $"simdiag   pop.step tick={world.Tick} site={town.Site}({site.Town.Name}) done ms={ElapsedMs(t0, Stopwatch.GetTimestamp()):F2}"));
+        }
+
+        return true;
     }
 
     /// <summary>
@@ -1876,6 +2133,9 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
     /// </summary>
     void ResetZone(World world, TownSite site)
     {
+        if (world.Fixtures.IsPartial(site.Index)) world.Fixtures.RegisterSite(world, _data, site.Index);
+        _states[site.Index].PendingTown = null;
+        _committingSites.Remove(site.Index);
         world.Fixtures.TownReplaced(world, _data, site.Index);
         foreach (int id in world.GroundItems.All.Where(g => WorldLayout.ZoneOf(g.Position.X, g.Position.Z) == site.Zone).Select(g => g.Id).ToList())
             world.GroundItems.Take(id);
@@ -1890,6 +2150,10 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
     /// </summary>
     void Unload(World world, int site, SiteState state)
     {
+        _committingSites.Remove(site);
+        if (state.PendingTown is not null) CommitTownStep(world, site, int.MaxValue, int.MaxValue);
+        else if (world.Fixtures.IsPartial(site)) world.Fixtures.RegisterSite(world, _data, site);
+
         if (state.Status == SiteStatus.Loaded) world.TownSwitchObservers.Lifecycle?.Unloading(world, site);
 
         var parents = new Dictionary<int, int>();
@@ -2044,6 +2308,7 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
     {
         state.Squads.Clear();
         state.Pending = false;
+        state.PendingTown = null;
         state.Made = 0;
         state.Status = SiteStatus.Unloaded;
         state.UnloadAtTick = -1;
@@ -2096,18 +2361,12 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
     }
 
     /// <summary>
-    /// Takes a built town into the world: its fixtures, item slots and squads.
+    /// Applies town camp setup, artifacts, home setup/stocking and visited-zone marks after fixtures are registered and before squads spawn.
     /// </summary>
-    void Spawn(World world, BuiltTown town)
+    void SpawnPreamble(World world, BuiltTown town, TownSite site, SiteState state)
     {
-        var site = _data.Sites[town.Site];
-        var state = _states[town.Site];
         state.Repopulate = false;
         state.SwitchedAway = false;
-        float radius = site.Town.SizeRadius * site.Town.TownRadiusMult;
-
-        // The town's doors, cages, containers and beds, once (they stay registered when the town unloads).
-        world.Fixtures.RegisterSite(world, _data, town.Site);
         StandTownCamp(world, site);
 
         // The artifacts go out before any home is stocked, as the original's distribution ends the resident chooser (FUN_1409370d0) and the home
@@ -2131,9 +2390,18 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
         // no residents saved for it.
         foreach (var b in site.Buildings)
             if (b.Zone == site.Zone || !_centres.Contains(b.Zone)) world.VisitedZones.Add(b.Zone);
+    }
+
+    /// <summary>
+    /// Spawns the slice <c>[from, end)</c> of <paramref name="town"/>'s squads, including each squad's prisoners and slaves.
+    /// </summary>
+    void SpawnSquadsRange(World world, BuiltTown town, TownSite site, SiteState state, int from, int end)
+    {
+        float radius = site.Town.SizeRadius * site.Town.TownRadiusMult;
         var centre = new Vector2(site.Position.X, site.Position.Z);
-        foreach (var made in town.Squads)
+        for (int i = from; i < end; i++)
         {
+            var made = town.Squads[i];
             // A gate has no nodes and its origin is inside the wall, ~110 from the opening: its residents are made at their gate guard's post
             // (engine choice).
             var built = made.Home is { IsGate: true } gate && !HasNode(gate) && Ai.AiSystem.PostOf(world, gate, centre) is { } post
@@ -2145,7 +2413,14 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
             MakeSlaves(world, built, squad, site, radius, state);
             setup.Complete();
         }
+    }
 
+    /// <summary>
+    /// Registers loose-item slots (after resident squads exist), records town pool sizes, logs the town load, marks the site loaded and notifies
+    /// vendors and lifecycle observers.
+    /// </summary>
+    void SpawnFinale(World world, BuiltTown town, TownSite site, SiteState state)
+    {
         // After residents are spawned, so loose-item slots claiming saved items see the building's resident squad.
         world.ItemSlots.RegisterSite(world, _data, town.Site);
 
@@ -2160,6 +2435,11 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
             $"{site.Buildings.Count(b => b.CanHouse)} houses, " +
             $"{town.Squads.Count - housed} elsewhere" +
             (housed < town.Squads.Count ? $" ({string.Join(", ", town.Squads.Where(s => s.Home is null).Select(s => s.Plan.Template.Name))})" : ""));
+
+        state.Status = SiteStatus.Loaded;
+        state.UnloadAtTick = -1;
+        _vendors.RestoreQueued(world, site);
+        world.TownSwitchObservers.Lifecycle?.Loaded(world, town.Site);
     }
 
     /// <summary>

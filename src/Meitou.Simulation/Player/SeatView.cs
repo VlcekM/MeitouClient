@@ -279,4 +279,139 @@ public sealed record SeatView
             MapsRead = faction.MapsRead,
         };
     }
+
+    /// <summary>
+    /// Returns <paramref name="kept"/> directly when every scalar and sequence matches the current <paramref name="seat"/> state, avoiding per-tick
+    /// <see cref="SeatView"/> record allocations and <c>with</c> copies.
+    /// </summary>
+    internal static SeatView OfOrKeep(PlayerSeat seat, string factionId, PlayerRoster roster, long tick, int departedJoined,
+        bool charactersStayOnLeave, SeatView? kept)
+    {
+        var faction = seat.Faction;
+        var invites = roster.Invites.Involving(seat.Id);
+        var exchange = roster.Exchange.View(seat);
+        var propertyOffers = roster.Offers.Involving(faction.Index);
+        var peaceOffers = roster.Peace.Involving(faction.Index);
+        var carryOffers = roster.Sparring.Banners(roster.CarryOffers.Involving(faction.Index), faction.Index);
+        var coalitionInvites = roster.Coalitions.InvitesForReadOnly(faction.Index, tick);
+        var coalitionInvitesSent = roster.Coalitions.InvitesSentByReadOnly(faction.Index, tick);
+        var warProposals = roster.Wars.ProposalsForReadOnly(faction.Index, tick);
+        var warPeaceOffers = roster.Wars.PeaceOffersForReadOnly(faction.Index, tick);
+        var warJoinRequests = roster.Wars.JoinRequestsForReadOnly(faction.Index, tick);
+        IReadOnlyList<CharacterId> creationMembers = seat.CreationMembers ?? [];
+
+        if (kept is not null)
+        {
+            bool invitesEq = ReferenceEquals(invites, kept.Invites) || kept.Invites.SequenceEqual(invites);
+            bool propEq = ReferenceEquals(propertyOffers, kept.PropertyOffers) || kept.PropertyOffers.SequenceEqual(propertyOffers);
+            bool peaceEq = ReferenceEquals(peaceOffers, kept.PeaceOffers) || kept.PeaceOffers.SequenceEqual(peaceOffers);
+            bool carryEq = ReferenceEquals(carryOffers, kept.CarryOffers) || kept.CarryOffers.SequenceEqual(carryOffers);
+            bool coalEq = ReferenceEquals(coalitionInvites, kept.CoalitionInvites) || kept.CoalitionInvites.SequenceEqual(coalitionInvites);
+            bool coalSentEq = ReferenceEquals(coalitionInvitesSent, kept.CoalitionInvitesSent)
+                || kept.CoalitionInvitesSent.SequenceEqual(coalitionInvitesSent);
+            bool warPropEq = ReferenceEquals(warProposals, kept.WarProposals) || kept.WarProposals.SequenceEqual(warProposals);
+            bool warPeaceEq = ReferenceEquals(warPeaceOffers, kept.WarPeaceOffers) || kept.WarPeaceOffers.SequenceEqual(warPeaceOffers);
+            bool warJoinEq = ReferenceEquals(warJoinRequests, kept.WarJoinRequests) || kept.WarJoinRequests.SequenceEqual(warJoinRequests);
+
+            if (kept.SeatId == seat.Id
+                && kept.Faction == faction.Index
+                && kept.FactionId == factionId
+                && kept.FactionName == faction.FactionName
+                && kept.Mode == roster.Mode
+                && kept.DepartedJoined == departedJoined
+                && kept.CharactersStayOnLeave == charactersStayOnLeave
+                && invitesEq
+                && kept.NoPlayerShops == roster.Exchange.Disabled
+                && EqualityComparer<Trading.ExchangeView?>.Default.Equals(kept.Exchange, exchange)
+                && propEq
+                && peaceEq
+                && kept.SparringEnabled == roster.Sparring.Enabled
+                && carryEq
+                && coalEq
+                && coalSentEq
+                && warPropEq
+                && warPeaceEq
+                && warJoinEq
+                && kept.Exists == faction.Exists
+                && kept.Money == faction.Money
+                && kept.InCreation == faction.InCreation
+                && kept.Starter == seat.Starter
+                && ReferenceEquals(kept.CreationMembers, creationMembers)
+                && kept.NobodyLeft == faction.NobodyLeft
+                && ReferenceEquals(kept.CreationRaces, faction.CreationRaces)
+                && kept.InstantMove == faction.InstantMove
+                && kept.StatsTo1000 == faction.StatsTo1000
+                && kept.AutoHeal == faction.AutoHeal
+                && kept.OnePunch == faction.OnePunch
+                && kept.NoStumble == faction.NoStumble
+                && kept.FastBuild == faction.FastBuild
+                && kept.FastCraft == faction.FastCraft
+                && kept.FreeBuild == faction.FreeBuild
+                && kept.HideName == seat.HideName
+                && kept.ControlNpcs == seat.ControlNpcs
+                && kept.Guard == faction.Guard
+                && kept.GuardRadius == faction.GuardRadius
+                && kept.GuardAnimals == faction.GuardAnimals
+                && kept.BanditsLoot == faction.BanditsLoot
+                && ReferenceEquals(kept.MapsRead, faction.MapsRead))
+            {
+                return kept;
+            }
+
+            if (invitesEq) invites = kept.Invites;
+            if (propEq) propertyOffers = kept.PropertyOffers;
+            if (peaceEq) peaceOffers = kept.PeaceOffers;
+            if (carryEq) carryOffers = kept.CarryOffers;
+            if (coalEq) coalitionInvites = kept.CoalitionInvites;
+            if (coalSentEq) coalitionInvitesSent = kept.CoalitionInvitesSent;
+            if (warPropEq) warProposals = kept.WarProposals;
+            if (warPeaceEq) warPeaceOffers = kept.WarPeaceOffers;
+            if (warJoinEq) warJoinRequests = kept.WarJoinRequests;
+        }
+
+        return new SeatView
+        {
+            SeatId = seat.Id,
+            Faction = faction.Index,
+            FactionId = factionId,
+            FactionName = faction.FactionName,
+            Mode = roster.Mode,
+            DepartedJoined = departedJoined,
+            CharactersStayOnLeave = charactersStayOnLeave,
+            Invites = invites,
+            NoPlayerShops = roster.Exchange.Disabled,
+            Exchange = exchange,
+            PropertyOffers = propertyOffers,
+            PeaceOffers = peaceOffers,
+            SparringEnabled = roster.Sparring.Enabled,
+            CarryOffers = carryOffers,
+            CoalitionInvites = coalitionInvites,
+            CoalitionInvitesSent = coalitionInvitesSent,
+            WarProposals = warProposals,
+            WarPeaceOffers = warPeaceOffers,
+            WarJoinRequests = warJoinRequests,
+            Exists = faction.Exists,
+            Money = faction.Money,
+            InCreation = faction.InCreation,
+            Starter = seat.Starter,
+            CreationMembers = creationMembers,
+            NobodyLeft = faction.NobodyLeft,
+            CreationRaces = faction.CreationRaces,
+            InstantMove = faction.InstantMove,
+            StatsTo1000 = faction.StatsTo1000,
+            AutoHeal = faction.AutoHeal,
+            OnePunch = faction.OnePunch,
+            NoStumble = faction.NoStumble,
+            FastBuild = faction.FastBuild,
+            FastCraft = faction.FastCraft,
+            FreeBuild = faction.FreeBuild,
+            HideName = seat.HideName,
+            ControlNpcs = seat.ControlNpcs,
+            Guard = faction.Guard,
+            GuardRadius = faction.GuardRadius,
+            GuardAnimals = faction.GuardAnimals,
+            BanditsLoot = faction.BanditsLoot,
+            MapsRead = faction.MapsRead,
+        };
+    }
 }

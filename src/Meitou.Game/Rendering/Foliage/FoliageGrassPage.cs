@@ -116,4 +116,9 @@ sealed class FoliageGrassBuffer
     /// Blades after each 1/64 of the candidates (<see cref="FoliageGrassField.BladesWithPrefixes"/>): the density setting draws a prefix.
     /// </summary>
     public int[] Prefixes = [];
+
+    /// <summary>
+    /// True once the page was freed from the grass store so traced-grass caches can reap orphaned entries immediately.
+    /// </summary>
+    public bool Dropped;
 }

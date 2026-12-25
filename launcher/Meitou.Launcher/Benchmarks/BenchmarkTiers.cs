@@ -63,6 +63,8 @@ static class BenchmarkTiers
         "ui" => LauncherText.Translate("Interface"),
         "views" => LauncherText.Translate("Views"),
         "flight" => LauncherText.Translate("Flight"),
+        "idle" => LauncherText.Translate("Idle"),
+        "spin" => LauncherText.Translate("Fast orbit"),
         _ => group,
     };
 }

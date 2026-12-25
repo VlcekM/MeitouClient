@@ -232,9 +232,9 @@ public sealed class FoliageLayoutCache
     #region Reading
 
     /// <summary>
-    /// Two buffers per size up to 4 MiB, bounded in total. The shared pool retained gigabytes across workers on long tours.
+    /// Shared bounded pool (<see cref="BoundedBytePool.Streaming"/>) for reading layout files across concurrent workers without LOH churn.
     /// </summary>
-    static readonly ArrayPool<byte> FileBuffers = ArrayPool<byte>.Create(4 << 20, 2);
+    static readonly ArrayPool<byte> FileBuffers = BoundedBytePool.Streaming;
 
     /// <summary>
     /// The cached zone, or null (a miss: absent, or unusable, which is also counted in <see cref="FoliageLayoutCacheStats.Rejected"/>).

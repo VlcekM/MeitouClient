@@ -4,6 +4,7 @@ using System.Runtime.InteropServices;
 using Meitou.Game.Rendering.Gpu;
 using Silk.NET.Vulkan;
 using Meitou.Game.Rendering.Gpu.Core;
+using Meitou.Game.Rendering.Profiling;
 
 namespace Meitou.Game.Rendering.Gi;
 
@@ -252,6 +253,7 @@ sealed unsafe class GiCache(GpuContext ctx, GiScene scene, GiProbes probes, int 
 
         var cmd = (CommandList)ctx.BeginNative("gi cache");
         cmd.BeginLabel("gi cache");
+        var passes = GiDiagnostics.Begin(ctx, cmd);
         if (_frame == 1) ClearTable(cmd);
         cmd.Barrier(BarrierBatch.Full);
         RunEvict(cmd, viewBinding);
@@ -260,9 +262,12 @@ sealed unsafe class GiCache(GpuContext ctx, GiScene scene, GiProbes probes, int 
         cmd.Order();
         RunArguments(cmd);
         cmd.Order();
+        var traced = GiDiagnostics.Begin(ctx, cmd);
         TraceCells(cmd, trace, images, probeConstants, view, clouds);
+        GiDiagnostics.End(ctx, traced, GiDiag.GpuGiCacheTrace, cmd);
         cmd.Order();
         RunGather(cmd, viewBinding, depth, surface, v);
+        GiDiagnostics.End(ctx, passes, GiDiag.GpuGiCache, cmd);
         cmd.EndLabel();
         ctx.EndNative(cmd);
         return _output;

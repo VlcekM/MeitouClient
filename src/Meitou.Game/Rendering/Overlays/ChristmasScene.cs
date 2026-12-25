@@ -54,7 +54,7 @@ sealed class ChristmasScene(GameHost host, ChristmasModels models)
         if ((host.Session.ChristmasParts & Gifts) == 0 || host.Gpu?.MarkersHidden == true) return;
 
         foreach (var item in snapshot.GroundItems)
-            if (Wrapped(item, host.Session)) host.GroundItemSync.HiddenGroundKeys.Add(GroundItemSync.GroundId(item.Id));
+            if (Wrapped(item, host.Session)) host.GroundItemSync.HideGroundKey(item.Id);
     }
 
     /// <summary>
@@ -98,7 +98,7 @@ sealed class ChristmasScene(GameHost host, ChristmasModels models)
         int parts = host.Session.ChristmasParts;
         if (parts == 0) return;
 
-        if ((parts & (Tree | Snowman)) != 0 && host.PopData?.Sites.FirstOrDefault(t => t.Record.Id == "18919-Newwworld.mod") is { } hub
+        if ((parts & (Tree | Snowman)) != 0 && host.HubSite is { } hub
             && Vector3.DistanceSquared(camera.Eye, hub.Position) < 4000 * 4000)
         {
             // Keep the Wanderer start at the town centre clear.

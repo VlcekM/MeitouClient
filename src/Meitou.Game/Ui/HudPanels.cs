@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Globalization;
 using System.Numerics;
 using System.Text;
@@ -34,6 +35,30 @@ sealed class HudPanels(PlayerInterface player)
     /// The stats panel's scrolling, over its stats lines and the code mods' lines or buttons after them.
     /// </summary>
     internal StatsTextScroll StatsScroll { get; } = new(player);
+
+    /// <summary>
+    /// Cached key and HUD line for <see cref="EncumbranceLine"/> so unchanged encumbrance avoids per-frame string and tooltip allocations.
+    /// </summary>
+    [ThreadStatic]
+    static ((CharacterId Id, float Factor, bool Dead, bool HasExt, int AthPct, int StrPct) Key, PlayerInterface.HudLine Line) s_encumbranceCache;
+
+    /// <summary>
+    /// Cached Blood/Oil row state so unchanged blood levels avoid string and tooltip rebuilds every frame.
+    /// </summary>
+    ((bool Robot, float Green, int Value, float BleedRate, float DownBelow, float Capacity, int Bleed, bool Limits) Key,
+        PlayerInterface.MedicalRow Row) _bloodRowCache;
+
+    /// <summary>
+    /// Cached per-part medical rows reused while each part snapshot and medical flags are unchanged.
+    /// </summary>
+    readonly List<(HealthPartView Source, float? Ko, bool Unconscious, bool Limits, bool Animal, object? Db, PlayerInterface.MedicalRow Row)>
+        _partRowCache = [];
+
+    /// <summary>
+    /// Cached Hunger row state reused while hunger reading and thresholds are unchanged.
+    /// </summary>
+    ((float Hunger, bool InBed, bool Digesting, bool Unconscious, int SquadCount, bool Limits, float? StarvationKo,
+        ExtendedTips? Tips) Key, PlayerInterface.MedicalRow Row) _hungerRowCache;
 
     /// <summary>
     /// The pixel size the text panels' standard-face lines ask for: the standard text's in the Meitou interface; none in the Faithful one,
@@ -226,21 +251,32 @@ sealed class HudPanels(PlayerInterface player)
     static PlayerInterface.HudLine EncumbranceLine(CharacterSnapshot lead)
     {
         float factor = Math.Clamp(lead.Hud?.Encumbrance ?? 1, 0, 1);
+        bool dead = lead.Body is { Dead: true };
+        var maybeExt = lead.Hud?.Extended;
+        bool hasExt = maybeExt.HasValue;
+        int athPct = hasExt ? (int)(maybeExt!.Value.AthleticsXp * 100) : 0;
+        int strPct = hasExt ? (int)(maybeExt!.Value.StrengthXp * 100) : 0;
+        var key = (lead.Id, factor, dead, hasExt, athPct, strPct);
+        if (s_encumbranceCache.Line.Label is not null && s_encumbranceCache.Key == key) return s_encumbranceCache.Line;
+
         int load = (int)((1 - factor) * 100);
         string percent = load.ToString(CultureInfo.InvariantCulture) + "%";
-        string word = lead.Body is { Dead: true } ? Loc.Tr("Dead") : InventoryLayout.BurdenText(factor).Text[1..];
+        string word = dead ? Loc.Tr("Dead") : InventoryLayout.BurdenText(factor).Text[1..];
         var rows = new List<(string, string)> { (TipTitle + Loc.Tr("Encumbrance:"), (load >= 50 ? TipBad : TipTitle) + percent + " (" + word + ")") };
 
-        if (lead.Hud?.Extended is { } e)
+        if (hasExt)
         {
-            rows.Add((Loc.Tr("Athletics XP:"), ((int)(e.AthleticsXp * 100)).ToString(CultureInfo.InvariantCulture) + "%"));
-            rows.Add((Loc.Tr("Strength XP:"), ((int)(e.StrengthXp * 100)).ToString(CultureInfo.InvariantCulture) + "%"));
+            rows.Add((Loc.Tr("Athletics XP:"), athPct.ToString(CultureInfo.InvariantCulture) + "%"));
+            rows.Add((Loc.Tr("Strength XP:"), strPct.ToString(CultureInfo.InvariantCulture) + "%"));
         }
 
         string penalty = (load >= 50 ? TipBad : "") + percent;
         rows.Add((Loc.Tr("Run Speed Penalty:"), penalty));
         rows.Add((Loc.Tr("Stealth Penalty:"), penalty));
-        return new(Loc.Tr("Encumbrance:"), percent, ValueColour: load >= 50 ? PlayerInterface.BadColour : null, TooltipRows: rows);
+        var line = new PlayerInterface.HudLine(Loc.Tr("Encumbrance:"), percent, ValueColour: load >= 50 ? PlayerInterface.BadColour : null,
+            TooltipRows: rows);
+        s_encumbranceCache = (key, line);
+        return line;
     }
 
     /// <summary>
@@ -250,9 +286,20 @@ sealed class HudPanels(PlayerInterface player)
         skill.Label is { } own ? Loc.Tr(own) : EditorRaceStats.EditorStatName(skill.Stat);
 
     /// <summary>
+    /// Cache of labels with trailing colons/spaces trimmed (<see cref="WithoutColon"/>) so HUD framing avoids per-frame string allocations.
+    /// </summary>
+    static readonly ConcurrentDictionary<string, string> WithoutColonCache = new(StringComparer.Ordinal);
+
+    /// <summary>
     /// A shown label without its trailing colon, the ASCII one or the full-width one the Chinese and Japanese catalogs use.
     /// </summary>
-    internal static string WithoutColon(string label) => label.TrimEnd(':', '\uFF1A', ' ');
+    internal static string WithoutColon(string label)
+    {
+        if (label.Length == 0 || (label[^1] != ':' && label[^1] != '\uFF1A' && label[^1] != ' ')) return label;
+        return WithoutColonCache.TryGetValue(label, out var cached)
+            ? cached
+            : WithoutColonCache.GetOrAdd(label, static s => s.TrimEnd(':', '\uFF1A', ' '));
+    }
 
     /// <summary>
     /// The state panel's "Current Skill" line: the job's skill by the editor's stat names (<c>FUN_140888440</c>) and its level
@@ -996,8 +1043,6 @@ sealed class HudPanels(PlayerInterface player)
 
         // The Meitou UI adds each row's thresholds under its tooltip, in the grey tone; the Faithful UI keeps the original's tooltips.
         bool limits = player.UiMode == UiMode.Meitou;
-        string bloodTip = TooltipRuntime.BloodTip(hud?.BleedRate ?? 1);
-        if (limits && hud is not null) bloodTip += "\n" + TooltipRuntime.BloodLimits(hud.BloodDownBelow, hud.BloodCapacity);
 
         // A run of '<', one per 0.05 of bleeding (at most 100).
         int bleed = Math.Min(100, (int)MathF.Ceiling(Math.Abs(hud?.Bleeding ?? 0) / 0.05f));
@@ -1005,8 +1050,21 @@ sealed class HudPanels(PlayerInterface player)
         // A robot race's row reads "Oil" and shows the Robot layer over its green, as a robotic part does (FUN_14088a8f0 passes RACE is robot;
         // docs/game/ui-screens.md).
         bool robot = hud is { Robot: true };
-        rows.Add(new(Loc.Tr(robot ? "Oil" : "Blood"), blood / capacity, 0, 0, ((int)MathF.Floor(blood + 0.1f)).ToString(CultureInfo.InvariantCulture),
-            new string('<', bleed), robot, bloodTip));
+        float green = blood / capacity;
+        int bloodValue = (int)MathF.Floor(blood + 0.1f);
+        float bleedRate = hud?.BleedRate ?? 1;
+        float downBelow = hud?.BloodDownBelow ?? 0;
+        float bloodCap = hud?.BloodCapacity ?? 0;
+        var bloodKey = (robot, green, bloodValue, bleedRate, downBelow, bloodCap, bleed, limits);
+        if (_bloodRowCache.Row.Name is null || _bloodRowCache.Key != bloodKey)
+        {
+            string bloodTip = TooltipRuntime.BloodTip(bleedRate);
+            if (limits && hud is not null) bloodTip += "\n" + TooltipRuntime.BloodLimits(downBelow, bloodCap);
+            var row = new PlayerInterface.MedicalRow(Loc.Tr(robot ? "Oil" : "Blood"), green, 0, 0,
+                bloodValue.ToString(CultureInfo.InvariantCulture), new string('<', bleed), robot, bloodTip);
+            _bloodRowCache = (bloodKey, row);
+        }
+        rows.Add(_bloodRowCache.Row);
 
         AddPartRows(rows, lead, koPoint, body.Unconscious, limits);
         AddHungerRow(rows, lead, body, limits);
@@ -1020,8 +1078,22 @@ sealed class HudPanels(PlayerInterface player)
     {
         // A replica's snapshot carries the server's names. Use the client's translated records for both the bar and its tooltip.
         var db = player.Session is Host.Replica.ReplicaSession ? player.GameDb?.Invoke() : null;
-        foreach (var source in lead.HealthParts)
+        var parts = lead.HealthParts;
+        for (int i = 0; i < parts.Count; i++)
         {
+            var source = parts[i];
+            if (i < _partRowCache.Count)
+            {
+                var cached = _partRowCache[i];
+                if ((ReferenceEquals(source, cached.Source) || source.Equals(cached.Source)) && koPoint == cached.Ko
+                    && unconscious == cached.Unconscious && limits == cached.Limits && lead.Animal == cached.Animal
+                    && ReferenceEquals(db, cached.Db))
+                {
+                    rows.Add(cached.Row);
+                    continue;
+                }
+            }
+
             var part = source;
             if (db?.Find(source.Id) is { Name.Length: > 0 } record)
             {
@@ -1037,15 +1109,19 @@ sealed class HudPanels(PlayerInterface player)
             if (limits && TooltipRuntime.PartLimits(part, koPoint) is { } partLimits) partTip += "\n" + partLimits;
             if (limits && TooltipRuntime.PartArmour(part, lead.Animal) is { } partArmour) partTip += "\n" + partArmour;
 
-            rows.Add(new(part.Name, green, (health + part.Bandage) / max, (max - part.Stun) / max,
+            var row = new PlayerInterface.MedicalRow(part.Name, green, (health + part.Bandage) / max, (max - part.Stun) / max,
                 ((int)MathF.Floor(health + 0.1f)).ToString(CultureInfo.InvariantCulture), TooltipRuntime.PartArrows(part, koPoint), part.Robotic,
                 partTip)
             {
                 White = stump ? 0 : Math.Clamp(green + part.Rig * 0.01f, 0f, 1f),
                 Crushed = stump || part.Limb == Simulation.Bodies.LimbState.Crushed,
                 BodyPart = true,
-            });
+            };
+            if (i < _partRowCache.Count) _partRowCache[i] = (source, koPoint, unconscious, limits, lead.Animal, db, row);
+            else _partRowCache.Add((source, koPoint, unconscious, limits, lead.Animal, db, row));
+            rows.Add(row);
         }
+        if (_partRowCache.Count > parts.Count) _partRowCache.RemoveRange(parts.Count, _partRowCache.Count - parts.Count);
     }
 
     /// <summary>
@@ -1058,18 +1134,30 @@ sealed class HudPanels(PlayerInterface player)
         if (hud is { Robot: true } && !(hud.RaceHungerRate > 0)) return;
 
         float hunger = body.Hunger;
+        bool digesting = hud?.Fed > 0;
+        int squadCount = player.ActiveSquadMembers().Count;
+        float? starvationKo = hud?.StarvationKoPoint;
+        var extendedTips = hud?.ExtendedTips;
+        var key = (hunger, lead.InBed, digesting, body.Unconscious, squadCount, limits, starvationKo, extendedTips);
+        if (_hungerRowCache.Row.Name is not null && _hungerRowCache.Key.Equals(key))
+        {
+            rows.Add(_hungerRowCache.Row);
+            return;
+        }
 
         // '>' digesting, '<!' below 2, none in a bed, else '<'.
-        string hungerArrows = hud?.Fed > 0 ? ">   " : hunger < 2 ? "<!   " : lead.InBed ? "" : "<   ";
+        string hungerArrows = digesting ? ">   " : hunger < 2 ? "<!   " : lead.InBed ? "" : "<   ";
 
-        string tip = TooltipRuntime.HungerTip(hunger, body.Unconscious, player.ActiveSquadMembers().Count);
-        string shownTip = limits && hud?.StarvationKoPoint is { } starvationKo ? tip + "\n" + TooltipRuntime.HungerLimits(starvationKo) : tip;
+        string tip = TooltipRuntime.HungerTip(hunger, body.Unconscious, squadCount);
+        string shownTip = limits && starvationKo is { } ko ? tip + "\n" + TooltipRuntime.HungerLimits(ko) : tip;
 
         // The original's Hunger tooltip (FUN_14088a8f0) is the Hunger Rate rows (FUN_14088a2b0) with the sentence under them (#377); the Meitou dock
         // shows the text tooltip.
-        rows.Add(new(Loc.Tr("Hunger"), hunger - 2, hunger - 1, hunger, ((int)(hunger * 100)).ToString(CultureInfo.InvariantCulture),
-            hungerArrows, false, shownTip)
-        { TooltipRows = hud?.ExtendedTips is { } tips ? [.. tips.Hunger, (tip, "")] : null, Hunger = true });
+        var row = new PlayerInterface.MedicalRow(Loc.Tr("Hunger"), hunger - 2, hunger - 1, hunger,
+            ((int)(hunger * 100)).ToString(CultureInfo.InvariantCulture), hungerArrows, false, shownTip)
+        { TooltipRows = extendedTips is { } tips ? [.. tips.Hunger, (tip, "")] : null, Hunger = true };
+        _hungerRowCache = (key, row);
+        rows.Add(row);
     }
 
     /// <summary>

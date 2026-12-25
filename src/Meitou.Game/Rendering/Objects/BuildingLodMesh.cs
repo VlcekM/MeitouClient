@@ -61,6 +61,24 @@ sealed class DecodedObjectMesh
     /// Index buffers with every level back to back, made on the worker.
     /// </summary>
     public List<PreparedPart> Prepared { get; } = [];
+
+    /// <summary>
+    /// Returns any pooled packed vertex buffers that were not handed to an upload step.
+    /// </summary>
+    public void ReleasePacked()
+    {
+        foreach (var part in Prepared)
+        {
+            if (part.PackedPooled && part.Packed.Length > 0)
+            {
+                Data.BoundedBytePool.Streaming.Return(part.Packed);
+                part.Packed = [];
+                part.PackedLength = 0;
+            }
+        }
+
+        foreach (var inner in Manual.Values) inner.ReleasePacked();
+    }
 }
 
 /// <summary>
@@ -92,6 +110,16 @@ sealed class PreparedPart
     /// The vertices in the GPU's object layout (<see cref="GpuVertex"/>), packed on the decoding thread.
     /// </summary>
     public byte[] Packed = [];
+
+    /// <summary>
+    /// Valid byte count inside <see cref="Packed"/> when <see cref="PackedPooled"/> is true.
+    /// </summary>
+    public int PackedLength;
+
+    /// <summary>
+    /// Whether <see cref="Packed"/> was rented from <see cref="Data.BoundedBytePool.Streaming"/> and must be returned after upload.
+    /// </summary>
+    public bool PackedPooled;
 
     /// <summary>
     /// World length per texture-coordinate unit that nearly all of the part's surface is at least as stretched as (<see cref="MeshTexelScale.Of"/>).
@@ -602,6 +630,7 @@ sealed unsafe class ObjectMeshCache(IGpuContext gpuContext, AssetLocator assets,
             catch (AggregateException e) { WarningLines.Add(Messages, $"mesh {m.Key}: {e.InnerException?.Message ?? e.Message}"); }
             if (decoded is null || m.Gpu is not { } old || old.MinLevel == decoded.MinLevel)
             {
+                decoded?.ReleasePacked();
                 EndReshape(m);
                 continue;
             }
@@ -715,13 +744,14 @@ sealed unsafe class ObjectMeshCache(IGpuContext gpuContext, AssetLocator assets,
         OgreMesh mesh;
         try
         {
-            mesh = OgreMeshReader.ReadFile(path);
+            mesh = OgreMeshReader.ReadFile(path, pool: true);
         }
         catch (Exception e) when (e is OgreFormatException or EndOfStreamException or IOException or InvalidDataException)
         {
             lock (Messages) Messages.Add($"mesh {name}: {e.Message}");
             return null;
         }
+        using var ownedMesh = mesh;
         bool weld = MeshWeld.Enabled;
         if (weld) OgreMeshWeld.Apply(mesh);
         var model = Model.Build(mesh, null);
@@ -750,9 +780,25 @@ sealed unsafe class ObjectMeshCache(IGpuContext gpuContext, AssetLocator assets,
         if (minLevel >= levels.Count) minLevel = levels.Count - 1;   // the chain ended earlier than the distances said
         var result = new DecodedObjectMesh { Model = model, Levels = levels, Manual = manual, Centre = centre, Radius = radius, Top = top, Min = min,
                 Max = max, Curve = curve, MinLevel = minLevel };
-        foreach (var part in model.Parts) result.Prepared.Add(PreparePart(result, part, keep));
-        foreach (var prepared in result.Prepared) prepared.Packed = GpuVertex.PackObject(prepared.Part.Vertices);
-        return result;
+        try
+        {
+            foreach (var part in model.Parts) result.Prepared.Add(PreparePart(result, part, keep));
+            foreach (var prepared in result.Prepared)
+            {
+                int byteCount = prepared.Part.Vertices.Length * GpuVertex.ObjectSize;
+                byte[] packed = Data.BoundedBytePool.Streaming.Rent(byteCount);
+                GpuVertex.PackObject(prepared.Part.Vertices, packed.AsSpan(0, byteCount));
+                prepared.Packed = packed;
+                prepared.PackedLength = byteCount;
+                prepared.PackedPooled = true;
+            }
+            return result;
+        }
+        catch
+        {
+            result.ReleasePacked();
+            throw;
+        }
     }
 
     /// <summary>
@@ -956,7 +1002,7 @@ sealed unsafe class ObjectMeshCache(IGpuContext gpuContext, AssetLocator assets,
     {
         var part = prepared.Part;
         GpuObjectPart? gp = null;
-        int vertexBytes = prepared.Packed.Length, indexBytes = prepared.All.Length * 4;
+        int vertexBytes = prepared.PackedPooled ? prepared.PackedLength : prepared.Packed.Length, indexBytes = prepared.All.Length * 4;
         uploads.Add(() =>
         {
             gp = new GpuObjectPart
@@ -997,6 +1043,12 @@ sealed unsafe class ObjectMeshCache(IGpuContext gpuContext, AssetLocator assets,
         }
         uploads.Add(() =>
         {
+            if (prepared.PackedPooled && prepared.Packed.Length > 0)
+            {
+                Data.BoundedBytePool.Streaming.Return(prepared.Packed);
+                prepared.Packed = [];
+                prepared.PackedLength = 0;
+            }
             // The per-instance matrix rows (attributes 7 to 10) are bound per segment, from the frame's constants.
             gp!.Attributes = part.Vertices.Length > 0 ? GpuVertex.ObjectAttributes(gp.Vertices) : [];
             gpu.Parts.Add(gp);

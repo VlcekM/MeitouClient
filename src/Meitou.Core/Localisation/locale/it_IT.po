@@ -12267,6 +12267,18 @@ msgstr "Consenti di lasciare la chat globale"
 msgid "Allow players to opt out of Global chat; server announcements still reach everyone."
 msgstr "Consente ai giocatori di lasciare la chat globale; gli annunci del server raggiungono comunque tutti."
 
+msgid "Hub spin"
+msgstr "Rotazione a The Hub"
+
+msgid "Rapid rotation at maximum zoom out"
+msgstr "Rotazione rapida alla massima distanza"
+
+msgid "Hub spin: rapid rotation at maximum zoom out"
+msgstr "Rotazione rapida a The Hub alla massima distanza"
+
+msgid "Fast orbit"
+msgstr "Rotazione rapida"
+
 msgid "Reset population"
 msgstr "Reimposta popolazione"
 

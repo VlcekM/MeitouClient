@@ -5,8 +5,46 @@ namespace Meitou.Data.Ogre;
 /// <summary>
 /// An Ogre <c>.mesh</c> file (Ogre's "v1" mesh format, as used by Ogre 2.0). Layout: docs/formats/ogre-mesh.md.
 /// </summary>
-public sealed class OgreMesh
+public sealed class OgreMesh : IDisposable
 {
+    /// <summary>
+    /// Pooled vertex byte buffers rented from <see cref="BoundedBytePool.Streaming"/> while reading with <c>pool: true</c>; null when unpooled.
+    /// </summary>
+    List<byte[]>? _pooledBuffers;
+
+    /// <summary>
+    /// Enables vertex-buffer pooling via <see cref="BoundedBytePool.Streaming"/> for transient mesh loads.
+    /// </summary>
+    internal void EnablePooling() => _pooledBuffers ??= [];
+
+    /// <summary>
+    /// Allocates a vertex buffer of at least <paramref name="byteCount"/> bytes, renting from <see cref="BoundedBytePool.Streaming"/> when pooled.
+    /// </summary>
+    internal byte[] RentVertexBuffer(int byteCount)
+    {
+        if (_pooledBuffers is null) return new byte[byteCount];
+        var buf = BoundedBytePool.Streaming.Rent(byteCount);
+        _pooledBuffers.Add(buf);
+        return buf;
+    }
+
+    /// <summary>
+    /// Returns a replaced vertex buffer <paramref name="buf"/> back to <see cref="BoundedBytePool.Streaming"/> immediately when pooled.
+    /// </summary>
+    internal void ReturnVertexBuffer(byte[] buf)
+    {
+        if (_pooledBuffers is not null && _pooledBuffers.Remove(buf)) BoundedBytePool.Streaming.Return(buf);
+    }
+
+    /// <summary>
+    /// Returns any pooled vertex buffers rented for this mesh back to <see cref="BoundedBytePool.Streaming"/>.
+    /// </summary>
+    public void Dispose()
+    {
+        if (_pooledBuffers is null) return;
+        for (int i = 0; i < _pooledBuffers.Count; i++) BoundedBytePool.Streaming.Return(_pooledBuffers[i]);
+        _pooledBuffers.Clear();
+    }
     /// <summary>
     /// Serializer version from the file header, e.g. <c>[MeshSerializer_v1.100]</c>.
     /// </summary>
@@ -68,17 +106,52 @@ public sealed class OgreMesh
     /// </summary>
     public Vector3[] TriangleCorners()
     {
-        var corners = new List<Vector3>();
-        foreach (var sub in SubMeshes)
+        int total = 0;
+        int maxVertices = 0;
+        for (int s = 0; s < SubMeshes.Count; s++)
         {
-            if (sub.Operation != OgreOperationType.TriangleList
-                || (sub.UseSharedVertices ? SharedVertexData : sub.VertexData)?.ReadPositions() is not { } positions)
-                continue;
+            var sub = SubMeshes[s];
+            if (sub.Operation != OgreOperationType.TriangleList) continue;
+            var data = sub.UseSharedVertices ? SharedVertexData : sub.VertexData;
+            if (data is null || data.VertexCount == 0 || data.Find(OgreVertexSemantic.Position) is null) continue;
 
-            var indices = sub.Indices.Indices;
-            for (int i = 0; i + 2 < indices.Length; i += 3)
-                if (indices[i] < positions.Length && indices[i + 1] < positions.Length && indices[i + 2] < positions.Length)
-                    corners.AddRange([positions[indices[i]], positions[indices[i + 1]], positions[indices[i + 2]]]);
+            total += (sub.Indices.Indices.Length / 3) * 3;
+            maxVertices = Math.Max(maxVertices, (int)data.VertexCount);
+        }
+
+        if (total == 0) return [];
+
+        var corners = new List<Vector3>(total);
+        var pos = System.Buffers.ArrayPool<Vector3>.Shared.Rent(maxVertices);
+        try
+        {
+            for (int s = 0; s < SubMeshes.Count; s++)
+            {
+                var sub = SubMeshes[s];
+                if (sub.Operation != OgreOperationType.TriangleList) continue;
+                var data = sub.UseSharedVertices ? SharedVertexData : sub.VertexData;
+                if (data is null || data.VertexCount == 0) continue;
+
+                int vertexCount = (int)data.VertexCount;
+                var span = pos.AsSpan(0, vertexCount);
+                if (!data.ReadPositions(span)) continue;
+
+                var indices = sub.Indices.Indices;
+                for (int i = 0; i + 2 < indices.Length; i += 3)
+                {
+                    uint ia = indices[i], ib = indices[i + 1], ic = indices[i + 2];
+                    if (ia < (uint)vertexCount && ib < (uint)vertexCount && ic < (uint)vertexCount)
+                    {
+                        corners.Add(span[(int)ia]);
+                        corners.Add(span[(int)ib]);
+                        corners.Add(span[(int)ic]);
+                    }
+                }
+            }
+        }
+        finally
+        {
+            System.Buffers.ArrayPool<Vector3>.Shared.Return(pos);
         }
 
         return [.. corners];
@@ -194,9 +267,19 @@ public sealed class OgreVertexData
     /// </summary>
     public float[] ReadFloats(OgreVertexElement element)
     {
-        var buffer = Buffers[element.Source];
         int components = element.Type.ComponentCount();
         var result = new float[VertexCount * components];
+        ReadFloats(element, result);
+        return result;
+    }
+
+    /// <summary>
+    /// Reads one element as floats per vertex into <paramref name="result"/> (at least <c>VertexCount * element.Type.ComponentCount()</c> floats).
+    /// </summary>
+    public void ReadFloats(OgreVertexElement element, Span<float> result)
+    {
+        var buffer = Buffers[element.Source];
+        int components = element.Type.ComponentCount();
         var data = buffer.Data.AsSpan();
         for (int v = 0; v < VertexCount; v++)
         {
@@ -212,7 +295,6 @@ public sealed class OgreVertexData
                     _ => throw new NotSupportedException($"Reading {element.Type} as floats is not supported."),
                 };
         }
-        return result;
     }
 
     /// <summary>
@@ -221,12 +303,40 @@ public sealed class OgreVertexData
     public Vector3[]? ReadPositions()
     {
         if (Find(OgreVertexSemantic.Position) is not { } e) return null;
-        var f = ReadFloats(e);
-        int n = e.Type.ComponentCount();
         var result = new Vector3[VertexCount];
-        for (int i = 0; i < result.Length; i++)
-            result[i] = new Vector3(f[i * n], n > 1 ? f[i * n + 1] : 0, n > 2 ? f[i * n + 2] : 0);
+        ReadPositions(e, result);
         return result;
+    }
+
+    /// <summary>
+    /// Reads vertex positions into <paramref name="result"/> (at least <see cref="VertexCount"/> entries); returns false when there is no position
+    /// element.
+    /// </summary>
+    public bool ReadPositions(Span<Vector3> result)
+    {
+        if (Find(OgreVertexSemantic.Position) is not { } e) return false;
+        ReadPositions(e, result);
+        return true;
+    }
+
+    /// <summary>
+    /// Reads position element <paramref name="element"/> into <paramref name="result"/> using a pooled float scratch buffer.
+    /// </summary>
+    void ReadPositions(OgreVertexElement element, Span<Vector3> result)
+    {
+        int n = element.Type.ComponentCount();
+        int count = (int)VertexCount * n;
+        var scratch = System.Buffers.ArrayPool<float>.Shared.Rent(count);
+        try
+        {
+            ReadFloats(element, scratch.AsSpan(0, count));
+            for (int i = 0; i < VertexCount; i++)
+                result[i] = new Vector3(scratch[i * n], n > 1 ? scratch[i * n + 1] : 0, n > 2 ? scratch[i * n + 2] : 0);
+        }
+        finally
+        {
+            System.Buffers.ArrayPool<float>.Shared.Return(scratch);
+        }
     }
 }
 

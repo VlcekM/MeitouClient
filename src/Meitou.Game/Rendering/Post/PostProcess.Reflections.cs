@@ -3,6 +3,7 @@ using InternalFormat = Meitou.Game.Rendering.Gpu.InternalFormat;
 using Meitou.Game.Rendering.Gi;
 using Meitou.Game.Rendering.Gpu;
 using Meitou.Game.Rendering.Gpu.Core;
+using Meitou.Game.Rendering.Profiling;
 
 namespace Meitou.Game.Rendering.Post;
 
@@ -114,6 +115,7 @@ public sealed unsafe partial class PostProcess
         if (!SsrSurfaces || _giAlbedo is null || _sceneColour is null || !_haveScene) return;
 
         MarkScene();
+        var span = GiDiagnostics.Begin(Gpu, _segment);
         EnsureSsr();
         RunSsrMarch();
         if (rays is not null && scene is not null && (_ssrHit!.Texture.Desc.Use & TextureUse.Storage) != 0)
@@ -128,6 +130,7 @@ public sealed unsafe partial class PostProcess
         a.P.ApplyGlobals();   // the atmosphere's uniforms, through the frame globals: each pixel's own reflection of the sky
         Draw(a.P, _sceneColour.Attachment, _sceneColour.Format, _width, _height, _width, _height, GiAddState);
         Stamp("ssr");
+        GiDiagnostics.End(Gpu, span, GiDiag.GpuReflections, _segment);
         CloseSegment();
     }
 

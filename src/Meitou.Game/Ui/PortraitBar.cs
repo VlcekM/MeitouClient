@@ -117,6 +117,71 @@ sealed class PortraitBar(PlayerInterface player)
     readonly PortraitCellTable _cells = new(DialogueNpcCell);
 
     /// <summary>
+    /// Reusable per-character lookup filled while resolving portrait members.
+    /// </summary>
+    readonly Dictionary<CharacterId, CharacterSnapshot> _byIdScratch = [];
+
+    /// <summary>
+    /// Reusable wanted-member staging list.
+    /// </summary>
+    readonly List<CharacterSnapshot> _wantedScratch = [];
+
+    /// <summary>
+    /// Reusable wanted-id staging list passed to <see cref="PortraitCellTable.Assign"/>.
+    /// </summary>
+    readonly List<CharacterId> _wantedIdsScratch = [];
+
+    /// <summary>
+    /// Reusable deduplication set when extra squad windows are open.
+    /// </summary>
+    readonly HashSet<CharacterId> _shownScratch = [];
+
+    /// <summary>
+    /// Snapshot for which <see cref="_cachedSquadBar"/> and <see cref="_cachedMemberCells"/> were built.
+    /// </summary>
+    WorldSnapshot? _cachedCellsSnap;
+
+    /// <summary>
+    /// Active squad ids matching <see cref="_cachedCellsSnap"/>.
+    /// </summary>
+    readonly List<CharacterId> _cachedActiveIds = [];
+
+    /// <summary>
+    /// Cached squad bar members for <see cref="SquadBarMembers"/>.
+    /// </summary>
+    CharacterSnapshot[] _cachedSquadBar = [];
+
+    /// <summary>
+    /// Cached <see cref="PlayerInterface.SquadWindows"/> visibility flag matching <see cref="_cachedMemberCells"/>.
+    /// </summary>
+    bool _cachedSquadsShown;
+
+    /// <summary>
+    /// Cached <see cref="PlayerInterface.CharactersWindow"/> visibility flag matching <see cref="_cachedMemberCells"/>.
+    /// </summary>
+    bool _cachedCharsShown;
+
+    /// <summary>
+    /// Cached portrait cell assignments returned by <see cref="MemberCells()"/>.
+    /// </summary>
+    (CharacterSnapshot Member, int Cell)[] _cachedMemberCells = [];
+
+    /// <summary>
+    /// Cached portrait cell index lookup returned by <see cref="MemberCellsById"/>.
+    /// </summary>
+    readonly Dictionary<CharacterId, int> _cachedCellsById = [];
+
+    /// <summary>
+    /// Whether <see cref="_cachedMemberCells"/> is populated and valid for the current squad and window state.
+    /// </summary>
+    bool _cellsValid;
+
+    /// <summary>
+    /// Whether <see cref="_cachedCellsById"/> needs refilling from <see cref="_cachedMemberCells"/>.
+    /// </summary>
+    bool _cellsByIdDirty = true;
+
+    /// <summary>
     /// An ImageBox's <c>ImageRect</c> for atlas cell <paramref name="cell"/>: the part of the cell its portrait fills.
     /// </summary>
     internal string PortraitRect(int cell)
@@ -154,8 +219,8 @@ sealed class PortraitBar(PlayerInterface player)
     /// </summary>
     public IReadOnlyList<CharacterSnapshot> SquadBarMembers()
     {
-        var byId = player.Session.CurrentSnapshot.Characters.Where(player.IsViewers).ToDictionary(c => c.Id);
-        return [.. player.ActiveSquadMembers().Select(byId.GetValueOrDefault).OfType<CharacterSnapshot>()];
+        EnsureMemberCache(wantCells: false);
+        return _cachedSquadBar;
     }
 
     /// <summary>
@@ -166,16 +231,116 @@ sealed class PortraitBar(PlayerInterface player)
     /// </summary>
     public IReadOnlyList<(CharacterSnapshot Member, int Cell)> MemberCells()
     {
-        var wanted = PortraitWanted();
-        var cells = _cells.Assign([.. wanted.Select(c => c.Id)]);
-        var byId = wanted.ToDictionary(c => c.Id);
-        return [.. cells.Select(p => (byId[p.Id], p.Cell))];
+        EnsureMemberCache(wantCells: true);
+        return _cachedMemberCells;
     }
 
     /// <summary>
     /// Each portrait character's cell, by id (<see cref="MemberCells()"/>).
     /// </summary>
-    public Dictionary<CharacterId, int> MemberCellsById() => MemberCells().ToDictionary(p => p.Member.Id, p => p.Cell);
+    public Dictionary<CharacterId, int> MemberCellsById()
+    {
+        EnsureMemberCache(wantCells: true);
+        if (_cellsByIdDirty)
+        {
+            _cachedCellsById.Clear();
+            foreach (var (member, cell) in _cachedMemberCells) _cachedCellsById[member.Id] = cell;
+            _cellsByIdDirty = false;
+        }
+        return _cachedCellsById;
+    }
+
+    /// <summary>
+    /// Rebuilds <see cref="_cachedSquadBar"/> and, when <paramref name="wantCells"/> is true or window visibility changed,
+    /// <see cref="_cachedMemberCells"/> only when snapshot, active squad, or squad/character window visibility changed.
+    /// </summary>
+    void EnsureMemberCache(bool wantCells)
+    {
+        var snap = player.Session.CurrentSnapshot;
+        var active = player.ActiveSquadMembers();
+        bool squadsShown = player.SquadWindows.SquadsShown;
+        bool charsShown = player.CharactersWindow.Shown;
+        bool squadMatches = ReferenceEquals(snap, _cachedCellsSnap) && SequenceMatches(_cachedActiveIds, active);
+        if (squadMatches && (!wantCells || (_cellsValid && squadsShown == _cachedSquadsShown && charsShown == _cachedCharsShown))) return;
+
+        _byIdScratch.Clear();
+        var chars = snap.Characters;
+        for (int i = 0; i < chars.Count; i++)
+        {
+            var c = chars[i];
+            if (player.IsViewers(c)) _byIdScratch[c.Id] = c;
+        }
+
+        if (!squadMatches)
+        {
+            _wantedScratch.Clear();
+            for (int i = 0; i < active.Count; i++)
+            {
+                if (_byIdScratch.TryGetValue(active[i], out var member)) _wantedScratch.Add(member);
+            }
+            _cachedSquadBar = _wantedScratch.Count == 0 ? [] : [.. _wantedScratch];
+            _cachedActiveIds.Clear();
+            for (int i = 0; i < active.Count; i++) _cachedActiveIds.Add(active[i]);
+            _cachedCellsSnap = snap;
+            _cellsValid = false;
+        }
+
+        if (!wantCells)
+        {
+            _byIdScratch.Clear();
+            _wantedScratch.Clear();
+            return;
+        }
+
+        _wantedScratch.Clear();
+        _wantedScratch.AddRange(_cachedSquadBar);
+        if (squadsShown || charsShown)
+        {
+            _shownScratch.Clear();
+            for (int i = 0; i < _cachedSquadBar.Length; i++) _shownScratch.Add(_cachedSquadBar[i].Id);
+            var playerSquads = snap.PlayerSquads;
+            for (int s = 0; s < playerSquads.Count; s++)
+            {
+                var members = playerSquads[s].Members;
+                for (int m = 0; m < members.Count; m++)
+                {
+                    var id = members[m];
+                    if (_shownScratch.Add(id) && _byIdScratch.TryGetValue(id, out var member)) _wantedScratch.Add(member);
+                }
+            }
+            _shownScratch.Clear();
+        }
+
+        _wantedIdsScratch.Clear();
+        for (int i = 0; i < _wantedScratch.Count; i++) _wantedIdsScratch.Add(_wantedScratch[i].Id);
+        var cells = _cells.Assign(_wantedIdsScratch);
+        var built = cells.Count == 0 ? [] : new (CharacterSnapshot Member, int Cell)[cells.Count];
+        for (int i = 0; i < cells.Count; i++)
+        {
+            var (id, cell) = cells[i];
+            built[i] = (_byIdScratch[id], cell);
+        }
+
+        _cachedMemberCells = built;
+        _cachedSquadsShown = squadsShown;
+        _cachedCharsShown = charsShown;
+        _cellsValid = true;
+        _cellsByIdDirty = true;
+        _byIdScratch.Clear();
+        _wantedScratch.Clear();
+        _wantedIdsScratch.Clear();
+    }
+
+    /// <summary>
+    /// Whether <paramref name="cached"/> contains the exact same sequence of ids as <paramref name="active"/>.
+    /// </summary>
+    static bool SequenceMatches(List<CharacterId> cached, IReadOnlyList<CharacterId> active)
+    {
+        if (cached.Count != active.Count) return false;
+        for (int i = 0; i < cached.Count; i++)
+            if (cached[i] != active[i]) return false;
+        return true;
+    }
 
     /// <summary>
     /// The live cells no portrait character holds, for the other users of the atlas (a character trade row, a code mod's live portrait): the
@@ -186,25 +351,6 @@ sealed class PortraitBar(PlayerInterface player)
         MemberCells();
         var spare = _cells.Spare();
         return player.Session.CurrentSnapshot.Conversation is null ? spare.Concat([DialogueNpcCell, DialoguePlayerCell]) : spare;
-    }
-
-    /// <summary>
-    /// The characters whose portraits are wanted, in priority order (<see cref="MemberCells()"/>).
-    /// </summary>
-    List<CharacterSnapshot> PortraitWanted()
-    {
-        var bar = SquadBarMembers();
-        // the others are drawn (and posed out of range) only while the squads screen or the Edit characters window shows them
-        if (!player.SquadWindows.SquadsShown && !player.CharactersWindow.Shown) return [.. bar];
-
-        var byId = player.Session.CurrentSnapshot.Characters.Where(player.IsViewers).ToDictionary(c => c.Id);
-        var shown = bar.Select(c => c.Id).ToHashSet();
-        var rest = player.Session.CurrentSnapshot.PlayerSquads
-            .SelectMany(s => s.Members)
-            .Where(id => shown.Add(id))
-            .Select(byId.GetValueOrDefault)
-            .OfType<CharacterSnapshot>();
-        return [.. bar.Concat(rest)];
     }
 
     /// <summary>
