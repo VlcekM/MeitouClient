@@ -6944,6 +6944,9 @@ msgstr "Стандартна висота"
 msgid "Reset the inspector to its default height."
 msgstr "Повертає інспектору стандартну висоту."
 
+msgid "Drag the top or bottom edge to resize."
+msgstr "Перетягніть верхній або нижній край, щоб змінити розмір."
+
 msgid "Drag edge or corner to resize."
 msgstr "Тягніть край чи кут, щоб змінити розмір."
 

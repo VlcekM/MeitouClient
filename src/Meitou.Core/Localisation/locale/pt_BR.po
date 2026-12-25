@@ -7390,6 +7390,9 @@ msgstr "Altura padrão"
 msgid "Reset the inspector to its default height."
 msgstr "Redefine o inspetor para a altura padrão."
 
+msgid "Drag the top or bottom edge to resize."
+msgstr "Arraste a borda de cima ou de baixo para redimensionar."
+
 msgid "Drag edge or corner to resize."
 msgstr "Arraste uma borda ou canto para redimensionar."
 

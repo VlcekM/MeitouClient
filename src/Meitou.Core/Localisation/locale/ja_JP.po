@@ -6960,6 +6960,9 @@ msgstr "標準の高さ"
 msgid "Reset the inspector to its default height."
 msgstr "インスペクターを標準の高さに戻します。"
 
+msgid "Drag the top or bottom edge to resize."
+msgstr "上端または下端をドラッグしてサイズを変更します。"
+
 msgid "Drag edge or corner to resize."
 msgstr "端または角をドラッグしてサイズを変更します。"
 

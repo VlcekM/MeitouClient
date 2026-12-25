@@ -6963,6 +6963,9 @@ msgstr "Standardhöhe"
 msgid "Reset the inspector to its default height."
 msgstr "Setzt den Inspektor auf seine Standardhöhe zurück."
 
+msgid "Drag the top or bottom edge to resize."
+msgstr "Obere oder untere Kante ziehen, um die Größe zu ändern."
+
 msgid "Drag edge or corner to resize."
 msgstr "Kante oder Ecke ziehen, um die Größe zu ändern."
 

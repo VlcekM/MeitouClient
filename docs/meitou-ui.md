@@ -87,7 +87,8 @@ The project site ([site/](../site/), Astro + nginx container) uses a texture-fre
     in both bar styles, character rows only: a dark track with flat fills with a lighter top edge, `bar-colour-life` green for flesh and Blood,
     `bar-colour-robot` blue for robotic limbs, the Hunger row's middle layer, its hunger below the penalty line, `bar-colour-hunger` amber; the
     other layers their flat bar tokens, label ink picked against the green), `Katana`, `XP hairlines`, `Effective stats`. Edit mode resizes its height
-    only (top and bottom edges, `HudDockPlacement.Height`, 248 to 1000 units, `InspectorDock.ResolvedHeight`): the body takes the extra height, so
+    only (top and bottom edges, `HudDockPlacement.Height`, 248 to 1000 units, held to the screen less 64 so a height saved on a taller screen
+    still fits, `InspectorDock.ResolvedHeight`; with nothing selected it is edited at its placed box): the body takes the extra height, so
     more stat, mod and medical rows show at their usual size without scrolling, the rib cage keeps its drawn height and Clean bars their default
     spacing; `Default height` resets it. In both colours a stump or crushed limb
     draws `Kenshi_LifeBarCrushedSkin` (`Kenshi_UI.png` 338,117, its X pattern) over the whole bar on top of the fills, as the original's row

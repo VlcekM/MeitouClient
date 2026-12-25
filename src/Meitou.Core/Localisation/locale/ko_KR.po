@@ -6960,6 +6960,9 @@ msgstr "기본 높이"
 msgid "Reset the inspector to its default height."
 msgstr "정보창을 기본 높이로 되돌립니다."
 
+msgid "Drag the top or bottom edge to resize."
+msgstr "위쪽 또는 아래쪽 가장자리를 끌어 크기를 조절합니다."
+
 msgid "Drag edge or corner to resize."
 msgstr "가장자리나 모서리를 끌어 크기를 조절합니다."
 

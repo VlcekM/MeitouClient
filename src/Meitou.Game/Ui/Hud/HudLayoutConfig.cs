@@ -65,6 +65,11 @@ public sealed class HudDockPlacement
     public const float MinOpacity = 0.20f, MaxOpacity = 1.00f;
 
     /// <summary>
+    /// Logical room (at base HUD scale) a resized dock's height leaves free of the viewport's height.
+    /// </summary>
+    public const float ViewportMargin = 64f;
+
+    /// <summary>
     /// Viewport anchor edge/corner.
     /// </summary>
     [JsonConverter(typeof(JsonStringEnumConverter))]

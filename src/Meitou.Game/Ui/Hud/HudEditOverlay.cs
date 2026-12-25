@@ -455,7 +455,7 @@ internal sealed class HudEditOverlay
     {
         float grab = 8f * s;
         float corner = 14f * s;
-        string tip = Loc.Tr("Drag edge or corner to resize.");
+        string tip = dock.ResizeWidth ? Loc.Tr("Drag edge or corner to resize.") : Loc.Tr("Drag the top or bottom edge to resize.");
 
         var handles = new (ResizeEdge Edge, UiRect Rect, int SubId)[]
         {
@@ -539,7 +539,7 @@ internal sealed class HudEditOverlay
         float minPxW = dock.MinWidth * dockScale;
         float maxPxW = MathF.Min(viewportW - 16f * baseScale, dock.MaxWidth * dockScale);
         float minPxH = dock.MinHeight * dockScale;
-        float maxPxH = MathF.Min(viewportH - 64f * baseScale, dock.MaxHeight * dockScale);
+        float maxPxH = MathF.Min(viewportH - HudDockPlacement.ViewportMargin * baseScale, dock.MaxHeight * dockScale);
 
         float left = _resizeStartRect.X;
         float right = _resizeStartRect.X + _resizeStartRect.Width;

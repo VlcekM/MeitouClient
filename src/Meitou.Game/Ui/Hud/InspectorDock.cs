@@ -218,7 +218,7 @@ internal sealed class InspectorDock
         float s = baseScale * placement.Scale;
         canvas.Scale = s;
 
-        float logicalH = ResolvedHeight(placement);
+        float logicalH = ResolvedHeight(placement, viewportH, baseScale);
         var bounds = placement.ResolveRect(viewportW, viewportH, LogicalWidth, logicalH, baseScale);
         LastBounds = bounds;
         LiveTopY = bounds.Y;
@@ -268,11 +268,19 @@ internal sealed class InspectorDock
     }
 
     /// <summary>
-    /// The dock's logical height at <paramref name="placement"/>: its custom <see cref="HudDockPlacement.Height"/> held to
-    /// <see cref="LogicalHeight"/>..<see cref="MaxLogicalHeight"/>, else <see cref="LogicalHeight"/>.
+    /// The dock's logical height at <paramref name="placement"/> in a viewport <paramref name="viewportH"/> tall at base HUD scale
+    /// <paramref name="baseScale"/>: its custom <see cref="HudDockPlacement.Height"/> held to <see cref="LogicalHeight"/>..<see cref="MaxLogicalHeight"/>
+    /// and to the viewport less <see cref="HudDockPlacement.ViewportMargin"/> (as HUD Edit Mode's resize is), so a height saved on a taller screen or at a smaller
+    /// scale still fits; else <see cref="LogicalHeight"/>.
     /// </summary>
-    public static float ResolvedHeight(HudDockPlacement placement) =>
-        placement.Height is { } h ? Math.Clamp(h, LogicalHeight, MaxLogicalHeight) : LogicalHeight;
+    public static float ResolvedHeight(HudDockPlacement placement, float viewportH, float baseScale)
+    {
+        if (placement.Height is not { } h) return LogicalHeight;
+
+        float dockScale = MathF.Max(0.1f, baseScale * placement.Scale);
+        float fits = (viewportH - HudDockPlacement.ViewportMargin * baseScale) / dockScale;
+        return Math.Clamp(h, LogicalHeight, MathF.Max(LogicalHeight, MathF.Min(MaxLogicalHeight, fits)));
+    }
 
     #endregion
 

@@ -7787,6 +7787,9 @@ msgstr "默认高度"
 msgid "Reset the inspector to its default height."
 msgstr "将信息面板重置为默认高度。"
 
+msgid "Drag the top or bottom edge to resize."
+msgstr "拖动上边缘或下边缘以调整大小。"
+
 msgid "Drag edge or corner to resize."
 msgstr "拖动边缘或角落以调整大小。"
 
