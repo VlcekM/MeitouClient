@@ -79,6 +79,11 @@ sealed class ServerHubHost : IDisposable
     long _loggedAt = Stopwatch.GetTimestamp();
 
     /// <summary>
+    /// Sends already counted in completed log intervals.
+    /// </summary>
+    long _loggedSends;
+
+    /// <summary>
     /// A host for a hub accepting on <paramref name="port"/> over the transport of <paramref name="options"/>, with the roster put in its player mode before
     /// the first client joins, the loose sound files of <paramref name="mods"/> named on the wire and the mods' <paramref name="commands"/> taken from
     /// players (docs/modding.md "Networked commands").
@@ -204,9 +209,9 @@ sealed class ServerHubHost : IDisposable
     public ReplicationHub Hub => _hub;
 
     /// <summary>
-    /// One completed log interval. A paused interval has no profile and advances no game time.
+    /// One log interval, complete or in progress. A paused interval has no profile and advances no game time.
     /// </summary>
-    internal sealed record Report(long At, long Epoch, double Seconds, double GameSeconds, TickWindow? Profile)
+    internal sealed record Report(long At, long Epoch, double Seconds, double GameSeconds, double SendsPerSecond, TickWindow? Profile)
     {
         /// <summary>
         /// Mean game milliseconds per step, the tick budget at 1x even across a cadence change.
@@ -223,6 +228,25 @@ sealed class ServerHubHost : IDisposable
     /// Last completed interval, shared by the dashboard history and live panel on the frame thread.
     /// </summary>
     internal Report? LastReport { get; private set; }
+
+    /// <summary>
+    /// Samples the current interval between ticks without resetting the log counters. Use the completed interval until enough time has
+    /// passed for a meaningful rate.
+    /// </summary>
+    internal Report? LiveReport(World world, long minimumMs)
+    {
+        var elapsed = Stopwatch.GetElapsedTime(_loggedAt);
+        if (elapsed.TotalMilliseconds >= minimumMs) return Measure(world, elapsed.TotalSeconds);
+
+        return LastReport?.Epoch == world.Epoch ? LastReport : null;
+    }
+
+    /// <summary>
+    /// Tick and send rates share the same elapsed time for live figures and completed history.
+    /// </summary>
+    Report Measure(World world, double seconds) =>
+        new(DateTimeOffset.UtcNow.ToUnixTimeSeconds(), world.Epoch, seconds, world.Profile.GameSeconds,
+            (Stats.Sends - _loggedSends) / seconds, TickWindow.Of(world));
 
     /// <summary>
     /// One loop frame: the hub takes the clients' messages and sends the state when it is due. <paramref name="tickMs"/> is the world's average
@@ -255,8 +279,8 @@ sealed class ServerHubHost : IDisposable
     /// </summary>
     void LogTickProfile(World world, string time, double seconds)
     {
-        long at = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
-        LastReport = new Report(at, world.Epoch, seconds, world.Profile.GameSeconds, TickWindow.Of(world));
+        LastReport = Measure(world, seconds);
+        _loggedSends = Stats.Sends;
         if (LastReport.Profile is { } window) Console.WriteLine($"{time} tickprof  {TickProfileText.Summary(window)}");
 
         world.Profile.Clear();
