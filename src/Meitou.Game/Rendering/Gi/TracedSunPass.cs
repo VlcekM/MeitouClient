@@ -16,8 +16,9 @@ readonly record struct TracedSunTargets(
     GpuTexture Depth, GpuTexture Surface, GpuTexture Term, GpuTexture Mask, GpuTexture Scratch, int Width, int Height);
 
 /// <summary>
-/// The traced sun's rays (docs/render-shadows.md "Traced sun"): <see cref="TracedSunShaders.Mask"/> over the scene's depth and surface target, one
-/// ray a pixel towards the sun's disc, against the traced scene (<see cref="GiScene"/>). Render thread only.
+/// The traced sun's rays (docs/render-shadows.md "Traced sun"): <see cref="TracedSunShaders.Quarter"/> over the scene's depth and surface target,
+/// a ray towards the sun's disc for a quarter of the pixels, against the traced scene (<see cref="GiScene"/>), then
+/// <see cref="TracedSunShaders.Fill"/>, one for the pixels those leave open. Render thread only.
 /// </summary>
 sealed unsafe class TracedSunPass : IDisposable
 {
@@ -48,14 +49,14 @@ sealed unsafe class TracedSunPass : IDisposable
     readonly GpuContext _ctx;
 
     /// <summary>
-    /// The rays' program.
+    /// The programs of the quarter of the pixels and of the others.
     /// </summary>
-    readonly GpuProgram _program;
+    readonly GpuProgram _quarter, _fill;
 
     /// <summary>
-    /// The rays' pipeline.
+    /// The pipelines of <see cref="_quarter"/> and <see cref="_fill"/>.
     /// </summary>
-    readonly GpuComputePipeline _pipeline;
+    readonly GpuComputePipeline _quarterPipeline, _fillPipeline;
 
     /// <summary>
     /// Nearest, clamped: the inputs are read texel by texel.
@@ -63,12 +64,12 @@ sealed unsafe class TracedSunPass : IDisposable
     readonly GpuSampler _sampler;
 
     /// <summary>
-    /// The rays' kernel.
+    /// The rays' kernels.
     /// </summary>
     public TracedSunPass(GpuContext ctx)
     {
         this._ctx = ctx;
-        _program = ctx.Shaders.Compute(TracedSunShaders.Mask, "traced sun",
+        (uint, DescriptorType)[] set0 =
         [
             (0, DescriptorType.CombinedImageSampler),
             (1, DescriptorType.CombinedImageSampler),
@@ -78,14 +79,17 @@ sealed unsafe class TracedSunPass : IDisposable
             (5, DescriptorType.StorageBuffer),
             (6, DescriptorType.UniformBuffer),
             (7, DescriptorType.StorageBuffer),
-        ], GpuSetLayout.Bindless);
-        _pipeline = ctx.Pipelines.Get(new ComputePipelineDesc(_program, "traced sun"));
+        ];
+        _quarter = ctx.Shaders.Compute(TracedSunShaders.Quarter, "traced sun quarter", set0, GpuSetLayout.Bindless);
+        _fill = ctx.Shaders.Compute(TracedSunShaders.Fill, "traced sun fill", [.. set0, (8, DescriptorType.CombinedImageSampler)], GpuSetLayout.Bindless);
+        _quarterPipeline = ctx.Pipelines.Get(new ComputePipelineDesc(_quarter, "traced sun quarter"));
+        _fillPipeline = ctx.Pipelines.Get(new ComputePipelineDesc(_fill, "traced sun fill"));
         _sampler = ctx.Samplers.Get(SamplerDesc.FromGl(TextureMinFilter.Nearest, TextureMagFilter.Nearest, TextureWrapMode.ClampToEdge,
             TextureWrapMode.ClampToEdge, TextureWrapMode.ClampToEdge, false, DepthFunction.Lequal, false, 1, false, 0));
     }
 
     /// <summary>
-    /// The kernel's constants, as <see cref="TracedSunShaders.Mask"/>'s <c>Params</c> reads them.
+    /// The kernels' constants, as <see cref="TracedSunShaders"/>' <c>Params</c> reads them.
     /// </summary>
     [StructLayout(LayoutKind.Sequential)]
     struct Params
@@ -142,7 +146,8 @@ sealed unsafe class TracedSunPass : IDisposable
     }
 
     /// <summary>
-    /// Traces into <see cref="TracedSunTargets.Mask"/>, then filters it with <paramref name="penumbra"/> through
+    /// Traces a quarter of the pixels into <see cref="TracedSunTargets.Scratch"/>, the rest of the picture from it into
+    /// <see cref="TracedSunTargets.Mask"/>, then filters that with <paramref name="penumbra"/> through
     /// <see cref="TracedSunTargets.Scratch"/> and back into <see cref="TracedSunTargets.Mask"/>. <paramref name="inverse"/>: NDC to the position
     /// relative to the eye; <paramref name="pixelSlope"/>: a pixel's width per unit of depth. Nothing depends on the frame: a still view gives the
     /// same picture.
@@ -175,8 +180,12 @@ sealed unsafe class TracedSunPass : IDisposable
         cmd.BeginLabel("traced sun");
         var trace = GiDiagnostics.Begin(_ctx, cmd);
         cmd.Barrier(BarrierBatch.Full);
-        Bind(cmd, scene, t, constants);
-        cmd.BindPipeline(_pipeline);
+        Bind(cmd, _quarter, scene, t, constants, t.Scratch);
+        cmd.BindPipeline(_quarterPipeline);
+        cmd.Dispatch((uint)((t.Width + 15) / 16), (uint)((t.Height + 15) / 16));
+        cmd.Barrier(BarrierBatch.Full);
+        Bind(cmd, _fill, scene, t, constants, t.Mask, t.Scratch);
+        cmd.BindPipeline(_fillPipeline);
         cmd.Dispatch((uint)((t.Width + 7) / 8), (uint)((t.Height + 7) / 8));
         cmd.Barrier(BarrierBatch.Full);
         GiDiagnostics.End(_ctx, trace, GiDiag.GpuTracedSunTrace, cmd);
@@ -190,20 +199,25 @@ sealed unsafe class TracedSunPass : IDisposable
     }
 
     /// <summary>
-    /// The kernel goes.
+    /// The kernels go.
     /// </summary>
-    public void Dispose() => _ctx.Shaders.Dispose(_program);
+    public void Dispose()
+    {
+        _ctx.Shaders.Dispose(_quarter);
+        _ctx.Shaders.Dispose(_fill);
+    }
 
     /// <summary>
-    /// The rays' descriptors pushed: the depth, the surface, the term, the mask, the top level, the geometry records and the constants; then the
-    /// bindless table.
+    /// The descriptors of <paramref name="program"/> pushed: the depth, the surface, the term, what it writes (<paramref name="output"/>), the top level,
+    /// the geometry records, the constants and what the first pass found (<paramref name="quarter"/>, the second's); then the bindless table.
     /// </summary>
-    void Bind(CommandList cmd, GiScene scene, in TracedSunTargets t, in Transient constants)
+    void Bind(CommandList cmd, GpuProgram program, GiScene scene, in TracedSunTargets t, in Transient constants, GpuTexture output,
+        GpuTexture? quarter = null)
     {
         var depth = Sampled(t.Depth);
         var surface = Sampled(t.Surface);
         var term = Sampled(t.Term);
-        var storage = new DescriptorImageInfo(default, _ctx.Device.ViewAt(t.Mask.View().Index), ImageLayout.General);
+        var storage = new DescriptorImageInfo(default, _ctx.Device.ViewAt(output.View().Index), ImageLayout.General);
         var top = scene.Top!.Handle;
         var asWrite = new WriteDescriptorSetAccelerationStructureKHR
         {
@@ -217,7 +231,7 @@ sealed unsafe class TracedSunPass : IDisposable
             : records;
         var uniform = new DescriptorBufferInfo(_ctx.Device.BufferAt(constants.Handle.Index), constants.Offset, (ulong)sizeof(Params));
 
-        var writes = stackalloc WriteDescriptorSet[8];
+        var writes = stackalloc WriteDescriptorSet[9];
         writes[0] = Image(0, DescriptorType.CombinedImageSampler, &depth);
         writes[1] = Image(1, DescriptorType.CombinedImageSampler, &surface);
         writes[2] = Image(2, DescriptorType.CombinedImageSampler, &term);
@@ -243,8 +257,16 @@ sealed unsafe class TracedSunPass : IDisposable
             PBufferInfo = &grassBuf,
         };
 
-        cmd.PushDescriptors(_program, 0, new ReadOnlySpan<WriteDescriptorSet>(writes, 8), GpuBindPoint.Compute);
-        cmd.BindBindlessTable(_program, 1, GpuBindPoint.Compute);   // the cut-out maps at the candidates
+        int count = 8;
+        DescriptorImageInfo found;
+        if (quarter is not null)
+        {
+            found = Sampled(quarter);
+            writes[count++] = Image(8, DescriptorType.CombinedImageSampler, &found);
+        }
+
+        cmd.PushDescriptors(program, 0, new ReadOnlySpan<WriteDescriptorSet>(writes, count), GpuBindPoint.Compute);
+        cmd.BindBindlessTable(program, 1, GpuBindPoint.Compute);   // the cut-out maps at the candidates
     }
 
     /// <summary>

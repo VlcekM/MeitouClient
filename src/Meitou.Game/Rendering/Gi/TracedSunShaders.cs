@@ -304,9 +304,9 @@ static class TracedSunShaders
         """;
 
     /// <summary>
-    /// One ray per pixel: the mask's red is what of the sun reaches the pixel (1 where nothing is asked).
+    /// The mask kernels' declarations and the ray of one pixel: the mask's red is what of the sun reaches it (1 where nothing is asked).
     /// </summary>
-    public static readonly string Mask = $$"""
+    static readonly string MaskCommon = $$"""
         #version 460
         #extension GL_EXT_ray_query : require
         #extension GL_EXT_buffer_reference : require
@@ -635,8 +635,8 @@ static class TracedSunShaders
         // Whether only leaves thinned the pixel's light: their shadow has a penumbra to filter, from a crown high over the ground.
         bool leavesAlone = false;
 
-        // One ray a pixel to the sun's centre, the same every frame: x what of the sun reaches the pixel, y how far its blocker is (0: none). The disc's size is the filter's.
-        vec2 visibility(ivec2 px, uvec4 surface)
+        // One ray a pixel to the sun's centre, the same every frame (grassOnly: nothing but grass stands in its way): x what of the sun reaches the pixel, y how far its blocker is (0: none). The disc's size is the filter's.
+        vec2 visibility(ivec2 px, uvec4 surface, bool grassOnly)
         {
             vec3 at = pointAt(px);
             float dist = length(at);
@@ -671,8 +671,12 @@ static class TracedSunShaders
 
             // The pixel's footprint on the surface, its two sides' mean where the eye grazes it.
             leafWidth = pixel / sqrt(max(abs(dot(side, at)) / max(dist, 1e-3), 0.1));
-            float t = receiver == 3u && dot(side, dir) < 0.0 ? (worn ? 1e-3 : bodyBlocks(p.eye.xyz + at - side * (0.002 + pixel * 0.25), dir)) : solidBlocks(o, dir, tMin, !interior && receiver != 3u && !inside, street && !inside, levelled);
-            if (t <= 0.0)
+            float t = 0.0;
+            if (!grassOnly && receiver == 3u && dot(side, dir) < 0.0)
+                t = worn ? 1e-3 : bodyBlocks(p.eye.xyz + at - side * (0.002 + pixel * 0.25), dir);
+            else if (!grassOnly)
+                t = solidBlocks(o, dir, tMin, !interior && receiver != 3u && !inside, street && !inside, levelled);
+            if (!grassOnly && t <= 0.0)
             {
                 vec3 ground = terrainOrigin(o, dist);
                 float ft0, ft1;
@@ -696,25 +700,130 @@ static class TracedSunShaders
             return vec2(leafLeft, leafT);
         }
 
-        void main()
+        // Whether px takes rays: a pixel the sun does not light (no traced pixel, or turned away from the sun: its term is 0) is no receiver.
+        bool receives(ivec2 px, out uvec4 surface)
         {
-            ivec2 px = ivec2(gl_GlobalInvocationID.xy);
-            if (px.x >= int(p.size.x) || px.y >= int(p.size.y)) return;
-            // The penumbra filter's input (PenumbraFilter): the visibility, and where blocked the penumbra's radius at the receiver. A pixel the sun does not light (no traced
-            // pixel, or turned away from the sun: its term is 0) is no receiver (alpha -1): the filter neither reads it nor spreads it, or a ripple's far slope, unasked and so
-            // "lit", would light its sunward neighbours inside a shadow, and a caster's dark side the ground at its foot.
-            uvec4 surface = texelFetch(uSurface, px, 0);
-            if ((surface.w & 65536u) == 0u) { imageStore(uOut, px, vec4(1.0, -1.0, 0.0, 0.0)); return; }
+            surface = texelFetch(uSurface, px, 0);
+            if ((surface.w & 65536u) == 0u) return false;
             vec3 term = texelFetch(uTerm, px, 0).rgb;
-            if (max(term.r, max(term.g, term.b)) < 1e-5) { imageStore(uOut, px, vec4(1.0, -1.0, 0.0, 0.0)); return; }
-            vec2 v = visibility(px, surface);
+            return max(term.r, max(term.g, term.b)) >= 1e-5;
+        }
+
+        // The penumbra filter's input (PenumbraFilter): the visibility, and where blocked the penumbra's radius at the receiver. No receiver has the alpha -1: the filter
+        // neither reads it nor spreads it, or a ripple's far slope, unasked and so "lit", would light its sunward neighbours inside a shadow, and a caster's dark side the
+        // ground at its foot.
+        const vec2 NO_RECEIVER = vec2(1.0, -1.0);
+        vec2 traced(ivec2 px, uvec4 surface, bool grassOnly)
+        {
+            vec2 v = visibility(px, surface, grassOnly);
             // On a character a shadow's edge is at least BodyPenumbra wide: light spreads that far under skin, and the low-poly body's own shadows are polygons.
             float spread = v.y == {{F(PenumbraFilter.Kept)}} ? v.y : v.y * p.eye.w;
             if (v.y > 0.0 && ((surface.w >> 17u) & 3u) == 3u) spread = max(spread, {{F(BodyPenumbra)}});
             // A value strictly between none and all of the sun (grass cards read as coverage, the fades) is the pixel's own footprint's answer: kept as it is while its
             // neighbours read it (KenshiNative's coverage pixel, fx_gtao_blur_ps with its coverage mode on, the default; filtered, the blades' shadows blurred away).
             if (!leavesAlone && v.x > 0.5 / 255.0 && v.x < 254.5 / 255.0) spread = {{F(PenumbraFilter.Kept)}};
-            imageStore(uOut, px, vec4(v.x, spread, 0.0, 0.0));
+            return vec2(v.x, spread);
+        }
+
+        // The pixel traced first for a block of 2 x 2. It moves round the block from one to the next, so that two neighbouring blocks have one in every row and column of
+        // pixels: at the same corner of each, a shadow one pixel wide along the other column was met by none.
+        ivec2 samplePixel(ivec2 block)
+        {
+            ivec2 corner = ivec2((block.x + block.y) & 1, block.x & 1);
+            return min(block * 2 + corner, ivec2(p.size.xy) - 1);
+        }
+
+        """;
+
+    /// <summary>
+    /// The mask's first pass: the ray of one pixel in each block of 2 x 2 (<c>samplePixel</c>), into the block's texel of a scratch target.
+    /// </summary>
+    public static readonly string Quarter = MaskCommon + """
+        void main()
+        {
+            ivec2 block = ivec2(gl_GlobalInvocationID.xy);
+            if (any(greaterThanEqual(block * 2, ivec2(p.size.xy)))) return;
+            ivec2 px = samplePixel(block);
+            uvec4 surface;
+            imageStore(uOut, block, vec4(receives(px, surface) ? traced(px, surface, false) : NO_RECEIVER, 0.0, 0.0));
+        }
+        """;
+
+    /// <summary>
+    /// The mask's second pass, every pixel: where the first pass' rays round it all found the sun, or all a blocker about as far, a pixel in the middle
+    /// of a flat solid takes their answer (<c>agreed</c>; lit, it still asks the traced grass); the others trace their own ray.
+    /// </summary>
+    public static readonly string Fill = MaskCommon + $$"""
+        layout(set = 0, binding = 8) uniform sampler2D uQuarter;
+
+        // The first pass' answers of the group's 4 x 4 blocks and two more on each side.
+        #define SIDE 8
+        shared vec2 answers[SIDE * SIDE];
+
+        // One over the pixel's depth, to scale: linear across the screen on a plane.
+        float nearness(ivec2 px)
+        {
+            ivec2 q = clamp(px, ivec2(0), ivec2(p.size.xy) - 1);
+            return (p.inverse * vec4((vec2(q) + 0.5) / p.size.xy * 2.0 - 1.0, texelFetch(uDepth, q, 0).r, 1.0)).w;
+        }
+
+        // Whether px, its four neighbours and the traced pixel of its block lie on one plane, within a pixel's width.
+        bool flatAround(ivec2 px, ivec2 from)
+        {
+            float w = nearness(px), l = nearness(px - ivec2(1, 0)), r = nearness(px + ivec2(1, 0));
+            float d = nearness(px - ivec2(0, 1)), u = nearness(px + ivec2(0, 1));
+            float slack = abs(w) * p.size.w;
+            if (abs(l + r - 2.0 * w) > slack || abs(d + u - 2.0 * w) > slack) return false;
+            vec2 to = vec2(from - px);
+            return abs(nearness(from) - w - 0.5 * ((r - l) * to.x + (u - d) * to.y)) <= slack;
+        }
+
+        // The answer of the 5 x 5 blocks round the pixel's own (at in answers), where they give one: all lit, or all blocked with their penumbrae alike. A share of the
+        // sun (leaves, fades, grass) and a pixel that is no receiver never agree.
+        bool agreed(ivec2 at, out vec2 v)
+        {
+            v = answers[at.y * SIDE + at.x];
+            if (v.x != 1.0 && v.x != 0.0) return false;
+            bool lit = v.x == 1.0;
+            float least = 1e9, most = 0.0, sum = 0.0;
+            for (int y = -2; y <= 2; y++)
+            {
+                for (int x = -2; x <= 2; x++)
+                {
+                    vec2 o = answers[(at.y + y) * SIDE + at.x + x];
+                    if (o.x != v.x || (lit ? o.y != 0.0 : o.y <= 0.0)) return false;
+                    least = min(least, o.y);
+                    most = max(most, o.y);
+                    sum += o.y;
+                }
+            }
+            v.y = lit ? 0.0 : sum / 25.0;
+            return lit || most <= least * 1.5;
+        }
+
+        void main()
+        {
+            ivec2 px = ivec2(gl_GlobalInvocationID.xy), first = ivec2(gl_WorkGroupID.xy) * 4 - 2, last = (ivec2(p.size.xy) - 1) / 2;
+            int i = int(gl_LocalInvocationIndex);
+            answers[i] = texelFetch(uQuarter, clamp(first + ivec2(i % SIDE, i / SIDE), ivec2(0), last), 0).rg;
+            barrier();
+            if (px.x >= int(p.size.x) || px.y >= int(p.size.y)) return;
+
+            ivec2 block = px / 2, at = block - first, from = samplePixel(block);
+            vec2 v = answers[at.y * SIDE + at.x];
+            uvec4 surface;
+            if (px != from)
+            {
+                if (!receives(px, surface)) v = NO_RECEIVER;
+                else
+                {
+                    // A solid's, outdoors. The light it takes may still be a grass blade's to block, whose shadow is thinner than the blocks: it traces the grass alone.
+                    bool solid = ((surface.w >> 17u) & 3u) == 0u && (surface.w & 512u) == 0u;
+                    bool settled = solid && agreed(at, v) && flatAround(px, from);
+                    if (!settled || (v.x == 1.0 && p.grass.x > 0.0)) v = traced(px, surface, settled);
+                }
+            }
+            imageStore(uOut, px, vec4(v, 0.0, 0.0));
         }
         """;
 

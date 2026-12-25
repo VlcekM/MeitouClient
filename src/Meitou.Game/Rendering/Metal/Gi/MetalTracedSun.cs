@@ -8,9 +8,9 @@ using SharpMetal.Metal;
 namespace Meitou.Game.Rendering.Metal.Gi;
 
 /// <summary>
-/// The traced sun on Metal (docs/render-shadows.md "Traced sun", docs/render-gi.md "Metal"): Vulkan's kernels (<see cref="TracedSunShaders.Mask"/>,
-/// <see cref="PenumbraFilter"/>'s planes and filter, <see cref="TracedSunVolume"/>'s sun map) over the Metal traced scene. The kernels map pixels to
-/// NDC with Vulkan's bottom-up rows, so the caller's inverse takes NDC with y turned round. Render thread only.
+/// The traced sun on Metal (docs/render-shadows.md "Traced sun", docs/render-gi.md "Metal"): Vulkan's kernels (<see cref="TracedSunShaders.Quarter"/>,
+/// <see cref="TracedSunShaders.Fill"/>, <see cref="PenumbraFilter"/>'s planes and filter, <see cref="TracedSunVolume"/>'s sun map) over the Metal
+/// traced scene. The kernels map pixels to NDC with Vulkan's bottom-up rows, so the caller's inverse takes NDC with y turned round. Render thread only.
 /// </summary>
 sealed unsafe class MetalTracedSun(MetalContext ctx) : IDisposable
 {
@@ -22,14 +22,14 @@ sealed unsafe class MetalTracedSun(MetalContext ctx) : IDisposable
     const float RayLength = 20000;
 
     /// <summary>
-    /// The rays' mask, the filter's scratch, its result and the depth's planes, at the render size.
+    /// The rays' mask, the scratch (the first quarter of the rays, then the filter's), its result and the depth's planes, at the render size.
     /// </summary>
     GpuTexture? _mask, _scratch, _filtered, _planes;
 
     /// <summary>
-    /// The mask, planes, filter and sun-map kernels (made on first use).
+    /// The two mask passes', planes, filter and sun-map kernels (made on first use).
     /// </summary>
-    (MetalProgram Program, GpuComputePipeline Pipeline) _maskPass, _planesPass, _filterPass, _volumePass;
+    (MetalProgram Program, GpuComputePipeline Pipeline) _quarterPass, _fillPass, _planesPass, _filterPass, _volumePass;
 
     /// <summary>
     /// Whether the kernels were made.
@@ -57,7 +57,7 @@ sealed unsafe class MetalTracedSun(MetalContext ctx) : IDisposable
     public GpuTexture? Mask => _mask;
 
     /// <summary>
-    /// The mask kernel's constants (<see cref="TracedSunShaders.Mask"/>'s <c>Params</c>).
+    /// The mask kernels' constants (<see cref="TracedSunShaders"/>' <c>Params</c>).
     /// </summary>
     [StructLayout(LayoutKind.Sequential)]
     struct MaskParams
@@ -69,9 +69,10 @@ sealed unsafe class MetalTracedSun(MetalContext ctx) : IDisposable
 
         /// <summary>
         /// The eye relative to the traced origin (w the sun's tangent), towards the sun (w the ray's length), the size (w a pixel's width per unit of
-        /// depth), the grass's ray constants, the foliage's generated levels, the fine and the middle terrain grids' squares.
+        /// depth), the grass's ray constants, the foliage's generated levels, the fine and the middle terrain grids' squares, the grass's height map and its lift
+        /// (zero: Metal has no map, so every ray near grass asks the grass).
         /// </summary>
-        public Vector4 Eye, Sun, Size, Grass, Lod, Fine, Mid;
+        public Vector4 Eye, Sun, Size, Grass, Lod, Fine, Mid, GrassMap, GrassLift;
     }
 
     /// <summary>
@@ -101,7 +102,7 @@ sealed unsafe class MetalTracedSun(MetalContext ctx) : IDisposable
     #region Rays
 
     /// <summary>
-    /// One ray a pixel towards the sun into the mask, then the penumbra filter into <see cref="Filtered"/>. <paramref name="inverse"/>: NDC (y up from
+    /// The rays towards the sun into the mask (a quarter of the pixels, then those it leaves open), then the penumbra filter into <see cref="Filtered"/>. <paramref name="inverse"/>: NDC (y up from
     /// row 0, as the kernels compute it) to the position relative to the eye; <paramref name="pixelSlope"/>: a pixel's width per unit of depth.
     /// </summary>
     public void Run(MetalGiScene scene, GpuTexture depth, GpuTexture surface, GpuTexture term, in Matrix4x4 inverse, Vector3 eye, Vector3 toSun,
@@ -135,7 +136,7 @@ sealed unsafe class MetalTracedSun(MetalContext ctx) : IDisposable
     }
 
     /// <summary>
-    /// The mask kernel: depth, surface, term, the scene and its records, the cut-out maps through the bindless table.
+    /// The two mask passes: a quarter of the pixels into the scratch, the whole picture from it into the mask.
     /// </summary>
     void Trace(MetalCommandList cmd, MetalGiScene scene, GpuTexture depth, GpuTexture surface, GpuTexture term, in Matrix4x4 inverse, Vector3 eye,
         Vector3 toSun, float pixelSlope, int width, int height)
@@ -151,19 +152,33 @@ sealed unsafe class MetalTracedSun(MetalContext ctx) : IDisposable
             Fine = scene.FineTerrainSquare,
             Mid = scene.MidTerrainSquare,
         };
-        cmd.BindPipeline(_maskPass.Pipeline);
+        MaskPass(cmd, _quarterPass, scene, (depth, surface, term), p, _scratch!, null);
+        cmd.Dispatch((uint)((width + 15) / 16), (uint)((height + 15) / 16));
+        MaskPass(cmd, _fillPass, scene, (depth, surface, term), p, _mask!, _scratch);
+        cmd.Dispatch((uint)((width + 7) / 8), (uint)((height + 7) / 8));
+    }
+
+    /// <summary>
+    /// Binds a mask kernel into <paramref name="output"/>: depth, surface, term, the scene and its records, what the first pass found
+    /// (<paramref name="quarter"/>, the second's) and the cut-out maps through the bindless table.
+    /// </summary>
+    void MaskPass(MetalCommandList cmd, (MetalProgram Program, GpuComputePipeline Pipeline) pass, MetalGiScene scene,
+        (GpuTexture Depth, GpuTexture Surface, GpuTexture Term) inputs, in MaskParams p, GpuTexture output, GpuTexture? quarter)
+    {
+        cmd.BindPipeline(pass.Pipeline);
         var e = cmd.ComputeEncoder();
-        var program = _maskPass.Program;
-        BindSampled(e, program, 0, depth);
-        BindSampled(e, program, 1, surface);
-        BindSampled(e, program, 2, term);
-        e.SetTexture(ctx.TextureAt(_mask!), 3);
+        var program = pass.Program;
+        BindSampled(e, program, 0, inputs.Depth);
+        BindSampled(e, program, 1, inputs.Surface);
+        BindSampled(e, program, 2, inputs.Term);
+        if (quarter is not null) BindSampled(e, program, 8, quarter);
+        e.SetTexture(ctx.TextureAt(output), 3);
         e.SetAccelerationStructure(scene.Top!.Value, 4);
         e.SetBuffer(scene.Records, 0, 5);
         SetConstants(e, p, 6);
+        e.SetBuffer(scene.Records, 0, 7);   // in the grass map's place, never read without a map
         cmd.BindBindlessTable(new GpuProgram(program.Info.Index, program.Info), Frame.NativeShaders.BindlessSet, GpuBindPoint.Compute);
         cmd.UseResources(scene.Resident, scene.Resident.Length);
-        cmd.Dispatch((uint)((width + 7) / 8), (uint)((height + 7) / 8));
     }
 
     /// <summary>
@@ -261,7 +276,8 @@ sealed unsafe class MetalTracedSun(MetalContext ctx) : IDisposable
         if (_made) return;
 
         _made = true;
-        _maskPass = Compute(TracedSunShaders.Mask, "metal traced sun");
+        _quarterPass = Compute(TracedSunShaders.Quarter, "metal traced sun quarter");
+        _fillPass = Compute(TracedSunShaders.Fill, "metal traced sun fill");
         _planesPass = Compute(PenumbraFilter.PlanesSource, "metal penumbra planes");
         _filterPass = Compute(PenumbraFilter.Source, "metal penumbra filter");
         _volumePass = Compute(TracedSunVolume.Source, "metal traced sun volume");
