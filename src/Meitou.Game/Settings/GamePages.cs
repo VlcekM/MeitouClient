@@ -1228,6 +1228,11 @@ sealed class GamePages(SettingsMenu menu)
             + "In the game, clicking Talk does nothing until the speaker finishes talking.",
             Toggle: new("Talk past ambient speech", () => menu.Config.FixTalkOverStarter,
                 v => menu.SetWorldSwitch(WorldSwitch.TalkOverStarter, v), Remaster: true, OnOff: true)));
+        result.Add(new("Hide robot replies from organics",
+            "Hides player replies to robot-only lines when the talker is neither a robot nor fitted with a robot limb. "
+            + "In the game, an organic talker whose squad includes a skeleton can say robot repair lines.",
+            Toggle: new("Hide robot replies from organics", () => menu.Config.FixRobotReply,
+                v => menu.SetWorldSwitch(WorldSwitch.RobotReply, v), Remaster: true, OnOff: true)));
         result.Add(new("Freed prisoners always thank you",
             "A prisoner you free right after talking to them thanks you, and joins you if they offer to. "
             + "In the game they stay silent while their last line is still showing, and stand where they were freed.",

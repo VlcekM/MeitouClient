@@ -12400,3 +12400,9 @@ msgstr "Quimono de Natal"
 
 msgid "Santa trousers"
 msgstr "Calças de Natal"
+
+msgid "Hide robot replies from organics"
+msgstr "Ocultar respostas de robô para orgânicos"
+
+msgid "Hides player replies to robot-only lines when the talker is neither a robot nor fitted with a robot limb. In the game, an organic talker whose squad includes a skeleton can say robot repair lines."
+msgstr "Oculta as respostas do jogador a falas exclusivas de robôs quando quem fala não é um robô nem possui um membro robótico. No jogo, um personagem orgânico cujo esquadrão inclua um esqueleto pode dizer falas de reparo de robô."

@@ -1105,6 +1105,7 @@ public sealed partial class DialogueSystem : ITickSystem, IStateHashed, IDialogu
                 c.Choices.Add((null, "[...]", null));
                 return;
             }
+            if (world.RobotReplyFix && RobotOnlyReply(line, Cold(world, speaker))) continue;
             var (said, shown) = Line(world, c, child, c.Player, c.Player, c.Npc);
             string cost = MoneySuffix(child);
             // a choice with no text and no cost is never offered (FUN_140680130); the button shows the mods' text
@@ -1112,6 +1113,15 @@ public sealed partial class DialogueSystem : ITickSystem, IStateHashed, IDialogu
         }
         if (c.Choices.Count == 0) c.Choices.Add((null, LeaveChoice, null));
     }
+
+    /// <summary>
+    /// Whether <paramref name="line"/> targets only robot races and <paramref name="speaker"/> is neither a robot nor fitted with a robot limb
+    /// (<see cref="HasRobotLimbs"/>; <see cref="World.RobotReplyFix"/>, #1468).
+    /// </summary>
+    bool RobotOnlyReply(DialogueNode line, CharacterCold? speaker) =>
+        line.TargetRace.Count > 0
+        && !HasRobotLimbs(speaker)
+        && line.TargetRace.All(id => _data.Db.Find(id)?.GetBool("is robot") == true);
 
     /// <summary>
     /// Answers choice <paramref name="index"/> of <paramref name="c"/>: a bail list's pick, a reply said and its next line, or <c>[...]</c>

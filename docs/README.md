@@ -10,11 +10,13 @@ used as a naming reference for our 1.0.68 analysis; they are **Observed** until 
 
 Not built, by design: the original's in-game level editor and fog editor (`Kenshi_LevelEditor`, `Fog_Editor`, Shift+F12; [UI input](game/ui-input.md)); the developer key tools listed there.
 
+- [agent-playtest](agent-playtest.md): driving Meitou through the local TCP control channel (`--control-port`)
 - [animation](animation.md)
 - [bench](bench.md)
 - [dedicated-server](dedicated-server.md): the dedicated server's Docker image on GHCR: mounts, port, arguments, persistence
 - [engine](engine.md)
 - [KenshiHarness](../tools/KenshiHarness/README.md): `kh`, driving the original game (screenshots, GUI as text, state JSON, input, Re_Dev) to check its behaviour
+- [kenshi-on-macos](kenshi-on-macos.md): running the original game on macOS (CrossOver / Wine)
 - [faithful-ui-parity](faithful-ui-parity.md)
 - [character-renderer](character-renderer.md)
 - [character-viewer](character-viewer.md)
@@ -29,6 +31,8 @@ Not built, by design: the original's in-game level editor and fog editor (`Kensh
 - [metal-content-testability-plan](metal-content-testability-plan.md): the content/testability gaps and the order to close them
 - [metal-performance-memory](metal-performance-memory.md): the Metal frame-rate and bounded-memory plan (baseline, targets, order)
 - [metal-effects-parity-plan](metal-effects-parity-plan.md): MEP-I, the remaining Metal effect-parity milestones and ship gates
+- [metal-gpu-cull-plan](metal-gpu-cull-plan.md): GPU foliage/object culling plan for Metal
+- [metal-terrain-shader-plan](metal-terrain-shader-plan.md): Metal terrain shader optimization and parity plan
 - [meitou-ui](meitou-ui.md): UI kit for the Meitou UI mode
 - [meitou-ui-modding](meitou-ui-modding.md): native Meitou HUD modding API (`ModContext.MeitouUi`, `meitou.ui`, `ui-theme.json`)
 - [modding](modding.md): code mods: `meitou.json`, per-mod load context, one game-shipped Harmony, tick anchors, dialogue codes, sidecar saves, UI, F10 rows

@@ -11980,3 +11980,9 @@ msgstr "サンタの道着"
 
 msgid "Santa trousers"
 msgstr "サンタのズボン"
+
+msgid "Hide robot replies from organics"
+msgstr "生身のキャラクターにロボット用の返答を隠す"
+
+msgid "Hides player replies to robot-only lines when the talker is neither a robot nor fitted with a robot limb. In the game, an organic talker whose squad includes a skeleton can say robot repair lines."
+msgstr "話者がロボットでも義肢装着者でもない場合、ロボット専用の台詞に対するプレイヤーの返答を非表示にします。原作では、部隊にスケルトンがいると生身のキャラクターでもロボット修理の台詞を言えてしまいます。"

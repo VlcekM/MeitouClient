@@ -1054,6 +1054,12 @@ sealed class UserConfig
     /// </summary>
     public bool FixTalkOverStarter { get; set; } = true;
     /// <summary>
+    /// Player replies to robot-only lines are hidden when the talker is neither a robot nor fitted with a robot limb (Fixes settings,
+    /// <see cref="Simulation.World.RobotReplyFix"/>; off: an organic talker whose squad includes a skeleton is offered those replies, as the game
+    /// does; docs/optional-fixes.md "Robot replies for organic talkers").
+    /// </summary>
+    public bool FixRobotReply { get; set; } = true;
+    /// <summary>
     /// A prisoner you free thanks you even while its last line to you is still showing (Fixes settings, <see cref="Simulation.World.FreedThanksFix"/>;
     /// off: it says nothing and stays put, as the game does; docs/optional-fixes.md "Freed prisoners talked to just before stay silent").
     /// </summary>

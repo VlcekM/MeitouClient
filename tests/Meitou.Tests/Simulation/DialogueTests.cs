@@ -493,6 +493,102 @@ public class DialogueTests
         Assert.DoesNotContain(slave, players.Members);
     }
 
+    [Fact]
+    public void Organic_talker_with_a_skeleton_mate_hides_robot_replies_when_RobotReplyFix_is_on()
+    {
+        var db = Db([
+            Rec("204-gamedata.base", FcsRecordType.Faction, r => r.Name = "Nameless"),
+            Rec("f-d", FcsRecordType.Faction, r => r.Name = "Doctors"),
+            Rec("human-r", FcsRecordType.Race, r => r.Name = "Greenlander"),
+            Rec("skel-r", FcsRecordType.Race, r => { r.Name = "Skeleton"; r.Bools["is robot"] = true; }),
+            Rec("doc-c", FcsRecordType.Character, r => { r.Name = "Skeleton Doctor"; r.References["dialogue"] = [Ref("skeldoc-d")]; }),
+            Rec("skeldoc-d", FcsRecordType.Dialogue, r => r.References["lines"] = [Ref("open-l")]),
+            Rec("open-l", FcsRecordType.DialogueLine, r =>
+            {
+                r.Strings["text0"] = "Need repairs?";
+                r.References["target race"] = [Ref("skel-r")];
+                r.References["lines"] = [Ref("reply-l")];
+            }),
+            Rec("reply-l", FcsRecordType.DialogueLine, r =>
+            {
+                r.Ints["speaker"] = (int)Talker.Target;
+                r.Strings["text0"] = "Yeah, my parts are wearing out.";
+            }),
+        ]);
+        var data = PopulationData.Create(db, []);
+        var humanRace = new RaceData { StringId = "human-r", Name = "Greenlander", IsRobot = false };
+        var skelRace = new RaceData { StringId = "skel-r", Name = "Skeleton", IsRobot = true };
+        var dialogue = new DialogueSystem(data);
+        var ground = new OpenGroundWalkability((_, _) => 150);
+        using var world = new SimWorld(new WorldSettings { Seed = 5, PublishSnapshots = false }, ground,
+            [new MovementSystem(new PathService(ground, true)), dialogue]);
+        world.Player.Faction = data.PlayerFaction;
+
+        Squad NewSquad(int faction)
+        {
+            var s = new Squad { Id = world.Squads.NextId(), TemplateId = "t", Faction = faction, HomeCentre = Vector2.Zero, HomeRadius = 50 };
+            world.Squads.Add(s);
+            return s;
+        }
+        CharacterId Spawn(string name, Vector2 at, Squad squad, int faction, bool player, string record, RaceData race)
+        {
+            var cold = new Combat.Combatant { Name = name }.MakeCold();
+            cold.Faction = faction;
+            cold.IsPlayer = player;
+            cold.RecordId = record;
+            cold.Race = race;
+            cold.Inventory = new Inventory();
+            cold.SquadId = squad.Id;
+            var id = world.Characters.Spawn(new CharacterHot { Position = new Vector3(at.X, 150, at.Y), Health = 100, MaxSpeed = 60, WalkSpeed = 15,
+                Task = (byte)CharacterTask.Idle }, cold, 0);
+            squad.Members.Add(id);
+            if (squad.Leader.IsNone) squad.Leader = id;
+            return id;
+        }
+
+        var players = NewSquad(data.PlayerFaction);
+        var npcs = NewSquad(data.FactionIndex("f-d"));
+        var organic = Spawn("Organic", Vector2.Zero, players, data.PlayerFaction, true, "", humanRace);
+        var skeleton = Spawn("Skeleton", new Vector2(10, 0), players, data.PlayerFaction, true, "", skelRace);
+        var doc = Spawn("Doctor", new Vector2(20, 0), npcs, data.FactionIndex("f-d"), false, "doc-c", skelRace);
+
+        // Fix on: organic talker without robot limbs sees only [Leave].
+        world.Commands.Enqueue(new TalkOrder(organic, doc) { Tick = world.Tick });
+        world.RunTicks(2);
+        Assert.Equal("Need repairs?", dialogue.PublishConversation()!.Text);
+        Assert.Equal(["[Leave]"], dialogue.PublishConversation()!.Choices);
+        world.Commands.Enqueue(new DialogueChoice(0) { Tick = world.Tick });
+        world.RunTicks(1);
+        Assert.Null(dialogue.PublishConversation());
+
+        // Fix off: original behaviour offers the robot reply to the organic talker.
+        world.RobotReplyFix = false;
+        world.Commands.Enqueue(new TalkOrder(organic, doc) { Tick = world.Tick });
+        world.RunTicks(2);
+        Assert.Equal(["Yeah, my parts are wearing out."], dialogue.PublishConversation()!.Choices);
+        world.Commands.Enqueue(new DialogueChoice(0) { Tick = world.Tick });
+        world.RunTicks(1);
+
+        // Fix on with a replaced limb or a robot talker: the robot reply is offered.
+        world.RobotReplyFix = true;
+        var oc = world.Characters.Cold(organic.Slot)!;
+        var arm = new BodyPartTemplate { StringId = "arm", Name = "Left arm", Type = BodyPartType.Arm };
+        var limb = new Meitou.Simulation.Bodies.HealthPart(arm, 1, 100)
+        {
+            Limb = Meitou.Simulation.Bodies.LimbState.Replaced,
+        };
+        oc.Medical = new Meitou.Simulation.Bodies.MedicalState([limb]);
+        world.Commands.Enqueue(new TalkOrder(organic, doc) { Tick = world.Tick });
+        world.RunTicks(2);
+        Assert.Equal(["Yeah, my parts are wearing out."], dialogue.PublishConversation()!.Choices);
+        world.Commands.Enqueue(new DialogueChoice(0) { Tick = world.Tick });
+        world.RunTicks(1);
+
+        world.Commands.Enqueue(new TalkOrder(skeleton, doc) { Tick = world.Tick });
+        world.RunTicks(2);
+        Assert.Equal(["Yeah, my parts are wearing out."], dialogue.PublishConversation()!.Choices);
+    }
+
     /// <summary>
     /// The hero walks 300 up to the villager and talks twice (rich, buying; then plain), pinned in <see cref="GoldenHashTests"/>.
     /// </summary>

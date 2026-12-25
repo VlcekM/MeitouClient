@@ -11988,3 +11988,9 @@ msgstr "Куртка Санты"
 
 msgid "Santa trousers"
 msgstr "Штаны Санты"
+
+msgid "Hide robot replies from organics"
+msgstr "Скрывать реплики роботов для органиков"
+
+msgid "Hides player replies to robot-only lines when the talker is neither a robot nor fitted with a robot limb. In the game, an organic talker whose squad includes a skeleton can say robot repair lines."
+msgstr "Скрывает варианты ответа игрока на реплики только для роботов, если говорящий не робот и не имеет протезов. В оригинале органик, в отряде которого есть скелет, может произносить реплики о ремонте робота."
