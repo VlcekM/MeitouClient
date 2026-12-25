@@ -611,7 +611,7 @@ internal sealed class HudComposer : IDisposable
         Span<UiRect> squadNeighbours =
         [
             PlacedBox(inspector, width, height, baseScale, InspectorDock.LogicalWidth,
-                InspectorDock.LogicalHeight),
+                InspectorDock.ResolvedHeight(inspector, height, baseScale)),
             PlacedBox(command, width, height, baseScale, CommandDock.LogicalWidth,
                 CommandDock.LogicalHeight),
         ];
@@ -701,8 +701,10 @@ internal sealed class HudComposer : IDisposable
             }
             else
             {
-                _editableDocks.Add(new(HudLayoutConfig.LeftInspectorId, Loc.Tr("Inspector"), _inspector.LastBounds,
-                    layout.GetOrCreate(HudLayoutConfig.LeftInspectorId), _inspectorOptions));
+                var inspectorPlacement = layout.GetOrCreate(HudLayoutConfig.LeftInspectorId);
+                var inspectorBounds = InspectorEditBounds(inspectorPlacement, width, height, baseScale);
+                _editableDocks.Add(new(HudLayoutConfig.LeftInspectorId, Loc.Tr("Inspector"), inspectorBounds, inspectorPlacement, _inspectorOptions,
+                    Resizable: true, MinHeight: InspectorDock.LogicalHeight, MaxHeight: InspectorDock.MaxLogicalHeight, ResizeWidth: false));
                 _editableDocks.Add(new(HudLayoutConfig.SquadId, Loc.Tr("Squad"), _squad.LastBounds,
                     layout.GetOrCreate(HudLayoutConfig.SquadId), _squadOptions,
                     Resizable: true, MinWidth: SquadDock.MinLogicalWidth, MaxWidth: SquadDock.MaxLogicalWidth,
@@ -1101,6 +1103,15 @@ internal sealed class HudComposer : IDisposable
         placement.Visible ? placement.ResolveRect(width, height, logicalW, logicalH, baseScale) : default;
 
     /// <summary>
+    /// The inspector's box in HUD Edit Mode: where it is drawn, else, with nothing selected to show, where it would be at its placement and resolved
+    /// height, so it can still be moved and resized to its real size.
+    /// </summary>
+    UiRect InspectorEditBounds(HudDockPlacement placement, int width, int height, float baseScale) =>
+        _inspector.LastBounds.Width > 0
+            ? _inspector.LastBounds
+            : PlacedBox(placement, width, height, baseScale, InspectorDock.LogicalWidth, InspectorDock.ResolvedHeight(placement, height, baseScale));
+
+    /// <summary>
     /// Cubic ease-out curve for smooth HUD slide transitions.
     /// </summary>
     static float EaseOutCubic(float t)
@@ -1306,6 +1317,13 @@ internal sealed class HudComposer : IDisposable
                     _ => RunSpeedLabelMode.IconAndText,
                 }));
         }
+
+        _inspectorOptions.Add(MeitouDockOption.Cycle(
+            "inspector-default-height",
+            Loc.Tr("Reset the inspector to its default height."),
+            () => Loc.Tr("Default height"),
+            () => Layout.GetOrCreate(HudLayoutConfig.LeftInspectorId).Height = null,
+            isVisible: () => Layout.GetOrCreate(HudLayoutConfig.LeftInspectorId).Height is not null));
 
         _squadOptions.Add(MeitouDockOption.Cycle(
             "squad-auto-size",

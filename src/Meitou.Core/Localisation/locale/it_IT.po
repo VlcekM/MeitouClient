@@ -6960,6 +6960,15 @@ msgstr "Dimensione auto"
 msgid "Reset the squad bar size to fit the current squad automatically."
 msgstr "Ripristina la dimensione automatica della barra squadra."
 
+msgid "Default height"
+msgstr "Altezza predefinita"
+
+msgid "Reset the inspector to its default height."
+msgstr "Riporta l'ispettore alla sua altezza predefinita."
+
+msgid "Drag the top or bottom edge to resize."
+msgstr "Trascina il bordo superiore o inferiore per ridimensionare."
+
 msgid "Drag edge or corner to resize."
 msgstr "Trascina un bordo o un angolo per ridimensionare."
 

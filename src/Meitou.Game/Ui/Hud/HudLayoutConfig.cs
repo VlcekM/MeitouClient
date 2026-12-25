@@ -65,6 +65,11 @@ public sealed class HudDockPlacement
     public const float MinOpacity = 0.20f, MaxOpacity = 1.00f;
 
     /// <summary>
+    /// Logical room (at base HUD scale) a resized dock's height leaves free of the viewport's height.
+    /// </summary>
+    public const float ViewportMargin = 64f;
+
+    /// <summary>
     /// Viewport anchor edge/corner.
     /// </summary>
     [JsonConverter(typeof(JsonStringEnumConverter))]
@@ -106,7 +111,8 @@ public sealed class HudDockPlacement
     public float? Width { get; set; }
 
     /// <summary>
-    /// Optional custom logical height (pixels at 1x scale) for resizable docks such as <c>squad</c>; null uses automatic sizing.
+    /// Optional custom logical height (pixels at 1x scale) for resizable docks such as <c>squad</c> and <c>left-inspector</c>; null uses
+    /// automatic sizing.
     /// </summary>
     public float? Height { get; set; }
 
@@ -125,7 +131,7 @@ public sealed class HudDockPlacement
         OffsetX = Math.Clamp(float.IsFinite(OffsetX) ? OffsetX : 0f, -2400f, 2400f);
         OffsetY = Math.Clamp(float.IsFinite(OffsetY) ? OffsetY : 0f, -1600f, 1600f);
         if (Width is { } w) Width = float.IsFinite(w) ? Math.Clamp(w, 120f, 1600f) : null;
-        if (Height is { } h) Height = float.IsFinite(h) ? Math.Clamp(h, 72f, 600f) : null;
+        if (Height is { } h) Height = float.IsFinite(h) ? Math.Clamp(h, 72f, 1200f) : null;
     }
 
     /// <summary>

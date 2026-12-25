@@ -6954,6 +6954,15 @@ msgstr "Auto-Größe"
 msgid "Reset the squad bar size to fit the current squad automatically."
 msgstr "Setzt die Größe der Trupp-Leiste auf automatische Anpassung zurück."
 
+msgid "Default height"
+msgstr "Standardhöhe"
+
+msgid "Reset the inspector to its default height."
+msgstr "Setzt den Inspektor auf seine Standardhöhe zurück."
+
+msgid "Drag the top or bottom edge to resize."
+msgstr "Obere oder untere Kante ziehen, um die Größe zu ändern."
+
 msgid "Drag edge or corner to resize."
 msgstr "Kante oder Ecke ziehen, um die Größe zu ändern."
 

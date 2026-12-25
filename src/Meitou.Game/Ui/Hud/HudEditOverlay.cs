@@ -19,7 +19,8 @@ internal sealed class HudEditOverlay
     #region Types & Fields
 
     /// <summary>
-    /// Live dock entry registered for editing during the current frame.
+    /// Live dock entry registered for editing during the current frame; a <c>Resizable</c> one with <c>ResizeWidth</c> false resizes in
+    /// height only, by its top and bottom edges.
     /// </summary>
     public readonly record struct EditableDock(
         string Id,
@@ -32,7 +33,8 @@ internal sealed class HudEditOverlay
         float MaxWidth = 1280f,
         float MinHeight = 72f,
         float MaxHeight = 420f,
-        bool HasOpacity = false);
+        bool HasOpacity = false,
+        bool ResizeWidth = true);
 
     /// <summary>
     /// Active resize handle edges for window-like resizing.
@@ -453,7 +455,7 @@ internal sealed class HudEditOverlay
     {
         float grab = 8f * s;
         float corner = 14f * s;
-        string tip = Loc.Tr("Drag edge or corner to resize.");
+        string tip = dock.ResizeWidth ? Loc.Tr("Drag edge or corner to resize.") : Loc.Tr("Drag the top or bottom edge to resize.");
 
         var handles = new (ResizeEdge Edge, UiRect Rect, int SubId)[]
         {
@@ -471,6 +473,8 @@ internal sealed class HudEditOverlay
         for (int i = 0; i < handles.Length; i++)
         {
             var (edge, hr, subId) = handles[i];
+            if (!dock.ResizeWidth && (edge & (ResizeEdge.Left | ResizeEdge.Right)) != 0) continue;
+
             canvas.Input.RegisterHitArea(hr);
             var (hov, pressed, _, _, _) = canvas.Input.Interact(KitMotion.Id(0x660u, idx, subId), hr, tip, silent: true);
             if (hov) hoveredAny = true;
@@ -485,17 +489,29 @@ internal sealed class HudEditOverlay
             }
         }
 
-        // Visual brass resize grips on left/right edges and corners
+        // Visual brass resize grips on the top/bottom edges, and on left/right edges and corners when the width resizes too
         bool active = _resizingDockId == dock.Id;
         var gripCol = active || hoveredAny ? UiTokens.Hex(0xe8d5a8, 0.95f) : canvas.Tokens.BrassLight with { W = 0.72f };
         float tickH = MathF.Min(26f * s, r.Height * 0.45f);
         float tickW = MathF.Min(26f * s, r.Width * 0.35f);
         float thick = 3f * s;
-
-        canvas.Renderer.Rect(new UiRect(r.X - 1f * s, r.Y + (r.Height - tickH) * 0.5f, thick, tickH), gripCol, 1.5f * s);
-        canvas.Renderer.Rect(new UiRect(r.X + r.Width - thick + 1f * s, r.Y + (r.Height - tickH) * 0.5f, thick, tickH), gripCol, 1.5f * s);
         canvas.Renderer.Rect(new UiRect(r.X + (r.Width - tickW) * 0.5f, r.Y - 1f * s, tickW, thick), gripCol, 1.5f * s);
         canvas.Renderer.Rect(new UiRect(r.X + (r.Width - tickW) * 0.5f, r.Y + r.Height - thick + 1f * s, tickW, thick), gripCol, 1.5f * s);
+        if (dock.ResizeWidth) DrawSideGrips(canvas, r, gripCol, tickH, thick, s);
+
+        if (_resizingDockId == dock.Id)
+            UpdateResize(canvas, allDocks, dock, viewportW, viewportH, s);
+
+        return hoveredAny || active;
+    }
+
+    /// <summary>
+    /// Draws a width-resizable dock's left and right grips and its corner dots.
+    /// </summary>
+    static void DrawSideGrips(KitCanvas canvas, UiRect r, Vector4 gripCol, float tickH, float thick, float s)
+    {
+        canvas.Renderer.Rect(new UiRect(r.X - 1f * s, r.Y + (r.Height - tickH) * 0.5f, thick, tickH), gripCol, 1.5f * s);
+        canvas.Renderer.Rect(new UiRect(r.X + r.Width - thick + 1f * s, r.Y + (r.Height - tickH) * 0.5f, thick, tickH), gripCol, 1.5f * s);
 
         // Corner accent dots
         float dot = 5f * s;
@@ -503,11 +519,6 @@ internal sealed class HudEditOverlay
         canvas.Renderer.Rect(new UiRect(r.X + r.Width - dot + 1f * s, r.Y - 1f * s, dot, dot), gripCol, 1.5f * s);
         canvas.Renderer.Rect(new UiRect(r.X - 1f * s, r.Y + r.Height - dot + 1f * s, dot, dot), gripCol, 1.5f * s);
         canvas.Renderer.Rect(new UiRect(r.X + r.Width - dot + 1f * s, r.Y + r.Height - dot + 1f * s, dot, dot), gripCol, 1.5f * s);
-
-        if (_resizingDockId == dock.Id)
-            UpdateResize(canvas, allDocks, dock, viewportW, viewportH, s);
-
-        return hoveredAny || active;
     }
 
     /// <summary>
@@ -528,7 +539,7 @@ internal sealed class HudEditOverlay
         float minPxW = dock.MinWidth * dockScale;
         float maxPxW = MathF.Min(viewportW - 16f * baseScale, dock.MaxWidth * dockScale);
         float minPxH = dock.MinHeight * dockScale;
-        float maxPxH = MathF.Min(viewportH - 64f * baseScale, dock.MaxHeight * dockScale);
+        float maxPxH = MathF.Min(viewportH - HudDockPlacement.ViewportMargin * baseScale, dock.MaxHeight * dockScale);
 
         float left = _resizeStartRect.X;
         float right = _resizeStartRect.X + _resizeStartRect.Width;

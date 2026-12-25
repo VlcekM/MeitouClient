@@ -6963,6 +6963,15 @@ msgstr "Авторазмер"
 msgid "Reset the squad bar size to fit the current squad automatically."
 msgstr "Сбрасывает размер панели отряда на автоматическую подгонку."
 
+msgid "Default height"
+msgstr "Стандартная высота"
+
+msgid "Reset the inspector to its default height."
+msgstr "Возвращает инспектору стандартную высоту."
+
+msgid "Drag the top or bottom edge to resize."
+msgstr "Перетащите верхний или нижний край, чтобы изменить размер."
+
 msgid "Drag edge or corner to resize."
 msgstr "Потяните край или угол для изменения размера."
 
