@@ -1,3 +1,4 @@
+using Meitou.Content;
 using Meitou.Data.Save;
 
 namespace Meitou.Tests.Save;
@@ -41,6 +42,38 @@ public class SaveCatalogTests
             Assert.Equal(7, info.Day);
             Assert.Equal(123, info.Funds);
             Assert.Equal(2, info.Members);
+        }
+        finally
+        {
+            if (Directory.Exists(root)) Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void SaveModListScanFindsNewerSavesInSubdirectoriesAndSkipsTempFolders()
+    {
+        string root = Path.Combine(Path.GetTempPath(), "meitou-modlist-" + Guid.NewGuid());
+        try
+        {
+            void WriteQuickSave(string folder, DateTime writeUtc)
+            {
+                Directory.CreateDirectory(folder);
+                string file = Path.Combine(folder, SaveFolder.QuickSaveName);
+                File.WriteAllBytes(file, []);
+                File.SetLastWriteTimeUtc(file, writeUtc);
+            }
+
+            var t0 = new DateTime(2026, 1, 1, 10, 0, 0, DateTimeKind.Utc);
+            WriteQuickSave(Path.Combine(root, "top-save"), t0);
+            WriteQuickSave(Path.Combine(root, "playthrough", "nested-save"), t0.AddMinutes(5));
+            WriteQuickSave(Path.Combine(root, "_current0", "temp-save"), t0.AddMinutes(10));
+            WriteQuickSave(Path.Combine(root, "backup.old", "old-save"), t0.AddMinutes(10));
+            WriteQuickSave(Path.Combine(root, ".hidden", "dot-save"), t0.AddMinutes(10));
+            WriteQuickSave(Path.Combine(root, "d1", "d2", "d3", "d4", "d5", "too-deep"), t0.AddMinutes(10));
+
+            var slots = SaveModList.Scan([(root, "Meitou")]);
+
+            Assert.Equal(["nested-save", "top-save"], slots.Select(s => s.Name).ToArray());
         }
         finally
         {

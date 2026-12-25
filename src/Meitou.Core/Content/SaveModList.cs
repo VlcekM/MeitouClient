@@ -22,6 +22,10 @@ public static class SaveModList
     /// The largest count or string length <see cref="ReadCount"/> accepts (64 Mi); a larger one means the file is not read right.
     /// </summary>
     const int MaxCount = 64 * 1024 * 1024;
+    /// <summary>
+    /// Maximum subfolder depth scanned for playthrough folders under a save root, matching <c>SaveCatalog.MaxGroupDepth</c>.
+    /// </summary>
+    const int MaxGroupDepth = 4;
 
     /// <summary>
     /// The folders the game lists saves from: Meitou's own, the install's <c>save</c> folder and the original's per-user ones.
@@ -33,20 +37,58 @@ public static class SaveModList
     }
 
     /// <summary>
-    /// The save slots under <paramref name="roots"/>, newest first; a folder found twice is listed once.
+    /// The save slots under <paramref name="roots"/>, newest first; a folder found twice is listed once. Recurses into playthrough subfolders up
+    /// to <see cref="MaxGroupDepth"/>.
     /// </summary>
     public static IReadOnlyList<SaveModSlot> Scan(IEnumerable<(string Folder, string Label)> roots)
     {
         var found = new Dictionary<string, SaveModSlot>(StringComparer.OrdinalIgnoreCase);
         foreach (var (root, label) in roots.Where(r => Directory.Exists(r.Folder)))
-            foreach (string directory in Directory.EnumerateDirectories(root))
-            {
-                string folder = Path.GetFullPath(directory), quick = Path.Combine(folder, "quick.save");
-                if (File.Exists(quick))
-                    found.TryAdd(folder, new SaveModSlot(Path.GetFileName(folder), folder, File.GetLastWriteTimeUtc(quick), label));
-            }
+            ScanDirectory(root, label, depth: 0, found);
         return [.. found.Values.OrderByDescending(s => s.ModifiedUtc).ThenBy(s => s.Name, StringComparer.OrdinalIgnoreCase)];
     }
+
+    /// <summary>
+    /// Scans <paramref name="directory"/> for save slots and recurses into non-save, non-temporary subfolders up to <see cref="MaxGroupDepth"/>.
+    /// </summary>
+    static void ScanDirectory(string directory, string label, int depth, Dictionary<string, SaveModSlot> found)
+    {
+        IEnumerable<string> children;
+        try
+        {
+            children = Directory.EnumerateDirectories(directory);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return;
+        }
+
+        foreach (string child in children)
+        {
+            string name = Path.GetFileName(child);
+            if (string.IsNullOrEmpty(name) || IsTempDirectory(name)) continue;
+
+            try
+            {
+                string folder = Path.GetFullPath(child), quick = Path.Combine(folder, "quick.save");
+                if (File.Exists(quick))
+                    found.TryAdd(folder, new SaveModSlot(name, folder, File.GetLastWriteTimeUtc(quick), label));
+                else if (!name.StartsWith('.') && depth < MaxGroupDepth)
+                    ScanDirectory(folder, label, depth + 1, found);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException)
+            {
+                // Skip an unreadable entry so sibling saves stay visible.
+            }
+        }
+    }
+
+    /// <summary>
+    /// Whether <paramref name="name"/> is a temporary directory created by the save writer (<c>_currentN</c> or <c>*.old</c>).
+    /// </summary>
+    static bool IsTempDirectory(string name) =>
+        name.StartsWith("_current", StringComparison.OrdinalIgnoreCase)
+        || name.EndsWith(".old", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>
     /// The mods the save in <paramref name="folder"/> loaded, in load order, as <c>.mod</c> names without extension; the base game's
