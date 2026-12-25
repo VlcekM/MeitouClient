@@ -46,7 +46,8 @@ sealed class RconCommands(GameHost host, ServerHostActions hostActions, ServerCl
         ("warn", "warn <player|identity> <reason...>", "warn a player: shown now or at their next join until they type 'I understand'"),
         ("mute", "mute <player|identity>", "mute a player in chat"),
         ("unmute", "unmute <player|identity>", "unmute a player in chat"),
-        ("unstuck", "unstuck <player|identity> [character|--all]", "relocate a player's selected, named or all living characters to a safe spot"),
+        ("unstuck", "unstuck <player|identity> [character|--all] [--release]",
+            "relocate a player's selected, named or all living characters to a safe spot (--release also frees imprisoned characters)"),
         ("saves", "saves [--json]", "list available saves on the server"),
         ("save", "save [name]", "save the world (default: quicksave) and wait until written"),
         ("load", "load [name]", "load a save (default: quicksave)"),
@@ -535,11 +536,13 @@ sealed class RconCommands(GameHost host, ServerHostActions hostActions, ServerCl
     }
 
     /// <summary>
-    /// The <c>unstuck</c> command: immediately relocates a player's selected, named or all living characters to a safe walkable spot.
+    /// The <c>unstuck</c> command: immediately relocates a player's selected, named or all living characters to a safe walkable spot. With
+    /// <c>--release</c>, also releases imprisoned characters (including orphaned holds whose cage is gone).
     /// </summary>
     string Unstuck(List<string> args)
     {
-        if (args.Count is < 1 or > 2) return "usage: unstuck <player|identity> [character|--all]";
+        bool release = RconTargets.TakeFlag(args, "--release");
+        if (args.Count is < 1 or > 2) return "usage: unstuck <player|identity> [character|--all] [--release]";
 
         var world = host.LocalSession.World;
         if (world.SystemOf<PlayerSystem>() is not { } players) return "error: player system is not available";
@@ -550,7 +553,7 @@ sealed class RconCommands(GameHost host, ServerHostActions hostActions, ServerCl
         if (!RconTargets.Members(world, seat, all ? null : filter, all, living: filter is null ? null : true, out var targets, out error))
             return $"error: {error}";
 
-        var results = players.UnstuckNow(world, targets);
+        var results = players.UnstuckNow(world, targets, release);
         var sb = new StringBuilder();
         foreach (var r in results)
         {

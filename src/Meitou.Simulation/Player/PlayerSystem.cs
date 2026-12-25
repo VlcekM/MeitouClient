@@ -83,6 +83,13 @@ public sealed class PlayerSystem(PopulationData? data = null) : ITickSystem, ITa
     public IReadOnlyList<UnstuckResult> UnstuckNow(World world, IReadOnlyList<CharacterId> ids) => _unstuck.ForceNow(world, data, ids);
 
     /// <summary>
+    /// Immediately relocates <paramref name="ids"/> to the nearest safe walkable spot on behalf of a server operator (RCON / web console),
+    /// releasing imprisoned characters too when <paramref name="release"/> is set.
+    /// </summary>
+    public IReadOnlyList<UnstuckResult> UnstuckNow(World world, IReadOnlyList<CharacterId> ids, bool release) =>
+        _unstuck.ForceNow(world, data, ids, release);
+
+    /// <summary>
     /// The code mods' additions, for their item uses (null: no mods).
     /// </summary>
     public SimulationExtensions? Extensions
