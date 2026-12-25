@@ -1,6 +1,6 @@
 import { defineConfig } from 'astro/config';
 
 export default defineConfig({
-  site: 'https://meitou.kenshi.wiki',
+  site: 'https://meitou.martinvlcek.sk',
   output: 'static',
 });

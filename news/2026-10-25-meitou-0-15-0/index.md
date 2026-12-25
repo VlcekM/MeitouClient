@@ -2,8 +2,8 @@
 title: Meitou 0.15.0
 date: 2026-10-25
 author: VlcekM
-image: https://meitou.kenshi.wiki/media/0.15.0.webm
-video: https://meitou.kenshi.wiki/media/0.15.0.mp4
+image: https://meitou.martinvlcek.sk/media/0.15.0.webm
+video: https://meitou.martinvlcek.sk/media/0.15.0.mp4
 ---
 
 Hey hey everyone, _sashkaa here 😎 

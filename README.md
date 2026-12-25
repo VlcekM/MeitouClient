@@ -6,7 +6,7 @@
 
 C#/.NET 11 reimplementation of [Kenshi](https://lofigames.com/), aiming to run original content,
 mods and saves unchanged. **No game assets are shipped; an installed legal copy is required.**
-Architecture/research: [docs index](docs/README.md). Website: [meitou.kenshi.wiki](https://meitou.kenshi.wiki/).
+Architecture/research: [docs index](docs/README.md). Website: [meitou.martinvlcek.sk](https://meitou.martinvlcek.sk/).
 
 [![Contributors](assets/branding/contributors.png?v=5dc93bfe)](https://github.com/VlcekM/MeitouClient/graphs/contributors)
 

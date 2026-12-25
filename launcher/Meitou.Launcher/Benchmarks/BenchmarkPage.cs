@@ -33,7 +33,7 @@ public sealed class BenchmarkPage : UserControl, IBenchmarkView
     /// <summary>
     /// Public benchmarks site URL.
     /// </summary>
-    const string BenchmarksSiteUrl = "https://meitou.kenshi.wiki/benchmarks";
+    const string BenchmarksSiteUrl = "https://meitou.martinvlcek.sk/benchmarks";
 
     /// <summary>
     /// The window's services, null until <see cref="Attach"/>.

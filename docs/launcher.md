@@ -601,8 +601,9 @@ by `MarkdownView` (headings, paragraphs, emphasis, code, links, lists, quotes, c
 and links open only for http(s).
 
 News videos are hosted on the site, not in git: `tools/scripts/upload-media.sh` copies them into the `meitou-site` container's
-`/usr/share/nginx/html/media` volume on Cloudovna (5 GB disk), served at `https://meitou.kenshi.wiki/media/<name>` with Range
-support; the site is not behind Cloudflare. **Observed** 2026-10-25: GitHub plays no repository `.webm` in the browser (its file page
+`/usr/share/nginx/html/media` mount on Cloudovna. **Verified** against the 0.15.0 and 0.17.0 videos: Cloudflare serves
+`https://meitou.martinvlcek.sk/media/<name>` with HTTP 206 for byte ranges.
+**Observed** 2026-10-25: GitHub plays no repository `.webm` in the browser (its file page
 offers only the raw file, which raw.githubusercontent.com sends as an attachment), so it cannot host the full video either.
 
 A `.webm` in place of an image is a video (`VideoView`, the post's full width): its first MB is fetched with a Range request (`NewsMediaCache.HeadAsync`, cached as `.head`) for the poster, the whole file (cached like an image) only on the first Play, the button dimmed meanwhile; `WebmFile` reads the
