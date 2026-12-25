@@ -509,7 +509,8 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
   and `Turn`, `Move` and `LeanAtLeast` change it with its whole subtree, before the IK (which still plants the feet), the skinning, the
   attachments and the gear sway. Display only: hits and reach follow the unchanged simulation pose. Name a condition from the context:
   `Animations` (each with its weight; scale by it to fade with the animation), `WeaponDrawn`, `IsRagdoll`, and `Character` for what the mod's
-  systems know of the character (null for a preview). Sharing: each modifier sees what the ones before left. `Turn` and `Move` add up, so
+  systems know of the character (null for a preview). Portrait cells posed still from the idle stance are not posed through the modifiers.
+  A `LeanAtLeast` costs about 0.25 µs (**Observed**, the base game's `male_skeleton`, Release). Sharing: each modifier sees what the ones before left. `Turn` and `Move` add up, so
   two mods answering the same condition stack; `LeanAtLeast` only makes up what is missing, so for one direction the largest request holds
   whatever the order (at weight 1). Use it for clearance, such as arms held out from bulky armour.
   `ResolveBonePose(context, current)` runs before the skinning and may return another `BonePose` (null: the animation's own), which the
