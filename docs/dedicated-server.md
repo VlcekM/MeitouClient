@@ -146,7 +146,9 @@ each is listed with its owner (or how many factions own houses there) and buildi
 player towns and the owned city buildings, remembered in the browser.
 
 Chat keeps the last 100 accepted lines in memory across channels, with local timestamps and the game's colours for names, channels,
-mentions and coordinates. New lines slide in unless reduced motion is enabled. Scroll up to pause following and count unread lines.
+mentions and coordinates. Only Global is selected on page load. Toggle Global, Faction, Local, Coalition and Other (custom channels)
+to filter the transcript and unread count. Scroll up to pause following. New lines slide up and fade from 70% to full opacity unless
+reduced motion is enabled.
 Select a connected player to open their moderation controls. `GET /api/chat?latest=<id>` returns 204 while that line is still the newest.
 Send announces to everyone as the server. Moderate by player identity or use any [RCON command](#rcon) in Console. Each player row has Mute,
 Kick (connected players), Warn (a reason, required) and Ban. The right-hand pane is split in half: the bans over the warnings (`warnings --json`, every
