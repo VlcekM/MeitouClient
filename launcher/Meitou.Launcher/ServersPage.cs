@@ -79,7 +79,7 @@ public sealed class ServersPage : UserControl
     /// <summary>
     /// Active table sort column and direction.
     /// </summary>
-    ServerSort _sort = ServerSort.None;
+    ServerSort _sort = new(ServerSortColumn.Players, false);
 
     /// <summary>
     /// Favorite server addresses (loaded from <c>meitou.user.json</c>).

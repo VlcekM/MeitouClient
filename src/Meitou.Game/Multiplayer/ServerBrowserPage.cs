@@ -58,15 +58,20 @@ sealed class ServerBrowserPage(MultiplayerDialog dialog, PlayerInterface player)
     bool _askedLocalMods;
 
     /// <summary>
+    /// Initial sort: most players first.
+    /// </summary>
+    static readonly ServerSort InitialSort = new(ServerSortColumn.Players, false);
+
+    /// <summary>
     /// The rows as made last, with what they were made from: the servers, the search text, filters, sort and favorite revision.
     /// </summary>
     (IReadOnlyList<ScannedServer> From, string Search, bool HideFull, bool HideBuilds, bool FavOnly, ServerSort Sort, int Rev,
-        List<ScannedServer> Rows) _rows = ([], "", false, false, false, ServerSort.None, -1, []);
+        List<ScannedServer> Rows) _rows = ([], "", false, false, false, InitialSort, -1, []);
 
     /// <summary>
     /// Active sort column and direction.
     /// </summary>
-    ServerSort _sort = ServerSort.None;
+    ServerSort _sort = InitialSort;
 
     /// <summary>
     /// Incremented whenever favorites or recents change so <see cref="Rows"/> re-sorts.
