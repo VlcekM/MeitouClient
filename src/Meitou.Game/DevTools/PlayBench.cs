@@ -37,6 +37,11 @@ sealed class PlayBench(GameHost host)
         public double T, FrameMs, UpdateMs, Busy;
 
         /// <summary>
+        /// The real images presented since the preceding sample, including generated frames.
+        /// </summary>
+        public uint PresentedFrames;
+
+        /// <summary>
         /// The world ticks the update ran, the characters in the snapshot and those the far tick skipped.
         /// </summary>
         public int Ticks, Characters, Far;
@@ -428,13 +433,14 @@ sealed class PlayBench(GameHost host)
     /// <summary>
     /// After the frame is presented: the render thread's stages (StageClock, read before the next frame starts it), the collections and memory.
     /// </summary>
-    internal void PlayBenchRendered(double busyMs, int latePipelines)
+    internal void PlayBenchRendered(double busyMs, int latePipelines, uint presentedFrames = 0)
     {
         if (_benchCurrent is not { } f) return;
         (f.LatePipelines, _benchLateAt) = (_benchFrames.Count > 0 ? latePipelines - _benchLateAt : 0, latePipelines);
         Array.Copy(StageClock.Ms, f.Cpu, f.Cpu.Length);
         Array.Copy(_benchLaps, f.Sections, BenchTail);
         f.Busy = busyMs;
+        f.PresentedFrames = presentedFrames;
         int[] gc = [GC.CollectionCount(0), GC.CollectionCount(1), GC.CollectionCount(2)];
         long alloc = GC.GetTotalAllocatedBytes(false);
         var pause = GC.GetTotalPauseDuration();
@@ -514,7 +520,7 @@ sealed class PlayBench(GameHost host)
         foreach (var s in TickProfile.PhaseNames) csv.Append(",sim_").Append(s.Replace(' ', '-'));
         foreach (var s in stages) csv.Append(",cpu_").Append(s);
         foreach (var s in stages) csv.Append(",gpu_").Append(s);
-        csv.AppendLine();
+        csv.AppendLine(",presented_frames");
         for (int i = 0; i < _benchFrames.Count; i++)
         {
             var f = _benchFrames[i];
@@ -527,6 +533,7 @@ sealed class PlayBench(GameHost host)
             foreach (var v in f.Cpu) csv.Append(ci, $",{v:0.000}");
             for (int s = 0; s < stages.Length; s++)
                 csv.Append(ci, $",{(f.Gpu is { } g2 && s < g2.Length ? g2[s] : double.NaN):0.000}");
+            csv.Append(ci, $",{f.PresentedFrames}");
             csv.AppendLine();
         }
         File.WriteAllText(Path.Combine(dir, "frames.csv"), csv.ToString());

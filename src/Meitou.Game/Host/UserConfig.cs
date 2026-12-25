@@ -65,7 +65,7 @@ enum RunSpeedLabelMode
 }
 
 /// <summary>
-/// Whose frame generation the Frame generation setting turns on (<see cref="UserConfig.FrameGenerationVendor"/>): AMD's FSR 3 or NVIDIA's DLSS.
+/// Whose frame generation the Frame generation setting turns on (<see cref="UserConfig.FrameGenerationVendor"/>): AMD's FSR 3 or FSR 4, or NVIDIA's DLSS.
 /// </summary>
 enum FrameGenerationVendor
 {
@@ -76,7 +76,11 @@ enum FrameGenerationVendor
     /// <summary>
     /// NVIDIA's DLSS frame generation through Streamline.
     /// </summary>
-    Dlss
+    Dlss,
+    /// <summary>
+    /// AMD's FSR 4 machine-learning frame generation.
+    /// </summary>
+    Fsr4
 }
 
 /// <summary>
@@ -229,9 +233,8 @@ sealed class UserConfig
     [BenchmarkNeutral]
     public bool VSync { get; set; }
     /// <summary>
-    /// Frame generation: a generated frame between each two rendered ones, by <see cref="FrameGenerationVendor"/>: FSR 3's frame-interpolation
-    /// swapchain (Windows, Proton and Linux, needs <c>amd_fidelityfx_vk.dll</c> / <c>libamd_fidelityfx_vk.so</c>) or DLSS's through Streamline
-    /// (<c>FrameGeneration</c>). Off by default; followed while the game runs, on, off and from one vendor to the other, without a restart
+    /// Frame generation: a generated frame between each two rendered ones, by <see cref="FrameGenerationVendor"/>. FSR 3 and FSR 4 use
+    /// AMD's Vulkan replacement swapchain, and DLSS uses Streamline. Off by default; followed while the game runs without a restart
     /// (<c>GameLoop.FollowFrameGeneration</c>).
     /// </summary>
     public bool FrameGeneration { get; set; }
@@ -267,7 +270,7 @@ sealed class UserConfig
     public float HdrPeakNits { get; set; } = 1000;
 
     /// <summary>
-    /// Whose frame generation <see cref="FrameGeneration"/> turns on: FSR 3 (the default) or DLSS (Windows, RTX 40 or later, through Streamline).
+    /// Whose frame generation <see cref="FrameGeneration"/> turns on: FSR 3 (the default), DLSS (Windows, RTX 40 or later, through Streamline), or FSR 4.
     /// </summary>
     public FrameGenerationVendor FrameGenerationVendor { get; set; }
 
@@ -277,14 +280,22 @@ sealed class UserConfig
     [JsonIgnore]
     public Rendering.Post.FrameGenerationMethod FrameGenerationMethod
     {
-        get => !FrameGeneration ? Rendering.Post.FrameGenerationMethod.Off
-            : FrameGenerationVendor == FrameGenerationVendor.Dlss ? Rendering.Post.FrameGenerationMethod.Dlss
-                : Rendering.Post.FrameGenerationMethod.Fsr;
+        get => !FrameGeneration ? Rendering.Post.FrameGenerationMethod.Off : FrameGenerationVendor switch
+        {
+            FrameGenerationVendor.Dlss => Rendering.Post.FrameGenerationMethod.Dlss,
+            FrameGenerationVendor.Fsr4 => Rendering.Post.FrameGenerationMethod.Fsr4,
+            _ => Rendering.Post.FrameGenerationMethod.Fsr,
+        };
         set
         {
             FrameGeneration = value != Rendering.Post.FrameGenerationMethod.Off;
             if (FrameGeneration)
-                FrameGenerationVendor = value == Rendering.Post.FrameGenerationMethod.Dlss ? FrameGenerationVendor.Dlss : FrameGenerationVendor.Fsr;
+                FrameGenerationVendor = value switch
+                {
+                    Rendering.Post.FrameGenerationMethod.Dlss => FrameGenerationVendor.Dlss,
+                    Rendering.Post.FrameGenerationMethod.Fsr4 => FrameGenerationVendor.Fsr4,
+                    _ => FrameGenerationVendor.Fsr,
+                };
         }
     }
     /// <summary>

@@ -80,7 +80,7 @@ public enum Fsr4Variant
 }
 
 /// <summary>
-/// The Frame generation setting: off, AMD's FSR 3 frame-interpolation swapchain, or NVIDIA's DLSS frame generation through Streamline
+/// The Frame generation setting: off, AMD's FSR 3 or FSR 4, or NVIDIA's DLSS through Streamline
 /// (docs/render-post.md).
 /// </summary>
 public enum FrameGenerationMethod
@@ -96,7 +96,11 @@ public enum FrameGenerationMethod
     /// <summary>
     /// NVIDIA's DLSS frame generation through Streamline.
     /// </summary>
-    Dlss
+    Dlss,
+    /// <summary>
+    /// AMD's FSR 4 machine-learning frame generation.
+    /// </summary>
+    Fsr4
 }
 
 /// <summary>

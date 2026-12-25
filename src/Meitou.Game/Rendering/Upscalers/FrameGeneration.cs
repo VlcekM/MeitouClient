@@ -86,7 +86,7 @@ public interface IFrameGenerator : IDisposable
 }
 
 /// <summary>
-/// AMD FSR 3 frame generation (FidelityFX SDK 1.1.x <c>ffx_framegeneration.h</c>, MIT, from <c>amd_fidelityfx_vk.dll</c>; our own code) on top of
+/// AMD FSR 3 and FSR 4 frame generation (SDK 1.1.4 and 2.4.0 <c>ffx_framegeneration.h</c>, MIT) on top of
 /// <see cref="FfxSwapchain"/>: the layer presents each rendered frame and, between two of them, one picture interpolated from the last two.
 /// Per frame: <see cref="BeginFrame"/> (is it wanted: not under the loading screen, not for a screenshot), <see cref="Prepare"/> from the post chain
 /// (depth and motion), <see cref="Finish"/> before the present (the interface picture, the configuration). The interpolation itself runs inside the
@@ -113,6 +113,50 @@ public sealed unsafe class FrameGeneration : IFrameGenerator
     /// <c>FFX_FRAMEGENERATION_ENABLE_DEBUG_CHECKING</c>: the library checks its inputs.
     /// </summary>
     const uint EnableDebugChecking = 1 << 6;
+
+    /// <summary>
+    /// SDK 2.4 frame generation version and PrepareV2 descriptor types.
+    /// </summary>
+    const ulong VersionType = 0x0002000e, PrepareV2Type = 0x0002000c;
+
+    /// <summary>
+    /// SDK 2.4 frame generation API version (4.0.2).
+    /// </summary>
+    const uint ApiVersion = 4 << 22 | 2;
+
+    /// <summary>
+    /// SDK 2.4 version descriptor, chained to the create descriptor.
+    /// </summary>
+    [StructLayout(LayoutKind.Sequential)]
+    internal struct VersionDesc
+    {
+        /// <summary>
+        /// Descriptor header.
+        /// </summary>
+        public Header Header;
+
+        /// <summary>
+        /// API version.
+        /// </summary>
+        public uint Version;
+    }
+
+    /// <summary>
+    /// SDK 2.4 PrepareV2 embeds the camera axes after the legacy prepare fields.
+    /// </summary>
+    [StructLayout(LayoutKind.Sequential)]
+    internal struct PrepareV2Desc
+    {
+        /// <summary>
+        /// The prepare header and inputs (the legacy unused reset byte is now a reset flag).
+        /// </summary>
+        public PrepareDesc Prepare;
+
+        /// <summary>
+        /// Camera position and normalized axes, in world space.
+        /// </summary>
+        public Float3 Position, Up, Right, Forward;
+    }
 
     /// <summary>
     /// <c>ffxCreateContextDescFrameGeneration</c>: the context's flags, the display and largest render sizes, and the back buffer's format.
@@ -275,6 +319,23 @@ public sealed unsafe class FrameGeneration : IFrameGenerator
         public Float3 Position, Up, Right, Forward;
     }
 
+    /// <summary>
+    /// Native callback state: the FFX context slot at offset zero, followed by the failure code.
+    /// </summary>
+    [StructLayout(LayoutKind.Sequential)]
+    struct CallbackState
+    {
+        /// <summary>
+        /// The FFX context handle.
+        /// </summary>
+        public nint Context;
+
+        /// <summary>
+        /// The first nonzero dispatch return code.
+        /// </summary>
+        public uint Error;
+    }
+
     #endregion
 
     #region Context
@@ -313,6 +374,31 @@ public sealed unsafe class FrameGeneration : IFrameGenerator
     /// <c>ffxDispatch</c>: static, since the generation callback has no way to carry it.
     /// </summary>
     static delegate* unmanaged<nint*, void*, uint> s_dispatchFunction;
+
+    /// <summary>
+    /// Whether the generator uses the SDK 2.4 ML provider.
+    /// </summary>
+    readonly bool _ml;
+
+    /// <summary>
+    /// SDK provider query for the context's actual version.
+    /// </summary>
+    readonly delegate* unmanaged<nint*, void*, uint> _query;
+
+    /// <summary>
+    /// The pinned provider descriptor retained through context destruction.
+    /// </summary>
+    readonly OverrideVersionDesc* _overrideDesc;
+
+    /// <summary>
+    /// The API version descriptor retained through context destruction.
+    /// </summary>
+    readonly VersionDesc* _versionDesc;
+
+    /// <summary>
+    /// The latest failed context or prepare/configure call.
+    /// </summary>
+    string? _failureReason;
 
     /// <summary>
     /// Whether the library's debug checking and messages are on (<c>MEITOU_UPSCALER_LOG=1</c>).
@@ -361,6 +447,26 @@ public sealed unsafe class FrameGeneration : IFrameGenerator
     int _displayWidth, _displayHeight;
 
     /// <summary>
+    /// The selected provider's name.
+    /// </summary>
+    internal string ProviderName { get; private set; }
+
+    /// <summary>
+    /// Whether an unrecoverable provider call has failed.
+    /// </summary>
+    internal bool Failed => _failed || CallbackError != 0;
+
+    /// <summary>
+    /// The reason for the latest provider failure, including a generate callback error.
+    /// </summary>
+    internal string? FailureReason => CallbackError == 0 ? _failureReason : $"ffxDispatch (generate) returned {CallbackError}";
+
+    /// <summary>
+    /// The callback's native return code, written before returning to the presentation provider.
+    /// </summary>
+    uint CallbackError => Volatile.Read(ref ((CallbackState*)_contextSlot)->Error);
+
+    /// <summary>
     /// Frame generation is wanted for this frame (<see cref="BeginFrame"/>).
     /// </summary>
     public bool Wanted { get; private set; }
@@ -384,7 +490,7 @@ public sealed unsafe class FrameGeneration : IFrameGenerator
     /// <summary>
     /// Binds the library's functions, allocates the descriptors that live with the context, and follows the layer's disposal.
     /// </summary>
-    FrameGeneration(GpuContext ctx, FfxSwapchain layer, nint library)
+    FrameGeneration(GpuContext ctx, FfxSwapchain layer, nint library, (ulong Id, string Name)? provider)
     {
         this._ctx = ctx;
         _device = ctx.Device;
@@ -393,10 +499,25 @@ public sealed unsafe class FrameGeneration : IFrameGenerator
         _destroyContext = (delegate* unmanaged<nint*, void*, uint>)NativeLibrary.GetExport(library, "ffxDestroyContext");
         _configure = (delegate* unmanaged<nint*, void*, uint>)NativeLibrary.GetExport(library, "ffxConfigure");
         s_dispatchFunction = (delegate* unmanaged<nint*, void*, uint>)NativeLibrary.GetExport(library, "ffxDispatch");
+        _ml = provider.HasValue;
+        _query = (delegate* unmanaged<nint*, void*, uint>)NativeLibrary.GetExport(library, "ffxQuery");
+        ProviderName = provider?.Name ?? "";
+        _versionDesc = (VersionDesc*)NativeMemory.AllocZeroed((nuint)sizeof(VersionDesc));
+        _overrideDesc = (OverrideVersionDesc*)NativeMemory.AllocZeroed((nuint)sizeof(OverrideVersionDesc));
+        if (provider is { } selected)
+        {
+            *_versionDesc = new VersionDesc { Header = new Header { Type = VersionType }, Version = ApiVersion };
+            *_overrideDesc = new OverrideVersionDesc
+            {
+                Header = new Header { Type = OverrideVersionType, Next = (nint)_versionDesc },
+                VersionId = selected.Id,
+            };
+        }
+
         _debug = Environment.GetEnvironmentVariable("MEITOU_UPSCALER_LOG") == "1";
         _createDesc = (CreateDesc*)NativeMemory.AllocZeroed((nuint)sizeof(CreateDesc));
         _backendDesc = (BackendVkDesc*)NativeMemory.AllocZeroed((nuint)sizeof(BackendVkDesc));
-        _contextSlot = (nint*)NativeMemory.AllocZeroed((nuint)sizeof(nint));
+        _contextSlot = (nint*)NativeMemory.AllocZeroed((nuint)sizeof(CallbackState));
         layer.Disposing += OnLayerDisposing;
     }
 
@@ -416,14 +537,36 @@ public sealed unsafe class FrameGeneration : IFrameGenerator
     /// </summary>
     public static FrameGeneration? TryCreate(GpuContext ctx, FfxSwapchain layer, out string? reason)
     {
-        if (!FfxSwapchain.LibraryLoads(out var library, out reason)) return null;
-        if (!NativeLibrary.TryGetExport(library, "ffxConfigure", out _) || !NativeLibrary.TryGetExport(library, "ffxDispatch", out _))
+        nint library;
+        (ulong Id, string Name)? provider = null;
+        if (layer.MachineLearning)
         {
-            reason = "the FFX library lacks ffxConfigure / ffxDispatch";
-            return null;
+            if (!TryLoadMl(ctx.Device, out library, out provider, out reason)) return null;
+        }
+        else if (!FfxSwapchain.LibraryLoads(out library, out reason)) return null;
+
+        return new FrameGeneration(ctx, layer, library, provider);
+    }
+
+    /// <summary>
+    /// Locates and queries an ML frame generation provider independently of the upscaler.
+    /// </summary>
+    internal static bool TryLoadMl(VulkanDevice device, out nint library, out (ulong Id, string Name)? provider, out string? reason)
+    {
+        provider = null;
+        library = 0;
+        if (!TryLoad(Fsr4FrameGenerationLibraryName, out library, out _, out reason)) return false;
+        if (!HasFrameGenerationExports(library, out reason)) return false;
+        if (!device.HasFsr4FrameGenerationFeatures)
+        {
+            reason = "the Vulkan device lacks FSR 4 frame generation features (or the provider was absent at startup)";
+            return false;
         }
 
-        return new FrameGeneration(ctx, layer, library);
+        nint query = NativeLibrary.GetExport(library, "ffxQuery");
+        provider = Newest4(Versions((delegate* unmanaged<nint*, void*, uint>)query, device, CreateType));
+        reason = provider is null ? "the library offers no 4.x frame generation provider for this device" : null;
+        return provider.HasValue;
     }
 
     /// <summary>
@@ -432,14 +575,18 @@ public sealed unsafe class FrameGeneration : IFrameGenerator
     [UnmanagedCallersOnly]
     static uint OnGenerate(void* desc, void* user)
     {
+        uint rc;
         try
         {
-            return s_dispatchFunction((nint*)user, desc);
+            rc = s_dispatchFunction((nint*)user, desc);
         }
         catch (Exception)
         {
-            return 1;   // nothing may escape into the library
+            rc = 1;   // nothing may escape into the library
         }
+
+        if (rc != 0) Volatile.Write(ref ((CallbackState*)user)->Error, rc);
+        return rc;
     }
 
     /// <summary>
@@ -460,7 +607,8 @@ public sealed unsafe class FrameGeneration : IFrameGenerator
         var size = (displayW, displayH, _layer.SurfaceFormat);
         if (*_contextSlot != 0 && _contextSize == size) return true;
         DestroyContext();
-        *_backendDesc = BackendVk(_device, BackendVkDeprecatedType);
+        *_backendDesc = BackendVk(_device, _ml ? BackendVkType : BackendVkDeprecatedType);
+        if (_ml) _backendDesc->Header.Next = (nint)_overrideDesc;
         *_createDesc = new CreateDesc
         {
             Header = new Header { Type = CreateType, Next = (nint)_backendDesc },
@@ -474,14 +622,17 @@ public sealed unsafe class FrameGeneration : IFrameGenerator
         uint rc = _createContext(&created, _createDesc, null);
         if (rc != 0)
         {
-            Console.WriteLine($"frame generation  ffxCreateContext failed ({rc})");
-            return false;
+            return Fail($"ffxCreateContext returned {rc}");
         }
 
         *_contextSlot = created;
+        var version = new ProviderVersionDesc { Header = new Header { Type = ProviderVersionType } };
+        if (_query(_contextSlot, &version) == 0 && version.VersionName != null)
+            ProviderName = Marshal.PtrToStringUTF8((nint)version.VersionName) ?? ProviderName;
+
         _contextSize = size;
         _resetNext = true;
-        Console.WriteLine($"frame generation  context made for {displayW}x{displayH}");
+        Console.WriteLine($"frame generation  FSR {(_ml ? 4 : 3)} {ProviderName} context made for {displayW}x{displayH}");
         return true;
     }
 
@@ -494,6 +645,7 @@ public sealed unsafe class FrameGeneration : IFrameGenerator
 
         // The layer may still call back into it from a present in flight: configure it off, wait for the device, then destroy.
         if (configureOff) ConfigureFrame(false, _frameId);
+        if (_ml && configureOff) _layer.WaitForPresents();
         _device.WaitIdle();
         nint c = *_contextSlot;
         _destroyContext(&c, null);
@@ -513,8 +665,10 @@ public sealed unsafe class FrameGeneration : IFrameGenerator
         (_displayWidth, _displayHeight) = (displayW, displayH);
         Prepared = Enabled = false;
         _idAssigned = false;
-        Wanted = wanted && !_failed && !_layerGone && EnsureContext(displayW, displayH);
-        if (wanted && !Wanted) _failed = true;   // the context could not be made: off for the rest of the run
+        bool canRun = !Failed && !_layerGone;
+        if (canRun && (wanted || _ml)) canRun = EnsureContext(displayW, displayH);  // Warm ML pipelines under the loading screen.
+        Wanted = wanted && canRun;
+        if ((wanted || _ml) && !canRun) _failed = true;   // the context could not be made: off for the rest of the run
     }
 
     /// <summary>
@@ -576,15 +730,15 @@ public sealed unsafe class FrameGeneration : IFrameGenerator
     /// </summary>
     public bool Prepare(FrameGenInputs i)
     {
-        if (!Wanted || _failed) return false;
-        var depth = Target(ref _depthFlipped, i.Depth.Desc.Format, i.RenderWidth, i.RenderHeight, "fg depth top-down");
-        var motion = Target(ref _motionFlipped, i.Motion.Desc.Format, i.RenderWidth, i.RenderHeight, "fg motion top-down");
-        var list = (CommandList)_ctx.BeginNative("fg flip depth and motion");
-        Flip(_device.Vk, list.Handle, _device.NativeImage(i.Depth), _device.NativeImage(depth), i.RenderWidth, i.RenderHeight);
-        Flip(_device.Vk, list.Handle, _device.NativeImage(i.Motion), _device.NativeImage(motion), i.RenderWidth, i.RenderHeight);
-        _ctx.EndNative(list);
+        if (!Wanted || Failed) return false;
 
-        ulong id = NextId(i.Reset);
+        var (depth, motion) = FlipInputs(i);
+        bool reset = i.Reset || _resetNext;
+        ulong id = NextId(reset);
+
+        // SDK 2.4 requires Configure -> PrepareV2 -> Generate. The UI is registered later, before presentation.
+        if (_ml && !ConfigureFrame(true, id)) return Fail("ffxConfigure before PrepareV2 failed");
+
         var camera = new CameraInfoDesc
         {
             Header = new Header { Type = CameraInfoType },
@@ -593,37 +747,76 @@ public sealed unsafe class FrameGeneration : IFrameGenerator
             Right = new Float3 { X = i.Right.X, Y = i.Right.Y, Z = i.Right.Z },
             Forward = new Float3 { X = i.Forward.X, Y = i.Forward.Y, Z = i.Forward.Z },
         };
-        var desc = new PrepareDesc
-        {
-            Header = new Header { Type = PrepareType, Next = (nint)(&camera) },
-            FrameId = id,
-            RenderSize = new Dimensions { Width = (uint)i.RenderWidth, Height = (uint)i.RenderHeight },
-            // The jitter is not in the motion (no jitter cancellation flag), so it only matters as a hint; its y follows the flipped rows.
-            JitterOffset = new Coords { X = i.JitterPixels.X, Y = -i.JitterPixels.Y },
-            // Ours: UV from previous to current, y up. FFX: render pixels from current towards previous, y down (the rows were flipped):
-            // x as for the upscalers, y the other sign.
-            MotionVectorScale = new Coords { X = -i.RenderWidth, Y = i.RenderHeight },
-            FrameTimeDelta = i.DeltaSeconds * 1000,
-            CameraNear = i.Near,
-            CameraFar = i.Far,
-            CameraFovAngleVertical = i.FieldOfView,
-            ViewSpaceToMetersFactor = 0.1f,   // as for the upscalers: Kenshi units taken as decimetres
-            Depth = Input(_ctx, depth),
-            MotionVectors = Input(_ctx, motion),
-        };
-        var cmd = (CommandList)_ctx.BeginNative("fg prepare");
-        desc.CommandList = cmd.Handle.Handle;
-        uint rc = s_dispatchFunction(_contextSlot, &desc);
-        _ctx.EndNative(cmd);
-        if (rc != 0)
-        {
-            Console.WriteLine($"frame generation  prepare dispatch failed ({rc}); off for the rest of the run");
-            _failed = true;
-            return false;
-        }
+        var desc = PrepareDescription(i, id, depth, motion);
+        uint rc = DispatchPrepare(desc, camera, reset);
+        if (rc != 0) return Fail($"ffxDispatch (prepare) returned {rc}");
 
         Prepared = true;
         return true;
+    }
+
+    /// <summary>
+    /// Copies the depth and motion to top-down textures in the current frame's command buffer.
+    /// </summary>
+    (GpuTexture Depth, GpuTexture Motion) FlipInputs(FrameGenInputs i)
+    {
+        var depth = Target(ref _depthFlipped, i.Depth.Desc.Format, i.RenderWidth, i.RenderHeight, "fg depth top-down");
+        var motion = Target(ref _motionFlipped, i.Motion.Desc.Format, i.RenderWidth, i.RenderHeight, "fg motion top-down");
+        var list = (CommandList)_ctx.BeginNative("fg flip depth and motion");
+        Flip(_device.Vk, list.Handle, _device.NativeImage(i.Depth), _device.NativeImage(depth), i.RenderWidth, i.RenderHeight);
+        Flip(_device.Vk, list.Handle, _device.NativeImage(i.Motion), _device.NativeImage(motion), i.RenderWidth, i.RenderHeight);
+        _ctx.EndNative(list);
+
+        return (depth, motion);
+    }
+
+    /// <summary>
+    /// The inputs shared by the SDK 1.1.4 and SDK 2.4 prepare descriptors.
+    /// </summary>
+    PrepareDesc PrepareDescription(FrameGenInputs i, ulong id, GpuTexture depth, GpuTexture motion) => new()
+    {
+        FrameId = id,
+        RenderSize = new Dimensions { Width = (uint)i.RenderWidth, Height = (uint)i.RenderHeight },
+        // The jitter is not in the motion (no jitter cancellation flag), so it only matters as a hint; its y follows the flipped rows.
+        JitterOffset = new Coords { X = i.JitterPixels.X, Y = -i.JitterPixels.Y },
+        // Ours: UV from previous to current, y up. FFX: render pixels from current towards previous, y down (the rows were flipped):
+        // x as for the upscalers, y the other sign.
+        MotionVectorScale = new Coords { X = -i.RenderWidth, Y = i.RenderHeight },
+        FrameTimeDelta = i.DeltaSeconds * 1000,
+        CameraNear = i.Near,
+        CameraFar = i.Far,
+        CameraFovAngleVertical = i.FieldOfView,
+        ViewSpaceToMetersFactor = 0.1f,   // as for the upscalers: Kenshi units taken as decimetres
+        Depth = Input(_ctx, depth),
+        MotionVectors = Input(_ctx, motion),
+    };
+
+    /// <summary>
+    /// Records the prepare dispatch with the chosen API's camera layout.
+    /// </summary>
+    uint DispatchPrepare(PrepareDesc desc, CameraInfoDesc camera, bool reset)
+    {
+        var cmd = (CommandList)_ctx.BeginNative("fg prepare");
+        desc.CommandList = cmd.Handle.Handle;
+        uint rc;
+        if (_ml)
+        {
+            desc.Header = new Header { Type = PrepareV2Type };
+            desc.UnusedReset = (byte)(reset ? 1 : 0);
+            var v2 = new PrepareV2Desc
+            {
+                Prepare = desc, Position = camera.Position, Up = camera.Up, Right = camera.Right, Forward = camera.Forward,
+            };
+            rc = s_dispatchFunction(_contextSlot, &v2);
+        }
+        else
+        {
+            desc.Header = new Header { Type = PrepareType, Next = (nint)(&camera) };
+            rc = s_dispatchFunction(_contextSlot, &desc);
+        }
+
+        _ctx.EndNative(cmd);
+        return rc;
     }
 
     /// <summary>
@@ -644,7 +837,16 @@ public sealed unsafe class FrameGeneration : IFrameGenerator
             // GenerationRect left zero: the whole display (the SDK's provider fills it in when width and height are 0).
             FrameId = id,
         };
-        return _configure(_contextSlot, &d) == 0;
+        if (_ml)
+        {
+            d.GenerationRect = new Rect { Width = _displayWidth, Height = _displayHeight };
+            if (OperatingSystem.IsLinux()) d.Flags = 1 << 3;   // NO_SWAPCHAIN_CONTEXT_NOTIFY: the external layer is configured below.
+        }
+
+        bool configured = _configure(_contextSlot, &d) == 0;
+        if (_ml && OperatingSystem.IsLinux()) return _layer.ConfigureExternal(d, configured && enabled) && configured;
+
+        return configured;
     }
 
     /// <summary>
@@ -679,10 +881,9 @@ public sealed unsafe class FrameGeneration : IFrameGenerator
             registered = Input(_ctx, flipped);
         }
         else _resetNext = true;   // the next frame after frames without it starts afresh
-        if (!ConfigureFrame(Enabled, id))
+        if ((!_ml || !Enabled) && !ConfigureFrame(Enabled, id))
         {
-            Console.WriteLine("frame generation  configure failed; off for the rest of the run");
-            _failed = true;
+            Fail("ffxConfigure failed");
             Enabled = false;
         }
 
@@ -690,14 +891,25 @@ public sealed unsafe class FrameGeneration : IFrameGenerator
         {
             if (!_layer.RegisterUi(Enabled ? registered : null))
             {
-                Console.WriteLine("frame generation  registering the interface picture failed; off for the rest of the run");
-                _failed = true;
+                Fail("ffxConfigure (register UI) failed");
+                ConfigureFrame(false, id);
                 Enabled = false;
             }
 
             _uiRegistered = Enabled;
         }
         return Enabled;
+    }
+
+    /// <summary>
+    /// Records an unrecoverable provider error for the next frame's fallback.
+    /// </summary>
+    bool Fail(string reason)
+    {
+        Console.WriteLine($"frame generation  {reason}");
+        _failureReason = reason;
+        _failed = true;
+        return false;
     }
 
     #endregion
@@ -717,6 +929,8 @@ public sealed unsafe class FrameGeneration : IFrameGenerator
         NativeMemory.Free(_createDesc);
         NativeMemory.Free(_backendDesc);
         NativeMemory.Free(_contextSlot);
+        NativeMemory.Free(_versionDesc);
+        NativeMemory.Free(_overrideDesc);
     }
 
     #endregion

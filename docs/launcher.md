@@ -130,12 +130,14 @@ ad-hoc signed, runtime debug symbols (`*.dbg`, ~250 MB) are dropped.
 Native dependencies off Windows:
 - Bundled from NuGet runtimes (**Verified** in the linux-x64 publish output): `libopenal.so`/`.dylib` (OpenAL Soft 1.23.1),
   `libglfw.so.3`/`.3.dylib` (GLFW 3.4), `libshaderc_shared`.
-- Only in the win-x64 zip: DLSS/Streamline 2.14.16 (`sl.*.dll`, `nvngx_dlss.dll`, `nvngx_dlssg.dll`, `NvLowLatencyVk.dll`) and FSR (`amd_fidelityfx_vk.dll`),
-  copied from the vendor SDK zips by `package-release.ps1`; both load via `NativeLibrary.TryLoad` and report a reason when missing. `FfxApi` also loads the Vulkan loader by name (`vulkan-1.dll`, `libvulkan.1.dylib` on macOS).
+- Only in the win-x64 zip: DLSS/Streamline 2.14.16 (`sl.*.dll`, `nvngx_dlss.dll`, `nvngx_dlssg.dll`, `NvLowLatencyVk.dll`) and FSR 3/4 (SDK 1.1.4 `amd_fidelityfx_vk.dll` and SDK 2.4.0 loader, upscaler and frame-generation DLLs),
+  copied from vendor SDKs by `package-release.ps1`; both load via `NativeLibrary.TryLoad` and report a reason when missing. `FfxApi` also loads the Vulkan loader by name (`vulkan-1.dll`, `libvulkan.1.dylib` on macOS).
 - Only in the linux-x64 zip: the DLSS model `libnvidia-ngx-dlss.so.310.9.16` (NVIDIA DLSS SDK 310.9.16, `lib/Linux_x86_64/rel`) and NGX's
   client library `libmeitou_ngx.so` (the SDK's static `libnvsdk_ngx.a`, linked by `tools/scripts/build-ngx-shim.sh`), with NVIDIA's licence,
   added by `package-release.ps1`; NGX's core comes with the NVIDIA driver.
-- In neither zip: FSR 4's library, which the player supplies ([FSR 4](render-post.md#fsr-4)).
+- Linux also bundles the patched SDK 1.1.4 FSR 3 library and the pinned FSR 4 upscaling and frame-generation providers
+  built by `tools/scripts/build-ffx-linux.sh` and `tools/scripts/build-fsr4-linux.sh`, with licenses under `licenses/`.
+  **Verified** (both FSR 4 providers compiled on Ubuntu 22.04; ELF version requirements reach glibc 2.34).
 - Linux: the Vulkan loader (`libvulkan.so.1`) and driver come from the system, as do X11/Wayland and the OpenAL backend
   (PipeWire/PulseAudio/ALSA). **Verified** (KDE on Wayland and X11, RTX 3070 Laptop with the NVIDIA driver, GLFW 3.4): the game starts, loads a large save, renders and plays with sound; other distributions, AMD and Intel GPUs were not run. Case-sensitive file systems need `GameFiles.Resolve` for paths from game data.
 - macOS: no Vulkan loader or MoltenVK is bundled (no `Silk.NET.MoltenVK.Native` reference); the user installs them
@@ -320,7 +322,9 @@ Rows a computer lacks (tessellation, the Meitou shadows' filter) are listed anyw
   headless Vulkan device (the GPU it would pick), reads the memory and the cores, and writes `{ preset, summary, gpu, integrated,
   videoMemoryMb, memoryMb, cores, problem, software, dlssFrameGeneration }`; the launcher saves `preset` as above and shows `summary`.
   `dlssFrameGeneration` (by name: a GeForce RTX 40 or later, on Windows and not Wine) turns DLSS frame generation on when no `frameGeneration` is
-  saved yet; a saved on or off is kept. Without Vulkan (a Metal-only
+  saved yet; a saved on or off is kept. The Vulkan frame-generation provider slider offers FSR 3 (0), DLSS (1) and FSR 4 (2),
+  with its independent on/off switch, as in the game's Display settings ([optional ML runtime](render-post.md#fsr-4-frame-generation)).
+  Without Vulkan (a Metal-only
   Mac, a driver that fails `vkCreateInstance`) Apple silicon takes the GPU's name from Metal (`Apple M6`) and other machines go by memory
   and cores alone; off macOS the summary names the failure (`no Vulkan device: <problem>`).
   Apple silicon goes by its GPU (`AppleGpuTiers`, an engine choice): the chip's Geekbench 7 Metal score (Geekbench Browser, M1 to M6: the

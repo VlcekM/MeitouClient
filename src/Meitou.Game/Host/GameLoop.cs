@@ -300,6 +300,16 @@ sealed class GameLoop(GameHost host)
     /// The frames in the fps counter's window.
     /// </summary>
     int _fpsWindowFrames;
+
+    /// <summary>
+    /// Actual images presented during the two statistics intervals.
+    /// </summary>
+    uint _fpsWindowPresented, _statsPresented, _lastPresented;
+
+    /// <summary>
+    /// Samples the presentation layer counter once per rendered frame.
+    /// </summary>
+    readonly FrameGenerationSetup.PresentCounter _presentCounter = new();
     /// <summary>
     /// The statistics second's summed draw time (ms) and GPU time (ms), and its length so far (seconds).
     /// </summary>
@@ -419,7 +429,7 @@ sealed class GameLoop(GameHost host)
             FramesPerSecond = 0,
             UpdatesPerSecond = 0,
         }, _vsync, dlss: true, frameGeneration: _frameGenerationAsked, hdr: _hdrAtStart, monitor: host.WorldOptions.Monitor);
-        _frameGenerationLoaded = FrameGenerationSetup.Available(_display, _frameGenerationAsked) ? _frameGenerationAsked : FrameGenerationMethod.Off;
+        _frameGenerationLoaded = _display.ActiveFrameGeneration;
         host.Streamline = _display.Streamline;
         host.Ngx = _display.Ngx;
         _window = _headless ? null : _display.Window!;
@@ -685,7 +695,7 @@ sealed class GameLoop(GameHost host)
             ScreenModeRows = _screen?.Hooks,
             GpuCards = _headless ? null : GpuCards,
             // The loaded frame generation's state; a change it cannot follow shows as pending until the restart.
-            FrameGenerationStatus = () => FrameGenerationSetup.FrameGenerationState(_display, _frameGenerationLoaded,
+            FrameGenerationStatus = () => FrameGenerationSetup.FrameGenerationState(_display, _frameGen,
                 host.Config.FrameGenerationMethod, _hdrAtStart),
         };
         SettingsLink.Connect(_panel, host);
@@ -1738,10 +1748,11 @@ sealed class GameLoop(GameHost host)
         _fpsWindowFrames++;
         if (_fpsWindow >= 0.1)
         {
-            _fpsText = FrameGenerationSetup.FpsCounterText(_fpsWindowFrames, _fpsWindow, _frameGen);
+            _fpsText = FrameGenerationSetup.FpsCounterText(_fpsWindowFrames, _fpsWindowPresented, _fpsWindow, _frameGen);
             _pingText = FpsCounter.PingLine(host.Session.RoundTripSeconds);
             _fpsWindow = 0;
             _fpsWindowFrames = 0;
+            _fpsWindowPresented = 0;
         }
         // While the cinema records, every frame is exactly one frame of its rate, for the simulation too (the take plays at game speed
         // however slowly the frames are drawn and saved); otherwise the real time.
@@ -2092,7 +2103,7 @@ sealed class GameLoop(GameHost host)
         StageClock.UiPart(StageClock.UiPointer);
         host.Saves.ScreenshotCaptureAvailable = true;
         var finalPicture = Present(backbuffer, uiTarget, shot || take || feedbackShot);
-        host.PlayBench.PlayBenchRendered(Stopwatch.GetElapsedTime(t0).TotalMilliseconds, _display.Context.Pipelines.LatePipelines);
+        host.PlayBench.PlayBenchRendered(Stopwatch.GetElapsedTime(t0).TotalMilliseconds, _display.Context.Pipelines.LatePipelines, _lastPresented);
         TallyFrame();
         SavePictures(size, takeFile, shot, feedbackShot, finalPicture ?? backbuffer, backbuffer, topDown: finalPicture is not null);
     }
@@ -2106,15 +2117,24 @@ sealed class GameLoop(GameHost host)
     {
         HoldFrameGenerationOverBudget();
         var wanted = _hdrAtStart || _headless || _frameGenerationOverBudget ? FrameGenerationMethod.Off : host.Config.FrameGenerationMethod;
-        if (wanted == _frameGenerationAsked) return;
+        bool failed = _frameGenerationLoaded != FrameGenerationMethod.Off
+            && (_display.ActiveFrameGeneration != _frameGenerationLoaded || _frameGen is FrameGeneration { Failed: true }
+                || _frameGenTried && _frameGen is null);
+        bool mlFailed = failed && _frameGenerationLoaded == FrameGenerationMethod.Fsr4;
+        if (wanted == _frameGenerationAsked && !failed) return;
 
+        bool changed = wanted != _frameGenerationAsked;
+        string? failure = failed ? (_frameGen as FrameGeneration)?.FailureReason ?? "frame generation context or swapchain failed" : null;
+        if (_frameGenerationOverBudget) failure = "video memory budget reached";
         _frameGenerationAsked = wanted;
         _frameGen?.Dispose();
         (_frameGen, _frameGenTried) = (null, false);
         if (host.Gpu.Post is { } post) post.FrameGen = null;
-        _frameGenerationLoaded = _display.ApplyFrameGeneration(wanted) ? wanted : FrameGenerationMethod.Off;
+        var attempt = changed ? wanted : mlFailed ? FrameGenerationMethod.Fsr : FrameGenerationMethod.Off;
+        _display.ApplyFrameGeneration(attempt, failure);
+        _frameGenerationLoaded = _display.ActiveFrameGeneration;
         Console.WriteLine($"frame generation  setting {FrameGenerationSetup.FrameGenerationName(wanted)}: "
-            + (_frameGenerationLoaded == wanted ? "set up" : "not available, off"));
+            + (_frameGenerationLoaded == wanted ? "set up" : $"using {FrameGenerationSetup.FrameGenerationName(_frameGenerationLoaded)}"));
     }
 
     /// <summary>
@@ -2434,6 +2454,9 @@ sealed class GameLoop(GameHost host)
         StageClock.UiPart(StageClock.UiComposite);
         if (GpuContext.DiagSubmit) _display.Context.SubmitAndWait();
         _display.Present(shownPicture);
+        _lastPresented = _headless ? 0 : _presentCounter.Sample(_display.FrameGenerationLayer, _frameGen);
+        _fpsWindowPresented += _lastPresented;
+        _statsPresented += _lastPresented;
         host.DebugMenu.Profiler?.EndFrame();
         host.PlayBench.BenchLap(7);
         return finalPicture;
@@ -2514,7 +2537,7 @@ sealed class GameLoop(GameHost host)
 
         string limit = _display.VSync ? "vsync" : _fpsLimit > 0 ? $"limit {_fpsLimit}" : "uncapped";
         string gpuMs = _gpuSamples > 0 ? $"{_gpuSum / _gpuSamples:0.0}" : "-";
-        _stats.Add($"  frame rate    {_statsFrames / _statsTimer:0} fps{FrameGenerationSetup.FrameGenerationShown(_frameGen)}, {limit}; "
+        _stats.Add($"  frame rate    {_statsFrames / _statsTimer:0} fps rendered, {_statsPresented / _statsTimer:0} fps presented, {limit}; "
             + $"graphics card {gpuMs} ms a frame");
         long ticks = host.Session.Simulation.TotalTicks - _statsTicks;
         _statsTicks = host.Session.Simulation.TotalTicks;
@@ -2530,6 +2553,7 @@ sealed class GameLoop(GameHost host)
         _terrainTris = _characterTris = _grassBlades = 0;
         _statsTimer = _gpuSum = 0;
         _statsFrames = _gpuSamples = 0;
+        _statsPresented = 0;
     }
 
     /// <summary>

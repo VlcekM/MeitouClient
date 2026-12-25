@@ -2,8 +2,8 @@
 # self-contained .NET under the single top folder Meitou-<version>-<rid>. The Windows zip also carries NVIDIA's DLSS runtime and Streamline
 # plugins, AMD's FidelityFX library and NVIDIA's NGX client library (meitou_ngx.dll, for DLSS with frame generation) next to the exes, and the Linux zip
 # NVIDIA's DLSS model and NGX client library and our build of AMD's FidelityFX library, their licences in licenses/; they come from NVIDIA's and AMD's
-# official GitHub repositories (cached in -Cache; the FidelityFX source is built by build-ffx-linux.sh) and none of them is in the repository. Linux and macOS zips are made on a Unix machine with zip(1), which stores the execute
-# bits: the Linux zip on Linux (build-ngx-shim.sh links with GNU ld), macOS zips on a Mac, which ad-hoc signs the binaries (Apple Silicon
+# official GitHub repositories (cached in -Cache; Linux FidelityFX providers are built by build-ffx-linux.sh and build-fsr4-linux.sh) and none of
+# them is in the repository. Linux and macOS zips are made on a Unix machine with zip(1), which stores the execute bits: the Linux zip on Linux (build-ngx-shim.sh links with GNU ld), macOS zips on a Mac, which ad-hoc signs the binaries (Apple Silicon
 # refuses unsigned code). In the macOS zips everything but the readme and the licences is in the game's app bundle, MeitouClient.app/Contents/MacOS.
 #   pwsh -File tools/scripts/package-release.ps1 -Version 0.1.0 [-Rid win-x64|linux-x64|osx-x64|osx-arm64] [-LegacyMac] [-Output out] [-Cache C:\Temp\release-cache]
 # (PowerShell 7: Windows PowerShell 5.1 writes the zip with backslashes in its paths, which some unzippers reject.)
@@ -124,6 +124,28 @@ function Copy-Entries([string] $zip, [string[]] $paths, [string] $dir, [string] 
     } finally { $archive.Dispose() }
 }
 
+# SDK 2.4.0's signed Vulkan binaries and license. The Linux providers extract their shader/model data from these same pinned DLLs.
+function Get-Fsr4SdkFile([string] $name) {
+    $hashes = @{
+        "amd_fidelityfx_loader_vk.dll" = "38a56a01fb3565c0757d9f5c1e4e69de4b65e5f2e5769b323b200dc1f142bab9"
+        "amd_fidelityfx_upscaler_vk.dll" = "4a7e895af6e0b615d40a84d59eb8c2b1054ad91cdd0c739567940270d51bdab7"
+        "amd_fidelityfx_framegeneration_vk.dll" = "d002dabff8c5e71eaa715fc99438cd4dc81230262a7897b16bc402efec3498b4"
+        "LICENSE-FidelityFX.md" = "410f9c138e766e846acf2dc93db768198def0293a017d7e3296815b451688dbe"
+    }
+    $base = "https://raw.githubusercontent.com/GPUOpen-LibrariesAndSDKs/FidelityFX-SDK/v2.4.0"
+    $path = if ($name -eq "LICENSE-FidelityFX.md") { "docs/license.md" } else { "Kits/FidelityFX/signedbin/$name" }
+    $file = Get-Archive "$base/$path" "fidelityfx-2.4.0-$name"
+    if ((Get-FileHash $file -Algorithm SHA256).Hash -ne $hashes[$name]) { throw "${file}: SHA-256 mismatch" }
+    return $file
+}
+
+if ($windows -or $linux) {
+    $fsr4Upscaler = Get-Fsr4SdkFile "amd_fidelityfx_upscaler_vk.dll"
+    $fsr4FrameGeneration = Get-Fsr4SdkFile "amd_fidelityfx_framegeneration_vk.dll"
+    New-Item -ItemType Directory -Force (Join-Path $stage "licenses/AMD") | Out-Null
+    Copy-Item (Get-Fsr4SdkFile "LICENSE-FidelityFX.md") (Join-Path $stage "licenses/AMD/fidelityfx-2.4.0-LICENSE.md")
+}
+
 if ($windows) {
     # The viewer loads Streamline only when started with DLSS chosen (the game loads it on every startup).
     Set-Content -Path (Join-Path $stage "meitou-viewer-dlss.bat") -Encoding ASCII -Value "@`"%~dp0meitou-viewer.exe`" --world --town `"The Hub`" --upscaler dlss %*`r`n@if errorlevel 1 pause"
@@ -140,6 +162,9 @@ if ($windows) {
     $ffx = Get-Archive "https://github.com/GPUOpen-LibrariesAndSDKs/FidelityFX-SDK/releases/download/v1.1.4/FidelityFX-SDK-v1.1.4.zip"
     Copy-Entries $ffx @("PrebuiltSignedDLL/amd_fidelityfx_vk.dll") $stage
     Copy-Entries $ffx @("sdk/LICENSE.txt") (Join-Path $stage "licenses/AMD") "fidelityfx-"
+    Copy-Item (Get-Fsr4SdkFile "amd_fidelityfx_loader_vk.dll") (Join-Path $stage "amd_fidelityfx_loader_vk.dll")
+    Copy-Item $fsr4Upscaler (Join-Path $stage "amd_fidelityfx_upscaler_vk.dll")
+    Copy-Item $fsr4FrameGeneration (Join-Path $stage "amd_fidelityfx_framegeneration_vk.dll")
 
     # meitou_ngx.dll, DLSS through NGX when frame generation is on (Ngx.cs): the DLSS SDK 310.9.16 static client library linked as is into a DLL
     # with MSVC's linker, as tools/scripts/build-ngx-shim-win.sh does with lld-link and xwin on Linux (same library, checksum and exports).
@@ -175,6 +200,10 @@ if ($linux) {
     if ($LASTEXITCODE -ne 0) { throw "build-ffx-linux.sh failed" }
     New-Item -ItemType Directory -Force (Join-Path $stage "licenses/AMD") | Out-Null
     Move-Item -Force (Join-Path $stage "LICENSE-FidelityFX.txt") (Join-Path $stage "licenses/AMD/fidelityfx-LICENSE.txt")
+
+    # FSR 4 upscaling and ML frame generation, with the SDK 1.1.4 swapchain above.
+    bash (Join-Path $root "tools/scripts/build-fsr4-linux.sh") $stage $fsr4Upscaler $fsr4FrameGeneration
+    if ($LASTEXITCODE -ne 0) { throw "build-fsr4-linux.sh failed" }
 }
 
 # Our licence, the GPL exception for the NVIDIA libraries, the notices, and how to start.
@@ -225,7 +254,7 @@ Licences
 --------
 Meitou is GPL-3.0-or-later (LICENSE) with an additional permission for the NVIDIA DLSS runtime (LICENSE-EXCEPTION.md).
 The NVIDIA files (nvngx_dlss.dll, sl.*.dll, NvLowLatencyVk.dll, meitou_ngx.dll) are NVIDIA's, under the licences in licenses\NVIDIA, not the GPL.
-amd_fidelityfx_vk.dll is AMD's, under the MIT licence in licenses\AMD. Other components: THIRD_PARTY_NOTICES.md.
+The amd_fidelityfx*_vk.dll files are AMD's, under the MIT licences in licenses\AMD. Other components: THIRD_PARTY_NOTICES.md.
 "@
 } else {
     $antiAliasing = if ($linux) { "FXAA, TAA, FSR or DLSS" } else { "FXAA or TAA" }
@@ -233,10 +262,10 @@ amd_fidelityfx_vk.dll is AMD's, under the MIT licence in licenses\AMD. Other com
         "`n   DLSS needs an NVIDIA RTX card on NVIDIA's own driver (not Nouveau or NVK), glibc 2.35 or newer, and libffi, which desktop systems have." +
         "`n   If the game closes at startup on an NVIDIA card, start it with MEITOU_DLSS=0 (MEITOU_DLSS=0 ./$game): it then runs without DLSS."
     } else { "" }
-    $nvidiaLicence = if ($linux) {
+    $vendorLicences = if ($linux) {
         "`nThe GPL has an additional permission for the NVIDIA DLSS runtime (LICENSE-EXCEPTION.md): libnvidia-ngx-dlss.so and libmeitou_ngx.so are NVIDIA's,`n" +
         "under the licence in licenses/NVIDIA, not the GPL.`n" +
-        "libamd_fidelityfx_vk.so is an unofficial Linux build of AMD's FidelityFX SDK (not made or supported by AMD), under the MIT licence in licenses/AMD."
+        "The FSR 3 and FSR 4 Vulkan libraries are unofficial Linux builds under the MIT licences in licenses/AMD, licenses/fsr4up-vk and licenses/fsr4fg-vk."
     } else { "" }
     $bundleNote = if ($mac) {
         "`nAll three are in the game's app bundle: run them from $game.app/Contents/MacOS (cd $game.app/Contents/MacOS first)." +
@@ -268,7 +297,7 @@ $requirements
 
 Licences
 --------
-Meitou is GPL-3.0-or-later (LICENSE). Other components: THIRD_PARTY_NOTICES.md.$nvidiaLicence
+Meitou is GPL-3.0-or-later (LICENSE). Other components: THIRD_PARTY_NOTICES.md.$vendorLicences
 "@
 }
 Set-Content -Path (Join-Path $stage "README.txt") -Value $readme -Encoding UTF8

@@ -166,10 +166,19 @@ public sealed unsafe class VulkanDevice : IDisposable
     internal bool IsRadv { get; private set; }
 
     /// <summary>
-    /// Whether the device is made with FSR 4's features where supported: only AMD's GPUs, and only with the player's FSR 4 library there at
-    /// start (<see cref="Upscalers.FfxApi.Fsr4LibraryThere"/>), so every other device is made with what the renderer alone asks for.
+    /// Whether either FSR 4 provider was installed at startup on an AMD GPU, so the shared ML features can be enabled at device creation.
     /// </summary>
-    bool AsksFsr4Features => IsAmd && Upscalers.FfxApi.Fsr4LibraryThere;
+    bool AsksFsr4Features => IsAmd && (Upscalers.FfxApi.Fsr4LibraryThere || AsksFsr4FrameGenerationFeatures);
+
+    /// <summary>
+    /// Whether the optional ML frame-generation provider requires features at device creation.
+    /// </summary>
+    bool AsksFsr4FrameGenerationFeatures => IsAmd && Upscalers.FfxApi.Fsr4FrameGenerationLibraryThere;
+
+    /// <summary>
+    /// Whether the device enables the Vulkan features required by FSR frame generation 4.0.2.
+    /// </summary>
+    public bool HasFsr4FrameGenerationFeatures { get; private set; }
     /// <summary>
     /// Whether every feature FSR 4's FP8 network needs is enabled on the device (never on a GPU that is not AMD's, <see cref="AsksFsr4Features"/>):
     /// Vulkan 1.3, cooperative matrices with FP8, 8- and 16-bit types, 16-bit storage, the memory model, variable pointers, format-less and
@@ -1612,6 +1621,7 @@ public sealed unsafe class VulkanDevice : IDisposable
         Link(ref upscaler.CooperativeMatrix, upscaler.CooperativeMatrixExtension is not null);
         Link(ref upscaler.Float8, upscaler.Float8Extension is not null);
         Link(ref upscaler.Derivatives, upscaler.DerivativesExtension is not null);
+        Link(ref upscaler.ImageAtomicInt64, AsksFsr4FrameGenerationFeatures && upscaler.ImageAtomicInt64Extension is not null);
 
         var f2 = new PhysicalDeviceFeatures2 { SType = StructureType.PhysicalDeviceFeatures2, PNext = chain };
         Vk.GetPhysicalDeviceFeatures2(pd, &f2);
@@ -1622,6 +1632,9 @@ public sealed unsafe class VulkanDevice : IDisposable
         extVrs = extVrs && vrs.AttachmentFragmentShadingRate && ShadingRateAttachmentFormatOk(pd, Format.R8Uint);
         HasFsr4Fp8Features = AsksFsr4Features && Fsr4Fp8Supported(pd, in upscaler, in v13, in v12, in v11, in core);
         HasFsr4Int8Features = AsksFsr4Features && Fsr4Int8Supported(pd, in upscaler, in v13, in v12, in core);
+
+        HasFsr4FrameGenerationFeatures = AsksFsr4FrameGenerationFeatures && Fsr4FrameGenerationSupported(pd, in upscaler, in v13,
+            in v12, in v11, in core);
 
         // Turn off everything we did not ask for (the queried structs become the create structs).
         EnableVersionFeatures(ref v13, ref v12, ref v11);
@@ -1787,6 +1800,18 @@ public sealed unsafe class VulkanDevice : IDisposable
         bool memory = v12.VulkanMemoryModel && v11.VariablePointers && v11.VariablePointersStorageBuffer;
         bool images = core.ShaderStorageImageWriteWithoutFormat && core.ShaderStorageImageExtendedFormats;
         return upscaler.Fp8 && upscaler.ComputeDerivatives && types && memory && images && v13.SubgroupSizeControl && Subgroups32(pd);
+    }
+
+    /// <summary>
+    /// The independent Vulkan feature requirements of FSR Frame Generation 4.0.2.
+    /// </summary>
+    bool Fsr4FrameGenerationSupported(PhysicalDevice pd, in UpscalerFeatures upscaler, in PhysicalDeviceVulkan13Features v13,
+        in PhysicalDeviceVulkan12Features v12, in PhysicalDeviceVulkan11Features v11, in PhysicalDeviceFeatures core)
+    {
+        bool types = core.ShaderInt64 && v12.ShaderInt8 && v12.ShaderFloat16;
+        bool memory = v12.VulkanMemoryModel && v11.VariablePointers && v11.VariablePointersStorageBuffer;
+        bool images = core.ShaderStorageImageWriteWithoutFormat && upscaler.ImageAtomicInt64.ShaderImageInt64Atomics;
+        return upscaler.Fp8 && types && memory && images && v13.SubgroupSizeControl && Subgroups32(pd);
     }
 
     /// <summary>
@@ -1994,6 +2019,7 @@ public sealed unsafe class VulkanDevice : IDisposable
         ShaderStorageImageWriteWithoutFormat = core.ShaderStorageImageWriteWithoutFormat,
         ShaderStorageImageExtendedFormats = (HasRayQuery || AsksFsr4Features) && core.ShaderStorageImageExtendedFormats,   // probe GI's rg16f, FSR 4
         ShaderInt16 = core.ShaderInt16,
+        ShaderInt64 = AsksFsr4FrameGenerationFeatures && core.ShaderInt64,
         MultiDrawIndirect = MultiDrawIndirect,
         DrawIndirectFirstInstance = DrawIndirectFirstInstance,
     };

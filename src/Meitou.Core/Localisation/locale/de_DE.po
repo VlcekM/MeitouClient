@@ -1104,8 +1104,11 @@ msgstr "HEHLERWARE"
 msgid "FSR 3"
 msgstr "FSR 3"
 
-msgid "FSR 3: any GPU, needs the FidelityFX library. DLSS: Windows with an RTX 40 or later, needs Streamline's frame generation DLLs."
-msgstr "FSR 3: jede GPU, benötigt die FidelityFX-Bibliothek. DLSS: Windows mit einer RTX 40 oder neuer, benötigt die Bildgenerierungs-DLLs von Streamline."
+msgid "FSR 4"
+msgstr "FSR 4"
+
+msgid "FSR 3: any GPU, needs the FidelityFX library. DLSS: Windows with an RTX 40 or later, needs Streamline's frame generation DLLs. FSR 4: RX 9000 or later, needs the optional ML frame generation library."
+msgstr "FSR 3: jede GPU, benötigt die FidelityFX-Bibliothek. DLSS: Windows mit einer RTX 40 oder neuer, benötigt die Bildgenerierungs-DLLs von Streamline. FSR 4: RX 9000 oder neuer, benötigt die optionale Bibliothek für ML-Frame-Generierung."
 
 msgid "Fade cloud shadows in fog, so foggy places stay lit."
 msgstr "Wolkenschatten im Nebel abschwächen, damit neblige Orte hell bleiben."
@@ -12928,3 +12931,18 @@ msgstr "Freilassung vor verschlossenen Gefängnissen"
 
 msgid "When guards release you or someone pays your bail, you leave a locked jail outside its door to avoid a trespassing charge."
 msgstr "Wenn die Wachen dich freilassen oder jemand deine Kaution zahlt, stehst du vor der Tür des verschlossenen Gefängnisses. So vermeidest du eine Anzeige wegen Hausfriedensbruchs."
+
+msgid "active: {1}"
+msgstr "aktiv: {1}"
+
+msgid "{1} unavailable (see the log), using {2}"
+msgstr "{1} nicht verfügbar (siehe Protokoll), {2} wird verwendet"
+
+msgid "FPS: {1} rendered / {2} presented"
+msgstr "FPS: {1} gerendert / {2} angezeigt"
+
+msgid "{1} ({2})"
+msgstr "{1} ({2})"
+
+msgid "{1} unavailable ({2}), using {3}"
+msgstr "{1} nicht verfügbar ({2}), {3} wird verwendet"

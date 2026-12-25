@@ -1104,8 +1104,11 @@ msgstr "盗品として売るアイテム"
 msgid "FSR 3"
 msgstr "FSR 3"
 
-msgid "FSR 3: any GPU, needs the FidelityFX library. DLSS: Windows with an RTX 40 or later, needs Streamline's frame generation DLLs."
-msgstr "FSR 3：どの GPU でも可、FidelityFX ライブラリが必要。DLSS：Windows で RTX 40 以降、Streamline のフレーム生成 DLL が必要。"
+msgid "FSR 4"
+msgstr "FSR 4"
+
+msgid "FSR 3: any GPU, needs the FidelityFX library. DLSS: Windows with an RTX 40 or later, needs Streamline's frame generation DLLs. FSR 4: RX 9000 or later, needs the optional ML frame generation library."
+msgstr "FSR 3：どの GPU でも可、FidelityFX ライブラリが必要。DLSS：Windows で RTX 40 以降、Streamline のフレーム生成 DLL が必要。 FSR 4: RX 9000 以降。オプションの機械学習フレーム生成ライブラリが必要。"
 
 msgid "Fade cloud shadows in fog, so foggy places stay lit."
 msgstr "霧の中では雲の影を弱め、霧の場所が明るいままになるようにします。"
@@ -12924,3 +12927,18 @@ msgstr "施錠中の監獄では門の外で釈放"
 
 msgid "When guards release you or someone pays your bail, you leave a locked jail outside its door to avoid a trespassing charge."
 msgstr "監獄が施錠されている場合、看守に釈放されたり保釈金が支払われたりすると、不法侵入の罪に問われないよう扉の外に出ます。"
+
+msgid "active: {1}"
+msgstr "有効: {1}"
+
+msgid "{1} unavailable (see the log), using {2}"
+msgstr "{1} は利用不可 (ログ参照)、{2} を使用中"
+
+msgid "FPS: {1} rendered / {2} presented"
+msgstr "FPS: 描画 {1} / 表示 {2}"
+
+msgid "{1} ({2})"
+msgstr "{1} ({2})"
+
+msgid "{1} unavailable ({2}), using {3}"
+msgstr "{1} は利用不可 ({2})、{3} を使用中"

@@ -27,6 +27,11 @@ sealed class MetalPlayBench
     readonly MetalContext _ctx;
 
     /// <summary>
+    /// Whether frames are drawn offscreen.
+    /// </summary>
+    readonly bool _headless;
+
+    /// <summary>
     /// The profiler whose stage timer a sweep's stage pass runs; null without the overlay.
     /// </summary>
     readonly FrameProfiler? _profiler;
@@ -49,6 +54,7 @@ sealed class MetalPlayBench
     {
         _bench = host.PlayBench;
         _ctx = ctx;
+        _headless = host.WorldOptions.Headless;
         Active = host.GameOptions.PlayBench is not null;
         if (!Active) return;
 
@@ -126,7 +132,7 @@ sealed class MetalPlayBench
         if (_profiled) _profiler!.EndFrame();
         else StageClock.EndFrame();
         _bench.BenchLap(7);
-        _bench.PlayBenchRendered(busyMs, _ctx.Pipelines.LatePipelines);
+        _bench.PlayBenchRendered(busyMs, _ctx.Pipelines.LatePipelines, _headless ? 0u : 1u);
     }
 
     /// <summary>

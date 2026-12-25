@@ -25,9 +25,14 @@ internal unsafe struct UpscalerFeatures
     public PhysicalDeviceComputeShaderDerivativesFeaturesKHR Derivatives;
 
     /// <summary>
+    /// <c>VK_EXT_shader_image_atomic_int64</c>'s features for ML frame generation.
+    /// </summary>
+    public PhysicalDeviceShaderImageAtomicInt64FeaturesEXT ImageAtomicInt64;
+
+    /// <summary>
     /// The extension a struct's features come from (null: the device does not list it, and the struct stays out of the chain).
     /// </summary>
-    public string? CooperativeMatrixExtension, Float8Extension, DerivativesExtension;
+    public string? CooperativeMatrixExtension, Float8Extension, DerivativesExtension, ImageAtomicInt64Extension;
 
     /// <summary>
     /// The structs to query on a device that lists the extensions <paramref name="have"/>.
@@ -40,6 +45,11 @@ internal unsafe struct UpscalerFeatures
         {
             SType = StructureType.PhysicalDeviceComputeShaderDerivativesFeaturesKhr,
         },
+        ImageAtomicInt64 = new PhysicalDeviceShaderImageAtomicInt64FeaturesEXT
+        {
+            SType = StructureType.PhysicalDeviceShaderImageAtomicInt64FeaturesExt,
+        },
+        ImageAtomicInt64Extension = Listed(have, "VK_EXT_shader_image_atomic_int64"),
         CooperativeMatrixExtension = Listed(have, "VK_KHR_cooperative_matrix"),
         Float8Extension = Listed(have, "VK_EXT_shader_float8"),
         DerivativesExtension = Listed(have, "VK_KHR_compute_shader_derivatives") ?? Listed(have, "VK_NV_compute_shader_derivatives"),
@@ -74,6 +84,12 @@ internal unsafe struct UpscalerFeatures
             ShaderFloat8 = Float8.ShaderFloat8,
             ShaderFloat8CooperativeMatrix = Float8.ShaderFloat8CooperativeMatrix,
         };
+        ImageAtomicInt64 = new PhysicalDeviceShaderImageAtomicInt64FeaturesEXT
+        {
+            SType = StructureType.PhysicalDeviceShaderImageAtomicInt64FeaturesExt,
+            PNext = ImageAtomicInt64.PNext,
+            ShaderImageInt64Atomics = ImageAtomicInt64.ShaderImageInt64Atomics,
+        };
         Derivatives = new PhysicalDeviceComputeShaderDerivativesFeaturesKHR
         {
             SType = StructureType.PhysicalDeviceComputeShaderDerivativesFeaturesKhr,
@@ -89,6 +105,7 @@ internal unsafe struct UpscalerFeatures
     {
         if (CooperativeMatrixExtension is { } coop && CooperativeMatrix.CooperativeMatrix) names.Add(coop);
         if (Float8Extension is { } float8 && Float8.ShaderFloat8) names.Add(float8);
+        if (ImageAtomicInt64Extension is { } atomics && ImageAtomicInt64.ShaderImageInt64Atomics) names.Add(atomics);
         if (DerivativesExtension is { } derivatives && ComputeDerivatives) names.Add(derivatives);
     }
 

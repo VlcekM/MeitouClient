@@ -1104,8 +1104,11 @@ msgstr "장물 아이템"
 msgid "FSR 3"
 msgstr "FSR 3"
 
-msgid "FSR 3: any GPU, needs the FidelityFX library. DLSS: Windows with an RTX 40 or later, needs Streamline's frame generation DLLs."
-msgstr "FSR 3: 모든 GPU, FidelityFX 라이브러리 필요. DLSS: RTX 40 이상이 있는 Windows, Streamline의 프레임 생성 DLL 필요."
+msgid "FSR 4"
+msgstr "FSR 4"
+
+msgid "FSR 3: any GPU, needs the FidelityFX library. DLSS: Windows with an RTX 40 or later, needs Streamline's frame generation DLLs. FSR 4: RX 9000 or later, needs the optional ML frame generation library."
+msgstr "FSR 3: 모든 GPU, FidelityFX 라이브러리 필요. DLSS: RTX 40 이상이 있는 Windows, Streamline의 프레임 생성 DLL 필요. FSR 4: RX 9000 이상, 선택적 ML 프레임 생성 라이브러리 필요."
 
 msgid "Fade cloud shadows in fog, so foggy places stay lit."
 msgstr "안개 속에서는 구름 그림자를 약하게 하여 안개 낀 곳이 밝게 유지되게 합니다."
@@ -12924,3 +12927,18 @@ msgstr "잠긴 감옥 밖에서 석방"
 
 msgid "When guards release you or someone pays your bail, you leave a locked jail outside its door to avoid a trespassing charge."
 msgstr "감옥이 잠겨 있을 때 간수가 풀어 주거나 누군가 보석금을 내면 무단 침입으로 고발당하지 않도록 감옥 문 밖으로 나옵니다."
+
+msgid "active: {1}"
+msgstr "활성: {1}"
+
+msgid "{1} unavailable (see the log), using {2}"
+msgstr "{1} 사용 불가 (로그 참조), {2} 사용 중"
+
+msgid "FPS: {1} rendered / {2} presented"
+msgstr "FPS: 렌더링 {1} / 표시 {2}"
+
+msgid "{1} ({2})"
+msgstr "{1} ({2})"
+
+msgid "{1} unavailable ({2}), using {3}"
+msgstr "{1} 사용 불가 ({2}), {3} 사용 중"

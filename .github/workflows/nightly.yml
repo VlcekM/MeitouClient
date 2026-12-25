@@ -93,10 +93,10 @@ jobs:
         with:
           dotnet-version: 10.0.x
 
-      # The Linux zip builds AMD's FidelityFX library from source (tools/scripts/build-ffx-linux.sh).
+      # The Linux zip builds the FSR 3 and FSR 4 Vulkan providers from pinned source.
       - name: FidelityFX build tools
         if: matrix.rid == 'linux-x64'
-        run: sudo apt-get update -qq && sudo apt-get install -y -qq ninja-build glslang-tools libvulkan-dev
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq ninja-build glslang-tools libvulkan-dev cmake g++ python3 curl
 
       - name: Package
         shell: pwsh

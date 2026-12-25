@@ -37,15 +37,16 @@ THE SOFTWARE.
 ## AMD FidelityFX SDK
 
 `src/Meitou.Game/Rendering/Upscalers/FfxApi.cs` declares the FidelityFX API's type constants, flags and
-structures following the SDK's public headers (`ffx_api.h`, `ffx_api_types.h`, `ffx_upscale.h`, SDK v1.1.4), and FSR 4's
-version query, override and upscale version descriptors and Vulkan backend type following FSR SDK 2.4.0's (`ffx_api.h`,
-`ffx_api_vk.h`, `ffx_upscale.h`). The FidelityFX library itself (`amd_fidelityfx_vk.dll`, or `libamd_fidelityfx_vk.so`) and
-FSR 4's upscaler library are not part of this repository; they are loaded at run time when the user provides them. The
-Linux `libamd_fidelityfx_vk.so` is an unofficial build of SDK 1.1.4
-modified for Linux (built from AMD's MIT-licensed source at tag v1.1.4 with `tools/patches/fidelityfx-sdk-1.1.4-linux.patch` by
-`tools/scripts/build-ffx-linux.sh`), not provided by AMD; the licence text
-travels with it as `LICENSE-FidelityFX.txt`. The Linux release zip includes that build, the Windows zip AMD's signed prebuilt DLL;
-both carry AMD's licence in `licenses/AMD`.
+structures following SDK 1.1.4's public headers (`ffx_api.h`, `ffx_api_types.h`, `ffx_upscale.h`) and SDK 2.4.0's
+(`ffx_api.h`, `ffx_api_vk.h`, `ffx_upscale.h`, `ffx_framegeneration.h`, `ffx_api_framegeneration_vk.h`).
+The Windows release includes AMD's signed SDK 1.1.4 and 2.4.0 Vulkan DLLs. Linux includes an unofficial SDK 1.1.4
+build from AMD's MIT-licensed source at tag v1.1.4, with the Linux and external-FG patches in `tools/patches/`,
+built by `tools/scripts/build-ffx-linux.sh`. Both releases carry AMD's licenses in `licenses/AMD`.
+The Linux FSR 4 providers are built by `tools/scripts/build-fsr4-linux.sh` from
+[fsr4up-vk](https://github.com/auz466/fsr4up-vk/tree/bef010431d775de1d07e1145d387798ecf84c47b) and
+[fsr4fg-vk](https://github.com/auz466/fsr4fg-vk/tree/d61d9bb748bf7c9bcbe4cd8ddee15f11a9ba8ddc)
+(MIT), using the verified SDK 2.4.0 DLLs to extract shader/model data. Their licenses and notices travel in
+`licenses/fsr4up-vk` and `licenses/fsr4fg-vk`. The libraries are downloaded or built during packaging and loaded at run time.
 
 ```
 Copyright (C) 2024 Advanced Micro Devices, Inc.

@@ -838,7 +838,7 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
     /// <summary>
     /// The Frame generation row's choices.
     /// </summary>
-    internal static readonly string[] FrameGenerationChoices = ["Off", "FSR 3", "DLSS"];
+    internal static readonly string[] FrameGenerationChoices = ["Off", "FSR 3", "DLSS", "FSR 4"];
     /// <summary>
     /// The Tick ahead row's choices.
     /// </summary>
@@ -1064,7 +1064,7 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
     /// <summary>
     /// The Frame generation row's hint with its state now.
     /// </summary>
-    string FrameGenerationHint() => Loc.Tr(FrameGenerationTemplate, Loc.Tr(FrameGenerationStatus?.Invoke() ?? "off"));
+    string FrameGenerationHint() => Loc.Tr(FrameGenerationTemplate, FrameGenerationStatus?.Invoke() ?? Loc.Tr("off"));
 
     /// <summary>
     /// A Tab panel slider's key in the catalogue (<see cref="LauncherSchema.Find"/>): its label, or the top-level key of the display switches.

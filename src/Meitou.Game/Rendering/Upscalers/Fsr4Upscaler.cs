@@ -18,10 +18,6 @@ namespace Meitou.Game.Rendering.Upscalers;
 /// </summary>
 internal sealed unsafe class Fsr4Upscaler : IUpscaler
 {
-    /// <summary>
-    /// The most providers read from GET_VERSIONS (AMD's loader lists three).
-    /// </summary>
-    const ulong MaxVersions = 16;
 
     /// <summary>
     /// The environment variable the fsr4up-vk library reads to pick its network: unset the library's choice, <c>0</c> FP8 only, <c>1</c> INT8
@@ -88,7 +84,7 @@ internal sealed unsafe class Fsr4Upscaler : IUpscaler
             return null;
         }
 
-        var versions = Versions((delegate* unmanaged<nint*, void*, uint>)query, ctx.Device);
+        var versions = Versions((delegate* unmanaged<nint*, void*, uint>)query, ctx.Device, CreateUpscaleType);
         if (Newest4(versions) is not { } provider)
         {
             reason = $"{path} offers no FSR 4 on {ctx.Device.DeviceName} (providers: {Listed(versions)})";
@@ -157,54 +153,8 @@ internal sealed unsafe class Fsr4Upscaler : IUpscaler
     public void Dispose() => _context.Dispose();
 
     /// <summary>
-    /// The upscale providers the library lists for <paramref name="device"/> (GET_VERSIONS: the count, then the ids and names); empty when it
-    /// lists none or the query fails.
-    /// </summary>
-    static (ulong Id, string Name)[] Versions(delegate* unmanaged<nint*, void*, uint> query, VulkanDevice device)
-    {
-        var deviceContext = DeviceContextOf(device);
-        ulong count = 0;
-        var desc = new GetVersionsDesc
-        {
-            Header = new Header { Type = GetVersionsType },
-            CreateDescType = CreateUpscaleType,
-            Device = &deviceContext,
-            OutputCount = &count,
-        };
-        if (query(null, &desc) != 0 || count == 0) return [];
-
-        count = Math.Min(count, MaxVersions);
-        var ids = stackalloc ulong[(int)count];
-        var names = stackalloc byte*[(int)count];
-        desc.VersionIds = ids;
-        desc.VersionNames = names;
-        if (query(null, &desc) != 0) return [];
-
-        var versions = new (ulong, string)[(int)count];
-        for (int k = 0; k < versions.Length; k++) versions[k] = (ids[k], Marshal.PtrToStringUTF8((nint)names[k]) ?? "");
-        return versions;
-    }
-
-    /// <summary>
     /// The providers' version names for the log, in the library's order (<c>none</c> for an empty list).
     /// </summary>
     static string Listed((ulong Id, string Name)[] versions) => versions.Length == 0 ? "none" : string.Join(", ", versions.Select(v => v.Name));
 
-    /// <summary>
-    /// The newest provider whose version name starts with <c>4.</c> (by the version at the start of the name), or null.
-    /// </summary>
-    internal static (ulong Id, string Name)? Newest4((ulong Id, string Name)[] versions)
-    {
-        (ulong Id, string Name)? newest = null;
-        Version? newestVersion = null;
-        foreach (var v in versions)
-        {
-            if (!v.Name.StartsWith("4.", StringComparison.Ordinal) || !Version.TryParse(v.Name.Split(' ')[0], out var number)) continue;
-            if (newestVersion is not null && number <= newestVersion) continue;
-
-            (newest, newestVersion) = (v, number);
-        }
-
-        return newest;
-    }
 }

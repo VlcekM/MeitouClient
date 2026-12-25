@@ -13,6 +13,7 @@ vk_tag=v1.3.296
 vk_commit=29f979ee5aa58b7b005f805ea8df7a855c39ff37
 here=$(cd -- "$(dirname -- "$0")" && pwd)
 patch="$here/../patches/fidelityfx-sdk-1.1.4-linux.patch"
+external_patch="$here/../patches/fidelityfx-sdk-1.1.4-external-fg.patch"
 out=${1:-"$here/../../dlss-runtime"}
 missing=0
 need() { if ! command -v "$1" >/dev/null 2>&1; then echo "missing: $1 ($2)" >&2; missing=1; fi; }
@@ -25,6 +26,7 @@ if ! printf '#include <vulkan/vulkan.h>\n' | ${CXX:-g++} -x c++ -fsyntax-only - 
   echo "missing: Vulkan headers (package libvulkan-dev, vulkan-devel or vulkan-headers) and the loader" >&2; missing=1
 fi
 [ -f "$patch" ] || { echo "missing: $patch" >&2; missing=1; }
+[ -f "$external_patch" ] || { echo "missing: $external_patch" >&2; missing=1; }
 [ "$missing" = 0 ] || exit 1
 if [ -n "${2:-}" ]; then work=$2; else work=$(mktemp -d); trap 'rm -rf "$work"' EXIT; fi
 mkdir -p "$out" "$work"
@@ -34,6 +36,7 @@ rm -rf "$src"
 git clone --quiet --depth 1 --branch "$tag" https://github.com/GPUOpen-LibrariesAndSDKs/FidelityFX-SDK "$src"
 [ "$(git -C "$src" rev-parse HEAD)" = "$commit" ] || { echo "tag $tag is not commit $commit; refusing to build" >&2; exit 1; }
 git -C "$src" apply "$patch"
+git -C "$src" apply "$external_patch"
 rm -rf "$work/Vulkan-Headers"
 git clone --quiet --depth 1 --branch "$vk_tag" https://github.com/KhronosGroup/Vulkan-Headers "$work/Vulkan-Headers"
 [ "$(git -C "$work/Vulkan-Headers" rev-parse HEAD)" = "$vk_commit" ] || { echo "Vulkan-Headers $vk_tag is not commit $vk_commit; refusing to build" >&2; exit 1; }
