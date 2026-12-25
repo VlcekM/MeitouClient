@@ -13024,3 +13024,7 @@ msgstr "Немає будинків за вашим фільтром."
 
 msgid "Filter house, town, or owner..."
 msgstr "Фільтр за будинком, містом або власником..."
+
+
+msgid "Average price"
+msgstr "Середня ціна"

@@ -13447,3 +13447,7 @@ msgstr "Nenhuma casa corresponde ao filtro."
 
 msgid "Filter house, town, or owner..."
 msgstr "Filtrar casa, cidade ou dono..."
+
+
+msgid "Average price"
+msgstr "Preço médio"

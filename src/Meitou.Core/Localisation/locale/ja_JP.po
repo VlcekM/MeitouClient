@@ -13027,3 +13027,7 @@ msgstr "条件に一致する家はありません。"
 
 msgid "Filter house, town, or owner..."
 msgstr "家、町、所有者で絞り込み..."
+
+
+msgid "Average price"
+msgstr "平均価格"

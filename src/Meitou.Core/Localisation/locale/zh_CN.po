@@ -13834,3 +13834,7 @@ msgstr "没有符合筛选条件的房屋。"
 
 msgid "Filter house, town, or owner..."
 msgstr "筛选房屋、城镇或所有者..."
+
+
+msgid "Average price"
+msgstr "平均价格"

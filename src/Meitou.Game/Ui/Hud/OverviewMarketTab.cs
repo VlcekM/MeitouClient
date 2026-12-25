@@ -513,10 +513,12 @@ internal sealed class OverviewMarketTab
         float pad = 10f * s;
         float innerW = paneR.Width - pad * 2f;
 
-        // Item header (large icon + title + category + order counts).
+        var filtered = _orderSort.Sorted(FilterOrders(allOrders), CompareOrders);
+
+        // Item header (large icon + title + category + order counts + average price on right).
         float headH = 64f * s;
         var headR = new UiRect(paneR.X + pad, paneR.Y + pad, innerW, headH);
-        DrawSelectedItemHeader(canvas, player, item, headR, s);
+        DrawSelectedItemHeader(canvas, player, item, filtered, headR, s);
 
         // Order type filter pills (All / For sale / Buy orders) + filter textbox.
         float barY = headR.Y + headH + 8f * s;
@@ -532,23 +534,24 @@ internal sealed class OverviewMarketTab
         float ruleY = headerR.Y + headerH + 4f * s;
         canvas.Rule(paneR.X + pad, ruleY, innerW, soft: true);
 
-        var filtered = _orderSort.Sorted(FilterOrders(allOrders), CompareOrders);
         var listArea = new UiRect(paneR.X, ruleY + 4f * s, paneR.Width, MathF.Max(20f, paneR.Y + paneR.Height - (ruleY + 4f * s)));
         DrawOrderList(canvas, player, allOrders.Count, filtered, cols, listArea, s);
     }
 
     /// <summary>
-    /// Draws the selected item's large icon, name, category, and sell/buy summary at the top of the right pane.
+    /// Draws the selected item's large icon, name, category, sell/buy summary, and right-aligned average price at the top of the right pane.
     /// </summary>
-    static void DrawSelectedItemHeader(KitCanvas canvas, PlayerInterface player, MarketBrowserItem item, UiRect r, float s)
+    static void DrawSelectedItemHeader(KitCanvas canvas, PlayerInterface player, MarketBrowserItem item, List<MarketOrderRow> orders, UiRect r,
+        float s)
     {
         float iconSz = 56f * s;
         var iconR = new UiRect(r.X, r.Y + (r.Height - iconSz) * 0.5f, iconSz, iconSz);
         MeitouPanelHelpers.TryDrawItemIcon(canvas, player, item.Record, iconR, radius: 3f);
         canvas.Renderer.Rect(iconR, Vector4.Zero, 3f * s, canvas.Tokens.PlateRimSoft, 1f);
 
+        float avgW = DrawAveragePrice(canvas, orders, r, s);
         float textX = iconR.X + iconSz + 12f * s;
-        float textW = MathF.Max(40f, r.X + r.Width - textX);
+        float textW = MathF.Max(40f, r.X + r.Width - textX - avgW - 12f * s);
         float titlePx = 16.5f * s;
         float subPx = 11.5f * s;
         float blockH = canvas.Renderer.LineHeight(titlePx) + 5f * s + canvas.Renderer.LineHeight(subPx);
@@ -572,6 +575,72 @@ internal sealed class OverviewMarketTab
             curX += canvas.Renderer.DrawText("  ·  ", curX, subY, subPx, canvas.Tokens.GreyedBright with { W = 0.65f });
             canvas.Renderer.DrawText(Loc.Tr("{1} buy", item.BuyOrders), curX, subY, subPx, canvas.Tokens.BrassLight);
         }
+    }
+
+    /// <summary>
+    /// Draws the unit-weighted average price of <paramref name="orders"/> right-aligned in the top-right of <paramref name="r"/> and returns the
+    /// horizontal width reserved.
+    /// </summary>
+    static float DrawAveragePrice(KitCanvas canvas, List<MarketOrderRow> orders, UiRect r, float s)
+    {
+        long sellSum = 0, sellQty = 0, buySum = 0, buyQty = 0;
+        for (int i = 0; i < orders.Count; i++)
+        {
+            var o = orders[i].Order;
+            int qty = Math.Max(1, o.Count);
+            if (o.IsBuyOrder)
+            {
+                buySum += (long)o.Price * qty;
+                buyQty += qty;
+            }
+            else
+            {
+                sellSum += (long)o.Price * qty;
+                sellQty += qty;
+            }
+        }
+
+        int avgSell = sellQty > 0 ? (int)Math.Round((double)sellSum / sellQty) : 0;
+        int avgBuy = buyQty > 0 ? (int)Math.Round((double)buySum / buyQty) : 0;
+        bool hasSell = sellQty > 0;
+        bool hasBuy = buyQty > 0;
+
+        string label = Loc.Tr("Average price");
+        string value = hasSell
+            ? "c." + avgSell.ToString("N0", CultureInfo.InvariantCulture)
+            : hasBuy
+                ? "c." + avgBuy.ToString("N0", CultureInfo.InvariantCulture)
+                : "-";
+        var valueCol = hasSell
+            ? canvas.Tokens.Good
+            : hasBuy
+                ? canvas.Tokens.BrassLight
+                : canvas.Tokens.GreyedBright with { W = 0.65f };
+
+        float lblPx = 10f * s;
+        float valPx = 15.5f * s;
+        float lblW = canvas.Renderer.MeasureText(label, lblPx, 0.5f * s, uppercase: true);
+        float valW = canvas.Renderer.MeasureText(value, valPx);
+        float blockW = MathF.Max(lblW, valW);
+        float blockH = canvas.Renderer.LineHeight(lblPx) + 4f * s + canvas.Renderer.LineHeight(valPx);
+        float rightX = r.X + r.Width - 2f * s;
+        float topY = r.Y + (r.Height - blockH) * 0.5f;
+
+        canvas.Renderer.DrawText(label, rightX - lblW, topY, lblPx, canvas.Tokens.GreyedBright, 0.5f * s, uppercase: true);
+        canvas.Renderer.DrawText(value, rightX - valW, topY + canvas.Renderer.LineHeight(lblPx) + 4f * s, valPx, valueCol);
+
+        if (hasSell && hasBuy)
+        {
+            var hitR = new UiRect(rightX - blockW, topY, blockW, blockH);
+            if (canvas.Input.PointerIn(hitR))
+            {
+                canvas.Input.HoveredTooltip = Loc.Tr("For sale") + ": c." + avgSell.ToString("N0", CultureInfo.InvariantCulture)
+                    + "\n" + Loc.Tr("Buy orders") + ": c." + avgBuy.ToString("N0", CultureInfo.InvariantCulture);
+                canvas.Input.HoveredRect = hitR;
+            }
+        }
+
+        return blockW;
     }
 
     /// <summary>

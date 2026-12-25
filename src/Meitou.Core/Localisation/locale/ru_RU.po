@@ -13035,3 +13035,7 @@ msgstr "Нет домов по вашему фильтру."
 
 msgid "Filter house, town, or owner..."
 msgstr "Фильтр по дому, городу или владельцу..."
+
+
+msgid "Average price"
+msgstr "Средняя цена"

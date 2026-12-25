@@ -13027,3 +13027,7 @@ msgstr "필터와 일치하는 집이 없습니다."
 
 msgid "Filter house, town, or owner..."
 msgstr "집, 마을, 소유자 필터..."
+
+
+msgid "Average price"
+msgstr "평균 가격"
