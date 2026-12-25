@@ -197,7 +197,7 @@ internal sealed class OverviewMarketTab
 
         var camTarget = player.Session.Camera.Current.Target;
         var (groups, ordersByItem, itemsById) = _catalog.Build(player.GameDb?.Invoke(), snapshot, camTarget, _itemSearch, _onlyListed);
-        ResolveSelection(groups, itemsById, snapshot.HouseListings.Count);
+        ResolveSelection(groups, itemsById, snapshot.HouseListings);
 
         float gap = 12f * s;
         float leftW = MathF.Round(Math.Clamp(r.Width * 0.32f, 290f * s, 380f * s));
@@ -1005,10 +1005,15 @@ internal sealed class OverviewMarketTab
     }
 
     /// <summary>
-    /// Keeps selection valid and picks an initial item or Houses when nothing is selected yet.
+    /// Keeps selection valid, auto-selects when the left-pane search narrows to a single result, and picks an initial item or Houses when nothing
+    /// is selected yet.
     /// </summary>
-    void ResolveSelection(List<MarketCategoryGroup> groups, Dictionary<string, MarketBrowserItem> itemsById, int houseCount)
+    void ResolveSelection(List<MarketCategoryGroup> groups, Dictionary<string, MarketBrowserItem> itemsById,
+        IReadOnlyList<HouseMarketListing> houses)
     {
+        string needle = _itemSearch.Trim();
+        if (needle.Length > 0 && TryAutoSelectSingleResult(groups, houses, needle)) return;
+
         if (_housesSelected) return;
 
         if (_selectedItem.Length > 0 && itemsById.ContainsKey(_selectedItem)) return;
@@ -1016,8 +1021,42 @@ internal sealed class OverviewMarketTab
         _selectedItem = "";
         if (groups.Count > 0 && groups[0].Items.Count > 0)
             _selectedItem = groups[0].Items[0].Record;
-        else if (houseCount > 0)
+        else if (houses.Count > 0)
             _housesSelected = true;
+    }
+
+    /// <summary>
+    /// Selects the sole matching result (either Houses or one item) when <paramref name="needle"/> yields exactly one entry in the left browser.
+    /// </summary>
+    bool TryAutoSelectSingleResult(List<MarketCategoryGroup> groups, IReadOnlyList<HouseMarketListing> houses, string needle)
+    {
+        bool showHouses = ShouldShowHousesEntry(houses, needle);
+        int itemCount = 0;
+        string singleItem = "";
+
+        for (int i = 0; i < groups.Count; i++)
+        {
+            var items = groups[i].Items;
+            itemCount += items.Count;
+            if (itemCount > 1) return false;
+            if (items.Count == 1) singleItem = items[0].Record;
+        }
+
+        int total = itemCount + (showHouses ? 1 : 0);
+        if (total != 1) return false;
+
+        if (showHouses)
+        {
+            _housesSelected = true;
+            _selectedItem = "";
+        }
+        else
+        {
+            _housesSelected = false;
+            _selectedItem = singleItem;
+        }
+
+        return true;
     }
 
     /// <summary>
