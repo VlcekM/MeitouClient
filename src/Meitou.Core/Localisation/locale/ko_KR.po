@@ -11376,6 +11376,12 @@ msgstr "오프라인 클랜 동결"
 msgid "A clan with no player online is suspended, its characters and buildings protected."
 msgstr "접속한 플레이어가 없는 클랜은 정지되고 캐릭터와 건물이 보호됩니다."
 
+msgid "Spawn raids near outposts"
+msgstr "전초기지 근처에 습격대 생성"
+
+msgid "After the countdown, raiders appear outside the targeted outpost and approach on foot."
+msgstr "초읽기가 끝나면 습격대가 목표 전초기지 외곽에 나타나 걸어서 접근합니다."
+
 msgid "No raids on offline clans"
 msgstr "오프라인 클랜 습격 없음"
 
@@ -13202,3 +13208,9 @@ msgstr "오프라인 클랜 선전포고 금지"
 
 msgid "Wars cannot be declared on a clan with no player online."
 msgstr "온라인 플레이어가 없는 클랜에는 전쟁을 선포할 수 없습니다."
+
+msgid "Simulation downshift"
+msgstr "시뮬레이션 감속"
+
+msgid "Drops the simulation to 15 ticks per game second under heavy load: smoother frame rates at high speeds in crowds, but coarser physics, combat and AI steps while active."
+msgstr "부하가 높을 때 시뮬레이션을 게임 내 초당 15틱으로 낮춥니다. 인파 속 고속 배속에서 프레임이 더 부드러워지지만, 작동 중에는 물리, 전투, AI 단계가 거칠어집니다."

@@ -695,6 +695,7 @@ sealed class QualityTiers(SettingsMenu menu)
         _lowTierSliders.Apply(preset, remember: LastTier >= 0, keepSlider);
         if (preset == HighPreset) SetHighRenderScale(keepSlider);
         ApplyReflectionScale(preset);
+        menu.Config.Downshift = preset <= MediumPreset;
         foreach (var (p, slider) in PresetPairs())
         {
             if (keepSlider?.Invoke(slider.Label) != true) slider.Set(PresetTarget(p, slider, preset));

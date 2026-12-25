@@ -757,6 +757,11 @@ sealed class UserConfig
     /// </summary>
     public TickAheadMode TickAhead { get; set; } = TickAheadMode.Always;
     /// <summary>
+    /// Drops the local simulation rate to 15 ticks per game second under sustained load (Display settings, next to <see cref="TickAhead"/>): on by
+    /// default on Medium quality and below, off on High and above.
+    /// </summary>
+    public bool Downshift { get; set; }
+    /// <summary>
     /// How many enemies may swing at one target at once (Advanced settings, 1-5; plus the race's extra slots): Faithful
     /// <see cref="FaithfulAttackSlots"/> (the default, whatever the loaded CONSTANTS say), Meitou 3. A number chosen other than the
     /// loaded data's holds over a mod's (<see cref="ChooseAttackSlots"/>).

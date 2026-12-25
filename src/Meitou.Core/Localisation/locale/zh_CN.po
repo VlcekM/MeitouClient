@@ -12186,6 +12186,12 @@ msgstr "冻结离线氏族"
 msgid "A clan with no player online is suspended, its characters and buildings protected."
 msgstr "没有玩家在线的氏族会被暂停，其角色和建筑受到保护。"
 
+msgid "Spawn raids near outposts"
+msgstr "让袭击者在哨站附近出现"
+
+msgid "After the countdown, raiders appear outside the targeted outpost and approach on foot."
+msgstr "倒计时结束后，袭击者会出现在目标哨站外围，步行靠近哨站。"
+
 msgid "No raids on offline clans"
 msgstr "不袭击离线氏族"
 
@@ -14009,3 +14015,9 @@ msgstr "禁止向离线部族宣战"
 
 msgid "Wars cannot be declared on a clan with no player online."
 msgstr "无法向没有在线玩家的部族宣战。"
+
+msgid "Simulation downshift"
+msgstr "模拟降频"
+
+msgid "Drops the simulation to 15 ticks per game second under heavy load: smoother frame rates at high speeds in crowds, but coarser physics, combat and AI steps while active."
+msgstr "高负载时将模拟降至每游戏秒 15 刻：人群中倍速运行帧率更平稳，但生效期间物理、战斗和 AI 步进会变粗略。"

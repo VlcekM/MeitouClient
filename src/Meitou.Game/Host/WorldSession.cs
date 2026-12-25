@@ -355,10 +355,38 @@ public sealed class WorldSession : ClientSession
     #region Frame advance
 
     /// <summary>
-    /// Whether this session runs <see cref="ServerWorkload"/> slowshift (15 Hz under sustained simulation load) automatically; enabled for local
-    /// interactive play, off for dedicated servers (which own their own workload controller), benches and tests.
+    /// Backing field of <see cref="AutoSlowshift"/>.
     /// </summary>
-    public bool AutoSlowshift { get; set; }
+    bool _autoSlowshift;
+
+    /// <summary>
+    /// Whether this session runs <see cref="ServerWorkload"/> slowshift (15 Hz under sustained simulation load) automatically; enabled for local
+    /// interactive play when <see cref="UserConfig.Downshift"/> is on, off for dedicated servers (which own their own workload controller), benches
+    /// and tests. Turning it off while slowshifted restores the normal tick rate immediately.
+    /// </summary>
+    public bool AutoSlowshift
+    {
+        get => _autoSlowshift;
+        set
+        {
+            if (_autoSlowshift == value) return;
+
+            _autoSlowshift = value;
+            if (value) return;
+
+            SettleAhead();
+            (_workloadDt, _workloadWork) = (0, 0);
+            if (!Simulation.Slowshift) return;
+
+            double tickBefore = Simulation.TickSeconds;
+            Simulation.Slowshift = false;
+            Simulation.MaxTicksPerFrame = SimulationClock.DefaultMaxTicksPerFrame;
+            Simulation.MaxBacklog = 0;
+            World.SetTickSeconds(World.Settings.TickSeconds);
+            World.ReduceBackgroundWork = false;
+            _owedPerFrame *= tickBefore / Simulation.TickSeconds;
+        }
+    }
 
     /// <summary>
     /// A world tick's wall time (ms), smoothed over the last ten or so ticks, whether run in the frame or ahead (the host's dynamic tick ahead reads
