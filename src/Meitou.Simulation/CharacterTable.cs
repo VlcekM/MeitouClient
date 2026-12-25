@@ -1816,6 +1816,13 @@ public sealed class CharacterCold
     } = CharacterOrders.Jobs;
 
     /// <summary>
+    /// <b>Engine</b> (code mods): while this character sneaks, the player's characters spot it as an NPC spots the player's sneaker, with the
+    /// view cone, the light and its stealth less the looker's perception (docs/game/perception.md "Contested sneaking"), not by their all-round
+    /// sight. A rival human clan's sneaker is spotted that way without it. Not saved: a mod sets it again after a load.
+    /// </summary>
+    public bool ContestedSneak { get; set; }
+
+    /// <summary>
     /// The point the Hold order holds (CharStats +0x130): where Hold was turned on, then, while on Hold, the destination of the running ground move
     /// order (its own or a queued one; <see cref="OrderMove"/>); null: where it stands (not saved).
     /// </summary>

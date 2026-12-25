@@ -154,13 +154,25 @@ full; one in view with the meter filling at noticing. So the sneaker's arrows, w
 looker's senses hold (attack on sight, turrets and every other reader of `SenseBlock`) and the reveal to its clan ([replication](../replication.md), "Stealth masking") agree.
 
 Between human clans (**Engine**, multiplayer, #2775): a clan's characters spot a sneaking character of another human clan off their side (not their own clan, not allied by
-treaty) as an NPC spots the player's, through the meter. Their squad's shared sightings, which the original tests first, do not stand in for it; for every other
+treaty) as an NPC spots the player's, through the meter, with the view cone and their perception against its stealth ([contested sneaking](#contested-sneaking)). Their squad's shared sightings, which the original tests first, do not stand in for it; for every other
 target (NPCs, a character not sneaking, their own clan and its allies) they still come first. One in plain view when it starts sneaking is lost at that look and must be
 spotted afresh, as an NPC that was looking at the player loses the player who crouches: an NPC's can-see has no shortcut for a target it already knows, only the squad's
 shared sightings, which an NPC squad has none of, and the meter is read as 0 for a target it has no entry for (`FUN_140857b10` -> `FUN_140856cb0` -> `FUN_140855ed0`,
 **Verified** decompile); the meter runs for a sneaking target only, so it starts empty or as an earlier sneak left it (draining over 260 s). Meitou keeps the looker's
 fight target seen (above). A rival sneaker that a clan's character only hears is sensed as an NPC senses a heard player (attack on sight takes it), but not revealed: hearing
 writes no watcher entry; once it is that character's fight target in view it is detected.
+### Contested sneaking
+
+**Engine** (multiplayer, code mods): the original's player characters see all round and ignore stealth ([summary](#summary), view cone), so they spot
+any sneaker in sight within 0.5 to 2 s. A player's character instead spots a **contested** sneaker as an NPC spots the player's: the view cone along
+its drawn facing, the light and contrast range, the posture and sneaking factors, the ray and the spot meter, with the sneaker's stealth term less
+the looker's perception (`StatGetter`'s modified perception, the crossbows' term with the worn gear's bonus and the light, as a share of 100; never
+below 0) in both the view factor and the spot time. Contested: the sneaker is of a human faction off the looker's side (a rival clan), or a code mod
+set `CharacterCold.ContestedSneak` on it, and is not of the looker's side (the same human faction, or allied by treaty or coalition). Such a sneaker
+skips the squad's shared sightings, as a rival clan's does above. NPC lookers and every other pair keep the original's rules. Meitou:
+`SightMap.Contests` and `SneakStealth`, read by `SightMap.Sees` (aggro, crime witnesses, bounty spotting) and the spot meter
+(`AggroSystem.SpotsSneaker`). **Verified** by `ContestedSneakTests` and `AggroTests` (synthetic worlds).
+
 Every player character within the 1.2e8 range gets the `Kenshi_CharacterNamePanel` over its head (name in `Kenshi_StandardFont_Large` with shadow, selected: white in [brackets], else #b3b3b3 (**Observed**); the icon only while sneaking); NPCs get none
 (**Observed** in the original). **Verified** (`FUN_1406e8100`, `FUN_1406e2fd0`, `FUN_1406e2900`, `FUN_1405cc310`, `FUN_1403eca90`): a tag is made when a character with a faction whose `+0x250` is set (and a relation test against the player's faction object) enters the world; the `Show names` option (`DAT_142133508`, saved by `FUN_1403eca90`) is copied into each tag (`+0x20`), and off hides the name text and sizes the panel to the two icons (Meitou: `PlayerInterface.ShowNames`, Interface settings "Show names", default on); a carried character's tag is lifted by the name's height (Meitou anchors it over the carrier's feet and lifts it by the tag's height the same way). A dead squad member has no tag over the body (**Observed** in the original 1.0.68: a squad member who bled out from a cut-off leg lost it as they died); Meitou draws none for a dead character. Meitou puts it 22 over the feet, moving it over the drawn head as the head drops from 12 to 8 above them (crouching, sitting on the ground, a sleeper laid onto the mattress away from its feet; `PlayerInterface.TagAnchor`, also for task bars and speech).
 
