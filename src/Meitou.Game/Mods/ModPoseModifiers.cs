@@ -1,5 +1,7 @@
 using System.Numerics;
 using Meitou.Data.Characters;
+using Meitou.Game.Rendering.Frame;
+using Meitou.Simulation;
 
 namespace Meitou.Modding;
 
@@ -13,6 +15,28 @@ public readonly struct PoseModifierContext
     /// The character's render key (<see cref="Game.Rendering.Characters.CharacterInstance.Key"/>).
     /// </summary>
     public long CharacterKey { get; init; }
+
+    /// <summary>
+    /// The world character drawn; null for a preview or another drawing that is no character of the world. A mod looks up what its own
+    /// systems know of the character (what it wears, its state) by this.
+    /// </summary>
+    public CharacterId? Character { get; init; }
+
+    /// <summary>
+    /// The animations posed this frame with their blend weights (null or empty: the binding pose). Scale an adjustment by the weight of the
+    /// animations it is for, so that it fades with them. Read during the call only.
+    /// </summary>
+    public IReadOnlyList<CharacterPose>? Animations { get; init; }
+
+    /// <summary>
+    /// Whether the weapon is drawn in hand.
+    /// </summary>
+    public bool WeaponDrawn { get; init; }
+
+    /// <summary>
+    /// Whether a ragdoll's bones are laid over the animation.
+    /// </summary>
+    public bool IsRagdoll { get; init; }
 
     /// <summary>
     /// The character's active skeleton rig (including any extended bones).
@@ -52,8 +76,8 @@ public readonly struct PoseModifierContext
 
 /// <summary>
 /// A display-side hook into character reposing (<see cref="ModContext.AddPoseModifier"/>). Modifiers run in ascending <see cref="Priority"/>
-/// order (ties preserve mod load order). <see cref="NeedsRepose"/> runs on the host thread; <see cref="ResolveBonePose"/> and
-/// <see cref="ModifyPalette"/> may run on worker threads in parallel across characters and must be thread-safe.
+/// order (ties preserve mod load order). <see cref="NeedsRepose"/> runs on the host thread; <see cref="ResolveBonePose"/>,
+/// <see cref="AdjustPose"/> and <see cref="ModifyPalette"/> may run on worker threads in parallel across characters and must be thread-safe.
 /// </summary>
 public interface IPoseModifier
 {
@@ -74,6 +98,12 @@ public interface IPoseModifier
     /// Must be thread-safe.
     /// </summary>
     BonePose? ResolveBonePose(in PoseModifierContext context, BonePose? current) => current;
+
+    /// <summary>
+    /// Called during repose with the animated pose, before the IK, the skinning and the attachments, which all follow what is changed here.
+    /// Each modifier sees what the ones before it left. Must be thread-safe.
+    /// </summary>
+    void AdjustPose(in PoseModifierContext context, PosedSkeleton pose) { }
 
     /// <summary>
     /// Called during repose after animation skinning and gear sway, before the bone palette is uploaded to the GPU. Modifiers may read or update
@@ -147,6 +177,26 @@ internal sealed class ModPoseModifiers
         }
 
         return bones;
+    }
+
+    /// <summary>
+    /// Invokes <see cref="IPoseModifier.AdjustPose"/> across all non-faulted modifiers in priority order.
+    /// </summary>
+    public void AdjustPose(in PoseModifierContext context, PosedSkeleton pose)
+    {
+        foreach (var e in _entries)
+        {
+            if (e.Faulted) continue;
+
+            try
+            {
+                e.Hook.AdjustPose(in context, pose);
+            }
+            catch (Exception ex)
+            {
+                e.Fault(nameof(IPoseModifier.AdjustPose), ex);
+            }
+        }
     }
 
     /// <summary>

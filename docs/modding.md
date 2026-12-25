@@ -505,6 +505,13 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
   posed (cloth, hair, an active ragdoll), never the simulation. Modifiers run by `Priority` (default 0), lowest first, equal priorities in load
   and registration order, each given what the one before left. `NeedsRepose(key)` (host thread, while the renderer picks the characters to
   pose this frame) keeps an unfrozen character posing every frame, on screen or off, while any modifier answers true.
+  `AdjustPose(context, pose)` changes the animated pose itself: `PosedSkeleton` reads any bone in model space (+X left, +Y up, +Z forward)
+  and `Turn`, `Move` and `LeanAtLeast` change it with its whole subtree, before the IK (which still plants the feet), the skinning, the
+  attachments and the gear sway. Display only: hits and reach follow the unchanged simulation pose. Name a condition from the context:
+  `Animations` (each with its weight; scale by it to fade with the animation), `WeaponDrawn`, `IsRagdoll`, and `Character` for what the mod's
+  systems know of the character (null for a preview). Sharing: each modifier sees what the ones before left. `Turn` and `Move` add up, so
+  two mods answering the same condition stack; `LeanAtLeast` only makes up what is missing, so for one direction the largest request holds
+  whatever the order (at weight 1). Use it for clearance, such as arms held out from bulky armour.
   `ResolveBonePose(context, current)` runs before the skinning and may return another `BonePose` (null: the animation's own), which the
   attachments, the gear sway and Big Head Mode then follow. `ModifyPalette(context, palette)` runs after the
   skinning and the sway, before the upload, on the palette's bone matrices: the rig's bones (`context.Rig.BoneCount`), and for a person
@@ -514,7 +521,8 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
   (posed for a portrait only, not drawn in the world), `Snap` (a first pose or a snap: no blend from the last) and the renderer's motion clock. A throw is logged
   with the mod id and turns that modifier off. The game's world renderer gets them on both backends (`CharacterRenderer.PoseModifiers`, set
   at boot and when the mods load); tools' renderers (icons, the crowd harness) do not. Metal untested. **Verified** by
-  `ModPoseModifierTests` (order, `NeedsRepose`, the chained pose and palette, a throwing modifier); not seen drawn in the game.
+  `ModPoseModifierTests` (order, `NeedsRepose`, the chained pose and palette, a throwing modifier, a subtree turned, leans that do not
+  stack). **Observed** in the game (Windows, Vulkan, offscreen): a scratch mod's `LeanAtLeast` held armoured characters' hanging arms out.
 - <a id="camera-modifiers"></a>**Camera modifiers:** `AddCameraModifier(ICameraModifier)` on `ModContext` moves the drawn camera once a frame
   on the host's thread, after the rig, the free camera or the cinema placed it and before photo mode and the draw (never over the title, nor
   in photo mode, which owns the lens). Modifiers run by `Priority` (default 0), lowest first, equal ones in load and registration order;

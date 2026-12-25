@@ -1,6 +1,7 @@
 using System.Numerics;
 using Meitou.Data.Characters;
 using Meitou.Game.Rendering.Objects;
+using Meitou.Simulation;
 
 namespace Meitou.Game.Rendering.Frame;
 
@@ -126,6 +127,11 @@ public readonly record struct CharacterInstance(long Key, CharacterAppearance Ap
     /// Whether the character belongs to a player faction (scopes <see cref="Data.Gameplay.ItemColours.ColouriseAll"/> to player faction gear).
     /// </summary>
     public bool IsPlayer { get; init; }
+
+    /// <summary>
+    /// The world character this draws, for the code mods' pose modifiers; null for a preview or another drawing that is none.
+    /// </summary>
+    public CharacterId? Character { get; init; }
 
     /// <summary>
     /// The ragdoll's bones in model space, set over the animation (null: none); the host interpolates them between ticks.
