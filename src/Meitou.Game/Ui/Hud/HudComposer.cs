@@ -611,7 +611,7 @@ internal sealed class HudComposer : IDisposable
         Span<UiRect> squadNeighbours =
         [
             PlacedBox(inspector, width, height, baseScale, InspectorDock.LogicalWidth,
-                InspectorDock.LogicalHeight),
+                InspectorDock.ResolvedHeight(inspector)),
             PlacedBox(command, width, height, baseScale, CommandDock.LogicalWidth,
                 CommandDock.LogicalHeight),
         ];
@@ -702,7 +702,8 @@ internal sealed class HudComposer : IDisposable
             else
             {
                 _editableDocks.Add(new(HudLayoutConfig.LeftInspectorId, Loc.Tr("Inspector"), _inspector.LastBounds,
-                    layout.GetOrCreate(HudLayoutConfig.LeftInspectorId), _inspectorOptions));
+                    layout.GetOrCreate(HudLayoutConfig.LeftInspectorId), _inspectorOptions,
+                    Resizable: true, MinHeight: InspectorDock.LogicalHeight, MaxHeight: InspectorDock.MaxLogicalHeight, ResizeWidth: false));
                 _editableDocks.Add(new(HudLayoutConfig.SquadId, Loc.Tr("Squad"), _squad.LastBounds,
                     layout.GetOrCreate(HudLayoutConfig.SquadId), _squadOptions,
                     Resizable: true, MinWidth: SquadDock.MinLogicalWidth, MaxWidth: SquadDock.MaxLogicalWidth,
@@ -1306,6 +1307,13 @@ internal sealed class HudComposer : IDisposable
                     _ => RunSpeedLabelMode.IconAndText,
                 }));
         }
+
+        _inspectorOptions.Add(MeitouDockOption.Cycle(
+            "inspector-default-height",
+            Loc.Tr("Reset the inspector to its default height."),
+            () => Loc.Tr("Default height"),
+            () => Layout.GetOrCreate(HudLayoutConfig.LeftInspectorId).Height = null,
+            isVisible: () => Layout.GetOrCreate(HudLayoutConfig.LeftInspectorId).Height is not null));
 
         _squadOptions.Add(MeitouDockOption.Cycle(
             "squad-auto-size",

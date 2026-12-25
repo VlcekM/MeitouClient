@@ -6954,6 +6954,12 @@ msgstr "자동 크기"
 msgid "Reset the squad bar size to fit the current squad automatically."
 msgstr "분대 바 크기를 현재 분대에 맞게 자동 조절로 초기화합니다."
 
+msgid "Default height"
+msgstr "기본 높이"
+
+msgid "Reset the inspector to its default height."
+msgstr "정보창을 기본 높이로 되돌립니다."
+
 msgid "Drag edge or corner to resize."
 msgstr "가장자리나 모서리를 끌어 크기를 조절합니다."
 

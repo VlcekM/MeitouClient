@@ -6954,6 +6954,12 @@ msgstr "自動サイズ"
 msgid "Reset the squad bar size to fit the current squad automatically."
 msgstr "部隊バーのサイズを現在の部隊に合わせて自動調整に戻します。"
 
+msgid "Default height"
+msgstr "標準の高さ"
+
+msgid "Reset the inspector to its default height."
+msgstr "インスペクターを標準の高さに戻します。"
+
 msgid "Drag edge or corner to resize."
 msgstr "端または角をドラッグしてサイズを変更します。"
 

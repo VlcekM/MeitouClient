@@ -14,7 +14,8 @@ using Meitou.Simulation.Movement;
 namespace Meitou.Game.Ui.Hud;
 
 /// <summary>
-/// Bottom-left native Meitou HUD Inspector dock (<c>428 x 248</c> logical units).
+/// Bottom-left native Meitou HUD Inspector dock (<c>428 x 248</c> logical units, taller when its placement sets a
+/// <see cref="HudDockPlacement.Height"/>: the body plate takes the extra height, so more stat, mod and medical rows show without scrolling).
 /// Renders Character mode (bounty/status badge, expandable Stats &amp; Vitals drawer, parchment header with optional katana ornament,
 /// left state/stats with two-lane deltas and XP hairlines, right Rib Cage or Clean Bars medical rows)
 /// and, while a building is selected, its panel instead (<see cref="BuildingInspector"/>).
@@ -33,6 +34,11 @@ internal sealed class InspectorDock
     /// Logical height of the inspector dock when the Stats &amp; Vitals drawer is collapsed (<c>38 + 6 + 204</c>).
     /// </summary>
     public const float LogicalHeight = 248f;
+
+    /// <summary>
+    /// Tallest logical height HUD Edit Mode lets the player drag the dock to.
+    /// </summary>
+    public const float MaxLogicalHeight = 1000f;
 
     /// <summary>
     /// Logical height of the parchment header card.
@@ -212,7 +218,8 @@ internal sealed class InspectorDock
         float s = baseScale * placement.Scale;
         canvas.Scale = s;
 
-        var bounds = placement.ResolveRect(viewportW, viewportH, LogicalWidth, LogicalHeight, baseScale);
+        float logicalH = ResolvedHeight(placement);
+        var bounds = placement.ResolveRect(viewportW, viewportH, LogicalWidth, logicalH, baseScale);
         LastBounds = bounds;
         LiveTopY = bounds.Y;
         canvas.Input.RegisterHitArea(bounds);
@@ -242,7 +249,7 @@ internal sealed class InspectorDock
         float headH = HeadHeight * s;
         float gap = 6f * s;
         var headR = new UiRect(bounds.X, bounds.Y, bounds.Width, headH);
-        var bodyR = new UiRect(bounds.X, bounds.Y + headH + gap, bounds.Width, BodyHeight * s);
+        var bodyR = new UiRect(bounds.X, bounds.Y + headH + gap, bounds.Width, (BodyHeight + logicalH - LogicalHeight) * s);
 
         using (canvas.Motion.SnapBars(fresh))
         {
@@ -259,6 +266,13 @@ internal sealed class InspectorDock
 
         canvas.Scale = prevScale;
     }
+
+    /// <summary>
+    /// The dock's logical height at <paramref name="placement"/>: its custom <see cref="HudDockPlacement.Height"/> held to
+    /// <see cref="LogicalHeight"/>..<see cref="MaxLogicalHeight"/>, else <see cref="LogicalHeight"/>.
+    /// </summary>
+    public static float ResolvedHeight(HudDockPlacement placement) =>
+        placement.Height is { } h ? Math.Clamp(h, LogicalHeight, MaxLogicalHeight) : LogicalHeight;
 
     #endregion
 
@@ -701,7 +715,9 @@ internal sealed class InspectorDock
             var ribHoles = canvas.Renderer.Atlas.RibHoles ?? RibHoles;
             float ribPadLeft = 6f * s, ribPadRight = 14f * s, ribPadY = 5f * s;
             float ribValW = 34f * s;
-            var ribR = new UiRect(r.X + ribPadLeft, r.Y + ribPadY, r.Width - ribPadLeft - ribPadRight - ribValW - 4f * s, r.Height - ribPadY * 2f);
+            // The rib cage keeps its drawn height in a taller dock: stretched, its bars and bones would no longer match.
+            float ribH = MathF.Min(r.Height, BodyHeight * s) - ribPadY * 2f;
+            var ribR = new UiRect(r.X + ribPadLeft, r.Y + ribPadY, r.Width - ribPadLeft - ribPadRight - ribValW - 4f * s, ribH);
             float ribTrackX = ribR.X + ribR.Width * (16f / 285f);
             float ribTrackW = ribR.Width * (258f / 285f);
             float ribValX = ribR.X + ribR.Width + 4f * s;
@@ -740,7 +756,9 @@ internal sealed class InspectorDock
         var listR = new UiRect(r.X + padLeft, r.Y + padY, r.Width - padLeft - padRight, r.Height - padY * 2f);
         var medScrollArea = listR with { Width = listR.Width + padRight };
         float rowH = 17f * s;
-        float gap = _medicalRows.Count <= 9 ? (listR.Height - _medicalRows.Count * rowH) / Math.Max(1, _medicalRows.Count - 1) : 3f * s;
+        // Up to 9 rows spread over the default body's height; a taller dock shows more rows at the same spacing instead of spreading them further.
+        float spreadH = MathF.Min(listR.Height, BodyHeight * s - padY * 2f);
+        float gap = _medicalRows.Count <= 9 ? (spreadH - _medicalRows.Count * rowH) / Math.Max(1, _medicalRows.Count - 1) : 3f * s;
         float contentH = _medicalRows.Count * (rowH + MathF.Max(gap, 3f * s));
         ulong medScrollId = KitMotion.Id(0x145u);
         float scroll = canvas.Input.Scroll(medScrollId, medScrollArea, contentH, barPadY: 2f * s, barHitW: padRight);
