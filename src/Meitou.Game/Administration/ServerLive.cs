@@ -11,7 +11,7 @@ namespace Meitou.Game.Administration;
 
 /// <summary>
 /// The server's figures right now, for the dashboard's live stats: the characters simulated, the world's size, the tick, the network and the
-/// process. The frame thread samples once a second, between ticks, while a browser asks; a request reads the last sample and touches nothing live.
+/// process. The frame thread samples twice a second, between ticks, while a browser asks; a request reads the last sample and touches nothing live.
 /// </summary>
 sealed class ServerLive(GameHost host, HubStats stats)
 {
@@ -32,16 +32,16 @@ sealed class ServerLive(GameHost host, HubStats stats)
     sealed record Extent(int Zones, int Towns, int Squads, int Buildings, int Items);
 
     /// <summary>
-    /// The tick profile of the hub's last log window as the page lists it: the ticks, the ms a tick, and the ms a tick by phase and by system
+    /// The tick profile of the hub's current window as the page lists it: the ticks, the ms a tick, and the ms a tick by phase and by system
     /// (the <see cref="ListedSystems"/> biggest), biggest first.
     /// </summary>
     sealed record Breakdown(int Ticks, double Ms, TickShare[] Phases, TickShare[] Systems);
 
     /// <summary>
-    /// Current clock and workload settings alongside the last completed interval's measurements.
+    /// Current clock and workload settings alongside the live measurements and the last completed chart timestamp.
     /// </summary>
     sealed record Tick(double? Ms, double? PerSecond, double Speed, bool Paused, int? Threads, Breakdown? Window,
-        long? At, bool Slowshift, bool ReducedBackground, double TargetRate, double? BudgetMs, double? EffectiveSpeed);
+        long? At, double? SendsPerSecond, bool Slowshift, bool ReducedBackground, double TargetRate, double? BudgetMs, double? EffectiveSpeed);
 
     /// <summary>
     /// The hub: the clients connected, the bytes a second the sockets took (all clients, their average and the busiest one's), the running
@@ -79,7 +79,7 @@ sealed class ServerLive(GameHost host, HubStats stats)
     /// <summary>
     /// The milliseconds between samples.
     /// </summary>
-    const long EveryMs = 1000;
+    const int EveryMs = 500;
 
     /// <summary>
     /// How long after a browser's last request the sampling goes on (ms): a closed panel costs the frame thread nothing.
@@ -94,7 +94,7 @@ sealed class ServerLive(GameHost host, HubStats stats)
     /// <summary>
     /// The readings kept: a rate is taken from the oldest, so over the last five seconds once that many are in.
     /// </summary>
-    const int RateReadings = 5;
+    const int RateReadings = 5000 / EveryMs;
 
     /// <summary>
     /// The systems the tick's breakdown lists, the biggest.
@@ -125,16 +125,6 @@ sealed class ServerLive(GameHost host, HubStats stats)
     /// When the last sample was taken (<see cref="Environment.TickCount64"/>): written by the frame thread, read by the requests.
     /// </summary>
     long _sampledAt = long.MinValue / 2;
-
-    /// <summary>
-    /// The hub's log window <see cref="_breakdown"/> was made from; the frame thread's.
-    /// </summary>
-    TickWindow? _window;
-
-    /// <summary>
-    /// The page's list of <see cref="_window"/>, made once per window.
-    /// </summary>
-    Breakdown? _breakdown;
 
     /// <summary>
     /// Takes a sample when one is due and a browser asked lately; call on the frame thread, between ticks.
@@ -236,35 +226,29 @@ sealed class ServerLive(GameHost host, HubStats stats)
     }
 
     /// <summary>
-    /// Only show measurements from the loaded world. The hub can still hold the previous world's profile during a load.
+    /// Live tick figures for the loaded world. The page uses the completed timestamp to fetch new chart history.
     /// </summary>
     Tick TickOf(World? world)
     {
         var clock = host.Session.Simulation;
-        var report = host.ServerHub?.LastReport;
-        if (report?.Epoch != world?.Epoch) report = null;
+        var hub = host.ServerHub;
+        var report = world is null ? null : hub?.LiveReport(world, EveryMs);
 
         var window = BreakdownOf(report?.Profile);
         double? rate = report is null ? null : (window?.Ticks ?? 0) / report.Seconds;
 
         return new Tick(window?.Ms, Rounded(rate, 1), clock.Speed, clock.IsPaused, world?.Settings.Threads, window,
-            report?.At, clock.Slowshift, world?.ReduceBackgroundWork == true, 1 / clock.TickSeconds,
+            hub?.LastReport?.At, Rounded(report?.SendsPerSecond, 2), clock.Slowshift, world?.ReduceBackgroundWork == true,
+            1 / clock.TickSeconds,
             Rounded(report?.BudgetMs, 2), Rounded(report?.EffectiveSpeed, 3));
     }
 
     /// <summary>
-    /// The page's list of the hub's log <paramref name="window"/>, made when the hub has a new one.
+    /// The phase and system averages shown in the live panel.
     /// </summary>
-    Breakdown? BreakdownOf(TickWindow? window)
-    {
-        if (ReferenceEquals(window, _window)) return _breakdown;
-
-        _window = window;
-        _breakdown = window is null
-            ? null
-            : new Breakdown(window.Ticks, Math.Round(window.TickMs, 2), Listed(window.Phases), Listed(window.Systems.Take(ListedSystems)));
-        return _breakdown;
-    }
+    static Breakdown? BreakdownOf(TickWindow? window) => window is null
+        ? null
+        : new Breakdown(window.Ticks, Math.Round(window.TickMs, 2), Listed(window.Phases), Listed(window.Systems.Take(ListedSystems)));
 
     /// <summary>
     /// The entries with their ms rounded to what the page shows.

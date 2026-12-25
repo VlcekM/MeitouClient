@@ -257,7 +257,7 @@ select{font:inherit;background:#0b0908;color:inherit;padding:9px;border:1px soli
 </section>
 <section id="live">
     <div id="liveStats"><small>Collecting live stats…</small></div>
-    <small>Clock settings refresh every second. Tick figures use the same interval as the charts. Process rates cover five seconds.</small>
+    <small>Live stats refresh twice a second. Tick and send rates average the current 10 s interval. Process rates cover five seconds.</small>
 </section>
 </div>
 <div class="grid" id="world" role="tabpanel" aria-labelledby="tab-world" hidden>
@@ -1316,12 +1316,17 @@ function drawLoad() {
     }));
     load.points = {ticks: series(1), sends: series(2, load.target), speed: series(5, 1)};
     const last = load.samples.at(-1);
-    find("#tickNow").textContent = last && last[1] !== null ? last[1].toFixed(2) + " ms" : "";
-    find("#speedNow").textContent = last ? last[5].toFixed(2) + "x" : "";
-    find("#sendsNow").textContent = last ? last[2].toFixed(1) : "";
+    if (!load.hasLive) showRates(last?.[1], last?.[5], last?.[2]);
+
     plot(find("#tickChart"), load.points.ticks, "Budget at 1x", "Tick time in milliseconds");
     plot(find("#speedChart"), load.points.speed, "1x", "Game seconds advanced per real second");
     plot(find("#sendsChart"), load.points.sends, load.target + " a second", "Updates sent to the players a second");
+}
+
+function showRates(ms, speed, sends) {
+    find("#tickNow").textContent = ms == null ? "" : ms.toFixed(2) + " ms";
+    find("#speedNow").textContent = speed == null ? "" : speed.toFixed(2) + "x";
+    find("#sendsNow").textContent = sends == null ? "" : sends.toFixed(1);
 }
 
 async function sample() {
@@ -1355,7 +1360,7 @@ async function sample() {
 sample();
 new ResizeObserver(() => { if (load.points) drawLoad(); }).observe(find("#load .charts"));
 
-// Live stats: the server's figures now, asked for every second while the panel is open; the server samples them only while asked.
+// Live stats: the server's figures now, asked for twice a second while the panel is open; the server samples them only while asked.
 const live = {host: find("#liveStats"), nodes: new Map(), timer: 0, turn: 0};
 
 // A node made once and kept by key: a figure that changes is rewritten in place, so a tooltip over it stays.
@@ -1533,6 +1538,8 @@ function processTiles(p) {
 
 function drawLive(s) {
     const {world: w, tick: t} = s;
+    load.hasLive = true;
+    showRates(t.ms, t.effectiveSpeed, t.sendsPerSecond);
     if (t.at && t.at > (load.samples.at(-1)?.[0] ?? 0)) sample();
 
     const tick = w ? clockTiles(t) : loading("clock");
@@ -1557,14 +1564,14 @@ async function watch() {
     clearTimeout(live.timer);
     if (!active("overview")) return;
 
-    let wait = 1000;
+    let wait = 500;
     try {
         const reply = await request("/api/live");
         if (turn !== live.turn) return;
 
         // No sample yet (an empty reply): the first request starts the server's sampling.
         if (reply) drawLive(JSON.parse(reply));
-        else wait = 400;
+        else wait = 150;
     } catch {
         // The header says when the server is away; the figures keep what they have.
     }

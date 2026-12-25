@@ -36,11 +36,6 @@ sealed class ServerLoad(GameHost host, HubStats stats, int sendRate)
     ServerHubHost.Report? _last;
 
     /// <summary>
-    /// The hub's count of sends at the last sample.
-    /// </summary>
-    long _sendsThen = stats.Sends;
-
-    /// <summary>
     /// Records each completed interval once, on the frame thread.
     /// </summary>
     internal void Measure()
@@ -49,12 +44,9 @@ sealed class ServerLoad(GameHost host, HubStats stats, int sendRate)
         if (report is null || ReferenceEquals(report, _last)) return;
 
         _last = report;
-        long sends = stats.Sends;
-        double rate = (sends - _sendsThen) / report.Seconds;
-        _sendsThen = sends;
 
         double budget = report.BudgetMs ?? host.Session.Simulation.TickSeconds * 1000;
-        var sample = new Sample(report.At, report.Profile?.TickMs, rate, stats.Clients, budget, report.EffectiveSpeed);
+        var sample = new Sample(report.At, report.Profile?.TickMs, report.SendsPerSecond, stats.Clients, budget, report.EffectiveSpeed);
 
         lock (_samples)
         {

@@ -162,14 +162,15 @@ mean budget and to effective speed (game seconds advanced per real second). A wi
 `GET /api/load` takes `since` (Unix seconds, exclusive). Rows give window end, tick ms or null, sends/s, clients, budget ms and effective speed.
 
 Overview shows live server figures (`ServerLive`) below the charts. While open it requests
-`GET /api/live` every second; the server samples once a second between ticks only while asked (the first request gets `204` and starts it),
+`GET /api/live` twice a second. The server samples at that rate between ticks while asked (the first request gets `204` and starts it),
 so a closed panel costs nothing. Process rates cover the last five seconds.
 - **Characters**, as the last tick counted them: simulated (alive in it and not dormant); stepped last tick (took a turn); the
   [far cadence](simulation.md#far-cadence) tiers, grouped by update period, excluding dormant characters; dormant (in a zone that is
   not loaded); left out (of players who are away or still joining, which no tick takes). And everyone in the world now.
 - **World**: active zones, loaded towns, squads, the buildings players built (`BuildingRegistry`), items on the ground.
 - **Clock now** shows the current cadence, slowshift, requested speed, target ticks/s, 1x budget, reduced background work and worker threads.
-- **Tick profile** uses the charts' last completed window for tick time, ticks/s, effective speed, mean budget and its use.
+- **Tick profile** and the chart headings average the current log window so far, using the last completed window for the first half second.
+  Chart lines keep completed windows only.
   The bars show that window's `tickprof` phases and eight largest systems as shares of the mean tick time.
 - **Network**: players, bytes a second (all, per player, the busiest), the `hub` line's running averages (capture, encode, fan-out, pump)
   and its counts of sends skipped and abandoned and frames dropped. The line's maxima are not read: reading one starts it over.
