@@ -1773,6 +1773,11 @@ internal sealed unsafe class GiScene : IDisposable
     public int MovingObjects { get; private set; }
 
     /// <summary>
+    /// The objects of this frame's scene that have moved in the last second, as the spheres they fit in.
+    /// </summary>
+    internal ReadOnlySpan<(Vector3 Centre, float Radius)> MovingObjectSpheres => CollectionsMarshal.AsSpan(_movingSpheres);
+
+    /// <summary>
     /// The most frequent meshes among this frame's moving objects, with their counts (debug).
     /// </summary>
     public string MovingDescribe => string.Join(", ", _movingNames

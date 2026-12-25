@@ -27,11 +27,6 @@ sealed unsafe class MetalGiCache(MetalContext ctx, MetalProbeGi probes, int capa
     const string NdcLine = "vec2 ndc = (vec2(px) + 0.5) / vSize.zw * 2.0 - 1.0;";
 
     /// <summary>
-    /// Seconds a cell takes to trace its whole ring (<see cref="GiCache"/>'s rule for the frames between a cell's traces).
-    /// </summary>
-    const float RingSeconds = 0.5f;
-
-    /// <summary>
     /// The trace programs by relocated probes and cloud shadows, made on first use.
     /// </summary>
     readonly Dictionary<(bool Relocate, bool Clouds), (MetalProgram Program, GpuComputePipeline Pipeline)> _traces = [];
@@ -63,24 +58,9 @@ sealed unsafe class MetalGiCache(MetalContext ctx, MetalProbeGi probes, int capa
     readonly GpuSampler _nearest = ctx.Samplers.Get(SamplerDesc.Clamped(TextureMinFilter.Nearest, TextureMagFilter.Nearest));
 
     /// <summary>
-    /// The frames run so far (the first is 1), the frames between a cell's traces, when the last run started and the smoothed seconds between runs.
+    /// The frames between the cells' traces, a cell's whole ring in about half a second.
     /// </summary>
-    uint _frame;
-
-    /// <summary>
-    /// See <see cref="_frame"/>.
-    /// </summary>
-    int _stride = 1;
-
-    /// <summary>
-    /// See <see cref="_frame"/>.
-    /// </summary>
-    long _lastRun;
-
-    /// <summary>
-    /// See <see cref="_frame"/>.
-    /// </summary>
-    double _frameSeconds = 1.0 / 30;
+    readonly GiCachePace _pace = new(0.5);
 
     /// <summary>
     /// The trace's Params block: the probe trace's constants, the rays' reach and clamp, then the view (<see cref="GiCache"/>'s).
@@ -99,26 +79,9 @@ sealed unsafe class MetalGiCache(MetalContext ctx, MetalProbeGi probes, int capa
         public Vector4 Reach;
 
         /// <summary>
-        /// The view (<see cref="ViewConstants"/>).
+        /// The view.
         /// </summary>
-        public ViewConstants View;
-    }
-
-    /// <summary>
-    /// The per-frame view block (<see cref="GiCacheShaders"/>' <c>View</c>).
-    /// </summary>
-    [StructLayout(LayoutKind.Sequential)]
-    struct ViewConstants
-    {
-        /// <summary>
-        /// The eye (w the divisor), the camera's axes, the planes and tangents, the sizes, the cells' sizes and range.
-        /// </summary>
-        public Vector4 Eye, Right, Up, Back, Planes, Size, Cells;
-
-        /// <summary>
-        /// The frame, the eviction age, this frame's subset, the frames between a cell's traces.
-        /// </summary>
-        public uint Frame, EvictAge, Subset, Stride;
+        public GiCacheView View;
     }
 
     #endregion
@@ -135,8 +98,8 @@ sealed unsafe class MetalGiCache(MetalContext ctx, MetalProbeGi probes, int capa
         MakePasses();
         EnsureOutput(v.Width, v.Height);
         var trace = Trace(relocate, clouds);
-        NextFrame();
-        var view = Constants(v);
+        _pace.Next(probes.LightingFast);
+        var view = GiCacheView.For(v, _pace, []);   // the Metal scene holds no moving objects
         var viewBuffer = Upload(view);
         var traceBuffer = Upload(new TraceConstants
         {
@@ -157,38 +120,6 @@ sealed unsafe class MetalGiCache(MetalContext ctx, MetalProbeGi probes, int capa
         ctx.EndNative(cmd);
         return _output;
     }
-
-    /// <summary>
-    /// Counts the frame and picks the frames between a cell's traces from the smoothed frame time (<see cref="GiCache"/>'s rule, with play so a frame
-    /// rate at a boundary does not switch back and forth).
-    /// </summary>
-    void NextFrame()
-    {
-        _frame++;
-        long now = System.Diagnostics.Stopwatch.GetTimestamp();
-        if (_lastRun != 0)
-        {
-            double seconds = Math.Min((now - _lastRun) / (double)System.Diagnostics.Stopwatch.Frequency, 0.1);
-            _frameSeconds += (seconds - _frameSeconds) * 0.05;
-        }
-
-        _lastRun = now;
-        double wanted = RingSeconds / (GiCache.Ring * _frameSeconds);
-        if (probes.LightingFast) _stride = 1;
-        else if (wanted < _stride - 0.25 || wanted > _stride + 1.25) _stride = Math.Clamp((int)wanted, 1, 4);
-    }
-
-    /// <summary>
-    /// This frame's view block.
-    /// </summary>
-    ViewConstants Constants(in GiCache.View v) => new()
-    {
-        Eye = new Vector4(v.Eye, v.Divisor), Right = new Vector4(v.Right, 0), Up = new Vector4(v.Up, 0), Back = new Vector4(v.Back, 0),
-        Planes = new Vector4(v.Planes, v.Tan.X, v.Tan.Y),
-        Size = new Vector4(v.Width, v.Height, v.FullWidth, v.FullHeight),
-        Cells = new Vector4(GiCache.FinestCell, 2 * v.TanY / GiCache.CellsPerHeight, GiCache.Range, GiCache.LevelBlend),
-        Frame = _frame, EvictAge = GiCache.EvictAge, Subset = _frame % GiCache.Ring, Stride = (uint)_stride,
-    };
 
     /// <summary>
     /// <paramref name="value"/> in the frame's constants ring: its buffer and offset.
@@ -214,6 +145,7 @@ sealed unsafe class MetalGiCache(MetalContext ctx, MetalProbeGi probes, int capa
         e.SetBuffer(_keys, 0, 0);
         e.SetBuffer(_stamps, 0, 1);
         e.SetBuffer(_control, 0, 2);
+        e.SetBuffer(_cells, 0, 3);
         e.SetBuffer(view.Buffer, view.Offset, 8);
         cmd.Dispatch((uint)(capacity / 64));
     }
