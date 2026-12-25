@@ -57,16 +57,9 @@ public static class SaveCatalog
     public static string Folder(string root, string name) => Path.Combine(Path.GetFullPath(root), ValidateName(name));
 
     /// <summary>
-    /// Maximum subfolder depth scanned for playthrough folders inside the writable save root.
-    /// </summary>
-    const int MaxGroupDepth = 4;
-
-    /// <summary>
     /// Whether <paramref name="name"/> is a temporary directory created by <see cref="SaveWriter"/> (<c>_currentN</c> or <c>*.old</c>).
     /// </summary>
-    public static bool IsTempDirectory(string name) =>
-        name.StartsWith("_current", StringComparison.OrdinalIgnoreCase)
-        || name.EndsWith(".old", StringComparison.OrdinalIgnoreCase);
+    public static bool IsTempDirectory(string name) => SaveModList.IsTempDirectory(name);
 
     /// <summary>
     /// The full path of playthrough folder <paramref name="relativeGroup"/> (slash-separated segments, each validated) under <paramref name="root"/>.
@@ -151,11 +144,11 @@ public static class SaveCatalog
     }
 
     /// <summary>
-    /// Recursively collects playthrough folder paths under <paramref name="directory"/> up to <see cref="MaxGroupDepth"/>.
+    /// Recursively collects playthrough folder paths under <paramref name="directory"/> up to <see cref="SaveModList.MaxGroupDepth"/>.
     /// </summary>
     static void ScanGroupsRecursive(string root, string directory, int depth, List<string> groups)
     {
-        if (depth >= MaxGroupDepth) return;
+        if (depth >= SaveModList.MaxGroupDepth) return;
 
         string[] children;
         try
@@ -182,54 +175,12 @@ public static class SaveCatalog
     /// The slots (folders holding a quick save) under the roots, newest first then by name; a folder found twice keeps its first, so the writable
     /// root wins. Playthrough subfolders inside <paramref name="writableRoot"/> are scanned recursively.
     /// </summary>
-    public static IReadOnlyList<SaveSlot> Scan(string writableRoot, params string[] readOnlyRoots)
-    {
-        var found = new Dictionary<string, SaveSlot>(StringComparer.OrdinalIgnoreCase);
-        foreach (var (root, writable) in new[] { (writableRoot, true) }.Concat(readOnlyRoots.Select(r => (r, false))))
-        {
-            if (!Directory.Exists(root)) continue;
-
-            ScanRoot(root, writable, depth: 0, found);
-        }
-
-        return found.Values.OrderByDescending(s => s.ModifiedUtc).ThenBy(s => s.Name, StringComparer.OrdinalIgnoreCase).ToArray();
-    }
-
-    /// <summary>
-    /// Scans <paramref name="directory"/> for save slots; recurses into non-save playthrough folders when <paramref name="writable"/> is true.
-    /// </summary>
-    static void ScanRoot(string directory, bool writable, int depth, Dictionary<string, SaveSlot> found)
-    {
-        string[] children;
-        try
-        {
-            children = Directory.GetDirectories(directory);
-        }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
-        {
-            return;
-        }
-
-        foreach (string child in children)
-        {
-            string name = Path.GetFileName(child);
-            if (string.IsNullOrEmpty(name) || IsTempDirectory(name)) continue;
-
-            try
-            {
-                string folder = Path.GetFullPath(child);
-                string quick = Path.Combine(folder, SaveFolder.QuickSaveName);
-                if (File.Exists(quick))
-                    found.TryAdd(folder, new(name, folder, File.GetLastWriteTimeUtc(quick), writable));
-                else if (writable && !name.StartsWith('.') && depth < MaxGroupDepth)
-                    ScanRoot(folder, writable: true, depth + 1, found);
-            }
-            catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException)
-            {
-                // Skip a single unreadable or inaccessible entry so sibling saves stay visible.
-            }
-        }
-    }
+    public static IReadOnlyList<SaveSlot> Scan(string writableRoot, params string[] readOnlyRoots) =>
+        SaveModList.ScanSlots(
+            new[] { (writableRoot, Recursive: true, Writable: true) }.Concat(readOnlyRoots.Select(r => (r, Recursive: false, Writable: false))),
+            (name, folder, modifiedUtc, writable) => new SaveSlot(name, folder, modifiedUtc, writable),
+            s => s.ModifiedUtc,
+            s => s.Name);
 
     /// <summary>
     /// Whether <paramref name="error"/> is an expected failure when reading a save slot from disk (I/O, permissions, malformed data, or invalid

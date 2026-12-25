@@ -22,30 +22,110 @@ public static class SaveModList
     /// The largest count or string length <see cref="ReadCount"/> accepts (64 Mi); a larger one means the file is not read right.
     /// </summary>
     const int MaxCount = 64 * 1024 * 1024;
+    /// <summary>
+    /// The root label for Meitou's writable save folder, the only root that supports nested playthrough subfolders.
+    /// </summary>
+    const string MeitouLabel = "Meitou";
+    /// <summary>
+    /// The marker file present inside every valid save slot folder.
+    /// </summary>
+    const string QuickSaveName = "quick.save";
+    /// <summary>
+    /// Maximum subfolder depth scanned for playthrough folders under Meitou's writable save root.
+    /// </summary>
+    public const int MaxGroupDepth = 4;
 
     /// <summary>
     /// The folders the game lists saves from: Meitou's own, the install's <c>save</c> folder and the original's per-user ones.
     /// </summary>
     public static IReadOnlyList<(string Folder, string Label)> Roots(GameInstall install)
     {
-        return [(DataFolder.Folder("save"), "Meitou"), (install.SaveDirectory, "Kenshi"),
+        return [(DataFolder.Folder("save"), MeitouLabel), (install.SaveDirectory, "Kenshi"),
             .. install.UserSaveDirectories.Select(folder => (folder, "Kenshi user"))];
     }
 
     /// <summary>
-    /// The save slots under <paramref name="roots"/>, newest first; a folder found twice is listed once.
+    /// Whether <paramref name="name"/> is a temporary directory created by the save writer (<c>_currentN</c> or <c>*.old</c>).
     /// </summary>
-    public static IReadOnlyList<SaveModSlot> Scan(IEnumerable<(string Folder, string Label)> roots)
+    public static bool IsTempDirectory(string name) =>
+        name.StartsWith("_current", StringComparison.OrdinalIgnoreCase)
+        || name.EndsWith(".old", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// The save slots under <paramref name="roots"/>, newest first; a folder found twice is listed once. Recurses into playthrough subfolders of
+    /// Meitou's save root up to <see cref="MaxGroupDepth"/>.
+    /// </summary>
+    public static IReadOnlyList<SaveModSlot> Scan(IEnumerable<(string Folder, string Label)> roots) =>
+        ScanSlots(
+            roots.Select(r => (r.Folder, Recursive: string.Equals(r.Label, MeitouLabel, StringComparison.Ordinal), r.Label)),
+            (name, folder, modifiedUtc, label) => new SaveModSlot(name, folder, modifiedUtc, label),
+            s => s.ModifiedUtc,
+            s => s.Name);
+
+    /// <summary>
+    /// Scans <paramref name="roots"/> for save slots (folders holding <c>quick.save</c>), newest first then by name; a folder found twice keeps its
+    /// first entry. Roots marked recursive also scan non-save, non-dot, non-temporary subfolders up to <see cref="MaxGroupDepth"/>.
+    /// </summary>
+    public static IReadOnlyList<TSlot> ScanSlots<TSlot, TTag>(
+        IEnumerable<(string Folder, bool Recursive, TTag Tag)> roots,
+        Func<string, string, DateTime, TTag, TSlot> create,
+        Func<TSlot, DateTime> modifiedUtc,
+        Func<TSlot, string> name)
     {
-        var found = new Dictionary<string, SaveModSlot>(StringComparer.OrdinalIgnoreCase);
-        foreach (var (root, label) in roots.Where(r => Directory.Exists(r.Folder)))
-            foreach (string directory in Directory.EnumerateDirectories(root))
+        var found = new Dictionary<string, TSlot>(StringComparer.OrdinalIgnoreCase);
+        foreach (var (root, recursive, tag) in roots)
+        {
+            if (!Directory.Exists(root)) continue;
+
+            ScanDirectory(root, recursive, depth: 0, tag, create, found);
+        }
+
+        return [.. found.Values
+            .OrderByDescending(modifiedUtc)
+            .ThenBy(name, StringComparer.OrdinalIgnoreCase)];
+    }
+
+    /// <summary>
+    /// Scans <paramref name="directory"/> for save slots; recurses into non-save playthrough folders up to <see cref="MaxGroupDepth"/> when
+    /// <paramref name="recursive"/> is true.
+    /// </summary>
+    static void ScanDirectory<TSlot, TTag>(
+        string directory,
+        bool recursive,
+        int depth,
+        TTag tag,
+        Func<string, string, DateTime, TTag, TSlot> create,
+        Dictionary<string, TSlot> found)
+    {
+        string[] children;
+        try
+        {
+            children = Directory.GetDirectories(directory);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return;
+        }
+
+        foreach (string child in children)
+        {
+            string entryName = Path.GetFileName(child);
+            if (string.IsNullOrEmpty(entryName) || IsTempDirectory(entryName)) continue;
+
+            try
             {
-                string folder = Path.GetFullPath(directory), quick = Path.Combine(folder, "quick.save");
+                string folder = Path.GetFullPath(child);
+                string quick = Path.Combine(folder, QuickSaveName);
                 if (File.Exists(quick))
-                    found.TryAdd(folder, new SaveModSlot(Path.GetFileName(folder), folder, File.GetLastWriteTimeUtc(quick), label));
+                    found.TryAdd(folder, create(entryName, folder, File.GetLastWriteTimeUtc(quick), tag));
+                else if (recursive && !entryName.StartsWith('.') && depth < MaxGroupDepth)
+                    ScanDirectory(folder, recursive: true, depth + 1, tag, create, found);
             }
-        return [.. found.Values.OrderByDescending(s => s.ModifiedUtc).ThenBy(s => s.Name, StringComparer.OrdinalIgnoreCase)];
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException)
+            {
+                // Skip a single unreadable or inaccessible entry so sibling saves stay visible.
+            }
+        }
     }
 
     /// <summary>
