@@ -330,10 +330,16 @@ public sealed partial class DialogueSystem
             case 44: return Bool(dc, s.Medical?.Dead == true);
             case 45: return Bool(dc, s.Appearance?.Female == true);
             case 71: return Bool(dc, s.Medical is { } fed && fed.Hunger < 1.7f);
-            case 79: return Bool(dc, s.Race?.IsRobot == true || (s.Medical?.Parts.Any(p => p.Limb == LimbState.Replaced) ?? false));
+            case 79: return Bool(dc, HasRobotLimbs(s));
             default: return Bool(dc, false);
         }
     }
+
+    /// <summary>
+    /// Whether <paramref name="s"/> is a robot race or has at least one replaced robot limb (DC 79 <c>HAS_ROBOT_LIMBS</c>).
+    /// </summary>
+    internal static bool HasRobotLimbs(CharacterCold? s) =>
+        s?.Race?.IsRobot == true || (s?.Medical?.Parts.Any(p => p.Limb == LimbState.Replaced) ?? false);
 
     /// <summary>
     /// The place conditions: the speaker's house locked, near, in its building, in a foreign town, a town with gates, within walls, a town locked

@@ -13194,3 +13194,9 @@ msgstr "Содержание домов в городах НИП стоит {1,n
 
 msgid "In Properties, sell a house back to the city for {1,num}% of its current city price."
 msgstr "В разделе «Владения» можно продать дом городу за {1,num}% от его текущей цены в городе."
+
+msgid "Hide robot replies from organics"
+msgstr "Скрывать реплики роботов для органиков"
+
+msgid "Hides player replies to robot-only lines when the talker is neither a robot nor fitted with a robot limb. In the game, an organic talker whose squad includes a skeleton can say robot repair lines."
+msgstr "Скрывает варианты ответа игрока на реплики только для роботов, если говорящий не робот и не имеет протезов. В оригинале органик, в отряде которого есть скелет, может произносить реплики о ремонте робота."

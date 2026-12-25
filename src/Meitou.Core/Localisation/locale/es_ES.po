@@ -13190,3 +13190,9 @@ msgstr "El mantenimiento de las casas en ciudades de PNJ cuesta el {1,num} % de 
 
 msgid "In Properties, sell a house back to the city for {1,num}% of its current city price."
 msgstr "En Propiedades puedes vender una casa a la ciudad por el {1,num} % del precio que cobra actualmente."
+
+msgid "Hide robot replies from organics"
+msgstr "Ocultar respuestas de robot para orgánicos"
+
+msgid "Hides player replies to robot-only lines when the talker is neither a robot nor fitted with a robot limb. In the game, an organic talker whose squad includes a skeleton can say robot repair lines."
+msgstr "Oculta las respuestas del jugador a líneas exclusivas de robots cuando quien habla no es un robot ni lleva una extremidad robótica. En el juego, un hablante orgánico cuyo escuadrón incluya un esqueleto puede decir líneas de reparación de robots."

@@ -13186,3 +13186,9 @@ msgstr "NPC 마을의 주택은 게임 내 하루마다 감정가의 {1,num}%가
 
 msgid "In Properties, sell a house back to the city for {1,num}% of its current city price."
 msgstr "부동산 목록에서 마을의 현재 판매가의 {1,num}%를 받고 주택을 마을에 되팔 수 있습니다."
+
+msgid "Hide robot replies from organics"
+msgstr "유기체에게 로봇 전용 대사 숨기기"
+
+msgid "Hides player replies to robot-only lines when the talker is neither a robot nor fitted with a robot limb. In the game, an organic talker whose squad includes a skeleton can say robot repair lines."
+msgstr "화자가 로봇이 아니고 로봇 사지도 장착하지 않은 경우 로봇 전용 대사에 대한 플레이어 선택지를 숨깁니다. 원작에서는 분대에 스켈레톤이 있으면 유기체 화자도 로봇 수리 대사를 말할 수 있습니다."

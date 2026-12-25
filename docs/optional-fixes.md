@@ -9,8 +9,8 @@ original's behaviour), or is to get one.
   with 64668, whose `target race` is Skeleton. A Talk from an organic character passes it through a Skeleton squad mate, but the talk stays with
   the talker ([player conversation](game/dialogue.md#player-conversation), [retargeting](game/dialogue.md#retargeting)). The reply 64669
   ("Yeah, my parts are wearing out" / "Yeah, I need some fixing") has no conditions, so the organic talker says it.
-- **Fix**: hide that reply when the speaker's race is not a robot and none of its limbs is replaced, as DC 79 HAS_ROBOT_LIMBS tests. Alternatively,
-  hand the conversation to the squad mate the opening line's search found.
+- **Fix** (Fixes setting "Hide robot replies from organics", `World.RobotReplyFix`, on by default): hide player replies to a robot-only line when
+  the speaker's race is not a robot and none of its limbs is replaced, as DC 79 HAS_ROBOT_LIMBS tests.
 
 ## Building window over the extended information panel (#1544)
 

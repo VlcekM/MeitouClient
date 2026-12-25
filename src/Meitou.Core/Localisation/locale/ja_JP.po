@@ -13186,3 +13186,9 @@ msgstr "NPCの街の家には、ゲーム内の1日ごとに評価額の{1,num}%
 
 msgid "In Properties, sell a house back to the city for {1,num}% of its current city price."
 msgstr "「所有・賃貸物件」から、街の現在の販売価格の{1,num}%で家を街に売り戻せます。"
+
+msgid "Hide robot replies from organics"
+msgstr "生身のキャラクターにロボット用の返答を隠す"
+
+msgid "Hides player replies to robot-only lines when the talker is neither a robot nor fitted with a robot limb. In the game, an organic talker whose squad includes a skeleton can say robot repair lines."
+msgstr "話者がロボットでも義肢装着者でもない場合、ロボット専用の台詞に対するプレイヤーの返答を非表示にします。原作では、部隊にスケルトンがいると生身のキャラクターでもロボット修理の台詞を言えてしまいます。"

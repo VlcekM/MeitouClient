@@ -47,7 +47,7 @@ static class HostRuledRows
         "Builders name missing materials", "Builders fetch all they need", "Builders keep what they fetch", "Builders finish free upgrades",
         "Freed slaves stay free", "Sleepers stay in bed", "Repair beds for skeletons", "Reorder research freely",
         "Animal bodyguards keep following", "Animals get out of bed to fight", "Squads relax with their leader", "Talk past ambient speech",
-        "Freed prisoners always thank you", "Steady slave hunger",
+        "Hide robot replies from organics", "Freed prisoners always thank you", "Steady slave hunger",
         "Shop restock clears all containers", "Slavers pay for slaves", "Failed stealth KO provokes retaliation", "Hive Queens can eat",
         "Eat from a food store with a full bag",
         "Guards spare their own",
