@@ -16,8 +16,9 @@ public sealed record WithheldMember(string Mod, StoredMember Member, SavedMember
 /// Town residents a code mod withholds (engine API, not in the original; docs/modding.md "Withheld residents"): a mod that puts its own squads in a
 /// town's place takes single members of the town's own squads out of the world, as their squad leaving it would, and gives them back. A withheld
 /// member is never killed or despawned: its squad keeps it, a save writes it as a member, and when the squad leaves the world and comes back it is
-/// made without it, still withheld. A load starts with none withheld (the save holds them as members), so a mod withholds them again once their
-/// town is loaded. Serial phases only.
+/// made without it, still withheld. A squad whose every member is withheld is not taken for wiped: a platoon's leaves the world and is not made
+/// again until one is given back (<see cref="AllOut"/>). A load starts with none withheld (the save holds them as members), so a mod withholds them
+/// again once their town is loaded. Serial phases only.
 /// </summary>
 public static class WithheldResidents
 {
@@ -69,7 +70,12 @@ public static class WithheldResidents
         }
 
         foreach (var p in world.Platoons.All)
-            if (p is { Stored: { } stored } && (site < 0 || p.Origin == site)) released += ReleaseStored(stored, mod);
+        {
+            if (site >= 0 && p.Origin != site) continue;
+
+            if (p.Stored is { } stored) released += ReleaseStored(stored, mod);
+            else if (p.Saved is { } saved) released += ReleaseSaved(saved, mod);
+        }
 
         return released;
     }
@@ -84,15 +90,47 @@ public static class WithheldResidents
             .SelectMany(s => s.Withheld.Where(w => w.Mod == mod).Select(w => (s, w)));
 
     /// <summary>
-    /// The squad leaving the world keeps its withheld members as stored members marked with the mod that withholds them (a loaded save's members
-    /// stay with the save's platoon, which keeps them already).
+    /// The squad leaving the world keeps its withheld members marked with the mod that withholds them: as stored members of <paramref name="stored"/>,
+    /// or (a loaded save's platoon, <paramref name="stored"/> null for it) as the save's members, which it keeps already as members that left.
     /// </summary>
-    internal static void Store(Squad squad, StoredSquad stored)
+    internal static void Store(Squad squad, StoredSquad? stored)
     {
         foreach (var w in squad.Withheld)
-            if (w.Saved is null) stored.Members.Add(w.Member with { Leader = false, WithheldBy = w.Mod });
+        {
+            if (w.Saved is { } saved) saved.WithheldBy = w.Mod;
+            else stored?.Members.Add(w.Member with { Leader = false, WithheldBy = w.Mod });
+        }
 
         squad.Withheld.Clear();
+    }
+
+    /// <summary>
+    /// A loaded save's platoon back in the world as <paramref name="squad"/>, made without its withheld members
+    /// (<see cref="SavedMember.WithheldBy"/>): they are its withheld members again, where they stood when they were withheld.
+    /// </summary>
+    internal static void Restore(Squad squad, SavedPlatoon saved)
+    {
+        foreach (var m in saved.Members)
+        {
+            if (m is not { WithheldBy: { } mod, Cold: { } cold, Gone: false }) continue;
+
+            var at = m.Position ?? squad.Position;
+            squad.Withheld.Add(new WithheldMember(mod, new StoredMember(cold, at, m.Yaw, false), m));
+            m.WithheldBy = null;
+        }
+    }
+
+    /// <summary>
+    /// Whether every living character of platoon <paramref name="p"/>, out of the world, is withheld: it is not made until one is given back, as a
+    /// squad of only withheld members would stand empty (and be taken for wiped).
+    /// </summary>
+    internal static bool AllOut(Platoon p)
+    {
+        if (p.Stored is { } stored) return stored.Members.Count > 0 && stored.Members.All(m => m.WithheldBy is not null);
+        if (p.Saved is not { } saved) return false;
+
+        var living = saved.Members.Where(m => !m.Gone && !m.IsDead).ToList();
+        return living.Count > 0 && living.All(m => m.WithheldBy is not null);
     }
 
     /// <summary>
@@ -163,6 +201,24 @@ public static class WithheldResidents
         squad.Members.Add(id);
         if (leads) squad.Leader = id;
         if (w.Saved is { } saved) (saved.Live, saved.Cold) = (id, null);
+    }
+
+    /// <summary>
+    /// Unmarks a loaded save's members out of the world that mod <paramref name="mod"/> withholds, so their platoon is made with them; returns how
+    /// many.
+    /// </summary>
+    static int ReleaseSaved(SavedPlatoon saved, string mod)
+    {
+        int released = 0;
+        foreach (var m in saved.Members)
+        {
+            if (m.WithheldBy != mod) continue;
+
+            m.WithheldBy = null;
+            released++;
+        }
+
+        return released;
     }
 
     /// <summary>

@@ -1,11 +1,14 @@
 using System.Numerics;
 using System.Runtime.CompilerServices;
+using Meitou.Data.Gameplay;
+using Meitou.Data.Save;
 using Meitou.Data.World;
 using Meitou.Game.Host;
 using Meitou.Simulation;
 using Meitou.Simulation.Factions;
 using Meitou.Simulation.Population;
 using Meitou.Simulation.Saving;
+using Meitou.Tests.Save;
 using SimWorld = Meitou.Simulation.World;
 
 namespace Meitou.Tests.Simulation;
@@ -174,5 +177,220 @@ public class WithheldResidentsTests
         Assert.False(Withhold(world, member, ""));
         Assert.False(Withhold(world, CharacterId.None, Mod));
         Assert.Empty(WithheldResidents.Of(world, Mod));
+    }
+
+    /// <summary>
+    /// Catches a squad whose every member is withheld taken for wiped: removed with its withheld members, or made afresh beside them.
+    /// </summary>
+    [Fact]
+    public void A_squad_whose_every_member_is_withheld_stays_and_gets_them_back()
+    {
+        using var world = Loaded();
+        var (squad, _) = Resident(world);
+        var colds = squad.Members.Select(m => Cold(world, m)).ToList();
+        int people = world.Characters.Count;
+        foreach (var m in squad.Members.ToList()) Assert.True(Withhold(world, m, Mod));
+
+        world.RunTicks(120);
+
+        Assert.Same(squad, world.Squads.Find(squad.Id));
+        Assert.Empty(squad.Members);
+        Assert.Equal(colds.Count, WithheldResidents.Of(world, Mod).Count());
+        Assert.Equal(people - colds.Count, world.Characters.Count);
+
+        Assert.Equal(colds.Count, Release(world, Mod));
+
+        Assert.Equal(people, world.Characters.Count);
+        Assert.Equal(colds.Count, squad.Members.Count);
+        Assert.False(squad.Leader.IsNone);
+    }
+
+    /// <summary>
+    /// Catches a squad whose every member is withheld lost when its town leaves the world, made afresh, or not made again once they are given back.
+    /// </summary>
+    [Fact]
+    public void A_squad_whose_every_member_is_withheld_keeps_them_across_an_unload()
+    {
+        using var world = Loaded();
+        var (squad, _) = Resident(world);
+        var colds = squad.Members.Select(m => Cold(world, m)).ToList();
+        int people = world.Characters.Count;
+        foreach (var m in squad.Members.ToList()) Withhold(world, m, Mod);
+
+        Move(world, Far);
+        Move(world, SyntheticTown.Centre);
+
+        // Out of the world as a stand-in until one is given back: not listed, not made afresh.
+        Assert.Empty(WithheldResidents.Of(world, Mod));
+        Assert.Equal(people - colds.Count, world.Characters.Count);
+
+        Assert.Equal(colds.Count, Release(world, Mod));
+        world.RunTicks(180);
+
+        Assert.Equal(people, world.Characters.Count);
+        foreach (var cold in colds) Assert.Contains(world.Squads.All.SelectMany(s => s.Members), m => ReferenceEquals(Cold(world, m), cold));
+    }
+
+    /// <summary>
+    /// Catches a squad left without a leader when its leader is withheld.
+    /// </summary>
+    [Fact]
+    public void Withholding_the_leader_hands_the_squad_to_another_member()
+    {
+        using var world = Loaded();
+        var (squad, _) = Resident(world);
+        var leader = squad.Leader;
+
+        Assert.True(Withhold(world, leader, Mod));
+
+        Assert.False(squad.Leader.IsNone);
+        Assert.NotEqual(leader, squad.Leader);
+        Assert.Contains(squad.Leader, squad.Members);
+    }
+
+    /// <summary>
+    /// Catches the hook taking a member of a squad of the player's faction.
+    /// </summary>
+    [Fact]
+    public void A_member_of_the_players_faction_is_refused()
+    {
+        using var world = Loaded();
+        var (squad, member) = Resident(world);
+        world.Player.Faction = squad.Faction;
+
+        Assert.False(Withhold(world, member, Mod));
+        Assert.Contains(member, squad.Members);
+        Assert.Empty(WithheldResidents.Of(world, Mod));
+    }
+
+    /// <summary>
+    /// A world of the synthetic town with the player's squad, a serial step to call the hook in, loaded from a save of one made afresh, so the
+    /// town's squads are a loaded save's platoons. The save's folder is deleted once loaded.
+    /// </summary>
+    static SimWorld LoadedFromSave()
+    {
+        var data = SyntheticTown.Data(SyntheticTown.Database(anatomy: true));
+        using var first = SaveWorld(data, new Serial());
+        first.Systems.OfType<PopulationSystem>().Single().StartPlayer(first, NewGameStart.From(data.Db.Find("40-t")!));
+        first.Commands.Enqueue(new FocusCommand(SyntheticTown.Centre) { Tick = 0 });
+        first.RunTicks(40);
+
+        string root = SaveSamples.Temp("withheld");
+        var serial = new Serial();
+        var world = SaveWorld(data, serial);
+        try
+        {
+            string folder = Path.Combine(root, QuickSave.Name);
+            SaveCapture.Capture(first, data, new SaveClock(3, 7, 45), null).Write(folder);
+            SaveLoader.Load(world, SaveGame.Load(folder), data);
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+
+        SerialSteps.Add(world, serial);
+        world.Commands.Enqueue(new FocusCommand(SyntheticTown.Centre) { Tick = world.Tick });
+        for (int i = 0; i < 20 && !world.PreparePopulation(SyntheticTown.Centre); i++) { }
+        world.RunTicks(40);
+        return world;
+    }
+
+    /// <summary>
+    /// A world of the synthetic town with the player's systems and <paramref name="serial"/>.
+    /// </summary>
+    static SimWorld SaveWorld(PopulationData data, Serial serial)
+    {
+        var walk = new OpenGroundWalkability(SyntheticTown.Ground);
+        var systems = SyntheticTown.Standard(data, walk, StandardParts.Population | StandardParts.Player | StandardParts.Movement | StandardParts.Body,
+            new PopulationSettings { CheckEveryTicks = 1, UnloadGraceSeconds = 1, TownUnloadGraceSeconds = 1 });
+        return new SimWorld(new WorldSettings { Seed = 11, Threads = 1, PublishSnapshots = false }, walk, systems.Systems.Append(serial));
+    }
+
+    /// <summary>
+    /// Takes the player's squad and view to <paramref name="point"/> and waits, so the town leaves the world when it is far and comes back when near.
+    /// </summary>
+    static void Travel(SimWorld world, Vector3 point)
+    {
+        int faction = world.SystemOf<PopulationSystem>()!.Data.PlayerFaction;
+        foreach (var m in world.Squads.All.Where(s => s.Faction == faction).SelectMany(s => s.Members).ToList())
+            world.Characters.Place(m.Slot, point + new Vector3(30, 0, 0), 0);
+
+        Move(world, point);
+        world.RunTicks(600);   // a loaded save's town platoons leave with their town's grace
+    }
+
+    /// <summary>
+    /// A town squad of a loaded save's platoon with two members or more.
+    /// </summary>
+    static Squad SavedResident(SimWorld world) =>
+        world.Squads.All.First(s => s.Town >= 0 && s.Members.Count >= 2 && world.Platoons.Find(s.PlatoonId) is { Saved: not null, Stored: null });
+
+    /// <summary>
+    /// Catches a loaded save's town platoon making its withheld resident again when its town comes back into the world.
+    /// </summary>
+    [Fact]
+    public void A_loaded_saves_platoon_comes_back_without_its_withheld_resident()
+    {
+        using var world = LoadedFromSave();
+        var squad = SavedResident(world);
+        var member = squad.Members.First(m => m != squad.Leader);
+        var cold = Cold(world, member);
+        int people = world.Characters.Count;
+
+        Assert.True(Withhold(world, member, Mod));
+        Travel(world, Far);
+        Travel(world, SyntheticTown.Centre);
+
+        Assert.Equal(people - 1, world.Characters.Count);
+        Assert.Same(cold, Assert.Single(WithheldResidents.Of(world, Mod)).Member.Member.Cold);
+
+        Assert.Equal(1, Release(world, Mod));
+
+        Assert.Equal(people, world.Characters.Count);
+        Assert.Contains(world.Squads.All.SelectMany(s => s.Members), m => ReferenceEquals(Cold(world, m), cold));
+    }
+
+    /// <summary>
+    /// Catches a loaded save's town platoon whose every member is withheld lost or made afresh while its town is away, or not made again once
+    /// they are given back.
+    /// </summary>
+    [Fact]
+    public void A_loaded_saves_platoon_whose_every_member_is_withheld_waits_for_them()
+    {
+        using var world = LoadedFromSave();
+        var squad = SavedResident(world);
+        int size = squad.Members.Count;
+        int people = world.Characters.Count;
+        foreach (var m in squad.Members.ToList()) Assert.True(Withhold(world, m, Mod));
+
+        Travel(world, Far);
+        Travel(world, SyntheticTown.Centre);
+
+        Assert.Equal(people - size, world.Characters.Count);
+
+        Assert.Equal(size, Release(world, Mod));
+        world.RunTicks(180);
+
+        Assert.Equal(people, world.Characters.Count);
+    }
+
+    /// <summary>
+    /// Catches a second mod taking over (or withholding twice) a resident another mod withholds, or its release handing back the other's.
+    /// </summary>
+    [Fact]
+    public void A_resident_one_mod_withholds_is_not_another_mods()
+    {
+        using var world = Loaded();
+        var (squad, member) = Resident(world);
+        var cold = Cold(world, member);
+        Assert.True(Withhold(world, member, Mod));
+
+        Assert.False(Withhold(world, member, "other.mod"));
+        Assert.Empty(WithheldResidents.Of(world, "other.mod"));
+        Assert.Equal(0, Release(world, "other.mod"));
+
+        Assert.Equal(1, Release(world, Mod));
+        Assert.Contains(squad.Members, m => ReferenceEquals(Cold(world, m), cold));
     }
 }

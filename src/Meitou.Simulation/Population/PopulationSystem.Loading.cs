@@ -65,7 +65,7 @@ public sealed partial class PopulationSystem
         // with one in the loaded area never left the loading screen.
         foreach (var platoon in world.Platoons.All.ToList())
         {
-            if (platoon.State == PlatoonState.Unloaded && !platoon.Unmade && !platoon.AwaitsLeave
+            if (platoon.State == PlatoonState.Unloaded && !platoon.Unmade && !platoon.AwaitsLeave && !WithheldResidents.AllOut(platoon)
                 && WantedAtLoad(world, platoon) && ReadyAtLoad(world, platoon))
                 Activate(world, platoon);
         }

@@ -2868,12 +2868,16 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
 - **Withheld residents** (engine API, not in the original; serial phases; `Meitou.Simulation.Population.WithheldResidents`): a mod that puts
   its own squads in a town's place takes single members of the town's own squads out of the world. `Withhold(world, character, modId)` removes a
   living member of a town squad (not the player's, a roaming or campaign squad's, or a unique) as its squad leaving the world would, keeping it
-  on `Squad.Withheld` (a new leader follows when it led); false, changing nothing, otherwise. Never killed or despawned: a save writes it as a
+  on `Squad.Withheld` (a new leader follows when it led); false, changing nothing, otherwise (also for one already withheld: a resident is the
+  first mod's to withhold, and only that mod's `Release` gives it back). Never killed or despawned: a save writes it as a
   member (a loaded save's platoon keeps it as a member that left), and when its squad leaves the world it is stored with it marked
   (`StoredMember.WithheldBy`), so the squad comes back without it, still withheld. Not saved as withheld: after a load the mod withholds it
-  again once its town is loaded (`ITownLifecycleObserver`), and without the mod it is back. `Release(world, modId, site = -1)` gives the
-  mod's back (a loaded squad's where it stood, an unloaded one's with its squad); `Of(world, modId, site)` lists them. **Verified** by
-  `WithheldResidentsTests` (synthetic town: across an unload, released loaded and unloaded, a save's character count, refusals).
+  again once its town is loaded (`ITownLifecycleObserver`), and without the mod it is back. A loaded save's platoon keeps it the same way
+  (`SavedMember.WithheldBy`). A squad whose every member is withheld is not taken for wiped (no regeneration, no despawn): a platoon's leaves the
+  world at once and is not made again until one is given back. `Release(world, modId, site = -1)` gives the mod's back (a loaded squad's where it
+  stood, an unloaded one's with its squad, made once its town is in the world); `Of(world, modId, site)` lists those of squads in the world.
+  **Verified** by `WithheldResidentsTests` (synthetic town, fresh and from a save: across an unload, released loaded and unloaded, a squad
+  withheld whole, the leader withheld, a save's character count, refusals).
 - **Town overrides** (engine API, not in the original; serial phases; [simulation](simulation.md) "Town overrides"): `PopulationSystem.CheckOverrides(world,
   site)` runs a town's `override town` list now, as its zone's load would; `ApplyTownVersion(world, site, townId)` puts a TOWN of the mod's choice
   in its place (null or the town's own id: back to its own record, residents made afresh; also for a held town or one of the player's faction); both

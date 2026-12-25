@@ -661,7 +661,12 @@ public sealed class PlatoonRegistry
             {
                 // Only for stored squads, so worlds without them hash as before.
                 h.Add(stored.Members.Count);
-                foreach (var m in stored.Members) h.Add(m.Position);
+                foreach (var m in stored.Members)
+                {
+                    h.Add(m.Position);
+                    if (m.WithheldBy is { } mod) h.Add(0x57746864 ^ Rng.StableHash(mod));   // "Wthd": only while a code mod withholds one
+                }
+
                 if (stored.Dead.Count > 0)
                 {
                     h.Add(0x44656164);
