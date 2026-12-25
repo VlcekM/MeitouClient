@@ -155,6 +155,11 @@ sealed class GameOptions
     public float NestRespawn { get; set; }
 
     /// <summary>
+    /// Try a new location in the same zone when a nest respawns on the server.
+    /// </summary>
+    public bool RelocateNests { get; set; }
+
+    /// <summary>
     /// Camp loot and home container stock come back after this many game hours (<c>--loot-respawn</c>, with <c>--server</c>;
     /// <see cref="Simulation.ServerScaling.LootRespawnHours"/>); 0: never.
     /// </summary>
@@ -177,6 +182,36 @@ sealed class GameOptions
     /// (<c>--npc-redress</c>, with <c>--server</c>; <see cref="Simulation.ServerScaling.NpcRedressHours"/>); 0: never.
     /// </summary>
     public float NpcRedress { get; set; } = Simulation.ServerScaling.Default.NpcRedressHours;
+
+    /// <summary>
+    /// Repair broken NPC town gates after this many game hours (<c>--npc-gate-repair</c>; 0 disables).
+    /// </summary>
+    public float NpcGateRepair { get; set; } = Simulation.ServerScaling.Default.NpcGateRepairHours;
+
+    /// <summary>
+    /// Repair destroyed or damaged NPC doors overnight (<c>--npc-door-repair</c>).
+    /// </summary>
+    public bool NpcDoorRepair { get; set; } = Simulation.ServerScaling.Default.NpcDoorRepair;
+
+    /// <summary>
+    /// Gradually repair damaged NPC buildings while out of combat (<c>--npc-building-repair</c>; 0 disables).
+    /// </summary>
+    public float NpcBuildingRepair { get; set; } = Simulation.ServerScaling.Default.NpcBuildingRepairHours;
+
+    /// <summary>
+    /// Repair broken NPC turret sites after this many game hours (<c>--npc-turret-repair</c>; 0 disables).
+    /// </summary>
+    public float NpcTurretRepair { get; set; } = Simulation.ServerScaling.Default.NpcTurretRepairHours;
+
+    /// <summary>
+    /// Reclaim abandoned player-owned city houses after this many real days of clan inactivity (<c>--abandoned-house-reclaim</c>; 0 disables).
+    /// </summary>
+    public float AbandonedHouseReclaim { get; set; } = Simulation.ServerScaling.Default.AbandonedHouseReclaimDays;
+
+    /// <summary>
+    /// Remove player outposts once no meaningful structures remain (<c>--remove-empty-outposts</c>).
+    /// </summary>
+    public bool RemoveEmptyOutposts { get; set; } = Simulation.ServerScaling.Default.RemoveEmptyOutposts;
 
     /// <summary>
     /// The notice a reclaim by eminent domain gives a house's holder, in game hours (<c>--reclaim-notice</c>, with <c>--server</c>;
@@ -831,6 +866,7 @@ sealed class GameOptions
           --boss-leash <metres>     with --server: pursuit radius for bosses and guards at home, 0-500 (default 500, 0 disables)
           --boss-guards <factor>     with --server: a living unique character's guard squads at home are made this many times as large, 1-10 (default 1)
           --boss-guard-respawn <hours> with --server: boss guards under that size for that many game hours are made again (default 0: never)
+          --relocate-nests           with --server: try a new location in the same zone on nest respawn (default off)
           --nest-respawn <hours>     with --server: a nest wiped out for that many game hours stands again as a new one (default 0: never)
           --loot-respawn <hours>     with --server: nest loot and town container stock come back that many game hours after being taken or opened (default 0: never)
           --unique-respawn <hours>   with --server: a town's artifacts and special items gone from its containers are put back after that many game hours (default 0: never)
@@ -1277,6 +1313,9 @@ sealed class GameOptions
             case "--boss-guard-respawn":
                 g.BossGuardRespawn = ParseRespawnHours(Next(), a);
                 break;
+            case "--relocate-nests":
+                g.RelocateNests = true;
+                break;
             case "--nest-respawn":
                 g.NestRespawn = ParseRespawnHours(Next(), a);
                 break;
@@ -1291,6 +1330,24 @@ sealed class GameOptions
                 break;
             case "--npc-redress":
                 g.NpcRedress = ParseRespawnHours(Next(), a);
+                break;
+            case "--npc-gate-repair":
+                g.NpcGateRepair = ParseRespawnHours(Next(), a);
+                break;
+            case "--npc-door-repair":
+                g.NpcDoorRepair = ParseOnOff(Next(), a);
+                break;
+            case "--npc-building-repair":
+                g.NpcBuildingRepair = ParseRespawnHours(Next(), a);
+                break;
+            case "--npc-turret-repair":
+                g.NpcTurretRepair = ParseRespawnHours(Next(), a);
+                break;
+            case "--abandoned-house-reclaim":
+                g.AbandonedHouseReclaim = ParseReclaimDays(Next(), a);
+                break;
+            case "--remove-empty-outposts":
+                g.RemoveEmptyOutposts = ParseOnOff(Next(), a);
                 break;
             case "--reclaim-notice":
                 g.ReclaimNotice = ParseRespawnHours(Next(), a);
@@ -1535,6 +1592,18 @@ sealed class GameOptions
     }
 
     /// <summary>
+    /// The real days of <paramref name="option"/>'s <paramref name="value"/>, from 0 (never) to
+    /// <see cref="Simulation.ServerScaling.MaxAbandonedHouseReclaimDays"/>.
+    /// </summary>
+    static float ParseReclaimDays(string value, string option)
+    {
+        float days = float.Parse(value, CultureInfo.InvariantCulture);
+        if (days is >= 0 and <= Simulation.ServerScaling.MaxAbandonedHouseReclaimDays) return days;
+
+        throw new ArgumentException(option + " must be from 0 to 3650");
+    }
+
+    /// <summary>
     /// The house cap of <c>--max-houses-per-town</c> <paramref name="value"/>: from 0 (none) to <see cref="Simulation.ServerScaling.MaxHouseCap"/>.
     /// </summary>
     static int ParseHouseCap(string value)
@@ -1628,10 +1697,17 @@ sealed class GameOptions
             BossAttackSlots = BossAttackSlots,
             BossRespawnHours = BossRespawn,
             NestRespawnHours = NestRespawn,
+            RelocateNests = RelocateNests,
             LootRespawnHours = LootRespawn,
             UniqueRespawnHours = UniqueRespawn,
             BarRecruitRespawnHours = BarRecruitRespawn,
             NpcRedressHours = NpcRedress,
+            NpcGateRepairHours = NpcGateRepair,
+            NpcDoorRepair = NpcDoorRepair,
+            NpcBuildingRepairHours = NpcBuildingRepair,
+            NpcTurretRepairHours = NpcTurretRepair,
+            AbandonedHouseReclaimDays = AbandonedHouseReclaim,
+            RemoveEmptyOutposts = RemoveEmptyOutposts,
             ReclaimNoticeHours = ReclaimNotice ?? defaults.ReclaimNoticeHours,
             BlueprintRecoveryDays = BlueprintRecovery,
             NoTakeovers = NoTakeovers,

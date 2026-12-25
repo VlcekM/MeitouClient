@@ -309,6 +309,8 @@ static class ClanSave
             FactionName = faction.FactionName,
             FactionColour = faction.FactionColour,
             Dissolved = faction.Dissolved,
+            LastOnlineUtc = faction.LastOnlineUtc,
+            DissolvedUtc = faction.DissolvedUtc,
             Money = faction.Money,
             SquadAi = (int)faction.SquadAi,
             BanditsLoot = faction.BanditsLoot,
@@ -478,6 +480,8 @@ static class ClanSave
         faction.FactionName = clan.FactionName;
         faction.FactionColour = clan.FactionColour;
         faction.Dissolved = clan.Dissolved;
+        faction.LastOnlineUtc = clan.LastOnlineUtc;
+        faction.DissolvedUtc = clan.DissolvedUtc;
         faction.Money = clan.Money;
         faction.SquadAi = (SquadAi)clan.SquadAi;
         faction.BanditsLoot = clan.BanditsLoot;

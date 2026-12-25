@@ -3457,6 +3457,21 @@ public sealed partial class FixtureRegistry
     }
 
     /// <summary>
+    /// Clears a prisoner's hold unconditionally for an operator unstuck: frees its cage slot if the fixture still exists and clears the hold even
+    /// when the cage is gone (e.g. a nest pole shifted across a version update). Leaves locks, crimes, bounties and slave state unchanged.
+    /// </summary>
+    internal bool ClearHold(World world, CharacterId prisoner)
+    {
+        var table = world.Characters;
+        if (!table.TryResolveNext(prisoner, out int s) || table.Cold(s) is not { IsImprisoned: true } c) return false;
+
+        if (c.InWhat is { } id && Find(id) is { } cage) cage.RemoveOccupant(prisoner);
+
+        Clear(c);
+        return true;
+    }
+
+    /// <summary>
     /// The leave of Task_GetOutOfCage (<c>FUN_1403554b0</c>, locks.md "Cages and beds", <b>Verified</b>): out of the cage at its exit spot, the hold
     /// cleared. The task's flag (1 for 207 and 256, 0 for 133) is set again at the task's start (slot 1, <c>FUN_140335250</c>, <b>Verified</b>): 0
     /// when the sentence is served (<c>FUN_1405c9f00</c>, <see cref="SentenceServed"/>), then 1 when the cage owner's faction is <c>not real</c> or of

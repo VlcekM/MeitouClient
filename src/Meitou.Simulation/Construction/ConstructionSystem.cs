@@ -369,8 +369,53 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
     /// </summary>
     public void Inputs(World world, IReadOnlyList<SimCommand> commands)
     {
-        foreach (var command in commands)
-            Apply(world, command);
+        foreach (var command in commands) Apply(world, command);
+    }
+
+    /// <summary>
+    /// Remove at most one abandoned ruin each second, children first. Wall removal also takes its pieces, so scan before mutating.
+    /// </summary>
+    internal void CheckExpiry(World world, long now)
+    {
+        List<BuildSite>? expired = null;
+        HashSet<string>? parents = null;
+        bool ruinSelected = false;
+        foreach (var site in world.Buildings.All)
+        {
+            long deadline = SiteLifetime.Deadline(world, site, now, out bool abandoned);
+            if (deadline != site.ExpiryUnixSeconds)
+            {
+                site.ExpiryUnixSeconds = deadline;
+                world.Buildings.Touch();
+            }
+
+            if (deadline <= 0 || deadline > now || abandoned && ruinSelected) continue;
+            if (Occupied(world, site) || RentalRefusal(world, site.Id) is not null) continue;
+            parents ??= world.Buildings.All
+                .Select(child => child.Container)
+                .OfType<string>()
+                .ToHashSet(StringComparer.Ordinal);
+            if (parents.Contains(site.Id)) continue;
+
+            (expired ??= []).Add(site);
+            ruinSelected |= abandoned;
+        }
+
+        if (expired is null) return;
+
+        foreach (var site in expired)
+            if (world.Buildings.Find(site.Id) == site) Remove(world, site);
+    }
+
+    /// <summary>
+    /// An expired bed waits for its last occupant to get up, including a sleeper held offline.
+    /// </summary>
+    static bool Occupied(World world, BuildSite site)
+    {
+        foreach (var fixture in world.Fixtures.OfBuilding(site.Id))
+            if (Locks.FixtureRegistry.HeldCount(world.Characters, fixture) > 0) return true;
+
+        return false;
     }
 
     /// <summary>

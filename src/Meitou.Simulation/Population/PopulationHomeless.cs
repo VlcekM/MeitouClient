@@ -1281,7 +1281,17 @@ public sealed partial class PopulationSystem
         }
 
         if (_work is null) foreach (var b in Build()) SpawnWild(world, b);
-        else _work.Add(() => { foreach (var b in Build()) _builtWild.Enqueue(b); });
+        else _work.Add(new PopulationBuild(Publish, Recover));
+
+        void Publish()
+        {
+            foreach (var b in Build()) _builtWild.Enqueue(b);
+        }
+
+        void Recover()
+        {
+            foreach (var t in tries) _builtWild.Enqueue(new BuiltWild(t.Site.Index, t.LoadId, default, [], TopUp: true));
+        }
     }
 
     /// <summary>

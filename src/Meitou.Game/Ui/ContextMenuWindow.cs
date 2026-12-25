@@ -584,22 +584,24 @@ sealed class ContextMenuWindow(PlayerInterface player)
     }
 
     /// <summary>
-    /// Whether picking up a downed <paramref name="target"/> requires a pick-up offer rather than a direct lift: another human faction's living,
-    /// uncaged, uncarried character that is neither hostile nor a tactical ally (permanent ally or coalition mate).
+    /// Whether a downed character or prisoner needs a pick-up offer. Tactical allies and the cage owner can lift directly.
     /// </summary>
     internal bool NeedsPickUpOffer(CharacterSnapshot target) =>
-        target.IsPlayer && !player.IsViewers(target) && target.Body is not { Dead: true }
-        && target.Prison is null && target.CarriedBy.IsNone && !player.PointerPanel.Hostile(target)
-        && !DiplomacySection.IsTacticalAlly(player.Session.CurrentSnapshot, player.Viewer.Faction, target.Faction);
+        OfferTarget(target) && !DiplomacySection.IsTacticalAlly(player.Session.CurrentSnapshot, player.Viewer.Faction, target.Faction);
 
     /// <summary>
-    /// Whether the viewer can offer to pick up <paramref name="target"/>: another human faction's living, non-hostile, uncaged character that is
-    /// neither carried nor carrying someone; downed tactical allies use direct Pick Up instead of an offer.
+    /// A living, uncarried character of another non-hostile player. A cage must be unlocked and belong to someone else.
+    /// </summary>
+    bool OfferTarget(CharacterSnapshot target) =>
+        target.IsPlayer && !player.IsViewers(target) && target.Body is not { Dead: true }
+        && target.CarriedBy.IsNone && !player.PointerPanel.Hostile(target)
+        && (target.Prison is null || target.Prison is { Locked: false } prison && prison.CageOwner != player.Viewer.Faction);
+
+    /// <summary>
+    /// Standing allies can receive offers too. Downed or imprisoned allies use direct Pick Up.
     /// </summary>
     bool CanOfferPickUp(CharacterSnapshot target) =>
-        target.IsPlayer && !player.IsViewers(target) && target.Body is not { Dead: true }
-        && target.Prison is null && target.CarriedBy.IsNone && target.Carrying.IsNone && !player.PointerPanel.Hostile(target)
-        && (!target.Down || !DiplomacySection.IsTacticalAlly(player.Session.CurrentSnapshot, player.Viewer.Faction, target.Faction));
+        target.Carrying.IsNone && (target.Down || target.Prison is not null ? NeedsPickUpOffer(target) : OfferTarget(target));
 
     /// <summary>
     /// Offer a match with exactly one selected fighter, or withdraw that fighter's pending challenge.
@@ -622,7 +624,7 @@ sealed class ContextMenuWindow(PlayerInterface player)
     /// <summary>
     /// The Offer to Pick Up (or Cancel Pick Up Offer while one is open) context-menu verb for another player's character, or null when not offered.
     /// </summary>
-    (string Caption, Action Give)? OfferPickUpVerb(CharacterSnapshot target)
+    internal (string Caption, Action Give)? OfferPickUpVerb(CharacterSnapshot target)
     {
         if (!CanOfferPickUp(target)) return null;
 
@@ -687,7 +689,12 @@ sealed class ContextMenuWindow(PlayerInterface player)
         bool cageGone = prison is { Locked: true, LockLevel: < 0 };
         if ((ownCage || cageGone || !prison.Locked) && selected && !down)
             verbs.Add(("Escape", () => player.Say(new GetOutOrder(player.SelectedIds()) { Tick = player.Session.CommandTick })));
-        if ((ownCage || !prison.Locked) && !selected && target.CarriedBy.IsNone) verbs.Add(PickUpVerb(target));
+
+        if ((ownCage || !prison.Locked) && !selected && target.CarriedBy.IsNone)
+        {
+            if (OfferPickUpVerb(target) is { } offer) verbs.Add(offer);
+            else verbs.Add(PickUpVerb(target));
+        }
 
         // 228 when neither the prisoner nor its cage is the player's (FUN_1407a6bc0's imprisoned row), so a Rebirth pole's slave too (#757).
         if (!ownCage) AddStealthKoVerb(verbs, target, selection);

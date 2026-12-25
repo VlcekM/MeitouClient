@@ -47,7 +47,7 @@ dialog input{width:100%;flex:auto}
 #tabs button{padding:7px clamp(8px,1.3vw,24px);color:var(--muted);background:none;border-color:transparent;font-weight:400}
 #tabs button:hover{color:var(--ink);background:#201c18}
 #tabs [aria-selected=true],#ranges [aria-pressed=true]{color:var(--ink);background:#494542;border-color:#918b85}
-#unread{margin-left:5px;font-weight:bold;color:#edb68d}
+#unread{display:inline-block;width:3ch;margin-left:5px;font-variant-numeric:tabular-nums;font-weight:bold;color:#edb68d}
 #feedback{position:fixed;bottom:22px;left:50%;transform:translateX(-50%);max-width:90vw;max-height:30vh;overflow:auto;z-index:6;
     border:1px solid #795b42;background:#29211b;color:var(--ink);box-shadow:0 4px 24px #0008;padding:12px 20px;overflow-wrap:anywhere}
 .mapHead{display:flex;align-items:center;justify-content:space-between;margin-bottom:12px}
@@ -68,6 +68,9 @@ dialog input{width:100%;flex:auto}
 #layers{display:flex;gap:6px 16px;flex-wrap:wrap;margin-top:8px}
 #layers label{display:flex;align-items:center;gap:6px;font-size:14px;cursor:pointer}
 #layers input{flex:none;min-width:0;padding:0;accent-color:#a8b774}
+#propertyFilters{display:flex;align-items:center;gap:8px 16px;flex-wrap:wrap;margin-bottom:8px}
+#propertyFilters input{min-width:0;vertical-align:middle}
+#idleDays{width:72px}
 #property{overflow:auto;margin-top:8px}
 #property article{display:block;padding:8px 0}
 #property button{padding:0;border:none;background:transparent;color:#f3f1ee;text-align:left}
@@ -94,9 +97,13 @@ dialog input{width:100%;flex:auto}
 #connected span{min-width:0;overflow-wrap:anywhere}
 #connected small{display:block;font-weight:400}
 #connected button>small{white-space:nowrap;font-size:12px;color:var(--olive);font-variant-numeric:tabular-nums}
-#chat{flex:1;overflow-x:hidden;overflow-anchor:none;background:#100e0c;border:1px solid #37312b;padding:4px 16px}
+#chatFilters{display:flex;flex-wrap:wrap;gap:4px 16px;margin-bottom:10px}
+#chatFilters label{display:flex;align-items:center;gap:5px;cursor:pointer}
+#chatFilters label:has(:checked){color:var(--ink)}
+#chatFilters input{flex:none;min-width:0;margin:0}
+#chat{flex:1;scrollbar-gutter:stable;overflow-x:hidden;overflow-anchor:none;background:#100e0c;border:1px solid #37312b;padding:4px 16px}
 #chat>small{display:block;margin-top:12px}
-#chat p{display:grid;grid-template-columns:72px minmax(0,1fr);gap:8px;border:0;padding:4px 0}
+#chat p{position:relative;overflow:clip;display:grid;grid-template-columns:72px minmax(0,1fr);gap:8px;border:0;padding:4px 0}
 #chat strong:after{content:": ";font-weight:400}
 #chat time{font-size:12px;line-height:22px;font-variant-numeric:tabular-nums}
 #chat .tag{font-size:12px;font-weight:650;margin-right:8px}
@@ -107,8 +114,8 @@ dialog input{width:100%;flex:auto}
 #jump{position:relative;text-align:center}
 #jump button{position:absolute;bottom:10px;transform:translateX(-50%);background:#38271b;border-color:#846144;color:#ffca91;white-space:nowrap}
 @media(prefers-reduced-motion:no-preference){
-    #chat .incoming{animation:arrive .36s cubic-bezier(.15,.74,.28,1) var(--delay,0ms) backwards}
-    @keyframes arrive{from{transform:translate(28px,14px);opacity:0}to{transform:none;opacity:1}}
+    #chat .incoming>*{animation:arrive .36s cubic-bezier(.15,.74,.28,1) var(--delay,0ms) backwards}
+    @keyframes arrive{from{transform:translateY(8px);opacity:.7}to{transform:none;opacity:1}}
 }
 
 #mapPanel.large{grid-column:1/-1}
@@ -215,7 +222,7 @@ select{font:inherit;background:#0b0908;color:inherit;padding:9px;border:1px soli
     #people{height:auto;max-height:400px}
     #channel{height:calc(100dvh - 150px);min-height:360px}
     #chat{padding:4px 10px}
-    #chat p{grid-template-columns:1fr;gap:0;position:relative}
+    #chat p{grid-template-columns:1fr;gap:0}
     #chat time{position:absolute;right:0;top:4px;font-size:11px}
     #chat .tag{display:block;margin-right:70px}
     #load .sectionHead{gap:6px}
@@ -236,7 +243,7 @@ select{font:inherit;background:#0b0908;color:inherit;padding:9px;border:1px soli
     <nav id="tabs" aria-label="Server" role="tablist">
         <button role="tab" id="tab-overview" aria-controls="overview">Overview</button>
         <button role="tab" id="tab-world" aria-controls="world">Map</button>
-        <button role="tab" id="tab-chat" aria-controls="messages">Chat<span id="unread" hidden></span></button>
+        <button role="tab" id="tab-chat" aria-controls="messages">Chat<span id="unread"></span></button>
         <button role="tab" id="tab-players" aria-controls="roster">Players</button>
         <button role="tab" id="tab-history" aria-controls="events">History</button>
         <button role="tab" id="tab-server" aria-controls="operations">Server</button>
@@ -300,12 +307,24 @@ select{font:inherit;background:#0b0908;color:inherit;padding:9px;border:1px soli
         <label><input type="checkbox" data-layer="houses"> Owned city buildings</label>
     </div>
     <h2>Player property</h2>
+    <div id="propertyFilters">
+        <label><input id="abandoned" type="checkbox"> Abandoned only</label>
+        <label>Inactive for at least <input id="idleDays" type="number" min="0" step="1" value="0"> days</label>
+    </div>
+    <small>Abandoned means the clan dissolved. Unknown activity is excluded when a minimum is set.</small>
     <div id="property"></div>
 </section>
 </div>
 <div class="grid" id="messages" role="tabpanel" aria-labelledby="tab-chat" hidden>
     <section id="channel">
         <div class="sectionHead"><h2>Server chat</h2><small>Last 100 messages</small></div>
+        <div id="chatFilters" role="group" aria-label="Show chat channels">
+            <label><input type="checkbox" value="Global" autocomplete="off" checked>Global</label>
+            <label><input type="checkbox" value="Faction" autocomplete="off">Faction</label>
+            <label><input type="checkbox" value="Local" autocomplete="off">Local</label>
+            <label><input type="checkbox" value="Coalition" autocomplete="off">Coalition</label>
+            <label><input type="checkbox" value="Custom" autocomplete="off">Other</label>
+        </div>
         <div class="feed" id="chat" role="log" aria-label="Server chat" aria-live="polite"></div>
         <div id="jump"><button hidden>New messages ↓</button></div>
         <form id="announce">
@@ -738,13 +757,17 @@ function message(line) {
 
 const feed = find("#chat");
 const jump = find("#jump button");
-let newest = "", unread = 0, following = true, hasTranscript = false;
+const filters = find("#chatFilters");
+let snapshot = null, newest = "", unread = 0, following = true;
+
+filters.onchange = () => {
+    if (snapshot) transcript(snapshot, true);
+};
 
 function showUnread(count) {
     unread = Math.min(count, 100);
     const badge = find("#unread");
-    badge.hidden = !unread;
-    badge.textContent = unread;
+    badge.textContent = unread || "";
     jump.hidden = !unread;
 }
 
@@ -762,14 +785,27 @@ feed.onscroll = () => {
     if (following) showUnread(0);
 };
 
-// The API gives a bounded snapshot, newest first. Keep the existing rows, including identical messages with distinct IDs.
-function transcript(lines) {
-    const overlap = newest ? lines.findIndex(line => line.id === newest) : -1;
-    const reset = !hasTranscript || (newest && overlap < 0);
-    const fresh = lines.slice(0, overlap < 0 ? lines.length : overlap).reverse();
+// Keep the poll cursor on the newest line across all channels, even when that line is hidden.
+function transcript(all, changed = false) {
+    const overlap = newest ? all.findIndex(line => line.id === newest) : -1;
+    const reset = changed || !snapshot || (newest && overlap < 0);
+    snapshot = all;
+    newest = all[0]?.id || "";
+
+    const selected = new Set(Array.from(filters.querySelectorAll(":checked"), input => input.value));
+    const matches = line => selected.has(line.channelKind);
+    const lines = all.filter(matches);
+    if (!lines.length) {
+        const hint = selected.size ? "No messages in the selected channels" : "Select a channel to see messages";
+        if (reset || !feed.querySelector("small")) feed.replaceChildren(element("small", hint));
+        follow();
+        return;
+    }
+
+    const fresh = (reset || overlap < 0 ? lines : all.slice(0, overlap).filter(matches)).reverse();
     const visible = active("messages") && !document.hidden;
     const animate = visible && following && !reset && matchMedia("(prefers-reduced-motion: no-preference)").matches;
-    if (reset || !newest) feed.replaceChildren();
+    if (reset || feed.firstElementChild?.matches("small")) feed.replaceChildren();
 
     const height = feed.scrollHeight;
     const top = feed.scrollTop;
@@ -788,13 +824,10 @@ function transcript(lines) {
     });
     feed.append(fragment);
     if (visible && !following) feed.scrollTop = offset;
-    if (!lines.length) feed.replaceChildren(element("small", "No messages yet"));
 
-    newest = lines[0]?.id || "";
-    hasTranscript = true;
     if (reset) following = true;
     if (visible && following) follow();
-    else showUnread(reset ? 0 : unread + fresh.length);
+    else showUnread(reset ? 0 : Math.min(lines.length, unread + fresh.length));
 }
 
 const previous = new Map();
@@ -910,6 +943,42 @@ for (const box of document.querySelectorAll("#layers input")) {
 
 let locations = [];
 let property = [];
+const abandoned = find("#abandoned");
+const idleDays = find("#idleDays");
+abandoned.onchange = draw;
+idleDays.oninput = draw;
+
+function filteredProperty() {
+    const days = Math.max(0, idleDays.valueAsNumber || 0);
+    const now = Date.now() / 1000;
+    const groups = [];
+    for (const group of property) {
+        if (!shown(group.outpost ? "outposts" : "houses")) continue;
+
+        const buildings = [];
+        const owners = [];
+        for (const holding of group.holdings) {
+            if (abandoned.checked && !holding.abandoned) continue;
+            const elapsed = holding.lastOnlineUtc ? Math.max(0, now - holding.lastOnlineUtc) : null;
+            if (days && (elapsed === null || elapsed < days * 86400)) continue;
+
+            const age = elapsed === null ? "unknown activity"
+                : elapsed < 60 ? "seen just now"
+                : elapsed < 3600 ? Math.floor(elapsed / 60) + "m ago"
+                : elapsed < 86400 ? Math.floor(elapsed / 3600) + "h ago"
+                : Math.floor(elapsed / 86400) + "d ago";
+            const label = holding.owner + (holding.abandoned ? " · abandoned" : "") + " · " + age;
+            owners.push(label);
+            for (const building of holding.buildings) buildings.push([label, building]);
+        }
+        if (!owners.length) continue;
+
+        const owner = owners.length === 1 ? owners[0] : owners.length + " factions";
+        const names = buildings.map(([label, building]) => owners.length === 1 ? building : label + " — " + building);
+        groups.push({name: group.name, outpost: group.outpost, x: group.x, y: group.y, buildings: names, owner});
+    }
+    return groups;
+}
 
 function pin(className, x, y, name, title) {
     const node = document.createElement("div");
@@ -933,11 +1002,11 @@ function groupPin(group) {
 
 // The players first, so their nameplates get the spots nearest their pins.
 function draw() {
-    const groups = property.filter(group => shown(group.outpost ? "outposts" : "houses"));
+    const groups = filteredProperty();
     const pins = [...(shown("players") ? locations.map(playerPin) : []), ...groups.map(groupPin)];
     find("#markers").replaceChildren(...pins);
     layoutLabels();
-    render("#property", groups, propertyRow, "");
+    render("#property", groups, propertyRow, "No matching property.");
 }
 
 function propertyRow(group) {
@@ -1142,7 +1211,7 @@ async function refresh() {
             warnings = JSON.parse(warned);
         }
         showPlayers();
-        if (chat && (newest || !hasTranscript || chat !== "[]")) transcript(JSON.parse(chat));
+        if (chat && (newest || !snapshot || chat !== "[]")) transcript(JSON.parse(chat));
     } catch {
         online.textContent = "Disconnected · retrying";
         online.dataset.state = "away";

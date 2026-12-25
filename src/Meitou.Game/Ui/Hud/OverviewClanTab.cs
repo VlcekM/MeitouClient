@@ -5,13 +5,18 @@ using Meitou.Localisation;
 namespace Meitou.Game.Ui.Hud;
 
 /// <summary>
-/// The Meitou UI's Clan tab (<see cref="ClanTab"/> in the faithful window): the clan's lines of <see cref="ClanSection"/> on the left and, while
-/// leaving, the Leave faction picker's on the right (the clan's across the tab otherwise), each column drawn with the kit under its heading in a
-/// scrolling well, the buttons as forged buttons pressed through <see cref="ClanSection.Press"/>, the name box as an editable field and the search boxes as live
-/// search boxes. Shown while the session has more than one player.
+/// The Meitou UI's Clan sub-pane inside the Faction tab (<see cref="ClanTab"/> in the faithful window): the clan's lines of
+/// <see cref="ClanSection"/> and, while leaving, the Leave faction picker's (<see cref="ClanLeavePanel"/>), each drawn with the kit under its
+/// heading in a scrolling well, the buttons as forged buttons pressed through <see cref="ClanSection.Press"/>, the name box as an editable field
+/// and the search boxes as live search boxes. Shown while the session has more than one player.
 /// </summary>
 sealed class OverviewClanTab
 {
+    /// <summary>
+    /// Base widget id for clan controls; distinct from <see cref="OverviewFactionTab"/>'s relations and sub-tab ids.
+    /// </summary>
+    const uint BaseId = 0x73C0u;
+
     /// <summary>
     /// The clan name typed into the name box, sent with Found clan.
     /// </summary>
@@ -38,14 +43,14 @@ sealed class OverviewClanTab
 
         var clans = player.FactionWindow.Clans;
         var clanLines = clans.Lines(snapshot, out var boxes);
-        var clanSearch = new SearchField(clans.Search, t => clans.Search = t, Loc.Tr("Search player or faction..."), KitMotion.Id(0x7360u),
-            KitMotion.Id(0x7361u));
-        var clanColumn = new Column(clanLines, boxes.Name, boxes.Search, clanSearch, 0x7330u);
+        var clanSearch = new SearchField(clans.Search, t => clans.Search = t, Loc.Tr("Search player or faction..."), KitMotion.Id(BaseId + 0x00u),
+            KitMotion.Id(BaseId + 0x01u));
+        var clanColumn = new Column(clanLines, boxes.Name, boxes.Search, clanSearch, BaseId + 0x10u);
 
         var leaveLines = clans.LeaveLines(snapshot, out int leaveSearchLine);
         var leaveSearch = new SearchField(clans.LeaveSearch, t => clans.LeaveSearch = t, Loc.Tr("Search squad or character..."),
-            KitMotion.Id(0x7362u), KitMotion.Id(0x7363u));
-        var leaveColumn = new Column(leaveLines, -1, leaveSearchLine, leaveSearch, 0x7370u);
+            KitMotion.Id(BaseId + 0x02u), KitMotion.Id(BaseId + 0x03u));
+        var leaveColumn = new Column(leaveLines, -1, leaveSearchLine, leaveSearch, BaseId + 0x20u);
 
         if (leaveLines.Count == 0)
         {
@@ -53,10 +58,21 @@ sealed class OverviewClanTab
             return;
         }
 
-        float gap = 14f * s;
-        float leftW = MathF.Round((r.Width - gap) * 0.5f);
+        if (r.Width < 750f * s)
+        {
+            float gap = 10f * s;
+            float rowH = 28f * s;
+            float wantedTopH = 18f * s + 5f * s + 16f * s + Math.Max(1, clanLines.Count - 1) * rowH;
+            float topH = MathF.Round(Math.Clamp(wantedTopH, 160f * s, (r.Height - gap) * 0.46f));
+            DrawColumn(canvas, clans, clanColumn, new UiRect(r.X, r.Y, r.Width, topH), s);
+            DrawColumn(canvas, clans, leaveColumn, new UiRect(r.X, r.Y + topH + gap, r.Width, MathF.Max(60f, r.Height - topH - gap)), s);
+            return;
+        }
+
+        float colGap = 14f * s;
+        float leftW = MathF.Round((r.Width - colGap) * 0.5f);
         DrawColumn(canvas, clans, clanColumn, new UiRect(r.X, r.Y, leftW, r.Height), s);
-        DrawColumn(canvas, clans, leaveColumn, new UiRect(r.X + leftW + gap, r.Y, r.Width - leftW - gap, r.Height), s);
+        DrawColumn(canvas, clans, leaveColumn, new UiRect(r.X + leftW + colGap, r.Y, r.Width - leftW - colGap, r.Height), s);
     }
 
     /// <summary>
@@ -92,7 +108,7 @@ sealed class OverviewClanTab
         var lines = column.Lines;
         var innerR = new UiRect(wellR.X + pad, wellR.Y + pad, wellR.Width - pad * 2f - 10f * s, wellR.Height - pad * 2f);
         float contentH = (lines.Count - 1) * rowH;
-        ulong scrollId = KitMotion.Id(column.Ids + 0x20u);
+        ulong scrollId = KitMotion.Id(column.Ids + 0x08u);
         float scroll = canvas.Input.Scroll(scrollId, wellR, contentH, viewHeight: innerR.Height, barPadY: 5f * s, barHitW: 14f * s);
 
         canvas.Renderer.PushClip(innerR);
@@ -179,6 +195,6 @@ sealed class OverviewClanTab
         canvas.Well(boxR, 3f);
 
         var editR = new UiRect(boxR.X + 4f * s, boxR.Y, boxR.Width - 8f * s, boxR.Height);
-        if (canvas.EditableLabel(KitMotion.Id(0x7340u), editR, _draft, canEdit: true, fontSize: 12.5f) is { } typed) _draft = typed;
+        if (canvas.EditableLabel(KitMotion.Id(BaseId + 0x04u), editR, _draft, canEdit: true, fontSize: 12.5f) is { } typed) _draft = typed;
     }
 }

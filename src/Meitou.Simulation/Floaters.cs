@@ -76,6 +76,70 @@ public readonly record struct Floater(FloaterKind Kind, CharacterId Target, Vect
     public bool TargetTempAlly { get; init; }
 
     /// <summary>
+    /// The target's faction index when known (null when constructed without faction data, so <see cref="TargetIsPlayer"/> stands as is).
+    /// </summary>
+    public int? TargetFaction { get; init; }
+
+    /// <summary>
+    /// The attacker's faction index when known (null when constructed without faction data, so <see cref="SourceIsPlayer"/> stands as is).
+    /// </summary>
+    public int? SourceFaction { get; init; }
+
+    /// <summary>
+    /// Remote seats (1 and up) whose active squad held <c>TEMP ENEMY</c> on <see cref="Target"/> when the blow landed; null when none.
+    /// </summary>
+    [Replication.WireIgnore]
+    internal int[]? TempEnemySeats { get; init; }
+
+    /// <summary>
+    /// Remote seats (1 and up) whose active squad held <c>TEMP ALLY</c> on <see cref="Target"/> when the blow landed; null when none.
+    /// </summary>
+    [Replication.WireIgnore]
+    internal int[]? TempAllySeats { get; init; }
+
+    /// <summary>
+    /// This floater with its damage tint flags resolved for a viewer in faction <paramref name="faction"/> on <paramref name="seat"/>; returns
+    /// <c>this</c> unchanged when the flags already match or this is not a damage floater.
+    /// </summary>
+    internal Floater ForViewer(int faction, int seat, out bool changed)
+    {
+        changed = false;
+        if (Kind != FloaterKind.Damage) return this;
+
+        bool targetIsPlayer = TargetFaction is { } tf && faction >= 0 ? tf == faction : TargetIsPlayer;
+        bool sourceIsPlayer = SourceFaction is { } sf && faction >= 0 ? sf == faction : SourceIsPlayer;
+        bool tempEnemy = seat > 0 ? ContainsSeat(TempEnemySeats, seat) : TargetTempEnemy;
+        bool tempAlly = seat > 0 ? ContainsSeat(TempAllySeats, seat) : TargetTempAlly;
+        if (targetIsPlayer == TargetIsPlayer && sourceIsPlayer == SourceIsPlayer
+            && tempEnemy == TargetTempEnemy && tempAlly == TargetTempAlly)
+            return this;
+
+        changed = true;
+        return this with
+        {
+            TargetIsPlayer = targetIsPlayer,
+            SourceIsPlayer = sourceIsPlayer,
+            TargetTempEnemy = tempEnemy,
+            TargetTempAlly = tempAlly,
+        };
+    }
+
+    /// <summary>
+    /// Whether <paramref name="seats"/> lists <paramref name="seat"/>.
+    /// </summary>
+    static bool ContainsSeat(int[]? seats, int seat)
+    {
+        if (seats is null) return false;
+
+        for (int i = 0; i < seats.Length; i++)
+        {
+            if (seats[i] == seat) return true;
+        }
+
+        return false;
+    }
+
+    /// <summary>
     /// The argument of a phrase floater's text (<see cref="FloaterKind.Text"/>: the item eaten), so a replica formats <see cref="Part"/> itself
     /// in its own language (<see cref="Phrase"/>) instead of taking the server's; null for the kinds that have none.
     /// </summary>

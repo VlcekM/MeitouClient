@@ -33,9 +33,9 @@ internal sealed class MeitouChatPanel
     const uint VoiceMuteId = 0xC4C8u;
 
     /// <summary>
-    /// Scoped widget IDs for the public channels popup list and its top-bar toggle button.
+    /// Scoped widget IDs for the public channels popup list, its top-bar toggle button, and the chat collapse toggle button.
     /// </summary>
-    const uint PopupScope = 0xC4C9u, ChannelsBtnId = 0xC4CAu;
+    const uint PopupScope = 0xC4C9u, ChannelsBtnId = 0xC4CAu, CollapseBtnId = 0xC4CBu;
 
     /// <summary>
     /// Channel popup layout in logical pixels.
@@ -109,13 +109,16 @@ internal sealed class MeitouChatPanel
             return;
 
         bool fromTop = placement.Anchor is HudAnchor.TopLeft or HudAnchor.TopCenter or HudAnchor.TopRight;
+        bool fromRight = placement.Anchor is HudAnchor.TopRight or HudAnchor.RightBottom or HudAnchor.BottomRight;
         _lastPopupFromTop = fromTop;
         _lastPopupScale = baseScale * placement.Scale;
         if (!chat.ChannelsPopupOpen) _lastPopupRect = default;
 
         // The dock's opacity, but whole while typing so the draft and the scrollback read.
+        bool collapsed = chat.Collapsed && !chat.Typing && !chat.ChannelsPopupOpen && !editPreview;
         canvas.Renderer.PushOpacity(chat.Typing || chat.ChannelsPopupOpen ? 1f : placement.Opacity);
-        DrawPanel(canvas, player.Voice, chat, chat.VisibleLines, box, _lastPopupScale, editPreview, fromTop);
+        if (collapsed) LastBounds = DrawCollapsedPill(canvas, chat, box, _lastPopupScale, fromTop, fromRight);
+        else DrawPanel(canvas, player.Voice, chat, chat.VisibleLines, box, _lastPopupScale, editPreview, fromTop);
         canvas.Renderer.PopOpacity();
     }
 
@@ -160,7 +163,8 @@ internal sealed class MeitouChatPanel
         bool popupBlocksPointer = chat.ChannelsPopupOpen && _lastPopupRect.Contains(canvas.Input.Pointer.X, canvas.Input.Pointer.Y);
         bool barInteractive = !fill && !popupBlocksPointer;
         var tabBar = new UiRect(panel.X + pad, panel.Y + pad, box.Width - pad * 2f, TabHeight * s);
-        var tabsArea = voice.ServerEnabled ? DrawVoiceMuteToggle(canvas, voice, tabBar, s, interactive: barInteractive) : tabBar;
+        var tabsArea = !fill ? DrawCollapseButton(canvas, chat, tabBar, s, interactive: barInteractive) : tabBar;
+        if (voice.ServerEnabled) tabsArea = DrawVoiceMuteToggle(canvas, voice, tabsArea, s, interactive: barInteractive);
         var (tabsOnly, plusR) = SplitChannelsButton(tabsArea, s);
         _lastPlusRect = plusR;
         bool clicked = DrawChannelTabs(canvas, chat, chat.ViewTopic, tabsOnly, s, interactive: barInteractive, registerHitArea: !fill,
@@ -220,6 +224,66 @@ internal sealed class MeitouChatPanel
     /// Whether <paramref name="p"/> lies over the currently open channels popup or its toggle button.
     /// </summary>
     public bool ContainsPopup(Vector2 p) => _lastPopupRect.Contains(p.X, p.Y) || _lastPlusRect.Contains(p.X, p.Y);
+
+    /// <summary>
+    /// Draws a compact <c>Chat</c> expand pill in the dock's anchored corner while collapsed, flashing gold on unread messages and showing a dot for
+    /// unread pings.
+    /// </summary>
+    static UiRect DrawCollapsedPill(KitCanvas canvas, ChatBox chat, UiRect box, float s, bool fromTop, bool fromRight)
+    {
+        float tabPx = TabFontSize * s, padX = 12f * s;
+        string label = Loc.Tr("Chat");
+        float w = MathF.Max(60f * s, canvas.Renderer.MeasureText(label, tabPx) + padX * 2f);
+        float h = (TabHeight + 6f) * s;
+        float x = fromRight ? box.X + box.Width - w : box.X;
+        float y = fromTop ? box.Y : box.Y + box.Height - h;
+        var pill = new UiRect(x, y, w, h);
+
+        canvas.Input.RegisterHitArea(pill);
+        var (hovered, _, clicked, _, _) = canvas.Input.Interact(KitMotion.Id(CollapseBtnId), pill, Loc.Tr("Show chat"));
+        if (clicked) chat.ToggleCollapsed();
+
+        var tokens = canvas.Tokens;
+        bool unreadPing = chat.Pings.HasUnreadOutside([]);
+        bool unreadMsg = chat.Pings.HasUnreadMessageOutside([]);
+        float flash = unreadMsg ? chat.Pings.UnreadPulse() : 0f;
+        var fill = hovered ? Vector4.Lerp(tokens.Plate, tokens.Paper, 0.25f) with { W = 0.90f } : tokens.Plate with { W = 0.78f };
+        var rim = hovered ? tokens.BrassLight with { W = 0.85f } : tokens.PlateRim;
+        var ink = hovered ? tokens.PaperLight : tokens.GreyedBright;
+        if (flash > 0f) (fill, rim, ink) = ApplyUnreadFlash(fill, rim, ink, tokens, flash);
+
+        canvas.Renderer.Rect(pill, fill, 5f * s, rim);
+        canvas.DrawCenteredText(label, pill, tabPx, ink);
+        if (unreadPing) DrawUnread(canvas, pill, s);
+        return pill;
+    }
+
+    /// <summary>
+    /// Draws a compact collapse button (<c>-</c>) on the right end of <paramref name="bar"/> and returns the remaining width for other controls.
+    /// </summary>
+    static UiRect DrawCollapseButton(KitCanvas canvas, ChatBox chat, UiRect bar, float s, bool interactive)
+    {
+        float btnW = 22f * s, gap = TabGap * s;
+        if (bar.Width < btnW + 60f * s) return bar;
+
+        var btnR = new UiRect(bar.X + bar.Width - btnW, bar.Y, btnW, bar.Height);
+        bool hovered = false;
+        if (interactive)
+        {
+            canvas.Input.RegisterHitArea(btnR);
+            var (isHovered, _, clicked, _, _) = canvas.Input.Interact(KitMotion.Id(CollapseBtnId), btnR, Loc.Tr("Hide chat"));
+            hovered = isHovered;
+            if (clicked) chat.ToggleCollapsed();
+        }
+
+        var tokens = canvas.Tokens;
+        var fill = hovered ? Vector4.Lerp(tokens.Plate, tokens.Paper, 0.20f) with { W = 0.85f } : tokens.WellFill with { W = 0.65f };
+        var rim = hovered ? tokens.BrassLight with { W = 0.80f } : tokens.PlateRim with { W = 0.50f };
+        var ink = hovered ? tokens.PaperLight : tokens.GreyedBright;
+        canvas.Renderer.Rect(btnR, fill, 3f * s, rim);
+        canvas.DrawCenteredText("-", btnR, TabFontSize * s, ink);
+        return new UiRect(bar.X, bar.Y, MathF.Max(0f, bar.Width - btnW - gap), bar.Height);
+    }
 
     static (UiRect TabsArea, UiRect ButtonRect) SplitChannelsButton(UiRect bar, float s)
     {

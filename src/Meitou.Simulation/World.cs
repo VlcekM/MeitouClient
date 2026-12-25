@@ -244,6 +244,20 @@ public sealed partial class World : IDisposable
     /// Pending server-wide announcements queued for multiplayer global chat delivery (<see cref="Announce"/>).
     /// </summary>
     readonly List<string> _announcements = [];
+
+    /// <summary>
+    /// Last real second sampled for server property and loose item maintenance.
+    /// </summary>
+    /// <summary>
+    /// Last real-time maintenance pass, in Unix seconds.
+    /// </summary>
+    long _lastMaintenance;
+
+    /// <summary>
+    /// Dedicated-server infrastructure maintenance state (<see cref="Construction.InfrastructureMaintenance"/>).
+    /// </summary>
+    readonly Construction.InfrastructureMaintenance _infrastructure = new();
+
     /// <summary>
     /// The animation system (null: none).
     /// </summary>
@@ -1948,6 +1962,7 @@ public sealed partial class World : IDisposable
 
         // 1. Inputs (serial), then the code mods' modifiers caught up for characters made or changed since the last tick.
         RunInputs(table, prof);
+        if (Settings.Server is not null) MaintainServer();
         _modifiers?.Step();
         AfterPhase?.Invoke(this, "inputs");
 
@@ -2012,6 +2027,21 @@ public sealed partial class World : IDisposable
         Terrain.Take(due);
         Terrain.MoveStanding(Characters, before);
         Maps.Take(due);
+    }
+
+    /// <summary>
+    /// Real deadlines count pauses and downtime. Apply them after commands so ownership changes take effect first.
+    /// </summary>
+    void MaintainServer()
+    {
+        long now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+        if (now == _lastMaintenance) return;
+
+        _lastMaintenance = now;
+        Players.RecordPresence(now);
+        GroundItems.Expire(now);
+        SystemOf<Construction.ConstructionSystem>()?.CheckExpiry(this, now);
+        _infrastructure.StepRealTime(this, now);
     }
 
     /// <summary>
@@ -2294,6 +2324,7 @@ public sealed partial class World : IDisposable
 
             TaskStart.CheckStarts(this);
             prof?.Part("task starts");
+            if (Settings.Server is not null && Beat(30, TickPhases.Infrastructure)) _infrastructure.StepGame(this);
             Claims.Now = Tick;
             if (GoalSources.Active)
                 SquadGoals.Of(this);   // the duties running now refresh their entries; the ones past their 3 s go

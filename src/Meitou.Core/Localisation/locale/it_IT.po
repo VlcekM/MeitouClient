@@ -3462,8 +3462,8 @@ msgstr "Prendi le mod e il loro ordine di caricamento da questo salvataggio:"
 msgid "Tech level:"
 msgstr "Livello tecnologico:"
 
-msgid "Bugs and other reports become public GitHub issues (with version, settings and load order); feature requests are posted to #suggestions on Discord."
-msgstr "I bug e le altre segnalazioni diventano issue pubbliche su GitHub (con versione, impostazioni e ordine di caricamento); le richieste di funzionalità vengono pubblicate in #suggestions su Discord."
+msgid "Tell us what went wrong or what you think. It becomes a public issue on GitHub, with your Meitou version, settings and load order."
+msgstr "Dicci cosa è andato storto o cosa ne pensi. Diventa una segnalazione pubblica su GitHub, con la tua versione di Meitou, le tue impostazioni e il tuo ordine di caricamento."
 
 msgid "Temperature"
 msgstr "Temperatura"
@@ -3497,9 +3497,6 @@ msgstr "Risoluzione delle texture; le modifiche al terreno richiedono un riavvio
 
 msgid "Thanks for the feedback! It is now issue #{1} on GitHub."
 msgstr "Grazie per il feedback! Ora è la segnalazione #{1} su GitHub."
-
-msgid "Thanks for the feedback! It is now a post in #suggestions on Discord."
-msgstr "Grazie per il feedback! Ora è un post in #suggestions su Discord."
 
 msgid "That key is reserved. Choose another key, or Esc to cancel."
 msgstr "Quel tasto è riservato. Scegli un altro tasto, o Esc per annullare."
@@ -8610,6 +8607,15 @@ msgstr "---Offerte di proprietà---"
 msgid "The host gave this faction to {1}."
 msgstr "L'host ha assegnato questa fazione a {1}."
 
+msgid "The server stops in {1}."
+msgstr "Il server si arresta tra {1}."
+
+msgid "The server stops in {1}: {2}"
+msgstr "Il server si arresta tra {1}: {2}"
+
+msgid "The server is not stopping after all."
+msgstr "Alla fine il server non si arresta."
+
 msgid "{1} joined the game."
 msgstr "{1} è entrato nella partita."
 
@@ -9692,6 +9698,9 @@ msgstr "Cancello:"
 msgid "Reclaimed by eminent domain in {1,num} hours; your faction is paid c.{2,num}. Empty it before then."
 msgstr "Espropriato tra {1,num} ore; la tua fazione riceve c.{2,num}. Svuotalo prima."
 
+msgid "Expires in:"
+msgstr "Scade tra:"
+
 msgid "Reclaimed in:"
 msgstr "Espropriato tra:"
 
@@ -9862,6 +9871,9 @@ msgstr "Equipaggiato"
 
 msgid "Outpost"
 msgstr "Avamposto"
+
+msgid "Outposts"
+msgstr "Avamposti"
 
 msgid "Near {1}"
 msgstr "Vicino a {1}"
@@ -11220,6 +11232,12 @@ msgstr "Ricomparsa dei nidi"
 
 msgid "A wiped-out nest stands again after this many game hours (0: never)."
 msgstr "Un nido annientato ricompare dopo queste ore di gioco (0: mai)."
+
+msgid "Relocate nests"
+msgstr "Sposta i nidi"
+
+msgid "When nests respawn, try a new spot in the same zone."
+msgstr "Quando un nido ricompare, cerca un altro posto nella stessa zona."
 
 msgid "Loot respawn"
 msgstr "Ricomparsa del bottino"
@@ -12946,3 +12964,87 @@ msgstr "{1} ({2})"
 
 msgid "{1} unavailable ({2}), using {3}"
 msgstr "{1} non disponibile ({2}), in uso {3}"
+msgid "Voice"
+msgstr "Voce"
+
+msgid "Toggle Chat"
+msgstr "Mostra/nascondi chat"
+
+msgid "On a server: show or hide the chat panel."
+msgstr "Su un server: mostra o nascondi il pannello della chat."
+
+msgid "Hide chat"
+msgstr "Nascondi chat"
+
+msgid "Show chat"
+msgstr "Mostra chat"
+
+msgid "Show town limits"
+msgstr "Mostra limiti città"
+
+msgid "Draws town limits as a white circle with a fading wall in build mode and when hovering the town panel."
+msgstr "Disegna i limiti della città come un cerchio bianco con un muro sfumato in modalità costruzione e passando sul pannello della città."
+
+msgid "Limits"
+msgstr "Limiti"
+
+
+msgid "Weapons"
+msgstr "Armi"
+
+msgid "Crossbows"
+msgstr "Balestre"
+
+msgid "Bags"
+msgstr "Borse"
+
+msgid "Limbs"
+msgstr "Arti"
+
+msgid "Food"
+msgstr "Cibo"
+
+msgid "Medical"
+msgstr "Medico"
+
+msgid "Maps"
+msgstr "Mappe"
+
+msgid "{1} listed"
+msgstr "{1} in elenco"
+
+msgid "No orders"
+msgstr "Nessun ordine"
+
+msgid "{1} sell"
+msgstr "{1} vendita"
+
+msgid "{1} buy"
+msgstr "{1} acquisto"
+
+msgid "Show only listed"
+msgstr "Mostra solo in elenco"
+
+msgid "Select an item or Houses on the left to inspect market orders."
+msgstr "Seleziona un oggetto o Case a sinistra per vedere gli ordini di mercato."
+
+msgid "Filter shop, town, owner, or quality..."
+msgstr "Filtra negozio, città, proprietario o qualità..."
+
+msgid "Qty"
+msgstr "Qtà"
+
+msgid "Distance"
+msgstr "Distanza"
+
+msgid "No active orders for this item."
+msgstr "Nessun ordine attivo per questo oggetto."
+
+msgid "No orders match your filter."
+msgstr "Nessun ordine corrisponde al filtro."
+
+msgid "No houses match your filter."
+msgstr "Nessuna casa corrisponde al filtro."
+
+msgid "Filter house, town, or owner..."
+msgstr "Filtra casa, città o proprietario..."

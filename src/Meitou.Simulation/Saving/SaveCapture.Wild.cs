@@ -166,9 +166,22 @@ public static partial class SaveCapture
 
             FcsRecord? state = null;
             if (held && _entries.TryGetValue(id.Instance, out var entry) && entry.States.Count > 0)
+            {
                 state = _byId.GetValueOrDefault(entry.States[0]);
+                if (site.OriginalSpot is not null && _population.WildCentreOf(site.Index) is { } at &&
+                    (entry.Position.X != at.X || entry.Position.Z != at.Y))
+                    entry.Position = NestPosition(at);
+            }
 
             state ??= NewState(site, nest);
+            if (site.OriginalSpot is { } origin)
+            {
+                state.Floats[WildSite.OriginalX] = origin.X;
+                state.Floats[WildSite.OriginalZ] = origin.Y;
+                state.Bools["discovered"] = false;
+                state.Bools["explored"] = false;
+                state.Bools["recently discovered"] = false;
+            }
 
             // Loaded once: `started` (Observed: set on most nests near the player's path, meaning not decoded).
             if (_population.WildCentreOf(site.Index) is not null) state.Bools["started"] = true;
@@ -186,6 +199,11 @@ public static partial class SaveCapture
         }
 
         /// <summary>
+        /// Ground position for a new or relocated nest.
+        /// </summary>
+        Vector3 NestPosition(Vector2 centre) => new(centre.X, _world.Walkability.GroundHeight(centre.X, centre.Y), centre.Y);
+
+        /// <summary>
         /// A new entry and GAMESTATE_TOWN for a nest that has loaded, remembered by the population; the town list is made first if needed.
         /// </summary>
         FcsRecord NewState(WildSite site, TownData nest)
@@ -197,7 +215,7 @@ public static partial class SaveCapture
             {
                 Id = QuickNumberId(Next()),
                 Target = nest.Id,
-                Position = new Vector3(centre.X, _world.Walkability.GroundHeight(centre.X, centre.Y), centre.Y),
+                Position = NestPosition(centre),
                 Rotation = new Quaternion(0, 0, 0, 0),
             };
             var state = new FcsRecord

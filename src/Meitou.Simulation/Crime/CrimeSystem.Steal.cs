@@ -587,13 +587,20 @@ public sealed partial class CrimeSystem
     /// stolen from them; with <see cref="World.PickUpTheftFix"/> (Meitou) against <paramref name="owner"/> with the item's owner character
     /// <paramref name="ownerCharacter"/> as the victim. Thievery XP 20; no steal roll.
     /// </summary>
-    public void StolePickUp(World world, int thief, int owner, CharacterId ownerCharacter, string building)
+    public void StolePickUp(World world, int thief, int owner, CharacterId ownerCharacter, string building) =>
+        StolePickUp(world, thief, owner, ownerCharacter, building, newTheft: true);
+
+    /// <summary>
+    /// Taking goods already marked stolen from this owner still risks a witness, but earns no further Thievery XP.
+    /// </summary>
+    internal void StolePickUp(World world, int thief, int owner, CharacterId ownerCharacter, string building, bool newTheft)
     {
         if (world.Characters.Cold(thief) is not { } c || owner < 0 || owner == c.Faction) return;
 
         var (faction, victim) = world.PickUpTheftFix ? (owner, ownerCharacter) : (world.Fixtures.OwnerOf(building), ResidentVictim(world, building));
         SetPending(world, thief, CrimeCode.Theft, faction, victim, MinTimer);
-        if (c.Stats is { } stats && c.Race is { } race)
+
+        if (newTheft && c.Stats is { } stats && c.Race is { } race)
             Xp?.Continuous(stats, race, StatsEnumerated.Thieving, 1, PickUpXp, ExperienceSource.Thievery);
     }
 }

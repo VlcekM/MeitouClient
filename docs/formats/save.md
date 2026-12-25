@@ -354,7 +354,8 @@ or has a faction whose owner is not the host's seat or that has leaders
   strings, never by the indexes of a mod list. `mode` is `PlayerMode` (0 shared coop, 1 free clans); `mutualWar: true` only when
   [mutual war](../simulation.md#mutual-war) is on (absent: off); `start`, the record id of the start the game was begun with, which a
   [clan restart](../simulation.md#players) takes (absent: the Wanderer start). Each clan, in the order founded (the order it
-  is numbered in): `id`, `name`, `factionName` (only when renamed), `dissolved` (`true` only for a [dissolved clan](../simulation.md#dissolved-clans)), `money`, `squadAi` (the `SquadAi` flags), `banditsLoot`, `known` (ids of the
+  is numbered in): `id`, `name`, optional `lastOnlineUtc` and `dissolvedUtc` (Unix seconds for server presence and the claim window),
+  `factionName` (only when renamed), `dissolved` (`true` only for a [dissolved clan](../simulation.md#dissolved-clans)), `money`, `squadAi` (the `SquadAi` flags), `banditsLoot`, `known` (ids of the
   factions met, clans too), `towns` (`{ instance, flags }` by placed-town instance id, `TownKnowledge` flags) and `factions`: per game data faction
   `{ id, relation, war, trust, rank }` (that faction's relation towards the clan, the clan's war flag, global trust and rank; coexistence follows from
   the records). That is what the capture keeps of the player faction (money, name, squad AI, `bl`, towns, factions met, maps read), and the optional
@@ -888,7 +889,9 @@ TOWN has `type` 0 becomes a nest at the entry's position; its handle is the `han
 `Nest state` is read. Entries (**Observed**, three base-game saves: 13, 150, 150): id `<n>-quick.save-INGAME`, zero quaternion, state `<id>-S5e` named
 `Nest state <TOWN name> <k>` (`k` a rising number with gaps), keys `hand` (type 85, a town container `C`), `started`, `explored`,
 `recently discovered`, `discovered`, `ded`, `is nest` true, `faction`, `artifacts count`, floats `popd2` (= the TOWN's `nest resident population` in every sample) and
-`pop2` (≤ it), `popd`, `pop`, `tod` (0); some have `zzX0` / `zzY0`; Meitou's `meitou wiped since` (float, the game hour the server's
+`pop2` (≤ it), `popd`, `pop`, `tod` (0). A [relocated nest](../simulation.md#nest-respawn-meitou-only) keeps its instance at the new
+position and two floats `meitou nest origin x` and `meitou nest origin z` for matching the original layout roll.
+Some have `zzX0` / `zzY0`; Meitou's `meitou wiped since` (float, the game hour the server's
 [nest respawn](../simulation.md#nest-respawn-meitou-only) first found it `ded`, written only while it waits) and `meitou loot since` (float, the
 game hour the server's [loot respawn](../simulation.md#loot-respawn-meitou-only) first found a camp item gone, written only while one is missing;
 a level town's state has it too, and `meitou uniques since`, float, the game hour the server's

@@ -18,7 +18,7 @@ sealed class AdminChat(ReplicationHub hub)
     /// <summary>
     /// Keep the original API fields alongside the displayed name and body. Never send the private sender tag.
     /// </summary>
-    sealed record Message(Guid Id, DateTime Time, string Channel, string Sender, string Text, bool IsAdmin,
+    sealed record Message(Guid Id, DateTime Time, string Channel, string ChannelKind, string Sender, string Text, bool IsAdmin,
         string Name, string Body, bool IsShout, string? Tooltip, string TagInk, string TimeInk, string NameInk, string TextInk, Mark[] Marks);
 
     /// <summary>
@@ -41,10 +41,11 @@ sealed class AdminChat(ReplicationHub hub)
             ? [.. hub.Players.Where(p => p.Connected).Select(p => p.Name)]
             : [];
         var entry = ChatLog.Delivered(line, names);
+        string kind = line.Channel.ToString();
         string channel = entry.Topic is { IsCustom: true } && line.CustomChannelName.Length > 0
             ? line.CustomChannelName
-            : line.Channel.ToString();
-        var message = new Message(Guid.NewGuid(), time, channel, line.Sender, line.Text, line.IsAdmin,
+            : kind;
+        var message = new Message(Guid.NewGuid(), time, channel, kind, line.Sender, line.Text, line.IsAdmin,
             entry.Sender, entry.Text, entry.IsShout, ChatInk.NameTooltip(entry),
             PlayerInterface.Tag(ChatInk.Tag(entry.Topic)), PlayerInterface.Tag(ChatInk.Time),
             PlayerInterface.Tag(ChatInk.NameOf(entry)), PlayerInterface.Tag(ChatInk.Text),

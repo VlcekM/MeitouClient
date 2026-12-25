@@ -23,6 +23,9 @@ const { title, description = 'MeitouClient: a .NET reimplementation of the Kensh
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="description" content={description} />
+    {Astro.routePattern !== '/404' && (
+      <link rel="canonical" href={new URL(Astro.url.pathname, Astro.site)} />
+    )}
     <link rel="icon" href="/favicon.ico" />
     <title>{title}</title>
     <script is:inline>

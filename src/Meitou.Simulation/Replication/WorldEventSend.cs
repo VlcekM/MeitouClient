@@ -78,9 +78,30 @@ public sealed class WorldEventSend
         writer.Reset();
         writer.WriteVarUInt((ulong)admitted.Count);
         writer.WriteVarInt(Tick);
-        foreach (int index in admitted) writer.WriteBytes(EncodedAt(index));
+        foreach (int index in admitted) WriteEvent(writer, index, viewer);
 
         return writer.WrittenMemory;
+    }
+
+    /// <summary>
+    /// Writes event <paramref name="index"/> for <paramref name="viewer"/>, reusing the cached bytes when viewer resolution leaves it unchanged.
+    /// </summary>
+    void WriteEvent(WireWriter writer, int index, EventViewer viewer)
+    {
+        if (_events[index] is FloaterWorldEvent floater)
+        {
+            var resolved = floater.ForViewer(viewer);
+            if (!ReferenceEquals(resolved, floater))
+            {
+                var scratch = s_event ??= new WireWriter(64);
+                scratch.Reset();
+                WorldEventEncoder.Write(scratch, resolved, Tick, _assets);
+                writer.WriteBytes(scratch.Written);
+                return;
+            }
+        }
+
+        writer.WriteBytes(EncodedAt(index));
     }
 
     /// <summary>

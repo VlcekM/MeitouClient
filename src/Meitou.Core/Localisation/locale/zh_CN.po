@@ -1495,9 +1495,6 @@ msgstr "已恢复默认设置。"
 msgid "Thanks for the feedback! It is now issue #{1} on GitHub."
 msgstr "感谢反馈！它现在是 GitHub 上的 issue #{1}。"
 
-msgid "Thanks for the feedback! It is now a post in #suggestions on Discord."
-msgstr "感谢反馈！它现在已发布到 Discord 的 #suggestions。"
-
 msgid "That key is reserved. Choose another key, or Esc to cancel."
 msgstr "该按键已被占用。请另选一个键，或按 Esc 取消。"
 
@@ -5317,8 +5314,8 @@ msgstr "谢谢"
 msgid "COPY LINK"
 msgstr "复制链接"
 
-msgid "Bugs and other reports become public GitHub issues (with version, settings and load order); feature requests are posted to #suggestions on Discord."
-msgstr "错误和其他报告会成为 GitHub 上的公开 issue（附带版本、设置和加载顺序）；功能请求会发布到 Discord 的 #suggestions。"
+msgid "Tell us what went wrong or what you think. It becomes a public issue on GitHub, with your Meitou version, settings and load order."
+msgstr "告诉我们出了什么问题或你的想法。它会成为 GitHub 上的公开 issue，附带你的 Meitou 版本、设置和加载顺序。"
 
 msgid "What happened"
 msgstr "发生了什么"
@@ -9425,6 +9422,15 @@ msgstr "---财产提议---"
 msgid "The host gave this faction to {1}."
 msgstr "主机已将此势力移交给{1}。"
 
+msgid "The server stops in {1}."
+msgstr "服务器将在 {1} 后停止。"
+
+msgid "The server stops in {1}: {2}"
+msgstr "服务器将在 {1} 后停止：{2}"
+
+msgid "The server is not stopping after all."
+msgstr "服务器停止已取消。"
+
 msgid "{1} joined the game."
 msgstr "{1}加入了游戏。"
 
@@ -10501,6 +10507,9 @@ msgstr "大门："
 msgid "Reclaimed by eminent domain in {1,num} hours; your faction is paid c.{2,num}. Empty it before then."
 msgstr "{1,num}小时后被征收；你的势力将获得c.{2,num}。请在此之前清空。"
 
+msgid "Expires in:"
+msgstr "消失倒计时："
+
 msgid "Reclaimed in:"
 msgstr "征收倒计时："
 
@@ -10670,6 +10679,9 @@ msgid "Equipped"
 msgstr "已装备"
 
 msgid "Outpost"
+msgstr "前哨站"
+
+msgid "Outposts"
 msgstr "前哨站"
 
 msgid "Near {1}"
@@ -12026,6 +12038,12 @@ msgstr "巢穴重生"
 
 msgid "A wiped-out nest stands again after this many game hours (0: never)."
 msgstr "被清空的巢穴在这么多游戏小时后重新出现（0：从不）。"
+
+msgid "Relocate nests"
+msgstr "迁移巢穴"
+
+msgid "When nests respawn, try a new spot in the same zone."
+msgstr "巢穴重生时，在同一区域内尝试寻找新位置。"
 
 msgid "Loot respawn"
 msgstr "战利品刷新"
@@ -13749,3 +13767,87 @@ msgstr "{1} ({2})"
 
 msgid "{1} unavailable ({2}), using {3}"
 msgstr "{1} 不可用（{2}），正在使用 {3}"
+msgid "Voice"
+msgstr "语音"
+
+msgid "Toggle Chat"
+msgstr "切换聊天"
+
+msgid "On a server: show or hide the chat panel."
+msgstr "在服务器上：显示或隐藏聊天面板。"
+
+msgid "Hide chat"
+msgstr "隐藏聊天"
+
+msgid "Show chat"
+msgstr "显示聊天"
+
+msgid "Show town limits"
+msgstr "显示城镇边界"
+
+msgid "Draws town limits as a white circle with a fading wall in build mode and when hovering the town panel."
+msgstr "在建造模式及悬停城镇面板时，以白色圆圈和渐变透明的墙显示城镇边界。"
+
+msgid "Limits"
+msgstr "边界"
+
+
+msgid "Weapons"
+msgstr "武器"
+
+msgid "Crossbows"
+msgstr "弩"
+
+msgid "Bags"
+msgstr "背包"
+
+msgid "Limbs"
+msgstr "义肢"
+
+msgid "Food"
+msgstr "食物"
+
+msgid "Medical"
+msgstr "医疗"
+
+msgid "Maps"
+msgstr "地图"
+
+msgid "{1} listed"
+msgstr "{1} 条挂牌"
+
+msgid "No orders"
+msgstr "暂无订单"
+
+msgid "{1} sell"
+msgstr "{1} 卖单"
+
+msgid "{1} buy"
+msgstr "{1} 买单"
+
+msgid "Show only listed"
+msgstr "仅显示已挂牌"
+
+msgid "Select an item or Houses on the left to inspect market orders."
+msgstr "请在左侧选择物品或房屋以查看市场订单。"
+
+msgid "Filter shop, town, owner, or quality..."
+msgstr "筛选商店、城镇、所有者或品质..."
+
+msgid "Qty"
+msgstr "数量"
+
+msgid "Distance"
+msgstr "距离"
+
+msgid "No active orders for this item."
+msgstr "该物品暂无活跃订单。"
+
+msgid "No orders match your filter."
+msgstr "没有符合筛选条件的订单。"
+
+msgid "No houses match your filter."
+msgstr "没有符合筛选条件的房屋。"
+
+msgid "Filter house, town, or owner..."
+msgstr "筛选房屋、城镇或所有者..."

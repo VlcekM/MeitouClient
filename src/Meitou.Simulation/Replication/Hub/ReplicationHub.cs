@@ -113,17 +113,17 @@ public sealed class ReplicationHub : IDisposable
         _listener = listener;
         _settings = settings ?? new HubSettings();
         Stats = new HubStats();
-        var allowlist = new HubAllowlist(_settings.AllowlistFile);
+        Allowlist = new HubAllowlist(_settings.AllowlistFile);
         _moderation = new HubModeration(_settings, _replies);
         var rules = new HubRules(_settings.RulesFile, _replies, _moderation);
-        _host = new HubHost(_settings, _replies, allowlist, _moderation);
+        _host = new HubHost(_settings, _replies, Allowlist, _moderation);
         var admins = new HubAdmins(_settings, _replies);
         _chat = new HubChat(_settings, _moderation);
         _chatChannels = new HubChatChannels(_settings, _moderation);
         _chat.Channels = _chatChannels;
         admins.ChatChannels = _chatChannels;
         _voice = new HubVoice(_settings, _moderation, _chat);
-        _inbound = new HubInbound(_settings, Stats, new CommandWire(mods), _replies, _host, admins, allowlist, _moderation, rules, _chat,
+        _inbound = new HubInbound(_settings, Stats, new CommandWire(mods), _replies, _host, admins, Allowlist, _moderation, rules, _chat,
             _chatChannels, _voice);
         _joiner = new SeatJoiner(_settings, _replies, _moderation, rules, _chatChannels);
         int threads = Math.Max(1, Math.Max(_settings.EncodeThreads, _settings.FanOutThreads));
@@ -205,6 +205,7 @@ public sealed class ReplicationHub : IDisposable
         int sendRate = Math.Max(1, server.SendRate);
         _joiner.Step(world, _clients, _sender.Epoch, sendRate);
         _inbound.Refresh(world, _clients);
+        _voice.Refresh(world, _clients);
         _inbound.Cull(world, _clients);
         foreach (string line in world.TakeAnnouncements()) _chat.AnnounceWorld(_clients, line);
         Stats.Pump.Add(HubStats.MsSince(start));
@@ -222,6 +223,7 @@ public sealed class ReplicationHub : IDisposable
         _sender.Settle();
         _joiner.NewWorld();
         HubInbound.Reseat(_clients);
+        HubVoice.DropRoutes(_clients);
         _world = world;
     }
 
@@ -249,6 +251,18 @@ public sealed class ReplicationHub : IDisposable
 
         return _world is { } world ? _moderation.Carry(world, _clients, ModerationActor.Server, kind, text) : HostResult.Busy;
     }
+
+    /// <summary>
+    /// The server's allowlist, for its operator (RCON's <c>allow</c>, <c>disallow</c> and <c>allowlist</c>).
+    /// </summary>
+    internal HubAllowlist Allowlist { get; }
+
+    /// <summary>
+    /// Gives a faction or recovers an ownership as the server's operator (<see cref="HubHost.Operate"/>), on the tick thread. Busy before the first
+    /// frame.
+    /// </summary>
+    internal HostResult Operate(HostRequestKind kind, string text) =>
+        _world is { } world ? HubHost.Operate(world, _clients, kind, text) : HostResult.Busy;
 
     /// <summary>
     /// Announces <paramref name="text"/> to every player as the server's operator (the control channel's <c>server-say</c>, docs/replication.md "Chat"),

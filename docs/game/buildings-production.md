@@ -636,9 +636,12 @@ It runs once a frame while the held building has sockets, and not at all for any
 
 ### Town range ring
 
-Meitou only (the original draws no town range): while build mode holds a building, each player outpost's radius
-([centre and radius](#placement), "Centre, radius and placement-time merge") is drawn as a red band 10 units wide inside the
-radius, on the terrain, fainter where the scene hides it (`TownRangeRing`, rebuilt when the outposts change).
+Meitou only (the original draws no town range): when `Show town limits` is on (default, Interface settings and Meitou UI build mode),
+each player outpost in build mode and the town shown by the hovered bottom-right town panel draw their radius
+([centre and radius](#placement), "Centre, radius and placement-time merge") as a white circle on the ground with a 6-unit inward-fading
+ground strip and a 20-unit tall vertical white gradient wall fading to transparent at the top. When `Show town limits` is off, build mode
+keeps the red band (10 units wide inside the radius) while holding a building. Both are drawn fainter where the scene hides them
+(`TownRangeRing`, rebuilt when the shown towns change).
 
 ### Upgrades
 

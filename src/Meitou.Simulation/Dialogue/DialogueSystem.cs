@@ -143,6 +143,11 @@ public interface IDialogueSource
     /// The character trading window open for <paramref name="seat"/> (seat 0's only by default).
     /// </summary>
     CharacterTradeView? PublishCharacterTrade(PlayerSeat seat) => seat.Id == 0 ? PublishCharacterTrade() : null;
+
+    /// <summary>
+    /// The last camera cut to an announcing character for <paramref name="faction"/> (the first faction's only by default).
+    /// </summary>
+    CameraCut? PublishCut(PlayerFaction faction) => faction.Ordinal == 0 ? PublishCut() : null;
 }
 
 /// <summary>
@@ -1378,7 +1383,9 @@ public sealed partial class DialogueSystem : ITickSystem, IStateHashed, IDialogu
     /// <inheritdoc/>
     public CharacterTradeView? PublishCharacterTrade(PlayerSeat seat) => _characterTrading.ViewOf(seat.Id);
     /// <inheritdoc/>
-    public CameraCut? PublishCut() => _cuts.Published;
+    public CameraCut? PublishCut() => _cuts.PublishedFor(0);
+    /// <inheritdoc/>
+    public CameraCut? PublishCut(PlayerFaction faction) => _cuts.PublishedFor(faction.Ordinal);
 
     /// <summary>
     /// EV_BOUGHT_ME_FROM_SLAVERY.

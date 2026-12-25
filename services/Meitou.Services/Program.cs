@@ -33,7 +33,6 @@ static void AddServices(WebApplicationBuilder builder, Config config)
     builder.Services.AddSingleton(NewReleases);
     builder.Services.AddSingleton<Reporters>();
     builder.Services.AddSingleton<GithubAuth>();
-    builder.Services.AddSingleton<DiscordSuggestions>();
     builder.Services.AddSingleton<Feedback>();
     builder.Services.AddSingleton<Bench>();
     builder.Services.AddSingleton<Servers>();
@@ -184,7 +183,7 @@ static void MapServers(WebApplication app)
 // CORS for the site's pages (a plain GET, so no preflight): the allowed origin is echoed; Vary keeps caches from mixing origins.
 static void AllowSite(HttpContext ctx)
 {
-    string[] siteOrigins = ["https://meitou.kenshi.wiki", "http://localhost:4321"];
+    string[] siteOrigins = ["https://meitou.martinvlcek.sk", "http://localhost:4321"];
     string origin = ctx.Request.Headers.Origin.ToString();
     if (siteOrigins.Contains(origin)) ctx.Response.Headers.AccessControlAllowOrigin = origin;
     ctx.Response.Headers.Vary = "Origin";

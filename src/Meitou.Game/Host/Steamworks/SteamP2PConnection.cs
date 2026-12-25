@@ -104,6 +104,11 @@ sealed unsafe class SteamP2PConnection : IConnection
     long _bytesReceived;
 
     /// <summary>
+    /// Who is offered an unreliable message before it is queued (<see cref="UnreliableReceived"/>).
+    /// </summary>
+    UnreliableHandler? _unreliableReceived;
+
+    /// <summary>
     /// A connection on <paramref name="handle"/> to <paramref name="remote"/>; <see cref="SteamNetwork"/> makes them.
     /// </summary>
     internal SteamP2PConnection(SteamSockets sockets, SteamNetwork network, uint handle, string remote, ulong steamId, bool connected)
@@ -189,6 +194,13 @@ sealed unsafe class SteamP2PConnection : IConnection
         return true;
     }
 
+    /// <inheritdoc />
+    public UnreliableHandler? UnreliableReceived
+    {
+        get => Volatile.Read(ref _unreliableReceived);
+        set => Volatile.Write(ref _unreliableReceived, value);
+    }
+
     /// <summary>
     /// Sends a single unreliable datagram prefixed with <see cref="SteamMessageFraming.Unreliable"/> without blocking or consuming the reliable chunk stream.
     /// </summary>
@@ -261,11 +273,13 @@ sealed unsafe class SteamP2PConnection : IConnection
         if (chunk.Length > 0 && chunk[0] == SteamMessageFraming.Unreliable)
         {
             var body = chunk[1..];
-            if (body.Length <= IConnection.MaxUnreliableBytes && _inbound.Bytes <= MaxInboundBytes / 2)
-            {
-                Interlocked.Add(ref _bytesReceived, body.Length);
-                _inbound.TryWrite(body);
-            }
+            if (body.Length > IConnection.MaxUnreliableBytes) return;
+
+            bool taken = UnreliableReceived?.Invoke(body) == true;
+            if (!taken && _inbound.Bytes > MaxInboundBytes / 2) return;
+
+            Interlocked.Add(ref _bytesReceived, body.Length);
+            if (!taken) _inbound.TryWrite(body);
             return;
         }
 

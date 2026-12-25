@@ -280,10 +280,8 @@ sealed class FeedbackCapture(GameHost host)
             if (result.Error is { } error) host.Player.FeedbackPanel.FeedbackProgress(error, error: true);
             else
             {
-                Console.WriteLine(result.Discord
-                    ? $"feedback  sent: Discord {result.Url}"
-                    : $"feedback  sent: issue #{result.Number} {result.Url}");
-                host.Player.FeedbackPanel.FeedbackSent(result.Number, result.Url!, result.Discord);
+                Console.WriteLine($"feedback  sent: issue #{result.Number} {result.Url}");
+                host.Player.FeedbackPanel.FeedbackSent(result.Number, result.Url!);
             }
         }
         else if (_feedbackSend is not null && Volatile.Read(ref _feedbackStatus) is var status && status != _feedbackStatusShown)

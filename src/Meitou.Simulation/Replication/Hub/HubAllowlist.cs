@@ -54,8 +54,59 @@ sealed class HubAllowlist(string? file)
             if (File.Exists(file) && _listed.Contains(identity)) return true;
 
             Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(file))!);
-            File.AppendAllLines(file, [$"{identity}  # {Comment(name)}"]);
+
+            // a hand-edited file may end without a line break: the entry would land in the last line's comment
+            string lead = File.Exists(file) && File.ReadAllText(file) is { Length: > 0 } text && text[^1] != '\n' ? Environment.NewLine : "";
+            File.AppendAllLines(file, [$"{lead}{identity}  # {Comment(name)}"]);
             Console.WriteLine($"hub       {name} ({Protocol.JoinProof.Short(identity)}) was added to the allowlist {file}");
+            return true;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            Console.Error.WriteLine($"hub       the allowlist {file} cannot be written: {e.Message}");
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// Whether the server keeps an allowlist now: without its file everyone may join.
+    /// </summary>
+    public bool Exists => file is not null && File.Exists(file);
+
+    /// <summary>
+    /// The identities the file lists, in its order, each with its comment ("" for none); empty without the file, null when it cannot be read.
+    /// </summary>
+    public IReadOnlyList<(string Identity, string Name)>? Entries()
+    {
+        if (!Exists) return [];
+
+        try
+        {
+            return [.. File.ReadAllLines(file!).Select(line => (Entry(line), Name(line))).Where(e => e.Item1.Length > 0)];
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            Console.Error.WriteLine($"hub       the allowlist {file} cannot be read: {e.Message}");
+            return null;
+        }
+    }
+
+    /// <summary>
+    /// Takes <paramref name="identity"/> off the file, keeping its other lines; the file stays when that was the last one, so nobody joins. False
+    /// when it cannot be written.
+    /// </summary>
+    public bool Remove(string identity)
+    {
+        if (!Exists) return false;
+
+        try
+        {
+            string[] kept = [.. File.ReadAllLines(file!).Where(line => Entry(line) != identity)];
+            string draft = file + ".tmp";
+            File.WriteAllLines(draft, kept);
+            File.Move(draft, file!, overwrite: true);
+            _readAt = null;
+            Console.WriteLine($"hub       {Protocol.JoinProof.Short(identity)} was taken off the allowlist {file}");
             return true;
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
@@ -89,5 +140,14 @@ sealed class HubAllowlist(string? file)
     {
         int comment = line.IndexOf('#');
         return (comment >= 0 ? line[..comment] : line).Trim();
+    }
+
+    /// <summary>
+    /// The comment of a line, which names the player (empty: none).
+    /// </summary>
+    static string Name(string line)
+    {
+        int comment = line.IndexOf('#');
+        return comment >= 0 ? line[(comment + 1)..].Trim() : "";
     }
 }

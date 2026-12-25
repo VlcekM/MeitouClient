@@ -279,7 +279,12 @@ public sealed class PickUps : ITaskHandler, IOrderOwner
 
                 // Task_Pickup: another faction's item taken inside a building is a Theft.
                 if (item.OwnedBy >= 0 && item.OwnedBy != c.Faction && world.Sight.BuildingOf(s) is { } inside)
-                    world.SystemOf<Crime.CrimeSystem>()?.StolePickUp(world, s, item.OwnedBy, owner, inside);
+                {
+                    // Dropping stolen goods preserves their mark. Only a new theft earns experience.
+                    bool newTheft = mark.Faction != item.OwnedBy;
+                    world.SystemOf<Crime.CrimeSystem>()?.StolePickUp(world, s, item.OwnedBy, owner, inside, newTheft);
+                }
+
                 if (wear) assembly?.RefreshEquipment(c);
                 world.EmitSound(SoundKind.PickedUp, s, next[s].Position);
 

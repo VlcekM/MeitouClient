@@ -231,12 +231,13 @@ sealed class FurnitureUse(PlayerInterface player)
         if (cage.Owner == player.Viewer.Faction) OwnCageVerbs(verbs, cage, occupied, clicked);
         else OtherCageVerbs(verbs, cage, occupied, selection, clicked);
 
-        // Cages without occupant selection open no side menu for their prisoner: offer the admin pick-up row here too.
+        // Cages without occupant selection have no prisoner menu, so show the multiplayer pick-up options here.
         if (occupied && !cage.OccupantSelection
-            && player.Session.CurrentSnapshot.Characters.FirstOrDefault(c => c.Id == cage.Occupant) is { } prisoner
-            && player.ContextMenuWindow.CanAdminPickUp(prisoner))
+            && player.Session.CurrentSnapshot.Characters.FirstOrDefault(c => c.Id == cage.Occupant) is { } prisoner)
         {
-            verbs.Add(player.ContextMenuWindow.AdminPickUpVerb(prisoner));
+            var menu = player.ContextMenuWindow;
+            if (prisoner.Prison is { Locked: false } && menu.OfferPickUpVerb(prisoner) is { } offer) verbs.Add(offer);
+            if (menu.CanAdminPickUp(prisoner)) verbs.Add(menu.AdminPickUpVerb(prisoner));
         }
 
         return verbs;

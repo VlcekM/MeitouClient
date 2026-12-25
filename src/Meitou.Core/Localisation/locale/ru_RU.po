@@ -3462,8 +3462,8 @@ msgstr "Взять моды и их порядок загрузки из это�
 msgid "Tech level:"
 msgstr "Тех. уровень:"
 
-msgid "Bugs and other reports become public GitHub issues (with version, settings and load order); feature requests are posted to #suggestions on Discord."
-msgstr "Ошибки и прочие отчёты становятся публичными задачами на GitHub (с версией, настройками и порядком загрузки); предложения функций публикуются в #suggestions в Discord."
+msgid "Tell us what went wrong or what you think. It becomes a public issue on GitHub, with your Meitou version, settings and load order."
+msgstr "Расскажите, что пошло не так или что вы думаете. Это станет публичной задачей на GitHub с вашей версией Meitou, настройками и порядком загрузки."
 
 msgid "Temperature"
 msgstr "Температура"
@@ -3497,9 +3497,6 @@ msgstr "Разрешение текстур; изменения местност
 
 msgid "Thanks for the feedback! It is now issue #{1} on GitHub."
 msgstr "Спасибо за отзыв! Теперь это задача #{1} на GitHub."
-
-msgid "Thanks for the feedback! It is now a post in #suggestions on Discord."
-msgstr "Спасибо за отзыв! Теперь это публикация в #suggestions в Discord."
 
 msgid "That key is reserved. Choose another key, or Esc to cancel."
 msgstr "Эта клавиша зарезервирована. Выберите другую или нажмите Esc для отмены."
@@ -8613,6 +8610,15 @@ msgstr "---Предложения имущества---"
 msgid "The host gave this faction to {1}."
 msgstr "Хост передал эту фракцию игроку {1}."
 
+msgid "The server stops in {1}."
+msgstr "Сервер остановится через {1}."
+
+msgid "The server stops in {1}: {2}"
+msgstr "Сервер остановится через {1}: {2}"
+
+msgid "The server is not stopping after all."
+msgstr "Остановка сервера отменена."
+
 msgid "{1} joined the game."
 msgstr "{1} присоединился к игре."
 
@@ -9695,6 +9701,9 @@ msgstr "Ворота:"
 msgid "Reclaimed by eminent domain in {1,num} hours; your faction is paid c.{2,num}. Empty it before then."
 msgstr "Будет изъят через {1,num} ч.; ваша фракция получит c.{2,num}. Освободите его до этого."
 
+msgid "Expires in:"
+msgstr "Исчезнет через:"
+
 msgid "Reclaimed in:"
 msgstr "Изъятие через:"
 
@@ -9865,6 +9874,9 @@ msgstr "Надето"
 
 msgid "Outpost"
 msgstr "Аванпост"
+
+msgid "Outposts"
+msgstr "Аванпосты"
 
 msgid "Near {1}"
 msgstr "Рядом с {1}"
@@ -11224,6 +11236,12 @@ msgstr "Возрождение гнёзд"
 
 msgid "A wiped-out nest stands again after this many game hours (0: never)."
 msgstr "Уничтоженное гнездо появляется снова через столько игровых часов (0: никогда)."
+
+msgid "Relocate nests"
+msgstr "Перемещать гнёзда"
+
+msgid "When nests respawn, try a new spot in the same zone."
+msgstr "При возрождении гнезда искать другое место в той же зоне."
 
 msgid "Loot respawn"
 msgstr "Возрождение добычи"
@@ -12950,3 +12968,87 @@ msgstr "{1} ({2})"
 
 msgid "{1} unavailable ({2}), using {3}"
 msgstr "{1} недоступно ({2}), используется {3}"
+msgid "Voice"
+msgstr "Голос"
+
+msgid "Toggle Chat"
+msgstr "Показать/скрыть чат"
+
+msgid "On a server: show or hide the chat panel."
+msgstr "На сервере: показать или скрыть панель чата."
+
+msgid "Hide chat"
+msgstr "Скрыть чат"
+
+msgid "Show chat"
+msgstr "Показать чат"
+
+msgid "Show town limits"
+msgstr "Показать границы города"
+
+msgid "Draws town limits as a white circle with a fading wall in build mode and when hovering the town panel."
+msgstr "Рисует границы города белым кругом с прозрачной вверх стеной в режиме строительства и при наведении на панель города."
+
+msgid "Limits"
+msgstr "Границы"
+
+
+msgid "Weapons"
+msgstr "Оружие"
+
+msgid "Crossbows"
+msgstr "Арбалеты"
+
+msgid "Bags"
+msgstr "Сумки"
+
+msgid "Limbs"
+msgstr "Протезы"
+
+msgid "Food"
+msgstr "Еда"
+
+msgid "Medical"
+msgstr "Медицина"
+
+msgid "Maps"
+msgstr "Карты"
+
+msgid "{1} listed"
+msgstr "{1} в продаже"
+
+msgid "No orders"
+msgstr "Нет заявок"
+
+msgid "{1} sell"
+msgstr "{1} прод."
+
+msgid "{1} buy"
+msgstr "{1} пок."
+
+msgid "Show only listed"
+msgstr "Только с заявками"
+
+msgid "Select an item or Houses on the left to inspect market orders."
+msgstr "Выберите предмет или Дома слева, чтобы посмотреть заявки на рынке."
+
+msgid "Filter shop, town, owner, or quality..."
+msgstr "Фильтр по лавке, городу, владельцу или качеству..."
+
+msgid "Qty"
+msgstr "Кол-во"
+
+msgid "Distance"
+msgstr "Дистанция"
+
+msgid "No active orders for this item."
+msgstr "Нет активных заявок на этот предмет."
+
+msgid "No orders match your filter."
+msgstr "Нет заявок по вашему фильтру."
+
+msgid "No houses match your filter."
+msgstr "Нет домов по вашему фильтру."
+
+msgid "Filter house, town, or owner..."
+msgstr "Фильтр по дому, городу или владельцу..."

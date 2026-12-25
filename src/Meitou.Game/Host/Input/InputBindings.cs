@@ -362,6 +362,10 @@ public enum InputAction
     /// Meitou's own: toggles local microphone mute for proximity voice chat on a server (unbound by default).
     /// </summary>
     ToggleVoiceMute,
+    /// <summary>
+    /// Meitou's own: collapses or expands the multiplayer chat panel on a server (unbound by default; docs/replication.md "Chat").
+    /// </summary>
+    ToggleChat,
 }
 
 /// <summary>
@@ -895,6 +899,7 @@ public sealed class InputBindings
         Set(InputAction.AttackMove, Key.X);   // Shift stays the queued move's, and a key holds one action (Highlight has Alt, Orbit the left Ctrl)
         Set(InputAction.PushToTalk, Key.V);   // only on a server while not typing in chat or a text box
         Set(InputAction.ToggleVoiceMute);   // unbound by default; rebindable in Controls
+        Set(InputAction.ToggleChat);   // unbound by default; rebindable in Controls
     }
 
     /// <summary>

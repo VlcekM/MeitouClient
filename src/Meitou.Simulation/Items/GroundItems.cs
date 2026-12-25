@@ -99,6 +99,11 @@ public sealed record GroundItem(int Id, ItemInstance Item, Vector3 Position, Qua
     /// <see cref="GroundItems.Limit"/>; saved as the original's <c>persist</c> handle naming the nest or town.
     /// </summary>
     public int? Camp { get; init; }
+
+    /// <summary>
+    /// Multiplayer expiry for a known discard or severed limb. Never inferred from the draw pose or absence of ownership.
+    /// </summary>
+    internal long ExpiryUtc { get; init; }
 }
 
 /// <summary>
@@ -230,6 +235,28 @@ public sealed class GroundItems
     internal void Bind(World world) => _world = world;
 
     /// <summary>
+    /// Time discarded weapons, armour, crossbows and prosthetics separately from severed limbs. Keep bags and their contents.
+    /// </summary>
+    long DropDeadline(ItemInstance item, bool discarded)
+    {
+        if (_world?.Settings.Server is null || item.Contents is not null) return 0;
+
+        if (item.ItemFunction == FeedSystem.LimbFunction) return DateTimeOffset.UtcNow.ToUnixTimeSeconds() + TimeSpan.SecondsPerHour;
+        if (!discarded) return 0;
+
+        return item.Type is Data.Fcs.FcsRecordType.Weapon or Data.Fcs.FcsRecordType.Armour
+            or Data.Fcs.FcsRecordType.Crossbow or Data.Fcs.FcsRecordType.LimbReplacement
+            ? DateTimeOffset.UtcNow.ToUnixTimeSeconds() + TimeSpan.SecondsPerDay
+            : 0;
+    }
+
+    /// <summary>
+    /// A slot or camp claiming a saved item takes precedence over its old deadline.
+    /// </summary>
+    internal void Expire(long now) =>
+        RemoveAll(g => g.ExpiryUtc > 0 && g.ExpiryUtc <= now && g.Slot is null && g.Camp is null && g.Item.Contents is null);
+
+    /// <summary>
     /// How many items lie on the ground.
     /// </summary>
     public int Count => _items.Count;
@@ -252,10 +279,22 @@ public sealed class GroundItems
     /// item lies owned by the faction it was stolen from: the original keeps the item's <c>ownedby</c> on the ground (<b>Observed</b>,
     /// docs/game/ui-input.md "Ground item labels").
     /// </summary>
-    public void Drop(ItemInstance item, Vector3 position, float yaw, FallSource? fall = null)
+    public void Drop(ItemInstance item, Vector3 position, float yaw, FallSource? fall = null) =>
+        Drop(item, position, yaw, fall, discarded: false);
+
+    /// <summary>
+    /// Only explicit discards time out equipment. A limb can fall without a stump animation.
+    /// </summary>
+    internal void Drop(ItemInstance item, Vector3 position, float yaw, FallSource? fall, bool discarded)
     {
         var rotation = SimRotation.AroundAxis(Vector3.UnitY, yaw);
-        var entry = new GroundItem(_nextId++, item, position, rotation) { Dropped = true, Fall = fall, OwnedBy = item.Mark.Faction };
+        var entry = new GroundItem(_nextId++, item, position, rotation)
+        {
+            Dropped = true,
+            Fall = fall,
+            OwnedBy = item.Mark.Faction,
+            ExpiryUtc = DropDeadline(item, discarded),
+        };
         _items.Add(entry);
         MarkChunkDirty(_items.Count - 1);
         if (Capped(entry)) _cappedCount++;
@@ -336,7 +375,7 @@ public sealed class GroundItems
         var g = _items[k];
         if (Capped(g)) _cappedCount--;
 
-        _items[k] = g with { Slot = slot, OwnedBy = owner, Dropped = g.Dropped || YawOnly(g.Rotation) };
+        _items[k] = g with { ExpiryUtc = 0, Slot = slot, OwnedBy = owner, Dropped = g.Dropped || YawOnly(g.Rotation) };
         MarkChunkDirty(k);
         TouchZone(g.Position);
         Revision++;
@@ -353,7 +392,7 @@ public sealed class GroundItems
         var g = _items[k];
         if (Capped(g)) _cappedCount--;
 
-        _items[k] = g with { Camp = camp };
+        _items[k] = g with { ExpiryUtc = 0, Camp = camp };
         MarkChunkDirty(k);
         TouchZone(g.Position);
         Revision++;
@@ -366,7 +405,12 @@ public sealed class GroundItems
     /// </summary>
     public void Load(ItemInstance item, Vector3 position, Quaternion rotation, int ownedBy = -1)
     {
-        var entry = new GroundItem(_nextId++, item, position, rotation) { OwnedBy = ownedBy, Dropped = NeverPlaced(item.Type, rotation) };
+        var entry = new GroundItem(_nextId++, item, position, rotation)
+        {
+            OwnedBy = ownedBy,
+            Dropped = NeverPlaced(item.Type, rotation),
+            ExpiryUtc = Saving.GroundItemSave.Deadline(item.Saved),
+        };
         _items.Add(entry);
         MarkChunkDirty(_items.Count - 1);
         if (Capped(entry)) _cappedCount++;

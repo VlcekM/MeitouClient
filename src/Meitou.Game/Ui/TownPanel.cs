@@ -23,6 +23,11 @@ sealed class TownPanel(PlayerInterface player)
     internal int ShownTown;
 
     /// <summary>
+    /// Whether the pointer currently hovers the town panel (Faithful <c>TownPanel</c> or Meitou <see cref="Hud.OutpostDock"/>).
+    /// </summary>
+    internal bool PanelHovered;
+
+    /// <summary>
     /// What was typed in the name box and is not yet accepted (null: nothing), and for which outpost.
     /// </summary>
     (int Town, string Name)? _townDraft;
@@ -58,7 +63,14 @@ sealed class TownPanel(PlayerInterface player)
         if (!hud) town = null;
 
         ShownTown = town?.Number ?? 0;
-        if (town is null || player.UiMode == UiMode.Meitou)
+        if (town is null)
+        {
+            PanelHovered = false;
+            if (player.FaithfulScreens.IsOpen(TownScreen)) player.FaithfulScreens.Close(TownScreen);
+            return;
+        }
+
+        if (player.UiMode == UiMode.Meitou)
         {
             if (player.FaithfulScreens.IsOpen(TownScreen)) player.FaithfulScreens.Close(TownScreen);
             return;
@@ -67,6 +79,8 @@ sealed class TownPanel(PlayerInterface player)
         if (!player.FaithfulScreens.IsOpen(TownScreen)) player.FaithfulScreens.Open(TownScreen);
         if (player.FaithfulScreens.Focus is not { Screen: TownScreen, Widget: TownNameBox })
             player.FaithfulScreens.SetText(TownScreen, TownNameBox, town.Name);
+
+        PanelHovered = player.FaithfulScreens.HitTest(player.Mouse) is { Screen: TownScreen };
     }
 
     /// <summary>

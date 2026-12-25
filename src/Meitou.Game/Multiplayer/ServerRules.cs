@@ -169,6 +169,8 @@ static class ServerRules
             Loc.Mark("Boss guards under their number for this many game hours are made again (0: never).")),
         Hours("--nest-respawn", ServerRuleScope.Both, ServerScaling.MaxRespawnHours, "0", Loc.Mark("Nest respawn"),
             Loc.Mark("A wiped-out nest stands again after this many game hours (0: never).")),
+        Switch("--relocate-nests", ServerRuleScope.Both, Loc.Mark("Relocate nests"),
+            Loc.Mark("When nests respawn, try a new spot in the same zone.")),
         Hours("--loot-respawn", ServerRuleScope.Both, ServerScaling.MaxRespawnHours, "0", Loc.Mark("Loot respawn"),
             Loc.Mark("Camp loot is laid again and town containers are refilled after this many game hours (0: never).")),
         Hours("--unique-respawn", ServerRuleScope.Both, ServerScaling.MaxRespawnHours, "0", Loc.Mark("Unique item respawn"),

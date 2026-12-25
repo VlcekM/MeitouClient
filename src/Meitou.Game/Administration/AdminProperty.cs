@@ -1,6 +1,7 @@
 using Meitou.Game.Ui;
 using Meitou.Simulation;
 using Meitou.Simulation.Factions;
+using Meitou.Simulation.Player;
 using Meitou.Simulation.Population;
 using Meitou.Simulation.Trading;
 using Microsoft.AspNetCore.Http;
@@ -14,10 +15,15 @@ namespace Meitou.Game.Administration;
 sealed class AdminProperty(Func<(World World, PopulationData Data)?> scope)
 {
     /// <summary>
-    /// One group on the map: its header (the outpost's or the town's name), its owner's label, its map point (normalized like the in-game map),
+    /// One group on the map: its header (the outpost's or the town's name), its map point (normalized like the in-game map),
     /// whether it is a player outpost, and its buildings' names, alike ones counted (<c>Wall ×12</c>).
     /// </summary>
-    sealed record Group(string Name, string Owner, float X, float Y, bool Outpost, string[] Buildings);
+    sealed record Group(string Name, float X, float Y, bool Outpost, Holding[] Holdings);
+
+    /// <summary>
+    /// Ownership and server presence are per clan, even when several share a town marker.
+    /// </summary>
+    sealed record Holding(string Owner, bool Abandoned, long LastOnlineUtc, string[] Buildings);
 
     /// <summary>
     /// The last set published by the frame thread.
@@ -70,17 +76,17 @@ sealed class AdminProperty(Func<(World World, PopulationData Data)?> scope)
                 .Where(site => site.Town == town.Number && site.Parent is null)
                 .Select(site => PlayerShops.NameOf(world, site.Id));
             var point = WorldMap.MapPoint(town.Position);
-            yield return new Group(town.Name, ClanMembership.FactionLabel(data, faction), point.X, point.Y, true, Tally(names));
+            yield return new Group(town.Name, point.X, point.Y, true, [Describe(data, faction, names)]);
         }
     }
 
     /// <summary>
     /// The houses players own in the static towns, one group per town at its centre, each house named after its owner (<c>Owner: house</c>); the
-    /// group's owner is the one owner, or how many there are.
+    /// browser filters owners before combining them into the town's marker.
     /// </summary>
     static IEnumerable<Group> Houses(World world, PopulationData data)
     {
-        var towns = new SortedDictionary<int, List<(string Owner, string House)>>();
+        var towns = new SortedDictionary<int, List<(PlayerFaction Owner, string House)>>();
         foreach (string building in world.Fixtures.TownHouses(world))
         {
             int? owner = world.Fixtures.PropertyOwner(building) ?? world.Buildings.Find(building)?.Owner;
@@ -88,18 +94,26 @@ sealed class AdminProperty(Func<(World World, PopulationData Data)?> scope)
             if (world.Fixtures.TownSiteOf(world, building) is not { } site || site < 0 || site >= data.Sites.Count) continue;
 
             if (!towns.TryGetValue(site, out var houses)) towns[site] = houses = [];
-            houses.Add((ClanMembership.FactionLabel(data, faction), PlayerShops.NameOf(world, building)));
+            houses.Add((faction, PlayerShops.NameOf(world, building)));
         }
 
         foreach (var (site, houses) in towns)
         {
             var town = data.Sites[site];
             var point = WorldMap.MapPoint(town.Position);
-            int owners = houses.Select(h => h.Owner).Distinct(StringComparer.Ordinal).Count();
-            string label = owners == 1 ? houses[0].Owner : $"{owners} factions";
-            yield return new Group(town.Town.Name, label, point.X, point.Y, false, Tally(houses.Select(h => $"{h.Owner}: {h.House}")));
+            var holdings = houses.GroupBy(h => h.Owner)
+                .Select(group => Describe(data, group.Key, group.Select(h => h.House)))
+                .ToArray();
+
+            yield return new Group(town.Town.Name, point.X, point.Y, false, holdings);
         }
     }
+
+    /// <summary>
+    /// Use faction identity for grouping. A dissolved clan's name may already be in use again.
+    /// </summary>
+    static Holding Describe(PopulationData data, PlayerFaction faction, IEnumerable<string> names) =>
+        new(ClanMembership.FactionLabel(data, faction), faction.Dissolved, faction.LastOnlineUtc, Tally(names));
 
     /// <summary>
     /// The names in order, each once, alike ones counted (<c>Wall ×12</c>).

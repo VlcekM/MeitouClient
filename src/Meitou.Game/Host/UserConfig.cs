@@ -578,6 +578,13 @@ sealed class UserConfig
     /// </summary>
     [BenchmarkNeutral]
     public bool ShowWorldRoads { get; set; }
+
+    /// <summary>
+    /// Draws player town limits as a white ground circle with a fading vertical wall in build mode and when hovering the town panel (Interface
+    /// settings and Meitou UI build mode, on by default).
+    /// </summary>
+    [BenchmarkNeutral]
+    public bool ShowTownLimits { get; set; } = true;
     /// <summary>
     /// The Meitou UI's windows, HUD and settings window open, close, slide, fade, glow and scroll at once and pulses hold steady (Interface
     /// settings, No animations; off by default; <see cref="Ui.Kit.KitMotion.Instant"/>).
@@ -604,6 +611,18 @@ sealed class UserConfig
     /// only an admin's still does.
     /// </summary>
     public bool ChatPings { get; set; } = true;
+    /// <summary>
+    /// Whether the multiplayer chat panel is collapsed to its compact toggle button (both UIs; default expanded).
+    /// </summary>
+    public bool ChatCollapsed { get; set; }
+    /// <summary>
+    /// Saved width of the Faithful UI chat panel as a fraction of the screen width (null: default).
+    /// </summary>
+    public float? FaithfulChatWidth { get; set; }
+    /// <summary>
+    /// Saved height of the Faithful UI chat panel as a fraction of the screen height (null: default).
+    /// </summary>
+    public float? FaithfulChatHeight { get; set; }
     /// <summary>
     /// The Meitou load window's Hide Kenshi saves tick: the base game's saves are left out of the list (off by default).
     /// </summary>

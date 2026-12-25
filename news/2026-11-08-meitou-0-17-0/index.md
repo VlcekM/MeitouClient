@@ -2,7 +2,7 @@
 title: Meitou 0.17.0
 date: 2026-11-08
 author: VlcekM
-image: https://meitou.kenshi.wiki/media/0.17.0.webm
+image: https://meitou.martinvlcek.sk/media/0.17.0.webm
 ---
 
 Hey hey everyone 😁,

@@ -3462,8 +3462,8 @@ msgstr "このセーブから MOD とそのロード順を取り込む："
 msgid "Tech level:"
 msgstr "技術レベル："
 
-msgid "Bugs and other reports become public GitHub issues (with version, settings and load order); feature requests are posted to #suggestions on Discord."
-msgstr "バグやその他の報告は GitHub の公開 Issue（バージョン、設定、ロード順付き）になり、機能リクエストは Discord の #suggestions に投稿されます。"
+msgid "Tell us what went wrong or what you think. It becomes a public issue on GitHub, with your Meitou version, settings and load order."
+msgstr "何がうまくいかなかったか、ご意見をお聞かせください。Meitou のバージョン、設定、ロード順を添えて、GitHub の公開 Issue になります。"
 
 msgid "Temperature"
 msgstr "気温"
@@ -3497,9 +3497,6 @@ msgstr "テクスチャ解像度。地形の変更は再起動が必要です。
 
 msgid "Thanks for the feedback! It is now issue #{1} on GitHub."
 msgstr "フィードバックありがとうございます！GitHub の Issue #{1} になりました。"
-
-msgid "Thanks for the feedback! It is now a post in #suggestions on Discord."
-msgstr "フィードバックありがとうございます！Discord の #suggestions に投稿されました。"
 
 msgid "That key is reserved. Choose another key, or Esc to cancel."
 msgstr "そのキーは予約されています。別のキーを選ぶか、Esc でキャンセルしてください。"
@@ -8607,6 +8604,15 @@ msgstr "---所有物の申し出---"
 msgid "The host gave this faction to {1}."
 msgstr "ホストがこの勢力を{1}に渡しました。"
 
+msgid "The server stops in {1}."
+msgstr "サーバーは{1}後に停止します。"
+
+msgid "The server stops in {1}: {2}"
+msgstr "サーバーは{1}後に停止します：{2}"
+
+msgid "The server is not stopping after all."
+msgstr "サーバーの停止は取り消されました。"
+
 msgid "{1} joined the game."
 msgstr "{1}がゲームに参加しました。"
 
@@ -9689,6 +9695,9 @@ msgstr "門:"
 msgid "Reclaimed by eminent domain in {1,num} hours; your faction is paid c.{2,num}. Empty it before then."
 msgstr "{1,num}時間後に収用され、あなたの勢力にc.{2,num}が支払われます。それまでに中を空にしてください。"
 
+msgid "Expires in:"
+msgstr "消滅まで："
+
 msgid "Reclaimed in:"
 msgstr "収用まで:"
 
@@ -9858,6 +9867,9 @@ msgid "Equipped"
 msgstr "装備中"
 
 msgid "Outpost"
+msgstr "拠点"
+
+msgid "Outposts"
 msgstr "拠点"
 
 msgid "Near {1}"
@@ -11216,6 +11228,12 @@ msgstr "巣の復活"
 
 msgid "A wiped-out nest stands again after this many game hours (0: never)."
 msgstr "全滅した巣は、このゲーム内時間が経つと復活します（0: なし）。"
+
+msgid "Relocate nests"
+msgstr "巣の位置を変更"
+
+msgid "When nests respawn, try a new spot in the same zone."
+msgstr "巣が再出現するときに、同じゾーン内で別の場所を探します。"
 
 msgid "Loot respawn"
 msgstr "戦利品の再配置"
@@ -12942,3 +12960,87 @@ msgstr "{1} ({2})"
 
 msgid "{1} unavailable ({2}), using {3}"
 msgstr "{1} は利用不可 ({2})、{3} を使用中"
+msgid "Voice"
+msgstr "ボイス"
+
+msgid "Toggle Chat"
+msgstr "チャット表示切替"
+
+msgid "On a server: show or hide the chat panel."
+msgstr "サーバー上: チャットパネルを表示または非表示にします。"
+
+msgid "Hide chat"
+msgstr "チャットを隠す"
+
+msgid "Show chat"
+msgstr "チャットを表示"
+
+msgid "Show town limits"
+msgstr "街の境界を表示"
+
+msgid "Draws town limits as a white circle with a fading wall in build mode and when hovering the town panel."
+msgstr "建築モード中および街パネルにカーソルを合わせたとき、街の境界を白い円と透明へ薄れる壁で表示します。"
+
+msgid "Limits"
+msgstr "境界"
+
+
+msgid "Weapons"
+msgstr "武器"
+
+msgid "Crossbows"
+msgstr "クロスボウ"
+
+msgid "Bags"
+msgstr "バッグ"
+
+msgid "Limbs"
+msgstr "義肢"
+
+msgid "Food"
+msgstr "食料"
+
+msgid "Medical"
+msgstr "医療品"
+
+msgid "Maps"
+msgstr "地図"
+
+msgid "{1} listed"
+msgstr "{1}件出品"
+
+msgid "No orders"
+msgstr "注文なし"
+
+msgid "{1} sell"
+msgstr "売り {1}"
+
+msgid "{1} buy"
+msgstr "買い {1}"
+
+msgid "Show only listed"
+msgstr "出品中のみ表示"
+
+msgid "Select an item or Houses on the left to inspect market orders."
+msgstr "左側からアイテムまたは家を選択して市場の注文を確認してください。"
+
+msgid "Filter shop, town, owner, or quality..."
+msgstr "店、町、所有者、品質で絞り込み..."
+
+msgid "Qty"
+msgstr "数量"
+
+msgid "Distance"
+msgstr "距離"
+
+msgid "No active orders for this item."
+msgstr "このアイテムの有効な注文はありません。"
+
+msgid "No orders match your filter."
+msgstr "条件に一致する注文はありません。"
+
+msgid "No houses match your filter."
+msgstr "条件に一致する家はありません。"
+
+msgid "Filter house, town, or owner..."
+msgstr "家、町、所有者で絞り込み..."

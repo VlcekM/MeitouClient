@@ -276,8 +276,7 @@ platoon of a sleeping faction asks for none, and a squad that sleeps (`Squad.Dor
 (`SeatCameras`; `PopulationSystem.Focus` and the seat-0-only readers are seat 0's alone). A seat's camera counts only within `CameraLeash` (default 2250, the original's own
 pull-in reach, `FUN_1406ae990`) of a character of that seat's own faction: it then asks for the 3 x 3 block round its centre zone (a centre per seat, recentred as the
 original's, `ZoneActivation.Recentres`) and the sector under it is neither refilled nor given a nest top-up within 35 units of it (`InView`, `FocusBlocksNest`: every counting
-camera, where a single player's world has one); beyond the leash it loads and spawns nothing. Still seat 0's alone: build-mode level recalculation, campaign announcements, discovery's
-focus viewer and research costs (`ProductionSystem`). The dialogue's camera range is the conversation's seat's own camera (`PopulationSystem.FocusOf`). `--server` switches the loading pause off (one camera's load must not hold the world).
+camera, where a single player's world has one); beyond the leash it loads and spawns nothing. Each seat's own focus (`PopulationSystem.FocusOf`, or `ViewPosition` before the first focus) also drives its dialogue camera range, build-mode town level recalculation (`BuildModeClosed`), town discovery focus viewers, campaign announcement camera checks and cuts (`AnnouncementCuts`), and faction research bench proximity (`ProductionSystem.FactionFocusZones`). `--server` switches the loading pause off (one camera's load must not hold the world).
 *Host:* `NavStreamer` loads the navmesh for `PopulationSystem.ActiveZones` and the building collision follows the requested zones (`HoldZones`), so the zones of every anchor load with no
 second set; a load of a save with `--server` also waits for the navmesh round every human faction's characters (the player's and the clans'), not the first one's.
 *Caps:* in Clans mode a human faction holds at most `CharactersPerPlayer` (10 by default, `--characters-per-player`) characters per distinct human member in the faction (at least one, seat 0 excluded, offline bound members included via `PlayerRoster.HumanMembersOf`); in Co-op mode the shared faction uses separate Co-op limits (`CoopMaxFactionSize` 30, `CoopMaxSquadSize` 20, `CoopMaxSquads` 10; `--coop-faction-size`, `--coop-squad-size`, `--coop-max-squads`), independent of singleplayer Advanced sliders (`SquadManagement.HeadCap`, `SquadSizeCap`, `MaxSquadsCap`). Clients read the server's caps from `WorldRules` (protocol 55; `SquadPanel.FactionHeadCap`, `SquadPanel.SquadSizeCap`) and each faction's member/head/squad counts from `HumanFactionView` (protocol 69). Enforced at: the recruit dialogue (`DialogueSystem.Recruit`, `IsRecruitable`, `ExtraSquadAtTheCap`), buying animals (`CharacterTrading.BuyAnimals`), clan moves (`ClanMembership`), squad creation/moves (`SquadManagement`) and a code mod's
@@ -1391,7 +1390,8 @@ survivors, or from the HUD's top button shown while every one of its characters 
 or from the message box that asks once when nobody is left (`RestartPrompt`: a player seated on a wiped-out clan, or whose last character died), from the start the game
 was begun with (`PlayerRoster.StartId`, set by `StartPlayer` and [saved](formats/save.md#clans); the Wanderer start
 when unknown); the client picks none. Confirmation sends `RestartClanCommand` (seat key 208) with the old faction; its `StartId` is not read. The
-server checks the faction, moves the seat and its binding to a fresh clan, and offers first-join creation. The old clan's members die in place with their gear and it is
+server admits one remote restart per player identity every five real minutes, including across reconnects to the same hub.
+It checks the faction, moves the seat and its binding to a fresh clan, and offers first-join creation. The old clan's members die in place with their gear and it is
 [dissolved](#dissolved-clans) at once, so the new clan takes its name ("<player>'s Faction", not a numbered one), unless it is the main
 faction or another seat or saved binding still plays it. The world continues.
 "Nobody is left" is the server's word (**Engine**): `PlayerFaction.NobodyLeft`, set at the dissolution's look for every human faction with no living
@@ -2090,6 +2090,10 @@ limb: the sever's third argument gates the item, 1 from a blow, the medical tick
 fitted and removed by holding them onto or off the limbs window's slots (a `*_replace` section takes a LIMB_REPLACEMENT of its side on a stump; lifting a fitted one leaves a
 stump; [held item](#items-and-eating), rules in [character-stats.md](game/character-stats.md)) or by a right click (`QuickMoveItem`).
 
+**Engine**. Multiplayer drops carry a real-time deadline (`meitou drop expiry` on the loose ITEM, Unix seconds as text). Severed limbs
+last at most one hour. Weapons, crossbows, armour and prosthetics explicitly discarded from inventory or loot last at most 24 hours.
+The timer ends on pickup. Bags, camp and slot loot, older unmarked drops and other placements have no such timer.
+
 Ground items: `World.GroundItems`, loose items: the save's (zone `1-itemlist`, read and written by `Saving/GroundItemSave`,
 [save.md](formats/save.md#zone-files)) and the severed limbs combat drops; at most `GroundItems.Limit` dropped in play (default 1024, up to 4096 by the Advanced setting "Dropped items kept"; the oldest of those goes; read ones
 and a camp's are not capped); those not kept go when their zone unloads, as in the original ([zone unload](game/carry-loot.md#ground-items-and-zone-unload)); published with a revision. A dropped limb lies 5 units to its side of the character on the floor at or next to that spot within 20 of the character's height (`IWalkability.FloorNear`), else next to the character, else at its place (engine choice: the ground under the spot alone was the storey below where the spot is off the character's floor, past its edge or in the hole a rack or bed cuts in the floor's navmesh), an item dropped from the inventory 3 units ahead (nearer, down to its feet, while the spot is not one the character could stand on within 4 units of its own height: the simulation knows the height of walkable ground only, and off it answered the terrain under a walkway or a wall's top, **Observed** on a town platform: 37 to 40 below and 78 to 90 above within 2 units of the walkable edge; the original casts a ray down 99 from 25 above the point, [carry-loot](game/carry-loot.md#dropped-item-placement)), both at a random
@@ -2270,7 +2274,7 @@ looting. Carried bodies follow the carrier and affect load. A lift or loot walks
 the nearest floor point within 12 round it, asked at the body's height and then lower) and reaches it within 14 on that floor; a walk to a loose item (a pick-up, the walk-only order on another faction's item, a builder's fetch) goes to the floor it lies on or over, the highest floor point at most 10 above and 30 below it (`MovementSystem.ItemApproach`: a top-shelf item 22.7 over its floor and 20.3 under the next level is reached from its own floor, #2802); a body or item on a counter, table or shelf, over the hole its furniture
 cuts in the floor, is reached from the floor beside it, not from the storey above (engine choice). The player's Pick Up also lifts an awake own character that carries no one (`CarrySystem.CanBeLifted(World, …)`);
 a Pick Up (Ctrl + right click) on a prisoner in a locked cage lifts no one and posts "The cage is locked." (engine choice; the original's menu offers no pick-up then);
-lifted by a friendly carrier it leaves its fight and task and rides (`CharacterCold.CarriedAwake`) until put down. **Pick-up offers** (**Engine**, multiplayer): picking up another human faction's living character (standing or downed) requires an accepted pick-up offer (`CarrySystem.NeedsConsent`), except that downed characters may be picked up directly by permanent allies, coalition mates (`IsTacticalAlly`), hostile/at-war factions, or inside the PvP zone (automatic rescue AI never picks up another human faction's characters). Right-clicking another human faction's eligible non-hostile, uncaged character that neither carries nor is carried offers "Offer to Pick Up" (`OfferPickUpCommand`, wire key 248; "Cancel Pick Up Offer" while open; Ctrl + right click on a downed neutral clan member also sends an offer), opening a `CarryOffer` (`PlayerRoster.CarryOffers`, runtime only, 120 game s, max 8 per target faction, published in `SeatView.CarryOffers`). The target's faction sees a HUD offer banner (Meitou `HudBanners`, Faithful `CarryOfferBanner`) with Accept (`AcceptPickUpOfferCommand`, 249) and Decline (`DeclinePickUpOfferCommand`, 250). Accepting orders the offering carrier to pick up the target without snatching and sets `CharacterCold.CarriedByConsent` (`CharacterSnapshot.CarriedByConsent`, protocol 61): put-down does not knock the character out, and the carried player sees a stacked HUD "Being carried" banner (and right-click option) with Get dropped (`ReleaseCarriedCommand`) to release itself at any time. A body carried awake (lifted so, or come round on the
+lifted by a friendly carrier it leaves its fight and task and rides (`CharacterCold.CarriedAwake`) until put down. **Pick-up offers** (**Engine**, multiplayer): picking up another human faction's living character (standing or downed) requires an accepted pick-up offer (`CarrySystem.NeedsConsent`), except that downed characters may be picked up directly by permanent allies, coalition mates (`IsTacticalAlly`), hostile/at-war factions, or inside the PvP zone (automatic rescue AI never picks up another human faction's characters). Right-clicking another human faction's eligible non-hostile character that neither carries nor is carried offers "Offer to Pick Up" (`OfferPickUpCommand`, wire key 248; "Cancel Pick Up Offer" while open; Ctrl + right click on a downed neutral clan member also sends an offer), opening a `CarryOffer` (`PlayerRoster.CarryOffers`, runtime only, 120 game s, max 8 per target faction, published in `SeatView.CarryOffers`). An unlocked cage also allows offers. Relocking it cancels pending offers. Cage owners and tactical allies lift prisoners directly. The target's faction sees a HUD offer banner (Meitou `HudBanners`, Faithful `CarryOfferBanner`) with Accept (`AcceptPickUpOfferCommand`, 249) and Decline (`DeclinePickUpOfferCommand`, 250). Accepting orders the offering carrier to pick up the target without snatching and sets `CharacterCold.CarriedByConsent` (`CharacterSnapshot.CarriedByConsent`, protocol 61): put-down does not knock the character out, and the carried player sees a stacked HUD "Being carried" banner (and right-click option) with Get dropped (`ReleaseCarriedCommand`) to release itself at any time. A body carried awake (lifted so, or come round on the
 shoulder) neither fights nor treats anyone, itself included (engine choices; `FirstAidSystem.FindPatient` / `FindSplint` skip a carried medic); a body lifted down that comes
 round rides on until the player puts it down, or an NPC carrier's goals do (169 Putting down, or one that needs empty hands). Loot can raise witnessed theft and
 stolen ownership marks. [carry-loot.md](game/carry-loot.md). Loot window (engine choice):
@@ -3125,7 +3129,36 @@ gather jobs while walking home under 43, and a job that waited on that walk reac
 - Not built: short-term tag 6 of the strip. Town workers run real machines:
   [NPC town machines](game/buildings-production.md#npc-town-machines).
 
+### Infrastructure maintenance
+
+**Engine** (not in the original; `InfrastructureMaintenance` in `Construction/`). Dedicated servers maintain NPC infrastructure and clean up
+abandoned holdings according to `ServerScaling`:
+- **NPC town gates** (`--npc-gate-repair`, default `24` game hours, `0` disables): broken or damaged static-town gate fixtures repair once that
+  many game hours pass since first observation, unless currently being bashed.
+- **NPC doors** (`--npc-door-repair`, default `on`): destroyed or damaged non-gate static-town doors repair once each game day when crossing 03:00,
+  unless currently being bashed.
+- **NPC buildings** (`--npc-building-repair`, default `24` game hours to full, `0` disables): damaged or destroyed NPC-owned `BuildSite`s (and
+  non-ruined static-town buildings with `BuildingConditions` between `0` and `1`) repair gradually while no living character is in combat within
+  60 m (600 world units) and nobody is bashing them.
+- **NPC turrets** (`--npc-turret-repair`, default `48` game hours, `0` disables): broken NPC-owned turret `BuildSite`s repair after that many
+  game hours while out of combat. Static `TownBuilding` turrets have no damage or broken state.
+- **Abandoned city houses** (`--abandoned-house-reclaim`, default `14` real days, `0` disables): player-owned houses in towns no human faction owns
+  are reclaimed via `HouseReclaims` once the owning clan has been offline for at least that many real days (`LastOnlineUtc > 0`; unknown times are
+  skipped).
+- **Empty outposts** (`--remove-empty-outposts`, default `on`): non-twin, non-hibernated player outposts with no meaningful or occupied sites are
+  removed, clearing `BuildSite.Town` on any leftover temporary camp items so they continue normal expiry. Partially built structures
+  (`Progress > 0` or `Deliverable > 0`), ruins, active upgrades/dismantles, completed non-camp buildings and unexpired non-camp plans keep their
+  outpost alive.
+
 ## Buildings
+
+**Engine**. Multiplayer servers remove player Campfires after 24 real hours and Camp Beds after 48, once vacant. Other empty plans expire
+after 48 hours. Any progress or material delivery protects a partial build indefinitely. Upgrades and dismantling are excluded.
+A dissolved clan's player-built ruins remain claimable for 72 hours before removal starts, one root site per real second, children first.
+Claiming cancels ruin removal. Leased and occupied sites wait. Wall pieces follow their root. No refund. Deadlines start on first observation,
+including older saves, and run through pauses and downtime. Both building inspectors show the countdown. GAMESTATE_BUILDING stores Unix
+seconds as text in `meitou site expiry` (also reads `meitou campfire expiry`). BuildingSnapshot sends the deadline in protocol 120.
+**Verified** by reading BUILDING headers in `gamedata.base` and `rebirth.mod`: Campfire is `16848-nodes_otto1.mod`, Camp Bed is `16845-nodes_otto1.mod`.
 
 Player construction contract (Faithful UI). Facts: [construction](game/buildings-production.md#construction),
 [placement](game/buildings-production.md#placement), [build menu](game/buildings-production.md#build-menu),
@@ -3674,7 +3707,8 @@ A dedicated server's rule, off by default (`--daily-restock`, `dailyRestock` in 
 - NPC shops restock at midnight each game day regardless of trading or the template interval. A delayed refill still schedules
   the next midnight. Player faction shops keep their template interval.
 - The trader window shows the remaining game time beside the money box (`TradeView.RestockHours`, protocol 30).
-  A building shop still waits while a player is inside and shows 0 once due.
+  Building shops restock even with players inside, waiting only while a container window in the building is open or a stock item is held
+  (showing 0 once due).
 - The [saved deadline](formats/save.md#npc-platoons-meitou-mapping) preserves an overdue midnight on load.
   Other deadlines align to the next midnight.
 
@@ -3741,6 +3775,9 @@ after the unique states are refreshed):
   has a squad to come back to; so is one whose unique is among its dead but died since the last look, not timed yet (`LostUnique`: the unique
   killed last). It leaves the world without its bodies that are still in the loaded zones or in view, each split off into a squad of its own
   (`SplitBodies`; a shop squad waiting for its vendor too), so a lone boss carried off does not hold its home in the world.
+  If the boss becomes due while a wiped home squad is still loaded in its town (including with carried or caged corpses that never decay or
+  unload, or before loose-corpse decay), `RemakeWipedHome` splits off its remaining bodies and converts the home into an unloaded regenerating
+  stand-in at the town site so it rebuilds with the boss on the next activation.
   Once its dead are cleared away it stays a stand-in out of the world (`KeepsEmptied`, as a shop squad waiting for its vendor does)
   rather than being dropped, and is made afresh at its next activation, with the unique once due. Saved, it is a town platoon with no
   characters; with the option on, a load makes such a platoon whose template names a returning unique that is timed, away or has no entry (the unique
@@ -3811,6 +3848,10 @@ Engine rules (`Population/NestRespawn`, each roam check, serial, loaded or not):
   then make its squads: its next load fills it, a loaded one makes a squad a turn, none with a player character within 1250.
 - It waits while an outpost of a player's faction reaches the nest (centres within the outpost's radius plus the nest's `size radius`), and
   never comes for a nest with no `roaming squads` or whose new pool is below one member. A nest found wiped out again starts a new clock.
+- With `--relocate-nests` (`relocateNests`, default off), freely placed nests wait for their zone to load, players and cameras to clear
+  the old camp and a walkable spot in the same zone and biome at least 1250 units away. Each check tries up to 16 spots, avoiding players,
+  cameras, towns, outposts and other nests. The outpost check applies at the destination. Fixed-marker and ungrouped nests respawn in place.
+  Moving a camp resets discovery for every faction and moves its furniture without granting fresh loot.
 - Saved: the clock in the nest's state ([save keys](formats/save.md)). A save without it starts a `ded` nest's clock at the first check after
   the load.
 

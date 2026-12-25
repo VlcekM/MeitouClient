@@ -69,6 +69,11 @@ public sealed class UdpConnection : IConnection
     long _bytesReceived;
 
     /// <summary>
+    /// Who is offered an unreliable message before it is queued (<see cref="UnreliableReceived"/>).
+    /// </summary>
+    UnreliableHandler? _unreliableReceived;
+
+    /// <summary>
     /// The last round trip the library measured, in milliseconds.
     /// </summary>
     int _roundTripMs;
@@ -202,6 +207,13 @@ public sealed class UdpConnection : IConnection
         return true;
     }
 
+    /// <inheritdoc />
+    public UnreliableHandler? UnreliableReceived
+    {
+        get => Volatile.Read(ref _unreliableReceived);
+        set => Volatile.Write(ref _unreliableReceived, value);
+    }
+
     /// <summary>
     /// Takes the oldest message received.
     /// </summary>
@@ -249,7 +261,7 @@ public sealed class UdpConnection : IConnection
         var bytes = reader.GetRemainingBytesSpan();
         if (method == DeliveryMethod.Unreliable)
         {
-            if (bytes.Length <= IConnection.MaxUnreliableBytes && _inbound.Bytes <= _options.MaxInboundBytes / 2) _inbound.TryWrite(bytes);
+            OnUnreliable(bytes);
             return;
         }
 
@@ -258,6 +270,22 @@ public sealed class UdpConnection : IConnection
         if (bytes.Length > IConnection.MaxMessageBytes) Close($"message of {bytes.Length} bytes");
         else if (_inbound.Bytes > _options.MaxInboundBytes) Close("receive queue full");
         else _inbound.TryWrite(bytes);
+    }
+
+    /// <summary>
+    /// An unreliable message: taken by <see cref="UnreliableReceived"/> at once, else queued while there is room.
+    /// </summary>
+    void OnUnreliable(ReadOnlySpan<byte> bytes)
+    {
+        if (bytes.Length > IConnection.MaxUnreliableBytes) return;
+
+        if (UnreliableReceived?.Invoke(bytes) == true)
+        {
+            Interlocked.Add(ref _bytesReceived, bytes.Length);
+            return;
+        }
+
+        if (_inbound.Bytes <= _options.MaxInboundBytes / 2) _inbound.TryWrite(bytes);
     }
 
     /// <summary>

@@ -559,17 +559,34 @@ public sealed partial class PopulationSystem : IStateHashed
     }
 
     /// <summary>
-    /// Build mode closed (<c>FUN_1404d1870</c>, <b>Verified</b>): the town nearest the camera's focus (X/Z, at any distance: <c>FUN_140927e40</c>
-    /// with 1e8) of the player's faction, or flagged by a purchase (Town +0x3d0; Meitou: holding a building the player owns), has its level
-    /// recalculated (<c>FUN_14048c200</c>). An outpost's level is worked out live, so only a placed town's is kept (<see cref="TownLevels"/>).
+    /// Build mode closed (<c>FUN_1404d1870</c>, <b>Verified</b>): the town nearest the closing seat's camera focus (X/Z, at any distance:
+    /// <c>FUN_140927e40</c> with 1e8) of that seat's faction, or flagged by a purchase (Town +0x3d0; Meitou: holding a building the faction owns), has
+    /// its level recalculated (<c>FUN_14048c200</c>). An outpost's level is worked out live, so only a placed town's is kept (<see cref="TownLevels"/>).
     /// </summary>
-    void RecalculateLevelAtFocus(World world)
+    void RecalculateLevelAtFocus(World world, int seatId)
     {
-        if (_focus is not { } focus || _data.PlayerFactionOf(world) is not (>= 0 and var player)) return;   // the camera's: the first player's
+        Vector3? focus;
+        int player;
+        if (world.Settings.Server is null || seatId == 0)
+        {
+            focus = _focus;
+            player = _data.PlayerFactionOf(world);
+        }
+        else if (world.Players.Seat(seatId) is { Faction.Exists: true } seat)
+        {
+            focus = FocusOf(seatId) ?? seat.ViewPosition;
+            player = seat.Faction.Index;
+        }
+        else
+        {
+            return;
+        }
+
+        if (focus is not { } at || player < 0) return;
 
         var owned = world.Fixtures.OwnedProperties(player);
         bool Bought(TownSite site) => owned.Count > 0 && site.Buildings.Any(b => owned.Contains(b.Key));
-        var town = NearestPlayerFactionTown(world, player, new Vector2(focus.X, focus.Z), Bought);
+        var town = NearestPlayerFactionTown(world, player, new Vector2(at.X, at.Z), Bought);
         if (town.Site >= 0) _levels.Recalculate(world, town.Site, player);
     }
 
@@ -2322,7 +2339,10 @@ public sealed partial class PopulationSystem : IStateHashed
     /// <summary>
     /// The announcement needs the leader within this of the camera and a target-faction member within this of the leader (<b>Verified</b>, task 129).
     /// </summary>
-    const float AnnounceRange = 2500;
+    /// <summary>
+    /// Horizontal camera distance within which a campaign announcement is heard and cuts the camera.
+    /// </summary>
+    internal const float AnnounceRange = 2500;
 
     /// <summary>
     /// 129 Approaching fast's update (<c>Task_MakeAnnouncement</c>, <c>FUN_140355770</c>, <b>Verified</b>), acted out by the speaker's own goal

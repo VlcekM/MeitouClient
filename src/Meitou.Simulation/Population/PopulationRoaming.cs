@@ -48,7 +48,8 @@ public sealed partial class PopulationSystem
     /// <summary>
     /// A platoon's characters built on the build thread: the squad made afresh, or the saved members with their parts.
     /// </summary>
-    sealed record BuiltRoamer(int Platoon, BuiltSquad? Squad, List<(Saving.SavedMember Member, Saving.SavedParts Parts)>? Saved = null);
+    sealed record BuiltRoamer(int Platoon, BuiltSquad? Squad, List<(Saving.SavedMember Member, Saving.SavedParts Parts)>? Saved = null,
+        bool Failed = false);
 
     /// <summary>
     /// Whether a town type is a settlement (town, village, outpost or military).
@@ -922,6 +923,30 @@ public sealed partial class PopulationSystem
     }
 
     /// <summary>
+    /// Turns a wiped home squad in a loaded town into an unloaded regenerating stand-in once its boss is due (<see cref="BossRespawn"/>): any
+    /// remaining bodies are split off (<see cref="SplitBodies"/>) so carried, caged or undecayed corpses cannot hold the town's home squad loaded,
+    /// and the stand-in rebuilds with its boss on its next activation.
+    /// </summary>
+    internal void RemakeWipedHome(World world, Squad squad)
+    {
+        var site = _data.Sites[squad.Town];
+        var townAt = new Vector2(site.Position.X, site.Position.Z);
+        if (world.Platoons.Find(squad.PlatoonId) is not { } p)
+        {
+            p = SquadPlatoon(world, squad, squad.Town, townAt, squad.Ai?.Current?.Id, TownSquadState(squad), loaded: true);
+            squad.PlatoonId = p.Id;
+            squad.Pinned = true;
+            world.Platoons.Add(p);
+            _states[squad.Town].Squads.Remove(squad.Id);
+        }
+
+        p.Regenerate = true;
+        KeepEmptied(world, p, squad);
+        p.Position = townAt;
+        p.AwaitsLeave = false;
+    }
+
+    /// <summary>
     /// One loaded platoon's tick: gone when wiped, its position and death, its unload timer (and the unload when it runs out), else its trip.
     /// </summary>
     void StepLoaded(World world, Platoon p, float dt)
@@ -1461,6 +1486,16 @@ public sealed partial class PopulationSystem
     }
 
     /// <summary>
+    /// Report failure separately from an empty squad, which would delete the platoon.
+    /// </summary>
+    void QueueRoamer(int id, Func<BuiltRoamer> build)
+    {
+        _work!.Add(new PopulationBuild(
+            () => _builtRoamers.Enqueue(build()),
+            () => _builtRoamers.Enqueue(new BuiltRoamer(id, null, Failed: true))));
+    }
+
+    /// <summary>
     /// Starts bringing a platoon's characters into the world: a stand-in that travelled comes back on walkable ground, and its characters are built
     /// (on the build thread when there is one). A wiped shop squad kept for its new vendor stays out until its shop's day is up
     /// (<see cref="ShopVendorRespawn.Holds"/>).
@@ -1532,8 +1567,7 @@ public sealed partial class PopulationSystem
                 FinishRoamer(world, new BuiltRoamer(id, null, Saving.SavedCharacters.Prepare(saved, _data, context.Appearances, context)));
             else
             {
-                _work.Add(() => _builtRoamers.Enqueue(new BuiltRoamer(id, null,
-                    Saving.SavedCharacters.Prepare(saved, _data, context.Appearances, context))));
+                QueueRoamer(id, () => new BuiltRoamer(id, null, Saving.SavedCharacters.Prepare(saved, _data, context.Appearances, context)));
             }
 
             return;
@@ -1561,8 +1595,8 @@ public sealed partial class PopulationSystem
             int faction = p.Faction;
             ulong key = p.Key;
             int cap = p.MemberCap;
-            _work.Add(() => _builtRoamers.Enqueue(new BuiltRoamer(id, BuildRoamer(template, faction, key, seed, position, cap, overrides, siteIndex,
-                customizers, tick))));
+            QueueRoamer(id, () => new BuiltRoamer(id,
+                BuildRoamer(template, faction, key, seed, position, cap, overrides, siteIndex, customizers, tick)));
         }
     }
 
@@ -1605,6 +1639,14 @@ public sealed partial class PopulationSystem
     {
         var p = world.Platoons.Find(b.Platoon);
         if (p is null || p.State != PlatoonState.Activating) return;
+
+        if (b.Failed)
+        {
+            p.State = PlatoonState.Unloaded;
+            p.AwaitsLeave = true;
+            return;
+        }
+
         using var setup = world.BeginCharacterSetup();
         SpawnRoamer(world, b, p);
         setup.Complete();

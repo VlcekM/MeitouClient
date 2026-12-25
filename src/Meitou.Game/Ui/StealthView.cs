@@ -304,34 +304,25 @@ sealed class StealthView(PlayerInterface player)
         for (int i = 0; i < lines.Count; i++)
             AddSubtitle(controls, lines[i], $"{n}-{i}", head.X, y + height + i * SubtitleHeight);
 
-        bool hasLightIcon = own && c.Stealth is not null;
         if (own && c.Stealth is { } state) AddSneakIconsAt(controls, c, state, n, x, x + width - layoutWidth * LightIconShare, y);
+
         if (player.Voice.IsCharacterVoiceMuted(c, own, out bool locallyMuted))
-            AddMutedIcon(controls, caption, n, x, y, width, height, icons, layoutWidth, hasLightIcon, locallyMuted);
+            AddMutedIcon(controls, caption, n, x, y, width, height, icons, layoutWidth, locallyMuted);
     }
 
     /// <summary>
-    /// Draws a muted speaker icon immediately to the right of a player character's overhead name (or after the light-level icon when sneaking).
+    /// Draws a muted speaker icon immediately to the right of another player's overhead name.
     /// </summary>
     void AddMutedIcon(List<UiControl> controls, string caption, int n, float x, float y, float width, float height, float icons,
-        float layoutWidth, bool hasLightIcon, bool locallyMuted)
+        float layoutWidth, bool locallyMuted)
     {
         float iconSize = MathF.Round(height * 0.68f);
         float iconGap = MathF.Max(3f, MathF.Round(height * 0.14f));
-        float iconX;
-        if (hasLightIcon)
-        {
-            iconX = x + width + iconGap;
-        }
-        else
-        {
-            float textLeft = x + layoutWidth * StealthIconShare;
-            float textBoxWidth = width - icons;
-            float captionWidth = MathF.Min(textBoxWidth, TextWidth(NameTagFont, caption) ?? textBoxWidth);
-            float textRight = textLeft + (textBoxWidth + captionWidth) * 0.5f;
-            iconX = textRight + iconGap;
-        }
-
+        float textLeft = x + layoutWidth * StealthIconShare;
+        float textBoxWidth = width - icons;
+        float captionWidth = MathF.Min(textBoxWidth, TextWidth(NameTagFont, caption) ?? textBoxWidth);
+        float textRight = textLeft + (textBoxWidth + captionWidth) * 0.5f;
+        float iconX = textRight + iconGap;
         float iconY = y + (height - iconSize) * 0.5f;
         var tint = locallyMuted ? LocalMutedColour : SelfMutedColour;
         var props = new Dictionary<string, string>

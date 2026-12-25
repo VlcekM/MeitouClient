@@ -48,8 +48,14 @@ static class ServerConfigFile
         ("--pin-cores", true), ("--huge-pages", true), ("--vendor-respawn", false),
         ("--daily-restock", false), ("--per-player-vendor-cats", false),
         ("--boss-attack-slots", true), ("--boss-respawn", true), ("--boss-leash", true), ("--boss-guards", true),
-        ("--boss-guard-respawn", true), ("--nest-respawn", true), ("--loot-respawn", true),
+        ("--boss-guard-respawn", true), ("--nest-respawn", true), ("--relocate-nests", false), ("--loot-respawn", true),
         ("--unique-respawn", true), ("--bar-recruit-respawn", true), ("--npc-redress", true),
+        ("--npc-gate-repair", true),
+        ("--npc-door-repair", true),
+        ("--npc-building-repair", true),
+        ("--npc-turret-repair", true),
+        ("--abandoned-house-reclaim", true),
+        ("--remove-empty-outposts", true),
         ("--spawn-towns", true),
         ("--reclaim-notice", true), ("--no-landlords", false), ("--no-road-building", false), ("--no-meitou-chat-highlight", false),
         ("--blueprint-recovery", true), ("--no-takeovers", false), ("--npc-relations-change", false), ("--no-boss-assassination", false),
@@ -253,7 +259,8 @@ static class ServerConfigFile
     {
         string option = entry.Option;
 
-        bool onOff = option is "--slowshift" or "--adaptive-send-rate" or "--admin-pause-key";
+        bool onOff = option is "--slowshift" or "--adaptive-send-rate" or "--admin-pause-key"
+            or "--npc-door-repair" or "--remove-empty-outposts";
         if (onOff && value is JsonValue toggle && toggle.TryGetValue(out bool enabled))
             return [option, enabled ? "on" : "off"];
 

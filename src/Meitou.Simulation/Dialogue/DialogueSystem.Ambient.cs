@@ -228,7 +228,7 @@ public sealed partial class DialogueSystem
         if (Pick(world, c, from) is not { } first) return false;
 
         // An announcement cuts the camera to its speaker once a line of it is picked (FUN_140683f90, Verified).
-        if (ev == DialogueEvents.Announcement) _cuts.Started(world, npc);
+        if (ev == DialogueEvents.Announcement) _cuts.Started(world, npc, side);
         if (!force && Busy(first.Speaker, c)) return false;
 
         _starters.Started(npc, whom);

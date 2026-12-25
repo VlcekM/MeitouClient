@@ -140,6 +140,27 @@ sealed class ChatBox(PlayerInterface player)
     public bool ChannelsPopupOpen { get; set; }
 
     /// <summary>
+    /// Whether the chat panel is collapsed to its compact toggle button (persisted in <c>meitou.user.json</c>; typing temporarily shows it).
+    /// </summary>
+    public bool Collapsed { get; set; }
+
+    /// <summary>
+    /// Saves the player's collapsed state to <c>meitou.user.json</c>.
+    /// </summary>
+    public Action<bool>? SetCollapsed { get; set; }
+
+    /// <summary>
+    /// Toggles <see cref="Collapsed"/>, closes the channels popup when collapsing, and persists the change.
+    /// </summary>
+    public bool ToggleCollapsed()
+    {
+        Collapsed = !Collapsed;
+        if (Collapsed) ChannelsPopupOpen = false;
+        SetCollapsed?.Invoke(Collapsed);
+        return Collapsed;
+    }
+
+    /// <summary>
     /// Server-side custom channel settings and visible channel list.
     /// </summary>
     public ChatChannelRoster Roster => _roster;

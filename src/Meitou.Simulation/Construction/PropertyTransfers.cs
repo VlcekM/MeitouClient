@@ -463,9 +463,12 @@ static class PropertyTransfers
     {
         var ids = scope.Ids.ToHashSet(StringComparer.Ordinal);
         CloseWindows(world, scope.Owner, ids);
+        bool claimed = world.Players.Of(scope.Owner) is { Dissolved: true };
 
         foreach (var site in scope.Sites)
         {
+            if (claimed) site.ExpiryUnixSeconds = 0;
+
             site.Owner = to;
             world.Fixtures.GiveFixtures(site.Id, to);
         }

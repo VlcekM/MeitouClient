@@ -215,7 +215,15 @@ public sealed class CharacterUnstuck
     /// Immediately relocates <paramref name="ids"/> on behalf of a server operator (RCON / web console), bypassing wind-up, combat and cooldown
     /// checks while still refusing dead, imprisoned or carried characters and keeping foreign player towns off limits.
     /// </summary>
-    public IReadOnlyList<UnstuckResult> ForceNow(World world, PopulationData? data, IReadOnlyList<CharacterId> ids)
+    public IReadOnlyList<UnstuckResult> ForceNow(World world, PopulationData? data, IReadOnlyList<CharacterId> ids) =>
+        ForceNow(world, data, ids, release: false);
+
+    /// <summary>
+    /// Immediately relocates <paramref name="ids"/> on behalf of a server operator (RCON / web console), bypassing wind-up, combat and cooldown
+    /// checks while still refusing dead or carried characters and keeping foreign player towns off limits. With <paramref name="release"/>, also
+    /// releases imprisoned characters (including orphaned holds whose cage is gone) once a safe spot is found.
+    /// </summary>
+    public IReadOnlyList<UnstuckResult> ForceNow(World world, PopulationData? data, IReadOnlyList<CharacterId> ids, bool release)
     {
         var results = new List<UnstuckResult>(ids.Count);
         void Run()
@@ -238,7 +246,7 @@ public sealed class CharacterUnstuck
                     continue;
                 }
 
-                if (cold.IsImprisoned)
+                if (cold.IsImprisoned && !release)
                 {
                     results.Add(new UnstuckResult(name, false, from, Vector3.Zero, "imprisoned"));
                     continue;
@@ -396,6 +404,7 @@ public sealed class CharacterUnstuck
         var table = world.Characters;
         PlayerOrders.Stop(world, slot, cold);
         if (cold.InSomething == HeldState.Bed) world.Fixtures.LeaveBed(world, id);
+        else if (cold.IsImprisoned && world.Fixtures.ClearHold(world, id)) cold.PickingLock = null;
 
         cold.Gunning = null;
         cold.DrawAnchor = null;

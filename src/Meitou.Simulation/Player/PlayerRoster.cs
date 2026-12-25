@@ -123,6 +123,15 @@ public sealed class PlayerRoster
     public IReadOnlyList<PlayerFaction> Factions => _factions;
 
     /// <summary>
+    /// Observe real connections only. The server owns seat zero even when nobody plays.
+    /// </summary>
+    internal void RecordPresence(long now)
+    {
+        foreach (var seat in _seats)
+            if (seat.Id > 0 && !seat.Away) seat.Faction.LastOnlineUtc = now;
+    }
+
+    /// <summary>
     /// The <see cref="PlayerState"/> over <paramref name="seat"/> and its faction, the one object per seat (seat 0's is <see cref="World.Player"/>):
     /// what a publish for that seat reads instead of the world's player.
     /// </summary>
@@ -873,6 +882,16 @@ public sealed class PlayerRoster
         if (at < 0) _bindings.Add((playerId, faction));
         else _bindings[at] = (playerId, faction);
 
+        Membership++;
+    }
+
+    /// <summary>
+    /// Forgets the binding of <paramref name="playerId"/> and their role in that faction: they next join as a new player.
+    /// </summary>
+    internal void Unbind(string playerId)
+    {
+        FactionOfPlayer(playerId)?.Roles.Forget(playerId);
+        _bindings.RemoveAll(b => b.PlayerId == playerId);
         Membership++;
     }
 

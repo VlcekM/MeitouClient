@@ -2433,6 +2433,7 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
         Player.ItemComparison = Config.ItemComparison = false;
         Player.ItemComparisonDeltas = Config.ItemComparisonDeltas = true;
         Player.ShowWorldRoads = Config.ShowWorldRoads = false;
+        Player.ShowTownLimits = Config.ShowTownLimits = true;
         Player.WorldMap.SingleplayerMapPins = Config.SingleplayerMapPins = false;
         Player.PlayerTagRange = Config.PlayerTagRange = UserConfig.DefaultPlayerTagRange;
         Player.PortraitBar.HighlightIdlePortraits = Config.HighlightIdlePortraits = false;

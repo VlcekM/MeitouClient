@@ -207,16 +207,14 @@ public sealed partial class CarrySystem(GameConstants constants, BodyOptions opt
 
     /// <summary>
     /// Another human faction's character that <paramref name="carrier"/> may lift after an accepted pick-up offer (<see cref="CarryOffers"/>):
-    /// alive, of a <c>carriable</c> race, free, carrying no one, not carried, in a different non-hostile human faction.
+    /// the target must still qualify for the offer, including the lock check for a prisoner.
     /// </summary>
     internal static bool ConsentLiftable(World world, CharacterCold cold, CharacterCold carrier)
     {
-        if (cold is not { IsPlayer: true, Medical.Dead: false, Race.Carriable: true, IsImprisoned: false }) return false;
-        if (!cold.CarriedBy.IsNone || !cold.Carrying.IsNone) return false;
         if (world.Players.OfCharacter(cold) is not { Exists: true, Dissolved: false } targetFaction) return false;
         if (world.Players.OfCharacter(carrier) is not { Exists: true, Dissolved: false } carrierFaction) return false;
 
-        return targetFaction != carrierFaction && !CarryOffers.HostileFactions(world, carrierFaction.Index, targetFaction.Index);
+        return targetFaction != carrierFaction && CarryOffers.OfferableTarget(world, cold, carrierFaction.Index);
     }
 
     /// <summary>

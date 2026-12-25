@@ -1643,6 +1643,7 @@ sealed partial class PlayerInterface
     void PressHudControl(UiControl c, Vector2 p)
     {
         if (FaithfulScreens.PressOverlayEdit(c, p)) return;
+        if (!NativeMeitouHud && ChatPanel.TryPointerDown(c, p)) return;
 
         FaithfulScreens.Blur();
         if (c.Action == "member" || _uiHost.ActsOnPress(c))

@@ -124,6 +124,7 @@ sealed class HostInput(GameHost host)
 
         if (actions.Pressed(InputAction.EditHud) && host.Player?.NativeMeitouHud == true) host.Player.HudComposer?.ToggleEditMode();
         if (actions.Pressed(InputAction.ToggleVoiceMute) && host.Player is { UiEditing: false } p) p.Voice.ToggleSelfMute();
+        if (actions.Pressed(InputAction.ToggleChat) && host.Player is { UiEditing: false } cp && cp.Chat.OnServer) cp.Chat.ToggleCollapsed();
 
         // PageUp / PageDown step the viewed floor in the strategy camera: in the free camera and on a held one the cinema takes them for the lens.
         if (actions.Pressed(InputAction.FloorUp)) host.Interiors.StepFloor(1);

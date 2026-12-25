@@ -3462,8 +3462,8 @@ msgstr "이 저장 파일에서 모드와 로드 순서 가져오기:"
 msgid "Tech level:"
 msgstr "기술 수준:"
 
-msgid "Bugs and other reports become public GitHub issues (with version, settings and load order); feature requests are posted to #suggestions on Discord."
-msgstr "버그 및 기타 보고는 GitHub 공개 이슈(버전, 설정, 로드 순서 포함)로 등록되며, 기능 요청은 Discord의 #suggestions에 게시됩니다."
+msgid "Tell us what went wrong or what you think. It becomes a public issue on GitHub, with your Meitou version, settings and load order."
+msgstr "무엇이 잘못되었는지, 또는 의견을 알려 주세요. Meitou 버전, 설정, 로드 순서가 포함된 GitHub 공개 이슈로 올라갑니다."
 
 msgid "Temperature"
 msgstr "기온"
@@ -3497,9 +3497,6 @@ msgstr "텍스처 해상도. 지형 변경은 재시작이 필요합니다."
 
 msgid "Thanks for the feedback! It is now issue #{1} on GitHub."
 msgstr "피드백 감사합니다! 이제 GitHub 이슈 #{1}입니다."
-
-msgid "Thanks for the feedback! It is now a post in #suggestions on Discord."
-msgstr "피드백 감사합니다! 이제 Discord의 #suggestions에 게시되었습니다."
 
 msgid "That key is reserved. Choose another key, or Esc to cancel."
 msgstr "예약된 키입니다. 다른 키를 고르거나 Esc로 취소하세요."
@@ -8607,6 +8604,15 @@ msgstr "---재산 제안---"
 msgid "The host gave this faction to {1}."
 msgstr "호스트가 이 세력을 {1}에게 넘겨주었습니다."
 
+msgid "The server stops in {1}."
+msgstr "서버가 {1} 후에 종료됩니다."
+
+msgid "The server stops in {1}: {2}"
+msgstr "서버가 {1} 후에 종료됩니다: {2}"
+
+msgid "The server is not stopping after all."
+msgstr "서버 종료가 취소되었습니다."
+
 msgid "{1} joined the game."
 msgstr "{1}이(가) 게임에 참가했습니다."
 
@@ -9689,6 +9695,9 @@ msgstr "성문:"
 msgid "Reclaimed by eminent domain in {1,num} hours; your faction is paid c.{2,num}. Empty it before then."
 msgstr "{1,num}시간 후 수용되며 당신의 세력이 c.{2,num}을(를) 받습니다. 그 전에 비워 두십시오."
 
+msgid "Expires in:"
+msgstr "소멸까지:"
+
 msgid "Reclaimed in:"
 msgstr "수용까지:"
 
@@ -9858,6 +9867,9 @@ msgid "Equipped"
 msgstr "장착됨"
 
 msgid "Outpost"
+msgstr "전초기지"
+
+msgid "Outposts"
 msgstr "전초기지"
 
 msgid "Near {1}"
@@ -11216,6 +11228,12 @@ msgstr "둥지 재등장"
 
 msgid "A wiped-out nest stands again after this many game hours (0: never)."
 msgstr "전멸한 둥지가 이만큼의 게임 시간 뒤에 다시 생깁니다(0: 안 함)."
+
+msgid "Relocate nests"
+msgstr "둥지 위치 변경"
+
+msgid "When nests respawn, try a new spot in the same zone."
+msgstr "둥지가 다시 생성될 때 같은 구역 안에서 다른 위치를 찾습니다."
 
 msgid "Loot respawn"
 msgstr "전리품 재생성"
@@ -12942,3 +12960,87 @@ msgstr "{1} ({2})"
 
 msgid "{1} unavailable ({2}), using {3}"
 msgstr "{1} 사용 불가 ({2}), {3} 사용 중"
+msgid "Voice"
+msgstr "음성"
+
+msgid "Toggle Chat"
+msgstr "채팅 표시 전환"
+
+msgid "On a server: show or hide the chat panel."
+msgstr "서버에서: 채팅 패널을 표시하거나 숨깁니다."
+
+msgid "Hide chat"
+msgstr "채팅 숨기기"
+
+msgid "Show chat"
+msgstr "채팅 표시"
+
+msgid "Show town limits"
+msgstr "마을 경계 표시"
+
+msgid "Draws town limits as a white circle with a fading wall in build mode and when hovering the town panel."
+msgstr "건설 모드와 마을 패널에 마우스를 올렸을 때 마을 경계를 흰색 원과 투명하게 사라지는 벽으로 표시합니다."
+
+msgid "Limits"
+msgstr "경계"
+
+
+msgid "Weapons"
+msgstr "무기"
+
+msgid "Crossbows"
+msgstr "석궁"
+
+msgid "Bags"
+msgstr "가방"
+
+msgid "Limbs"
+msgstr "의수족"
+
+msgid "Food"
+msgstr "식량"
+
+msgid "Medical"
+msgstr "의료품"
+
+msgid "Maps"
+msgstr "지도"
+
+msgid "{1} listed"
+msgstr "{1}개 등록"
+
+msgid "No orders"
+msgstr "주문 없음"
+
+msgid "{1} sell"
+msgstr "판매 {1}"
+
+msgid "{1} buy"
+msgstr "구매 {1}"
+
+msgid "Show only listed"
+msgstr "등록된 항목만 표시"
+
+msgid "Select an item or Houses on the left to inspect market orders."
+msgstr "왼쪽에서 아이템이나 집을 선택해 시장 주문을 확인하세요."
+
+msgid "Filter shop, town, owner, or quality..."
+msgstr "상점, 마을, 소유자, 품질 필터..."
+
+msgid "Qty"
+msgstr "수량"
+
+msgid "Distance"
+msgstr "거리"
+
+msgid "No active orders for this item."
+msgstr "이 아이템에 대한 활성 주문이 없습니다."
+
+msgid "No orders match your filter."
+msgstr "필터와 일치하는 주문이 없습니다."
+
+msgid "No houses match your filter."
+msgstr "필터와 일치하는 집이 없습니다."
+
+msgid "Filter house, town, or owner..."
+msgstr "집, 마을, 소유자 필터..."

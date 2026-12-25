@@ -376,7 +376,16 @@ internal sealed class BossRespawn(PopulationSystem population, PopulationData da
         if (HomeInWorld(world, recordId) is { } home)
         {
             // A home with no one alive is kept to be made afresh (Awaits): the unique comes back with it (BeforeRegenerate), not alone.
-            if (!home.Ready) return;
+            if (!home.Ready)
+            {
+                if (population.TownLoaded(home.Squad.Town) && PopulationSystem.AllDead(world, home.Squad))
+                {
+                    population.RemakeWipedHome(world, home.Squad);
+                    _holdingKnown = false;
+                }
+
+                return;
+            }
 
             MakeAt(world, recordId, home.Squad, home.Role);
             _holdingKnown = false;

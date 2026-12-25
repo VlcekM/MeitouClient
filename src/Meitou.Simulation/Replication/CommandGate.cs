@@ -33,6 +33,11 @@ public enum CommandVerdict
 public sealed class CommandGate(CommandWire wire)
 {
     /// <summary>
+    /// Restart requests admitted in the last five real minutes, by verified identity across seat and faction changes.
+    /// </summary>
+    readonly Queue<(string Player, long At)> _restarts = new();
+
+    /// <summary>
     /// The most ticks ahead of the world's a remote command may be timed (10 ticks, a third of a second at 30 ticks a second): enough for the jitter
     /// a client's send time has, too few to hoard commands.
     /// </summary>
@@ -58,8 +63,27 @@ public sealed class CommandGate(CommandWire wire)
         var guarded = Allowed(world, seat, command, admin, out var verdict);
         if (guarded is null) return verdict;
 
+        if (guarded is RestartClanCommand && !AllowRestart(seat.MemberKey)) return CommandVerdict.Refused;
+
         admitted = Clamped(world, guarded);
         return CommandVerdict.Accepted;
+    }
+
+    /// <summary>
+    /// Rate-limits remote restarts before enqueueing, independent of pausing, game speed and client timestamps.
+    /// </summary>
+    bool AllowRestart(string player)
+    {
+        long now = Environment.TickCount64;
+        while (_restarts.TryPeek(out var oldest) && now - oldest.At >= 300_000) _restarts.Dequeue();
+
+        foreach (var request in _restarts)
+        {
+            if (request.Player == player) return false;
+        }
+
+        _restarts.Enqueue((player, now));
+        return true;
     }
 
     /// <summary>

@@ -95,7 +95,8 @@ Keys: `listen`, `listenBind`, `transport`, `playerMode`, `maxPlayers`, `public`,
 `allowNonLatinNames`, `noOfflineRaids`, `offlineCagesOpen`, `forceCameraLeash`, `noCameraLeash`, `freeBuildingMoves`, `localHiddenSlots`, `sharedHiddenSlots`, `dyeAllGear`, `mutualWar`, `pvpZone`, `learnInPlace`,
 `interactionTime`, `bedHealRate`, `bedrollHealRate`, `navPrebake`, `navPrebakeRadius`, `ragdollProxy`, `animationProxy`, `simThreads`, `pinCores`, `hugePages`, `vendorRespawn`, `dailyRestock`,
 `perPlayerVendorCats`, `bossAttackSlots`, `bossRespawn`, `bossLeash`, `bossGuards`, `bossGuardRespawn`,
-`nestRespawn`, `lootRespawn`, `uniqueRespawn`, `barRecruitRespawn`, `npcRedress`, `reclaimNotice`, `noLandlords`, `noRoadBuilding`, `noMeitouChatHighlight`, `blueprintRecovery`, `noTakeovers`, `npcRelationsChange`, `noBossAssassination`, `noPlayerShops`,
+`nestRespawn`, [`relocateNests`](simulation.md#nest-respawn-meitou-only), `lootRespawn`, `uniqueRespawn`, `barRecruitRespawn`, `npcRedress`,
+`npcGateRepair`, `npcDoorRepair`, `npcBuildingRepair`, `npcTurretRepair`, `abandonedHouseReclaim`, `removeEmptyOutposts` ([infrastructure maintenance](simulation.md#infrastructure-maintenance)), `reclaimNotice`, `noLandlords`, `noRoadBuilding`, `noMeitouChatHighlight`, `blueprintRecovery`, `noTakeovers`, `npcRelationsChange`, `noBossAssassination`, `noPlayerShops`,
 `noFeedbackSaves`, `playerQuicksaves`, `playerChatChannels`, `globalChatOptOut`, `maxHousesPerTown`, `chatLocalRadius`, `noVoice`, `voiceRadius`, `charactersPerPlayer`, `coopFactionSize`, `coopSquadSize`, `coopMaxSquads`, `maxCoalitionFactions`, `bossLootClaimSeconds`, `noSparring`, `warOpenReinforcements`, `adminPort`, `adminBind`, `adminPassword`, `rconPort`, `rconBind`, `rconPassword`, `hostToken`, `pluginsDir` ([launch options](launch-options.md)).
 
 `adminPassword`, `rconPassword` and `hostToken` (strings) are file-only (no command-line flags, so they are not logged or exposed in process
@@ -134,6 +135,10 @@ with `-p 127.0.0.1:8080:8080` on a trusted container network. Framework-dependen
 The dashboard has six tabs (Overview, Map, Chat, Players, History and Server). Use the arrow keys on a tab to switch views.
 Server holds saves and the console. The address remembers the active tab.
 
+The property filters apply to both map markers and list entries, per owner within each town. Abandoned means a dissolved clan.
+Minimum inactivity uses real days since the last observed connection of any clan member. Unknown times are excluded for a positive minimum.
+In both game maps, foreign level-zero outposts appear only at the closest multiplayer zoom tier. See [site cleanup](simulation.md#buildings).
+
 Map reads the installed `GUI_Map.dds`. A green marker follows each connected player's first living selected
 character in their faction. Brass shows their camera centre when no such character is selected. Players without either position have no marker.
 The server samples the markers at most four times a second and the page asks for them twice a second; players and chat refresh every second.
@@ -146,7 +151,9 @@ each is listed with its owner (or how many factions own houses there) and buildi
 player towns and the owned city buildings, remembered in the browser.
 
 Chat keeps the last 100 accepted lines in memory across channels, with local timestamps and the game's colours for names, channels,
-mentions and coordinates. New lines slide in unless reduced motion is enabled. Scroll up to pause following and count unread lines.
+mentions and coordinates. Only Global is selected on page load. Toggle Global, Faction, Local, Coalition and Other (custom channels)
+to filter the transcript and unread count. Scroll up to pause following. New lines slide up and fade from 70% to full opacity unless
+reduced motion is enabled.
 Select a connected player to open their moderation controls. `GET /api/chat?latest=<id>` returns 204 while that line is still the newest.
 Send announces to everyone as the server. Moderate by player identity or use any [RCON command](#rcon) in Console. Each player row has Mute,
 Kick (connected players), Warn (a reason, required) and Ban. The right-hand pane is split in half: the bans over the warnings (`warnings --json`, every
@@ -190,8 +197,8 @@ Web administration records player characters from the first observed tick in `ch
 The initial entry describes the character at load or first sight. Later entries record tasks, names, combat entry and exit, loss and recovery
 of consciousness, and death. Each includes real time, game time, faction and X/Z. The server assigns saved `LastingId` values so selecting a
 name follows the same character across renames and subsequent saves. History spans saves in that folder and has no automatic expiry.
-Each cheat or world edit via [RCON](#rcon) or the web console creates an `Admin` entry with the command line and no character.
-Read-only queries such as `characters`, `npcs` and `towns` leave no history entry.
+Each cheat, world edit, allowlist change or faction recovery, rename, kick or coalition change via [RCON](#rcon) or the web console creates an `Admin` entry with the command line and no character.
+Read-only queries such as `characters`, `npcs`, `towns`, `clans` and `coalitions` leave no history entry.
 
 `GET /api/history` accepts `q` (literal text, case-insensitive), `kind`, `character` (lasting ID) and `before` (exclusive row ID).
 The page shows 50 entries newest first. A 51st result indicates another page. Writes queue off the simulation thread and drain on graceful
@@ -214,7 +221,7 @@ on graceful shutdown. A full queue or storage error drops samples and logs a war
 ## RCON
 
 **Engine** (not in the original). Code: `src/Meitou.Game/Multiplayer/RconServer.cs`, `RconCommands.cs`, `RconCheats.cs`, `RconWorldEdits.cs`,
-`RconTargets.cs` in the same folder.
+`RconMembers.cs`, `RconLooks.cs`, `StopCountdown.cs`, `RconTargets.cs` in the same folder.
 
 A standard Valve Source RCON TCP listener (`mcrcon`, `rcon-cli`, game-server panels) enabled on `--server --listen` when both `--rcon-port <port>`
 (or `rconPort` in `meitou.server.json`) and `MEITOU_RCON_PASSWORD` (or `rconPassword` in `meitou.server.json`) are set. Binds to `127.0.0.1` by default (`--rcon-bind` / `rconBind` changes the
@@ -228,11 +235,29 @@ frame thread. The web console runs the same commands:
 - `say <text...>`: announces to every player in chat and on screen (admins in game can also type `/announce <text>` or `/say <text>`)
 - `channels [--json] | add <name> [--default] [--no-opt-out] [--invite-only] [--password <pw>] | set <name> [--default on|off] [--opt-out on|off] [--invite-only on|off] [--password <pw>|off] | delete <name> | allow-players <on|off> | global-opt-out <on|off> | reload`: lists or manages persistent custom chat channels and Global chat opt-out (`multiplayer/channels.json`)
 - `kick <player|identity>`, `ban <player|identity> <minutes|0> [reason...] [--no-ip | --ip <address>]`, `unban <player|identity|ip>`, `mute <player|identity>`, `unmute <player|identity>`, `warn <player|identity> <reason...>`: accepts `key_...`/`steam_...` or an unambiguous player name (quote names with spaces); `ban` bans by both identity and IP by default (`--no-ip` for identity only, `--ip <address>` for an explicit IP) and `unban` also accepts a banned IP; a warning is shown to the player at once, or when they next join, until they type "I understand" ([moderation](replication.md#moderation))
-- `unstuck <player|identity> [character|--all]`: immediately relocates a player's selected, named or all living characters to the nearest safe walkable spot outside foreign player towns
+- `unstuck <player|identity> [character|--all] [--release]`: immediately relocates a player's selected, named or all living characters to the nearest safe walkable spot outside foreign player towns (`--release` also frees imprisoned characters, including orphaned holds whose cage is gone)
 - `save [name]`: saves (default: `quicksave`) and waits until written to disk before replying
 - `load [name]`: validates and queues a save load (default: `quicksave`)
 - `import [name] [--reset-positions] [--no-buildings] [--no-research] [--no-dead-npcs] [--no-relations]`: validates and queues a save import into a fresh world (default: `quicksave`, keeping buildings, research, dead NPCs and relations, all player factions preserved); the web dashboard's Server saves panel also exposes **Import...** with the five carry-over checkboxes
-- `stop`: saves the world (as `shutdown`) and exits cleanly
+- `stop [--in <minutes> [reason...]] | stop cancel`: saves the world (as `shutdown`) and exits cleanly. `--in` (real minutes, fractions too, up to a
+  day) announces the time left and the reason at once and again at 60, 30, 15, 10, 5, 2 and 1 minutes, 30 and 10 seconds; a new countdown replaces
+  the running one, `stop` alone ends it early, `cancel` calls it off and says so. `status` shows the time left. A load does not end it
+- `allowlist [--json]`, `allow <player|identity> [name...] [--start]`, `disallow <player|identity>`: the [allowlist](replication.md#identity). A
+  player it refused is told the identity to allow. With no list everyone may join and `allow` needs `--start` to make one, which shuts out everyone
+  not listed; deleting `multiplayer/allowlist.txt` opens the server again. `disallow` acts at the next join (`kick` disconnects) and leaves an emptied
+  list in force: nobody joins
+- `clans [text] [--json]`: every player faction (id, name, cats, living characters) with its members' identities, roles and whether they are online. A
+  member not seated since the load is listed without a name; a vacant clan says `no members`
+- `givefaction <player|identity> <clan id|name|player>`: gives a faction no present player plays to a seated player or a waiting guest, as the host's
+  **Give** does ([recovery](replication.md#identity)); quote names with spaces
+- `recoverowner <player|identity>`: makes a connected player the owner of their faction, as the host's **Make owner**; the old owner becomes a leader
+- `clan rename <clan id|name|player> <new name...>`: renames a player faction, under the faction tab's name rules
+- `clan kick <player|identity>`: removes a member, the owner too (another member then owns it), never the only one. A member with a seat, present
+  or away, moves to a new clan as the owner's kick does it; one not seated since the load only loses their binding and joins as a new player, their
+  characters staying
+- `coalitions [--json]`: each coalition's id, name, member factions and leader
+- `coalition kick|leader|disband <clan id|name|player>`: takes the faction out (a leader's lead passes on first; the last member's coalition ends),
+  makes it the leader, or ends its coalition
 
 Cheats and world edits (the F10 menu's and the dev console's, always on). They apply at once, also while the server is paused (`World.ApplyOperatorCommands`,
 no time passes), as the seat of the player they name, so a faction cheat reaches that player's faction and never falls back to the first one. A player
@@ -252,11 +277,19 @@ Seats are not saved: after a load a player is found only once they have joined a
 - `kill --radius <m> <place> [--animals]`: everyone living within the radius (at most 2000 m) but player characters; animals only when asked
 - `give <who> "<item>" [qty] [quality] [--equip]`: each target gets the items (quantity 1-1000, quality 0-100); `--equip` wears one and fits a
   robotic limb onto the stump of its slot (`removelimb` first; the dev console's `give --equip` does the same)
+- `clearcorpses [radius <x> <z>]`: removes dead non-player corpses (not carried or held) and severed limbs on the ground, everywhere or within the
+  radius of a point
+- `rename <who> <new name...>`: one character or animal; 30 characters, the server's name script rule
+- `age <who> [0-1.5]`: shows or sets animals' age (1 is adult)
+- `looks <who> [filter]`: one character's appearance keys and values
+- `appearance <who> set <key> <value> [...]` (keys from `looks`, quoted when they hold spaces; `head`, `hair style` and `beard` take a name of the
+  race's, the last two also `none`), `copy <c:slot.gen>`, `race <name>` (playable ones), `sex male|female`: as the debug menu's Edit characters
+  window, values are limited to the race's ranges and a new race drops gear it cannot wear. Humans only
 - `remove <who>`: takes characters out of the world at once, living or dead, with what they carry, as a decayed corpse goes (no removal veto
   is asked: it is no engine removal)
 - `recruit <player> --id <c:slot.gen>`: the character joins the player's faction (refused with the game's reason, as the F10 Recruit row)
 - `money <player> [delta]`, `research <player> all|reset|"<tech>" [--forget]`, `cheat <player> <switch> <on|off>` (`stats1000`, `autoheal`,
-  `gigachad`, `onepunch`, `nostumble`, `guard [--radius <m>] [--animals]`): per faction. Not Move instantly: a client takes it only in an admin's
+  `gigachad`, `onepunch`, `nostumble`, `guard [--radius <m>] [--animals]`, `hidename`, `controlnpcs`): per faction, `hidename` and `controlnpcs` per seat. Not Move instantly: a client takes it only in an admin's
   session
 - `spawn "<record>" <place> [--count <n>] [--faction <id|name|hostile> | --player <p>]`: a character, animal or squad template; with `--player`
   they join that player's squads (`DebugSpawn`'s `player` faction is the giving seat's, so a server admin's F10 spawns in the player faction join

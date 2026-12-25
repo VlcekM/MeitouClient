@@ -1451,8 +1451,9 @@ public sealed class TradeSystem : ITickSystem, ITradeSource
         if (squad.HomeBuilding is null || boxes.Count == 0 || held || shop.View.Pending) return false;
 
         // A restock (not the first fill) waits, its time unmoved, while a player character has shown the home's interior (FUN_1404ff5e0
-        // returns while the building's BuildingInterior +0x10 is set).
-        if (shop.Fills > 0 && squad.HomeInteriorShown) return false;
+        // returns while the building's BuildingInterior +0x10 is set). With the server's daily restock, players inside the shop do not block it
+        // (only an open container window in the building still waits, so looted containers are not cleared under an open window).
+        if (shop.Fills > 0 && (world.DailyRestock ? ContainerOpenIn(world, squad.HomeBuilding.Key) : squad.HomeInteriorShown)) return false;
 
         var usable = OpenBoxes(world, boxes, template, shop.Terms.Faction);
         bool clearAll = world.ShopRestockClearFix && shop.Fills > 0;

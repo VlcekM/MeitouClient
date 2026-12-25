@@ -542,7 +542,6 @@ public sealed partial class World
             Projectiles = _projectiles?.PublishProjectiles() ?? [],
             Extras = extras,
             ModExtras = ModExtrasOf(extras),
-            CameraCut = _dialogues?.PublishCut(),
             Speech = PublishSpeech(),
             Buildings = Buildings.Published(this),
             CarrierFloors = CarrierSpaces.Floors,
@@ -602,6 +601,7 @@ public sealed partial class World
 
         return new WorldSnapshot(Tick, [])
         {
+            CameraCut = _dialogues?.PublishCut(faction),
             Towns = faction.Towns,
             Camps = faction.Camps,
             KnownFactions = FactionViews.KnownOf(faction, census.Dissolved),

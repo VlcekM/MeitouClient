@@ -173,12 +173,35 @@ sealed class PlayerInterfaceServices(GameHost host)
     }
 
     /// <summary>
-    /// Connects remembered per-server chat channel opt-outs to <c>meitou.user.json</c>.
+    /// Connects remembered per-server chat channel opt-outs, collapsed state, and Faithful panel size to <c>meitou.user.json</c>.
     /// </summary>
     void ConnectChatChannels(PlayerInterface ui)
     {
         ui.Chat.RememberedOptOuts = remote => GetServerList(host.Config.Multiplayer?.ChannelOptOuts, remote);
         ui.Chat.SetRememberedOptOut = (remote, channel, optedOut) => SetServerList(host.Config.Multiplayer?.ChannelOptOuts, remote, channel, optedOut);
+        ui.Chat.Collapsed = host.Config.ChatCollapsed;
+        ui.Chat.SetCollapsed = KeepChatCollapsed;
+        ui.ChatPanel.SavedSize = () => (host.Config.FaithfulChatWidth, host.Config.FaithfulChatHeight);
+        ui.ChatPanel.SaveSize = KeepFaithfulChatSize;
+    }
+
+    /// <summary>
+    /// Writes the multiplayer chat panel's collapsed state to the config at once.
+    /// </summary>
+    void KeepChatCollapsed(bool collapsed)
+    {
+        host.Config.ChatCollapsed = collapsed;
+        host.Config.Save();
+    }
+
+    /// <summary>
+    /// Writes the Faithful UI chat panel's saved width and height fractions to the config at once.
+    /// </summary>
+    void KeepFaithfulChatSize(float widthFrac, float heightFrac)
+    {
+        host.Config.FaithfulChatWidth = widthFrac;
+        host.Config.FaithfulChatHeight = heightFrac;
+        host.Config.Save();
     }
 
     /// <summary>

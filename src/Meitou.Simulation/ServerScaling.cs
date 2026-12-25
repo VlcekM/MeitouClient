@@ -151,6 +151,11 @@ public sealed record ServerScaling
     public float NestRespawnHours { get; init; }
 
     /// <summary>
+    /// Try a new location in the same zone when a nest respawns on the server.
+    /// </summary>
+    public bool RelocateNests { get; init; }
+
+    /// <summary>
     /// Loot comes back after this many game hours (<c>--loot-respawn</c>; docs/simulation.md "Loot respawn"): a camp's laid items after one was
     /// first found gone, a home's container stock after a player first opened one of its containers; 0, the default: never, as in the game. From
     /// 0 to <see cref="MaxRespawnHours"/>.
@@ -176,6 +181,41 @@ public sealed record ServerScaling
     /// (<c>--npc-redress</c>; docs/simulation.md "NPC redress"). Set to 0 to disable. From 0 to <see cref="MaxRespawnHours"/>.
     /// </summary>
     public float NpcRedressHours { get; init; } = 24;
+
+    /// <summary>
+    /// Repair broken NPC town gates after this many game hours (<c>--npc-gate-repair</c>; 0 disables).
+    /// </summary>
+    public float NpcGateRepairHours { get; init; } = 24;
+
+    /// <summary>
+    /// Repair destroyed or damaged NPC doors overnight (<c>--npc-door-repair</c>).
+    /// </summary>
+    public bool NpcDoorRepair { get; init; } = true;
+
+    /// <summary>
+    /// Gradually repair damaged NPC buildings while out of combat, in game hours from empty to full (<c>--npc-building-repair</c>; 0 disables).
+    /// </summary>
+    public float NpcBuildingRepairHours { get; init; } = 24;
+
+    /// <summary>
+    /// Repair broken NPC turret sites after this many game hours (<c>--npc-turret-repair</c>; 0 disables).
+    /// </summary>
+    public float NpcTurretRepairHours { get; init; } = 48;
+
+    /// <summary>
+    /// Reclaim abandoned player-owned city houses after this many real days of clan inactivity (<c>--abandoned-house-reclaim</c>; 0 disables).
+    /// </summary>
+    public float AbandonedHouseReclaimDays { get; init; } = 14;
+
+    /// <summary>
+    /// The most <see cref="AbandonedHouseReclaimDays"/> may be (engine choice: 10 real years).
+    /// </summary>
+    public const float MaxAbandonedHouseReclaimDays = 3650;
+
+    /// <summary>
+    /// Remove player outposts once no meaningful structures remain (<c>--remove-empty-outposts</c>).
+    /// </summary>
+    public bool RemoveEmptyOutposts { get; init; } = true;
 
     /// <summary>
     /// The notice a reclaim by eminent domain gives the house's holder, in game hours (<c>--reclaim-notice</c>; docs/simulation.md "Eminent

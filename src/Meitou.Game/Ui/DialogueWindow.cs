@@ -37,9 +37,20 @@ sealed class DialogueWindow(PlayerInterface player)
     Host.ClientSession? _dialogueRequestSession;
 
     /// <summary>
-    /// The last announcement camera cut handled, kept by reference as <see cref="_dialogueRequestHandled"/> is.
+    /// The last announcement camera cut handled, kept by reference locally and by id within a replica session.
     /// </summary>
     CameraCut? _cutHandled;
+
+    /// <summary>
+    /// The session and epoch <see cref="_cutHandled"/> came from, so a replica keyframe that decodes the same cut id again does not jump the camera
+    /// while a server load (new epoch) starts cut ids fresh.
+    /// </summary>
+    Host.ClientSession? _cutSession;
+
+    /// <summary>
+    /// The epoch of <see cref="_cutHandled"/> (see <see cref="_cutSession"/>).
+    /// </summary>
+    long _cutEpoch;
 
     /// <summary>
     /// The NPC line shown; a new one scrolls the box back to the top.
@@ -118,11 +129,22 @@ sealed class DialogueWindow(PlayerInterface player)
     /// </summary>
     void CutToAnnouncer(Simulation.WorldSnapshot snapshot)
     {
-        if (snapshot.CameraCut is not { } cut || ReferenceEquals(cut, _cutHandled)) return;
+        if (snapshot.CameraCut is not { } cut || CutHandled(cut)) return;
 
         _cutHandled = cut;
+        _cutSession = player.Session;
+        _cutEpoch = player.Session.Epoch;
         player.CentreOn(cut.Speaker, follow: false);
     }
+
+    /// <summary>
+    /// Whether <paramref name="cut"/> was already acted on: by reference on a local world (where a reload resets ids from 1), and also by id within
+    /// the same replica session and epoch (where a keyframe decodes a fresh object for the same cut).
+    /// </summary>
+    bool CutHandled(CameraCut cut) =>
+        ReferenceEquals(cut, _cutHandled)
+        || (player.Session is not Host.WorldSession && ReferenceEquals(player.Session, _cutSession)
+            && _cutEpoch == player.Session.Epoch && _cutHandled?.Id == cut.Id);
 
     /// <summary>
     /// The dialogue window's bindings: the names, the NPC line (scrolled to the top when new) and the choices.

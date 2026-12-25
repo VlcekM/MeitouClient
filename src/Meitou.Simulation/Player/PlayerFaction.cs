@@ -57,6 +57,16 @@ public sealed class PlayerFaction
     public bool Dissolved { get; internal set; }
 
     /// <summary>
+    /// Last observation of a connected member, in Unix seconds. Zero until first seen.
+    /// </summary>
+    public long LastOnlineUtc { get; internal set; }
+
+    /// <summary>
+    /// Start of the abandoned property claim period in Unix seconds, zero until observed dissolved by a server.
+    /// </summary>
+    internal long DissolvedUtc { get; set; }
+
+    /// <summary>
     /// Whether no living player character of the faction is in the table, as of the last look (<see cref="ClanDissolution.Step"/>): its player is
     /// offered a new clan (<see cref="SeatView.NobodyLeft"/>). False until a look finds it so, as for a clan just started. Derived: not saved, not
     /// hashed.
@@ -286,6 +296,14 @@ public sealed class PlayerFaction
     /// The camps and nests known (<see cref="CampView"/>), by wild site. Replaced, never changed in place.
     /// </summary>
     public IReadOnlyList<CampView> Camps { get; private set; } = [];
+
+    /// <summary>
+    /// A relocated nest must be discovered again at its new position.
+    /// </summary>
+    internal void ForgetCamp(int site)
+    {
+        if (Camps.Any(c => c.Site == site)) Camps = [.. Camps.Where(c => c.Site != site)];
+    }
 
     /// <summary>
     /// Adds <paramref name="flags"/> to a camp's knowledge (adding the camp when new) and fills in its position when it has none; true when that

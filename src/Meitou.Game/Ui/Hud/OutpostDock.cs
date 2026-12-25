@@ -127,6 +127,7 @@ internal sealed class OutpostDock
         {
             _shownTown.Hide();
             ClearEvents();
+            player.TownPanel.PanelHovered = false;
             return;
         }
 
@@ -136,6 +137,7 @@ internal sealed class OutpostDock
             _shownTown.Hide();
             ClearEvents();
             LastBounds = default;
+            player.TownPanel.PanelHovered = false;
             return;
         }
 
@@ -159,6 +161,7 @@ internal sealed class OutpostDock
 
         var bounds = placement.ResolveRect(viewportW, viewportH, logicalW, logicalH, baseScale);
         LastBounds = bounds;
+        player.TownPanel.PanelHovered = canvas.Input.Hovers(bounds);
         canvas.Input.RegisterHitArea(bounds);
 
         canvas.Plate(bounds);

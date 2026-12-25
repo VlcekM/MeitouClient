@@ -10,9 +10,9 @@ namespace Meitou.Game.Ui.Hud;
 
 /// <summary>
 /// Native Meitou UI floating Overview window (<c>1160 × 854</c> logical units, wider than the original 866px layout for readable Map, Faction,
-/// node-based Research Tech Tree, Crafting, Squads, Dialogue, and AI views, and Clan in a session of several players). Features a draggable
-/// worn-parchment header, forged tab buttons synced to <c>FaithfulScreens</c>'s <c>TabsMain</c>, and smooth fade-and-glide open/close
-/// transitions on both Vulkan and Metal.
+/// node-based Research Tech Tree, Crafting, Squads, Dialogue, AI, Market, and Plots views; multiplayer Clan management sits inside the Faction
+/// tab). Features a draggable worn-parchment header, forged tab buttons synced to <c>FaithfulScreens</c>'s <c>TabsMain</c>, and smooth
+/// fade-and-glide open/close transitions on both Vulkan and Metal.
 /// </summary>
 internal sealed class MeitouOverviewWindow
 {
@@ -49,8 +49,7 @@ internal sealed class MeitouOverviewWindow
     const float OpenDuration = 0.16f, CloseDuration = 0.10f, OpenSlidePx = 14f;
 
     /// <summary>
-    /// Tab indices and localization keys matching <c>Kenshi_OverviewWindow.layout</c>'s <c>TabsMain</c>, and the Clan tab the faithful window adds
-    /// (<see cref="ClanTab"/>), shown only while it is available.
+    /// Tab indices and localization keys matching <c>Kenshi_OverviewWindow.layout</c>'s <c>TabsMain</c> (Clan is folded into the Faction tab).
     /// </summary>
     static readonly (int Index, string Label)[] Tabs =
     [
@@ -61,7 +60,6 @@ internal sealed class MeitouOverviewWindow
         (SquadPanel.SquadsTab, "Squads"),
         (5, "Dialogue"),
         (SquadAiTab.AiTab, "AI"),
-        (ClanTab.Index, "Clan"),
         (MarketTab.Index, "Market"),
         (PlotsTab.Index, "Plots"),
     ];
@@ -76,7 +74,6 @@ internal sealed class MeitouOverviewWindow
     readonly OverviewSquadsTab _squadsTab = new();
     readonly OverviewDialogueTab _dialogueTab = new();
     readonly OverviewAiTab _aiTab = new();
-    readonly OverviewClanTab _clanTab = new();
     readonly OverviewMarketTab _marketTab = new();
     readonly OverviewPlotsTab _plotsTab = new();
 
@@ -141,6 +138,12 @@ internal sealed class MeitouOverviewWindow
         ClanTab.KeepSelection(player);
         MarketTab.KeepSelection(player);
         int activeTab = Math.Clamp(player.FaithfulScreens.GetTab("overview", "TabsMain"), 0, PlotsTab.Index);
+        if (activeTab == ClanTab.Index)
+        {
+            activeTab = FactionWindow.FactionTab;
+            player.FaithfulScreens.SetTab("overview", "TabsMain", FactionWindow.FactionTab);
+            if (ClanTab.Available(player.Session.CurrentSnapshot)) _factionTab.OpenClan();
+        }
         if (activeTab != MarketTab.Index) _marketTab.CloseDialog();
         if (activeTab != TutorialPanel.ResearchTab) _techTab.CancelEdit(canvas.Input);
 
@@ -320,14 +323,13 @@ internal sealed class MeitouOverviewWindow
     }
 
     /// <summary>
-    /// The tabs the strip shows: all of <see cref="Tabs"/>, omitting Clan and Market while they are unavailable.
+    /// The tabs the strip shows: all of <see cref="Tabs"/>, omitting Market while it is unavailable.
     /// </summary>
     static List<(int Index, string Label)> ShownTabs(PlayerInterface player)
     {
         var snapshot = player.Session.CurrentSnapshot;
-        bool clan = ClanTab.Available(snapshot);
         bool market = MarketTab.Available(snapshot);
-        return [.. Tabs.Where(t => (clan || t.Index != ClanTab.Index) && (market || t.Index != MarketTab.Index))];
+        return [.. Tabs.Where(t => market || t.Index != MarketTab.Index)];
     }
 
     /// <summary>
@@ -358,9 +360,6 @@ internal sealed class MeitouOverviewWindow
                 break;
             case SquadAiTab.AiTab:
                 _aiTab.Draw(canvas, player, contentR, s);
-                break;
-            case ClanTab.Index:
-                _clanTab.Draw(canvas, player, contentR, s);
                 break;
             case MarketTab.Index:
                 _marketTab.Draw(canvas, player, contentR, s);

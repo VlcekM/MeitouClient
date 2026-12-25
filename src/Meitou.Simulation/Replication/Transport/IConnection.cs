@@ -1,6 +1,11 @@
 namespace Meitou.Simulation.Replication.Transport;
 
 /// <summary>
+/// Takes an unreliable message on the transport's own thread; false leaves it to the receive queue.
+/// </summary>
+public delegate bool UnreliableHandler(ReadOnlySpan<byte> message);
+
+/// <summary>
 /// One end of a reliable, ordered, message-oriented link between a server and a client (docs/replication.md "Transport and fan-out"). A message
 /// is a byte sequence of at most <see cref="MaxMessageBytes"/>, delivered whole and in the order sent; sending never blocks.
 /// </summary>
@@ -79,6 +84,16 @@ public interface IConnection : IDisposable
     /// (UDP, Steam P2P); falls back to <see cref="TrySend"/> on stream transports. Messages over <see cref="MaxUnreliableBytes"/> are refused.
     /// </summary>
     bool TrySendUnreliable(ReadOnlySpan<byte> message) => message.Length <= MaxUnreliableBytes && TrySend(message);
+
+    /// <summary>
+    /// Offered each unreliable message as it arrives, before the receive queue, on the transport's own thread: what must not wait for the reader's
+    /// next pass (a voice frame to relay). A transport without unreliable messages never calls it, and they all come out of <see cref="TryReceive"/>.
+    /// </summary>
+    UnreliableHandler? UnreliableReceived
+    {
+        get => null;
+        set { }
+    }
 
     /// <summary>
     /// Takes the oldest received message; false when none is waiting. The caller disposes it. Messages received before the link closed can still be
