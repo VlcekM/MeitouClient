@@ -247,12 +247,13 @@ public sealed class CarryOffers
     }
 
     /// <summary>
-    /// Whether <paramref name="target"/> may be offered a pick-up by <paramref name="carrierFaction"/>: alive, of a carriable race, free, carrying
-    /// no one, not carried, and not hostile or at war (standing or downed).
+    /// Whether <paramref name="target"/> may be offered a pick-up by <paramref name="carrierFaction"/>: alive, of a carriable race, carrying
+    /// no one, not carried, and not hostile or at war. A prisoner needs an unlocked cage.
     /// </summary>
-    static bool OfferableTarget(World world, CharacterCold target, int carrierFaction)
+    internal static bool OfferableTarget(World world, CharacterCold target, int carrierFaction)
     {
-        if (target is not { IsPlayer: true, Medical: { Dead: false }, Race.Carriable: true, IsImprisoned: false }) return false;
+        if (target is not { IsPlayer: true, Medical.Dead: false, Race.Carriable: true }) return false;
+        if (target.IsImprisoned && CarrySystem.InOpenCage(world, target) is null) return false;
         if (!target.CarriedBy.IsNone || !target.Carrying.IsNone) return false;
 
         return !HostileFactions(world, carrierFaction, target.Faction);
