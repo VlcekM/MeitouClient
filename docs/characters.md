@@ -108,6 +108,10 @@ hour, brightest against a dark night; the inventory icons (`rtticons.hlsl`) have
 bone masks have none (**Verified**, the shaders read and the masks' green decoded). Meitou: `eyeGlow` in `CharacterShaders.Fragment`, every lit view
 but the icons (Vulkan and Metal share the shader). **Observed** (a Scorchlander at 23:05 in the rain on the open sand at 84987, -25482, frontal at 5
 and 30 units): glowing yellow eyes as in the original's frame of the same scene, dull grey before.
+**Emissive items.** A worn item or carried attachment (`CHARACTER_PHYSICS_ATTACHMENT` `material`) using a `MATERIAL_SPEC` with `material type` 4
+(`EMISSIVE`) adds `albedo × (1 − normal map alpha) × 3.2` after lighting (matching buildings' `EMISSIVE` parts,
+[lights](formats/lights.md#emissive-parts)) and disables worn `ClipOnNormalAlpha` so the glow mask is not discarded. Icons do not glow.
+Flag bit 21 of `CharacterMaterialRecord.Flags` (`CharacterShaders.Emissive`, set only when the normal map is resident). Shared by Vulkan and Metal.
 Bone/positional sizes and face morph deltas apply before skinning; meshes with their own LOD or
 manual linked LOD need compatible remaps/bone weights. Skin/head/hair colour-space assumptions
 remain scoped to tested shader/screenshots, not every asset.

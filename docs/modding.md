@@ -626,6 +626,8 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
   `CharacterSurface.SetValue(character, slot, value)` (zero where none, on portraits and icons too unless set), for surfaces that differ from
   one character to the next, such as dirt up to a water line at a height of `bind`. It may be set every frame, builds no look and is not saved;
   a new world drops every value. A part carries it in the w of its last-frame matrix rows, which the motion vectors do not read.
+  A hook may also write `vec3 meitouCharacterEmissive` (`#define MEITOU_CHARACTER_EMISSIVE 1`, reset to zero before each call): HDR self-lit
+  colour added after lighting and before fog (not on icons), for glowing visors, lenses or overlays.
   Engine API, not in the original.
   **Verified** by `CharacterSurfaceHookTests`: the manifest key and its refusals; the file checks and the renaming; two hooks with the same
   helper name installed and compiled together, a broken one left out, none taken once the text is made; no hook code without a hook.

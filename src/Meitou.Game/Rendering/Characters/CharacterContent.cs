@@ -197,6 +197,11 @@ internal sealed class PartMaterial
     /// </summary>
     public bool SeeThrough;
     /// <summary>
+    /// An EMISSIVE item material (<c>MATERIAL_SPEC</c> <c>material type</c> 4): the normal map's alpha masks the glow (<c>1 - alpha</c>) instead
+    /// of clipping worn clothing.
+    /// </summary>
+    public bool Emissive;
+    /// <summary>
     /// A code mod's character surface hook that runs on the part (<see cref="CharacterSurfaceHooks"/>): its number + 1, 0 for none.
     /// </summary>
     public int SurfaceHook;
@@ -3255,7 +3260,9 @@ internal sealed class CharacterContent : IDisposable
             m.Colour2 = new Vector4(CharacterAppearance.Rgb(dye.GetInt("color 2")), item.GetFloat("paint factor 2"));
         }
 
-        m.ClipOnNormalAlpha = worn && Tex(spec, "normal map") is not null;
+        bool emissive = spec.Type == FcsRecordType.MaterialSpec && spec.GetInt("material type") == 4;
+        m.Emissive = emissive;
+        m.ClipOnNormalAlpha = worn && !emissive && Tex(spec, "normal map") is not null;
         m.DoubleSided = spec.GetInt("material type") == 2;
         SetOpacityMap(m, spec);
         return m;

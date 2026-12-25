@@ -61,6 +61,8 @@ static class CharacterShaders
         HairAo = VertexColoured,
         // Blood on the surface (character.hlsl "Bloodyness"): per-part blood amount from the instance, docs/game/blood-decals.md "On the body".
         Bloody = 1 << 20,
+        // An EMISSIVE item material (MATERIAL_SPEC material type 4): albedo * (1 - normal map alpha) * 3.2 added after lighting (docs/formats/lights.md).
+        Emissive = 1 << 21,
         // A headless body's neck cap (NeckCap, Meitou decapitation): the wound; with Mechanical, a robot race's metal socket.
         Wound = 1 << 22, Mechanical = 1 << 23,
         // A person's hair or beard (not an animal's fur): strand highlights (the chars2 switch, CharacterSurface).
@@ -780,6 +782,7 @@ static class CharacterShaders
                 if (flag(f, 16384u) && !flag(f, {{LimbMetal}}u)) wornGlossMap = d.a; else heldGlossMap = flag(f, {{LimbMetal}}u) && d.a > 0.97 ? 0.0 : d.a;   // a limb's opaque alpha: no gloss painted (a carved bone arm), nothing says it is metal
                 if (flag(f, 16384u) && flag(f, 1024u)) metal = cm.b;
                 if (flag(f, {{MetalMapFlag}}u)) metal = TEXG(m.tex[2], uv, vUvGx, vUvGy).r;
+                if (flag(f, {{Emissive}}u) && flag(f, 2u)) eyeGlow = (1.0 - nm.a) * 3.2;
                 sheen = m.diffuseChannel.x * (1.0 - metal);
                 wetCloth = sheen;
             }
@@ -1099,7 +1102,8 @@ static class CharacterShaders
                 float glowRim = 1.0 - max(dot(n, v), 0.0);
                 colour += vGlow.rgb * abs(vGlow.a) * glowMask * (0.7 + 0.6 * glowRim * glowRim);
             }
-            if (!icon) colour += albedo * eyeGlow;   // glowing eyes, after the light as in the game's lighting pass; its icons (rtticons.hlsl) have none
+            if (!icon) colour += albedo * eyeGlow;   // glowing eyes and EMISSIVE items, after the light; icons (rtticons.hlsl) have none
+            {{CharacterSurfaceHooks.EmissiveCall()}}
             // A presentation fill (CharacterRenderer.Fill, 0 in play): ambient light, stronger towards the silhouette as a back light rims it.
             if (view.fogDistance > 0.0 && dot(pc.fill.rgb, pc.fill.rgb) > 0.0)
             {

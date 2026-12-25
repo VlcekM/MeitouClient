@@ -2811,6 +2811,7 @@ internal sealed unsafe partial class CharacterRenderer : IDisposable
         if (m.Strands) flags |= CharacterShaders.Strands;
         if (m.Bloody && has[CharacterShaders.SlotBlood])
             flags |= CharacterShaders.Bloody;
+        if (m.Emissive && has[CharacterShaders.SlotNormal]) flags |= CharacterShaders.Emissive;
         if (m.GearBlood && has[CharacterShaders.SlotBlood]) flags |= CharacterShaders.GearBloody;
         if (m.Wound) flags |= CharacterShaders.Wound;
         if (m.Mechanical) flags |= CharacterShaders.Mechanical;
