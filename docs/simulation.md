@@ -3754,6 +3754,9 @@ after the unique states are refreshed):
   has a squad to come back to; so is one whose unique is among its dead but died since the last look, not timed yet (`LostUnique`: the unique
   killed last). It leaves the world without its bodies that are still in the loaded zones or in view, each split off into a squad of its own
   (`SplitBodies`; a shop squad waiting for its vendor too), so a lone boss carried off does not hold its home in the world.
+  If the boss becomes due while a wiped home squad is still loaded in its town (including with carried or caged corpses that never decay or
+  unload, or before loose-corpse decay), `RemakeWipedHome` splits off its remaining bodies and converts the home into an unloaded regenerating
+  stand-in at the town site so it rebuilds with the boss on the next activation.
   Once its dead are cleared away it stays a stand-in out of the world (`KeepsEmptied`, as a shop squad waiting for its vendor does)
   rather than being dropped, and is made afresh at its next activation, with the unique once due. Saved, it is a town platoon with no
   characters; with the option on, a load makes such a platoon whose template names a returning unique that is timed, away or has no entry (the unique

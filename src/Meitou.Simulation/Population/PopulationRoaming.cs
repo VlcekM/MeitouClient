@@ -923,6 +923,30 @@ public sealed partial class PopulationSystem
     }
 
     /// <summary>
+    /// Turns a wiped home squad in a loaded town into an unloaded regenerating stand-in once its boss is due (<see cref="BossRespawn"/>): any
+    /// remaining bodies are split off (<see cref="SplitBodies"/>) so carried, caged or undecayed corpses cannot hold the town's home squad loaded,
+    /// and the stand-in rebuilds with its boss on its next activation.
+    /// </summary>
+    internal void RemakeWipedHome(World world, Squad squad)
+    {
+        var site = _data.Sites[squad.Town];
+        var townAt = new Vector2(site.Position.X, site.Position.Z);
+        if (world.Platoons.Find(squad.PlatoonId) is not { } p)
+        {
+            p = SquadPlatoon(world, squad, squad.Town, townAt, squad.Ai?.Current?.Id, TownSquadState(squad), loaded: true);
+            squad.PlatoonId = p.Id;
+            squad.Pinned = true;
+            world.Platoons.Add(p);
+            _states[squad.Town].Squads.Remove(squad.Id);
+        }
+
+        p.Regenerate = true;
+        KeepEmptied(world, p, squad);
+        p.Position = townAt;
+        p.AwaitsLeave = false;
+    }
+
+    /// <summary>
     /// One loaded platoon's tick: gone when wiped, its position and death, its unload timer (and the unload when it runs out), else its trip.
     /// </summary>
     void StepLoaded(World world, Platoon p, float dt)
