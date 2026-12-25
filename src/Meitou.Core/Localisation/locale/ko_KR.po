@@ -596,6 +596,33 @@ msgstr "링크 복사"
 msgid "OPEN LINK"
 msgstr "링크 열기"
 
+msgid "Check my feedback for activity"
+msgstr "내 피드백 활동 확인"
+
+msgid "On the main menu, check your submitted GitHub feedback issues for new comments or status changes."
+msgstr "메인 메뉴에서 제출한 GitHub 피드백 이슈에 새 댓글이나 상태 변경이 있는지 확인합니다."
+
+msgid "NEW ACTIVITY ON YOUR FEEDBACK"
+msgstr "내 피드백에 새 활동이 있습니다"
+
+msgid "There is new activity on your feedback on GitHub. Click a link to open it:"
+msgstr "GitHub의 내 피드백에 새 활동이 있습니다. 링크를 클릭하여 열어보세요:"
+
+msgid "new comments"
+msgstr "새 댓글"
+
+msgid "closed"
+msgstr "닫힘"
+
+msgid "reopened"
+msgstr "다시 열림"
+
+msgid "new comments, closed"
+msgstr "새 댓글, 닫힘"
+
+msgid "new comments, reopened"
+msgstr "새 댓글, 다시 열림"
+
 msgid "CREDITS"
 msgstr "제작진"
 

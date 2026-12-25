@@ -5317,6 +5317,33 @@ msgstr "复制链接"
 msgid "OPEN LINK"
 msgstr "打开链接"
 
+msgid "Check my feedback for activity"
+msgstr "检查我的反馈动态"
+
+msgid "On the main menu, check your submitted GitHub feedback issues for new comments or status changes."
+msgstr "在主菜单检查你提交的 GitHub 反馈 issue 是否有新评论或状态变更。"
+
+msgid "NEW ACTIVITY ON YOUR FEEDBACK"
+msgstr "你的反馈有新动态"
+
+msgid "There is new activity on your feedback on GitHub. Click a link to open it:"
+msgstr "你在 GitHub 上提交的反馈有新动态。点击链接即可打开："
+
+msgid "new comments"
+msgstr "新评论"
+
+msgid "closed"
+msgstr "已关闭"
+
+msgid "reopened"
+msgstr "已重新打开"
+
+msgid "new comments, closed"
+msgstr "新评论，已关闭"
+
+msgid "new comments, reopened"
+msgstr "新评论，已重新打开"
+
 msgid "Tell us what went wrong or what you think. It becomes a public issue on GitHub, with your Meitou version, settings and load order."
 msgstr "告诉我们出了什么问题或你的想法。它会成为 GitHub 上的公开 issue，附带你的 Meitou 版本、设置和加载顺序。"
 

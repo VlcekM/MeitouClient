@@ -2398,6 +2398,7 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
         Player.PlayerTagRange = Config.PlayerTagRange = UserConfig.DefaultPlayerTagRange;
         Player.PortraitBar.HighlightIdlePortraits = Config.HighlightIdlePortraits = false;
         Player.FeedbackButtonInPlay = Config.FeedbackButton = true;
+        Player.FeedbackCheckActivity = Config.FeedbackCheckActivity = true;
         Player.MemoryWarning.Enabled = Config.MemoryWarning = true;
         Player.Chat.Pings.Enabled = Config.ChatPings = true;
         Config.TickAhead = TickAheadMode.Always;

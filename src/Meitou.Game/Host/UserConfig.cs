@@ -596,6 +596,12 @@ sealed class UserConfig
     /// open.
     /// </summary>
     public bool FeedbackButton { get; set; } = true;
+    /// <summary>
+    /// Check the player's submitted GitHub feedback issues for new comments or state changes on the main menu (Interface settings, default on;
+    /// <see cref="FeedbackActivity"/>).
+    /// </summary>
+    [BenchmarkNeutral]
+    public bool FeedbackCheckActivity { get; set; } = true;
 
     /// <summary>
     /// Share the current activity with the local Discord desktop client.

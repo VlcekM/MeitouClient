@@ -4749,6 +4749,33 @@ msgstr "COPIAR LINK"
 msgid "OPEN LINK"
 msgstr "ABRIR LINK"
 
+msgid "Check my feedback for activity"
+msgstr "Verificar atividade no meu feedback"
+
+msgid "On the main menu, check your submitted GitHub feedback issues for new comments or status changes."
+msgstr "No menu principal, verifica se as suas issues de feedback no GitHub têm novos comentários ou mudanças de estado."
+
+msgid "NEW ACTIVITY ON YOUR FEEDBACK"
+msgstr "NOVA ATIVIDADE NO SEU FEEDBACK"
+
+msgid "There is new activity on your feedback on GitHub. Click a link to open it:"
+msgstr "Há nova atividade no seu feedback no GitHub. Clique em um link para abrir:"
+
+msgid "new comments"
+msgstr "novos comentários"
+
+msgid "closed"
+msgstr "fechada"
+
+msgid "reopened"
+msgstr "reaberta"
+
+msgid "new comments, closed"
+msgstr "novos comentários, fechada"
+
+msgid "new comments, reopened"
+msgstr "novos comentários, reaberta"
+
 msgid "Send feedback"
 msgstr "Enviar feedback"
 

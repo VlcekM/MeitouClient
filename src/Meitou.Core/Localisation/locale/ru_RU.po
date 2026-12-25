@@ -596,6 +596,33 @@ msgstr "КОПИРОВАТЬ ССЫЛКУ"
 msgid "OPEN LINK"
 msgstr "ОТКРЫТЬ ССЫЛКУ"
 
+msgid "Check my feedback for activity"
+msgstr "Проверять активность по моим отзывам"
+
+msgid "On the main menu, check your submitted GitHub feedback issues for new comments or status changes."
+msgstr "В главном меню проверяет отправленные вами задачи на GitHub на наличие новых комментариев или изменений статуса."
+
+msgid "NEW ACTIVITY ON YOUR FEEDBACK"
+msgstr "НОВАЯ АКТИВНОСТЬ ПО ВАШЕМУ ОТЗЫВУ"
+
+msgid "There is new activity on your feedback on GitHub. Click a link to open it:"
+msgstr "Появилась новая активность по вашим отзывам на GitHub. Нажмите на ссылку, чтобы открыть её:"
+
+msgid "new comments"
+msgstr "новые комментарии"
+
+msgid "closed"
+msgstr "закрыта"
+
+msgid "reopened"
+msgstr "открыта снова"
+
+msgid "new comments, closed"
+msgstr "новые комментарии, закрыта"
+
+msgid "new comments, reopened"
+msgstr "новые комментарии, открыта снова"
+
 msgid "CREDITS"
 msgstr "АВТОРЫ"
 

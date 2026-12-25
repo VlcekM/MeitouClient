@@ -187,6 +187,11 @@ sealed class FrontendScreens(PlayerInterface player)
         /// A text-entry prompt in place of the text (<see cref="MessageTextInput"/>).
         /// </summary>
         public MessageTextInput? TextInput { get; init; }
+
+        /// <summary>
+        /// A scrollable list of clickable links in place of plain text (<see cref="MessageLinkList"/>).
+        /// </summary>
+        public MessageLinkList? Links { get; init; }
     }
 
     /// <summary>
@@ -738,6 +743,7 @@ sealed class FrontendScreens(PlayerInterface player)
     {
         if (PendingConfirmation is { SplitAmount: true } && player.StackSplitDialog.AmountAction(e)) return;
         if (PendingConfirmation is { TextInput: { } input } && input.Action(e)) return;
+        if (PendingConfirmation is { Links: { } links } && links.Action(player, e)) return;
         if (e.Widget is not ("ButtonA" or "ButtonB" or "ButtonC")) return;
 
         var confirm = PendingConfirmation;
@@ -1414,6 +1420,7 @@ sealed class FrontendScreens(PlayerInterface player)
 
         if (PendingConfirmation is { SplitAmount: true }) player.StackSplitDialog.AddAmountRow(controls);
         if (PendingConfirmation is { TextInput: { } input }) input.AddRow(player, controls);
+        if (PendingConfirmation is { Links: { } links }) links.AddRows(player, controls);
 
         string[] buttons = [.. new[] { "ButtonA", "ButtonB", "ButtonC" }.Where(n => controls.Any(c => c.Name == n))];
 
@@ -1454,9 +1461,9 @@ sealed class FrontendScreens(PlayerInterface player)
             player.ScrollBars.ForgetView("message");
         }
 
-        if (PendingConfirmation is null or { SplitAmount: true } or { TextInput: not null } || !player.CanMeasureUiText)
+        if (PendingConfirmation is null or { SplitAmount: true } or { TextInput: not null } or { Links: not null } || !player.CanMeasureUiText)
         {
-            player.ScrollBars.ForgetView("message");
+            if (PendingConfirmation?.Links is null) player.ScrollBars.ForgetView("message");
             return;
         }
 

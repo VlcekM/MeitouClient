@@ -728,6 +728,10 @@ sealed partial class PlayerInterface(ClientSession session, Func<float, float, f
     /// The button during play (<see cref="UserConfig.FeedbackButton"/>); off, it still shows on the title and with the game menu open.
     /// </summary>
     public bool FeedbackButtonInPlay { get; set; } = true;
+    /// <summary>
+    /// Whether the main menu checks tracked feedback issues on GitHub for new activity (<see cref="UserConfig.FeedbackCheckActivity"/>).
+    /// </summary>
+    public bool FeedbackCheckActivity { get; set; } = true;
 
     /// <summary>
     /// The original's <c>Show names</c> option (<c>FUN_1406e2fd0</c>): off, the name tag keeps only its icons.
@@ -904,6 +908,21 @@ sealed partial class PlayerInterface(ClientSession session, Func<float, float, f
         UpdateMenuPause();
     }
 
+    /// <summary>
+    /// A single scrollable message box listing clickable links (<see cref="Title.MessageLinkList"/>); clicking a link opens it in the browser
+    /// without closing the box, and <paramref name="ok"/> closes it.
+    /// </summary>
+    internal void ShowLinks(string title, string intro, IReadOnlyList<Title.MessageLink> links, string ok = "OK")
+    {
+        Frontend.PendingConfirmation = new(TitleMenu.UpperTr(title), "", () => { }, TitleMenu.UpperTr(ok))
+        {
+            OkOnly = true,
+            Links = new Title.MessageLinkList(Loc.Tr(intro), links),
+        };
+        FaithfulScreens.Open("message");
+        UpdateMenuPause();
+    }
+
     #endregion
 
     #region Drawing
@@ -1015,6 +1034,7 @@ sealed partial class PlayerInterface(ClientSession session, Func<float, float, f
         TutorialWindow.PollTutorials();
         StealthView.UpdateStealthArrows();
         Host.Replica.ModParityPrompt.Poll(this);
+        Host.FeedbackActivity.Poll(this);
     }
 
     /// <summary>

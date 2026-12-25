@@ -650,6 +650,10 @@ sealed class GamePages(SettingsMenu menu)
             "The FEEDBACK button at the top right during play. Off, it still shows on the title screen and in the Esc menu.",
             Toggle: new("Feedback button", () => menu.Config.FeedbackButton, v => menu.Player.FeedbackButtonInPlay = menu.Config.FeedbackButton = v,
                 OnOff: true)));
+        result.Add(new("Check my feedback for activity",
+            "On the main menu, check your submitted GitHub feedback issues for new comments or status changes.",
+            Toggle: new("Check my feedback for activity", () => menu.Config.FeedbackCheckActivity,
+                v => menu.Player.FeedbackCheckActivity = menu.Config.FeedbackCheckActivity = v, OnOff: true)));
         result.Add(new("Chat pings",
             "A multiplayer chat message with @ and your name plays a sound and flashes the chat. Off, only an admin's still does.",
             Toggle: new("Chat pings", () => menu.Config.ChatPings, v => menu.Player.Chat.Pings.Enabled = menu.Config.ChatPings = v, OnOff: true)));

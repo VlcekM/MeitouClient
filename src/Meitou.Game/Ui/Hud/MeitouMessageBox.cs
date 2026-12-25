@@ -19,7 +19,8 @@ internal sealed class MeitouMessageBox
     /// <summary>
     /// Logical dimensions of the confirmation dialog.
     /// </summary>
-    const float DefaultWidth = 440f, Pad = 12f, HeaderHeight = 36f, ButtonHeight = 34f, ButtonGap = 8f, MinButtonWidth = 110f, ButtonPadX = 24f;
+    const float DefaultWidth = 440f, LinksWidth = 560f, Pad = 12f, HeaderHeight = 36f, ButtonHeight = 34f, ButtonGap = 8f, MinButtonWidth = 110f,
+        ButtonPadX = 24f;
 
     /// <summary>
     /// A large box's (<see cref="FrontendScreens.Confirmation.Large"/>) width, header height and title and body text sizes; the normal box's are
@@ -67,7 +68,7 @@ internal sealed class MeitouMessageBox
 
         float prevScale = canvas.Scale;
         bool prevBlocked = canvas.Input.BlockedByWindow;
-        float boxWidth = confirm.Large ? LargeWidth : DefaultWidth;
+        float boxWidth = confirm.Large ? LargeWidth : confirm.Links is not null ? LinksWidth : DefaultWidth;
         float s = HudComposer.WindowScale(baseScale, (viewportW - 32f) / boxWidth, 0.70f);
         canvas.Scale = s;
         canvas.Input.BlockedByWindow = false;
@@ -88,12 +89,14 @@ internal sealed class MeitouMessageBox
 
         float bodyPx = (confirm.Large ? LargeBodyPx : 13f) * s;
         float lineStep = canvas.Renderer.LineHeight(bodyPx) + 2f * s;
-        var wrapped = !confirm.SplitAmount && confirm.TextInput is null
+        var wrapped = !confirm.SplitAmount && confirm.TextInput is null && confirm.Links is null
             ? canvas.Renderer.WrapText(confirm.Text, MathF.Max(80f, innerW - 24f * s), bodyPx)
             : [];
         float bodyH = confirm.SplitAmount || confirm.TextInput is not null
             ? 96f * s
-            : Math.Clamp(wrapped.Count * lineStep + 28f * s, 72f * s, MathF.Min(320f * s, viewportH * 0.50f));
+            : confirm.Links is { } linkList
+                ? LinksBodyHeight(canvas, linkList, innerW, bodyPx, lineStep, viewportH, s)
+                : Math.Clamp(wrapped.Count * lineStep + 28f * s, 72f * s, MathF.Min(320f * s, viewportH * 0.50f));
 
         float totalH = pad + headH + 10f * s + bodyH + 12f * s + btnH + pad;
         float slideY = (1f - ease) * 18f * s;
@@ -118,6 +121,8 @@ internal sealed class MeitouMessageBox
             DrawSplitAmountBody(canvas, player, wellR, s);
         else if (confirm.TextInput is { } input)
             DrawTextInputBody(canvas, input, wellR, firstFrame, s);
+        else if (confirm.Links is { } links)
+            DrawLinksBody(canvas, links, bodyPx, lineStep, wellR, s);
         else
             DrawMessageTextBody(canvas, wrapped, bodyPx, lineStep, wellR, s);
 
@@ -158,6 +163,71 @@ internal sealed class MeitouMessageBox
                 float lx = innerR.X + MathF.Max(0f, (innerR.Width - lw) * 0.5f);
                 canvas.Renderer.DrawText(lines[i], lx, ly, px, canvas.Tokens.Main);
             }
+        }
+
+        canvas.Renderer.PopClip();
+        if (contentH > innerR.Height + 1f)
+            canvas.Scrollbar(scrollId, wellR, contentH, innerR.Height, insetRight: 3f, padY: 4f);
+    }
+
+    /// <summary>
+    /// Computes the scrollable content well height for a <see cref="MessageLinkList"/> dialog.
+    /// </summary>
+    static float LinksBodyHeight(KitCanvas canvas, MessageLinkList list, float innerW, float bodyPx, float lineStep, float viewportH, float s)
+    {
+        var introLines = string.IsNullOrEmpty(list.Intro)
+            ? []
+            : canvas.Renderer.WrapText(list.Intro, MathF.Max(80f, innerW - 28f * s), bodyPx);
+        float introH = introLines.Count > 0 ? introLines.Count * lineStep + 10f * s : 0f;
+        float rowH = 50f * s;
+        float gap = 6f * s;
+        float contentH = introH + list.Links.Count * (rowH + gap) + 20f * s;
+        return Math.Clamp(contentH, 96f * s, MathF.Min(360f * s, viewportH * 0.55f));
+    }
+
+    /// <summary>
+    /// Draws a scrollable list of clickable link cards (<see cref="MessageLinkList"/>) inside <paramref name="wellR"/>.
+    /// </summary>
+    static void DrawLinksBody(KitCanvas canvas, MessageLinkList list, float bodyPx, float lineStep, UiRect wellR, float s)
+    {
+        float padX = 12f * s, padY = 10f * s, rowH = 50f * s, gap = 6f * s;
+        var innerR = new UiRect(wellR.X + padX, wellR.Y + padY, MathF.Max(20f, wellR.Width - padX * 2f), MathF.Max(20f, wellR.Height - padY * 2f));
+        var introLines = string.IsNullOrEmpty(list.Intro)
+            ? []
+            : canvas.Renderer.WrapText(list.Intro, MathF.Max(40f, innerR.Width - 14f * s), bodyPx);
+        float introH = introLines.Count > 0 ? introLines.Count * lineStep + 8f * s : 0f;
+        float contentH = introH + list.Links.Count * (rowH + gap);
+        ulong scrollId = KitMotion.Id(0x7D30u);
+        float scroll = canvas.Input.Scroll(scrollId, wellR, contentH, viewHeight: innerR.Height, barPadY: 4f * s, barHitW: 14f * s);
+        float rowW = contentH > innerR.Height + 1f ? MathF.Max(40f, innerR.Width - 12f * s) : innerR.Width;
+
+        canvas.Renderer.PushClip(innerR);
+        float y = innerR.Y - scroll;
+        for (int i = 0; i < introLines.Count; i++)
+        {
+            float ly = y + i * lineStep;
+            if (ly + lineStep >= innerR.Y && ly <= innerR.Y + innerR.Height && introLines[i].Length > 0)
+                canvas.Renderer.DrawText(introLines[i], innerR.X, ly, bodyPx, canvas.Tokens.Main);
+        }
+
+        y += introH;
+        float urlPx = 11.5f * s;
+        for (int i = 0; i < list.Links.Count; i++)
+        {
+            float rowY = y + i * (rowH + gap);
+            if (rowY + rowH < innerR.Y || rowY > innerR.Y + innerR.Height) continue;
+
+            var link = list.Links[i];
+            var rowR = new UiRect(innerR.X, rowY, rowW, rowH);
+            ulong rowId = KitMotion.Id(0x7D40u + (uint)i);
+            var (clicked, hovered, _, drawR, _) = canvas.ForgedButtonFrame(rowId, rowR);
+            float textX = drawR.X + 10f * s;
+            float textW = MathF.Max(20f, drawR.Width - 20f * s);
+            string summary = canvas.Renderer.FitText(link.Summary, textW, bodyPx);
+            string url = canvas.Renderer.FitText(link.Url, textW, urlPx);
+            canvas.Renderer.DrawText(summary, textX, drawR.Y + 7f * s, bodyPx, hovered ? canvas.Tokens.SelectedInk : canvas.Tokens.PaperLight);
+            canvas.Renderer.DrawText(url, textX, drawR.Y + 27f * s, urlPx, hovered ? canvas.Tokens.PaperLight : canvas.Tokens.BrassLight);
+            if (clicked) BrowserLink.Open(link.Url);
         }
 
         canvas.Renderer.PopClip();

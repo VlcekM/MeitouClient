@@ -91,6 +91,10 @@ sealed class FeedbackCapture(GameHost host)
     /// The check for a newer Meitou, started when the form opens (<see cref="LatestRelease"/>).
     /// </summary>
     Task<string?>? _feedbackNewer;
+    /// <summary>
+    /// Title of the report currently being sent, stored in <see cref="FeedbackActivity"/> when the issue opens.
+    /// </summary>
+    string _feedbackSentTitle = "";
 
     /// <summary>
     /// A feedback button's action: open takes the screenshot first (unless the navmesh one is under way), send asks for the send.
@@ -281,6 +285,7 @@ sealed class FeedbackCapture(GameHost host)
             else
             {
                 Console.WriteLine($"feedback  sent: issue #{result.Number} {result.Url}");
+                FeedbackActivity.Record(result.Number, result.Url!, _feedbackSentTitle);
                 host.Player.FeedbackPanel.FeedbackSent(result.Number, result.Url!);
             }
         }
@@ -338,6 +343,7 @@ sealed class FeedbackCapture(GameHost host)
             form.Screenshot ? _feedbackPicture : null, form.Navmesh ? _feedbackNavPicture : null, _feedbackLocation, saveFolder, saveWritten,
             Logs(), names, _feedbackMode, host.Config.FeedbackJson(names), serverSave);
         _feedbackStatus = _feedbackStatusShown = saveFolder is not null ? "Saving the game..." : "Sending...";
+        _feedbackSentTitle = form.Title;
         host.Player.FeedbackPanel.FeedbackProgress(_feedbackStatus);
         host.Player.FeedbackPanel.FeedbackSending = true;
         _feedbackSend = Task.Run(() => FeedbackSender.Send(package, s => Volatile.Write(ref _feedbackStatus, s)));

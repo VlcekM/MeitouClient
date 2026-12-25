@@ -596,6 +596,33 @@ msgstr "リンクをコピー"
 msgid "OPEN LINK"
 msgstr "リンクを開く"
 
+msgid "Check my feedback for activity"
+msgstr "フィードバックの更新を確認"
+
+msgid "On the main menu, check your submitted GitHub feedback issues for new comments or status changes."
+msgstr "メインメニューで、送信した GitHub のフィードバック Issue に新しいコメントや状態変更がないか確認します。"
+
+msgid "NEW ACTIVITY ON YOUR FEEDBACK"
+msgstr "フィードバックに新しい動きがあります"
+
+msgid "There is new activity on your feedback on GitHub. Click a link to open it:"
+msgstr "GitHub のフィードバックに新しい動きがあります。リンクをクリックして開いてください："
+
+msgid "new comments"
+msgstr "新しいコメント"
+
+msgid "closed"
+msgstr "クローズ"
+
+msgid "reopened"
+msgstr "再開"
+
+msgid "new comments, closed"
+msgstr "新しいコメント、クローズ"
+
+msgid "new comments, reopened"
+msgstr "新しいコメント、再開"
+
 msgid "CREDITS"
 msgstr "クレジット"
 
