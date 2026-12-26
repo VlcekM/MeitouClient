@@ -1401,13 +1401,13 @@ public sealed partial class CombatSystem
     /// <summary>
     /// Whether a swing at a target that went down, died or was caged or carried plays on before the target is dropped (<b>Verified</b>, the fight
     /// tick <c>FUN_14060d6a0</c>; docs/game/combat.md "Pacing"): the drop waits while the clip's own progress is under the technique's <c>acceptable
-    /// end time</c>, so a kill is followed by the rest of the clip before the next choice. A swing ending now (a stop frame) or a target whose slot
-    /// was reused drops at once.
+    /// end time</c>, so a kill is followed by the rest of the clip before the next choice. A swing ending now (a stop frame), a target removed from
+    /// the world or a target whose slot was reused drops at once.
     /// </summary>
     bool FinishingSwing(in CombatSlot s, ReadOnlySpan<CharacterHot> prev, int now)
     {
         if (s.AttackTech < 0 || s.AttackTicks <= 0 || now >= s.AttackEnd) return false;
-        if ((uint)s.TargetSlot >= (uint)prev.Length || prev[s.TargetSlot].Generation != s.TargetGeneration) return false;
+        if ((uint)s.TargetSlot >= (uint)prev.Length || !prev[s.TargetSlot].Alive || prev[s.TargetSlot].Generation != s.TargetGeneration) return false;
 
         float clip = (now - s.AttackStart) / (float)s.AttackTicks;
         return clip < _techniques[s.AttackTech].EndProgress;
