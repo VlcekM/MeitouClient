@@ -2188,6 +2188,7 @@ sealed class Counter(PlayerFaction owner)
                 }, "", key, inStock, grade, itemView);
             }
 
+            var priceCounts = CountByPriceKey(stocks);
             foreach (var (priceKey, price) in _prices)
             {
                 if (price <= 0) continue;
@@ -2197,7 +2198,7 @@ sealed class Counter(PlayerFaction owner)
                 string name = record?.Name ?? captured.Record;
                 var itemType = record?.Type ?? FcsRecordType.Item;
                 string detail = FormatPriceDetail(price, itemType, captured.QualityGrade, captured.ExactQuality);
-                int matchingStock = CountMatching(stocks, captured);
+                int matchingStock = priceCounts.GetValueOrDefault(captured);
                 add(ExchangeRowKind.ShopRemovePrice, name, Loc.Tr("Clear"), _ => _prices.Remove(captured), detail, captured.Record, matchingStock,
                     captured.QualityGrade, null);
             }
@@ -2249,24 +2250,23 @@ sealed class Counter(PlayerFaction owner)
     }
 
     /// <summary>
-    /// Counts stocked units across <paramref name="stocks"/> matching <paramref name="priceKey"/>'s record and quality rule.
+    /// Counts stocked units across <paramref name="stocks"/> grouped by the active <see cref="SalePriceKey"/> that
+    /// <see cref="TryGetSalePrice(ItemInstance, out SalePriceKey, out int)"/> resolves for each item.
     /// </summary>
-    static int CountMatching(IEnumerable<(Inventory Grid, Production.Machine? Storage)> stocks, SalePriceKey priceKey)
+    Dictionary<SalePriceKey, int> CountByPriceKey(IEnumerable<(Inventory Grid, Production.Machine? Storage)> stocks)
     {
-        int total = 0;
+        var counts = new Dictionary<SalePriceKey, int>();
         foreach (var (grid, _) in stocks)
         {
             foreach (var item in Goods(grid))
             {
-                if (item.Record != priceKey.Record) continue;
-                if (!ShopQuality.Matches(item, priceKey.QualityGrade, priceKey.ExactQuality || priceKey.QualityGrade >= ShopQuality.MaxGrade))
-                    continue;
+                if (!TryGetSalePrice(item, out var matchedKey, out _)) continue;
 
-                total += item.Quantity;
+                counts[matchedKey] = counts.GetValueOrDefault(matchedKey) + item.Quantity;
             }
         }
 
-        return total;
+        return counts;
     }
 
     /// <summary>
