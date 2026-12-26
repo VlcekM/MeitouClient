@@ -208,7 +208,7 @@ internal sealed class HudBanners
         cursorY = DrawCarriedBanners(canvas, player, centerX, cursorY, viewportW, s, pausedBounds);
 
         // 5. Player shops of the town the viewer's characters entered (multiplayer)
-        if (player.TownShops.Current is { } shops) cursorY = DrawTownShops(canvas, player.TownShops, shops, centerX, cursorY, s, pausedBounds);
+        if (player.TownShops.Current is { } shops) cursorY = DrawTownShops(canvas, player, player.TownShops, shops, centerX, cursorY, s, pausedBounds);
 
         // 6. BiomeBanner floating title in the base-game stamp style with an animated expanding/contracting bottom line
         if (player.BiomeBanner.BiomeShown && player.BiomeBanner.BiomeAlpha > 0.005f && !string.IsNullOrEmpty(player.BiomeBanner.BiomeName))
@@ -405,21 +405,26 @@ internal sealed class HudBanners
 
     /// <summary>
     /// Draws the town's player shops card (<see cref="TownShopsNotice"/>): a brass-rimmed plate with the PLAYER SHOPS caption and count over the
-    /// town's name and its owner; hovering it opens the list of the shops and their owners under them and outlines their buildings.
+    /// town's name and its owner; hovering it opens a single row of up to 5 market items (or None), then the list of the shops and their owners,
+    /// outlining their buildings and showing overhead name tags.
     /// </summary>
-    static float DrawTownShops(KitCanvas canvas, TownShopsNotice notice, TownShopsView shops, float centerX, float cursorY, float s, UiRect avoid)
+    static float DrawTownShops(KitCanvas canvas, PlayerInterface player, TownShopsNotice notice, TownShopsView shops, float centerX,
+        float cursorY, float s, UiRect avoid)
     {
         float pad = 12f * s;
         float headPx = 10.5f * s, townPx = 14.5f * s, rowPx = 12f * s;
         float headH = canvas.Renderer.LineHeight(headPx), townH = canvas.Renderer.LineHeight(townPx), rowH = canvas.Renderer.LineHeight(rowPx) + 4f * s;
-        float w = MathF.Max(240f * s, ShopsWidth(canvas, shops, headPx, townPx, rowPx, s) + pad * 2f);
+        float cellW = 48f * s, iconSz = 40f * s, itemGap = 6f * s;
+        float itemsRowW = TownShopsNotice.MaxPreviewItems * cellW + (TownShopsNotice.MaxPreviewItems - 1) * itemGap;
+        float w = MathF.Max(240f * s, MathF.Max(itemsRowW, ShopsWidth(canvas, shops, headPx, townPx, rowPx, s)) + pad * 2f);
         float ownerH = shops.Owner is null ? 0f : rowH;
         float closedH = pad * 2f + headH + 2f * s + townH + ownerH;
         cursorY = ClearOf(cursorY, w, closedH + 4f * s, centerX, avoid, 8f * s);
         var closedR = new UiRect(centerX - w * 0.5f, cursorY + 4f * s, w, closedH);
 
         bool open = closedR.Contains(canvas.Input.Pointer.X, canvas.Input.Pointer.Y) || notice.ListOpen;
-        float listH = open ? 8f * s + shops.Shops.Count * rowH : 0f;
+        float previewH = shops.Items.Count > 0 ? iconSz + 16f * s + 10f * s : canvas.Renderer.LineHeight(rowPx) + 8f * s;
+        float listH = open ? 8f * s + previewH + 8f * s + shops.Shops.Count * rowH : 0f;
         var r = closedR with { Height = closedH + listH };
         bool hovered = r.Contains(canvas.Input.Pointer.X, canvas.Input.Pointer.Y);
         notice.ListOpen = hovered;
@@ -436,7 +441,11 @@ internal sealed class HudBanners
         if (ClosePressed(canvas, KitMotion.Id(0xC560u), closeR)) notice.Dismiss();
 
         if (shops.Owner is { } owner) DrawShopsOwner(canvas, owner, r, pad, closedR.Y + closedH - pad - ownerH, rowPx, s);
-        if (open) DrawShopsList(canvas, shops.Shops, new UiRect(r.X + pad, closedR.Y + closedH, r.Width - pad * 2f, listH), rowPx, rowH, s);
+        if (open)
+        {
+            var bodyR = new UiRect(r.X + pad, closedR.Y + closedH, r.Width - pad * 2f, listH);
+            DrawShopsBody(canvas, player, shops, bodyR, rowPx, rowH, cellW, iconSz, itemGap, previewH, s);
+        }
 
         return cursorY + r.Height + 14f * s;
     }
@@ -499,14 +508,33 @@ internal sealed class HudBanners
         DrawShopsRow(canvas, Loc.Tr("Owner"), owner, r.X + pad, y, r.Width - pad * 2f, rowPx, canvas.Tokens.GreyedBright, canvas.Tokens.Main, s);
 
     /// <summary>
-    /// The opened list under a soft rule: each shop's name, its owner right-aligned.
+    /// The opened list under a soft rule: up to five market items in a single row (or None), followed by each shop's name and owner.
     /// </summary>
-    static void DrawShopsList(KitCanvas canvas, IReadOnlyList<Simulation.Trading.PlayerShopListing> shops, UiRect listR, float rowPx, float rowH,
-        float s)
+    static void DrawShopsBody(KitCanvas canvas, PlayerInterface player, TownShopsView shops, UiRect listR, float rowPx, float rowH,
+        float cellW, float iconSz, float itemGap, float previewH, float s)
     {
         canvas.Rule(listR.X, listR.Y + 2f * s, listR.Width, soft: true);
         float y = listR.Y + 6f * s;
-        foreach (var shop in shops)
+
+        if (shops.Items.Count == 0)
+        {
+            canvas.Renderer.DrawText(Loc.Tr("None"), listR.X, y + 2f * s, rowPx, canvas.Tokens.GreyedBright);
+        }
+        else
+        {
+            for (int i = 0; i < shops.Items.Count; i++)
+            {
+                var order = shops.Items[i];
+                float cx = listR.X + i * (cellW + itemGap);
+                MapMarketTooltipCard.DrawOrderCell(canvas, player, order, order.IsBuyOrder, cx, y + 2f * s, cellW, iconSz, s);
+            }
+        }
+
+        y += previewH;
+        canvas.Rule(listR.X, y + 2f * s, listR.Width, soft: true);
+        y += 8f * s;
+
+        foreach (var shop in shops.Shops)
         {
             DrawShopsRow(canvas, shop.Name, shop.OwnerName, listR.X, y, listR.Width, rowPx, canvas.Tokens.Main, canvas.Tokens.GreyedBright, s);
             y += rowH;
@@ -528,19 +556,20 @@ internal sealed class HudBanners
 
     /// <summary>
     /// Draws the message panel's notice on a plate centred at <paramref name="centerX"/>: a long one wraps onto more lines and the plate grows.
+    /// Server announcements (<c>say</c> / <c>tell</c>) use larger text and a wider plate.
     /// </summary>
-    static void DrawNotice(KitCanvas canvas, (string Text, bool Error) notice, float a, float centerX, float cursorY, float viewportW, float s,
-        UiRect avoid)
+    static void DrawNotice(KitCanvas canvas, (string Text, bool Error, bool Announcement) notice, float a, float centerX, float cursorY,
+        float viewportW, float s, UiRect avoid)
     {
-        float fontPx = 13f * s;
-        float padX = 36f * s;
-        float maxW = MathF.Min(viewportW * 0.55f, 540f * s);
+        float fontPx = (notice.Announcement ? 17f : 13f) * s;
+        float padX = (notice.Announcement ? 44f : 36f) * s;
+        float maxW = notice.Announcement ? MathF.Min(viewportW * 0.70f, 760f * s) : MathF.Min(viewportW * 0.55f, 540f * s);
         var lines = canvas.Renderer.WrapText(notice.Text, maxW - padX, fontPx);
         if (lines.Count == 0) return;
 
         float textW = lines.Max(line => canvas.Renderer.MeasureText(line, fontPx));
         float lineH = canvas.Renderer.LineHeight(fontPx);
-        float h = 28f * s + (lines.Count - 1) * lineH;
+        float h = notice.Announcement ? MathF.Max(34f * s, lines.Count * lineH + 18f * s) : 28f * s + (lines.Count - 1) * lineH;
         cursorY = ClearOf(cursorY, textW + padX, h + 4f * s, centerX, avoid, 8f * s);
         var r = new UiRect(centerX - (textW + padX) * 0.5f, cursorY + 4f * s, textW + padX, h);
 

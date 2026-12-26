@@ -196,7 +196,7 @@ internal static class MapMarketTooltipCard
     /// <summary>
     /// Draws one item icon slot with optional quality rim, bottom-right quantity badge, and centered unit price below the icon.
     /// </summary>
-    static void DrawOrderCell(KitCanvas canvas, PlayerInterface player, MarketOrderEntry order, bool isBuyOrder,
+    internal static void DrawOrderCell(KitCanvas canvas, PlayerInterface player, MarketOrderEntry order, bool isBuyOrder,
         float cellX, float cellY, float cellW, float iconSz, float s)
     {
         float iconX = cellX + (cellW - iconSz) * 0.5f;

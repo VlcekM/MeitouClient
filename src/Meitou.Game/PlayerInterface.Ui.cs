@@ -1543,6 +1543,7 @@ sealed partial class PlayerInterface
         GroundItemPicks.AddItemLabels(_nameTagLayer);
         StealthView.AddNameTags(_nameTagLayer);
         StealthView.AddTaskBars(_nameTagLayer);
+        TownShops.AddNameTags(_nameTagLayer);
         _dialogLayer.Clear();
         DamageFloaters.AddFloaters(_dialogLayer);
         SpeechBubbles.AddSpeech(_dialogLayer);
