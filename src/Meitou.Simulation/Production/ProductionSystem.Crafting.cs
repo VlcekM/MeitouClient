@@ -36,7 +36,7 @@ public sealed partial class ProductionSystem
     /// The crafting stations each human faction lists (<see cref="CraftStationsView(World, PlayerFaction)"/>): found once for the factions of a
     /// send, and a faction's list handed out again while unchanged.
     /// </summary>
-    CraftStationViews CraftStations => field ??= new CraftStationViews(StandingStation, PlayerOrAlly, StationName);
+    CraftStationViews CraftStations => field ??= new CraftStationViews(StandingStation, this, StationName);
 
     /// <summary>
     /// The crafts some research can unlock; a record no research enables is never offered (<see cref="EverOffered"/>).
@@ -545,6 +545,13 @@ public sealed partial class ProductionSystem
     /// A record's shown name; its id when it is missing.
     /// </summary>
     string RecordName(string record) => _db.Find(record) is { } r ? ShownText.Record(record, r.Name) : record;
+
+    /// <summary>
+    /// Changes to the relations used by <see cref="IsFriendlyOwner"/> and to the treaties and coalitions used for site access. A world
+    /// without a population system can still have production data with its own standings.
+    /// </summary>
+    internal (long Standing, int Sides) AlliesStamp(World world, PlayerFaction faction) =>
+        (_towns?.Relations.StandingVersion(faction.Index) ?? -1, world.Players.Relations?.SidesRevision ?? -1);
 
     /// <summary>
     /// Whether <paramref name="owner"/> is <paramref name="faction"/> (a human player's) or one it regards as an ally (relation 50 or more,

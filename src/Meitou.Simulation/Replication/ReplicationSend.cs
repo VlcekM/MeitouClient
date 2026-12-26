@@ -405,6 +405,7 @@ public sealed class ReplicationSend
         var factionStates = new StreamState[factionKeys.Length];
         var seatStates = new StreamState[seatKeys.Length];
         var ownZones = new int[factionKeys.Length][];
+        var singledOut = new SharedCharSets(OverlayUnits.Faction, tables);
 
         int zoneCount = zoneKeys.Length;
         int factionEnd = zoneCount + factionKeys.Length;
@@ -430,7 +431,7 @@ public sealed class ReplicationSend
                 var held = before?._factions.GetValueOrDefault(faction);
                 var part = capture.Factions[faction];
                 ownZones[index] = capture.ZonesAround(part);
-                factionStates[index] = StreamEncoders.Faction(capture, faction, tables, held);
+                factionStates[index] = StreamEncoders.Faction(capture, faction, tables, held, singledOut);
             }
             else
             {

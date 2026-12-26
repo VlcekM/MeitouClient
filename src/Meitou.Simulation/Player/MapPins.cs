@@ -102,10 +102,10 @@ internal sealed class MapPinStore
     long _version;
 
     /// <summary>
-    /// Per-seat cached visible pin list keyed by seat id, reused while pins, relations, faction, and member key are unchanged.
+    /// Per-seat cached visible pin list keyed by seat id, reused while pins, treaties, faction, and member key are unchanged.
     /// Concurrent: a send's capture asks for distinct seats in parallel (<see cref="Replication.ReplicationParts.PrepareSeats"/>).
     /// </summary>
-    readonly ConcurrentDictionary<int, (long Version, long RelationsChanges, int Faction, string Key, IReadOnlyList<MapPin> Pins)> _visibleCache = [];
+    readonly ConcurrentDictionary<int, (long Version, int Sides, int Faction, string Key, IReadOnlyList<MapPin> Pins)> _visibleCache = [];
 
     /// <summary>
     /// Read-only view of all stored pins for saving.
@@ -157,9 +157,9 @@ internal sealed class MapPinStore
 
         int faction = seat.Faction.Index;
         string key = seat.MemberKey;
-        long relChanges = relations?.Changes ?? -1;
+        int sides = relations?.SidesRevision ?? -1;
         if (_visibleCache.TryGetValue(seat.Id, out var cached)
-            && cached.Version == _version && cached.RelationsChanges == relChanges
+            && cached.Version == _version && cached.Sides == sides
             && cached.Faction == faction && cached.Key == key)
         {
             return cached.Pins;
@@ -173,7 +173,7 @@ internal sealed class MapPinStore
         }
 
         IReadOnlyList<MapPin> result = visible is null ? [] : visible;
-        _visibleCache[seat.Id] = (_version, relChanges, faction, key, result);
+        _visibleCache[seat.Id] = (_version, sides, faction, key, result);
         return result;
     }
 

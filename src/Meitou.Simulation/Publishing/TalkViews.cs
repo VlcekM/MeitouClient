@@ -123,7 +123,13 @@ internal sealed class TalkViews
 
         if (world.HasDialogue)
         {
-            AddNearbyCircles(world, viewer, pointed, highlight, viewCentre, leads, cache, version, money, facts);
+            var nearby = cache.KeptNearby(world, viewer.Seat, viewCentre, highlight)
+                ?? GatherNearby(world, viewer, highlight, viewCentre, leads, cache, version, money);
+            foreach (var fact in nearby)
+            {
+                if (fact.Character != pointed && fact.Character != viewer.Inspected) facts.Add(fact);
+            }
+
             cache.Prune(world.Tick);
         }
 
@@ -164,10 +170,23 @@ internal sealed class TalkViews
     }
 
     /// <summary>
+    /// The facts of the talkable NPCs round the seat's view and highlight (<see cref="AddNearbyCircles"/>), kept for a server's next publishes.
+    /// </summary>
+    static List<TalkFact> GatherNearby(World world, Player.PlayerState viewer, Vector3? highlight, Vector3? viewCentre, LeadCandidate[] leads,
+        TalkCache cache, int version, long money)
+    {
+        var facts = new List<TalkFact>(8);
+        AddNearbyCircles(world, viewer, highlight, viewCentre, leads, cache, version, money, facts);
+        cache.KeepNearby(world.Tick, viewCentre, highlight, facts);
+
+        return facts;
+    }
+
+    /// <summary>
     /// Scans the seat's view and highlight circles for nearby talkable NPCs, merging them when their centres match so each slot is checked once.
     /// </summary>
-    static void AddNearbyCircles(World world, Player.PlayerState viewer, CharacterId pointed, Vector3? highlight, Vector3? viewCentre,
-        LeadCandidate[] leads, TalkCache cache, int version, long money, List<TalkFact> facts)
+    static void AddNearbyCircles(World world, Player.PlayerState viewer, Vector3? highlight, Vector3? viewCentre, LeadCandidate[] leads,
+        TalkCache cache, int version, long money, List<TalkFact> facts)
     {
         float hoverReach = HoverReachOf(world, viewer);
 
@@ -175,30 +194,30 @@ internal sealed class TalkViews
         {
             if (Vector3.DistanceSquared(hl, vc) <= 1f)
             {
-                AddNearby(world, viewer.Inspected, pointed, hl, MathF.Max(hoverReach, viewer.HighlightReach), leads, cache, version, money, facts,
-                    checkDuplicates: false);
+                AddNearby(world, hl, MathF.Max(hoverReach, viewer.HighlightReach), leads, cache, version, money, facts, checkDuplicates: false);
                 return;
             }
 
-            AddNearby(world, viewer.Inspected, pointed, hl, viewer.HighlightReach, leads, cache, version, money, facts, checkDuplicates: false);
-            AddNearby(world, viewer.Inspected, pointed, vc, hoverReach, leads, cache, version, money, facts, checkDuplicates: true);
+            AddNearby(world, hl, viewer.HighlightReach, leads, cache, version, money, facts, checkDuplicates: false);
+            AddNearby(world, vc, hoverReach, leads, cache, version, money, facts, checkDuplicates: true);
             return;
         }
 
         if (highlight is { } onlyHighlight)
-            AddNearby(world, viewer.Inspected, pointed, onlyHighlight, viewer.HighlightReach, leads, cache, version, money, facts, false);
+            AddNearby(world, onlyHighlight, viewer.HighlightReach, leads, cache, version, money, facts, checkDuplicates: false);
         else if (viewCentre is { } onlyView)
-            AddNearby(world, viewer.Inspected, pointed, onlyView, hoverReach, leads, cache, version, money, facts, false);
+            AddNearby(world, onlyView, hoverReach, leads, cache, version, money, facts, checkDuplicates: false);
     }
 
     /// <summary>
     /// Pre-populates <see cref="TalkFact.CanTalk"/> for every awake, standing NPC within <paramref name="radius"/> of <paramref name="centre"/>,
     /// using <paramref name="cache"/> so steady scenes run almost no dialogue dry-runs. Only talkable NPCs are added to <paramref name="facts"/>.
     /// </summary>
-    static void AddNearby(World world, CharacterId inspected, CharacterId pointed, Vector3 centre, float radius, LeadCandidate[] leads,
-        TalkCache cache, int version, long money, List<TalkFact> facts, bool checkDuplicates)
+    static void AddNearby(World world, Vector3 centre, float radius, LeadCandidate[] leads, TalkCache cache, int version, long money,
+        List<TalkFact> facts, bool checkDuplicates)
     {
         var table = world.Characters;
+        bool server = world.Settings.Server is not null;
         float reach = radius * radius;
         long tick = world.Tick;
 
@@ -211,11 +230,10 @@ internal sealed class TalkViews
             if (Vector3.DistanceSquared(drawn, centre) > reach) continue;
 
             var id = table.IdOf(slot);
-            if (id == pointed || id == inspected) continue;
             if (checkDuplicates && Has(facts, id)) continue;
 
             var lead = leads[Nearest(drawn, leads, customerOnly: false)];
-            if (!cache.TryGet(id, lead.Id, version, money, lead.Carrying, tick, out bool canTalk))
+            if (!cache.TryGet(id, lead.Id, version, money, lead.Carrying, tick, server, out bool canTalk))
             {
                 canTalk = world.MayTalk(slot) && world.CanTalk(id, lead.Id);
                 cache.Store(id, slot, lead.Id, canTalk, version, money, lead.Carrying, tick);

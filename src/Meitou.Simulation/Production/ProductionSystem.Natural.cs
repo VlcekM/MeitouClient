@@ -70,21 +70,26 @@ public sealed partial class ProductionSystem
     readonly ConcurrentDictionary<string, RockBounds> _naturalBounds = new(StringComparer.Ordinal);
 
     /// <summary>
-    /// Held while a rock is resolved, restored or listed: workers may ask for the same rock at once and must all get one site, which carries its
+    /// Held while a rock is resolved or restored: workers may ask for the same rock at once and must all get one site, which carries its
     /// owner and town.
     /// </summary>
     readonly Lock _rocksGate = new();
 
     /// <summary>
-    /// Cached <see cref="CanonicalSiteId"/> lookups for natural rock ids, cleared whenever <see cref="BuildingRegistry.Revision"/> changes so
-    /// steady-state per-tick checks are O(1) and zero-allocation.
+    /// <see cref="CanonicalSiteId"/>'s lookups for natural rock ids at one <see cref="BuildingRegistry.Revision"/>; workers may add to them.
     /// </summary>
-    readonly Dictionary<string, string> _canonicalSites = new(StringComparer.Ordinal);
+    sealed record CanonicalSites(long Revision)
+    {
+        /// <summary>
+        /// The site id by rock id.
+        /// </summary>
+        public readonly ConcurrentDictionary<string, string> Ids = new(StringComparer.Ordinal);
+    }
 
     /// <summary>
-    /// The <see cref="BuildingRegistry.Revision"/> <see cref="_canonicalSites"/> was filled at (-1: never).
+    /// The cached lookups, made anew whenever the registry's revision changes, so steady-state per-tick checks are O(1) and zero-allocation.
     /// </summary>
-    long _canonicalRevision = -1;
+    volatile CanonicalSites _canonicalSites = new(-1);
 
     /// <summary>
     /// Whether <paramref name="siteRecord"/> at <paramref name="sitePosition"/> is a zone-saved building duplicating the natural rock of
@@ -151,18 +156,14 @@ public sealed partial class ProductionSystem
     {
         if (!IsNatural(id)) return id;
 
-        long rev = world.Buildings.Revision;
-        if (_canonicalRevision != rev)
-        {
-            _canonicalSites.Clear();
-            _canonicalRevision = rev;
-        }
-        if (_canonicalSites.TryGetValue(id, out var cached)) return cached;
+        var known = _canonicalSites;
+        if (known.Revision != world.Buildings.Revision) _canonicalSites = known = new CanonicalSites(world.Buildings.Revision);
+        if (known.Ids.TryGetValue(id, out var cached)) return cached;
 
         string resolved = TryParseNaturalCoords(id, out var record, out var pos)
             ? BuildingAtRock(world, record, pos)?.Id ?? id
             : id;
-        _canonicalSites[id] = resolved;
+        known.Ids[id] = resolved;
         return resolved;
     }
 
@@ -378,6 +379,7 @@ public sealed partial class ProductionSystem
 
         site.Owner = owner;
         site.Town = town;
+        _workedRocks[id] = site;
         lock (_rocksGate)
         {
             _restoredRocks[id] = site;
@@ -397,24 +399,25 @@ public sealed partial class ProductionSystem
         (_naturalSites.GetValueOrDefault(id) ?? _restoredRocks.GetValueOrDefault(id)) is { } site ? (site.Owner, site.Town) : (-1, 0);
 
     /// <summary>
+    /// The sites of the rocks a player faction has worked since the world began or a save restored, by id. Few among the thousands of rocks
+    /// <see cref="_naturalSites"/> remembers. A claim is written by the tick alone; the seats' views read it on workers between ticks.
+    /// </summary>
+    readonly ConcurrentDictionary<string, BuildSite> _workedRocks = new(StringComparer.Ordinal);
+
+    /// <summary>
     /// The sites of the worked rocks that joined player town <paramref name="town"/> and <paramref name="owner"/> works, placed or restored, in id
-    /// order: what a gift of the outpost takes along (docs/simulation.md "Property transfer"). A list taken under <see cref="_rocksGate"/>: the
-    /// seats' views ask for it on workers while another seat's view may resolve a rock.
+    /// order: what a gift of the outpost takes along (docs/simulation.md "Property transfer").
     /// </summary>
     internal IReadOnlyList<BuildSite> RocksOf(int town, int owner)
     {
-        lock (_rocksGate)
+        List<BuildSite>? rocks = null;
+        foreach (var (_, site) in _workedRocks)
         {
-            return
-            [
-                .. _naturalSites
-                    .Select(static r => r.Value)
-                    .OfType<BuildSite>()
-                    .Concat(_restoredRocks.Select(static r => r.Value))
-                    .Where(s => s.Town == town && s.Owner == owner)
-                    .OrderBy(s => s.Id, StringComparer.Ordinal),
-            ];
+            if (site.Town == town && site.Owner == owner) (rocks ??= []).Add(site);
         }
+
+        rocks?.Sort(static (a, b) => string.CompareOrdinal(a.Id, b.Id));
+        return rocks ?? (IReadOnlyList<BuildSite>)[];
     }
 
     /// <summary>

@@ -388,7 +388,7 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
             {
                 site.ExpiryUnixSeconds = deadline.UnixSeconds;
                 site.ExpiryGameHours = deadline.GameHours;
-                world.Buildings.Touch();
+                world.Buildings.Touch(site);
             }
 
             bool dueUnix = deadline.UnixSeconds > 0 && deadline.UnixSeconds <= now;
@@ -1814,6 +1814,7 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
         foreach (var c in reg.PiecesOf(parent.Id))
         {
             c.Progress = Share(parent, c);
+            reg.Touch(c);
             if (c.Complete == parent.Complete) continue;
             c.Complete = parent.Complete;
             if (c.Complete) c.Destroyed = c.Ruined = false;
@@ -2253,7 +2254,7 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
             if (s.Dismantling)
             {
                 s.Dismantling = false;
-                reg.Touch();
+                reg.Touch(s);
             }
 
             // Nothing ruins a destroyed building by itself (only a builder's or a delivery's first touch, Touch). A destroyed attached piece of a
@@ -2357,7 +2358,7 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
             : site.Rate > 0 ? site.Progress + site.Rate * scaled
             : site.Target;
         if (site.Progress > 0) SetBroken(world, site, false);
-        world.Buildings.Touch();
+        world.Buildings.Touch(site);
         cold.UseSkill(StatsEnumerated.Engineering, world.Tick);
         if (cold.Stats is { } stats && cold.Race is { } race) _xp.Engineering(stats, race, world.FrameSeconds(dt));
 
@@ -3058,7 +3059,7 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
         foreach (var m in site.Materials)
             given += Give(world, slot, cold, site, m);
 
-        if (given > 0) world.Buildings.Touch();
+        if (given > 0) world.Buildings.Touch(site);
 
         // The task goes on while something owed is carried (Task_AddMaterialsToBuilding), so a builder hands over all it brought before building.
         if (given > 0 && Carries(cold, site)) return;
@@ -3139,7 +3140,7 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
         site.Progress = site.Rate > 0 ? site.Progress - amount * site.Rate : 0;
         site.Dismantling = true;
         SetBroken(world, site, true);
-        world.Buildings.Touch();
+        world.Buildings.Touch(site);
         SyncChildren(world, site);
         cold.UseSkill(StatsEnumerated.Engineering, world.Tick);
         if (cold.Stats is { } stats && cold.Race is { } race) _xp.Engineering(stats, race, world.FrameSeconds(dt));
@@ -3671,10 +3672,10 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
         void CountWorkers()
         {
             var next = table.Next;
-            for (int i = 0; i < table.HighWater; i++)
+            foreach (int i in table.Slots(ColdColumn.BuildSite))
             {
                 if (i == slot || !next[i].Alive || !IsWork(next[i].Task)) continue;
-                if (table.Cold(i)!.BuildSite is not { } site) continue;
+                if (table.Cold(i)?.BuildSite is not { } site) continue;
 
                 _workers ??= new(StringComparer.Ordinal);
                 _workers[site] = _workers.GetValueOrDefault(site) + 1;

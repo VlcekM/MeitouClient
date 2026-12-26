@@ -466,6 +466,7 @@ sealed class HubInbound(HubSettings settings, HubStats stats, CommandWire wire, 
         if (taken)
         {
             seat.LoadingView = null;
+            if (admitted is not (Bodies.CameraViewCommand or FocusCommand)) seat.CommandedTick = world.Tick;
             world.Commands.Enqueue(admitted);
         }
 

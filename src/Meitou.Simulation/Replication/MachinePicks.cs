@@ -1,5 +1,4 @@
 using System.Collections;
-using System.Runtime.InteropServices;
 using Meitou.Simulation.Production;
 
 namespace Meitou.Simulation.Replication;
@@ -22,18 +21,46 @@ internal sealed class MachinePicks : IReadOnlyList<MachineSnapshot>
     readonly int[] _places;
 
     /// <summary>
-    /// The machines of <paramref name="machines"/> at <paramref name="places"/>.
+    /// The number the last picks made were given.
     /// </summary>
-    MachinePicks(IReadOnlyList<MachineSnapshot> machines, int[] places) => (_machines, _places) = (machines, places);
+    static long s_lastId;
 
     /// <summary>
-    /// The machines of <paramref name="machines"/> at <paramref name="places"/> (copied, unless <paramref name="last"/> has the same).
+    /// The picks' own number: what names them in the picks made after them without holding them.
     /// </summary>
-    public static MachinePicks Of(IReadOnlyList<MachineSnapshot> machines, List<int> places, MachinePicks? last)
-    {
-        bool same = last is not null && CollectionsMarshal.AsSpan(places).SequenceEqual(last._places);
-        return new MachinePicks(machines, same ? last!._places : [.. places]);
-    }
+    readonly long _id = Interlocked.Increment(ref s_lastId);
+
+    /// <summary>
+    /// The number of the picks <see cref="Changed"/> compares with (0: none).
+    /// </summary>
+    readonly long _before;
+
+    /// <summary>
+    /// The indices, ascending, of the machines that are not the same views as in the picks these follow (<see cref="Follows"/>).
+    /// </summary>
+    public IReadOnlyList<int> Changed { get; } = [];
+
+    /// <summary>
+    /// The machines of <paramref name="machines"/> at <paramref name="places"/> (ascending, never changed).
+    /// </summary>
+    public MachinePicks(IReadOnlyList<MachineSnapshot> machines, int[] places) => (_machines, _places) = (machines, places);
+
+    /// <summary>
+    /// The machines of <paramref name="machines"/> at the places of <paramref name="before"/>, all the same views but those at the indices
+    /// <paramref name="changed"/>.
+    /// </summary>
+    public MachinePicks(IReadOnlyList<MachineSnapshot> machines, MachinePicks before, IReadOnlyList<int> changed)
+        : this(machines, before._places) => (_before, Changed) = (before._id, changed);
+
+    /// <summary>
+    /// Whether these are the machines of <paramref name="other"/> but for the views at <see cref="Changed"/>.
+    /// </summary>
+    public bool Follows(MachinePicks other) => _before == other._id;
+
+    /// <summary>
+    /// Whether these are the machines at <paramref name="places"/>, the array itself.
+    /// </summary>
+    public bool IsAt(int[] places) => ReferenceEquals(_places, places);
 
     /// <inheritdoc/>
     public int Count => _places.Length;

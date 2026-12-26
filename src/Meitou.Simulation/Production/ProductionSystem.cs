@@ -614,7 +614,7 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
     {
         ArgumentNullException.ThrowIfNull(world);
 
-        return _workSites.Of(world, _workSites.GatherJobSiteIds(world), id => WorkSiteOf(world, id));
+        return _workSites.Of(world, id => WorkSiteOf(world, id));
     }
 
     /// <summary>
@@ -2108,12 +2108,14 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
     /// A rock (an "is foliage" building) becomes the operator's faction's once a player character works it, and joins a player town whose area
     /// holds it (Task_OperateMachine slot 1, FUN_14035b430, the town by its radius here).
     /// </summary>
-    static void ClaimRock(World world, CharacterCold cold, BuildSite site)
+    void ClaimRock(World world, CharacterCold cold, BuildSite site)
     {
         if (!world.Players.IsPlayed(cold.Faction) || site.Owner == cold.Faction || !IsNatural(site.Id)) return;
 
         site.Owner = cold.Faction;
         site.Town = NearestOwnTown(world, cold, new Vector2(site.Position.X, site.Position.Z));
+        _workedRocks[site.Id] = site;
+        world.Buildings.MachineAccessChanged();
     }
 
     /// <summary>

@@ -51,9 +51,31 @@ internal sealed class ElementList
     /// </summary>
     public static ElementList Encode(ElementShape shape, object? collection, ElementList? previous)
     {
-        if (previous is not null && MemberEncoder.TrustReferences && ReferenceEquals(previous._collection, collection)) return previous;
+        if (previous is not null && MemberEncoder.TrustReferences)
+        {
+            if (ReferenceEquals(previous._collection, collection)) return previous;
+            if (collection is MachinePicks picks && previous._collection is MachinePicks before && picks.Follows(before))
+                return previous.Continued(shape, picks);
+        }
 
         return Encode(shape, shape.Split(collection), collection, previous);
+    }
+
+    /// <summary>
+    /// This list, made of the machines <paramref name="picks"/> follow, with those of them that changed encoded again.
+    /// </summary>
+    ElementList Continued(ElementShape shape, MachinePicks picks)
+    {
+        var w = MemberEncoder.Scratch;
+        var items = (byte[][])Items.Clone();
+        var sources = (object?[])_sources.Clone();
+        foreach (int i in picks.Changed)
+        {
+            items[i] = EncodeElement(shape, w, this, i, picks[i]);
+            sources[i] = picks[i];
+        }
+
+        return new ElementList(items, sources, picks);
     }
 
     /// <summary>
@@ -244,16 +266,22 @@ internal sealed class ElementList
     }
 
     /// <summary>
-    /// Fills <paramref name="moved"/> with, for each changed place, the place of the previous list that holds the same bytes (-1: none does).
+    /// Fills <paramref name="moved"/> with, for each changed place, the place of the previous list it came from: one that held the same bytes and
+    /// holds others now or is past the new end (-1: none). An element that repeats one still in its place is sent again.
     /// </summary>
     void FillMovedSources(ElementList previous, List<int> changed, List<int> moved)
     {
-        var where = s_where ??= new Dictionary<byte[], int>(ByteContent.Instance);
-        where.Clear();
-
-        for (int i = 0; i < previous.Items.Length; i++) where.TryAdd(previous.Items[i], i);
-
         moved.Clear();
+        if (changed.Count == 1 && previous.Items.Length <= Items.Length)
+        {
+            moved.Add(-1);
+            return;
+        }
+
+        var where = s_where ??= new Dictionary<byte[], int>(ByteContent.Instance);
+        for (int k = 0; k < changed.Count && changed[k] < previous.Items.Length; k++) where.TryAdd(previous.Items[changed[k]], changed[k]);
+        for (int i = Items.Length; i < previous.Items.Length; i++) where.TryAdd(previous.Items[i], i);
+
         for (int k = 0; k < changed.Count; k++) moved.Add(where.GetValueOrDefault(Items[changed[k]], -1));
 
         where.Clear();   // it holds the previous list's arrays only for this call

@@ -30,6 +30,17 @@ internal sealed class ChooserRow
     public bool WasAsked;
 
     /// <summary>
+    /// The running task the look's answers are about (null: no start ran one), and the character's task then: while both stand, a source that ran it
+    /// still does (<see cref="DecisionSystem.RunsOn"/>).
+    /// </summary>
+    public RunningTask? Running;
+
+    /// <summary>
+    /// The character's task at the look (<see cref="Running"/>).
+    /// </summary>
+    public byte Task;
+
+    /// <summary>
     /// The think ran the ladder over the character (the AI's think, or the pass for a character without a mind).
     /// </summary>
     public bool Thought;

@@ -179,19 +179,40 @@ public static class CharacterFacts
     {
         if (player < 0 || senses is null) return false;
 
-        var table = world.Characters;
-        var prev = table.Previous;
         foreach (var e in senses.EntryList)
         {
-            if ((e.Tags & (SenseTag.Ally | SenseTag.Neutral | SenseTag.Ko)) != 0) continue;
-
-            int t = e.Target;
-            if ((uint)t >= (uint)table.HighWater || prev[t].Generation != e.Generation) continue;
-            if (table.Cold(t) is not { } tc || tc.Faction != player) continue;
-            if (RegardsEnemy(world, memory, relations, i, cold, t, tc, disguise: true)) return true;
+            if (PossibleEnemy(world, e) is not { } tc || tc.Faction != player) continue;
+            if (RegardsEnemy(world, memory, relations, i, cold, e.Target, tc, disguise: true)) return true;
         }
 
         return false;
+    }
+
+    /// <summary>
+    /// The factions of the possible enemies among <paramref name="senses"/>, one or more times each: every faction
+    /// <see cref="SensesPlayerEnemy"/> can be true for is among them.
+    /// </summary>
+    internal static IEnumerable<int> SensedFactions(World world, SenseBlock? senses)
+    {
+        if (senses is null) yield break;
+
+        foreach (var e in senses.EntryList)
+        {
+            if (PossibleEnemy(world, e) is { } sensed) yield return sensed.Faction;
+        }
+    }
+
+    /// <summary>
+    /// The character of a sense entry that is not tagged ally, neutral or knocked out; null for one that is or whose slot holds another.
+    /// </summary>
+    static CharacterCold? PossibleEnemy(World world, in SenseEntry e)
+    {
+        if ((e.Tags & (SenseTag.Ally | SenseTag.Neutral | SenseTag.Ko)) != 0) return null;
+
+        var table = world.Characters;
+        if ((uint)e.Target >= (uint)table.HighWater || table.Previous[e.Target].Generation != e.Generation) return null;
+
+        return table.Cold(e.Target);
     }
 
     /// <summary>

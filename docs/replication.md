@@ -69,6 +69,9 @@ With `WorldSettings.Server` set (or on request in any world) `World.PublishedPar
 pre-publishes talkable NPCs near the seat's view (within 2000, clamped to draw reach) and `HighlightReach` of `HighlightCentre` through the per-seat
 `TalkCache`, and asks the world the pointed NPC's verb facts (`TalkViews`; a dry run of a dialogue pick), so `SeatOf` is made on the world's thread
 between ticks, never beside a tick.
+**Observed** in `TalkCache` and `InspectedPanels`. A server can reuse nearby talk facts for four ticks and a seat's building panels
+for five. A seat command other than view updates or a repeated publish bypasses those lists. Nearby talkability checks can reuse
+answers for 6?11 ticks across dialogue or money changes. Pointed and inspected NPCs still get fresh checks.
 
 A send makes the parts of all its seats together (`ReplicationParts.CountFactions`, `PrepareSeats`, `PrepareFactions`, called by `ReplicationCapture.Take`) instead of one
 `FactionOf` and `SeatOf` at a time. **Faction parts**: the squads and the two head counts of every faction come from one pass over the squads and one over
@@ -77,23 +80,17 @@ its one faction through it too), the faction shops' keepers (`TradeSystem.Factio
 publish instead of tested for every faction. `FactionViewCache` refreshes hostility and standings in one pass per affected row.
 Each array stays shared until its values change. Relation edits invalidate the source and mirrored human row, treaties both sides,
 coalition changes the affected members, and a reset or faction roster change all rows.
-`PrepareFactions` makes the factions' views whose makers keep caches (`World.CachedFactionViewsOf`) one after the other as one batch
-(`FactionViewBatch`, open while they are made: the world does not change in
-it), so what they are made from alike is made once for the send and each faction's member picked out of it: the standing crafting stations
-(`CraftStationViews`), the market's settlements (`MarketListingCache`; every counter of a settlement has its place's visibility, so a faction sees all of
-a settlement or none; on a server made again at most every 15 ticks, engine choice) and each machine's owner and public-use mark (`ReplicationParts.FindMachineOwners`). Outside a batch each call makes its own, as the
-single player's publish does. A faction is handed the object it was handed before while it reads the same, which the encode skips by reference: its craft
-stations, its market listings (a settlement that reads the same is the listing made before) and its friendly machines (`FactionPartCache`, the same views
-in the same order). A site's owner, name and public-use mark and a counter's stock, prices and orders have no change count, so these are made again for
-each send and compared, not assumed. The research view is not built again while every value it reads is the same
-([simulation](simulation.md#threading), `RecordResearchInputs`).
-These views stay on the tick thread, in faction order: their makers keep caches of their own and ask the mods' text sources. What is left of a faction runs on
-the world's workers while the tick thread waits (`World.ParallelFor`, a faction on one worker, from `World.ParallelFromJobs` factions; fewer run on the tick
-thread in order): its views that only read (`World.ScanFaction`: the led and independent squads, the tutorial facts with lists of the job's own, the seats'
-selections, the allies' map pins and the pings; the single player's publish makes them through it too, after the others), its singled-out characters' fills
-and its friendly machines (`FinishFaction`). A worker reads the tick's state as the publish's own fills do, the
-publish's characters, the relations and the parts made before it starts (`MakeShared` makes every part made on first use that it reads), and writes its own
-faction's result alone; the results are put together on the tick thread in faction order, so a capture is the same whatever the thread count.
+**Observed** in `ReplicationParts.PrepareFactions`. The tick thread opens a `FactionViewBatch` and prepares craft stations, market settlements,
+research benches and plot outposts. Workers build the faction views, one worker per faction. The tick thread then prepares shared inputs
+for `FinishFaction`, which runs the squad, tutorial and selection scans, character fills and machine selection on workers. Results are
+collected in faction order. Below `World.ParallelFromJobs` the tick thread does the work.
+
+`CraftStationViews` groups stations by owner, use tier and tenant. `FactionPartCache` groups machine positions by owner and tier.
+A faction reuses its choices until the groups or its relevant standings, treaties or coalitions change. Consecutive `MachinePicks`
+with the same positions tell the encoder which views changed. A skipped list falls back to comparing the whole selection.
+`MarketListingCache` refreshes settlements at most every 15 server ticks. Research reuse follows
+[`RecordResearchInputs`](simulation.md#threading).
+
 **Seat parts**: the seats' facts, trades and views are made in parallel on the world's workers (`PrepareSeats`), so what they read must be safe on any
 thread: the talk facts' dialogue dry run has dice of its own for each thread, a shown storage's view is made under its machine's lock, the map pins
 and the shops' squad templates are kept in concurrent tables, and the views of a seat that selects a building are made under one lock
@@ -855,6 +852,10 @@ can skip encoding on snapshot identity (the far cadence skipped the character). 
 (`CharSet.Again`), and every empty zone shares one empty set per table. A collection unit is written from the
 collection itself (`ElementShape.WriteWhole`), without boxing its elements.
 
+**Observed** in `CosmeticWearers` and `SharedCharSets`. With PvP equipment visibility, factions that see the same default
+appearance list share one encoding per send. Ownership, hostility, fighting, squad grudges, sensed enemies and faction-specific
+views can require a separate fill. Stealth filtering precedes encoding.
+
 **Overlays** (`StreamState`, `StreamEncoders`). A payload is a flag byte (1 for a keyframe, 2 for a compact global clock), the mask of the members that follow (varint) and their bytes (a member equal to the send
 before's is left out; a keyframe has them all), then the stream's character sets and lists. The **faction** overlay: the 14 faction members of `FactionPart.Views` (a list or a
 dictionary of them, such as the crafts, is an element list: only the changed elements travel), the relation row (`HostileToAll` and `HostileRow`, what `SnapshotDerive` reads), the
@@ -903,6 +904,8 @@ thread; a keyframe has them all and a reader starts its tables again) and the ma
 before, or whose revision did not move (`NestBuildings`, `NestMeshes`, `Ruins`, `EmptiedHouses`, `GroundItems`, `Machines`), is not encoded again (`MemberEncoder.TrustReferences` turns the
 shortcuts off). A character object is trusted unchanged when it is the same object in two sends at most `TrustedPublishGap` (2) publishes apart (the snapshot ring refills an object after
 three publishes, `World.PublishSerial` counts them); sends further apart compare bytes.
+**Observed** in `SpatialLists.SplitMachines`. Send workers collect only changed zones from a frozen index of machine positions
+in registry order. A zone losing its last machine still gets an empty list.
 
 **Player buildings** (protocol 115, **Observed** in `SpatialMembers`, `FanOut` and `ReplicaAssembler`). Each zone has a separate `Buildings`
 stream keyed by the zone key XOR `0x40000000`. It covers a 5 x 5 square around the camera plus the usual 3 x 3 squares around faction squad members.

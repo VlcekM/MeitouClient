@@ -3080,8 +3080,9 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
     are dropped: the mod is called no more, and the characters they hold are let go with no `End` and no handler (a walk on the act-out stands)
     and choose again.
   - **Jobs:** the chooser's job passes ask the contributor of a job type for each listed job of that type, for any character with a job list (Mod
-    jobs above). A contributor whose call throws is dropped for that world: the first fault is logged with the mod id, the player gets a notice,
-    and the fault enters the state hash.
+    jobs above). **Observed** in `DecisionSystem.StartPick`. A server can keep a running task without asking `CanRun` twice.
+    A new `Start` still gets a fresh check. The world drops a contributor whose call throws. The first fault is logged with the mod id,
+    the player gets a notice and the fault enters the state hash.
   - **Desire filters:** in `Register`, `chooser.DesireFilter(IGoalDesireFilter)` filters the chooser's desires of every task type, the
     engine's and the mods', for every character (a system added later may register one too). `Desire(World, in GoalDesireAsk)` gets the tick,
     the character, the type, a `GoalDesireKind` and the desire, and answers the desire to use: `Goal` (a list goal as the goal scorer weighs

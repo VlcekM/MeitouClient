@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using Meitou.Simulation.Aggro;
 using Meitou.Simulation.Player;
 
@@ -42,21 +43,41 @@ internal sealed class StealthMasks
     readonly Dictionary<CharacterId, Sneaker> _byId;
 
     /// <summary>
+    /// The factions that may see some sneaker, by index.
+    /// </summary>
+    readonly HashSet<int> _seers;
+
+    /// <summary>
+    /// The lists of <see cref="VisibleTo"/> without their sneakers, by the whole list: what each faction that may see none of them gets, so that
+    /// factions given one list go on sharing one.
+    /// </summary>
+    readonly ConcurrentDictionary<IReadOnlyList<CharacterSnapshot>, IReadOnlyList<CharacterSnapshot>> _unmasked = new(ReferenceEqualityComparer.Instance);
+
+    /// <summary>
     /// The masks of <paramref name="sneakers"/>.
     /// </summary>
     StealthMasks(IReadOnlyList<Sneaker> sneakers)
     {
         Sneakers = sneakers;
         _byId = sneakers.ToDictionary(static s => s.Character.Id);
+        _seers = [.. sneakers.SelectMany(static s => s.Side.Concat(s.Spotters))];
     }
 
     /// <summary>
-    /// Drops hidden characters from the sparse overlays too, including a previous inspection that outlasts detection.
+    /// Drops hidden characters from the sparse overlays too, including a previous inspection that outlasts detection. Any thread.
     /// </summary>
     public IReadOnlyList<CharacterSnapshot> VisibleTo(int faction, IReadOnlyList<CharacterSnapshot> characters)
     {
-        if (Sneakers.Count == 0) return characters;
+        if (Sneakers.Count == 0 || characters.Count == 0) return characters;
 
+        return _seers.Contains(faction) ? Unmasked(characters, faction) : _unmasked.GetOrAdd(characters, list => Unmasked(list, faction));
+    }
+
+    /// <summary>
+    /// <paramref name="characters"/> without the sneakers <paramref name="faction"/> may not see: the list itself when it has none.
+    /// </summary>
+    IReadOnlyList<CharacterSnapshot> Unmasked(IReadOnlyList<CharacterSnapshot> characters, int faction)
+    {
         List<CharacterSnapshot>? visible = null;
         for (int i = 0; i < characters.Count; i++)
         {

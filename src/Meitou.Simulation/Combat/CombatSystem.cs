@@ -1213,7 +1213,7 @@ public sealed partial class CombatSystem : ITickSystem, IStateHashed, ITaskOwner
     {
         bool synced = Sync(world.Characters);
         int n = world.Characters.HighWater;
-        Array.Copy(_read, _write, n);
+        CopyStates(world, n);
         _zones.Copy(n);
         _scheduledTick = world.Tick;
         _projectiles.Fly(world, this);
@@ -1228,6 +1228,21 @@ public sealed partial class CombatSystem : ITickSystem, IStateHashed, ITaskOwner
         StandFromThreat(world);
         ExpireSlots(world);
     }
+
+    /// <summary>
+    /// Slots per worker job of <see cref="CopyStates"/>.
+    /// </summary>
+    const int CopyBlock = 512;
+
+    /// <summary>
+    /// Starts this tick's states of the first <paramref name="count"/> slots as the last tick's, on the workers: a state is a few hundred bytes.
+    /// </summary>
+    void CopyStates(World world, int count) =>
+        world.ParallelFor((count + CopyBlock - 1) / CopyBlock, World.ParallelFromJobs, job =>
+        {
+            int from = job * CopyBlock;
+            Array.Copy(_read, from, _write, from, Math.Min(CopyBlock, count - from));
+        });
 
     /// <summary>
     /// Standing up from staying low under an immediate melee threat within 40 (<c>Character::threadedUpdatePeriodic</c> <c>FUN_1405d00b0</c>

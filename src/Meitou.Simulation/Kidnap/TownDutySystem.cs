@@ -767,12 +767,17 @@ public sealed class TownDutySystem(PopulationData data, PopulationSystem populat
         }
 
         _intruders.BuildCurrent(world.Characters, _downed);
+        if (!world.StorageHooks.Active) GatherFoodStores(world);
     }
 
     /// <summary>
     /// Ends the pass of looks. A single look outside the pass reads the current state.
     /// </summary>
-    internal void EndLook() => _corpseView = null;
+    internal void EndLook()
+    {
+        _corpseView = null;
+        _foodStores.Clear();
+    }
 
     /// <summary>
     /// 243's pick: its desire (<see cref="NpcFoodDesire"/>), the nearest store with food of the target or current town (<see cref="FoodStore"/>),
@@ -1283,6 +1288,23 @@ public sealed class TownDutySystem(PopulationData data, PopulationSystem populat
     internal static bool HoldsFood(CharacterCold cold) => FeedSystem.HoldsFood(cold);
 
     /// <summary>
+    /// Machines holding food at the start of the server's town look, in registry order. The look moves no items.
+    /// </summary>
+    readonly List<Machine> _foodStores = [];
+
+    /// <summary>
+    /// Scans the inventories once for the whole round. Include raw food for animals and races that can eat it. Each search still checks the
+    /// particular eater, the town, access, reach and priority. A storage hook can change inventories, so its searches use the full list.
+    /// </summary>
+    void GatherFoodStores(World world)
+    {
+        foreach (var m in world.Machines.Inventories)
+        {
+            if (m.Storage is { } inventory && HasFood(inventory, animal: true, race: null)) _foodStores.Add(m);
+        }
+    }
+
+    /// <summary>
     /// The nearest store of the town with food in it (<c>BuildingFinder_LootFoodAndStuff</c>, its filter only partly read: buildings with an
     /// inventory holding food): a complete player storage of the town (for a player-faction character's 243 also one in a placed town's bought
     /// house), or a container that is not locked inside the town. Its id and where the member walks. With <paramref name="owner"/> (a player-faction
@@ -1302,7 +1324,8 @@ public sealed class TownDutySystem(PopulationData data, PopulationSystem populat
         // A player-faction character's 243 also takes the player's storages in a placed town, standing in a house the player owns there (#762).
         if (town.PlayerTown > 0 || town.IsNone || owner >= 0)
         {
-            foreach (var m in world.Machines.Inventories)
+            var stores = _corpseView == _dead && !world.StorageHooks.Active ? _foodStores : world.Machines.Inventories;
+            foreach (var m in stores)
             {
                 if (m.Storage is not { } inventory || !HasFood(inventory, animal, race)) continue;
                 if (world.Buildings.Find(m.Site) is not { Complete: true } site) continue;

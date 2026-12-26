@@ -1252,6 +1252,8 @@ road node and ends short of its `width` circle, walks there, drops the road, and
 existing `BlockedRepathLimit` / `ProvisionalBlockedLimit` rules without road-specific block overrides. Access legs use the navmesh directly when local
 and unobstructed within `LongRouteReach` and the terrain grid otherwise (engine choice); a road stretch crossing a player building
 (`CoarseRoute.CrossesPlayerBuildings`: a town walled over the road) becomes a terrain-grid leg round by the gate (engine choice, `RoadRouteTests`).
+**Observed** in `HullIndex`. Path workers share a grid of player footprints with 512-unit cells. They test the road segment against
+the polygons whose bounds overlap it in the cells covered by its bounding box.
 Not built: the road fallback after 16 navmesh edge failures (Meitou: no path, [unreachable goals](#unreachable-goals)).
 **Observed** (Windows Release, three alternating runs each way): `RouteWithWidths` answers a loaded query over 1000 in 3-11 us without
 allocating; 200 loaded trips over 1000 across Stack cost about what master's `Exact` does (mean +1 to +8%), the road-taken ones about 16% more

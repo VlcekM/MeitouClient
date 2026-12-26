@@ -415,7 +415,7 @@ public sealed partial class ProductionSystem
     {
         var table = world.Characters;
         var carried = new HashSet<CharacterId>();
-        for (int i = 0; i < table.HighWater; i++)
+        foreach (int i in table.Slots(ColdColumn.Carrying))
             if (table.Next[i].Alive && table.Cold(i) is { } c && !c.Carrying.IsNone) carried.Add(c.Carrying);
         return new LiftedBodies(carried, SquadGoals.Of(world), squad, asker);
     }
@@ -918,7 +918,7 @@ public sealed partial class ProductionSystem
         if (EnclosedAt(world, at, cold) is not { } site) return null;
         CharacterId? best = null;
         float bestD = float.MaxValue;
-        for (int s = 0; s < table.HighWater; s++)
+        foreach (int s in table.AnyBitSlots(ColdColumn.Posture, (byte)PostureBits.Incapacitated))
         {
             if (s == slot || !table.Next[s].Alive || table.Cold(s) is not { Medical.Incapacitated: true } body) continue;
             var id = table.IdOf(s);
@@ -948,7 +948,7 @@ public sealed partial class ProductionSystem
         var walls = world.SystemOf<Kidnap.TownDutySystem>();
         CharacterId? best = null;
         float bestD = float.MaxValue;
-        for (int s = 0; s < table.HighWater; s++)
+        foreach (int s in table.MaskSlots(ColdColumn.Posture, (byte)PostureBits.Incapacitated, (byte)PostureBits.Unconscious))
         {
             if (s == slot || !table.Next[s].Alive || table.Cold(s) is not { Medical: { Unconscious: true, Dead: false } } body) continue;
             var id = table.IdOf(s);

@@ -304,8 +304,8 @@ static class SessionCommands
         seat.CreationMembers = null;
         if (seat.PlayerId is { } playerId)
         {
-            world.Players.Unbind(playerId);
             seat.PlayerId = null;
+            world.Players.Unbind(playerId);
             seat.PlayerName = null;
         }
 

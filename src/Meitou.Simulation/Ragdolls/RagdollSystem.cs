@@ -731,10 +731,18 @@ public sealed class RagdollSystem : ITickSystem, IStateHashed, IRagdollState, IR
             if (!table.TryResolveNext(id, out _)) Destroy(_ragdolls[id]);
         _order.RemoveAll(id => !_ragdolls.ContainsKey(id));
 
-        if (_prepared.Length < highWater) _prepared = new Prepared[highWater];
+        MakeRoom(highWater);
         _ragCollectedLifecycle = table.LifecycleVersion;
         _ragCollectedTick = world.Tick;
         return true;
+    }
+
+    /// <summary>
+    /// Leaves room for arriving characters so a rising high water does not allocate another full array each tick.
+    /// </summary>
+    void MakeRoom(int count)
+    {
+        if (_prepared.Length < count) _prepared = new Prepared[Math.Max(count, _prepared.Length * 2)];
     }
 
     /// <summary>
@@ -864,7 +872,7 @@ public sealed class RagdollSystem : ITickSystem, IStateHashed, IRagdollState, IR
     /// </summary>
     void PrepareAll(World world, int count)
     {
-        if (_prepared.Length < count) _prepared = new Prepared[count];
+        MakeRoom(count);
         var table = world.Characters;
         bool hasRagdolls = _ragdolls.Count > 0;
         bool hasProxies = _proxies is { Count: > 0 };

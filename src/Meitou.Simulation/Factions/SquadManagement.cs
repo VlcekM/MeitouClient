@@ -241,6 +241,8 @@ public static class SquadManagement
     /// </summary>
     public static int CappedHeads(World world, PlayerFaction faction)
     {
+        if (world.SeatCensus is { } counted && counted.TryGetValue(faction, out var census)) return census.Capped;
+
         int heads = 0;
         foreach (int i in world.Characters.Slots(ColdColumn.Player))
         {

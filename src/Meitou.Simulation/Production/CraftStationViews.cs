@@ -1,3 +1,4 @@
+using Meitou.Data.Gameplay;
 using Meitou.Simulation.Construction;
 using Meitou.Simulation.Player;
 
@@ -6,24 +7,40 @@ namespace Meitou.Simulation.Production;
 /// <summary>
 /// The crafting stations each human faction's Craft tab lists (<see cref="ProductionSystem.CraftStationsView(World, PlayerFaction)"/>). The
 /// standing stations are found once for a batch of faction views (<see cref="Publishing.FactionViewBatch"/>; on every call outside one), whoever
-/// may list them, and each faction's list is picked out of them in the machines' order; the list last handed to a faction is handed out again
-/// while it is the same. A site's owner, name and public-use mark have no change count, so the stations are found again for each batch.
+/// may list them, as a site's owner, name and public-use mark have no change count. Each faction's list is picked out of them in the machines'
+/// order, and handed out again while neither the stations nor the faction's allies changed.
 /// </summary>
 /// <param name="standing">The site of a crafting machine's station while it stands, else null.</param>
-/// <param name="friendly">Whether a building of an owner is the faction's or an ally's.</param>
+/// <param name="production">The source of the faction's allies and their standings.</param>
 /// <param name="nameOf">The name a station of a site shows.</param>
-sealed class CraftStationViews(Func<World, Machine, BuildSite?> standing, Func<World, PlayerFaction, int, bool> friendly,
-    Func<BuildSite, string> nameOf)
+sealed class CraftStationViews(Func<World, Machine, BuildSite?> standing, ProductionSystem production, Func<BuildSite, string> nameOf)
 {
+    #region The stations
+
+    /// <summary>
+    /// A standing station: its machine's site id and its site, with all that says who lists it and under which name.
+    /// </summary>
+    readonly record struct Station(string Machine, BuildSite Site, string Name, string Record, int Owner, AccessTier Tier, int Tenant);
+
     /// <summary>
     /// The batch <see cref="_stations"/> was found in (0: outside any, so found again at the next call).
     /// </summary>
     long _batch;
 
     /// <summary>
-    /// The standing crafting stations, in the machines' order: each machine and its site.
+    /// The standing crafting stations, in the machines' order.
     /// </summary>
-    readonly List<(Machine Machine, BuildSite Site)> _stations = [];
+    readonly List<Station> _stations = [];
+
+    /// <summary>
+    /// How many times <see cref="_stations"/> was found other than before.
+    /// </summary>
+    long _found;
+
+    /// <summary>
+    /// The places in <see cref="_stations"/>, ascending, of the stations the same factions list: those of one owner, use access and tenant.
+    /// </summary>
+    readonly Dictionary<(int Owner, AccessTier Tier, int Tenant), List<int>> _groups = [];
 
     /// <summary>
     /// The view of each station of <see cref="_stations"/>, by place (null: no faction listed it yet, so its name was not asked).
@@ -31,46 +48,14 @@ sealed class CraftStationViews(Func<World, Machine, BuildSite?> standing, Func<W
     readonly List<CraftStationView?> _views = [];
 
     /// <summary>
-    /// Per-thread scratch list of stations picked for the faction being asked for, safe across parallel faction captures.
-    /// </summary>
-    [ThreadStatic]
-    static List<CraftStationView>? s_picked;
-
-    /// <summary>
-    /// The list last handed to each human faction, by <see cref="PlayerFaction.Ordinal"/>.
-    /// </summary>
-    readonly List<IReadOnlyList<CraftStationView>> _lists = [];
-
-    /// <summary>
-    /// Prepares shared batch data (<see cref="_stations"/>, <see cref="_views"/>, and <see cref="_lists"/> capacity) on the tick thread before
+    /// Prepares what the factions share and room for their lists, for ordinals up to <paramref name="maxOrdinal"/>, on the tick thread before
     /// parallel <see cref="Of"/> calls run across distinct factions.
     /// </summary>
     public void PrepareBatch(World world, int maxOrdinal)
     {
         Find(world);
         for (int i = 0; i < _stations.Count; i++) _ = ViewOf(i);
-        while (_lists.Count <= maxOrdinal) _lists.Add([]);
-    }
-
-    /// <summary>
-    /// The stations <paramref name="faction"/> lists: its own, its allies' and those marked for public use (<see cref="BuildSite.PublicUse"/>).
-    /// </summary>
-    public IReadOnlyList<CraftStationView> Of(World world, PlayerFaction faction)
-    {
-        Find(world);
-        var picked = s_picked ??= [];
-        picked.Clear();
-
-        for (int i = 0; i < _stations.Count; i++)
-        {
-            var site = _stations[i].Site;
-            if (world.Players.MayUseSite(faction.Index, site) || friendly(world, faction, site.Owner)) picked.Add(ViewOf(i));
-        }
-
-        while (_lists.Count <= faction.Ordinal) _lists.Add([]);
-        if (picked.SequenceEqual(_lists[faction.Ordinal])) return _lists[faction.Ordinal];
-
-        return _lists[faction.Ordinal] = picked.ToArray();
+        while (_lists.Count <= maxOrdinal) _lists.Add(null);
     }
 
     /// <summary>
@@ -81,14 +66,54 @@ sealed class CraftStationViews(Func<World, Machine, BuildSite?> standing, Func<W
         if (world.ViewBatch.Holds(_batch)) return;
 
         _batch = world.ViewBatch.Current;
-        _stations.Clear();
-        _views.Clear();
 
+        // The mods' text sources may answer another name at any time.
+        int same = ShownText.Any ? 0 : _stations.Count;
+        int count = 0;
         foreach (var m in world.Machines.CraftStations)
         {
             if (standing(world, m) is not { } site) continue;
 
-            _stations.Add((m, site));
+            var station = new Station(m.Site, site, site.Name, site.Record, site.Owner, site.UseAccess,
+                world.Players.InnRentals.TenantOfSite(site.Id));
+            if (count >= same || _stations[count] != station)
+            {
+                CutAt(count);
+                same = 0;
+                _stations.Add(station);
+            }
+
+            count++;
+        }
+
+        if (count == same && count == _stations.Count) return;
+
+        CutAt(count);
+        Regroup();
+    }
+
+    /// <summary>
+    /// Drops the stations from place <paramref name="count"/> on.
+    /// </summary>
+    void CutAt(int count)
+    {
+        if (_stations.Count > count) _stations.RemoveRange(count, _stations.Count - count);
+    }
+
+    /// <summary>
+    /// Groups the stations again after a change and forgets their views.
+    /// </summary>
+    void Regroup()
+    {
+        _found++;
+        _groups.Clear();
+        _views.Clear();
+        for (int i = 0; i < _stations.Count; i++)
+        {
+            var key = (_stations[i].Owner, _stations[i].Tier, _stations[i].Tenant);
+            if (!_groups.TryGetValue(key, out var places)) _groups[key] = places = [];
+
+            places.Add(i);
             _views.Add(null);
         }
     }
@@ -100,9 +125,69 @@ sealed class CraftStationViews(Func<World, Machine, BuildSite?> standing, Func<W
     {
         if (_views[i] is { } made) return made;
 
-        var (machine, site) = _stations[i];
-        var view = new CraftStationView(machine.Site, nameOf(site));
+        var view = new CraftStationView(_stations[i].Machine, nameOf(_stations[i].Site));
         _views[i] = view;
         return view;
     }
+
+    #endregion
+
+    #region The factions' lists
+
+    /// <summary>
+    /// The list last handed to a faction, with the <see cref="_found"/> and the <see cref="ProductionSystem.AlliesStamp"/> it was picked at.
+    /// </summary>
+    sealed record FactionList(long Found, (long, int) Allies, IReadOnlyList<CraftStationView> Stations);
+
+    /// <summary>
+    /// The list last handed to each human faction, by <see cref="PlayerFaction.Ordinal"/> (null: none yet).
+    /// </summary>
+    readonly List<FactionList?> _lists = [];
+
+    /// <summary>
+    /// Per-thread scratch lists of the places and views picked for the faction being asked for, safe across parallel faction captures.
+    /// </summary>
+    [ThreadStatic]
+    static (List<int> Places, List<CraftStationView> Views)? s_picked;
+
+    /// <summary>
+    /// The stations <paramref name="faction"/> lists: its own, its allies' and those marked for public use (<see cref="BuildSite.PublicUse"/>).
+    /// </summary>
+    public IReadOnlyList<CraftStationView> Of(World world, PlayerFaction faction)
+    {
+        Find(world);
+        while (_lists.Count <= faction.Ordinal) _lists.Add(null);
+
+        var allies = production.AlliesStamp(world, faction);
+        var last = _lists[faction.Ordinal];
+        if (last is not null && last.Found == _found && last.Allies == allies) return last.Stations;
+
+        var picked = Pick(world, faction);
+        var stations = last is not null && picked.SequenceEqual(last.Stations) ? last.Stations : picked.ToArray();
+        _lists[faction.Ordinal] = new FactionList(_found, allies, stations);
+        return stations;
+    }
+
+    /// <summary>
+    /// The views of the stations <paramref name="faction"/> lists, in the machines' order (a scratch list).
+    /// </summary>
+    List<CraftStationView> Pick(World world, PlayerFaction faction)
+    {
+        var (places, views) = s_picked ??= ([], []);
+        places.Clear();
+        views.Clear();
+
+        foreach (var (group, members) in _groups)
+        {
+            bool listed = world.Players.MayUseSite(faction.Index, group.Owner, group.Tier, group.Tenant) || production.IsFriendlyOwner(world, faction, group.Owner);
+            if (listed) places.AddRange(members);
+        }
+
+        places.Sort();
+        foreach (int place in places) views.Add(ViewOf(place));
+
+        return views;
+    }
+
+    #endregion
 }

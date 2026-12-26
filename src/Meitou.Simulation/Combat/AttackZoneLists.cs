@@ -57,12 +57,17 @@ sealed class AttackZoneLists
     }
 
     /// <summary>
-    /// Starts this tick's lists as the last tick's, for the first <paramref name="highWater"/> fighters.
+    /// Starts this tick's lists as the last tick's, for the first <paramref name="highWater"/> fighters. Few have one, and an empty list's slots are
+    /// never read.
     /// </summary>
     internal void Copy(int highWater)
     {
-        Array.Copy(_zoneRead, _zoneWrite, highWater * CombatSystem.ZoneCapacity);
         Array.Copy(_zoneCountRead, _zoneCountWrite, highWater);
+        for (int i = 0; i < highWater; i++)
+        {
+            int at = i * CombatSystem.ZoneCapacity;
+            if (_zoneCountRead[i] > 0) Array.Copy(_zoneRead, at, _zoneWrite, at, _zoneCountRead[i]);
+        }
     }
 
     /// <summary>

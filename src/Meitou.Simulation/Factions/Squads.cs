@@ -599,9 +599,15 @@ public sealed class SquadRegistry
     Dictionary<int, Squad[]>? _byFaction;
 
     /// <summary>
-    /// The last <see cref="_byFaction"/> before the changes noted since (<see cref="_changedFactions"/>, <see cref="_joined"/>).
+    /// The index behind <see cref="_byFaction"/>. Only the first reader after a serial change updates it, under its lock. No reader keeps
+    /// the dictionary across phases. The arrays a reader may keep are immutable.
     /// </summary>
-    Dictionary<int, Squad[]> _grouped = [];
+    readonly Dictionary<int, Squad[]> _grouped = [];
+
+    /// <summary>
+    /// Serializes the first readers that see a change.
+    /// </summary>
+    readonly Lock _groupGate = new();
 
     /// <summary>
     /// The factions whose squads changed since <see cref="_grouped"/> was made.
@@ -620,22 +626,28 @@ public sealed class SquadRegistry
         (Volatile.Read(ref _byFaction) ?? GroupByFaction()).TryGetValue(faction, out var own) ? own : [];
 
     /// <summary>
-    /// Makes <see cref="_byFaction"/>, again only for the factions that changed, and publishes it whole. Changes nothing else, so readers may race.
+    /// Refreshes the factions that changed and publishes the index for the other readers.
     /// </summary>
     Dictionary<int, Squad[]> GroupByFaction()
     {
-        var groups = new Dictionary<int, Squad[]>(_grouped);
-        foreach (int faction in _changedFactions)
+        lock (_groupGate)
         {
-            var own = new SortedDictionary<int, Squad>();
-            foreach (var squad in groups.GetValueOrDefault(faction, [])) AddOwn(own, squad, faction);
-            foreach (var squad in _joined) AddOwn(own, squad, faction);
+            if (_byFaction is not null) return _byFaction;
 
-            groups[faction] = [.. own.Values];
+            foreach (int faction in _changedFactions)
+            {
+                var own = new SortedDictionary<int, Squad>();
+                foreach (var squad in _grouped.GetValueOrDefault(faction, [])) AddOwn(own, squad, faction);
+                foreach (var squad in _joined) AddOwn(own, squad, faction);
+
+                _grouped[faction] = [.. own.Values];
+            }
+
+            _changedFactions.Clear();
+            _joined.Clear();
+            Volatile.Write(ref _byFaction, _grouped);
+            return _grouped;
         }
-
-        Volatile.Write(ref _byFaction, groups);
-        return groups;
     }
 
     /// <summary>
@@ -651,13 +663,6 @@ public sealed class SquadRegistry
     /// </summary>
     void FactionChanged(int faction, Squad? joined)
     {
-        if (_byFaction is { } last)
-        {
-            _grouped = last;
-            _changedFactions.Clear();
-            _joined.Clear();
-        }
-
         _changedFactions.Add(faction);
         if (joined is not null) _joined.Add(joined);
         Volatile.Write(ref _byFaction, null);

@@ -830,9 +830,9 @@ public sealed class InnRentals
     List<InnLinkTarget> LinkableBedsOf(World world, GameDatabase db, BuildSite chest)
     {
         var list = new List<InnLinkTarget>();
-        foreach (var candidate in world.Buildings.All)
+        foreach (var candidate in world.Buildings.OwnedBy(chest.Owner))
         {
-            if (candidate.Owner != chest.Owner || !IsBedSite(db, candidate) || _leases.ContainsKey(candidate.Id)) continue;
+            if (!IsBedSite(db, candidate) || _leases.ContainsKey(candidate.Id)) continue;
             if (!SamePlacement(world, chest, candidate)) continue;
 
             list.Add(new InnLinkTarget(candidate.Id, UnitName(db, candidate)));

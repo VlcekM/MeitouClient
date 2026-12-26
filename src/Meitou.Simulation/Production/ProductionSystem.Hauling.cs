@@ -725,15 +725,20 @@ public sealed partial class ProductionSystem
         string? own = world.Machines.Find(from.Id)?.Data.Id;
         var reach = world.Players.StoreReachOf(world, fetcher, overrideReach);
         bool Fetchable(BuildSite s, Machine m) => s.Id != from.Id && m.Data.Id != own && InSourceRange(s.Position, from.Position);
-        StoragePriority Stored(BuildSite s, Machine m) => m.Data.IsStorageBuilding && Fetchable(s, m) && m.Storage is { } st && StorageHolds(st, record)
+
+        // Reject empty stores and producers before resolving their sites and looking up the tenant and faction permissions.
+        bool Holds(Machine m) => m.Data.IsStorageBuilding && m.Storage is { } st && StorageHolds(st, record);
+        StoragePriority Stored(BuildSite s, Machine m) => Fetchable(s, m)
             ? world.StorageRank(fetcher, s.Id, StorageUse.Take, record)
             : StoragePriority.Forbidden;
-        bool Made(BuildSite s, Machine m) =>
-            !m.Data.IsStorage && Fetchable(s, m) && (OutputHolds(m, record) || BenchOffers(m, record)) && world.Players.MayPick(fetcher, s, reach);
+        bool OffersItem(Machine m) => !m.Data.IsStorage && (OutputHolds(m, record) || BenchOffers(m, record));
+        bool Made(BuildSite s, Machine m) => Fetchable(s, m) && world.Players.MayPick(fetcher, s, reach);
 
-        return BestStore(world, fetcher, from.Position, Stored, overrideReach)
-            ?? NearestSite(world, fetcher, from.Position, float.MaxValue,
-                _sourcesInReach.Near(world, SiteStamp(world), world.Machines.Suppliers, from.Position), IsMaker, Made);
+        var stores = _storesInReach.Within(world, SiteStamp(world), world.Machines.Stores, from.Position);
+        if (BestTarget(world, fetcher, from.Position, stores, Stored, overrideReach, Holds) is { } store) return store;
+
+        var suppliers = _sourcesInReach.Within(world, SiteStamp(world), world.Machines.Suppliers, from.Position);
+        return NearestSite(world, fetcher, from.Position, float.MaxValue, suppliers, OffersItem, Made);
     }
 
     /// <summary>

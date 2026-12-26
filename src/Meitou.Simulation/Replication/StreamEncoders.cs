@@ -71,9 +71,10 @@ internal static class StreamEncoders
 
     /// <summary>
     /// A faction's stream: its members, its relation row, the characters it singles out, the sneakers it may see and the details of the characters its
-    /// seats select or inspect (<see cref="ReplicationCapture.DetailsOf"/>).
+    /// seats select or inspect (<see cref="ReplicationCapture.DetailsOf"/>). <paramref name="singledOut"/> holds the sets of the characters singled
+    /// out that this send's faction streams share.
     /// </summary>
-    public static StreamState Faction(ReplicationCapture capture, int faction, WireTables tables, StreamState? previous)
+    public static StreamState Faction(ReplicationCapture capture, int faction, WireTables tables, StreamState? previous, SharedCharSets singledOut)
     {
         var part = capture.Factions[faction];
         var characters = capture.Masks.VisibleTo(faction, part.Characters);
@@ -87,7 +88,7 @@ internal static class StreamEncoders
 
         CharSet[] sets =
         [
-            CharSetEncoder.Encode(OverlayUnits.Faction, tables, characters, previous?.Sets[0]),
+            singledOut.Of(characters, previous?.Sets[0]),
             CharSetEncoder.Encode(PublicUnits.Table, tables, revealed, previous?.Sets[1]),
             CharSetEncoder.Encode(OverlayUnits.Details, tables, details, previous?.Sets[2]),
         ];

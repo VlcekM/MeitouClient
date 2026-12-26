@@ -738,9 +738,9 @@ public sealed partial class World
         if (Players.Seats.Count < 2) return [];
 
         List<SeatSelection>? selections = null;
-        foreach (var seat in Players.Seats)
+        foreach (var seat in Players.SeatsPlaying(faction))
         {
-            if (seat.Faction != faction || seat.Away || seat.HideName || seat.Selection.Count == 0) continue;
+            if (seat.Away || seat.HideName || seat.Selection.Count == 0) continue;
             if (seat.Id == 0 && Settings.Server is not null) continue;
 
             selections ??= [];
@@ -763,28 +763,10 @@ public sealed partial class World
     /// </summary>
     internal WorldSnapshot SeatViewsOf(in ViewerFacts vf, IReadOnlyList<Production.MachineSnapshot> machines, Combat.CombatSystem? combat)
     {
-        if (vf.Viewer.InspectedBuilding is null) return MakeSeatViews(in vf, machines, combat);
-
-        lock (_inspectedPanels) return MakeSeatViews(in vf, machines, combat);
-    }
-
-    /// <summary>
-    /// Held while a seat's views with a selected building are made (<see cref="SeatViewsOf"/>). A send's capture makes the seats' views in parallel
-    /// (<see cref="Replication.ReplicationParts.PrepareSeats"/>), and the selected building's panel fills caches the production system keeps (a
-    /// rock's yield, a town's power, the one level machine), which two players' panels would write at once.
-    /// </summary>
-    readonly Lock _inspectedPanels = new();
-
-    /// <summary>
-    /// <see cref="SeatViewsOf"/>'s views, with <see cref="_inspectedPanels"/> held when the viewer selects a building.
-    /// </summary>
-    WorldSnapshot MakeSeatViews(in ViewerFacts vf, IReadOnlyList<Production.MachineSnapshot> machines, Combat.CombatSystem? combat)
-    {
         var viewer = vf.Viewer;
         var seat = viewer.Seat;
         var population = SystemOf<PopulationSystem>()?.Data;
-        var inspected = viewer.InspectedBuilding;
-        bool hasInspected = inspected is not null;
+        var panels = PanelsOf(viewer, population, combat);
 
         return new WorldSnapshot(Tick, [])
         {
@@ -801,19 +783,19 @@ public sealed partial class World
             Held = viewer.Held is { } held ? Items.HeldItemView.Of(held) : null,
             HeldSerial = viewer.HeldSerial,
             InventoriesClosed = viewer.InventoriesClosed,
-            InspectedBuilding = hasInspected ? InspectedBuildingOf(SystemOf<Locks.BedSystem>(), viewer, population) : null,
-            InspectedRichness = hasInspected ? _production?.RichnessOf(this, inspected) : null,
-            InspectedProperty = hasInspected ? Construction.PropertyTransfers.ListingOf(this, inspected, viewer.Faction) : null,
-            ClaimableProperty = hasInspected ? Construction.PropertyTransfers.ClaimListingOf(this, inspected, viewer.Faction) : null,
-            InspectedReclaim = hasInspected ? Players.Reclaims.ViewOf(this, population, inspected, viewer.Faction) : null,
-            InspectedGateOpens = hasInspected && Construction.TownLookup.HeldGateTown(this, inspected, viewer.Faction) is not null,
-            InspectedLease = hasInspected ? Players.Leases.ViewOf(this, inspected, viewer.Faction) : null,
-            InspectedInnRental = hasInspected ? Players.InnRentals.ViewOf(this, population, inspected, viewer.Faction) : null,
-            InspectedSale = hasInspected ? Construction.PropertyTransfers.SaleListingOf(this, inspected, viewer.Faction) : null,
-            InspectedLevelPower = hasInspected ? _production?.LevelPowerOf(this, inspected) : null,
-            InspectedTownMachine = hasInspected ? _production?.TownMachineOf(this, inspected) : null,
-            InspectedOwnMachine = hasInspected ? _production?.OwnTownMachineOf(this, inspected, viewer.Faction) : null,
-            InspectedTurret = hasInspected ? combat?.TurretPanelOf(this, inspected) : null,
+            InspectedBuilding = panels?.Detail,
+            InspectedRichness = panels?.Richness,
+            InspectedProperty = panels?.Property,
+            ClaimableProperty = panels?.Claimable,
+            InspectedReclaim = panels?.Reclaim,
+            InspectedGateOpens = panels is { GateOpens: true },
+            InspectedLease = panels?.Lease,
+            InspectedInnRental = panels?.InnRental,
+            InspectedSale = panels?.Sale,
+            InspectedLevelPower = panels?.LevelPower,
+            InspectedTownMachine = panels?.TownMachine,
+            InspectedOwnMachine = panels?.OwnMachine,
+            InspectedTurret = panels?.Turret,
             Machines = OpenContainerView(viewer) is { } container ? Production.ShownMachineList.WithExtra(machines, container) : machines,
             ContainerSections = Items.ContainerSections.Published(this, viewer.Seat),
             Viewer = SeatViews.Of(viewer, population),
@@ -825,10 +807,52 @@ public sealed partial class World
     }
 
     /// <summary>
-    /// Pre-warms shared per-tick caches before parallel <see cref="SeatViewsOf"/> calls run across distinct seats.
+    /// Held while the panels of a seat's selected building are made (<see cref="PanelsOf"/>). A send's capture makes the seats' views in parallel
+    /// (<see cref="Replication.ReplicationParts.PrepareSeats"/>), and the panels fill caches the production system keeps (a rock's yield, a town's
+    /// power, the one level machine), which two players' panels would write at once.
     /// </summary>
-    internal void PrepareSeatViewBatch()
+    readonly Lock _inspectedPanels = new();
+
+    /// <summary>
+    /// The panels of the building <paramref name="viewer"/> selects (null: none): on a server the seat's last ones while they hold
+    /// (<see cref="Publishing.InspectedPanels.Holds"/>), else made now.
+    /// </summary>
+    Publishing.InspectedPanels? PanelsOf(PlayerState viewer, PopulationData? population, Combat.CombatSystem? combat)
     {
+        if (viewer.InspectedBuilding is not { } inspected) return null;
+        if (viewer.Seat.KeptPanels is { } kept && kept.Holds(this, viewer)) return kept;
+
+        lock (_inspectedPanels) return viewer.Seat.KeptPanels = MakePanels(viewer, inspected, population, combat);
+    }
+
+    /// <summary>
+    /// The panels of building <paramref name="inspected"/> as <paramref name="viewer"/> sees them now, under <see cref="_inspectedPanels"/>.
+    /// </summary>
+    Publishing.InspectedPanels MakePanels(PlayerState viewer, string inspected, PopulationData? population, Combat.CombatSystem? combat) =>
+        new(inspected, viewer.Faction, Tick)
+        {
+            Detail = InspectedBuildingOf(SystemOf<Locks.BedSystem>(), viewer, population),
+            Richness = _production?.RichnessOf(this, inspected),
+            Property = Construction.PropertyTransfers.ListingOf(this, inspected, viewer.Faction),
+            Claimable = Construction.PropertyTransfers.ClaimListingOf(this, inspected, viewer.Faction),
+            Reclaim = Players.Reclaims.ViewOf(this, population, inspected, viewer.Faction),
+            GateOpens = Construction.TownLookup.HeldGateTown(this, inspected, viewer.Faction) is not null,
+            Lease = Players.Leases.ViewOf(this, inspected, viewer.Faction),
+            InnRental = Players.InnRentals.ViewOf(this, population, inspected, viewer.Faction),
+            Sale = Construction.PropertyTransfers.SaleListingOf(this, inspected, viewer.Faction),
+            LevelPower = _production?.LevelPowerOf(this, inspected),
+            TownMachine = _production?.TownMachineOf(this, inspected),
+            OwnMachine = _production?.OwnTownMachineOf(this, inspected, viewer.Faction),
+            Turret = combat?.TurretPanelOf(this, inspected),
+        };
+
+    /// <summary>
+    /// Pre-warms shared per-tick caches before parallel <see cref="SeatViewsOf"/> calls run across distinct seats; <paramref name="census"/>: the
+    /// heads already counted for the seats' factions (null: none).
+    /// </summary>
+    internal void PrepareSeatViewBatch(IReadOnlyDictionary<PlayerFaction, Factions.FactionCensus>? census = null)
+    {
+        SeatCensus = census;
         _storageHolders ??= new(this);
         _ = ArrivalResultOf();
         (_seatGrid ??= new SpatialGrid(SeatGridCell)).BuildPrevious(Characters);
@@ -842,8 +866,15 @@ public sealed partial class World
     internal void EndSeatViewBatch()
     {
         SeatGrid = null;
+        SeatCensus = null;
         Departures.ForgetJoined();
     }
+
+    /// <summary>
+    /// The heads of the factions of the seats whose views a batch makes, counted once for it (null outside one, or not counted): each talk that could
+    /// recruit asks whether its faction is full.
+    /// </summary>
+    internal IReadOnlyDictionary<PlayerFaction, Factions.FactionCensus>? SeatCensus { get; private set; }
 
     /// <summary>
     /// The edge of a cell of <see cref="SeatGrid"/>: a quarter of the circle a seat's talkable characters are looked for in.
@@ -991,7 +1022,7 @@ public sealed partial class World
                 if (Factions.Clans.ClaimOf(faction, cold) is not { } key) continue;
 
                 joined ??= new int[members.Length];
-                joined[i] = Players.Seats.FirstOrDefault(s => s.Id > 0 && s.Faction == faction && s.MemberKey == key)?.Id ?? -1;
+                joined[i] = Players.RemoteSeatOf(faction, key)?.Id ?? -1;
             }
         }
 
@@ -1015,7 +1046,7 @@ public sealed partial class World
     {
         if (faction.Roles.ControllersOf(squad.Id) is not { } keys) return null;
 
-        return [.. Players.Seats.Where(seat => seat.Faction == faction && keys.Contains(seat.MemberKey)).Select(seat => seat.Id)];
+        return [.. Players.SeatsPlaying(faction).Where(seat => keys.Contains(seat.MemberKey)).Select(static seat => seat.Id)];
     }
 
     /// <summary>
@@ -1441,8 +1472,13 @@ public sealed partial class World
     {
         if (wearerFaction == viewer.Index) return LocalHiddenSlots || PvpHiddenSlots;
 
-        return PvpHiddenSlots && !hostile && !Factions.PvpZone.Holds(this, slot);
+        return !hostile && HidesSlotsFromStrangers(slot);
     }
+
+    /// <summary>
+    /// Whether a faction that neither owns the character in <paramref name="slot"/> nor is its enemy sees its slots hidden.
+    /// </summary>
+    bool HidesSlotsFromStrangers(int slot) => PvpHiddenSlots && !Factions.PvpZone.Holds(this, slot);
 
     /// <summary>
     /// Fills the members that depend on the viewer's seat (<see cref="SnapshotBucket.Seat"/> and the seat part of the derived ones): selection and
@@ -1828,6 +1864,19 @@ public sealed partial class World
         int i = source.Id.Slot;
         var v = Viewed(i, f);
         return FactionValuesOf(source, source.NeutralTrader, i, in v, in f, faction);
+    }
+
+    /// <summary>
+    /// <see cref="ForFaction"/> of the human character <paramref name="source"/> for any faction that has nothing to do with it: not its own, none
+    /// it keeps a shop for and none it is hostile to.
+    /// </summary>
+    internal FactionValues ForStranger(CharacterSnapshot source)
+    {
+        var look = Characters.Cold(source.Id.Slot) is { OwnAppearance: not null } cold && HidesSlotsFromStrangers(source.Id.Slot)
+            ? cold.DrawnOwnAppearance(ModFaults)
+            : null;
+
+        return new FactionValues(source.NeutralTrader, false, false, false, look);
     }
 
     /// <summary>

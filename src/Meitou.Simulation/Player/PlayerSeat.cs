@@ -174,7 +174,12 @@ public sealed class PlayerSeat
     /// What names the seat's player in its faction's roles (<see cref="FactionRoles"/>): its player id, else "#" and the seat's number (the host's
     /// seat 0 is "#0" in every game).
     /// </summary>
-    public string MemberKey => PlayerId ?? SeatKeyPrefix + Id.ToString(System.Globalization.CultureInfo.InvariantCulture);
+    public string MemberKey => PlayerId ?? (_numberKey ??= SeatKeyPrefix + Id.ToString(System.Globalization.CultureInfo.InvariantCulture));
+
+    /// <summary>
+    /// The <see cref="MemberKey"/> of a player with no id, made once.
+    /// </summary>
+    string? _numberKey;
 
     #endregion
 
@@ -323,6 +328,18 @@ public sealed class PlayerSeat
     /// The instance id of the building the HUD shows (<see cref="InspectBuildingCommand"/>), or null. Display only: not hashed and not saved.
     /// </summary>
     public string? InspectedBuilding { get; set; }
+
+    /// <summary>
+    /// The panels a server last made of <see cref="InspectedBuilding"/> (<see cref="World.PanelsOf"/>); null before the first. Display only: not
+    /// hashed and not saved.
+    /// </summary>
+    internal Publishing.InspectedPanels? KeptPanels { get; set; }
+
+    /// <summary>
+    /// The tick the seat's last command came in at, one that only tells where the player looks left out: a server's kept views of the seat are made
+    /// anew after it. Not hashed and not saved.
+    /// </summary>
+    internal long CommandedTick { get; set; } = long.MinValue / 2;
 
     /// <summary>
     /// Per-seat display-only cache of nearby NPC <see cref="World.CanTalk"/> answers (<see cref="Publishing.TalkViews"/>). Not hashed or saved.

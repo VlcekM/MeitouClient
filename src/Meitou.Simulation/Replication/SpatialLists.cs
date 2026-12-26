@@ -101,14 +101,13 @@ internal sealed class SpatialLists
         if (dirty.Count == 0) return;
 
         var groups = new Dictionary<int, List<object>>(dirty.Count);
-        for (int i = 0; i < machines.Count; i++)
+        var places = parts.MachineZones().Places;
+        foreach (int zone in dirty)
         {
-            var machine = machines[i];
-            int zone = parts.MachineZone(machine.Site);
-            if (!dirty.Contains(zone)) continue;
+            if (machines.Count == 0 || !places.TryGetValue(zone, out var indices)) continue;
 
-            if (!groups.TryGetValue(zone, out var group)) groups[zone] = group = [];
-            group.Add(machine);
+            var group = groups[zone] = new List<object>(indices.Count);
+            foreach (int i in indices) group.Add(machines[i]);
         }
 
         EncodeZones(previous, spatial, [.. dirty], groups, parallelFor);

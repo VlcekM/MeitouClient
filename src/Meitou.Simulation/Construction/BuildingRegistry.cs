@@ -210,15 +210,15 @@ public sealed class BuildSite
             if (field == value) return;
 
             field = value;
-            OwnerChanged?.Invoke();
+            AccessChanged?.Invoke();
             LayoutChanged?.Invoke();
         }
     }
 
     /// <summary>
-    /// Invalidate the registry's owner groups even when a mod writes the public property directly.
+    /// Invalidates access lists when a site changes hands or its use tier changes, including direct writes by mods.
     /// </summary>
-    internal event Action? OwnerChanged;
+    internal event Action? AccessChanged;
 
     /// <summary>
     /// Direct edits to the fields that determine seat targets or grid membership, including public writes by mods.
@@ -326,7 +326,17 @@ public sealed class BuildSite
     /// Four-tier usage privacy of this storage or crafting station (<see cref="Data.Gameplay.AccessTier"/>; save key <c>meitou use access</c>):
     /// private by default.
     /// </summary>
-    public Data.Gameplay.AccessTier UseAccess { get; set; } = Data.Gameplay.AccessTier.Private;
+    public Data.Gameplay.AccessTier UseAccess
+    {
+        get;
+        set
+        {
+            if (field == value) return;
+
+            field = value;
+            AccessChanged?.Invoke();
+        }
+    } = Data.Gameplay.AccessTier.Private;
 
     /// <summary>
     /// Four-tier trade privacy of this shop counter (<see cref="Data.Gameplay.AccessTier"/>; save key <c>meitou trade access</c>): public by
@@ -355,6 +365,10 @@ public sealed class BuildSite
     /// A builder has taken it apart this tick (derived; the snapshot's flag).
     /// </summary>
     public bool Dismantling { get; set; }
+    /// <summary>
+    /// The site as last published (<see cref="SiteSnapshots"/>); null before. Derived: not saved, not hashed.
+    /// </summary>
+    internal SiteSnapshots.Kept? Published { get; set; }
     /// <summary>
     /// The zone the site stands in (its id and save file).
     /// </summary>
@@ -664,6 +678,10 @@ public sealed partial class BuildingRegistry
     /// </summary>
     readonly List<PlayerTown> _towns = [];
     /// <summary>
+    /// The player towns by number.
+    /// </summary>
+    readonly Dictionary<int, PlayerTown> _townsByNumber = [];
+    /// <summary>
     /// The sites by id.
     /// </summary>
     readonly Dictionary<string, BuildSite> _byId = new(StringComparer.Ordinal);
@@ -744,7 +762,26 @@ public sealed partial class BuildingRegistry
     /// <summary>
     /// A transfer can place an old site anywhere in its new owner's list.
     /// </summary>
-    void ForgetOwners() => _byOwner = null;
+    void ForgetOwners()
+    {
+        _byOwner = null;
+        MachineAccessChanged();
+    }
+
+    /// <summary>
+    /// Ownership and use changes that may leave <see cref="Revision"/> alone.
+    /// </summary>
+    long _accessChanges;
+
+    /// <summary>
+    /// The revision of the sites and their machine permissions, including worked rocks outside the registry.
+    /// </summary>
+    internal long AccessRevision => Revision + _accessChanges;
+
+    /// <summary>
+    /// A site changed hands or access tier, or a rock acquired a new owner.
+    /// </summary>
+    internal void MachineAccessChanged() => _accessChanges++;
 
     /// <summary>
     /// Structural changes, carrier moves and edits affecting furniture placement or power grid membership.
@@ -773,17 +810,7 @@ public sealed partial class BuildingRegistry
     /// <summary>
     /// The player town numbered <paramref name="number"/>; null when there is none.
     /// </summary>
-    public PlayerTown? FindTown(int number)
-    {
-        if (number <= 0) return null;
-
-        foreach (var town in _towns)
-        {
-            if (town.Number == number) return town;
-        }
-
-        return null;
-    }
+    public PlayerTown? FindTown(int number) => number > 0 ? _townsByNumber.GetValueOrDefault(number) : null;
 
     /// <summary>
     /// The highest town number ever given in this world; numbers of removed towns are never reused (the AI's campaign state holds them).
@@ -804,6 +831,7 @@ public sealed partial class BuildingRegistry
         _lastTownNumber = number;
         var town = new PlayerTown { Number = number, Name = name, Position = position, Owner = owner };
         _towns.Add(town);
+        _townsByNumber[number] = town;
         Revision++;
         Version++;
         return town;
@@ -816,6 +844,7 @@ public sealed partial class BuildingRegistry
     {
         if (!_towns.Remove(town)) return false;
 
+        _townsByNumber.Remove(town.Number);
         Revision++;
         Version++;
         return true;
@@ -940,7 +969,7 @@ public sealed partial class BuildingRegistry
         if (!_byId.TryAdd(site.Id, site)) throw new InvalidOperationException($"site {site.Id} exists");
         _sites.Add(site);
         if (site.Hibernated) _hibernatedCount++;
-        site.OwnerChanged += ForgetOwners;
+        site.AccessChanged += ForgetOwners;
         site.LayoutChanged += LayoutChanged;
         if (_byOwner is { } groups) IndexOwner(groups, site);
 
@@ -957,7 +986,7 @@ public sealed partial class BuildingRegistry
         if (!_byId.Remove(site.Id)) return false;
         _sites.Remove(site);
         if (site.Hibernated) _hibernatedCount--;
-        site.OwnerChanged -= ForgetOwners;
+        site.AccessChanged -= ForgetOwners;
         site.LayoutChanged -= LayoutChanged;
         ForgetOwners();
 
@@ -970,6 +999,46 @@ public sealed partial class BuildingRegistry
     /// Notes a change to a site's fields (progress, delivery, pause); the next snapshot is rebuilt.
     /// </summary>
     public void Touch() => Version++;
+
+    /// <summary>
+    /// The sites <see cref="Touch(BuildSite)"/> noted since the last publish.
+    /// </summary>
+    readonly HashSet<BuildSite> _touched = [];
+
+    /// <summary>
+    /// How often <see cref="Touch(BuildSite)"/> moved <see cref="Version"/> since the last publish.
+    /// </summary>
+    long _siteTouches;
+
+    /// <summary>
+    /// The sites changed one by one since the last publish.
+    /// </summary>
+    internal IReadOnlyCollection<BuildSite> Touched => _touched;
+
+    /// <summary>
+    /// Notes a change to the progress, materials or deadlines of <paramref name="site"/> alone, as the builders make at every tick: a server's
+    /// next publish looks at it, not at every site.
+    /// </summary>
+    internal void Touch(BuildSite site)
+    {
+        _touched.Add(site);
+        _siteTouches++;
+        Version++;
+    }
+
+    /// <summary>
+    /// Whether nothing but <see cref="Touch(BuildSite)"/> moved <see cref="Version"/> since it was <paramref name="version"/> at the last publish.
+    /// </summary>
+    internal bool OnlyTouchedSince(long version) => Version - version == _siteTouches;
+
+    /// <summary>
+    /// Starts the notes of <see cref="Touch(BuildSite)"/> again: the publish has seen them.
+    /// </summary>
+    internal void ForgetTouched()
+    {
+        _touched.Clear();
+        _siteTouches = 0;
+    }
 
     /// <summary>
     /// The count of moves of carried sites (<see cref="Move"/>): what caches a site's place by <see cref="Revision"/> also reads.

@@ -148,9 +148,9 @@ internal sealed class PropertyScope
         if (reg.FindTown(property.Town) is not { Twin: false } town || town.Owner != owner) return null;
 
         var scope = new PropertyScope { Property = property, Owner = owner, Name = town.Name, Town = town };
-        foreach (var site in reg.All)
+        foreach (var site in reg.OwnedBy(owner))
         {
-            if (site.Owner == owner && site.LevelPlacement is null && TownOf(reg, site) == town.Number) scope.Sites.Add(site);
+            if (site.LevelPlacement is null && TownOf(reg, site) == town.Number) scope.Sites.Add(site);
         }
 
         if (world.SystemOf<ProductionSystem>() is { } production) scope.Rocks.AddRange(production.RocksOf(town.Number, owner));
@@ -218,9 +218,9 @@ internal sealed class PropertyScope
     /// </summary>
     static void AddSubtree(World world, BuildingRegistry reg, PropertyScope scope, string key, int owner)
     {
-        foreach (var site in reg.All)
+        foreach (var site in reg.OwnedBy(owner))
         {
-            if (site.Owner == owner && reg.TownRoot(site) is var root && InBuilding(world, root, key)) scope.Sites.Add(site);
+            if (InBuilding(world, reg.TownRoot(site), key)) scope.Sites.Add(site);
         }
     }
 

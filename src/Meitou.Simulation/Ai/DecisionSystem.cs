@@ -137,7 +137,8 @@ public interface IJobSource
     /// <summary>
     /// Whether job <paramref name="k"/> of the character's list can run now (a read of the world: the original's desire x finder above 0);
     /// <see cref="DecisionCheck.Runs"/> when the character's task is that job's already. Called serially, in slot order, at most once per character
-    /// per tick before that tick's choice, and again right before <see cref="Start"/>; also from a code mod's serial step through
+    /// per tick before that tick's choice, and again right before <see cref="Start"/>. A running job that carries on needs no start.
+    /// Also called from a code mod's serial step through
     /// <see cref="DecisionSystem.JobCheck"/>, so it must stay a read.
     /// </summary>
     DecisionCheck CanRun(World world, int slot, int k);
@@ -697,6 +698,7 @@ public sealed class DecisionSystem
         Combat.BodyOrders.UpdateEnds(world, slot);
         PlayerOrders.Prepare(world, slot);
         Ask(world, slot, cold, row);
+        (row.Running, row.Task) = (cold.Running, world.Characters.Next[slot].Task);
         LookSecond(world, slot, cold, row, asked);
         if (Tracing) row.Lines = [.. _lines];
     }
@@ -767,7 +769,8 @@ public sealed class DecisionSystem
 
     /// <summary>
     /// Asks the sources that concern the character (<see cref="Asks"/>) in order: each one's answer, and a goal source's score when it can run
-    /// (<see cref="Score"/>).
+    /// (<see cref="Score"/>). From the full job pass on, the ladder takes the first source that can run (<see cref="Ladder.Run"/>): none after it is
+    /// ever picked or passed, so they are asked only for the trace. An order or urgent job asks on, as that pass keeps its walk's stuck causes.
     /// </summary>
     void Ask(World world, int slot, CharacterCold cold, ChooserRow row)
     {
@@ -781,8 +784,14 @@ public sealed class DecisionSystem
             row.Checks[k] = check;
             if (source.Step == DecisionStep.Goals && check.Can) row.Scores[k] = Score(world, slot, source, check);
             if (Tracing) Note(source, Verdict(source, check, row.Scores[k]));
+            else if (check.Can && FromJobPass(source)) return;
         }
     }
+
+    /// <summary>
+    /// Whether <paramref name="source"/> is the full job pass (<see cref="JobSource"/>, the jobs step's key 0) or comes after it.
+    /// </summary>
+    static bool FromJobPass(IDecisionSource source) => source.Step > DecisionStep.Jobs || source is { Step: DecisionStep.Jobs, Key: >= 0 };
 
     /// <summary>
     /// Whether <paramref name="source"/> is asked for the character: every source for one of the player's faction (<see cref="Decides"/>); for any
@@ -851,6 +860,19 @@ public sealed class DecisionSystem
             row.Thought = true;
             row.Pick = Ladder.Run(_steps, row, null, cold.Jobs.Count > 0);
         }
+    }
+
+    /// <summary>
+    /// The list job of a character on a fetch walk that gives itself up when it cannot get there (<see cref="JobSource.OnTrip"/>); -1 for any other
+    /// character. A pure read.
+    /// </summary>
+    internal static int TripJob(World world, int slot, CharacterCold cold)
+    {
+        var task = (CharacterTask)world.Characters.Next[slot].Task;
+        if (task != CharacterTask.PickUp && (task != CharacterTask.Haul || cold.HaulItem is null)) return -1;
+        if (Production.PermaJobs.ListJob(cold, task) is not { Implicit: false } run || run.Job >= cold.Jobs.Count) return -1;
+
+        return run.Job;
     }
 
     #endregion
@@ -992,6 +1014,8 @@ public sealed class DecisionSystem
     /// </summary>
     bool StartPick(World world, int slot, ChooserRow row, int k)
     {
+        if (RunsOn(world, slot, row, k)) return true;
+
         _asked = row.WasAsked;
         var source = _sources[k];
         var check = source.CanRun(world, slot);
@@ -1003,6 +1027,18 @@ public sealed class DecisionSystem
 
         if (!check.Running) source.Start(world, slot);
         return true;
+    }
+
+    /// <summary>
+    /// Whether a server leaves source <paramref name="k"/> unasked at its start (<b>Engine</b>, docs/simulation.md "Work spread over ticks"): this
+    /// tick's look found that it runs the character's task, and that task still runs, so there is nothing to start. Most picks are such a job going
+    /// on. What stopped it since the look is seen at the next one.
+    /// </summary>
+    static bool RunsOn(World world, int slot, ChooserRow row, int k)
+    {
+        if (world.Settings.Server is null || row.Running is null || !row.Checks[k].Running) return false;
+
+        return ReferenceEquals(row.Running, world.Characters.Cold(slot)!.Running) && row.Task == world.Characters.Next[slot].Task;
     }
 
     /// <summary>
@@ -1327,16 +1363,15 @@ public sealed class DecisionSystem
         /// </summary>
         DecisionCheck? OnTrip(World world, int slot, CharacterCold cold)
         {
-            var task = (CharacterTask)world.Characters.Next[slot].Task;
-            if (task != CharacterTask.PickUp && (task != CharacterTask.Haul || cold.HaulItem is null)) return null;
-            if (Production.PermaJobs.ListJob(cold, task) is not { Implicit: false } run || run.Job >= cold.Jobs.Count) return null;
+            int job = TripJob(world, slot, cold);
+            if (job < 0) return null;
 
-            var type = cold.Jobs[run.Job].Type;
+            var type = cold.Jobs[job].Type;
             var runner = RunningSource(world.Characters.IdOf(slot), type);
-            if (runner is null || runner.CanRun(world, slot, run.Job) is not { Running: true } check) return null;
+            if (runner is null || runner.CanRun(world, slot, job) is not { Running: true } check) return null;
 
-            if (owner.Tracing) owner._lines.Add($"{(int)Step} {Name} [{run.Job}] {(int)type}: runs (its trip)");
-            _picked = run.Job;
+            if (owner.Tracing) owner._lines.Add($"{(int)Step} {Name} [{job}] {(int)type}: runs (its trip)");
+            _picked = job;
             _pickedSource = runner;
             return check;
         }

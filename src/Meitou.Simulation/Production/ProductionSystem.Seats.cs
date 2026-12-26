@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Numerics;
 using Meitou.Data.Gameplay.Ai;
 using Meitou.Data.World;
@@ -226,7 +227,7 @@ public sealed partial class ProductionSystem
     /// <summary>
     /// The town seats' sites by fixture id, made again when the seat changes.
     /// </summary>
-    readonly Dictionary<string, (SeatSpot Source, BuildSite Site)> _seatSites = new(StringComparer.Ordinal);
+    readonly ConcurrentDictionary<string, (SeatSpot Source, BuildSite Site)> _seatSites = new(StringComparer.Ordinal);
 
     /// <summary>
     /// The site of town seat <paramref name="id"/> (cached); null when no seat has the id.

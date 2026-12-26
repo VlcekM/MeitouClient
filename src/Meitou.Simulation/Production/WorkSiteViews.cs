@@ -47,18 +47,12 @@ sealed class WorkSiteViews
     WorkSiteSnapshot[] _published = [];
 
     /// <summary>
-    /// The ids <see cref="_published"/> was last made of and the tick it was looked at on: a server keeps it for <see cref="ServerKeepTicks"/>
-    /// while the jobs name the same sites.
-    /// </summary>
-    readonly List<string> _lookedUp = [];
-
-    /// <summary>
-    /// The tick of the last look at every site; -1 before.
+    /// The tick of the last look at every job and site; -1 before.
     /// </summary>
     long _lookedAt = -1;
 
     /// <summary>
-    /// The ticks a server's list stands while its ids are the same.
+    /// The ticks a server's list stands: a job's site is a fraction of a second late in it.
     /// </summary>
     const int ServerKeepTicks = 6;
 
@@ -68,17 +62,16 @@ sealed class WorkSiteViews
     readonly List<WorkSiteSnapshot> _scratch = [];
 
     /// <summary>
-    /// The snapshot of each of <paramref name="ids"/> <paramref name="resolve"/> finds, in order: the last list while every site is the same.
+    /// The snapshot of each site <see cref="GatherJobSiteIds"/> names that <paramref name="resolve"/> finds, in order: the last list while every site
+    /// is the same.
     /// </summary>
-    public IReadOnlyList<WorkSiteSnapshot> Of(World world, List<string> ids, Func<string, WorkSiteSnapshot?> resolve)
+    public IReadOnlyList<WorkSiteSnapshot> Of(World world, Func<string, WorkSiteSnapshot?> resolve)
     {
-        if (Stands(world, ids)) return _published;
+        if (Stands(world)) return _published;
 
         _lookedAt = world.Tick;
-        _lookedUp.Clear();
-        _lookedUp.AddRange(ids);
         _scratch.Clear();
-        foreach (var id in ids)
+        foreach (var id in GatherJobSiteIds(world))
             if (resolve(id) is { } site) _scratch.Add(site);
 
         if (_scratch.Count == _published.Length)
@@ -94,11 +87,10 @@ sealed class WorkSiteViews
     }
 
     /// <summary>
-    /// Whether a server hands out the last list again without a look at the sites <paramref name="ids"/> name.
+    /// Whether a server hands out the last list again without a look at the jobs and their sites.
     /// </summary>
-    bool Stands(World world, List<string> ids) =>
-        world.Settings.Server is not null && !world.RepeatedPublish && _lookedAt >= 0 && world.Tick - _lookedAt < ServerKeepTicks
-        && ids.SequenceEqual(_lookedUp);
+    bool Stands(World world) =>
+        world.Settings.Server is not null && !world.RepeatedPublish && _lookedAt >= 0 && world.Tick - _lookedAt < ServerKeepTicks;
 
     /// <summary>
     /// Scratch site-id list and dedup set for <see cref="JobSiteIds(World)"/> so publishes do not allocate per tick.
@@ -113,7 +105,7 @@ sealed class WorkSiteViews
     /// <summary>
     /// Collects the site ids the living player characters' jobs name into <see cref="_idScratch"/>, once each, in slot and job order.
     /// </summary>
-    public List<string> GatherJobSiteIds(World world)
+    List<string> GatherJobSiteIds(World world)
     {
         _idScratch.Clear();
         _seenScratch.Clear();

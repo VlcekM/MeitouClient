@@ -11,6 +11,7 @@ using Meitou.Simulation.Items;
 using Meitou.Simulation.Movement;
 using Meitou.Simulation.Perception;
 using Meitou.Simulation.Player;
+using Meitou.Simulation.Population;
 using Meitou.Simulation.Towns;
 using StorageUse = Meitou.Simulation.Items.StorageUse;
 
@@ -31,6 +32,11 @@ public sealed partial class ProductionSystem
     /// <c>AiSettings.ThinkEveryTicks</c>) or when asked.
     /// </summary>
     public const int JobCheckTicks = 10;
+
+    /// <summary>
+    /// The production checks of a server's decision look (null: no chooser asks this system).
+    /// </summary>
+    ProductionJobRound? _jobRound;
 
     /// <summary>
     /// Gives each player character named a job of the order's type on its site (when the site exists); a type a code mod offers on buildings goes
@@ -187,6 +193,7 @@ public sealed partial class ProductionSystem
     void IDecisionOwner.RegisterSources(DecisionSystem decisions)
     {
         var jobs = new ListJobs(this);
+        _jobRound = new ProductionJobRound(this, jobs);
         foreach (var type in (ReadOnlySpan<TaskType>)[TaskType.OperateMachinery, TaskType.OperateAutomaticMachinery, TaskType.OperateStorage,
             TaskType.UseTrainingDummy, TaskType.ManATurretPlayerJob, TaskType.JobBuilder, TaskType.Bodyguard, TaskType.StayCloseToTarget,
             TaskType.Unnamed289])
@@ -205,17 +212,29 @@ public sealed partial class ProductionSystem
     /// <summary>
     /// The production's job contributor (<see cref="IJobSource"/>) of the list's job types.
     /// </summary>
-    sealed class ListJobs(ProductionSystem owner) : IEligibleJobSource
+    sealed class ListJobs(ProductionSystem owner) : IEligibleJobSource, ILookRoundSource
     {
+        /// <summary>
+        /// A server's decision look: the checks of <paramref name="slots"/> run as a look round before it (<see cref="ProductionJobRound"/>).
+        /// </summary>
+        public void BeginLook(World world, IReadOnlyList<int> slots) => owner._jobRound!.Begin(world, slots);
+
+        /// <summary>
+        /// The decision look is over: its answers are dropped.
+        /// </summary>
+        public void EndLook() => owner._jobRound!.End();
+
         /// <summary>
         /// Whether list job <paramref name="k"/> can run (or runs already) for the character.
         /// </summary>
-        public DecisionCheck CanRun(World world, int slot, int k) => Check(world, slot, k, eligible: false);
+        public DecisionCheck CanRun(World world, int slot, int k) =>
+            owner._jobRound!.CheckOf(world, slot, k) ?? Check(world, slot, k, eligible: false);
 
         /// <summary>
         /// The chooser has checked the switch and repertoire for this job already.
         /// </summary>
-        public DecisionCheck CanRunEligible(World world, int slot, int k) => Check(world, slot, k, eligible: true);
+        public DecisionCheck CanRunEligible(World world, int slot, int k) =>
+            owner._jobRound!.CheckOf(world, slot, k) ?? Check(world, slot, k, eligible: true);
 
         /// <summary>
         /// Whether the job can run, including a fight that belongs to a follow job.
@@ -424,15 +443,29 @@ public sealed partial class ProductionSystem
             var table = world.Characters;
             var cold = table.Cold(slot)!;
             var task = (CharacterTask)table.Next[slot].Task;
+            if (NoPick(cold, task) is { } no) return no;
+
+            var pick = owner._jobRound!.PickOf(world, slot, out var made) ? made : owner.ImplicitPick(world, slot);
+            if (pick is not { } chosen) return DecisionCheck.No("none holds");
+
             var job = PermaJobs.ListJob(cold, task);
-            if (task == CharacterTask.Attack || cold.InCombat) return DecisionCheck.No("fighting");
-            if (job is null && task is not (CharacterTask.Idle or CharacterTask.Wander or CharacterTask.Follow)) return DecisionCheck.No("busy");
-            if (!Able(cold)) return job is { Implicit: true } ? DecisionCheck.Runs : DecisionCheck.No("carried or down");
-            if (owner.ImplicitPick(world, slot) is not { } chosen) return DecisionCheck.No("none holds");
             string? current = chosen.Type == TaskType.DitchAllResources ? cold.HaulTo : cold.OperateSite;
             if (job is { Implicit: true } && chosen.Type == job.Row && chosen.Site == current) return DecisionCheck.Runs;
             _picked = (world.Tick, slot, chosen.Type, chosen.Site);
             return DecisionCheck.Run;
+        }
+
+        /// <summary>
+        /// The answer of a character no implicit job is looked for: in a fight, on another plan's task, carried or down (null: one is).
+        /// </summary>
+        public static DecisionCheck? NoPick(CharacterCold cold, CharacterTask task)
+        {
+            var job = PermaJobs.ListJob(cold, task);
+            if (task == CharacterTask.Attack || cold.InCombat) return DecisionCheck.No("fighting");
+            if (job is null && task is not (CharacterTask.Idle or CharacterTask.Wander or CharacterTask.Follow)) return DecisionCheck.No("busy");
+            if (Able(cold)) return null;
+
+            return job is { Implicit: true } ? DecisionCheck.Runs : DecisionCheck.No("carried or down");
         }
 
         /// <summary>
@@ -497,7 +530,7 @@ public sealed partial class ProductionSystem
     /// <see cref="SquadAi.Sit"/>: a free chair (275). The one it is on is kept while it holds (a bed within
     /// <see cref="Locks.FixtureRegistry.BedSearchRange"/>). Distances are from the character.
     /// </summary>
-    (TaskType Type, string Site)? ImplicitPick(World world, int slot)
+    internal (TaskType Type, string Site)? ImplicitPick(World world, int slot)
     {
         var table = world.Characters;
         var cold = table.Cold(slot)!;
@@ -548,6 +581,45 @@ public sealed partial class ProductionSystem
         }
 
         return null;
+    }
+
+    /// <summary>
+    /// Whether a worker picks the character's implicit job (<see cref="ImplicitPick"/>, <see cref="ProductionJobRound"/>): the chooser looks for one,
+    /// and the storage of the trip it is on has its machine, so the pick makes none.
+    /// </summary>
+    internal bool PicksReadOnly(World world, int slot, CharacterCold cold)
+    {
+        if (!DecisionSystem.Decides(cold)) return false;
+        if (ImplicitJobs.NoPick(cold, (CharacterTask)world.Characters.Next[slot].Task) is not null) return false;
+
+        return cold.HaulTo is not { } store || world.Machines.Find(store) is not null;
+    }
+
+    /// <summary>
+    /// Whether the check of <paramref name="job"/> (<see cref="Runnable"/>) writes nothing, so a worker may make it (<see cref="ProductionJobRound"/>):
+    /// for the engineer job, the towns whose materials it looks for are registered; for any other, its site is named by its own id and has its
+    /// machine and a known power town.
+    /// </summary>
+    internal bool ChecksReadOnly(World world, int slot, CharacterCold cold, PermaJob job)
+    {
+        if (job.Type == TaskType.JobBuilder)
+        {
+            return world.SystemOf<PopulationSystem>()?.Data is not { } data
+                || world.Fixtures.CandidateTownsRegistered(world, data, cold, world.Characters.Next[slot].Position);
+        }
+
+        if (job.Site is not { } id || CanonicalSiteId(world, id) != id || world.Machines.Find(id) is null) return false;
+
+        return IsTownWork(id) || Site(world, id) is { } site && KnownPowerTown(world, site) is not null;
+    }
+
+    /// <summary>
+    /// Makes the indexes the checks on the workers read (<see cref="ProductionJobRound"/>), on the tick thread.
+    /// </summary>
+    internal void PrepareJobChecks(World world)
+    {
+        world.Fixtures.PrepareBedSearches();
+        TownBuildingIndex();
     }
 
     /// <summary>
@@ -824,13 +896,6 @@ public sealed partial class ProductionSystem
     }
 
     /// <summary>
-    /// <see cref="BestTarget"/> over the player's storages (<see cref="MachineRegistry.Stores"/>) near <paramref name="at"/>;
-    /// <paramref name="rank"/> forbids one out of the item finder's range (<see cref="InSourceRange"/>).
-    /// </summary>
-    string? BestStore(World world, CharacterCold by, Vector3 at, Func<BuildSite, Machine, StoragePriority> rank, HaulReach? overrideReach = null) =>
-        BestTarget(world, by, at, _storesInReach.Within(world, SiteStamp(world), world.Machines.Stores, at), rank, overrideReach);
-
-    /// <summary>
     /// <see cref="NearestSite"/> for a storage or put-target search over <paramref name="targets"/>: the player's complete building that
     /// <paramref name="by"/>'s faction's Haul to storage takes (<see cref="Player.PlayerRoster.MayPick"/> under
     /// <see cref="Player.PlayerRoster.StoreReachOf"/>) and whose <paramref name="rank"/> (a test of the site and machine that answers
@@ -838,9 +903,10 @@ public sealed partial class ProductionSystem
     /// <see cref="World.StorageRank(CharacterCold, string, StorageUse, string?)"/>) is highest; among equals the nearest (ties: the lower site id).
     /// With no priority system every rank is Normal or Forbidden, so it is the nearest that passes. Every <paramref name="rank"/> forbids a building out
     /// of the item finder's range, so <paramref name="targets"/> may leave those out (<see cref="MachineNeighborhood.Within"/>).
+    /// When supplied, <paramref name="candidate"/> rules out machines by their contents alone.
     /// </summary>
     string? BestTarget(World world, CharacterCold by, Vector3 at, IReadOnlyList<Machine> targets, Func<BuildSite, Machine, StoragePriority> rank,
-        HaulReach? overrideReach = null)
+        HaulReach? overrideReach = null, Func<Machine, bool>? candidate = null)
     {
         string? best = null;
         float bestGap = float.MaxValue;
@@ -849,6 +915,7 @@ public sealed partial class ProductionSystem
         for (int k = 0; k < targets.Count; k++)
         {
             var m = targets[k];
+            if (candidate is not null && !candidate(m)) continue;
             if (Site(world, m) is not { Complete: true } site) continue;
 
             float gap = Gap(site.Position, at);
@@ -1517,11 +1584,6 @@ public sealed partial class ProductionSystem
         world.StorageHooks.Active
             ? Meitou.Simulation.Items.StorageHooks.OneRecord(Ditchable(world, cold, inv))
             : null;
-
-    /// <summary>
-    /// A machine that is not a storage.
-    /// </summary>
-    static bool IsMaker(Machine m) => !m.Data.IsStorage;
 
     /// <summary>
     /// Whether <paramref name="m"/> takes <paramref name="item"/> during 242 Ditch all resources (the per-item storage finder

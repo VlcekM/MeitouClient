@@ -1,6 +1,7 @@
 using Meitou.Data.Gameplay.Construction;
 using Meitou.Localisation;
 using Meitou.Simulation.Items;
+using Meitou.Simulation.Publishing;
 
 namespace Meitou.Simulation.Production;
 
@@ -832,12 +833,28 @@ public sealed class MachineRegistry
     /// <summary>
     /// The machines' views last published, kept while none of them changed.
     /// </summary>
-    IReadOnlyList<MachineSnapshot> _published = [];
+    BlockList<MachineSnapshot> _published = BlockList<MachineSnapshot>.Empty;
 
     /// <summary>
-    /// The views of this publish before they are compared with <see cref="_published"/>, reused (<see cref="MakeViews"/>).
+    /// The <see cref="Revision"/> of <see cref="_published"/>: while it stands, each machine keeps its place there.
+    /// </summary>
+    long _publishedRevision = -1;
+
+    /// <summary>
+    /// Each machine's view as of the last publish, by place, for the workers of the next to compare theirs with (<see cref="MakeViews"/>).
     /// </summary>
     MachineSnapshot?[] _views = [];
+
+    /// <summary>
+    /// By place, whether the publish found another view or zone for the machine than the last one did.
+    /// </summary>
+    bool[] _viewChanged = [];
+
+    /// <summary>
+    /// The changed views of the publish with their places, reused.
+    /// </summary>
+    readonly List<(int Index, MachineSnapshot View)> _viewChanges = [];
+
     /// <summary>
     /// The publishes a server takes to look at every idle machine again (<see cref="LooksAgain"/>).
     /// </summary>
@@ -857,7 +874,7 @@ public sealed class MachineRegistry
     const int ViewBlock = 256;
 
     /// <summary>
-    /// Zone keys aligned with <see cref="_published"/> so <see cref="Published"/> can mark only changed or removed machine zones dirty.
+    /// The zone key of each machine as of the last publish, by place, so <see cref="Published"/> marks only changed or removed machine zones dirty.
     /// </summary>
     int[] _publishedZones = [];
 
@@ -1210,69 +1227,45 @@ public sealed class MachineRegistry
     /// </summary>
     internal IReadOnlyList<MachineSnapshot> Published(World world, ItemFactory items, IReadOnlyList<string> shown, StorageHolders? holders = null)
     {
-        MachineSnapshot[]? fresh = null;
         _viewTurns = world.Settings.Server is null || world.RepeatedPublish ? 1 : ServerViewTurns;
         _viewTurn = (_viewTurn + 1) % _viewTurns;
+
+        // Places shift when a machine comes or goes: the zones of all that moved up are sent again.
+        bool samePlaces = _publishedRevision == Revision;
+        int before = _published.Count;
+        for (int i = _all.Count; i < before; i++) TouchZone(_publishedZones[i]);
+
         MakeViews(world, items, shown, holders);
+        CollectChanges(before);
+        if (_viewChanges.Count == 0 && before == _all.Count) return _published;
 
-        for (int i = 0; i < _all.Count; i++)
-        {
-            var view = _views[i]!;
-            if (fresh is null && i < _published.Count && ReferenceEquals(view, _published[i])) continue;
-            fresh ??= Started(i);
-            fresh[i] = view;
-        }
-
-        if (fresh is null)
-        {
-            if (_published.Count == _all.Count) return _published;
-            fresh = Started(_all.Count);
-        }
-
-        int prevCount = _published.Count;
-        var freshZones = new int[_all.Count];
-        for (int i = 0; i < _all.Count; i++)
-        {
-            if (i < prevCount && i % _viewTurns != _viewTurn && ReferenceEquals(fresh[i], _published[i]))
-            {
-                freshZones[i] = _publishedZones[i];
-                continue;
-            }
-
-            int z = Replication.ZoneKeys.KeyAt(_all[i].Position.X, _all[i].Position.Z);
-            freshZones[i] = z;
-            if (i >= prevCount)
-            {
-                TouchZone(z);
-            }
-            else if (!ReferenceEquals(fresh[i], _published[i]) || _publishedZones[i] != z)
-            {
-                TouchZone(z);
-                if (_publishedZones[i] != z) TouchZone(_publishedZones[i]);
-            }
-        }
-
-        for (int i = _all.Count; i < prevCount; i++) TouchZone(_publishedZones[i]);
-
-        _publishedZones = freshZones;
+        _published = samePlaces ? _published.With(_viewChanges) : BlockList<MachineSnapshot>.Of(_views.AsSpan(0, _all.Count)!, _published);
+        _publishedRevision = Revision;
         Version++;
-        return _published = fresh;
+        return _published;
     }
 
     /// <summary>
-    /// Makes every machine's view now into <see cref="_views"/>. On the workers while none shows its storage and no mod changes the shown texts: a
-    /// view then reads the world and writes its own machine's cache alone. Else in order on the calling thread (the stolen marks and a mod's text
-    /// source are asked one at a time).
+    /// Makes every machine's view now into <see cref="_views"/> and marks those that changed. On the workers while none shows its storage and no mod
+    /// changes the shown texts: a view then reads the world and writes its own machine's cache alone. Else in order on the calling thread (the stolen
+    /// marks and a mod's text source are asked one at a time).
     /// </summary>
     void MakeViews(World world, ItemFactory items, IReadOnlyList<string> shown, StorageHolders? holders)
     {
         int count = _all.Count;
-        if (_views.Length < count) _views = new MachineSnapshot?[Math.Max(count, _views.Length * 2)];
-        else Array.Clear(_views, count, _views.Length - count);
+        if (_views.Length < count)
+        {
+            int room = Math.Max(count, _views.Length * 2);
+            Array.Resize(ref _views, room);
+            Array.Resize(ref _viewChanged, room);
+            Array.Resize(ref _publishedZones, room);
+        }
+
+        Array.Clear(_views, count, _views.Length - count);
 
         if (shown.Count > 0 || ShownText.Any)
         {
-            for (int i = 0; i < count; i++) _views[i] = _all[i].View.ViewOf(world, _all[i], items, shown.Contains(_all[i].Site), holders);
+            for (int i = 0; i < count; i++) TakeView(i, _all[i].View.ViewOf(world, _all[i], items, shown.Contains(_all[i].Site), holders));
             return;
         }
 
@@ -1282,10 +1275,46 @@ public sealed class MachineRegistry
             for (int i = job * ViewBlock; i < end; i++)
             {
                 var m = _all[i];
-                _views[i] = LooksAgain(m, i) ? m.View.ViewOf(world, m, items, shown: false) : m.View.Last;
+                TakeView(i, LooksAgain(m, i) ? m.View.ViewOf(world, m, items, shown: false) : m.View.Last!);
             }
         });
     }
+
+    /// <summary>
+    /// Puts <paramref name="view"/> in place <paramref name="i"/> of <see cref="_views"/> and marks whether it is another one than the last publish's
+    /// or, on the machine's turn, its zone is. Writes that place alone.
+    /// </summary>
+    void TakeView(int i, MachineSnapshot view)
+    {
+        _viewChanged[i] = !ReferenceEquals(view, _views[i]) || i % _viewTurns == _viewTurn && ZoneOf(_all[i]) != _publishedZones[i];
+        _views[i] = view;
+    }
+
+    /// <summary>
+    /// Lists the marked views in <see cref="_viewChanges"/> and marks their zones dirty; <paramref name="before"/> machines were published last.
+    /// </summary>
+    void CollectChanges(int before)
+    {
+        _viewChanges.Clear();
+        var marked = _viewChanged.AsSpan(0, _all.Count);
+        for (int i = marked.IndexOf(true); i >= 0; i = NextMark(marked, i))
+        {
+            _viewChanges.Add((i, _views[i]!));
+
+            int zone = ZoneOf(_all[i]);
+            TouchZone(zone);
+            if (i < before && _publishedZones[i] != zone) TouchZone(_publishedZones[i]);
+
+            _publishedZones[i] = zone;
+        }
+
+        static int NextMark(ReadOnlySpan<bool> marks, int from) => marks[(from + 1)..].IndexOf(true) is >= 0 and var next ? from + 1 + next : -1;
+    }
+
+    /// <summary>
+    /// The key of the zone <paramref name="m"/> stands in.
+    /// </summary>
+    internal static int ZoneOf(Machine m) => Replication.ZoneKeys.KeyAt(m.Position.X, m.Position.Z);
 
     /// <summary>
     /// Whether this publish looks at whether machine <paramref name="m"/>, number <paramref name="index"/>, changed: on its turn, while somebody works
@@ -1294,14 +1323,4 @@ public sealed class MachineRegistry
     /// </summary>
     bool LooksAgain(Machine m, int index) =>
         index % _viewTurns == _viewTurn || m.Operators > 0 || m.LastOperators > 0 || m.View.Last is null;
-
-    /// <summary>
-    /// A new view list for every machine, its first <paramref name="kept"/> views the published ones.
-    /// </summary>
-    MachineSnapshot[] Started(int kept)
-    {
-        var list = new MachineSnapshot[_all.Count];
-        for (int i = 0; i < kept; i++) list[i] = _published[i];
-        return list;
-    }
 }
