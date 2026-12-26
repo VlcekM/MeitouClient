@@ -54,6 +54,11 @@ public sealed unsafe partial class WorldObjectRenderer
         public required IReadOnlyList<PlacedMesh> Parts;
 
         /// <summary>
+        /// Uses a frontal camera for a dropped item.
+        /// </summary>
+        public bool ItemFront;
+
+        /// <summary>
         /// The parts drawn, laid out at the origin, and their instances (in the same order).
         /// </summary>
         public PlacedMesh[] Base = [];
@@ -124,11 +129,23 @@ public sealed unsafe partial class WorldObjectRenderer
     /// asking starts it being made from
     /// <paramref name="parts"/> (laid out at the origin, unrotated). Any thread.
     /// </summary>
-    public bool TryGetBuildingIcon(string record, IReadOnlyList<PlacedMesh> parts, out (GpuTexture Texture, SampledTexture Sampled) icon)
+    public bool TryGetBuildingIcon(string record, IReadOnlyList<PlacedMesh> parts, out (GpuTexture Texture, SampledTexture Sampled) icon) =>
+        TryGetIcon(record, parts, itemFront: false, out icon);
+
+    /// <summary>
+    /// Renders an item's dropped mesh and materials with the normal object shaders and a frontal camera.
+    /// </summary>
+    public bool TryGetGroundItemPreview(string record, string material, PlacedMesh part, out (GpuTexture Texture, SampledTexture Sampled) preview) =>
+        TryGetIcon($"ground-item:{record}:{material}", [part], itemFront: true, out preview);
+
+    /// <summary>
+    /// Retrieves a rendered picture or schedules it for the render thread.
+    /// </summary>
+    bool TryGetIcon(string record, IReadOnlyList<PlacedMesh> parts, bool itemFront, out (GpuTexture Texture, SampledTexture Sampled) icon)
     {
         if (!_buildingIcons.TryGetValue(record, out var entry))
         {
-            var made = new BuildingIconEntry { Record = record, Parts = parts };
+            var made = new BuildingIconEntry { Record = record, Parts = parts, ItemFront = itemFront };
             if (_buildingIcons.TryAdd(record, made)) _buildingIconRequests.Enqueue(made);
             entry = _buildingIcons[record];
         }
@@ -221,7 +238,8 @@ public sealed unsafe partial class WorldObjectRenderer
         var boxes = new List<(Vector3, Vector3, Matrix4x4)>(entry.Base.Length);
         for (int i = 0; i < entry.Base.Length; i++)
             if (entry.Instances![i].Gpu is { } gpu && gpu.Max.X >= gpu.Min.X) boxes.Add((gpu.Min, gpu.Max, entry.Base[i].Transform));
-        if (BuildingIconStyle.Matrices(boxes) is not { } camera)
+        var frame = entry.ItemFront ? BuildingIconStyle.ItemFront(boxes) : BuildingIconStyle.Matrices(boxes);
+        if (frame is not { } camera)
         {
             entry.Failed = true;
             return;

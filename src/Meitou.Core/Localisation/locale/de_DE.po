@@ -13506,3 +13506,40 @@ msgstr "Aktive Spieler-Außenposten zahlen um Mitternacht täglichen Unterhalt j
 
 msgid "You restarted less than five minutes ago. You can restart again in {1,num} seconds."
 msgstr "Du hast vor weniger als fünf Minuten neu begonnen. In {1,num} Sekunden kannst du wieder neu beginnen."
+
+msgid "Target {1,num}"
+msgstr "Ziel {1,num}"
+
+msgid "Bill name"
+msgstr "Auftragsname"
+
+msgid "Added by"
+msgstr "Hinzugefügt von"
+
+msgid "Base game"
+msgstr "Grundspiel"
+
+msgid "In stock: {1,num}"
+msgstr "Auf Lager: {1,num}"
+
+msgid "Required tech level"
+msgstr "Erforderliche Technologiestufe"
+
+msgid "Item research"
+msgstr "Gegenstandsforschung"
+
+msgid "Model research"
+msgstr "Modellforschung"
+
+msgid "Craft a fixed amount"
+msgstr "Feste Menge herstellen"
+
+msgid "Craft until in stock"
+msgstr "Bis zum Zielbestand herstellen"
+
+msgid "Unpause at"
+msgstr "Fortsetzen bei"
+
+msgid "Bill total ({1,num})"
+msgstr "Auftrag gesamt ({1,num})"
+

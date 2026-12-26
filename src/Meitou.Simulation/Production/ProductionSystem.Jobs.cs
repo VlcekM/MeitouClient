@@ -1235,8 +1235,8 @@ public sealed partial class ProductionSystem
             return NoSupply(world, site, m, cold, reach) ?? NoRoom(world, site, m, cold, reach);
         }
 
-        if (craft.Queue.Count == 0) return Stuck(JobStuckKind.QueueEmpty);
-        if (Held(world, m, craft.Queue[0].Option.Item)) return Nothing;
+        if (craft.NextCraft is not { } next) return Stuck(JobStuckKind.QueueEmpty);
+        if (Held(world, m, next.Option.Item)) return Nothing;
         if (NoSupply(world, site, m, cold, reach) is { } lacking) return lacking;
 
         // Leftovers in a drawn section (state 169): row 92's desire (FUN_1405a6860) needs room for the bench's first listed record.

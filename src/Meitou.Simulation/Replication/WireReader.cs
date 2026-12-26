@@ -248,6 +248,11 @@ public sealed class WireReader
     public ReadOnlySpan<byte> ReadBytes(int count) => Take(count);
 
     /// <summary>
+    /// Reads a GUID in canonical big-endian field order.
+    /// </summary>
+    public Guid ReadGuid() => new(Take(16), bigEndian: true);
+
+    /// <summary>
     /// Reads 2 bytes, low first.
     /// </summary>
     public ushort ReadFixed16() => BinaryPrimitives.ReadUInt16LittleEndian(Take(2));

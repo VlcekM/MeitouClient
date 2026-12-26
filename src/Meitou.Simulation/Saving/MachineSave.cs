@@ -325,13 +325,13 @@ public static class MachineSave
     /// </summary>
     static void WriteCraft(FcsRecord state, Machine m, CraftState c)
     {
-        foreach (var key in state.Strings.Keys.Where(k => k.StartsWith("current", StringComparison.Ordinal)).ToList())
+        foreach (var key in state.Strings.Keys.Where(k => k.StartsWith("current", StringComparison.Ordinal) || k.StartsWith("meitou bill ", StringComparison.Ordinal)).ToList())
             state.Strings.Remove(key);
 
         foreach (var key in state.Floats.Keys.Where(k => k.StartsWith("current prog", StringComparison.Ordinal)).ToList())
             state.Floats.Remove(key);
 
-        foreach (var key in state.Ints.Keys.Where(k => k.StartsWith("crit", StringComparison.Ordinal)).ToList())
+        foreach (var key in state.Ints.Keys.Where(k => k.StartsWith("crit", StringComparison.Ordinal) || k.StartsWith("meitou bill ", StringComparison.Ordinal)).ToList())
             state.Ints.Remove(key);
 
         foreach (var key in state.Strings.Keys.Where(k => k.StartsWith(PartialSid, StringComparison.Ordinal)).ToList())
@@ -342,6 +342,9 @@ public static class MachineSave
 
         state.Floats["num crafts"] = c.Queue.Count;
         state.Bools["repeat"] = c.Repeat;
+        if (c.Bound is { } bound && c.Queue.Exists(job => job.Bill is not null))
+            state.Strings["meitou bill bound"] = bound;
+
         for (int k = 0; k < c.Queue.Count; k++)
         {
             string n = k.ToString(CultureInfo.InvariantCulture);
@@ -349,6 +352,14 @@ public static class MachineSave
             state.Strings["currentExtraData" + n] = c.Queue[k].Option.Model ?? "";
             state.Floats["current prog" + n] = c.Queue[k].Progress;
             state.Ints["crit" + n] = c.Queue[k].Critical;
+            if (c.Queue[k].Bill is not { } bill) continue;
+
+            state.Strings["meitou bill id " + n] = bill.Id.ToString("N");
+            state.Strings["meitou bill name " + n] = bill.Settings.Name;
+            state.Ints["meitou bill remaining " + n] = bill.Settings.Remaining;
+            state.Ints["meitou bill target " + n] = bill.Settings.StockTarget ?? -1;
+            state.Ints["meitou bill resume " + n] = bill.Settings.ResumeAt ?? -1;
+            state.Ints["meitou bill paused " + n] = bill.StockPaused ? 1 : 0;
         }
 
         WritePartial(state, m, c);
@@ -577,8 +588,31 @@ public static class MachineSave
 
             string? model = state.Strings.GetValueOrDefault("currentExtraData" + n) is { Length: > 0 } x ? x : null;
             byte critical = (byte)Math.Clamp(state.Ints.GetValueOrDefault("crit" + n, 2), 0, 2);
-            production.RestoreCraft(m, item, model, state.Floats.GetValueOrDefault("current prog" + n), critical);
+            var bill = ReadBill(state, m.Site, n);
+            production.RestoreCraft(m, item, model, state.Floats.GetValueOrDefault("current prog" + n), critical, bill);
         }
+
+        if (state.Strings.TryGetValue("meitou bill bound", out var bound)) production.RestoreCraftBinding(m, bound);
+    }
+
+    /// <summary>
+    /// Loads the bill extension, supplying a stable ID for an early fixed-quantity bill saved before IDs were added.
+    /// </summary>
+    static CraftBill? ReadBill(FcsRecord state, string site, string index)
+    {
+        if (!state.Ints.TryGetValue("meitou bill remaining " + index, out int remaining)) return null;
+
+        if (!Guid.TryParse(state.Strings.GetValueOrDefault("meitou bill id " + index), out var id) || id == Guid.Empty)
+        {
+            var data = System.Text.Encoding.UTF8.GetBytes(site + "\\n" + index);
+            id = new Guid(System.Security.Cryptography.SHA256.HashData(data).AsSpan(0, 16));
+        }
+
+        int target = state.Ints.GetValueOrDefault("meitou bill target " + index, -1);
+        int resume = state.Ints.GetValueOrDefault("meitou bill resume " + index, -1);
+        var settings = new CraftBillSettings(state.Strings.GetValueOrDefault("meitou bill name " + index, ""), remaining,
+            target >= 0 ? target : null, resume >= 0 ? resume : null);
+        return new(id, settings.Normalize(), state.Ints.GetValueOrDefault("meitou bill paused " + index) != 0);
     }
 
     /// <summary>

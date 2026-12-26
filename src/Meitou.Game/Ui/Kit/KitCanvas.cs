@@ -213,6 +213,23 @@ internal sealed class KitCanvas
     public Vector4 DisabledInk => Tokens.GreyedBright with { W = 0.6f };
 
     /// <summary>
+    /// Draws a forged button with a centered chevron mirrored vertically for its two directions.
+    /// </summary>
+    public bool ForgedChevronButton(ulong id, UiRect r, bool up, string? tooltip = null)
+    {
+        var (clicked, _, _, draw, colour) = ForgedButtonFrame(id, r, tooltip: tooltip);
+        float x = draw.X + draw.Width * 0.5f;
+        float y = draw.Y + draw.Height * 0.5f;
+        float halfWidth = MathF.Min(4f * Scale, draw.Width * 0.25f);
+        float halfHeight = MathF.Min(2f * Scale, draw.Height * 0.25f) * (up ? 1f : -1f);
+        float stroke = MathF.Max(1f, 1.3f * Scale);
+        var point = new Vector2(x, y - halfHeight);
+        Renderer.Line(new(x - halfWidth, y + halfHeight), point, stroke, colour);
+        Renderer.Line(point, new(x + halfWidth, y + halfHeight), stroke, colour);
+        return clicked;
+    }
+
+    /// <summary>
     /// Draws the chrome and handles input for a forged 9-slice button (<c>.m-btn</c>), returning interaction state,
     /// the press-shifted interior rectangle, and the resolved foreground colour for custom button content.
     /// </summary>

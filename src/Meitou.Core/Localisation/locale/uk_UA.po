@@ -13502,3 +13502,39 @@ msgstr "Активні форпости гравців опівночі спла
 
 msgid "You restarted less than five minutes ago. You can restart again in {1,num} seconds."
 msgstr "Ви почали заново менш ніж п’ять хвилин тому. Знову почати можна через {1,num} с."
+
+msgid "Target {1,num}"
+msgstr "Ціль: {1,num}"
+
+msgid "Bill name"
+msgstr "Назва замовлення"
+
+msgid "Added by"
+msgstr "Додано"
+
+msgid "Base game"
+msgstr "Основна гра"
+
+msgid "In stock: {1,num}"
+msgstr "У запасі: {1,num}"
+
+msgid "Required tech level"
+msgstr "Потрібний технологічний рівень"
+
+msgid "Item research"
+msgstr "Дослідження предмета"
+
+msgid "Model research"
+msgstr "Дослідження моделі"
+
+msgid "Craft a fixed amount"
+msgstr "Виготовити певну кількість"
+
+msgid "Craft until in stock"
+msgstr "Виготовляти, доки не буде в запасі"
+
+msgid "Unpause at"
+msgstr "Відновити при"
+
+msgid "Bill total ({1,num})"
+msgstr "Разом за замовленням ({1,num})"

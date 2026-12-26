@@ -26,7 +26,7 @@ sealed class RecordPortraits(PlayerInterface player)
     /// <summary>
     /// How many records have a portrait at once; the image of one past them shows nothing.
     /// </summary>
-    public const int Cells = CharacterRenderer.PortraitColumns * CharacterRenderer.PortraitRows - CharacterRenderer.LivePortraitCells;
+    public const int Cells = CharacterRenderer.CraftPreviewCell - CharacterRenderer.LivePortraitCells;
 
     /// <summary>
     /// The atlas cell of each record that has one. A record no longer shown keeps its cell (and its picture) until another record needs it.

@@ -13505,3 +13505,40 @@ msgstr "Les avant-postes actifs paient un entretien quotidien selon leur niveau 
 
 msgid "You restarted less than five minutes ago. You can restart again in {1,num} seconds."
 msgstr "Vous avez recommencé il y a moins de cinq minutes. Vous pourrez recommencer dans {1,num} secondes."
+
+msgid "Target {1,num}"
+msgstr "Objectif : {1,num}"
+
+msgid "Bill name"
+msgstr "Nom de l’ordre"
+
+msgid "Added by"
+msgstr "Ajouté par"
+
+msgid "Base game"
+msgstr "Jeu de base"
+
+msgid "In stock: {1,num}"
+msgstr "En stock : {1,num}"
+
+msgid "Required tech level"
+msgstr "Niveau technologique requis"
+
+msgid "Item research"
+msgstr "Recherche de l’objet"
+
+msgid "Model research"
+msgstr "Recherche du modèle"
+
+msgid "Craft a fixed amount"
+msgstr "Fabriquer une quantité fixe"
+
+msgid "Craft until in stock"
+msgstr "Fabriquer jusqu’au stock cible"
+
+msgid "Unpause at"
+msgstr "Reprendre à"
+
+msgid "Bill total ({1,num})"
+msgstr "Total de l’ordre ({1,num})"
+

@@ -13505,3 +13505,40 @@ msgstr "Gli avamposti attivi pagano una manutenzione giornaliera per livello a m
 
 msgid "You restarted less than five minutes ago. You can restart again in {1,num} seconds."
 msgstr "Hai ricominciato meno di cinque minuti fa. Potrai ricominciare tra {1,num} secondi."
+
+msgid "Target {1,num}"
+msgstr "Obiettivo: {1,num}"
+
+msgid "Bill name"
+msgstr "Nome dell’ordine"
+
+msgid "Added by"
+msgstr "Aggiunto da"
+
+msgid "Base game"
+msgstr "Gioco base"
+
+msgid "In stock: {1,num}"
+msgstr "In magazzino: {1,num}"
+
+msgid "Required tech level"
+msgstr "Livello tecnologico richiesto"
+
+msgid "Item research"
+msgstr "Ricerca dell’oggetto"
+
+msgid "Model research"
+msgstr "Ricerca del modello"
+
+msgid "Craft a fixed amount"
+msgstr "Fabbrica una quantità fissa"
+
+msgid "Craft until in stock"
+msgstr "Fabbrica fino alla scorta prevista"
+
+msgid "Unpause at"
+msgstr "Riprendi a"
+
+msgid "Bill total ({1,num})"
+msgstr "Totale ordine ({1,num})"
+

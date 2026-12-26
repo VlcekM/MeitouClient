@@ -277,7 +277,7 @@ sealed class EditorPreviews(CharacterEditorPanel panel)
     /// Maximum portrait atlas cells reserved for Grid Picker previews (atlas cells <c>32..63</c>).
     /// </summary>
     const int GridCellStart = CharacterRenderer.LivePortraitCells;
-    const int GridCellCount = CharacterRenderer.PortraitColumns * CharacterRenderer.PortraitRows - GridCellStart;
+    const int GridCellCount = CharacterRenderer.CraftPreviewCell - GridCellStart;
 
     /// <summary>
     /// Vertical camera target offset (model units) for beard picker portraits so the jaw and full beard sit comfortably in frame.

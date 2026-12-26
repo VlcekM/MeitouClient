@@ -220,6 +220,16 @@ public sealed class CraftJob(CraftRecipe recipe)
     /// The recipe of the craft.
     /// </summary>
     public CraftRecipe Recipe { get; } = recipe;
+
+    /// <summary>
+    /// Player settings and persistent identity. Null identifies a legacy single craft.
+    /// </summary>
+    public CraftBill? Bill { get; set; }
+
+    /// <summary>
+    /// Whether this entry currently needs production.
+    /// </summary>
+    public bool Runnable => Bill?.Active ?? true;
     /// <summary>
     /// The bench option the craft is of.
     /// </summary>
@@ -247,6 +257,16 @@ public sealed class CraftState
     /// The queued crafts, the one worked first.
     /// </summary>
     public List<CraftJob> Queue { get; } = [];
+
+    /// <summary>
+    /// First runnable queue entry, skipping completed bills without moving them.
+    /// </summary>
+    public CraftJob? NextCraft => Queue.Find(job => job.Runnable);
+
+    /// <summary>
+    /// Published settlement inventory for bill ingredient and stock counts.
+    /// </summary>
+    internal IReadOnlyDictionary<string, int> BillStock { get; set; } = new Dictionary<string, int>();
     /// <summary>
     /// Changes when jobs are added, removed or reordered, even when their recipes are identical. Not saved; guards a pending UI drag.
     /// </summary>
@@ -750,7 +770,21 @@ public sealed class Machine : IPowerDraw
             h.Add(c.Queue.Count);
             h.Add(c.Repeat ? 1 : 0);
             h.Add(c.Done.Count);
-            foreach (var j in c.Queue) { h.Add(Rng.StableHash(j.Option.Key)); h.Add(j.Progress); h.Add(j.Critical); }
+            foreach (var j in c.Queue)
+            {
+                h.Add(Rng.StableHash(j.Option.Key));
+                h.Add(j.Progress);
+                h.Add(j.Critical);
+                if (j.Bill is { } bill)
+                {
+                    h.Add(Rng.StableHash(bill.Id.ToString("N")));
+                    h.Add(Rng.StableHash(bill.Settings.Name));
+                    h.Add(bill.Settings.Remaining);
+                    h.Add(bill.Settings.StockTarget ?? -1);
+                    h.Add(bill.Settings.ResumeAt ?? -1);
+                    h.Add(bill.StockPaused ? 1 : 0);
+                }
+            }
             foreach (var d in c.Done) { h.Add(Rng.StableHash(d.Record)); h.Add(d.Quantity); h.Add(d.Quality); }
 
             // Remembered levels of items no section holds (the held ones are in Inputs), sorted: a loaded map also lists the held ones.

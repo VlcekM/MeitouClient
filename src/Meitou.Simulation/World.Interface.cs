@@ -228,7 +228,7 @@ public sealed partial class World
             or SquadFormationCommand or HaulReachCommand or RenameFactionCommand or SetFactionTagCommand or SetFactionColourCommand or ChristmasCostume
             or SeenDiscoveriesCommand or AddMapPinCommand or RemoveMapPinCommand or UpdateMapPinCommand
             or Production.AddJob or Production.AddOrderJob or Production.RemoveJob or Production.MoveJob or Production.SetJobHaulReach
-            or Production.QueueCraft or Production.CancelCraft or Production.MoveCraft or Production.RepeatCrafts or Production.QueueResearch or Production.CancelResearch
+            or Production.QueueCraft or Production.AdjustCraftBill or Production.EditCraftBill or Production.CancelCraft or Production.MoveCraft or Production.RepeatCrafts or Production.QueueResearch or Production.CancelResearch
             or Production.MoveResearch
             or Items.CloseContainer or Locks.BuyBuilding or Construction.UpgradeSite or Construction.DowngradeSite or Construction.SetBuildingPublic
             or Construction.SetSitePublicUse or Construction.SetSiteAccessTier or Construction.SetTownAllyBuildAccess

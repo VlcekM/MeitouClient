@@ -1,9 +1,17 @@
 using System.Globalization;
+using System.Numerics;
 using Meitou.Data.Gameplay;
 using Meitou.Data.Ui;
+using Meitou.Game.Rendering.Gpu;
 using Meitou.Game.Rendering.Ui;
+using Meitou.Simulation;
 
 namespace Meitou.Game.Ui;
+
+/// <summary>
+/// A rendered crafting preview and its UV region inside the GPU texture.
+/// </summary>
+internal readonly record struct CraftPreviewImage(SampledTexture Texture, int Width, int Height, Vector4 Uv);
 
 /// <summary>
 /// The item cells of the inventory, trader and machine grids: an item's icon (its name until that loads), quantity and charge.
@@ -14,6 +22,11 @@ sealed class ItemCells(PlayerInterface player)
     /// The item icon source; null: names only.
     /// </summary>
     internal ItemIcons? ItemIcons;
+
+    /// <summary>
+    /// Gets the output's world image or clears its preview request on null.
+    /// </summary>
+    internal Func<InventoryItemView?, CraftPreviewImage?>? CraftPreview;
 
     /// <summary>
     /// The source of the item icons the inventory and trader grids draw (null: only names).

@@ -13497,3 +13497,40 @@ msgstr "활성 플레이어 전초기지는 자정마다 등급별 일일 유지
 
 msgid "You restarted less than five minutes ago. You can restart again in {1,num} seconds."
 msgstr "다시 시작한 지 5분이 지나지 않았습니다. {1,num}초 후에 다시 시작할 수 있습니다."
+
+msgid "Target {1,num}"
+msgstr "목표 {1,num}"
+
+msgid "Bill name"
+msgstr "제작 지시 이름"
+
+msgid "Added by"
+msgstr "추가 출처"
+
+msgid "Base game"
+msgstr "기본 게임"
+
+msgid "In stock: {1,num}"
+msgstr "재고: {1,num}"
+
+msgid "Required tech level"
+msgstr "필요 기술 레벨"
+
+msgid "Item research"
+msgstr "아이템 연구"
+
+msgid "Model research"
+msgstr "모델 연구"
+
+msgid "Craft a fixed amount"
+msgstr "지정 수량 제작"
+
+msgid "Craft until in stock"
+msgstr "목표 재고까지 제작"
+
+msgid "Unpause at"
+msgstr "재개할 재고 수량"
+
+msgid "Bill total ({1,num})"
+msgstr "제작 지시 합계 ({1,num})"
+

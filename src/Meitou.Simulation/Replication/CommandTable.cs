@@ -398,6 +398,8 @@ public static class CommandTable
         new(289, typeof(Ground.SetMapOrigin), CommandAccess.Mod),
         new(290, typeof(Items.SetHeadgearHair), CommandAccess.Seat),
         new(300, typeof(Construction.DismantleStashCommand), CommandAccess.Seat),
+        new(301, typeof(Production.AdjustCraftBill), CommandAccess.Seat),
+        new(302, typeof(Production.EditCraftBill), CommandAccess.Seat),
     ];
 
     /// <summary>
