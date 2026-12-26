@@ -2149,7 +2149,7 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
   GPU), `RegionNameAt(point)` (the weather region's name there, null outside any or before the weather loads) and `IsInteriorAt(point)`
   (`InteriorAt(point)` below is not null). **Verified** by `ModFrameInputStateTests`, `ModEnvironmentAndBuildingTests` and
   `ModUiStatsDialogueTests` that these are public and read-only; their values not run in the game. Under the editor
-  **Observed** (v0.49.1 with this change, Windows, Vulkan offscreen and `--no-gpu`: a scratch mod counting its frames). Reads are live; the interior view and camera properties below change view state, not the world. A tick may be in flight, so the callback must not touch the world (commands through
+  **Observed** (Windows, Vulkan offscreen and `--no-gpu`: a mod counting its frames under the character editor). Reads are live; the interior view and camera properties below change view state, not the world. A tick may be in flight, so the callback must not touch the world (commands through
   `Enqueue`), must be cheap and must not keep the frame. A throw is logged, drops that mod's frame and graphics holds, and the callback is not called again. A key action's
   `ModKeyContext.Frame` is the same view at the press. Engine API, not in the original.
   - <a id="interior-view-and-camera"></a>**Interior view and camera** (`ModFrame`, an underground place's view; the original has none):

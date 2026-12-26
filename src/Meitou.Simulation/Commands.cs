@@ -125,8 +125,15 @@ public sealed class CommandQueue
     /// </summary>
     void RemoveWaiting(Bodies.CameraViewCommand view)
     {
-        int waiting = _pending.FindLastIndex(p => p.Command is Bodies.CameraViewCommand && p.Command.Tick == view.Tick && p.Command.Seat == view.Seat);
-        if (waiting >= 0) _pending.RemoveAt(waiting);
+        for (int k = _pending.Count - 1; k >= 0; k--)
+        {
+            var queued = _pending[k].Command;
+            if (queued is Bodies.CameraViewCommand && queued.Tick == view.Tick && queued.Seat == view.Seat)
+            {
+                _pending.RemoveAt(k);
+                return;
+            }
+        }
     }
 
     /// <summary>
