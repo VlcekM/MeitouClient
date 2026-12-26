@@ -499,8 +499,8 @@ sealed class ProductionWindows(PlayerInterface player)
     }
 
     /// <summary>
-    /// The original's generic container window: caption STORAGE, the limited item as heading, and Max Capacity (red "(Full)" once the stack is
-    /// full).
+    /// The original's generic container window: caption STORAGE, what a limited storage holds as heading, and for one limited to a single item Max
+    /// Capacity (red "(Full)" once the stack is full) in ARRANGE's place (<see cref="MachineData.StorageWindow"/>).
     /// </summary>
     void BindStorageScreen(string id, MachineSnapshot? m, UiBindings b)
     {
@@ -522,11 +522,7 @@ sealed class ProductionWindows(PlayerInterface player)
 
         b.Disabled.Remove("ArrangeButton");
         if (m is { StorageCapacity: > 0 }) b.Hidden.Add("ArrangeButton");
-        else
-        {
-            b.Actions["ArrangeButton"] = "ArrangeButton";
-            b.Hidden.Add("TypeText");
-        }
+        else b.Actions["ArrangeButton"] = "ArrangeButton";
 
         if (m?.StorageSize is { } size)
         {

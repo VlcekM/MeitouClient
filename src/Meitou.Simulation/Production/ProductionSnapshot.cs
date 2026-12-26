@@ -370,11 +370,11 @@ public sealed record MachineSnapshot(string Site, string Record, IReadOnlyList<M
     /// </summary>
     public int Function { get; init; } = -1;
     /// <summary>
-    /// The one item a storage is limited to (its heading in the window), else null.
+    /// A limited storage's heading in its window (<see cref="MachineData.StorageWindow"/>), else null.
     /// </summary>
     public string? StorageLimitName { get; init; }
     /// <summary>
-    /// A limited storage's <c>Max Capacity</c>: the building's <c>stackable bonus mult</c> (0 when it has none).
+    /// The <c>Max Capacity</c> of a storage limited to one item (<see cref="MachineData.StorageWindow"/>); 0 for every other.
     /// </summary>
     public int StorageCapacity { get; init; }
     /// <summary>
@@ -531,6 +531,7 @@ public sealed record MachineSnapshot(string Site, string Record, IReadOnlyList<M
         float? panelOutput = null, FarmView? previousFarm = null)
     {
         string Name(string record) => items.Info(record) is { } info ? ShownText.Record(record, info.Name) : record;
+        var (heading, capacity) = MachineData.StorageWindow(m.Data.Id, m.Data.StorageLimit, m.Data.ContentName, m.Data.StackBonusMult, Name);
         MachineSlotView[] inputs;
         if (m.Inputs.Length == 0) inputs = [];
         else
@@ -571,13 +572,8 @@ public sealed record MachineSnapshot(string Site, string Record, IReadOnlyList<M
             TakePriority = m.TakePriority,
             ShopStock = m.ShopStock,
             Function = m.Data.Function,
-            StorageLimitName = m.Data.StorageLimit.Count switch
-            {
-                0 => null,
-                1 => Name(m.Data.StorageLimit[0]),
-                _ => string.Join(", ", m.Data.StorageLimit.Select(Name)),
-            },
-            StorageCapacity = m.Data.StorageLimit.Count > 0 ? (int)m.Data.StackBonusMult : 0,
+            StorageLimitName = heading,
+            StorageCapacity = capacity,
             StorageSize = m.Storage is { } grid ? (grid.Width, grid.Height) : null,
             StorageEmpty = m.Storage is { Items.Count: 0 },
             Craft = Crafting(m, items),
