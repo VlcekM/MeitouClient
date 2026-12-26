@@ -1514,6 +1514,7 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
                 host.Transitions.SettleNewWorld();
                 _hud.FollowSelected();
                 host.Saves.FinishLoadNotice(summary);
+                host.Saves.PauseAfterLoad();
                 host.CameraSync.ApplyCamera(host.Session.Camera.Current);
             }
             catch (SceneTransitions.SceneLoadFailed e)

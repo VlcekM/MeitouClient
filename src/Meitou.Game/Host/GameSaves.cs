@@ -941,15 +941,17 @@ sealed class GameSaves(GameHost host)
     }
 
     /// <summary>
-    /// A save loaded from the menus starts paused with <see cref="UserConfig.PauseOnLoad"/> (a player pause: the speed buttons resume it). A server's
-    /// world does not: its clock is the connected players' (<see cref="ServerClockPolicy"/>), and the players' seats are made by ticks.
+    /// A save loaded from the menus, <c>--load</c> or <c>--continue</c> starts paused with <see cref="UserConfig.PauseOnLoad"/> (a player pause:
+    /// the speed buttons resume it). A server's world does not (its clock is the connected players', <see cref="ServerClockPolicy"/>), nor do
+    /// automated benchmark, sweep or screenshot runs.
     /// </summary>
     internal void PauseAfterLoad()
     {
-        // A <c>--benchmark</c> run drives the loaded save itself: a player pause would stall it, so
-        // <c>PauseOnLoad</c> stays ignored there, exactly as <c>--load</c> was before this fix.
-        if (host.GameOptions.Benchmark is not null) return;
-        if (host.Config.PauseOnLoad && !host.GameOptions.Server) host.Session.Simulation.Pause();
+        if (!host.Config.PauseOnLoad || host.GameOptions.Server) return;
+        if (host.GameOptions.Benchmark is not null || host.GameOptions.PlayBench is not null || host.GameOptions.Sweep is not null) return;
+        if (host.WorldOptions.Screenshot is not null) return;
+
+        host.Session.Simulation.Pause();
     }
 
     /// <summary>
