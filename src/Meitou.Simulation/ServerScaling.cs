@@ -160,7 +160,7 @@ public sealed record ServerScaling
     /// <summary>
     /// Default daily upkeep rate in percent on player-owned NPC-town real estate (<see cref="TownPropertyUpkeepPercent"/>).
     /// </summary>
-    public const float DefaultTownPropertyUpkeepPercent = 1;
+    public const float DefaultTownPropertyUpkeepPercent = 2;
 
     /// <summary>
     /// Percentage of a town house's current city price refunded when the owner sells it back. Zero disables city purchases.
@@ -174,7 +174,7 @@ public sealed record ServerScaling
 
     /// <summary>
     /// Daily percentage upkeep charged per in-game day on player-owned NPC-town real estate from its reference value
-    /// (<c>--town-property-upkeep</c>; default 1, 0 disables).
+    /// (<c>--town-property-upkeep</c>; default 2, 0 disables).
     /// </summary>
     public float TownPropertyUpkeepPercent { get; init; } = DefaultTownPropertyUpkeepPercent;
 

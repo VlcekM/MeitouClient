@@ -3764,7 +3764,7 @@ Unlist it first and resolve any pending reclaim, house lease or active inn renta
   Zero disables city buybacks. The ledger records a house sale and the Economy dashboard records a `city_buyback` inflow.
 - **Return to owner** gives a house in another player's outpost back to its current owner for free, independently of the city setting.
 
-Dedicated servers charge `townPropertyUpkeep` (default 1%, 0 disables) on the reference value of player-owned NPC-town real estate
+Dedicated servers charge `townPropertyUpkeep` (default 2%, 0 disables) on the reference value of player-owned NPC-town real estate
 once per game day. This includes registered purchases, takeovers and admin-placed town houses. A leased house bills its landlord.
 Separately, `outpostUpkeep` charges a fixed daily price per active player-built outpost at its current tier. Clans defaults to
 250, 500, 1000 and 2000 cats for tiers 0 through 3. Other modes default to zero. Hibernated outposts and placed towns are excluded.

@@ -9,7 +9,7 @@ namespace Meitou.Simulation.Construction;
 /// <summary>
 /// Dedicated-server daily house and outpost upkeep (docs/simulation.md "Property upkeep"):
 /// <list type="bullet">
-/// <item>Charges <see cref="ServerScaling.TownPropertyUpkeepPercent"/> (default 1%) per in-game day on player-owned NPC-town real estate from its
+/// <item>Charges <see cref="ServerScaling.TownPropertyUpkeepPercent"/> (default 2%) per in-game day on player-owned NPC-town real estate from its
 /// reference value (<see cref="HouseReclaims.ValueOf"/>), tracking fractional remainders in <c>[0, 1)</c> per faction so rounding never drifts.</item>
 /// <item>Charges the configured daily price for each active outpost at its current tier.</item>
 /// <item>Charges only factions with at least one online member at midnight, prevents duplicate charges per building per rule, avoids double taxation
