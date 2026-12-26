@@ -11386,6 +11386,21 @@ msgstr "Apparition des assaillants près des avant-postes"
 msgid "After the countdown, raiders appear outside the targeted outpost and approach on foot."
 msgstr "À la fin du compte à rebours, les assaillants apparaissent aux abords de l’avant-poste visé et approchent à pied."
 
+msgid "Raid strength"
+msgstr "Force des raids"
+
+msgid "Each extra outpost adds {1}% to raid strength, up to {2}."
+msgstr "Chaque avant-poste supplémentaire renforce les raids de {1} %, jusqu’à {2}."
+
+msgid "Each tier adds {1}% to raids on that outpost."
+msgstr "Chaque niveau renforce les raids sur cet avant-poste de {1} %."
+
+msgid "Raids use the server's base strength."
+msgstr "Les raids utilisent la force de base du serveur."
+
+msgid "{1}-{2}"
+msgstr "{1} à {2}"
+
 msgid "Raid size"
 msgstr "Taille des raids"
 

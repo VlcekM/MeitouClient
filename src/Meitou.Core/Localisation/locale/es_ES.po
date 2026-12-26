@@ -11386,6 +11386,21 @@ msgstr "Generar asaltantes cerca del puesto"
 msgid "After the countdown, raiders appear outside the targeted outpost and approach on foot."
 msgstr "Al terminar la cuenta atrás, los asaltantes aparecen a las afueras del puesto objetivo y se acercan a pie."
 
+msgid "Raid strength"
+msgstr "Fuerza del asalto"
+
+msgid "Each extra outpost adds {1}% to raid strength, up to {2}."
+msgstr "Cada puesto adicional aumenta la fuerza de los asaltos un {1}%, hasta {2}."
+
+msgid "Each tier adds {1}% to raids on that outpost."
+msgstr "Cada nivel aumenta un {1}% la fuerza de los asaltos a ese puesto."
+
+msgid "Raids use the server's base strength."
+msgstr "Los asaltos usan la fuerza base del servidor."
+
+msgid "{1}-{2}"
+msgstr "{1}-{2}"
+
 msgid "Raid size"
 msgstr "Tamaño del asalto"
 

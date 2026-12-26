@@ -1049,34 +1049,29 @@ public sealed partial class PopulationSystem : IStateHashed
     /// </summary>
     int GatheringGoal(World world, CampaignData campaign, CampaignInstance raid)
     {
-        if (world.Players.Mode != PlayerMode.FreeClans || world.Settings.Server is not { } server) return raid.Required;
+        if (RaidStrength.Rule(world) is not { } rule || rule == RaidScaling.Off) return raid.Required;
         if (!OutpostRaid(world, campaign, raid.Target)) return raid.Required;
 
-        int steps = server.RaidScaling switch
-        {
-            RaidScaling.Outposts => ExtraOutposts(world, raid.Enemy),
-            RaidScaling.Tier => LevelOf(world, raid.Target),
-            _ => 0,
-        };
+        int outposts = rule == RaidScaling.Outposts ? CountOutposts(world, raid.Enemy) : 0;
+        int tier = rule == RaidScaling.Tier ? LevelOf(world, raid.Target) : 0;
+        float multiplier = RaidStrength.Multiplier(rule, outposts, tier);
 
-        if (steps == 0) return raid.Required;
-
-        return campaign.ForceThreshold(_settings.RaidSizeMult * (1 + 0.5f * steps));
+        return campaign.ForceThreshold(_settings.RaidSizeMult * multiplier);
     }
 
     /// <summary>
-    /// Up to four additional outposts count, limiting the requested force to three times the usual size.
+    /// Count the outposts the faction sees in Plots, stopping when more would no longer change raid strength.
     /// </summary>
-    static int ExtraOutposts(World world, int faction)
+    static int CountOutposts(World world, int faction)
     {
         int count = 0;
         foreach (var town in world.Buildings.Towns)
         {
             if (!Construction.TownLookup.IsOwnedOutpost(world, town, faction)) continue;
-            if (++count == 5) break;
+            if (++count == RaidStrength.OutpostLimit) break;
         }
 
-        return Math.Max(0, count - 1);
+        return count;
     }
 
     /// <summary>

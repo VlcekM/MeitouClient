@@ -297,6 +297,11 @@ public sealed record WorldRules
     public float TownHouseBuybackPercent { get; init; }
 
     /// <summary>
+    /// Which multiplier Plots shows for the clan's outposts. Null outside a Clans server.
+    /// </summary>
+    public RaidScaling? RaidScaling { get; init; }
+
+    /// <summary>
     /// How long after a fight a character stays in the world without its player, in game seconds (<see cref="ServerScaling.LogoutSeconds"/>); 0 when
     /// not on a server.
     /// </summary>
@@ -389,6 +394,7 @@ public sealed record WorldRules
         Landlords = world.Landlords,
         TownPropertyUpkeepPercent = world.Settings.Server?.TownPropertyUpkeepPercent ?? 0,
         TownHouseBuybackPercent = world.Settings.Server?.TownHouseBuybackPercent ?? 0,
+        RaidScaling = Population.RaidStrength.Rule(world),
         LogoutSeconds = world.Settings.Server?.LogoutSeconds ?? 0,
         CharactersPerPlayer = world.Settings.Server?.CharactersPerPlayer ?? 0,
         CoopMaxFactionSize = world.Settings.Server?.CoopMaxFactionSize ?? 0,

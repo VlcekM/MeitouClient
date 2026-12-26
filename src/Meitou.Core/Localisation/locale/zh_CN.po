@@ -12192,6 +12192,21 @@ msgstr "让袭击者在哨站附近出现"
 msgid "After the countdown, raiders appear outside the targeted outpost and approach on foot."
 msgstr "倒计时结束后，袭击者会出现在目标哨站外围，步行靠近哨站。"
 
+msgid "Raid strength"
+msgstr "袭击强度"
+
+msgid "Each extra outpost adds {1}% to raid strength, up to {2}."
+msgstr "每多一个哨站，袭击强度就增加 {1}%，最高为 {2}。"
+
+msgid "Each tier adds {1}% to raids on that outpost."
+msgstr "哨站每升一级，针对该哨站的袭击强度就增加 {1}%。"
+
+msgid "Raids use the server's base strength."
+msgstr "袭击采用服务器设定的基础强度。"
+
+msgid "{1}-{2}"
+msgstr "{1} 至 {2}"
+
 msgid "Raid size"
 msgstr "袭击规模"
 

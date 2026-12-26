@@ -11386,6 +11386,21 @@ msgstr "Genera incursori vicino agli avamposti"
 msgid "After the countdown, raiders appear outside the targeted outpost and approach on foot."
 msgstr "Al termine del conto alla rovescia, gli incursori appaiono fuori dall’avamposto preso di mira e si avvicinano a piedi."
 
+msgid "Raid strength"
+msgstr "Forza delle incursioni"
+
+msgid "Each extra outpost adds {1}% to raid strength, up to {2}."
+msgstr "Ogni avamposto in più rafforza le incursioni del {1}%, fino a {2}."
+
+msgid "Each tier adds {1}% to raids on that outpost."
+msgstr "Ogni livello rafforza le incursioni su quell’avamposto del {1}%."
+
+msgid "Raids use the server's base strength."
+msgstr "Le incursioni usano la forza di base del server."
+
+msgid "{1}-{2}"
+msgstr "{1}-{2}"
+
 msgid "Raid size"
 msgstr "Dimensioni delle incursioni"
 

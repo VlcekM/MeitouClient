@@ -11342,6 +11342,21 @@ msgstr "Поява нападників біля аванпостів"
 msgid "After the countdown, raiders appear outside the targeted outpost and approach on foot."
 msgstr "Коли відлік закінчиться, нападники з’являться за межами обраного аванпосту й підійдуть до нього пішки."
 
+msgid "Raid strength"
+msgstr "Сила нападу"
+
+msgid "Each extra outpost adds {1}% to raid strength, up to {2}."
+msgstr "Кожен додатковий аванпост посилює напади на {1}%, щонайбільше до {2}."
+
+msgid "Each tier adds {1}% to raids on that outpost."
+msgstr "Кожен рівень аванпосту посилює напади на нього на {1}%."
+
+msgid "Raids use the server's base strength."
+msgstr "Сила нападів відповідає базовому значенню сервера."
+
+msgid "{1}-{2}"
+msgstr "{1}-{2}"
+
 msgid "Raid size"
 msgstr "Масштаб нападу"
 

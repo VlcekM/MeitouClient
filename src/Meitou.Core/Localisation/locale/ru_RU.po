@@ -11390,6 +11390,21 @@ msgstr "Появление налётчиков у аванпостов"
 msgid "After the countdown, raiders appear outside the targeted outpost and approach on foot."
 msgstr "Когда отсчёт закончится, налётчики появятся за пределами выбранного аванпоста и подойдут к нему пешком."
 
+msgid "Raid strength"
+msgstr "Сила налёта"
+
+msgid "Each extra outpost adds {1}% to raid strength, up to {2}."
+msgstr "Каждый дополнительный аванпост усиливает налёты на {1}%, максимум до {2}."
+
+msgid "Each tier adds {1}% to raids on that outpost."
+msgstr "Каждый уровень аванпоста усиливает налёты на него на {1}%."
+
+msgid "Raids use the server's base strength."
+msgstr "Сила налётов определяется базовой настройкой сервера."
+
+msgid "{1}-{2}"
+msgstr "{1}-{2}"
+
 msgid "Raid size"
 msgstr "Масштаб налёта"
 

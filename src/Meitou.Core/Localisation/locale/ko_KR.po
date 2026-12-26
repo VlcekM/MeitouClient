@@ -11382,6 +11382,21 @@ msgstr "전초기지 근처에 습격대 생성"
 msgid "After the countdown, raiders appear outside the targeted outpost and approach on foot."
 msgstr "초읽기가 끝나면 습격대가 목표 전초기지 외곽에 나타나 걸어서 접근합니다."
 
+msgid "Raid strength"
+msgstr "습격 강도"
+
+msgid "Each extra outpost adds {1}% to raid strength, up to {2}."
+msgstr "전초기지가 하나 늘 때마다 습격 강도가 {1}%씩 증가합니다. 최대 {2}까지 증가합니다."
+
+msgid "Each tier adds {1}% to raids on that outpost."
+msgstr "전초기지 등급이 한 단계 오를 때마다 해당 기지의 습격 강도가 {1}%씩 증가합니다."
+
+msgid "Raids use the server's base strength."
+msgstr "서버의 기본 습격 강도를 사용합니다."
+
+msgid "{1}-{2}"
+msgstr "{1}~{2}"
+
 msgid "Raid size"
 msgstr "습격 규모"
 

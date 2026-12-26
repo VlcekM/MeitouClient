@@ -11380,6 +11380,21 @@ msgstr "Überfälle bei Außenposten starten"
 msgid "After the countdown, raiders appear outside the targeted outpost and approach on foot."
 msgstr "Nach Ablauf des Countdowns erscheinen die Angreifer vor dem Zielaußenposten und nähern sich zu Fuß."
 
+msgid "Raid strength"
+msgstr "Angriffsstärke"
+
+msgid "Each extra outpost adds {1}% to raid strength, up to {2}."
+msgstr "Jeder weitere Außenposten erhöht die Angriffsstärke um {1} % auf bis zu {2}."
+
+msgid "Each tier adds {1}% to raids on that outpost."
+msgstr "Jede Stufe verstärkt Angriffe auf diesen Außenposten um {1} %."
+
+msgid "Raids use the server's base strength."
+msgstr "Es gilt die Grundstärke des Servers."
+
+msgid "{1}-{2}"
+msgstr "{1}-{2}"
+
 msgid "Raid size"
 msgstr "Stärke der Überfälle"
 

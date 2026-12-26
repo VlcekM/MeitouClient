@@ -11802,6 +11802,21 @@ msgstr "Gerar invasores perto dos postos avançados"
 msgid "After the countdown, raiders appear outside the targeted outpost and approach on foot."
 msgstr "Ao fim da contagem regressiva, os invasores aparecem nos arredores do posto avançado alvo e se aproximam a pé."
 
+msgid "Raid strength"
+msgstr "Força da invasão"
+
+msgid "Each extra outpost adds {1}% to raid strength, up to {2}."
+msgstr "Cada posto avançado extra aumenta a força das invasões em {1}%, até {2}."
+
+msgid "Each tier adds {1}% to raids on that outpost."
+msgstr "Cada nível aumenta em {1}% a força das invasões ao posto avançado."
+
+msgid "Raids use the server's base strength."
+msgstr "As invasões usam a força básica do servidor."
+
+msgid "{1}-{2}"
+msgstr "{1} a {2}"
+
 msgid "Raid size"
 msgstr "Tamanho da invasão"
 
