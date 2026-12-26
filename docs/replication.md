@@ -1820,7 +1820,7 @@ default). The keys older builds kept directly under `multiplayer` (`freezeOfflin
   differs from Global only in needing a speaker; it separates players in `FreeClans`.
 - **Bubbles** (**Observed** in `HubChat`, `ChatLog` and `SpeechBubbles`): every line carries its speaker, the sender's first living selected character
   (`HubChat.Speaker`; none without one, and a Local line is then refused), which on Local is also the range's centre. Each recipient sees the sender's
-  latest line, whatever its channel, above that character while it is drawn for them, full for 12 s, then fading over 3 s; its text is drawn literally
+  latest line, whatever its channel, above that character (while it is drawn for them, or even when hidden indoors on Local), full for 12 s, then fading over 3 s; its text is drawn literally
   (`#` doubled, never a colour tag) in the channel's colour as the chat tags it, its mentions and shared places in theirs, an admin's like anyone's.
   Ignoring the sender or loading a world clears the bubble.
 - **Kept**: nothing on the server; a player sees what was said while seated. The server's log prints each delivered message with its channel, sender and

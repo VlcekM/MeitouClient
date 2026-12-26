@@ -4,6 +4,7 @@ using Meitou.Data.Ui;
 using Meitou.Game.Multiplayer;
 using Meitou.Game.Rendering.Ui;
 using Meitou.Simulation.Dialogue;
+using Meitou.Simulation.Replication.Protocol;
 
 namespace Meitou.Game.Ui;
 
@@ -76,7 +77,8 @@ sealed class SpeechBubbles(PlayerInterface player)
     readonly record struct PlacedSpeech(SpeechBubble Bubble, FittedSpeech Text, float Alpha, UiRect Panel, ChatEntry? Entry);
 
     /// <summary>
-    /// Project a line at the speaker's head. Chat also respects character visibility, name tags and the chat clock.
+    /// Project a line at the speaker's head. Chat also respects character visibility (except Local, which shows for characters in interiors too), name
+    /// tags and the chat clock.
     /// </summary>
     PlacedSpeech? Place(SpeechBubble bubble, ChatEntry? entry = null)
     {
@@ -85,7 +87,8 @@ sealed class SpeechBubbles(PlayerInterface player)
         if (entry is not null)
         {
             if (player.TitleOpen || player.CharacterEditor.EditorOpen) return null;
-            if (who.Body is { Dead: true } || !player.StealthView.IsDrawn(who.Id)) return null;
+            if (who.Body is { Dead: true }) return null;
+            if (entry.Channel != ChatChannel.Local && !player.StealthView.IsDrawn(who.Id)) return null;
         }
 
         var anchor = entry is null ? who : player.Carrier(who);
