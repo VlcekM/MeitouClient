@@ -101,7 +101,7 @@ internal sealed class MeitouInventoryWindows
 
         // Track drawn parchment card bounds (such as datapanel summary / money box) so text inside them uses crisp dark ink.
         var paperRects = new List<UiRect>(4);
-        var slotGrids = new List<(UiRect Bounds, float CellSize)>(4);
+        var slotGrids = new List<(UiRect Bounds, float CellW, float CellH)>(4);
         var progressBars = CollectProgressBars(controls);
         var textures = player.UiTextures;
         bool mouseDown = canvas.Input.LeftDown;
@@ -139,7 +139,7 @@ internal sealed class MeitouInventoryWindows
             {
                 DrawInventorySlot(canvas, c, s, darkSlots);
                 if (TryParseTileSize(c.Properties, out float cw, out float ch) && cw >= 6f && ch >= 6f)
-                    slotGrids.Add((c.Bounds, MathF.Min(cw, ch)));
+                    slotGrids.Add((c.Bounds, cw, ch));
 
                 if (heldLimb is not null
                     && Simulation.Items.InventoryCommands.IsLimbSection(c.Name)
@@ -444,11 +444,11 @@ internal sealed class MeitouInventoryWindows
 
     /// <summary>
     /// Draws a single item icon (supporting file icons, 3D rendered icons with <c>ImageFlipV</c>, and 90-degree rotated grid items). Blueprints
-    /// overlay framed icons of the items they unlock (capped to a 1x1 slot each, arranged in a grid for multiple unlocks). Already-known maps and
-    /// blueprints are desaturated and crossed out with an <c>X</c>.
+    /// overlay framed icons of the items they unlock (capped to the blueprint's inventory cell count and 1x1 slot each, arranged in a grid for
+    /// multiple unlocks). Already-known maps and blueprints are desaturated and crossed out with an <c>X</c>.
     /// </summary>
     static void DrawItemIcon(KitCanvas canvas, PlayerInterface player, Rendering.Ui.UiTextureStore? textures, UiControl c,
-        List<(UiRect Bounds, float CellSize)> slotGrids, float s)
+        List<(UiRect Bounds, float CellW, float CellH)> slotGrids, float s)
     {
         if (textures is null || !c.Properties.TryGetValue("ImageTexture", out string? texName)) return;
         if (textures.TryGetTextureSampled(texName) is not { } tex) return;
@@ -478,15 +478,19 @@ internal sealed class MeitouInventoryWindows
     }
 
     /// <summary>
-    /// Draws framed mini-icons of the items unlocked by a blueprint over <paramref name="box"/>. Each frame fits inside a 1x1 slot
-    /// (<paramref name="slotSize"/>), arranged in a centered <c>size x size</c> grid when there are multiple unlocks.
+    /// Draws framed mini-icons of the items unlocked by a blueprint over <paramref name="box"/>. Shows at most one icon per inventory cell the
+    /// blueprint occupies, each frame sized to fit inside a 1x1 slot (<paramref name="slot"/>) and arranged in a centered grid.
     /// </summary>
     static void DrawBlueprintUnlockIcons(KitCanvas canvas, PlayerInterface player,
-        IReadOnlyList<Simulation.Production.ResearchUnlockPreview> unlocks, UiRect box, float slotSize, bool alreadyKnown, float s)
+        IReadOnlyList<Simulation.Production.ResearchUnlockPreview> unlocks, UiRect box, (float CellW, float CellH) slot, bool alreadyKnown, float s)
     {
+        int cellsX = Math.Max(1, (int)MathF.Round(box.Width / slot.CellW));
+        int cellsY = Math.Max(1, (int)MathF.Round(box.Height / slot.CellH));
+        int maxIcons = cellsX * cellsY;
+
         var ready = new List<(Simulation.Production.ResearchUnlockPreview Unlock, Rendering.Gpu.SampledTexture Sampled, int Width, int Height, bool FlipV)>(
-            Math.Min(unlocks.Count, 9));
-        for (int i = 0; i < unlocks.Count && ready.Count < 9; i++)
+            Math.Min(unlocks.Count, maxIcons));
+        for (int i = 0; i < unlocks.Count && ready.Count < maxIcons; i++)
         {
             var unlock = unlocks[i];
             if (MeitouPanelHelpers.TryResolveUnlockIcon(player, unlock) is { } tex)
@@ -496,7 +500,8 @@ internal sealed class MeitouInventoryWindows
         int count = ready.Count;
         if (count == 0) return;
 
-        int cols = count <= 1 ? 1 : (int)MathF.Ceiling(MathF.Sqrt(count));
+        int cols = Math.Clamp((int)MathF.Ceiling(MathF.Sqrt(count)), 1, cellsX);
+        if (cols * cellsY < count) cols = Math.Min(cellsX, (count + cellsY - 1) / cellsY);
         int rows = (count + cols - 1) / cols;
 
         bool multi = count > 1;
@@ -507,7 +512,7 @@ internal sealed class MeitouInventoryWindows
 
         float fitW = (availW - gap * (cols - 1)) / cols;
         float fitH = (availH - gap * (rows - 1)) / rows;
-        float slotCap = MathF.Max(8f, slotSize - 2f * s);
+        float slotCap = MathF.Max(8f, MathF.Min(slot.CellW, slot.CellH) - 2f * s);
         float frame = MathF.Floor(MathF.Min(MathF.Min(fitW, fitH), slotCap));
         if (frame < 8f) return;
 
@@ -542,19 +547,19 @@ internal sealed class MeitouInventoryWindows
     }
 
     /// <summary>
-    /// Finds the 1x1 cell size of the inventory grid containing the center of <paramref name="box"/>, falling back to the smaller side of
-    /// <paramref name="box"/>.
+    /// Finds the 1x1 cell dimensions of the inventory grid containing the center of <paramref name="box"/>, falling back to <paramref name="box"/>
+    /// itself (1x1 cell).
     /// </summary>
-    static float FindSlotSize(List<(UiRect Bounds, float CellSize)> slotGrids, UiRect box)
+    static (float CellW, float CellH) FindSlotSize(List<(UiRect Bounds, float CellW, float CellH)> slotGrids, UiRect box)
     {
         float cx = box.X + box.Width * 0.5f;
         float cy = box.Y + box.Height * 0.5f;
         for (int i = slotGrids.Count - 1; i >= 0; i--)
         {
-            if (slotGrids[i].Bounds.Contains(cx, cy)) return slotGrids[i].CellSize;
+            if (slotGrids[i].Bounds.Contains(cx, cy)) return (slotGrids[i].CellW, slotGrids[i].CellH);
         }
 
-        return MathF.Min(box.Width, box.Height);
+        return (box.Width, box.Height);
     }
 
     /// <summary>
