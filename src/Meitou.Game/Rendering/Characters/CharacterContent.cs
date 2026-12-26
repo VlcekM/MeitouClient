@@ -217,6 +217,10 @@ internal sealed class PartMaterial
     /// A person's hair or beard: the strand highlights of the <c>chars2</c> switch.
     /// </summary>
     public bool Strands;
+    /// <summary>
+    /// An animal's body: the original draws it with its creature shader.
+    /// </summary>
+    public bool Animal;
 
     /// <summary>
     /// A procedurally fitted hair mesh (<see cref="HairFit"/>): vertex colour W carries per-vertex interior shadowing AO beneath hats and hoods.
@@ -2995,6 +2999,7 @@ internal sealed class CharacterContent : IDisposable
             HasShirtColour = colour is not null,
             // Animals: fur and hide; a robot race (RACE `is robot`, skeletons) is off by default (docs/character-renderer.md "Skin").
             Skin = c.Animal is null,
+            Animal = c.Animal is not null,
             Mechanical = c.Race.GetBool("is robot"),
             SkinDefault = CharacterRenderer.SkinByDefault(c.Race),
             Race = c.Race.StringId,

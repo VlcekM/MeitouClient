@@ -2864,6 +2864,7 @@ internal sealed unsafe partial class CharacterRenderer : IDisposable
         if (m.VertexColoured) flags |= CharacterShaders.VertexColoured;
         if (m.HairAo) flags |= CharacterShaders.HairAo;
         if (m.Strands) flags |= CharacterShaders.Strands;
+        if (m.Animal) flags |= CharacterShaders.Animal;
         if (m.Bloody && has[CharacterShaders.SlotBlood])
             flags |= CharacterShaders.Bloody;
         if (m.Emissive && has[CharacterShaders.SlotNormal]) flags |= CharacterShaders.Emissive;

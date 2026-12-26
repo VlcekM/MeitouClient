@@ -67,6 +67,8 @@ static class CharacterShaders
         Wound = 1 << 22, Mechanical = 1 << 23,
         // A person's hair or beard (not an animal's fur): strand highlights (the chars2 switch, CharacterSurface).
         Strands = 1 << 24,
+        // An animal's body (creature.hlsl, not character.hlsl): shares bit 24 on ShadeBody (Strands is ShadeHair only).
+        Animal = Strands,
         // A weapon's scabbard (CharacterContent.IsScabbard): its colour says nothing about metal.
         Scabbard = 1 << 25,
         // A held item whose material names a metalness map (objects.hlsl, red channel), in the colour map's slot: a held item is never dyed.
@@ -687,6 +689,7 @@ static class CharacterShaders
             bool cut = false;
             float skin = 0.0;                         // how much of the fragment is bare skin (the Meitou skin switch)
             float bodyBare = 0.0;                     // bare skin share for wetness absorbance (character.hlsl: 1 - saturate(vest + 1 - skinToneMask))
+            float bodyAbsorbs = 1.0;                  // the body's share of the wetness absorbance (character.hlsl: 0.2 + 0.8 * clothing), a robot's too; an animal's whole (creature.hlsl)
             float wetCloth = 0.0;                     // porous fabric share for Meitou wetness gloss cap (1 cloth / underwear, 0.35 leather, 0 hard)
             float hairCover = 0.0, beardCover = 0.0;  // painted hair and beard overlays on the head (character.hlsl dims their wet gloss)
             float headTone = 1.0, headGloss = 0.0;    // the body's skin-tone mask and gloss map, under the clothing (the eyeball's island)
@@ -750,6 +753,7 @@ static class CharacterShaders
                 if ((m.vestCount & 4u) != 0u) vest(m.tex[15], m.tex[16], m.tex[17], flag(f, 8192u), m.shirtColour.rgb, m.diffuseChannel.z, uv, albedo, nm, gloss, skin, sheen, vestCover);
                 bool hasMask = uv.y < 0.0 ? flag(f, 32u) : flag(f, 64u);
                 float bodyClothing = clamp(vestCover + (hasMask ? 1.0 - clamp(tone, 0.0, 1.0) : 0.0), 0.0, 1.0);
+                bodyAbsorbs = flag(f, {{Animal}}u) ? 1.0 : 0.2 + 0.8 * bodyClothing;
                 bodyBare = flag(f, {{Mechanical}}u) ? 0.0 : 1.0 - bodyClothing;
                 wetCloth = flag(f, {{Mechanical}}u) ? 0.0 : max(sheen, underwear * (1.0 - vestCover));
                 swizzled = true;                          // character normals: X in alpha, Y in green
@@ -977,7 +981,10 @@ static class CharacterShaders
             }
             bodyBare *= 1.0 - eyeShare;
             float dryGloss = gloss;
-            if (m.shading != 2u) wetSurface(albedo, gloss, surfaceOn ? metal : 0.0, bodyBare, wetCloth, vSoak);
+            // Below 0 on a body whose gloss map passes 0.5 (a skin texture without an alpha channel, a robot's bare metal): makeWet then takes the gloss towards 0.5,
+            // dry too (character.hlsl, creature.hlsl). An item's (skin.hlsl on glossMult 0, objects.hlsl) is never below 0.
+            float absorbance = m.shading == 1u ? (1.0 - 2.0 * gloss) * bodyAbsorbs : max(1.0 - 2.0 * gloss, 0.0);
+            if (m.shading != 2u) wetSurface(albedo, gloss, surfaceOn ? metal : 0.0, bodyBare, wetCloth, vSoak, absorbance);
             if (m.shading == 1u) gloss *= mix(1.0, 0.4, max(hairCover, beardCover));   // character.hlsl: stop painted hair/beard being shiny
             if ((surfaceParts & 4u) != 0u && m.shading != 2u) skinMicro(n, gloss, dryGloss, skin, vSoak);
             if ((surfaceParts & 32u) != 0u && m.shading != 2u) wetBeads(n, albedo, gloss, dryGloss, surfaceOn ? metal : 0.0, bodyBare, vSoak);

@@ -331,14 +331,14 @@ static class CharacterSurface
         // The game's wetness in the rain (common/wet.hlsl makeWet, character.hlsl: skin takes a fifth of the absorbance), as the world's objects have it; indoors dry; and the water's
         // line. In Meitou (wet world, PBR highlights or Advanced materials), wet cloth darkens without turning glossy like oiled plastic, leather takes a soft damp sheen, and bare
         // skin stays below the specular cube's sharp horizon so wet limbs never read as dipped in oil. The eye is wet already: it keeps its colour and takes the sky's wide lobe.
-        void wetSurface(inout vec3 albedo, inout float gloss, float metal, float bare, float cloth, float soak)
+        void wetSurface(inout vec3 albedo, inout float gloss, float metal, float bare, float cloth, float soak, float absorbance)
         {
             vec4 wet = vec4(albedo, gloss);
             if (view.fogDistance > 0.0)
             {
                 // By the weather out of doors and by the mark the water left (called dry too, character.hlsl); what is under the water now is darker and does not shine.
                 float amount = max(vInterior == 0u ? uWeatherWet.x : 0.0, soak), under = uWeatherWet.w - vWorld.y;
-                makeWet(wet, amount, max(1.0 - 2.0 * gloss, 0.0) * (1.0 - metal) * (1.0 - 0.8 * bare), under, 0.5);
+                makeWet(wet, amount, absorbance * (1.0 - metal), under, 0.5);
                 if (wet.a > gloss && (uWetWorld > 0.5 || uLightModel.x > 0.5 || surfaceOn))
                 {
                     // Porous cloth absorbs water into its weave (matte, dark); leather takes a soft damp sheen (cloth 0.35); bare skin stays low (~0.18)
@@ -354,6 +354,15 @@ static class CharacterSurface
                     wet.a = min(wet.a, max(gloss, cap));
                 }
             }
+            #ifndef CHAR_WORLD_ONLY
+            else if (view.fogDistance < -1.5)
+            {
+                // The original draws the character editor and the portraits with the same materials. In the editor the game sets the water's height far below
+                // (PlayerInterface::setCharacterEditMode): dry. A portrait (-6) stands at height 0, under the water's 100: darker, its gloss as painted.
+                makeWet(wet, 0.0, absorbance * (1.0 - metal), view.fogDistance == -6.0 ? 100.0 : -100.0, 0.5);
+                if (view.fogDistance == -4.0) wet.rgb = albedo;   // Meitou's studio has a brightness of its own
+            }
+            #endif
             albedo = mix(wet.rgb, albedo, eyeShare);
             gloss = mix(wet.a, 0.4, eyeShare);
         }

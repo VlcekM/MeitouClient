@@ -6,7 +6,7 @@ namespace Meitou.Game.Rendering.Sky;
 
 /// <summary>
 /// (Phase 8 stage 2.) A native texture with the sampler state of the GL texture it replaces: <see cref="SamplerDesc.FromGl"/> with the GL parameters
-/// and, on a mipmapped filter, the upscaler's LOD bias (<see cref="IGpuContext.LodBias"/>), as VkGl's <c>SamplerFor</c> made it; the view covers the
+/// and, on a mipmapped filter but a cube map's, the upscaler's LOD bias (<see cref="IGpuContext.LodBias"/>), as VkGl's <c>SamplerFor</c> made it; the view covers the
 /// levels VkGl's covered. For <see cref="LegacyProgram.Bind"/> and the frame globals (no bindless entry of its own). Render thread only.
 /// </summary>
 internal sealed class SampledImage : IDisposable
@@ -32,6 +32,12 @@ internal sealed class SampledImage : IDisposable
     readonly TextureWrapMode _wrap, _wrapR;
 
     /// <summary>
+    /// Whether the shaders name the level they read (a cube map, whose level is a surface's gloss): the upscaler's LOD bias must not move it, and Vulkan
+    /// adds a sampler's bias to an explicit level too.
+    /// </summary>
+    readonly bool _namedLevels;
+
+    /// <summary>
     /// The LOD bias <see cref="_cached"/> was made with (NaN: none yet).
     /// </summary>
     float _cachedBias = float.NaN;
@@ -44,11 +50,13 @@ internal sealed class SampledImage : IDisposable
     /// <summary>
     /// A texture with the GL sampler state it stands for.
     /// </summary>
-    SampledImage(IGpuContext ctx, GpuTexture texture, TextureMinFilter min, TextureMagFilter mag, TextureWrapMode wrap, TextureWrapMode wrapR)
+    SampledImage(IGpuContext ctx, GpuTexture texture, TextureMinFilter min, TextureMagFilter mag, TextureWrapMode wrap, TextureWrapMode wrapR,
+        bool namedLevels = false)
     {
         this._ctx = ctx;
         Texture = texture;
         (this._min, this._mag, this._wrap, this._wrapR) = (min, mag, wrap, wrapR);
+        _namedLevels = namedLevels;
     }
 
     /// <summary>
@@ -61,7 +69,7 @@ internal sealed class SampledImage : IDisposable
     /// </summary>
     public SampledTexture Sampled()
     {
-        float bias = _ctx.LodBias;
+        float bias = _namedLevels ? 0 : _ctx.LodBias;
         if (!(bias == _cachedBias))
         {
             var sampler = _ctx.Samplers.Get(SamplerDesc.FromGl(_min, _mag, _wrap, _wrap, _wrapR, false, DepthFunction.Lequal, false, 1, false, bias));
@@ -177,6 +185,7 @@ internal sealed class SampledImage : IDisposable
     /// A cube map from a DDS file with all its mips (RGBA8), faces in the DDS order (+X, −X, +Y, −Y, +Z, −Z) as layers 0..5 (Vulkan's and
     /// GL's face order); trilinear, clamped to the edge on S, T and R (Vulkan's cube sampling is always seamless, as GL's was with
     /// <c>TEXTURE_CUBE_MAP_SEAMLESS</c>). The GL version's <c>MAX_LEVEL</c> was the file's last level, so its view had the file's levels too.
+    /// Never with the upscaler's LOD bias: every reader asks for a level (docs/formats/lighting.md "The irradiance and specular cubes").
     /// </summary>
     public static SampledImage Cube(IGpuContext ctx, DdsFile dds, string name)
     {
@@ -191,7 +200,7 @@ internal sealed class SampledImage : IDisposable
                 batch.Write(t, level, face, Rect(img.Width, img.Height), img.Pixels);
             }
         return new SampledImage(ctx, t, TextureMinFilter.LinearMipmapLinear, TextureMagFilter.Linear, TextureWrapMode.ClampToEdge,
-            TextureWrapMode.ClampToEdge);
+            TextureWrapMode.ClampToEdge, namedLevels: true);
     }
 
     /// <summary>
