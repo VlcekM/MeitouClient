@@ -2090,15 +2090,15 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
   (a key taken from another action, the game's or a mod's, leaves it, with the same notice; Delete or Backspace unbinds). At start the game's
   bindings are laid first (the player's saved ones included), then each mod action's saved keys, in load order, then the `defaults` (keys
   `Key.G`, buttons `MouseButton.Button4`) of the actions with nothing saved, in load order; a key another action of the general key map
-  holds by then is left out with a log line, so neither a default nor a returning mod takes a key the player chose (a key only build mode's
-  map holds is no conflict, as on the Controls page: [build map](game/ui-input.md#4-action-table)). Escape, F6, Alt, Ctrl and Shift as
+  holds by then is left out with a log line unless the player explicitly shared it. Defaults and returning mods do not take a chosen key
+  (build mode's map is not a conflict: [build map](game/ui-input.md#4-action-table)). Escape, F6, Alt, Ctrl and Shift as
   defaults refuse the mod; Insert (the console on the Vulkan host), Delete and Backspace (the page's unbind keys) are left out with a log
   line, and the page refuses them for a mod's action as reserved. Restore defaults lays every action's defaults again, logging those left
-  out. The player's
-  changes are kept in `meitou.user.json` beside the game's (`modBindings`: mod id, `name`, keys as in `bindings`; an empty value unbinds): an
-  action whose keys were not set on the page since the start keeps the entry it had then (none stays none, even when a saved key was left
-  out); one set there (rebound, unbound, or its key taken for another action) is written as its keys, or dropped when they are the mod's
-  defaults in any order; Restore defaults drops them; a running mod's entries for actions it no longer has are dropped while it still has a
+  out. The player's changes are kept in `meitou.user.json` beside the game's (`modBindings`: mod id, `name`, keys as in `bindings`; a `!`
+  prefix marks a deliberately shared key, an empty value unbinds): an action whose keys were not set on the page since the start keeps its
+  entry (none stays none, even when a saved key was left out); one set there (rebound, unbound, or its key taken for another action) is
+  written as its keys, or dropped when they are the mod's defaults in any order without explicit sharing. Restore defaults drops them;
+  a running mod's entries for actions it no longer has are dropped while it still has a
   key action (a mod updated to have none keeps them); a mod not running keeps its entries; and `modBindings` is not written while it is empty.
   A key a mod's action took from a game action stays off that game action after the mod is removed, as the game's own saved bindings say. A
   press reaches it only when the game view gets the key: not while a text field, the console, the settings, the inspector or the interior

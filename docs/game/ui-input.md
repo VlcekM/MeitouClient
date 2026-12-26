@@ -127,7 +127,7 @@ Put Down (K) and Photo Mode (P, [viewer](../viewer.md#photo-mode)). `toggle_help
 Only the free camera takes numpad camera shortcuts. In that mode a numpad key bound to any action
 outside the build map (these, the time controls or any other) is the game's, not the cinema camera's ([viewer](../viewer.md#cinematic-camera)), unless Ctrl is held or the cinema's editor is open;
 `--duel` keeps the whole numpad for the cinema. The orders hotkeys are not given from the free camera (engine choice). Code mods' key actions
-follow the game's rows and share its rule of one action per key ([modding](../modding.md), "Key actions").
+follow the game's rows ([modding](../modding.md), "Key actions").
 
 Mouse buttons (Meitou only, **Observed**; `HostInput.PlayerButton`): `Select` (default left) and `Command` (right) are rebindable, as is `Orbit` (middle, Ctrl).
 The interface and world logic keep seeing "left" and "right": a physical button bound to Select arrives as left, to Command as right; any other of left,
@@ -139,7 +139,8 @@ Select's and Command's triggers what it is bound to as the key would: the tick's
 players keys through the interface (`PlayerInterface.MouseDown`), the debug menu, photo mode's and the interface keys through the host
 (`HostButton`, both hosts). Build keys take no button (the page refuses one).
 Binding a key already used takes it from the other actions, as the original's map holds one action per key; Delete or Backspace in the
-prompt unbinds. The page scrolls with the wheel, Page Up / Down, or by dragging (or clicking) its scroll bar.
+prompt unbinds. Meitou's Overview also allows intentional sharing through Share (see [native UI](../native-ui.md)); input dispatch rules still apply.
+The page scrolls with the wheel, Page Up / Down, or by dragging (or clicking) its scroll bar.
 
 ### 6. Event dispatch
 

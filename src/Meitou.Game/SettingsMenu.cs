@@ -2197,10 +2197,10 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
         key is Key.LeftControl or Key.RightControl or Key.LeftShift or Key.RightShift or Key.LeftAlt or Key.RightAlt;
 
     /// <summary>
-    /// Binds <paramref name="action"/> to <paramref name="binding"/>, taking it from the actions of its key map that have it; a reserved key is
+    /// Binds <paramref name="action"/> to <paramref name="binding"/>, taking it from other actions of its key map unless explicitly shared; a reserved key is
     /// refused with a notice.
     /// </summary>
-    internal void SetBinding(InputAction action, Binding binding, bool add = false)
+    internal void SetBinding(InputAction action, Binding binding, bool add = false, bool share = false)
     {
         if (RefusedBinding(action, binding, Bindings.ModAction(action) is not null) is { } refusal)
         {
@@ -2216,7 +2216,7 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
         // A mouse button taken from another action is swapped: that action gets this one's old button, so the three buttons can be shuffled (the
         // buttons form a cycle otherwise).
         var previousMouse = replacing ?? (!add ? Bindings.Get(action).Where(b => b.IsMouse).Cast<Binding?>().FirstOrDefault() : null);
-        if (binding.IsMouse && conflicts.Length == 1 && previousMouse is { IsMouse: true } previous && previous != binding)
+        if (!share && binding.IsMouse && conflicts.Length == 1 && previousMouse is { IsMouse: true } previous && previous != binding)
         {
             var other = conflicts[0];
             Bindings.Set(other, [.. Bindings.Get(other).Where(b => b != binding).Append(previous).Distinct()]);
@@ -2226,10 +2226,13 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
         }
 
         // A key taken from other actions leaves them: the original's binding map holds one action per key (docs/game/ui-input.md, Action table).
-        foreach (var other in conflicts) Bindings.Set(other, [.. Bindings.Get(other).Where(b => b != binding)]);
+        if (!share)
+            foreach (var other in conflicts) Bindings.Set(other, [.. Bindings.Get(other).Where(b => b != binding)]);
 
         FinishBinding(action, binding, replacing, add);
-        Notice = conflicts.Length == 0
+        if (share) Bindings.MarkShared(action, binding);
+
+        Notice = share || conflicts.Length == 0
             ? $"{Label(action)} bound to {binding.DisplayName()}."
             : $"{Label(action)} bound to {binding.DisplayName()}, taken from {string.Join(", ", conflicts.Select(Label))}.";
     }
