@@ -13487,3 +13487,15 @@ msgstr "Bonus de dégâts à mains nues des prothèses"
 
 msgid "Fitted prosthetics add their unarmed damage bonus to martial arts attacks. In the game the stat is shown on the item tooltip but never applied."
 msgstr "Les prothèses équipées ajoutent leur bonus de dégâts à mains nues aux attaques d'arts martiaux. Dans le jeu, cette statistique apparaît dans l'infobulle de l'objet mais n'est jamais appliquée."
+
+msgid "Reset controls"
+msgstr "Réinitialiser les commandes"
+
+msgid "Reset controls?"
+msgstr "Réinitialiser les commandes ?"
+
+msgid "Restore all camera settings, mouse options and key bindings to their defaults?"
+msgstr "Restaurer tous les réglages de caméra, options de souris et raccourcis clavier à leurs valeurs par défaut ?"
+
+msgid "Controls restored to defaults."
+msgstr "Commandes restaurées aux valeurs par défaut."

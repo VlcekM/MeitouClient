@@ -13479,3 +13479,15 @@ msgstr "義肢の素手ダメージボーナス"
 
 msgid "Fitted prosthetics add their unarmed damage bonus to martial arts attacks. In the game the stat is shown on the item tooltip but never applied."
 msgstr "装着した義肢の素手ダメージボーナスを武術攻撃に加算します。元のゲームではアイテムのツールチップに表示されるだけで、実際には適用されません。"
+
+msgid "Reset controls"
+msgstr "操作設定をリセット"
+
+msgid "Reset controls?"
+msgstr "操作設定をリセットしますか？"
+
+msgid "Restore all camera settings, mouse options and key bindings to their defaults?"
+msgstr "すべてのカメラ設定、マウスオプション、キー割り当てを既定値に戻しますか？"
+
+msgid "Controls restored to defaults."
+msgstr "操作設定を既定値に戻しました。"

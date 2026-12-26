@@ -13479,3 +13479,15 @@ msgstr "의체 맨손 피해 보너스"
 
 msgid "Fitted prosthetics add their unarmed damage bonus to martial arts attacks. In the game the stat is shown on the item tooltip but never applied."
 msgstr "장착한 의체의 맨손 피해 보너스를 무술 공격에 더합니다. 원본 게임에서는 아이템 툴팁에만 표시되고 실제로는 적용되지 않습니다."
+
+msgid "Reset controls"
+msgstr "조작 초기화"
+
+msgid "Reset controls?"
+msgstr "조작을 초기화할까요?"
+
+msgid "Restore all camera settings, mouse options and key bindings to their defaults?"
+msgstr "모든 카메라 설정, 마우스 옵션 및 키 지정을 기본값으로 복원할까요?"
+
+msgid "Controls restored to defaults."
+msgstr "조작이 기본값으로 복원되었습니다."

@@ -13488,3 +13488,15 @@ msgstr "Waffenloser Schadensbonus von Prothesen"
 
 msgid "Fitted prosthetics add their unarmed damage bonus to martial arts attacks. In the game the stat is shown on the item tooltip but never applied."
 msgstr "Angelegte Prothesen fügen ihren waffenlosen Schadensbonus zu Kampfkunst-Angriffen hinzu. Im Spiel wird dieser Wert im Gegenstands-Tooltip angezeigt, aber nie angewendet."
+
+msgid "Reset controls"
+msgstr "Steuerung zurücksetzen"
+
+msgid "Reset controls?"
+msgstr "Steuerung zurücksetzen?"
+
+msgid "Restore all camera settings, mouse options and key bindings to their defaults?"
+msgstr "Alle Kameraeinstellungen, Mausoptionen und Tastenbelegungen auf ihre Standardwerte zurücksetzen?"
+
+msgid "Controls restored to defaults."
+msgstr "Steuerung auf Standardwerte zurückgesetzt."

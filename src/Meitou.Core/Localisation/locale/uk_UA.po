@@ -13484,3 +13484,15 @@ msgstr "Бонус беззбройної шкоди протезів"
 
 msgid "Fitted prosthetics add their unarmed damage bonus to martial arts attacks. In the game the stat is shown on the item tooltip but never applied."
 msgstr "Встановлені протези додають свій бонус беззбройної шкоди до атак бойовими мистецтвами. У грі ця характеристика показується у підказці предмета, але ніколи не застосовується."
+
+msgid "Reset controls"
+msgstr "Скинути керування"
+
+msgid "Reset controls?"
+msgstr "Скинути керування?"
+
+msgid "Restore all camera settings, mouse options and key bindings to their defaults?"
+msgstr "Відновити всі налаштування камери, параметри миші та призначення клавіш до типових значень?"
+
+msgid "Controls restored to defaults."
+msgstr "Керування відновлено до типових значень."

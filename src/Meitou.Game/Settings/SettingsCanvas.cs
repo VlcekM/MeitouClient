@@ -441,14 +441,25 @@ sealed class SettingsCanvas(SettingsMenu menu)
         float top = SettingsMenu.TitleTop + 3;
         float expandW = Math.Max(96, MathF.Ceiling(TextWidth(Loc.Tr("Expand all"), 12)) + 30);
         float collapseW = Math.Max(104, MathF.Ceiling(TextWidth(Loc.Tr("Collapse all"), 12)) + 30);
-        PaperFoldButton("Collapse all", C(right - expandW - collapseW - 6, top, collapseW, 18), collapse, down: false);
-        PaperFoldButton("Expand all", C(right - expandW, top, expandW, 18), expand, down: true);
+        PaperButton("Collapse all", C(right - expandW - collapseW - 6, top, collapseW, 18), collapse, down: false);
+        PaperButton("Expand all", C(right - expandW, top, expandW, 18), expand, down: true);
     }
 
     /// <summary>
-    /// A parchment-strip fold button with a chevron icon and subtle dark translucent frame.
+    /// A single action button seated on the right end of the parchment page title strip.
     /// </summary>
-    void PaperFoldButton(string label, UiRect at, Action action, bool down)
+    internal void TitleButton(string label, Action action)
+    {
+        float right = menu.ContentWidth - CardPadX;
+        float top = SettingsMenu.TitleTop + 3;
+        float width = Math.Max(96, MathF.Ceiling(TextWidth(Loc.Tr(label), 12)) + 20);
+        PaperButton(label, C(right - width, top, width, 18), action);
+    }
+
+    /// <summary>
+    /// A parchment-strip button with a subtle dark translucent frame and optional chevron icon.
+    /// </summary>
+    void PaperButton(string label, UiRect at, Action action, bool? down = null)
     {
         bool hovered = at.Contains(menu.Pointer.X, menu.Pointer.Y);
         var wash = new Vector4(20 / 255f, 8 / 255f, 6 / 255f, hovered ? 0.22f : 0.10f);
@@ -456,8 +467,17 @@ sealed class SettingsCanvas(SettingsMenu menu)
         Rect(at, wash);
         Frame(at, border);
 
-        Arrow(at.X + 10 * menu.Scale, at.Y + at.Height / 2, down, hovered, size: 0.64f);
-        var textAt = new UiRect(at.X + 18 * menu.Scale, at.Y, at.Width - 22 * menu.Scale, at.Height);
+        UiRect textAt;
+        if (down is { } arrowDown)
+        {
+            Arrow(at.X + 10 * menu.Scale, at.Y + at.Height / 2, arrowDown, hovered, size: 0.64f);
+            textAt = new(at.X + 18 * menu.Scale, at.Y, at.Width - 22 * menu.Scale, at.Height);
+        }
+        else
+        {
+            textAt = new(at.X + 6 * menu.Scale, at.Y, at.Width - 12 * menu.Scale, at.Height);
+        }
+
         Text(label, textAt, 12, PaperInk.On(menu.Player) with { W = hovered ? 1f : 0.86f }, "Center");
         menu.Hits.Add(new(at, action, Label: label));
     }

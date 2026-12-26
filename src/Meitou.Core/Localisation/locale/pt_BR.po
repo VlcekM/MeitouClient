@@ -13903,3 +13903,15 @@ msgstr "Bônus de dano desarmado de próteses"
 
 msgid "Fitted prosthetics add their unarmed damage bonus to martial arts attacks. In the game the stat is shown on the item tooltip but never applied."
 msgstr "Próteses instaladas somam seu bônus de dano desarmado aos ataques de artes marciais. No jogo, o atributo aparece na dica do item, mas nunca é aplicado."
+
+msgid "Reset controls"
+msgstr "Redefinir controles"
+
+msgid "Reset controls?"
+msgstr "Redefinir controles?"
+
+msgid "Restore all camera settings, mouse options and key bindings to their defaults?"
+msgstr "Restaurar todas as configurações de câmera, opções de mouse e atalhos de teclas para os padrões?"
+
+msgid "Controls restored to defaults."
+msgstr "Controles restaurados para os padrões."

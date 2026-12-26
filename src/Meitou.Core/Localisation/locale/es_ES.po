@@ -13487,3 +13487,15 @@ msgstr "Bonificación de daño sin armas de prótesis"
 
 msgid "Fitted prosthetics add their unarmed damage bonus to martial arts attacks. In the game the stat is shown on the item tooltip but never applied."
 msgstr "Las prótesis equipadas añaden su bonificación de daño sin armas a los ataques de artes marciales. En el juego, la estadística se muestra en la descripción del objeto pero nunca se aplica."
+
+msgid "Reset controls"
+msgstr "Restablecer controles"
+
+msgid "Reset controls?"
+msgstr "¿Restablecer controles?"
+
+msgid "Restore all camera settings, mouse options and key bindings to their defaults?"
+msgstr "¿Restaurar todos los ajustes de cámara, opciones de ratón y asignaciones de teclas a sus valores predeterminados?"
+
+msgid "Controls restored to defaults."
+msgstr "Controles restaurados a sus valores predeterminados."

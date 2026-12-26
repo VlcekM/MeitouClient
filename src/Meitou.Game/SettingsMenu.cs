@@ -2311,6 +2311,29 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
     }
 
     /// <summary>
+    /// Every camera setting, mouse option and key binding back to its default, returning the footer notice.
+    /// </summary>
+    string ResetControls()
+    {
+        GamePages.CameraRotateSpeed.Set(Data.World.KenshiCamera.DefaultRotateSpeed);
+        Config.EdgeScroll = true;
+        Config.CameraSmoothing = true;
+        Config.ShiftPanBoost = true;
+        Config.ShiftPanMultiplier = UserConfig.DefaultShiftPanMultiplier;
+        Config.InvertX = false;
+        Config.InvertY = true;
+        Config.SwapMouseButtons = false;
+        KeyMap.SwapButtons = false;
+        Config.CameraMoveSpeed = Data.World.KenshiCamera.DefaultMoveSpeed;
+        Config.CameraZoomSpeed = Data.World.KenshiCamera.DefaultZoomSpeed;
+        CameraChanged?.Invoke();
+        Bindings.ResetToDefaults();
+        Config.KeyboardLayout = KeyboardLayoutMode.Auto;
+        Rebinding = null;
+        return "Controls restored to defaults.";
+    }
+
+    /// <summary>
     /// Restore defaults: every slider (but the time of day and speed) and switch to its value at start, the frame limit 240, the mods' settings and
     /// the other settings to their defaults.
     /// </summary>
@@ -2363,16 +2386,6 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
         GameplayChanged?.Invoke();
         Config.HardwareMouse = false;
         Config.EnhancedHardwareMouse = true;
-        GamePages.CameraRotateSpeed.Set(Data.World.KenshiCamera.DefaultRotateSpeed);
-        Config.EdgeScroll = true;
-        Config.CameraSmoothing = true;
-        Config.ShiftPanBoost = true;
-        Config.ShiftPanMultiplier = UserConfig.DefaultShiftPanMultiplier;
-        Config.InvertX = false;
-        Config.InvertY = true;
-        Config.CameraMoveSpeed = Data.World.KenshiCamera.DefaultMoveSpeed;
-        Config.CameraZoomSpeed = Data.World.KenshiCamera.DefaultZoomSpeed;
-        CameraChanged?.Invoke();
         Config.Tutorials = true;
         Player.MovementMarker = Player.RotationMarker = true;
         Config.MovementMarker = Config.RotationMarker = true;
@@ -2426,8 +2439,7 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
         Player.Chat.Pings.Enabled = Config.ChatPings = true;
         Config.TickAhead = TickAheadMode.Always;
         Config.Downshift = false;
-        Bindings.ResetToDefaults();
-        Config.KeyboardLayout = KeyboardLayoutMode.Auto;
+        ResetControls();
         Config.LookPreset = null;
         Config.FaithfulLook = false;
         Config.KeepAtLow.Clear();
@@ -2736,6 +2748,7 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
         Canvas.Text(Search.Active ? "Search results" : Pages[Page], Canvas.C(SettingsCanvas.CardPadX, TitleTop, cw - 200, TitleHeight), 15.5f,
             PaperInk.On(Player));
         DrawFoldButtons();
+        DrawControlsResetButton();
         float top = PageContentTop;
 
         if (Page == GraphicsPageIndex && !Search.Active)
@@ -2832,6 +2845,25 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
             Grouping.FoldAll(rows, false);
             ScrollOffset = ScrollTarget = 0;
         }, () => Grouping.FoldAll(rows, true));
+    }
+
+    /// <summary>
+    /// Reset controls button on the right end of the Controls page title strip while not searching.
+    /// </summary>
+    void DrawControlsResetButton()
+    {
+        if (Search.Active || Page != ControlsPageIndex) return;
+
+        Canvas.TitleButton("Reset controls", () =>
+        {
+            ResetPending = false;
+            ActiveChoice = null;
+            Rebinding = null;
+            Focus = -1;
+            ConfirmTitle = "Reset controls?";
+            Confirmation = "Restore all camera settings, mouse options and key bindings to their defaults?";
+            PendingAction = ResetControls;
+        });
     }
 
     /// <summary>
