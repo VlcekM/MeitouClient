@@ -44,7 +44,8 @@ public static class Repertoire
     /// <summary>
     /// Whether the character can plan its way out of a bed (<b>Verified</b>, docs/game/ai-tasks.md "Animals in beds"): a character missing a leg
     /// cannot leave a bed on its own (#3692). Otherwise the human (1) and crippled (0x40) repertoires can leave via rows 116, 208 and 257; with
-    /// <see cref="World.AnimalBedFix"/> player animals can leave freely (#3724) and NPC animals can leave when in trouble (<see cref="AnimalInTrouble"/>).
+    /// <see cref="World.AnimalBedFix"/> an animal can leave when in trouble (<see cref="AnimalInTrouble"/>), and a player's also on an order or once
+    /// its wounds have healed (#3724, <see cref="MayGetUp"/>); until then its jobs leave it in the bed it was laid in (#3844).
     /// </summary>
     public static bool CanLeaveBed(World world, CharacterCold cold)
     {
@@ -53,13 +54,50 @@ public static class Repertoire
         int repertoire = Of(world, cold);
         if ((repertoire & (Human | Crippled)) != 0) return true;
 
-        return repertoire == Animal && world.AnimalBedFix && (DecisionSystem.Decides(cold) || AnimalInTrouble(world, cold));
+        return repertoire == Animal && world.AnimalBedFix && (MayGetUp(world, cold) || AnimalInTrouble(world, cold));
     }
 
     /// <summary>
-    /// A character lying in a bed (awake or not) that cannot plan its way out of it: an animal (without <see cref="World.AnimalBedFix"/> or an NPC
-    /// animal out of danger) or a character with a missing leg (#3692). It starts no task but the rows that need no leaving the bed
-    /// (<see cref="TaskType.Idle"/> and <see cref="TaskType.Aoeu"/> Waking up), fights nobody and goes nowhere until someone lifts it out.
+    /// With <see cref="World.AnimalBedFix"/>: whether a player's animal gets out of a bed for what it is told to do: it has an order in its
+    /// queue (one just starting too, which <see cref="PlayerOrders.Holds"/> does not count until its task runs), or it is no longer
+    /// <see cref="Wounded"/>. A pure read.
+    /// </summary>
+    static bool MayGetUp(World world, CharacterCold cold) =>
+        DecisionSystem.Decides(cold) && (cold.OrderQueue.Front is not null || !Wounded(world, cold));
+
+    /// <summary>
+    /// Whether a part the body can heal in its bed is at <see cref="RowStates.RestedPast"/> of its maximum or less. <b>Engine choice</b>: the share
+    /// of the part's own maximum, since <see cref="Bodies.MedicalState.RestedLevel(Meitou.Data.Gameplay.Bodies.RaceData, float)"/> stores the raw
+    /// health, by which a large animal's part of 300 reads as rested at 100. A crushed limb never heals, a part without a maximum has nothing to
+    /// heal, and a robotic part is repaired by a working repair bed alone: counted (as <see cref="Bodies.MedicalState.WorstPart"/> does), they would
+    /// keep the animal in the bed for good.
+    /// </summary>
+    static bool Wounded(World world, CharacterCold cold)
+    {
+        if (cold is not { Medical: { } medical, Race: { } race }) return false;
+
+        bool repairs = InWorkingRepairBed(world, cold);
+        foreach (var p in medical.Parts)
+        {
+            bool heals = (repairs || !p.IsRobotic(race)) && p.Limb != Bodies.LimbState.Crushed && p.MaxHp > 0;
+            if (heals && p.Flesh - p.Stun <= p.MaxHp * RowStates.RestedPast) return true;
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// Whether the character lies in a repair bed that repairs: one without power or in ruins does nothing for its sleeper.
+    /// </summary>
+    static bool InWorkingRepairBed(World world, CharacterCold cold) =>
+        cold is { InSomething: Locks.HeldState.Bed, InWhat: { } id } && world.Fixtures.Find(id) is { } bed
+        && world.SystemOf<Bodies.BodySystem>()?.BedEffect(world, bed) is (Bodies.BedKind.RepairBed, > 0);
+
+    /// <summary>
+    /// A character lying in a bed (awake or not) that cannot plan its way out of it: an animal (without <see cref="World.AnimalBedFix"/>, or out of
+    /// danger and an NPC's or a wounded one with no order) or a character with a missing leg (#3692). It starts no task but the rows that
+    /// need no leaving the bed (<see cref="TaskType.Idle"/> and <see cref="TaskType.Aoeu"/> Waking up), fights nobody and goes nowhere until someone
+    /// lifts it out.
     /// </summary>
     public static bool StuckInBed(World world, CharacterCold cold) => cold.InSomething == Locks.HeldState.Bed && !CanLeaveBed(world, cold);
 
@@ -82,16 +120,16 @@ public static class Repertoire
 
     /// <summary>
     /// With <see cref="World.AnimalBedFix"/> (Fixes settings, Meitou): the animal's danger score is above 0 (<see cref="AiSystem.SleepDanger"/>, the
-    /// score that gets a person out of bed through goal 208: attacked, an enemy sensed, an alarm of its town near, a stranger in its home).
+    /// score that gets a person out of bed through goal 208: attacked, an enemy sensed, an alarm of its town near, a stranger in its home). A
+    /// player's animal only once a fight is on it (<b>engine choice</b>): an enemy it merely senses would send a wounded one off to its jobs.
     /// </summary>
     static bool AnimalInTrouble(World world, CharacterCold cold)
     {
-        if (!world.AnimalBedFix || cold.Ai is not { } mind || AiSystem.BoardOf(mind, mind.Squad) is not { } board
-            || world.SystemOf<AiSystem>() is not { } ai)
-            return false;
-        if (!world.Characters.TryResolveNext(cold.Id, out int slot)) return false;
+        if (!world.AnimalBedFix || !world.Characters.TryResolveNext(cold.Id, out int slot)) return false;
+        if (DecisionSystem.Decides(cold)) return world.SystemOf<Aggro.AggroSystem>()?.SensesOf(slot) is { Threats.Count: > 0 };
 
-        return ai.SleepDanger(world, board, slot, cold) > 0;
+        return cold.Ai is { } mind && AiSystem.BoardOf(mind, mind.Squad) is { } board && world.SystemOf<AiSystem>() is { } ai
+            && ai.SleepDanger(world, board, slot, cold) > 0;
     }
 }
 
