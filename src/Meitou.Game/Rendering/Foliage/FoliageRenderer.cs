@@ -436,14 +436,14 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
     /// </summary>
     public bool GpuCull { get; set; } = true;
     /// <summary>
-    /// How long a plant takes to fade in once its zone is laid out and its mesh is in, in seconds (0: at once; the offscreen pictures). Engine
-    /// choice, as the objects' (docs/render-foliage.md "Fade in").
+    /// How long a plant takes to fade in once its zone is laid out and its mesh and textures are in, in seconds (0: at once; the offscreen pictures).
+    /// Engine choice, as the objects' (docs/render-foliage.md "Fade in").
     /// </summary>
     public float AppearFade;
 
     /// <summary>
-    /// Counts the groups first laid out and the meshes come in: the traced scene gathers its foliage again when it changes, so a new plant's
-    /// shadow comes with it.
+    /// Counts the groups first laid out and the meshes come in with their textures: the traced scene gathers its foliage again when it changes, so a
+    /// new plant's shadow comes with it.
     /// </summary>
     internal int AppearGeneration { get; private set; }
 
@@ -527,7 +527,7 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
     /// <summary>
     /// Streaming diagnostics (the fly benchmark), ground distances from the eye, infinity when none: the nearest zone within the
     /// <see cref="NearReach"/> not laid out whole yet, the nearest within the <see cref="FarReach"/> not laid out at all, and the nearest zone with a
-    /// group in range whose mesh is not resident (since the last <see cref="Update"/>).
+    /// group in range whose mesh or textures are not in (since the last <see cref="Update"/>).
     /// </summary>
     public float NearestIncompleteZone { get; private set; } = float.PositiveInfinity;
     /// <summary>
@@ -535,7 +535,7 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
     /// </summary>
     public float NearestUnlaidZone { get; private set; } = float.PositiveInfinity;
     /// <summary>
-    /// See <see cref="NearestIncompleteZone"/>: the nearest zone with a group in range whose mesh is not resident.
+    /// See <see cref="NearestIncompleteZone"/>: the nearest zone with a group in range whose mesh or textures are not in.
     /// </summary>
     public float NearestMissingMesh { get; private set; } = float.PositiveInfinity;
     /// <summary>
@@ -915,12 +915,32 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
         if (!live || watch.Elapsed.TotalMilliseconds < 0.50) TrimResident(eye, force: settling);
         if (!live || watch.Elapsed.TotalMilliseconds < 0.90) _textures.Pump(wait: settling, max: settling ? 64 : Covered ? 8 : 1);
         RunUploadSteps(watch, budget, live);
+        NoteDrawable();
         FlushMessages();
         if (!live || watch.Elapsed.TotalMilliseconds < 0.95) UpdateImpostors(eye, settling);
         PollTimers(wait: false);
         if (!settling && watch.Elapsed.TotalMilliseconds > 8)
             SpikeLog.Note("slow foliage update", ms: watch.Elapsed.TotalMilliseconds);
         LastUpdateMs = watch.Elapsed.TotalMilliseconds;
+    }
+
+    /// <summary>
+    /// The meshes that came in with all their textures since the last update, and those whose textures went, into
+    /// <see cref="FoliageMeshAsset.Drawable"/>: without its textures a plant would be a white card, uncut (docs/render-foliage.md "Fade in").
+    /// </summary>
+    void NoteDrawable()
+    {
+        foreach (var a in _assetsByMesh.Values)
+        {
+            bool drawable = a.Resident && a.TexturesSettled;
+            if (drawable == a.Drawable) continue;
+
+            a.Drawable = drawable;
+            if (!drawable) continue;
+
+            a.DrawableAt = Environment.TickCount64;
+            AppearGeneration++;
+        }
     }
 
     /// <summary>
@@ -1685,9 +1705,9 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
     }
 
     /// <summary>
-    /// When a group's plants became drawable: laid out and their mesh in, the later.
+    /// When a group's plants became drawable: laid out, and their mesh and its textures in, the later.
     /// </summary>
-    internal static long AppearedAt(FoliageGroup g) => Math.Max(g.LaidOut, g.Asset.ResidentAt);
+    internal static long AppearedAt(FoliageGroup g) => Math.Max(g.LaidOut, g.Asset.DrawableAt);
 
     /// <summary>
     /// How much of a plant that became drawable at <paramref name="appeared"/> shows <paramref name="now"/>: 0 then, 1 from
@@ -2402,8 +2422,6 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
             a.Bytes = bytesTotal[0];
             a.LastUsed = Environment.TickCount64;
             a.Resident = true;
-            a.ResidentAt = Environment.TickCount64;
-            AppearGeneration++;
             a.Uploading = false;
             _residentStamp++;
             _residentMeshBytes += a.Bytes;
@@ -2532,11 +2550,7 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
                 bool impostorOnly = Impostors && a.Impostor?.Textures is not null && near > DistanceFor(a) * 1.25f;
                 Offer(a.MainMaterial, impostorOnly || behindCone ? 1e6f : near / (a.MainTexel * scale));
                 Offer(a.LeavesMaterial, impostorOnly || behindCone ? 1e6f : near / (a.LeavesTexel * scale));
-                foreach (var m in (ReadOnlySpan<FoliageMaterial?>)[a.MainMaterial, a.LeavesMaterial])
-                {
-                    // reading a key counts as use (WorldTexture.Key)
-                    if (m is not null) _ = (m.Diffuse?.Key, m.Normal?.Key, m.Diffuse2?.Key, m.Normal2?.Key);
-                }
+                a.UseTextures();
             }
         }
         _textures.CommitNeeds();
@@ -2550,7 +2564,7 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
             a.Main = a.Leaves = null;
             a.RayMesh = null;
             DropLods(a);
-            a.Resident = false;
+            a.Resident = a.Drawable = false;
             _residentMeshBytes -= a.Bytes;
             a.Bytes = 0;
             _meshUnloads++;
@@ -3156,9 +3170,10 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
                 float range = Math.Min(full, maxRange), band = range < full ? Math.Min(fullBand,
                     range * 0.25f) : fullBand;   // maxRange: the reflection draws a shorter range
                 if (zoneDistance > range) continue;
-                if (!g.Asset.Resident)
+                if (!g.Asset.Drawable)
                 {
-                    Reload(g.Asset, zoneDistance);
+                    if (g.Asset.Resident) g.Asset.UseTextures();
+                    else Reload(g.Asset, zoneDistance);
                     if (!g.Asset.Failed) NearestMissingMesh = Math.Min(NearestMissingMesh, zoneDistance);
                     continue;
                 }
@@ -5359,8 +5374,8 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
     internal int RayGeneration => _rays.Generation;
 
     /// <summary>
-    /// A stamp over the resident groups of laid-out zones within <paramref name="range"/> of <paramref name="eye"/>: changes when a zone, mesh or
-    /// generated rock level set within that sphere becomes resident, unaffected by streaming farther out.
+    /// A stamp over the drawable groups of laid-out zones within <paramref name="range"/> of <paramref name="eye"/>: changes when a zone, mesh or
+    /// generated rock level set within that sphere becomes drawable, unaffected by streaming farther out.
     /// </summary>
     internal ulong RayStamp(Vector3 eye, float range)
     {
@@ -5374,7 +5389,7 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
             foreach (var g in state.Groups)
             {
                 var a = g.Asset;
-                if (!a.Resident || a.Main is not { } main) continue;
+                if (!a.Drawable || a.Main is not { } main) continue;
 
                 ulong h = (ulong)(uint)RuntimeHelpers.GetHashCode(main);
                 h = (h ^ ((ulong)g.LaidOut * 0xBF58476D1CE4E5B9UL)) * 0x94D049BB133111EBUL;

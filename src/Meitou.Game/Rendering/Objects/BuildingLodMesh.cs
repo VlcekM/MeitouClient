@@ -1376,12 +1376,8 @@ sealed class ObjectPartMaterial(SurfaceMaterial? material, WorldTexture? diffuse
     /// <summary>
     /// Every texture is resident or known to be missing (a picture drawn now will not change as textures arrive).
     /// </summary>
-    public bool TexturesSettled => Settled(diffuse) && Settled(normal) && Settled(diffuse2) && Settled(normal2);
-
-    /// <summary>
-    /// Whether a texture is absent, resident or known to be missing.
-    /// </summary>
-    static bool Settled(WorldTexture? t) => t is null || t.Native is not null || t.State == WorldTexture.Residency.Missing;
+    public bool TexturesSettled =>
+        WorldTexture.Settled(diffuse) && WorldTexture.Settled(normal) && WorldTexture.Settled(diffuse2) && WorldTexture.Settled(normal2);
 }
 
 /// <summary>

@@ -42,10 +42,13 @@ With the switch on (Meitou, the default) large meshes are still drawn far by des
 
 Engine choice (the original shows a laid-out plant at once). In the game a tree, bush or rock fades in over 0.5 s (`FoliageRenderer.AppearFade`)
 from the moment it is drawable (`AppearedAt`): its group first laid out (`FoliageGroup.LaidOut`; a zone laid out again at another tier gives
-the groups it already had their first time, `FirstLaidOut`) or its mesh come in (`FoliageMeshAsset.ResidentAt`), the later. The gain
+the groups it already had their first time, `FirstLaidOut`) or its mesh and textures come in (`FoliageMeshAsset.DrawableAt`), the later. The gain
 (`AppearGain`, a smoothstep) multiplies the range fade in both culls (`FoliageGroupRange.Gain`, `FoliageCullChunk.Gain`), so the mesh's dither
 shows it; a TERRAIN-mode rock, which has no dither, comes at the middle of it. In the cascades a group casts whole from the middle of the fade
 (`CollectWork`). The traced sun takes each plant's share: [render-shadows](render-shadows.md#traced-sun). The offscreen pictures have no fade.
+Until every texture of its materials is resident or known missing a mesh is not drawn, casts nothing and is not traced (`FoliageMeshAsset.Drawable`,
+set by `FoliageRenderer.NoteDrawable`; the rule of [arriving buildings](render-objects.md#arriving-buildings)): with the stand-in texture and no
+cut-out mask it was a solid white card (#3846). Grass waits for its sprite the same way.
 **Observed** (a hidden session, a new game, a tree and rocks on open ground at 16:00 with the traced sun, every group marked as just laid out
 and the fade stretched to 6 s to capture it): the tree and its ground shadow rise together, the rocks arrive halfway.
 
