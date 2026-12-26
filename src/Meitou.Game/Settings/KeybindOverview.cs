@@ -365,18 +365,18 @@ sealed class KeybindOverview(SettingsMenu menu)
 
         float rowsTop = top + 37;
         menu.Viewport = canvas.C(0, rowsTop, width, menu.ViewportBottom - rowsTop);
-        var assignments = _model.Assignments(selected);
-        var rows = assignments.Where(Filter.MatchesAssignment)
-            .OrderByDescending(a => _model.IsInLayer(a, selected))
-            .ThenBy(a => a.Binding.Modifiers)
-            .Select(Describe)
-            .ToArray();
+        var assignments = Filter.Active
+            ? _model.AllAssignments.Where(Filter.MatchesAssignment)
+                .OrderByDescending(a => a.Binding == selected)
+                .ThenByDescending(a => a.Binding?.Plain == selected.Plain)
+            : _model.Assignments(selected).OrderByDescending(a => _model.IsInLayer(a, selected)).ThenBy(a => a.Binding?.Modifiers);
+        var rows = assignments.Select(Describe).ToArray();
 
         menu.MaxScroll = Math.Max(0, rows.Sum(r => r.Height + 4) * menu.Scale - menu.Viewport.Height);
         menu.Motion.AdvanceScroll();
         if (rows.Length == 0)
         {
-            DrawEmpty(rowsTop, usage, Filter.Active && (assignments.Count > 0 || !Filter.MatchesKey(selected, assignments)));
+            DrawEmpty(rowsTop, usage, Filter.Active);
             return;
         }
 
@@ -389,31 +389,40 @@ sealed class KeybindOverview(SettingsMenu menu)
     }
 
     /// <summary>
-    /// The selected combination and its status; an unassigned, non-reserved combination can be added to an action.
+    /// The selected combination and its status, with reassignment or intentional sharing of an occupied key.
     /// </summary>
     void DrawDetailsHeader(Binding selected, KeybindUsage usage, float top)
     {
         var canvas = menu.Canvas;
         float width = menu.ContentWidth;
-        bool assignable = usage != KeybindUsage.Locked && !_model.Assignments(selected).Any(a => a.Binding == selected);
-        float right = assignable ? width - 210 : width;
+        bool assignable = usage != KeybindUsage.Locked;
+        bool occupied = assignable && _model.Assignments(selected).Any(a => a.Binding == selected);
+        float right = assignable ? width - (occupied ? 308 : 210) : width;
         float statusX = right - 160;
         canvas.Surface(canvas.C(0, top, width, 31), "button");
-        canvas.Text(selected.DisplayName(), canvas.C(12, top, statusX - 24, 31), 16, SettingsCanvas.LightInk, translate: false);
+        if (Filter.Active)
+        {
+            float keyX = 12 + canvas.TextWidth(Loc.Tr("Search results"), 16) + 16;
+            canvas.Text("Search results", canvas.C(12, top, keyX - 20, 31), 16, SettingsCanvas.LightInk);
+            canvas.Text(selected.DisplayName(), canvas.C(keyX, top, statusX - keyX - 12, 31), 16, SettingsCanvas.LightInk, translate: false);
+        }
+        else canvas.Text(selected.DisplayName(), canvas.C(12, top, statusX - 24, 31), 16, SettingsCanvas.LightInk, translate: false);
         canvas.Text(UsageLabel(usage), canvas.C(statusX, top, right - statusX - 12, 31), 13, UsageInk(usage), "Right VCenter",
             translate: false);
         if (assignable)
         {
-            var button = canvas.C(width - 202, top + 3, 194, 25);
-            var anchor = canvas.C(width - 474, top + 3, 466, 25);
+            var button = canvas.C(right + 8, top + 3, 194, 25);
+            var anchor = canvas.C(width - 348, top + 3, 340, 25);
             canvas.Button("Assign a control", button, () => ChooseAction(selected, anchor));
+            if (occupied)
+                canvas.Button("Share", canvas.C(width - 100, top + 3, 92, 25), () => ChooseAction(selected, anchor, share: true));
         }
     }
 
     /// <summary>
     /// The existing settings choice popup lists the actions that can take this combination, including unbound mod actions.
     /// </summary>
-    void ChooseAction(Binding binding, UiRect anchor)
+    void ChooseAction(Binding binding, UiRect anchor, bool share = false)
     {
         var actions = menu.Bindings.Actions.Where(SettingsMenu.CanEditBinding)
             .Where(a => !menu.Bindings.Get(a).Contains(binding))
@@ -422,7 +431,7 @@ sealed class KeybindOverview(SettingsMenu menu)
 
         var labels = actions.Select(a => menu.Bindings.ModAction(a) is { } mod
             ? $"{mod.OwnerName}: {mod.ShownLabel}" : Loc.Tr(SettingsMenu.ActionLabel(a))).ToArray();
-        menu.OpenChoice(new(() => labels, () => 0, i => menu.SetBinding(actions[i], binding, add: true)), anchor);
+        menu.OpenChoice(SettingsMenu.Choice.Searchable(labels, i => menu.SetBinding(actions[i], binding, add: true, share: share)), anchor);
     }
 
     /// <summary>
@@ -475,11 +484,12 @@ sealed class KeybindOverview(SettingsMenu menu)
         var canvas = menu.Canvas;
         var clip = menu.Viewport;
         float width = menu.ContentWidth;
-        bool active = _model.IsInLayer(row.Assignment, selected);
+        bool active = Filter.Active || _model.IsInLayer(row.Assignment, selected);
         var ink = row.Assignment.Conflict ? UsageInk(KeybindUsage.Conflict)
             : active ? UsageInk(row.Assignment.Mod is null ? KeybindUsage.Game : KeybindUsage.Mod) : SettingsCanvas.MainInk;
 
-        canvas.Text(row.Assignment.Binding.DisplayName(), canvas.C(12, y, width * 0.21f - 18, row.Height), 13, ink, clip: clip, translate: false);
+        string binding = row.Assignment.Binding?.DisplayName() ?? Loc.Tr("Unbound");
+        canvas.Text(binding, canvas.C(12, y, width * 0.21f - 18, row.Height), 13, ink, clip: clip, translate: false);
         DrawRowAction(row, width, y, ink);
         DrawRowOwner(row, width, y, ink);
         if (SettingsMenu.CanEditBinding(row.Assignment.Action))

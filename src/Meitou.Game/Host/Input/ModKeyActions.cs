@@ -194,6 +194,11 @@ sealed class ModKeyBindings(IReadOnlyList<ModKeyAction> actions)
     readonly HashSet<InputAction> _touched = [];
 
     /// <summary>
+    /// Keys the player deliberately shared with another action, saved with a ! prefix.
+    /// </summary>
+    readonly Dictionary<InputAction, HashSet<Binding>> _shared = [];
+
+    /// <summary>
     /// The actions, in load order.
     /// </summary>
     public IReadOnlyList<ModKeyAction> Actions => actions;
@@ -215,7 +220,7 @@ sealed class ModKeyBindings(IReadOnlyList<ModKeyAction> actions)
 
     /// <summary>
     /// The start, after the game's bindings are set: every action with a saved entry (<paramref name="saved"/>) takes its saved keys, in load order,
-    /// then every other action its defaults, in load order; a key another action holds by then is left out. Returns a line for each key left out.
+    /// then every other action its defaults, in load order; a key another action holds by then is left out unless explicitly shared. Returns the problems.
     /// </summary>
     public List<string> Start(InputBindings bindings, IReadOnlyDictionary<string, Dictionary<string, string>>? saved)
     {
@@ -223,6 +228,7 @@ sealed class ModKeyBindings(IReadOnlyList<ModKeyAction> actions)
         var texts = actions.Select(a => saved is null ? null : Saved(saved, a)).ToList();
 
         // Every action lets go of what it held (a second start), then the saved ones take their keys before any default is laid.
+        _shared.Clear();
         foreach (var action in actions) bindings.Set(action.Action);
         for (int i = 0; i < actions.Count; i++)
             if (texts[i] is { } text) Lay(bindings, actions[i], Parse(actions[i], text, problems), "saved", problems);
@@ -239,6 +245,7 @@ sealed class ModKeyBindings(IReadOnlyList<ModKeyAction> actions)
     public List<string> Reset(InputBindings bindings)
     {
         var problems = new List<string>();
+        _shared.Clear();
         foreach (var action in actions) bindings.Set(action.Action);
         foreach (var action in actions) Lay(bindings, action, action.Defaults, "default", problems);
 
@@ -247,7 +254,7 @@ sealed class ModKeyBindings(IReadOnlyList<ModKeyAction> actions)
     }
 
     /// <summary>
-    /// Gives <paramref name="action"/> those of <paramref name="keys"/> that no other action holds and the game view can receive; the others are
+    /// Gives <paramref name="action"/> the keys the game view can receive that are free or explicitly shared; the others are
     /// left out with a line naming <paramref name="kind"/> ("saved" or "default").
     /// </summary>
     void Lay(InputBindings bindings, ModKeyAction action, IEnumerable<Binding> keys, string kind, List<string> problems)
@@ -257,7 +264,7 @@ sealed class ModKeyBindings(IReadOnlyList<ModKeyAction> actions)
         {
             if (InputBindings.Reserved(binding) || InputBindings.HostKey(binding))
                 problems.Add($"{action.Owner}: {action.Name} {kind} {binding} is kept by the game; left out");
-            else if (bindings.Holder(binding, action.Action) is { } other)
+            else if (!Shared(action.Action, binding) && bindings.Holder(binding, action.Action) is { } other)
                 problems.Add($"{action.Owner}: {action.Name} {kind} {binding} is {Name(other)}'s; left out");
             else if (!kept.Contains(binding)) kept.Add(binding);
         }
@@ -279,7 +286,30 @@ sealed class ModKeyBindings(IReadOnlyList<ModKeyAction> actions)
     /// <summary>
     /// Notes that <paramref name="action"/>'s keys were set (<see cref="InputBindings.Set"/>).
     /// </summary>
-    public void Touch(InputAction action) => _touched.Add(action);
+    public void Touch(InputAction action, IReadOnlyList<Binding> keys)
+    {
+        _touched.Add(action);
+        if (!_shared.TryGetValue(action, out var shared)) return;
+
+        shared.IntersectWith(keys);
+        if (shared.Count == 0) _shared.Remove(action);
+    }
+
+    /// <summary>
+    /// Records explicit sharing so that the choice survives saving even when the key is a mod's default.
+    /// </summary>
+    public void Share(InputAction action, Binding binding)
+    {
+        if (!_shared.TryGetValue(action, out var keys)) _shared[action] = keys = [];
+        keys.Add(binding);
+        _touched.Add(action);
+    }
+
+    /// <summary>
+    /// Whether a key was deliberately shared rather than an accidental conflict with another action.
+    /// </summary>
+    bool Shared(InputAction action, Binding binding) =>
+        _shared.TryGetValue(action, out var keys) && keys.Contains(binding);
 
     /// <summary>
     /// The saved text of <paramref name="action"/>; null when none was saved.
@@ -290,12 +320,17 @@ sealed class ModKeyBindings(IReadOnlyList<ModKeyAction> actions)
     /// <summary>
     /// The keys of a saved <paramref name="text"/>; an unknown one is skipped with a line.
     /// </summary>
-    static List<Binding> Parse(ModKeyAction action, string text, List<string> problems)
+    List<Binding> Parse(ModKeyAction action, string text, List<string> problems)
     {
         var keys = new List<Binding>();
         foreach (var token in text.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
         {
-            if (Binding.TryParse(token, out var binding)) keys.Add(binding);
+            bool shared = token.StartsWith('!');
+            if (Binding.TryParse(shared ? token[1..] : token, out var binding))
+            {
+                keys.Add(binding);
+                if (shared) Share(action.Action, binding);
+            }
             else problems.Add($"{action.Owner}: {action.Name}: unknown binding '{token}'");
         }
         return keys;
@@ -304,7 +339,7 @@ sealed class ModKeyBindings(IReadOnlyList<ModKeyAction> actions)
     /// <summary>
     /// <paramref name="saved"/> (copied) with the running mods' actions as they are now. An action the player has not touched since the start gets
     /// back the entry it had then (none stays none; Restore defaults leaves none); a touched one is saved as text (empty: unbound), or dropped when its
-    /// keys are the mod's defaults (in any order). A running mod's entries for actions it no longer has are dropped while it still has an action;
+    /// keys are the mod's defaults (in any order) without explicit sharing. A running mod's entries for actions it no longer has are dropped while it still has an action;
     /// other mods' are kept. Null when nothing is left.
     /// </summary>
     public Dictionary<string, Dictionary<string, string>>? Changes(InputBindings bindings, Dictionary<string, Dictionary<string, string>>? saved)
@@ -313,7 +348,7 @@ sealed class ModKeyBindings(IReadOnlyList<ModKeyAction> actions)
         DropRemoved(result);
         foreach (var action in actions)
         {
-            string now = InputBindings.Text(bindings.Get(action.Action));
+            var keys = bindings.Get(action.Action);
             if (!result.TryGetValue(action.Owner, out var mine)) result[action.Owner] = mine = [];
 
             if (!_touched.Contains(action.Action))
@@ -321,8 +356,8 @@ sealed class ModKeyBindings(IReadOnlyList<ModKeyAction> actions)
                 if (_entries.TryGetValue(action.Action, out var entry)) mine[action.Name] = entry;
                 else mine.Remove(action.Name);
             }
-            else if (bindings.Get(action.Action).ToHashSet().SetEquals(action.Defaults)) mine.Remove(action.Name);
-            else mine[action.Name] = now;
+            else if (!_shared.ContainsKey(action.Action) && keys.ToHashSet().SetEquals(action.Defaults)) mine.Remove(action.Name);
+            else mine[action.Name] = string.Join(",", keys.Select(b => Shared(action.Action, b) ? "!" + b.ToString() : b.ToString()));
         }
         foreach (var (mod, mine) in result.ToList())
             if (mine.Count == 0) result.Remove(mod);

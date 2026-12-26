@@ -99,6 +99,11 @@ sealed class SettingsCanvas(SettingsMenu menu)
     internal const int ChoiceVisibleRows = 6, ChoiceRowHeight = 24;
 
     /// <summary>
+    /// Space above a searchable choice's rows, including the filter field and its gap.
+    /// </summary>
+    const int ChoiceFilterHeight = 29;
+
+    /// <summary>
     /// The list whose fade-in is running.
     /// </summary>
     internal SettingsMenu.Choice? AnimatedChoice;
@@ -495,7 +500,7 @@ sealed class SettingsCanvas(SettingsMenu menu)
     /// <summary>
     /// A page-local filter field showing its prompt, or its text and native selection when being edited.
     /// </summary>
-    internal void FilterBox(string id, string prompt, UiRect box, TextField field, bool focused, Action press)
+    internal void FilterBox(string id, string prompt, UiRect box, TextField field, bool focused, Action press, bool showPromptWhenFocused = false)
     {
         bool lit = focused || box.Contains(menu.Pointer.X, menu.Pointer.Y);
         Rect(box, new(0.06f, 0.05f, 0.04f, 0.95f));
@@ -503,10 +508,11 @@ sealed class SettingsCanvas(SettingsMenu menu)
         menu.Hits.Add(new(box, press, Label: prompt));
 
         var textAt = box with { X = box.X + 7 * menu.Scale, Width = box.Width - 14 * menu.Scale };
-        if (!focused && field.Text.Length == 0)
+        if (field.Text.Length == 0 && (!focused || showPromptWhenFocused))
         {
-            Text(prompt, textAt, 13.5f, MutedInk);
-            return;
+            var promptAt = focused ? textAt with { X = textAt.X + 4 * menu.Scale, Width = textAt.Width - 4 * menu.Scale } : textAt;
+            Text(prompt, promptAt, 13.5f, MutedInk);
+            if (!focused) return;
         }
 
         menu.Controls.Add(new(id, "EditBox", textAt, field.Text, "", "", true,
@@ -1116,13 +1122,24 @@ sealed class SettingsCanvas(SettingsMenu menu)
         var options = choice.Options();
         int count = Math.Min(ChoiceVisibleRows, options.Count);
         menu.ChoiceScroll = Math.Clamp(menu.ChoiceScroll, 0, Math.Max(0, options.Count - count));
-        var at = ChoiceBounds(options.Count);
+        bool searchable = choice.Filter is not null;
+        var at = ChoiceBounds(options.Count, searchable);
         bool scrollable = options.Count > count;
+        float rowsTop = at.Y + (5 + (searchable ? ChoiceFilterHeight : 0)) * menu.Scale;
         Surface(at, "window");
+        if (choice.Filter is { } filter)
+        {
+            var box = ChoiceFilterBounds(options.Count);
+            FilterBox("choice-filter", "Search", box, filter, true, () => menu.PressTextField(filter, box, menu.Pointer),
+                showPromptWhenFocused: true);
+            if (count == 0)
+                Text("No matches", new(at.X, rowsTop, at.Width, 20 * menu.Scale), 13, MutedInk, "Center");
+        }
+
         for (int i = 0; i < count; i++)
         {
             int index = menu.ChoiceScroll + i;
-            var optionAt = new UiRect(at.X + 5 * menu.Scale, at.Y + (5 + i * ChoiceRowHeight) * menu.Scale,
+            var optionAt = new UiRect(at.X + 5 * menu.Scale, rowsTop + i * ChoiceRowHeight * menu.Scale,
                 at.Width - (scrollable ? 25 : 10) * menu.Scale, 20 * menu.Scale);
 
             // An option that cannot be chosen is greyed text with no click target.
@@ -1144,7 +1161,7 @@ sealed class SettingsCanvas(SettingsMenu menu)
         if (scrollable)
         {
             float row = ChoiceRowHeight * menu.Scale;
-            menu.DrawScrollbar(ChoiceScrollTrack(options.Count), (options.Count - count) * row, menu.ChoiceScroll * row, choice: true);
+            menu.DrawScrollbar(ChoiceScrollTrack(options.Count, searchable), (options.Count - count) * row, menu.ChoiceScroll * row, choice: true);
         }
         menu.Motion.Opacity(first, MenuMotion.Ease(_choiceProgress));
     }
@@ -1152,20 +1169,36 @@ sealed class SettingsCanvas(SettingsMenu menu)
     /// <summary>
     /// Bounds of a drop-down below its anchor, kept within the settings window.
     /// </summary>
-    UiRect ChoiceBounds(int optionCount)
+    UiRect ChoiceBounds(int optionCount, bool searchable)
     {
-        float h = (Math.Min(ChoiceVisibleRows, optionCount) * ChoiceRowHeight + 10) * menu.Scale;
-        float y = Math.Min(ChoiceAnchor.Y + ChoiceAnchor.Height + 4 * menu.Scale, menu.Bounds.Y + menu.Bounds.Height - 20 * menu.Scale - h);
+        int count = Math.Min(ChoiceVisibleRows, optionCount);
+        if (searchable) count = Math.Max(1, count);
+
+        float header = searchable ? ChoiceFilterHeight : 0;
+        float h = (count * ChoiceRowHeight + 10 + header) * menu.Scale;
+        float maxHeight = searchable ? (ChoiceVisibleRows * ChoiceRowHeight + 10 + header) * menu.Scale : h;
+        float y = Math.Min(ChoiceAnchor.Y + ChoiceAnchor.Height + 4 * menu.Scale,
+            menu.Bounds.Y + menu.Bounds.Height - 20 * menu.Scale - maxHeight);
         return new(ChoiceAnchor.X, y, ChoiceAnchor.Width, h);
+    }
+
+    /// <summary>
+    /// The searchable drop-down's text field, above its results.
+    /// </summary>
+    internal UiRect ChoiceFilterBounds(int optionCount)
+    {
+        var at = ChoiceBounds(optionCount, true);
+        return new(at.X + 5 * menu.Scale, at.Y + 5 * menu.Scale, at.Width - 10 * menu.Scale, 25 * menu.Scale);
     }
 
     /// <summary>
     /// The drop-down scrollbar's resting track, inside its right edge and aligned with its options.
     /// </summary>
-    internal UiRect ChoiceScrollTrack(int optionCount)
+    internal UiRect ChoiceScrollTrack(int optionCount, bool searchable)
     {
-        var at = ChoiceBounds(optionCount);
-        return new(at.X + at.Width - 12 * menu.Scale, at.Y + 5 * menu.Scale, 4 * menu.Scale, at.Height - 10 * menu.Scale);
+        var at = ChoiceBounds(optionCount, searchable);
+        float header = searchable ? ChoiceFilterHeight * menu.Scale : 0;
+        return new(at.X + at.Width - 12 * menu.Scale, at.Y + 5 * menu.Scale + header, 4 * menu.Scale, at.Height - 10 * menu.Scale - header);
     }
 
     /// <summary>

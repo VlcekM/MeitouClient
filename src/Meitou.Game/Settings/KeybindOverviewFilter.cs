@@ -192,12 +192,12 @@ sealed class KeybindOverviewFilter(SettingsMenu menu)
             _ => true,
         };
         if (!category || _words.Length == 0) return category;
-        if (_keyName is not null) return MatchesKeyName(assignment.Binding);
+        if (_keyName is not null) return assignment.Binding is { } binding && MatchesKeyName(binding);
 
         var mod = assignment.Mod;
         string label = mod?.ShownLabel ?? SettingsMenu.ActionLabel(assignment.Action);
         return MatchesWords(label, mod is null ? Loc.Tr(label) : mod.Name, mod?.OwnerName ?? "Meitou", mod?.Owner,
-            assignment.Binding.DisplayName(), assignment.Binding.Plain.DisplayName());
+            assignment.Binding?.DisplayName() ?? Loc.Tr("Unbound"), assignment.Binding?.Plain.DisplayName());
     }
 
     /// <summary>

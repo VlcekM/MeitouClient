@@ -527,7 +527,18 @@ public sealed class InputBindings
     public void Set(InputAction action, params Binding[] bindings)
     {
         WriteBinding(action, bindings);
-        if (action >= FirstModAction) _mod?.Touch(action);
+        if (action >= FirstModAction) _mod?.Touch(action, bindings);
+    }
+
+    /// <summary>
+    /// Remembers deliberately shared mod bindings, including an existing mod's default that would otherwise be rejected at the next start.
+    /// </summary>
+    internal void MarkShared(InputAction action, Binding binding)
+    {
+        if (_mod is null || IsBuildMap(action)) return;
+
+        foreach (var member in _mod.Numbers)
+            if (Get(member).Contains(binding) && Holder(binding, member) is not null) _mod.Share(member, binding);
     }
 
     /// <summary>

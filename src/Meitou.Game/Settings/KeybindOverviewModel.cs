@@ -5,7 +5,7 @@ namespace Meitou.Game.Settings;
 /// <summary>
 /// A registered assignment, separate from its physical key so the same key can show several actions and chords.
 /// </summary>
-sealed record KeybindAssignment(InputAction Action, Binding Binding, ModKeyAction? Mod, bool Conflict);
+sealed record KeybindAssignment(InputAction Action, Binding? Binding, ModKeyAction? Mod, bool Conflict);
 
 /// <summary>
 /// How a key in the overview's chosen modifier layer is used by the registered controls.
@@ -49,6 +49,16 @@ sealed class KeybindOverviewModel(InputBindings bindings)
     readonly Dictionary<Binding, List<KeybindAssignment>> _byKey = [];
 
     /// <summary>
+    /// All assignment rows, including unbound editable actions, for the overview search.
+    /// </summary>
+    readonly List<KeybindAssignment> _all = [];
+
+    /// <summary>
+    /// The complete searchable registry, in action order.
+    /// </summary>
+    internal IReadOnlyList<KeybindAssignment> AllAssignments => _all;
+
+    /// <summary>
     /// Revision of the binding map from which the index was built; -1 before first use.
     /// </summary>
     int _revision = -1;
@@ -61,14 +71,20 @@ sealed class KeybindOverviewModel(InputBindings bindings)
         if (_revision == bindings.Revision) return;
 
         _byKey.Clear();
+        _all.Clear();
         foreach (var action in bindings.Actions)
         {
             var mod = bindings.ModAction(action);
-            foreach (var binding in bindings.Get(action).Distinct())
+            var keys = bindings.Get(action);
+            if (keys.Count == 0 && SettingsMenu.CanEditBinding(action)) _all.Add(new(action, null, mod, false));
+
+            foreach (var binding in keys.Distinct())
             {
                 if (!_byKey.TryGetValue(binding.Plain, out var list)) _byKey[binding.Plain] = list = [];
 
-                list.Add(new(action, binding, mod, bindings.Holders(action, binding).Length > 0));
+                var assignment = new KeybindAssignment(action, binding, mod, bindings.Holders(action, binding).Length > 0);
+                list.Add(assignment);
+                _all.Add(assignment);
             }
         }
 
@@ -94,8 +110,9 @@ sealed class KeybindOverviewModel(InputBindings bindings)
     internal bool IsInLayer(KeybindAssignment assignment, Binding selected)
     {
         if (selected.IsChord && InputBindings.HostChord(selected)) return false;
-        if (assignment.Binding == selected) return true;
-        if (assignment.Binding.IsChord || !selected.IsChord || assignment.Binding.Plain != selected.Plain) return false;
+        if (assignment.Binding is not { } binding) return false;
+        if (binding == selected) return true;
+        if (binding.IsChord || !selected.IsChord || binding.Plain != selected.Plain) return false;
         if (bindings.Get(assignment.Action).Contains(selected)) return false;
 
         return bindings.Matches(assignment.Action, selected.Plain, selected.Modifiers);
