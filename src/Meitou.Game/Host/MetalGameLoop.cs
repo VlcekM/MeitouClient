@@ -1222,7 +1222,7 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
             host.DevConsoleHost.ToggleConsole();
             return true;
         }
-        if (host.Config.DebugMenu && host.Session.Bindings.Matches(InputAction.ToggleDebugMenu, button, held))
+        if (host.Config.DebugMenuEnabled && host.Session.Bindings.Matches(InputAction.ToggleDebugMenu, button, held))
         {
             host.DebugMenu.ToggleMenu();
             return true;
@@ -2636,7 +2636,7 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
     /// <summary>
     /// Metal keeps F10 for its settings; the shared debug menu is on Ctrl+F10 (or another binding, except F10) when enabled in Advanced settings.
     /// </summary>
-    bool DebugToggle(SilkKey key) => host.Config.DebugMenu && (key == SilkKey.F10
+    bool DebugToggle(SilkKey key) => host.Config.DebugMenuEnabled && (key == SilkKey.F10
         ? Ctrl()
         : KeyMap.Map(key) is { } mapped && mapped != EngineKey.F10 &&
           host.Session.Bindings.Matches(InputAction.ToggleDebugMenu, mapped, InputBindings.Modifiers(Ctrl(), _shiftDown, Alt())));

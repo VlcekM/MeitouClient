@@ -420,7 +420,7 @@ sealed class DebugMenu(GameHost host)
     /// </summary>
     internal void ToggleMenu()
     {
-        if (!host.Config.DebugMenu)
+        if (!host.Config.DebugMenuEnabled)
         {
             DebugMenuOpen = false;
             return;

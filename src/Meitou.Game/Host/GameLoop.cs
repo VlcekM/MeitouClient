@@ -1532,7 +1532,7 @@ sealed class GameLoop(GameHost host)
     /// </summary>
     bool DebugMenuBinding(Binding binding, KeyModifiers held)
     {
-        if (!host.Config.DebugMenu || !host.Session.Bindings.Matches(InputAction.ToggleDebugMenu, binding, held)) return false;
+        if (!host.Config.DebugMenuEnabled || !host.Session.Bindings.Matches(InputAction.ToggleDebugMenu, binding, held)) return false;
 
         host.DebugMenu.ToggleMenu();
         return true;

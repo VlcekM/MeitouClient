@@ -1396,7 +1396,7 @@ sealed class UserConfig
     /// Whether the F10 (Ctrl+F10 on Metal) debug menu shortcut is enabled (Advanced settings, on by default).
     /// </summary>
     [BenchmarkNeutral]
-    public bool DebugMenu { get; set; } = true;
+    public bool DebugMenuEnabled { get; set; } = true;
     /// <summary>
     /// The original's `invert X` (default off) and `invert Y` (default on); Controls settings. Null until first used, then taken from the install's
     /// settings.cfg.

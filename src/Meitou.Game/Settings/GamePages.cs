@@ -1783,9 +1783,9 @@ sealed class GamePages(SettingsMenu menu)
             Choice: new(() => ["Off", "Per item", "On"], DyeMode, SetDyeMode)));
         result.Add(new("Debug menu",
             "Enable the F10 (Ctrl+F10 on macOS) debug menu shortcut for developer tools and world repair. On by default.",
-            Toggle: new("Debug menu", () => menu.Config.DebugMenu, v =>
+            Toggle: new("Debug menu", () => menu.Config.DebugMenuEnabled, v =>
             {
-                menu.Config.DebugMenu = v;
+                menu.Config.DebugMenuEnabled = v;
                 menu.DebugMenuChanged?.Invoke(v);
             }, OnOff: true)));
     }
@@ -1889,7 +1889,7 @@ sealed class GamePages(SettingsMenu menu)
         (menu.Config.FollowCameraRaise, menu.Config.FollowCameraSide) = (FollowFocus.DefaultRaise, 0);
         (menu.Config.HideHats, menu.Config.HideHatsOfOthers) = (HideHats.Off, false);
         SetDyeMode(0);
-        menu.Config.DebugMenu = true;
+        menu.Config.DebugMenuEnabled = true;
         menu.DebugMenuChanged?.Invoke(true);
     }
 
