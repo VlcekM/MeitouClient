@@ -137,6 +137,7 @@ internal sealed class OverviewCraftTab
         {
             var id = Guid.NewGuid();
             _queue.SelectedBill = id;
+            player.Production.CraftFocus = entry.Recipe;
             player.Say(new QueueCraft(site, entry.Recipe) { BillId = id, BillSettings = entry.Settings, Tick = player.Session.CommandTick });
         }
     }

@@ -235,6 +235,7 @@ internal sealed class OverviewCraftQueue
             {
                 CancelDrag();
                 SelectedBill = bill.Id;
+                player.Production.CraftFocus = craft.Queue[group.Start].Key;
                 DetailsRequested = bill.Id;
             }
         }

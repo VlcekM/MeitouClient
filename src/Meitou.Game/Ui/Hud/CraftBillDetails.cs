@@ -80,7 +80,7 @@ internal sealed class CraftBillDetails
 
         var option = options.FirstOrDefault(o => o.Key == craft.Queue[index].Key);
         float pad = 10f * s;
-        canvas.Renderer.Rect(area, UiTokens.Rgba(9, 7, 6, 0.86f));
+        canvas.Renderer.Rect(area, UiTokens.Rgba(9, 7, 6, 0.96f));
         var panel = new UiRect(area.X + pad, area.Y + pad, area.Width - 2 * pad, area.Height - 2 * pad);
         canvas.Renderer.Rect(panel, UiTokens.Rgba(28, 23, 19, 1f), 5f * s, canvas.Tokens.PlateRimSoft, 1f);
         var inside = new UiRect(panel.X + pad, panel.Y + pad, panel.Width - 2 * pad, panel.Height - 2 * pad);
@@ -127,7 +127,7 @@ internal sealed class CraftBillDetails
         if (option.ModelResearch.Count > 0) lines.Add(new(Loc.Tr("Model research"), string.Join(" / ", option.ModelResearch.Select(r => r.Name).Distinct(StringComparer.CurrentCulture))));
         lines.AddRange(player.Production.BuildBillItemLines(site, index, option));
         const float rowHeight = 19.5f;
-        float previewHeight = MathF.Min(170f * s, paper.Height * 0.42f);
+        float previewHeight = MathF.Min(240f * s, paper.Height * 0.55f);
         if (option.Product is not { } output || previewHeight < 40f * s)
         {
             player.ItemCells.CraftPreview?.Invoke(null);
@@ -135,22 +135,24 @@ internal sealed class CraftBillDetails
             return;
         }
 
+        // The previews come first, so the item shows without scrolling; the lines follow and scroll under them.
         float pad = 9f * s;
         float statsHeight = lines.Count * rowHeight * s + 18f * s;
-        previewHeight = MathF.Max(previewHeight, paper.Height - statsHeight - pad);
-        float contentHeight = statsHeight + previewHeight + pad;
+        float contentHeight = pad + previewHeight + statsHeight;
         float scroll = canvas.Input.Scroll(ItemScrollId, paper, contentHeight, barPadY: 6f * s, barHitW: 14f * s);
         float barSpace = contentHeight > paper.Height + 1f ? 11f * s : 0f;
-        var stats = paper with { Y = paper.Y - scroll, Width = paper.Width - barSpace, Height = statsHeight };
+        float top = paper.Y - scroll;
         canvas.Renderer.PushClip(paper);
-        MeitouPanelHelpers.DrawPaperHudLines(canvas, StatsLayoutId, stats, lines, fontSize: 12f, rowHeight, s);
 
         var smith = player.Session.CurrentSnapshot.Smiths.GetValueOrDefault(site);
         if (smith is not null && index < smith.Entries.Count && smith.Entries[index].ModelId is { } model)
             output = output with { Material = model };
 
-        var previews = new UiRect(stats.X + pad, stats.Y + statsHeight, stats.Width - 2 * pad, previewHeight);
+        var previews = new UiRect(paper.X + pad, top + pad, paper.Width - barSpace - 2 * pad, previewHeight);
         DrawOutputPreviews(canvas, player, output, previews, s);
+
+        var stats = paper with { Y = top + pad + previewHeight, Width = paper.Width - barSpace, Height = statsHeight };
+        MeitouPanelHelpers.DrawPaperHudLines(canvas, StatsLayoutId, stats, lines, fontSize: 12f, rowHeight, s);
         canvas.Renderer.PopClip();
         canvas.Scrollbar(ItemScrollId, paper, contentHeight, paper.Height, insetRight: 4f, padY: 6f);
     }
@@ -248,11 +250,7 @@ internal sealed class CraftBillDetails
             var tick = new UiRect(r.X + 4f * s, y + 3f * s, 17f * s, 17f * s);
             if (_target > 0 && canvas.TickBox(KitMotion.Id(0x74EAu), tick, _useResume)) _useResume = !_useResume;
             canvas.Renderer.DrawText(Loc.Tr("Unpause at"), tick.X + 23f * s, y + 4f * s, 12f * s, canvas.Tokens.Main);
-            if (_useResume && _target > 0)
-            {
-                float width = MathF.Min(r.Width * 0.45f, 130f * s);
-                _resume = Number(canvas, ResumeId, new(r.X + r.Width - width, y, width, 25f * s), _resume, _target - 1, s);
-            }
+            if (_useResume && _target > 0) _resume = Number(canvas, ResumeId, amount with { Y = y }, _resume, _target - 1, s);
 
             y += 29f * s;
             if (option?.Product is { } product)
