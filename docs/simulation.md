@@ -1636,8 +1636,8 @@ approvals. Settlement rechecks both signers' authority, squad control for outgoi
 limits and ownership. Both offers leave inventory before placement, so a backpack being traded away cannot receive goods.
 Each stack goes to the first eligible character in range with room (selection, active squad, then faction), excluding outgoing members.
 If any stack fails, both inventories are restored before money, members or property change hands.
-In both columns, and in a counter's rows naming a stocked or
-sellable item, an item is named with its grade (`ShopQuality.LabelWithGrade`: `Katana [Edge]`) and its row shows the item's full tooltip, the one
+In both columns, and in a counter's rows naming a stocked, carried or
+sellable item (including the owner's list, grouped per record and grade tier), an item is named with its grade (`ShopQuality.LabelWithGrade`: `Katana [Edge]`) and its row shows the item's full tooltip, the one
 its inventory cell shows (`ExchangeRow.Item`, `ExchangeTerm.Item`), in both UI styles.
 
 Select or right-click a completed indoor Shop Counter to trade (hovering shows the `talk` pointer with or without a selection, quick right-click

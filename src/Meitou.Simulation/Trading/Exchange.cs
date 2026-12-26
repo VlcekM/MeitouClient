@@ -2167,21 +2167,25 @@ sealed class Counter(PlayerFaction owner)
             add(ExchangeRowKind.ShopTownsfolkToggle, Loc.Tr("Sell to townsfolk"), SellToTownsfolk ? Loc.Tr("On") : Loc.Tr("Off"),
                 _ => SellToTownsfolk = !SellToTownsfolk, "", "", 0, ShopQuality.Any, null);
 
-            foreach (var item in stocks.SelectMany(s => Goods(s.Grid)).Concat(bags.SelectMany(Goods)).DistinctBy(i => i.Record))
+            var stockGradeCounts = CountByRecordGrade(stocks);
+            foreach (var item in stocks.SelectMany(s => Goods(s.Grid)).Concat(bags.SelectMany(Goods)).DistinctBy(ItemRecordGrade))
             {
                 string key = item.Record;
                 var itemType = item.Type;
                 string itemName = item.ShownName();
-                int inStock = stockCounts.GetValueOrDefault(key);
+                string label = ShopQuality.LabelWithGrade(item);
+                sbyte grade = (sbyte)ShopQuality.GradeOf(itemType, item.GearLevel);
+                int inStock = stockGradeCounts.GetValueOrDefault((key, grade));
                 string sellDetail = SummarizeItemPrices(key, itemType);
-                add(ExchangeRowKind.ShopSellPrice, itemName, Loc.Tr("Sell"),
-                    c => SetPrice(key, itemType, c.Price, c.QualityGrade, c.ExactQuality), sellDetail, key, inStock, ShopQuality.Any, null);
-                add(ExchangeRowKind.ShopBuyOrder, itemName, Loc.Tr("Buy order"), c =>
+                var itemView = Offer.ItemView(world, data, item, inStock > 0 ? inStock : item.Quantity, owner.Index);
+                add(ExchangeRowKind.ShopSellPrice, label, Loc.Tr("Sell"),
+                    c => SetPrice(key, itemType, c.Price, c.QualityGrade, c.ExactQuality), sellDetail, key, inStock, grade, itemView);
+                add(ExchangeRowKind.ShopBuyOrder, label, Loc.Tr("Buy order"), c =>
                 {
                     long stamp = world.Settings.Server is not null ? DateTimeOffset.UtcNow.ToUnixTimeSeconds() : 0;
                     SetOrder(key, itemType, c.Price, c.Count, itemName, c.QualityGrade, c.ExactQuality, stamp);
                     SaveOrderTimes(site);
-                }, "", key, inStock, ShopQuality.Any, null);
+                }, "", key, inStock, grade, itemView);
             }
 
             foreach (var (priceKey, price) in _prices)
@@ -2263,6 +2267,30 @@ sealed class Counter(PlayerFaction owner)
         }
 
         return total;
+    }
+
+    /// <summary>
+    /// Key pairing an item record id with its <see cref="ShopQuality.GradeOf"/> tier (<see cref="ShopQuality.Any"/> for non-graded items).
+    /// </summary>
+    static (string Record, sbyte Grade) ItemRecordGrade(ItemInstance item) =>
+        (item.Record, (sbyte)ShopQuality.GradeOf(item.Type, item.GearLevel));
+
+    /// <summary>
+    /// Counts stocked units across <paramref name="stocks"/> grouped by item record id and quality tier.
+    /// </summary>
+    static Dictionary<(string Record, sbyte Grade), int> CountByRecordGrade(IEnumerable<(Inventory Grid, Production.Machine? Storage)> stocks)
+    {
+        var counts = new Dictionary<(string Record, sbyte Grade), int>();
+        foreach (var (grid, _) in stocks)
+        {
+            foreach (var item in Goods(grid))
+            {
+                var key = ItemRecordGrade(item);
+                counts[key] = counts.GetValueOrDefault(key) + item.Quantity;
+            }
+        }
+
+        return counts;
     }
 
     /// <summary>

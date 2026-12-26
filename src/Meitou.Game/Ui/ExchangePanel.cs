@@ -178,7 +178,7 @@ sealed class ExchangePanel(PlayerInterface player)
                 if (row.Kind is not (ExchangeRowKind.ShopSellPrice or ExchangeRowKind.ShopBuyOrder)) continue;
 
                 string label = row.Detail.Length > 0 ? row.Label + " (" + row.Detail + ")" : row.Label;
-                list.Add(Button(label, row.Button, view.Revision + ":" + i));
+                list.Add(Button(label, row.Button, view.Revision + ":" + i) with { Item = row.Item });
             }
 
             if (list.Count == 0)
