@@ -37,10 +37,16 @@ sealed class FoliageMeshAsset
     public bool Resident, Failed, Uploading;
 
     /// <summary>
-    /// When it last became <see cref="Resident"/> (<see cref="Environment.TickCount64"/>): the plants of a mesh that comes in after its zone fade
+    /// Drawn, cast and traced: <see cref="Resident"/>, and every texture of its materials is resident or known missing, as
+    /// <see cref="FoliageRenderer.NoteDrawable"/> last found it.
+    /// </summary>
+    public bool Drawable;
+
+    /// <summary>
+    /// When it last became <see cref="Drawable"/> (<see cref="Environment.TickCount64"/>): the plants of a mesh that comes in after its zone fade
     /// in from then.
     /// </summary>
-    public long ResidentAt;
+    public long DrawableAt;
 
     /// <summary>
     /// When it was last drawn (tick), and the GPU bytes it holds.
@@ -51,6 +57,20 @@ sealed class FoliageMeshAsset
     /// The materials of the main mesh and of the leaves.
     /// </summary>
     public FoliageMaterial? MainMaterial, LeavesMaterial;
+
+    /// <summary>
+    /// Every texture of its materials is resident or known missing.
+    /// </summary>
+    public bool TexturesSettled => MainMaterial is not { TexturesSettled: false } && LeavesMaterial is not { TexturesSettled: false };
+
+    /// <summary>
+    /// Marks the textures of its materials used now, which loads those that are not (<see cref="WorldTexture.Key"/>).
+    /// </summary>
+    public void UseTextures()
+    {
+        MainMaterial?.Use();
+        LeavesMaterial?.Use();
+    }
 
     /// <summary>
     /// World length per texture-coordinate unit of the mesh and of its leaves, before the instance's scale (<see cref="FoliageRenderer.TexelScale"/>;
@@ -192,4 +212,16 @@ sealed class FoliageMeshAsset
 /// A foliage mesh's material (main or leaves): its textures, cut-out threshold, sidedness, mapping, tiling, emission, specular and surface flags.
 /// </summary>
 sealed record FoliageMaterial(WorldTexture? Diffuse, WorldTexture? Normal, WorldTexture? Diffuse2, WorldTexture? Normal2,
-    float AlphaThreshold, bool DoubleSided, bool Triplanar, Vector2 Tile, bool Emissive, float Specular, uint Surface);
+    float AlphaThreshold, bool DoubleSided, bool Triplanar, Vector2 Tile, bool Emissive, float Specular, uint Surface)
+{
+    /// <summary>
+    /// Every texture is resident or known missing.
+    /// </summary>
+    public bool TexturesSettled =>
+        WorldTexture.Settled(Diffuse) && WorldTexture.Settled(Normal) && WorldTexture.Settled(Diffuse2) && WorldTexture.Settled(Normal2);
+
+    /// <summary>
+    /// Marks the textures used now: reading a key counts as use (<see cref="WorldTexture.Key"/>).
+    /// </summary>
+    public void Use() => _ = (Diffuse?.Key, Normal?.Key, Diffuse2?.Key, Normal2?.Key);
+}

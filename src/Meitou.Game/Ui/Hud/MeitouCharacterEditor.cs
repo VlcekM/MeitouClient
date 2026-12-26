@@ -143,6 +143,7 @@ internal sealed class MeitouCharacterEditor
             return false;
         }
 
+        if (panel.Draft(session.Current) is { } shown) session.Tab = shown.ShownTab(session.Tab);
         if (session.Current != _lastChar || session.Tab != _lastTab)
         {
             _lastChar = session.Current;
@@ -707,7 +708,7 @@ internal sealed class MeitouCharacterEditor
 
         canvas.Plate(winR, canvas.Tokens.RadiusWindow, tileOffset: new Vector2(-220f, -20f));
 
-        // Top tab bar: BODY, FACE, HAIR (active tab uses worn parchment).
+        // Top tab bar: BODY, FACE, HAIR (active tab uses worn parchment; HAIR greyed for a race without hair).
         float tabH = 34f * s;
         float tabGap = 6f * s;
         float tabW = (innerW - tabGap * 2f) / 3f;
@@ -724,7 +725,7 @@ internal sealed class MeitouCharacterEditor
             bool active = session.Tab == tab;
             bool clicked = active
                 ? canvas.PaperButton(KitMotion.Id(0x7E40u, i), tr, label, fontSize: 12.5f)
-                : canvas.ForgedButton(KitMotion.Id(0x7E40u, i), tr, label, fontSize: 12.5f);
+                : canvas.ForgedButton(KitMotion.Id(0x7E40u, i), tr, label, disabled: !draft.HasTab(tab), fontSize: 12.5f);
             if (clicked && !active)
             {
                 session.Tab = tab;

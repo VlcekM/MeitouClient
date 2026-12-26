@@ -608,7 +608,7 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
   into the characters' colour program (`CharacterShaders.FragmentBody`, `CharacterSurfaceHooks`), with no Harmony patch on the shader text or
   the draw code. The file defines `void hookSurface(inout vec3 albedo, inout float gloss, inout float metal, inout float alpha, vec2 uv, vec4
   meshColour, vec3 bind)`: the part's surface once its material, the blood and the wounds are laid and before it is lit (`albedo`, `gloss`,
-  `metal`), `uv` the mesh's, `meshColour` the mesh's own vertex colour as the file holds it (`vMeshColour`, in every view, which the colour
+  `metal`; on a body a gloss above 0.5 is then softened towards 0.5 as the original does, dry too, an item keeps it), `uv` the mesh's, `meshColour` the mesh's own vertex colour as the file holds it (`vMeshColour`, in every view, which the colour
   program's `vColour` is not), `bind` the vertex as modelled. It runs only on the parts the mod marks:
   `context.CharacterSurface` (`CharacterSurface`, null without an installed hook) has `Mark(Func<CharacterSurfaceAsk, bool> applies,
   bool overlay = false)`, asked when a part's material is made (a look built or rebuilt; `CharacterSurfaceAsk`: the look, the part and its mesh's

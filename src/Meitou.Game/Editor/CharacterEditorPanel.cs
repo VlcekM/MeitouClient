@@ -894,6 +894,7 @@ sealed class CharacterEditorPanel(PlayerInterface player)
             return;
         }
         if (Editor is not { } s || Draft(s.Current) is not { } draft || EditorData is not { } data) return;
+        s.Tab = draft.ShownTab(s.Tab);
         bool canChangeRaceAndSex = s.CanChangeRaceAndSex;
         string[] buttons =
         [
@@ -904,6 +905,8 @@ sealed class CharacterEditorPanel(PlayerInterface player)
             b.Disabled.Remove(name);
             b.Actions[name] = name;
         }
+
+        if (!draft.HasTab(EditorTab.Hair)) b.Disabled.Add("HairTabButton");
 
         // Race, subrace and gender arrows: at creation or in the debug menu's Edit characters window, and only where there is a choice
         // (FUN_1405ee0c0); hidden otherwise.

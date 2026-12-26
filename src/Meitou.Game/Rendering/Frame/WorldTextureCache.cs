@@ -40,6 +40,11 @@ public sealed class WorldTexture
     }
 
     /// <summary>
+    /// Whether <paramref name="t"/> is absent, resident or known missing: a picture drawn with it now will not change as textures arrive.
+    /// </summary>
+    internal static bool Settled(WorldTexture? t) => t is null || t.Native is not null || t.State == Residency.Missing;
+
+    /// <summary>
     /// Marks the texture used now, and starts loading it again when the cache had unloaded it.
     /// </summary>
     void Touch()

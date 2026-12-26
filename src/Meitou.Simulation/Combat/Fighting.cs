@@ -110,9 +110,10 @@ public sealed class PursuitSystem(CombatSystem combat) : ITickSystem
     /// DESTINATION_NOT_BLOCKED_BY_FORTIFICATIONS, so with the route to the target locked the plan walks to the gate and bashes it (121, 123) before the
     /// melee task starts (<b>Verified</b>, TaskData rows 4, 122, 123), and no chase path through the gate fails and marks the target unreachable. When
     /// the check plans no bash the lock system gives the target up (<see cref="GiveUp"/>). The same goes for a target shut in a house
-    /// (<see cref="Locks.LockSystem.ShutInHouse"/>): row 4 and the animals' row 227 need 59 DESTINATION_IS_ACCESSIBLE too, so the plan breaks the
-    /// door first (85, 81) and a target behind it is never marked unreachable (<b>Verified</b>, TaskData; <c>FUN_140597030</c>,
-    /// <c>FUN_14050d970</c>).
+    /// (<see cref="Locks.LockSystem.ShutInHouse"/>): row 4 needs 59 DESTINATION_IS_ACCESSIBLE too, so the plan breaks the door first (85, 81) and a
+    /// target behind it is never marked unreachable (<b>Verified</b>, TaskData; <c>FUN_140597030</c>, <c>FUN_14050d970</c>). The animals' row 227
+    /// needs 59 as well, but 85 is not in their repertoire: here they break the door as a person does (<b>engine choice</b>, docs/game/locks.md
+    /// "Animals").
     /// </summary>
     internal static bool BashesFirst(World world, CombatSystem combat, CharacterCold? self, in CombatSlot st, int s, int t) =>
         self is not null && combat.Locks is { } locks

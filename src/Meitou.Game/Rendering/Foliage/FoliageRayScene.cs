@@ -222,7 +222,7 @@ sealed class FoliageRayScene(IGpuContext gpu, WorldTextureCache textures, Dictio
             foreach (var g in zone.Groups)
             {
                 var a = g.Asset;
-                if (!a.Resident || a.Main is null) continue;
+                if (!a.Drawable || a.Main is null) continue;
 
                 float maxPossibleRadius = a.Radius * g.MaxScale;
                 if (maxPossibleRadius < smallMinRadius) continue;
@@ -387,7 +387,7 @@ sealed class FoliageRayScene(IGpuContext gpu, WorldTextureCache textures, Dictio
             foreach (var g in zone.Groups)
             {
                 var a = g.Asset;
-                if (!a.Resident || a.Main is null) continue;
+                if (!a.Drawable || a.Main is null) continue;
 
                 float maxPossibleRadius = a.Radius * g.MaxScale;
                 if (maxPossibleRadius < smallMin) continue;
@@ -665,7 +665,7 @@ sealed class FoliageRayScene(IGpuContext gpu, WorldTextureCache textures, Dictio
             foreach (var g in zone.Groups)
             {
                 var a = g.Asset;
-                if (!a.Resident || a.Main is null) continue;
+                if (!a.Drawable || a.Main is null) continue;
 
                 float maxPossibleRadius = a.Radius * g.MaxScale;
                 if (maxPossibleRadius < minRadius) continue;

@@ -114,7 +114,8 @@ of a per-character vector (Ogre custom parameter 1, on the body and on every att
 counts as outdoors), **x** is 1.1 times the water's depth over the character's place and **y** the mark's strength: while the depth is at least x, x takes it, y is 1 and a
 timer is 300 s; else the timer runs down, under 40 s y falls by 1/40 a second, and once y is under 0.9 in shallower water x falls by 1 a second. The fragment then calls
 `makeWet` with absorbance `1 - 2 gloss` (a body's times `0.2 + 0.8 clothing`, where `clothing = saturate(vestN.a + 1 - skinToneMask)` treats painted body underwear as clothing,
-and painted hair/beard overlays scale wet gloss by `0.4`; `hair_fs` does not call `makeWet`) and the water's height less the fragment's (edge 0.5): under the water darker, no shine.
+and painted hair/beard overlays scale wet gloss by `0.4`; `hair_fs` does not call `makeWet`; not held at 0, so where a body's gloss map passes 0.5 the absorbance is negative and
+`makeWet` takes the gloss towards 0.5 even bone dry: a skin texture without an alpha channel, gloss 1, ends at about 0.5) and the water's height less the fragment's (edge 0.5): under the water darker, no shine.
 Here: the mark is kept per character (`CharState`, the game clock) and rides in the instance flags (height in half units up to 31.5, strength in 32 steps); the weather's share
 is the frame's `uWeatherWet.x`, off indoors at once (not over 10 s); the water's height is `uWeatherWet.w`. A character not listed for 60 updates starts again from the water it
 stands in. Painted body underwear (`body_mask` red == 0) is also excluded from bare `skin` so it takes clothing absorbance rather than skin shading, and hair cards skip `wetSurface`.
@@ -122,6 +123,13 @@ In Meitou (wet world, PBR highlights or Advanced materials), `wetSurface` keeps 
 do not turn wet fabric and limbs oily/plastic: cloth and underwear cap at `0.06`, bare skin at `0.18`, leather at `0.20`, metal/plate/weapons keep `0.50`; `clothSheen` also damps by
 `1 - 0.7 * wet` when soaked. With Advanced materials the absorbance is also times (1 - metal) and the eye keeps its colour. **Observed** (offscreen, Flats Lagoon, a swim then the shore):
 the clothes darker and glossier up to the chest, the shoulders dry. Not ported: KenshiNative's drops and film (a baked drop map, a G-buffer path).
+An animal's body takes the whole absorbance (`deferred/creature.hlsl`: `1 - 2 gloss`, no clothing share; `CharacterShaders.Animal`).
+The original draws the character editor and the portraits with the same materials, so `makeWet` runs there too, never wet but by the water's height. **Verified** (the exe): the
+shared parameter `waterHeightRel` is -1e8 while the character editor is open (`FUN_14082cc10`, the flag of `PlayerInterface::setCharacterEditMode`, 0x1407F4740), so there nothing
+is wet: a gloss over 0.5 comes down and a matte body gets up to a fifth brighter; a portrait's node stands at the origin of a scene of its own (`RenderToTextureotron::renderCharacter`, 0x14084B890), under the water's 100, so it is darker (up to
+a fifth) and keeps its gloss. Here: `wetSurface`'s branch for the previews; Meitou's studio light takes the gloss only, its brightness is its own. **Measured** (seven portraits of
+one save against the `portraits_texture.png` the original wrote, the key light): 0.88 to 1.08 of the original's brightness, 1.05 to 1.26 without the water. **Observed**
+(1.0.68, a body texture without an alpha channel): a soft shine in its editor, sharp highlights in its squad bar portraits, as here.
 **Face shadows**: nothing to port: KenshiNative's fault was the traced hair's alpha channel, and here the shadow caster cuts by the hair's own `alphaChannel`
 (`CharacterShaders.DepthFragment`) and no ray sees characters.
 

@@ -199,6 +199,10 @@ Same targets as picking; Task_CutLock / Task_BruteForceLock share the shackle ta
   - **Door and place**: the building's one door (`getDoor`); at it within the door's reach of its marker (25, 45 for a gateway; x2 standing), height 130.
   - **Impossible**: no door, or a character ahead within a gap of 10 that a ray along the facing hits (any character).
   - Meitou ([simulation](../simulation.md#cages-beds-and-locks)): `DoorPlan` runs this search for NPC attackers whose target is shut in.
+  - **Animals**: an animal's attack 227 (0x20) needs 59 too (**Verified**, row table), but the only provider of 59, row 85, is registered 0x41, so
+    no plan of its attack bashes a house door, although 81 / 226 / 287 (0x21) are in its repertoire. Gates are another chain (90: 122, 121, 123, all with
+    0x20). Not checked in the running original. Meitou (engine choice): an NPC animal bashes a house door as a person does. Played with the row table's
+    rule, four Bonedogs stood at their place in the fight for as long as the door held.
   - **Gates** (123/290 Bashing gate, [table](ai-tasks.md)). Every walk row (1, 29, 67, 82, 163, 199) needs
     `DESTINATION_NOT_BLOCKED_BY_FORTIFICATIONS` (90; **Verified**, registered by name in the condition table `FUN_140610250`, evaluator
     `FUN_140597160` via `FUN_1405a28a0`): true when the walker's gate code (`amInsideTownWalls`, slot 0x118) equals the destination's, or

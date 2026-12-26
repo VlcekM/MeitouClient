@@ -14,7 +14,7 @@ agree across colour/depth/velocity passes. Transparent layers do not overwrite o
 
 Faithful uses the game's FXAA, exposure, haze and flat ambient where selected. Meitou switches
 independently select SSAO, TAA/upscalers, tone/colour/night grading, particle quality and GI.
-Do not clamp before HDR lighting/composite. Texture mip bias log2(render/display)-1 with any temporal method.
+Do not clamp before HDR lighting/composite. Texture mip bias log2(render/display)-1 with any temporal method, but not on the lighting cubes ([lighting](formats/lighting.md)).
 Motion uses previous camera/depth plus moving-object/grass paths; near/far depth reconstruction
 must use the corresponding projection. `sun-motion` adds clock-driven sky motion near the sun.
 Reset temporal histories after cuts, target resize or incompatible setting changes.

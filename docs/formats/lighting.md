@@ -57,6 +57,11 @@ visibility), `kenshiLight` keeps a tiny roughness floor (`specA >= 0.04`), eases
 green trees, mountains and towers under a blue sky with clouds and the sun. **Verified** (`forward/water.material`): the original's water reads
 `mp_specuwatery.dds` instead (512², one level; **Observed**: a cloudy sky over a coast).
 
+Both cubes are read at a level the shader names (irradiance 3, specular `(1 - gloss) * 7`), so the upscaler's LOD bias
+([post](../render-post.md)) must not reach their samplers: Vulkan adds it to a named level too (`SampledImage.Cube` leaves it off). **Observed** (The Great
+Desert, 08:04, a bare back at gloss 0.1, the same save in the original): with the bias of render scale 0.67 (-1.6 levels) the cube's ground and sky
+showed on the skin as a brown band and pale patches; without it the skin is even, as in the original and as with FXAA.
+
 ## Expression reference
 
 - The main lighting pass: ` sun = sunColour.rgb · sunColour.w · ambientParams.w · ambientMap.a · 2 diffuse = π · max(N·L, 0) · sun · shadow · (1 − 0.04) (translucent pixels also take light from behind) envDiff = irradiance(N) · (1 − 0.04) · ambientMap.rgb · envColour.w · clamp(5 L.y + 0.2, 0.1, 1) colour = albedo · (diffuse + envDiff) + sunSpecular + envSpecular + albedo · emissive `

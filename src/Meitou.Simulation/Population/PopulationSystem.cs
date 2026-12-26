@@ -2219,7 +2219,11 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
     void Unload(World world, int site, SiteState state)
     {
         _committingSites.Remove(site);
-        if (state.PendingTown is not null) CommitTownStep(world, site, int.MaxValue, int.MaxValue);
+        if (state.PendingTown is not null)
+        {
+            CommitTownStep(world, site, int.MaxValue, int.MaxValue);
+            SettleMade(world, state);
+        }
         else if (world.Fixtures.IsPartial(site)) world.Fixtures.RegisterSite(world, _data, site);
 
         if (state.Status == SiteStatus.Loaded) world.TownSwitchObservers.Lifecycle?.Unloading(world, site);
@@ -2236,6 +2240,22 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
         BindSeparatedParents(world, parents);
         FoldBoughtCamp(world, site);
         Reset(state);
+    }
+
+    /// <summary>
+    /// The members made in this tick get their state as the last tick's too: a half-made town is finished and leaves in one tick, and what stores
+    /// its squads reads the last tick's state, where they were not in the world yet and were left out for good.
+    /// </summary>
+    static void SettleMade(World world, SiteState state)
+    {
+        var table = world.Characters;
+        foreach (int id in state.Squads)
+        {
+            if (world.Squads.Find(id) is not { } squad) continue;
+
+            foreach (var m in squad.Members)
+                if (!table.IsAlive(m) && table.TryResolveNext(m, out int slot)) table.SyncPrevious(slot);
+        }
     }
 
     /// <summary>
