@@ -56,7 +56,7 @@ sealed class HeadlessEffects : IEffectGroups
     double _lastSeconds = double.NaN;
 
     /// <summary>
-    /// The weather areas the groups' area was last set from, and their colour at the eye (a forced weather's, <see cref="WorldFrame.FeedWeatherEffects"/>).
+    /// The weather areas the groups' area was last set from, and their colour at the camera's centre (a forced weather's, <see cref="WorldFrame.FeedWeatherEffects"/>).
     /// </summary>
     WeatherAreas? _areasSeen;
 
@@ -213,14 +213,14 @@ sealed class HeadlessEffects : IEffectGroups
     #region Frame
 
     /// <summary>
-    /// One frame at <paramref name="seconds"/> of the game's effect clock: the level's building effects once read, the weather's inputs at the eye
-    /// of <paramref name="camera"/> (none in flight, <paramref name="heightOverGround"/> of it at the platoons' gate), then the groups advanced and
-    /// stepped, as the renderer's frame does.
+    /// One frame at <paramref name="seconds"/> of the game's effect clock: the level's building effects once read, the weather's inputs at the centre
+    /// of <paramref name="camera"/> (none in flight, <paramref name="heightOverGround"/> of its eye at the platoons' gate), then the groups advanced
+    /// and stepped, as the renderer's frame does.
     /// </summary>
     internal void Update(double seconds, WorldCamera camera, float heightOverGround, WorldWeather? weather)
     {
         TakeBuildingEffects();
-        FeedWeather(weather, camera.Eye, heightOverGround);
+        FeedWeather(weather, camera.Centre, heightOverGround);
 
         var view = new EffectCamera(camera.Eye, camera.Forward) { Centre = camera.Centre };
         _groups.ApplyBurstMoves();
@@ -233,9 +233,9 @@ sealed class HeadlessEffects : IEffectGroups
     }
 
     /// <summary>
-    /// The weather's effects at the eye; in flight they stop, as the renderer's do (<see cref="SkyRenderer.WeatherFogScale"/>).
+    /// The weather's effects at the camera's centre; in flight they stop, as the renderer's do (<see cref="SkyRenderer.WeatherFogScale"/>).
     /// </summary>
-    void FeedWeather(WorldWeather? weather, Vector3 eye, float heightOverGround)
+    void FeedWeather(WorldWeather? weather, Vector3 centre, float heightOverGround)
     {
         if (weather is null) return;
 
@@ -245,8 +245,8 @@ sealed class HeadlessEffects : IEffectGroups
             return;
         }
 
-        var inputs = WorldFrame.WeatherEffectInputs(weather, eye);
-        WorldFrame.FeedWeatherEffects(this, weather, eye, inputs, ref _areasSeen, ref _colourSeen);
+        var inputs = WorldFrame.WeatherEffectInputs(weather, centre);
+        WorldFrame.FeedWeatherEffects(this, weather, centre, inputs, ref _areasSeen, ref _colourSeen);
     }
 
     /// <summary>

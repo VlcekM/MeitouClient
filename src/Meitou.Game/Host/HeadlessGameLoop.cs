@@ -541,7 +541,7 @@ sealed class HeadlessGameLoop(GameHost host)
         if (host.ActiveWeather is not { } weather) return;
 
         float hour = host.FrameRunner.ShownHourOfDay();
-        weather.Update(host.Camera.Eye, hour, host.Scene.Clock, held: false);
+        weather.Update(host.Camera, hour, host.Scene.Clock, held: false);
     }
 
     /// <summary>

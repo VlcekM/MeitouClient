@@ -47,7 +47,17 @@ public sealed class WorldWeather
         public FrameTimes Times;
 
         /// <summary>
-        /// The camera of the last update.
+        /// The camera's centre at the last update.
+        /// </summary>
+        public Vector3? Centre;
+
+        /// <summary>
+        /// Whether the camera of the last update was placed by its eye (<see cref="WorldCamera.PreciseEye"/>).
+        /// </summary>
+        public bool FreeCamera;
+
+        /// <summary>
+        /// The camera's eye at the last update given a camera.
         /// </summary>
         public Vector3? Eye;
 
@@ -93,14 +103,14 @@ public sealed class WorldWeather
     string? _forcedWeather;
 
     /// <summary>
-    /// A fixed location to sample instead of the eye when the camera boom crosses a region boundary.
+    /// A fixed location to sample instead of the camera's centre when the camera boom crosses a region boundary.
     /// </summary>
     internal Vector3? SamplePosition { get; init; }
 
     /// <summary>
     /// The zone the camera of the last update is in (as <c>--zone</c> names it), null before the first.
     /// </summary>
-    public ZoneCoordinate? CameraZone => _worldState.Eye is { } e ? WorldLayout.ZoneOf(e.X, e.Z) : null;
+    public ZoneCoordinate? CameraZone => _worldState.Centre is { } e ? WorldLayout.ZoneOf(e.X, e.Z) : null;
 
     /// <summary>
     /// Finds the weather effects' records (null: no particles).
@@ -155,10 +165,28 @@ public sealed class WorldWeather
     }
 
     /// <summary>
-    /// One frame of the scheduler at the camera <paramref name="eye"/> and the game's <paramref name="hour"/>, the sun's height read from
-    /// <paramref name="clock"/> (the renderer's frame and a <c>--no-gpu</c> run's).
+    /// One frame of the scheduler at the centre of <paramref name="camera"/> and the game's <paramref name="hour"/>, the sun's height read from
+    /// <paramref name="clock"/> (the renderer's frame and a <c>--no-gpu</c> run's). Taking or leaving the free camera moves the centre between the
+    /// point looked at and the eye: no journey, so the weather there fades in, unless the eye jumped too (photo mode left far from the player's people).
     /// </summary>
-    public WeatherState Update(Vector3 eye, float hour, SkyClock clock, bool held) => Update(eye, hour, clock.SunDirection(hour).Y, held);
+    public WeatherState Update(Frame.WorldCamera camera, float hour, SkyClock clock, bool held)
+    {
+        bool free = camera.PreciseEye is not null;
+        var eye = camera.Eye;
+        if (free != _worldState.FreeCamera && _worldState.Eye is { } last
+            && Vector2.DistanceSquared(new(eye.X, eye.Z), new(last.X, last.Z)) <= WeatherWorld.TeleportDistanceSquared)
+        {
+            World.CarryCamera(camera.Centre);
+        }
+
+        (_worldState.FreeCamera, _worldState.Eye) = (free, eye);
+        return Update(camera.Centre, hour, clock, held);
+    }
+
+    /// <summary>
+    /// The same at <paramref name="centre"/>, for a caller with no camera.
+    /// </summary>
+    public WeatherState Update(Vector3 centre, float hour, SkyClock clock, bool held) => Update(centre, hour, clock.SunDirection(hour).Y, held);
 
     /// <summary>
     /// The weather scheduler: regions, their weathers and the current state.
@@ -202,14 +230,15 @@ public sealed class WorldWeather
 
 
     /// <summary>
-    /// One frame: the scheduler at the camera, the game day and <paramref name="hour"/> of day. <paramref name="held"/> holds every timer still (a
-    /// screenshot); real time is measured here otherwise (at most 0.25 s a frame).
+    /// One frame: the scheduler at the camera's <paramref name="centre"/> (<see cref="WorldCamera.Centre"/>), the game day and <paramref
+    /// name="hour"/> of day. <paramref name="held"/> holds every timer still (a screenshot); real time is measured here otherwise (at most 0.25 s a
+    /// frame).
     /// </summary>
-    public WeatherState Update(Vector3 eye, double hour, float sunHeight, bool held)
+    public WeatherState Update(Vector3 centre, double hour, float sunHeight, bool held)
     {
         var worldState = _worldState;
-        eye = SamplePosition ?? eye;
-        worldState.Eye = eye;
+        centre = SamplePosition ?? centre;
+        worldState.Centre = centre;
         if (World.UseAreas(TerrainEditLayer.Shared.Maps.Area)) worldState.RegionAreas.Clear();
 
         float real = held || !worldState.Clock.IsRunning ? 0 : (float)Math.Min(worldState.Clock.Elapsed.TotalSeconds, 0.25);
@@ -239,7 +268,7 @@ public sealed class WorldWeather
             times = default;
         }
         worldState.Last = now;
-        var state = World.Update(eye, now, times, sunHeight);
+        var state = World.Update(centre, now, times, sunHeight);
         LogChange(state);
         return state;
     }
@@ -305,9 +334,9 @@ public sealed class WorldWeather
     }
 
     /// <summary>
-    /// The weather region the camera is in (the scheduler's, else by the last eye).
+    /// The weather region the camera is in (the scheduler's, else by its last centre).
     /// </summary>
-    WeatherRegion? Here => World.CameraRegion ?? (_worldState.Eye is { } e ? World.RegionAt(e.X, e.Z) : null);
+    WeatherRegion? Here => World.CameraRegion ?? (_worldState.Centre is { } e ? World.RegionAt(e.X, e.Z) : null);
 
     /// <summary>
     /// The Tab panel's weather list: the weathers of the camera region's season, in its order (empty before the first frame).
@@ -391,9 +420,9 @@ public sealed class WorldWeather
 
     /// <summary>
     /// Spatial (point and wandering) weather inputs for every region with a cell within <paramref name="maxDistance"/> of
-    /// <paramref name="eye"/>. Empty when a weather is forced or without a database.
+    /// <paramref name="centre"/>. Empty when a weather is forced or without a database.
     /// </summary>
-    public IReadOnlyList<Meitou.Data.Particles.RegionWeatherInput> NearbyRegionInputs(Vector3 eye, float maxDistance = 12000)
+    public IReadOnlyList<Meitou.Data.Particles.RegionWeatherInput> NearbyRegionInputs(Vector3 centre, float maxDistance = 12000)
     {
         var (nearbyDistances, nearbyInputs) = (_worldState.NearbyDistances, _worldState.NearbyInputs);
         nearbyInputs.Clear();
@@ -403,7 +432,7 @@ public sealed class WorldWeather
         if (World.CameraRegion is { } camRegion) nearbyDistances[camRegion] = 0;
 
         var areas = World.Areas;
-        var (camCx, camCz) = WeatherAreas.CellOf(eye.X, eye.Z);
+        var (camCx, camCz) = WeatherAreas.CellOf(centre.X, centre.Z);
         int span = (int)MathF.Ceiling(maxDistance / WeatherAreas.CellSize) + 1;
         float maxD2 = maxDistance * maxDistance;
         for (int cz = camCz - span; cz <= camCz + span; cz++)
@@ -411,7 +440,7 @@ public sealed class WorldWeather
             for (int cx = camCx - span; cx <= camCx + span; cx++)
             {
                 if (!WeatherAreas.InMap(cx, cz)) continue;
-                float d2 = WeatherAreas.DistanceSquaredToCell(cx, cz, eye.X, eye.Z);
+                float d2 = WeatherAreas.DistanceSquaredToCell(cx, cz, centre.X, centre.Z);
                 if (d2 > maxD2) continue;
                 var region = World.RegionOf(areas.RegionOf(World.Data, cx, cz));
                 if (!nearbyDistances.TryGetValue(region, out float prev) || d2 < prev) nearbyDistances[region] = d2;

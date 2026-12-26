@@ -660,7 +660,7 @@ static partial class WorldFrame
     }
 
     /// <summary>
-    /// The weather at the camera, before the sky's tables are prepared (the colour multiplier feeds them), and the wet surfaces it leaves.
+    /// The weather at the camera's centre, before the sky's tables are prepared (the colour multiplier feeds them), and the wet surfaces it leaves.
     /// A held frame (a screenshot, <paramref name="held"/>) has dt 0; the first frame snaps.
     /// </summary>
     static void UpdateWeather(ref FrameState f, bool held, ref long skyStep)
@@ -669,7 +669,7 @@ static partial class WorldFrame
         if (gpu.Weather is { } weather)
         {
             float scheduleHour = f.WeatherHour ?? f.Hour;
-            weather.Update(f.Eye, scheduleHour, f.Scene.Clock, held);
+            weather.Update(f.Camera, scheduleHour, f.Scene.Clock, held);
             SkyStep("weather update", ref skyStep);
             weather.Apply(gpu.Sky);
             SkyStep("weather apply", ref skyStep);

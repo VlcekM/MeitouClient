@@ -17,13 +17,15 @@ public readonly record struct CameraShot(Vector3 Eye, float Yaw, float Pitch, fl
         new(c.Eye, c.Yaw, c.Pitch, c.Distance, c.FieldOfView, hour, c.FocusDistance, c.Aperture);
 
     /// <summary>
-    /// Puts the camera here: the same eye and view direction, the target <see cref="Distance"/> in front.
+    /// Puts the camera here: the same eye and view direction, the target <see cref="Distance"/> in front. It is placed by its eye
+    /// (<see cref="WorldCamera.PreciseEye"/>, set last: the pose clears it), so the weather is the eye's, as where the shot was taken.
     /// </summary>
     public void Apply(WorldCamera c)
     {
         (c.Yaw, c.Pitch, c.Distance, c.FieldOfView) = (Yaw, Pitch, Distance, FieldOfView);
         (c.FocusDistance, c.Aperture) = (Focus, Aperture);
         c.Target = Eye + c.Forward * Distance;
+        c.PreciseEye = (Eye.X, Eye.Y, Eye.Z);
     }
 }
 
