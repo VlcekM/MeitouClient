@@ -67,9 +67,6 @@ msgstr "Steamのライブラリが見つかりません: {1}"
 msgid "Steam is still downloading the items. Try again in a moment."
 msgstr "Steamはまだアイテムをダウンロード中です。しばらくしてからもう一度お試しください。"
 
-msgid " (Vulkan loader missing)"
-msgstr " （Vulkan ローダーがありません）"
-
 msgid " (as the game)"
 msgstr " （ゲームと同じ）"
 
@@ -434,23 +431,8 @@ msgstr "自動"
 msgid "Auto (recommended)"
 msgstr "自動（推奨）"
 
-msgid "Auto uses Vulkan when MoltenVK is installed, otherwise Metal."
-msgstr "自動は MoltenVK がインストールされていれば Vulkan、そうでなければ Metal を使います。"
-
-msgid "Auto uses Vulkan when MoltenVK is installed, otherwise Metal. This overrides --renderer in Launch arguments."
-msgstr "自動は MoltenVK がインストールされていれば Vulkan、そうでなければ Metal を使います。起動引数の --renderer より優先されます。"
-
 msgid "Auto: about a third of this Mac's memory, from 5120 to 10240 MB, so a larger Mac keeps more resident."
 msgstr "自動：この Mac のメモリの約 3 分の 1、5120〜10240 MB。大きな Mac ほど多くを常駐させます。"
-
-msgid "Auto: {1} (Vulkan loader found)."
-msgstr "自動：{1}（Vulkan ローダーあり）。"
-
-msgid "Auto: {1} (no Vulkan loader)."
-msgstr "自動：{1}（Vulkan ローダーなし）。"
-
-msgid "Auto: {1}."
-msgstr "自動：{1}。"
 
 msgid "Automatic"
 msgstr "自動"
@@ -710,9 +692,6 @@ msgstr "追跡"
 msgid "Check"
 msgstr "確認"
 
-msgid "Check again for a Vulkan loader"
-msgstr "Vulkan ローダーを再確認"
-
 msgid "Check for releases"
 msgstr "リリースを確認"
 
@@ -834,9 +813,6 @@ msgstr "コントラスト"
 msgid "Cooldown {1,num} seconds"
 msgstr "クールダウン {1,num} 秒"
 
-msgid "Copied '{1}' and opened brew.sh; install Homebrew, run it in Terminal, then press Check."
-msgstr "「{1}」をコピーし brew.sh を開きました。Homebrew をインストールしてターミナルで実行し、「確認」を押してください。"
-
 msgid "Copied to the clipboard."
 msgstr "クリップボードにコピーしました。"
 
@@ -845,9 +821,6 @@ msgstr "コピー"
 
 msgid "Copy all problems"
 msgstr "すべての問題をコピー"
-
-msgid "Copy the Homebrew command for Vulkan, or open brew.sh"
-msgstr "Vulkan 用の Homebrew コマンドをコピー、または brew.sh を開く"
 
 msgid "Could not delete the preset: {1}"
 msgstr "プリセットを削除できませんでした：{1}"
@@ -2226,9 +2199,6 @@ msgstr "あなたの MOD の Meitou 移植版"
 msgid "Meitou {1} is not installed any more."
 msgstr "Meitou {1} はもうインストールされていません。"
 
-msgid "Meitou {1} started with {2}{3}."
-msgstr "Meitou {1} を {2}{3} で起動しました。"
-
 msgid "Meitou {1} started."
 msgstr "Meitou {1} を起動しました。"
 
@@ -2244,15 +2214,6 @@ msgstr "Meitou：オン"
 msgid "Mesh welding"
 msgstr "メッシュの溶接"
 
-msgid "Metal (native)"
-msgstr "Metal（ネイティブ）"
-
-msgid "Metal (native)."
-msgstr "Metal（ネイティブ）。"
-
-msgid "Metal is not available on this Mac; Auto uses Vulkan."
-msgstr "この Mac では Metal を使えません。自動は Vulkan を使います。"
-
 msgid "Metal memory budget"
 msgstr "Metal のメモリ予算"
 
@@ -2261,9 +2222,6 @@ msgstr "Metal のメモリ予算：自動。"
 
 msgid "Metal memory budget: {1} MB."
 msgstr "Metal のメモリ予算：{1} MB。"
-
-msgid "Metal needs an Apple-silicon Mac; choose Auto or Vulkan."
-msgstr "Metal には Apple シリコンの Mac が必要です。自動か Vulkan を選んでください。"
 
 msgid "Metal on buildings"
 msgstr "建物の金属"
@@ -2925,9 +2883,6 @@ msgstr "天候を適応的に下げた解像度で描画します。"
 msgid "Renderer"
 msgstr "レンダラー"
 
-msgid "Renderer: {1}; Play starts the game with it."
-msgstr "レンダラー：{1}。「プレイ」でこれを使ってゲームを起動します。"
-
 msgid "Rendering resolution as a share of the window's pixels, under the upscaler the preset chose (MetalFX at 0.40 at least). Only with Use Metal upscaling on."
 msgstr "ウィンドウのピクセルに対する描画解像度の割合。プリセットが選んだアップスケーラーの下で使われます（MetalFX は最低 0.40）。「Metal アップスケーリングを使う」がオンのときのみ。"
 
@@ -3170,9 +3125,6 @@ msgstr "設定"
 
 msgid "Settings   (Tab hides this)"
 msgstr "設定   （Tab で非表示）"
-
-msgid "Setup"
-msgstr "セットアップ"
 
 msgid "Sfx volume"
 msgstr "効果音の音量"
@@ -3546,12 +3498,6 @@ msgstr "プレイ中に右上に表示されるフィードバックボタン。
 msgid "The Rotate item control (the middle mouse button by default, Controls page) turns the inventory item on the mouse a quarter, or the item under the pointer in a character's grid, so long items fit across. Worn items are never turned. In the game items cannot be turned. From ErasmianFolly's GetRotatedIdiot."
 msgstr "アイテム回転の操作（デフォルトはマウス中ボタン、操作ページ）で、マウスで持っているインベントリのアイテム、またはキャラクターのグリッドでポインター下にあるアイテムを 90 度回転させ、長いアイテムを横向きに収めます。装備中のアイテムは回転しません。ゲームではアイテムを回転できません。ErasmianFolly の GetRotatedIdiot より。"
 
-msgid "The Vulkan loader is already installed. Select Vulkan to use it."
-msgstr "Vulkan ローダーはすでにインストールされています。使うには Vulkan を選択してください。"
-
-msgid "The Vulkan loader is not installed: run 'brew install molten-vk vulkan-loader' in a terminal, then Play again."
-msgstr "Vulkan ローダーがインストールされていません。ターミナルで 'brew install molten-vk vulkan-loader' を実行してから、もう一度プレイを押してください。"
-
 msgid "The Workshop sync could not be started."
 msgstr "ワークショップ の同期を開始できませんでした。"
 
@@ -3702,9 +3648,6 @@ msgstr "これらの依存関係は互いに矛盾しているため、何も移
 
 msgid "Thin grass stays visible far away instead of fading out. Off: as the original."
 msgstr "細い草がフェードアウトせず遠くまで見えます。オフ：オリジナルどおり。"
-
-msgid "This Meitou version does not include Metal; choose Vulkan or install a newer version."
-msgstr "この Meitou のバージョンには Metal が含まれていません。Vulkan を選ぶか、新しいバージョンをインストールしてください。"
 
 msgid "This Meitou version has no Metal renderer and no Vulkan loader; install a newer version or MoltenVK."
 msgstr "この Meitou のバージョンには Metal レンダラーも Vulkan ローダーもありません。新しいバージョンか MoltenVK をインストールしてください。"
@@ -3969,15 +3912,6 @@ msgstr "声の音量。"
 
 msgid "Volume of the weather and the world's ambience."
 msgstr "天候と世界の環境音の音量。"
-
-msgid "Vulkan (MoltenVK loader found)."
-msgstr "Vulkan（MoltenVK ローダーが見つかりました）。"
-
-msgid "Vulkan (MoltenVK)"
-msgstr "Vulkan（MoltenVK）"
-
-msgid "Vulkan loader found. Select Vulkan to use it."
-msgstr "Vulkan ローダーが見つかりました。使うには Vulkan を選択してください。"
 
 msgid "Wait for the download to finish first."
 msgstr "先にダウンロードが終わるまでお待ちください。"
@@ -4731,23 +4665,11 @@ msgstr "data/gamedata.base のあるフォルダ。"
 msgid "The folder with data/gamedata.base; Steam workshop mods found."
 msgstr "data/gamedata.base のあるフォルダ。Steam ワークショップの Mod が見つかりました。"
 
-msgid "Vulkan loader not found. Use Auto/Metal or install it with Setup."
-msgstr "Vulkan ローダーが見つかりません。Auto/Metal を使うか、セットアップでインストールしてください。"
-
-msgid "Vulkan loader not found. Install Homebrew and MoltenVK, or use Auto/Metal."
-msgstr "Vulkan ローダーが見つかりません。Homebrew と MoltenVK をインストールするか、Auto/Metal を使ってください。"
-
-msgid "The Vulkan loader is not installed: use Auto/Metal, or install MoltenVK from Settings > Setup."
-msgstr "Vulkan ローダーがインストールされていません：Auto/Metal を使うか、設定 > セットアップから MoltenVK をインストールしてください。"
-
 msgid "Not found. Browse to your Kenshi folder (it contains data/gamedata.base)."
 msgstr "見つかりません。Kenshi のフォルダ（data/gamedata.base を含む）を選んでください。"
 
 msgid "Not a Kenshi folder: data/gamedata.base not found."
 msgstr "Kenshi のフォルダではありません：data/gamedata.base が見つかりません。"
-
-msgid "Vulkan loader not found; choose Auto/Metal, or install it later in Settings."
-msgstr "Vulkan ローダーが見つかりません。Auto/Metal を選ぶか、後で設定からインストールしてください。"
 
 msgctxt "save notice"
 msgid "Loaded"
@@ -5618,10 +5540,6 @@ msgstr "ゲームは {2} の実行 {3} で終了コード {1} で停止しまし
 #. machine-translated
 msgid "The game wrote no result.json into {1}; its log is {2}"
 msgstr "ゲームは {1} に result.json を書きませんでした。ログは {2} です"
-
-#. machine-translated
-msgid "The Vulkan loader is not installed: run 'brew install molten-vk vulkan-loader' in a terminal, then try again."
-msgstr "Vulkan ローダーがインストールされていません: ターミナルで 'brew install molten-vk vulkan-loader' を実行してから、もう一度試してください。"
 
 #. machine-translated
 msgid "The game did not start."
@@ -13497,3 +13415,21 @@ msgstr "稼働中のプレイヤー拠点は毎日0時にティア別の維持�
 
 msgid "You restarted less than five minutes ago. You can restart again in {1,num} seconds."
 msgstr "前回のやり直しから5分経っていません。あと{1,num}秒でもう一度やり直せます。"
+
+msgid "Meitou needs MoltenVK"
+msgstr "Meitou には MoltenVK が必要です"
+
+msgid "To draw with Vulkan on this Mac, Meitou needs MoltenVK and the Vulkan loader, and at least one of them is not installed. Run '{1}' in a terminal, then try again. The command needs Homebrew (brew.sh)."
+msgstr "この Mac で Vulkan を使って描画するには MoltenVK と Vulkan ローダーが必要ですが、少なくとも一方がインストールされていません。ターミナルで '{1}' を実行してから、もう一度試してください。このコマンドには Homebrew (brew.sh) が必要です。"
+
+msgid "Copy command"
+msgstr "コマンドをコピー"
+
+msgid "Remove the old Intel builds of Meitou?"
+msgstr "Meitou の古い Intel 用ビルドを削除しますか？"
+
+msgid "The launcher now uses the Apple silicon builds on this Mac and no longer starts these Intel ones. Removing them frees {1}; saves and settings stay."
+msgstr "この Mac では、ランチャーは Apple シリコン用のビルドを使うようになり、これらの Intel 用ビルドはもう起動しません。削除すると {1} の空き容量ができます。セーブと設定はそのまま残ります。"
+
+msgid "Keep"
+msgstr "そのままにする"

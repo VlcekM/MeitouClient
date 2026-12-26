@@ -434,7 +434,7 @@ sealed class GameLoop(GameHost host)
         host.Streamline = _display.Streamline;
         host.Ngx = _display.Ngx;
         _window = _headless ? null : _display.Window!;
-        _screen = _window is null ? null : new GameScreen(_window, _display, host.Config, ChosenMonitor);
+        _screen = _window is null || Mac is not null ? null : new GameScreen(_window, _display, host.Config, ChosenMonitor);
         return _display;
     }
 
@@ -448,8 +448,9 @@ sealed class GameLoop(GameHost host)
         // began. Elsewhere only onto a chosen monitor: Wayland places windows itself.
         var monitor = ChosenMonitor();
         bool placed = _window?.Native?.X11 is not null || (monitor is not null && _window?.Native?.Wayland is null);
-        if (_window is not null && placed) GlfwMonitors.MoveWindowTo(_window, monitor);
-        bool exclusiveLater = SizeAtStart(monitor);
+        if (_window is not null && placed && Mac is null) GlfwMonitors.MoveWindowTo(_window, monitor);
+        bool exclusiveLater = Mac is null && SizeAtStart(monitor);
+        if (Mac is { } mac) ShowOnMac(mac);
         host.Loader.BeginLoadingScreen(_display);   // its textures and fonts are made before the window shows
         // The Faithful start shows the original's splash, as the game does before its title, instead of the loading screen (unless the Interface
         // setting turns it off).
@@ -466,6 +467,30 @@ sealed class GameLoop(GameHost host)
     }
 
     /// <summary>
+    /// macOS: the window on screen in the run's state, in its Space or a window, before anything is loaded (docs/metal-backend.md "The window on
+    /// macOS").
+    /// </summary>
+    void ShowOnMac(IMacWindow mac)
+    {
+        _savedVSync = _vsync;
+        WindowKeepAlive.Use(mac.KeepAlive);
+        mac.HandleEvents("the device's set-up");
+        if (host.WorldOptions.HiddenWindow) return;
+
+        _savedFullScreen = host.Config.FullScreen && !host.WorldOptions.Windowed;
+        _windowFocused = !host.WorldOptions.Background;
+        mac.Show(host.WorldOptions.Background, _savedFullScreen);
+        if (!Measured) mac.LoadProgress = LoadFraction;
+    }
+
+    /// <summary>
+    /// The loading bar's fraction while the start or a scene loads, for the Dock icon (<see cref="IMacWindow.LoadProgress"/>); null otherwise.
+    /// </summary>
+    double? LoadFraction() =>
+        (_frame is null || host.Transitions.Warming || host.Transitions.ActiveSceneLoad is not null) && host.Loader.Screen is { } screen
+            ? screen.Progress : null;
+
+    /// <summary>
     /// Normally the first loading frame is ready when the window shows. Wayland must configure the surface first, and Windows Radeon full
     /// screen starts with the window visible so the swapchain never presents across the hidden-to-visible transition.
     /// </summary>
@@ -473,7 +498,8 @@ sealed class GameLoop(GameHost host)
     {
         if (_window is null) return;
 
-        if (host.WorldOptions.HiddenWindow)
+        // On macOS the window is on screen already (ShowOnMac).
+        if (host.WorldOptions.HiddenWindow || Mac is not null)
         {
             host.Loader.LoadingFrame();
             return;
@@ -678,7 +704,8 @@ sealed class GameLoop(GameHost host)
                 host.Session.Clock.SetHourOfDay(v);
                 if (host.Duel.IsDuel) host.Duel.HeldHour = v;
             },
-            getVSync: () => _display.VSync, setVSync: v => _display.VSync = v, switches: _switches,
+            getVSync: () => _display.VSync, setVSync: v => _display.VSync = v,
+            getFullScreen: Mac is null ? null : FullScreenOn, setFullScreen: Mac is { } mac ? mac.SetFullScreen : null, switches: _switches,
             extraChoices: [new PanelChoice(() => $"UI mode: {host.Player.UiMode}", () => ["Faithful", "Meitou"], () => (int)host.Player.UiMode,
                 index =>
                 {
@@ -691,7 +718,7 @@ sealed class GameLoop(GameHost host)
         _panel = new SettingsMenu(host.Player, values, host.Session.Bindings, SaveSettings, frameLimit, host.Config)
         {
             UpscalerStatus = () => host.Gpu.Post?.ActiveUpscaler ?? "Off",
-            MonitorNames = _window is null ? null : GlfwMonitors.Names,
+            MonitorNames = _screen is null ? null : GlfwMonitors.Names,
             MonitorChanged = MonitorChanged,
             ScreenModeRows = _screen?.Hooks,
             GpuCards = _headless ? null : GpuCards,
@@ -969,14 +996,23 @@ sealed class GameLoop(GameHost host)
         ? new Vector2D<int>(host.WorldOptions.Width, host.WorldOptions.Height) : _window.FramebufferSize;
 
     /// <summary>
-    /// Whether the window is in full screen, borderless or exclusive.
+    /// The window's behaviour on macOS, which both renderers share; null elsewhere and when headless.
     /// </summary>
-    bool FullScreenOn() => _window is not null && BorderlessFullScreen.IsOn(_window);
+    IMacWindow? Mac => _display.MacWindow;
+
+    /// <summary>
+    /// Whether the window is in full screen: borderless or exclusive, on macOS its own Space.
+    /// </summary>
+    bool FullScreenOn() => Mac?.FullScreen ?? (_window is not null && BorderlessFullScreen.IsOn(_window));
 
     /// <summary>
     /// Switches the window between the chosen full screen and windowed (Alt+Enter).
     /// </summary>
-    void ToggleFullScreen() => _screen?.Toggle();
+    void ToggleFullScreen()
+    {
+        if (Mac is { } mac) mac.SetFullScreen(!mac.FullScreen);
+        else _screen?.Toggle();
+    }
 
     /// <summary>
     /// The monitor asked for (1-based): <c>--monitor</c> for its run, else the Monitor setting; null: automatic (<see cref="UserConfig.Monitor"/>).
@@ -1688,7 +1724,8 @@ sealed class GameLoop(GameHost host)
         host.Discord.Frame(host);
         host.PlayBench.BenchLap(PlayBench.BenchTail);
         _display.BeginLatencyFrame();   // DLSS frame generation's Reflex: before the input is read
-        _window?.DoEvents();
+        if (Mac is { } mac) mac.HandleEvents("a frame");
+        else _window?.DoEvents();
         _orbitLocking = false;
         if (_window?.IsClosing == true) return false;
         ApplyModeOnFocus();
@@ -1732,9 +1769,27 @@ sealed class GameLoop(GameHost host)
             PrintRunSummary(now);
             _quit = true;
         }
-        // The limit is on presented frames: with frame generation on every rendered frame brings a generated one, so the render rate is half of it.
-        if (!_display.VSync && _fpsLimit > 0) GameLoop.Limit(_frame, now, (_frameGen is { Enabled: true } ? 2.0 : 1.0) / _fpsLimit);
+        double period = FramePeriod();
+        if (period > 0) GameLoop.Limit(_frame, now, period);
         return true;
+    }
+
+    /// <summary>
+    /// The run is a benchmark: its frames are not paced and the Dock icon shows no progress.
+    /// </summary>
+    bool Measured => host.GameOptions.Benchmark is not null || host.GameOptions.Sweep is not null || host.GameOptions.PlayBench is not null;
+
+    /// <summary>
+    /// The seconds a frame should take, 0 for no wait: the frame limit without vsync, on presented frames: with frame generation on every rendered
+    /// frame brings a generated one, so the render rate is half of it. A window on macOS that is not in front is paced by the loop
+    /// (<see cref="BackgroundPacing"/>), but not in a benchmark.
+    /// </summary>
+    double FramePeriod()
+    {
+        if (Mac is { InBackground: true } mac && !Measured && !host.WorldOptions.HiddenWindow)
+            return BackgroundPacing.Period(_display.VSync, _fpsLimit, mac.RefreshRate);
+
+        return !_display.VSync && _fpsLimit > 0 ? (_frameGen is { Enabled: true } ? 2.0 : 1.0) / _fpsLimit : 0;
     }
 
     /// <summary>
@@ -2859,9 +2914,10 @@ sealed class GameLoop(GameHost host)
         host.Modding.FlushLuaSettings();
         if (_display.VSync != _savedVSync) host.Config.VSync = _display.VSync;
         if (_fpsLimit != _initialFpsLimit) host.Config.FpsLimit = _fpsLimit;
-        if (FullScreenOn() != _savedFullScreen) host.Config.FullScreen = FullScreenOn();
+        bool fullScreen = Mac?.FullScreenChosen ?? FullScreenOn();
+        if (fullScreen != _savedFullScreen) host.Config.FullScreen = fullScreen;
         _savedVSync = _display.VSync;
-        _savedFullScreen = FullScreenOn();
+        _savedFullScreen = fullScreen;
         _initialFpsLimit = _fpsLimit;
         if (_panel is not null && !_lowEnd)
         {

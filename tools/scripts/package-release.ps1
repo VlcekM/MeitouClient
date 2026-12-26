@@ -203,10 +203,14 @@ Copy-Item (Join-Path $root "LICENSE"), (Join-Path $root "LICENSE-EXCEPTION.md"),
 $platform = @{ "win-x64" = "Windows x64"; "linux-x64" = "Linux x64"; "osx-x64" = "macOS Intel"; "osx-arm64" = "macOS Apple Silicon" }[$Rid]
 if ($LegacyMac) { $platform += " Legacy (.NET 10)" }
 $title = "Meitou $Version ($platform)"
-$requirements = if ($mac) {
-    "Requirements: macOS with a Vulkan loader and MoltenVK installed (they are not included), e.g. from the LunarG Vulkan SDK.`n" +
-    "The macOS build is experimental and untested: MoltenVK may not offer everything the renderer needs (Vulkan 1.3).`n" +
-    "If macOS blocks the program after a browser download, remove the quarantine flag: xattr -dr com.apple.quarantine <this folder>."
+$macVersion = if ($LegacyMac) { 13 } else { 14 }
+$quarantine = "If macOS blocks the program after a browser download, remove the quarantine flag: xattr -dr com.apple.quarantine <this folder>."
+$requirements = if ($Rid -eq "osx-arm64") {
+    "Requirements: macOS $macVersion or later on Apple silicon. The game draws with Metal and needs nothing else.`n" +
+    "Only meitou-viewer needs a Vulkan loader and MoltenVK (brew install molten-vk vulkan-loader).`n" + $quarantine
+} elseif ($mac) {
+    "Requirements: macOS $macVersion or later on an Intel Mac, with a Vulkan loader and MoltenVK, which are not included`n" +
+    "(brew install molten-vk vulkan-loader). The Intel build is experimental: MoltenVK may not offer everything the renderer needs (Vulkan 1.3).`n" + $quarantine
 } else {
     "Requirements: Linux x64 with a Vulkan 1.3 GPU driver and the Vulkan loader (libvulkan.so.1, e.g. the libvulkan1 package), an X11 or`n" +
     "Wayland session, and PipeWire, PulseAudio or ALSA for sound. OpenAL Soft, GLFW and shaderc are included."

@@ -112,7 +112,7 @@ drop-in replacement that runs original content and mods unchanged.
   fragment shaders and verifies that compile-time specializations shrink SPIR-V.
 - macOS serves a window's events only from the main thread, the one that loads and draws, and shows the game as not responding after about
   2 s without them. Code that can hold that thread for over a second (a load step, a wait loop, a first-use build in the frame) follows
-  [The window on macOS](docs/metal-backend.md#the-window-on-macos); so does any change to how the Metal window is shown or goes full screen.
+  [The window on macOS](docs/metal-backend.md#the-window-on-macos); so does any change to how the game's window is shown or goes full screen.
 
 ## Graphics presets
 

@@ -5,9 +5,9 @@ using Silk.NET.Windowing;
 namespace Meitou.Game.Rendering.Display;
 
 /// <summary>
-/// Shows a GLFW window without taking the focus (<c>--background</c>, the Vulkan path; Metal has its own in MetalDisplay): GLFW focuses a window it
-/// shows unless its FocusOnShow attribute is off; on Windows the window then also goes to the bottom of the Z order, behind the others, as Windows
-/// shows a new window on top.
+/// Shows a GLFW window without taking the focus (<c>--background</c>, not on macOS, whose window has its own: <see cref="IMacWindow.Show"/>): GLFW
+/// focuses a window it shows unless its FocusOnShow attribute is off; on Windows the window then also goes to the bottom of the Z order, behind
+/// the others, as Windows shows a new window on top.
 /// </summary>
 static unsafe partial class BackgroundWindow
 {

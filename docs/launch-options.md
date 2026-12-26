@@ -231,7 +231,7 @@ run lists none; only their managed wrapper assemblies are mapped).
 | `--fps-limit <n>` | integer | `150` (`meitou.user.json`) | Caps frame rate when vsync is off (`0` = unlimited). |
 | `--vsync` / `--no-vsync` | | `meitou.user.json` (off) | Overrides vsync for this session. |
 | `--hdr` / `--no-hdr` | | `meitou.user.json` (off) | Enables or disables HDR10 output for this session ([post](render-post.md#hdr-output)). |
-| `--renderer <vulkan\|metal>` | `vulkan` or `metal` | `vulkan` | Chooses the graphics backend. Metal is macOS only; the launcher sets this automatically. |
+| `--renderer <vulkan\|metal>` | `vulkan` or `metal` | `metal` in the Mac's ARM build, else `vulkan` | Chooses the graphics backend. Metal is macOS only. |
 | `--metal-gpu-budget <MB>` | MB (> 0) | `MEITOU_METAL_GPU_BUDGET_MB`, or 1/3 of Mac RAM (`5120` to `10240`) | Sets Metal's GPU memory guard ceiling for this session. Overrides the environment variable. |
 | `--ui <faithful\|meitou>` | `faithful` or `meitou` | `meitou.user.json` (`meitou`) | Switches UI style independently of graphics settings. |
 | `--ui-showcase` | | off | With `--screenshot`: captures HUD, inventory, stats, map, menus, trade, and dialogue in the active UI style. |
@@ -487,7 +487,7 @@ Parsed in `tools/Meitou.Tools/Program.cs`, `NavmeshOptions.cs`, `WeatherTool.cs`
 The launcher accepts no command-line options of its own. When launching the game, it passes:
 
 - Custom launch arguments from launcher settings (`LauncherConfig`), split on spaces. The Graphics page warns if `--low-end` or `--benchmark-baseline` is present, since they override graphics sliders.
-- `--renderer <vulkan|metal>`, appended last so it overrides any manually typed `--renderer` (`MainWindow.axaml.cs`).
+- On macOS `--renderer <vulkan|metal>`: the one the launch arguments name, else the Mac's own ([launcher](launcher.md#renderer-on-macos)).
 
 Environment variables managed by the launcher:
 

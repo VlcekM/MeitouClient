@@ -195,7 +195,7 @@ table (terrain layers, objects, foliage, characters) sample at the unbiased leve
 
 - `src/Meitou.Game/Rendering/Metal/` - the backend (macOS only, outside the solution so the Windows build never
   sees it): `MslTranslator` (SPIR-V -> MSL), `MetalUniformBlock` (the engine's uniform block on
-  the CPU), `MetalSky` (the spike's hand-driven sky), `MetalDisplay` (the window, the layer, the present).
+  the CPU), `MetalSky` (the spike's hand-driven sky), `MetalDisplay` (the layer, the present; the window itself: `MacWindow`).
 - `tools/Meitou.MetalHost/` - the host: the sky in a window of its own.
 - The game: `--renderer metal` (macOS only). The game boots without the Vulkan renderer, the
   simulation runs, and the sky is drawn by Metal. The sky is the game's **simple** sky (the
@@ -566,7 +566,7 @@ and `click` need the window's pointer path and are not done. The window, full sc
 The shared settings menu is now wired on Metal too (F10; Display, Graphics, Interface, Controls, Advanced and Audio),
 including the MetalFX preset (which owns the render scale), VSync, frame limit and full screen, persisted in
 `meitou.user.json`. **Observed** (reported): a window that is not the key window or is not visible (another app or Space active, covered,
-minimised) is no longer paced by AppKit, display sync on as well, so the frame rate ran unbounded. `MetalDisplay.InBackground`
+minimised) is no longer paced by AppKit, display sync on as well, so the frame rate ran unbounded. `MacWindow.InBackground`
 (`isKeyWindow`, `occlusionState`) detects it and `BackgroundPacing` sets the loop's pace then: 30 fps without vsync (the frame limit when
 lower), with vsync a whole number of refreshes nearest 30 (60 Hz: 30, 120 Hz: 30, 144 Hz: 28.8; the screen's `maximumFramesPerSecond`).
 Stills and benchmarks keep their normal pacing ([Present pacing](#present-pacing)). The frontend shell is in: the staged Meitou title (or the faithful title image), New Game with the
@@ -695,8 +695,8 @@ Keep `RecordsSecondaries` false: Metal records inline into one list.
    the TAA output; the scene depth carries `Sampled`. MetalFX is behind `IUpscaler`: temporal at the preset scales
    0.77/0.67/0.59/0.50/0.40, with spatial as an explicit 0.50/0.40 alternative; the saved Metal settings choose it,
    balanced by default. Object motion (grass and characters) is shared through the post-chain seam. MetalFX gets a
-   reactive mask from the water's analytic coverage only: weather-particle coverage made distant objects shimmer, so
-   it is TAA-only (full- and low-resolution particle alpha). MEP-1 also added the shared sun-motion term and the Metal
+   reactive mask (from macOS 14.4 on, where the scaler has one) from the water's analytic coverage only: weather-particle coverage made distant
+   objects shimmer, so it is TAA-only (full- and low-resolution particle alpha). MEP-1 also added the shared sun-motion term and the Metal
    0..1 depth convention in the velocity shader. TAA also resets on a camera cut. Still to do: the remaining
    `PostProcess` passes (FogRate, GI resolve); FogRate is a performance-only difference on Metal (no VRS
    attachment).
@@ -801,7 +801,7 @@ faithful and Meitou look.
 
 ### 7. The full game loop (plan step 10)
 
-The interactive host: input and camera controls (`MetalDisplay` events), the title/New Game/save/load and audio
+The interactive host: input and camera controls (`MacWindow` events), the title/New Game/save/load and audio
 paths, resize, HDR/EDR and the present details, warm-up frames, `--screenshot`/`--ui` parity. The shared
 `WorldFrame.CreateGpu`, `SceneHost` and `WorldFrame.Draw` run on `IGpuContext`; what remains is runtime acceptance
 of the shared frame on Metal (title, editor, overlays, resize, settings) and removing the now-duplicated host
@@ -1031,8 +1031,9 @@ plumbing, profiling, docs) need no Vulkan run.
 
 ## The window on macOS
 
-How the Metal path's window must behave, and why. Code: `MetalDisplay` ("Window and layer", "Events"), `MetalGameLoop.OpenDisplay`,
-`WindowKeepAlive`. Change these only with a Mac to test on; the log lines below show a regression.
+How the game's window must behave with either renderer, and why. Code: `MacWindow` (shared; `IMacWindow` to the Vulkan loop, which is compiled
+on every system), `MetalGameLoop.OpenDisplay`, `GameLoop.ShowOnMac`, `WindowKeepAlive`. Only the layer on the window's content view differs: the
+Metal path's own, or the one GLFW makes for the Vulkan surface. Change these only with a Mac to test on; the log lines below show a regression.
 
 **AppKit's rules (the reasons):**
 
@@ -1050,32 +1051,32 @@ How the Metal path's window must behave, and why. Code: `MetalDisplay` ("Window 
 
 **Contract:**
 
-1. **The window is on screen in its final state before anything loads.** `OpenDisplay` creates it and calls `MetalDisplay.Show` at once:
+1. **The window is on screen in its final state before anything loads.** The loop creates it and calls `MacWindow.Show` at once:
    in front, and with the Full screen setting (not `--windowed`; always for the launcher benchmark) into its Space as soon as it is on screen
    as an ordinary window (the key window, visible: ~50 ms of handled events), the events handled until the animation ended. macOS takes a
    window into a Space, not an app that starts in one: do not ask for full screen in the same turn that shows the window. The window is still black, so no stale picture rides the animation and every frame after it is drawn at
    the final size. Never move the full-screen request to the end of the load or into the game loop.
 2. **The game takes the focus once, at that moment.** Nothing later activates the app or re-enters full screen by itself. `--background` shows
    the window behind the others without activating; full screen is then owed and entered when the user activates the game
-   (`MetalDisplay.ComeForward`, checked whenever events are handled, during the load as well).
+   (`MacWindow.ComeForward`, checked whenever events are handled, during the load as well).
 3. **The loading screen comes next, before the slow set-up**: the overlay and the loading screen are made and drawn first, then the post chain
    (over a second of shader work), then the world's steps with loading frames between them.
-4. **Events are handled in one place, `MetalDisplay.HandleEvents`**, from the loading frames and the game loop. Never call the window's
-   `DoEvents` elsewhere on this path, and never wait on the main thread without it.
+4. **Events are handled in one place, `MacWindow.HandleEvents`**, from the loading frames and the game loop. Never call the window's
+   `DoEvents` elsewhere on macOS, and never wait on the main thread without it.
 5. **Nothing holds the main thread for more than about a second.** Work that can run off it goes to a worker and is awaited with
    `LoadingHost.AwaitLoading` (loading frames meanwhile). Work that must stay on it is split by `LoadingHost.LoadingStep` / `LoadingFrame`
    calls. A loop that waits on the main thread (a streamer's `Settle`) calls `WindowKeepAlive.Tick()` every round, and the shared frame draw
    calls it between its pre-draw stages (`WorldFrame.StageDone`): the first game frame builds what it shows for
-   seconds. The tick handles events at most every 50 ms and draws nothing; it does nothing on Vulkan (no handler is set).
+   seconds. The tick handles events at most every 50 ms and draws nothing; it does nothing on other systems (no handler is set).
 6. **A long wait shows a moving loading screen where it can.** The streamers upload into an open frame, so the start's objects and foliage
    settle inside loading frames (`MetalGameLoop.SettleStartObjects`, `LoadingHost.OpenLoadingFrame` / `CloseLoadingFrame`): every 33 ms the
    wait's tick presents the open frame with the loading screen and begins the next. The first game frame still builds what it shows in one
    frame; the loading screen stays over it and slides away from the second (`EndStartLoading`, `RevealStart`).
 7. **`--windowed` and `--background` are the run's alone**: the Full screen setting is saved only when the player changed the state the run
-   started in (`MetalDisplay.FullScreenChosen`).
+   started in (`MacWindow.FullScreenChosen`).
 
 **The Dock icon** shows a load's progress (`DockProgress`: the icon with a bar, as the Dock tile's content view, fed the loading bar's
-fraction from `MetalDisplay.HandleEvents` at most four times a second), for the start and for a load between scenes, so it can be followed
+fraction from `MacWindow.HandleEvents` at most four times a second), for the start and for a load between scenes, so it can be followed
 from another app or Space. When the load ends while the game is not the active app the icon bounces once (`requestUserAttention:`); never for
 a run started with `--background`, which asked not to draw attention. Not for a still or the launcher benchmark. **Observed** (2026-12-14,
 macOS 27.2, a `--background` run): the bar drawn by a stock `NSProgressIndicator` shows on the icon and goes when the world is up.

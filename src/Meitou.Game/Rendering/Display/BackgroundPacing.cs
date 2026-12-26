@@ -1,4 +1,4 @@
-namespace Meitou.Game.Rendering.Metal;
+namespace Meitou.Game.Rendering.Display;
 
 /// <summary>
 /// The frame pace of a window that is not in front (macOS: another app or Space is active, or the window is covered or minimised). AppKit stops
@@ -37,7 +37,7 @@ static class BackgroundPacing
     }
 
     /// <summary>
-    /// The least seconds between a benchmark's presents (<see cref="MetalDisplay.PresentPeriod"/>): a refresh in front, so the compositor's
+    /// The least seconds between a benchmark's presents (<c>MetalDisplay.PresentPeriod</c>): a refresh in front, so the compositor's
     /// one drawable a refresh never holds the loop; <see cref="BenchmarkPresentFps"/> behind.
     /// </summary>
     public static double BenchmarkPresentPeriod(bool inBackground, double refreshRate) =>

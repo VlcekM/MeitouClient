@@ -172,7 +172,7 @@ public sealed partial class MainWindow : Window
         ConfigureOptions(config);
         ShowBuiltTexts();
         InstallPathBox.Text = LauncherConfig.InstallDirectory;
-        LauncherVersionText.Text = $"v{LauncherVersion} · {Releases.Channel}";
+        LauncherVersionText.Text = $"v{LauncherVersion} · {Releases.OwnChannel}";
         RefreshPresets();
         RefreshInstalled();
         AttachBenchmark();
@@ -230,12 +230,7 @@ public sealed partial class MainWindow : Window
         ShowAppMenu();
         JoinLinksRow.IsVisible = JoinLinkHandler.IsAvailable;
         ShowJoinLinks();
-        RendererRow.IsVisible = OperatingSystem.IsMacOS();
-        RendererMetalItem.IsVisible = MacSupport.MetalAvailable;
-        if (!MacSupport.MetalAvailable && config.Renderer == "metal") config.Renderer = "auto";
-        RendererBox.SelectedIndex = config.Renderer switch { "metal" => 1, "vulkan" => 2, _ => 0 };
-        RendererBox.SelectionChanged += Renderer_Changed;
-        MetalBudgetRow.IsVisible = OperatingSystem.IsMacOS() && MacSupport.MetalAvailable;
+        MetalBudgetRow.IsVisible = MacSupport.AppleSilicon;
         MetalBudgetHighItem.IsVisible = MacSupport.CanUseHighBudget;
         if (!MacSupport.CanUseHighBudget && config.MetalMemoryBudget == 8120) config.MetalMemoryBudget = 5120;
         MetalBudgetBox.SelectedIndex = config.MetalMemoryBudget switch { 8120 => 3, 6144 => 2, 5120 => 1, _ => 0 };
@@ -276,6 +271,7 @@ public sealed partial class MainWindow : Window
             LauncherText.TranslateTree(this, _originalUiText);
             if (_config.FoldersConfirmed) await OfferDataMoveAsync();
             if (_config.FoldersConfirmed && ReadJoinLink() is { } join) await StartGame(continueSave: false, join);
+            await OfferIntelRemovalAsync();   // before the releases, whose check may restart the launcher into its update
             await Task.WhenAll(LoadNewsAsync(), RefreshReleasesAsync(updateLauncher: true));
         };
     }
@@ -294,13 +290,12 @@ public sealed partial class MainWindow : Window
         DataFolderText.Text = Tr("Meitou's settings, saves and caches: {1}", LauncherConfig.DataDirectory);
         LauncherAbout.Text = Tr(_updater.IsInstalled
             ? "Version {1} for {2}. Updates itself from GitHub."
-            : "Version {1} for {2}. Not installed by its Setup, so updates open the release page.", LauncherVersion, Releases.Rid);
+            : "Version {1} for {2}. Not installed by its Setup, so updates open the release page.", LauncherVersion, Releases.OwnChannel);
         if (_launcherUpdateVersion is { } version)
         {
             LauncherUpdateButton.Content = Tr(_updater.IsInstalled ? "Update to {1}" : "Get launcher {1}", version);
             TitleLauncherUpdateText.Text = Tr(_updater.IsInstalled ? "Update launcher to {1}" : "Get launcher {1}", version);
         }
-        UpdateRendererHint();
         UpdateMetalBudgetHint();
     }
 
@@ -857,36 +852,6 @@ public sealed partial class MainWindow : Window
     }
 
     /// <summary>
-    /// macOS renderer picked: saved, with its hint and the status.
-    /// </summary>
-    void Renderer_Changed(object? sender, SelectionChangedEventArgs e)
-    {
-        if (RendererBox.SelectedItem is ComboBoxItem { Tag: string renderer } && renderer is "auto" or "metal" or "vulkan")
-        {
-            _config.Renderer = renderer;
-            _config.Save();
-            UpdateRendererHint();
-            Status(Tr("Renderer: {1}; Play starts the game with it.", RendererLabel(MacSupport.Resolve(renderer))));
-        }
-    }
-
-    /// <summary>
-    /// The macOS renderer hint: which renderer Auto, Metal or Vulkan comes to here, and why.
-    /// </summary>
-    void UpdateRendererHint()
-    {
-        bool vulkan = MacSupport.VulkanAvailable;
-        string effective = RendererLabel(MacSupport.Resolve(_config.Renderer));
-        string hint = _config.Renderer switch
-        {
-            "auto" => vulkan ? "Auto: {1} (Vulkan loader found)." : MacSupport.MetalAvailable ? "Auto: {1} (no Vulkan loader)." : "Auto: {1}.",
-            "metal" => MacSupport.MetalAvailable ? "Metal (native)." : "Metal is not available on this Mac; Auto uses Vulkan.",
-            _ => vulkan ? "Vulkan (MoltenVK loader found)." : "Vulkan loader not found. Use Auto/Metal or install it with Setup.",
-        };
-        SetText(RendererHint, Tr(hint, effective));
-    }
-
-    /// <summary>
     /// macOS Metal memory budget picked: saved, with its hint and the status.
     /// </summary>
     void MetalBudget_Changed(object? sender, SelectionChangedEventArgs e)
@@ -894,6 +859,7 @@ public sealed partial class MainWindow : Window
         if (MetalBudgetBox.SelectedItem is ComboBoxItem { Tag: string tag } && int.TryParse(tag, out int mb))
         {
             _config.MetalMemoryBudget = mb;
+            _config.Save();
             UpdateMetalBudgetHint();
             Status(_config.MetalMemoryBudget == 0 ? Tr("Metal memory budget: automatic.") : Tr("Metal memory budget: {1} MB.", _config.MetalMemoryBudget));
         }
@@ -911,39 +877,6 @@ public sealed partial class MainWindow : Window
             5120 => "Safe: a fixed 5120 MB; the guard shortens ranges and evicts caches sooner.",
             _ => "Auto: about a third of this Mac's memory, from 5120 to 10240 MB, so a larger Mac keeps more resident.",
         });
-    }
-
-    /// <summary>
-    /// The renderer's display name ("Metal" or "Vulkan").
-    /// </summary>
-    static string RendererLabel(string renderer) => renderer == "metal" ? "Metal" : "Vulkan";
-
-    /// <summary>
-    /// Vulkan setup: says so when the loader is installed, else copies the Homebrew command and opens brew.sh.
-    /// </summary>
-    async void VulkanSetup_Click(object? sender, RoutedEventArgs e)
-    {
-        if (MacSupport.VulkanAvailable)
-        {
-            UpdateRendererHint();
-            Status("The Vulkan loader is already installed. Select Vulkan to use it.");
-            return;
-        }
-        if (GetTopLevel(this)?.Clipboard is { } clipboard)
-            await clipboard.SetValueAsync(DataFormat.Text, MacSupport.HomebrewVulkanCommand);
-        await this.Launcher.LaunchUriAsync(new Uri("https://brew.sh"));
-        Status(Tr("Copied '{1}' and opened brew.sh; install Homebrew, run it in Terminal, then press Check.", MacSupport.HomebrewVulkanCommand));
-    }
-
-    /// <summary>
-    /// Vulkan check: looks for the loader again and says whether it was found.
-    /// </summary>
-    void VulkanCheck_Click(object? sender, RoutedEventArgs e)
-    {
-        UpdateRendererHint();
-        Status(MacSupport.VulkanAvailable
-            ? "Vulkan loader found. Select Vulkan to use it."
-            : "Vulkan loader not found. Install Homebrew and MoltenVK, or use Auto/Metal.");
     }
 
     /// <summary>
@@ -1857,12 +1790,9 @@ public sealed partial class MainWindow : Window
     /// </summary>
     List<string> ArrangeMoves(IReadOnlyList<string> order)
     {
-        const int shown = 12;
         var before = _mods.Select((m, i) => (m.Name, i)).ToDictionary(p => p.Name, p => p.i, StringComparer.Ordinal);
         var moves = order.Select((name, i) => (name, from: before[name], to: i)).Where(m => m.from != m.to).ToList();
-        var lines = moves.Take(shown).Select(m => $"{m.from + 1} → {m.to + 1}  {m.name}").ToList();
-        if (moves.Count > shown) lines.Add(Tr("and {1} more", moves.Count - shown));
-        return lines;
+        return Shortened([.. moves.Select(m => $"{m.from + 1} → {m.to + 1}  {m.name}")], shown: 12);
     }
 
     /// <summary>
@@ -2893,12 +2823,7 @@ public sealed partial class MainWindow : Window
     /// </summary>
     static string RemovalQuestion(IReadOnlyList<ModRow> rows)
     {
-        const int shown = 10;
-        var lines = rows
-            .Take(shown)
-            .Select(r => r.Name)
-            .ToList();
-        if (rows.Count > shown) lines.Add(Tr("and {1} more", rows.Count - shown));
+        var lines = Shortened([.. rows.Select(r => r.Name)], shown: 10);
         lines.Add("");
 
         if (rows.Any(r => r.Mod.Source == ModSource.Workshop))
@@ -2931,8 +2856,7 @@ public sealed partial class MainWindow : Window
             _ => Tr("Removed {1} mods.", result.Removed.Count),
         });
 
-        if (result.Problems.Count > 0)
-            await ChooseAsync(Tr("Could not remove"), [Wrapped(string.Join("\n", result.Problems))], [(Tr("OK"), true)], cancel: false);
+        await ShowNotRemovedAsync(result.Problems);
     }
 
     /// <summary>
@@ -3855,16 +3779,55 @@ public sealed partial class MainWindow : Window
             Status(Tr("{1} is not installed.", release.Title));
             return;
         }
+        if (RemoveFolder(dir) is { } problem)
+        {
+            Status(problem);
+            return;
+        }
+
+        RefreshInstalled();
+        ShowReleases();
+        Status(Tr("{1} uninstalled.", release.Title));
+    }
+
+    /// <summary>
+    /// Asks whether to remove the Intel games on Apple silicon (<see cref="Releases.IntelGames"/>), which this launcher never starts. Nothing is
+    /// remembered: kept, they are asked about again at the next start.
+    /// </summary>
+    async Task OfferIntelRemovalAsync()
+    {
+        // An Intel launcher leaves the question to the ARM build its next update makes of it.
+        if (Releases.OwnChannel != Releases.Channel) return;
+
+        // One of them may still run, started before the launcher changed, and macOS would delete its files under it.
+        var games = Releases.IntelGames();
+        if (games.Count == 0 || Releases.GameRuns()) return;
+
+        long bytes = await Task.Run(() => DataMove.Bytes(games));
+        if (SetupHost.IsVisible) return;   // the first-start dialog, or a question opened meanwhile
+
+        var lines = Shortened([.. games.Select(game => Path.GetFileName(game))], shown: 10);
+        lines.Add("");
+        lines.Add(Tr("The launcher now uses the Apple silicon builds on this Mac and no longer starts these Intel ones. Removing them frees {1}; "
+            + "saves and settings stay.", DataMove.Size(bytes)));
+        if (!await AskAsync(Tr("Remove the old Intel builds of Meitou?"), string.Join("\n", lines), Tr("Remove"), Tr("Keep"))) return;
+
+        await ShowNotRemovedAsync(await Task.Run(() => games.Select(RemoveFolder).OfType<string>().ToList()));
+    }
+
+    /// <summary>
+    /// Deletes a version's folder <paramref name="dir"/>; the reason when it could not, else null.
+    /// </summary>
+    static string? RemoveFolder(string dir)
+    {
         try
         {
-            Directory.Delete(dir, true);
-            RefreshInstalled();
-            ShowReleases();
-            Status(Tr("{1} uninstalled.", release.Title));
+            Directory.Delete(dir, recursive: true);
+            return null;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            Status(Tr("Could not remove {1}: {2}", dir, ex.Message));
+            return Tr("Could not remove {1}: {2}", dir, ex.Message);
         }
     }
 
@@ -4100,11 +4063,10 @@ public sealed partial class MainWindow : Window
 
         var start = GameStartInfo(exe, _install);
         var steamAppIdFiles = SteamAppIdFiles.SetUp(start, exe, _install, _config.LaunchAsSteamKenshi);
-        if (!SetUpRenderer(start, steamAppIdFiles, out string? renderer, out bool metalFallback)) return;
+        if (!SetUpRenderer(start, steamAppIdFiles, out string? renderer)) return;
         AddArguments(start, renderer, save, join, modsPath);
 
-        string started = renderer is null ? Tr("Meitou {1} started.", version)
-            : Tr("Meitou {1} started with {2}{3}.", version, RendererLabel(renderer), metalFallback ? " (Vulkan loader missing)" : "");
+        string started = Tr("Meitou {1} started.", version);
         if (save is not null) started += Tr(" Continuing '{1}'.", save.Name);
         if (join is { } target) started += Tr(" Joining {1}.", target.ConnectValue);
         Launch(start, exe, version, started, steamAppIdFiles);
@@ -4160,54 +4122,40 @@ public sealed partial class MainWindow : Window
     }
 
     /// <summary>
-    /// macOS: the renderer to pass and its environment; false (the status says why, the app ID files removed) when it cannot start.
+    /// macOS: the renderer to pass and its environment; false (a dialog says why, the app ID files removed) when it cannot start.
     /// </summary>
-    bool SetUpRenderer(ProcessStartInfo start, List<string> steamAppIdFiles, out string? renderer, out bool metalFallback)
+    bool SetUpRenderer(ProcessStartInfo start, List<string> steamAppIdFiles, out string? renderer)
     {
         renderer = null;
-        metalFallback = false;
         if (!OperatingSystem.IsMacOS()) return true;
 
-        // A release advertises its renderers in settings-schema.json; an old release without the key is Vulkan-only.
-        bool metalSupported = PlaySchema().Schema?.Renderers.Contains("metal", StringComparer.OrdinalIgnoreCase) == true;
-        string requested = _config.Renderer;
-        const string noMetal = "This Meitou version does not include Metal; choose Vulkan or install a newer version.";
-        string? problem = requested == "metal" && !MacSupport.MetalAvailable ? "Metal needs an Apple-silicon Mac; choose Auto or Vulkan."
-            : requested == "metal" && !metalSupported ? noMetal
-            : null;
-        if (problem is null)
-        {
-            if (requested == "auto" && !metalSupported) requested = "vulkan";
-            renderer = MacSupport.Resolve(requested);
-            metalFallback = requested == "vulkan" && renderer == "metal";
-            problem = renderer == "metal" ? (metalSupported ? null : noMetal)
-                : MacSupport.AddVulkanEnvironment(start.Environment) ? null
-                : VulkanLoaderProblem(metalSupported);
-        }
-        if (problem is not null)
-        {
-            SteamAppIdFiles.RemoveAll(steamAppIdFiles);
-            Status(problem);
-            return false;
-        }
-
-        if (renderer == "metal")
+        var schema = PlaySchema().Schema;
+        renderer = PlayRenderer(schema);
+        if (renderer == MacSupport.Metal)
         {
             start.Environment.Remove("DYLD_LIBRARY_PATH");
             if (_config.MetalMemoryBudget > 0)
                 start.Environment["MEITOU_METAL_GPU_BUDGET_MB"] = _config.MetalMemoryBudget.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            return true;
         }
-        return true;
+        if (MacSupport.AddVulkanEnvironment(start.Environment)) return true;
+
+        SteamAppIdFiles.RemoveAll(steamAppIdFiles);
+        _ = ExplainMissingVulkanAsync(schema);
+        return false;
     }
 
     /// <summary>
-    /// Why Vulkan cannot start on this Mac: a version without Metal, else how to install the loader.
+    /// macOS: says in a dialog that MoltenVK or the Vulkan loader is missing, and copies Homebrew's command for them when asked to.
     /// </summary>
-    static string VulkanLoaderProblem(bool metalSupported) => MacSupport.MetalAvailable && !metalSupported
-        ? "This Meitou version has no Metal renderer and no Vulkan loader; install a newer version or MoltenVK."
-        : MacSupport.MetalAvailable
-            ? "The Vulkan loader is not installed: use Auto/Metal, or install MoltenVK from Settings > Setup."
-            : "The Vulkan loader is not installed: run 'brew install molten-vk vulkan-loader' in a terminal, then Play again.";
+    async Task ExplainMissingVulkanAsync(SettingsSchema? schema)
+    {
+        string text = MacSupport.AppleSilicon && !MacSupport.HasMetal(schema)
+            ? Tr("This Meitou version has no Metal renderer and no Vulkan loader; install a newer version or MoltenVK.")
+            : MacSupport.VulkanMissing;
+        if (await AskAsync(Tr("Meitou needs MoltenVK"), text, Tr("Copy command"), Tr("Close")))
+            await CopyTextToClipboardAsync(MacSupport.InstallVulkanCommand, Tr("Copied to the clipboard."));
+    }
 
     /// <summary>
     /// The launch arguments, then the renderer, the save to load and the join.
@@ -4224,7 +4172,7 @@ public sealed partial class MainWindow : Window
 
         if (renderer is not null)
         {
-            // Appended last so the selector wins over a hand-written --renderer in Launch arguments.
+            // The Launch arguments' own --renderer when they have one (PlayRenderer), which the game then reads twice.
             start.ArgumentList.Add("--renderer");
             start.ArgumentList.Add(renderer);
         }

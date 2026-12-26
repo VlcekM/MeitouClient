@@ -69,11 +69,16 @@ public static class DataMove
     /// <summary>
     /// The bytes the caches in <paramref name="folder"/> take; 0 when they cannot be read.
     /// </summary>
-    public static long CacheBytes(string folder)
+    public static long CacheBytes(string folder) => Bytes(Caches(folder));
+
+    /// <summary>
+    /// The bytes <paramref name="entries"/> take; 0 when they cannot be read.
+    /// </summary>
+    public static long Bytes(IEnumerable<string> entries)
     {
         try
         {
-            return Caches(folder).Sum(FolderMove.Bytes);
+            return entries.Sum(FolderMove.Bytes);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
@@ -82,7 +87,7 @@ public static class DataMove
     }
 
     /// <summary>
-    /// <paramref name="bytes"/> for a button: <c>9.6 GB</c>, <c>350 MB</c>.
+    /// <paramref name="bytes"/> for a question: <c>9.6 GB</c>, <c>350 MB</c>.
     /// </summary>
     public static string Size(long bytes) =>
         bytes >= 1L << 30 ? $"{bytes / (double)(1L << 30):0.0} GB" : $"{Math.Max(1, bytes >> 20)} MB";

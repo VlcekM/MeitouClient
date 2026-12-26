@@ -233,7 +233,7 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
         if (lacksRayQueries) return BenchmarkSpec.NoRayQueriesExit;
 
         SetUpMemoryAndWindow();
-        _display.HandleEvents("the device's set-up");
+        _display.MacWindow.HandleEvents("the device's set-up");
 
         // The loading screen before the post chain, whose shaders take over a second: the window shows the screen that much sooner.
         StartLoadingScreen();
@@ -282,7 +282,7 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
         {
             Size = new Vector2D<int>(host.WorldOptions.Width, host.WorldOptions.Height),
             Title = "Meitou (metal)",
-            // Made hidden: MetalDisplay.Show puts it on screen, in front or behind, once its layer and black background are set.
+            // Made hidden: MacWindow.Show puts it on screen, in front or behind, once its layer and black background are set.
             IsVisible = false,
             FramesPerSecond = 0,
             UpdatesPerSecond = 0,
@@ -290,9 +290,9 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
 
         _runFullScreen = StartsFullScreen();
         if (_headless) ShowNothing();
-        else _display.Show(host.WorldOptions.Background, _runFullScreen);
+        else _display.MacWindow.Show(host.WorldOptions.Background, _runFullScreen);
         WindowKeepAlive.Use(KeepWindowAlive);
-        if (host.WorldOptions.Screenshot is null && host.GameOptions.Benchmark is null && !_headless) _display.LoadProgress = LoadFraction;
+        if (host.WorldOptions.Screenshot is null && host.GameOptions.Benchmark is null && !_headless) _display.MacWindow.LoadProgress = LoadFraction;
         return _display;
     }
 
@@ -305,7 +305,7 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
     {
         if (!_settleFrameOpen)
         {
-            _display.KeepAlive();
+            _display.MacWindow.KeepAlive();
             return;
         }
         if (Stopwatch.GetElapsedTime(_waitFrameStamp) < WaitFramePeriod) return;
@@ -410,7 +410,7 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
     /// <summary>
     /// Switches native macOS full screen (Alt+Enter).
     /// </summary>
-    void ToggleFullScreen() => _display.SetFullScreen(!_display.FullScreen);
+    void ToggleFullScreen() => _display.MacWindow.SetFullScreen(!_display.MacWindow.FullScreen);
 
     /// <summary>
     /// The upscaler requests and the diagnostic opt-outs of the environment.
@@ -452,7 +452,7 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
         // MetalFX temporal is the default at every preset scale; spatial is an explicit alternative.
         _metalFx = MetalFxUpscaler.TryCreate(_ctx);
         _metalFxSpatial = MetalFxSpatialUpscaler.TryCreate(_ctx);
-        _upscaling = new MetalUpscaling(host.Config, _ctx, _taa, _metalFx, _metalFxSpatial, () => _display.FullScreen, BackingScale,
+        _upscaling = new MetalUpscaling(host.Config, _ctx, _taa, _metalFx, _metalFxSpatial, () => _display.MacWindow.FullScreen, BackingScale,
             () => _display.ScreenPixels);
         _upscaling.Start(ChooseUpscalerMode());
         if (host.GameOptions.Benchmark is not null) MetalBenchmark.UseFixedResolution(_upscaling, host.Config);
@@ -640,7 +640,8 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
     }
 
     /// <summary>
-    /// The loading bar's fraction while the start or a scene loads, for the Dock icon (<see cref="MetalDisplay.LoadProgress"/>); null otherwise.
+    /// The loading bar's fraction while the start or a scene loads, for the Dock icon (<see cref="IMacWindow.LoadProgress"/>); null
+    /// otherwise.
     /// </summary>
     double? LoadFraction() =>
         (_startLoading || host.Transitions.ActiveSceneLoad is not null) && host.Loader.Screen is { } screen ? screen.Progress : null;
@@ -1681,7 +1682,7 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
         // SettingsMenu itself.
         sliders.Add(new Slider("VSync", 0, 1, () => _display.VSync ? 1 : 0, v => _display.VSync = v >= 0.5f,
             Text: v => v >= 0.5f ? "on" : "off (uncapped)"));
-        sliders.Add(new Slider("Full screen", 0, 1, () => _display.FullScreen ? 1 : 0, v => _display.SetFullScreen(v >= 0.5f),
+        sliders.Add(new Slider("Full screen", 0, 1, () => _display.MacWindow.FullScreen ? 1 : 0, v => _display.MacWindow.SetFullScreen(v >= 0.5f),
             Text: v => v >= 0.5f ? "on" : "window"));
         sliders.Add(new Slider(SettingsMenu.MetalUseUpscalingSlider, 0, 1, () => _upscaling.Enabled ? 1 : 0,
             v => _upscaling.SetEnabled(v >= 0.5f), "0"));
@@ -1718,8 +1719,8 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
     {
         "metalUpscaler" or SettingsMenu.MetalRenderScaleSlider => _upscaling.Enabled,
         "metalUiAtScreenResolution" => !_upscaling.Enabled,
-        "metalRetinaResolution" => !_upscaling.Enabled && !_display.FullScreen,
-        "metalRenderDivisor" => !_upscaling.Enabled && _display.FullScreen,
+        "metalRetinaResolution" => !_upscaling.Enabled && !_display.MacWindow.FullScreen,
+        "metalRenderDivisor" => !_upscaling.Enabled && _display.MacWindow.FullScreen,
         _ => true,
     };
 
@@ -1922,7 +1923,7 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
         host.Config.FpsLimit = _fpsLimit;
 
         // --windowed is this run's alone, as on Vulkan: the setting is written only when the player changed the state the run started in.
-        if (_display.FullScreenChosen != _runFullScreen) host.Config.FullScreen = _runFullScreen = _display.FullScreenChosen;
+        if (_display.MacWindow.FullScreenChosen != _runFullScreen) host.Config.FullScreen = _runFullScreen = _display.MacWindow.FullScreenChosen;
         if (_upscaling.Enabled) host.Config.MetalRenderScale = _ctx.RenderScale;   // without the upscaler it renders by the division
         if (_hud is not null && (!host.GameOptions.LowEnd || _hud.UiMode != Meitou.Data.Ui.UiMode.Faithful))
             host.Config.UiMode = _hud.UiMode;   // --low-end's Faithful UI is for the run
@@ -3009,7 +3010,7 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
         while (!_window.IsClosing && !_quit)
         {
             _bench.Lap(PlayBench.BenchTail);
-            _display.HandleEvents("a frame");
+            _display.MacWindow.HandleEvents("a frame");
             if (_window.IsClosing) break;
             if (!Frame()) break;
         }
@@ -3123,13 +3124,13 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
 
     /// <summary>
     /// The seconds a frame should take, 0 for no wait. In front: the frame limit, only without vsync (vsync already paces the present). Not in
-    /// front (<see cref="MetalDisplay.InBackground"/>), AppKit stops pacing the presents, so vsync and the limit no longer hold:
+    /// front (<see cref="IMacWindow.InBackground"/>), AppKit stops pacing the presents, so vsync and the limit no longer hold:
     /// <see cref="BackgroundPacing"/>. A still, a benchmark or a headless run (its window is never in front) is paced as in front.
     /// </summary>
     double FramePeriod()
     {
-        if (!_still && !_bench.Active && !_headless && _display.InBackground)
-            return BackgroundPacing.Period(_display.VSync, _fpsLimit, _display.RefreshRate);
+        if (!_still && !_bench.Active && !_headless && _display.MacWindow.InBackground)
+            return BackgroundPacing.Period(_display.VSync, _fpsLimit, _display.MacWindow.RefreshRate);
 
         return !_display.VSync && _fpsLimit > 0 ? 1.0 / _fpsLimit : 0;
     }
@@ -3142,7 +3143,7 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
     {
         if (_headless) return double.PositiveInfinity;
 
-        return _bench.Active ? BackgroundPacing.BenchmarkPresentPeriod(_display.InBackground, _display.RefreshRate) : 0;
+        return _bench.Active ? BackgroundPacing.BenchmarkPresentPeriod(_display.MacWindow.InBackground, _display.MacWindow.RefreshRate) : 0;
     }
 
     /// <summary>

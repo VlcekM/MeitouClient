@@ -130,12 +130,5 @@ export DYLD_LIBRARY_PATH="${HOMEBREW_PREFIX:-/opt/homebrew}/lib${DYLD_LIBRARY_PA
 if [ "$build" = 1 ]; then build_game || exit 1; fi
 [ -x "$GAME" ] || { echo "meitou-dev-macos: no game bundle in $GAME_APP (run without --no-build)" >&2; exit 1; }
 
-# The game defaults to Vulkan, which macOS lacks: Metal comes first, and a --renderer in the arguments overrides it.
-renderer="--renderer metal"
-for arg in "$@"; do
-    case "$arg" in --renderer|--renderer=*) renderer="" ;; esac
-done
-
 cd "$BUILD"
-# shellcheck disable=SC2086
-exec "$GAME" $renderer "$@"
+exec "$GAME" "$@"

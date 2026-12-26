@@ -35,6 +35,26 @@ public sealed partial class MainWindow
         new() { Text = text, TextWrapping = Avalonia.Media.TextWrapping.Wrap, FontWeight = Avalonia.Media.FontWeight.Medium };
 
     /// <summary>
+    /// The first <paramref name="shown"/> of <paramref name="lines"/> for a question's text, then how many more there are.
+    /// </summary>
+    static List<string> Shortened(IReadOnlyList<string> lines, int shown)
+    {
+        List<string> first = [.. lines.Take(shown)];
+        if (lines.Count > shown) first.Add(Tr("and {1} more", lines.Count - shown));
+
+        return first;
+    }
+
+    /// <summary>
+    /// Says what could not be removed, a line each with the reason; nothing when there are no <paramref name="problems"/>.
+    /// </summary>
+    async Task ShowNotRemovedAsync(IReadOnlyList<string> problems)
+    {
+        if (problems.Count > 0)
+            await ChooseAsync(Tr("Could not remove"), [Wrapped(string.Join("\n", problems))], [(Tr("OK"), true)], cancel: false);
+    }
+
+    /// <summary>
     /// Shows <paramref name="body"/> with a row of buttons, the last one the main parchment action; answers the clicked button's value, or
     /// <paramref name="cancel"/> for Escape.
     /// </summary>

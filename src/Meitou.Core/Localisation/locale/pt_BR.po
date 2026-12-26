@@ -1975,29 +1975,11 @@ msgstr "A Steam vê o jogo como Kenshi: sobreposição, tempo de jogo e a tecla 
 msgid "Renderer"
 msgstr "Renderizador"
 
-msgid "Auto uses Vulkan when MoltenVK is installed, otherwise Metal. This overrides --renderer in Launch arguments."
-msgstr "Automático usa Vulkan quando o MoltenVK está instalado; caso contrário, Metal. Isto substitui --renderer nos argumentos de inicialização."
-
-msgid "Setup"
-msgstr "Configurar"
-
-msgid "Copy the Homebrew command for Vulkan, or open brew.sh"
-msgstr "Copiar o comando do Homebrew para o Vulkan ou abrir brew.sh"
-
 msgid "Check"
 msgstr "Verificar"
 
-msgid "Check again for a Vulkan loader"
-msgstr "Verificar novamente se há um carregador Vulkan"
-
 msgid "Auto (recommended)"
 msgstr "Automático (recomendado)"
-
-msgid "Metal (native)"
-msgstr "Metal (nativo)"
-
-msgid "Vulkan (MoltenVK)"
-msgstr "Vulkan (MoltenVK)"
 
 msgid "Metal memory budget"
 msgstr "Orçamento de memória Metal"
@@ -2080,27 +2062,6 @@ msgstr "{1} publicações"
 msgid "Kenshi not found: set its folder in Settings"
 msgstr "Kenshi não encontrado: defina a pasta dele em Configurações"
 
-msgid "Renderer: {1}; Play starts the game with it."
-msgstr "Renderizador: {1}; Jogar inicia o jogo com ele."
-
-msgid "Auto: {1} (Vulkan loader found)."
-msgstr "Automático: {1} (carregador Vulkan encontrado)."
-
-msgid "Auto: {1} (no Vulkan loader)."
-msgstr "Automático: {1} (sem carregador Vulkan)."
-
-msgid "Auto: {1}."
-msgstr "Automático: {1}."
-
-msgid "Metal (native)."
-msgstr "Metal (nativo)."
-
-msgid "Metal is not available on this Mac; Auto uses Vulkan."
-msgstr "Metal não está disponível neste Mac; Automático usa Vulkan."
-
-msgid "Vulkan (MoltenVK loader found)."
-msgstr "Vulkan (carregador MoltenVK encontrado)."
-
 msgid "Metal memory budget: automatic."
 msgstr "Orçamento de memória Metal: automático."
 
@@ -2118,15 +2079,6 @@ msgstr "Seguro: 5120 MB fixos; a proteção encurta alcances e libera caches mai
 
 msgid "Auto: about a third of this Mac's memory, from 5120 to 10240 MB, so a larger Mac keeps more resident."
 msgstr "Automático: cerca de um terço da memória deste Mac, de 5120 a 10240 MB, para que um Mac maior mantenha mais coisas residentes."
-
-msgid "The Vulkan loader is already installed. Select Vulkan to use it."
-msgstr "O carregador Vulkan já está instalado. Selecione Vulkan para usá-lo."
-
-msgid "Copied '{1}' and opened brew.sh; install Homebrew, run it in Terminal, then press Check."
-msgstr "'{1}' copiado e brew.sh aberto; instale o Homebrew, execute-o no Terminal e depois pressione Verificar."
-
-msgid "Vulkan loader found. Select Vulkan to use it."
-msgstr "Carregador Vulkan encontrado. Selecione Vulkan para usá-lo."
 
 msgid ""
 "Nightly builds are made twice a day from the newest code and are not tested. They may be unstable, crash, and corrupt your save files: back up your saves before playing one.\n"
@@ -2347,12 +2299,6 @@ msgstr "O Meitou já está em execução: feche-o antes de iniciá-lo novamente.
 msgid "Meitou {1} started."
 msgstr "Meitou {1} iniciado."
 
-msgid "Meitou {1} started with {2}{3}."
-msgstr "Meitou {1} iniciado com {2}{3}."
-
-msgid " (Vulkan loader missing)"
-msgstr " (carregador Vulkan ausente)"
-
 msgid " Continuing '{1}'."
 msgstr " Continuando '{1}'."
 
@@ -2365,17 +2311,8 @@ msgstr "Instale uma versão primeiro (Versões)."
 msgid "Meitou {1} is not installed any more."
 msgstr "O Meitou {1} não está mais instalado."
 
-msgid "This Meitou version does not include Metal; choose Vulkan or install a newer version."
-msgstr "Esta versão do Meitou não inclui Metal; escolha Vulkan ou instale uma versão mais nova."
-
-msgid "Metal needs an Apple-silicon Mac; choose Auto or Vulkan."
-msgstr "Metal requer um Mac com Apple Silicon; escolha Automático ou Vulkan."
-
 msgid "This Meitou version has no Metal renderer and no Vulkan loader; install a newer version or MoltenVK."
 msgstr "Esta versão do Meitou não tem renderizador Metal nem carregador Vulkan; instale uma versão mais nova ou o MoltenVK."
-
-msgid "The Vulkan loader is not installed: run 'brew install molten-vk vulkan-loader' in a terminal, then Play again."
-msgstr "O carregador Vulkan não está instalado: execute 'brew install molten-vk vulkan-loader' em um terminal e depois Jogar de novo."
 
 msgid "Could not start Meitou {1}: {2}"
 msgstr "Não foi possível iniciar o Meitou {1}: {2}"
@@ -2466,9 +2403,6 @@ msgstr "Como?"
 
 msgid "How to get Kenshi on this Mac"
 msgstr "Como obter o Kenshi neste Mac"
-
-msgid "Auto uses Vulkan when MoltenVK is installed, otherwise Metal."
-msgstr "Automático usa Vulkan quando o MoltenVK está instalado; caso contrário, Metal."
 
 msgid "These can be changed later in Settings. You can install Meitou now and add Kenshi afterwards."
 msgstr "Isso pode ser alterado depois em Configurações. Você pode instalar o Meitou agora e adicionar o Kenshi depois."
@@ -5180,23 +5114,11 @@ msgstr "A pasta com data/gamedata.base."
 msgid "The folder with data/gamedata.base; Steam workshop mods found."
 msgstr "A pasta com data/gamedata.base; mods da Oficina Steam encontrados."
 
-msgid "Vulkan loader not found. Use Auto/Metal or install it with Setup."
-msgstr "Carregador Vulkan não encontrado. Use Auto/Metal ou instale-o em Configurar."
-
-msgid "Vulkan loader not found. Install Homebrew and MoltenVK, or use Auto/Metal."
-msgstr "Carregador Vulkan não encontrado. Instale o Homebrew e o MoltenVK, ou use Auto/Metal."
-
-msgid "The Vulkan loader is not installed: use Auto/Metal, or install MoltenVK from Settings > Setup."
-msgstr "O carregador Vulkan não está instalado: use Auto/Metal, ou instale o MoltenVK em Configurações > Configurar."
-
 msgid "Not found. Browse to your Kenshi folder (it contains data/gamedata.base)."
 msgstr "Não encontrada. Procure sua pasta do Kenshi (ela contém data/gamedata.base)."
 
 msgid "Not a Kenshi folder: data/gamedata.base not found."
 msgstr "Não é uma pasta do Kenshi: data/gamedata.base não encontrado."
-
-msgid "Vulkan loader not found; choose Auto/Metal, or install it later in Settings."
-msgstr "Carregador Vulkan não encontrado; escolha Auto/Metal, ou instale-o depois nas Configurações."
 
 msgctxt "save notice"
 msgid "Loaded"
@@ -6059,10 +5981,6 @@ msgstr "O jogo parou com código de saída {1} em {2}, execução {3}; o log é 
 #. machine-translated
 msgid "The game wrote no result.json into {1}; its log is {2}"
 msgstr "O jogo não gravou result.json em {1}; o log é {2}"
-
-#. machine-translated
-msgid "The Vulkan loader is not installed: run 'brew install molten-vk vulkan-loader' in a terminal, then try again."
-msgstr "O carregador do Vulkan não está instalado: execute 'brew install molten-vk vulkan-loader' em um terminal e tente de novo."
 
 #. machine-translated
 msgid "The game did not start."
@@ -13921,3 +13839,21 @@ msgstr "Postos ativos pagam manutenção diária por nível à meia-noite (sem d
 
 msgid "You restarted less than five minutes ago. You can restart again in {1,num} seconds."
 msgstr "Você recomeçou há menos de cinco minutos. Poderá recomeçar de novo em {1,num} segundos."
+
+msgid "Meitou needs MoltenVK"
+msgstr "O Meitou precisa do MoltenVK"
+
+msgid "To draw with Vulkan on this Mac, Meitou needs MoltenVK and the Vulkan loader, and at least one of them is not installed. Run '{1}' in a terminal, then try again. The command needs Homebrew (brew.sh)."
+msgstr "Para desenhar com Vulkan neste Mac, o Meitou precisa do MoltenVK e do carregador Vulkan, e pelo menos um deles não está instalado. Execute '{1}' em um terminal e tente de novo. O comando precisa do Homebrew (brew.sh)."
+
+msgid "Copy command"
+msgstr "Copiar comando"
+
+msgid "Remove the old Intel builds of Meitou?"
+msgstr "Remover as versões antigas do Meitou para Intel?"
+
+msgid "The launcher now uses the Apple silicon builds on this Mac and no longer starts these Intel ones. Removing them frees {1}; saves and settings stay."
+msgstr "Neste Mac, o launcher agora usa as versões para Apple Silicon e não inicia mais estas para Intel. Removê-las libera {1}; os jogos salvos e as configurações são mantidos."
+
+msgid "Keep"
+msgstr "Manter"

@@ -1,7 +1,7 @@
 using System.Runtime.InteropServices;
 using SharpMetal.ObjectiveCCore;
 
-namespace Meitou.Game.Rendering.Metal;
+namespace Meitou.Game.Rendering.Mac;
 
 /// <summary>
 /// Counts the ended native full-screen transitions of the game's window. AppKit posts <c>NSWindowDidEnterFullScreenNotification</c> and

@@ -5,7 +5,7 @@
 through OpenAL Soft, quicksave/load, original UI). All engine changes are `OperatingSystem.IsMacOS()`-guarded.
 
 A native Metal path next to Vulkan: [metal-backend](metal-backend.md).
-How its window starts, goes full screen and stays responsive: [The window on macOS](metal-backend.md#the-window-on-macos).
+How the window of both starts, goes full screen and stays responsive: [The window on macOS](metal-backend.md#the-window-on-macos).
 
 ## Running
 
@@ -17,9 +17,13 @@ How its window starts, goes full screen and stays responsive: [The window on mac
   `build-native-macos.sh` rebuilds OpenAL Soft 1.23.1 and GLFW 3.4 for Ventura, replacing their NuGet binaries in legacy publishes
   (including the launcher's embedded OpenAL). **Observed**: both NuGet libraries declare macOS 14 in `LC_BUILD_VERSION`;
   shaderc declares 11.7.1, SPIRV-Cross 13.0, and Avalonia/Skia/HarfBuzz at most 11.0.
-- `brew install molten-vk vulkan-loader`; export `DYLD_LIBRARY_PATH` to the loader folder (`/usr/local/lib` on Intel, `/opt/homebrew/lib` on
-  Apple silicon; dlopen's default path lacks it). SIP-restricted launchers such as `nohup` strip that variable. `RequireMacLoader` checks for
-  `libvulkan.1.dylib` before GLFW window initialization and before headless device creation, with installation and launch-path guidance.
+- The ARM build draws with Metal by default (`GameOptions.DefaultRenderer`), the Intel build with Vulkan; `--renderer` picks the other. The viewer
+  is Vulkan only.
+- For Vulkan: `brew install molten-vk vulkan-loader`; export `DYLD_LIBRARY_PATH` to the loader folder (`/usr/local/lib` on Intel, `/opt/homebrew/lib` on
+  Apple silicon; dlopen's default path lacks it). SIP-restricted launchers such as `nohup` strip that variable.
+- Without the loader or a driver the game logs how to install both and exits with code 1 (`MoltenVkMissingException`). `RequireMacLoader` looks for
+  the loader before GLFW's window or a headless device. **Verified** with each hidden: a loader without a driver (Homebrew's 1.4.363) offers no
+  `VK_KHR_surface`, and without a window its `vkCreateInstance` answers `ErrorIncompatibleDriver`.
 - `MVK_CONFIG_USE_METAL_ARGUMENT_BUFFERS=1` is needed (lifts Metal's 16-sampler cap for regular descriptor sets).
 - The launcher's Play sets both for **Vulkan** and searches the existing `DYLD_LIBRARY_PATH` plus Homebrew for the loader;
   it then links the loader as both `libvulkan.1.dylib` and `libvulkan.dylib` beside `libMoltenVK.dylib` in
@@ -28,9 +32,7 @@ How its window starts, goes full screen and stays responsive: [The window on mac
   The launcher points
   the game's `DYLD_LIBRARY_PATH` at that narrow folder, not at all of `/opt/homebrew/lib` (an existing MVK value is kept):
   a Finder-started launcher has neither (#20). A `~/lib` symlink does not help
-  (**Observed**, #20). The launcher's **Metal** choice starts the game with `--renderer metal` and removes
-  `DYLD_LIBRARY_PATH`; it needs neither the loader nor MoltenVK. **Auto** uses Vulkan when the loader exists and Metal otherwise,
-  so a new Apple-silicon user does not need Homebrew. Metal is offered on Apple silicon only in the launcher for now.
+  (**Observed**, #20). For **Metal** it removes `DYLD_LIBRARY_PATH`. Which one it starts: [launcher](launcher.md#renderer-on-macos).
 - Running a checkout: `tools/scripts/meitou-dev-macos.sh` builds the game (Release) and runs it with Metal; `--launcher` instead installs the game
   into the launcher's `versions/` as `99.0.0-dev` (with the settings schema a release ships, so Play, Graphics, Detect and the Benchmark page
   treat it as an installed version) and runs the Debug launcher from the checkout. Both run from app bundles beside their build folders
@@ -58,6 +60,9 @@ flat builds still run without Game Mode ([launcher](launcher.md)).
   the publish is flat and moves them in afterwards. The bundle has no seal, which is fine to run (the embedded signatures survive the zip).
 - GLFW changes the working directory to `Contents/Resources` when the program runs from a bundle (`GLFW_COCOA_CHDIR_RESOURCES`); the game turns
   that off before its first window (`GlfwStartup`), keeping the launcher's data folder and its `meitou.user.json`. **Observed** with `lsof`.
+- After a crash macOS asks at the next start whether to reopen the windows, and AppKit holds the start until that is answered. GLFW's windows are
+  never restored (`setRestorable:NO`), so `GlfwStartup` turns the question off for the run (`ApplePersistenceIgnoreState`, a user default AppKit
+  reads as it starts; it logs one line about it). **Verified** (macOS 27.2): after the same crash asked without it, not with it, on both renderers.
 - The game and the viewer write `log.txt` (and a typed-in `meitou.local.json`) beside the executable, in `Contents/MacOS`; the launcher reads
   them there.
 
@@ -67,6 +72,7 @@ flat builds still run without Game Mode ([launcher](launcher.md)).
 |---|---|
 | Loader hides portability drivers: `vkCreateInstance` → `ErrorIncompatibleDriver` | Enable the advertised portability opt-in ([instance negotiation](renderer-native.md#device-frame-and-lifetime)) |
 | Push descriptor sets can't use argument buffers; MSL caps 16 samplers per function, so the water set fails to compile (MoltenVK advertises `maxPushDescriptors` 287) | `MaxPushDescriptors` clamped to 16, so large sets take the regular set path |
+| Pushed buffers take a stage's Metal buffer slots from 9 up, vertex buffers from 30 down, and MoltenVK lets them overlap: the characters (11 pushed, 16 vertex buffers) read their instances as bones and burst into screen-wide triangles | A native set with more than 6 buffers takes the regular set path (`VulkanDevice.MaxPushBuffers`) |
 | Advertises 1024 update-after-bind sampled images (512 2D slots); The Hub keeps more resident | `BindlessTable` limit floored at 8192; MoltenVK accepts it on Tier 2 argument buffers. Exceeds the advertised limit: a driver update could reject it |
 | Newer Metal headers declare `metal::coord`; SPIRV-Cross output of the terrain's `coord()` became ambiguous | Renamed to `GradCoord`/`gradCoord` (all platforms, no behaviour change) |
 | stb_truetype can't bake `.ttc` without an index (Menlo) | Debug overlay tries `Supplemental/Courier New.ttf` and `SFNS.ttf` first |

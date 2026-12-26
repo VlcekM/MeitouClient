@@ -2023,9 +2023,6 @@ msgstr "点击安装"
 msgid "Steam sees the game as Kenshi: the overlay, play time and Steam's screenshot key. Needs the Steam copy of Kenshi."
 msgstr "让 Steam 把游戏当作 Kenshi：可以用覆盖层、记录游戏时长，也用 Steam 的截图键。需要使用 Steam 版 Kenshi。"
 
-msgid "Auto uses Vulkan when MoltenVK is installed, otherwise Metal. This overrides --renderer in Launch arguments."
-msgstr "自动：装了 MoltenVK 就用 Vulkan，否则用 Metal。此项会覆盖启动参数里的 --renderer。"
-
 msgid "A soft GPU allocation budget, not a hard reservation. Higher values keep more textures and draw distance resident; Metal uses unified memory shared with macOS and other apps."
 msgstr "显存预算只是给 GPU 的软上限，不是硬性预留。数值越高，常驻的贴图和绘制距离越多；Metal 用的是与 macOS 及其他应用共享的统一内存。"
 
@@ -2037,9 +2034,6 @@ msgstr "渲染器"
 
 msgid "Metal memory budget"
 msgstr "Metal 显存预算"
-
-msgid "Setup"
-msgstr "配置"
 
 msgid "Check"
 msgstr "检查"
@@ -2067,9 +2061,6 @@ msgstr "怎么做？"
 
 msgid "These can be changed later in Settings. You can install Meitou now and add Kenshi afterwards."
 msgstr "这些之后都能在「设置」里修改。也可以现在就装 Meitou，之后再指定 Kenshi。"
-
-msgid "Auto uses Vulkan when MoltenVK is installed, otherwise Metal."
-msgstr "自动：装了 MoltenVK 就用 Vulkan，否则用 Metal。"
 
 msgid "The folder with data/gamedata.base."
 msgstr "含 data/gamedata.base 的文件夹。"
@@ -2283,9 +2274,6 @@ msgstr "Meitou {1} 已不存在。"
 msgid "Meitou {1} started."
 msgstr "Meitou {1} 已启动。"
 
-msgid "Meitou {1} started with {2}{3}."
-msgstr "Meitou {1} 已用 {2}{3} 启动。"
-
 msgid "Meitou {1} stopped with an error (exit code {2}); its log is {3}"
 msgstr "Meitou {1} 出错停止（退出码 {2}）；日志在 {3}"
 
@@ -2304,14 +2292,8 @@ msgstr "启动器与游戏的设置目录：{1}"
 msgid "'{1}' is not a Kenshi folder (data/gamedata.base not found)."
 msgstr "「{1}」不是 Kenshi 文件夹（找不到 data/gamedata.base）。"
 
-msgid "Renderer: {1}; Play starts the game with it."
-msgstr "渲染器：{1}；开始游戏时使用它。"
-
 msgid "Metal memory budget: {1} MB."
 msgstr "Metal 显存预算：{1} MB。"
-
-msgid "Copied '{1}' and opened brew.sh; install Homebrew, run it in Terminal, then press Check."
-msgstr "已复制「{1}」并打开 brew.sh；装好 Homebrew 后在终端运行它，再按“检查”。"
 
 msgid "Could not move the versions to {1}: {2}"
 msgstr "无法把版本移动到 {1}：{2}"
@@ -2391,12 +2373,6 @@ msgstr "正在检查 GitHub 上的发布……"
 msgid "No mods found in Kenshi's mods folder or among its Steam workshop items."
 msgstr "Kenshi 的 mods 文件夹和 Steam 创意工坊里都没有模组。"
 
-msgid "Check again for a Vulkan loader"
-msgstr "重新检查 Vulkan 加载器"
-
-msgid "Copy the Homebrew command for Vulkan, or open brew.sh"
-msgstr "复制 Vulkan 的 Homebrew 命令，或打开 brew.sh"
-
 msgid "How to get Kenshi on macOS"
 msgstr "如何在 macOS 上使用 Kenshi"
 
@@ -2450,30 +2426,6 @@ msgstr "Metal 显存预算：自动。"
 
 msgid "Auto: Vulkan."
 msgstr "自动：Vulkan。"
-
-msgid "Auto: {1} (Vulkan loader found)."
-msgstr "自动：{1}（已找到 Vulkan 加载器）。"
-
-msgid "Auto: {1} (no Vulkan loader)."
-msgstr "自动：{1}（没有 Vulkan 加载器）。"
-
-msgid "Auto: {1}."
-msgstr "自动：{1}。"
-
-msgid "Metal (native)."
-msgstr "Metal（原生）。"
-
-msgid "Metal is not available on this Mac; Auto uses Vulkan."
-msgstr "这台 Mac 不支持 Metal；自动会使用 Vulkan。"
-
-msgid "Vulkan (MoltenVK loader found)."
-msgstr "Vulkan（已找到 MoltenVK 加载器）。"
-
-msgid "Vulkan loader not found. Use Auto/Metal or install it with Setup."
-msgstr "没有找到 Vulkan 加载器。请选择自动或 Metal，或用安装向导安装它。"
-
-msgid "Vulkan loader not found; choose Auto/Metal, or install it later in Settings."
-msgstr "没有找到 Vulkan 加载器；请选择自动或 Metal，或稍后在设置里安装。"
 
 msgid "Balanced: more resident detail than Safe, with some headroom for macOS and other apps."
 msgstr "平衡：常驻细节比安全档更多，同时给 macOS 和其他应用留出一些余量。"
@@ -3098,12 +3050,6 @@ msgstr "平衡 — 6144 MB"
 msgid "High — 8120 MB (16 GB Macs)"
 msgstr "高 — 8120 MB（16 GB 内存的 Mac）"
 
-msgid "Metal (native)"
-msgstr "Metal（原生）"
-
-msgid "Vulkan (MoltenVK)"
-msgstr "Vulkan（MoltenVK）"
-
 msgid "How to get Kenshi on this Mac"
 msgstr "如何在这台 Mac 上获取 Kenshi"
 
@@ -3155,9 +3101,6 @@ msgstr "Meitou 已在运行：请先关闭它，再重新启动。"
 
 msgid "The launch arguments have --benchmark-baseline: the game ignores the graphics sliders while it is set."
 msgstr "启动参数中包含 --benchmark-baseline：只要它生效，游戏就会忽略画面滑块。"
-
-msgid "The Vulkan loader is already installed. Select Vulkan to use it."
-msgstr "Vulkan 加载器已安装。选择 Vulkan 即可使用。"
 
 # ---- messages the code builds at run time (saves, crime, arrests, locks, trade): {1} holes, the game's terms and spacing ----
 
@@ -3318,9 +3261,6 @@ msgstr "韩语"
 msgid "Ukrainian"
 msgstr "乌克兰语"
 
-msgid "Vulkan loader found. Select Vulkan to use it."
-msgstr "已找到 Vulkan 加载器。选择 Vulkan 即可使用。"
-
 msgid "Auto"
 msgstr "自动"
 
@@ -3375,23 +3315,11 @@ msgstr "下载新启动器并重启进入"
 msgid "Open the launcher's release page"
 msgstr "打开启动器的发布页面"
 
-msgid " (Vulkan loader missing)"
-msgstr " （缺少 Vulkan 加载器）"
-
 msgid "Debug build"
 msgstr "调试版本"
 
-msgid "This Meitou version does not include Metal; choose Vulkan or install a newer version."
-msgstr "此 Meitou 版本不包含 Metal；请选择 Vulkan 或安装更新的版本。"
-
-msgid "Metal needs an Apple-silicon Mac; choose Auto or Vulkan."
-msgstr "Metal 需要 Apple 芯片的 Mac；请选择“自动”或 Vulkan。"
-
 msgid "This Meitou version has no Metal renderer and no Vulkan loader; install a newer version or MoltenVK."
 msgstr "此 Meitou 版本没有 Metal 渲染器，也没有 Vulkan 加载器；请安装更新的版本或 MoltenVK。"
-
-msgid "The Vulkan loader is not installed: run 'brew install molten-vk vulkan-loader' in a terminal, then Play again."
-msgstr "未安装 Vulkan 加载器：请在终端中运行 'brew install molten-vk vulkan-loader'，然后再次开始游戏。"
 
 msgid "Open its Steam workshop page"
 msgstr "打开其 Steam 创意工坊页面"
@@ -5607,12 +5535,6 @@ msgstr "确定"
 msgid "and {1} more"
 msgstr "以及另外 {1} 个"
 
-msgid "Vulkan loader not found. Install Homebrew and MoltenVK, or use Auto/Metal."
-msgstr "未找到 Vulkan 加载器。请安装 Homebrew 和 MoltenVK，或使用 Auto/Metal。"
-
-msgid "The Vulkan loader is not installed: use Auto/Metal, or install MoltenVK from Settings > Setup."
-msgstr "未安装 Vulkan 加载器：请使用 Auto/Metal，或在 设置 > 配置 中安装 MoltenVK。"
-
 msgid "WASD move    Q / E down, up    Right mouse look    Ctrl + left click focus    Wheel zoom    Alt + wheel fly speed    Shift fast    Ctrl slow    Z / X roll    V level    "
 msgstr "WASD 移动    Q / E 下降、上升    右键 环顾    Ctrl + 左键 聚焦    滚轮 缩放    Alt + 滚轮 飞行速度    Shift 加速    Ctrl 减速    Z / X 翻滚    V 水平    "
 
@@ -6460,10 +6382,6 @@ msgstr "游戏在 {2} 第 {3} 次运行时以退出代码 {1} 停止；日志为
 #. machine-translated
 msgid "The game wrote no result.json into {1}; its log is {2}"
 msgstr "游戏未向 {1} 写入 result.json；日志为 {2}"
-
-#. machine-translated
-msgid "The Vulkan loader is not installed: run 'brew install molten-vk vulkan-loader' in a terminal, then try again."
-msgstr "未安装 Vulkan 加载器：请在终端运行 'brew install molten-vk vulkan-loader'，然后重试。"
 
 #. machine-translated
 msgid "The game did not start."
@@ -14304,3 +14222,21 @@ msgstr "活跃的玩家前哨会在每日午夜按等级缴纳维护费（不会
 
 msgid "You restarted less than five minutes ago. You can restart again in {1,num} seconds."
 msgstr "距离上次重新开始不到五分钟。{1,num} 秒后可以再次重新开始。"
+
+msgid "Meitou needs MoltenVK"
+msgstr "Meitou 需要 MoltenVK"
+
+msgid "To draw with Vulkan on this Mac, Meitou needs MoltenVK and the Vulkan loader, and at least one of them is not installed. Run '{1}' in a terminal, then try again. The command needs Homebrew (brew.sh)."
+msgstr "在这台 Mac 上用 Vulkan 渲染，Meitou 需要 MoltenVK 和 Vulkan 加载器，但其中至少有一个未安装。请在终端运行 '{1}'，然后重试。该命令需要 Homebrew（brew.sh）。"
+
+msgid "Copy command"
+msgstr "复制命令"
+
+msgid "Remove the old Intel builds of Meitou?"
+msgstr "移除旧的 Intel 版 Meitou？"
+
+msgid "The launcher now uses the Apple silicon builds on this Mac and no longer starts these Intel ones. Removing them frees {1}; saves and settings stay."
+msgstr "启动器在这台 Mac 上现在使用 Apple 芯片版本，不再启动这些 Intel 版本。移除后可释放 {1}；存档和设置会保留。"
+
+msgid "Keep"
+msgstr "保留"

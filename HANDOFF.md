@@ -321,13 +321,9 @@ The previous safe mode is no longer needed for the black-terrain/water/foliage f
 ## Launcher (macOS)
 
 `launcher/Meitou.Launcher` is the Avalonia launcher documented in [docs/launcher.md](docs/launcher.md); the release
-workflow already builds `osx-arm64` and `osx-x64` packages (README has the download links). First start and Settings
-offer **Auto**, **Vulkan (MoltenVK)** and **Metal** on macOS; Auto uses Vulkan when its loader is present and Metal
-otherwise, so an Apple-silicon user needs no Homebrew just to start. Metal starts the game with `--renderer metal`,
-removes `DYLD_LIBRARY_PATH` and needs no MoltenVK. The choice lives in `launcher.json` and is appended after Launch
-arguments, so it overrides a hand-written `--renderer`. The launcher reads the release's `settings-schema.json`
-`renderers` list; a Vulkan-only release does not claim Metal support. First start also explains that Kenshi is required
-and links to [docs/kenshi-on-macos.md](docs/kenshi-on-macos.md). Vulkan now gets a narrow
+workflow already builds `osx-arm64` and `osx-x64` packages (README has the download links). It starts the game with Metal
+on Apple silicon and Vulkan on an Intel Mac ([Renderer on macOS](docs/launcher.md#renderer-on-macos)). First start also
+explains that Kenshi is required and links to [docs/kenshi-on-macos.md](docs/kenshi-on-macos.md). Vulkan now gets a narrow
 `~/Library/Application Support/Meitou/vulkan/` loader folder through `DYLD_LIBRARY_PATH` (symlinks to the loader and
 MoltenVK) instead of all of `/opt/homebrew/lib`, so Homebrew `libjpeg`/`libpng` cannot replace AppKit/ImageIO's copies.
 The launcher runs installed GitHub releases, not a local checkout; a release without the Metal backend reports the

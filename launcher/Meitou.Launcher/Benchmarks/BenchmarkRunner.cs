@@ -368,8 +368,7 @@ sealed class BenchmarkRunner(ReleaseInstaller installer, BenchmarkSave save)
     /// </summary>
     static ProcessStartInfo Start(BenchmarkJob job, string exe, IEnumerable<string> arguments, string? renderer) =>
         job.Platform.Start(exe, job.Kenshi, arguments, renderer)
-        ?? throw new BenchmarkStoppedException(
-            Tr("The Vulkan loader is not installed: run 'brew install molten-vk vulkan-loader' in a terminal, then try again."));
+        ?? throw new BenchmarkStoppedException(MacSupport.VulkanMissing);
 
     /// <summary>
     /// Runs one launch to its end; kills it (and what it started) when cancelled or when it runs past <paramref name="most"/>.

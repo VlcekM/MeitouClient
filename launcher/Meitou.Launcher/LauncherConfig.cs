@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using Meitou.Content;
 
 namespace Meitou.Launcher;
@@ -6,7 +7,7 @@ namespace Meitou.Launcher;
 /// <summary>
 /// The launcher's settings and mod presets, in <c>launcher.json</c> in <see cref="HomeDirectory"/>.
 /// </summary>
-public sealed class LauncherConfig
+public sealed partial class LauncherConfig
 {
     #region Folders
 
@@ -133,18 +134,11 @@ public sealed class LauncherConfig
     ReleaseTab _versionsTab;
 
     /// <summary>
-    /// macOS only: <c>auto</c> (Vulkan when its loader exists, else Metal), <c>metal</c> or <c>vulkan</c>. Other platforms always use Vulkan.
+    /// Read, never written: the renderer choice of launchers up to 1.32. The Mac decides now (<see cref="MacSupport.Renderer"/>), and
+    /// <see cref="DropRendererChoice"/> clears it.
     /// </summary>
-    public string Renderer
-    {
-        get => _renderer;
-        set => _renderer = value is "auto" or "metal" or "vulkan" ? value : "auto";
-    }
-
-    /// <summary>
-    /// The stored <see cref="Renderer"/>.
-    /// </summary>
-    string _renderer = "auto";
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public string? Renderer { get; set; }
 
     /// <summary>
     /// macOS Metal: the soft GPU allocation budget in MB (5120 safe, 6144 balanced, 8120 high), or 0 for automatic: the game sizes it to the Mac's
@@ -298,9 +292,28 @@ public sealed class LauncherConfig
     public static LauncherConfig Load()
     {
         var config = Read() ?? new();
+        config.DropRendererChoice();
         config.UseDataDirectory();
         return config;
     }
+
+    /// <summary>
+    /// Clears a stored <see cref="Renderer"/>. On macOS it overrode any <c>--renderer</c> in <see cref="LaunchArguments"/>, so one left there did
+    /// nothing until now: it goes too, or it would suddenly hold the player on Vulkan. One typed from now on counts.
+    /// </summary>
+    void DropRendererChoice()
+    {
+        if (Renderer is null) return;
+
+        Renderer = null;
+        if (OperatingSystem.IsMacOS()) LaunchArguments = RendererArgument().Replace(LaunchArguments, "").Trim();
+    }
+
+    /// <summary>
+    /// A <c>--renderer</c> with its value, and the space before it.
+    /// </summary>
+    [GeneratedRegex(@"(^|\s+)--renderer\s+\S+")]
+    private static partial Regex RendererArgument();
 
     /// <summary>
     /// <c>launcher.json</c>'s settings; null when it is missing or cannot be read.

@@ -799,6 +799,16 @@ public sealed unsafe class VulkanDevice : IDisposable
     /// </summary>
     public uint MaxPushDescriptors { get; private set; }
     /// <summary>
+    /// The most buffers a pushed set of a graphics program may hold: <see cref="MoltenPushBuffers"/> on macOS, no further limit elsewhere.
+    /// </summary>
+    public uint MaxPushBuffers { get; private set; }
+    /// <summary>
+    /// Metal's 31 buffer slots a stage, less 8 MoltenVK keeps for argument buffers, one for the push constants and 16 vertex buffers (a buffer for
+    /// each input location, <see cref="PipelineFactory"/>). MoltenVK numbers pushed buffers up from slot 9 and vertex buffers down from 30 without a check:
+    /// where they meet, a shader reads the one as the other (the characters' instances as their bones).
+    /// </summary>
+    const uint MoltenPushBuffers = 31 - 8 - 1 - 16;
+    /// <summary>
     /// Extension present and all of the five sub-features below supported.
     /// </summary>
     public bool HasExtendedDynamicState3 { get; private set; }
@@ -1048,10 +1058,9 @@ public sealed unsafe class VulkanDevice : IDisposable
             return;
         }
 
-        throw new InvalidOperationException("The Vulkan loader (libvulkan.1.dylib) is not findable on this macOS. "
-            + "Install it with 'brew install molten-vk vulkan-loader' and start through the Meitou launcher, or set DYLD_LIBRARY_PATH "
-            + "to the loader folder (/usr/local/lib on Intel, /opt/homebrew/lib on Apple silicon). "
-            + "Restricted launchers such as nohup can strip that variable. "
+        throw new MoltenVkMissingException("The Vulkan loader (libvulkan.1.dylib) was not found.",
+            " If both are installed, start through the Meitou launcher or set DYLD_LIBRARY_PATH to their folder (/usr/local/lib on Intel, "
+            + "/opt/homebrew/lib on Apple silicon). Restricted launchers such as nohup can strip that variable. "
             + $"Current DYLD_LIBRARY_PATH='{Environment.GetEnvironmentVariable("DYLD_LIBRARY_PATH")}'.");
     }
 
@@ -1172,6 +1181,10 @@ public sealed unsafe class VulkanDevice : IDisposable
         bool layerSettings = ValidationEnabled && (_options.SyncValidation || _options.GpuValidation)
             && InstanceExtensionAvailable("VK_EXT_layer_settings", ValidationLayer);
 
+        // A loader without a driver offers no surface either: named as that, not as the extension missing from the ones asked for.
+        if (OperatingSystem.IsMacOS() && _options.CreateSurface is not null && !InstanceExtensionAvailable("VK_KHR_surface"))
+            throw new MoltenVkMissingException(NoMacDriver);
+
         // Opt in when the Mac loader advertises portability enumeration; requesting it from a loader without it fails instance creation.
         var extensions = VulkanInstanceExtensions.Select(_options, OperatingSystem.IsMacOS(), OperatingSystem.IsWindows(), debugExt,
             layerSettings, EnabledInstanceExtensionAvailable);
@@ -1276,16 +1289,22 @@ public sealed unsafe class VulkanDevice : IDisposable
     }
 
     /// <summary>
+    /// What <see cref="MoltenVkMissingException"/> says when the loader is there and MoltenVK is not.
+    /// </summary>
+    const string NoMacDriver = "The Vulkan loader found no driver.";
+
+    /// <summary>
     /// Throws unless <c>vkCreateInstance</c> succeeded. ErrorIncompatibleDriver is the loader's answer when no installed driver accepts a Vulkan 1.3
     /// instance (none found, or each one refused), whatever the GPU, so it is named as a driver problem rather than a card the game does not know.
     /// </summary>
     static void CheckInstanceCreated(Result r)
     {
-        if (r != Result.ErrorIncompatibleDriver || OperatingSystem.IsMacOS())
+        if (r != Result.ErrorIncompatibleDriver)
         {
             VulkanException.Check(r, "vkCreateInstance");
             return;
         }
+        if (OperatingSystem.IsMacOS()) throw new MoltenVkMissingException(NoMacDriver);
 
         const string message = "vkCreateInstance failed: ErrorIncompatibleDriver (the Vulkan loader found no graphics driver that accepts a "
             + "Vulkan 1.3 instance; install or reinstall the GPU driver)";
@@ -2143,6 +2162,7 @@ public sealed unsafe class VulkanDevice : IDisposable
             var p2 = new PhysicalDeviceProperties2 { SType = StructureType.PhysicalDeviceProperties2, PNext = &pushProps };
             Vk.GetPhysicalDeviceProperties2(pd, &p2);
             MaxPushDescriptors = pushProps.MaxPushDescriptors;
+            MaxPushBuffers = OperatingSystem.IsMacOS() ? MoltenPushBuffers : MaxPushDescriptors;
 
             // MoltenVK (macOS): push descriptor sets cannot go into Metal argument buffers, so they bind through MSL
             // attributes, where the per-function sampler cap is 16 — a set with more (water: ocean + shadows + sky) fails

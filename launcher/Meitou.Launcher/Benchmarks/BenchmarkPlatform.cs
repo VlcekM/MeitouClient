@@ -64,8 +64,8 @@ sealed record BenchmarkPlatform(string Wire, ProtonInstall? Proton)
     {
         if (!OperatingSystem.IsMacOS() || Proton is not null) return null;
 
-        bool metal = MacSupport.MetalAvailable && BenchmarkScenario.ReadRenderers(BuildFolder(version)).Contains("metal");
-        return metal ? "metal" : "vulkan";
+        bool metal = MacSupport.AppleSilicon && BenchmarkScenario.ReadRenderers(BuildFolder(version)).Contains(MacSupport.Metal);
+        return metal ? MacSupport.Metal : MacSupport.Vulkan;
     }
 
     /// <summary>
@@ -73,7 +73,7 @@ sealed record BenchmarkPlatform(string Wire, ProtonInstall? Proton)
     /// <c>KENSHI_PATH</c>, no Steam app id and none of the game's Metal variables (the result must not depend on them); under Proton through
     /// <c>python3 proton run</c> with the benchmark's own prefix. On macOS <paramref name="renderer"/> <c>vulkan</c> is MoltenVK through the
     /// loader the launcher links in, <c>metal</c> needs nothing, null (a start that draws nothing: the list) either. Null when it cannot start
-    /// here (macOS Vulkan without a loader).
+    /// here (macOS without MoltenVK or the Vulkan loader).
     /// </summary>
     public ProcessStartInfo? Start(string exe, GameInstall kenshi, IEnumerable<string> arguments, string? renderer)
     {
@@ -90,8 +90,8 @@ sealed record BenchmarkPlatform(string Wire, ProtonInstall? Proton)
 
         if (!OperatingSystem.IsMacOS()) return start;
 
-        if (renderer == "metal") start.Environment.Remove("DYLD_LIBRARY_PATH");
-        if (renderer == "vulkan" && !MacSupport.AddVulkanEnvironment(start.Environment)) return null;
+        if (renderer == MacSupport.Metal) start.Environment.Remove("DYLD_LIBRARY_PATH");
+        if (renderer == MacSupport.Vulkan && !MacSupport.AddVulkanEnvironment(start.Environment)) return null;
         return start;
     }
 
