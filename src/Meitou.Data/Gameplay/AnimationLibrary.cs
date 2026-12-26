@@ -166,6 +166,20 @@ public sealed class AnimationLibrary
     public IReadOnlyList<AnimationDefinition> Definitions => _all;
 
     /// <summary>
+    /// Whether the animation record with <paramref name="recordId"/> (or, when null, name or clip <paramref name="name"/>) belongs to
+    /// <see cref="SwimmingCategory"/>.
+    /// </summary>
+    public bool IsSwimmingClip(string? recordId, string name)
+    {
+        for (int i = 0; i < _swimming.Length; i++)
+        {
+            var d = _all[_swimming[i]];
+            if (recordId is not null ? d.Id == recordId : d.Name == name || d.Clip == name) return true;
+        }
+        return false;
+    }
+
+    /// <summary>
     /// The usable ANIMATION records (normal category, not disabled, no weather overlay), then the COMBAT_TECHNIQUE records of humanoids
     /// (<c>animal</c> 8 or less, the set Kenshi's startup preprocessing gathers; docs/animation.md) as
     /// <see cref="AnimationDefinition.FromTechnique"/>, then the RANGED (category 8) records, which only the combat system plays (appended last so

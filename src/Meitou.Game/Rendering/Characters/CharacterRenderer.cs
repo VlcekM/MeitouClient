@@ -591,6 +591,10 @@ internal sealed unsafe partial class CharacterRenderer : IDisposable
         /// </summary>
         public float Lowering;
         /// <summary>
+        /// Deep-water surface placement for a swimming human (<see cref="CharacterInstance.Swim"/>).
+        /// </summary>
+        public SwimFloat? Swim;
+        /// <summary>
         /// The blood of its first 8 body parts, a byte each (<see cref="CharacterInstance.Blood"/>).
         /// </summary>
         public ulong Blood;
@@ -801,6 +805,14 @@ internal sealed unsafe partial class CharacterRenderer : IDisposable
         /// Off screen at the last update (<see cref="Live.OffScreen"/>).
         /// </summary>
         public bool OffScreen;
+        /// <summary>
+        /// Last posed derived <c>Bip01 Head</c> Y (scaled by the character's node scale) while swimming, reused on frames poses are thinned.
+        /// </summary>
+        public float SwimHeadY;
+        /// <summary>
+        /// Whether <see cref="SwimHeadY"/> holds a value from the current asset's swim pose.
+        /// </summary>
+        public bool HasSwimHeadY;
         /// <summary>
         /// The walk its parts' materials were last seen in (<see cref="_materialWalk"/>) and what it showed then (<see cref="ShownParts"/>).
         /// </summary>
@@ -1884,6 +1896,7 @@ internal sealed unsafe partial class CharacterRenderer : IDisposable
         (l.WeaponDrawn, l.RangedDrawn, l.BackDrawn, l.Shots, l.Bolts) = (inst.WeaponDrawn, inst.RangedDrawn, inst.BackDrawn, inst.Shots, inst.Bolts);
         (l.WeaponsHidden, l.HeadPitch, l.UnitMovement, l.IsPlayer) = (inst.WeaponsHidden, inst.HeadPitch, inst.UnitMovement, inst.IsPlayer);
         l.Lowering = Lowering(in inst, asset);
+        l.Swim = inst.Swim;
         l.Ik = inst.World is not null || inst.Anchor is not null ? CharacterIkMode.None : inst.Ik;
         (l.Mouth, l.BoneMeshes) = (inst.Mouth, inst.BoneMeshes);
         (l.Centre, l.Radius, l.Pixels) = (f.Centre, f.Radius, f.Pixels);
@@ -1945,6 +1958,11 @@ internal sealed unsafe partial class CharacterRenderer : IDisposable
         l.ClosedInterior = interior && InteriorObjects is { AllFloors: false } io && !io.InteriorView.ContainsKey(room!.PlacementId);
 
         bool newAsset = !ReferenceEquals(state.Asset, asset);
+        if (l.Swim is { } swim && state.HasSwimHeadY && !newAsset)
+            ShiftWorldY(ref l, SwimNodeY(in swim, state.SwimHeadY));
+        else if (l.Swim is null || newAsset)
+            state.HasSwimHeadY = false;
+
         (state.Asset, state.WeaponDrawn, state.RangedDrawn, state.BackDrawn) = (asset, inst.WeaponDrawn, inst.RangedDrawn, inst.BackDrawn);
         (state.InWorld, state.Centre, state.Radius, state.WeaponsHidden) = (!far, l.Centre, l.Radius, inst.WeaponsHidden);
         state.PreviousWorld = state.HasWorld ? state.World : l.World;
@@ -2225,6 +2243,7 @@ internal sealed unsafe partial class CharacterRenderer : IDisposable
         scratch.PoseDerived(asset.Shape, LayersOf(in l), bones, (l.HeadPitch * 0.4f, l.HeadPitch * 0.6f),
             l.UnitMovement);
         poseMods?.AdjustPose(in poseContext, new PosedSkeleton(rig, scratch));
+        ApplySwimHeight(ref l, state, scratch);
         if (!l.PortraitOnly)
         {
             CharacterIk.Solve(scratch, rig, asset.Shape, asset, in l.World, l.Scale, l.Lowering, asset.Height, l.Pixels, l.Ik, bones, snap,
@@ -2256,6 +2275,42 @@ internal sealed unsafe partial class CharacterRenderer : IDisposable
         }
         state.Posed = _updateStamp;
         state.PosedRagdoll = bones;
+    }
+
+    /// <summary>
+    /// Places a swimming human's body node so <c>Bip01 Head</c> sits at the water surface (never below the seabed), matching the original's
+    /// <c>AnimationClassHuman</c> slot <c>0x38</c> (<c>FUN_1405b5590</c>, docs/game/pathfinding.md "Water states").
+    /// </summary>
+    static void ApplySwimHeight(ref Live l, CharState state, PoseScratch scratch)
+    {
+        if (l.Swim is not { } swim || l.Asset.HeadBone < 0 || l.PortraitOnly) return;
+
+        float headY = scratch.BoneTransform(l.Asset.HeadBone).Translation.Y * l.Scale;
+        (state.SwimHeadY, state.HasSwimHeadY) = (headY, true);
+        ShiftWorldY(ref l, SwimNodeY(in swim, headY));
+        (state.World, state.Centre) = (l.World, l.Centre);
+        if (state.Posed < 0 || l.Snap) state.PreviousWorld = l.World;
+    }
+
+    /// <summary>
+    /// Target world Y of a swimming human's body node for derived head height <paramref name="headY"/> (<c>FUN_1405b5590</c>).
+    /// </summary>
+    static float SwimNodeY(in SwimFloat swim, float headY)
+    {
+        float floatY = swim.SurfaceY - headY;
+        float y = (1 - swim.Weight) * swim.BedY + swim.Weight * floatY;
+        return headY + y < swim.SurfaceY ? floatY : y;
+    }
+
+    /// <summary>
+    /// Moves <paramref name="l"/>'s world matrix and bounding sphere vertically to <paramref name="targetY"/>.
+    /// </summary>
+    static void ShiftWorldY(ref Live l, float targetY)
+    {
+        float shift = targetY - l.World.Translation.Y;
+        l.World.Translation = l.World.Translation with { Y = targetY };
+        l.Centre.Y += shift;
+        l.Lowering -= shift;
     }
 
     /// <summary>

@@ -115,10 +115,10 @@ public static class Speed
     public const float WaterSlack = 2, WaistWaterDepth = 6, DeepWaterDepth = 15;
 
     /// <summary>
-    /// The height a character in the water is drawn at: the seabed it wades along (a race that does not swim walks it at any depth), a swimmer's no
-    /// lower than <see cref="DeepWaterDepth"/> x size under the surface, which is where the deep state begins (<see cref="WaterState"/>), so the swim
-    /// clips, whose pelvis is about 12 above their origin, lie in the surface (<b>Observed</b>: the clips' <c>Bip01</c> height; the original's own
-    /// swimming height, and the use of <c>swim offset</c>, are <b>Unknown</b>).
+    /// The height a character in the water is published at: the seabed it wades along (a race that does not swim walks it at any depth), a swimmer's
+    /// no lower than <see cref="DeepWaterDepth"/> x size under the surface, which is where the deep state begins (<see cref="WaterState"/>). The
+    /// renderer places a swimming human's node from <c>Bip01 Head</c>'s derived height (<c>FUN_1405b5590</c>, docs/game/pathfinding.md "Water
+    /// states").
     /// </summary>
     public static float WadingHeight(float terrainY, float size, bool swims) =>
         swims ? MathF.Max(terrainY, WorldWater.Height - DeepWaterDepth * size) : terrainY;

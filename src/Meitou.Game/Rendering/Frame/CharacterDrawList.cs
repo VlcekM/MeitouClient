@@ -30,6 +30,12 @@ public readonly record struct CharacterPose(string Animation, float Time, float 
 public readonly record struct CharacterAnchor(long Carrier, string Bone, Vector3 Offset, Quaternion Rotation);
 
 /// <summary>
+/// Deep-water surface placement for a swimming human (<c>FUN_1405b5590</c>, <c>AnimationClassHuman</c> slot <c>0x38</c>): the drawn water surface
+/// <paramref name="SurfaceY"/>, the seabed <paramref name="BedY"/>, and the summed weight <paramref name="Weight"/> of active swimming layers (0..1).
+/// </summary>
+public readonly record struct SwimFloat(float SurfaceY, float BedY, float Weight);
+
+/// <summary>
 /// A character to draw this frame, already interpolated by the host. <see cref="Key"/> is stable while the character exists, so
 /// the renderer can keep its GPU resources and last frame's bones (motion vectors) by it; <see cref="Appearance"/> is compared by
 /// reference to find the meshes and materials.
@@ -58,6 +64,12 @@ public readonly record struct CharacterInstance(long Key, CharacterAppearance Ap
     /// (<c>FUN_14052bb10</c>, docs/animation.md "In a bed or a cage").
     /// </summary>
     public bool UnitMovement { get; init; }
+
+    /// <summary>
+    /// When set, the renderer places the body node so <c>Bip01 Head</c> sits at the water surface (clamped at the seabed), replacing the standing
+    /// ground offset and feet lift (<c>FUN_1405b5590</c>, docs/game/pathfinding.md "Water states").
+    /// </summary>
+    public SwimFloat? Swim { get; init; }
 
     /// <summary>
     /// The weapon in hand is the crossbow: its in-hand parts (<see cref="WeaponShown.RangedDrawn"/>) show, the melee weapon's sheathed ones.
