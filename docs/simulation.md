@@ -3157,7 +3157,7 @@ abandoned holdings according to `ServerScaling`:
 - **Abandoned city houses** (`--abandoned-house-reclaim`, default `14` real days, `0` disables): player-owned houses in towns no human faction owns
   are reclaimed via `HouseReclaims` once the owning clan has been offline for at least that many real days (`LastOnlineUtc > 0`; unknown times are
   skipped). Looked for once a real minute, through the houses only while some clan is past the limit.
-- **Abandoned solo buildings** (`--abandoned-building-dismantle`, default `0` / disabled, e.g. `7` real days): player-built buildings owned by a
+- **Abandoned solo buildings** (`--abandoned-building-dismantle`, default `7` real days, `0` disables): player-built buildings owned by a
   solo faction (`HumanMembersOf == 1`, including offline bindings) with no active permanent treaty ally or coalition mate (`SideOf`) are
   automatically dismantled once inactive for at least that many real days (`LastOnlineUtc > 0`). Refunded ingredients go into the faction's
   claimable `DismantleStash` and players are notified on login. Looked for once a real minute.

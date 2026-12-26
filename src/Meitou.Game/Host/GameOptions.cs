@@ -321,7 +321,7 @@ sealed class GameOptions
 
     /// <summary>
     /// Automatically dismantle player-built buildings of solo, unallied factions after this many real days of inactivity
-    /// (<c>--abandoned-building-dismantle</c>; 0 disables, e.g. 7). Ingredients go into the faction's claimable stash.
+    /// (<c>--abandoned-building-dismantle</c>; default 7, 0 disables). Ingredients go into the faction's claimable stash.
     /// </summary>
     public float AbandonedBuildingDismantle { get; set; } = Simulation.ServerScaling.Default.AbandonedBuildingDismantleDays;
 

@@ -359,10 +359,10 @@ public sealed record ServerScaling
 
     /// <summary>
     /// Automatically dismantle player-built buildings of solo, unallied factions after this many real days of inactivity
-    /// (<c>--abandoned-building-dismantle</c>; 0 disables, recommended 7). Refunded ingredients move to the faction's claimable
+    /// (<c>--abandoned-building-dismantle</c>; default 7, 0 disables). Refunded ingredients move to the faction's claimable
     /// <see cref="Construction.DismantleStash"/>.
     /// </summary>
-    public float AbandonedBuildingDismantleDays { get; init; }
+    public float AbandonedBuildingDismantleDays { get; init; } = 7;
 
     /// <summary>
     /// The most <see cref="AbandonedHouseReclaimDays"/> may be (engine choice: 10 real years).
