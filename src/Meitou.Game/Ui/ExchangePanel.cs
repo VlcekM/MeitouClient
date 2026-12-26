@@ -22,14 +22,14 @@ sealed class ExchangePanel(PlayerInterface player)
     int _count = 1;
 
     /// <summary>
-    /// Quality tier staged for the next Buy order click (<see cref="ShopQuality.Any"/> for any quality, or <c>0..5</c>).
+    /// Quality tier staged for the next Sell or Buy order click (<see cref="ShopQuality.Any"/> for any quality, or <c>0..5</c>).
     /// </summary>
     sbyte _qualityGrade = ShopQuality.Any;
 
     /// <summary>
-    /// When true and <see cref="_qualityGrade"/> is <c>0..4</c>, buy orders require an exact quality match.
+    /// When true and <see cref="_qualityGrade"/> is <c>0..4</c>, sale prices and buy orders require an exact quality match.
     /// </summary>
-    bool _exactQuality;
+    bool _exactQuality = true;
 
     /// <summary>
     /// Asset page.
@@ -56,7 +56,7 @@ sealed class ExchangePanel(PlayerInterface player)
         _terms = 0;
         _count = 1;
         _qualityGrade = ShopQuality.Any;
-        _exactQuality = false;
+        _exactQuality = true;
     }
 
     #endregion

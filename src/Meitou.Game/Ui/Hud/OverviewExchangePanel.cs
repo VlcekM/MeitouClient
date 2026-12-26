@@ -56,14 +56,15 @@ sealed class OverviewExchangePanel
     int _count = 1;
 
     /// <summary>
-    /// Selected quality grade filter for shop buy orders (<see cref="ShopQuality.Any"/> for any quality, or <c>0..5</c>).
+    /// Selected quality grade filter for shop sale prices and buy orders (<see cref="ShopQuality.Any"/> for any quality, or <c>0..5</c>).
     /// </summary>
     sbyte _qualityGrade = ShopQuality.Any;
 
     /// <summary>
-    /// When true and <see cref="_qualityGrade"/> is <c>0..4</c>, buy orders require an exact grade match rather than grade or higher.
+    /// When true and <see cref="_qualityGrade"/> is <c>0..4</c>, sale prices and buy orders require an exact grade match rather than grade or
+    /// higher. Defaults to exact so selecting a tier targets that tier alone unless switched to "or higher".
     /// </summary>
-    bool _exactQuality;
+    bool _exactQuality = true;
 
     /// <summary>
     /// True when the shop owner's left column is browsing all game items to add a buy order; false for items in the counter and bags.
