@@ -11802,6 +11802,12 @@ msgstr "Gerar invasores perto dos postos avançados"
 msgid "After the countdown, raiders appear outside the targeted outpost and approach on foot."
 msgstr "Ao fim da contagem regressiva, os invasores aparecem nos arredores do posto avançado alvo e se aproximam a pé."
 
+msgid "Raid size"
+msgstr "Tamanho da invasão"
+
+msgid "Raids seek 50% more fighters per extra outpost the clan owns or per tier of the target, up to triple strength."
+msgstr "A invasão tenta reunir 50% mais combatentes por posto avançado adicional do clã ou por nível do alvo, até o triplo do normal."
+
 msgid "No raids on offline clans"
 msgstr "Sem ataques a clãs offline"
 

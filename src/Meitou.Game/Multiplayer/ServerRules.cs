@@ -217,12 +217,16 @@ static class ServerRules
             Loc.Mark("Allow non-admin players to create, invite, kick, password-protect and delete their own custom chat channels.")),
         Switch("--global-chat-opt-out", ServerRuleScope.Both, Loc.Mark("Allow leaving Global chat"),
             Loc.Mark("Allow players to opt out of Global chat; server announcements still reach everyone.")),
+        Choice("--local-raid-spawns", ServerRuleScope.Both, "",
+            [("", ClansOnlyText), ("on", Loc.Mark("On")), ("off", Loc.Mark("Off"))], Loc.Mark("Spawn raids near outposts"),
+            Loc.Mark("After the countdown, raiders appear outside the targeted outpost and approach on foot.")),
         Switch("--freeze-offline", ServerRuleScope.Clans, Loc.Mark("Freeze offline clans"),
             Loc.Mark("A clan with no player online is suspended, its characters and buildings protected.")),
         Switch("--no-offline-raids", ServerRuleScope.Clans, Loc.Mark("No raids on offline clans"),
             Loc.Mark("Hostile raids do not target a clan with no player online.")),
-        Switch("--local-raid-spawns", ServerRuleScope.Both, Loc.Mark("Spawn raids near outposts"),
-            Loc.Mark("After the countdown, raiders appear outside the targeted outpost and approach on foot.")),
+        Choice("--raid-scaling", ServerRuleScope.Clans, ServerScaling.Default.RaidScaling.ToString().ToLowerInvariant(),
+            [("outposts", Loc.Mark("Outposts")), ("tier", Loc.Mark("Tier")), ("off", Loc.Mark("Off"))], Loc.Mark("Raid size"),
+            Loc.Mark("Raids seek 50% more fighters per extra outpost the clan owns or per tier of the target, up to triple strength.")),
         Switch("--no-offline-war", ServerRuleScope.Clans, Loc.Mark("No war on offline clans"),
             Loc.Mark("Wars cannot be declared on a clan with no player online.")),
         Switch("--offline-cages-open", ServerRuleScope.Clans, Loc.Mark("Offline cages open"),
@@ -333,6 +337,9 @@ static class ServerRules
     /// </summary>
     public static void AdoptOlderSettings(MultiplayerSettings settings)
     {
+        // The old switch stored "true" for explicit opt-in, including co-op.
+        if (settings.Rules.GetValueOrDefault("localRaidSpawns") == On) settings.Rules["localRaidSpawns"] = "on";
+
         Adopt(settings, "--freeze-offline", settings.FreezeOffline ? On : "");
         Adopt(settings, "--no-offline-raids", settings.NoOfflineRaids ? On : "");
         Adopt(settings, "--no-camera-leash", settings.FreeCamera ? On : "");

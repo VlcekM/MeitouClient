@@ -4,6 +4,27 @@ using Meitou.Simulation.Navigation;
 namespace Meitou.Simulation;
 
 /// <summary>
+/// How Clans servers increase the size of hostile raids against player outposts.
+/// </summary>
+public enum RaidScaling
+{
+    /// <summary>
+    /// Use the campaign's normal strength.
+    /// </summary>
+    Off,
+
+    /// <summary>
+    /// Each additional outpost owned by the defending clan increases the force sent to any of them.
+    /// </summary>
+    Outposts,
+
+    /// <summary>
+    /// Use the targeted settlement's town tier.
+    /// </summary>
+    Tier,
+}
+
+/// <summary>
 /// How a dedicated server's world scales to many players (docs/simulation.md "Server scaling"; <b>Engine</b>, not in the original): set as
 /// <see cref="WorldSettings.Server"/> by <c>--server</c>. A single player's world has none, and nothing here changes it.
 /// </summary>
@@ -18,10 +39,6 @@ public sealed record ServerScaling
     /// Prevent hostile campaigns against offline factions.
     /// </summary>
     public bool NoOfflineRaids { get; init; }
-    /// <summary>
-    /// Spawn hostile raids outside the target player outpost when the countdown ends.
-    /// </summary>
-    public bool LocalRaidSpawns { get; init; }
 
     /// <summary>
     /// Prevent declaring war on (or provoking war against) offline human factions (<c>--no-offline-war</c>; docs/simulation.md "War and peace").
@@ -480,6 +497,34 @@ public sealed record ServerScaling
     /// The settings a <c>--server</c> run takes.
     /// </summary>
     public static ServerScaling Default { get; } = new();
+
+    #region Outpost raids
+
+    /// <summary>
+    /// Explicit local raid spawn policy, or null to follow the world's current player mode.
+    /// </summary>
+    internal bool? LocalRaidSpawnsOverride { get; init; }
+
+    /// <summary>
+    /// Enable local raid spawns in both modes. Use <see cref="LocalRaidSpawnsFor"/> to include the default for a specific mode.
+    /// </summary>
+    public bool LocalRaidSpawns
+    {
+        get => LocalRaidSpawnsOverride == true;
+        init => LocalRaidSpawnsOverride = value;
+    }
+
+    /// <summary>
+    /// What increases the number of raiders sent against a player outpost in Clans.
+    /// </summary>
+    public RaidScaling RaidScaling { get; init; } = RaidScaling.Outposts;
+
+    /// <summary>
+    /// Spawn hostile raids outside the target player outpost after the countdown. A saved world can select Clans without a launch flag.
+    /// </summary>
+    public bool LocalRaidSpawnsFor(Player.PlayerMode mode) => LocalRaidSpawnsOverride ?? mode == Player.PlayerMode.FreeClans;
+
+    #endregion
 
     #region Far cadence tiers
 

@@ -17,7 +17,7 @@ static class GameRelaunch
     [
         "--load", "--connect", "--player-id", "--title-notice", "--listen", "--player-mode", "--motd", "--exec", "--setup", "--quit-after",
         "--screenshot", "--screenshot-after", "--screenshot-out", "--send-rate", "--bots", "--bot-order", "--transport", "--max-players",
-        "--interaction-time", "--boss-attack-slots",
+        "--interaction-time", "--boss-attack-slots", "--raid-scaling",
         "--admin-pause-key", "--boss-respawn", "--boss-leash",
         "--boss-guards", "--boss-guard-respawn", "--nest-respawn", "--loot-respawn", "--unique-respawn", "--reclaim-notice",
         "--blueprint-recovery", "--pvp-zone", "--release-normal-speed", "--dye-all-gear", "--max-houses-per-town", "--chat-local-radius", "--server-name", "--public-port",
@@ -30,7 +30,7 @@ static class GameRelaunch
     /// </summary>
     static readonly HashSet<string> Dropped =
         ["--continue", "--server", "--stop-with-host", "--title-preview", "--pause-when-empty", "--public",
-            "--allow-non-latin-names", "--relocate-nests", "--local-raid-spawns",
+            "--allow-non-latin-names", "--relocate-nests",
             "--freeze-offline", "--no-offline-raids", "--no-offline-war", "--offline-cages-open", "--force-camera-leash", "--mutual-war", "--no-sparring", "--learn-in-place",
             "--vendor-respawn", "--daily-restock", "--per-player-vendor-cats", "--no-takeovers", "--npc-relations-change", "--no-boss-assassination", "--no-landlords", "--no-road-building", "--no-meitou-chat-highlight",
             "--free-building-moves", "--local-hidden-slots", "--shared-hidden-slots"];
@@ -122,8 +122,11 @@ static class GameRelaunch
         {
             string arg = args[i];
             if (DroppedWithValue.Contains(arg)) i++;
-            else if (arg == "--new-game" && i + 1 < args.Length && !args[i + 1].StartsWith('-')) i++;
-            else if (arg != "--new-game" && !Dropped.Contains(arg) && !Meitou.Join.JoinParser.IsLink(arg)) yield return arg;
+            else if (arg is "--new-game" or "--local-raid-spawns")
+            {
+                if (Host.GameOptions.HasOptionalValue(args, i)) i++;
+            }
+            else if (!Dropped.Contains(arg) && !Meitou.Join.JoinParser.IsLink(arg)) yield return arg;
         }
     }
 

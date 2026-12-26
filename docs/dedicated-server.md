@@ -78,6 +78,10 @@ gives is skipped, so the command line wins. A switch set in the file cannot be t
 a file that is not JSON (comments and trailing commas are allowed) ends the start with exit code 2. A server the Host game window starts
 (`--stop-with-host`) does not read it. In the image, `--listen 27015` is always given, so the file's `listen` is skipped.
 
+**[Local raid spawns](replication.md#server-rules)** default on in Clans and off in Co-op, following the running world's mode.
+Set `localRaidSpawns` to `true` or `false` or pass `--local-raid-spawns on` or `off` to override it. The bare flag means on.
+In Clans, `raidScaling` selects `"outposts"` (default), `"tier"` or `"off"` independently of where raids spawn.
+
 **Admin pause shortcut** defaults off on dedicated servers. Set `"adminPauseKey": true` or pass `--admin-pause-key on` to enable the pause binding
 (Space by default) for logged-in admins. They can still click the HUD pause button or Shift+click to force a pause.
 
@@ -92,7 +96,7 @@ three ticks, about 10 updates per second near 15 TPS and 8 at 12 TPS. A lower `s
 or pass `--adaptive-send-rate off` to use only the usual send deadlines. This leaves simulation speed and pause controls unchanged.
 
 Keys: `listen`, `listenBind`, `transport`, `playerMode`, `maxPlayers`, `public`, `serverName`, `publicPort`, `pauseWhenEmpty`, `adminPauseKey`, `releaseNormalSpeed`, `slowshift`, `sendRate`, `adaptiveSendRate`, `motd`, `freezeOffline`,
-`allowNonLatinNames`, `noOfflineRaids`, `localRaidSpawns`, `noOfflineWar`, `offlineCagesOpen`, `forceCameraLeash`, `noCameraLeash`, `freeBuildingMoves`, `localHiddenSlots`, `sharedHiddenSlots`, `dyeAllGear`, `mutualWar`, `pvpZone`, `learnInPlace`,
+`allowNonLatinNames`, `noOfflineRaids`, `localRaidSpawns`, `raidScaling`, `noOfflineWar`, `offlineCagesOpen`, `forceCameraLeash`, `noCameraLeash`, `freeBuildingMoves`, `localHiddenSlots`, `sharedHiddenSlots`, `dyeAllGear`, `mutualWar`, `pvpZone`, `learnInPlace`,
 `interactionTime`, `navPrebake`, `navPrebakeRadius`, `ragdollProxy`, `animationProxy`, `simThreads`, `pinCores`, `hugePages`, `vendorRespawn`, `dailyRestock`,
 `dailyNpcWages`, `npcShoppingAllowance`, `npcConsumePurchases`, `npcPriceCeiling` ([NPC shopping](simulation.md#npc-shopping)),
 `marketOrderExpiry`, `hideUnfundedBuyOrders`, `suspendAbandonedShops` ([player market cleanup](simulation.md#player-market-cleanup)),

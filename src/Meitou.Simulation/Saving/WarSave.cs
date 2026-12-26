@@ -130,7 +130,7 @@ internal static class WarSave
                 Reached = war.Bools.GetValueOrDefault($"rd c{i}"),
                 Trig = war.Bools.GetValueOrDefault($"trig c{i}"),
                 PhaseStart = Clock(war, PhaseStartKey + i, kept) ?? now,
-                Required = (int)(c.NumForces * population.Settings.RaidSizeMult),
+                Required = c.ForceThreshold(population.Settings.RaidSizeMult),
                 FightStart = Clock(war, FightStartKey + i, kept) ?? -1,
                 ArrivedAt = Clock(war, ArrivedKey + i, kept) ?? -1,
                 AnnouncedAt = Clock(war, AnnouncedKey + i, kept) ?? -1,

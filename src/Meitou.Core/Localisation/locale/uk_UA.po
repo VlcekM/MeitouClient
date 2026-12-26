@@ -11342,6 +11342,12 @@ msgstr "Поява нападників біля аванпостів"
 msgid "After the countdown, raiders appear outside the targeted outpost and approach on foot."
 msgstr "Коли відлік закінчиться, нападники з’являться за межами обраного аванпосту й підійдуть до нього пішки."
 
+msgid "Raid size"
+msgstr "Масштаб нападу"
+
+msgid "Raids seek 50% more fighters per extra outpost the clan owns or per tier of the target, up to triple strength."
+msgstr "За кожен додатковий аванпост клану або рівень цілі нападники збирають на 50% більше бійців, щонайбільше втричі більше за звичайну кількість."
+
 msgid "No raids on offline clans"
 msgstr "Без набігів на клани поза мережею"
 

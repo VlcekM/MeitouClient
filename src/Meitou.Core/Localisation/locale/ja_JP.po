@@ -11382,6 +11382,12 @@ msgstr "襲撃部隊が前哨基地の近くに出現"
 msgid "After the countdown, raiders appear outside the targeted outpost and approach on foot."
 msgstr "カウントダウンが終わると、襲撃部隊が標的の前哨基地の外に出現し、徒歩で接近します。"
 
+msgid "Raid size"
+msgstr "襲撃規模"
+
+msgid "Raids seek 50% more fighters per extra outpost the clan owns or per tier of the target, up to triple strength."
+msgstr "クランの拠点が1つ増えるごと、または標的の拠点のレベルが1上がるごとに、襲撃側が集める兵力の目標が50%ずつ増えます。上限は通常の3倍です。"
+
 msgid "No raids on offline clans"
 msgstr "オフラインのクランへの襲撃なし"
 

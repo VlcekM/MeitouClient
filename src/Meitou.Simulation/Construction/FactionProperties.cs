@@ -236,7 +236,7 @@ internal static class FactionProperties
         for (int i = 0; i < towns.Count; i++)
         {
             var town = towns[i];
-            if (town.Twin || town.Owner != faction || world.Buildings.IsTownHibernated(town.Number)) continue;
+            if (!TownLookup.IsOwnedOutpost(world, town, faction)) continue;
 
             OutpostSnapshot? snap = null;
             for (int j = 0; j < snapshots.Count; j++)

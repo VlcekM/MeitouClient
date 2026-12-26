@@ -11390,6 +11390,12 @@ msgstr "Появление налётчиков у аванпостов"
 msgid "After the countdown, raiders appear outside the targeted outpost and approach on foot."
 msgstr "Когда отсчёт закончится, налётчики появятся за пределами выбранного аванпоста и подойдут к нему пешком."
 
+msgid "Raid size"
+msgstr "Масштаб налёта"
+
+msgid "Raids seek 50% more fighters per extra outpost the clan owns or per tier of the target, up to triple strength."
+msgstr "За каждый дополнительный аванпост клана или уровень цели нападающие собирают на 50% больше бойцов, но не более чем втрое от обычного числа."
+
 msgid "No raids on offline clans"
 msgstr "Без набегов на кланы не в сети"
 

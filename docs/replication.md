@@ -1621,7 +1621,7 @@ ban; after the host loaded an earlier autosave, a restart of the server and a re
 
 **Engine**. [Launch options](launch-options.md) or [`meitou.server.json`](dedicated-server.md#server-config); for a game hosted from the title, the
 Multiplayer window's Server rules page ("Hosted rules" below).
-All are opt-in. The server checks presence at tick start. A faction is offline when no connected player holds a seat in it.
+The server checks presence at tick start. A faction is offline when no connected player holds a seat in it.
 Seat 0 belongs to the server and never counts. One connected teammate keeps a shared faction active.
 Whatever the rules, the characters of players who are not there leave the world (docs/simulation.md "Logging off").
 
@@ -1629,10 +1629,14 @@ Whatever the rules, the characters of players who are not there leave the world 
   door damage, machine work, farm growth and power consumption pause even with another player nearby. Natural deposits outside a player town remain
   mineable when the last miner's faction goes offline.
 - `noOfflineRaids` independently prevents hostile campaigns from targeting offline factions. Active raids retreat on their next manager update.
-- `localRaidSpawns` places hostile raids just outside the targeted player outpost when the countdown ends.
+- `localRaidSpawns` (default Clans only, overridable in both modes) places hostile raids just outside the targeted player outpost when the countdown ends.
   Upcoming Events names the target outpost. Scheduled delays stand.
   Territorial rolls and immediate requests count down the straight-line trip from home at the campaign leader's unloaded speed.
   The final approach, gate fights and retreat run normally. Friendly visits and raids already marching are unchanged.
+- `raidScaling` (Clans only) raises the number of fighters a hostile raid tries to gather at launch. `outposts` (default) adds 50% of the
+  usual force per additional player-built outpost the defending clan owns, up to 3x at five. An unattended shack counts. Hibernated outposts
+  and pre-existing towns do not. `tier` adds 50% per [town level](game/factions-squads-towns.md#campaigns) of the target (1x to 2.5x).
+  `off` keeps the usual size. Whole squads join as available. The minimum needed to launch, target eligibility and raid frequency stay the same.
 - `noOfflineWar` (`--no-offline-war`): prevents declaring war on (or starting unprovoked fights against) offline human factions and excludes offline allies from auto-joining as defenders ([war and peace](simulation.md#war-and-peace)).
 - `offlineCagesOpen` (`--offline-cages-open`): an offline faction's locked cages, poles and peelers do not hold other factions' player characters
   ([offline cages](simulation.md#server-scaling)); server only: clients see the cage unlocked.
@@ -1771,8 +1775,8 @@ default). The keys older builds kept directly under `multiplayer` (`freezeOfflin
 
 - **Both modes**: [`spawnTowns`](dedicated-server.md#server-config), `motd`, `noCameraLeash` ("Free camera"), `interactionTime`, `vendorRespawn`, `dailyRestock`,
   `bossRespawn`, `bossLeash`, `bossGuards`, `bossGuardRespawn`, `nestRespawn`, `lootRespawn`, `uniqueRespawn`, `barRecruitRespawn`, `npcRedress`, `blueprintRecovery`, `noTakeovers`, `npcRelationsChange`, `noBossAssassination`, `noRoadBuilding`, `releaseNormalSpeed`, `noVoice`, `voiceRadius`,
-  `noMeitouChatHighlight`, `noFeedbackSaves`.
-- **Clans only** (they act between factions of different players, of which co-op has one): `freezeOffline`, `noOfflineRaids`, `noOfflineWar`, `offlineCagesOpen`,
+  `noMeitouChatHighlight`, `noFeedbackSaves`, `localRaidSpawns`.
+- **Clans only** (they act between factions of different players, of which co-op has one): `freezeOffline`, `noOfflineRaids`, `raidScaling`, `noOfflineWar`, `offlineCagesOpen`,
   `mutualWar`, `pvpZone`, `warOpenReinforcements`, `maxCoalitionFactions`, `bossLootClaimSeconds`, `perPlayerVendorCats`, `noLandlords`,
   `reclaimNotice`, `maxHousesPerTown`, `noPlayerShops`, `localHiddenSlots`, `sharedHiddenSlots`, `chatLocalRadius`, `learnInPlace`. While the Host page's mode is
   Co-op these are greyed, read "Clans only", keep their values and are not passed to the server. With a clans game's save selected (its clans

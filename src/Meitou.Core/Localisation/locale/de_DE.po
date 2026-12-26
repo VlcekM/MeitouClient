@@ -11380,6 +11380,12 @@ msgstr "Überfälle bei Außenposten starten"
 msgid "After the countdown, raiders appear outside the targeted outpost and approach on foot."
 msgstr "Nach Ablauf des Countdowns erscheinen die Angreifer vor dem Zielaußenposten und nähern sich zu Fuß."
 
+msgid "Raid size"
+msgstr "Stärke der Überfälle"
+
+msgid "Raids seek 50% more fighters per extra outpost the clan owns or per tier of the target, up to triple strength."
+msgstr "Pro zusätzlichem Außenposten des Clans oder pro Stufe des Ziels sammeln sich bis zu 50 % mehr Angreifer, höchstens das Dreifache."
+
 msgid "No raids on offline clans"
 msgstr "Keine Überfälle auf Offline-Clans"
 

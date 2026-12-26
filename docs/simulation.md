@@ -1292,7 +1292,8 @@ the player has one and stands in it; requests (victory/loss chains, ally help) c
 - **Squads**: required men = int(`num forces` × `raidSizeMult`); the `special leader`'s platoon (or the template it leads, made near the
   faction's town), then the free platoons of the original's two passes ([campaigns](game/factions-squads-towns.md#campaigns), Start): the loaded sectors' homeless
   squads with no home town, then for the 4 own towns nearest the target their free roaming platoons and the homeless squads homed there, then new
-  unloaded stand-ins from `squads to use` within 700. A drafted homeless squad leaves its sector only once the start goes, as a loaded platoon of
+  unloaded stand-ins from `squads to use` within 700. [Clans raid scaling](replication.md#server-rules) can gather beyond that minimum.
+  A drafted homeless squad leaves its sector only once the start goes, as a loaded platoon of
   its home town (a home-less one: the campaign's home, engine stand-in), written so in a save; released while loaded, it is a homeless squad of the
   loaded sector it stands in again. A cancelled start frees its platoons, the new ones included. Not drafted: a town's own squads (residents, bar
   squads) and a save's homeless platoons. After the campaign a platoon is a roaming squad again, whose stand-in heads home off screen and whose loaded squad acts out its package:

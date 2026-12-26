@@ -11386,6 +11386,12 @@ msgstr "Genera incursori vicino agli avamposti"
 msgid "After the countdown, raiders appear outside the targeted outpost and approach on foot."
 msgstr "Al termine del conto alla rovescia, gli incursori appaiono fuori dall’avamposto preso di mira e si avvicinano a piedi."
 
+msgid "Raid size"
+msgstr "Dimensioni delle incursioni"
+
+msgid "Raids seek 50% more fighters per extra outpost the clan owns or per tier of the target, up to triple strength."
+msgstr "Si cerca di radunare il 50% di combattenti in più per ogni avamposto aggiuntivo del clan o per ogni livello del bersaglio, fino al triplo."
+
 msgid "No raids on offline clans"
 msgstr "Nessun raid sui clan offline"
 

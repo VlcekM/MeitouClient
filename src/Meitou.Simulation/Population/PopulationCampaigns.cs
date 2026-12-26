@@ -987,7 +987,7 @@ public sealed partial class PopulationSystem : IStateHashed
             Home = home,
             Enemy = target.Owner(world, _data),
             PhaseStart = now,
-            Required = (int)(c.NumForces * _settings.RaidSizeMult),
+            Required = c.ForceThreshold(_settings.RaidSizeMult),
         };
         Gather(world, m, c, inst);
         if (inst.Men <= inst.Required)
@@ -1044,6 +1044,42 @@ public sealed partial class PopulationSystem : IStateHashed
     }
 
     /// <summary>
+    /// Clans can request extra whole squads without raising the minimum to launch. Count holdings when the countdown ends so dismantling an
+    /// outpost before the raid reduces the force. The target's own tier is an alternative to counting holdings.
+    /// </summary>
+    int GatheringGoal(World world, CampaignData campaign, CampaignInstance raid)
+    {
+        if (world.Players.Mode != PlayerMode.FreeClans || world.Settings.Server is not { } server) return raid.Required;
+        if (!OutpostRaid(world, campaign, raid.Target)) return raid.Required;
+
+        int steps = server.RaidScaling switch
+        {
+            RaidScaling.Outposts => ExtraOutposts(world, raid.Enemy),
+            RaidScaling.Tier => LevelOf(world, raid.Target),
+            _ => 0,
+        };
+
+        if (steps == 0) return raid.Required;
+
+        return campaign.ForceThreshold(_settings.RaidSizeMult * (1 + 0.5f * steps));
+    }
+
+    /// <summary>
+    /// Up to four additional outposts count, limiting the requested force to three times the usual size.
+    /// </summary>
+    static int ExtraOutposts(World world, int faction)
+    {
+        int count = 0;
+        foreach (var town in world.Buildings.Towns)
+        {
+            if (!Construction.TownLookup.IsOwnedOutpost(world, town, faction)) continue;
+            if (++count == 5) break;
+        }
+
+        return Math.Max(0, count - 1);
+    }
+
+    /// <summary>
     /// The squads (<c>uses_leader</c>), until the men exceed the need: the <c>special leader</c>'s platoon (<see cref="GatherLeader"/>); the faction's
     /// free home-less squads (<see cref="DraftHomeless"/>); then for each of the 4 own towns nearest the target its free roaming platoons and the
     /// homeless squads homed there, then new squads from <c>squads to use</c> by weight within 700 of the town (of the leader once there is one), up
@@ -1052,9 +1088,10 @@ public sealed partial class PopulationSystem : IStateHashed
     void Gather(World world, WarManager m, CampaignData c, CampaignInstance inst)
     {
         _drafting.Clear();
+        int goal = GatheringGoal(world, c, inst);
         var targetAt = CentreOf(world, inst.Target);
         GatherLeader(world, m, c, inst, targetAt);
-        if (inst.Men > inst.Required) return;
+        if (inst.Men > goal) return;
 
         var towns = _data.Sites.Where(s => _data.FactionOfSite(s.Index) == m.Faction)
             .OrderBy(s => Vector2.DistanceSquared(targetAt, SiteCentre(s.Index)))
@@ -1062,9 +1099,17 @@ public sealed partial class PopulationSystem : IStateHashed
             .Take(4)
             .ToList();
         FindHomeless(world, m.Faction, c);
-        DraftHomeless(world, inst, -1, CampaignHome(inst, towns));
-        if (inst.Men > inst.Required) return;
+        DraftHomeless(world, inst, goal, -1, CampaignHome(inst, towns));
+        if (inst.Men > goal) return;
 
+        GatherFromTowns(world, m, c, inst, goal, towns);
+    }
+
+    /// <summary>
+    /// Draft the nearest towns' patrols and homeless squads, then fill any shortfall from the campaign's weighted templates.
+    /// </summary>
+    void GatherFromTowns(World world, WarManager m, CampaignData c, CampaignInstance inst, int goal, List<TownSite> towns)
+    {
         var weights = new List<(string Id, float Weight)>();
         foreach (var e in c.SquadsToUse)
             if (e.V0 > 0 && SquadFactory.IsTemplate(_data.Db.Find(e.Id))) weights.Add((e.Id, e.V0));
@@ -1077,18 +1122,18 @@ public sealed partial class PopulationSystem : IStateHashed
                 if (p.Origin != town.Index || !Free(world, p, m.Faction, c)) continue;
 
                 Join(world, inst, p, leads: false);
-                if (inst.Men > inst.Required) return;
+                if (inst.Men > goal) return;
             }
 
-            DraftHomeless(world, inst, town.Index, town.Index);
-            if (inst.Men > inst.Required) return;
+            DraftHomeless(world, inst, goal, town.Index, town.Index);
+            if (inst.Men > goal) return;
 
             if (total <= 0) continue;
 
-            for (int n = 0; n < 100 && inst.Men <= inst.Required; n++)
+            for (int n = 0; n < 100 && inst.Men <= goal; n++)
                 DraftNewSquad(world, m, c, inst, town.Index, weights, total);
 
-            if (inst.Men > inst.Required) return;
+            if (inst.Men > goal) return;
         }
     }
 
@@ -1160,13 +1205,14 @@ public sealed partial class PopulationSystem : IStateHashed
     /// leaves them as they were. A homeless squad out of the world is not drafted: the original despawns its unloaded homeless platoons on the
     /// orphan timer.
     /// </summary>
-    void DraftHomeless(World world, CampaignInstance inst, int home, int origin)
+    void DraftHomeless(World world, CampaignInstance inst, int goal, int home, int origin)
     {
         if (origin < 0) return;
 
         foreach (var (id, squadHome) in _draftBuffer)
         {
-            if (squadHome != home || inst.Men > inst.Required) continue;
+            if (inst.Men > goal) break;
+            if (squadHome != home) continue;
 
             var p = DraftedPlatoon(world, world.Squads.Find(id)!, origin);
             _drafting.Add(p);
@@ -1682,10 +1728,17 @@ public sealed partial class PopulationSystem : IStateHashed
     #region Local raid spawns
 
     /// <summary>
-    /// Only hostile campaigns against player outposts can skip the march.
+    /// Only hostile campaigns against player-built outposts use the server's raid rules.
+    /// </summary>
+    bool OutpostRaid(World world, CampaignData campaign, CampaignTown target) =>
+        campaign.IsHostile && target.PlayerTown > 0 && OfPlayerFaction(world, target)
+        && world.Buildings.FindTown(target.PlayerTown) is { Twin: false };
+
+    /// <summary>
+    /// Whether this raid skips the march.
     /// </summary>
     bool LocalRaid(World world, CampaignData campaign, CampaignTown target) =>
-        world.Settings.Server?.LocalRaidSpawns == true && campaign.IsHostile && target.PlayerTown > 0 && OfPlayerFaction(world, target);
+        world.Settings.Server?.LocalRaidSpawnsFor(world.Players.Mode) == true && OutpostRaid(world, campaign, target);
 
     /// <summary>
     /// The countdown for a raid without a scripted delay, in game hours.

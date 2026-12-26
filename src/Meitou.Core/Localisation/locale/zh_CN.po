@@ -12192,6 +12192,12 @@ msgstr "让袭击者在哨站附近出现"
 msgid "After the countdown, raiders appear outside the targeted outpost and approach on foot."
 msgstr "倒计时结束后，袭击者会出现在目标哨站外围，步行靠近哨站。"
 
+msgid "Raid size"
+msgstr "袭击规模"
+
+msgid "Raids seek 50% more fighters per extra outpost the clan owns or per tier of the target, up to triple strength."
+msgstr "氏族每多拥有一个哨站，或目标哨站每升一级，袭击方就会尝试多集结 50% 的人手，最多达到平时的三倍。"
+
 msgid "No raids on offline clans"
 msgstr "不袭击离线氏族"
 

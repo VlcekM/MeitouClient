@@ -22,10 +22,16 @@ sealed class GameOptions
     /// Prevent hostile campaigns against offline factions.
     /// </summary>
     public bool NoOfflineRaids { get; set; }
+
     /// <summary>
-    /// Spawn hostile raids outside the target player outpost when the countdown ends.
+    /// Spawn hostile raids outside the target player outpost after the countdown. Null uses the mode of the running world.
     /// </summary>
-    public bool LocalRaidSpawns { get; set; }
+    public bool? LocalRaidSpawns { get; set; }
+
+    /// <summary>
+    /// How Clans servers scale the number of raiders sent to a player outpost.
+    /// </summary>
+    public Simulation.RaidScaling RaidScaling { get; set; } = Simulation.ServerScaling.Default.RaidScaling;
 
     /// <summary>
     /// Prevent declaring war on offline human factions (<c>--no-offline-war</c>, with <c>--server</c>;
@@ -930,7 +936,8 @@ sealed class GameOptions
           --send-rate <n>            with --listen: target sends to clients per second (default 15)
           --adaptive-send-rate <on|off>  dedicated server: send twice per three ticks below 15 ticks per second (default on)
           --freeze-offline           Suspend offline factions and protect their characters and buildings.
-          --local-raid-spawns        Spawn raids outside player outposts after the countdown.
+          --local-raid-spawns [on|off]  Spawn raids outside player outposts after the countdown (default on in clans only).
+          --raid-scaling <outposts|tier|off>  Clans: scale raid size by outpost count (default), by target tier or leave it unchanged.
           --no-offline-raids         Prevent hostile campaigns against offline factions.
           --no-offline-war           with --server: prevent declaring war on offline human factions
           --offline-cages-open       with --server: an offline clan's locked cages, poles and peelers do not hold other clans' player characters
@@ -1337,7 +1344,11 @@ sealed class GameOptions
                 g.FreezeOffline = true;
                 break;
             case "--local-raid-spawns":
-                g.LocalRaidSpawns = true;
+                // The original bare flag also overrides an explicit off in the server file.
+                g.LocalRaidSpawns = !HasOptionalValue(args, i) || ParseOnOff(Next(), a);
+                break;
+            case "--raid-scaling":
+                g.RaidScaling = ParseRaidScaling(Next());
                 break;
             case "--no-offline-raids":
                 g.NoOfflineRaids = true;
@@ -1836,7 +1847,8 @@ sealed class GameOptions
         {
             FreezeOffline = FreezeOffline,
             NoOfflineRaids = NoOfflineRaids,
-            LocalRaidSpawns = LocalRaidSpawns,
+            LocalRaidSpawnsOverride = LocalRaidSpawns,
+            RaidScaling = RaidScaling,
             NoOfflineWar = NoOfflineWar,
             OfflineCagesOpen = OfflineCagesOpen,
             ForceCameraLeash = ForceCameraLeash,
@@ -1921,6 +1933,17 @@ sealed class GameOptions
     }
 
     /// <summary>
+    /// The raid size rule for a Clans server.
+    /// </summary>
+    static Simulation.RaidScaling ParseRaidScaling(string value) => value switch
+    {
+        "outposts" => Simulation.RaidScaling.Outposts,
+        "tier" => Simulation.RaidScaling.Tier,
+        "off" => Simulation.RaidScaling.Off,
+        _ => throw new ArgumentException("--raid-scaling must be outposts, tier or off"),
+    };
+
+    /// <summary>
     /// The switch of <paramref name="option"/> <paramref name="value"/>: <c>on</c> or <c>off</c>.
     /// </summary>
     static bool ParseOnOff(string value, string option) => value switch
@@ -1956,6 +1979,11 @@ sealed class GameOptions
     /// The value after option <paramref name="a"/> (at <paramref name="i"/>), which steps past it; an error when the command line ends.
     /// </summary>
     static string NextValue(string[] args, ref int i, string a) => i + 1 < args.Length ? args[++i] : throw new ArgumentException($"{a} needs a value");
+
+    /// <summary>
+    /// An optional argument follows this flag when the next word is not another flag.
+    /// </summary>
+    internal static bool HasOptionalValue(string[] args, int i) => i + 1 < args.Length && !args[i + 1].StartsWith('-');
 
     /// <summary>
     /// The UI and picture options (<c>--ui</c>, the showcases, <c>--title-preview</c>); false when <paramref name="a"/> is none of them.
@@ -2014,7 +2042,7 @@ sealed class GameOptions
                 break;
             case "--new-game":
                 g.NewGame = true;
-                if (i + 1 < args.Length && !args[i + 1].StartsWith('-')) g.NewGameName = args[++i];
+                if (HasOptionalValue(args, i)) g.NewGameName = args[++i];
                 break;
             case "--world-setting":
                 g.WorldSettings.Add(Next());

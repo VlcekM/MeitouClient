@@ -215,6 +215,11 @@ public sealed record CampaignData
     public IReadOnlyList<string?> OtherPackages { get; init; } = [null, null, null];
 
     /// <summary>
+    /// The force threshold at the given size multiplier. The campaign gathers whole squads until it exceeds this number.
+    /// </summary>
+    public int ForceThreshold(float sizeMultiplier) => (int)(NumForces * sizeMultiplier);
+
+    /// <summary>
     /// A campaign without <c>pt2 AI leader</c> skips the at-target phase.
     /// </summary>
     public bool HasPt2 => LeaderPackages[1] is not null;

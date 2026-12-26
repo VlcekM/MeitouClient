@@ -73,6 +73,12 @@ public static class TownLookup
     }
 
     /// <summary>
+    /// An outpost the faction owns in the live world, excluding placed towns and hibernated settlements.
+    /// </summary>
+    internal static bool IsOwnedOutpost(World world, PlayerTown town, int faction) =>
+        town.Owner == faction && !town.Twin && !world.Buildings.IsTownHibernated(town.Number);
+
+    /// <summary>
     /// The town a building belongs to: its <see cref="BuildSite.Town"/> while that outpost exists; a building of the level data without one is
     /// <see cref="LevelOwned"/> (its level town's, by its saved handle in the original), and so is a building whose saved handle names a live town that
     /// is no player outpost (<see cref="BuildSite.ForeignTown"/>: a level town or NO_TOWN); any other building (a handle that is null or dangling, as

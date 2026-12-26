@@ -11386,6 +11386,12 @@ msgstr "Generar asaltantes cerca del puesto"
 msgid "After the countdown, raiders appear outside the targeted outpost and approach on foot."
 msgstr "Al terminar la cuenta atrás, los asaltantes aparecen a las afueras del puesto objetivo y se acercan a pie."
 
+msgid "Raid size"
+msgstr "Tamaño del asalto"
+
+msgid "Raids seek 50% more fighters per extra outpost the clan owns or per tier of the target, up to triple strength."
+msgstr "Se intenta reunir un 50 % más de atacantes por cada puesto adicional del clan o por cada nivel del objetivo, hasta el triple."
+
 msgid "No raids on offline clans"
 msgstr "Sin asaltos a clanes desconectados"
 

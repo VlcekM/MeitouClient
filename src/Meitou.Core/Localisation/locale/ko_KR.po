@@ -11382,6 +11382,12 @@ msgstr "전초기지 근처에 습격대 생성"
 msgid "After the countdown, raiders appear outside the targeted outpost and approach on foot."
 msgstr "초읽기가 끝나면 습격대가 목표 전초기지 외곽에 나타나 걸어서 접근합니다."
 
+msgid "Raid size"
+msgstr "습격 규모"
+
+msgid "Raids seek 50% more fighters per extra outpost the clan owns or per tier of the target, up to triple strength."
+msgstr "클랜이 보유한 전초기지가 하나 늘거나 목표 전초기지의 등급이 한 단계 오를 때마다 습격대가 모집하는 병력이 50%씩 늘어납니다. 최대 평소의 3배까지 모집합니다."
+
 msgid "No raids on offline clans"
 msgstr "오프라인 클랜 습격 없음"
 

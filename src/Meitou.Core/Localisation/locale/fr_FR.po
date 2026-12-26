@@ -11386,6 +11386,12 @@ msgstr "Apparition des assaillants près des avant-postes"
 msgid "After the countdown, raiders appear outside the targeted outpost and approach on foot."
 msgstr "À la fin du compte à rebours, les assaillants apparaissent aux abords de l’avant-poste visé et approchent à pied."
 
+msgid "Raid size"
+msgstr "Taille des raids"
+
+msgid "Raids seek 50% more fighters per extra outpost the clan owns or per tier of the target, up to triple strength."
+msgstr "Le raid tente de réunir 50 % de combattants en plus par avant-poste supplémentaire du clan ou par niveau de la cible, jusqu’au triple."
+
 msgid "No raids on offline clans"
 msgstr "Pas de raids sur les clans hors ligne"
 
