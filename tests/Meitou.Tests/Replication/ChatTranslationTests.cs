@@ -158,7 +158,7 @@ public sealed class ChatTranslationTests
         var config = new UserConfig { ChatShowTranslations = true, ChatTranslateMine = true, MachineTranslation = "libretranslate" };
         try
         {
-            ChatTranslationChoices.Use(config);
+            MachineTranslationSetup.Apply(config);
             Assert.True(ChatLog.OwnTranslates(other, line));
             Assert.False(ChatLog.OwnTranslates(other, line with { MayTranslate = false }));
             Assert.False(ChatLog.OwnTranslates(own, line));
@@ -171,12 +171,34 @@ public sealed class ChatTranslationTests
 
             config.ChatShowTranslations = true;
             config.MachineTranslation = "off";
-            ChatTranslationChoices.Use(config);
+            MachineTranslationSetup.Apply(config);
             Assert.Equal(ChatTranslationChoice.Both, ChatTranslationChoices.Sent);
         }
         finally
         {
-            ChatTranslationChoices.Use(new UserConfig());
+            MachineTranslationSetup.Apply(new UserConfig());
+        }
+    }
+
+    /// <summary>
+    /// A service of the player's own that could not start (Google without a key) leaves the server's translations on, so the player is not left
+    /// with none.
+    /// </summary>
+    [Fact]
+    public void An_own_service_that_cannot_start_leaves_the_servers_translations_on()
+    {
+        var config = new UserConfig { ChatShowTranslations = true, ChatTranslateMine = true, MachineTranslation = "google" };
+        try
+        {
+            MachineTranslationSetup.Apply(config);
+            Assert.Null(MachineTranslationSetup.Chat);
+            Assert.NotEqual("", MachineTranslationSetup.Problem);
+            Assert.False(ChatTranslationChoices.OwnService);
+            Assert.Equal(ChatTranslationChoice.Both, ChatTranslationChoices.Sent);
+        }
+        finally
+        {
+            MachineTranslationSetup.Apply(new UserConfig());
         }
     }
 
