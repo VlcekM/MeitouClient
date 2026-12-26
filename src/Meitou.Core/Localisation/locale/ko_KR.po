@@ -9326,6 +9326,12 @@ msgstr "이 카운터 보관함의 {1}을(를) 개당 c.{2}에 판매합니다."
 msgid "Sells"
 msgstr "판매"
 
+msgid "Sells:"
+msgstr "판매:"
+
+msgid "Buys:"
+msgstr "구매:"
+
 msgid "Set a unit price above 0 first."
 msgstr "먼저 단가를 0보다 높게 설정하세요."
 

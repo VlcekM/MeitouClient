@@ -9329,6 +9329,12 @@ msgstr "Vendi {1} a c.{2} ciascuno dal deposito di questo bancone."
 msgid "Sells"
 msgstr "Vende"
 
+msgid "Sells:"
+msgstr "Vende:"
+
+msgid "Buys:"
+msgstr "Acquista:"
+
 msgid "Set a unit price above 0 first."
 msgstr "Imposta prima un prezzo unitario superiore a 0."
 

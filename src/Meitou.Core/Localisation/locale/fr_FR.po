@@ -9329,6 +9329,12 @@ msgstr "Vendre {1} à c.{2} l'unité depuis le stock de ce comptoir."
 msgid "Sells"
 msgstr "Vend"
 
+msgid "Sells:"
+msgstr "Vend :"
+
+msgid "Buys:"
+msgstr "Achète :"
+
 msgid "Set a unit price above 0 first."
 msgstr "Définissez d'abord un prix unitaire supérieur à 0."
 

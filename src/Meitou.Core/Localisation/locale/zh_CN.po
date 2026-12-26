@@ -10138,6 +10138,12 @@ msgstr "从此柜台仓库以单价 c.{2} 出售 {1}。"
 msgid "Sells"
 msgstr "出售"
 
+msgid "Sells:"
+msgstr "出售："
+
+msgid "Buys:"
+msgstr "收购："
+
 msgid "Set a unit price above 0 first."
 msgstr "请先设置大于 0 的单价。"
 

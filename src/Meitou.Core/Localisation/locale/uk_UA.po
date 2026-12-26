@@ -9305,6 +9305,12 @@ msgstr "Продавати {1} по к.{2} за штуку зі сховища �
 msgid "Sells"
 msgstr "Продає"
 
+msgid "Sells:"
+msgstr "Продає:"
+
+msgid "Buys:"
+msgstr "Купує:"
+
 msgid "Set a unit price above 0 first."
 msgstr "Спершу задайте ціну за одиницю, більшу за 0."
 

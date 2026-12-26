@@ -9326,6 +9326,12 @@ msgstr "このカウンターの在庫から {1} を単価 c.{2} で販売しま
 msgid "Sells"
 msgstr "販売"
 
+msgid "Sells:"
+msgstr "販売:"
+
+msgid "Buys:"
+msgstr "買取:"
+
 msgid "Set a unit price above 0 first."
 msgstr "まず単価を 0 より大きく設定してください。"
 

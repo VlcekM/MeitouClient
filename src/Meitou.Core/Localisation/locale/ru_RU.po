@@ -9332,6 +9332,12 @@ msgstr "Продавать {1} по c.{2} за шт. со склада этог�
 msgid "Sells"
 msgstr "Продаёт"
 
+msgid "Sells:"
+msgstr "Продаёт:"
+
+msgid "Buys:"
+msgstr "Покупает:"
+
 msgid "Set a unit price above 0 first."
 msgstr "Сначала укажите цену за единицу выше 0."
 

@@ -9323,6 +9323,12 @@ msgstr "{1} für je c.{2} aus dem Lager dieser Theke verkaufen."
 msgid "Sells"
 msgstr "Verkauft"
 
+msgid "Sells:"
+msgstr "Verkauft:"
+
+msgid "Buys:"
+msgstr "Kauft:"
+
 msgid "Set a unit price above 0 first."
 msgstr "Lege zuerst einen Stückpreis über 0 fest."
 

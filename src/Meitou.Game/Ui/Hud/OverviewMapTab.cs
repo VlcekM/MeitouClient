@@ -70,6 +70,16 @@ internal sealed class OverviewMapTab
     readonly List<WorldMap.NativeMapLabel> _nativeLabels = [];
 
     /// <summary>
+    /// Market outpost listing under the pointer this frame (drawn as an icon-grid card above map overlays); null when none is hovered.
+    /// </summary>
+    Simulation.Trading.MarketOutpostListing? _hoveredMarketListing;
+
+    /// <summary>
+    /// Screen bounds of the map marker owning <see cref="_hoveredMarketListing"/>.
+    /// </summary>
+    UiRect _hoveredMarketAnchor;
+
+    /// <summary>
     /// Mutable editor state for creating or updating a custom map pin.
     /// </summary>
     sealed class PinDraft
@@ -159,6 +169,9 @@ internal sealed class OverviewMapTab
         if (editorR is { } er && _draft is not null) DrawPinEditorCard(canvas, player, multiplayer, er, s);
         canvas.Renderer.PopClip();
 
+        if (_hoveredMarketListing is { } marketListing)
+            MapMarketTooltipCard.Draw(canvas, player, marketListing, _hoveredMarketAnchor, viewport, s);
+
         DrawBottomBar(canvas, map, snapshot, pinnedMarkets.Count, barR, s);
     }
 
@@ -247,10 +260,21 @@ internal sealed class OverviewMapTab
                 hovered = i;
         }
 
-        if (hovered >= 0 && map.ResolveTooltip(_nativeIcons[hovered], snapshot) is { Length: > 0 } tipData)
+        _hoveredMarketListing = null;
+        _hoveredMarketAnchor = default;
+        if (hovered >= 0)
         {
-            canvas.Input.HoveredTooltip = tipData;
-            canvas.Input.HoveredRect = _nativeIcons[hovered].Bounds;
+            var hitIcon = _nativeIcons[hovered];
+            if (WorldMap.ResolveMarketListing(hitIcon, snapshot) is { } marketListing)
+            {
+                _hoveredMarketListing = marketListing;
+                _hoveredMarketAnchor = hitIcon.Bounds;
+            }
+            else if (map.ResolveTooltip(hitIcon, snapshot) is { Length: > 0 } tipData)
+            {
+                canvas.Input.HoveredTooltip = tipData;
+                canvas.Input.HoveredRect = hitIcon.Bounds;
+            }
         }
 
         float px = 12f * s;

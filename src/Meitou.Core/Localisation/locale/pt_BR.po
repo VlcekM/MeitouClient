@@ -9747,6 +9747,12 @@ msgstr "Vender {1} a c.{2} cada do armazenamento deste balcão."
 msgid "Sells"
 msgstr "Vende"
 
+msgid "Sells:"
+msgstr "Vende:"
+
+msgid "Buys:"
+msgstr "Compra:"
+
 msgid "Set a unit price above 0 first."
 msgstr "Defina primeiro um preço unitário acima de 0."
 

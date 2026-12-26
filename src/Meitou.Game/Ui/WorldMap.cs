@@ -750,6 +750,9 @@ sealed class WorldMap(PlayerInterface player)
             {
                 if ((uint)tip.Index >= (uint)_nativeTowns.Count || (uint)tip.Index >= (uint)snapshot.Towns.Count) return null;
 
+                if (MarketListingForTown(snapshot, tip.Index) is { } townListing)
+                    return MarketPinTooltip(townListing);
+
                 var town = _nativeTowns[tip.Index].Town;
                 var faction = MapFactionOf?.Invoke(town.Faction);
                 PlacePopulationsOf(snapshot).TryGetValue((MapPlaceKind.Town, tip.Index), out var pop);
@@ -769,6 +772,9 @@ sealed class WorldMap(PlayerInterface player)
                 if ((uint)tip.Index >= (uint)snapshot.Outposts.Count) return null;
 
                 var outpost = snapshot.Outposts[tip.Index];
+                if (MarketListingForOutpost(snapshot, outpost) is { } outpostListing)
+                    return MarketPinTooltip(outpostListing);
+
                 var faction = MapFactionOf?.Invoke(MapFactionId?.Invoke(outpost.Owner));
                 PlacePopulationsOf(snapshot).TryGetValue((MapPlaceKind.Outpost, outpost.Number), out var pop);
                 string name = player.ShownName("outpost", Simulation.Construction.PlayerTown.Template, outpost.Name);
@@ -1112,7 +1118,9 @@ sealed class WorldMap(PlayerInterface player)
                     if (!lazy) populations.TryGetValue((MapPlaceKind.Town, i), out pop);
                     int? twinLevel = twins.TryGetValue(i, out int lv) ? lv : null;
                     AddPlace(ref frame, "map-town-" + i, town.Type, town.ShownName(), town.ShownName(unexplored: true), town.Faction,
-                        towns[i].Position, snapshot.Towns[i], twinLevel, pop, new(NativeTooltipKind.Town, i));
+                        towns[i].Position, snapshot.Towns[i], twinLevel, pop, new(NativeTooltipKind.Town, i),
+                        playerOutpost: twinLevel.HasValue,
+                        marketListing: !lazy && twinLevel.HasValue ? MarketListingForTown(snapshot, i) : null);
                 }
             }
         }
@@ -1147,7 +1155,8 @@ sealed class WorldMap(PlayerInterface player)
             AddPlace(ref frame, "map-outpost-" + outpost.Number, TownType.Outpost,
                 player.ShownName("outpost", Simulation.Construction.PlayerTown.Template, outpost.Name), "", MapFactionId?.Invoke(outpost.Owner),
                 outpost.Position, TownKnowledge.Discovered | TownKnowledge.Explored, outpost.Level, pop,
-                new(NativeTooltipKind.Outpost, i), alwaysShow: true);
+                new(NativeTooltipKind.Outpost, i), alwaysShow: true, playerOutpost: true,
+                marketListing: !lazy ? MarketListingForOutpost(snapshot, outpost) : null);
         }
     }
 
@@ -1223,7 +1232,8 @@ sealed class WorldMap(PlayerInterface player)
     /// the same (<c>FUN_14048fd10</c>).
     /// </summary>
     void AddPlace(ref MapFrame frame, string name, TownType type, string townName, string unexploredName, string? factionId, Vector3 position,
-        TownKnowledge known, int? level, MapPlacePopulation? population, NativeTooltip nativeTooltip = default, bool alwaysShow = false)
+        TownKnowledge known, int? level, MapPlacePopulation? population, NativeTooltip nativeTooltip = default, bool alwaysShow = false,
+        bool playerOutpost = false, MarketOutpostListing? marketListing = null)
     {
         bool nest = type == TownType.Nest, recent = (known & TownKnowledge.Recent) != 0, explored = (known & TownKnowledge.Explored) != 0;
         if (nest && !PlayerNear(frame.Players, position)) return;
@@ -1242,13 +1252,17 @@ sealed class WorldMap(PlayerInterface player)
         var size = GroupSize(group) * frame.Ui * factor;
         var centre = MapScreen(ref frame, position);
         var box = new UiRect(centre.X - size.X / 2, centre.Y - size.Y / 2, size.X, size.Y);
-        var colour = explored ? StandingColour(faction?.Standing) : NeutralColour;
+        var colour = playerOutpost ? PlayerColour
+            : explored ? StandingColour(faction?.Standing)
+            : NeutralColour;
         string shownName = explored || unexploredName.Length == 0 ? townName : unexploredName;
         if (!Shown(UiMapMarkerKind.Place, name, position, group, ref colour)) return;
 
-        // An explored place's tooltip: its name, faction, relations, population figures and (for towns) resident factions and hostile occupiers.
+        // An explored place's tooltip: market orders for player towns that have them, else name, faction, relations, population and residents.
         bool lazy = frame.Icons is not null;
-        string? tooltip = explored && !lazy ? PlaceTooltip(shownName, faction, nest, population) : null;
+        string? tooltip = explored && !lazy
+            ? marketListing is not null ? MarketPinTooltip(marketListing) : PlaceTooltip(shownName, faction, nest, population)
+            : null;
         AddMarker(ref frame, name, group, box, colour, tooltip: tooltip, nativeTooltip: explored && lazy ? nativeTooltip : default);
 
         if (recent)
@@ -2021,7 +2035,99 @@ sealed class WorldMap(PlayerInterface player)
     }
 
     /// <summary>
-    /// Builds a readable multi-line tooltip for a pinned market outpost listing its top orders and coordinates.
+    /// Number of columns in the map market tooltip's item grid.
+    /// </summary>
+    internal const int MarketTooltipCols = 5;
+
+    /// <summary>
+    /// Maximum total items shown across Sells and Buys in a map market tooltip (two rows of five).
+    /// </summary>
+    internal const int MaxMarketTooltipItems = 10;
+
+    /// <summary>
+    /// Returns the market listing associated with <paramref name="icon"/> (pinned market marker, player outpost, or player-owned twin town), or
+    /// <see langword="null"/> when none applies.
+    /// </summary>
+    internal static MarketOutpostListing? ResolveMarketListing(in NativeMapIcon icon, WorldSnapshot snapshot)
+    {
+        var tip = icon.Tooltip;
+        return tip.Kind switch
+        {
+            NativeTooltipKind.Market => (uint)tip.Index < (uint)snapshot.MarketListings.Count
+                ? snapshot.MarketListings[tip.Index]
+                : null,
+            NativeTooltipKind.Outpost => (uint)tip.Index < (uint)snapshot.Outposts.Count
+                ? MarketListingForOutpost(snapshot, snapshot.Outposts[tip.Index])
+                : null,
+            NativeTooltipKind.Town => MarketListingForTown(snapshot, tip.Index),
+            _ => null,
+        };
+    }
+
+    /// <summary>
+    /// Returns the visible market listing for player outpost <paramref name="outpost"/>, or <see langword="null"/> if none exists.
+    /// </summary>
+    internal static MarketOutpostListing? MarketListingForOutpost(WorldSnapshot snapshot, OutpostSnapshot outpost)
+    {
+        var listings = snapshot.MarketListings;
+        for (int i = 0; i < listings.Count; i++)
+        {
+            var l = listings[i];
+            if (l.OutpostNumber == outpost.Number && l.OwnerFaction == outpost.Owner)
+                return l;
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// Returns the visible market listing for placed town <paramref name="townIndex"/> when it has a player-owned twin outpost with shop orders.
+    /// </summary>
+    internal static MarketOutpostListing? MarketListingForTown(WorldSnapshot snapshot, int townIndex)
+    {
+        var outposts = snapshot.Outposts;
+        for (int i = 0; i < outposts.Count; i++)
+        {
+            var o = outposts[i];
+            if (o.Twin && o.Site == townIndex) return MarketListingForOutpost(snapshot, o);
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// Partitions <paramref name="listing"/>'s orders into sell and buy previews capped at <see cref="MaxMarketTooltipItems"/> total items,
+    /// keeping both sections represented when both exist.
+    /// </summary>
+    internal static (List<MarketOrderEntry> Sells, List<MarketOrderEntry> Buys, int Remaining) SelectMarketPreviewOrders(
+        MarketOutpostListing listing)
+    {
+        var allSells = new List<MarketOrderEntry>();
+        var allBuys = new List<MarketOrderEntry>();
+        for (int i = 0; i < listing.Orders.Count; i++)
+        {
+            var o = listing.Orders[i];
+            if (o.IsBuyOrder) allBuys.Add(o);
+            else allSells.Add(o);
+        }
+
+        int sellLimit = allBuys.Count == 0
+            ? Math.Min(allSells.Count, MaxMarketTooltipItems)
+            : allSells.Count == 0
+                ? 0
+                : Math.Min(allSells.Count, Math.Max(MarketTooltipCols, MaxMarketTooltipItems - allBuys.Count));
+        int buyLimit = Math.Min(allBuys.Count, MaxMarketTooltipItems - sellLimit);
+
+        if (sellLimit < allSells.Count) allSells.RemoveRange(sellLimit, allSells.Count - sellLimit);
+        if (buyLimit < allBuys.Count) allBuys.RemoveRange(buyLimit, allBuys.Count - buyLimit);
+
+        int remaining = Math.Max(0, listing.Orders.Count - allSells.Count - allBuys.Count);
+        return (allSells, allBuys, remaining);
+    }
+
+    /// <summary>
+    /// Builds a multi-line tooltip for a market outpost listing (used by the Faithful UI), grouped into Sells and Buys and capped at
+    /// <see cref="MaxMarketTooltipItems"/> entries.
     /// </summary>
     static string MarketPinTooltip(MarketOutpostListing listing)
     {
@@ -2032,22 +2138,34 @@ sealed class WorldMap(PlayerInterface player)
             Loc.Tr("Coords:") + "\t" + FormatCoords(listing.Position.X, listing.Position.Z),
         };
 
-        int maxShown = Math.Min(listing.Orders.Count, 5);
-        for (int i = 0; i < maxShown; i++)
+        var (sells, buys, remaining) = SelectMarketPreviewOrders(listing);
+        if (sells.Count > 0)
         {
-            var o = listing.Orders[i];
-            string kind = o.IsBuyOrder ? Loc.Tr("Wants") : Loc.Tr("Sells");
-            string qty = o.IsBuyOrder
-                ? "c." + o.Price.ToString(CultureInfo.InvariantCulture) + " x " + o.Count.ToString(CultureInfo.InvariantCulture)
-                : "c." + o.Price.ToString(CultureInfo.InvariantCulture) + " (x" + o.Count.ToString(CultureInfo.InvariantCulture) + ")";
-            string label = o.QualityTag.Length > 0 ? o.ItemName + " [" + o.QualityTag + "]" : o.ItemName;
-            lines.Add(kind + " " + label + "\t" + qty);
+            lines.Add(Loc.Tr("Sells:"));
+            for (int i = 0; i < sells.Count; i++) lines.Add(FormatOrderTooltipLine(sells[i]));
         }
 
-        if (listing.Orders.Count > maxShown)
-            lines.Add(Loc.Tr("+{1} more orders", listing.Orders.Count - maxShown));
+        if (buys.Count > 0)
+        {
+            lines.Add(Loc.Tr("Buys:"));
+            for (int i = 0; i < buys.Count; i++) lines.Add(FormatOrderTooltipLine(buys[i]));
+        }
+
+        if (remaining > 0) lines.Add(Loc.Tr("and {1} more", remaining));
 
         return string.Join('\n', lines);
+    }
+
+    /// <summary>
+    /// Formats a single market order row for the Faithful UI text tooltip.
+    /// </summary>
+    static string FormatOrderTooltipLine(MarketOrderEntry order)
+    {
+        string qty = order.IsBuyOrder
+            ? "c." + order.Price.ToString(CultureInfo.InvariantCulture) + " x " + order.Count.ToString(CultureInfo.InvariantCulture)
+            : "c." + order.Price.ToString(CultureInfo.InvariantCulture) + " (x" + order.Count.ToString(CultureInfo.InvariantCulture) + ")";
+        string label = order.QualityTag.Length > 0 ? order.ItemName + " [" + order.QualityTag + "]" : order.ItemName;
+        return label + "\t" + qty;
     }
 
     /// <summary>
