@@ -303,8 +303,8 @@ public sealed class SaveBuilder
     #region Platoon names
 
     /// <summary>
-    /// How many platoons carry each name, for <see cref="IsPlatoonNameTaken"/>; null until first asked. Kept in step by <see cref="AddPlatoon"/> and
-    /// <see cref="RemovePlatoon"/>, the only places a capture adds or removes a platoon.
+    /// How many platoons carry each name, case ignored, for <see cref="IsPlatoonNameTaken"/>; null until first asked. Kept in step by
+    /// <see cref="AddPlatoon"/> and <see cref="RemovePlatoon"/>, the only places a capture adds or removes a platoon.
     /// </summary>
     Dictionary<string, int>? _platoonNames;
 
@@ -315,8 +315,9 @@ public sealed class SaveBuilder
     int _platoonNamesCount;
 
     /// <summary>
-    /// Whether a platoon of the save has <paramref name="name"/>: a lookup, where a scan of every platoon for each new platoon's name made a capture
-    /// quadratic in its platoons.
+    /// Whether a platoon of the save has <paramref name="name"/>, ignoring case: a lookup, where a scan of every platoon for each new platoon's name
+    /// made a capture quadratic in its platoons. The name is the platoon's file name, and names that differ only by case are one file on Windows and
+    /// macOS and one entry of <see cref="SaveFolder"/>'s case-insensitive map, so clans <c>Sand</c> and <c>sand</c> would share one file (#3872).
     /// </summary>
     public bool IsPlatoonNameTaken(string name)
     {
@@ -330,7 +331,7 @@ public sealed class SaveBuilder
     /// </summary>
     void IndexPlatoonNames()
     {
-        _platoonNames = new Dictionary<string, int>(Game.Platoons.Count * 2, StringComparer.Ordinal);
+        _platoonNames = new Dictionary<string, int>(Game.Platoons.Count * 2, StringComparer.OrdinalIgnoreCase);
         foreach (var platoon in Game.Platoons) CountPlatoonName(platoon.Name, 1);
 
         _platoonNamesCount = Game.Platoons.Count;

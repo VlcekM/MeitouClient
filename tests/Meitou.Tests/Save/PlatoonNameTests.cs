@@ -8,8 +8,8 @@ namespace Meitou.Tests.Save;
 
 /// <summary>
 /// The platoon names of a capture: <see cref="SaveBuilder.IsPlatoonNameTaken"/> (an index kept by <see cref="SaveBuilder.AddPlatoon"/> and
-/// <see cref="SaveBuilder.RemovePlatoon"/>) must answer as a plain scan of the platoons does, and <c>SaveCapture.FreshName</c> must pick the names
-/// the scan-based version picked and count a faction's platoon counter on the same way.
+/// <see cref="SaveBuilder.RemovePlatoon"/>) must answer as a plain scan of the platoons does, case ignored, and <c>SaveCapture.FreshName</c> must
+/// pick the names the scan-based version picked and count a faction's platoon counter on the same way.
 /// </summary>
 public class PlatoonNameTests
 {
@@ -43,12 +43,12 @@ public class PlatoonNameTests
     static SaveFaction FactionAt(int counter) => new(new FcsRecord { Ints = { ["platoonIDs"] = counter } }, null);
 
     /// <summary>
-    /// What <c>FreshName</c> was before the index: every candidate is tested against a scan of all the platoons of the save.
+    /// What <c>FreshName</c> was before the index: every candidate is tested against a scan of all the platoons of the save, case ignored.
     /// </summary>
     static string ReferenceFreshName(SaveGame game, SaveFaction? faction, string factionName)
     {
         int n = faction?.PlatoonCounter ?? 0;
-        while (game.Platoons.Any(p => p.Name == $"{factionName}_{n}")) n++;
+        while (game.Platoons.Any(p => string.Equals(p.Name, $"{factionName}_{n}", StringComparison.OrdinalIgnoreCase))) n++;
 
         if (faction is not null) faction.PlatoonCounter = n + 1;
         return $"{factionName}_{n}";
@@ -137,13 +137,16 @@ public class PlatoonNameTests
     }
 
     /// <summary>
-    /// Fails unless the builder answers, for each name of a probe set, as a scan of its save's platoons does.
+    /// Fails unless the builder answers, for each name of a probe set, as a scan of its save's platoons does with case ignored.
     /// </summary>
     static void AssertAgrees(SaveBuilder builder)
     {
         string[] probes = ["Nomads_0", "Nomads_1", "Nomads_2", "Nomads_10", "Nomads_3", "Other_0", "Other_1", "nomads_0", "Nomads_", "Nomads_00", ""];
         foreach (string name in probes)
-            Assert.Equal(builder.Game.Platoons.Any(p => p.Name == name), builder.IsPlatoonNameTaken(name));
+        {
+            bool taken = builder.Game.Platoons.Any(p => string.Equals(p.Name, name, StringComparison.OrdinalIgnoreCase));
+            Assert.Equal(taken, builder.IsPlatoonNameTaken(name));
+        }
     }
 
     #endregion
@@ -182,6 +185,20 @@ public class PlatoonNameTests
 
         Assert.Equal(("Nomads_2", "Nomads_4"), (first, second));
         Assert.Equal(5, faction.PlatoonCounter);
+    }
+
+    /// <summary>
+    /// A name a platoon has in other letter case is taken (#3872): clans <c>Sand</c> and <c>sand</c> would otherwise both get <c>Sand_0.platoon</c>,
+    /// one file on Windows and macOS.
+    /// </summary>
+    [Fact]
+    public void A_name_taken_in_other_letter_case_is_skipped()
+    {
+        var builder = new SaveBuilder();
+        Add(builder, "Sand_0");
+
+        Assert.Equal("sand_1", FreshName(builder, FactionAt(0), "sand"));
+        Assert.Equal("SAND_1", FreshName(builder, null, "SAND"));
     }
 
     /// <summary>

@@ -6,7 +6,8 @@ namespace Meitou.Data.Save;
 /// <summary>
 /// A save folder seen the way the game's save file system sees it (docs/formats/save.md "The save file system"): a stack of layer folders scanned
 /// recursively into one map "relative name to file", where a later layer overrides an earlier one. The normal case is one layer, the folder itself.
-/// Names are relative with <c>/</c> and compared case-insensitively (<c>quick.save</c>, <c>platoon/X.platoon</c>, <c>zone/zone.X.Y.zone</c>).
+/// Names are relative with <c>/</c> (<c>quick.save</c>, <c>platoon/X.platoon</c>, <c>zone/zone.X.Y.zone</c>) and found as spelled, else with case
+/// ignored.
 /// </summary>
 public sealed partial class SaveFolder
 {
@@ -105,22 +106,42 @@ public sealed partial class SaveFolder
     const char Backslash = (char)92;
 
     /// <summary>
-    /// The full path of each relative name, the topmost layer's winning.
+    /// The full path of each relative name as spelled on disk, the topmost layer's winning. On a case-sensitive file system one folder can hold
+    /// names that differ only by case (<c>Sand_0.platoon</c> and <c>sand_0.platoon</c>, written before #3872); each keeps its own file here.
+    /// </summary>
+    readonly Dictionary<string, string> _exact = new(StringComparer.Ordinal);
+
+    /// <summary>
+    /// The full path of each relative name, case ignored: the fallback for a name spelled otherwise than on disk, as the game's save file system
+    /// compares names on Windows.
     /// </summary>
     readonly Dictionary<string, string> _files = new(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>
-    /// Scans the layer folders into the name map; a folder that does not exist adds nothing.
+    /// Scans the layer folders into the name maps; a folder that does not exist adds nothing.
     /// </summary>
     /// <param name="layers">Folders from the base layer to the topmost; a file of a later folder hides one of the same name in an earlier one.</param>
     public SaveFolder(IEnumerable<string> layers)
     {
         Layers = [.. layers.Select(Path.GetFullPath)];
-        foreach (var layer in Layers)
+        for (int i = Layers.Count - 1; i >= 0; i--) AddLayer(Layers[i]);
+    }
+
+    /// <summary>
+    /// Adds the files of <paramref name="layer"/> that no higher layer's file hides (same name, case ignored); layers are added topmost first.
+    /// </summary>
+    void AddLayer(string layer)
+    {
+        if (!Directory.Exists(layer)) return;
+
+        var hidden = new HashSet<string>(_files.Keys, StringComparer.OrdinalIgnoreCase);
+        foreach (var file in Directory.EnumerateFiles(layer, "*", SearchOption.AllDirectories))
         {
-            if (!Directory.Exists(layer)) continue;
-            foreach (var file in Directory.EnumerateFiles(layer, "*", SearchOption.AllDirectories))
-                _files[Path.GetRelativePath(layer, file).Replace(Backslash, '/')] = file;
+            string name = Path.GetRelativePath(layer, file).Replace(Backslash, '/');
+            if (hidden.Contains(name)) continue;
+
+            _exact[name] = file;
+            _files.TryAdd(name, file);
         }
     }
 
@@ -142,17 +163,21 @@ public sealed partial class SaveFolder
     /// <summary>
     /// Every relative name in the map, ordinal order.
     /// </summary>
-    public IEnumerable<string> Names => _files.Keys.Order(StringComparer.Ordinal);
+    public IEnumerable<string> Names => _exact.Keys.Order(StringComparer.Ordinal);
 
     /// <summary>
     /// Whether <paramref name="name"/> is in the map.
     /// </summary>
-    public bool Exists(string name) => _files.ContainsKey(Normalize(name));
+    public bool Exists(string name) => Resolve(name) is not null;
 
     /// <summary>
-    /// The full path a name resolves to, or null.
+    /// The full path a name resolves to, or null: the file spelled exactly so, else the one whose name differs only by case.
     /// </summary>
-    public string? Resolve(string name) => _files.GetValueOrDefault(Normalize(name));
+    public string? Resolve(string name)
+    {
+        string normalized = Normalize(name);
+        return _exact.GetValueOrDefault(normalized) ?? _files.GetValueOrDefault(normalized);
+    }
 
     /// <summary>
     /// The bytes of the file <paramref name="name"/> resolves to; throws <see cref="FileNotFoundException"/> when it is not in the map.
