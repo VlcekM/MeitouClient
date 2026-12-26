@@ -90,6 +90,7 @@ sealed class WorldFrameRunner(GameHost host)
         }
         if (host.Player.CharacterEditor.EditorOpen)
         {
+            host.Modding.UpdateModsEditorFrame();
             host.Interiors.ClearSurfaceHide();
             host.CharacterEditor.Bar.DrawEditorScene(width, height);
             return;
