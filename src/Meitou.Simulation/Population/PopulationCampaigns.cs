@@ -1333,7 +1333,7 @@ public sealed partial class PopulationSystem : IStateHashed
     /// list is set. No idle test (the original has none).
     /// </summary>
     bool Free(World world, Platoon p, int faction, CampaignData? c) =>
-        p.Campaign is null && !p.Pinned && !p.Wild && p.Origin >= 0 && p.Faction == faction
+        p.Campaign is null && !p.Pinned && !p.MovedOut && !p.Wild && p.Origin >= 0 && p.Faction == faction
         && !SplitOff(p)
         && p.State != PlatoonState.Activating && !p.Regenerate
         && UsesTemplate(c, p.TemplateId)

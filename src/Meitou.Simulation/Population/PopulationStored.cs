@@ -141,7 +141,7 @@ public sealed partial class PopulationSystem
         var squad = SpawnKept(
             world, stored, p.TemplateId, p.Faction, p.Origin, p.Id, p.Position, new Vector2(site.Position.X, site.Position.Z),
             Math.Max(radius * 0.8f, 40), p.Size);
-        if (squad is not null) squad.Resume = resume;
+        if (squad is not null) (squad.Resume, squad.MovedOut) = (resume, p.MovedOut);
         return squad;
     }
 

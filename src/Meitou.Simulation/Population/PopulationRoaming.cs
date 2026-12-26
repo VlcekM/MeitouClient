@@ -296,11 +296,11 @@ public sealed partial class PopulationSystem
     /// <c>persistent</c>, an occupier of a town, docs/game/ai.md "Package classes"; never a platoon declared <see cref="Platoon.Dead"/>, which clears
     /// the flag), else not in spawn mode 3 (<see cref="Platoon.ReplacedHome"/>) and held by a faction campaign whose record is not in phase 2
     /// (<see cref="CampaignKept"/>; the original's empty-squad refusal is <c>RemoveWiped</c> before this runs). The Meitou switches
-    /// (<see cref="KeepWild"/> for a save's wild one, else <see cref="KeepRoamers"/>) keep the rest, and a code mod's spawn is always kept
-    /// (<see cref="Platoon.ModSpawned"/>; engine API).
+    /// (<see cref="KeepWild"/> for a save's wild one, else <see cref="KeepRoamers"/>) keep the rest but one whose house was bought
+    /// (<see cref="Platoon.MovedOut"/>), and a code mod's spawn is always kept (<see cref="Platoon.ModSpawned"/>; engine API).
     /// </summary>
     bool Kept(Platoon p) =>
-        OriginalKeeps(p) || !p.Dead && (p.ModSpawned || !p.ReplacedHome && (HeldByWildSwitch(p) ? KeepWild : KeepRoamers));
+        OriginalKeeps(p) || !p.Dead && (p.ModSpawned || !p.ReplacedHome && !p.MovedOut && (HeldByWildSwitch(p) ? KeepWild : KeepRoamers));
 
     /// <summary>
     /// Whether <see cref="KeepWild"/> decides on a platoon rather than <see cref="KeepRoamers"/>: a save's wild one, or slaves made with one.

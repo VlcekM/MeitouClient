@@ -636,7 +636,7 @@ public sealed partial class PopulationSystem
     /// </summary>
     int PoolOf(Platoon p)
     {
-        if (p.Saved is not { } saved) return (p.Pinned || p.SlaveCreated) && !RoamingMilitary(p.TemplateId) ? 1 : 2;
+        if (p.Saved is not { } saved) return (p.Pinned || p.MovedOut || p.SlaveCreated) && !RoamingMilitary(p.TemplateId) ? 1 : 2;
 
         int sqt = saved.Source.Record.Ints.GetValueOrDefault("sqt", 2);
         return sqt >= 2 ? 2 : 1;

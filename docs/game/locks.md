@@ -222,11 +222,14 @@ Same targets as picking; Task_CutLock / Task_BruteForceLock share the shackle ta
     aggression of 81 (engine choice: at 1.0 the chain 121 -> 290 would bash any locked door or gate in the way, not confirmed in play).
     An NPC person's melee attack (row 4, list B `!140 !139 27 60 90 59 37 !69 41`, **Verified** row table) needs 90 too, so with the route to
     its target locked its plan walks to the gate and bashes it (121, 123) before `Task_MeleeAttack` starts: no melee chase runs until the gate
-    is through. A player's character (row 5) and an animal (row 227) have no 90. Meitou: the pursuit does not chase such a target
+    is through. A player's character (row 5) has no 90; an animal's row 227 has it (**Verified**, row table). Meitou (persons only: an animal keeps
+    chasing until the check gives it a gate to bash): the pursuit does not chase such a target
     (`PursuitSystem.BashesFirst`, `LockSystem.LockedBetween`), `CombatSystem.BlockedMelee` keeps those fighters and active bashers (`CharacterCold.Bashing`) from engaging or swinging across the gate, the bash check gives the bash, a basher keeps its target (`CombatSystem.CanRepick`),
     and when the check plans none (refused, or no gate or wall) the plan fails: the target is given up as an unreachable one
     (`LockSystem.PlanFails`, `PursuitSystem.GiveUp`; engine reading of the failed plan) and the fight looks for another.
     123 / 290 also list `!158` (`iAmBeingMeleeAttacked immediate`, Character `+0x2b0`, **Verified**: thunk `140042866` returns that byte; [threats](combat.md#fight-lifecycle-and-orders)), so a basher with a melee threat in reach does not plan the gate bash: `GatePlan` reads `CombatSystem.ImmediateThreat`.
+    272 lists it too. The plan step tests a running task's list B as well (`FUN_14050d970`, **Verified**, [planner](ai-tasks.md)), so an enemy coming
+    near ends a running gate or wall bash: `LockSystem.ThreatStops`, for the bash of a fight.
 - **Repair** (order 95, `Task_Build`; **Verified**: `FUN_1407fc6e0`, `FUN_1405595a0`, `FUN_14034a440`, `FUN_14029fb40`): a door is a Building of its own whose progress a builder raises. Slot 70 pushes the same work as for a site (`lerp(0.3, 2, engineering/100) x dt` x options, falloff), x3 for a door (`+0x1a0`, `DAT_14168a254`); `FUN_14029fb40` leaves the complete flag set on every door,
   so `FUN_14054a3f0` never stalls it and repair needs no materials. Progress above 0 calls slot 98 (`FUN_1402adca0`: only sets `+0x3ec`) with 0: the door is no longer broken (the lock is not touched; it stays open and unlocked from the bash). The task ends once progress / target (`FUN_140547200`, at most 1) reaches 1; the door never "completes" (no message). A right click on a complete, broken, own building (only doors report broken, slot 97) gives order 95 (Shift: job 125 Engineer, [table](ai-tasks.md)); the held menu offers 95 on a damaged one too (target above progress), before the
 door's own rows, locked or not ([ui-input](ui-input.md) "Context menu verbs"). Meitou: `DoorVerbs` gives an own broken door Repair alone and a
@@ -310,12 +313,15 @@ damaged one (`DoorView.Damaged`: progress below 1, not broken) Repair before Unl
   (`LockSystem.WayThrough`: `WayOut` / `WayIn`, `CanLeave`, `CanEnter`, `StartDoorWay`): a walk out of a shut building without a way is not
   started (the AI stands; a player's move order waits with that text), nor a player's move into another shut building without a way in ("I can't
   get there."); a walker stopped at a locked door, or standing in a shut building with a walk leading out (`LeaveSweep`), walks to the
-  building's door on its side (the paths stop at the shut doors), unlocks its own (3.3 s), bashes another's (Burglary booked, the blows of the
+  building's door on its side (the paths stop at the shut doors), as does an NPC on its way into a shut house of its own, from wherever it is
+  (`LockSystem.HouseOnTheWay`: its path ends at the reachable point nearest its goal, for a bed upstairs perhaps on the town wall beside the
+  house), unlocks its own (3.3 s), bashes another's (Burglary booked, the blows of the
   attackers' bash; never a gate, which its own rows bash, [gates](#doors)) or, on its way in where the restricted rows are offered (an NPC, a
   player's character on an order: `LockSystem.Restricted`), cuts (`Lockpicking.CutLock`) or picks it (`Lockpicking.Step`, the pick's clip and
   floaters), and walks on once it is open; anyone else stops at the door ("It's locked." for the player), except a lift's or a talk's own walk
   that no order runs, which fails there as one blocked past the limit does (`MovementSystem.FailOwnWalk`): its goal takes it as a lost walk (the body ignored 20 s,
-  `FUN_14050d970` answers any failed mover so, **Verified**). An NPC on 36
+  `FUN_14050d970` answers any failed mover so, **Verified**), and a fight's chase, whose path fails the same way (`MovementSystem.FailPath`): the
+  target is given up for 20 s and the fight picks another. An NPC on 36
   Patrolling town stops at a locked gate, its own faction's too: the patrol's move goes straight to the movement (`FUN_1405c6b30`,
   **Verified**), and row 36's list B has 60 but not 90, whose provider 122 Open gate (after 78) is what opens a gate on the way (**Verified**,
   row table); Meitou `LockSystem.PatrolsPast`. Row 36's list B has no 59 either (**Verified**, row table), so the patroller has no way in

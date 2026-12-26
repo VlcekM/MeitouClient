@@ -256,21 +256,59 @@ public sealed partial class LockSystem
     /// </summary>
     Fixture? GateOnTheWay(World world, int s)
     {
-        ref var n = ref world.Characters.Next[s];
-        if (Regions is null || n.Task != (byte)CharacterTask.GoTo) return null;
-        if (world.Characters.Cold(s) is not { PathFailed: true, IsPlayer: false } c) return null;
-        if (c.InCombat || Patrols(c) || Busy(world.Characters.IdOf(s)) || !TaskStart.Eligible(world, c, TaskType.OpenDoor)) return null;
+        if (Regions is null || FreeWalker(world, s) is not { PathFailed: true } c) return null;
 
+        ref var n = ref world.Characters.Next[s];
         bool onFloor = c.GoalHeightAt == n.Goal && !float.IsNaN(c.GoalHeight);
         var to = new Vector3(n.Goal.X, onFloor ? c.GoalHeight : n.Position.Y, n.Goal.Y);
         int a = AssaultGoals.CodeOrNear(Regions, n.Position), b = Regions.CodeAt(to);
         if (b < 0) b = AssaultGoals.TownCodeAt(world, Regions, to);
         if (RouteState(world, a, b, Flat(n.Position), out var gate) is not (2 or 3) || gate is not { } shut) return null;
-        if (MainGateDoor(world, shut.Building) is not { } main || Targeted(shut.Building) || Worked(world, main.Door.Id)) return null;
+        if (MainGateDoor(world, shut.Building) is not { } main || Targeted(shut.Building) || Worked(world, main.Door)) return null;
         if (world.Offline.Frozen(main.Door.Owner)) return null;
 
         bool locked = main.Door.Lock is { EffectivelyLocked: true };
         return locked && WayThrough(world, s, shut.Building, main.Door) != DoorWayKind.Unlock ? null : main.Door;
+    }
+
+    /// <summary>
+    /// The door of the shut house of its own that an NPC walks into: 59 DESTINATION_IS_ACCESSIBLE in every walk row's list B puts 78 Unlocking door
+    /// ahead of the walk, so the original goes to the house's door first, wherever it comes from (<b>Verified</b>, docs/game/locks.md "Locked doors
+    /// on the way"). A path into a shut house ends at the reachable point nearest the goal, which need not be at its door (for a bed upstairs, the
+    /// town wall beside it), or is not found at all. Null in the house or on its roof already (<see cref="ShutIn"/>), at a door not its own (one that
+    /// would break in does so where its path ends at the door, <see cref="AtLockedDoor"/>), while a round works the house, while its owner is frozen
+    /// offline, or behind a shut gate, which comes first (90, <see cref="NotBlocked"/>, in the same list B; <see cref="GateOnTheWay"/>).
+    /// </summary>
+    Fixture? HouseOnTheWay(World world, int s)
+    {
+        ref var n = ref world.Characters.Next[s];
+        if (FreeWalker(world, s) is not { } c || !c.PathFailed && (n.Flags & (ushort)MoveFlags.AnyPath) == 0) return null;
+
+        bool onFloor = c.GoalHeightAt == n.Goal && !float.IsNaN(c.GoalHeight);
+        float y = onFloor ? c.GoalHeight : world.Walkability.GroundHeight(n.Goal.X, n.Goal.Y, n.Position.Y);
+        int place = world.Sight.PlaceAtPoint(new Vector3(n.Goal.X, y, n.Goal.Y));
+        if (place < 0) return null;
+
+        string building = world.Sight.PlaceKey(place);
+        if (building == world.Sight.LocationBuildingOf(s) || !world.Fixtures.IsShut(building) || Targeted(building)) return null;
+        if (MainDoor(world, building) is not { IsGate: false } door || world.Offline.Frozen(door.Owner)) return null;
+
+        if (WayThrough(world, s, building, door) != DoorWayKind.Unlock || world.Fixtures.DoorSpotOf(door) is not { } spot) return null;
+
+        var at = StandSpot(door, spot);
+        return NotBlocked(world, n.Position, new Vector3(at.X, spot.Foot, at.Y)) ? door : null;
+    }
+
+    /// <summary>
+    /// The NPC in slot <paramref name="s"/> when it walks and could work a door on its way: not a patroller (<see cref="Patrols"/>), not in a fight,
+    /// no round's worker, and of a kind that opens doors. Null for anyone else.
+    /// </summary>
+    CharacterCold? FreeWalker(World world, int s)
+    {
+        if (world.Characters.Next[s].Task != (byte)CharacterTask.GoTo) return null;
+        if (world.Characters.Cold(s) is not { IsPlayer: false, InCombat: false } c || Patrols(c)) return null;
+
+        return Busy(world.Characters.IdOf(s)) || !TaskStart.Eligible(world, c, TaskType.OpenDoor) ? null : c;
     }
 
     /// <summary>

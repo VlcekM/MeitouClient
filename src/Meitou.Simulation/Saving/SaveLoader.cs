@@ -913,10 +913,21 @@ public static class SaveLoader
             Target = MissionTownOf(platoon.Record, data),
             Guest = platoon.Record.Bools.GetValueOrDefault(SavedPlatoon.GuestKey),
             Regenerate = remade,
+            MovedOut = !travels && MovedOut(platoon.Record),
         };
         ReadSavedState(p, platoon);
         Register(world, platoon, loaded, context, p, sp, unmade, travels);
     }
+
+    /// <summary>
+    /// Whether a town's platoon had its house bought (<see cref="Platoon.MovedOut"/>), as the original's purchase and
+    /// <see cref="SaveCapture"/> leave its record: a resident (<c>is resident</c>, <c>sqt</c> 1), not persistent, no <c>homebuilding</c>, not declared
+    /// dead (which clears <c>persistent</c> too). A <c>slaves</c> squad counts in the same pool and takes over its owner's <c>persistent</c>, but it
+    /// is no resident.
+    /// </summary>
+    static bool MovedOut(FcsRecord record) =>
+        record.Bools.GetValueOrDefault("is resident") && record.Ints.GetValueOrDefault("sqt", 2) == 1
+        && !record.Bools.GetValueOrDefault("persistent", true) && !record.Bools.GetValueOrDefault("dead") && Hand.Read(record, "homebuilding").IsNull;
 
     /// <summary>
     /// The squad template a saved NPC platoon is made from: the one it names, or "blank squad" when the data holds no such template

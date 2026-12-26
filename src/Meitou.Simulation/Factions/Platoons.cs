@@ -157,9 +157,15 @@ public sealed class Platoon
     public StoredSquad? Stored { get; set; }
     /// <summary>
     /// A platoon of its town's own (residents, bar squads, slaves; saved or stored): it never travels, its squad is run by the AI like the town's,
-    /// and it is not in the roaming pool.
+    /// and it is not in the roaming pool. Not one that moved out of its house (<see cref="MovedOut"/>).
     /// </summary>
-    public bool Pinned => Saved?.Pinned == true || Stored?.Pinned == true;
+    public bool Pinned => !MovedOut && (Saved?.Pinned == true || Stored?.Pinned == true);
+    /// <summary>
+    /// The player bought its house and it has no other (<see cref="Squad.MovedOut"/>). The purchase makes it not persistent (<c>FUN_1407ad6c0</c>,
+    /// <b>Verified</b>), so it no longer comes and goes with its town: it leaves the world for good once it is outside the loaded zones. Saved as
+    /// <c>persistent</c> false with a null <c>homebuilding</c>.
+    /// </summary>
+    public bool MovedOut { get; set; }
     /// <summary>
     /// A save's wild platoon (a nest's or a homeless one, <see cref="Origin"/> -1): it never travels and counts against its wild site, not a town's
     /// pool.
@@ -681,6 +687,7 @@ public sealed class PlatoonRegistry
                 h.Add(stored.Pinned);
             }
             if (!p.IntactFlag) h.Add(0x496E7463);   // likewise while not intact
+            if (p.MovedOut) h.Add(0x4D764F74);   // only once its house was bought, so worlds without a sale hash as before
             if (p.Persistent) h.Add(0x50657273);   // only a split-off prisoner's, likewise
             if (!p.CanRegenerate) h.Add(0x4E6F5267);   // only when cleared, so worlds without slave or prisoner platoons hash as before
             if (p.SlaveCreated) h.Add(0x536C7650);

@@ -59,7 +59,7 @@ public sealed record ScriptSpawnCharacter(int Faction, int? SquadId, string Reco
 
         if (world.Characters.Cold(id.Slot) is not { } cold || world.Squads.Find(cold.SquadId) is not { HomeBuilding: null } squad) return;
 
-        AiSystem.SetHome(squad, site is null ? placed : SquadAutonomy.BuiltHome(site));
+        AiSystem.SetHome(world, squad, site is null ? placed : SquadAutonomy.BuiltHome(site));
     }
 }
 

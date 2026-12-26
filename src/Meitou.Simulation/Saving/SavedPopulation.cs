@@ -1066,6 +1066,7 @@ internal static class SavedCharacters
             Town = platoon.Origin,
             PlatoonId = platoon.Id,
             Pinned = sp.Pinned,
+            MovedOut = platoon.MovedOut,
             Wild = sp.Wild is not null,
             Restored = true,
             // Its home was filled when the squad was made, before that save (the squad factory, FUN_140583a10), and is not filled again.

@@ -112,7 +112,7 @@ public sealed class PursuitSystem(CombatSystem combat) : ITickSystem
 
     /// <summary>
     /// Whether the fighter's melee plan reaches its target through a locked route only by bashing (<see cref="BashesFirst"/>): an NPC person's melee
-    /// row 4 carries 90; a player's character (row 5) and an animal (row 227) do not, and a ranged fight shoots.
+    /// row 4 carries 90; a player's character (row 5) does not, and a ranged fight shoots. An animal's row 227 carries it too, but it chases on here.
     /// </summary>
     internal static bool PlansThroughLocks(CharacterCold cold, in CombatSlot st) => cold is { IsPlayer: false, Fighter.IsAnimal: false } && !st.Ranged;
 

@@ -2471,6 +2471,11 @@ public sealed class CharacterCold
     public (System.Numerics.Vector2 Goal, byte Mode)? DoorWay { get; set; }
 
     /// <summary>
+    /// The <see cref="GoalHeight"/> of the walk <see cref="DoorWay"/> takes up again (NaN: it had none). Set with it and, as that height, not hashed.
+    /// </summary>
+    internal float DoorWayHeight { get; set; } = float.NaN;
+
+    /// <summary>
     /// What holds the walker on its <see cref="DoorWay"/>, and the provenance of the walk it began on (<see cref="Running"/> then): the way is a step of
     /// that plan and ends with it (<see cref="Locks.LockSystem.StartDoorWay"/>). Set with <see cref="DoorWay"/>; hashed with it.
     /// </summary>
