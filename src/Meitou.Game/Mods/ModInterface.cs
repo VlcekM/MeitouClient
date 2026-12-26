@@ -108,6 +108,11 @@ interface IModInterfaceHost
     Simulation.Session.SimulationClock Clock { get; }
 
     /// <summary>
+    /// The world shown, by its epoch: another one after a load or a new game.
+    /// </summary>
+    long World { get; }
+
+    /// <summary>
     /// Whether the native Meitou UI is the interface style in use.
     /// </summary>
     bool MeitouUiActive { get; }
@@ -135,6 +140,15 @@ sealed class ModInterfaceHub
     /// The (mod, problem) pairs logged already, so a mod calling every frame logs once.
     /// </summary>
     readonly HashSet<(string Mod, bool OffThread)> _logged = [];
+    /// <summary>
+    /// The world <see cref="Holds"/> and <see cref="Hidden"/> were taken in.
+    /// </summary>
+    long _heldWorld;
+
+    /// <summary>
+    /// The world shown (<see cref="IModInterfaceHost.World"/>); 0 without an interface.
+    /// </summary>
+    internal long World => _host?.World ?? 0;
 
     /// <summary>
     /// The mods' holds on the pause (<see cref="ModInterface.HoldPause"/>).
@@ -142,23 +156,41 @@ sealed class ModInterfaceHub
     internal ModPauseHolds Holds { get; } = new();
 
     /// <summary>
-    /// Attaches the interface made on this thread; a new interface replaces the old and drops the pause holds on the old one's clock.
+    /// The mods' holds on the hidden interface (<see cref="ModInterface.HoldHidden"/>).
+    /// </summary>
+    internal ModHiddenHolds Hidden { get; } = new();
+
+    /// <summary>
+    /// Attaches the interface made on this thread; a new interface replaces the old.
     /// </summary>
     internal void Attach(IModInterfaceHost host)
     {
-        Holds.Drop();
         _host = host;
         _hostThread = Environment.CurrentManagedThreadId;
     }
 
     /// <summary>
-    /// The interface when called on its thread; else null, logged once per mod and problem.
+    /// Ends the holds taken in a world no longer shown (a load, a new game, another server). Every call of a mod does it first; the host does it as
+    /// a new world settles, before a load's own pause, which ending a hold would lift.
+    /// </summary>
+    internal void DropOldHolds()
+    {
+        if (_heldWorld == World) return;
+
+        _heldWorld = World;
+        Holds.Drop();
+        Hidden.Drop();
+    }
+
+    /// <summary>
+    /// The interface when called on its thread, once the holds of a world before are dropped; else null, logged once per mod and problem.
     /// </summary>
     internal IModInterfaceHost? Host(string mod)
     {
         if (_host is null) return Refuse(mod, offThread: false);
         if (Environment.CurrentManagedThreadId != _hostThread) return Refuse(mod, offThread: true);
 
+        DropOldHolds();
         return _host;
     }
 
@@ -327,29 +359,54 @@ public sealed class ModInterface
     /// <summary>
     /// Holds the game paused while a mod's window shows: the first hold of all the mods keeps the player's speeds, each hold pauses the game when it
     /// runs, and releasing the last one puts the kept speeds back if the game is still paused (a speed the player chose meanwhile stays). A new
-    /// session drops the holds. Null when refused.
+    /// world (a load, a new game) ends every hold the same way. Null when refused.
     /// </summary>
     public ModPauseHold? HoldPause()
     {
         if (_hub.Host(_mod) is not { } host) return null;
 
         _hub.Holds.Hold(host.Clock);
-        return new ModPauseHold(this, _hub.Holds.Generation);
+        return new ModPauseHold(this, host.World);
     }
 
     /// <summary>
-    /// Whether holds of <paramref name="generation"/> still count.
+    /// Whether pause holds taken in <paramref name="world"/> still count.
     /// </summary>
-    internal bool Holds(int generation) => _hub.Holds.Generation == generation;
+    internal bool Holds(long world) => _hub.World == world;
 
     /// <summary>
-    /// Releases one hold of <paramref name="generation"/>; false when the call is refused.
+    /// Releases one pause hold taken in <paramref name="world"/>; false when that world is gone or the call is refused.
     /// </summary>
-    internal bool Release(int generation)
+    internal bool Release(long world)
     {
-        if (_hub.Host(_mod) is null) return false;
+        if (_hub.Host(_mod) is not { } host || host.World != world) return false;
 
-        _hub.Holds.Release(generation);
+        _hub.Holds.Release();
         return true;
     }
+
+    /// <summary>
+    /// Hides the game's interface as F7 does, for a view of the mod's own that takes the screen; overlay nodes that ask for it
+    /// (<see cref="Game.Ui.UiNode.ShowWithHudHidden"/>) are still drawn. It is back once no mod holds it and the player has not hidden it. The player
+    /// can always bring it back (F7, Esc), which drops every mod's hold, as a new world does; a fault in the mod's frame or key callback drops the
+    /// mod's own. Null when refused.
+    /// </summary>
+    public ModHiddenHold? HoldHidden()
+    {
+        if (_hub.Host(_mod) is null) return null;
+
+        var hold = new ModHiddenHold(this, _mod);
+        _hub.Hidden.Add(hold);
+        return hold;
+    }
+
+    /// <summary>
+    /// Whether <paramref name="hold"/> still hides the interface; false when the call is refused.
+    /// </summary>
+    internal bool Holds(ModHiddenHold hold) => _hub.Host(_mod) is not null && _hub.Hidden.Has(hold);
+
+    /// <summary>
+    /// Releases <paramref name="hold"/>; false when it was not held any more or the call is refused.
+    /// </summary>
+    internal bool Release(ModHiddenHold hold) => _hub.Host(_mod) is not null && _hub.Hidden.Release(hold);
 }

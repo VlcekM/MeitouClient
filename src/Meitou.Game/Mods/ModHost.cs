@@ -217,6 +217,23 @@ public sealed class ModHost
     internal void AttachInterface(IModInterfaceHost host) => _registry.Interface.Attach(host);
 
     /// <summary>
+    /// The mods' holds on the hidden interface (docs/modding.md "Hiding the interface").
+    /// </summary>
+    internal ModHiddenHolds HiddenHolds
+    {
+        get
+        {
+            DropOldHolds();
+            return _registry.Interface.Hidden;
+        }
+    }
+
+    /// <summary>
+    /// Ends the mods' holds on the pause and the interface taken in a world no longer shown (<see cref="ModInterfaceHub.DropOldHolds"/>).
+    /// </summary>
+    internal void DropOldHolds() => _registry.Interface.DropOldHolds();
+
+    /// <summary>
     /// Whether a mod registered a per-frame callback.
     /// </summary>
     public bool WantsFrames => _registry.Frames.Count > 0;

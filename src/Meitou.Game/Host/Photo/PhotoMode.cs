@@ -72,7 +72,7 @@ sealed class PhotoMode
     CharacterId? _follow;
 
     /// <summary>
-    /// The interface was hidden on entering.
+    /// The player had the interface hidden on entering.
     /// </summary>
     bool _interfaceWasHidden;
 
@@ -588,7 +588,7 @@ sealed class PhotoMode
         var cam = _host.Camera;
         _rig = rig.Save();
         _follow = _host.Player.Follow;
-        _interfaceWasHidden = _host.AgentChannel.InterfaceHidden;
+        _interfaceWasHidden = _host.AgentChannel.HiddenByPlayer;
         _fieldOfView = cam.FieldOfView;
         _clock = clock.SaveSpeeds();
 
@@ -600,7 +600,7 @@ sealed class PhotoMode
         Remembered();
 
         _host.Player.Follow = null;
-        _host.AgentChannel.InterfaceHidden = true;
+        _host.AgentChannel.HiddenByPlayer = true;
         PanelShown = true;
         Active = true;
         _host.Modding?.Mods?.CameraModifiers.NotifyPhotoMode(true);
@@ -626,7 +626,7 @@ sealed class PhotoMode
         _host.Camera.FieldOfView = _fieldOfView;
         clock.RestoreSpeeds(_clock);
         _host.Player.Follow = _follow;
-        _host.AgentChannel.InterfaceHidden = _interfaceWasHidden;
+        _host.AgentChannel.HiddenByPlayer = _interfaceWasHidden;
         End();
         Console.WriteLine("photo     off");
     }
@@ -642,7 +642,7 @@ sealed class PhotoMode
         _host.Session.Camera.Free.Photo = null;
         _host.Session.Camera.Free.Roll = 0;
         _host.Camera.FieldOfView = _fieldOfView;
-        _host.AgentChannel.InterfaceHidden = _interfaceWasHidden;
+        _host.AgentChannel.HiddenByPlayer = _interfaceWasHidden;
         End();
     }
 
@@ -721,7 +721,7 @@ sealed class PhotoMode
         _host.PhotoLook = true;
         _host.Player.SpeechBubbles.Hidden = !_dialogue;
         _controls.LookScale = MathF.Tan(camera.FieldOfView * 0.5f) / MathF.Tan(Data.World.KenshiCamera.FieldOfView * 0.5f);
-        _host.AgentChannel.InterfaceHidden = true;
+        _host.AgentChannel.HiddenByPlayer = true;
         _host.Gpu.MarkersHidden = true;
         if (_host.ActiveFoliage is { } foliage) foliage.NearFade.PhotoActive = _nearTreeFade;
     }

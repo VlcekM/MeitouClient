@@ -33,7 +33,8 @@ public sealed partial class UiPainter : IDisposable
     internal const string LineType = "Line", LineFrom = "LineFrom", LineTo = "LineTo", LineWidth = "LineWidth";
 
     /// <summary>
-    /// The type of the control that stands for the world map's roads in the painting order: drawn by <see cref="MapRoads"/>, inside its clip.
+    /// The type of the control that stands for the world map's roads and the code mods' lines in the painting order: drawn by
+    /// <see cref="MapRoads"/>, inside its clip.
     /// </summary>
     internal const string MapRoadsType = "MapRoads";
 
@@ -55,7 +56,7 @@ public sealed partial class UiPainter : IDisposable
     readonly DebugOverlay _overlay;
 
     /// <summary>
-    /// Queues the world map's roads on the overlay, for a <see cref="MapRoadsType"/> control.
+    /// Queues the world map's roads and the code mods' lines on the overlay, for a <see cref="MapRoadsType"/> control.
     /// </summary>
     internal Action<DebugOverlay>? MapRoads { get; init; }
 

@@ -386,8 +386,8 @@ public static class ContainerAccess
     internal static bool SameFloor(Vector3 a, Vector3 b) => MathF.Abs(a.Y - b.Y) <= ContainerFloorSlack;
 
     /// <summary>
-    /// The container Take/Put address by <paramref name="site"/> (a fixture id) and the character, when it is open and the character is in reach;
-    /// posts "Out of trading range." otherwise (<see cref="TradingRange"/>). Null when <paramref name="site"/> is not a container. Any character with
+    /// The container Take/Put address by <paramref name="site"/> (a fixture id) and the character, when it is open and the character is in reach
+    /// (<see cref="InTradingRange"/>, which posts why not otherwise). Null when <paramref name="site"/> is not a container. Any character with
     /// an inventory: <c>Task_Loot_Order</c>'s start queues the window for whoever runs it, with no faction test (<c>FUN_140354dc0</c> →
     /// <c>FUN_140791830</c> kind 3, <b>Verified</b>), so an NPC opener's window moves items too.
     /// </summary>
@@ -398,13 +398,24 @@ public static class ContainerAccess
         var table = world.Characters;
         if (!table.TryResolveNext(who, out int slot) || table.Cold(slot) is not { Inventory: not null } c)
             return f;
-        if (Vector2.Distance(Flat(table.Next[slot].Position), Flat(f.Position)) > TradingRange)
-        {
-            world.PostAbout(c, "Out of trading range.");
-            return f;
-        }
+        if (!InTradingRange(world, slot, site, f.Position)) return f;
+
         cold = c;
         return f;
+    }
+
+    /// <summary>
+    /// Whether the character in <paramref name="slot"/> moves items in and out of container <paramref name="site"/> at <paramref name="point"/> from
+    /// where it stands: within <see cref="TradingRange"/> of it, or where the mod that has it lets it reach
+    /// (<see cref="IContainerSource.Reaches"/>); posts "Out of trading range." otherwise.
+    /// </summary>
+    internal static bool InTradingRange(World world, int slot, string site, Vector3 point)
+    {
+        if (Vector2.Distance(Flat(world.Characters.Next[slot].Position), Flat(point)) <= TradingRange) return true;
+        if (ContainerSources.Reaches(world, slot, site)) return true;
+
+        world.PostAbout(world.Characters.Cold(slot), "Out of trading range.");
+        return false;
     }
 
     /// <summary>

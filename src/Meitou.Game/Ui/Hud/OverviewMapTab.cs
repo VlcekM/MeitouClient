@@ -12,7 +12,7 @@ namespace Meitou.Game.Ui.Hud;
 
 /// <summary>
 /// Overview Tab 0 (MAP): interactive world map rendered natively on <see cref="KitCanvas"/> using <c>GUI_Map.dds</c> and <c>Kenshi_MapMarkers</c>
-/// from <see cref="WorldMap.BuildNativeMarkers"/>, with drag-pan, wheel/button zoom, right-click move orders, live cursor world coordinates,
+/// from <see cref="WorldMap.BuildNativeFrame"/>, with drag-pan, wheel/button zoom, right-click move orders, live cursor world coordinates,
 /// custom shared map pins (private / faction / allies), pinned market outposts, and a bottom control &amp; legend bar.
 /// </summary>
 internal sealed class OverviewMapTab
@@ -157,6 +157,9 @@ internal sealed class OverviewMapTab
         canvas.Renderer.PushClip(viewport);
         DrawMapSurface(canvas, player, imageBounds);
         if (map.ShowRoads) DrawMapRoads(canvas, map, snapshot, imageBounds, viewport, s);
+        foreach (var line in map.ModLines())
+            DrawPolyline(canvas, line.Points, imageBounds, viewport, line.Width * s, line.Colour);
+
         canvas.Renderer.Rect(imageBounds, Vector4.Zero, 0f, canvas.Tokens.PlateRim with { W = 0.35f }, 1f);
         DrawMarkers(canvas, player, map, snapshot, viewport, overOverlay, s);
         if (map.ShowPings) DrawMapPingPulses(canvas, map, snapshot, imageBounds, s);
@@ -200,32 +203,32 @@ internal sealed class OverviewMapTab
         float pxPerUnit = imageBounds.Width / (2f * WorldMap.MapExtent);
         float roadThickness = Math.Clamp(imageBounds.Width / 2200f, 1.4f, 3.2f) * s;
         float outlineThickness = roadThickness + 1.5f * s;
-        const float minSegSq = 2.25f;
 
         if (snapshot.Rules.NoRoadBuilding)
         {
             for (int r = 0; r < roads.Count; r++)
             {
                 float widthPx = MathF.Max(3f * s, (roads.WidthOf(r) + 2f * PlacementRules.RoadBlockMargin) * pxPerUnit);
-                DrawRoadPolyline(canvas, roads.PointsOf(r), imageBounds, viewport, widthPx, WorldMap.RoadMarginColour, minSegSq);
+                DrawPolyline(canvas, roads.PointsOf(r), imageBounds, viewport, widthPx, WorldMap.RoadMarginColour);
             }
         }
 
         for (int r = 0; r < roads.Count; r++)
-            DrawRoadPolyline(canvas, roads.PointsOf(r), imageBounds, viewport, outlineThickness, WorldMap.RoadOutlineColour, minSegSq);
+            DrawPolyline(canvas, roads.PointsOf(r), imageBounds, viewport, outlineThickness, WorldMap.RoadOutlineColour);
 
         for (int r = 0; r < roads.Count; r++)
-            DrawRoadPolyline(canvas, roads.PointsOf(r), imageBounds, viewport, roadThickness, WorldMap.RoadColour, minSegSq);
+            DrawPolyline(canvas, roads.PointsOf(r), imageBounds, viewport, roadThickness, WorldMap.RoadColour);
     }
 
     /// <summary>
-    /// Draws one road polyline clipped to <paramref name="viewport"/> on <paramref name="canvas"/>.
+    /// Draws one polyline of world points clipped to <paramref name="viewport"/> on <paramref name="canvas"/>, simplified to steps of 1.5 pixels.
     /// </summary>
-    static void DrawRoadPolyline(
-        KitCanvas canvas, ReadOnlySpan<Vector2> points, UiRect imageBounds, UiRect viewport, float thickness, Vector4 colour, float minSegSq)
+    static void DrawPolyline(
+        KitCanvas canvas, ReadOnlySpan<Vector2> points, UiRect imageBounds, UiRect viewport, float thickness, Vector4 colour)
     {
         if (points.Length < 2) return;
 
+        const float minSegSq = 2.25f;
         float pad = thickness * 0.5f + 2f;
         var prev = WorldMap.MapScreen2D(imageBounds, points[0]);
         for (int i = 1; i < points.Length; i++)

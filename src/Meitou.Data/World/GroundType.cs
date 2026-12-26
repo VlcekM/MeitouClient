@@ -42,4 +42,8 @@ public enum GroundType : byte
     /// Dirt (8).
     /// </summary>
     Dirt = 8,
+    /// <summary>
+    /// Ash (9), Meitou's name: the original names no type past 8, yet some BIOMES layers hold this one, mostly ash (docs/audio.md "Surface").
+    /// </summary>
+    Ash = 9,
 }

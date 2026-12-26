@@ -441,7 +441,7 @@ sealed partial class PlayerInterface
             Mode = UiMode,
             FontSizeSetting = _fontSize,
             InterfaceScale = _interfaceScale,
-            MapRoads = WorldMap.DrawFaithfulRoads,
+            MapRoads = WorldMap.DrawFaithfulLines,
         };
 
         // The screens' pictures are read ahead (the overview's map is 43 MB), so that opening a screen only uploads them.
@@ -825,6 +825,16 @@ sealed partial class PlayerInterface
     internal IReadOnlyList<(string Owner, UiMapMarker Marker)> ModMapMarkers(UiMapContext context, Func<string, bool> knownGroup,
         Func<string, string?> imageProblem) =>
         _uiHost.MapMarkers(context, knownGroup, imageProblem);
+
+    /// <summary>
+    /// Whether any UI extension adds lines to the world map.
+    /// </summary>
+    internal bool HasModMapLines => _uiHost.HasMapLines;
+
+    /// <summary>
+    /// The lines the UI extensions add to the world map (<see cref="UiHost.MapLines"/>).
+    /// </summary>
+    internal IReadOnlyList<UiMapLine> ModMapLines(UiMapContext context) => _uiHost.MapLines(context);
 
     /// <summary>
     /// The rows the interface extensions add to <paramref name="target"/>'s right-click menu (<see cref="ModTargetVerbs"/> with the character as
