@@ -138,20 +138,24 @@ public static class FoliageLodBuilder
                 settings.UvAware ? MeshSimplifier.UvPerWorld(part.Vertices, part.Indices) : 0, settings.MinBoundaryCos);
             errors[p] = new float[steps];
             angles[p] = new float[steps];
-            for (int k = 0; k < steps; k++)
-                if (chains[p][k].Length != part.Indices.Length)
-                    (errors[p][k], angles[p][k]) = Measure(part.Vertices, part.Indices, chains[p][k], settings.TwoSided);
         }
 
-        // Which of the steps become levels.
+        // Which of the steps become levels; the steps after the first one over a limit are not measured.
         var kept = new List<int>();
         long previous = parts.Sum(p => (long)p.Indices.Length / 3);
         for (int k = 0; k < steps; k++)
         {
             long triangles = 0;
             float error = 0, angle = 0;
-            for (int p = 0; p < parts.Count; p++) { triangles += chains[p][k].Length / 3; error = Math.Max(error,
-                    errors[p][k]); angle = Math.Max(angle, angles[p][k]); }
+            for (int p = 0; p < parts.Count; p++)
+            {
+                var part = parts[p];
+                if (chains[p][k].Length != part.Indices.Length)
+                    (errors[p][k], angles[p][k]) = Measure(part.Vertices, part.Indices, chains[p][k], settings.TwoSided);
+                triangles += chains[p][k].Length / 3;
+                error = Math.Max(error, errors[p][k]);
+                angle = Math.Max(angle, angles[p][k]);
+            }
             if (error > settings.MaxRelativeError * radius || angle > settings.MaxNormalAngle) break;
             if (triangles > previous * settings.MinGain) continue;
             kept.Add(k);
@@ -267,6 +271,11 @@ public static class FoliageLodBuilder
         public Tri[] LvlTris = [];
 
         /// <summary>
+        /// Reusable block bounds of the original's and the level's triangles (<see cref="FillBlocks"/>).
+        /// </summary>
+        public Box[] OrigBlocks = [], LvlBlocks = [];
+
+        /// <summary>
         /// Normal deviation angles collected across both surfaces.
         /// </summary>
         public readonly List<float> Angles = new(MaxSamples * 2);
@@ -324,6 +333,8 @@ public static class FoliageLodBuilder
             FillTriangles(vertices, level, lvlTris.AsSpan(0, lvlCount));
             var originalSpan = origTris.AsSpan(0, origCount);
             var levelSpan = lvlTris.AsSpan(0, lvlCount);
+            var originalBlocks = FillBlocks(originalSpan, ref scratch.OrigBlocks);
+            var levelBlocks = FillBlocks(levelSpan, ref scratch.LvlBlocks);
 
             var fromOriginal = scratch.FromOriginal;
             fromOriginal.EnsureCapacity(Math.Min(vertices.Length, original.Length) + origCount);
@@ -338,7 +349,7 @@ public static class FoliageLodBuilder
             foreach (ref readonly var t in originalSpan) fromOriginal.Add(((t.A + t.B + t.C) / 3, Normalized(t.Na + t.Nb + t.Nc)));
 
             var angles = scratch.Angles;
-            float a = Farthest(Subsample(fromOriginal, scratch.Subsample), levelSpan, angles, twoSided);
+            float a = Farthest(Subsample(fromOriginal, scratch.Subsample), levelSpan, levelBlocks, angles, twoSided);
 
             int totalLevel = lvlCount * 4;
             List<(Vector3, Vector3)> levelPoints;
@@ -373,7 +384,7 @@ public static class FoliageLodBuilder
                 levelPoints = sub;
             }
 
-            float b = Farthest(levelPoints, originalSpan, angles, twoSided);
+            float b = Farthest(levelPoints, originalSpan, originalBlocks, angles, twoSided);
             angles.Sort();
             float angle = angles.Count == 0 ? 0 : angles[Math.Min(angles.Count - 1, (int)(angles.Count * 0.97))];
             return (Math.Max(a, b), angle);
@@ -422,26 +433,69 @@ public static class FoliageLodBuilder
     }
 
     /// <summary>
-    /// The largest over <paramref name="points"/> of the distance to the nearest of <paramref name="triangles"/>; for a point with a normal, the
-    /// angle to the nearest triangle's normal there is added to <paramref name="angles"/>.
+    /// How many triangles in a row share a bounding box (<see cref="FillBlocks"/>).
     /// </summary>
-    static float Farthest(List<(Vector3 P, Vector3 N)> points, ReadOnlySpan<Tri> triangles, List<float> angles, bool twoSided = false)
+    const int BlockTriangles = 32;
+
+    /// <summary>
+    /// A bounding box.
+    /// </summary>
+    readonly record struct Box(Vector3 Min, Vector3 Max);
+
+    /// <summary>
+    /// The bounds of each run of <see cref="BlockTriangles"/> triangles, into <paramref name="boxes"/> (grown when too short).
+    /// </summary>
+    static ReadOnlySpan<Box> FillBlocks(ReadOnlySpan<Tri> triangles, ref Box[] boxes)
+    {
+        int count = (triangles.Length + BlockTriangles - 1) / BlockTriangles;
+        if (boxes.Length < count) boxes = new Box[count];
+        for (int b = 0; b < count; b++)
+        {
+            int start = b * BlockTriangles;
+            Vector3 min = triangles[start].Min, max = triangles[start].Max;
+            foreach (ref readonly var t in triangles[start..Math.Min(start + BlockTriangles, triangles.Length)])
+            {
+                min = Vector3.Min(min, t.Min);
+                max = Vector3.Max(max, t.Max);
+            }
+            boxes[b] = new Box(min, max);
+        }
+        return boxes.AsSpan(0, count);
+    }
+
+    /// <summary>
+    /// The squared distance from <paramref name="p"/> to a bounding box, 0 inside it.
+    /// </summary>
+    static float BoxDistanceSquared(Vector3 p, Vector3 min, Vector3 max) =>
+        Vector3.Max(Vector3.Zero, Vector3.Max(min - p, p - max)).LengthSquared();
+
+    /// <summary>
+    /// The largest over <paramref name="points"/> of the distance to the nearest of <paramref name="triangles"/>; for a point with a normal, the
+    /// angle to the nearest triangle's normal there is added to <paramref name="angles"/>. A block of triangles (<paramref name="blocks"/>) no
+    /// nearer than the best so far is passed over whole: the answer is the one of a walk over every triangle.
+    /// </summary>
+    static float Farthest(List<(Vector3 P, Vector3 N)> points, ReadOnlySpan<Tri> triangles, ReadOnlySpan<Box> blocks, List<float> angles,
+        bool twoSided = false)
     {
         float worst = 0;
         foreach (var (p, n) in points)
         {
             float best = float.MaxValue;
             int bestTriangle = -1;
-            for (int i = 0; i < triangles.Length; i++)
+            for (int b = 0; b < blocks.Length; b++)
             {
-                ref readonly var t = ref triangles[i];
-                var q = Vector3.Max(Vector3.Zero, Vector3.Max(t.Min - p, p - t.Max));
-                if (q.LengthSquared() >= best) continue;
-                float d = DistanceSquared(p, t.A, t.B, t.C);
-                if (d < best)
+                if (BoxDistanceSquared(p, blocks[b].Min, blocks[b].Max) >= best) continue;
+                int end = Math.Min((b + 1) * BlockTriangles, triangles.Length);
+                for (int i = b * BlockTriangles; i < end; i++)
                 {
-                    best = d;
-                    bestTriangle = i;
+                    ref readonly var t = ref triangles[i];
+                    if (BoxDistanceSquared(p, t.Min, t.Max) >= best) continue;
+                    float d = DistanceSquared(p, t.A, t.B, t.C);
+                    if (d < best)
+                    {
+                        best = d;
+                        bestTriangle = i;
+                    }
                 }
             }
             if (best > worst) worst = best;
@@ -505,8 +559,8 @@ public static class FoliageLodBuilder
 
 /// <summary>
 /// The disk cache of generated levels: <c>%LOCALAPPDATA%\Meitou\lods\&lt;name&gt;_&lt;key&gt;.mlod</c> (<see cref="Root"/>; never inside the
-/// repository), keyed by the mesh file's content hash and <see cref="FoliageLodBuilder.Version"/>. Written to a temporary name and moved into place. A
-/// mesh that gets no level is cached too (an empty set), so it is not worked out again.
+/// repository; objects leave the name out), keyed by the mesh file's content hash and <see cref="FoliageLodBuilder.Version"/>.
+/// Written to a temporary name and moved into place. A mesh that gets no level is cached too (an empty set), so it is not worked out again.
 /// </summary>
 public static class FoliageLodCache
 {
@@ -540,7 +594,12 @@ public static class FoliageLodCache
     /// buffer.
     /// </summary>
     public static string PathForFile(string name, string filePath, string? root = null, int version = FoliageLodBuilder.Version,
-        string variant = "")
+        string variant = "") => PathForDigest(name, DigestOf(filePath), root, version, variant);
+
+    /// <summary>
+    /// The hash of a file's bytes, read a piece at a time.
+    /// </summary>
+    internal static byte[] DigestOf(string filePath)
     {
         using var hasher = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
         using var handle = File.OpenHandle(filePath, FileMode.Open, FileAccess.Read, FileShare.Read, FileOptions.SequentialScan);
@@ -553,20 +612,19 @@ public static class FoliageLodCache
             hasher.AppendData(buffer[..n]);
             offset += n;
         }
-        Span<byte> digest = stackalloc byte[32];
-        hasher.GetHashAndReset(digest);
-        return PathForDigest(name, digest, root, version, variant);
+        return hasher.GetHashAndReset();
     }
 
     /// <summary>
-    /// Formats the cache path from the 256-bit <paramref name="digest"/> of the mesh key.
+    /// Formats the cache path from the 256-bit <paramref name="digest"/> of the mesh key; without the name part for an empty
+    /// <paramref name="name"/>.
     /// </summary>
-    static string PathForDigest(string name, ReadOnlySpan<byte> digest, string? root, int version, string variant)
+    internal static string PathForDigest(string name, ReadOnlySpan<byte> digest, string? root, int version, string variant)
     {
         var hash = Convert.ToHexString(digest)[..24].ToLowerInvariant();
         var safe = new string(Path.GetFileNameWithoutExtension(name).Select(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_' ? c : '_').ToArray());
         if (safe.Length > 40) safe = safe[..40];
-        return Path.Combine(root ?? Root, $"{safe}_{hash}{variant}_v{version}.mlod");
+        return Path.Combine(root ?? Root, $"{(safe.Length > 0 ? safe + "_" : "")}{hash}{variant}_v{version}.mlod");
     }
 
     /// <summary>
