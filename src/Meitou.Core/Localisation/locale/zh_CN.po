@@ -14057,8 +14057,8 @@ msgstr "已将{1}归还给前哨站所有者。"
 msgid "Sold {1} back to the city for c.{2,num}."
 msgstr "已将{1}以 c.{2,num} 的价格卖回城镇。"
 
-msgid "Houses in NPC towns cost {1,num}% of their assessed value per game day in upkeep."
-msgstr "在NPC城镇拥有房屋，每个游戏日需支付房屋估值的{1,num}%作为维护费。"
+msgid "Houses in NPC towns cost {1,num}% of their assessed value per game day in upkeep while online."
+msgstr "在NPC城镇拥有房屋，在线期间每个游戏日需支付房屋估值的{1,num}%作为维护费。"
 
 msgid "In Properties, sell a house back to the city for {1,num}% of its current city price."
 msgstr "在“房产列表”中，你可以按城镇当前售价的{1,num}%将房屋卖回城镇。"
@@ -14263,5 +14263,5 @@ msgstr "{1,num}/{2,num}/{3,num}/{4,num}"
 msgid "Outposts, Upkeep & Expiry"
 msgstr "前哨、维护费与过期"
 
-msgid "Active player outposts pay daily upkeep by tier at midnight (no debt; check Plots -> Fee ledger). Standalone camp items, standalone furniture outside buildings or outposts, and empty build plans expire after 72 in-game hours once vacant, including containers and their contents. Dissolved clan ruins expire after 72 real hours if unclaimed, empty outposts are removed, and servers can auto-dismantle inactive solo factions' buildings into a claimable stash."
-msgstr "活跃的玩家前哨会在每日午夜按等级缴纳维护费（不会产生负债，可在地块 -> 费用账本查看）。位于建筑或前哨外的独立营地设施、独立家具和空置蓝图在无人使用 72 游戏小时后会过期消失，容器及其内物品也会一并移除。解散氏族的废墟无人认领 72 现实小时后会清除，空置前哨会被移除，服务器也可自动拆解长期不活跃单人阵营的建筑并将返还材料存入可领取的暂存库。"
+msgid "Active player outposts pay daily upkeep by tier at midnight while online (no debt; check Plots -> Fee ledger). Standalone camp items, standalone furniture outside buildings or outposts, and empty build plans expire after 72 in-game hours once vacant, including containers and their contents. Dissolved clan ruins expire after 72 real hours if unclaimed, empty outposts are removed, and servers can auto-dismantle inactive solo factions' buildings into a claimable stash."
+msgstr "活跃的玩家前哨会在在线期间的每日午夜按等级缴纳维护费（不会产生负债，可在地块 -> 费用账本查看）。位于建筑或前哨外的独立营地设施、独立家具和空置蓝图在无人使用 72 游戏小时后会过期消失，容器及其内物品也会一并移除。解散氏族的废墟无人认领 72 现实小时后会清除，空置前哨会被移除，服务器也可自动拆解长期不活跃单人阵营的建筑并将返还材料存入可领取的暂存库。"

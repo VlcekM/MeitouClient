@@ -13254,8 +13254,8 @@ msgstr "Vous avez rendu {1} au propriétaire de l’avant-poste."
 msgid "Sold {1} back to the city for c.{2,num}."
 msgstr "Vous avez revendu {1} à la ville pour c.{2,num}."
 
-msgid "Houses in NPC towns cost {1,num}% of their assessed value per game day in upkeep."
-msgstr "Dans les villes des PNJ, l’entretien des maisons coûte {1,num} % de leur valeur estimée par jour de jeu."
+msgid "Houses in NPC towns cost {1,num}% of their assessed value per game day in upkeep while online."
+msgstr "Dans les villes des PNJ, l’entretien des maisons coûte {1,num} % de leur valeur estimée par jour de jeu lorsque vous êtes en ligne."
 
 msgid "In Properties, sell a house back to the city for {1,num}% of its current city price."
 msgstr "Dans Biens, vous pouvez revendre une maison à la ville pour {1,num} % du prix qu’elle demande actuellement."
@@ -13464,5 +13464,5 @@ msgstr "{1,num}/{2,num}/{3,num}/{4,num}"
 msgid "Outposts, Upkeep & Expiry"
 msgstr "Avant-postes, entretien et expiration"
 
-msgid "Active player outposts pay daily upkeep by tier at midnight (no debt; check Plots -> Fee ledger). Standalone camp items, standalone furniture outside buildings or outposts, and empty build plans expire after 72 in-game hours once vacant, including containers and their contents. Dissolved clan ruins expire after 72 real hours if unclaimed, empty outposts are removed, and servers can auto-dismantle inactive solo factions' buildings into a claimable stash."
-msgstr "Les avant-postes actifs paient un entretien quotidien selon leur niveau à minuit (sans dette ; voir Parcelles -> Registre des frais). Les objets de campement, les meubles isolés hors bâtiment ou avant-poste et les plans vides expirent après 72 heures de jeu sans occupation, conteneurs et contenu inclus. Les ruines de clans dissous expirent après 72 heures réelles si non réclamées, les avant-postes vides sont supprimés et les serveurs peuvent démonter les bâtiments de factions solo inactives dans une réserve récupérable."
+msgid "Active player outposts pay daily upkeep by tier at midnight while online (no debt; check Plots -> Fee ledger). Standalone camp items, standalone furniture outside buildings or outposts, and empty build plans expire after 72 in-game hours once vacant, including containers and their contents. Dissolved clan ruins expire after 72 real hours if unclaimed, empty outposts are removed, and servers can auto-dismantle inactive solo factions' buildings into a claimable stash."
+msgstr "Les avant-postes actifs paient un entretien quotidien selon leur niveau à minuit lorsque vous êtes en ligne (sans dette ; voir Parcelles -> Registre des frais). Les objets de campement, les meubles isolés hors bâtiment ou avant-poste et les plans vides expirent après 72 heures de jeu sans occupation, conteneurs et contenu inclus. Les ruines de clans dissous expirent après 72 heures réelles si non réclamées, les avant-postes vides sont supprimés et les serveurs peuvent démonter les bâtiments de factions solo inactives dans une réserve récupérable."

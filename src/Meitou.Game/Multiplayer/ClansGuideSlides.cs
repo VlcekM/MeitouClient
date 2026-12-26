@@ -110,7 +110,7 @@ static class ClansGuideSlides
     {
         var lines = new List<string>(3);
         if (rules.TownPropertyUpkeepPercent > 0)
-            lines.Add(Loc.Tr("Houses in NPC towns cost {1,num}% of their assessed value per game day in upkeep.", rules.TownPropertyUpkeepPercent));
+            lines.Add(Loc.Tr("Houses in NPC towns cost {1,num}% of their assessed value per game day in upkeep while online.", rules.TownPropertyUpkeepPercent));
 
         if (rules.TownHouseBuybackPercent > 0)
             lines.Add(Loc.Tr("In Properties, sell a house back to the city for {1,num}% of its current city price.", rules.TownHouseBuybackPercent));
@@ -128,7 +128,7 @@ static class ClansGuideSlides
         var lines = new List<string>(2);
         if (rules.OutpostUpkeep is { } prices) lines.Add(Ui.UpkeepEstimate.Schedule(prices));
 
-        lines.Add(Loc.Tr("Active player outposts pay daily upkeep by tier at midnight (no debt; check Plots -> Fee ledger). Standalone camp items, standalone furniture outside buildings or outposts, and empty build plans expire after 72 in-game hours once vacant, including containers and their contents. Dissolved clan ruins expire after 72 real hours if unclaimed, empty outposts are removed, and servers can auto-dismantle inactive solo factions' buildings into a claimable stash."));
+        lines.Add(Loc.Tr("Active player outposts pay daily upkeep by tier at midnight while online (no debt; check Plots -> Fee ledger). Standalone camp items, standalone furniture outside buildings or outposts, and empty build plans expire after 72 in-game hours once vacant, including containers and their contents. Dissolved clan ruins expire after 72 real hours if unclaimed, empty outposts are removed, and servers can auto-dismantle inactive solo factions' buildings into a claimable stash."));
 
         return string.Join("\n\n", lines);
     }

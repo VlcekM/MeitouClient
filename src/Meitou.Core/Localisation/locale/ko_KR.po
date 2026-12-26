@@ -13250,8 +13250,8 @@ msgstr "{1}을(를) 전초기지 소유자에게 반환했습니다."
 msgid "Sold {1} back to the city for c.{2,num}."
 msgstr "{1}을(를) 도시에 c.{2,num}에 되팔았습니다."
 
-msgid "Houses in NPC towns cost {1,num}% of their assessed value per game day in upkeep."
-msgstr "NPC 마을의 주택은 게임 내 하루마다 감정가의 {1,num}%가 유지비로 듭니다."
+msgid "Houses in NPC towns cost {1,num}% of their assessed value per game day in upkeep while online."
+msgstr "NPC 마을의 주택은 접속 중 게임 내 하루마다 감정가의 {1,num}%가 유지비로 듭니다."
 
 msgid "In Properties, sell a house back to the city for {1,num}% of its current city price."
 msgstr "부동산 목록에서 마을의 현재 판매가의 {1,num}%를 받고 주택을 마을에 되팔 수 있습니다."
@@ -13456,5 +13456,5 @@ msgstr "{1,num}/{2,num}/{3,num}/{4,num}"
 msgid "Outposts, Upkeep & Expiry"
 msgstr "전초기지, 유지비 및 만료"
 
-msgid "Active player outposts pay daily upkeep by tier at midnight (no debt; check Plots -> Fee ledger). Standalone camp items, standalone furniture outside buildings or outposts, and empty build plans expire after 72 in-game hours once vacant, including containers and their contents. Dissolved clan ruins expire after 72 real hours if unclaimed, empty outposts are removed, and servers can auto-dismantle inactive solo factions' buildings into a claimable stash."
-msgstr "활성 플레이어 전초기지는 자정마다 등급별 일일 유지비를 냅니다(부채 없음, 부지 -> 비용 장부에서 확인). 건물이나 전초기지 밖의 단독 야영 시설, 단독 가구, 빈 건축 계획은 비어 있는 상태로 게임 내 72시간이 지나면 보관함과 내용물까지 함께 만료됩니다. 해산된 클랜의 폐허는 미점유 상태로 실제 72시간이 지나면 사라지고, 빈 전초기지는 제거되며, 서버에 따라 장기 미접속 1인 세력의 건물이 자동 해체되어 수령 가능한 보관함에 재료가 반환될 수 있습니다."
+msgid "Active player outposts pay daily upkeep by tier at midnight while online (no debt; check Plots -> Fee ledger). Standalone camp items, standalone furniture outside buildings or outposts, and empty build plans expire after 72 in-game hours once vacant, including containers and their contents. Dissolved clan ruins expire after 72 real hours if unclaimed, empty outposts are removed, and servers can auto-dismantle inactive solo factions' buildings into a claimable stash."
+msgstr "활성 플레이어 전초기지는 접속 중인 자정마다 등급별 일일 유지비를 냅니다(부채 없음, 부지 -> 비용 장부에서 확인). 건물이나 전초기지 밖의 단독 야영 시설, 단독 가구, 빈 건축 계획은 비어 있는 상태로 게임 내 72시간이 지나면 보관함과 내용물까지 함께 만료됩니다. 해산된 클랜의 폐허는 미점유 상태로 실제 72시간이 지나면 사라지고, 빈 전초기지는 제거되며, 서버에 따라 장기 미접속 1인 세력의 건물이 자동 해체되어 수령 가능한 보관함에 재료가 반환될 수 있습니다."

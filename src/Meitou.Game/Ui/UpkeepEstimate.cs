@@ -50,7 +50,7 @@ internal sealed class UpkeepEstimate
     /// <summary>
     /// The rate and which settlements it covers.
     /// </summary>
-    internal string Rule => Loc.Tr("Houses in NPC towns cost {1,num}% of their assessed value per game day in upkeep.", _rate * 100);
+    internal string Rule => Loc.Tr("Houses in NPC towns cost {1,num}% of their assessed value per game day in upkeep while online.", _rate * 100);
 
     /// <summary>
     /// Compact rate label for the faithful ledger.

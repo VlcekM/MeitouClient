@@ -13247,8 +13247,8 @@ msgstr "Ви повернули {1} власнику аванпосту."
 msgid "Sold {1} back to the city for c.{2,num}."
 msgstr "Ви продали {1} місту за c.{2,num}."
 
-msgid "Houses in NPC towns cost {1,num}% of their assessed value per game day in upkeep."
-msgstr "Утримання будинків у містах НІП коштує {1,num}% від оціночної вартості за ігровий день."
+msgid "Houses in NPC towns cost {1,num}% of their assessed value per game day in upkeep while online."
+msgstr "Утримання будинків у містах НІП коштує {1,num}% від оціночної вартості за ігровий день, поки ви в мережі."
 
 msgid "In Properties, sell a house back to the city for {1,num}% of its current city price."
 msgstr "У розділі \"Володіння\" можна продати будинок місту за {1,num}% від його поточної ціни в місті."
@@ -13461,5 +13461,5 @@ msgstr "{1,num}/{2,num}/{3,num}/{4,num}"
 msgid "Outposts, Upkeep & Expiry"
 msgstr "Форпости, утримання та термін"
 
-msgid "Active player outposts pay daily upkeep by tier at midnight (no debt; check Plots -> Fee ledger). Standalone camp items, standalone furniture outside buildings or outposts, and empty build plans expire after 72 in-game hours once vacant, including containers and their contents. Dissolved clan ruins expire after 72 real hours if unclaimed, empty outposts are removed, and servers can auto-dismantle inactive solo factions' buildings into a claimable stash."
-msgstr "Активні форпости гравців опівночі сплачують щоденне утримання за рівнем (без боргу; див. Ділянки -> Книга зборів). Окремі табірні об'єкти, меблі поза будівлями чи форпостами та порожні плани забудови зникають через 72 ігрові години простою разом із контейнерами та їхнім вмістом. Руїни розпущених кланів зникають через 72 реальні години без привласнення, порожні форпости видаляються, а сервер може автоматично розбирати будівлі неактивних одиночних фракцій у схованку для отримання."
+msgid "Active player outposts pay daily upkeep by tier at midnight while online (no debt; check Plots -> Fee ledger). Standalone camp items, standalone furniture outside buildings or outposts, and empty build plans expire after 72 in-game hours once vacant, including containers and their contents. Dissolved clan ruins expire after 72 real hours if unclaimed, empty outposts are removed, and servers can auto-dismantle inactive solo factions' buildings into a claimable stash."
+msgstr "Активні форпости гравців опівночі сплачують щоденне утримання за рівнем, поки хтось із фракції в мережі (без боргу; див. Ділянки -> Книга зборів). Окремі табірні об'єкти, меблі поза будівлями чи форпостами та порожні плани забудови зникають через 72 ігрові години простою разом із контейнерами та їхнім вмістом. Руїни розпущених кланів зникають через 72 реальні години без привласнення, порожні форпости видаляються, а сервер може автоматично розбирати будівлі неактивних одиночних фракцій у схованку для отримання."

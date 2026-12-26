@@ -13254,8 +13254,8 @@ msgstr "Has devuelto {1} al propietario del puesto."
 msgid "Sold {1} back to the city for c.{2,num}."
 msgstr "Has vendido {1} a la ciudad por c.{2,num}."
 
-msgid "Houses in NPC towns cost {1,num}% of their assessed value per game day in upkeep."
-msgstr "El mantenimiento de las casas en ciudades de PNJ cuesta el {1,num} % de su valor de tasación por día de juego."
+msgid "Houses in NPC towns cost {1,num}% of their assessed value per game day in upkeep while online."
+msgstr "El mantenimiento de las casas en ciudades de PNJ cuesta el {1,num} % de su valor de tasación por día de juego mientras estás conectado."
 
 msgid "In Properties, sell a house back to the city for {1,num}% of its current city price."
 msgstr "En Propiedades puedes vender una casa a la ciudad por el {1,num} % del precio que cobra actualmente."
@@ -13464,5 +13464,5 @@ msgstr "{1,num}/{2,num}/{3,num}/{4,num}"
 msgid "Outposts, Upkeep & Expiry"
 msgstr "Puestos, mantenimiento y caducidad"
 
-msgid "Active player outposts pay daily upkeep by tier at midnight (no debt; check Plots -> Fee ledger). Standalone camp items, standalone furniture outside buildings or outposts, and empty build plans expire after 72 in-game hours once vacant, including containers and their contents. Dissolved clan ruins expire after 72 real hours if unclaimed, empty outposts are removed, and servers can auto-dismantle inactive solo factions' buildings into a claimable stash."
-msgstr "Los puestos activos pagan mantenimiento diario según su nivel a medianoche (sin deudas; consulta Parcelas -> Registro de tasas). Los objetos de campamento, muebles sueltos fuera de edificios o puestos y planos vacíos caducan tras 72 horas de juego sin uso, incluidos contenedores y su contenido. Las ruinas de clanes disueltos caducan tras 72 horas reales si nadie las reclama, los puestos vacíos se eliminan y los servidores pueden desmontar edificios de facciones individuales inactivas en un alijo reclamable."
+msgid "Active player outposts pay daily upkeep by tier at midnight while online (no debt; check Plots -> Fee ledger). Standalone camp items, standalone furniture outside buildings or outposts, and empty build plans expire after 72 in-game hours once vacant, including containers and their contents. Dissolved clan ruins expire after 72 real hours if unclaimed, empty outposts are removed, and servers can auto-dismantle inactive solo factions' buildings into a claimable stash."
+msgstr "Los puestos activos pagan mantenimiento diario según su nivel a medianoche mientras estés conectado (sin deudas; consulta Parcelas -> Registro de tasas). Los objetos de campamento, muebles sueltos fuera de edificios o puestos y planos vacíos caducan tras 72 horas de juego sin uso, incluidos contenedores y su contenido. Las ruinas de clanes disueltos caducan tras 72 horas reales si nadie las reclama, los puestos vacíos se eliminan y los servidores pueden desmontar edificios de facciones individuales inactivas en un alijo reclamable."

@@ -13240,8 +13240,8 @@ msgstr "{1} an den Außenpostenbesitzer zurückgegeben."
 msgid "Sold {1} back to the city for c.{2,num}."
 msgstr "{1} für c.{2,num} an die Stadt zurückverkauft."
 
-msgid "Houses in NPC towns cost {1,num}% of their assessed value per game day in upkeep."
-msgstr "Für Häuser in NPC-Städten zahlst du pro Spieltag {1,num} % des Schätzwerts als Unterhalt."
+msgid "Houses in NPC towns cost {1,num}% of their assessed value per game day in upkeep while online."
+msgstr "Für Häuser in NPC-Städten zahlst du, solange du online bist, pro Spieltag {1,num} % des Schätzwerts als Unterhalt."
 
 msgid "In Properties, sell a house back to the city for {1,num}% of its current city price."
 msgstr "Unter „Grundstücke“ kannst du ein Haus für {1,num} % des aktuellen Stadtpreises an die Stadt zurückverkaufen."
@@ -13465,5 +13465,5 @@ msgstr "{1,num}/{2,num}/{3,num}/{4,num}"
 msgid "Outposts, Upkeep & Expiry"
 msgstr "Außenposten, Unterhalt & Ablauf"
 
-msgid "Active player outposts pay daily upkeep by tier at midnight (no debt; check Plots -> Fee ledger). Standalone camp items, standalone furniture outside buildings or outposts, and empty build plans expire after 72 in-game hours once vacant, including containers and their contents. Dissolved clan ruins expire after 72 real hours if unclaimed, empty outposts are removed, and servers can auto-dismantle inactive solo factions' buildings into a claimable stash."
-msgstr "Aktive Spieler-Außenposten zahlen um Mitternacht täglichen Unterhalt je Stufe (keine Schulden; siehe Grundstücke -> Gebührenbuch). Freistehende Lagerobjekte, Möbel außerhalb von Gebäuden oder Außenposten sowie leere Baupläne verfallen nach 72 Spielstunden ohne Nutzung, einschließlich Behältern samt Inhalt. Ruinen aufgelöster Clans verfallen unbeansprucht nach 72 Echtzeitstunden, leere Außenposten werden entfernt, und Server können Gebäude inaktiver Solo-Fraktionen in ein abholbares Lager zerlegen."
+msgid "Active player outposts pay daily upkeep by tier at midnight while online (no debt; check Plots -> Fee ledger). Standalone camp items, standalone furniture outside buildings or outposts, and empty build plans expire after 72 in-game hours once vacant, including containers and their contents. Dissolved clan ruins expire after 72 real hours if unclaimed, empty outposts are removed, and servers can auto-dismantle inactive solo factions' buildings into a claimable stash."
+msgstr "Aktive Spieler-Außenposten zahlen um Mitternacht täglichen Unterhalt je Stufe, solange jemand online ist (keine Schulden; siehe Grundstücke -> Gebührenbuch). Freistehende Lagerobjekte, Möbel außerhalb von Gebäuden oder Außenposten sowie leere Baupläne verfallen nach 72 Spielstunden ohne Nutzung, einschließlich Behältern samt Inhalt. Ruinen aufgelöster Clans verfallen unbeansprucht nach 72 Echtzeitstunden, leere Außenposten werden entfernt, und Server können Gebäude inaktiver Solo-Fraktionen in ein abholbares Lager zerlegen."
