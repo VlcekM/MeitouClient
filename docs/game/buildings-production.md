@@ -1611,7 +1611,10 @@ names exactly one item is that item's `inventory footprint` (Iron Plates 4 x 3, 
 (`FUN_140554530`). Merged base data: 46 buildings have a list, all function 2 but the `Wooden Barrel` (function 13, list Cactus Rum, 10 x 10), which is
 a plain 10 x 10 container taking anything (**Observed** in the original, #685's video; Meitou `MachineData.Limits`). Its window (**Observed**, screenshots) is
 `Kenshi_InventoryGenericWindow`: caption STORAGE, the one limited item's name as heading, `Max Capacity: N` with N the `stackable bonus
-mult`, the line red with "(Full)" once the first stack reaches it. Locks and containers: [locks](locks.md).
+mult`, the line red with "(Full)" once the first stack reaches it.
+**Verified** in Meitou by `ProductionTests.Storage_capacity_only_describes_a_single_item_bin` (#3839). Built and town-placed stores
+list the accepted items. Only a single-item store shows the stack capacity. A mixed store such as the Animal Feeder has room for
+multiple stacks even with a multiplier of one. See [locks and containers](locks.md).
 Water Tower takes only Water and `Storage: Ore` only Raw Iron, both with mult 100 and functionality `Resource
 storage` (function 2); Large Barrels also hold Water. Other `itemtype limit`s (**Verified**, merged game data): ARMOUR
 (Armour Storage, Armour Stand), WEAPON (weapon stands, cabinets, display boards), CROSSBOW (Crossbow Locker); none takes
