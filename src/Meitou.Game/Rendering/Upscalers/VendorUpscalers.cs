@@ -47,6 +47,11 @@ public static class VendorUpscalers
     }
 
     /// <summary>
+    /// Whether <c>MEITOU_DLSS=0</c> disables DLSS runtime loading (Streamline and NGX).
+    /// </summary>
+    internal static bool DlssDisabled => Environment.GetEnvironmentVariable("MEITOU_DLSS") == "0";
+
+    /// <summary>
     /// The folder of the DLSS runtime (Streamline's DLLs on Windows, the DLSS model on Linux): <c>MEITOU_DLSS_PATH</c>, else the older
     /// <c>MEITOU_STREAMLINE_PATH</c>; null when neither is set (the executable's folder is searched either way).
     /// </summary>

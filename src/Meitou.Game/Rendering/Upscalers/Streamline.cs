@@ -623,6 +623,12 @@ public sealed unsafe class Streamline : IDisposable
     /// </summary>
     public static Streamline? TryInit(bool frameGeneration, out string? reason)
     {
+        if (VendorUpscalers.DlssDisabled)
+        {
+            reason = "MEITOU_DLSS=0: Streamline not loaded";
+            return null;
+        }
+
         foreach (var dir in Candidates())
         {
             var path = Path.Combine(dir, InterposerName);

@@ -199,8 +199,7 @@ public sealed unsafe class Ngx : IDisposable
     /// </summary>
     public static Ngx? TryInit(out string? reason)
     {
-        // MEITOU_DLSS=0 keeps NGX out entirely.
-        if (Environment.GetEnvironmentVariable("MEITOU_DLSS") == "0")
+        if (VendorUpscalers.DlssDisabled)
         {
             reason = "MEITOU_DLSS=0: NGX not loaded";
             return null;
