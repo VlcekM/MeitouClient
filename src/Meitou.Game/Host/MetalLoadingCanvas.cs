@@ -17,7 +17,7 @@ sealed class MetalLoadingCanvas(MetalContext context, MetalDisplay display, Debu
     public IWindow Window => display.Window;
 
     /// <inheritdoc/>
-    public void HandleEvents() => display.HandleEvents($"the loading step {step()}");
+    public void HandleEvents() => display.MacWindow.HandleEvents($"the loading step {step()}");
 
     /// <inheritdoc/>
     public bool BeginLoadingFrame(int width, int height)

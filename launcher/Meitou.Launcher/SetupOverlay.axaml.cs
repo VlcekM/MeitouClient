@@ -1,5 +1,4 @@
 using Avalonia.Controls;
-using Avalonia.Controls.Documents;
 using Avalonia.Interactivity;
 using Avalonia.Platform.Storage;
 using Meitou.Content;
@@ -34,7 +33,7 @@ public sealed partial class SetupOverlay : UserControl
 
     /// <summary>
     /// The dialog prefilled from <paramref name="config"/> and the detected install; the Steam row on Windows, the app menu row from a Linux
-    /// AppImage, the renderer row on macOS.
+    /// AppImage.
     /// </summary>
     public SetupOverlay(LauncherConfig config, GameInstall? found)
     {
@@ -45,12 +44,6 @@ public sealed partial class SetupOverlay : UserControl
         SteamRow.IsVisible = SteamAppIdFiles.SteamPlatform;
         SteamBox.IsChecked = config.LaunchAsSteamKenshi;
         AppMenuRow.IsVisible = AppMenuEntry.IsAvailable;
-        RendererRow.IsVisible = OperatingSystem.IsMacOS();
-        RendererMetalItem.IsVisible = MacSupport.MetalAvailable;
-        if (!MacSupport.MetalAvailable && config.Renderer == "metal") config.Renderer = "auto";
-        RendererBox.SelectedIndex = config.Renderer switch { "metal" => 1, "vulkan" => 2, _ => 0 };
-        RendererBox.SelectionChanged += Renderer_Changed;
-        ShowRendererHint();
     }
 
     /// <summary>
@@ -90,35 +83,6 @@ public sealed partial class SetupOverlay : UserControl
     {
         if (TopLevel.GetTopLevel(this)?.Launcher is { } launcher)
             await launcher.LaunchUriAsync(new Uri("https://github.com/VlcekM/MeitouClient/blob/master/docs/kenshi-on-macos.md"));
-    }
-
-    /// <summary>
-    /// macOS renderer picked.
-    /// </summary>
-    void Renderer_Changed(object? sender, SelectionChangedEventArgs e)
-    {
-        if (RendererBox.SelectedItem is ComboBoxItem { Tag: string renderer } && renderer is "auto" or "metal" or "vulkan")
-            _config.Renderer = renderer;
-        ShowRendererHint();
-    }
-
-    /// <summary>
-    /// The macOS renderer hint: which renderer the choice comes to here, and why.
-    /// </summary>
-    void ShowRendererHint()
-    {
-        if (RendererHint is null) return;
-        bool vulkan = MacSupport.VulkanAvailable;
-        string effective = MacSupport.Resolve(_config.Renderer) == "metal" ? "Metal" : "Vulkan";
-        string hint = _config.Renderer switch
-        {
-            "auto" => vulkan ? "Auto: {1} (Vulkan loader found)." : MacSupport.MetalAvailable ? "Auto: {1} (no Vulkan loader)." : "Auto: {1}.",
-            "metal" => MacSupport.MetalAvailable ? "Metal (native)." : "Metal is not available on this Mac; Auto uses Vulkan.",
-            _ => vulkan ? "Vulkan (MoltenVK loader found)." : "Vulkan loader not found; choose Auto/Metal, or install it later in Settings.",
-        };
-
-        // Inlines, not Text: a translation pass would put back the first hint it saw.
-        RendererHint.Inlines = [new Run(LauncherText.Translate(hint, effective))];
     }
 
     /// <summary>
@@ -185,8 +149,6 @@ public sealed partial class SetupOverlay : UserControl
         _config.InstallFolder = LauncherConfig.StoredInstallFolder(folder);
         _config.DataInInstallFolder = true;
         if (_install is not null) _config.KenshiPath = _install.Root;
-        if (RendererBox.SelectedItem is ComboBoxItem { Tag: string renderer } && renderer is "auto" or "metal" or "vulkan")
-            _config.Renderer = renderer;
         if (SteamAppIdFiles.SteamPlatform) _config.LaunchAsSteamKenshi = SteamBox.IsChecked == true;
         _config.FoldersConfirmed = true;
         _config.Save();

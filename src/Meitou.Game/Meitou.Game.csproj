@@ -58,7 +58,7 @@
     <PackageReference Include="Silk.NET.SPIRV.Cross.Native" Version="2.23.0" />
   </ItemGroup>
   <ItemGroup Condition="'$(MeitouMetal)' != 'true'">
-    <Compile Remove="Rendering/Metal/**" />
+    <Compile Remove="Rendering/Metal/**;Rendering/Mac/**" />
     <Compile Include="Rendering/Metal/MslTranslator.cs;Rendering/Metal/MetalShaderLayout.cs" />
     <!-- Silk.NET.SPIRV.Cross depends on its native package: kept out of a game that has no Metal backend. -->
     <PackageReference Include="Silk.NET.SPIRV.Cross.Native" Version="2.23.0" ExcludeAssets="all" />

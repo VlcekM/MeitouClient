@@ -188,7 +188,7 @@ public sealed class BenchmarkPage : UserControl, IBenchmarkView
     /// </summary>
     static string BenchmarkSettingsTip()
     {
-        bool metal = MacSupport.MetalAvailable;
+        bool metal = MacSupport.AppleSilicon;
         return string.Join("\n", new[]
         {
             Tr("Benchmarks always use fixed settings so results stay comparable:"),

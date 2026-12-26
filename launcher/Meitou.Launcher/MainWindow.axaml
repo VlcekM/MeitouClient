@@ -705,30 +705,10 @@
                       </StackPanel>
                     </Border>
 
-                    <!-- macOS Renderer & Memory (only shown on macOS) -->
-                    <Border x:Name="RendererRow" Classes="warm-well" Padding="14,4" IsVisible="False">
+                    <!-- Metal memory (only shown on Apple silicon) -->
+                    <Border x:Name="MetalBudgetRow" Classes="warm-well" Padding="14,4" IsVisible="False">
                       <StackPanel>
-                        <Border Classes="row">
-                          <Grid ColumnDefinitions="*,460">
-                            <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
-                              <TextBlock Classes="name" Text="Renderer" />
-                              <TextBlock Classes="desc" Text="Auto uses Vulkan when MoltenVK is installed, otherwise Metal. This overrides --renderer in Launch arguments." TextWrapping="Wrap" />
-                              <TextBlock x:Name="RendererHint" Classes="desc" TextWrapping="Wrap" Margin="0,4,0,0" />
-                            </StackPanel>
-                            <DockPanel Grid.Column="1" VerticalAlignment="Center">
-                              <Button DockPanel.Dock="Right" Content="Setup" Click="VulkanSetup_Click" Margin="6,0,0,0"
-                                      ToolTip.Tip="Copy the Homebrew command for Vulkan, or open brew.sh" />
-                              <Button DockPanel.Dock="Right" Content="Check" Click="VulkanCheck_Click" Margin="6,0,0,0"
-                                      ToolTip.Tip="Check again for a Vulkan loader" />
-                              <ComboBox x:Name="RendererBox" HorizontalAlignment="Stretch">
-                                <ComboBoxItem Content="Auto (recommended)" Tag="auto" />
-                                <ComboBoxItem x:Name="RendererMetalItem" Content="Metal (native)" Tag="metal" />
-                                <ComboBoxItem Content="Vulkan (MoltenVK)" Tag="vulkan" />
-                              </ComboBox>
-                            </DockPanel>
-                          </Grid>
-                        </Border>
-                        <Border x:Name="MetalBudgetRow" Classes="row last" IsVisible="False">
+                        <Border Classes="row last">
                           <Grid ColumnDefinitions="*,460">
                             <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
                               <TextBlock Classes="name" Text="Metal memory budget" />

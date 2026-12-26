@@ -33,6 +33,12 @@ public sealed class MetalFxUpscaler : IUpscaler
     bool _failed;
 
     /// <summary>
+    /// Whether the scaler has a reactive mask: from macOS 14.4 (MTLFXTemporalScaler.h). Before, its properties do not exist, and setting one would end
+    /// the game.
+    /// </summary>
+    static bool TakesReactiveMask => OperatingSystem.IsMacOSVersionAtLeast(14, 4);
+
+    /// <summary>
     /// An upscaler over the context; the scaler itself is made on the first dispatch.
     /// </summary>
     MetalFxUpscaler(MetalContext ctx) => this._ctx = ctx;
@@ -71,7 +77,7 @@ public sealed class MetalFxUpscaler : IUpscaler
         s.DepthTexture = _ctx.TextureAt(i.Depth);
         s.MotionTexture = _ctx.TextureAt(i.Motion);
         s.OutputTexture = _ctx.TextureAt(i.Output);
-        if (i.Reactive is { } reactive) s.ReactiveMaskTexture = _ctx.TextureAt(reactive);
+        if (TakesReactiveMask && i.Reactive is { } reactive) s.ReactiveMaskTexture = _ctx.TextureAt(reactive);
 
         // Our motion is UV from current to previous; MetalFX takes render pixels towards the previous position.
         // MetalFX's motion space is y-down (the standard Metal framebuffer), while the velocity shader's NDC is y-up,
@@ -132,10 +138,14 @@ public sealed class MetalFxUpscaler : IUpscaler
             ColorTextureFormat = MTLPixelFormat.RGBA16Float,
             DepthTextureFormat = MTLPixelFormat.Depth32Float,
             MotionTextureFormat = MTLPixelFormat.RGBA16Float,
-            IsReactiveMaskTextureEnabled = true,
-            ReactiveMaskTextureFormat = MTLPixelFormat.R32Float,
             OutputTextureFormat = MTLPixelFormat.RGBA16Float,
         };
+        if (TakesReactiveMask)
+        {
+            d.IsReactiveMaskTextureEnabled = true;
+            d.ReactiveMaskTextureFormat = MTLPixelFormat.R32Float;
+        }
+
         try
         {
             _scaler = d.NewTemporalScaler(_ctx.Device);

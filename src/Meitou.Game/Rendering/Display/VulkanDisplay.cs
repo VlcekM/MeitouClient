@@ -35,6 +35,12 @@ public sealed unsafe class VulkanDisplay : IDisposable
     /// The window; null when headless.
     /// </summary>
     public IWindow? Window { get; }
+
+    /// <summary>
+    /// The window's behaviour on macOS, the same as the Metal path's; null elsewhere and when headless.
+    /// </summary>
+    internal IMacWindow? MacWindow { get; }
+
     /// <summary>
     /// The 1-based monitor requested for this display's full-screen window; null selects the primary monitor.
     /// </summary>
@@ -114,6 +120,9 @@ public sealed unsafe class VulkanDisplay : IDisposable
             deviceOptions.ExtraComputeQueues += FfxSwapchain.WantedExtraQueues;
         }
         if (options is not null) Window = OpenWindow(options.Value, deviceOptions, hdr);
+#if MEITOU_METAL
+        if (Window is not null && OperatingSystem.IsMacOS()) MacWindow = new Mac.MacWindow(Window);
+#endif
         Device = VulkanDevice.Create(deviceOptions);
         ReportDevice();
 
@@ -243,7 +252,7 @@ public sealed unsafe class VulkanDisplay : IDisposable
     IWindow OpenWindow(WindowOptions options, VulkanDeviceOptions deviceOptions, bool hdr)
     {
         VulkanDevice.RequireMacLoader();
-        GlfwStartup.KeepWorkingDirectory();
+        GlfwStartup.Prepare();
         var window = Silk.NET.Windowing.Window.Create(options with { API = GraphicsAPI.DefaultVulkan, VSync = false });
         WaylandDesktop.Initialize(window);
         if (window.Native?.Wayland is null) SetWindowIcon(window);

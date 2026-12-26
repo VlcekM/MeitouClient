@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Net;
 using System.Net.Http.Headers;
 using System.Runtime.InteropServices;
@@ -83,9 +84,10 @@ public sealed class Releases(HttpClient http)
     const int PageSize = 100, MaxPages = 50;
 
     /// <summary>
-    /// The platform part of asset names, e.g. <c>win-x64</c>, <c>linux-x64</c>, <c>osx-arm64</c>.
+    /// The platform part of the names of the builds this launcher installs, e.g. <c>win-x64</c>, <c>linux-x64</c>, <c>osx-arm64</c>: its own, but an
+    /// Intel launcher on Apple silicon takes the ARM builds of the game and, as its next update, of itself.
     /// </summary>
-    public static string Rid => RuntimeInformation.RuntimeIdentifier;
+    public static string Rid => MacSupport.AppleSilicon ? "osx-arm64" : RuntimeInformation.RuntimeIdentifier;
 
     /// <summary>
     /// Whether this launcher installs the .NET 10 legacy macOS packages.
@@ -100,7 +102,17 @@ public sealed class Releases(HttpClient http)
     /// <summary>
     /// The package and self-update channel, with a legacy suffix for the compatibility build.
     /// </summary>
-    public static string Channel => LegacyMac ? $"{Rid}-legacy" : Rid;
+    public static string Channel => ChannelOf(Rid);
+
+    /// <summary>
+    /// The channel this launcher itself was built for: another than <see cref="Channel"/> only for an Intel launcher on Apple silicon.
+    /// </summary>
+    public static string OwnChannel => ChannelOf(RuntimeInformation.RuntimeIdentifier);
+
+    /// <summary>
+    /// The channel of <paramref name="rid"/>'s builds of this launcher's family.
+    /// </summary>
+    static string ChannelOf(string rid) => LegacyMac ? $"{rid}-legacy" : rid;
 
     /// <summary>
     /// The launcher's HTTP client: no timeout, the launcher's name and version as its user agent.
@@ -279,6 +291,12 @@ public sealed class Releases(HttpClient http)
         : ["MeitouClient", "meitou"];
 
     /// <summary>
+    /// Newest version first: a release before its own pre-releases (<c>0.15.0</c> before <c>0.15.0-nightly.20261020</c>), nightlies of one version
+    /// newest date first, then that day's newest build.
+    /// </summary>
+    static readonly Comparer<string> NewestFirst = Comparer<string>.Create((a, b) => CompareVersions(b, a));
+
+    /// <summary>
     /// The folder holding one folder per installed version.
     /// </summary>
     static string VersionsDirectory => Path.Combine(LauncherConfig.InstallDirectory, LegacyMac ? "versions-legacy" : "versions");
@@ -290,17 +308,38 @@ public sealed class Releases(HttpClient http)
         GameExecutables.Select(name => Path.Combine(directory, name)).FirstOrDefault(File.Exists);
 
     /// <summary>
-    /// Installed game versions (folders of <c>versions/</c> holding the game), newest version first: a release before its own
-    /// pre-releases (<c>0.15.0</c> before <c>0.15.0-nightly.20261020</c>), nightlies of one version newest date first, then that day's newest build.
+    /// Installed game versions (folders of <c>versions/</c> holding the game), <see cref="NewestFirst"/>. An Intel game on Apple silicon
+    /// (<see cref="IsIntelGame"/>) does not count: its version is offered as the ARM build, which replaces it.
     /// </summary>
     public static List<string> Installed()
     {
         if (!Directory.Exists(VersionsDirectory)) return [];
         return [.. Directory.EnumerateDirectories(VersionsDirectory)
-            .Where(d => FindGame(d) is not null)
+            .Where(d => FindGame(d) is not null && !IsIntelGame(d))
             .Select(Path.GetFileName).OfType<string>()
-            .Order(Comparer<string>.Create((a, b) => CompareVersions(b, a)))];
+            .Order(NewestFirst)];
     }
+
+    /// <summary>
+    /// The folders of the Intel games on Apple silicon (<see cref="IsIntelGame"/>), <see cref="NewestFirst"/>: installed versions and the Benchmark
+    /// page's builds.
+    /// </summary>
+    public static List<string> IntelGames()
+    {
+        if (!MacSupport.AppleSilicon) return [];
+
+        return [.. new[] { VersionsDirectory, Benchmarks.BenchmarkFolders.Builds }
+            .Where(Directory.Exists)
+            .SelectMany(folder => Directory.EnumerateDirectories(folder))
+            .Where(IsIntelGame)
+            .OrderBy(folder => Path.GetFileName(folder), NewestFirst)];
+    }
+
+    /// <summary>
+    /// Whether a game runs on this machine, also one this launcher did not start.
+    /// </summary>
+    public static bool GameRuns() =>
+        GameExecutables.Any(path => Process.GetProcessesByName(Path.GetFileNameWithoutExtension(path)).Length > 0);
 
     /// <summary>
     /// The installed versions that are not among <paramref name="listed"/> (GitHub's releases) as local releases, newest version first: the build
@@ -336,6 +375,13 @@ public sealed class Releases(HttpClient http)
         MoveVersionFolder(from, to, "versions");
         MoveVersionFolder(from, to, "versions-legacy");
     }
+
+    /// <summary>
+    /// Whether <paramref name="directory"/> holds an Intel game on Apple silicon, from the time the launcher was the Intel build: it starts only ARM
+    /// games there.
+    /// </summary>
+    static bool IsIntelGame(string directory) =>
+        MacSupport.AppleSilicon && FindGame(directory) is { } exe && MacSupport.IsIntelProgram(exe);
 
     /// <summary>
     /// Moves one build family's installed versions when the shared install folder changes.

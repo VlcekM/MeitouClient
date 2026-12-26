@@ -54,20 +54,6 @@
                 <CheckBox Grid.Column="1" x:Name="AppMenuBox" IsChecked="True" VerticalAlignment="Center" />
               </Grid>
             </Border>
-            <Border x:Name="RendererRow" Classes="row last" IsVisible="False">
-              <StackPanel Spacing="6">
-                <TextBlock Classes="name" Text="Renderer" />
-                <TextBlock Classes="desc" Text="Auto uses Vulkan when MoltenVK is installed, otherwise Metal." TextWrapping="Wrap" />
-                <DockPanel>
-                  <ComboBox x:Name="RendererBox" HorizontalAlignment="Stretch">
-                    <ComboBoxItem Content="Auto (recommended)" Tag="auto" />
-                    <ComboBoxItem x:Name="RendererMetalItem" Content="Metal (native)" Tag="metal" />
-                    <ComboBoxItem Content="Vulkan (MoltenVK)" Tag="vulkan" />
-                  </ComboBox>
-                </DockPanel>
-                <TextBlock x:Name="RendererHint" Classes="desc" TextWrapping="Wrap" />
-              </StackPanel>
-            </Border>
           </StackPanel>
         </Border>
         <DockPanel Margin="0,4,0,0">

@@ -36,7 +36,8 @@ flipped above the pointer near the screen's bottom covered the cursor and took t
   channel webhook, when set. The launcher shows them with the Nightly builds checkbox beside Play ticked ("Play latest nightly"; ticking it asks first, with Yes under the pointer, warning of crashes and corrupted saves) (GitHub pre-releases; `IncludePrereleases` in `launcher.json`). Installed versions stay listed either way; an update is offered only for a release newer than the newest installed. An installed version GitHub does not list (a build made from source and copied into `versions/`, e.g. `99.0.0-dev`; `Releases.LocalReleases`) is a row at the top of the Versions list's All tab, selectable, uninstallable and openable like the others, and is the arrow menu's "Latest" while it is the newest. The Versions page's tabs All, Nightly (pre-releases) and Stable (full releases) filter the list (`VersionsTab` in `launcher.json`); the Nightly builds checkbox still decides whether nightlies not installed are listed. On All, the newest nightly and the newest full release with a build for this platform carry "Latest nightly" / "Latest stable" in the row's state, before "Installed" or "Installed - Play". Double-clicking a row of the Versions list installs it (not while a download runs), or selects it to play when installed.
 - Game assets: `Meitou-<version>-<rid>.zip`, `<rid>` as .NET's `RuntimeInformation.RuntimeIdentifier` (`win-x64`, `linux-x64`,
   `osx-x64`, `osx-arm64`). Legacy Mac assets append `-legacy` to the RID. The legacy launcher selects only those assets and uses
-  matching Velopack channels (`osx-x64-legacy`, `osx-arm64-legacy`), so self-updates stay on .NET 10. Its pack ID and app title are
+  matching Velopack channels (`osx-x64-legacy`, `osx-arm64-legacy`), so self-updates stay on .NET 10. An Intel launcher on Apple silicon
+  (Rosetta) takes the ARM builds, of the game and of itself ([Renderer on macOS](#renderer-on-macos)). Its pack ID and app title are
   `MeitouLauncherLegacy` / `Meitou Launcher Legacy`; installed games live in `versions-legacy/`, separately from standard builds.
   Settings are shared; moving the installed versions to a new install folder moves both build families. A release with no matching zip is listed but not installable.
 - The list comes from the REST API without a token (60 requests an hour per IP). Every page is read (`per_page=100`, until a short page),
@@ -149,7 +150,7 @@ Native dependencies off Windows:
 
 The launcher's home folder (its program, once installed, is Velopack's, e.g. `%LocalAppData%/MeitouLauncher`) is `%LocalAppData%/Meitou`,
 `~/.local/share/Meitou` or `~/Library/Application Support/Meitou`. It always holds `launcher.json` (Kenshi folder, install folder, channel, chosen
-version, launch arguments, renderer, Metal memory budget, presets, language, `ModDetailsShown`, `VersionsTab`, the window's normal size and whether it was
+version, launch arguments, Metal memory budget, presets, language, `ModDetailsShown`, `VersionsTab`, the window's normal size and whether it was
 maximised or full screen, restored within the primary screen) and the launcher's `native/` and `vulkan/` libraries.
 
 ### Data folder
@@ -163,24 +164,27 @@ the launcher share them. The launcher still runs the game from that folder and p
 unset variable, or one that is not a fully qualified path (a Linux path under Proton), means the home folder. Versions from before the variable
 keep their saves and caches in the home folder. `--cache-root` and the `MEITOU_*_CACHE` variables still override the caches' place. The game
 gets the Kenshi folder through `KENSHI_PATH`. On macOS, **Vulkan** gets `DYLD_LIBRARY_PATH` pointing at the
-launcher's `vulkan/` folder (both names for the Vulkan loader and a link to MoltenVK when available) plus the
-MoltenVK setting ([macos-port](macos-port.md#running)); Play refuses with a `brew install` hint when no loader is found. Keeping the
-loader in its own folder avoids putting all of Homebrew's `libjpeg`/`libpng` on the game's dyld path. **Metal** gets neither and is
-started with `--renderer metal`.
+launcher's `vulkan/` folder (both names for the Vulkan loader and a link to MoltenVK) plus the MoltenVK setting
+([macos-port](macos-port.md#running)). When the loader or MoltenVK is not installed, Play opens a dialog with Homebrew's command to copy, and a
+benchmark stops with the same text (`MacSupport.VulkanMissing`). Keeping the loader in its own folder avoids putting all of Homebrew's
+`libjpeg`/`libpng` on the game's dyld path. **Metal** gets neither.
 Play refuses while the game it started still runs. A game that exits with a non-zero code is reported in the status line with its
 `log.txt` path.
 
 ### Renderer on macOS
 
-The first-start dialog and Settings offer **Auto**, **Metal (native)** and **Vulkan (MoltenVK)** on macOS. Auto uses Vulkan when
-its loader is installed and falls back to Metal otherwise; on Apple silicon this means a new user does not need Homebrew just to
-start. The value is stored in `launcher.json` and appended to the game's arguments after **Launch arguments**, so it wins over a
-hand-written `--renderer`.
+The Mac decides, not the player (`MacSupport.Renderer`): Metal on Apple silicon, Vulkan through MoltenVK on an Intel Mac. `--renderer` in
+**Launch arguments** overrides it, for Play and for the settings the Graphics page shows. A release whose `settings-schema.json` does not list
+Metal in `renderers` (before 0.15.1) runs on Vulkan. The launcher runs installed GitHub releases, not local checkouts.
 
-Vulkan is the reference path and stays selectable; its **Setup** button copies `brew install molten-vk vulkan-loader` and opens
-brew.sh, and **Check** re-detects the loader. Metal starts without the Vulkan loader and without Homebrew on
-`DYLD_LIBRARY_PATH`. The launcher reads the release's `settings-schema.json` `renderers` list, so a Vulkan-only release does not
-silently claim Metal support. The launcher runs installed GitHub releases, not local checkouts.
+- The renderer choice launchers up to 1.32 kept in `launcher.json` is dropped when it is read, with any `--renderer` in Launch arguments, which
+  it had overridden (`LauncherConfig.DropRendererChoice`).
+- An Intel launcher on Apple silicon (`MacSupport.AppleSilicon`; .NET's `OSArchitecture` is Arm64 under Rosetta too, **Verified** in its 10.0 and
+  11.0 sources) installs and starts ARM games, and its next update is the ARM build, even of the version it already has
+  (`AllowVersionDowngrade`; **Verified** with Velopack 1.2.161's update check on a made-up feed). An Intel game installed there
+  (`MacSupport.IsIntelProgram`, its Mach-O header) does not count as installed: its version is offered again and the ARM build replaces it.
+  While any are left, in `versions/` or among the benchmark's builds, the ARM launcher asks at each start, unless a game runs, whether to
+  remove them (`OfferIntelRemovalAsync`); the answer is not kept.
 
 On Apple silicon, Settings also has a **Metal memory budget**: Auto (default), Safe 5120 MB, Balanced 6144 MB and, on 16 GB-or-larger
 Macs, High 8120 MB. Auto passes nothing and the game sizes the ceiling to the Mac's memory (a third of it, 5120 to 10240 MB: 5376 on 16 GB,
@@ -235,7 +239,7 @@ Access Agreement). The first place that has it wins:
   game stays SDR.
 
 The version folders, `downloads/` and the [data folder](#data-folder) live in the install folder, by default the home folder. On first start
-(until `FoldersConfirmed` is saved) an overlay asks for the install folder, the Kenshi folder and the renderer, prefilled with the current and
+(until `FoldersConfirmed` is saved) an overlay asks for the install folder and the Kenshi folder, prefilled with the current and
 the detected ones. Changing the install folder there moves the data and the installed versions (copied, then deleted, across drives). In
 Settings (refused during a download or while the game runs), when the old folders hold data or versions, a question offers **Keep them**,
 **Move, delete caches (size)** (shown when there are caches; the game builds them again) and **Move them**. Kept, they stay in the old
@@ -348,7 +352,7 @@ Rows a computer lacks (tessellation, the Meitou shadows' filter) are listed anyw
   mode's value but under Custom (the game's Display page alike; a value none of them reads Custom), any other slider a slider with a typed value; unsaved, a row shows the game's start value (`shown`). A setting with `shownWhen` (`key`, `value`)
   is shown only while that setting is at that value (the DLSS preset while anti-aliasing is DLSS, the FSR version while it is FSR; the game's Display page alike); with `not`
   at any other value, and with `and` another condition must hold too (older launchers ignore both). A setting with `renderer` (`vulkan`
-  or `metal`) is shown only while Play would start the game with that renderer (`GraphicsRenderer`, as `SetUpRenderer` picks it; no
+  or `metal`) is shown only while Play would start the game with that renderer (`PlayRenderer`; no
   `renderer`: always): the Vulkan anti-aliasing and upscaling rows are Vulkan's, and on macOS the schema adds Metal's Display rows
   after the world tick: the switch `metalUseUpscaling` and two trees under it. The switch and `metalRenderDivisor` show a Retina screen's
   defaults (off, screen / 2), every Apple-silicon Mac's own screen's; unsaved, the game takes its screen's ([metal-backend](metal-backend.md)). On: `metalUpscaler` (MetalFX temporal, MetalFX
@@ -372,8 +376,8 @@ start the `settings.cfg` value wins. The launcher's labels come from the same `.
 ([localisation](formats/localisation.md)), without the mods' `meitou.po`; a string without a translation stays
 English. Mod names, news and release notes are data, not translated.
 Labels the layout holds are translated by one walk of the visual and logical trees (texts, button captions, placeholders, tooltips; a control
-never shown has only logical children). Combo box items are data and not walked, except the label items of the Mac renderer and memory
-boxes (`LabelCombos`); the closed box keeps the content its selected item had when chosen, so a selection-box template redraws it in the
+never shown has only logical children). Combo box items are data and not walked, except the label items of the Mac memory
+and mod sort boxes (`LabelCombos`); the closed box keeps the content its selected item had when chosen, so a selection-box template redraws it in the
 current language rather than a re-selection, which would run the box's change handlers. Texts the code sets later (hints, statuses) go in as
 inlines, which the walk leaves alone, or it would put back the first text it saw. A text the code
 builds with a value in it is a catalog key with the game's `{1}`, `{2}` placeholders (`Tr("Downloading {1}...", title)`), never an

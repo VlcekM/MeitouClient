@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Runtime.InteropServices;
 using Meitou.Game.DevTools;
 using Meitou.Game.Scenarios;
 using Meitou.Join;
@@ -933,10 +934,9 @@ sealed class GameOptions
     /// </summary>
     public bool NoPrecompile;
     /// <summary>
-    /// The renderer for the whole frame: <c>vulkan</c> (the default) or <c>metal</c> (macOS: the scene, HUD and faithful panels, the port's current
-    /// slice).
+    /// The renderer for the whole frame: <c>vulkan</c> or <c>metal</c> (macOS only); <see cref="DefaultRenderer"/> unless <c>--renderer</c> names one.
     /// </summary>
-    public string Renderer = "vulkan";
+    public string Renderer = DefaultRenderer();
     /// <summary>
     /// <c>--metal-gpu-budget &lt;MB&gt;</c>: the Metal memory guard's ceiling for this run, over <c>MEITOU_METAL_GPU_BUDGET_MB</c> (the launcher's
     /// setting); null: that, else the default.
@@ -962,6 +962,17 @@ sealed class GameOptions
     /// The town (name, part of it) the turret scene moves the squad to first (<c>--scene-town</c>; null: the nearest turret to where the save is).
     /// </summary>
     public string? SceneTown;
+
+    /// <summary>
+    /// Metal in the Mac's ARM build, which then needs nothing installed; Vulkan in every other, the Mac's Intel build included.
+    /// </summary>
+    static string DefaultRenderer()
+    {
+#if MEITOU_METAL
+        if (OperatingSystem.IsMacOS() && RuntimeInformation.ProcessArchitecture == Architecture.Arm64) return "metal";
+#endif
+        return "vulkan";
+    }
 
     #endregion
 
@@ -1144,7 +1155,7 @@ sealed class GameOptions
           --screenshot-out <png>     where --screenshot-after saves (default ./meitou-shot.png)
           --load <save folder>       start in a save, Meitou's or the original game's (%LOCALAPPDATA%\kenshi\save\<name>), loaded as the game menu's Load does; works with --screenshot
           --continue                 start in the newest save of Meitou's and the original game's save folders, as --load would
-          --renderer <vulkan|metal>  the renderer for the whole frame: vulkan (the default) or metal (macOS: the scene, HUD and faithful panels, the port's current slice)
+          --renderer <vulkan|metal>  the renderer for the whole frame: metal (macOS only, the default on Apple silicon) or vulkan (the default elsewhere)
           --yaw/--pitch/--distance   start view: heading, pitch above the horizon and boom (Kenshi: 30 degrees, boom 150; clamped to 10..2000)
           world options as meitou-viewer --world: --at, --zone, --town, --radius, --time, --screenshot, --size, --no-foliage, ...
         Keys: W/A/S/D or arrows move (or the pointer at a screen edge), Q/E rotate, Comma/Period tilt, wheel or Home/End zoom, PageUp/PageDown floor up/down (lens in the free camera), middle drag or Ctrl orbit, left click or drag selects, right click moves (shift queues), 1..9, 0 / ` select, [ / ] previous / next squad member, R stops,

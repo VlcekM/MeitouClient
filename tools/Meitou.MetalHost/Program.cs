@@ -38,7 +38,7 @@ using var ctx = new MetalContext(display);
 var sky = world && GameInstall.Locate() is { } install
     ? new SkyRenderer(ctx, new AssetLocator(install))
     : new SkyRenderer(ctx);
-display.Activate();
+display.MacWindow.Activate();
 
 // The vertex vocabulary's testbed (--tri): a native-model quad out of a vertex buffer, an index buffer, push constants and
 // two sets that share a binding number — the terrain's shape (its set 0 and set 2 both have a binding-0 block, so Metal's

@@ -2,7 +2,7 @@ using System.Diagnostics;
 using System.Runtime.InteropServices;
 using SharpMetal.ObjectiveCCore;
 
-namespace Meitou.Game.Rendering.Metal;
+namespace Meitou.Game.Rendering.Mac;
 
 /// <summary>
 /// A load's progress on the game's Dock icon: the app's icon with a progress bar along its foot, as the Dock tile's content view, so a load can

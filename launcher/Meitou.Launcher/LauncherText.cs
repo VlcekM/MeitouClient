@@ -15,9 +15,9 @@ namespace Meitou.Launcher;
 static class LauncherText
 {
     /// <summary>
-    /// Combo boxes whose items the layout writes as labels (the Mac renderer and memory choices), not data like the language list.
+    /// Combo boxes whose items the layout writes as labels (the Mac memory choice), not data like the language list.
     /// </summary>
-    static readonly HashSet<string> LabelCombos = ["RendererBox", "MetalBudgetBox", "ModSortBox"];
+    static readonly HashSet<string> LabelCombos = ["MetalBudgetBox", "ModSortBox"];
 
     /// <summary>
     /// The active language's catalog; empty for English.

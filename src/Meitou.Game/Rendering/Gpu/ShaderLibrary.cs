@@ -823,10 +823,22 @@ public sealed unsafe class ShaderLibrary : IGpuShaders
     }
 
     /// <summary>
-    /// Whether the device can push this set's descriptors (the renderers write it for every draw).
+    /// Whether the device can push this set's descriptors (the renderers write it for every draw): no more of them, and no more buffers among them,
+    /// than it takes.
     /// </summary>
-    internal bool CanPush(GpuSetLayout set) =>
-        _device.HasPushDescriptor && set.PerDraw && set.Slots.Sum(s => (int)s.Count) <= _device.MaxPushDescriptors;
+    internal bool CanPush(GpuSetLayout set)
+    {
+        if (!_device.HasPushDescriptor || !set.PerDraw) return false;
+
+        uint descriptors = 0, buffers = 0;
+        foreach (var slot in set.Slots)
+        {
+            descriptors += slot.Count;
+            if (slot.Kind is GpuSlotKind.UniformBuffer or GpuSlotKind.StorageBuffer) buffers += slot.Count;
+        }
+
+        return descriptors <= _device.MaxPushDescriptors && buffers <= _device.MaxPushBuffers;
+    }
 
     /// <summary>
     /// Whether set <paramref name="set"/> of <paramref name="program"/> was made as a push-descriptor set: a legacy or compute program's set 0

@@ -49,7 +49,7 @@ public sealed partial class MainWindow
     /// <summary>
     /// The renderer Play would start the game with (<c>vulkan</c> or <c>metal</c>), which decides the settings of one renderer that are shown.
     /// </summary>
-    string _graphicsRenderer = "vulkan";
+    string _graphicsRenderer = MacSupport.Vulkan;
 
     /// <summary>
     /// The Graphics tab shown (a section's name).
@@ -180,7 +180,7 @@ public sealed partial class MainWindow
 
         _graphicsSchema = schema;
         _schemaVersion = schema.SettingsVersion;
-        _graphicsRenderer = GraphicsRenderer(schema);
+        _graphicsRenderer = PlayRenderer(schema);
         string? locked = Locked(schema);
         ShowGraphicsNotes(locked);
         BuildGraphicsDeck(schema, locked);
@@ -218,17 +218,9 @@ public sealed partial class MainWindow
     }
 
     /// <summary>
-    /// The renderer Play starts the game with for <paramref name="schema"/>'s release, as <c>SetUpRenderer</c> picks it: always Vulkan off macOS, and
-    /// there Auto is Vulkan for a release without Metal.
+    /// The renderer Play starts <paramref name="schema"/>'s release with, whose settings the page shows.
     /// </summary>
-    string GraphicsRenderer(SettingsSchema schema)
-    {
-        if (!OperatingSystem.IsMacOS()) return "vulkan";
-
-        bool metalSupported = schema.Renderers.Contains("metal", StringComparer.OrdinalIgnoreCase);
-        string requested = _config.Renderer == "auto" && !metalSupported ? "vulkan" : _config.Renderer;
-        return MacSupport.Resolve(requested);
-    }
+    string PlayRenderer(SettingsSchema? schema) => MacSupport.Renderer(SplitArguments(_config.LaunchArguments), schema);
 
     /// <summary>
     /// The settings file's name over the page (its path in the tooltip), and a note while the game has not written it yet.

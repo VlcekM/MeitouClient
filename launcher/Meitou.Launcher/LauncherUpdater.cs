@@ -5,15 +5,21 @@ namespace Meitou.Launcher;
 
 /// <summary>
 /// Self-update through Velopack (docs/launcher.md, "Self-update"): the feed of each <c>launcher-v*</c> release, one Velopack channel
-/// per build family (<see cref="Releases.Channel"/>). Only a launcher installed by its Setup or AppImage can update itself; a build run from
-/// anywhere else reports <see cref="IsInstalled"/> false.
+/// per build family (<see cref="Releases.Channel"/>; an Intel launcher on Apple silicon thereby becomes the ARM build). Only a launcher installed by
+/// its Setup or AppImage can update itself; a build run from anywhere else reports <see cref="IsInstalled"/> false.
 /// </summary>
 public sealed class LauncherUpdater(Releases releases, bool prereleases)
 {
     /// <summary>
-    /// Velopack's update manager over the launcher releases of this repository, on this runtime's channel.
+    /// Velopack's update manager over the launcher releases of this repository, on the channel of the builds this launcher installs.
     /// </summary>
-    readonly UpdateManager _manager = new(new LauncherReleaseSource(releases, prereleases), new UpdateOptions { ExplicitChannel = Releases.Channel });
+    readonly UpdateManager _manager = new(new LauncherReleaseSource(releases, prereleases), new UpdateOptions
+    {
+        ExplicitChannel = Releases.Channel,
+
+        // Changing channels, the newest release is taken even when it is the installed version: no waiting for the one after it.
+        AllowVersionDowngrade = Releases.Channel != Releases.OwnChannel,
+    });
 
     /// <summary>
     /// The update found by the last check, downloaded and waiting to be applied; null when none.

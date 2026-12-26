@@ -67,9 +67,6 @@ msgstr "Die Steam-Bibliothek wurde nicht gefunden: {1}"
 msgid "Steam is still downloading the items. Try again in a moment."
 msgstr "Steam lädt die Elemente noch herunter. Versuche es gleich noch einmal."
 
-msgid " (Vulkan loader missing)"
-msgstr " (Vulkan-Loader fehlt)"
-
 msgid " (as the game)"
 msgstr " (wie im Spiel)"
 
@@ -434,23 +431,8 @@ msgstr "Auto"
 msgid "Auto (recommended)"
 msgstr "Auto (empfohlen)"
 
-msgid "Auto uses Vulkan when MoltenVK is installed, otherwise Metal."
-msgstr "Auto nutzt Vulkan, wenn MoltenVK installiert ist, sonst Metal."
-
-msgid "Auto uses Vulkan when MoltenVK is installed, otherwise Metal. This overrides --renderer in Launch arguments."
-msgstr "Auto nutzt Vulkan, wenn MoltenVK installiert ist, sonst Metal. Dies überschreibt --renderer in den Startargumenten."
-
 msgid "Auto: about a third of this Mac's memory, from 5120 to 10240 MB, so a larger Mac keeps more resident."
 msgstr "Auto: etwa ein Drittel des Speichers dieses Macs, von 5120 bis 10240 MB, sodass ein größerer Mac mehr im Speicher hält."
-
-msgid "Auto: {1} (Vulkan loader found)."
-msgstr "Auto: {1} (Vulkan-Loader gefunden)."
-
-msgid "Auto: {1} (no Vulkan loader)."
-msgstr "Auto: {1} (kein Vulkan-Loader)."
-
-msgid "Auto: {1}."
-msgstr "Auto: {1}."
 
 msgid "Automatic"
 msgstr "Automatisch"
@@ -710,9 +692,6 @@ msgstr "Verfolgen"
 msgid "Check"
 msgstr "Prüfen"
 
-msgid "Check again for a Vulkan loader"
-msgstr "Erneut nach einem Vulkan-Loader suchen"
-
 msgid "Check for releases"
 msgstr "Nach Versionen suchen"
 
@@ -834,9 +813,6 @@ msgstr "Kontrast"
 msgid "Cooldown {1,num} seconds"
 msgstr "Abklingzeit {1,num} Sekunden"
 
-msgid "Copied '{1}' and opened brew.sh; install Homebrew, run it in Terminal, then press Check."
-msgstr "'{1}' kopiert und brew.sh geöffnet; installiere Homebrew, führe es im Terminal aus und drücke dann Prüfen."
-
 msgid "Copied to the clipboard."
 msgstr "In die Zwischenablage kopiert."
 
@@ -845,9 +821,6 @@ msgstr "Kopieren"
 
 msgid "Copy all problems"
 msgstr "Alle Probleme kopieren"
-
-msgid "Copy the Homebrew command for Vulkan, or open brew.sh"
-msgstr "Homebrew-Befehl für Vulkan kopieren oder brew.sh öffnen"
 
 msgid "Could not delete the preset: {1}"
 msgstr "Die Voreinstellung konnte nicht gelöscht werden: {1}"
@@ -2220,9 +2193,6 @@ msgstr "Meitou-Portierungen deiner Mods"
 msgid "Meitou {1} is not installed any more."
 msgstr "Meitou {1} ist nicht mehr installiert."
 
-msgid "Meitou {1} started with {2}{3}."
-msgstr "Meitou {1} gestartet mit {2}{3}."
-
 msgid "Meitou {1} started."
 msgstr "Meitou {1} gestartet."
 
@@ -2238,15 +2208,6 @@ msgstr "Meitou: an"
 msgid "Mesh welding"
 msgstr "Netzverschweißung"
 
-msgid "Metal (native)"
-msgstr "Metal (nativ)"
-
-msgid "Metal (native)."
-msgstr "Metal (nativ)."
-
-msgid "Metal is not available on this Mac; Auto uses Vulkan."
-msgstr "Metal ist auf diesem Mac nicht verfügbar; Auto nutzt Vulkan."
-
 msgid "Metal memory budget"
 msgstr "Metal-Speicherbudget"
 
@@ -2255,9 +2216,6 @@ msgstr "Metal-Speicherbudget: automatisch."
 
 msgid "Metal memory budget: {1} MB."
 msgstr "Metal-Speicherbudget: {1} MB."
-
-msgid "Metal needs an Apple-silicon Mac; choose Auto or Vulkan."
-msgstr "Metal braucht einen Mac mit Apple Silicon; wähle Auto oder Vulkan."
 
 msgid "Metal on buildings"
 msgstr "Metall an Gebäuden"
@@ -2919,9 +2877,6 @@ msgstr "Wetter in einer adaptiven niedrigeren Auflösung rendern."
 msgid "Renderer"
 msgstr "Renderer"
 
-msgid "Renderer: {1}; Play starts the game with it."
-msgstr "Renderer: {1}; Spielen startet das Spiel damit."
-
 msgid "Rendering resolution as a share of the window's pixels, under the upscaler the preset chose (MetalFX at 0.40 at least). Only with Use Metal upscaling on."
 msgstr "Renderauflösung als Anteil der Fensterpixel, unter dem von der Voreinstellung gewählten Upscaler (MetalFX mindestens 0.40). Nur bei eingeschaltetem Metal-Upscaling."
 
@@ -3164,9 +3119,6 @@ msgstr "Einstellungen"
 
 msgid "Settings   (Tab hides this)"
 msgstr "Einstellungen   (Tab blendet dies aus)"
-
-msgid "Setup"
-msgstr "Einrichtung"
 
 msgid "Sfx volume"
 msgstr "Effektlautstärke"
@@ -3540,12 +3492,6 @@ msgstr "Die FEEDBACK-Schaltfläche oben rechts während des Spiels. Aus erschein
 msgid "The Rotate item control (the middle mouse button by default, Controls page) turns the inventory item on the mouse a quarter, or the item under the pointer in a character's grid, so long items fit across. Worn items are never turned. In the game items cannot be turned. From ErasmianFolly's GetRotatedIdiot."
 msgstr "Die Steuerung Gegenstand drehen (standardmäßig die mittlere Maustaste, Seite Steuerung) dreht den Inventargegenstand an der Maus oder den Gegenstand unter dem Zeiger im Raster einer Figur um eine Vierteldrehung, damit lange Gegenstände quer passen. Getragene Gegenstände werden nie gedreht. Im Spiel lassen sich Gegenstände nicht drehen. Aus GetRotatedIdiot von ErasmianFolly."
 
-msgid "The Vulkan loader is already installed. Select Vulkan to use it."
-msgstr "Der Vulkan-Loader ist bereits installiert. Wähle Vulkan, um ihn zu nutzen."
-
-msgid "The Vulkan loader is not installed: run 'brew install molten-vk vulkan-loader' in a terminal, then Play again."
-msgstr "Der Vulkan-Loader ist nicht installiert: Führe 'brew install molten-vk vulkan-loader' in einem Terminal aus und dann erneut Spielen."
-
 msgid "The Workshop sync could not be started."
 msgstr "Die Workshop-Synchronisierung konnte nicht gestartet werden."
 
@@ -3696,9 +3642,6 @@ msgstr "Diese Abhängigkeiten widersprechen sich, daher wurde nichts verschoben:
 
 msgid "Thin grass stays visible far away instead of fading out. Off: as the original."
 msgstr "Dünnes Gras bleibt in der Ferne sichtbar, statt auszublenden. Aus: wie im Original."
-
-msgid "This Meitou version does not include Metal; choose Vulkan or install a newer version."
-msgstr "Diese Meitou-Version enthält kein Metal; wähle Vulkan oder installiere eine neuere Version."
 
 msgid "This Meitou version has no Metal renderer and no Vulkan loader; install a newer version or MoltenVK."
 msgstr "Diese Meitou-Version hat weder Metal-Renderer noch Vulkan-Loader; installiere eine neuere Version oder MoltenVK."
@@ -3963,15 +3906,6 @@ msgstr "Lautstärke der Stimmen."
 
 msgid "Volume of the weather and the world's ambience."
 msgstr "Lautstärke des Wetters und der Umgebungsgeräusche der Welt."
-
-msgid "Vulkan (MoltenVK loader found)."
-msgstr "Vulkan (MoltenVK-Loader gefunden)."
-
-msgid "Vulkan (MoltenVK)"
-msgstr "Vulkan (MoltenVK)"
-
-msgid "Vulkan loader found. Select Vulkan to use it."
-msgstr "Vulkan-Loader gefunden. Wähle Vulkan, um ihn zu verwenden."
 
 msgid "Wait for the download to finish first."
 msgstr "Warte zuerst, bis der Download abgeschlossen ist."
@@ -4726,23 +4660,11 @@ msgstr "Der Ordner mit data/gamedata.base."
 msgid "The folder with data/gamedata.base; Steam workshop mods found."
 msgstr "Der Ordner mit data/gamedata.base; Steam-Workshop-Mods gefunden."
 
-msgid "Vulkan loader not found. Use Auto/Metal or install it with Setup."
-msgstr "Vulkan-Loader nicht gefunden. Nutze Auto/Metal oder installiere ihn über Einrichtung."
-
-msgid "Vulkan loader not found. Install Homebrew and MoltenVK, or use Auto/Metal."
-msgstr "Vulkan-Loader nicht gefunden. Installiere Homebrew und MoltenVK oder nutze Auto/Metal."
-
-msgid "The Vulkan loader is not installed: use Auto/Metal, or install MoltenVK from Settings > Setup."
-msgstr "Der Vulkan-Loader ist nicht installiert: Nutze Auto/Metal oder installiere MoltenVK unter Einstellungen > Einrichtung."
-
 msgid "Not found. Browse to your Kenshi folder (it contains data/gamedata.base)."
 msgstr "Nicht gefunden. Wähle deinen Kenshi-Ordner (er enthält data/gamedata.base)."
 
 msgid "Not a Kenshi folder: data/gamedata.base not found."
 msgstr "Kein Kenshi-Ordner: data/gamedata.base nicht gefunden."
-
-msgid "Vulkan loader not found; choose Auto/Metal, or install it later in Settings."
-msgstr "Vulkan-Loader nicht gefunden; wähle Auto/Metal oder installiere ihn später in den Einstellungen."
 
 msgctxt "save notice"
 msgid "Loaded"
@@ -5614,10 +5536,6 @@ msgstr "Das Spiel wurde mit Exit-Code {1} in {2}, Durchlauf {3}, beendet; sein P
 #. machine-translated
 msgid "The game wrote no result.json into {1}; its log is {2}"
 msgstr "Das Spiel hat keine result.json in {1} geschrieben; sein Protokoll ist {2}"
-
-#. machine-translated
-msgid "The Vulkan loader is not installed: run 'brew install molten-vk vulkan-loader' in a terminal, then try again."
-msgstr "Der Vulkan-Loader ist nicht installiert: Führe 'brew install molten-vk vulkan-loader' in einem Terminal aus und versuche es erneut."
 
 #. machine-translated
 msgid "The game did not start."
@@ -13506,3 +13424,21 @@ msgstr "Aktive Spieler-Außenposten zahlen um Mitternacht täglichen Unterhalt j
 
 msgid "You restarted less than five minutes ago. You can restart again in {1,num} seconds."
 msgstr "Du hast vor weniger als fünf Minuten neu begonnen. In {1,num} Sekunden kannst du wieder neu beginnen."
+
+msgid "Meitou needs MoltenVK"
+msgstr "Meitou braucht MoltenVK"
+
+msgid "To draw with Vulkan on this Mac, Meitou needs MoltenVK and the Vulkan loader, and at least one of them is not installed. Run '{1}' in a terminal, then try again. The command needs Homebrew (brew.sh)."
+msgstr "Um auf diesem Mac mit Vulkan zu zeichnen, braucht Meitou MoltenVK und den Vulkan-Loader, und mindestens eines davon ist nicht installiert. Führe '{1}' in einem Terminal aus und versuche es erneut. Der Befehl braucht Homebrew (brew.sh)."
+
+msgid "Copy command"
+msgstr "Befehl kopieren"
+
+msgid "Remove the old Intel builds of Meitou?"
+msgstr "Die alten Intel-Builds von Meitou entfernen?"
+
+msgid "The launcher now uses the Apple silicon builds on this Mac and no longer starts these Intel ones. Removing them frees {1}; saves and settings stay."
+msgstr "Der Launcher nutzt auf diesem Mac jetzt die Builds für Apple Silicon und startet diese Intel-Builds nicht mehr. Entfernen gibt {1} frei; Spielstände und Einstellungen bleiben erhalten."
+
+msgid "Keep"
+msgstr "Behalten"

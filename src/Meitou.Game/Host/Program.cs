@@ -445,7 +445,8 @@ static class Program
         {
             exitCode = host.Run();
         }
-        catch (Rendering.Gpu.Core.NoUsableGpuException e)
+        catch (Rendering.Gpu.Core.VulkanException e)
+            when (e is Rendering.Gpu.Core.NoUsableGpuException or Rendering.Gpu.Core.MoltenVkMissingException)
         {
             return ExplainNoGpu(host, e);
         }
@@ -456,10 +457,10 @@ static class Program
     }
 
     /// <summary>
-    /// No GPU the game can draw on (docs/renderer-native.md "Which GPU"): every device and why it was skipped go to log.txt, and a run with the
-    /// splash (a player's) is told in a message box instead of a crash; exit code 1.
+    /// No GPU the game can draw on (docs/renderer-native.md "Which GPU"), or a Mac without MoltenVK: every device and why it was skipped, or how to
+    /// install MoltenVK, go to log.txt, and a run with the splash (a player's) is told in a message box instead of a crash; exit code 1.
     /// </summary>
-    static int ExplainNoGpu(GameHost host, Rendering.Gpu.Core.NoUsableGpuException e)
+    static int ExplainNoGpu(GameHost host, Rendering.Gpu.Core.VulkanException e)
     {
         Console.Error.WriteLine($"error     {e.Message}");
 
