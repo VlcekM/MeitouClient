@@ -275,6 +275,11 @@ internal sealed class BuildGizmo(PlayerInterface player)
     bool _nudging;
 
     /// <summary>
+    /// Whether the player has already confirmed a deletion via the "Are you sure?" box during the current build mode session.
+    /// </summary>
+    bool _deleteConfirmed;
+
+    /// <summary>
     /// Turn applied so far by the current rotation-ring drag, after Grid Snap (radians, for the live readout).
     /// </summary>
     public float DragAngleRadians { get; private set; }
@@ -391,6 +396,7 @@ internal sealed class BuildGizmo(PlayerInterface player)
         HoveredSiteId = null;
         HoveredLevelKey = null;
         HoverDeleteRect = null;
+        _deleteConfirmed = false;
         ActiveAxis = GizmoAxis.None;
         _nudging = false;
         _nudgedY = false;
@@ -1197,9 +1203,49 @@ internal sealed class BuildGizmo(PlayerInterface player)
     /// <summary>
     /// Removes or dismantles an already-placed player building or furniture piece (triggered by its floating X button). In Level Editor mode the
     /// building is removed immediately via <see cref="Editor.LevelEditorServices.ClearPlayerBuilding"/>; in normal build mode furniture cancels or
-    /// dismantles through the simulation.
+    /// dismantles through the simulation. The first deletion in a build mode session asks for confirmation first.
     /// </summary>
     public void DeleteFurniture(BuildMode build, string siteId)
+    {
+        if (FindSite(siteId) is not { LevelPlacement: null } site || site.Owner != player.Viewer.Faction) return;
+        if (player.LevelEditorPanel.LevelBuild && player.LevelEditorPanel.Services?.ClearPlayerBuilding is null) return;
+
+        ConfirmFirstDelete(() => PerformDeleteFurniture(siteId));
+    }
+
+    /// <summary>
+    /// Removes a session-placed level-editor building (triggered by its floating X button in Level Editor Buildings mode). The first deletion in a
+    /// build mode session asks for confirmation first.
+    /// </summary>
+    public void DeleteLevelBuilding(string key)
+    {
+        if (player.LevelEditorPanel.Services?.Clear is null || FindLevelPlacement(key) is null) return;
+
+        ConfirmFirstDelete(() => PerformDeleteLevelBuilding(key));
+    }
+
+    /// <summary>
+    /// Runs <paramref name="delete"/> immediately once a deletion has been confirmed in this build mode session, or asks "Are you sure?" first.
+    /// </summary>
+    void ConfirmFirstDelete(Action delete)
+    {
+        if (_deleteConfirmed)
+        {
+            delete();
+            return;
+        }
+
+        player.Confirm("Delete", "Are you sure?", () =>
+        {
+            _deleteConfirmed = true;
+            delete();
+        });
+    }
+
+    /// <summary>
+    /// Removes or dismantles a validated already-placed player building or furniture piece.
+    /// </summary>
+    void PerformDeleteFurniture(string siteId)
     {
         if (FindSite(siteId) is not { LevelPlacement: null } site || site.Owner != player.Viewer.Faction) return;
 
@@ -1228,9 +1274,9 @@ internal sealed class BuildGizmo(PlayerInterface player)
     }
 
     /// <summary>
-    /// Removes a session-placed level-editor building (triggered by its floating X button in Level Editor Buildings mode).
+    /// Removes a validated session-placed level-editor building.
     /// </summary>
-    public void DeleteLevelBuilding(string key)
+    void PerformDeleteLevelBuilding(string key)
     {
         if (player.LevelEditorPanel.Services?.Clear(key) != true) return;
         if (SelectedLevelKey == key)
