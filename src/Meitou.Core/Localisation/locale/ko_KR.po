@@ -11709,6 +11709,12 @@ msgstr "대련 비활성화"
 msgid "Disable one-on-one sparring between clans."
 msgstr "다른 클랜과의 일대일 대련을 비활성화합니다."
 
+msgid "Sparring XP"
+msgstr "대련 경험치"
+
+msgid "Multiplier on combat XP gained while sparring (0: none, 1: normal)."
+msgstr "대련 중 얻는 전투 경험치 배율 (0: 없음, 1: 보통)."
+
 msgid "Kenshi game files differ"
 msgstr "Kenshi 게임 파일 불일치"
 

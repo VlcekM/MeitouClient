@@ -644,6 +644,11 @@ sealed class GameOptions
     public bool NoSparring;
 
     /// <summary>
+    /// Multiplier on combat XP gained while sparring (<c>--sparring-xp</c>; default 0.5).
+    /// </summary>
+    public float SparringXp = Simulation.ServerScaling.DefaultSparringXp;
+
+    /// <summary>
     /// Allows new faction and building names in any script.
     /// </summary>
     public bool AllowNonLatinNames;
@@ -1007,6 +1012,7 @@ sealed class GameOptions
           --no-voice                 with --listen: disable proximity voice chat on this server (default: on)
           --voice-radius <units>     with --listen: how far proximity voice chat carries from the speaker, 1-100000 world units (default: same as --chat-local-radius, 2250)
           --pvp-zone <names>         with --listen: biome groups (comma-separated names or ids) where factions fight without a war (default Bast; off: none)
+          --sparring-xp <x>          with --server: multiplier on combat XP gained while sparring, 0-10 (default 0.5; 0: none, 1: normal)
           --interaction-time <x>     with --server: picking a lock and cutting one or shackles with a tool take x times as long (default 1; 0.5: half)
           --motd <text>              The greeting each joining player gets in a message box.
           --player-mode <coop|clans> with --listen: the seats' mode before the first client joins (default: as the world is)
@@ -1582,6 +1588,9 @@ sealed class GameOptions
             case "--no-sparring":
                 g.NoSparring = true;
                 break;
+            case "--sparring-xp":
+                g.SparringXp = ParseSparringXp(Next());
+                break;
             case "--war-open-reinforcements":
                 g.WarOpenReinforcements = true;
                 break;
@@ -1712,6 +1721,18 @@ sealed class GameOptions
     /// </summary>
     static bool TransportConflicts(string transport, string address) =>
         TransportAddress.TryParseKind(transport, out var kind) && TransportAddress.NamesOther(address, kind);
+
+    /// <summary>
+    /// The multiplier of <c>--sparring-xp</c> <paramref name="value"/>, within <see cref="Simulation.ServerScaling.MinSparringXp"/> to
+    /// <see cref="Simulation.ServerScaling.MaxSparringXp"/>.
+    /// </summary>
+    static float ParseSparringXp(string value)
+    {
+        float mult = float.Parse(value, CultureInfo.InvariantCulture);
+        if (mult is >= Simulation.ServerScaling.MinSparringXp and <= Simulation.ServerScaling.MaxSparringXp) return mult;
+
+        throw new ArgumentException("--sparring-xp must be from 0 to 10");
+    }
 
     /// <summary>
     /// The multiple of <c>--interaction-time</c> <paramref name="value"/>, within <see cref="Simulation.ServerScaling.MinInteractionTime"/> to
@@ -1957,6 +1978,7 @@ sealed class GameOptions
             BossLootClaimSeconds = BossLootClaimSeconds ?? defaults.BossLootClaimSeconds,
             AllowNonLatinNames = AllowNonLatinNames,
             NoSparring = NoSparring,
+            SparringXp = SparringXp,
             WarOpenReinforcements = WarOpenReinforcements,
             PvpZone = PvpZone,
             InteractionTime = InteractionTime,

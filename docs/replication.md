@@ -500,7 +500,7 @@ The faction overlay supplies the cosmetic look when allowed, evaluated each publ
 
 **Sparring** (protocol 70, seat command 275). In Clans, a challenge identifies both fighters. Replies must also match its expiry.
 Both HUDs use the pick-up banner with a sparring flag. Acceptance starts two focused melee attacks until knockout or interruption.
-Normal wounds and XP apply. The pair bypasses mutual war without changing treaties or alerting allies.
+Normal wounds apply; combat XP is scaled by `--sparring-xp` (default 0.5). The pair bypasses mutual war without changing treaties or alerting allies.
 
 **Property commands** (`PropertyOfferCommand` 124, `PropertyAcceptCommand` 125, `PropertyDeclineCommand` 126, `PropertyCancelCommand` 127, `PropertyClaimCommand` 214 (protocol 26), all `Seat`; applied by `PropertyTransfers`
 in the population's inputs, docs/simulation.md "Property transfer" and "Dissolved clans"). The guard refuses a building key over 256 characters.
@@ -1785,7 +1785,7 @@ default). The keys older builds kept directly under `multiplayer` (`freezeOfflin
   `bossRespawn`, `bossLeash`, `bossGuards`, `bossGuardRespawn`, `nestRespawn`, `lootRespawn`, `uniqueRespawn`, `barRecruitRespawn`, `npcRedress`, `blueprintRecovery`, `noTakeovers`, `npcRelationsChange`, `noBossAssassination`, `noRoadBuilding`, `releaseNormalSpeed`, `noVoice`, `voiceRadius`,
   `noMeitouChatHighlight`, `noFeedbackSaves`, `localRaidSpawns`.
 - **Clans only** (they act between factions of different players, of which co-op has one): `freezeOffline`, `noOfflineRaids`, `raidScaling`, `noOfflineWar`, `offlineCagesOpen`,
-  `mutualWar`, `pvpZone`, `warOpenReinforcements`, `maxCoalitionFactions`, `bossLootClaimSeconds`, `perPlayerVendorCats`, `noLandlords`,
+  `mutualWar`, `pvpZone`, `noSparring`, `sparringXp`, `warOpenReinforcements`, `maxCoalitionFactions`, `bossLootClaimSeconds`, `perPlayerVendorCats`, `noLandlords`,
   `reclaimNotice`, `maxHousesPerTown`, `noPlayerShops`, `localHiddenSlots`, `sharedHiddenSlots`, `chatLocalRadius`, `learnInPlace`. While the Host page's mode is
   Co-op these are greyed, read "Clans only", keep their values and are not passed to the server. With a clans game's save selected (its clans
   file's mode, `MultiplayerDialog.SaveIsClans`) the Host page's mode is Clans and Co-op is greyed, as the game stays in clans.

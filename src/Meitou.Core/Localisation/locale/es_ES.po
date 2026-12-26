@@ -11713,6 +11713,12 @@ msgstr "Desactivar duelos de entrenamiento"
 msgid "Disable one-on-one sparring between clans."
 msgstr "Desactiva los duelos de entrenamiento entre clanes."
 
+msgid "Sparring XP"
+msgstr "EXP de duelo"
+
+msgid "Multiplier on combat XP gained while sparring (0: none, 1: normal)."
+msgstr "Multiplicador de EXP de combate obtenida en duelos de entrenamiento (0: ninguna, 1: normal)."
+
 msgid "Kenshi game files differ"
 msgstr "Los archivos de Kenshi no coinciden"
 

@@ -61,6 +61,13 @@ internal sealed class Sparring
     }
 
     /// <summary>
+    /// Combat XP multiplier for an exchange between <paramref name="a"/> and <paramref name="b"/>: <see cref="ServerScaling.SparringXp"/> when they
+    /// are actively sparring each other, else 1.
+    /// </summary>
+    internal float XpFactor(World world, int a, int b) =>
+        Opponent(a) == b ? world.Settings.Server?.SparringXp ?? ServerScaling.DefaultSparringXp : 1;
+
+    /// <summary>
     /// Drop invalid invitations and end both attacks on knockout or interruption.
     /// </summary>
     internal void Step(World world, CombatSystem combat)

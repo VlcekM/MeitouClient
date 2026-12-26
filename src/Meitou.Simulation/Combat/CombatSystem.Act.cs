@@ -563,7 +563,7 @@ public sealed partial class CombatSystem
                 // (FUN_1406085e0). A won roll ends the stumble and clears the no-defence timer, then starts a defence (FUN_1406085e0 -> state 3
                 // -> FUN_140609290): a stumble-dodge row, or with none no technique and the no-defence time. That start fades the stumble clip
                 // out (FUN_1405b36f0) once it has a swing to answer; without one it plays on.
-                if (BreaksOut(world, i, cold, key, now, out bool rolled, out float against))
+                if (BreaksOut(world, i, cold, key, now, out bool rolled, out float against, out int againstSlot))
                 {
                     s.StunUntil = now;
                     s.DefendReadyTick = Math.Min(s.DefendReadyTick, now);
@@ -573,7 +573,8 @@ public sealed partial class CombatSystem
                 else if (rolled)
                 {
                     s.BreakOutTick = now + every;
-                    effects.Emit(i, i, DodgeXpEffect, 0, new Vector3(against, 0, 0));   // a failed break-out trains dodge (FUN_1406085e0)
+                    // a failed break-out trains dodge (FUN_1406085e0); arg carries attacker slot + 1 so sparring XP scales
+                    effects.Emit(i, i, DodgeXpEffect, 0, new Vector3(against, 0, 0), againstSlot + 1);
                 }
             }
             if (now < s.StunUntil) return true;
@@ -1334,10 +1335,11 @@ public sealed partial class CombatSystem
     /// between 10 and 99 per cent, the one with the highest attack skill; a draw under the defender's dodge chance (<see cref="DodgeRating"/>)
     /// against that skill (0 to 95) breaks out. False with no such swing; <paramref name="against"/> is that attack skill.
     /// </summary>
-    bool BreaksOut(World world, int i, CharacterCold cold, ulong key, int now, out bool rolled, out float against)
+    bool BreaksOut(World world, int i, CharacterCold cold, ulong key, int now, out bool rolled, out float against, out int againstSlot)
     {
         rolled = false;
         against = 0;
+        againstSlot = -1;
         var prev = world.Characters.Previous;
         var range = world.Grid.Range(prev[i].Position.X, prev[i].Position.Z, CombatTuning.ReactionScanRadius);
         int generation = prev[i].Generation;
@@ -1348,7 +1350,11 @@ public sealed partial class CombatSystem
             ref readonly var a = ref _read[other];
             if (a.AttackTech < 0 || a.TargetGeneration != generation || a.AttackTicks <= 0) continue;
             float progress = SwingProgress(in a, now);
-            if (progress >= CombatTuning.BreakOutFrom && progress < CombatTuning.BreakOutTo) best = MathF.Max(best, a.AttackSkill);
+            if (progress >= CombatTuning.BreakOutFrom && progress < CombatTuning.BreakOutTo && a.AttackSkill > best)
+            {
+                best = a.AttackSkill;
+                againstSlot = other;
+            }
         }
         if (float.IsNegativeInfinity(best)) return false;
         rolled = true;
@@ -2157,9 +2163,10 @@ public sealed partial class CombatSystem
         s.ReactedBlow = swing.Blow;
         int pick = ChooseDefence(world, i, cold, key, now, in swing, stumbling);
 
-        // No technique (a failed roll) or a dodge trains dodge against the attacker's rating (FUN_140609290 -> FUN_1408c6360, Verified).
+        // No technique (a failed roll) or a dodge trains dodge against the attacker's rating (FUN_140609290 -> FUN_1408c6360, Verified);
+        // arg carries attacker slot + 1 so sparring XP scales.
         if (pick < 0 || _techniques[pick].IsDodge)
-            effects.Emit(i, i, DodgeXpEffect, 0, new Vector3(_read[swing.Attacker].AttackSkill, pick < 0 ? 0 : 1, 0));
+            effects.Emit(i, i, DodgeXpEffect, 0, new Vector3(_read[swing.Attacker].AttackSkill, pick < 0 ? 0 : 1, 0), swing.Attacker + 1);
 
         if (pick < 0)
         {

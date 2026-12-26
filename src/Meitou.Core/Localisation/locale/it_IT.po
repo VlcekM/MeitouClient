@@ -11713,6 +11713,12 @@ msgstr "Disattiva i duelli amichevoli"
 msgid "Disable one-on-one sparring between clans."
 msgstr "Disattiva i duelli amichevoli tra clan."
 
+msgid "Sparring XP"
+msgstr "EXP duelli"
+
+msgid "Multiplier on combat XP gained while sparring (0: none, 1: normal)."
+msgstr "Moltiplicatore di EXP di combattimento ottenuta nei duelli amichevoli (0: nessuna, 1: normale)."
+
 msgid "Kenshi game files differ"
 msgstr "I file di Kenshi sono diversi"
 

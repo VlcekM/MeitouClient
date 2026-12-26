@@ -11707,6 +11707,12 @@ msgstr "Sparring deaktivieren"
 msgid "Disable one-on-one sparring between clans."
 msgstr "Sparring zwischen zwei Mitgliedern verschiedener Clans deaktivieren."
 
+msgid "Sparring XP"
+msgstr "Sparring-EP"
+
+msgid "Multiplier on combat XP gained while sparring (0: none, 1: normal)."
+msgstr "Multiplikator für Kampf-EP beim Sparring (0: keine, 1: normal)."
+
 msgid "Kenshi game files differ"
 msgstr "Kenshi-Spieldateien weichen ab"
 

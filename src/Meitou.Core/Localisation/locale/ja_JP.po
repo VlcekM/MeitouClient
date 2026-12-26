@@ -11709,6 +11709,12 @@ msgstr "手合わせを無効化"
 msgid "Disable one-on-one sparring between clans."
 msgstr "異なるクランのメンバー同士の一対一の手合わせを無効にします。"
 
+msgid "Sparring XP"
+msgstr "手合わせの経験値"
+
+msgid "Multiplier on combat XP gained while sparring (0: none, 1: normal)."
+msgstr "手合わせで得られる戦闘経験値の倍率（0: なし、1: 通常）。"
+
 msgid "Kenshi game files differ"
 msgstr "Kenshi のゲームファイルが異なります"
 

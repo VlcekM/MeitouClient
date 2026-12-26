@@ -68,6 +68,11 @@ public readonly record struct CombatXp(XpEvent Event, bool Unarmed, StatsEnumera
     /// How many fight the character (<see cref="Combat.CombatSystem.FightersAt"/>).
     /// </summary>
     public int Opponents { get; init; } = 1;
+
+    /// <summary>
+    /// Multiplier applied to this event's combat XP gains (1 normal; e.g. <see cref="ServerScaling.SparringXp"/> while sparring).
+    /// </summary>
+    public float Multiplier { get; init; } = 1;
 }
 
 /// <summary>
@@ -231,7 +236,7 @@ public sealed class XpService(GameConstants constants, BodyOptions options)
     void AttackXp(CharacterStats stats, RaceData race, in CombatXp xp, float attack, float dexterity)
     {
         var stat = AttackStat(xp);
-        float g = options.GlobalDamageMultiplier;
+        float g = options.GlobalDamageMultiplier * xp.Multiplier;
         float difference = SkillDifferenceFactor(xp.OwnSkill ?? stats.Stored(stat), xp.OpponentSkill, xp.Opponents);
 
         CombatGain(stats, stat, EventUnit * g * attack * difference * race.StatMultiplier(StatsEnumerated.MeleeAttack));
@@ -247,7 +252,7 @@ public sealed class XpService(GameConstants constants, BodyOptions options)
         float own = (xp.OwnSkill ?? stats.Stored(stat)) * race.StatMultiplier(StatsEnumerated.MeleeAttack);
         float difference = SkillDifferenceFactor(own, xp.OpponentSkill, xp.Opponents);
 
-        CombatGain(stats, stat, EventUnit * options.GlobalDamageMultiplier * 0.25f * difference);
+        CombatGain(stats, stat, EventUnit * options.GlobalDamageMultiplier * xp.Multiplier * 0.25f * difference);
     }
 
     /// <summary>
@@ -265,7 +270,7 @@ public sealed class XpService(GameConstants constants, BodyOptions options)
 
         float own = stats.Stored(xp.WeaponStat) * race.StatMultiplier(StatsEnumerated.Weapons);
         float difference = SkillDifferenceFactor(own, xp.OpponentDefence ?? xp.OpponentSkill, xp.Opponents);
-        CombatGain(stats, xp.WeaponStat, EventUnit * options.GlobalDamageMultiplier * share * difference);
+        CombatGain(stats, xp.WeaponStat, EventUnit * options.GlobalDamageMultiplier * xp.Multiplier * share * difference);
     }
 
     /// <summary>
@@ -275,7 +280,7 @@ public sealed class XpService(GameConstants constants, BodyOptions options)
     {
         float own = (xp.OwnSkill ?? stats.Stored(StatsEnumerated.MeleeDefence)) * race.StatMultiplier(StatsEnumerated.MeleeDefence);
         CombatGain(stats, StatsEnumerated.MeleeDefence,
-            EventUnit * options.GlobalDamageMultiplier * 0.25f * SkillDifferenceFactor(own, xp.OpponentSkill, xp.Opponents));
+            EventUnit * options.GlobalDamageMultiplier * xp.Multiplier * 0.25f * SkillDifferenceFactor(own, xp.OpponentSkill, xp.Opponents));
     }
 
     /// <summary>
@@ -285,7 +290,7 @@ public sealed class XpService(GameConstants constants, BodyOptions options)
     /// </summary>
     void HitTakenXp(CharacterStats stats, RaceData race, in CombatXp xp)
     {
-        float g = options.GlobalDamageMultiplier;
+        float g = options.GlobalDamageMultiplier * xp.Multiplier;
         if (!xp.Unarmed)
         {
             float own = xp.OwnSkill ?? stats.Stored(StatsEnumerated.MeleeDefence);
@@ -305,7 +310,7 @@ public sealed class XpService(GameConstants constants, BodyOptions options)
     /// </summary>
     void StrengthXp(CharacterStats stats, RaceData race, in CombatXp xp, float share) =>
         CombatGain(stats, StatsEnumerated.Strength, 0.075f * 0.55f * 2 * constants.XpRateStrength * race.StatMultiplier(StatsEnumerated.Strength)
-            * share * xp.StrengthFactor * options.GlobalDamageMultiplier);
+            * share * xp.StrengthFactor * options.GlobalDamageMultiplier * xp.Multiplier);
 
     /// <summary>
     /// <see cref="Dodge(CharacterStats, RaceData, float, float, float, bool, int)"/> against one opponent.
@@ -319,11 +324,18 @@ public sealed class XpService(GameConstants constants, BodyOptions options)
     /// or an unarmed hit taken. <paramref name="opponents"/>: how many fight the character.
     /// </summary>
     public float Dodge(CharacterStats stats, RaceData race, float effectiveDodge, float attackerRating, float encumbrance, bool dodged,
-        int opponents)
+        int opponents) =>
+        Dodge(stats, race, effectiveDodge, attackerRating, encumbrance, dodged, opponents, multiplier: 1);
+
+    /// <summary>
+    /// <see cref="Dodge(CharacterStats, RaceData, float, float, float, bool, int)"/> scaled by <paramref name="multiplier"/>.
+    /// </summary>
+    internal float Dodge(CharacterStats stats, RaceData race, float effectiveDodge, float attackerRating, float encumbrance, bool dodged,
+        int opponents, float multiplier)
     {
         float difference = SkillDifferenceFactor(effectiveDodge, attackerRating, opponents);
-        return PerEvent(stats, race, StatsEnumerated.Dodge, options.GlobalDamageMultiplier * (dodged ? 0.4f : 0.8f) * encumbrance * difference,
-            ExperienceSource.Combat);
+        return PerEvent(stats, race, StatsEnumerated.Dodge,
+            options.GlobalDamageMultiplier * multiplier * (dodged ? 0.4f : 0.8f) * encumbrance * difference, ExperienceSource.Combat);
     }
 
     /// <summary>
@@ -336,11 +348,17 @@ public sealed class XpService(GameConstants constants, BodyOptions options)
     /// Toughness from a martial artist's own punch (<c>FUN_1408c68e0</c>, called only from <c>MedicalSystem::punchSomething</c>): 0.075 x k x <c>xp
     /// rate toughness</c> x race[toughness] x the Global damage multiplier, k = 0.25 for hit material 1 (metal), 0.5 for 5 (blocked), else 0.05.
     /// </summary>
-    public float ToughnessFromDamage(CharacterStats stats, RaceData race, int material)
+    public float ToughnessFromDamage(CharacterStats stats, RaceData race, int material) =>
+        ToughnessFromDamage(stats, race, material, multiplier: 1);
+
+    /// <summary>
+    /// <see cref="ToughnessFromDamage(CharacterStats, RaceData, int)"/> scaled by <paramref name="multiplier"/>.
+    /// </summary>
+    internal float ToughnessFromDamage(CharacterStats stats, RaceData race, int material, float multiplier)
     {
         float k = material == 1 ? 0.25f : material == 5 ? 0.5f : 0.05f;
         return stats.Gain(StatsEnumerated.Toughness,
-            0.075f * k * constants.XpRateToughness * race.StatMultiplier(StatsEnumerated.Toughness) * options.GlobalDamageMultiplier,
+            0.075f * k * constants.XpRateToughness * race.StatMultiplier(StatsEnumerated.Toughness) * options.GlobalDamageMultiplier * multiplier,
             CharacterStats.XpCap, ExperienceSource.Injury);
     }
 
@@ -468,17 +486,27 @@ public sealed class XpService(GameConstants constants, BodyOptions options)
     /// character's, when it is stumbling or already fighting. The stat is save-only (nothing reads it). Called from
     /// <c>CombatSystem.MassCombatEffect</c>.
     /// </summary>
-    public float MassCombat(CharacterStats stats) =>
+    public float MassCombat(CharacterStats stats) => MassCombat(stats, multiplier: 1);
+
+    /// <summary>
+    /// <see cref="MassCombat(CharacterStats)"/> scaled by <paramref name="multiplier"/>.
+    /// </summary>
+    internal float MassCombat(CharacterStats stats, float multiplier) =>
         stats[StatsEnumerated.MassCombat] = stats.Stored(StatsEnumerated.MassCombat)
-            + stats.FilterStraight(StatsEnumerated.MassCombat, constants.ExpGainMultiplier * 0.05f * stats.XpRate, ExperienceSource.Combat,
-                float.PositiveInfinity);
+            + stats.FilterStraight(StatsEnumerated.MassCombat, constants.ExpGainMultiplier * 0.05f * stats.XpRate * multiplier,
+                ExperienceSource.Combat, float.PositiveInfinity);
 
     /// <summary>
     /// Toughness for every hit that leaves a vital part under 0, conscious or not (<c>FUN_1408c6720</c>, from the part damage <c>FUN_14064f300</c>,
     /// <b>Verified</b> decompile; not for a blood-loss or leg knock-out): the core gain of 0.075 (exp gain multiplier x 0.1) x race[toughness].
     /// </summary>
-    public float ToughnessFromKnockOut(CharacterStats stats, RaceData race) =>
-        stats.Gain(StatsEnumerated.Toughness, EventUnit * race.StatMultiplier(StatsEnumerated.Toughness), CharacterStats.XpCap,
+    public float ToughnessFromKnockOut(CharacterStats stats, RaceData race) => ToughnessFromKnockOut(stats, race, multiplier: 1);
+
+    /// <summary>
+    /// <see cref="ToughnessFromKnockOut(CharacterStats, RaceData)"/> scaled by <paramref name="multiplier"/>.
+    /// </summary>
+    internal float ToughnessFromKnockOut(CharacterStats stats, RaceData race, float multiplier) =>
+        stats.Gain(StatsEnumerated.Toughness, EventUnit * race.StatMultiplier(StatsEnumerated.Toughness) * multiplier, CharacterStats.XpCap,
             ExperienceSource.Injury);
 
     /// <summary>

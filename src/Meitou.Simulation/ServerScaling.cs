@@ -845,6 +845,21 @@ public sealed record ServerScaling
     public bool NoSparring { get; init; }
 
     /// <summary>
+    /// Default multiplier on combat XP gained while sparring (<c>--sparring-xp</c>).
+    /// </summary>
+    public const float DefaultSparringXp = 0.5f;
+
+    /// <summary>
+    /// Allowed range for <see cref="SparringXp"/>.
+    /// </summary>
+    public const float MinSparringXp = 0, MaxSparringXp = 10;
+
+    /// <summary>
+    /// Multiplier on combat XP gained while sparring (<c>--sparring-xp</c>; default 0.5; 0 disables sparring XP, 1 matches normal combat XP).
+    /// </summary>
+    public float SparringXp { get; init; } = DefaultSparringXp;
+
+    /// <summary>
     /// Allows new faction and building names in any script.
     /// </summary>
     public bool AllowNonLatinNames { get; init; }

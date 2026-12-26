@@ -12519,6 +12519,12 @@ msgstr "禁用切磋"
 msgid "Disable one-on-one sparring between clans."
 msgstr "禁用不同氏族成员之间的一对一切磋。"
 
+msgid "Sparring XP"
+msgstr "切磋经验"
+
+msgid "Multiplier on combat XP gained while sparring (0: none, 1: normal)."
+msgstr "切磋时获得的战斗经验倍率（0：无，1：正常）。"
+
 msgid "Kenshi game files differ"
 msgstr "Kenshi 游戏文件不一致"
 

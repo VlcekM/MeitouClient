@@ -11717,6 +11717,12 @@ msgstr "Отключить спарринги"
 msgid "Disable one-on-one sparring between clans."
 msgstr "Отключить спарринги один на один между кланами."
 
+msgid "Sparring XP"
+msgstr "Опыт в спарринге"
+
+msgid "Multiplier on combat XP gained while sparring (0: none, 1: normal)."
+msgstr "Множитель боевого опыта в спарринге (0: нет, 1: обычный)."
+
 msgid "Kenshi game files differ"
 msgstr "Файлы Kenshi отличаются"
 
