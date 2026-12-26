@@ -153,7 +153,7 @@ The mouse wheel zooms the map about the pointer (1x to 8x). Each nameplate sits 
 The map also shows the players' property (`GET /api/property`, sampled every 5 seconds once asked): an orange marker for each player town, at
 its centre and named after it, and a blue one for each town where player factions own houses, each house named with its owner. In the property list
 each is listed with its owner (or how many factions own houses there) and buildings (alike ones counted, `Wall ×12`); a name centres the map on it. Checkboxes show or hide the players, the
-player towns and the owned city buildings, remembered in the browser.
+player towns and the owned city buildings, remembered in the browser. A search box filters all map markers and property entries by marker name.
 
 Chat keeps the last 100 accepted lines in memory across channels, with local timestamps and the game's colours for names, channels,
 mentions and coordinates. Only Global is selected on page load. Toggle Global, Faction, Local, Coalition and Other (custom channels)

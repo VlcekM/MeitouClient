@@ -76,7 +76,8 @@ dialog input{width:100%;flex:auto}
 #property article{display:block;padding:8px 0}
 #property button{padding:0;border:none;background:transparent;color:#f3f1ee;text-align:left}
 #property button:hover{text-decoration:underline}
-#layers{margin-bottom:26px}
+#layers{margin-bottom:10px}
+#findDot{width:100%;flex:none;margin-bottom:26px}
 #layers label:before{content:"";width:9px;height:9px;border-radius:50%;background:var(--olive);order:1}
 #layers label:has([data-layer=outposts]):before{background:#c98a4b}
 #layers label:has([data-layer=houses]):before{background:#7fa3c9}
@@ -418,6 +419,7 @@ select{font:inherit;background:#0b0908;color:inherit;padding:9px;border:1px soli
         <label><input type="checkbox" data-layer="outposts"> Player towns</label>
         <label><input type="checkbox" data-layer="houses"> Owned city buildings</label>
     </div>
+    <input id="findDot" type="search" aria-label="Filter map markers by name" placeholder="Filter markers by name">
     <h2>Player property</h2>
     <div id="propertyFilters">
         <label><input id="abandoned" type="checkbox"> Abandoned only</label>
@@ -1055,17 +1057,22 @@ for (const box of document.querySelectorAll("#layers input")) {
 
 let locations = [];
 let property = [];
+const findDot = find("#findDot");
 const abandoned = find("#abandoned");
 const idleDays = find("#idleDays");
+findDot.oninput = draw;
 abandoned.onchange = draw;
 idleDays.oninput = draw;
 
-function filteredProperty() {
+const matchesDot = (name, query) => !query || name.toLowerCase().includes(query);
+
+function filteredProperty(query) {
     const days = Math.max(0, idleDays.valueAsNumber || 0);
     const now = Date.now() / 1000;
     const groups = [];
     for (const group of property) {
         if (!shown(group.outpost ? "outposts" : "houses")) continue;
+        if (!matchesDot(group.name, query)) continue;
 
         const buildings = [];
         const owners = [];
@@ -1116,8 +1123,10 @@ function groupPin(group) {
 
 // The players first, so their nameplates get the spots nearest their pins.
 function draw() {
-    const groups = filteredProperty();
-    const pins = [...(shown("players") ? locations.map(playerPin) : []), ...groups.map(groupPin)];
+    const query = findDot.value.trim().toLowerCase();
+    const groups = filteredProperty(query);
+    const players = shown("players") ? locations.filter(player => matchesDot(player.name, query)) : [];
+    const pins = [...players.map(playerPin), ...groups.map(groupPin)];
     find("#markers").replaceChildren(...pins);
     layoutLabels();
     render("#property", groups, propertyRow, "No matching property.");
