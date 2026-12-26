@@ -53,7 +53,8 @@ address is public while it is listed; `docker stop` leaves it listed for up to 3
 `src/Meitou.Game/Host/ListenFailure.cs`.
 
 Every 10 seconds the hub writes two lines. The `hub` line holds the clients, the bytes sent, the capture, encode, fan-out and pump times, the
-sends and frames, the routes, and ends with `world tick <ms> ms`, the smoothed tick time. The `tickprof` line follows it: the world's tick profile
+sends and frames, the routes, the players' chat since the start (`chat <lines> lines <characters> characters`, [Server load](#web-administration)),
+and ends with `world tick <ms> ms`, the smoothed tick time. The `tickprof` line follows it: the world's tick profile
 (`TickProfile`, kept on while the hub runs) summed since the last one, as ms a tick by phase, by system, by system in the slow world phase and by
 part (marks inside a system's time and the parallel phases' `cpu` and `slow`), each list biggest first, entries under 0.01 ms a tick left out.
 There is no `tickprof` line when no tick ran, as on a server paused while empty. Measuring costs a few clock reads per system and phase a tick
@@ -178,10 +179,14 @@ capture and excluding frame limiting. The dashed line is its current threshold a
 The live heading shows the switch condition and any time left to sustain it. With Slowshift off the same comparison controls background work.
 The other charts show mean simulation time per tick against the 1x budget, effective game speed against 1x and updates sent per second
 against the configured send rate.
+**Chat characters / sample** shows the characters of the players' chat lines delivered in each window, and its heading the lines and
+characters in the shown history: a line counts once whatever its audience, a refused one not at all, the server's own lines (announcements,
+notices) not at all, and each Unicode code point is one character, spaces included, as translation services bill them.
 Amber shading marks slowshift. Each tick contributes its actual game duration (normally 33.3 ms, shifted 66.7 ms) to the window's
 mean budget and to effective speed (game seconds advanced per real second). A window without ticks shows a gap and zero speed.
 `GET /api/load` takes `since` (Unix seconds, exclusive). Rows give window end, simulation ms or null, sends/s, clients, budget ms, effective speed,
-loop work ms and threshold ms. The last two and `/api/live`'s `workload` are null while paused or before a measurement.
+loop work ms, threshold ms, chat lines and chat characters. Loop work, threshold and `/api/live`'s `workload` are null while paused or
+before a measurement.
 
 Overview shows live server figures (`ServerLive`) below the charts. While open it requests
 `GET /api/live` twice a second. The server samples at that rate between ticks while asked (the first request gets `204` and starts it),

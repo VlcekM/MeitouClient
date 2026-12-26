@@ -11,10 +11,11 @@ namespace Meitou.Game.Administration;
 sealed class ServerLoad(GameHost host, HubStats stats, int sendRate, ServerWorkload workload)
 {
     /// <summary>
-    /// A window ending at Unix time At. No tick cost is reported when the world stood still.
+    /// A window ending at Unix time At. No tick cost is reported when the world stood still. ChatLines and ChatCharacters are the players' chat
+    /// delivered in the window (<see cref="HubStats.ChatLines"/>).
     /// </summary>
     readonly record struct Sample(long At, double? TickMs, double SendsPerSecond, int Clients, double BudgetMs, double EffectiveSpeed,
-        double? WorkMs, double? ThresholdMs);
+        double? WorkMs, double? ThresholdMs, long ChatLines, long ChatCharacters);
 
     /// <summary>
     /// A day of log windows.
@@ -37,6 +38,11 @@ sealed class ServerLoad(GameHost host, HubStats stats, int sendRate, ServerWorkl
     ServerHubHost.Report? _last;
 
     /// <summary>
+    /// The hub's chat totals at the end of the last window stored, which the next window's counts are taken from.
+    /// </summary>
+    (long Lines, long Characters) _chatBefore;
+
+    /// <summary>
     /// Records each completed interval once, on the frame thread.
     /// </summary>
     internal void Measure()
@@ -48,8 +54,9 @@ sealed class ServerLoad(GameHost host, HubStats stats, int sendRate, ServerWorkl
 
         double budget = report.BudgetMs ?? host.Session.Simulation.TickSeconds * 1000;
         var reading = report.Profile is null ? null : workload.Read(host.LocalWorld, host.Session.Simulation);
+        var chat = TakeChat();
         var sample = new Sample(report.At, report.Profile?.TickMs, report.SendsPerSecond, stats.Clients, budget, report.EffectiveSpeed,
-            reading?.WorkMs, reading?.ThresholdMs);
+            reading?.WorkMs, reading?.ThresholdMs, chat.Lines, chat.Characters);
 
         lock (_samples)
         {
@@ -60,8 +67,21 @@ sealed class ServerLoad(GameHost host, HubStats stats, int sendRate, ServerWorkl
     }
 
     /// <summary>
+    /// The players' chat lines and characters delivered since the last window stored.
+    /// </summary>
+    (long Lines, long Characters) TakeChat()
+    {
+        (long Lines, long Characters) now = (stats.ChatLines, stats.ChatCharacters);
+        var window = (now.Lines - _chatBefore.Lines, now.Characters - _chatBefore.Characters);
+        _chatBefore = now;
+
+        return window;
+    }
+
+    /// <summary>
     /// The samples after <paramref name="since"/> (Unix seconds; all of them without it) as rows of time, tick ms, sends a second, clients,
-    /// mean tick budget at 1x, effective speed, loop work and the active threshold at the window's end. The reference budget is the unshifted one.
+    /// mean tick budget at 1x, effective speed, loop work and the active threshold at the window's end, and the players' chat lines and
+    /// characters in the window. The reference budget is the unshifted one.
     /// </summary>
     internal IResult Samples(long? since)
     {
@@ -93,5 +113,7 @@ sealed class ServerLoad(GameHost host, HubStats stats, int sendRate, ServerWorkl
         Math.Round(s.EffectiveSpeed, 3),
         s.WorkMs is { } work ? Math.Round(work, 2) : null,
         s.ThresholdMs is { } threshold ? Math.Round(threshold, 2) : null,
+        s.ChatLines,
+        s.ChatCharacters,
     ];
 }

@@ -13,7 +13,7 @@ namespace Meitou.Simulation.Replication.Hub;
 /// is checked (its text, a mute, the rate, a Local message's speaker) and sent at once to the channel's audience, which the hub finds from the sender's
 /// seat, never from what the client says. Nothing is kept: a player sees what was said while they were seated.
 /// </summary>
-sealed class HubChat(HubSettings settings, HubModeration moderation) : IDisposable
+sealed class HubChat(HubSettings settings, HubModeration moderation, HubStats stats) : IDisposable
 {
     #region Messages
 
@@ -73,6 +73,7 @@ sealed class HubChat(HubSettings settings, HubModeration moderation) : IDisposab
             CustomChannelName = custom?.Name ?? "",
         };
         Send(message, audience);
+        stats.CountChat(line);
         string chLabel = custom is not null ? $"Custom({custom.Name})" : channel.ToString();
         Console.WriteLine($"chat      {chLabel} {client.LogName} to {audience.Count}: {line}");
     }

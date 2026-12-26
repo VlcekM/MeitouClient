@@ -160,6 +160,16 @@ public sealed class HubStats
     long _largestFrame;
 
     /// <summary>
+    /// Players' chat lines delivered.
+    /// </summary>
+    long _chatLines;
+
+    /// <summary>
+    /// The characters of the players' chat lines delivered.
+    /// </summary>
+    long _chatCharacters;
+
+    /// <summary>
     /// The time the capture of a send took on the tick thread (<see cref="ReplicationCapture.Take"/>).
     /// </summary>
     public Timing Capture { get; } = new();
@@ -236,6 +246,16 @@ public sealed class HubStats
     public long CommandsRefused => Interlocked.Read(ref _commandsRefused);
 
     /// <summary>
+    /// Players' chat lines delivered since the hub started (docs/replication.md "Chat"); the server's own lines are not counted.
+    /// </summary>
+    public long ChatLines => Interlocked.Read(ref _chatLines);
+
+    /// <summary>
+    /// The characters of <see cref="ChatLines"/>, each Unicode code point one (as translation services bill them), spaces included.
+    /// </summary>
+    public long ChatCharacters => Interlocked.Read(ref _chatCharacters);
+
+    /// <summary>
     /// Clients connected (in any phase).
     /// </summary>
     public int Clients { get; internal set; }
@@ -283,6 +303,27 @@ public sealed class HubStats
     internal void CountEventBytes(int bytes) => Interlocked.Add(ref _eventBytes, bytes);
 
     /// <summary>
+    /// Counts a player's chat line delivered: one line and its code points.
+    /// </summary>
+    internal void CountChat(string line)
+    {
+        Interlocked.Increment(ref _chatLines);
+        Interlocked.Add(ref _chatCharacters, CodePoints(line));
+    }
+
+    /// <summary>
+    /// The Unicode code points of <paramref name="text"/>: a character outside the Basic Multilingual Plane (an emoji) is one, not two.
+    /// </summary>
+    internal static int CodePoints(string text)
+    {
+        int count = 0;
+        var runes = text.EnumerateRunes();
+        while (runes.MoveNext()) count++;
+
+        return count;
+    }
+
+    /// <summary>
     /// Counts a frame dropped.
     /// </summary>
     internal void CountFrameDropped() => Interlocked.Increment(ref _framesDropped);
@@ -314,7 +355,8 @@ public sealed class HubStats
             + $"work {FanOutWork.Mean:0.00} ms, pump {Pump.Mean:0.00} (max {Pump.TakeMax():0.0}); "
             + $"{Sends} sends, {SkippedBusy} skipped, {Abandoned} abandoned, "
             + $"{FramesSent} frames, {FramesHeld} held, {FramesDropped} dropped, strides {Strides()}, commands {CommandsAccepted} taken {CommandsRefused} refused, "
-            + $"events {EventBytes / 1024.0:0.0} KB, largest frame {TakeLargestFrame() / 1024.0:0.0} KB{SeatSummary()}");
+            + $"events {EventBytes / 1024.0:0.0} KB, largest frame {TakeLargestFrame() / 1024.0:0.0} KB, "
+            + $"chat {ChatLines} lines {ChatCharacters} characters{SeatSummary()}");
     }
 
     /// <summary>

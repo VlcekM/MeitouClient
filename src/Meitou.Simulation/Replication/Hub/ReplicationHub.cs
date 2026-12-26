@@ -118,7 +118,7 @@ public sealed class ReplicationHub : IDisposable
         var rules = new HubRules(_settings.RulesFile, _replies, _moderation);
         _host = new HubHost(_settings, _replies, Allowlist, _moderation);
         var admins = new HubAdmins(_settings, _replies);
-        _chat = new HubChat(_settings, _moderation);
+        _chat = new HubChat(_settings, _moderation, Stats);
         _chatChannels = new HubChatChannels(_settings, _moderation);
         _chat.Channels = _chatChannels;
         admins.ChatChannels = _chatChannels;
