@@ -1913,6 +1913,7 @@ static partial class WorldFrame
         particles.LitDust = post.Options.LitDust;
         particles.DustNoon = gpu.Sky.NoonLight;
         particles.AmbientFactor = gpu.Sky.ParticleAmbient(particles.Lit);
+        particles.SkyColour = gpu.Sky.ParticleSky;
         particles.InteriorCut = gpu.InteriorMask;
         particles.SunShade = ShaftDarkening(post.Options, f.Light, f.Sun.Y) * ShaftCloudFade(Overcast(gpu));
         float pixelsPerUnit = post.ParticlePixelsPerUnit(f.Camera.Projection(f.Aspect, 1, 10).M22);

@@ -812,6 +812,11 @@ public sealed unsafe class SkyRenderer : IDisposable
     }
 
     /// <summary>
+    /// The sky's colour towards the sun, which tints the weather's particles (<see cref="Particles.ParticleRenderer.SkyColour"/>).
+    /// </summary>
+    public Vector3 ParticleSky => _state.Valid ? _state.CloudSun : Vector3.One;
+
+    /// <summary>
     /// The sun height the shadow pass tests against its cut-off (<see cref="ShadowPass.MinSunHeight"/>): the real sun's, but while the planet is
     /// lighting the land (planetshine on, some light of it) never under the horizon, so the shadows go on all night along the published direction.
     /// </summary>

@@ -214,14 +214,15 @@ sealed class HeadlessEffects : IEffectGroups
 
     /// <summary>
     /// One frame at <paramref name="seconds"/> of the game's effect clock: the level's building effects once read, the weather's inputs at the eye
-    /// (none in flight, <paramref name="heightOverGround"/> at the platoons' gate), then the groups advanced and stepped, as the renderer's frame does.
+    /// of <paramref name="camera"/> (none in flight, <paramref name="heightOverGround"/> of it at the platoons' gate), then the groups advanced and
+    /// stepped, as the renderer's frame does.
     /// </summary>
-    internal void Update(double seconds, Vector3 eye, Vector3 forward, float heightOverGround, WorldWeather? weather)
+    internal void Update(double seconds, WorldCamera camera, float heightOverGround, WorldWeather? weather)
     {
         TakeBuildingEffects();
-        FeedWeather(weather, eye, heightOverGround);
+        FeedWeather(weather, camera.Eye, heightOverGround);
 
-        var view = new EffectCamera(eye, forward);
+        var view = new EffectCamera(camera.Eye, camera.Forward) { Centre = camera.Centre };
         _groups.ApplyBurstMoves();
         _groups.Advance(view, Now(), _preload);
         float dt = double.IsNaN(_lastSeconds) ? 0 : (float)Math.Clamp(seconds - _lastSeconds, 0, 0.25);

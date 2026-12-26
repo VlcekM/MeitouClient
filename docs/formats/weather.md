@@ -75,14 +75,18 @@ Weather audio events: Rain_Start/End, Wind_Start/Stop; Rain_Intensity and Intens
 **Verified (decompiled):** replace region effect groups on weather change. Place units in random
 same-region cells' central 80%, ground height, up to ten altitude/slope tries (normal step12).
 Life is min/max; max0 immortal. POINT/lightning/wandering respawn while below count (count0 unlimited).
-GLOBAL count0 creates none; all units follow camera xz at ground+100, sphere wrap radius from
+GLOBAL creates one unit whatever the list's count says, as CAMERA does (**Verified (decompiled)**: the caller `FUN_1409dcaf0` hands the count to
+`FUN_140103210`, whose GLOBAL branch calls the constructor `FUN_1401030c0` without it; that one starts its base with count 1). The unit follows the
+camera's centre (the point it looks at, CameraClass `+0x58`; `FUN_140101dc0`) in xz at ground+100, sphere wrap radius from
 emitter size (restored units use1000). Out-of-radius particles move 1.5d toward camera travel,
 then random-reset if still >=sqrt(1.5)d. CAMERA groups create one unit regardless of count.
-GLOBAL_POINT R defaults1000: ground rings within R and R..2R, bounded at3*count, stop beyond4R.
+GLOBAL_POINT R defaults1000, around the same centre (`FUN_1401014f0`, `FUN_140104610`): ground rings within R and R..2R, bounded at3*count, stop beyond4R.
 Emitter wind factor=clamp((speed-min)/(max-min),0,1) when `max wind span rate` is above 0 and the effect is wind-affected; otherwise the rate is unchanged ([Wind on effects](#wind-on-effects)).
 Particle fade comes from affectors, fog volumes from effect fade/lifecycle.
+`sky colour multiplier` m above 0 (**Verified (decompiled)**, `FUN_1404079c0`, affector `FUN_1404085b0`): every particle's colour is multiplied by
+lerp(white, the sun colour, m), limited to 0..1; alpha stays. The sun colour is the sky's own, `sunColour` in [lighting](lighting.md).
 
-**Observed Meitou choices:** warm groups off-thread; camera-centric effects (`CAMERA*`, `GLOBAL`, `GLOBAL_POINT`, `POINT_LIGHTING`) follow the camera region with a 2 s region-change debounce and a 2.5 s alpha cross-fade on swaps, while spatial effects (`POINT`, `WANDERING*`) run per nearby region (entered within 9216 units, kept out to 12000) in each region's own cells; weather changes within a region immediate; static map-feature units immortal. Missing particle images/materials
+**Observed Meitou choices:** warm groups off-thread; camera-centric effects (`CAMERA*`, `GLOBAL`, `GLOBAL_POINT`, `POINT_LIGHTING`) follow the camera region with a 2 s region-change debounce and a 2.5 s alpha cross-fade on swaps, while spatial effects (`POINT`, `WANDERING*`) run per nearby region (entered within 9216 units, kept out to 12000) in each region's own cells; weather changes within a region immediate; static map-feature units immortal. The free camera, which looks at no point, gives its eye as the centre. Missing particle images/materials
 fall back to white. Fog-volume ground movement and effect lights are not fully implemented.
 **Verified** plugin constructor default quota500; ash techniques total1550. Denser original ash
 remains unexplained. Gameplay effects: [Effects on characters](#effects-on-characters); a rain collector's rain strength and a farm's rain water are the weather's `wetness`
