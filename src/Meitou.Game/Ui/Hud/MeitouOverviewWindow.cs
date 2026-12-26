@@ -9,10 +9,10 @@ using Meitou.Modding;
 namespace Meitou.Game.Ui.Hud;
 
 /// <summary>
-/// Native Meitou UI floating Overview window (<c>1160 × 854</c> logical units, wider than the original 866px layout for readable Map, Faction,
-/// node-based Research Tech Tree, Crafting, Squads, Dialogue, AI, Market, and Plots views; multiplayer Clan management sits inside the Faction
-/// tab). Features a draggable worn-parchment header, forged tab buttons synced to <c>FaithfulScreens</c>'s <c>TabsMain</c>, and smooth
-/// fade-and-glide open/close transitions on both Vulkan and Metal.
+/// Native Meitou UI floating Overview window (<c>1160 × 854</c> logical units, widening to <c>1640</c> on the Research tab so multi-tier tech trees
+/// fit without clipping; wider than the original 866px layout for readable Map, Faction, node-based Research Tech Tree, Crafting, Squads, Dialogue, AI,
+/// Market, and Plots views; multiplayer Clan management sits inside the Faction tab). Features a draggable worn-parchment header, forged tab buttons
+/// synced to <c>FaithfulScreens</c>'s <c>TabsMain</c>, and smooth fade-and-glide open/close transitions on both Vulkan and Metal.
 /// </summary>
 internal sealed class MeitouOverviewWindow
 {
@@ -22,6 +22,11 @@ internal sealed class MeitouOverviewWindow
     /// Logical window width (wider than the original 45%-width layout for spacious map, node tech tree, squads, and ledgers).
     /// </summary>
     const float LogicalWidth = 1160f;
+
+    /// <summary>
+    /// Expanded logical width used by the Research tab so multi-tier tech trees fit cleanly without clipping or truncation.
+    /// </summary>
+    const float ResearchLogicalWidth = 1640f;
 
     /// <summary>
     /// Logical parchment header height.
@@ -152,7 +157,7 @@ internal sealed class MeitouOverviewWindow
 
         float slideY = (1f - ease) * OpenSlidePx * s;
         MeitouPanelHelpers.AdvanceHeaderDrag(canvas, s, ref _dragging, ref _dragOffset, _dragStartMouse, _dragStartOffset);
-        var (winR, headR, bodyR) = ResolveBounds(viewportW, viewportH, s, slideY, canvas.Input.Pointer);
+        var (winR, headR, bodyR) = ResolveBounds(viewportW, viewportH, s, slideY, canvas.Input.Pointer, activeTab);
         if (isOpen) canvas.Input.RegisterOverlayHitArea(winR);
 
         canvas.Renderer.PushOpacity(ease);
@@ -215,9 +220,12 @@ internal sealed class MeitouOverviewWindow
     /// <summary>
     /// Computes the clamped screen-space unified window rectangle, folded parchment header band, and inner body region.
     /// </summary>
-    (UiRect Win, UiRect Head, UiRect Body) ResolveBounds(float viewportW, float viewportH, float s, float slideY, Vector2 pointer)
+    (UiRect Win, UiRect Head, UiRect Body) ResolveBounds(float viewportW, float viewportH, float s, float slideY, Vector2 pointer, int activeTab)
     {
-        float w = LogicalWidth * s;
+        float logicalW = activeTab == TutorialPanel.ResearchTab
+            ? MathF.Min(ResearchLogicalWidth, MathF.Max(LogicalWidth, (viewportW - 24f) / s))
+            : LogicalWidth;
+        float w = logicalW * s;
         float h = LogicalHeight * s;
         float headH = HeadHeight * s;
         float insetX = 10f * s;

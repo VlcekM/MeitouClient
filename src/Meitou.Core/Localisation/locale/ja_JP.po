@@ -8019,8 +8019,8 @@ msgstr "製作可能なアイテムがありません。設計図を購入する
 msgid "No research available"
 msgstr "利用可能な研究はありません"
 
-msgid "No research queued. Double-click an available parchment node or use Queue Research."
-msgstr "研究キューは空です。研究可能な羊皮紙ノードをダブルクリックするか、研究を追加してください。"
+msgid "No research queued. Click an available parchment node or use Queue Research."
+msgstr "研究キューは空です。研究可能な羊皮紙ノードをクリックするか、研究を追加してください。"
 
 msgid "Queue"
 msgstr "キュー"

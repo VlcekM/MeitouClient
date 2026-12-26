@@ -8025,8 +8025,8 @@ msgstr "Нет доступных предметов. Купите чертеж�
 msgid "No research available"
 msgstr "Нет доступных исследований"
 
-msgid "No research queued. Double-click an available parchment node or use Queue Research."
-msgstr "Очередь исследований пуста. Дважды нажмите на доступный узел или кнопку добавления в очередь."
+msgid "No research queued. Click an available parchment node or use Queue Research."
+msgstr "Очередь исследований пуста. Нажмите на доступный узел или кнопку добавления в очередь."
 
 msgid "Queue"
 msgstr "Очередь"

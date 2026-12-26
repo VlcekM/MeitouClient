@@ -8000,8 +8000,8 @@ msgstr "Немає предметів для виготовлення. Треб�
 msgid "No research available"
 msgstr "Немає доступних досліджень"
 
-msgid "No research queued. Double-click an available parchment node or use Queue Research."
-msgstr "Черга досліджень порожня. Двічі клацніть доступний вузол пергаменту або скористайтеся \"Поставити дослідження в чергу\"."
+msgid "No research queued. Click an available parchment node or use Queue Research."
+msgstr "Черга досліджень порожня. Клацніть доступний вузол пергаменту або скористайтеся \"Поставити дослідження в чергу\"."
 
 msgid "Queue"
 msgstr "Черга"

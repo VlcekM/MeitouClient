@@ -8837,8 +8837,8 @@ msgstr "暂无可制作物品。请购买蓝图或研究新项目后在此制作
 msgid "No research available"
 msgstr "暂无可用研究"
 
-msgid "No research queued. Double-click an available parchment node or use Queue Research."
-msgstr "研究队列为空。双击可研究的羊皮纸节点或点击加入研究队列。"
+msgid "No research queued. Click an available parchment node or use Queue Research."
+msgstr "研究队列为空。点击可研究的羊皮纸节点或点击加入研究队列。"
 
 msgid "Queue"
 msgstr "队列"

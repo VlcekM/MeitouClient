@@ -8446,8 +8446,8 @@ msgstr "Nenhum item disponível para criar. Compre projetos ou pesquise novos it
 msgid "No research available"
 msgstr "Nenhuma pesquisa disponível"
 
-msgid "No research queued. Double-click an available parchment node or use Queue Research."
-msgstr "Nenhuma pesquisa na fila. Clique duas vezes em um nó de pergaminho disponível ou use Adicionar pesquisa."
+msgid "No research queued. Click an available parchment node or use Queue Research."
+msgstr "Nenhuma pesquisa na fila. Clique em um nó de pergaminho disponível ou use Adicionar pesquisa."
 
 msgid "Queue"
 msgstr "Fila"

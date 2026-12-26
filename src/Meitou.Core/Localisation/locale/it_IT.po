@@ -8022,8 +8022,8 @@ msgstr "Nessun oggetto creabile. Acquista progetti o ricerca nuovi oggetti per c
 msgid "No research available"
 msgstr "Nessuna ricerca disponibile"
 
-msgid "No research queued. Double-click an available parchment node or use Queue Research."
-msgstr "Nessuna ricerca in coda. Fai doppio clic su un nodo su pergamena disponibile o usa Accoda ricerca."
+msgid "No research queued. Click an available parchment node or use Queue Research."
+msgstr "Nessuna ricerca in coda. Fai clic su un nodo su pergamena disponibile o usa Accoda ricerca."
 
 msgid "Queue"
 msgstr "Coda"

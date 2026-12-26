@@ -8022,8 +8022,8 @@ msgstr "Aucun objet à fabriquer. Achetez des plans ou recherchez de nouveaux ob
 msgid "No research available"
 msgstr "Aucune recherche disponible"
 
-msgid "No research queued. Double-click an available parchment node or use Queue Research."
-msgstr "Aucune recherche en file. Double-cliquez sur un nœud en parchemin disponible ou utilisez Lancer la recherche."
+msgid "No research queued. Click an available parchment node or use Queue Research."
+msgstr "Aucune recherche en file. Cliquez sur un nœud en parchemin disponible ou utilisez Lancer la recherche."
 
 msgid "Queue"
 msgstr "File"

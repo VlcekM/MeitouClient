@@ -52,8 +52,8 @@ internal sealed class OverviewTechTreeTab
     /// <summary>
     /// Node card dimensions and spacing in graph units (with thumbnails vs compact text-only).
     /// </summary>
-    const float FullNodeW = 224f, FullNodeH = 68f, CompactNodeW = 196f, CompactNodeH = 44f;
-    const float ColGap = 48f, RowGap = 12f, GraphPadX = 28f, GraphPadY = 44f;
+    const float FullNodeW = 224f, FullNodeH = 68f, CompactNodeW = 204f, CompactNodeH = 48f;
+    const float ColGap = 38f, RowGap = 12f, GraphPadX = 20f, GraphPadY = 44f;
 
     /// <summary>
     /// Minimum and maximum tree canvas zoom levels.
@@ -132,9 +132,12 @@ internal sealed class OverviewTechTreeTab
     string? _centerOnId;
 
     /// <summary>
-    /// Active canvas pan drag last pointer position (null when not dragging).
+    /// Active canvas pan drag last pointer position (null when not dragging), initial press position, and whether the drag exceeded the click
+    /// threshold (so panning from a node never triggers a click or queues research).
     /// </summary>
     Vector2? _panLast;
+    Vector2 _panStart;
+    bool _panDragged;
 
     /// <summary>
     /// Where the left button went down on the canvas away from every node, while it has not moved past the drag threshold (null otherwise): a
@@ -780,20 +783,16 @@ internal sealed class OverviewTechTreeTab
     {
         var hitR = r.Intersect(clipR);
         ulong id = KitMotion.Id(0x7850u, layoutIdx);
-        var (_, _, clicked, dbl, _) = hitR.Width > 0f && hitR.Height > 0f
+        var (_, _, clicked, _, _) = hitR.Width > 0f && hitR.Height > 0f
             ? canvas.Input.Interact(id, hitR, focusable: true)
             : (false, false, false, false, false);
 
-        if (clicked)
+        if (clicked && !_panDragged)
         {
             _selectedId = node.Id;
             player.Production.ResearchFocus = node.Id;
-        }
-
-        if (dbl && node.State == ResearchTreeNodeState.Available)
-        {
-            player.Production.ResearchFocus = node.Id;
-            player.Say(new QueueResearch(node.Id) { Tick = player.Session.CommandTick });
+            if (node.State == ResearchTreeNodeState.Available)
+                player.Say(new QueueResearch(node.Id) { Tick = player.Session.CommandTick });
         }
 
         float alpha = onLineage ? 1f : 0.42f;
@@ -828,8 +827,8 @@ internal sealed class OverviewTechTreeTab
 
         float padX = 7f * effScale;
         float padY = (_showThumbnails ? 5f : 4.5f) * effScale;
-        float titlePx = MathF.Max(9.5f, 11.5f * effScale);
-        float metaPx = MathF.Max(8.5f, 9.8f * effScale);
+        float titlePx = MathF.Max(9.5f, 12f * effScale);
+        float metaPx = MathF.Max(8.5f, 10.2f * effScale);
 
         // Optional left-side unlock thumbnail (only shown when Thumbnails toggle is enabled)
         float textLeft = r.X + padX;
@@ -1185,7 +1184,7 @@ internal sealed class OverviewTechTreeTab
     {
         string msg = research.BenchLevel <= 0
             ? Loc.Tr("You currently have no research facilities. Build a research bench and assign someone to work there.")
-            : Loc.Tr("No research queued. Double-click an available parchment node or use Queue Research.");
+            : Loc.Tr("No research queued. Click an available parchment node or use Queue Research.");
         canvas.Renderer.DrawWrappedText(msg, innerR.X + 6f * s, innerR.Y + 8f * s, innerR.Width - 12f * s, 11.5f * s,
             research.BenchLevel <= 0 ? canvas.Tokens.BadBright : canvas.Tokens.GreyedBright, 1.5f * s);
     }
@@ -1709,7 +1708,7 @@ internal sealed class OverviewTechTreeTab
         float qSz = 20f * s;
         float hitW = isAvailable ? MathF.Max(20f, r.Width - qSz - 10f * s) : r.Width;
         var hitR = new UiRect(r.X, r.Y, hitW, r.Height).Intersect(clipR);
-        var (hovered, _, clicked, dbl, _) = hitR.Width > 0f && hitR.Height > 0f
+        var (hovered, _, clicked, _, _) = hitR.Width > 0f && hitR.Height > 0f
             ? canvas.Input.Interact(KitMotion.Id(0x79B0u, idx), hitR, focusable: true)
             : (false, false, false, false, false);
 
@@ -1718,12 +1717,8 @@ internal sealed class OverviewTechTreeTab
         {
             _selectedId = node.Id;
             player.Production.ResearchFocus = node.Id;
-        }
-
-        if (dbl && isAvailable)
-        {
-            player.Production.ResearchFocus = node.Id;
-            player.Say(new QueueResearch(node.Id) { Tick = player.Session.CommandTick });
+            if (isAvailable)
+                player.Say(new QueueResearch(node.Id) { Tick = player.Session.CommandTick });
         }
 
         var (fill, rim) = node.State switch
@@ -2155,7 +2150,11 @@ internal sealed class OverviewTechTreeTab
         }
 
         if (inside && (input.LeftJustPressed || input.MiddleJustPressed))
+        {
             _panLast = ptr;
+            _panStart = ptr;
+            _panDragged = false;
+        }
 
         if (_panLast is { } prev)
         {
@@ -2164,6 +2163,7 @@ internal sealed class OverviewTechTreeTab
                 var delta = ptr - prev;
                 _pan += delta / MathF.Max(0.1f, _zoom * s);
                 _panLast = ptr;
+                if (Vector2.Distance(ptr, _panStart) >= PlayerInterface.DragThreshold) _panDragged = true;
             }
             else
             {
@@ -2221,13 +2221,15 @@ internal sealed class OverviewTechTreeTab
     {
         if (_layout.GraphWidth <= 1f || _layout.GraphHeight <= 1f) return;
 
-        float zx = canvasR.Width / (_layout.GraphWidth * s);
-        float zy = (canvasR.Height - 26f * s) / (_layout.GraphHeight * s);
-        _zoom = Math.Clamp(MathF.Min(zx, zy), 0.58f, 1.00f);
+        float viewW = MathF.Max(20f, canvasR.Width - 6f * s);
+        float viewH = MathF.Max(20f, canvasR.Height - 32f * s);
+        float zx = viewW / (_layout.GraphWidth * s);
+        float zy = viewH / (_layout.GraphHeight * s);
+        _zoom = Math.Clamp(MathF.Min(zx, zy), MinZoom, 1.00f);
 
         float eff = _zoom * s;
-        float freeX = canvasR.Width / eff - _layout.GraphWidth;
-        float freeY = (canvasR.Height - 26f * s) / eff - _layout.GraphHeight;
+        float freeX = viewW / eff - _layout.GraphWidth;
+        float freeY = viewH / eff - _layout.GraphHeight;
         _pan = new Vector2(MathF.Max(0f, freeX * 0.5f), MathF.Max(0f, freeY * 0.25f));
     }
 

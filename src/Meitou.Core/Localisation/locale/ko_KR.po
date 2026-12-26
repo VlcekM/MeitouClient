@@ -8019,8 +8019,8 @@ msgstr "제작할 수 있는 아이템이 없습니다. 설계도를 구매하�
 msgid "No research available"
 msgstr "가능한 연구가 없습니다"
 
-msgid "No research queued. Double-click an available parchment node or use Queue Research."
-msgstr "예약된 연구가 없습니다. 연구 가능한 양피지 노드를 더블클릭하거나 연구 예약을 누르세요."
+msgid "No research queued. Click an available parchment node or use Queue Research."
+msgstr "예약된 연구가 없습니다. 연구 가능한 양피지 노드를 클릭하거나 연구 예약을 누르세요."
 
 msgid "Queue"
 msgstr "대기열"

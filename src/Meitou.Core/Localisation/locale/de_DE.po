@@ -8016,8 +8016,8 @@ msgstr "Keine Gegenstände herstellbar. Kaufe Baupläne oder erforsche neue Gege
 msgid "No research available"
 msgstr "Keine Forschung verfügbar"
 
-msgid "No research queued. Double-click an available parchment node or use Queue Research."
-msgstr "Keine Forschung in der Warteschlange. Doppelklicke auf einen verfügbaren Pergamentknoten oder nutze Forschung einreihen."
+msgid "No research queued. Click an available parchment node or use Queue Research."
+msgstr "Keine Forschung in der Warteschlange. Klicke auf einen verfügbaren Pergamentknoten oder nutze Forschung einreihen."
 
 msgid "Queue"
 msgstr "Warteschlange"

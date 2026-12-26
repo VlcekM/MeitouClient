@@ -8022,8 +8022,8 @@ msgstr "No hay objetos disponibles para fabricar. Compra planos o investiga nuev
 msgid "No research available"
 msgstr "No hay investigaciones disponibles"
 
-msgid "No research queued. Double-click an available parchment node or use Queue Research."
-msgstr "No hay investigaciones en cola. Haz doble clic en un nodo de pergamino disponible o usa Añadir investigación."
+msgid "No research queued. Click an available parchment node or use Queue Research."
+msgstr "No hay investigaciones en cola. Haz clic en un nodo de pergamino disponible o usa Añadir investigación."
 
 msgid "Queue"
 msgstr "Cola"
