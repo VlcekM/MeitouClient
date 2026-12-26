@@ -650,6 +650,22 @@ internal sealed unsafe class MeitouUiRenderer : IDisposable
     }
 
     /// <summary>
+    /// Draws a radio ring and its selected dot from the same pixel-aligned square.
+    /// </summary>
+    public void RadioIndicator(UiRect r, Vector4 colour, bool selected)
+    {
+        float diameter = MathF.Max(1f, MathF.Round(MathF.Min(r.Width, r.Height)));
+        float x = MathF.Round(r.X + (r.Width - diameter) * 0.5f + _offset.X) - _offset.X;
+        float y = MathF.Round(r.Y + (r.Height - diameter) * 0.5f + _offset.Y) - _offset.Y;
+        Rect(new UiRect(x, y, diameter, diameter), Vector4.Zero, diameter * 0.5f, colour);
+        if (!selected || diameter < 3f) return;
+
+        float inset = Math.Clamp(MathF.Round(diameter * (3f / 14f)), 1f, (diameter - 1f) * 0.5f);
+        float dot = diameter - 2f * inset;
+        Rect(new UiRect(x + inset, y + inset, dot, dot), colour, dot * 0.5f);
+    }
+
+    /// <summary>
     /// Draws a vertical linear gradient rounded rectangle from <paramref name="top"/> to <paramref name="bottom"/>.
     /// </summary>
     public void GradientRect(UiRect r, Vector4 top, Vector4 bottom, float radius = 0f)

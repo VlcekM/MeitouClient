@@ -15,15 +15,15 @@ sealed class SmithViewCache(GameDatabase db)
     /// <summary>
     /// A bench's view and every value it was made from.
     /// </summary>
-    sealed record Entry(Machine Machine, CharacterId Smith, string Name, float Level, int Penalty, CraftOption[] Queue, CraftSmithView View)
+    sealed record Entry(Machine Machine, CharacterId Smith, string Name, float Level, int Penalty, int? FrontLevel, CraftOption[] Queue, CraftSmithView View)
     {
         /// <summary>
         /// Whether the view was made from these values (the level by its bits, the queued options by value).
         /// </summary>
-        public bool Matches(Machine machine, CharacterId smith, string name, float level, int penalty, List<CraftJob> queue)
+        public bool Matches(Machine machine, CharacterId smith, string name, float level, int penalty, int? frontLevel, List<CraftJob> queue)
         {
             if (!ReferenceEquals(Machine, machine) || Smith != smith || !string.Equals(Name, name, StringComparison.Ordinal)) return false;
-            if (!Level.Equals(level) || Penalty != penalty || Queue.Length != queue.Count) return false;
+            if (!Level.Equals(level) || Penalty != penalty || FrontLevel != frontLevel || Queue.Length != queue.Count) return false;
 
             for (int i = 0; i < Queue.Length; i++)
                 if (!Queue[i].Equals(queue[i].Option)) return false;
@@ -92,7 +92,8 @@ sealed class SmithViewCache(GameDatabase db)
                 || world.Characters.Cold(m.Smith.Slot) is not { Stats: { } stats, Medical: { } medical } cold) continue;
             var (level, penalty) = World.EffectiveSkill(cold, medical, stats, (StatsEnumerated)m.Data.Stat);
 
-            if (_entries.TryGetValue(m.Site, out var entry) && entry.Matches(m, m.Smith, cold.Name, level, penalty, state.Queue))
+            int? frontLevel = state.NextCraft?.Option.Level;
+            if (_entries.TryGetValue(m.Site, out var entry) && entry.Matches(m, m.Smith, cold.Name, level, penalty, frontLevel, state.Queue))
             {
                 _fresh.Add((m.Site, entry));
                 continue;
@@ -100,7 +101,7 @@ sealed class SmithViewCache(GameDatabase db)
 
             string smithName = world.ShownName(cold, ShownPlace.Window);
             var view = new CraftSmithView(smithName, (int)level, penalty, Predictions(m, bench, state, level)) { Stat = m.Data.Stat };
-            _fresh.Add((m.Site, new Entry(m, m.Smith, cold.Name, level, penalty, [.. state.Queue.Select(j => j.Option)], view)));
+            _fresh.Add((m.Site, new Entry(m, m.Smith, cold.Name, level, penalty, frontLevel, [.. state.Queue.Select(j => j.Option)], view)));
             changed = true;
         }
 
@@ -130,12 +131,16 @@ sealed class SmithViewCache(GameDatabase db)
     List<CraftPrediction> Predictions(Machine m, CraftBench bench, CraftState state, float level)
     {
         // FUN_1402b5900 reads the first queued craft whichever one is hovered.
-        int critical = state.Queue.Count == 0
-            ? 0
-            : Math.Clamp((int)(CraftBench.CriticalChance(level, m.Data.Stat, state.Queue[0].Option.Level) * 100), 0, 100);
+        int critical = state.NextCraft is { } next
+            ? Math.Clamp((int)(CraftBench.CriticalChance(level, m.Data.Stat, next.Option.Level) * 100), 0, 100)
+            : 0;
 
         var entries = new List<CraftPrediction>(state.Queue.Count);
-        foreach (var job in state.Queue) entries.Add(Prediction(bench, job.Option, level, critical));
+        foreach (var job in state.Queue)
+        {
+            int chance = job.Bill is null ? critical : Math.Clamp((int)(CraftBench.CriticalChance(level, m.Data.Stat, job.Option.Level) * 100), 0, 100);
+            entries.Add(Prediction(bench, job.Option, level, chance));
+        }
         return entries;
     }
 
@@ -155,6 +160,8 @@ sealed class SmithViewCache(GameDatabase db)
                 {
                     Model = model.Model is { } id ? db.Find(id)?.ShownName() ?? id : "",
                     ModelChanged = model.Model != option.Model,
+                    ModelId = model.Model,
+                    ModelLevel = model.Level,
                     MaterialCost = db.Find(option.Item)?.GetInt("material cost", 4) ?? 4,
                     Critical = critical,
                 };

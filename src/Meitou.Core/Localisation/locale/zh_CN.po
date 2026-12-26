@@ -14304,3 +14304,40 @@ msgstr "活跃的玩家前哨会在每日午夜按等级缴纳维护费（不会
 
 msgid "You restarted less than five minutes ago. You can restart again in {1,num} seconds."
 msgstr "距离上次重新开始不到五分钟。{1,num} 秒后可以再次重新开始。"
+
+msgid "Target {1,num}"
+msgstr "目标 {1,num}"
+
+msgid "Bill name"
+msgstr "制作指令名称"
+
+msgid "Added by"
+msgstr "添加来源"
+
+msgid "Base game"
+msgstr "基础游戏"
+
+msgid "In stock: {1,num}"
+msgstr "库存：{1,num}"
+
+msgid "Required tech level"
+msgstr "所需科技等级"
+
+msgid "Item research"
+msgstr "物品研究"
+
+msgid "Model research"
+msgstr "型号研究"
+
+msgid "Craft a fixed amount"
+msgstr "制作固定数量"
+
+msgid "Craft until in stock"
+msgstr "制作至目标库存"
+
+msgid "Unpause at"
+msgstr "恢复时的库存量"
+
+msgid "Bill total ({1,num})"
+msgstr "制作指令合计（{1,num}）"
+

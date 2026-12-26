@@ -236,10 +236,12 @@ sealed class MachineViewCache
     void RecordCraft(CraftState craft)
     {
         Number(craft.QueueRevision);
+        Ref(craft.BillStock);
         Number(craft.Queue.Count);
         foreach (var job in craft.Queue)
         {
             Ref(job.Recipe);
+            Ref(job.Bill);
             Real(job.Progress);
         }
 

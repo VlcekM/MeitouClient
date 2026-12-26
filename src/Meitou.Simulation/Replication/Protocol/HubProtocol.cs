@@ -896,8 +896,11 @@ public static class HubProtocol
     /// Version 133 sends the effective daily outpost prices for tiers 0 through 3 in the world rules.
     /// Version 134 adds <see cref="Construction.BuildingSnapshot.ExpiryGameHours"/> for in-game hour decay of standalone camp items, one-off
     /// furniture and empty build plans.
+    /// Version 135 adds crafting bills: <see cref="Production.AdjustCraftBill"/>, <see cref="Production.EditCraftBill"/>, a bill's id and settings
+    /// on <see cref="Production.QueueCraft"/>, grouped <see cref="Production.MoveCraft"/> and <see cref="Production.CancelCraft"/>, and the bills and
+    /// settlement stock in each bench's craft view.
     /// </summary>
-    public const int Version = 134;
+    public const int Version = 135;
 
     /// <summary>
     /// The first <see cref="Version"/> whose servers answer a <see cref="ClientMessage.ModList"/>.

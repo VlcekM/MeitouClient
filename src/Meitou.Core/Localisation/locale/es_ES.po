@@ -13505,3 +13505,40 @@ msgstr "Los puestos activos pagan mantenimiento diario según su nivel a mediano
 
 msgid "You restarted less than five minutes ago. You can restart again in {1,num} seconds."
 msgstr "Has reiniciado hace menos de cinco minutos. Podrás volver a reiniciar en {1,num} segundos."
+
+msgid "Target {1,num}"
+msgstr "Objetivo: {1,num}"
+
+msgid "Bill name"
+msgstr "Nombre del encargo"
+
+msgid "Added by"
+msgstr "Añadido por"
+
+msgid "Base game"
+msgstr "Juego base"
+
+msgid "In stock: {1,num}"
+msgstr "En existencias: {1,num}"
+
+msgid "Required tech level"
+msgstr "Nivel tecnológico requerido"
+
+msgid "Item research"
+msgstr "Investigación del objeto"
+
+msgid "Model research"
+msgstr "Investigación del modelo"
+
+msgid "Craft a fixed amount"
+msgstr "Fabricar una cantidad fija"
+
+msgid "Craft until in stock"
+msgstr "Fabricar hasta alcanzar las existencias objetivo"
+
+msgid "Unpause at"
+msgstr "Reanudar con"
+
+msgid "Bill total ({1,num})"
+msgstr "Total del encargo ({1,num})"
+

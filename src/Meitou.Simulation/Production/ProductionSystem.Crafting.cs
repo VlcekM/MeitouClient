@@ -103,10 +103,96 @@ public sealed partial class ProductionSystem
         if (world.Machines.Find(order.Site) is not { Craft: { } state, Data.Craft: { } bench } m) return;
         var research = BenchOwnerResearch(world, m);
         if (bench.Options.FirstOrDefault(o => o.Key == order.Option) is not { } option || !CanCraft(research, bench, option)) return;
-        for (int i = 0; i < Math.Max(1, order.Count) && state.Queue.Count < MaxCraftQueue; i++) state.Queue.Add(new CraftJob(RecipeOf(m, option)));
+        if (state.Queue.Count >= MaxCraftQueue) return;
+
+        var recipe = RecipeOf(m, option);
+        if (order.BillId != Guid.Empty)
+        {
+            if (state.Queue.Any(job => job.Bill?.Id == order.BillId)) return;
+
+            var settings = (order.BillSettings ?? new("", Math.Max(1, order.Count))).Normalize();
+            state.Repeat = false;
+            state.Queue.Add(new CraftJob(recipe) { Bill = new(order.BillId, settings) });
+        }
+        else
+        {
+            for (int i = 0; i < Math.Max(1, order.Count) && state.Queue.Count < MaxCraftQueue; i++)
+                state.Queue.Add(new CraftJob(recipe));
+        }
         state.QueueRevision++;
-        Bind(world, m, state, state.Queue[0]);
+        if (order.BillId != Guid.Empty) RefreshCraftBills(world);
+        if (state.NextCraft is { } next) Bind(world, m, state, next);
         world.Machines.Touch();
+    }
+
+    /// <summary>
+    /// Adjusts a bill while preserving its progress and place in the queue.
+    /// </summary>
+    void AdjustBill(World world, AdjustCraftBill order)
+    {
+        if (order.Delta is not (-1 or 1) || world.Machines.Find(order.Site)?.Craft is not { } state
+            || state.Queue.Find(job => job.Bill?.Id == order.BillId)?.Bill is not { } bill) return;
+
+        var settings = bill.Settings;
+        int quantity = (int)Math.Clamp((long)(settings.StockTarget ?? settings.Remaining) + order.Delta, 0, int.MaxValue);
+        settings = settings.StockTarget.HasValue ? settings with { StockTarget = quantity } : settings with { Remaining = quantity };
+        EditBill(world, new(order.Site, order.BillId, settings) { Tick = order.Tick });
+    }
+
+    /// <summary>
+    /// Applies an edit to the matching bill, keeping any in-progress work.
+    /// </summary>
+    void EditBill(World world, EditCraftBill order)
+    {
+        if (world.Machines.Find(order.Site) is not { Craft: { } state } m || order.Settings is null
+            || state.Queue.Find(job => job.Bill?.Id == order.BillId) is not { Bill: { } bill } job) return;
+
+        var settings = order.Settings.Normalize();
+        if (order.PreserveRemaining) settings = settings with { Remaining = bill.Settings.Remaining };
+        bool keepPause = settings.StockTarget == bill.Settings.StockTarget && settings.ResumeAt == bill.Settings.ResumeAt;
+        job.Bill = bill with { Settings = settings, StockPaused = keepPause && bill.StockPaused };
+        RefreshCraftBills(world);
+        if (state.NextCraft is { } next) Bind(world, m, state, next);
+        world.Machines.Touch();
+    }
+
+    /// <summary>
+    /// Gives isolated benches only their own stock and groups settlement machines by owner and town.
+    /// </summary>
+    (int Owner, int Town, string? LevelTown, string? Isolated) BillSettlement(World world, Machine machine)
+    {
+        var site = Site(world, machine.Site);
+        if (site is { Town: > 0 }) return (site.Owner, site.Town, null, null);
+        if (site is { LevelTown.Id: { } level }) return (site.Owner, 0, level, null);
+        return (site?.Owner ?? -1, 0, null, site?.Parent ?? machine.Site);
+    }
+
+    /// <summary>
+    /// Recounts each settlement with crafting bills once and updates its stock-target latches.
+    /// </summary>
+    void RefreshCraftBills(World world)
+    {
+        var benches = world.Machines.All.Where(m => m.Craft is { } craft && craft.Queue.Exists(job => job.Bill is not null)).ToList();
+        if (benches.Count == 0) return;
+
+        var counts = benches.Select(m => BillSettlement(world, m)).Distinct()
+            .ToDictionary(key => key, _ => new Dictionary<string, int>(StringComparer.Ordinal));
+        foreach (var machine in world.Machines.All)
+            if (counts.TryGetValue(BillSettlement(world, machine), out var stock)) CraftStock.AddMachine(stock, machine);
+
+        foreach (var machine in benches)
+        {
+            var craft = machine.Craft!;
+            var stock = counts[BillSettlement(world, machine)];
+            if (stock.Count != craft.BillStock.Count || stock.Any(item => craft.BillStock.GetValueOrDefault(item.Key) != item.Value))
+                craft.BillStock = stock;
+
+            var before = craft.NextCraft;
+            foreach (var job in craft.Queue)
+                if (job.Bill is { } bill) job.Bill = bill.WithStock(stock.GetValueOrDefault(job.Option.Item));
+
+            if (craft.NextCraft is { } next && next != before) Bind(world, machine, craft, next);
+        }
     }
 
     /// <summary>
@@ -114,10 +200,15 @@ public sealed partial class ProductionSystem
     /// </summary>
     void CancelCraft(World world, CancelCraft order)
     {
-        if (world.Machines.Find(order.Site) is not { Craft: { } state } m || order.Index < 0 || order.Index >= state.Queue.Count) return;
-        state.Queue.RemoveAt(order.Index);
+        if (world.Machines.Find(order.Site) is not { Craft: { } state } m) return;
+        if (order.BillId == Guid.Empty && order.ExpectedRevision is { } revision && state.QueueRevision != revision) return;
+
+        int index = order.BillId == Guid.Empty ? order.Index : state.Queue.FindIndex(job => job.Bill?.Id == order.BillId);
+        if ((uint)index >= (uint)state.Queue.Count) return;
+
+        state.Queue.RemoveAt(index);
         state.QueueRevision++;
-        if (state.Queue.Count > 0) Bind(world, m, state, state.Queue[0]);
+        if (state.NextCraft is { } next) Bind(world, m, state, next);
         world.Machines.Touch();
     }
 
@@ -130,14 +221,19 @@ public sealed partial class ProductionSystem
         if (order.ExpectedRevision is { } revision && state.QueueRevision != revision) return;
 
         var queue = state.Queue;
-        bool inRange = (uint)order.From < (uint)queue.Count && (uint)order.To < (uint)queue.Count;
-        if (order.From == order.To || !inRange || !queue.Select(job => job.Option.Key).SequenceEqual(order.Expected)) return;
+        bool inRange = (uint)order.From < (uint)queue.Count && (uint)order.To < (uint)queue.Count
+            && order.Count > 0 && order.Count <= queue.Count - order.From;
+        if (!inRange || order.To >= order.From && order.To < order.From + order.Count
+            || !queue.Select(job => job.Option.Key).SequenceEqual(order.Expected)) return;
 
-        var job = queue[order.From];
-        queue.RemoveAt(order.From);
-        queue.Insert(order.To, job);
+        var jobs = queue.GetRange(order.From, order.Count);
+        if (jobs.Any(job => job.Option.Key != jobs[0].Option.Key)) return;
+
+        int insert = order.To < order.From ? order.To : order.To - order.Count + 1;
+        queue.RemoveRange(order.From, order.Count);
+        queue.InsertRange(insert, jobs);
         state.QueueRevision++;
-        Bind(world, machine, state, queue[0]);
+        if (state.NextCraft is { } next) Bind(world, machine, state, next);
         world.Machines.Touch();
     }
 
@@ -308,14 +404,15 @@ public sealed partial class ProductionSystem
 
         foreach (var m in world.Machines.All)
         {
-            if (m.Craft is not { Queue.Count: > 1 } state || !Held(world, m, state.Queue[0].Option.Item)) continue;
+            if (m.Craft is not { NextCraft: { } front } state || !Held(world, m, front.Option.Item)) continue;
 
-            int k = state.Queue.FindIndex(j => !Held(world, m, j.Option.Item));
+            int k = state.Queue.FindIndex(j => j.Runnable && !Held(world, m, j.Option.Item));
             if (k <= 0) continue;
 
             var job = state.Queue[k];
             state.Queue.RemoveAt(k);
             state.Queue.Insert(0, job);
+            state.QueueRevision++;
             Bind(world, m, state, job);
             world.Machines.Touch();
         }
@@ -330,13 +427,11 @@ public sealed partial class ProductionSystem
     bool CraftStep(World world, Machine m, float skill, float s, float dt, bool fast)
     {
         var state = m.Craft!;
-        if (state.Queue.Count == 0)
+        if (state.NextCraft is not { } job)
         {
             m.Status = 0;
             return false;
         }
-
-        var job = state.Queue[0];
 
         // Every queued item held (FrontUnheld brought any other forward): the bench waits (a code mod's production hold).
         if (Held(world, m, job.Option.Item)) return false;
@@ -431,8 +526,20 @@ public sealed partial class ProductionSystem
         // (FUN_1402bcac0 through Item slot 0x2c0, which only the Gear classes answer: Verified, decompile and vtables).
         if (made is not null && option.Kind is not (CraftKind.Item or CraftKind.Backpack)) CraftSignature.Sign(world, made, m.Smith);
 
-        state.Queue.RemoveAt(0);
-        state.QueueRevision++;
+        if (job.Bill is { } bill)
+        {
+            if (made is not null && !bill.Settings.StockTarget.HasValue)
+                job.Bill = bill with { Settings = bill.Settings with { Remaining = Math.Max(0, bill.Settings.Remaining - 1) } };
+            job.Progress = 0;
+            job.Critical = 2;
+        }
+        else
+        {
+            state.Queue.Remove(job);
+            state.QueueRevision++;
+            if (state.Repeat) state.Queue.Add(new CraftJob(RecipeOf(m, option)));
+        }
+
         if (made is not null)
         {
             ItemCreatedObservers.Report(world, ItemCreatedKind.Crafted, made, m.Smith);
@@ -445,7 +552,11 @@ public sealed partial class ProductionSystem
             world.Economy?.Produced(world, Site(world, m)?.Owner ?? -1, m, 1, made);
         }
 
-        if (state.Repeat) state.Queue.Add(new CraftJob(RecipeOf(m, option)));
+        if (made is not null && world.Machines.All.Any(machine => machine.Craft is { } craft
+            && craft.Queue.Exists(entry => entry.Option.Item == option.Item && entry.Bill?.Settings.StockTarget is not null)))
+            RefreshCraftBills(world);
+
+        if (job.Bill is not null && state.NextCraft is { } next) Bind(world, m, state, next);
         world.Machines.Touch();
     }
 
@@ -625,6 +736,11 @@ public sealed partial class ProductionSystem
         var view = new CraftOptionView(option.Key, recipe.ShownName(_db), option.Kind, option.Level, recipe.Hours, inputs, can)
         {
             Product = Product(option) is { } made ? InventoryItemView.Of(0, made) : null,
+            IngredientRecords = [.. recipe.Inputs.Select(input => input.Item)],
+            ItemResearch = BillResearch(option.Kind, option.Item),
+            ModelResearch = option.Model is { } model ? BillResearch(CraftKind.Weapon, model) : [],
+            AddedBy = _db.Find(option.Item) is { } record && !Meitou.Data.LoadOrder.BaseFiles.Contains(record.DefinedBy)
+                ? System.IO.Path.GetFileNameWithoutExtension(record.DefinedBy) : null,
         };
 
         return option.Kind switch
@@ -633,6 +749,16 @@ public sealed partial class ProductionSystem
             CraftKind.Weapon => view with { MaterialCost = _items.Db.Find(option.Item)?.GetInt("material cost", 4) ?? 4 },
             _ => view,
         };
+    }
+
+    /// <summary>
+    /// Research entries that independently unlock the given item or model.
+    /// </summary>
+    IReadOnlyList<(string Name, int Level)> BillResearch(CraftKind kind, string item)
+    {
+        _allResearch ??= ResearchData.LoadAll(_db);
+        return [.. _allResearch.Where(r => r.EnableCrafts.Any(e => e.Kind == kind && e.Id == item))
+            .Select(r => (ShownText.Record(r.Id, r.Name), r.Level))];
     }
 
     /// <summary>
@@ -666,13 +792,30 @@ public sealed partial class ProductionSystem
     /// <summary>
     /// A queued craft read from a save (dropped when the bench no longer offers it).
     /// </summary>
-    internal void RestoreCraft(Machine m, string item, string? model, float progress, byte critical)
+    internal void RestoreCraft(Machine m, string item, string? model, float progress, byte critical, CraftBill? bill = null)
     {
         string key = model is null ? item : item + "|" + model;
         if (m.Craft is not { } state || m.Data.Craft?.Options.FirstOrDefault(o => o.Key == key) is not { } option) return;
-        state.Queue.Add(new CraftJob(RecipeOf(m, option)) { Progress = Math.Clamp(progress, 0, 1), Critical = critical });
+        bool firstActive = state.NextCraft is null;
+        var restored = new CraftJob(RecipeOf(m, option))
+        {
+            Progress = Math.Clamp(progress, 0, 1),
+            Critical = critical,
+            Bill = bill,
+        };
+        state.Queue.Add(restored);
         state.QueueRevision++;
-        if (state.Queue.Count == 1) Apply(m, state, state.Queue[0]);
+        if (firstActive && (restored.Runnable || state.Queue.Count == 1)) Apply(m, state, restored);
+    }
+
+    /// <summary>
+    /// Restores the input filters that were bound when saved, including on a bench with only paused bills.
+    /// </summary>
+    internal void RestoreCraftBinding(Machine m, string key)
+    {
+        if (m.Craft is not { } state || m.Data.Craft?.Options.FirstOrDefault(o => o.Key == key) is not { } option) return;
+
+        Apply(m, state, new CraftJob(RecipeOf(m, option)));
     }
 
     /// <summary>

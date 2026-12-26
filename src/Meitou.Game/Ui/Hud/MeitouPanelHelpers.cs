@@ -307,19 +307,30 @@ internal static class MeitouPanelHelpers
     /// </summary>
     public static bool TryDrawItemIcon(KitCanvas canvas, PlayerInterface player, string itemRecord, UiRect box, float radius = 2f)
     {
-        if (string.IsNullOrEmpty(itemRecord) || player.UiTextures is not { } textures) return false;
+        if (string.IsNullOrEmpty(itemRecord) || player.UiTextures is null) return false;
 
         canvas.Well(box, radius);
-        if (player.ItemCells.ItemIcons?.Choose(itemRecord, "") is not { } choice) return false;
-
-        string? file = choice.Source == ItemIconSource.File ? choice.File : null;
-        string? rendered = choice.Source == ItemIconSource.Render ? UiPainter.RenderedIconTexture(itemRecord, "", choice.Colour) : null;
-        if (textures.TryGetIconSampled(file, rendered) is not { } tex) return false;
-
         float inset = MathF.Min(2f, box.Width * 0.1f);
         var inner = new UiRect(box.X + inset, box.Y + inset, MathF.Max(1f, box.Width - inset * 2f), MathF.Max(1f, box.Height - inset * 2f));
-        var fit = FitAspect(inner, tex.Width, tex.Height);
-        canvas.Renderer.Texture(tex.Sampled, fit, new Vector4(0f, 0f, 1f, 1f), Vector4.One, radius: radius, flipV: tex.FlipV);
+        return TryDrawItemIcon(canvas, player, itemRecord, "", "", inner, radius);
+    }
+
+    /// <summary>
+    /// Draws the icon of item <paramref name="record"/> with its material and dye aspect-fitted inside <paramref name="box"/>, through the
+    /// inventory's texture cache (Vulkan and Metal); returns <see langword="true"/> when the texture was ready and drawn.
+    /// </summary>
+    public static bool TryDrawItemIcon(KitCanvas canvas, PlayerInterface player, string record, string material, string colour,
+        UiRect box, float radius = 0f)
+    {
+        if (player.UiTextures is not { } textures || player.ItemCells.ItemIcons?.Choose(record, material, colour) is not { } choice)
+            return false;
+
+        string? file = choice.Source == ItemIconSource.File ? choice.File : null;
+        string? rendered = choice.Source == ItemIconSource.Render ? UiPainter.RenderedIconTexture(record, material, choice.Colour) : null;
+        if (textures.TryGetIconSampled(file, rendered) is not { } texture) return false;
+
+        var fit = FitAspect(box, texture.Width, texture.Height);
+        canvas.Renderer.Texture(texture.Sampled, fit, new Vector4(0f, 0f, 1f, 1f), Vector4.One, radius: radius, flipV: texture.FlipV);
         return true;
     }
 

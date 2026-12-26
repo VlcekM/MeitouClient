@@ -2292,9 +2292,10 @@ sealed class ProductionWindows(PlayerInterface player)
                 ingredients.Add(new(item, per.ToString("0.##", CultureInfo.InvariantCulture), PlayerInterface.MainColour));
         }
 
-        var rows = new List<PlayerInterface.HudLine> { new(Loc.Tr("State:"), Loc.Tr("In production...")) };
+        bool paused = craft.BillAt(index)?.Active == false;
+        var rows = new List<PlayerInterface.HudLine> { new(Loc.Tr("State:"), paused ? Loc.Tr("Paused") : Loc.Tr("In production...")) };
         string? status = Machine(site)?.Status switch { 0 => "Out of resources", 1 => "Output full", 3 => "Upgrade required", _ => null };
-        if (status is not null) rows.Add(new(Loc.Tr("State:"), Loc.Tr(status), ValueColour: PlayerInterface.BadColour));
+        if (!paused && status is not null) rows.Add(new(Loc.Tr("State:"), Loc.Tr(status), ValueColour: PlayerInterface.BadColour));
 
         float left = (int)(hours * (1 - progress) * 10) * 0.1f;
         rows.Add(new(Loc.Tr("ETA:"), (left == 0 ? "<" : "") + Loc.Plural("{1,num} hr", "{1,num} hrs", (int)left, left)));
@@ -2338,6 +2339,25 @@ sealed class ProductionWindows(PlayerInterface player)
         var (first, second) = BuildCraftOptionLines(site, option);
         DatapanelLines(controls, "QueueDescriptionPanel1", first);
         DatapanelLines(controls, "QueueDescriptionPanel2", second);
+    }
+
+    /// <summary>
+    /// Full item tooltip at the bill's predicted quality or weapon model.
+    /// </summary>
+    internal List<PlayerInterface.HudLine> BuildBillItemLines(string site, int index, CraftOptionView option)
+    {
+        if (option.Product is not { } product) return BuildCraftOptionLines(site, option).Right;
+
+        var smith = player.Session.CurrentSnapshot.Smiths.GetValueOrDefault(site);
+        var tip = ProductTip(option, product, smith);
+        if (option.Kind == CraftKind.Weapon && smith is not null && index < smith.Entries.Count && smith.Entries[index] is { } prediction
+            && prediction.ModelId is { } model)
+            tip = tip with { Material = model, Level = prediction.ModelLevel };
+
+        var lines = player.TooltipRuntime.ItemLines(tip).Select(PanelLine).ToList();
+        lines.AddRange(CraftCostLines(option));
+        if (smith is not null) AddSmithLines(lines, option, smith);
+        return lines;
     }
 
     /// <summary>

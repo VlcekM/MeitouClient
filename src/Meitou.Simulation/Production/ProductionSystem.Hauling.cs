@@ -68,7 +68,7 @@ public sealed partial class ProductionSystem
         bool unload = took || full || autoHaul;
         if (took && OutputStorage(world, site, m, cold, at, reach, made) is { } into) return Go(cold, into, null);
 
-        if (autoHaul || m.Craft is { Queue.Count: 0 }) return false;
+        if (autoHaul || m.Craft is { NextCraft: null }) return false;
 
         return FetchInput(world, cold, inv, at, site, m, unload, reach);
     }
@@ -539,7 +539,7 @@ public sealed partial class ProductionSystem
     /// <summary>
     /// Whether a bench's output takes no more of its first craft (<see cref="OutputFull"/>).
     /// </summary>
-    static bool CraftFull(CraftState state) => state.Queue.Count > 0 && OutputFull(state, state.Queue[0].Option);
+    static bool CraftFull(CraftState state) => state.NextCraft is { } next && OutputFull(state, next.Option);
 
     /// <summary>
     /// A bench's <c>CraftingBuilding::getItemsWeWantRidOf</c> (<c>FUN_1402b5450</c>, <b>Verified</b>): its output's first finished item, then each
@@ -695,7 +695,7 @@ public sealed partial class ProductionSystem
     /// </summary>
     static bool InputTakes(Machine m, string record)
     {
-        if (m.Craft is { Queue.Count: 0 }) return false;
+        if (m.Craft is { NextCraft: null }) return false;
 
         int at = Array.FindIndex(m.Inputs, i => i.Takes(record));
         return at >= 0 && m.Inputs[at].FillRoom > 0;

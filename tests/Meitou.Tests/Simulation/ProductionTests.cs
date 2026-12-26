@@ -972,4 +972,210 @@ public class ProductionTests
     }
 
     #endregion
+
+    // ------------------------------------------------------------------ crafting bills
+
+    /// <summary>
+    /// Fixed bills retain their identities and leave completed rows in place while the next bill runs.
+    /// </summary>
+    [Fact]
+    public void Fixed_crafting_bills_count_down_and_skip_completed_rows()
+    {
+        using var rig = new Rig(Database(), Constants, [Workshop], snapshots: true);
+        var world = rig.World;
+        var worker = rig.Add(0, StatsEnumerated.Engineering, Unit, (Crop, 5));
+        world.RunTick();
+
+        string site = rig.Sites[0];
+        var first = Guid.NewGuid();
+        var second = Guid.NewGuid();
+        world.Commands.Enqueue(new QueueCraft(site, Gadget) { BillId = first, Tick = world.Tick });
+        world.Commands.Enqueue(new AdjustCraftBill(site, first, 1) { Tick = world.Tick });
+        world.Commands.Enqueue(new QueueCraft(site, Gadget) { BillId = second, Tick = world.Tick });
+        world.ApplyPausedInterfaceCommands();
+
+        var craft = rig.Machine(0).Craft!;
+        Assert.Equal(2, craft.NextCraft!.Bill!.Settings.Remaining);
+
+        rig.Put(worker, Crop, 0, 0);
+        world.Commands.Enqueue(new OperateOrder([worker], site) { Tick = world.Tick });
+        for (int i = 0; i < 4000 && craft.Queue[0].Bill!.Active; i++) world.RunTick();
+
+        Assert.Equal(2, craft.Done.Sum(item => item.Quantity));
+        Assert.Equal((first, 0), (craft.Queue[0].Bill!.Id, craft.Queue[0].Bill!.Settings.Remaining));
+        Assert.Equal(second, craft.NextCraft!.Bill!.Id);
+        Assert.Equal(0, world.Snapshot.Machines.Single(machine => machine.Site == site).Craft!.BillAt(0)!.Settings.Remaining);
+
+        world.Commands.Enqueue(new AdjustCraftBill(site, second, -1) { Tick = world.Tick });
+        world.ApplyPausedInterfaceCommands();
+        Assert.Null(craft.NextCraft);
+        Assert.Equal(2, craft.Queue.Count);
+    }
+
+    /// <summary>
+    /// Stock bills use only this settlement's machine inventories, latch at the target and survive a save while latched.
+    /// </summary>
+    [Fact]
+    public void Stock_crafting_bills_use_settlement_stock_and_save_their_resume_latch()
+    {
+        const string factionId = "204-gamedata.base";
+        var db = Database();
+        using var rig = new Rig(db, Constants, [Workshop, Workshop, Workshop], snapshots: true);
+        var world = rig.World;
+        world.Buildings.Find(rig.Sites[2])!.Town = 2;
+        var worker = rig.Add(0, StatsEnumerated.Engineering, Unit, (Gadget, 10), (Crop, 5));
+        world.RunTick();
+
+        var craft = rig.Machine(0).Craft!;
+        var neighbor = rig.Machine(1).Craft!;
+        var away = rig.Machine(2).Craft!;
+        neighbor.Done.Add(rig.Items.Create(Gadget, 2)!);
+        away.Done.Add(rig.Items.Create(Gadget, 10)!);
+        rig.Machine(1).Inputs[0].Count = 4;
+
+        string site = rig.Sites[0];
+        var id = Guid.NewGuid();
+        var settings = new CraftBillSettings("Restock", 1, 3, 1);
+        world.Commands.Enqueue(new QueueCraft(site, Gadget) { BillId = id, BillSettings = settings, Tick = world.Tick });
+        world.ApplyPausedInterfaceCommands();
+        Assert.True(craft.Queue[0].Bill!.Active);
+
+        rig.Put(worker, Crop, 0, 0);
+        world.Commands.Enqueue(new OperateOrder([worker], site) { Tick = world.Tick });
+        for (int i = 0; i < 4000 && craft.Queue[0].Bill!.Active; i++) world.RunTick();
+
+        Assert.False(craft.Queue[0].Bill!.Active);
+        Assert.Equal(1, Assert.Single(craft.Done).Quantity);
+        var view = world.Snapshot.Machines.Single(machine => machine.Site == site).Craft!;
+        Assert.Equal(3, view.BaseStock[Gadget]);
+        Assert.Equal(4, view.BaseStock[Water]);
+
+        craft.Done.Clear();
+        world.RunTick();
+        Assert.False(craft.Queue[0].Bill!.Active);
+
+        var builder = new Meitou.Data.Save.SaveBuilder(1);
+        builder.AddFaction(factionId, "Nameless", true, 1000, []);
+        builder.AddEmptyWorldState();
+        Meitou.Simulation.Saving.BuildingSave.Write(builder.Game, world, factionId, 5);
+        Meitou.Simulation.Saving.MachineSave.Write(builder.Game, world);
+        string dir = Path.Combine(Path.GetTempPath(), "meitou-bills-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            builder.Game.Write(dir);
+            var save = Data.Save.SaveGame.Load(dir);
+            using var back = new Rig(db, Constants, []);
+            Meitou.Simulation.Saving.BuildingSave.Read(save, back.World, db, factionId, PlayerFaction);
+            Meitou.Simulation.Saving.MachineSave.Read(save, back.World, back.Production, back.Items);
+            var restored = back.World.Machines.Find(site)!;
+            var saved = Assert.Single(restored.Craft!.Queue).Bill;
+            Assert.Equal(new CraftBill(id, settings, StockPaused: true), saved);
+            Assert.Equal((Crop, rig.Machine(0).Inputs[0].Count), (restored.Inputs[0].Item, restored.Inputs[0].Count));
+        }
+        finally
+        {
+            if (Directory.Exists(dir)) Directory.Delete(dir, true);
+        }
+
+        neighbor.Done[0].Quantity = 1;
+        world.RunTick();
+        Assert.True(craft.Queue[0].Bill!.Active);
+    }
+
+    /// <summary>
+    /// A counted row moves the existing jobs together in either direction, retaining progress, critical rolls and input binding.
+    /// </summary>
+    [Fact]
+    public void Moving_a_crafting_group_preserves_each_job_in_both_directions()
+    {
+        using var rig = new Rig(Database(), Constants, [Workshop], snapshots: true);
+        var world = rig.World;
+        world.RunTick();
+        string site = rig.Sites[0];
+        world.Commands.Enqueue(new QueueCraft(site, Gadget, 3) { Tick = world.Tick });
+        world.ApplyPausedInterfaceCommands();
+        var machine = rig.Machine(0);
+        var craft = machine.Craft!;
+        var originals = craft.Queue.ToArray();
+        originals[0].Progress = 0.4f;
+        originals[0].Critical = 1;
+        var book = new CraftJob(originals[0].Recipe with { Option = originals[0].Option with { Item = Book }, Inputs = [new(Water, 1)] });
+        craft.Queue.Add(book);
+        long revision = craft.QueueRevision;
+
+        world.Commands.Enqueue(new MoveCraft(site, 0, 3, [Gadget, Gadget, Gadget, Book])
+            { Tick = world.Tick, Count = 3, ExpectedRevision = revision });
+        world.ApplyPausedInterfaceCommands();
+
+        Assert.Equal([book, .. originals], craft.Queue);
+        Assert.Equal((Book, Water), (craft.Bound, machine.Inputs[0].Item));
+        Assert.Equal((0.4f, 1), (originals[0].Progress, (int)originals[0].Critical));
+
+        world.Commands.Enqueue(new MoveCraft(site, 1, 0, [Book, Gadget, Gadget, Gadget])
+            { Tick = world.Tick, Count = 3, ExpectedRevision = craft.QueueRevision });
+        world.ApplyPausedInterfaceCommands();
+
+        Assert.Equal([.. originals, book], craft.Queue);
+        Assert.Equal((Gadget, Crop), (craft.Bound, machine.Inputs[0].Item));
+        Assert.Equal(revision + 2, craft.QueueRevision);
+    }
+
+    /// <summary>
+    /// Group movement refuses invalid ranges, mixed recipes, a destination inside itself and revisions from before a queue mutation.
+    /// </summary>
+    [Theory]
+    [InlineData(0, 2, 0, false)]
+    [InlineData(0, 2, -1, false)]
+    [InlineData(0, 2, 4, false)]
+    [InlineData(1, 0, 2, false)]
+    [InlineData(0, 1, 2, false)]
+    [InlineData(0, 2, 2, true)]
+    public void Invalid_or_stale_crafting_group_moves_leave_the_queue_unchanged(int from, int to, int count, bool stale)
+    {
+        using var rig = new Rig(Database(), Constants, [Workshop], snapshots: true);
+        var world = rig.World;
+        world.RunTick();
+        string site = rig.Sites[0];
+        world.Commands.Enqueue(new QueueCraft(site, Gadget, 2) { Tick = world.Tick });
+        world.ApplyPausedInterfaceCommands();
+        var craft = rig.Machine(0).Craft!;
+        craft.Queue.Add(new(craft.Queue[0].Recipe with { Option = craft.Queue[0].Option with { Item = Book } }));
+        var before = craft.Queue.ToArray();
+        long revision = craft.QueueRevision;
+
+        world.Commands.Enqueue(new MoveCraft(site, from, to, [Gadget, Gadget, Book])
+            { Tick = world.Tick, Count = count, ExpectedRevision = revision - (stale ? 1 : 0) });
+        world.ApplyPausedInterfaceCommands();
+
+        Assert.Equal(before, craft.Queue);
+        Assert.Equal(revision, craft.QueueRevision);
+    }
+
+    /// <summary>
+    /// A grouped cancel removes only its last copy and ignores an action from the old queue, preserving the active job's work.
+    /// </summary>
+    [Fact]
+    public void Grouped_cancellation_preserves_active_work_and_rejects_a_stale_revision()
+    {
+        using var rig = new Rig(Database(), Constants, [Workshop], snapshots: true);
+        var world = rig.World;
+        world.RunTick();
+        string site = rig.Sites[0];
+        world.Commands.Enqueue(new QueueCraft(site, Gadget, 3) { Tick = world.Tick });
+        world.ApplyPausedInterfaceCommands();
+        var craft = rig.Machine(0).Craft!;
+        var active = craft.Queue[0];
+        active.Progress = 0.3f;
+        long revision = craft.QueueRevision;
+
+        world.Commands.Enqueue(new CancelCraft(site, 2) { Tick = world.Tick, ExpectedRevision = revision });
+        world.ApplyPausedInterfaceCommands();
+        world.Commands.Enqueue(new CancelCraft(site, 1) { Tick = world.Tick, ExpectedRevision = revision });
+        world.ApplyPausedInterfaceCommands();
+
+        Assert.Equal(2, craft.Queue.Count);
+        Assert.Same(active, craft.Queue[0]);
+        Assert.Equal(0.3f, active.Progress);
+        Assert.Equal(revision + 1, craft.QueueRevision);
+    }
 }

@@ -209,6 +209,11 @@ public sealed class WireWriter : IDisposable
     public void WriteBytes(ReadOnlySpan<byte> bytes) => bytes.CopyTo(Reserve(bytes.Length));
 
     /// <summary>
+    /// Writes a GUID in canonical big-endian field order.
+    /// </summary>
+    public void WriteGuid(Guid value) => value.TryWriteBytes(Reserve(16), bigEndian: true, out _);
+
+    /// <summary>
     /// Writes 2 bytes, low first.
     /// </summary>
     public void WriteFixed16(ushort value) => BinaryPrimitives.WriteUInt16LittleEndian(Reserve(2), value);

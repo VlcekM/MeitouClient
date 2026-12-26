@@ -13921,3 +13921,40 @@ msgstr "Postos ativos pagam manutenção diária por nível à meia-noite (sem d
 
 msgid "You restarted less than five minutes ago. You can restart again in {1,num} seconds."
 msgstr "Você recomeçou há menos de cinco minutos. Poderá recomeçar de novo em {1,num} segundos."
+
+msgid "Target {1,num}"
+msgstr "Meta: {1,num}"
+
+msgid "Bill name"
+msgstr "Nome da ordem"
+
+msgid "Added by"
+msgstr "Adicionado por"
+
+msgid "Base game"
+msgstr "Jogo base"
+
+msgid "In stock: {1,num}"
+msgstr "Em estoque: {1,num}"
+
+msgid "Required tech level"
+msgstr "Nível tecnológico necessário"
+
+msgid "Item research"
+msgstr "Pesquisa do item"
+
+msgid "Model research"
+msgstr "Pesquisa do modelo"
+
+msgid "Craft a fixed amount"
+msgstr "Fabricar uma quantidade fixa"
+
+msgid "Craft until in stock"
+msgstr "Fabricar até atingir o estoque desejado"
+
+msgid "Unpause at"
+msgstr "Retomar com"
+
+msgid "Bill total ({1,num})"
+msgstr "Total da ordem ({1,num})"
+

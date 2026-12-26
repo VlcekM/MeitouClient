@@ -36,6 +36,7 @@ internal static class WireLeaves
         [typeof(Vector4)] = Direct(128, "v4", "WriteVector4", "ReadVector4"),
         [typeof(Quaternion)] = Direct(128, "q4", "WriteQuaternion", "ReadQuaternion"),
         [typeof(Matrix4x4)] = Direct(512, "m16", "WriteMatrix4x4", "ReadMatrix4x4"),
+        [typeof(Guid)] = Direct(128, "guid", "WriteGuid", "ReadGuid"),
         [typeof(CharacterId)] = Direct(16, "charid", "WriteCharacterId", "ReadCharacterId"),
         [typeof(sbyte)] = Converted(typeof(sbyte), typeof(byte), "i8", "WriteByte", "ReadByte"),
         [typeof(short)] = Converted(typeof(short), typeof(long), "i16", "WriteVarInt", "ReadVarInt"),

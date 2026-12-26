@@ -128,6 +128,11 @@ internal sealed class QueueRowDrag<TOwner, TRow>(IEqualityComparer<TRow>? rowCom
     }
 
     /// <summary>
+    /// Lets go of the held or lifted row without a move, as when its window or bench goes away or a button on its row is pressed.
+    /// </summary>
+    public void Cancel() => Release();
+
+    /// <summary>
     /// Reports row <paramref name="i"/>'s handle, at <paramref name="rowY"/>, held down this frame: the row becomes the held one when none is.
     /// </summary>
     public void Hold(int i, bool held, float pointerY, float rowY)
