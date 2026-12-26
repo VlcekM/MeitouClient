@@ -113,16 +113,23 @@ internal sealed class TownReplenishment(PopulationSystem population, PopulationD
         foreach (var (home, template, key) in population.ResidentPlans(site, homes, world.Seed))
         {
             if (pending.Contains(template.Id) || world.Fixtures.IsDestroyed(home) || data.KeepsResidentsOut(world, site.Index, home.Key)) continue;
-            if (template.IsTrader || vendors.KeepsTrader(world, template.Id) || admit?.Invoke(template) == false) continue;
+            if (admit?.Invoke(template) == false) continue;
             int faction = data.SpawnFactionOf(template, data.FactionOfSite(site.Index));
             if (faction < 0 || data.IsPlayerFaction(world, faction)) continue;
 
             var squad = present.Find(s => s.TemplateId == template.Id && s.HomeBuilding?.Key == home.Key);
             if (squad is not null) present.Remove(squad);
 
+            bool isTrader = template.IsTrader || vendors.KeepsTrader(world, template.Id);
+            if (isTrader && squad is null) continue;
+
             var plan = SquadFactory.Plan(data.Db, template, population.Settings.SquadSizeMultiplier, world.Seed, key, population.States);
             var household = new Household(home, template, squad);
-            foreach (var member in Deficit(world, plan, squad)) yield return new Vacancy(household, member);
+            foreach (var member in Deficit(world, plan, squad))
+            {
+                if (isTrader && vendors.IsVendorPost(world, template.Id, member.RecordId)) continue;
+                yield return new Vacancy(household, member);
+            }
         }
     }
 

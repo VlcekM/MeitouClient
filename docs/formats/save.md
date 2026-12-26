@@ -1186,7 +1186,8 @@ Meitou-only crime keys (`Saving/CrimeSave`, `LockSystem`, `FixtureRegistry`), ea
   hours), written only while the server's [NPC redress](../simulation.md#npc-redress-meitou-only) waits.
 - [Town recovery](../simulation.md#town-recovery) saves active clocks as absolute game hours (float). GAMESTATE_CHARACTER uses
   `meitou missing la`, `meitou missing ra`, `meitou missing ll`, `meitou missing rl` and `meitou stranded` with anchor floats
-  `meitou stranded x` and `meitou stranded z`. Town states use `meitou guard shortage`, `meitou police shortage` and `meitou civilian shortage`.
+  `meitou stranded x` and `meitou stranded z`. Town states use `meitou guard shortage`, `meitou police shortage`, `meitou civilian shortage` and
+  `meitou shop shortage`.
 - GAMESTATE_BUILDING `meitou house locked` (bool, a lock-up round locked this home and nothing unlocked it since; the residents' platoons also carry it
   as the original's `homelok`, [platoon blackboard](#platoon-blackboard)).
 - GAMESTATE_BUILDING `meitou lock <layout index>` (int level x 4 + broken x 2 + locked) for each interior cage or container whose lock is locked or broken (their ids are not mapped, see above).

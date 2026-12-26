@@ -3696,6 +3696,9 @@ lost 60 % at the town's load is made afresh ([pools](#population)). Engine rules
   with only its dead it comes in held as a boss-respawn squad is
   (`HoldsAwaited`, `KeptForVendor`), saved with no characters it loads as a stand-in marked to be made afresh (`SaveLoader.AwaitsVendor`; else
   such a town platoon stays in the save unmade); either is made afresh once the day is up (the wait read from the save, `KeptShop`).
+- Each roam check also checks one loaded, living, started town for standing NPC shop buildings whose shop squad is missing (ignoring surviving
+  housemate squads in the same building), starting the town's `SitePools.MissingShopSince` clock (`meitou shop shortage`) and spawning the missing
+  shop squads after 24 game hours.
 - [RCON `respawnvendor`](dedicated-server.md#rcon) advances each eligible shop's wait by a day, starting it first for an off-duty vendor.
   With `--squads`, a missing shop uses the template the building is the home of now (`FixtureRegistry.HomeTemplate`). A pending request is keyed by town, building and template,
   rechecked after the town places its residents and discarded on a server restart.
@@ -4000,7 +4003,8 @@ a multi-clan server bars empty out permanently. Engine rules (`Population/BarRec
 Dedicated server rules in [server config](dedicated-server.md#server-config). Timers use game hours, with 0 disabling each rule.
 
 - Each population sweep checks one loaded, living town. The original seeded home and housemate plans set the targets. Occupied player homes,
-  destroyed buildings, traders and pending platoons are skipped. Living squad members count even when unconscious or captive.
+  destroyed buildings, missing shop squads, vendor posts and pending platoons are skipped (living shop squads still replenish missing non-vendor
+  guards and civilians). Living squad members count even when unconscious or captive.
 - A town replaces missing military and law enforcement guards after `townGuardRespawn` (72). Bounty and bail dialogue posts and law enforcement
   leaders use `policeRespawn` (48). Dead unique officers go through the unique respawn registry. Other uniques retain their own rules.
   Each eligible town restores one missing civilian every `civilianRespawn` hours (8 by default, up to three per game day).

@@ -128,6 +128,16 @@ public sealed class SitePools
     internal double GuardSince { get; set; } = -1;
 
     /// <summary>
+    /// First observed missing shop squad in game hours (<see cref="ShopVendorRespawn"/>), negative when every shop has its squad.
+    /// </summary>
+    internal double MissingShopSince { get; set; } = -1;
+
+    /// <summary>
+    /// The save key of <see cref="MissingShopSince"/> in a town's state (float, Meitou's own; docs/formats/save.md).
+    /// </summary>
+    public const string MissingShopSinceKey = "meitou shop shortage";
+
+    /// <summary>
     /// The save key of <see cref="BarRecruitsSince"/> in a town's state (float, Meitou's own; docs/formats/save.md).
     /// </summary>
     public const string BarRecruitsSinceKey = "meitou bar recruits since";
@@ -160,6 +170,7 @@ public sealed class SitePools
             CivilianSince = state.Floats.GetValueOrDefault("meitou civilian shortage", -1f),
             PoliceSince = state.Floats.GetValueOrDefault("meitou police shortage", -1f),
             GuardSince = state.Floats.GetValueOrDefault("meitou guard shortage", -1f),
+            MissingShopSince = state.Floats.TryGetValue(MissingShopSinceKey, out float shops) ? shops : -1,
         };
         p.Residents.Current = state.Floats.GetValueOrDefault("pop");
         p.Residents.Desired = (int)state.Floats.GetValueOrDefault("popd");
@@ -189,6 +200,7 @@ public sealed class SitePools
         WriteClock(state, "meitou civilian shortage", CivilianSince);
         WriteClock(state, "meitou police shortage", PoliceSince);
         WriteClock(state, "meitou guard shortage", GuardSince);
+        WriteClock(state, MissingShopSinceKey, MissingShopSince);
     }
 
     /// <summary>

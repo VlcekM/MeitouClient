@@ -29,8 +29,14 @@ internal sealed class ShopVendorRespawn(PopulationSystem population, PopulationD
     public const double GoneHours = 24;
 
     /// <summary>
+    /// Next town site to check for missing shop squads, wrapping at the end of the site list.
+    /// </summary>
+    int _nextSite;
+
+    /// <summary>
     /// Each watched shop squad in the world (<see cref="Watched"/>), in squad id order: a vendor on duty ends its wait; without one its wait starts,
-    /// naming the vendor that went, and once <see cref="GoneHours"/> old a new vendor comes (<see cref="Respawn"/>).
+    /// naming the vendor that went, and once <see cref="GoneHours"/> old a new vendor comes (<see cref="Respawn"/>). Also checks one loaded living
+    /// town per sweep for standing shop buildings whose shop squad is gone (<see cref="StepMissingShops"/>).
     /// </summary>
     internal void Step(World world)
     {
@@ -47,6 +53,62 @@ internal sealed class ShopVendorRespawn(PopulationSystem population, PopulationD
             else if (!shop.VendorAway) StartWait(world, squad, shop, posts);
             else if (world.GameHours - shop.VendorGoneHours >= GoneHours) Respawn(world, squad, shop, posts);
         }
+
+        StepMissingShops(world);
+    }
+
+    /// <summary>
+    /// Checks one loaded, living, started town per sweep for standing NPC shop buildings that have no shop squad (<see cref="MissingShop"/>),
+    /// restoring them once <see cref="GoneHours"/> have elapsed since the shortage was first seen.
+    /// </summary>
+    void StepMissingShops(World world)
+    {
+        for (int n = 0; n < data.Sites.Count; n++)
+        {
+            if (_nextSite >= data.Sites.Count) _nextSite = 0;
+            var site = data.Sites[_nextSite++];
+            if (!population.TownLoaded(site.Index) || population.OverridePending(site.Index)) continue;
+            if (population.PoolsOf(site.Index) is not { Started: true, Ded: false } pools) continue;
+            if (world.Saved?.UnplacedResidents.Contains(site.Index) == true) continue;
+
+            ReconcileMissingShops(world, site, pools);
+            return;
+        }
+    }
+
+    /// <summary>
+    /// Starts or advances <see cref="SitePools.MissingShopSince"/> for <paramref name="site"/> and spawns missing shop squads once due.
+    /// </summary>
+    void ReconcileMissingShops(World world, TownSite site, SitePools pools)
+    {
+        List<(TownBuilding Home, SquadTemplate Template)>? missing = null;
+        foreach (var home in site.Buildings)
+        {
+            string id = world.Fixtures.HomeTemplate(data, site.Index, home);
+            if (MissingShop(world, site, home, id) is not { } template) continue;
+
+            missing ??= [];
+            missing.Add((home, template));
+        }
+
+        if (missing is null)
+        {
+            pools.MissingShopSince = -1;
+            return;
+        }
+
+        if (pools.MissingShopSince < 0)
+        {
+            pools.MissingShopSince = world.GameHours;
+            return;
+        }
+
+        if (world.GameHours - pools.MissingShopSince < GoneHours) return;
+
+        foreach (var (home, template) in missing)
+            population.SpawnTownSquad(world, site, template, home, CharacterSpawnKind.VendorRespawn, isRespawn: true);
+
+        pools.MissingShopSince = -1;
     }
 
     /// <summary>
@@ -179,6 +241,19 @@ internal sealed class ShopVendorRespawn(PopulationSystem population, PopulationD
     /// </summary>
     internal bool KeepsTrader(World world, string templateId) =>
         world.SystemOf<Dialogue.DialogueSystem>() is { } talk && PostsOf(talk, templateId).Count > 0;
+
+    /// <summary>
+    /// Whether <paramref name="recordId"/> is a vendor post of squad template <paramref name="templateId"/> (<see cref="PostsOf"/>).
+    /// </summary>
+    internal bool IsVendorPost(World world, string templateId, string recordId)
+    {
+        if (world.SystemOf<Dialogue.DialogueSystem>() is not { } talk) return false;
+
+        foreach (var post in PostsOf(talk, templateId))
+            if (post.Record == recordId) return true;
+
+        return false;
+    }
 
     /// <summary>
     /// Adds the post of CHARACTER <paramref name="recordId"/> in <paramref name="role"/> when it trades there and is not listed yet.
@@ -356,23 +431,26 @@ internal sealed class ShopVendorRespawn(PopulationSystem population, PopulationD
     }
 
     /// <summary>
-    /// An existing squad or an offscreen platoon reserves its home. A platoon without a resolved home might still return to this shop.
+    /// An existing shop squad or an offscreen platoon of the same template reserves its home. Surviving housemate squads in the same building do not
+    /// block a missing shop squad from returning.
     /// </summary>
     static bool Occupied(World world, TownSite site, TownBuilding home, string id)
     {
         foreach (var squad in world.Squads.All)
         {
             if (squad.Dead) continue;
-            if (squad.HomeBuilding?.Key == home.Key || squad.Shop?.Building == home.Key) return true;
-            if (squad.Town == site.Index && squad.HomeBuilding is null && squad.TemplateId == id) return true;
+            if (squad.Shop?.Building == home.Key) return true;
+            if (squad.TemplateId != id) continue;
+            if (squad.HomeBuilding?.Key == home.Key || squad.Town == site.Index && squad.HomeBuilding is null) return true;
         }
 
         foreach (var p in world.Platoons.All)
         {
             if (p.Origin != site.Index || p.State == PlatoonState.Loaded || p.Dead && !p.Regenerate) continue;
+            if (p.TemplateId != id) continue;
 
             var building = PopulationSystem.HomeOf(world, p, site);
-            if (building?.Key == home.Key || building is null && p.TemplateId == id) return true;
+            if (building?.Key == home.Key || building is null) return true;
         }
 
         return false;
