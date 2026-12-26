@@ -101,7 +101,8 @@ public sealed record GroundItem(int Id, ItemInstance Item, Vector3 Position, Qua
     public int? Camp { get; init; }
 
     /// <summary>
-    /// Multiplayer expiry for a known discard or severed limb. Never inferred from the draw pose or absence of ownership.
+    /// Multiplayer expiry for an item dropped in play (1 real hour for severed limbs, 24 real hours for everything else). Never set on building
+    /// item-slot props, camp/nest items or world items loaded from a save without a deadline.
     /// </summary>
     internal long ExpiryUtc { get; init; }
 }
@@ -235,29 +236,25 @@ public sealed class GroundItems
     internal void Bind(World world) => _world = world;
 
     /// <summary>
-    /// Time discarded weapons, armour, crossbows and prosthetics separately from severed limbs. Keep bags and their contents.
+    /// Multiplayer drop expiry: 1 real hour for severed limbs, 24 real hours for all other items dropped in play. Disabled in single-player and
+    /// co-op; building item-slot props and camp/nest items use <see cref="Place"/> and never get a deadline.
     /// </summary>
-    long DropDeadline(ItemInstance item, bool discarded)
+    long DropDeadline(ItemInstance item)
     {
-        if (_world?.Settings.Server is null || _world.Players.Mode == Player.PlayerMode.SharedCoop || item.Contents is not null) return 0;
+        if (_world?.Settings.Server is null || _world.Players.Mode == Player.PlayerMode.SharedCoop) return 0;
 
-        if (item.ItemFunction == FeedSystem.LimbFunction) return DateTimeOffset.UtcNow.ToUnixTimeSeconds() + TimeSpan.SecondsPerHour;
-        if (!discarded) return 0;
-
-        return item.Type is Data.Fcs.FcsRecordType.Weapon or Data.Fcs.FcsRecordType.Armour
-            or Data.Fcs.FcsRecordType.Crossbow or Data.Fcs.FcsRecordType.LimbReplacement
-            ? DateTimeOffset.UtcNow.ToUnixTimeSeconds() + TimeSpan.SecondsPerDay
-            : 0;
+        long seconds = item.ItemFunction == FeedSystem.LimbFunction ? TimeSpan.SecondsPerHour : TimeSpan.SecondsPerDay;
+        return DateTimeOffset.UtcNow.ToUnixTimeSeconds() + seconds;
     }
 
     /// <summary>
-    /// A slot or camp claiming a saved item takes precedence over its old deadline. Disabled in co-op.
+    /// Removes expired dropped items. A slot or camp claiming a saved item takes precedence over its old deadline. Disabled in co-op.
     /// </summary>
     internal void Expire(long now)
     {
         if (_world?.Players.Mode == Player.PlayerMode.SharedCoop) return;
 
-        RemoveAll(g => g.ExpiryUtc > 0 && g.ExpiryUtc <= now && g.Slot is null && g.Camp is null && g.Item.Contents is null);
+        RemoveAll(g => g.ExpiryUtc > 0 && g.ExpiryUtc <= now && g.Slot is null && g.Camp is null);
     }
 
     /// <summary>
@@ -283,13 +280,7 @@ public sealed class GroundItems
     /// item lies owned by the faction it was stolen from: the original keeps the item's <c>ownedby</c> on the ground (<b>Observed</b>,
     /// docs/game/ui-input.md "Ground item labels").
     /// </summary>
-    public void Drop(ItemInstance item, Vector3 position, float yaw, FallSource? fall = null) =>
-        Drop(item, position, yaw, fall, discarded: false);
-
-    /// <summary>
-    /// Only explicit discards time out equipment. A limb can fall without a stump animation.
-    /// </summary>
-    internal void Drop(ItemInstance item, Vector3 position, float yaw, FallSource? fall, bool discarded)
+    public void Drop(ItemInstance item, Vector3 position, float yaw, FallSource? fall = null)
     {
         var rotation = SimRotation.AroundAxis(Vector3.UnitY, yaw);
         var entry = new GroundItem(_nextId++, item, position, rotation)
@@ -297,7 +288,7 @@ public sealed class GroundItems
             Dropped = true,
             Fall = fall,
             OwnedBy = item.Mark.Faction,
-            ExpiryUtc = DropDeadline(item, discarded),
+            ExpiryUtc = DropDeadline(item),
         };
         _items.Add(entry);
         MarkChunkDirty(_items.Count - 1);
