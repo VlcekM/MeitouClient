@@ -6,7 +6,7 @@ namespace Meitou.Tests.Textures;
 public class TextureLoaderTests
 {
     /// <summary>
-    /// Every base-game <c>.tga</c> and <c>.jpg</c>, and a sample of the <c>.png</c> files, decode to RGBA8.
+    /// Every base-game <c>.tga</c> and <c>.jpg</c>, and separate samples of fixed and cached <c>.png</c> files, decode to RGBA8.
     /// </summary>
     [Fact]
     [Slow]
@@ -17,10 +17,16 @@ public class TextureLoaderTests
 
         var all = Directory.EnumerateFiles(install!.DataDirectory, "*", SearchOption.AllDirectories)
             .GroupBy(f => Path.GetExtension(f).ToLowerInvariant()).ToDictionary(g => g.Key, g => g.Order().ToList());
-        var files = all.GetValueOrDefault(".tga", []).Concat(all.GetValueOrDefault(".jpg", []))
-            .Concat(all.GetValueOrDefault(".png", []).Where((_, i) => i % 20 == 0)).ToList();
+        // Kenshi saves item and building pictures under data/icons as it runs. Their count must not shift the sample of fixed textures.
+        string icons = Path.Combine(install.DataDirectory, "icons") + Path.DirectorySeparatorChar;
+        bool IsIcon(string path) => path.StartsWith(icons, StringComparison.OrdinalIgnoreCase);
+
+        var png = all.GetValueOrDefault(".png", []);
         Assert.Equal(11, all.GetValueOrDefault(".tga", []).Count);
-        Assert.Equal(1967, all.GetValueOrDefault(".png", []).Count);
+        Assert.Equal(507, png.Count(path => !IsIcon(path)));
+
+        var files = all.GetValueOrDefault(".tga", []).Concat(all.GetValueOrDefault(".jpg", []))
+            .Concat(png.GroupBy(IsIcon).SelectMany(group => group.Where((_, i) => i % 20 == 0)));
         foreach (var file in files)
         {
             var tex = TextureLoader.LoadFile(file, allMips: false);
