@@ -418,12 +418,12 @@ sealed class NavStreamer(GameHost host)
     }
 
     /// <summary>
-    /// Whether a gate labelling may start now: always in a single player's game; on a server <see cref="ServerRelabelSeconds"/> after the last
-    /// one started and, when that one took longer than half of them, twice its time after (engine choice), so the labellings take about half a
-    /// pool thread at most, however much of the navmesh changed.
+    /// Whether a gate labelling may start now: at least twice the last labelling's duration after it started (and at least
+    /// <see cref="ServerRelabelSeconds"/> on a server), so fast single-player passes stay immediate while slow passes never thrash back-to-back as
+    /// zones stream in.
     /// </summary>
     bool RelabelDue() =>
-        Server is null || Stopwatch.GetElapsedTime(_lastLabelling).TotalSeconds >= Math.Max(ServerRelabelSeconds, 2 * _labellingSeconds);
+        Stopwatch.GetElapsedTime(_lastLabelling).TotalSeconds >= Math.Max(Server is null ? 0 : ServerRelabelSeconds, 2 * _labellingSeconds);
 
     #endregion
 }

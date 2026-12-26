@@ -91,7 +91,7 @@ internal sealed class GateCodePass
             if (First[i] <= 0) continue;
 
             for (int j = i + 1; j < _gates.Count; j++)
-                if (First[j] > 0 && _flood.Connected(_gates[i].First, _gates[j].First)) First[j] = First[i];
+                if (First[j] > 0 && First[j] != First[i] && _flood.Connected(_gates[i].First, _gates[j].First)) First[j] = First[i];
         }
     }
 

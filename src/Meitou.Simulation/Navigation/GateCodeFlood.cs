@@ -42,6 +42,21 @@ internal sealed class GateCodeFlood
     readonly HashSet<int> _searched = [];
 
     /// <summary>
+    /// Loaded-zone connected component id per zone slot: two points in different loaded islands cannot connect on the navmesh.
+    /// </summary>
+    readonly int[] _zoneComponent;
+
+    /// <summary>
+    /// Cached <see cref="GateFaces.TryFaceAbove"/> results for gate side points during this pass.
+    /// </summary>
+    readonly Dictionary<Vector3, (bool Found, NavRef Face)> _faces = [];
+
+    /// <summary>
+    /// Exact reachable polygon ranges for start faces whose connection search already exhausted its component during this pass.
+    /// </summary>
+    readonly Dictionary<long, NavKeyRange[]> _exhaustive = [];
+
+    /// <summary>
     /// The walks over <paramref name="world"/>; the connection search keeps <paramref name="footprint"/> clear, and a test
     /// <paramref name="memo"/> still holds the answer of is not searched for again.
     /// </summary>
@@ -51,6 +66,7 @@ internal sealed class GateCodeFlood
         _query = new NavQuery(world);
         _agent = new NavAgent { Radius = footprint, DoorsClosed = true };
         _memo = memo;
+        _zoneComponent = ComputeZoneComponents(world);
     }
 
     /// <summary>
@@ -60,20 +76,80 @@ internal sealed class GateCodeFlood
     /// </summary>
     public bool Connected(Vector3 a, Vector3 b)
     {
-        if (_memo is null) return Search(a, b, null);
+        if (!TryFace(a, out var from) || !TryFace(b, out var to)) return false;
+        if (from == to) return true;
+        if (_zoneComponent[from.Zone] != _zoneComponent[to.Zone]) return false;
+        if (_exhaustive.TryGetValue(from.Key, out var reached)) return NavKeyRange.Contains(reached, to.Key);
+
+        if (_memo is null) return Search(from, a, to, b, null);
         if (_memo.TryGet(_world, a, b, out bool known)) return known;
 
         _memo.Reading.Clear();
-        bool connected = Search(a, b, _memo.Reading);
+        bool connected = Search(from, a, to, b, _memo.Reading);
         _memo.Put(_world, a, b, connected);
         return connected;
+    }
+
+    /// <summary>
+    /// Resolves and caches <see cref="GateFaces.TryFaceAbove"/> for <paramref name="at"/> for the duration of this pass.
+    /// </summary>
+    bool TryFace(Vector3 at, out NavRef face)
+    {
+        if (_faces.TryGetValue(at, out var cached))
+        {
+            face = cached.Face;
+            return cached.Found;
+        }
+
+        bool found = GateFaces.TryFaceAbove(_world, at, out face);
+        _faces[at] = (found, face);
+        return found;
+    }
+
+    /// <summary>
+    /// Assigns each loaded zone slot of <paramref name="world"/> a connected component id over 8-neighbour loaded zone adjacency.
+    /// </summary>
+    static int[] ComputeZoneComponents(NavWorld world)
+    {
+        int count = world.ZoneCount;
+        var comp = new int[count];
+        if (count == 0) return comp;
+
+        var queue = new Queue<int>();
+        int next = 0;
+        for (int s = 0; s < count; s++)
+        {
+            if (comp[s] != 0) continue;
+
+            comp[s] = ++next;
+            queue.Enqueue(s);
+            while (queue.Count > 0)
+            {
+                var mesh = world.Mesh(queue.Dequeue());
+                for (int dz = -1; dz <= 1; dz++)
+                {
+                    for (int dx = -1; dx <= 1; dx++)
+                    {
+                        if (dx == 0 && dz == 0) continue;
+
+                        if (world.TryGetSlot(new ZoneCoordinate(mesh.ZoneX + dx, mesh.ZoneZ + dz), out int neighbour) && comp[neighbour] == 0)
+                        {
+                            comp[neighbour] = next;
+                            queue.Enqueue(neighbour);
+                        }
+                    }
+                }
+            }
+        }
+
+        return comp;
     }
 
     /// <summary>
     /// The connection test itself. The zones its answer comes from are added to <paramref name="read"/> (null: not wanted): the 3 x 3 blocks
     /// the two points' faces are looked for in (<see cref="GateFaces.TryFaceAbove"/>) and the zones the search reached.
     /// </summary>
-    bool Search(Vector3 a, Vector3 b, HashSet<ZoneCoordinate>? read)
+    bool Search(NavRef from, Vector3 a, NavRef to, Vector3 b, HashSet<ZoneCoordinate>? read)
     {
         if (read is not null)
         {
@@ -81,12 +157,10 @@ internal sealed class GateCodeFlood
             AddBlock(read, b);
         }
 
-        if (!GateFaces.TryFaceAbove(_world, a, out var from) || !GateFaces.TryFaceAbove(_world, b, out var to)) return false;
-        if (from == to) return true;
-
         bool found = _query.FindCorridor(from, a, to, b, _agent) is not null;
-        if (read is not null) AddSearched(read);
+        if (!found && NavQuery.LastSearchExhaustive) _exhaustive[from.Key] = NavQuery.LastSearchReachedRanges();
 
+        if (read is not null) AddSearched(read);
         return found;
     }
 
