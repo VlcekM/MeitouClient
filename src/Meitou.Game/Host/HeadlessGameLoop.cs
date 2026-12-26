@@ -497,7 +497,12 @@ sealed class HeadlessGameLoop(GameHost host)
     /// </summary>
     void UpdateWorldFeeds()
     {
-        if (host.TitleScreen.TitleVisible || host.Player.CharacterEditor.EditorOpen) return;
+        if (host.TitleScreen.TitleVisible) return;
+        if (host.Player.CharacterEditor.EditorOpen)
+        {
+            host.Modding.UpdateModsEditorFrame();
+            return;
+        }
 
         bool unwatched = IsUnwatchedServer;
         if (!unwatched)
