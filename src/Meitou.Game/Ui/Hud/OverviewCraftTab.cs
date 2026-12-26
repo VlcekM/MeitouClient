@@ -189,7 +189,10 @@ internal sealed class OverviewCraftTab
         float contentH = layout.Count == 0 ? 0f : layout[^1].Y + layout[^1].Height;
         float scroll = canvas.Input.Scroll(StationScrollId, wellR, contentH, viewHeight: innerR.Height, barPadY: 5f * s, barHitW: 14f * s);
 
+        var pinned = PinnedHeader(layout, innerR, scroll, s);
+        float rowsTop = pinned is { } pin ? MathF.Max(innerR.Y, pin.Rect.Y + pin.Rect.Height) : innerR.Y;
         canvas.Renderer.PushClip(innerR);
+        canvas.Renderer.PushClip(new UiRect(innerR.X, rowsTop, innerR.Width, MathF.Max(0f, innerR.Y + innerR.Height - rowsTop)));
         if (groups.Count == 0)
         {
             string empty = stations.Count == 0 ? Loc.Tr("No crafting stations") : Loc.Tr("No matches");
@@ -212,7 +215,8 @@ internal sealed class OverviewCraftTab
                 prod.CraftStation = st.Site;
         }
 
-        DrawPinnedHeader(canvas, groups, layout, innerR, scroll, s);
+        canvas.Renderer.PopClip();
+        if (pinned is { } top) DrawGroupHeader(canvas, KitMotion.Id(0x7409u, top.Group), top.Rect, groups[top.Group], s);
         canvas.Renderer.PopClip();
         canvas.Scrollbar(StationScrollId, wellR, contentH, innerR.Height, insetRight: 3f, padY: 5f);
     }
@@ -281,20 +285,21 @@ internal sealed class OverviewCraftTab
     }
 
     /// <summary>
-    /// Keeps the header of the group scrolled under at the top of the list, pushed up by the next group's header as it arrives.
+    /// Where the header of the group scrolled under is kept, at the top of the list and pushed up by the next group's header as it arrives;
+    /// null while no group is scrolled under. The benches are clipped below it so none shows round it.
     /// </summary>
-    void DrawPinnedHeader(KitCanvas canvas, List<CraftStationGroup> groups, List<StationLine> layout, UiRect innerR, float scroll, float s)
+    static (int Group, UiRect Rect)? PinnedHeader(List<StationLine> layout, UiRect innerR, float scroll, float s)
     {
-        if (scroll <= 0f) return;
+        if (scroll <= 0f) return null;
 
         var headers = layout.Where(l => l.Station is null).ToList();
         int current = headers.FindLastIndex(h => h.Y < scroll);
-        if (current < 0) return;
+        if (current < 0) return null;
 
         var header = headers[current];
         float y = innerR.Y;
         if (current + 1 < headers.Count) y = MathF.Min(y, innerR.Y + headers[current + 1].Y - scroll - header.Height - 4f * s);
-        DrawGroupHeader(canvas, KitMotion.Id(0x7409u, header.Group), new UiRect(innerR.X, y, innerR.Width, header.Height), groups[header.Group], s);
+        return (header.Group, new UiRect(innerR.X, y, innerR.Width, header.Height));
     }
 
     /// <summary>
@@ -307,7 +312,7 @@ internal sealed class OverviewCraftTab
         var (hovered, _, clicked, _, _) = canvas.Input.Interact(id, r, focusable: true);
         if (clicked && !searching && !_collapsedTowns.Remove(group.Town)) _collapsedTowns.Add(group.Town);
 
-        canvas.Renderer.Rect(r, UiTokens.Rgba(20, 16, 13, 0.97f), 3f * s, hovered ? canvas.Tokens.BrassLight : canvas.Tokens.PlateRimSoft, 1f);
+        canvas.Renderer.Rect(r, UiTokens.Rgba(20, 16, 13, 1f), 3f * s, hovered ? canvas.Tokens.BrassLight : canvas.Tokens.PlateRimSoft, 1f);
         var ink = hovered ? canvas.Tokens.PaperLight : canvas.Tokens.BrassLight;
         float cx = r.X + 11f * s, cy = r.Y + r.Height * 0.5f, k = 3.5f * s;
         if (collapsed)
@@ -327,7 +332,7 @@ internal sealed class OverviewCraftTab
         string summary = Loc.Tr("Queue: {1,num}", queued);
         float summaryW = canvas.Renderer.MeasureText(summary, px);
         float right = r.X + r.Width - 8f * s;
-        canvas.Renderer.DrawText(summary, right - summaryW, textY, px, canvas.Tokens.Secondary);
+        canvas.Renderer.DrawText(summary, right - summaryW, textY, px, canvas.Tokens.GreyedBright);
 
         string name = Loc.Format("{1} ({2,num})", group.Name ?? Loc.Tr("Other stations"), group.Stations.Count);
         float nameX = r.X + 21f * s;
