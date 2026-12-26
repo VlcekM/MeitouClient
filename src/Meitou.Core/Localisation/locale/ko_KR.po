@@ -13133,8 +13133,14 @@ msgstr "예상 일일 유지비"
 msgid "Outposts are exempt. Landlords pay for rented houses."
 msgstr "전초기지는 면제됩니다. 임대 주택은 집주인이 부담합니다."
 
-msgid "No taxable houses"
-msgstr "과세 대상 주택 없음"
+msgid "Value or tier"
+msgstr "가치 또는 등급"
+
+msgid "No properties subject to upkeep"
+msgstr "유지비가 부과되는 부동산 없음"
+
+msgid "Outposts per day (tiers 0-3)  {1,num} / {2,num} / {3,num} / {4,num} cats"
+msgstr "전초기지 일일 유지비(0-3등급)  {1,num} / {2,num} / {3,num} / {4,num} 캣"
 
 msgid "Transactions"
 msgstr "거래 내역"

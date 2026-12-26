@@ -13137,8 +13137,14 @@ msgstr "Spesa stimata al giorno"
 msgid "Outposts are exempt. Landlords pay for rented houses."
 msgstr "Gli avamposti sono esenti. Per le case in affitto paga il proprietario."
 
-msgid "No taxable houses"
-msgstr "Nessuna casa tassabile"
+msgid "Value or tier"
+msgstr "Valore o livello"
+
+msgid "No properties subject to upkeep"
+msgstr "Nessuna proprietà con costi di mantenimento"
+
+msgid "Outposts per day (tiers 0-3)  {1,num} / {2,num} / {3,num} / {4,num} cats"
+msgstr "Avamposti al giorno (livelli 0-3)  {1,num} / {2,num} / {3,num} / {4,num} cat"
 
 msgid "Transactions"
 msgstr "Transazioni"

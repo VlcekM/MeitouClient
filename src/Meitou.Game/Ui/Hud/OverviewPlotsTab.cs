@@ -104,32 +104,32 @@ internal sealed class OverviewPlotsTab
     }
 
     /// <summary>
-    /// Keep the rate and totals visible while scrolling the list of houses.
+    /// Keep the rate and totals visible while scrolling the list of properties.
     /// </summary>
     static void DrawAssessment(KitCanvas canvas, UpkeepEstimate estimate, UiRect r, float s)
     {
         MeitouPanelHelpers.DrawWarmWell(canvas, r, 4f);
         var row = new UiRect(r.X + 14 * s, r.Y + 8 * s, r.Width - 32 * s, 26 * s);
-        canvas.KeyValueRow(row, Loc.Tr("Property upkeep"), estimate.Daily(estimate.Total), canvas.Tokens.BrassLight, 15f);
+        canvas.KeyValueRow(row, Loc.Tr("Property upkeep"), estimate.DailyTotal, canvas.Tokens.BrassLight, 15f);
         row = row with { Y = row.Y + row.Height };
         string rule = estimate.Rule;
         canvas.KeyValueRow(row with { Height = 18 * s }, rule, "", fontSize: 11f, tooltip: rule);
 
         row = row with { Y = row.Y + 18 * s };
-        string exemptions = Loc.Tr("Outposts are exempt. Landlords pay for rented houses.");
-        canvas.KeyValueRow(row with { Height = 18 * s }, exemptions, "", fontSize: 11f, tooltip: exemptions);
+        string schedule = estimate.OutpostRule;
+        canvas.KeyValueRow(row with { Height = 18 * s }, schedule, "", fontSize: 11f, tooltip: schedule);
 
         row = row with { Y = row.Y + row.Height + 10 * s };
-        DrawAssessmentRow(canvas, row, Loc.Tr("Property"), Loc.Tr("Assessed value"), Loc.Tr("Est. daily upkeep"), 11f);
+        DrawAssessmentRow(canvas, row, Loc.Tr("Property"), Loc.Tr("Value or tier"), Loc.Tr("Est. daily upkeep"), 11f);
         canvas.Rule(row.X, row.Y + row.Height, row.Width, soft: true);
 
         float bottom = r.Y + r.Height - 44 * s;
         float top = row.Y + row.Height + 5 * s;
-        DrawHouses(canvas, estimate, row with { Y = top, Height = bottom - top }, s);
+        DrawAssessments(canvas, estimate, row with { Y = top, Height = bottom - top }, s);
 
         canvas.Rule(row.X, bottom, row.Width, soft: true);
         string total = Loc.Tr("c.{1,num}", estimate.Total);
-        DrawAssessmentRow(canvas, row with { Y = bottom + 6 * s }, Loc.Tr("Total"), total, estimate.Daily(estimate.Total), 13f);
+        DrawAssessmentRow(canvas, row with { Y = bottom + 6 * s }, Loc.Tr("Total"), total, estimate.DailyTotal, 13f);
     }
 
     /// <summary>
@@ -145,25 +145,25 @@ internal sealed class OverviewPlotsTab
     /// <summary>
     /// Property names and locations alongside the assessment and daily share.
     /// </summary>
-    static void DrawHouses(KitCanvas canvas, UpkeepEstimate estimate, UiRect body, float s)
+    static void DrawAssessments(KitCanvas canvas, UpkeepEstimate estimate, UiRect body, float s)
     {
         float height = 50 * s;
-        float content = estimate.Houses.Length * height;
+        float content = estimate.Properties.Length * height;
         var area = body with { Width = body.Width + 14 * s };
         ulong id = KitMotion.Id(BaseId + 0x401u);
         float offset = canvas.Input.Scroll(id, area, content, stepPx: height, viewHeight: body.Height, barPadY: 4f * s, barHitW: 14f * s);
         canvas.Renderer.PushClip(body);
-        if (estimate.Houses.Length == 0) canvas.KeyValueRow(body with { Height = height }, Loc.Tr("No taxable houses"), "");
+        if (estimate.Properties.Length == 0) canvas.KeyValueRow(body with { Height = height }, Loc.Tr("No properties subject to upkeep"), "");
 
-        for (int i = Math.Max(0, (int)(offset / height)); i < estimate.Houses.Length; i++)
+        for (int i = Math.Max(0, (int)(offset / height)); i < estimate.Properties.Length; i++)
         {
             float y = body.Y + i * height - offset;
             if (y >= body.Y + body.Height) break;
 
-            var house = estimate.Houses[i];
+            var house = estimate.Properties[i];
             var line = body with { Y = y, Height = 23 * s };
-            DrawAssessmentRow(canvas, line, house.Name, Loc.Tr("c.{1,num}", house.UpkeepValue), estimate.Daily(house.UpkeepValue), 12f);
-            canvas.KeyValueRow(line with { Y = y + line.Height }, house.LocationName, "", fontSize: 11f);
+            DrawAssessmentRow(canvas, line, house.Name, UpkeepEstimate.Basis(house), estimate.Daily(house), 12f);
+            canvas.KeyValueRow(line with { Y = y + line.Height }, UpkeepEstimate.Location(house), "", fontSize: 11f);
             canvas.Rule(body.X, y + height - 2 * s, body.Width, soft: true);
         }
 
@@ -626,7 +626,7 @@ internal sealed class OverviewPlotsTab
         canvas.Renderer.PushClip(innerR);
         float y = innerR.Y - scroll;
 
-        y = DrawDetailsSection(canvas, entry, raids, innerR.X, y, innerR.Width, s);
+        y = DrawDetailsSection(canvas, entry, raids, snapshot.Rules.OutpostUpkeep, innerR.X, y, innerR.Width, s);
 
         if (entry.Role is FactionPropertyRole.Rented or FactionPropertyRole.RentedOut)
             y = DrawLeaseSection(canvas, player, entry, innerR.X, y + 8f * s, innerR.Width, s);
@@ -673,7 +673,8 @@ internal sealed class OverviewPlotsTab
     /// <summary>
     /// Draws the DETAILS key-value section and returns the Y below it.
     /// </summary>
-    static float DrawDetailsSection(KitCanvas canvas, FactionPropertyEntry entry, PlotRaids? raids, float x, float y, float w, float s)
+    static float DrawDetailsSection(KitCanvas canvas, FactionPropertyEntry entry, PlotRaids? raids, OutpostPrices? prices,
+        float x, float y, float w, float s)
     {
         float headH = 18f * s;
         float rowH = 21f * s;
@@ -707,7 +708,7 @@ internal sealed class OverviewPlotsTab
         y += rowH;
 
         if (entry.Kind == FactionPropertyKind.Outpost)
-            y = DrawOutpostDetails(canvas, entry, raids, new UiRect(x, y, w, rowH));
+            y = DrawOutpostDetails(canvas, entry, raids, prices, new UiRect(x, y, w, rowH));
 
         return DrawPropertyTerms(canvas, entry, x, y, w, rowH);
     }
@@ -715,7 +716,7 @@ internal sealed class OverviewPlotsTab
     /// <summary>
     /// Shows the selected outpost's own raid strength even when the summary spans several tiers.
     /// </summary>
-    static float DrawOutpostDetails(KitCanvas canvas, FactionPropertyEntry entry, PlotRaids? raids, UiRect row)
+    static float DrawOutpostDetails(KitCanvas canvas, FactionPropertyEntry entry, PlotRaids? raids, OutpostPrices? prices, UiRect row)
     {
         canvas.KeyValueRow(row, Loc.Tr("Status"), Loc.Tr("Tier {1}", entry.TownLevel), canvas.Tokens.BrassLight, fontSize: 12f);
         row = row with { Y = row.Y + row.Height };
@@ -725,6 +726,12 @@ internal sealed class OverviewPlotsTab
             canvas.KeyValueRow(row, PlotRaids.Label, clan.AtTier(entry.TownLevel), canvas.Tokens.BrassLight, fontSize: 12f);
             if (canvas.Input.Hovers(row)) canvas.Input.SetTooltip(row, clan.Hint);
 
+            row = row with { Y = row.Y + row.Height };
+        }
+
+        if (prices is not null)
+        {
+            canvas.KeyValueRow(row, Loc.Tr("Est. daily upkeep"), Loc.Tr("c.{1,num}", prices.Daily(entry.TownLevel)), fontSize: 12f);
             row = row with { Y = row.Y + row.Height };
         }
 
@@ -1217,6 +1224,7 @@ internal sealed class OverviewPlotsTab
     {
         float h = 210f * s;
         if (entry.Kind == FactionPropertyKind.Outpost && snapshot.Rules.RaidScaling.HasValue) h += 21f * s;
+        if (entry.Kind == FactionPropertyKind.Outpost && snapshot.Rules.OutpostUpkeep is not null) h += 21f * s;
         if (entry.Finances is not null) h += PlotsTab.FinanceRows(entry).Count() * 21f * s;
         if (entry.Role is FactionPropertyRole.Rented or FactionPropertyRole.RentedOut) h += 115f * s;
         if (entry.CanManageAccess) h += 36f * s;

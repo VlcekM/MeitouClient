@@ -166,7 +166,7 @@ sealed class PlotsTab(PlayerInterface player)
         var rows = snapshot.PropertyLedger;
         int perPage = Math.Max(1, ((int)(host.Bounds.Height * 0.96f / row) - 6) / 3);
         var estimate = new UpkeepEstimate(snapshot);
-        int assessments = Math.Max(1, (estimate.Houses.Length + perPage - 1) / perPage);
+        int assessments = Math.Max(1, (estimate.Properties.Length + perPage - 1) / perPage);
         int pages = assessments + Math.Max(1, (rows.Count + perPage - 1) / perPage);
         _ledgerPage = Math.Clamp(_ledgerPage, 0, pages - 1);
         var lines = new List<PlayerInterface.HudLine>
@@ -188,17 +188,17 @@ sealed class PlotsTab(PlayerInterface player)
     /// </summary>
     static void AddAssessments(List<PlayerInterface.HudLine> lines, UpkeepEstimate estimate, int start, int count)
     {
-        lines.Add(new(Loc.Tr("Property upkeep"), estimate.Rate, Tooltip: estimate.Rule));
+        lines.Add(new(Loc.Tr("Property upkeep"), estimate.Rate, Tooltip: estimate.OutpostRule));
         lines.Add(new(Loc.Tr("Assessed value"), Loc.Tr("c.{1,num}", estimate.Total)));
-        lines.Add(new(Loc.Tr("Est. daily upkeep"), estimate.Daily(estimate.Total)));
+        lines.Add(new(Loc.Tr("Est. daily upkeep"), estimate.DailyTotal));
 
-        if (estimate.Houses.Length == 0) lines.Add(new(Loc.Tr("No taxable houses"), ""));
+        if (estimate.Properties.Length == 0) lines.Add(new(Loc.Tr("No properties subject to upkeep"), ""));
 
-        foreach (var house in estimate.Houses.Skip(start).Take(count))
+        foreach (var house in estimate.Properties.Skip(start).Take(count))
         {
-            lines.Add(new(house.Name, house.LocationName, PlayerInterface.GreyColour));
-            lines.Add(new(Loc.Tr("Assessed value"), Loc.Tr("c.{1,num}", house.UpkeepValue)));
-            lines.Add(new(Loc.Tr("Est. daily upkeep"), estimate.Daily(house.UpkeepValue)));
+            lines.Add(new(house.Name, UpkeepEstimate.Location(house), PlayerInterface.GreyColour));
+            lines.Add(new(Loc.Tr("Value or tier"), UpkeepEstimate.Basis(house)));
+            lines.Add(new(Loc.Tr("Est. daily upkeep"), estimate.Daily(house)));
         }
     }
 
@@ -418,7 +418,7 @@ sealed class PlotsTab(PlayerInterface player)
             return lines;
         }
 
-        AddPropertyDetails(lines, entry, raids);
+        AddPropertyDetails(lines, entry, raids, snapshot.Rules.OutpostUpkeep);
         AddLeaseDetails(lines, entry);
         AddPropertyActions(lines, snapshot, entry);
         return lines;
@@ -427,7 +427,7 @@ sealed class PlotsTab(PlayerInterface player)
     /// <summary>
     /// The selected property's location, condition, outpost figures and daily finances.
     /// </summary>
-    static void AddPropertyDetails(List<PlayerInterface.HudLine> lines, FactionPropertyEntry entry, PlotRaids? raids)
+    static void AddPropertyDetails(List<PlayerInterface.HudLine> lines, FactionPropertyEntry entry, PlotRaids? raids, OutpostPrices? prices)
     {
         var (status, tone) = StatusBadge(entry);
         string statusCol = tone switch
@@ -447,6 +447,8 @@ sealed class PlotsTab(PlayerInterface player)
                 Loc.Tr("{1,num}/{2,num}", (int)entry.PowerGenerated, (int)entry.PowerDemand)));
 
             if (raids is { } clan) lines.Add(new(PlotRaids.Label, clan.AtTier(entry.TownLevel), Tooltip: clan.Hint));
+            if (prices is not null)
+                lines.Add(new(Loc.Tr("Est. daily upkeep"), Loc.Tr("c.{1,num}", prices.Daily(entry.TownLevel))));
         }
 
         if (entry.SubCount > 0)

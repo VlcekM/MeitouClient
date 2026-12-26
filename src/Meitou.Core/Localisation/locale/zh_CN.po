@@ -13940,8 +13940,14 @@ msgstr "预计每日维护费"
 msgid "Outposts are exempt. Landlords pay for rented houses."
 msgstr "前哨站免收维护费。出租房屋的维护费由房东支付。"
 
-msgid "No taxable houses"
-msgstr "没有应税房屋"
+msgid "Value or tier"
+msgstr "估值或等级"
+
+msgid "No properties subject to upkeep"
+msgstr "没有需要支付维护费的房产"
+
+msgid "Outposts per day (tiers 0-3)  {1,num} / {2,num} / {3,num} / {4,num} cats"
+msgstr "前哨站每日维护费（0-3级） {1,num} / {2,num} / {3,num} / {4,num} 开币"
 
 msgid "Transactions"
 msgstr "交易记录"

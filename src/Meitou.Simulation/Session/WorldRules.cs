@@ -292,6 +292,11 @@ public sealed record WorldRules
     public float TownPropertyUpkeepPercent { get; init; }
 
     /// <summary>
+    /// Active daily fees by outpost tier, null when disabled.
+    /// </summary>
+    public OutpostPrices? OutpostUpkeep { get; init; }
+
+    /// <summary>
     /// Share of the current city price paid for a voluntary house return, in percent.
     /// </summary>
     public float TownHouseBuybackPercent { get; init; }
@@ -393,6 +398,7 @@ public sealed record WorldRules
         GroundItemLimit = world.GroundItems.Limit,
         Landlords = world.Landlords,
         TownPropertyUpkeepPercent = world.Settings.Server?.TownPropertyUpkeepPercent ?? 0,
+        OutpostUpkeep = OutpostPrices.For(world),
         TownHouseBuybackPercent = world.Settings.Server?.TownHouseBuybackPercent ?? 0,
         RaidScaling = Population.RaidStrength.Rule(world),
         LogoutSeconds = world.Settings.Server?.LogoutSeconds ?? 0,

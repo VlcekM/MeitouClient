@@ -3757,15 +3757,17 @@ Unlist it first and resolve any pending reclaim, house lease or active inn renta
 
 Dedicated servers charge `townPropertyUpkeep` (default 1%, 0 disables) on the reference value of player-owned NPC-town real estate
 once per game day. This includes registered purchases, takeovers and admin-placed town houses. A leased house bills its landlord.
-Outposts carry no upkeep. Sellers receive the full price for counter sales and filled purchase orders, including in player towns.
+Separately, `outpostUpkeep` charges a fixed daily price per active player-built outpost at its current tier. Clans defaults to
+100, 200, 400 and 800 cats for tiers 0 through 3. Other modes default to zero. Hibernated outposts and placed towns are excluded.
+Sellers receive the full price for counter sales and filled purchase orders, including in player towns.
 
 - `Construction/PropertyUpkeep` initializes without charging, then bills elapsed days at midnight. Fractional cats carry per faction.
   Payment is capped at available cash. A shortfall clears the fraction and incurs no debt. The last billed day and fractions persist
   in [the house market save](formats/save.md#house-market).
-- **Properties** shows today's actual payments and shop receipts. Faction payments are divided by house value. The admin map groups
+- **Properties** shows today's actual payments and shop receipts. Faction payments are divided in proportion to daily fees. The admin map groups
   the same figures per faction at each marker. The daily report survives saves and resets at game midnight.
-- **Plots → Fee ledger** estimates daily upkeep at the current server rate for each taxable house, including rented-out houses.
-  It shows the reference values and total before fractional carry and the cash cap, separately from actual settlements.
+- **Plots → Fee ledger** shows the tier schedule, each outpost's tier and daily fee, and the assessed value and percentage fee for
+  each taxable house, including rented-out houses. The daily estimate precedes fractional carry and the cash cap.
   The history shows the last 64 settlements per faction across saves, including rent, refunds and house market transfers.
   Income, expenses and net cover the retained rows. Older receipts retain their original deductions.
 - **Payment notices** combine upkeep and recurring rent by payment type between deliveries and report amounts actually paid or received.

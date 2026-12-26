@@ -13123,8 +13123,14 @@ msgstr "Unterhalt pro Tag (ca.)"
 msgid "Outposts are exempt. Landlords pay for rented houses."
 msgstr "Außenposten sind befreit. Bei vermieteten Häusern zahlt der Vermieter."
 
-msgid "No taxable houses"
-msgstr "Keine steuerpflichtigen Häuser"
+msgid "Value or tier"
+msgstr "Wert oder Stufe"
+
+msgid "No properties subject to upkeep"
+msgstr "Kein Unterhalt fällig"
+
+msgid "Outposts per day (tiers 0-3)  {1,num} / {2,num} / {3,num} / {4,num} cats"
+msgstr "Außenposten pro Tag (Stufen 0-3)  {1,num} / {2,num} / {3,num} / {4,num} Cats"
 
 msgid "Transactions"
 msgstr "Transaktionen"

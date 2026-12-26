@@ -175,6 +175,11 @@ sealed class GameOptions
     public float TownPropertyUpkeep { get; set; } = Simulation.ServerScaling.Default.TownPropertyUpkeepPercent;
 
     /// <summary>
+    /// Daily cats per tier, or null to follow the server mode.
+    /// </summary>
+    public Simulation.OutpostPrices? OutpostUpkeep { get; set; }
+
+    /// <summary>
     /// Share of the NPC town's house price paid to sellers, in percent.
     /// </summary>
     public float TownHouseBuyback { get; set; } = Simulation.ServerScaling.Default.TownHouseBuybackPercent;
@@ -964,6 +969,7 @@ sealed class GameOptions
           --market-order-expiry <d>  with --server: expire inactive player shop buy orders after d real days, 0-3650 (default 0: off, proposed 7)
           --hide-unfunded-buy-orders with --server: hide unfunded buy orders and cap advertised counts to affordable units
           --suspend-abandoned-shops  with --server: suspend shops of inactive or dissolved factions using --abandoned-house-reclaim days
+          --outpost-upkeep <a,b,c,d> with --server: daily cats per outpost tier 0-3 (Clans default 100,200,400,800, otherwise 0)
           --town-property-upkeep <pct> with --server: daily % upkeep on player-owned NPC-town real estate, 0-100 (default 1, 0 disables)
           --town-house-buyback <pct> with --server: NPC town buyback percentage of house price, 0-100 (default 75, 0 disables)
           --per-player-vendor-cats   with --server: each player faction trades with its own share of a trader's purse (docs/simulation.md)
@@ -1431,6 +1437,9 @@ sealed class GameOptions
             case "--suspend-abandoned-shops":
                 g.SuspendAbandonedShops = true;
                 break;
+            case "--outpost-upkeep":
+                g.OutpostUpkeep = ParseOutpostUpkeep(Next());
+                break;
             case "--town-property-upkeep":
                 g.TownPropertyUpkeep = ParseTaxPercent(Next(), a);
                 break;
@@ -1756,6 +1765,27 @@ sealed class GameOptions
     }
 
     /// <summary>
+    /// Four whole-cat prices in ascending tier order, or a single zero to disable all tiers.
+    /// </summary>
+    static Simulation.OutpostPrices ParseOutpostUpkeep(string value)
+    {
+        if (value == "0") return new(0, 0, 0, 0);
+
+        string[] fields = value.Split(',', StringSplitOptions.TrimEntries);
+        Span<int> prices = stackalloc int[4];
+        const string error = "--outpost-upkeep expects four non-negative whole numbers separated by commas, or 0";
+        if (fields.Length != prices.Length) throw new ArgumentException(error);
+
+        for (int i = 0; i < fields.Length; i++)
+        {
+            if (!int.TryParse(fields[i], NumberStyles.None, CultureInfo.InvariantCulture, out prices[i]))
+                throw new ArgumentException(error);
+        }
+
+        return new(prices[0], prices[1], prices[2], prices[3]);
+    }
+
+    /// <summary>
     /// A percentage rate for <paramref name="option"/>'s <paramref name="value"/>, from 0 (disabled) to
     /// <see cref="Simulation.ServerScaling.MaxTaxPercent"/>.
     /// </summary>
@@ -1868,6 +1898,7 @@ sealed class GameOptions
             HideUnfundedBuyOrders = HideUnfundedBuyOrders,
             SuspendAbandonedShops = SuspendAbandonedShops,
             TownPropertyUpkeepPercent = TownPropertyUpkeep,
+            OutpostUpkeep = OutpostUpkeep,
             TownHouseBuybackPercent = TownHouseBuyback,
             PerPlayerVendorCats = PerPlayerVendorCats,
             BossAttackSlots = BossAttackSlots,

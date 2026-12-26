@@ -13133,8 +13133,14 @@ msgstr "推定維持費（日額）"
 msgid "Outposts are exempt. Landlords pay for rented houses."
 msgstr "前哨基地は対象外です。賃貸住宅の維持費は家主が支払います。"
 
-msgid "No taxable houses"
-msgstr "課税対象の家はありません"
+msgid "Value or tier"
+msgstr "評価額または段階"
+
+msgid "No properties subject to upkeep"
+msgstr "維持費のかかる物件はありません"
+
+msgid "Outposts per day (tiers 0-3)  {1,num} / {2,num} / {3,num} / {4,num} cats"
+msgstr "前哨基地の1日あたりの維持費（段階0-3） {1,num} / {2,num} / {3,num} / {4,num} キャット"
 
 msgid "Transactions"
 msgstr "取引履歴"

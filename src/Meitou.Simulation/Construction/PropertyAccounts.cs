@@ -56,13 +56,13 @@ internal sealed class PropertyAccounts
     /// <summary>
     /// Split the amount actually deducted by cumulative weight so whole-cat shares always sum to the payment.
     /// </summary>
-    internal void Allocate(World world, int faction, long paid, decimal total, List<(string Key, decimal Weight)> shares)
+    internal void Allocate(World world, int faction, long paid, decimal total, List<(string Key, int Town, decimal Weight)> shares)
     {
         if (paid <= 0) return;
 
         decimal cumulative = 0;
         long allocated = 0;
-        foreach (var (key, weight) in shares)
+        foreach (var (key, town, weight) in shares)
         {
             cumulative += weight;
             long target = cumulative == total ? paid : (long)decimal.Floor(cumulative / total * paid);
@@ -70,7 +70,7 @@ internal sealed class PropertyAccounts
             if (part <= 0) continue;
 
             allocated = target;
-            Add(world, faction, key, 0, new PropertyFinances(part, 0, 0, 0, 0, 0, 0));
+            Add(world, faction, key, town, new PropertyFinances(part, 0, 0, 0, 0, 0, 0));
         }
     }
 

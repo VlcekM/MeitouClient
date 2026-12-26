@@ -179,6 +179,11 @@ public sealed record ServerScaling
     public float TownPropertyUpkeepPercent { get; init; } = DefaultTownPropertyUpkeepPercent;
 
     /// <summary>
+    /// Optional daily cats per outpost tier. Null selects the mode default.
+    /// </summary>
+    public OutpostPrices? OutpostUpkeep { get; init; }
+
+    /// <summary>
     /// Former trader time limit switch retained for mods built against 0.39.1. Shared traders ignore it.
     /// </summary>
     public bool TraderTimeLimit { get; init; }

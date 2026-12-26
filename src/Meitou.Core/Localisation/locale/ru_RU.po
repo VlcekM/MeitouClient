@@ -13141,8 +13141,14 @@ msgstr "Расходы в день (оценка)"
 msgid "Outposts are exempt. Landlords pay for rented houses."
 msgstr "Аванпосты освобождены от платы. За сданные дома платит владелец."
 
-msgid "No taxable houses"
-msgstr "Нет облагаемых налогом домов"
+msgid "Value or tier"
+msgstr "Стоимость или уровень"
+
+msgid "No properties subject to upkeep"
+msgstr "Нет недвижимости с платой за содержание"
+
+msgid "Outposts per day (tiers 0-3)  {1,num} / {2,num} / {3,num} / {4,num} cats"
+msgstr "Аванпосты за день (уровни 0-3)  {1,num} / {2,num} / {3,num} / {4,num} катов"
 
 msgid "Transactions"
 msgstr "Операции"

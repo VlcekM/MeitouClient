@@ -7,10 +7,11 @@ using Meitou.Simulation.Trading;
 namespace Meitou.Simulation.Construction;
 
 /// <summary>
-/// Dedicated-server daily NPC-town property upkeep (docs/simulation.md "Property upkeep"):
+/// Dedicated-server daily house and outpost upkeep (docs/simulation.md "Property upkeep"):
 /// <list type="bullet">
 /// <item>Charges <see cref="ServerScaling.TownPropertyUpkeepPercent"/> (default 1%) per in-game day on player-owned NPC-town real estate from its
 /// reference value (<see cref="HouseReclaims.ValueOf"/>), tracking fractional remainders in <c>[0, 1)</c> per faction so rounding never drifts.</item>
+/// <item>Charges the configured daily price for each active outpost at its current tier.</item>
 /// <item>Prevents duplicate charges per building per rule, avoids double taxation across save reloads via <see cref="SavedPropertyUpkeep"/>, and
 /// caps deductions at available balance (no negative balances or destructive penalties).</item>
 /// </list>
@@ -56,9 +57,9 @@ public sealed class PropertyUpkeep
     readonly List<(string Key, int Site, int Owner, string Record)> _propertiesScratch = [];
 
     /// <summary>
-    /// Scratch map accumulating reference property values per billed faction index.
+    /// Scratch map accumulating daily charges per billed faction index.
     /// </summary>
-    readonly Dictionary<int, List<(string Key, decimal Weight)>> _propertyValues = [];
+    readonly Dictionary<int, List<(string Key, int Town, decimal Weight)>> _charges = [];
 
 
     /// <summary>
@@ -75,7 +76,7 @@ public sealed class PropertyUpkeep
     /// Advances upkeep billing for <paramref name="world"/> when running as a server. First observation seeds <see cref="_lastDay"/> without charging
     /// retroactively; subsequent in-game day rollovers charge each elapsed day once.
     /// </summary>
-    internal void Step(World world, PopulationData data)
+    internal void Step(World world, PopulationData data, PopulationSystem population)
     {
         if (world.Settings.Server is not { } rules) return;
 
@@ -92,46 +93,63 @@ public sealed class PropertyUpkeep
         _lastDay = today;
 
         decimal rate = Rate(rules.TownPropertyUpkeepPercent);
-        if (rate == 0) return;
+        var prices = OutpostPrices.For(world);
+        if (rate == 0 && prices is null) return;
 
-        CollectCharges(world, data);
+        _charges.Clear();
+        if (rate > 0) CollectHouses(world, data, rate);
+        if (prices is not null) CollectOutposts(world, population, prices);
+
         foreach (var faction in world.Players.Factions)
         {
             if (!faction.Exists || faction.Dissolved) continue;
 
-            ApplyPropertyUpkeep(world, faction, HouseReclaims.IdOf(data, faction.Index), rate, days);
+            ApplyPropertyUpkeep(world, faction, HouseReclaims.IdOf(data, faction.Index), days);
+        }
+    }
+
+    /// <summary>
+    /// Use the same live outposts as Plots. Take their level at settlement even if their published views have yet to refresh.
+    /// </summary>
+    void CollectOutposts(World world, PopulationSystem population, OutpostPrices prices)
+    {
+        foreach (var town in world.Buildings.Towns)
+        {
+            if (ActiveFaction(world, town.Owner) is null || !TownLookup.IsActiveOutpost(world, town)) continue;
+
+            int tier = population.TownLevel(world, town.Number);
+            AddCharge(town.Owner, "", town.Number, prices.Daily(tier));
         }
     }
 
     /// <summary>
     /// Gather NPC-town real estate from static properties and admin-placed houses.
     /// </summary>
-    void CollectCharges(World world, PopulationData data)
+    void CollectHouses(World world, PopulationData data, decimal rate)
     {
-        _propertyValues.Clear();
         _seenProperties.Clear();
         _propertiesScratch.Clear();
         world.Fixtures.CollectOwnedNpcTownProperties(world, _propertiesScratch);
         foreach (var entry in _propertiesScratch)
-            CollectHouse(world, data, entry.Site, entry.Key, entry.Owner, entry.Record);
+            CollectHouse(world, data, rate, entry.Site, entry.Key, entry.Owner, entry.Record);
 
         foreach (var site in world.Buildings.All)
         {
             if (!TownHouse(site)) continue;
 
-            CollectHouse(world, data, site.TownSiteIndex, site.Id, site.Owner, site.Record);
+            CollectHouse(world, data, rate, site.TownSiteIndex, site.Id, site.Owner, site.Record);
         }
     }
 
     /// <summary>
     /// Bill the title holder once even when both registries contain the house.
     /// </summary>
-    void CollectHouse(World world, PopulationData data, int town, string key, int owner, string record)
+    void CollectHouse(World world, PopulationData data, decimal rate, int town, string key, int owner, string record)
     {
         int title = Payer(world, data, town, key, owner);
         if (title < 0 || !_seenProperties.Add(key)) return;
 
-        AddPropertyValue(title, key, HouseReclaims.ValueOf(data, record));
+        AddCharge(title, key, 0, HouseReclaims.ValueOf(data, record) * rate);
     }
 
     /// <summary>
@@ -176,9 +194,9 @@ public sealed class PropertyUpkeep
     /// <summary>
     /// Charges accumulated town property upkeep for <paramref name="faction"/>, persisting any sub-cat remainder when paid in full.
     /// </summary>
-    void ApplyPropertyUpkeep(World world, PlayerFaction faction, string factionId, decimal rate, int days)
+    void ApplyPropertyUpkeep(World world, PlayerFaction faction, string factionId, int days)
     {
-        if (!_propertyValues.TryGetValue(faction.Index, out var shares))
+        if (!_charges.TryGetValue(faction.Index, out var shares))
         {
             _carries.Remove(factionId);
             return;
@@ -186,7 +204,7 @@ public sealed class PropertyUpkeep
 
         decimal value = shares.Sum(s => s.Weight);
         decimal carry = _carries.GetValueOrDefault(factionId);
-        decimal total = value * rate * days + carry;
+        decimal total = value * days + carry;
         long due = ToWholeCats(total);
         decimal remainder = total - due;
         long paid = Deduct(faction, due);
@@ -255,14 +273,14 @@ public sealed class PropertyUpkeep
 
 
     /// <summary>
-    /// Adds <paramref name="value"/> to <paramref name="faction"/>'s accumulated reference property value.
+    /// Adds <paramref name="value"/> to <paramref name="faction"/>'s total daily charges.
     /// </summary>
-    void AddPropertyValue(int faction, string key, long value)
+    void AddCharge(int faction, string key, int town, decimal value)
     {
         if (value <= 0) return;
 
-        if (!_propertyValues.TryGetValue(faction, out var shares)) _propertyValues[faction] = shares = [];
-        shares.Add((key, value));
+        if (!_charges.TryGetValue(faction, out var shares)) _charges[faction] = shares = [];
+        shares.Add((key, town, value));
     }
 
 

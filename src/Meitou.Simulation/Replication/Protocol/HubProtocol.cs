@@ -893,8 +893,9 @@ public static class HubProtocol
     /// Version 131 adds settable 3-letter faction tags (<see cref="Player.SetFactionTagCommand"/>, <see cref="Factions.HumanFactionView.Tag"/>,
     /// <see cref="Player.SeatView.FactionTag"/>).
     /// Version 132 adds the admin bulk dismantle stash (<see cref="Construction.DismantleStashCommand"/>, <see cref="Player.SeatView.DismantleStash"/>).
+    /// Version 133 sends the effective daily outpost prices for tiers 0 through 3 in the world rules.
     /// </summary>
-    public const int Version = 132;
+    public const int Version = 133;
 
     /// <summary>
     /// The first <see cref="Version"/> whose servers answer a <see cref="ClientMessage.ModList"/>.

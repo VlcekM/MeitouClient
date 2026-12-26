@@ -88,6 +88,8 @@ static class ClansGuideSlides
         if (rules.TownPropertyUpkeepPercent > 0)
             lines.Add(Loc.Tr("Houses in NPC towns cost {1,num}% of their assessed value per game day in upkeep.", rules.TownPropertyUpkeepPercent));
 
+        if (rules.OutpostUpkeep is { } prices) lines.Add(Ui.UpkeepEstimate.Schedule(prices));
+
         if (rules.TownHouseBuybackPercent > 0)
             lines.Add(Loc.Tr("In Properties, sell a house back to the city for {1,num}% of its current city price.", rules.TownHouseBuybackPercent));
 
