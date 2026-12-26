@@ -145,7 +145,8 @@ public static class OrderGiver
     #region Getting-up skip
 
     /// <summary>
-    /// The host's commands of this tick with the giver's skip applied: each right-click order leaves out the player's characters getting up, and one
+    /// The host's commands of this tick with the giver's skip applied: each right-click order leaves out the player's characters getting up (and, given
+    /// with Shift, those whose queue is full, <see cref="TakesNone"/>), and one
     /// left with nobody is dropped. An order naming nobody (the selection) is resolved against the selection only while no selection or squad command
     /// came before it in the batch, which would change the selection its handler reads; after one it is passed on as it is.
     /// </summary>
@@ -175,12 +176,21 @@ public static class OrderGiver
         if (Ordered(command) is not { } named || named.Count == 0 && selectionChanged) return command;
 
         var who = world.Ordered(command, named);
-        if (!who.Any(id => GettingUp(world, id))) return command;
+        bool queued = command is OrderCommand { Queued: true };
+        if (!who.Any(id => TakesNone(world, id, queued))) return command;
 
         changed = true;
-        var keep = who.Where(id => !GettingUp(world, id)).ToArray();
+        var keep = who.Where(id => !TakesNone(world, id, queued)).ToArray();
         return keep.Length == 0 ? null : With(command, keep);
     }
+
+    /// <summary>
+    /// Whether the giver passes the character over: getting up, or its queue is full for a <paramref name="queued"/> order
+    /// (<see cref="PlayerOrders.Full"/>; engine choice), so a refused order leaves its bed, its follow order and its speed group alone.
+    /// </summary>
+    static bool TakesNone(World world, CharacterId id, bool queued) =>
+        GettingUp(world, id)
+        || queued && world.Characters.TryResolveNext(id, out int slot) && world.Characters.Cold(slot) is { IsPlayer: true } cold && PlayerOrders.Full(world, cold);
 
     /// <summary>
     /// Whether the character is one of the player's and getting up (the giver's <c>+0x278</c> test, after its faction test <c>+0x250</c>).
