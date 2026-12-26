@@ -1026,7 +1026,8 @@ sealed class FrontendScreens(PlayerInterface player)
         }
 
         Enable(b, "ExitButton", "ExtrasButton", "CreditsButton", Multiplayer.MultiplayerLayouts.TitleButton);
-        if (player.MeitouMainMenu)
+        bool mergedImport = player.MeitouMainMenu && player.NativeMeitouHud;
+        if (mergedImport)
         {
             // Import game is merged into the reworked Meitou Load Game dialog.
             b.Hidden.Add("ImportGameButton");
@@ -1039,7 +1040,8 @@ sealed class FrontendScreens(PlayerInterface player)
 
         if (player.MeitouMainMenu)
         {
-            foreach (var (widget, at) in player.TitleMenu.MenuLayout(card: ContinueSlot is not null)) b.Positions[widget] = at;
+            foreach (var (widget, at) in player.TitleMenu.MenuLayout(card: ContinueSlot is not null, includeImport: !mergedImport))
+                b.Positions[widget] = at;
         }
 
         // Continue is shown only while the last save written still exists (docs/game/ui-screens.md section 3), not greyed out.

@@ -65,11 +65,13 @@ sealed class TitleMenu(PlayerInterface player)
     ];
 
     /// <summary>
-    /// The Meitou menu's buttons below the card: widget, caption and icon crop in the UI atlas (Import game is merged into Load game).
+    /// The Meitou menu's buttons below the card: widget, caption and icon crop in the UI atlas. Import game is omitted when merged into the Meitou
+    /// Load dialog.
     /// </summary>
     static readonly (string Widget, string Caption, UiRect Icon)[] MenuButtons =
     [
         ("NewGameButton", "NEW GAME", new(108, 88, 33, 37)), ("LoadGameButton", "LOAD GAME", new(222, 90, 32, 23)),
+        ("ImportGameButton", "IMPORT GAME", new(73, 88, 32, 32)),   // pic_PointerPickupItem
         (Multiplayer.MultiplayerLayouts.TitleButton, "MULTIPLAYER (EXPERIMENTAL)", new(165, 0, 31, 36)),
         ("OptionsButton", "OPTIONS", new(146, 88, 34, 37)), ("ExtrasButton", "EXTRAS", new(108, 88, 33, 37)),
         ("CreditsButton", "CREDITS", new(49, 0, 44, 36)),
@@ -159,13 +161,15 @@ sealed class TitleMenu(PlayerInterface player)
     /// <summary>
     /// Where each title button goes (the card first when there is a save), for the bindings and the drawing alike.
     /// </summary>
-    internal Dictionary<string, UiRect> MenuLayout(bool card)
+    internal Dictionary<string, UiRect> MenuLayout(bool card, bool includeImport = false)
     {
         float s = MenuScale, x = MenuLeft * s, w = MenuWidth * s, y = player.Height - MenuBottom * s - MenuButton * s;
         var at = new Dictionary<string, UiRect>(StringComparer.Ordinal) { ["ExitButton"] = new(x, y, w, MenuButton * s) };
         y -= MenuExitGap * s;
         for (int i = MenuButtons.Length - 2; i >= 0; i--)
         {
+            if (!includeImport && MenuButtons[i].Widget == "ImportGameButton") continue;
+
             y -= (MenuGap + MenuButton) * s;
             at[MenuButtons[i].Widget] = new(x, y, w, MenuButton * s);
         }
