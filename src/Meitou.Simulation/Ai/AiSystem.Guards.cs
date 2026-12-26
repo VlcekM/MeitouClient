@@ -61,7 +61,8 @@ public sealed partial class AiSystem
         // the guard standing on it, not by one walking there.
         bool hasGuardPost = GuardsGatePost(board, TaskType.StandAtGuardNodeHomebuilding)
             ? mind.GatePost is not null || board.GatePostsFree > 0
-            : mind is { HomeGuardHeld: true, HomeGuardPost: { Building: var held, Spot.Kind: HomeSpotKind.Guard } } && held == home
+            : mind is { HomeGuardHeld: true, HomeGuardPost: { Building: var held, Post: null, Spot.Kind: HomeSpotKind.Guard } }
+                && held == home
                 || _claims.HasFreeSpot(home, HomeSpotKind.Guard);
         if (!hasGuardPost) return 0;
 

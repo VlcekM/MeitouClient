@@ -1092,9 +1092,9 @@ sealed class TownPlaceClaims(PopulationData data)
                 }
 
                 if (mind is { HomeGuardHeld: true, HomeGuardPost: { } homePost } && HoldsHomePost(mind)
-                    && HomeGuardOpen(world, board, squad, s, id, cold, mind, hour) == homePost.Building)
+                    && HomeGuardOpen(world, board, squad, s, id, cold, mind, hour, out _) == homePost.Building)
                 {
-                    PostsTakenOf(homePost.Building).Add(homePost.Index);
+                    HoldersOf(homePost).Add(homePost.Index);
                 }
             }
         }
@@ -1105,23 +1105,28 @@ sealed class TownPlaceClaims(PopulationData data)
     /// order). A post is held only by the guard standing on it (<c>Task_StandAtNode</c>'s update <c>FUN_140354b90</c> writes the holder and its end
     /// <c>FUN_140354d30</c> clears it, <b>Verified</b>), and the finders skip posts held by another (<c>FUN_14038ab50</c>, <c>FUN_14038c2f0</c>,
     /// <b>Verified</b>), so several guards may walk to one post: the first to reach it holds it, and the others' goal fails there
-    /// (<see cref="AiMind.HomeGuardPostLost"/>) and they choose again. A member whose goal ends or moves on to another frees its post.
+    /// (<see cref="AiMind.HomeGuardPostLost"/>) and they choose again. A member whose goal ends or moves on to another frees its post. The posts
+    /// off the home's doors come from <paramref name="places"/> (<see cref="DrawHomeGuardPost"/>).
     /// </summary>
-    public void ClaimHomeGuardPosts(World world, Blackboard board, Squad squad, float reach)
+    public void ClaimHomeGuardPosts(World world, Blackboard board, Squad squad, TownPlaceIndex places, float reach)
     {
         int hour = world.Hour;
+        var townPosts = places.Of(board.HomeTown).Posts;
         for (int k = 0; k < squad.Members.Count; k++)
         {
             var id = squad.Members[k];
             if (!world.Characters.TryResolveNext(id, out int s) || world.Characters.Cold(s) is not { Ai: { } mind } cold)
                 continue;
 
-            var guardHome = HomeGuardOpen(world, board, squad, s, id, cold, mind, hour);
+            var guardHome = HomeGuardOpen(world, board, squad, s, id, cold, mind, hour, out bool outdoors);
             if (mind.HomeGuardPost is { } held && held.Building != guardHome) ReleaseHomeGuardPost(mind, held);
             else if (mind is { HomeGuardHeld: true, HomeGuardPost: { } stood } && !HoldsHomePost(mind)) ReleaseHold(mind, stood);
 
-            if (guardHome is not null && mind.HomeGuardPost is null)
-                ReclaimStandingHomePost(world.Characters.Next[s].Position, mind, guardHome, HomeSpotKind.Guard);
+            if (guardHome is null || mind.HomeGuardPost is not null) continue;
+
+            var at = world.Characters.Next[s].Position;
+            ReclaimStandingHomePost(at, mind, guardHome, HomeSpotKind.Guard);
+            if (outdoors && mind.HomeGuardPost is null) ReclaimStandingDoorPost(at, mind, guardHome, townPosts);
         }
 
         for (int k = 0; k < squad.Members.Count; k++)
@@ -1130,13 +1135,14 @@ sealed class TownPlaceClaims(PopulationData data)
             if (!world.Characters.TryResolveNext(id, out int s) || world.Characters.Cold(s) is not { Ai: { } mind } cold)
                 continue;
 
-            var guardHome = HomeGuardOpen(world, board, squad, s, id, cold, mind, hour);
+            var guardHome = HomeGuardOpen(world, board, squad, s, id, cold, mind, hour, out bool outdoors);
             if (guardHome is null) continue;
 
-            if (mind.HomeGuardPost is null && !HasFreeSpot(guardHome, HomeSpotKind.Guard))
+            var doorPosts = outdoors ? townPosts : [];
+            if (mind.HomeGuardPost is null && FreeGuardPosts(guardHome, doorPosts) == 0)
                 ReclaimStandingHomePost(world.Characters.Next[s].Position, mind, guardHome, HomeSpotKind.General);
 
-            ClaimHomeGuardPost(world, id, mind, guardHome);
+            ClaimHomeGuardPost(world, id, mind, guardHome, doorPosts);
             ArriveAtHomePost(world.Characters.Next[s].Position, mind, reach);
         }
     }
@@ -1162,8 +1168,7 @@ sealed class TownPlaceClaims(PopulationData data)
         var spot = post.Spot.Position;
         if (Vector2.DistanceSquared(Flat(spot), Flat(at)) > reach * reach || MathF.Abs(spot.Y - at.Y) > AiSystem.FloorSlack) return;
 
-        var taken = PostsTakenOf(post.Building);
-        if (taken.Add(post.Index))
+        if (HoldersOf(post).Add(post.Index))
         {
             mind.HomeGuardHeld = true;
             return;
@@ -1188,6 +1193,18 @@ sealed class TownPlaceClaims(PopulationData data)
         mind.HomeGuardPost = new SeatClaim(home, got);
         mind.HomeGuardHeld = true;
         taken.Add(got);
+    }
+
+    /// <summary>
+    /// <see cref="ReclaimStandingHomePost"/> for a post off one of <paramref name="home"/>'s doors, out of <paramref name="townPosts"/>.
+    /// </summary>
+    void ReclaimStandingDoorPost(Vector3 at, AiMind mind, TownBuilding home, IReadOnlyList<SeatClaim> townPosts)
+    {
+        if (StandingTownPost(at, townPosts) is not { } post || post.Building != home) return;
+
+        mind.HomeGuardPost = post;
+        mind.HomeGuardHeld = true;
+        HoldersOf(post).Add(post.Index);
     }
 
     /// <summary>
@@ -1227,11 +1244,13 @@ sealed class TownPlaceClaims(PopulationData data)
     /// <summary>
     /// The non-gate home building a member can guard on 38 / 268 now: null when the home is missing, destroyed or unreachable, the member is down,
     /// carried, imprisoned or running a non-guard goal (or claimed a turret before its first goal), or its role list has no open, eligible home guard
-    /// goal at <paramref name="hour"/>.
+    /// goal at <paramref name="hour"/>. <paramref name="outdoors"/>: the goal it guards on, else the first open one, is 38, which may also stand off
+    /// the home's doors; 268 is indoors only.
     /// </summary>
     static TownBuilding? HomeGuardOpen(World world, Blackboard board, Squad squad, int slot, CharacterId id, CharacterCold cold, AiMind mind,
-        int hour)
+        int hour, out bool outdoors)
     {
+        outdoors = false;
         var home = board.Home;
         if (home is null || world.Fixtures.IsDestroyed(home) || mind.HomeUnreachable) return null;
         if (!world.Characters.Next[slot].Alive || cold.IsImprisoned || !cold.CarriedBy.IsNone || cold.Medical is { Incapacitated: true })
@@ -1252,7 +1271,11 @@ sealed class TownPlaceClaims(PopulationData data)
             if (!roles[g].InWindow(hour) || type is not (TaskType.StandAtGuardNodeHomebuilding or TaskType.StandAtGuardNodeHomebuildingIndoorsOnly))
                 continue;
 
-            if (!AiSystem.GuardsGatePost(board, type) && TaskStart.Eligible(world, cold, type)) return home;
+            if (AiSystem.GuardsGatePost(board, type) || !TaskStart.Eligible(world, cold, type)) continue;
+
+            var guarding = mind.Goal is { Task.Type: not TaskType.Idle } on ? on.Task.Type : type;
+            outdoors = guarding == TaskType.StandAtGuardNodeHomebuilding;
+            return home;
         }
 
         return null;
@@ -1272,7 +1295,7 @@ sealed class TownPlaceClaims(PopulationData data)
     /// </summary>
     void ReleaseHold(AiMind mind, SeatClaim held)
     {
-        PostsTakenOf(held.Building).Remove(held.Index);
+        HoldersOf(held).Remove(held.Index);
         mind.HomeGuardHeld = false;
     }
 
@@ -1280,9 +1303,9 @@ sealed class TownPlaceClaims(PopulationData data)
     /// Gives a member guarding <paramref name="home"/> the post it goes to. A post chosen for the running 38 / 268 goal stays until the goal ends,
     /// as the pick keeps a current goal's target (<c>FUN_140510650</c>). Otherwise, watching a visitor (<see cref="AiMind.GuardVisitorHeld"/>), the
     /// guard post nearest it that nobody stands on (<c>FUN_14038ab50</c>); else its post kept while nobody else stands on it, or a drawn one
-    /// (<c>FUN_14099e920</c>). Posts others walk to are not held.
+    /// (<c>FUN_14099e920</c>; <paramref name="doorPosts"/> as <see cref="DrawHomeGuardPost"/>). Posts others walk to are not held.
     /// </summary>
-    void ClaimHomeGuardPost(World world, CharacterId id, AiMind mind, TownBuilding home)
+    void ClaimHomeGuardPost(World world, CharacterId id, AiMind mind, TownBuilding home, IReadOnlyList<SeatClaim> doorPosts)
     {
         if (mind.HomeGuardHeld) return;
 
@@ -1290,11 +1313,11 @@ sealed class TownPlaceClaims(PopulationData data)
         bool onGuard = mind.Goal?.Task.Type is TaskType.StandAtGuardNodeHomebuilding or TaskType.StandAtGuardNodeHomebuildingIndoorsOnly;
         if (onGuard && mind.HomeGuardPost is not null && mind.HomeGuardPostTick >= mind.GoalTick) return;
 
-        bool keep = mind.HomeGuardPost is { } kept && !taken.Contains(kept.Index)
-            && (kept.Spot.Kind == HomeSpotKind.Guard || !HasFreeSpot(home, HomeSpotKind.Guard));
+        bool keep = mind.HomeGuardPost is { } kept && !HoldersOf(kept).Contains(kept.Index)
+            && (kept.Spot.Kind == HomeSpotKind.Guard || FreeGuardPosts(home, doorPosts) == 0);
         if (!(onGuard && mind.GuardVisitorHeld is { } visitor && TakeNearVisitorPost(mind, home, visitor, taken)) && !keep)
         {
-            DrawHomeGuardPost(world, id, mind, home, taken);
+            DrawHomeGuardPost(world, id, mind, home, doorPosts);
         }
 
         if (onGuard && mind.HomeGuardPost is not null) mind.HomeGuardPostTick = world.Tick;
@@ -1314,13 +1337,50 @@ sealed class TownPlaceClaims(PopulationData data)
     }
 
     /// <summary>
-    /// Draws a guard post of <paramref name="home"/> nobody stands on, else such a general node; the member goes to none when every one is held.
+    /// Draws a guard post nobody stands on: uniformly among those in <paramref name="home"/>, and, when fewer than two are free there, with them
+    /// those of <paramref name="doorPosts"/> off its doors (<c>FUN_14038c2f0</c>, <b>Verified</b>; none for 268, indoors only). Else such a general
+    /// node of the home; the member goes to none when every one is held.
     /// </summary>
-    static void DrawHomeGuardPost(World world, CharacterId id, AiMind mind, TownBuilding home, HashSet<int> taken)
+    void DrawHomeGuardPost(World world, CharacterId id, AiMind mind, TownBuilding home, IReadOnlyList<SeatClaim> doorPosts)
     {
-        int got = DrawFreeSpot(world, id, home, HomeSpotKind.Guard, taken);
-        if (got < 0) got = DrawFreeSpot(world, id, home, HomeSpotKind.General, taken);
-        mind.HomeGuardPost = got < 0 ? null : new SeatClaim(home, got);
+        var taken = PostsTakenOf(home);
+        int inside = FreeSpots(home, HomeSpotKind.Guard, taken), free = FreeGuardPosts(home, doorPosts);
+        if (free == 0)
+        {
+            int general = DrawFreeSpot(world, id, home, HomeSpotKind.General, taken);
+            mind.HomeGuardPost = general < 0 ? null : new SeatClaim(home, general);
+            return;
+        }
+
+        int pick = DrawOf(world, id, HomeSpotKind.Guard, free);
+        mind.HomeGuardPost = pick < inside
+            ? new SeatClaim(home, FreeSpotAt(home, HomeSpotKind.Guard, taken, pick))
+            : FreeDoorPostAt(home, doorPosts, pick - inside);
+    }
+
+    /// <summary>
+    /// How many guard posts of <paramref name="home"/> nobody stands on a draw takes from (<see cref="DrawHomeGuardPost"/>).
+    /// </summary>
+    int FreeGuardPosts(TownBuilding home, IReadOnlyList<SeatClaim> doorPosts)
+    {
+        int free = FreeSpots(home, HomeSpotKind.Guard, PostsTakenOf(home));
+        if (free >= 2) return free;
+
+        for (int i = 0; i < doorPosts.Count; i++)
+            if (doorPosts[i].Building == home && !PostHeld(doorPosts[i])) free++;
+
+        return free;
+    }
+
+    /// <summary>
+    /// The <paramref name="pick"/>-th of <paramref name="doorPosts"/> off <paramref name="home"/>'s doors nobody holds; null past the last.
+    /// </summary>
+    SeatClaim? FreeDoorPostAt(TownBuilding home, IReadOnlyList<SeatClaim> doorPosts, int pick)
+    {
+        for (int i = 0; i < doorPosts.Count; i++)
+            if (doorPosts[i].Building == home && !PostHeld(doorPosts[i]) && pick-- == 0) return doorPosts[i];
+
+        return null;
     }
 
     /// <summary>
@@ -1346,15 +1406,39 @@ sealed class TownPlaceClaims(PopulationData data)
     /// </summary>
     static int DrawFreeSpot(World world, CharacterId self, TownBuilding home, HomeSpotKind kind, HashSet<int> taken)
     {
+        int free = FreeSpots(home, kind, taken);
+        return free == 0 ? -1 : FreeSpotAt(home, kind, taken, DrawOf(world, self, kind, free));
+    }
+
+    /// <summary>
+    /// The character's roll of this tick for a home post of <paramref name="kind"/>, below <paramref name="free"/>.
+    /// </summary>
+    static int DrawOf(World world, CharacterId self, HomeSpotKind kind, int free)
+    {
+        ulong salt = SeedSalts.AiTarget ^ (ulong)world.Tick << 8 ^ (ulong)TaskType.StandAtGuardNodeHomebuilding ^ (ulong)kind;
+        return Rng.Int(Rng.Hash(world.Seed, Rng.Key(self), RngPurpose.Think, salt), free);
+    }
+
+    /// <summary>
+    /// How many spots of <paramref name="kind"/> in <paramref name="home"/> are not in <paramref name="taken"/>.
+    /// </summary>
+    static int FreeSpots(TownBuilding home, HomeSpotKind kind, HashSet<int> taken)
+    {
         int free = 0;
         for (int i = 0; i < home.Spots.Count; i++)
             if (home.Spots[i].Kind == kind && !taken.Contains(i)) free++;
-        if (free == 0) return -1;
 
-        ulong salt = SeedSalts.AiTarget ^ (ulong)world.Tick << 8 ^ (ulong)TaskType.StandAtGuardNodeHomebuilding ^ (ulong)kind;
-        int pick = Rng.Int(Rng.Hash(world.Seed, Rng.Key(self), RngPurpose.Think, salt), free);
+        return free;
+    }
+
+    /// <summary>
+    /// Index of the <paramref name="pick"/>-th spot <see cref="FreeSpots"/> counts; -1 past the last.
+    /// </summary>
+    static int FreeSpotAt(TownBuilding home, HomeSpotKind kind, HashSet<int> taken, int pick)
+    {
         for (int i = 0; i < home.Spots.Count; i++)
             if (home.Spots[i].Kind == kind && !taken.Contains(i) && pick-- == 0) return i;
+
         return -1;
     }
 
@@ -1367,6 +1451,11 @@ sealed class TownPlaceClaims(PopulationData data)
     /// The guard posts of <paramref name="building"/> held in this cadence pass.
     /// </summary>
     HashSet<int> PostsTakenOf(TownBuilding building) => _postTaken.TryGetValue(building, out var taken) ? taken : _postTaken[building] = [];
+
+    /// <summary>
+    /// The posts of <paramref name="post"/>'s building held in this cadence pass, off its doors or in it as <paramref name="post"/> is.
+    /// </summary>
+    HashSet<int> HoldersOf(SeatClaim post) => post.Post is null ? PostsTakenOf(post.Building) : TownPostsTakenOf(post.Building);
 
     /// <summary>
     /// The town guard posts off <paramref name="building"/>'s doors held in this cadence pass.

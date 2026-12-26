@@ -4788,7 +4788,7 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
         FindGate(world, board, squad);
         _claims.ClaimTownPosts(world, board, squad, _townPlaces);
         _claims.ClaimGatePosts(world, board, squad);
-        _claims.ClaimHomeGuardPosts(world, board, squad, Settings.PostSlack);
+        _claims.ClaimHomeGuardPosts(world, board, squad, _townPlaces, Settings.PostSlack);
     }
 
     /// <summary>

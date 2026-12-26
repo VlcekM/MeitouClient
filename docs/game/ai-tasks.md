@@ -1795,9 +1795,10 @@ passing false: the failed flag's handler `FUN_14050d080`, `underMeleeAttack` `FU
     frames later, then takes 38 again after 0.0 to 0.08 h at the post nearest a new stranger. Holders keep a post for 0.1 to 0.6 h, the
     commitment, then go Aimless and choose again. Most of the squad keeps walking between posts, often 6 or 7 at one post at once.
   - Meitou: 157 holds a guard post of its town, or keeps the gate post a gate member held on 38, as findGuardNodeForTown keeps a current
-    node ([simulation](../simulation.md#ai)); 38 and 268 choose a guard post nobody stands on (falling back to a general node when every guard
-    post is held) on the package cadence and keep it while the goal runs, and hold it once within the arrival reach of it while nobody
-    else does; one that arrives at a held post loses it and its goal ends (`TownPlaceClaims.ClaimHomeGuardPosts`, `AiMind.HomeGuardHeld`,
+    node ([simulation](../simulation.md#ai)); 38 and 268 choose a guard post nobody stands on (for 38, with fewer than two free in the home,
+    also one off its doors; falling back to a general node when every guard post is held) on the package cadence and keep it while the goal
+    runs, and hold it once within the arrival reach of it while nobody else does; one that arrives at a held post loses it and its goal
+    ends (`TownPlaceClaims.ClaimHomeGuardPosts`, `AiMind.HomeGuardHeld`,
     `AiMind.HomeGuardPostLost`). `AiSystem.NodeGoalFindsNothing` refuses the plan when every guard and general node is held, and
     `AiSystem.GuardFactor` returns 0 when a stranger is inside the home and every guard post is held by others; a gate member holds one of
     its gate's four (`AiSystem.GatePosts`, held as the home search holds them, `TownPlaceClaims.ClaimGatePosts`), and a member with no home building finds nothing (`AiSystem.NodeGoalFindsNothing`, also for 20 and 47).
