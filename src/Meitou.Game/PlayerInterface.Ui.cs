@@ -1252,6 +1252,12 @@ sealed partial class PlayerInterface
     int _topControlsStart;
 
     /// <summary>
+    /// With the native Meitou HUD, the end index in <see cref="_uiBase"/> of the <see cref="UiOverlayLayer.Back"/> and
+    /// <see cref="UiOverlayLayer.Hud"/> mod overlay controls, which lead it and are drawn over the HUD's docks (<see cref="DrawGameUi"/>); 0 otherwise.
+    /// </summary>
+    int _modOverlayOverHudEnd;
+
+    /// <summary>
     /// Pooled frame control list filled by <see cref="ArrangeUi"/> so steady-state frames avoid allocating a fresh list each frame.
     /// </summary>
     readonly List<UiControl> _frameControls = [];
@@ -1361,6 +1367,7 @@ sealed partial class PlayerInterface
         var b = faithfulHud ? BindUi() : new UiBindings();
         var controls = faithfulHud ? ArrangeHud(b) : [];
         ILookup<UiOverlayLayer, UiControl>? layers = null;
+        _modOverlayOverHudEnd = 0;
 
         // Arranged on every HUD frame, mods or not: the arrangement makes the frame the HUD's actions run with (UiHost.Run does nothing
         // before one), the built-in ones such as a squad bar portrait's click included.
@@ -1377,6 +1384,7 @@ sealed partial class PlayerInterface
             layers = _uiHost.Arrange(UiMode, Width, Height, b, slots).ToList().ToLookup(UiHost.LayerOf);
             controls.InsertRange(0, layers[UiOverlayLayer.Back]);
             controls.AddRange(layers[UiOverlayLayer.Hud]);
+            if (NativeMeitouHud) _modOverlayOverHudEnd = controls.Count;
         }
 
         PortraitBar.SquadBarRow = 0;
@@ -1652,6 +1660,28 @@ sealed partial class PlayerInterface
     internal bool OverPopupOverlay(Vector2 p) => UiVisible && PopupOverlayAt(ArrangeUi(), p) is not null;
 
     /// <summary>
+    /// Whether a mod overlay control the native Meitou HUD draws over its docks is the topmost control at <paramref name="p"/>: the press is that
+    /// control's then, not the HUD's under it.
+    /// </summary>
+    internal bool ModOverlayOverHud(Vector2 p)
+    {
+        if (!UiVisible || !NativeMeitouHud) return false;
+
+        var controls = ArrangeUi();
+        return TopIsModOverlay(controls, _modOverlayOverHudEnd, p);
+    }
+
+    /// <summary>
+    /// Whether the topmost control at <paramref name="p"/> in <paramref name="controls"/> lies before <paramref name="overlayEnd"/>, where the mod
+    /// overlay controls drawn over the native Meitou HUD end: a control after them (a screen, a popup overlay) covering <paramref name="p"/> wins.
+    /// </summary>
+    internal static bool TopIsModOverlay(IReadOnlyList<UiControl> controls, int overlayEnd, Vector2 p)
+    {
+        int top = MyGuiPresentation.HitIndex(controls, p.X, p.Y);
+        return top >= 0 && top < overlayEnd;
+    }
+
+    /// <summary>
     /// The tutorial tip or tutorial popup control under <paramref name="p"/> when no modal dialog is open; null otherwise.
     /// </summary>
     internal UiControl? TutorialOverlayAt(IReadOnlyList<UiControl> controls, Vector2 p) =>
@@ -1660,12 +1690,13 @@ sealed partial class PlayerInterface
 
     /// <summary>
     /// Whether the native Meitou HUD composer may take pointer or wheel input at <paramref name="p"/>: always over an active native frontend modal
-    /// dialog or floating overlay layer, otherwise only when neither a faithful screen nor a popup mod overlay covers <paramref name="p"/>.
+    /// dialog or floating overlay layer, otherwise only when no faithful screen, popup mod overlay or mod overlay drawn over the HUD
+    /// (<see cref="ModOverlayOverHud"/>) covers <paramref name="p"/>: input follows what is drawn on top.
     /// </summary>
     internal bool HudComposerTakesPointer(Vector2 p, bool overPopup) =>
         NativeFrontendDialogActive
         || (CharacterEditor.EditorOpen && HudComposer!.ContainsOverlay(p))
-        || !ModalOpen && (HudComposer!.ContainsOverlay(p) || !FaithfulScreens.Contains(p) && !overPopup);
+        || !ModalOpen && (HudComposer!.ContainsOverlay(p) || !FaithfulScreens.Contains(p) && !overPopup && !ModOverlayOverHud(p));
 
     /// <summary>
     /// A left press on interface control <paramref name="c"/>: an overlay edit box takes it, else any focused edit box is blurred. A squad portrait
