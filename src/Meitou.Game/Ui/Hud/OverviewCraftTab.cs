@@ -242,7 +242,7 @@ internal sealed class OverviewCraftTab
     }
 
     /// <summary>
-    /// Draws and picks one recipe within the list's clipping rectangle, with an equipment silhouette when applicable.
+    /// Draws and picks one recipe within the list's clipping rectangle, with the output's inventory icon.
     /// </summary>
     void DrawRecipeRow(KitCanvas canvas, PlayerInterface player, string site, CraftOptionView opt, int i, UiRect rowR, UiRect innerR, float s)
     {
@@ -270,9 +270,9 @@ internal sealed class OverviewCraftTab
         var col = !opt.Unlocked ? canvas.Tokens.BadBright : hovered ? canvas.Tokens.PaperLight : canvas.Tokens.Main;
         float px = 12f * s;
         float ty = drawR.Y + (drawR.Height - canvas.Renderer.LineHeight(px)) * 0.5f;
-        var icon = new UiRect(drawR.X + 7f * s, drawR.Y + 4f * s, 18f * s, 18f * s);
-        bool equipment = CraftEquipmentIcon.Draw(canvas, player, opt.Product?.Record, icon, canvas.Tokens.BrassLight);
-        float inset = (equipment ? 32f : 8f) * s;
+        var icon = new UiRect(drawR.X + 7f * s, drawR.Y + 3f * s, 20f * s, 20f * s);
+        if (opt.Product is { } product) MeitouPanelHelpers.TryDrawItemIcon(canvas, player, product.Record, product.Material, product.Colour, icon);
+        float inset = (opt.Product is null ? 8f : 33f) * s;
         string fitted = canvas.Renderer.FitText(opt.Name, MathF.Max(0f, drawR.Width - inset - 6f * s), px);
         canvas.Renderer.DrawText(fitted, drawR.X + inset, ty, px, col);
     }
@@ -352,8 +352,7 @@ internal sealed class OverviewCraftTab
         if (option?.Product is not { } item) return;
 
         var inner = new UiRect(r.X + 8f * s, r.Y + 8f * s, r.Width - 16f * s, r.Height - 16f * s);
-        if (!MeitouPanelHelpers.TryDrawItemIcon(canvas, player, item.Record, item.Material, item.Colour, inner))
-            CraftEquipmentIcon.Draw(canvas, player, item.Record, inner, canvas.Tokens.Secondary with { W = 0.45f });
+        MeitouPanelHelpers.TryDrawItemIcon(canvas, player, item.Record, item.Material, item.Colour, inner);
     }
 
     #endregion

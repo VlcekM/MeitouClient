@@ -68,30 +68,4 @@ public sealed class CraftMenuTests
         Assert.False(OverviewCraftTab.Matches(option, "boots"));
         Assert.False(OverviewCraftTab.Matches(option with { Listed = false }, "katana"));
     }
-
-    /// <summary>
-    /// Resources do not inherit a weapon icon from an absent slot; armour and prosthetics use the record's actual slot.
-    /// </summary>
-    [Theory]
-    [InlineData(FcsRecordType.Item, -1, null)]
-    [InlineData(FcsRecordType.Item, 14, "belt")]
-    [InlineData(FcsRecordType.Armour, 3, "head")]
-    [InlineData(FcsRecordType.Armour, 8, "shirt")]
-    [InlineData(FcsRecordType.Armour, 91, null)]
-    [InlineData(FcsRecordType.Weapon, -1, "weapon")]
-    [InlineData(FcsRecordType.Crossbow, -1, "crossbow")]
-    [InlineData(FcsRecordType.Container, -1, "backpack")]
-    [InlineData(FcsRecordType.LimbReplacement, 50, "arm")]
-    [InlineData(FcsRecordType.LimbReplacement, 53, "leg")]
-    public void Equipment_icons_follow_the_output_record(FcsRecordType type, int slot, string? expected)
-    {
-        var record = new FcsRecord { StringId = "test", RecordType = type, Flags = 0x10, Name = "Test" };
-        if (slot >= 0) record.Ints["slot"] = slot;
-
-        var file = new FcsFile();
-        file.Records.Add(record);
-        var db = new GameDatabase();
-        db.Apply(file, "test.mod");
-        Assert.Equal(expected, CraftEquipmentIcon.Kind(db.Find("test")));
-    }
 }
