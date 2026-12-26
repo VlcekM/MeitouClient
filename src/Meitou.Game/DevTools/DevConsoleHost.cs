@@ -492,6 +492,9 @@ sealed class DevConsoleHost(GameHost host)
         Add("clearcorpses", "clearcorpses [radius]", "remove dead non-player corpses (not carried or held) and severed limbs on the ground; "
             + "with a radius in metres, only around the camera target", ConsoleClearCorpses);
 
+        Add("clearitems", "clearitems [radius]", "remove dropped items on the ground (keeps building item-slot and camp/nest items); "
+            + "with a radius in metres, only around the camera target", ConsoleClearItems);
+
         Add("hidename", "hidename [on|off]", "hide or show your admin player name on overhead nametags and co-selector labels, "
             + "and your clan's name tags to other players",
             (args, con) =>
@@ -536,6 +539,36 @@ sealed class DevConsoleHost(GameHost host)
         var target = host.Camera.Target;
         Send(tick => new DebugClearCorpses(new Vector2(target.X, target.Z), radius) { Tick = tick });
         con.Print($"clearing corpses and severed limbs within {radius:0.#} m");
+    }
+
+    /// <summary>
+    /// The <c>clearitems</c> command: removes dropped items on the ground globally or within a radius around the camera target.
+    /// </summary>
+    void ConsoleClearItems(IReadOnlyList<string> args, DevConsole con)
+    {
+        if (!Need(args, 0, 1, Self("clearitems"))) return;
+        if (!host.Session.MayCheat)
+        {
+            con.Error("Admin access required.");
+            return;
+        }
+
+        if (args.Count == 0)
+        {
+            Send(tick => new DebugClearItems { Tick = tick });
+            con.Print("clearing dropped items");
+            return;
+        }
+
+        if (!float.TryParse(args[0], NumberStyles.Float, CultureInfo.InvariantCulture, out float radius) || !float.IsFinite(radius) || radius <= 0)
+        {
+            con.Error("usage: clearitems [radius]");
+            return;
+        }
+
+        var target = host.Camera.Target;
+        Send(tick => new DebugClearItems(new Vector2(target.X, target.Z), radius) { Tick = tick });
+        con.Print($"clearing dropped items within {radius:0.#} m");
     }
 
     /// <summary>

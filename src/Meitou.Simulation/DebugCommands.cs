@@ -165,6 +165,12 @@ public sealed record DebugClearCorpses(Vector2? At = null, float Radius = 0) : D
 }
 
 /// <summary>
+/// Removes dropped loose items on the ground (skipping building item-slot and camp/nest items), either across the loaded world or within
+/// <see cref="Radius"/> metres of <see cref="At"/> when <see cref="Radius"/> is positive.
+/// </summary>
+public sealed record DebugClearItems(Vector2? At = null, float Radius = 0) : DebugCommand;
+
+/// <summary>
 /// Toggles hiding the giving admin seat's player name from overhead nametags and co-selector labels (<see cref="PlayerSeat.HideName"/>).
 /// </summary>
 public sealed record DebugHideName(bool On) : DebugCommand;
@@ -1031,6 +1037,9 @@ static class DebugCheats
             case DebugClearBuilding clear when data is not null:
                 TownEdits.Clear(world, data, clear.Key, clear.TakeSlotItems);
                 break;
+            case DebugClearItems clear:
+                ClearItems(world, clear);
+                break;
             case DebugPutTown put when data is not null:
                 TownEdits.PutTown(world, data, put.Town, put.Zones);
                 break;
@@ -1275,6 +1284,33 @@ static class DebugCheats
             world.Characters.Phase = TablePhase.Commit;
             result = ClearCorpses(world, clear);
         });
+        return result;
+    }
+
+    /// <summary>
+    /// Removes dropped loose items on the ground (skipping building item-slot and camp/nest items). Returns how many items were removed.
+    /// </summary>
+    internal static int ClearItems(World world, DebugClearItems clear)
+    {
+        if (!float.IsFinite(clear.Radius) || (clear.At is { } check && (!float.IsFinite(check.X) || !float.IsFinite(check.Y))))
+            return 0;
+
+        bool bounded = clear.At is { } centre && clear.Radius > 0;
+        float r2 = clear.Radius * clear.Radius;
+        int items = world.GroundItems.RemoveAll(g => g.Slot is null && g.Camp is null
+            && (!bounded || WithinRadius(g.Position, clear.At!.Value, r2)));
+
+        world.Post(clear, $"Cleared {items} dropped item(s).");
+        return items;
+    }
+
+    /// <summary>
+    /// Operator-step variant of <see cref="ClearItems"/> for RCON and web console calls between ticks.
+    /// </summary>
+    internal static int ClearItemsOperator(World world, DebugClearItems clear)
+    {
+        int result = 0;
+        world.RunOperatorStep(() => result = ClearItems(world, clear));
         return result;
     }
 

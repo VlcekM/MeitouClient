@@ -332,6 +332,7 @@ public static class CommandTable
         new(244, typeof(DebugDiscoverTowns), CommandAccess.Debug),
         new(246, typeof(DebugFreeBuild), CommandAccess.Debug),
         new(268, typeof(DebugClearCorpses), CommandAccess.Debug),
+        new(301, typeof(DebugClearItems), CommandAccess.Debug),
         new(269, typeof(DebugHideName), CommandAccess.Debug),
         new(270, typeof(DebugControlNpcs), CommandAccess.Debug),
         new(282, typeof(DebugSetWeather), CommandAccess.Debug),

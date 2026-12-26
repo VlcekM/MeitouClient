@@ -339,6 +339,8 @@ Seats are not saved: after a load a player is found only once they have joined a
   robotic limb onto the stump of its slot (`removelimb` first; the dev console's `give --equip` does the same)
 - `clearcorpses [radius <x> <z>]`: removes dead non-player corpses (not carried or held) and severed limbs on the ground, everywhere or within the
   radius of a point
+- `clearitems [radius <place> | --radius <m> <place>]`: removes dropped items on the ground (keeps building item-slot and camp/nest items),
+  everywhere or within the radius of a place
 - `rename <who> <new name...>`: one character or animal; 30 characters, the server's name script rule
 - `age <who> [0-1.5]`: shows or sets animals' age (1 is adult)
 - `looks <who> [filter]`: one character's appearance keys and values

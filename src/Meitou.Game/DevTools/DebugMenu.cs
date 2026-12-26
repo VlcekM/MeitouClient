@@ -214,6 +214,11 @@ sealed class DebugMenu(GameHost host)
         /// Forces the world's weather to the picked WEATHER record, or returns to the region schedule.
         /// </summary>
         Weather,
+
+        /// <summary>
+        /// Removes dropped loose items on the ground globally or within a radius around the camera target.
+        /// </summary>
+        ClearItems,
     }
 
     /// <summary>
@@ -226,6 +231,7 @@ sealed class DebugMenu(GameHost host)
             "Move instantly", "One-punch man mode", "No stumbling", "Guard (kill + heal in radius)", "Explosion level", "Explode at target",
             "Explode on click", "Recruit", "Set hunger (1-300)", "Remove limb", "Resuscitate", "1s build", "1s craft", "Discover all towns",
             "Free building", "Clear corpses & limbs", "Hide player name", "Control NPCs", "    Include player corpses", "Weather",
+            "Clear dropped items (radius m)",
     ];
 
     /// <summary>
@@ -244,7 +250,7 @@ sealed class DebugMenu(GameHost host)
         var worldRows = new List<int>
         {
             (int)DebugRow.Teleport, (int)DebugRow.SpawnNpc, (int)DebugRow.DiscoverTowns,
-            (int)DebugRow.ClearCorpses, (int)DebugRow.IncludePlayerCorpses, (int)DebugRow.Weather,
+            (int)DebugRow.ClearCorpses, (int)DebugRow.IncludePlayerCorpses, (int)DebugRow.ClearItems, (int)DebugRow.Weather,
         };
 
         var tools = new List<int>();
@@ -1731,11 +1737,33 @@ sealed class DebugMenu(GameHost host)
                 session.Enqueue(new DebugClearCorpses { Tick = tick, IncludePlayers = _includePlayerCorpses });
                 _includePlayerCorpses = false;
                 return "clearing corpses and severed limbs";
+            case DebugRow.ClearItems:
+                return DebugClearItemsApply(tick, here, field);
             case DebugRow.Weather:
                 return DebugWeatherApply(tick, part);
             default:
                 return DebugSwitchApply(row, field, tick);
         }
+    }
+
+    /// <summary>
+    /// The Clear dropped items row: clears dropped ground items globally when <paramref name="field"/> is blank, or within the typed radius in metres
+    /// around <paramref name="here"/>.
+    /// </summary>
+    string DebugClearItemsApply(long tick, Vector3 here, string field)
+    {
+        string trimmed = field.Trim();
+        if (trimmed.Length == 0)
+        {
+            host.Session.Enqueue(new DebugClearItems { Tick = tick });
+            return "clearing dropped items";
+        }
+
+        if (!float.TryParse(trimmed, NumberStyles.Float, CultureInfo.InvariantCulture, out float radius) || !float.IsFinite(radius) || radius <= 0)
+            return DebugFail("radius: blank for all, or a positive number of metres");
+
+        host.Session.Enqueue(new DebugClearItems(new Vector2(here.X, here.Z), radius) { Tick = tick });
+        return $"clearing dropped items within {radius:0.#} m";
     }
 
     /// <summary>

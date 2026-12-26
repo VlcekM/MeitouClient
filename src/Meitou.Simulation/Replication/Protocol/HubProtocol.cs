@@ -932,8 +932,9 @@ public static class HubProtocol
     /// Version 134 adds <see cref="Construction.BuildingSnapshot.ExpiryGameHours"/> for in-game hour decay of standalone camp items, one-off
     /// furniture and empty build plans.
     /// Version 135 adds <see cref="ServerMessage.QueueStatus"/> (<see cref="QueueStatus"/>) for the server's login queue.
+    /// Version 136 adds <see cref="DebugClearItems"/> for admin removal of dropped ground items.
     /// </summary>
-    public const int Version = 135;
+    public const int Version = 136;
 
     /// <summary>
     /// The first <see cref="Version"/> whose servers answer a <see cref="ClientMessage.ModList"/>.
