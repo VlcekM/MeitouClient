@@ -607,11 +607,11 @@ sealed class GamePages(SettingsMenu menu)
             result.Add(new(PlayerTagRangeSlider.Label,
                 "How far horizontally from your characters other players' overhead name tags show in multiplayer. Off hides them.",
                 Slider: PlayerTagRangeSlider, Depth: 1));
-            result.Add(new("Player tag style",
-                "Faction tag shows the 3-letter faction tag in front of player names in multiplayer. Classic shows only the player name, or the "
-                + "full faction name for clans of two or more.",
-                Choice: new(() => ["Faction tag", "Classic"], () => menu.Config.ShowFactionTag ? 0 : 1,
-                    i => menu.Player.ShowFactionTag = menu.Config.ShowFactionTag = i == 0), Depth: 1));
+            result.Add(new("Player tag dots",
+                "Replace overlapping overhead player name tags with small faction dots in multiplayer. Over 30 characters uses dots only when "
+                + "more than 30 player characters are on screen.",
+                Choice: new(() => ["Off", "Over 30 characters", "On"], () => (int)menu.Config.PlayerTagDots,
+                    i => menu.Player.PlayerTagDots = menu.Config.PlayerTagDots = (Ui.PlayerTagDotsMode)i), Depth: 1));
         }
         result.Add(new("Show mod information",
             "The mods an item or building comes from, shown at the bottom of the item tooltip and the building description.",

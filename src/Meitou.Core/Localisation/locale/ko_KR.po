@@ -13320,14 +13320,14 @@ msgstr "채팅에 /unstuck을 입력하면 선택한 캐릭터를 지형이나 �
 msgid "Faction tag"
 msgstr "세력 태그"
 
-msgid "Classic"
-msgstr "클래식"
+msgid "Over 30 characters"
+msgstr "캐릭터 30명 초과 시"
 
-msgid "Player tag style"
-msgstr "플레이어 태그 스타일"
+msgid "Player tag dots"
+msgstr "플레이어 태그 점 표시"
 
-msgid "Faction tag shows the 3-letter faction tag in front of player names in multiplayer. Classic shows only the player name, or the full faction name for clans of two or more."
-msgstr "세력 태그는 멀티플레이어에서 플레이어 이름 앞에 3글자 세력 태그를 표시합니다. 클래식은 플레이어 이름만 표시하며, 2명 이상의 클랜은 전체 세력 이름을 표시합니다."
+msgid "Replace overlapping overhead player name tags with small faction dots in multiplayer. Over 30 characters uses dots only when more than 30 player characters are on screen."
+msgstr "멀티플레이어에서 겹치는 머리 위 플레이어 이름 태그를 작은 세력 점으로 대체합니다. 캐릭터 30명 초과 시는 화면에 플레이어 캐릭터가 30명을 넘을 때만 점을 사용합니다."
 
 msgid "Blood"
 msgstr "혈흔"

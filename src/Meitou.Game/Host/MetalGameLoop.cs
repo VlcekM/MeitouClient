@@ -1321,7 +1321,7 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
             FeedbackButtonInPlay = host.Config.FeedbackButton,
             FeedbackCheckActivity = host.Config.FeedbackCheckActivity,
             PlayerTagRange = host.Config.PlayerTagRange,
-            ShowFactionTag = host.Config.ShowFactionTag,
+            PlayerTagDots = host.Config.PlayerTagDots,
             ItemComparison = host.Config.ItemComparison,
             ItemComparisonDeltas = host.Config.ItemComparisonDeltas,
             ShowWorldRoads = host.Config.ShowWorldRoads,

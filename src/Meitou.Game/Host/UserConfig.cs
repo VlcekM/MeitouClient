@@ -568,11 +568,11 @@ sealed class UserConfig
     [BenchmarkNeutral]
     public float PlayerTagRange { get; set; } = DefaultPlayerTagRange;
     /// <summary>
-    /// Shows the 3-letter faction tag in front of player names on multiplayer overhead tags (Interface settings, on by default; off keeps the
-    /// classic format).
+    /// When overlapping multiplayer overhead player name tags collapse to small faction dots (Interface settings,
+    /// <see cref="PlayerTagDotsMode.Crowds"/> by default).
     /// </summary>
     [BenchmarkNeutral]
-    public bool ShowFactionTag { get; set; } = true;
+    public PlayerTagDotsMode PlayerTagDots { get; set; } = PlayerTagDotsMode.Crowds;
     /// <summary>
     /// Highlights a squad member's portrait while the character is idle (Interface settings, off by default).
     /// </summary>
@@ -2388,6 +2388,7 @@ sealed class UserConfig
             ? Math.Clamp(BedrollHealRate, Simulation.ServerScaling.MinBedHealRate, Simulation.ServerScaling.MaxBedHealRate) : 1;
         HighlightReach = Simulation.Player.PlayerSeat.ClampHighlightReach(HighlightReach);
         PlayerTagRange = ClampPlayerTagRange(PlayerTagRange);
+        if (!Enum.IsDefined(PlayerTagDots)) PlayerTagDots = PlayerTagDotsMode.Crowds;
         SquadSkillXp = SkillXp.Kept(SquadSkillXp);
         MaxFactionSize = MaxFactionSize is { } faction ? Math.Clamp(faction, MinSquadLimit, MaxSquadLimit) : null;
         MaxSquadSize = MaxSquadSize is { } squad ? Math.Clamp(squad, MinSquadLimit, MaxSquadLimit) : null;

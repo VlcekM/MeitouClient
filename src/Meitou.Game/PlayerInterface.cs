@@ -777,9 +777,9 @@ sealed partial class PlayerInterface(ClientSession session, Func<float, float, f
     public float PlayerTagRange { get; set; } = UserConfig.DefaultPlayerTagRange;
 
     /// <summary>
-    /// Shows the 3-letter faction tag in front of player names on multiplayer overhead tags (<see cref="UserConfig.ShowFactionTag"/>).
+    /// When overlapping multiplayer overhead player name tags collapse to small faction dots (<see cref="UserConfig.PlayerTagDots"/>).
     /// </summary>
-    public bool ShowFactionTag { get; set; } = true;
+    public PlayerTagDotsMode PlayerTagDots { get; set; } = PlayerTagDotsMode.Crowds;
 
     /// <summary>
     /// The <c>font size2</c> option: points added to every GUI font's default height (applied to the painter once it exists).

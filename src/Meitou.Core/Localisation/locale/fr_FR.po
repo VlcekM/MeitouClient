@@ -13324,14 +13324,14 @@ msgstr "Tapez /unstuck dans le chat pour déplacer les personnages sélectionné
 msgid "Faction tag"
 msgstr "Sigle de faction"
 
-msgid "Classic"
-msgstr "Classique"
+msgid "Over 30 characters"
+msgstr "Plus de 30 personnages"
 
-msgid "Player tag style"
-msgstr "Style d'étiquette de joueur"
+msgid "Player tag dots"
+msgstr "Points d'étiquette de joueur"
 
-msgid "Faction tag shows the 3-letter faction tag in front of player names in multiplayer. Classic shows only the player name, or the full faction name for clans of two or more."
-msgstr "Sigle de faction affiche le sigle à 3 lettres de la faction devant le nom des joueurs en multijoueur. Classique affiche uniquement le nom du joueur, ou le nom complet de la faction pour les clans de deux joueurs ou plus."
+msgid "Replace overlapping overhead player name tags with small faction dots in multiplayer. Over 30 characters uses dots only when more than 30 player characters are on screen."
+msgstr "Remplace les étiquettes de nom de joueur qui se chevauchent par de petits points de faction en multijoueur. Plus de 30 personnages n'utilise les points que lorsqu'il y a plus de 30 personnages de joueurs à l'écran."
 
 msgid "Blood"
 msgstr "Sang"
