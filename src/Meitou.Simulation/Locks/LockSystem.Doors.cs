@@ -1,6 +1,7 @@
 using System.Numerics;
 using Meitou.Data.Gameplay.Ai;
 using Meitou.Simulation.Ai;
+using Meitou.Simulation.Combat;
 using Meitou.Simulation.Movement;
 using Meitou.Simulation.Player;
 using Meitou.Simulation.Population;
@@ -720,7 +721,8 @@ public sealed partial class LockSystem
     /// unlocking its own or 287 bashing; in, 81 bashing, 78 / 140 unlocking its own, or where the restricted rows are offered 285 cutting or 76
     /// picking), then 72 / 74 opening it, so the first with a way goes through (<see cref="StartDoorWay"/>) unless someone at the door works it;
     /// the others stop there, a player's character saying "It's locked." (a lift's or a talk's own walk that no order runs fails instead, its owner
-    /// taking it as a lost walk, <see cref="MovementSystem.FailOwnWalk"/>, as a fight's chase does, <see cref="MovementSystem.FailPath"/>). A patroller has
+    /// taking it as a lost walk, <see cref="MovementSystem.FailOwnWalk"/>, as a fight's chase does, <see cref="MovementSystem.FailPath"/>; an NPC's
+    /// chase into a house has the bash check instead, <see cref="ChasesIn"/>). A patroller has
     /// no way through a gate and no way in (<see cref="PatrolsPast"/>), nor has a member of an AI-run squad living in an outpost through a door of
     /// the player's on a walk of the AI's (<see cref="WayThrough"/>): it stops there, saying nothing.
     /// </summary>
@@ -733,6 +735,13 @@ public sealed partial class LockSystem
             var c = table.Cold(slot)!;
             ref var n = ref table.Next[slot];
             if (c.DoorWay is not null) continue;
+            if (ChasesIn(world, slot, c, door))
+            {
+                PursuitSystem.DropChase(ref n, c);
+                FindBasher(world, slot);
+                continue;
+            }
+
             bool none = worked || c.Bashing is not null || Busy(table.IdOf(slot)) || PatrolsPast(world, slot, c, door);
             var way = none ? DoorWayKind.None : WayThrough(world, slot, door.Building, door);
             if (way != DoorWayKind.None)
@@ -756,6 +765,15 @@ public sealed partial class LockSystem
             if (c.IsPlayer && !SquadAutonomy.KeepsPlayerLocks(c)) SayLocked(world, c, door, n.Position);
         }
     }
+
+    /// <summary>
+    /// Whether an NPC stopped at a house's locked <paramref name="door"/> from outside is on a fight's chase, whose path is older than the lock. Its
+    /// way in is the bash check's alone (<see cref="FindBasher"/>, asked at once), for a target shut in there; after any other target it asks for a
+    /// path round the house (59 holds, so no 81 is planned).
+    /// </summary>
+    bool ChasesIn(World world, int s, CharacterCold c, Fixture door) =>
+        Combat is not null && !door.IsGate && c is { IsPlayer: false, InCombat: true, Bashing: null }
+        && world.Characters.Next[s].Task == (byte)CharacterTask.Attack && world.Sight.LocationBuildingOf(s) != door.Building;
 
     /// <summary>
     /// Whether an NPC on 36 Patrolling town has no way through a locked door: the patrol's move goes straight to the movement

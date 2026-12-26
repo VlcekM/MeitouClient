@@ -2550,8 +2550,8 @@ finds no door to open and clears the house flag of a shop that is still locked, 
   8 bashers on it), restricted rows open (the attacker is an NPC). A plan that bashes sets `Bashing` to the gate's main door, and the door basher takes over,
   standing on the attacker's side of the leaf. Under `AssaultGoals` (goal 270 `AssaultFortificationsPreferGates`, `DutyGoals`), an NPC raider in a non-destroyed hostile player-owned status town plans `270 -> 272 -> 67 Running` onto the route gate (locked or closed unlocked) or town wall facing its region, leaving an unreachable ranged retaliation fight to do so while turret hits keep `Alarm`/`HitReplan` without forcing melee retaliation. Under `GatePlan` (row 4 pursuit), `BlockedForFight` treats locked routes (state 3), closed-unlocked gates when `AggressiveTowards > 1` (bandits, state 2), and turret gunners on walls behind closed fortifications after `WalkEnd.Failed` as needing a gate/wall bash. A locked gate of the attacker's own faction is unlocked, not bashed (`LockSystem.UnlocksOwn`: row 78 Unlocking door, list B 70 `isObjectMine`, then 122; the lock worked 3.3 s at the leaf, then the gate opens and stays open): **Observed** from the TaskData rows, so town guards get out after a target beyond their locked gate (#595); not for an animal target: the Tech Hunters' Ancient Lab gate in Mourn stays shut on the Great White Gorillo behind it (#645). Checked before the house doors. When no gate leads to the target, 270's wall fallback smashes the nearest wall of the attacker's region (`LockSystem.Smash`, [locks](game/locks.md#doors)). A raider whose walk ends short of bash reach loses the walk: its gate or wall goes into its ignore map, and 270 and the wall fallback pass over ignored targets (engine choice).
   An unarmed attacker plans it too, with its fists (`DoorPlan.BasherHolds`). An NPC person's melee chase waits on a blocked route (`PursuitSystem.BashesFirst`)
-  instead of failing its path through the gate, a basher keeps its target (`CombatSystem.CanRepick`) until an enemy near it ends the bash
-  (`LockSystem.ThreatStops`), and a check that plans no bash gives the target up
+  instead of failing its path through the gate, a basher keeps its target (`CombatSystem.CanRepick`), between two bashes too, until an
+  attack on it has its fight choose again (`CombatSystem.BasherReplans`), and a check that plans no bash gives the target up
   (`LockSystem.PlanFails`), so the fight picks another (#1686).
   Coverage: `GateRegionTests` (labelling), `DoorTests.A_bandit_outside_a_locked_gate_plans_to_bash_it_and_none_once_it_is_broken` (the plan).
 - **Beds** (`Locks/BedSystem`, serial; facts in [locks](game/locks.md#beds)): bed fixtures are the town interiors' beds and, registered with the player's
@@ -2606,6 +2606,16 @@ finds no door to open and clears the house flag of a shop that is still locked, 
   `Break`; headless (no door gate, no spots) nothing is bashed. Player characters never bash.
   A target outdoors is shut in by no door. Before, a target nearer a door fixture's origin than its door counted as inside: people whose enemy
   stood near a closed gate, on their own side of it, bashed the gate instead of fighting (**Observed**, a walled bar's gate shut, #3830).
+  While every door of the target's house is locked (`LockSystem.ShutInHouse`) an NPC's melee fight waits for that check instead of chasing, as at a
+  gate (`PursuitSystem.BashesFirst`): row 4 and the animals' row 227 need 59, so in the original no walk to the target runs and nothing marks it
+  unreachable; a chase before the check failed at the locked door and left the target out of the fight's choice for 20 s, so the bashers let go at the first
+  stop. Its own faction's door is unlocked there (row 78, `UnlocksOwn`). Engine: a check that gives neither, or a walk to the door that fails, gives the
+  target up for those 20 s (`PursuitSystem.GiveUp`). A fight's basher that a melee attacker takes as its target, or that is hit or shot at, has its fight
+  choose again at once (`CombatSystem.BasherReplans`; `FUN_140999f00` and `FUN_140999d50` ask a replan of one whose melee task does not run,
+  **Verified**): the bash goes on while its door also shuts the pick in, else it ends. Before, it walked and bashed on until it was knocked out.
+  A basher stopped by somebody ahead of it keeps its target until the next check (`CombatSystem.CanRepick`): the in-fight choice is part of the melee
+  task's own update (`FUN_14034ca40` to `FUN_14060d6a0`, **Verified**), which does not run while the plan is at the door. Before, it chose again there, no
+  longer sensed the one behind the door and stood at it without a target, or left the fight and never came back.
 
 ## Arrest and jail
 

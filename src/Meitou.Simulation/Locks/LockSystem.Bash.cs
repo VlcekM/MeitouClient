@@ -160,7 +160,7 @@ public sealed partial class LockSystem
 
         if (!there)
         {
-            WalkToDoor(world, next, s, c, stand);
+            WalkToDoor(world, next, s, c, stand, spot.Foot, door.IsGate);
             return;
         }
 
@@ -245,9 +245,11 @@ public sealed partial class LockSystem
     }
 
     /// <summary>
-    /// A basher not at its door walks there (the pursuit leaves a basher alone); a failed path ends it.
+    /// A basher not at its door walks there (the pursuit leaves a basher alone); a failed path ends it, and a fighter that needs a house's door open
+    /// (<see cref="PursuitSystem.PlansThroughDoors"/>) and has no way to it gives its target up (<see cref="PursuitSystem.GiveUp"/>): the next check
+    /// would send it to the same door again.
     /// </summary>
-    static void WalkToDoor(World world, Span<CharacterHot> next, int s, CharacterCold c, Vector2 stand)
+    void WalkToDoor(World world, Span<CharacterHot> next, int s, CharacterCold c, Vector2 stand, float foot, bool gate)
     {
         var table = world.Characters;
 
@@ -256,15 +258,31 @@ public sealed partial class LockSystem
         {
             if (c.BashTime < 0)
             {
+                bool fights = !gate && !c.BashOrdered && !c.BashErrand;
                 StopBashing(table, s, c);
+                if (fights && Combat?.StateOf(table.IdOf(s)) is { TargetSlot: >= 0 } st)
+                {
+                    c.PathFailed = false;   // the walk to the door failed, not one to a target
+                    if (PursuitSystem.PlansThroughDoors(c, st))
+                        PursuitSystem.GiveUp(world, c, new CharacterId(st.TargetSlot, st.TargetGeneration));
+                }
+
                 return;
             }
 
-            next[s].Goal = stand;
             next[s].Mode = MoveStart.Start(c);
-            next[s].Flags |= (ushort)MoveFlags.NeedPath;
-            c.BashTime = -1;   // asked once; arriving resets it
+            AskDoorWalk(ref next[s], c, stand, foot);
         }
+    }
+
+    /// <summary>
+    /// Asks the walk to a door's stand spot at the height of the leaf's foot (<see cref="DoorSpot.Foot"/>): the door can be up a ramp or on another
+    /// floor than the walker. Asked once (<see cref="CharacterCold.BashTime"/> -1); arriving resets it.
+    /// </summary>
+    static void AskDoorWalk(ref CharacterHot n, CharacterCold c, Vector2 stand, float foot)
+    {
+        (n.Goal, n.Flags, c.BashTime) = (stand, (ushort)(n.Flags | (ushort)MoveFlags.NeedPath), -1);
+        (c.GoalHeight, c.GoalHeightAt) = (foot, stand);
     }
 
     /// <summary>
@@ -282,6 +300,14 @@ public sealed partial class LockSystem
     /// </summary>
     bool ThreatStops(World world, int s, CharacterCold c) =>
         !c.BashOrdered && !c.BashErrand && Combat is { } combat && CharacterFacts.ImmediateThreat(combat, world, s);
+
+    /// <summary>
+    /// Whether <paramref name="c"/> is on its fight's way through a door or wall: it walks there or bashes it for its fight, not for an order, an
+    /// errand or a walk of its own. An NPC's chase out of a shut house (<see cref="StartDoorWay"/>, 60's 80 and 287) counts.
+    /// </summary>
+    internal static bool BashesForFight(in CharacterHot n, CharacterCold c) =>
+        c is { InCombat: true, Bashing: not null, BashOrdered: false }
+        && (c.DoorWay is null ? !c.BashErrand : !c.IsPlayer && n.Task == (byte)CharacterTask.Attack);
 
     /// <summary>
     /// The door construction progress (material units) one point of <see cref="BlowDamage"/> takes off (<c>DoorStuff::vfunc_62</c>).
@@ -365,40 +391,61 @@ public sealed partial class LockSystem
     /// </summary>
     void FindBashers(World world)
     {
+        for (int s = 0; s < world.Characters.HighWater; s++) FindBasher(world, s);
+    }
+
+    /// <summary>
+    /// The check of <see cref="FindBashers"/> for the one in <paramref name="s"/>. Whoever is given a gate or door leaves its chase
+    /// (<see cref="PursuitSystem.DropChase"/>): a path to the target that failed before must not cost the target once the door is open.
+    /// </summary>
+    void FindBasher(World world, int s)
+    {
         var table = world.Characters;
         var next = table.Next;
-        for (int s = 0; s < table.HighWater; s++)
-        {
-            if (!next[s].Alive || next[s].Task != (byte)CharacterTask.Attack) continue;
-            if (table.Cold(s) is not { IsPlayer: false, Bashing: null, IsImprisoned: false, Medical.Incapacitated: false, Carrying.IsNone: true,
-                    Fighter: not null } c)
-                continue;
+        if (!next[s].Alive || next[s].Task != (byte)CharacterTask.Attack) return;
+        if (table.Cold(s) is not { IsPlayer: false, Bashing: null, IsImprisoned: false, Medical.Incapacitated: false, Carrying.IsNone: true,
+                Fighter: not null } c)
+            return;
 
-            var st = Combat!.StateOf(table.IdOf(s));
-            int t = st.TargetSlot;
-            if (t < 0 || t >= table.HighWater || !next[t].Alive || next[t].Generation != st.TargetGeneration) continue;
-            if (FindGateBasher(world, s, t, c)) continue;
-            if (PlanFails(world, s, t, c, st)) continue;
+        var st = Combat!.StateOf(table.IdOf(s));
+        int t = st.TargetSlot;
+        if (t < 0 || t >= table.HighWater || !next[t].Alive || next[t].Generation != st.TargetGeneration) return;
 
-            FindDoorBasher(world, s, t, c);
-        }
+        if (FindGateBasher(world, s, t, c)) PursuitSystem.DropChase(ref next[s], c);
+        else if (PlanFails(world, s, t, c, st)) return;
+        else if (FindDoorBasher(world, s, t, c)) PursuitSystem.DropChase(ref next[s], c);
+        else if (PursuitSystem.PlansThroughDoors(c, st) && ShutInHouse(world, s, t))
+            PursuitSystem.GiveUp(world, c, new CharacterId(t, next[t].Generation));
     }
+
+    /// <summary>
+    /// Whether target <paramref name="t"/> is in a house whose doors are all locked, and <paramref name="s"/> is not in it: state 59
+    /// DESTINATION_IS_ACCESSIBLE fails, so a melee fight starts only once a door is open (<see cref="PursuitSystem.BashesFirst"/>). A closed
+    /// unlocked door is opened on the chase's own way, and a gate has its own test (<see cref="BlockedForFight(World, int, int, CharacterCold)"/>).
+    /// </summary>
+    internal static bool ShutInHouse(World world, int s, int t) =>
+        world.Sight.LocationBuildingOf(t) is { } building && building != world.Sight.LocationBuildingOf(s)
+        && world.Fixtures.IsShut(building) && FirstDoor(world, building) is { IsGate: false };
 
     /// <summary>
     /// Gives the attacker in <paramref name="s"/> the main door (<see cref="MainGateDoor"/>) of the building its target <paramref name="t"/> is in
     /// to bash, when the building is another than its own, no door of it is open and the plan bashes it (<see cref="DoorPlan"/>). Row 4's 59 looks
     /// at the building the target is in and at no other (<c>FUN_140597030</c>, <b>Verified</b>): a target outdoors is shut in by no door, however
-    /// near one or a closed gate it stands.
+    /// near one or a closed gate it stands. Its own faction's locked door is unlocked there instead (<see cref="UnlocksOwn"/>). False when it gave
+    /// none.
     /// </summary>
-    void FindDoorBasher(World world, int s, int t, CharacterCold c)
+    bool FindDoorBasher(World world, int s, int t, CharacterCold c)
     {
-        if (world.Sight.LocationBuildingOf(t) is not { } building || building == world.Sight.LocationBuildingOf(s)) return;
-        if (world.Fixtures.HasOpenDoor(building) || MainGateDoor(world, building) is not { } main) return;
-        if (world.Offline.StructureProtected(main.Door.Owner, c)) return;
-        if (!_doorPlan.PlansBash(world, Combat, s, t, building, main.Door, main.Spot, this)) return;
+        if (world.Sight.LocationBuildingOf(t) is not { } building || building == world.Sight.LocationBuildingOf(s)) return false;
+        if (world.Fixtures.HasOpenDoor(building) || MainGateDoor(world, building) is not { } main) return false;
+        if (world.Offline.StructureProtected(main.Door.Owner, c)) return false;
+
+        bool unlocks = UnlocksOwn(main.Door, c, world.Characters.Cold(t)) && TaskStart.Eligible(world, c, TaskType.UnlockDoor);
+        if (!unlocks && !_doorPlan.PlansBash(world, Combat, s, t, building, main.Door, main.Spot, this)) return false;
 
         c.Bashing = main.Door.Id;
         c.BashTime = 0;
+        return true;
     }
 
     /// <summary>
@@ -763,8 +810,7 @@ public sealed partial class LockSystem
     /// <summary>
     /// Brings the walker to its door, the stand spot <see cref="BashStandOff"/> out on its own side (outside a house for one not in it, wherever it
     /// comes from): true once it stands there (stopped, facing the leaf; a gate has a longer reach). A walk there that ends elsewhere fails the
-    /// way; a walk elsewhere (an order, or one it was pushed into) drops it. The walk aims for the height of the leaf's foot: the door can be up a
-    /// ramp or on another floor than the walker.
+    /// way; a walk elsewhere (an order, or one it was pushed into) drops it (<see cref="AskDoorWalk"/>).
     /// </summary>
     bool ReachDoor(World world, Span<CharacterHot> next, int s, CharacterCold c, Fixture door, DoorSpot spot)
     {
@@ -783,11 +829,7 @@ public sealed partial class LockSystem
         if (!AtLeaf(door, n, spot))
         {
             if (sent && !walking) FailDoorWay(table, s, c);
-            else if (!walking)
-            {
-                (n.Goal, n.Flags, c.BashTime) = (stand, (ushort)(n.Flags | (ushort)MoveFlags.NeedPath), -1);
-                (c.GoalHeight, c.GoalHeightAt) = (spot.Foot, stand);
-            }
+            else if (!walking) AskDoorWalk(ref n, c, stand, spot.Foot);
             return false;
         }
 

@@ -893,6 +893,52 @@ public sealed partial class CombatSystem : ITickSystem, IStateHashed, ITaskOwner
         if (fightOff && dc.Ai is { } mind && !CharacterFacts.GettingUp(dc, tick)) mind.AskReplan();
     }
 
+    /// <summary>
+    /// The same replan for one attacked on its fight's way through a door or wall (<see cref="Locks.LockSystem.BashesForFight"/>) or waiting for the
+    /// check that gives it one (<see cref="PursuitSystem.BashesFirst"/>): the original's
+    /// melee task does not run while the plan walks there and bashes, so its fight is off for both attack handlers (<c>FUN_140999f00</c>,
+    /// <c>FUN_140999d50</c>, <b>Verified</b>), which skip one getting up. Its fight chooses its target again at once, the attacker among the
+    /// candidates. The bash goes on while its door still leads to the pick (<see cref="BashServes"/>; <c>FUN_140506b10</c> keeps an equal task),
+    /// else it ends. Serial phases.
+    /// </summary>
+    internal void BasherReplans(World world, int i, CharacterCold cold)
+    {
+        ref var s = ref Live(world)[i];
+        bool bashes = Meitou.Simulation.Locks.LockSystem.BashesForFight(in world.Characters.Next[i], cold);
+        if (!bashes && !WaitsToBash(world, i, cold, in s)) return;
+        if (cold is not { Medical: { Incapacitated: false }, Fighter: not null } || CharacterFacts.GettingUp(cold, world.Tick)) return;
+
+        int pick = ChooseTarget(world, i, s, cold);
+        if (pick < 0 || pick == s.TargetSlot) return;
+
+        if (bashes && !BashServes(world, i, cold, in s, pick)) Meitou.Simulation.Locks.LockSystem.StopBash(world.Characters, i, cold);
+        s.PickTick = (int)world.Tick + PickTicks(world, cold);
+        Retarget(ref s, pick, world.Characters.Previous[pick].Generation, (int)world.Tick);
+        world.Characters.Next[i].TaskTime = 0;
+    }
+
+    /// <summary>
+    /// Whether fighter <paramref name="i"/> has no bash yet, or none just now, while a shut door or gate keeps its melee fight from starting
+    /// (<see cref="PursuitSystem.BashesFirst"/>).
+    /// </summary>
+    bool WaitsToBash(World world, int i, CharacterCold cold, in CombatSlot s) =>
+        cold is { InCombat: true, Bashing: null } && world.Characters.Next[i].Task == (byte)CharacterTask.Attack
+        && s.TargetSlot >= 0 && world.Characters.TryResolveNext(new CharacterId(s.TargetSlot, s.TargetGeneration), out int t)
+        && PursuitSystem.BashesFirst(world, this, cold, in s, i, t);
+
+    /// <summary>
+    /// Whether the door or wall fighter <paramref name="i"/> bashes also shuts it from target <paramref name="t"/>: a house's door when the target is in
+    /// that house (on the fighter's way out, <see cref="CharacterCold.DoorWay"/>, when it is not), a gate or wall when the way to the target is locked
+    /// too (<see cref="PursuitSystem.BashesFirst"/>).
+    /// </summary>
+    bool BashServes(World world, int i, CharacterCold cold, in CombatSlot s, int t)
+    {
+        if (world.Fixtures.Find(cold.Bashing!) is not { IsGate: false } door) return PursuitSystem.BashesFirst(world, this, cold, in s, i, t);
+
+        bool inside = door.Building == world.Sight.LocationBuildingOf(t);
+        return cold.DoorWay is not null ? !inside : inside && PursuitSystem.BashesFirst(world, this, cold, in s, i, t);
+    }
+
     #endregion
 
     #region Fight task
