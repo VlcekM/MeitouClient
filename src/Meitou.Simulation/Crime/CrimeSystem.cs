@@ -574,9 +574,6 @@ public sealed partial class CrimeSystem(FactionRelations relations, CrimeSetting
 
         if (!c.IsPlayer)
         {
-            if (c.Bounties is { } bounties && world.IsMultiplayer && c.Medical is not { Unconscious: true } && !world.Players.Includes(c))
-                bounties.ReopenClaims();
-
             if (c.Pending is not null) Witnesses(world, s, c, false, false, seconds, every);
             return;
         }
