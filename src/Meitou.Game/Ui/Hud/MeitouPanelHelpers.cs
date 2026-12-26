@@ -3,6 +3,7 @@ using System.Numerics;
 using System.Text;
 using Meitou.Data.Gameplay;
 using Meitou.Data.Ui;
+using Meitou.Game.Rendering.Gpu;
 using Meitou.Game.Rendering.Ui;
 using Meitou.Game.Ui.Kit;
 using Meitou.Simulation.Production;
@@ -322,16 +323,39 @@ internal static class MeitouPanelHelpers
     public static bool TryDrawItemIcon(KitCanvas canvas, PlayerInterface player, string record, string material, string colour,
         UiRect box, float radius = 0f)
     {
-        if (player.UiTextures is not { } textures || player.ItemCells.ItemIcons?.Choose(record, material, colour) is not { } choice)
-            return false;
-
-        string? file = choice.Source == ItemIconSource.File ? choice.File : null;
-        string? rendered = choice.Source == ItemIconSource.Render ? UiPainter.RenderedIconTexture(record, material, choice.Colour) : null;
-        if (textures.TryGetIconSampled(file, rendered) is not { } texture) return false;
+        if (ItemIconTexture(player, record, material, colour) is not { } texture) return false;
 
         var fit = FitAspect(box, texture.Width, texture.Height);
         canvas.Renderer.Texture(texture.Sampled, fit, new Vector4(0f, 0f, 1f, 1f), Vector4.One, radius: radius, flipV: texture.FlipV);
         return true;
+    }
+
+    /// <summary>
+    /// Draws the icon of item <paramref name="record"/> at <paramref name="box"/>'s full height; an icon wider than the box (a long weapon) keeps
+    /// only its right end, where a weapon's head lies in its inventory picture. Returns <see langword="true"/> when the texture was ready and drawn.
+    /// </summary>
+    public static bool TryDrawItemIconHead(KitCanvas canvas, PlayerInterface player, string record, string material, string colour, UiRect box)
+    {
+        if (ItemIconTexture(player, record, material, colour) is not { } texture) return false;
+        if (texture.Width * box.Height <= texture.Height * box.Width) return TryDrawItemIcon(canvas, player, record, material, colour, box);
+
+        float shown = box.Width * texture.Height / (box.Height * texture.Width);
+        canvas.Renderer.Texture(texture.Sampled, box, new Vector4(1f - shown, 0f, 1f, 1f), Vector4.One, flipV: texture.FlipV);
+        return true;
+    }
+
+    /// <summary>
+    /// The inventory's texture for an item's icon with its material and dye, once it is loaded or rendered.
+    /// </summary>
+    static (SampledTexture Sampled, int Width, int Height, bool FlipV)? ItemIconTexture(PlayerInterface player, string record, string material,
+        string colour)
+    {
+        if (player.UiTextures is not { } textures || player.ItemCells.ItemIcons?.Choose(record, material, colour) is not { } choice)
+            return null;
+
+        string? file = choice.Source == ItemIconSource.File ? choice.File : null;
+        string? rendered = choice.Source == ItemIconSource.Render ? UiPainter.RenderedIconTexture(record, material, choice.Colour) : null;
+        return textures.TryGetIconSampled(file, rendered);
     }
 
     /// <summary>

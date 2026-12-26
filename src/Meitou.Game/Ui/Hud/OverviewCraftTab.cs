@@ -270,9 +270,9 @@ internal sealed class OverviewCraftTab
         var col = !opt.Unlocked ? canvas.Tokens.BadBright : hovered ? canvas.Tokens.PaperLight : canvas.Tokens.Main;
         float px = 12f * s;
         float ty = drawR.Y + (drawR.Height - canvas.Renderer.LineHeight(px)) * 0.5f;
-        var icon = new UiRect(drawR.X + 7f * s, drawR.Y + 3f * s, 20f * s, 20f * s);
-        if (opt.Product is { } product) MeitouPanelHelpers.TryDrawItemIcon(canvas, player, product.Record, product.Material, product.Colour, icon);
-        float inset = (opt.Product is null ? 8f : 33f) * s;
+        var icon = new UiRect(drawR.X + 7f * s, drawR.Y + 3f * s, 40f * s, 20f * s);
+        if (opt.Product is { } product) MeitouPanelHelpers.TryDrawItemIconHead(canvas, player, product.Record, product.Material, product.Colour, icon);
+        float inset = (opt.Product is null ? 8f : 53f) * s;
         string fitted = canvas.Renderer.FitText(opt.Name, MathF.Max(0f, drawR.Width - inset - 6f * s), px);
         canvas.Renderer.DrawText(fitted, drawR.X + inset, ty, px, col);
     }
