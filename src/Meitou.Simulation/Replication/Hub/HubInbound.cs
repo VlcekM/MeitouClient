@@ -43,7 +43,7 @@ sealed class HubInbound(HubSettings settings, HubStats stats, CommandWire wire, 
     {
         while (listener.TryAccept(out var connection))
         {
-            if (clients.Count >= settings.MaxClients) connection.Close("the server is full");
+            if (settings.MaxClients > 0 && clients.Count >= settings.MaxClients) connection.Close("the server is full");
             else clients.Add(new HubClient(connection));
         }
     }

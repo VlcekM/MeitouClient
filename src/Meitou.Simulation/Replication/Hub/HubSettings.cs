@@ -15,9 +15,9 @@ public sealed record HubSettings
     public string? Motd { get; init; }
 
     /// <summary>
-    /// The most clients connected at once; a connection beyond it is closed at once.
+    /// The most clients connected at once; 0 or less: no limit. A connection beyond it is closed at once.
     /// </summary>
-    public int MaxClients { get; init; } = 256;
+    public int MaxClients { get; init; }
 
     /// <summary>
     /// The most players seated at once, the host's own connection among them; 0 or less: no limit. A player beyond it is refused with "the server is
@@ -27,8 +27,7 @@ public sealed record HubSettings
     public int MaxPlayers { get; init; }
 
     /// <summary>
-    /// The highest <see cref="MaxPlayers"/> a server is given (<c>--max-players</c>, the Host window): room is left under <see cref="MaxClients"/>
-    /// for connections still saying hello.
+    /// The highest <see cref="MaxPlayers"/> a server is given (<c>--max-players</c>, the Host window).
     /// </summary>
     public const int MostPlayers = 200;
 
