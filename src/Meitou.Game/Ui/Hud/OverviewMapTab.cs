@@ -129,16 +129,18 @@ internal sealed class OverviewMapTab
         bool multiplayer = map.IsMultiplayer(snapshot);
         map.BuildNativeFrame(viewport, out var imageBounds, _nativeIcons, _nativeLabels);
 
+        var pinnedMarkets = map.PinnedMarketEntries(snapshot);
         UiRect? drawerR = _pinsDrawerOpen ? ResolveDrawerRect(viewport, s) : null;
         UiRect? editorR = _draft is not null ? ResolveEditorRect(viewport, multiplayer, s) : null;
         UiRect? filtersR = _filtersOpen ? ResolveFiltersRect(viewport, multiplayer, s) : null;
+        UiRect? marketsR = !_pinsDrawerOpen && pinnedMarkets.Count > 0
+            ? ResolvePinnedMarketsRect(viewport, pinnedMarkets.Count, s)
+            : null;
 
-        HandleMapInput(canvas, player, map, viewport, drawerR, editorR, filtersR, s);
+        HandleMapInput(canvas, player, map, viewport, drawerR, editorR, filtersR, marketsR, s);
 
         var ptr = canvas.Input.Pointer;
-        bool overOverlay = (drawerR is { } d && d.Contains(ptr.X, ptr.Y))
-            || (editorR is { } e && e.Contains(ptr.X, ptr.Y))
-            || (filtersR is { } f && f.Contains(ptr.X, ptr.Y));
+        bool overOverlay = OverAnyOverlay(ptr, drawerR, editorR, filtersR, marketsR);
         bool showPlacingCursor = _placingPin && !canvas.Input.BlockedByWindow && !overOverlay && viewport.Contains(ptr.X, ptr.Y);
         map.PlacingPinCursor = showPlacingCursor;
 
@@ -148,15 +150,16 @@ internal sealed class OverviewMapTab
         canvas.Renderer.Rect(imageBounds, Vector4.Zero, 0f, canvas.Tokens.PlateRim with { W = 0.35f }, 1f);
         DrawMarkers(canvas, player, map, snapshot, viewport, overOverlay, s);
         if (map.ShowPings) DrawMapPingPulses(canvas, map, snapshot, imageBounds, s);
-        DrawCursorCoordsBadge(canvas, map, viewport, drawerR, editorR, filtersR, s);
+        DrawCursorCoordsBadge(canvas, map, viewport, drawerR, editorR, filtersR, marketsR, s);
         if (_placingPin) DrawPlacingBanner(canvas, viewport, s);
         if (showPlacingCursor) MeitouPanelHelpers.DrawCursorHintPill(canvas, Loc.Tr("+ Pin"), ptr, viewport, s);
         if (filtersR is { } fr) DrawFiltersCard(canvas, player, map, multiplayer, fr, s);
-        if (drawerR is { } dr) DrawPinsDrawer(canvas, player, map, snapshot, multiplayer, dr, s);
+        if (marketsR is { } mr) DrawPinnedMarketsCard(canvas, map, pinnedMarkets, mr, s);
+        if (drawerR is { } dr) DrawPinsDrawer(canvas, player, map, snapshot, pinnedMarkets, multiplayer, dr, s);
         if (editorR is { } er && _draft is not null) DrawPinEditorCard(canvas, player, multiplayer, er, s);
         canvas.Renderer.PopClip();
 
-        DrawBottomBar(canvas, map, snapshot, barR, s);
+        DrawBottomBar(canvas, map, snapshot, pinnedMarkets.Count, barR, s);
     }
 
     /// <summary>
@@ -285,15 +288,23 @@ internal sealed class OverviewMapTab
     }
 
     /// <summary>
+    /// Whether <paramref name="ptr"/> lies inside any open map overlay card or drawer.
+    /// </summary>
+    static bool OverAnyOverlay(Vector2 ptr, UiRect? drawerR, UiRect? editorR, UiRect? filtersR, UiRect? marketsR) =>
+        (drawerR is { } d && d.Contains(ptr.X, ptr.Y))
+        || (editorR is { } e && e.Contains(ptr.X, ptr.Y))
+        || (filtersR is { } f && f.Contains(ptr.X, ptr.Y))
+        || (marketsR is { } m && m.Contains(ptr.X, ptr.Y));
+
+    /// <summary>
     /// Draws a compact dark coordinate readout at the bottom-left of the map viewport whenever the mouse cursor is over the map.
     /// </summary>
-    static void DrawCursorCoordsBadge(KitCanvas canvas, WorldMap map, UiRect viewport, UiRect? drawerR, UiRect? editorR, UiRect? filtersR, float s)
+    static void DrawCursorCoordsBadge(KitCanvas canvas, WorldMap map, UiRect viewport, UiRect? drawerR, UiRect? editorR, UiRect? filtersR,
+        UiRect? marketsR, float s)
     {
         var ptr = canvas.Input.Pointer;
         if (canvas.Input.BlockedByWindow || !viewport.Contains(ptr.X, ptr.Y)) return;
-        if ((drawerR is { } d && d.Contains(ptr.X, ptr.Y))
-            || (editorR is { } e && e.Contains(ptr.X, ptr.Y))
-            || (filtersR is { } f && f.Contains(ptr.X, ptr.Y))) return;
+        if (OverAnyOverlay(ptr, drawerR, editorR, filtersR, marketsR)) return;
         if (map.WorldAt(ptr) is not { } world) return;
 
         string text = WorldMap.FormatCoords(world.X, world.Z);
@@ -336,13 +347,11 @@ internal sealed class OverviewMapTab
     /// after the code mods' map input has had each press (<see cref="OwnPresses"/>).
     /// </summary>
     void HandleMapInput(KitCanvas canvas, PlayerInterface player, WorldMap map, UiRect viewport, UiRect? drawerR, UiRect? editorR,
-        UiRect? filtersR, float s)
+        UiRect? filtersR, UiRect? marketsR, float s)
     {
         var input = canvas.Input;
         var ptr = input.Pointer;
-        bool overOverlay = (drawerR is { } d && d.Contains(ptr.X, ptr.Y))
-            || (editorR is { } e && e.Contains(ptr.X, ptr.Y))
-            || (filtersR is { } f && f.Contains(ptr.X, ptr.Y));
+        bool overOverlay = OverAnyOverlay(ptr, drawerR, editorR, filtersR, marketsR);
         bool inside = !input.BlockedByWindow && !overOverlay && viewport.Contains(ptr.X, ptr.Y);
 
         if (!overOverlay)
@@ -634,7 +643,8 @@ internal sealed class OverviewMapTab
     /// <summary>
     /// Draws the collapsible Pins drawer listing all visible custom pins and pinned market outposts.
     /// </summary>
-    void DrawPinsDrawer(KitCanvas canvas, PlayerInterface player, WorldMap map, WorldSnapshot snapshot, bool multiplayer, UiRect r, float s)
+    void DrawPinsDrawer(KitCanvas canvas, PlayerInterface player, WorldMap map, WorldSnapshot snapshot,
+        List<(Simulation.Trading.MarketOutpostListing Listing, string? ItemName)> marketPins, bool multiplayer, UiRect r, float s)
     {
         canvas.Plate(r, 5f);
 
@@ -657,7 +667,6 @@ internal sealed class OverviewMapTab
         var listArea = new UiRect(r.X, y, r.Width, MathF.Max(20f, r.Y + r.Height - y - pad));
         var innerR = new UiRect(x, y, w - 10f * s, MathF.Max(10f, listArea.Height));
         var customPins = snapshot.MapPins;
-        var marketPins = map.PinnedMarketOutposts(snapshot);
 
         if (customPins.Count == 0 && marketPins.Count == 0)
         {
@@ -692,7 +701,10 @@ internal sealed class OverviewMapTab
             {
                 var rowR = new UiRect(innerR.X, innerR.Y - scroll + rowIdx++ * rowH, innerR.Width, rowH);
                 if (rowR.Y + rowR.Height >= innerR.Y && rowR.Y <= innerR.Y + innerR.Height)
-                    DrawMarketPinDrawerRow(canvas, map, marketPins[i], i, rowR, s);
+                {
+                    var (listing, itemName) = marketPins[i];
+                    DrawMarketPinRow(canvas, map, listing, itemName, i, rowR, s, PinBaseId + 0x400u);
+                }
             }
         }
 
@@ -735,10 +747,67 @@ internal sealed class OverviewMapTab
     }
 
     /// <summary>
-    /// Draws one pinned market outpost row inside the Pins drawer (click to center, Unpin button).
+    /// Computes the upper-right Pinned markets card bounds inside <paramref name="viewport"/>.
     /// </summary>
-    static void DrawMarketPinDrawerRow(KitCanvas canvas, WorldMap map, Simulation.Trading.MarketOutpostListing listing, int index, UiRect rowR,
-        float s)
+    static UiRect ResolvePinnedMarketsRect(UiRect viewport, int count, float s)
+    {
+        float pad = 10f * s;
+        float w = MathF.Min(260f * s, viewport.Width * 0.36f);
+        float rowH = 38f * s;
+        float chromeH = pad + 18f * s + 6f * s + pad;
+        float maxListH = MathF.Max(rowH, MathF.Min(5f * rowH, viewport.Height * 0.45f));
+        float listH = MathF.Min(count * rowH, maxListH);
+        return new(viewport.X + viewport.Width - w - pad, viewport.Y + pad, w, chromeH + listH);
+    }
+
+    /// <summary>
+    /// Draws the upper-right overlay card listing pinned market shops, the item pinned for each, and an Unpin button per row.
+    /// </summary>
+    static void DrawPinnedMarketsCard(KitCanvas canvas, WorldMap map,
+        List<(Simulation.Trading.MarketOutpostListing Listing, string? ItemName)> pinnedMarkets, UiRect r, float s)
+    {
+        canvas.Plate(r, 5f, dropShadow: true);
+
+        float pad = 10f * s;
+        float x = r.X + pad;
+        float w = r.Width - pad * 2f;
+        float y = r.Y + pad;
+
+        MeitouPanelHelpers.DrawSectionHeader(canvas, Loc.Tr("Pinned markets"), new UiRect(x, y, w, 18f * s), s);
+        y += 18f * s + 6f * s;
+
+        float rowH = 38f * s;
+        float contentH = pinnedMarkets.Count * rowH;
+        var listArea = new UiRect(r.X, y, r.Width, MathF.Max(rowH, r.Y + r.Height - y - pad));
+        bool needsScroll = contentH > listArea.Height + 0.5f;
+        float innerW = needsScroll ? MathF.Max(20f, w - 10f * s) : w;
+        var innerR = new UiRect(x, y, innerW, listArea.Height);
+
+        ulong scrollId = KitMotion.Id(PinBaseId + 0x700u);
+        float scroll = needsScroll
+            ? canvas.Input.Scroll(scrollId, listArea, contentH, viewHeight: innerR.Height, barPadY: 2f * s, barHitW: 12f * s)
+            : 0f;
+
+        canvas.Renderer.PushClip(innerR);
+        for (int i = 0; i < pinnedMarkets.Count; i++)
+        {
+            var rowR = new UiRect(innerR.X, innerR.Y - scroll + i * rowH, innerR.Width, rowH);
+            if (rowR.Y + rowR.Height < innerR.Y || rowR.Y > innerR.Y + innerR.Height) continue;
+
+            var (listing, itemName) = pinnedMarkets[i];
+            DrawMarketPinRow(canvas, map, listing, itemName, i, rowR, s, PinBaseId + 0x800u);
+        }
+
+        canvas.Renderer.PopClip();
+        if (needsScroll) canvas.Scrollbar(scrollId, listArea, contentH, innerR.Height, insetRight: 3f, padY: 2f);
+    }
+
+    /// <summary>
+    /// Draws one pinned market outpost row (click to center, Unpin button), showing <paramref name="itemName"/> when pinned from an item row or
+    /// the owner name otherwise.
+    /// </summary>
+    static void DrawMarketPinRow(KitCanvas canvas, WorldMap map, Simulation.Trading.MarketOutpostListing listing, string? itemName, int index,
+        UiRect rowR, float s, uint baseId)
     {
         float dot = 9f * s;
         float unpinW = 54f * s;
@@ -746,7 +815,7 @@ internal sealed class OverviewMapTab
         var unpinR = new UiRect(rowR.X + rowR.Width - unpinW, rowR.Y + 7f * s, unpinW, rowR.Height - 14f * s);
         var focusArea = new UiRect(rowR.X, rowR.Y, MathF.Max(20f, unpinR.X - gap - rowR.X), rowR.Height);
 
-        var (hovered, _, clicked, _, _) = canvas.Input.Interact(KitMotion.Id(PinBaseId + 0x400u, index), focusArea);
+        var (hovered, _, clicked, _, _) = canvas.Input.Interact(KitMotion.Id(baseId, index), focusArea);
         if (hovered) canvas.Renderer.Rect(focusArea, new Vector4(1f, 1f, 1f, 0.06f), 3f);
         if (clicked) map.CenterOnWorld(listing.Position);
 
@@ -755,10 +824,11 @@ internal sealed class OverviewMapTab
         float textW = MathF.Max(10f, focusArea.X + focusArea.Width - textX);
         canvas.Renderer.DrawText(canvas.Renderer.FitText(listing.OutpostName, textW, 12f * s), textX, rowR.Y + 3f * s, 12f * s,
             canvas.Tokens.BrassLight);
-        canvas.Renderer.DrawText(canvas.Renderer.FitText(listing.OwnerName, textW, 10f * s), textX, rowR.Y + 20f * s, 10f * s,
+        string sub = !string.IsNullOrEmpty(itemName) ? itemName : listing.OwnerName;
+        canvas.Renderer.DrawText(canvas.Renderer.FitText(sub, textW, 10f * s), textX, rowR.Y + 20f * s, 10f * s,
             canvas.Tokens.GreyedBright);
 
-        if (canvas.ForgedButton(KitMotion.Id(PinBaseId + 0x500u, index), unpinR, Loc.Tr("Unpin"), fontSize: 10f, uppercase: false))
+        if (canvas.ForgedButton(KitMotion.Id(baseId + 0x100u, index), unpinR, Loc.Tr("Unpin"), fontSize: 10f, uppercase: false))
             map.ToggleMarketOutpostPin(listing);
     }
 
@@ -769,7 +839,7 @@ internal sealed class OverviewMapTab
     /// <summary>
     /// Draws the bottom parchment legend strip flanked by Center, + Pin, Pins drawer toggle, Filters, Roads, Zoom Out, and Zoom In buttons.
     /// </summary>
-    void DrawBottomBar(KitCanvas canvas, WorldMap map, WorldSnapshot snapshot, UiRect barR, float s)
+    void DrawBottomBar(KitCanvas canvas, WorldMap map, WorldSnapshot snapshot, int marketPinCount, UiRect barR, float s)
     {
         float gap = 6f * s;
         float centerW = 82f * s;
@@ -792,7 +862,7 @@ internal sealed class OverviewMapTab
             if (_placingPin) _draft = null;
         }
 
-        int pinCount = snapshot.MapPins.Count + map.PinnedMarketOutposts(snapshot).Count;
+        int pinCount = snapshot.MapPins.Count + marketPinCount;
         string pinsCaption = pinCount > 0 ? Loc.Tr("Pins ({1})", pinCount) : Loc.Tr("Pins");
         var pinsR = new UiRect(addPinR.X + addPinR.Width + gap, barR.Y, pinsW, barR.Height);
         if (canvas.ForgedButton(KitMotion.Id(0x7200u, 4), pinsR, pinsCaption, selected: _pinsDrawerOpen, fontSize: 11f, uppercase: false))

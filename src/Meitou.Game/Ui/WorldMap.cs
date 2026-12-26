@@ -1852,9 +1852,9 @@ sealed class WorldMap(PlayerInterface player)
     readonly record struct MarketPinKey(int OwnerFaction, int OutpostNumber, string OutpostName);
 
     /// <summary>
-    /// Set of market outposts currently pinned to the map by the local player.
+    /// Map of market outposts currently pinned to the map by the local player to the item label pinned for each (null when pinned generically).
     /// </summary>
-    readonly HashSet<MarketPinKey> _pinnedMarketOutposts = [];
+    readonly Dictionary<MarketPinKey, string?> _pinnedMarketOutposts = [];
 
     /// <summary>
     /// Screen hit rectangles for visible custom user pins from the most recent map frame.
@@ -1901,23 +1901,29 @@ sealed class WorldMap(PlayerInterface player)
     /// Whether <paramref name="listing"/> is currently pinned on the map.
     /// </summary>
     internal bool IsMarketOutpostPinned(MarketOutpostListing listing) =>
-        _pinnedMarketOutposts.Contains(new(listing.OwnerFaction, listing.OutpostNumber, listing.OutpostName));
+        _pinnedMarketOutposts.ContainsKey(new(listing.OwnerFaction, listing.OutpostNumber, listing.OutpostName));
 
     /// <summary>
-    /// Toggles the map pin for market outpost <paramref name="listing"/>.
+    /// Toggles the map pin for market outpost <paramref name="listing"/>, recording <paramref name="itemName"/> when pinning from an item row.
     /// </summary>
-    internal void ToggleMarketOutpostPin(MarketOutpostListing listing)
+    internal void ToggleMarketOutpostPin(MarketOutpostListing listing, string? itemName = null)
     {
         var key = new MarketPinKey(listing.OwnerFaction, listing.OutpostNumber, listing.OutpostName);
-        if (!_pinnedMarketOutposts.Add(key)) _pinnedMarketOutposts.Remove(key);
+        if (_pinnedMarketOutposts.Remove(key)) return;
+
+        _pinnedMarketOutposts[key] = string.IsNullOrEmpty(itemName) ? null : itemName;
     }
 
     /// <summary>
-    /// Pins <paramref name="listing"/> if not already pinned, switches the Overview to the Map tab, and centers the map on the outpost.
+    /// Pins <paramref name="listing"/> (updating its pinned item label when <paramref name="itemName"/> is provided), switches the Overview to the
+    /// Map tab, and centers the map on the outpost.
     /// </summary>
-    internal void FocusMarketOutpost(MarketOutpostListing listing)
+    internal void FocusMarketOutpost(MarketOutpostListing listing, string? itemName = null)
     {
-        _pinnedMarketOutposts.Add(new(listing.OwnerFaction, listing.OutpostNumber, listing.OutpostName));
+        var key = new MarketPinKey(listing.OwnerFaction, listing.OutpostNumber, listing.OutpostName);
+        if (!string.IsNullOrEmpty(itemName)) _pinnedMarketOutposts[key] = itemName;
+        else _pinnedMarketOutposts.TryAdd(key, null);
+
         FocusWorldPosition(listing.Position);
     }
 
@@ -1944,17 +1950,18 @@ sealed class WorldMap(PlayerInterface player)
     }
 
     /// <summary>
-    /// Returns the currently visible market listings that the player has pinned on the map.
+    /// Returns the currently visible market listings that the player has pinned on the map, each paired with the pinned item label if any.
     /// </summary>
-    internal List<MarketOutpostListing> PinnedMarketOutposts(WorldSnapshot snapshot)
+    internal List<(MarketOutpostListing Listing, string? ItemName)> PinnedMarketEntries(WorldSnapshot snapshot)
     {
         if (_pinnedMarketOutposts.Count == 0 || snapshot.MarketListings.Count == 0) return [];
 
-        var list = new List<MarketOutpostListing>();
+        var list = new List<(MarketOutpostListing Listing, string? ItemName)>();
         for (int i = 0; i < snapshot.MarketListings.Count; i++)
         {
             var listing = snapshot.MarketListings[i];
-            if (IsMarketOutpostPinned(listing)) list.Add(listing);
+            var key = new MarketPinKey(listing.OwnerFaction, listing.OutpostNumber, listing.OutpostName);
+            if (_pinnedMarketOutposts.TryGetValue(key, out var itemName)) list.Add((listing, itemName));
         }
 
         return list;

@@ -802,18 +802,19 @@ internal sealed class OverviewMarketTab
             tooltip: viewTip))
             _dialog.Open(outpost);
 
+        string pinnedItem = order.QualityTag.Length > 0 ? order.ItemName + " [" + order.QualityTag + "]" : order.ItemName;
         bool pinned = player.WorldMap.IsMarketOutpostPinned(outpost);
         string coordsTip = Loc.Tr("Location: X {1}, Z {2}. Toggle map pin for {3}.",
             (int)MathF.Round(outpost.Position.X), (int)MathF.Round(outpost.Position.Z), outpost.OutpostName);
         var pinR = new UiRect(viewR.X + viewW + btnGap, btnY, pinW, btnH);
         if (canvas.ForgedButton(KitMotion.Id(BaseId + 0x300u, index), pinR, pinned ? Loc.Tr("Pinned") : Loc.Tr("Pin"), selected: pinned,
             fontSize: 9.5f, uppercase: false, tooltip: coordsTip))
-            player.WorldMap.ToggleMarketOutpostPin(outpost);
+            player.WorldMap.ToggleMarketOutpostPin(outpost, pinnedItem);
 
         var mapR = new UiRect(pinR.X + pinW + btnGap, btnY, mapW, btnH);
         string mapTip = Loc.Tr("Pin and center the Map on {1}.", outpost.OutpostName);
         if (canvas.ForgedButton(KitMotion.Id(BaseId + 0x400u, index), mapR, Loc.Tr("Map"), fontSize: 9.5f, uppercase: false, tooltip: mapTip))
-            player.WorldMap.FocusMarketOutpost(outpost);
+            player.WorldMap.FocusMarketOutpost(outpost, pinnedItem);
 
         if (canvas.Input.HoveredTooltip is null && canvas.Input.PointerIn(rowR))
         {
