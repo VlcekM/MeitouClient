@@ -18,6 +18,7 @@ than inline `Category:` prefixes.
 - `/ignore` now persists per server across restarts (muting chat and proximity voice by name), with Ignore/Unignore buttons in both Players windows (#3750).
 - Server hosts can now change world settings while playing. Both server browsers sort by player count descending by default.
 - Consolidated the Clans guide to 8 slides with a new Outposts, Upkeep & Expiry slide, expanded Server rules card and Ukrainian font quotation marks.
+- Show Clans `/motd` guide slides in the bottom-right of the Meitou multiplayer loading screen.
 - Fixed multiplayer characters micro-teleporting forward on move orders and item pickups (#3741, #3732).
 - Fixed multiplayer stolen marks not clearing during storage transfers and trading/storage reach being restricted for non-host factions (#3786, #3744).
 - Clients with large views no longer receive repeated full-view resends when their send queue fills. Feedback saves strip player IDs from clan members and map pins.
@@ -25,7 +26,7 @@ than inline `Category:` prefixes.
 
 ### Dedicated servers
 
-- Added `--abandoned-building-dismantle` for inactive solo factions (enabled by default at 7 days).
+- Added `--abandoned-building-dismantle` for inactive solo factions (enabled by default at 7 days) and `--sparring-xp` (defaulting to 0.5x).
 - Added bulk RCON `dismantle` with refunded ingredients placed in a claimable faction stash and login notification banner.
 - Automatically restore missing NPC shop squads, replenish shop guards and fix Occupied status for housemates. Changed default civilian respawn to 8 game hours.
 - Cut autosave freezes on large clan servers and reduced server tick/network cost across AI searches, caged patient lookups, leave warnings and property scans.

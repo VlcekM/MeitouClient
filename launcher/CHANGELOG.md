@@ -3,6 +3,12 @@
 Released with tags `launcher-v<version>` by `.github/workflows/launcher-release.yml`; each release needs its `## v<version>` section,
 grouping `- ` bullets under `### Category` subheadings (omit subheadings only for tiny single-topic releases).
 
+## v1.32.0
+
+- Sort the server browser by player count descending by default.
+- Scan playthrough subdirectories when finding the newest save's mod list (#3761).
+- Added the Hub spin benchmark scenario and updated the public benchmarks link to `meitou.martinvlcek.sk/benchmarks`.
+
 ## v1.31.0
 
 ### Mods
