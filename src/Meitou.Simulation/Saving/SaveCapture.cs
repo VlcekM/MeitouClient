@@ -1204,8 +1204,8 @@ public static partial class SaveCapture
             jobs.Add(new PlayerPlatoonJob(platoon, side.FactionId, squad.Id, trackWritten, members));
         }
 
-        DropGone(builder, names, side.Spawned, seen);
-        DropDeleted(builder, world, names, side.Loaded, kept);
+        DropGone(builder, names, side, seen);
+        DropDeleted(builder, world, names, side, kept);
     }
 
     /// <summary>
@@ -1301,14 +1301,13 @@ public static partial class SaveCapture
     /// <summary>
     /// Characters of a loaded platoon that the world had and now has no more (killed, left the squad): gone from the file.
     /// </summary>
-    static void DropGone(SaveBuilder builder, PlatoonNames names, HashSet<(string Platoon, int Slot)> spawned,
-        HashSet<(string Platoon, int Slot)> seen)
+    static void DropGone(SaveBuilder builder, PlatoonNames names, SidePlatoons side, HashSet<(string Platoon, int Slot)> seen)
     {
-        foreach (var (platoonName, slot) in spawned)
+        foreach (var (platoonName, slot) in side.Spawned)
         {
             if (seen.Contains((platoonName, slot))) continue;
 
-            var platoon = names.First(platoonName);
+            var platoon = names.First(platoonName, side.Owns);
             var sc = platoon?.Characters.FirstOrDefault(c => c.Handle.I == slot);
             if (platoon is not null && sc is not null) builder.RemoveCharacter(platoon, sc);
         }
@@ -1317,13 +1316,13 @@ public static partial class SaveCapture
     /// <summary>
     /// A loaded player squad removed since (DELETE on the squads screen): its platoon goes, as the original destroys it (FUN_1406ba9d0).
     /// </summary>
-    static void DropDeleted(SaveBuilder builder, World world, PlatoonNames names, IReadOnlyList<LoadedPlatoon> loaded, HashSet<string> kept)
+    static void DropDeleted(SaveBuilder builder, World world, PlatoonNames names, SidePlatoons side, HashSet<string> kept)
     {
-        foreach (var lp in loaded)
+        foreach (var lp in side.Loaded)
         {
             if (kept.Contains(lp.Platoon.Name)) continue;
             if (world.Squads.Find(lp.Squad.Id) is not null && !(lp.Squad.Dead && lp.Squad.Members.Count == 0)) continue;
-            if (names.First(lp.Platoon.Name) is { } gone) RemovePlatoon(builder, names, gone);
+            if (names.First(lp.Platoon.Name, side.Owns) is { } gone) RemovePlatoon(builder, names, gone);
         }
     }
 
