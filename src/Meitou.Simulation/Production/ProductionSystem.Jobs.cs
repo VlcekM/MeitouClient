@@ -710,7 +710,7 @@ public sealed partial class ProductionSystem
         DecisionSystem.Decides(cold) && cold.InSomething == Locks.HeldState.Bed && world.Characters.Next[slot].Task == (byte)CharacterTask.Sleep
         && (SquadAiRules.For(world, cold) & SquadAi.Sleep) != 0 && (cold.Orders & CharacterOrders.Jobs) != 0
         && (cold.Orders & CharacterOrders.Sneak) == 0 && !Orders.Holding(cold) && !PlayerOrders.Holds(world, slot) && !Unrested(cold)
-        && TaskStart.Eligible(world, cold, TaskType.GetOutOfBedOnceHealed);
+        && Locks.BedSystem.CanLeave(world, cold);
 
     /// <summary>
     /// Whether the character is on the implicit 153 job (walking to its bed or lying in it) and committed to it (<see cref="ImplicitCommitted"/>) and
@@ -1863,7 +1863,7 @@ public sealed partial class ProductionSystem
     void PickUpLoose(World world, int slot, CharacterCold cold, Items.Inventory inv, Machine store, int item)
     {
         ref var n = ref world.Characters.Next[slot];
-        if (world.GroundItems.Find(item) is not { } loose)
+        if (world.GroundItems.Find(item) is not { } loose || loose.OwnedBy >= 0 && loose.OwnedBy != cold.Faction)
         {
             End(world, slot);
             return;

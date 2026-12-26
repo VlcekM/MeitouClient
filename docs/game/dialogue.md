@@ -732,7 +732,7 @@ Talk menu's dry run is picking.
 | 13 NUM_DIALOG_EVENT_REPEATS | Me's counter for the current event | Num3 |
 | 14 IS_IMPRISONED | S is caged | Bool |
 | 16 TARGET_IN_TALKING_RANGE | S on Me's floor (`getFloor`, vfunc `+0x60`, the RootObject's `floorNum` `+0xA4`; outdoors 0) and nearer than 260 (squared distance below 67600, `DAT_1416fdfec`); another floor reads false at any distance (**Verified**, case 0x10 of `FUN_140676950`). Meitou `DialogueSystem.InTalkingRange` (floors `SightMap.FloorOf`) | Bool |
-| 17 IN_MY_BUILDING | S is inside Me's building | Bool |
+| 17 IN_MY_BUILDING | Me's squad's home building (`Ownerships::_homeBuilding` at `+0x40` via `FUN_1407956a0`), falling back to the building Me stands inside (`Character::isIndoors` slot 59) when the squad has none (e.g. bar squads); true when set and `S->isIndoors()` equals it (**Verified**, disassembly of `FUN_140676950` case `0x11`). Meitou `DialogueSystem.InMyBuilding` | Bool |
 | 18 TARGET_LAST_SEEN_X_HOURS_AGO | hours since Me's squad last noted S ([memory](#squad-memory)), 9999.99 never | Num2 |
 | 19 IS_LEADER | S leads its squad | Bool |
 | 20 MET_TARGET_BEFORE | Me's squad memory has an entry for S | Bool |

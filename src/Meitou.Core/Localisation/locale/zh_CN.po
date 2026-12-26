@@ -14138,3 +14138,24 @@ msgstr "游玩时显示的 FEEDBACK 按钮（可在 HUD 布局编辑中移动）
 
 msgid "Faithful shows only the game's loading screen pictures and replaces tips with the last mod's tips.txt. Meitou also shows mod pictures and merges tips from every enabled mod's tips.txt."
 msgstr "原版模式仅显示游戏自带的加载界面图片，并由最后一个模组的 tips.txt 替换提示。Meitou 模式还会显示模组图片，并合并所有已启用模组 tips.txt 中的提示。"
+
+msgid "Storage size:"
+msgstr "储物尺寸:"
+
+msgid "Max capacity:"
+msgstr "最大容量:"
+
+msgid "{1,num} x {2,num}"
+msgstr "{1,num} x {2,num}"
+
+msgid "Ignore"
+msgstr "屏蔽"
+
+msgid "Unignore"
+msgstr "取消屏蔽"
+
+msgid "ignored"
+msgstr "已屏蔽"
+
+msgid "{1} · ignored"
+msgstr "{1} · 已屏蔽"

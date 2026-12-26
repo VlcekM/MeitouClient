@@ -233,7 +233,7 @@ static class MultiplayerLayouts
         List("BansList", 0.52, 0.195, 0.46, 0.19), Button("UnbanButton", 0.52, 0.395, 0.12, 0.05),
         Label("lbWarnings", 0.52, 0.465, 0.46, 0.035), List("WarningsList", 0.52, 0.5, 0.46, 0.235),
         Label("StatusText", 0.02, 0.75, 0.96, 0.1), Button("MuteVoiceButton", 0.02, 0.875, 0.15, 0.08),
-        Button("CancelButton", 0.86, 0.875, 0.12, 0.08))));
+        Button("IgnoreButton", 0.18, 0.875, 0.15, 0.08), Button("CancelButton", 0.86, 0.875, 0.12, 0.08))));
 
     /// <summary>
     /// The moderator's warning (<see cref="WarningPrompt"/>): the title large in the stamp face, the reason, who warned and when, the box the phrase is

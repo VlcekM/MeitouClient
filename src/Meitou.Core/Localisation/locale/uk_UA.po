@@ -13328,3 +13328,24 @@ msgstr "Кнопка FEEDBACK під час гри (пересувається �
 
 msgid "Faithful shows only the game's loading screen pictures and replaces tips with the last mod's tips.txt. Meitou also shows mod pictures and merges tips from every enabled mod's tips.txt."
 msgstr "Оригінальний режим показує лише екрани завантаження гри й замінює поради файлом tips.txt останнього мода. Meitou також показує зображення модів і об'єднує поради з tips.txt усіх увімкнених модів."
+
+msgid "Storage size:"
+msgstr "Розмір сховища:"
+
+msgid "Max capacity:"
+msgstr "Макс. місткість:"
+
+msgid "{1,num} x {2,num}"
+msgstr "{1,num} x {2,num}"
+
+msgid "Ignore"
+msgstr "Ігнорувати"
+
+msgid "Unignore"
+msgstr "Не ігнорувати"
+
+msgid "ignored"
+msgstr "ігнорований"
+
+msgid "{1} · ignored"
+msgstr "{1} · ігнорований"

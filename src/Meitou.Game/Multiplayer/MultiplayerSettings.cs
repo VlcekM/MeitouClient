@@ -197,6 +197,11 @@ public sealed class MultiplayerSettings
     public Dictionary<string, List<string>> VoiceMutes { get; set; } = [];
 
     /// <summary>
+    /// Per-server player names (keyed by lower-cased server address) locally ignored in chat and voice (<c>/ignore</c> or Players window).
+    /// </summary>
+    public Dictionary<string, List<string>> IgnoredPlayers { get; set; } = [];
+
+    /// <summary>
     /// Records a validated name from the prompt or the multiplayer window.
     /// </summary>
     internal void ChooseName(string name)

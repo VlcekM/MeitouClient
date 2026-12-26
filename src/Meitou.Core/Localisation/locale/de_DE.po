@@ -13336,3 +13336,24 @@ msgstr "Die FEEDBACK-Schaltfläche im Spiel (im HUD-Layout-Editor verschiebbar).
 
 msgid "Faithful shows only the game's loading screen pictures and replaces tips with the last mod's tips.txt. Meitou also shows mod pictures and merges tips from every enabled mod's tips.txt."
 msgstr "Originalgetreu zeigt nur die Ladebilder des Spiels und ersetzt Tipps durch die tips.txt des letzten Mods. Meitou zeigt auch Mod-Bilder und fügt Tipps aus der tips.txt jedes aktiven Mods zusammen."
+
+msgid "Storage size:"
+msgstr "Lagergröße:"
+
+msgid "Max capacity:"
+msgstr "Maximale Kapazität:"
+
+msgid "{1,num} x {2,num}"
+msgstr "{1,num} x {2,num}"
+
+msgid "Ignore"
+msgstr "Ignorieren"
+
+msgid "Unignore"
+msgstr "Nicht mehr ignorieren"
+
+msgid "ignored"
+msgstr "ignoriert"
+
+msgid "{1} · ignored"
+msgstr "{1} · ignoriert"

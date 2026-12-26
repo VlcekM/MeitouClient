@@ -49,7 +49,7 @@ internal static class LooseSource
         {
             var g = all[k];
             if (g.Item.Quantity <= 0 || g.Item.Contents is not null || wanted is not null && !wanted(g)) continue;
-            if (ownOnly && g.OwnedBy >= 0 && g.OwnedBy != cold.Faction) continue;
+            if (ownOnly && (g.OwnedBy >= 0 && g.OwnedBy != cold.Faction || InForeignBuilding(world, cold, g))) continue;
 
             float d = Vector3.DistanceSquared(g.Position, at);
             if (!(d <= best && (loose is null || d < best))) continue;
@@ -59,6 +59,28 @@ internal static class LooseSource
         }
 
         return loose;
+    }
+
+    /// <summary>
+    /// Whether <paramref name="g"/> belongs to or lies inside a building not owned by <paramref name="cold"/>'s side, so player haul jobs do not
+    /// raid ownerless items sitting in NPC/city buildings (#3756).
+    /// </summary>
+    static bool InForeignBuilding(World world, CharacterCold cold, GroundItem g)
+    {
+        if (ItemSlots.BuildingOf(g.Slot) is { } slotBuilding && !OwnBuilding(world, cold, slotBuilding)) return true;
+        if (world.Sight.PlaceAt(g.Position) is >= 0 and var place && !OwnBuilding(world, cold, world.Sight.PlaceKey(place))) return true;
+
+        return false;
+    }
+
+    /// <summary>
+    /// Whether building <paramref name="key"/> (a player-built site or a bought town house) is owned by <paramref name="cold"/>'s side.
+    /// </summary>
+    static bool OwnBuilding(World world, CharacterCold cold, string key)
+    {
+        if (world.Buildings.Find(key) is { } site) return world.Players.SideOwns(cold, site.Owner);
+
+        return world.Fixtures.OwnerOf(key) is >= 0 and var owner && world.Players.SideOwns(cold, owner);
     }
 
     /// <summary>

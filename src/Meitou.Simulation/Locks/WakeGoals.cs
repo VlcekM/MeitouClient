@@ -30,8 +30,9 @@ internal sealed class WakeGoals
         public float Desire(World world, in DutyAsk ask)
         {
             if (world.SystemOf<AiSystem>() is not { } ai || ask.Squad.Ai is not { } board) return 0;
+            if (world.Characters.Cold(ask.Slot) is not { } me || Repertoire.StuckInBed(world, me)) return 0;
 
-            return world.Characters.Cold(ask.Slot) is { } me ? ai.SleepDanger(world, board, ask.Slot, me) : 0;
+            return ai.SleepDanger(world, board, ask.Slot, me);
         }
 
         /// <summary>

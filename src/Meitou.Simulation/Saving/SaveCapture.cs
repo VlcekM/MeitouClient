@@ -1739,15 +1739,18 @@ public static partial class SaveCapture
             if (p is { Guest: true }) WriteGuest(builder.Game, world, data, platoon, p, sp.Anchor);
             if (!sp.Touched)
             {
+                // A wild or load-repaired stand-in whose anchor moved without activating still updates its record position (#3790).
+                if (p is { State: PlatoonState.Unloaded }
+                    && Vector2.DistanceSquared(p.Position, new Vector2(platoon.Position.X, platoon.Position.Z)) > 1)
+                    platoon.Position = Ground(world, p.Position);
+
                 // Its record stays as loaded, so a clan's character its contract names keeps its row of the clans' sidecar.
                 if (sp.Ai is { ClanTarget: true } or { ClanEmployer: true }) DeferContract(platoon.Record, sp.Ai);
                 continue;   // a stand-in that travelled is written by WriteRoaming, a never-made one once made by WriteFreshNpcs
             }
 
             var squad = p is { State: PlatoonState.Loaded } ? world.Squads.Find(p.SquadId) : null;
-            Vector3? unloadedPos = p is { State: PlatoonState.Unloaded } && Vector2.DistanceSquared(p.Position, sp.Anchor) > 1
-                ? Ground(world, p.Position)
-                : null;
+            Vector3? unloadedPos = squad is null && p is not null ? UnloadedSavedPosition(world, p, sp) : null;
             var job = new SavedNpcJob(platoon, sp, p, squad, IsMadeDead: false, DeclaredDead: false, unloadedPos);
             if (scheduled.Add(platoon)) jobs.Add(job);
             else WriteSavedNpcJob(builder, world, data, options, clock, buildings, races, table, job);
@@ -1758,8 +1761,26 @@ public static partial class SaveCapture
     }
 
     /// <summary>
-    /// Writes one saved NPC platoon's metadata and members into its own platoon record and file.
+    /// The position to record in <c>quick.save</c> for a touched saved platoon that is currently unloaded or mid-activation: <paramref name="p"/>'s
+    /// grounded mover position when it travelled away from <see cref="SavedPlatoon.Anchor"/>, else the unloaded living member's 3D position when it
+    /// matches <paramref name="p"/> (preserving indoor floor height) so a wild or non-travelling platoon never keeps a stale pre-move anchor (#3790).
     /// </summary>
+    static Vector3 UnloadedSavedPosition(World world, Platoon p, SavedPlatoon sp)
+    {
+        if (Vector2.DistanceSquared(p.Position, sp.Anchor) > 1) return Ground(world, p.Position);
+
+        foreach (var m in sp.Members)
+        {
+            if (m.Gone || m.IsDead || m.Position is not { } pos) continue;
+            if (Vector2.DistanceSquared(new Vector2(pos.X, pos.Z), p.Position) <= 1) return pos;
+        }
+
+        return Ground(world, p.Position);
+    }
+
+        /// <summary>
+        /// Writes one saved NPC platoon's metadata and members into its own platoon record and file.
+        /// </summary>
     static void WriteSavedNpcJob(SaveBuilder builder, World world, PopulationData data, SaveCaptureOptions options, SaveClock clock,
         IReadOnlyDictionary<string, FcsRecord> buildings, Dictionary<string, RaceData?> races, CharacterTable table, SavedNpcJob job)
     {
@@ -1773,10 +1794,13 @@ public static partial class SaveCapture
 
         var p = job.WorldPlatoon;
         var squad = job.Squad;
-        if (squad is not null && table.TryResolveNext(squad.Leader, out int leaderSlot)) platoon.Position = table.Previous[leaderSlot].Position;
+        if (squad is not null)
+            platoon.Position = table.TryResolveNext(squad.Leader, out int leaderSlot)
+                ? table.Previous[leaderSlot].Position
+                : p is not null ? Ground(world, p.Position) : platoon.Position;
 
-        // A stand-in that travelled since its characters left (a hired squad on its way to its employer): its place, the characters where they
-        // left (FUN_140372ef0 writes the unloaded platoon's mover place, FUN_14036bad0 its records as they are).
+        // A stand-in that travelled or unloaded after moving: write its current place into the PLATOON record so reload activates where the
+        // characters actually are (#3790; FUN_140372ef0 writes the unloaded platoon's mover place, FUN_14036bad0 its records as they are).
         if (job.UnloadedPos is { } moved) platoon.Position = moved;
         if (p is not null) (squad?.Purse ?? p.Purse).Write(platoon);
         if (p is not null) WritePlatoonFaction(platoon, data, p.Faction);
@@ -2432,7 +2456,7 @@ public static partial class SaveCapture
                 if (p.Stay is { } stay) WriteCurrentTown(_written[p.Id].Record, stay.Town, stay.Since);
                 WriteBaseTown(_written[p.Id].Record, p);
                 if (p.Guest) WriteGuestAnchor(_written[p.Id].Record, stored.Anchor);
-                if (p.Guest) _written[p.Id].Position = Ground(_world, p.Position);
+                if (p.Guest || Vector2.DistanceSquared(p.Position, stored.Anchor) > 1) _written[p.Id].Position = Ground(_world, p.Position);
             }
         }
 

@@ -588,6 +588,7 @@ public sealed partial class MedicalState
             p.HitMult = 1;
         }
         _wounds.Clear();
+        ExtraBloodLoss = 0;
         Bleeding = 0;
         float cap = Capacity(ctx);
         if (Blood < cap)
@@ -610,6 +611,7 @@ public sealed partial class MedicalState
     /// </summary>
     void TickBloodPristine(float dt, in MedicalContext ctx)
     {
+        ExtraBloodLoss = 0;
         Bleeding = 0;
         float cap = Capacity(ctx);
         Blood = MathF.Min(Blood, cap);
@@ -646,6 +648,7 @@ public sealed partial class MedicalState
             if (p.Limb == LimbState.Stump && p.Flesh + p.Bandage < 0) stump += -(p.Flesh + p.Bandage) * 0.002f;
 
         // Floored at 0 (a negative race `bleed rate` gains no blood); blood is then held to capacity every tick.
+        ExtraBloodLoss = stump;
         Bleeding = MathF.Max(0, (c.ExtraBloodLossFromBodyparts * stump + woundSum) * ctx.Options.ChanceOfDeath * 1.2f * race.BleedRate);
         Blood -= Bleeding * dt;
         float cap = Capacity(ctx);

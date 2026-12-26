@@ -563,9 +563,11 @@ sealed class VoiceChat(PlayerInterface player) : IDisposable
     }
 
     /// <summary>
-    /// Whether a remote speaker is locally muted (either by seat mute in the Players window or by <c>/ignore</c> in chat).
+    /// Whether a remote speaker is locally muted (either by seat mute in the Players window or by <c>/ignore</c> in chat or the Players window).
     /// </summary>
-    bool IsMuted(int seat, string senderTag) => _mutedSeats.Contains(seat) || player.Chat.Log.IsIgnored(senderTag);
+    bool IsMuted(int seat, string senderTag) =>
+        _mutedSeats.Contains(seat) || player.Chat.Log.IsIgnored(senderTag)
+        || player.Chat.Log.IsIgnoredName(SeatName(player.Session.CurrentSnapshot, seat));
 
     /// <summary>
     /// Maps <see cref="_rawSpeakers"/> into <see cref="_speakers"/> with player names from <paramref name="snapshot"/>.

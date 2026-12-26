@@ -266,6 +266,7 @@ sealed class PlayersWindow(PlayerInterface player)
         b.Text["CancelButton"] = FrontendScreens.UpperCaption("Close");
         Enable(b, "CancelButton");
         BindMuteVoiceButton(b);
+        BindIgnoreButton(b);
         if (!MayModerate)
         {
             BindPublic(b);
@@ -306,14 +307,16 @@ sealed class PlayersWindow(PlayerInterface player)
     }
 
     /// <summary>
-    /// The same away marker as the Meitou list, the row greyed for a player who left, and a voice-muted tag when locally muted.
+    /// The same away marker as the Meitou list, the row greyed for a player who left, and an ignored or voice-muted tag when locally muted.
     /// </summary>
     UiListItem PublicRow(HostPlayer p)
     {
         string name = PublicName(p);
-        string faction = IsVoiceMuted(p)
-            ? Loc.Tr("{1} · voice muted", p.Faction)
-            : IsRemoteVoiceMuted(p) ? Loc.Tr("{1} · mic muted", p.Faction) : p.Faction;
+        string faction = IsIgnored(p)
+            ? Loc.Tr("{1} · ignored", p.Faction)
+            : IsVoiceMuted(p) ? Loc.Tr("{1} · voice muted", p.Faction)
+            : IsRemoteVoiceMuted(p) ? Loc.Tr("{1} · mic muted", p.Faction)
+            : p.Faction;
 
         return new(p.PlayerId, name, [name, faction], null, RowColour(p));
     }
@@ -333,6 +336,17 @@ sealed class PlayersWindow(PlayerInterface player)
         bool canMute = target is not null && !IsOwnSeat(target);
         b.Text["MuteVoiceButton"] = FrontendScreens.UpperCaption(target is not null && IsVoiceMuted(target) ? "Unmute voice" : "Mute voice");
         if (canMute) Enable(b, "MuteVoiceButton");
+    }
+
+    /// <summary>
+    /// Local chat and voice ignore button in the footer of the Players window, available to all players.
+    /// </summary>
+    void BindIgnoreButton(UiBindings b)
+    {
+        var target = SelectedPlayer;
+        bool canIgnore = target is not null && !IsOwnSeat(target);
+        b.Text["IgnoreButton"] = FrontendScreens.UpperCaption(target is not null && IsIgnored(target) ? "Unignore" : "Ignore");
+        if (canIgnore) Enable(b, "IgnoreButton");
     }
 
     /// <summary>
@@ -360,7 +374,10 @@ sealed class PlayersWindow(PlayerInterface player)
         string name = ShownName(p);
         string chat = p.Muted
             ? Loc.Tr("muted")
-            : IsVoiceMuted(p) ? Loc.Tr("voice muted") : IsRemoteVoiceMuted(p) ? Loc.Tr("mic muted") : "";
+            : IsIgnored(p) ? Loc.Tr("ignored")
+            : IsVoiceMuted(p) ? Loc.Tr("voice muted")
+            : IsRemoteVoiceMuted(p) ? Loc.Tr("mic muted")
+            : "";
         return new(p.PlayerId, name, [name, p.Faction, PingText(p), chat], null, RowColour(p));
     }
 
@@ -619,7 +636,7 @@ sealed class PlayersWindow(PlayerInterface player)
     /// </summary>
     public void Action(MyGuiEvent e)
     {
-        if (!MayModerate && e.Widget is not ("CancelButton" or "PublicPlayers" or "MuteVoiceButton")) return;
+        if (!MayModerate && e.Widget is not ("CancelButton" or "PublicPlayers" or "MuteVoiceButton" or "IgnoreButton")) return;
         if (e.Action != "text" && e.Widget != Backdrop) player.InterfaceSounds.Sound("General_Click");
         if (e.Widget is Backdrop or "BansList" or SearchBox or "UnbanButton" or "WarningsList") Deselect();
 
@@ -630,6 +647,7 @@ sealed class PlayersWindow(PlayerInterface player)
             case "BansList" when e.Action == "select": _ban = e.Text; break;
             case "WarnButton": WarnSelected(); break;
             case "MuteVoiceButton": ToggleVoiceMuteSelected(); break;
+            case "IgnoreButton": ToggleIgnoreSelected(); break;
             case "KickButton": KickSelected(); break;
             case "MuteButton": ToggleMuteSelected(); break;
             case "AllowButton": AllowSelected(); break;
@@ -653,6 +671,11 @@ sealed class PlayersWindow(PlayerInterface player)
     /// Whether <paramref name="p"/> is locally muted in proximity voice chat.
     /// </summary>
     internal bool IsVoiceMuted(HostPlayer p) => player.Voice.IsSeatMuted(p.Seat);
+
+    /// <summary>
+    /// Whether <paramref name="p"/> is locally ignored in chat and proximity voice.
+    /// </summary>
+    internal bool IsIgnored(HostPlayer p) => player.Chat.Log.IsIgnoredName(p.Name);
 
     /// <summary>
     /// Whether <paramref name="p"/> has muted their own microphone or disabled proximity voice chat.
@@ -690,6 +713,27 @@ sealed class PlayersWindow(PlayerInterface player)
         if (IsOwnSeat(p)) return;
 
         player.Voice.ToggleSeatMute(p.Seat, p.Name);
+    }
+
+    /// <summary>
+    /// Locally ignores or unignores the selected remote player (muting both chat and proximity voice).
+    /// </summary>
+    internal void ToggleIgnoreSelected()
+    {
+        if (SelectedPlayer is not { } p) return;
+
+        ToggleIgnore(p);
+    }
+
+    /// <summary>
+    /// Locally ignores or unignores remote player <paramref name="p"/> (muting both chat and proximity voice).
+    /// </summary>
+    internal void ToggleIgnore(HostPlayer p)
+    {
+        if (IsOwnSeat(p)) return;
+
+        if (IsIgnored(p)) player.Chat.Log.Unignore(p.Name);
+        else player.Chat.Log.Ignore(p.Name);
     }
 
     /// <summary>

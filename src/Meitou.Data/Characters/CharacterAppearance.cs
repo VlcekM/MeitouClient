@@ -1193,8 +1193,11 @@ public sealed class CharacterAppearance
         foreach (var item in worn.Concat(items.Where(i => i.Type is FcsRecordType.Attachment or FcsRecordType.Container)))
         {
             var instance = colours.GetValueOrDefault(item);
-            var own = instance is null ? Gameplay.ItemColours.Of(db, item) : instance.Colour;
-            var dye = instance?.DyeEnabled == false ? null : Gameplay.ItemColours.Assigned(db, own, character, faction);
+            var recordColour = Gameplay.ItemColours.Of(db, item);
+            var own = instance?.Colour ?? recordColour;
+            var dye = instance?.DyeEnabled == false
+                ? Gameplay.ItemColours.HasDontColorise(item) ? null : recordColour
+                : Gameplay.ItemColours.Assigned(db, own, character, faction);
 
             result.AddWorn(item, female, worn, materials.GetValueOrDefault(item), dye, instance?.DyeEnabled);
         }

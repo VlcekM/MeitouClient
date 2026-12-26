@@ -2950,17 +2950,36 @@ public sealed partial class FixtureRegistry
 
     /// <summary>
     /// <see cref="FindBedInReach(World, int, FactionRelations, Func{Fixture, bool}?)"/> checking registered bed-node eligibility for
-    /// <paramref name="sleeperSlot"/> (the carried or rescued body).
+    /// <paramref name="sleeperSlot"/> (the carried or rescued body). For any NPC carrier, refuses human-owned beds when the sleeper does not belong
+    /// to that human faction (or whenever the carrier's squad has no town) and beds rented by another faction; a townless squad also keeps its
+    /// <see cref="OutOfTownlessReach"/> limit.
     /// </summary>
     internal Fixture? FindBedInReachFor(World world, int slot, int sleeperSlot, FactionRelations relations, Func<Fixture, bool>? skip = null)
     {
-        if (world.Characters.Cold(slot) is not { } c || c.IsPlayer || world.Squads.Find(c.SquadId) is not { Town: < 0 })
+        if (world.Characters.Cold(slot) is not { } c || c.IsPlayer)
             return FindBedFor(world, slot, sleeperSlot, relations, skip);
 
+        int sleeperFaction = world.Characters.Cold(sleeperSlot)?.Faction ?? c.Faction;
+        bool townless = world.Squads.Find(c.SquadId) is { Town: < 0 };
         var p = world.Characters.Next[slot].Position;
         var at = new Vector2(p.X, p.Z);
         return FindBedFor(world, slot, sleeperSlot, relations, skip,
-            f => world.Players.IsHuman(f.Owner) || OutOfTownlessReach(at, c.Faction, relations, f));
+            f => RefuseNpcBed(world, c, sleeperFaction, townless, at, relations, f));
+    }
+
+    /// <summary>
+    /// Whether an NPC carrier in <paramref name="c"/> refuses bed <paramref name="f"/> for a sleeper of <paramref name="sleeperFaction"/>: a
+    /// human-owned bed when the carrier's squad has no town or the sleeper does not belong to that human faction (preventing hired or allied NPCs
+    /// from laying third-party NPCs into the player's beds), a bed rented by another faction, or an out-of-reach bed for a townless squad.
+    /// </summary>
+    static bool RefuseNpcBed(World world, CharacterCold c, int sleeperFaction, bool townless, Vector2 at, FactionRelations relations, Fixture f)
+    {
+        if (world.Players.IsHuman(f.Owner) && (townless || sleeperFaction != f.Owner)) return true;
+
+        int tenant = world.Players.InnRentals.TenantOfSite(f.Building);
+        if (tenant >= 0 && tenant != sleeperFaction) return true;
+
+        return townless && OutOfTownlessReach(at, c.Faction, relations, f);
     }
 
     /// <summary>

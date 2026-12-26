@@ -2371,7 +2371,7 @@ public sealed partial class World
         // The quick right click's tests (FUN_1407fb410): the organic need score above 0.01 is first aid (order 25), else the robot one is robot
         // repair (60).
         float capacity = MathF.Max(MedicalState.BloodCapacity(race, cold.Stats?.Strength ?? 50, med.HasStatsObject, med.ScaleK, med.ScaleZ), 1);
-        var (organicNeed, robotScore) = med.FirstAidNeeds(race, capacity, extraBloodLoss);
+        var (organicNeed, robotScore) = med.FirstAidNeeds(race, capacity, med.ExtraBloodLoss);
         bool organic = organicNeed > MedicalState.AidNeedFloor;
         bool robotNeed = robotScore > MedicalState.AidNeedFloor;
         bool robot = !organic && robotNeed;

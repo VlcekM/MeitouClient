@@ -1080,8 +1080,14 @@ public sealed partial class CarrySystem(GameConstants constants, BodyOptions opt
         if (task == CharacterTask.PutDown && world.Characters.TryResolveNext(cold.Carrying, out int body))
             Unlink(world, slot, body, drop: false);
         if (task == CharacterTask.Loot) CloseHeldWindow(world, slot, cold);
+        if (task == CharacterTask.StealthKo && cold.KnockoutMissed
+            && world.Characters.TryResolveNext(cold.CarryTarget, out int koTarget)
+            && world.Characters.Cold(koTarget) is { Medical.Incapacitated: false } victim && CanBeSwungAt(victim))
+            Missed(world, slot, koTarget, world.Characters.IdOf(slot), cold.CarryTarget);
         cold.CarryTarget = CharacterId.None;
         cold.LiftTime = -1;
+        cold.KnockoutExtra = 0;
+        cold.KnockoutMissed = false;
         cold.LootFlags = LootStart.None;
         cold.AdminLift = false;
         cold.ConsentedLift = false;
@@ -1105,6 +1111,8 @@ public sealed partial class CarrySystem(GameConstants constants, BodyOptions opt
         n.TaskTime = 0;
         cold.CarryTarget = target;
         cold.LiftTime = -1;
+        cold.KnockoutExtra = 0;
+        cold.KnockoutMissed = false;
         cold.PathFailed = false;   // a failure from before is not this walk's (LiftWalkFails, LootWalkFails)
         cold.Kidnapping = false;
         cold.Snatching = false;
@@ -1135,6 +1143,8 @@ public sealed partial class CarrySystem(GameConstants constants, BodyOptions opt
         var cold = world.Characters.Cold(slot)!;
         cold.CarryTarget = CharacterId.None;
         cold.LiftTime = -1;
+        cold.KnockoutExtra = 0;
+        cold.KnockoutMissed = false;
         cold.LootFlags = LootStart.None;
     }
     #endregion

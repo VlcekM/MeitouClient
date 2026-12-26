@@ -109,6 +109,8 @@ public sealed partial class PopulationSystem
         c.CarriedBy = CharacterId.None;
         c.CarryTarget = CharacterId.None;
         c.LiftTime = -1;
+        c.KnockoutExtra = 0;
+        c.KnockoutMissed = false;
         Crime.CrimeSystem.DropPending(world, slot, c);
         c.Ai = null;
         c.PickingLock = null;

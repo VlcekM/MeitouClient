@@ -13751,3 +13751,24 @@ msgstr "O botão FEEDBACK durante o jogo (movível no editor de layout do HUD). 
 
 msgid "Faithful shows only the game's loading screen pictures and replaces tips with the last mod's tips.txt. Meitou also shows mod pictures and merges tips from every enabled mod's tips.txt."
 msgstr "Fiel mostra apenas as telas de carregamento do jogo e substitui as dicas pelo tips.txt do último mod. Meitou também mostra imagens de mods e junta as dicas do tips.txt de cada mod ativado."
+
+msgid "Storage size:"
+msgstr "Tamanho do armazenamento:"
+
+msgid "Max capacity:"
+msgstr "Capacidade máxima:"
+
+msgid "{1,num} x {2,num}"
+msgstr "{1,num} x {2,num}"
+
+msgid "Ignore"
+msgstr "Ignorar"
+
+msgid "Unignore"
+msgstr "Deixar de ignorar"
+
+msgid "ignored"
+msgstr "ignorado"
+
+msgid "{1} · ignored"
+msgstr "{1} · ignorado"

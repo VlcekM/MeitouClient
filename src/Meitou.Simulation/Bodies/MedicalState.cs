@@ -156,6 +156,12 @@ public sealed partial class MedicalState
     public float Bleeding { get; private set; }
 
     /// <summary>
+    /// Per-tick stump blood-loss sum (original <c>MedicalSystem +0x74</c>, 0 without a bleeding stump): used by <see cref="FirstAidNeeds"/>
+    /// instead of the global <c>extra blood loss from bodyparts</c> multiplier (#3753).
+    /// </summary>
+    public float ExtraBloodLoss { get; private set; }
+
+    /// <summary>
     /// Save key <c>hung</c>: the hunger level 0 to 3 (3 full; 2 and above well fed, below 1 starving).
     /// </summary>
     public float Hunger { get => _hunger; set { _hunger = value; _hungerDrain = 0; } }
@@ -301,6 +307,20 @@ public sealed partial class MedicalState
                 if (p.Template.Type == BodyPartType.Arm) arms++;
             }
             return arms >= 2;
+        }
+    }
+
+    /// <summary>
+    /// Whether any leg part is amputated or crushed (no prosthetic fitted): such a character cannot leave a bed on its own (#3692).
+    /// </summary>
+    public bool MissingLeg
+    {
+        get
+        {
+            foreach (var p in Parts)
+                if (p.IsLeg && p.Limb is LimbState.Stump or LimbState.Crushed) return true;
+
+            return false;
         }
     }
 

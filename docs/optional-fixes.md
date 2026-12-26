@@ -134,10 +134,7 @@ original's behaviour), or is to get one.
 
 - **Original** (**Verified** by the TaskData tables, [animals in beds](game/ai-tasks.md#animals-in-beds)): no row of the animal repertoire provides
   not-in-bed, so an animal laid in a bed knocked out lies on once it wakes, fights nobody and is hit freely (the "gorillo boxing" exploit).
-- **Fix** (Fixes setting "Animals get out of bed to fight", `World.AnimalBedFix`, on by default): while its danger score is above 0 (the bed danger
-  that gets a person up through goal 208: attacked, an enemy sensed, an alarm of its town near, a stranger in its home), an animal in a bed plans the
-  get-out-of-bed rows as a person does (`Repertoire.CanLeaveBed`, `Repertoire.ProvidersOf`) and gets up to fight; out of danger it lies on as in the
-  original, so an animal laid in a bed to heal stays there.
+- **Fix** (Fixes setting "Animals get out of bed to fight", `World.AnimalBedFix`, on by default): player-faction animals can leave a bed freely (on orders, jobs, or when healed, #3724), while NPC animals leave when their danger score is above 0 (the bed danger that gets a person up through goal 208: attacked, an enemy sensed, an alarm of its town near, a stranger in its home) and otherwise stay in bed (`Repertoire.CanLeaveBed`, `Repertoire.ProvidersOf`).
 
 ## Squads stand by their relaxing leader (#2203)
 
@@ -295,7 +292,7 @@ original's behaviour), or is to get one.
   player-crafted copies wearing a faction dye show those pieces undyed.
 - **Observed** in Meitou (Advanced, "Dye all colourable player gear"). Off respects `dont colorise`. Per item lets player factions opt in
   on individual pieces with a colour map. On shows dye on all such player gear by default. Normally dyeable gear starts enabled in all modes.
-  The drop below the inventory eye toggles dye on that item. Its explicit choice (`meitou dye`) travels with it and overrides client defaults
+  The drop below the inventory eye toggles dye on that item; resetting custom faction dye or disabling faction dye on a normally colourable item restores the item record's own `color` (e.g. Thieves' Backpack black, #3702) instead of leaving it undyed. Its explicit choice (`meitou dye`) travels with it and overrides client defaults
   for everyone who sees it, including when PvP reveals hidden gear. The eye still controls whether the gear itself is visible.
   On servers, `--dye-all-gear <off|per-item|on>` (`dyeAllGear` in `meitou.server.json`, default `per-item`) overrides this setting for every
   client (`WorldRules.DyeAllGear`, shown as "Overridden by host", to the host as "Set when hosting starts"), and `off` blocks enabling dye on

@@ -827,8 +827,9 @@ internal sealed class MeitouBuildWindow
         float matRowH = 26f * s;
         int matCount = Math.Max(1, building.Materials.Count);
         float timeRowH = 20f * s;
+        bool hasStorageRow = building.HasInventory && (building.StorageCapacity > 0 || building.StorageWidth > 0 && building.StorageHeight > 0);
         float statsPad = 6f * s;
-        float statsH = statsPad * 2f + matCount * matRowH + timeRowH + 4f * s;
+        float statsH = statsPad * 2f + matCount * matRowH + timeRowH * (hasStorageRow ? 2f : 1f) + 4f * s;
         float maxStatsH = (r.Y + r.Height - y - pad) * 0.62f;
         statsH = MathF.Min(statsH, maxStatsH);
 
@@ -913,6 +914,17 @@ internal sealed class MeitouBuildWindow
         float timeH = 20f * s;
         canvas.Renderer.DrawText(Loc.Tr("Estimated build time:"), r.X + pad, y + (timeH - lh) * 0.5f, 11.5f * s, t.GreyedBright);
         canvas.DrawRightText(hrsText, new UiRect(r.X + pad, y, r.Width - pad * 2f, timeH), 11.5f * s, t.PaperLight);
+
+        if (building.HasInventory && (building.StorageCapacity > 0 || building.StorageWidth > 0 && building.StorageHeight > 0))
+        {
+            y += timeH;
+            string label = building.StorageCapacity > 0 ? Loc.Tr("Max capacity:") : Loc.Tr("Storage size:");
+            string value = building.StorageCapacity > 0
+                ? building.StorageCapacity.ToString(CultureInfo.InvariantCulture)
+                : Loc.Tr("{1,num} x {2,num}", building.StorageWidth, building.StorageHeight);
+            canvas.Renderer.DrawText(label, r.X + pad, y + (timeH - lh) * 0.5f, 11.5f * s, t.GreyedBright);
+            canvas.DrawRightText(value, new UiRect(r.X + pad, y, r.Width - pad * 2f, timeH), 11.5f * s, t.PaperLight);
+        }
 
         canvas.Renderer.PopClip();
     }
