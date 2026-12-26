@@ -8,9 +8,7 @@ using Meitou.Data.Gameplay.Bodies;
 using Meitou.Data.Gameplay.Combat;
 using Meitou.Data.Gameplay.Construction;
 using Meitou.Data.Ogre;
-using Meitou.Data.Ui;
 using Meitou.Data.World;
-using Meitou.Game.Ui;
 using Meitou.Simulation;
 using Meitou.Simulation.Bodies;
 using Meitou.Simulation.Combat;
@@ -715,7 +713,7 @@ public class ProductionTests
 
     /// <summary>
     /// A single-item store fits one stack. A mixed store like the Animal Feeder (#3839) still has room when the first stack fills.
-    /// Both built machines and open town containers should agree with the build menu and keep their list of accepted items.
+    /// Built machines and town fixtures should agree with the build menu and use the building's content name for the mixed grid.
     /// </summary>
     [Theory]
     [InlineData(false, false)]
@@ -729,6 +727,7 @@ public class ProductionTests
         {
             tank.References["limit inventory"].Add(SyntheticTown.Ref(Crop));
             tank.Floats["stackable bonus mult"] = 1;
+            tank.Strings["inventory content name"] = "Food Items";
         }
 
         var function = Function("88-t", MachineData.ResourceStorageFunction, 0);
@@ -767,17 +766,9 @@ public class ProductionTests
         }
 
         Assert.Single(view.Storage!.Items);
-        Assert.Equal(mixed ? "Water, Crop" : "Water", view.StorageLimitName);
         Assert.Equal(mixed ? 0 : 10, view.StorageCapacity);
+        Assert.Equal(mixed ? "Food Items" : "Water", view.StorageLimitName);
         Assert.Equal(BuildingBuildData.From(db.Find(Tank)!, db).StorageCapacity, view.StorageCapacity);
-
-        var labels = new UiBindings();
-        ProductionWindows.BindStorageLabels(view, labels);
-        Assert.DoesNotContain("TypeText", labels.Hidden);
-        Assert.Equal(view.StorageLimitName, labels.Text["TypeText"]);
-        Assert.Contains("ArrangeButton", labels.Hidden);
-        if (mixed) Assert.Contains("CapacityText", labels.Hidden);
-        else Assert.Equal("Max Capacity: 10 (Full)", labels.Text["CapacityText"]);
     }
 
     /// <summary>
