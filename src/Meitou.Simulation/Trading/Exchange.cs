@@ -859,7 +859,7 @@ sealed class Deal(PlayerFaction first, PlayerFaction second)
     /// </summary>
     internal void Settle(World world, PopulationData data)
     {
-        if (!Left.Check(world, data, Right) || !Right.Check(world, data, Left) || !ExchangeItems(world))
+        if (!Left.Check(world, data, Right) || !Right.Check(world, data, Left) || !ExchangeItems(world, data))
         {
             world.Post(A, Loc.Tr("The offer is no longer open."));
             world.Post(B, Loc.Tr("The offer is no longer open."));
@@ -873,13 +873,21 @@ sealed class Deal(PlayerFaction first, PlayerFaction second)
 
     /// <summary>
     /// Withdraws both offers before placing either. An outgoing backpack cannot receive goods, and outgoing stacks cannot absorb incoming units.
+    /// A character who traded away worn gear is refreshed, so its fighter and look no longer use the removed item.
     /// </summary>
-    bool ExchangeItems(World world)
+    bool ExchangeItems(World world, PopulationData data)
     {
         var undo = new Stack<ArrangeSnapshot>();
-        if (Left.Withdraw(world, undo) is { } left && Right.Withdraw(world, undo) is { } right
+        var changed = new HashSet<CharacterId>();
+        if (Left.Withdraw(world, undo, changed) is { } left && Right.Withdraw(world, undo, changed) is { } right
             && Right.Receive(world, left, undo) && Left.Receive(world, right, undo))
+        {
+            foreach (var id in changed)
+                if (world.Characters.Cold(id.Slot) is { } cold)
+                    CharacterRefresh.Refresh(data, cold, CharacterRefreshKind.Equipment);
+
             return true;
+        }
 
         while (undo.TryPop(out var snapshot)) snapshot.Restore();
 
@@ -1496,9 +1504,10 @@ sealed class Offer(PlayerFaction owner)
     }
 
     /// <summary>
-    /// Takes the checked units, leaving any partially used unit on its original stack until the last unit moves.
+    /// Takes the checked units, leaving any partially used unit on its original stack until the last unit moves. Records in
+    /// <paramref name="changed"/> the holders whose worn gear was removed.
     /// </summary>
-    internal List<(CharacterId Holder, ItemInstance Goods)>? Withdraw(World world, Stack<ArrangeSnapshot> undo)
+    internal List<(CharacterId Holder, ItemInstance Goods)>? Withdraw(World world, Stack<ArrangeSnapshot> undo, HashSet<CharacterId> changed)
     {
         var goods = new List<(CharacterId, ItemInstance)>();
 
@@ -1513,6 +1522,7 @@ sealed class Offer(PlayerFaction owner)
 
             if (count < item.Quantity) item.Quantity -= count;
             else if (!bag.Remove(item)) return null;
+            else if (InventoryCommands.IsEquipmentSection(item.Section)) changed.Add(id);
         }
 
         return goods;
