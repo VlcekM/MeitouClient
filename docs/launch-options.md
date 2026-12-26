@@ -95,7 +95,7 @@ Parsed in `src/Meitou.Game/Host/GameOptions.cs` and `Program.cs`. Any flags not 
 | `--boss-regear <hours>` | 0-2400 | `72` (0 disables) | With `--server`: a looted or partially looted unique boss re-gears emptied slots that many game hours after a player last took from it or gave to it unless kidnapped ([NPC redress](simulation.md#npc-redress-meitou-only)). |
 | `--town-guard-respawn <hours>` | 0-2400 | `72` (0 disables) | With `--server`: replace missing town guards ([town recovery](simulation.md#town-recovery)). |
 | `--police-respawn <hours>` | 0-2400 | `48` (0 disables) | With `--server`: replace police chiefs and bounty collectors ([town recovery](simulation.md#town-recovery)). |
-| `--civilian-respawn <hours>` | 0-2400 | `12` (0 disables) | With `--server`: restore one missing civilian per eligible town each interval ([town recovery](simulation.md#town-recovery)). |
+| `--civilian-respawn <hours>` | 0-2400 | `8` (0 disables) | With `--server`: restore one missing civilian per eligible town each interval ([town recovery](simulation.md#town-recovery)). |
 | `--npc-prosthetics <hours>` | 0-2400 | `72` (0 disables) | With `--server`: fit prosthetics to NPCs with missing limbs ([town recovery](simulation.md#town-recovery)). |
 | `--npc-return-home <hours>` | 0-2400 | `24` (0 disables) | With `--server`: return stranded town residents after inactivity ([town recovery](simulation.md#town-recovery)). |
 | `--prisoner-decay <hours>` | 0-2400 | `12` (0 disables) | With `--server`: remove dead NPC prisoners from cages ([town recovery](simulation.md#town-recovery)). |

@@ -288,7 +288,7 @@ public sealed record ServerScaling
     /// <summary>
     /// Replenish missing civilian residents after this many game hours (0 disables).
     /// </summary>
-    public float CivilianRespawnHours { get; init; } = 12;
+    public float CivilianRespawnHours { get; init; } = 8;
 
     /// <summary>
     /// Fit prosthetics to NPCs with missing limbs after this many game hours (0 disables).
