@@ -79,6 +79,7 @@ sealed class AdminSite(WebApplication app, ReplicationHub hub, AdminMap map, Adm
         app.Use((context, next) => Authenticate(context, next, login));
         app.MapGet("/", Page);
         app.MapGet("/meitou.png", Icon);
+        app.MapGet("/api/languages", AdminLanguages.ForBrowser);
         app.MapGet("/api/history", history.Search);
         app.MapGet("/api/chat", chat.Lines);
         app.MapGet("/api/map.png", map.Image);

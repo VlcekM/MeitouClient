@@ -13433,3 +13433,2252 @@ msgstr "この Mac では、ランチャーは Apple シリコン用のビルド
 
 msgid "Keep"
 msgstr "そのままにする"
+
+# Dedicated server dashboard (Meitou.Game/Administration/index.html).
+msgctxt "admin"
+msgid "Meitou · Server"
+msgstr "Meitou · サーバー"
+
+msgctxt "admin"
+msgid "Server"
+msgstr "サーバー"
+
+msgctxt "admin"
+msgid "Overview"
+msgstr "概要"
+
+msgctxt "admin"
+msgid "Economy"
+msgstr "経済"
+
+msgctxt "admin"
+msgid "Map"
+msgstr "マップ"
+
+msgctxt "admin"
+msgid "Chat"
+msgstr "チャット"
+
+msgctxt "admin"
+msgid "Players"
+msgstr "プレイヤー"
+
+msgctxt "admin"
+msgid "History"
+msgstr "履歴"
+
+msgctxt "admin"
+msgid "Language"
+msgstr "言語"
+
+msgctxt "admin"
+msgid "Connecting…"
+msgstr "接続中…"
+
+msgctxt "admin"
+msgid "Server load"
+msgstr "サーバー負荷"
+
+msgctxt "admin"
+msgid "Chart history"
+msgstr "グラフの表示期間"
+
+msgctxt "admin"
+msgid "Loop work is a running average of simulation, replication capture and other main-thread work."
+msgstr "ループ処理時間はシミュレーション、同期データの取得など、メインスレッドの処理時間の移動平均です。"
+
+msgctxt "admin"
+msgid "Loop work / tick"
+msgstr "ティックあたりのループ処理"
+
+msgctxt "admin"
+msgid "Simulation / tick"
+msgstr "シミュレーション時間/ティック"
+
+msgctxt "admin"
+msgid "Effective game speed"
+msgstr "実際のゲーム速度"
+
+msgctxt "admin"
+msgid "Player updates / s"
+msgstr "プレイヤー更新回数/秒"
+
+msgctxt "admin"
+msgid "10 s samples"
+msgstr "10秒ごとに計測"
+
+msgctxt "admin"
+msgid "Cadence threshold, 1x reference or send target"
+msgstr "更新頻度のしきい値、等速時の基準または送信目標"
+
+msgctxt "admin"
+msgid "Slowshift"
+msgstr "低速モード"
+
+msgctxt "admin"
+msgid "Collecting live stats…"
+msgstr "リアルタイム統計を収集中…"
+
+msgctxt "admin"
+msgid "Live stats refresh twice a second. Tick and send rates average the current 10 s interval. Process rates cover five seconds."
+msgstr "統計は毎秒2回更新されます。ティックと送信の頻度は現在の10秒間の平均、プロセスの統計は5秒間の値です。"
+
+msgctxt "admin"
+msgid "Economy & reconciliation"
+msgstr "経済と収支照合"
+
+msgctxt "admin"
+msgid "Economy window"
+msgstr "経済統計の期間"
+
+msgctxt "admin"
+msgid "Refresh"
+msgstr "更新"
+
+msgctxt "admin"
+msgid "Loading economy statistics…"
+msgstr "経済統計を読み込み中…"
+
+msgctxt "admin"
+msgid "Circulating player cats"
+msgstr "プレイヤー間のキャット流通量"
+
+msgctxt "admin"
+msgid "Daily inflows vs outflows"
+msgstr "日別の流入と流出"
+
+msgctxt "admin"
+msgid "Olive shows inflows and coral shows outflows. Data is kept for 30 real days (UTC), even after restarts."
+msgstr "オリーブ色は流入、コーラル色は流出です。再起動後も実時間で30日間（UTC）保持されます。"
+
+msgctxt "admin"
+msgid "Player GDP"
+msgstr "プレイヤーGDP"
+
+msgctxt "admin"
+msgid "Player factions only (NPCs excluded). Fixed-price output minus inputs. Imports and exports mean player counter trade and do not count toward GDP."
+msgstr "プレイヤー勢力のみが対象です（NPCを除く）。固定価格で生産額から投入額を引きます。輸出入はプレイヤーの店頭取引を指し、GDPには含みません。"
+
+msgctxt "admin"
+msgid "Loading player GDP…"
+msgstr "プレイヤーGDPを読み込み中…"
+
+msgctxt "admin"
+msgid "Daily player GDP trend (UTC)"
+msgstr "プレイヤーGDPの日別推移（UTC）"
+
+msgctxt "admin"
+msgid "Olive bars show gains. Coral bars show losses."
+msgstr "オリーブ色は利益、コーラル色は損失です。"
+
+msgctxt "admin"
+msgid "Faction leaderboard & industry breakdown"
+msgstr "勢力ランキングと産業別内訳"
+
+msgctxt "admin"
+msgid "* Player counter trade only. Excluded from GDP."
+msgstr "* プレイヤーの店頭取引のみ。GDPには含みません。"
+
+msgctxt "admin"
+msgid "Flows by source"
+msgstr "発生源別の収支"
+
+msgctxt "admin"
+msgid "Trading volumes"
+msgstr "取引量"
+
+msgctxt "admin"
+msgid "Mutually exclusive channels (no double counting). Buyback reversals are shown separately from fresh trades."
+msgstr "取引は重複なくチャネルごとに集計します。買い戻しによる取消分は新規取引と分けて表示します。"
+
+msgctxt "admin"
+msgid "Wealth distribution"
+msgstr "資産分布"
+
+msgctxt "admin"
+msgid "Active factions"
+msgstr "活動中の勢力"
+
+msgctxt "admin"
+msgid "Top items by net cashflow"
+msgstr "純キャッシュフロー上位の品目"
+
+msgctxt "admin"
+msgid "Unusual wealth growth alerts"
+msgstr "資産の異常増加アラート"
+
+msgctxt "admin"
+msgid "World map"
+msgstr "ワールドマップ"
+
+msgctxt "admin"
+msgid "Expand"
+msgstr "拡大表示"
+
+msgctxt "admin"
+msgid "Zoom out"
+msgstr "縮小"
+
+msgctxt "admin"
+msgid "Fit"
+msgstr "全体表示"
+
+msgctxt "admin"
+msgid "Zoom in"
+msgstr "拡大"
+
+msgctxt "admin"
+msgid "Click to centre, drag to pan, scroll to zoom. Brass markers show cameras."
+msgstr "クリックで中央に移動、ドラッグで移動、スクロールでズームします。真鍮色のマーカーはカメラの位置です。"
+
+msgctxt "admin"
+msgid "Map layers"
+msgstr "マップレイヤー"
+
+msgctxt "admin"
+msgid "Player towns"
+msgstr "プレイヤーの街"
+
+msgctxt "admin"
+msgid "Owned city buildings"
+msgstr "街で所有する建物"
+
+msgctxt "admin"
+msgid "Filter map markers by name"
+msgstr "名前でマップマーカーを絞り込む"
+
+msgctxt "admin"
+msgid "Filter markers by name"
+msgstr "マーカー名で絞り込み"
+
+msgctxt "admin"
+msgid "Player property"
+msgstr "プレイヤーの不動産"
+
+msgctxt "admin"
+msgid "Abandoned only"
+msgstr "放棄済みのみ"
+
+msgctxt "admin"
+msgid "Minimum inactive days"
+msgstr "最小非活動日数"
+
+msgctxt "admin"
+msgid "Abandoned means the clan dissolved. Unknown activity is excluded when a minimum is set."
+msgstr "氏族が解散すると放棄済みになります。最小日数を指定すると、最終活動が不明な物件は除外されます。"
+
+msgctxt "admin"
+msgid "Server chat"
+msgstr "サーバーチャット"
+
+msgctxt "admin"
+msgid "Last 100 messages"
+msgstr "最新100件"
+
+msgctxt "admin"
+msgid "Show chat channels"
+msgstr "チャットチャンネルを表示"
+
+msgctxt "admin"
+msgid "Global"
+msgstr "全体"
+
+msgctxt "admin"
+msgid "Faction"
+msgstr "勢力"
+
+msgctxt "admin"
+msgid "Local"
+msgstr "周辺"
+
+msgctxt "admin"
+msgid "Coalition"
+msgstr "連合"
+
+msgctxt "admin"
+msgid "Other"
+msgstr "その他"
+
+msgctxt "admin"
+msgid "New messages ↓"
+msgstr "新着メッセージ ↓"
+
+msgctxt "admin"
+msgid "Announcement"
+msgstr "お知らせ"
+
+msgctxt "admin"
+msgid "Announce to everyone"
+msgstr "全員にお知らせを送る"
+
+msgctxt "admin"
+msgid "Send"
+msgstr "送信"
+
+msgctxt "admin"
+msgid "Online now"
+msgstr "現在オンライン"
+
+msgctxt "admin"
+msgid "Filter online players"
+msgstr "オンラインのプレイヤーを絞り込む"
+
+msgctxt "admin"
+msgid "Find a player or faction"
+msgstr "プレイヤーまたは勢力を検索"
+
+msgctxt "admin"
+msgid "Filter players"
+msgstr "プレイヤーを絞り込む"
+
+msgctxt "admin"
+msgid "Search players and factions"
+msgstr "プレイヤーと勢力を検索"
+
+msgctxt "admin"
+msgid "Connection status"
+msgstr "接続状態"
+
+msgctxt "admin"
+msgid "All players"
+msgstr "全プレイヤー"
+
+msgctxt "admin"
+msgid "Online"
+msgstr "オンライン"
+
+msgctxt "admin"
+msgid "Away"
+msgstr "オフライン"
+
+msgctxt "admin"
+msgid "Bans"
+msgstr "アクセス禁止"
+
+msgctxt "admin"
+msgid "Warnings"
+msgstr "警告一覧"
+
+msgctxt "admin"
+msgid "Server saves"
+msgstr "サーバーのセーブデータ"
+
+msgctxt "admin"
+msgid "Save current world"
+msgstr "現在のワールドを保存"
+
+msgctxt "admin"
+msgid "Save name"
+msgstr "セーブ名"
+
+msgctxt "admin"
+msgid "Save"
+msgstr "保存"
+
+msgctxt "admin"
+msgid "Load or import a saved world"
+msgstr "保存済みのワールドをロードまたはインポート"
+
+msgctxt "admin"
+msgid "Saved worlds"
+msgstr "保存済みのワールド"
+
+msgctxt "admin"
+msgid "Load"
+msgstr "ロード"
+
+msgctxt "admin"
+msgid "Import..."
+msgstr "インポート…"
+
+msgctxt "admin"
+msgid "Download"
+msgstr "ダウンロード"
+
+msgctxt "admin"
+msgid "Upload save (.zip)"
+msgstr "セーブデータをアップロード（.zip）"
+
+msgctxt "admin"
+msgid "Save archive (.zip)"
+msgstr "セーブデータのアーカイブ（.zip）"
+
+msgctxt "admin"
+msgid "Uploaded save name"
+msgstr "アップロードするセーブ名"
+
+msgctxt "admin"
+msgid "Upload"
+msgstr "アップロード"
+
+msgctxt "admin"
+msgid "Console"
+msgstr "コンソール"
+
+msgctxt "admin"
+msgid "Status"
+msgstr "状態"
+
+msgctxt "admin"
+msgid "Saves"
+msgstr "セーブデータ"
+
+msgctxt "admin"
+msgid "Help"
+msgstr "ヘルプ"
+
+msgctxt "admin"
+msgid "Command"
+msgstr "コマンド"
+
+msgctxt "admin"
+msgid "Enter a server command"
+msgstr "サーバーコマンドを入力"
+
+msgctxt "admin"
+msgid "Run"
+msgstr "実行"
+
+msgctxt "admin"
+msgid "Run “help” to list commands."
+msgstr "「help」を実行するとコマンド一覧が表示されます。"
+
+msgctxt "admin"
+msgid "Character history"
+msgstr "キャラクター履歴"
+
+msgctxt "admin"
+msgid "Player characters across server sessions. Select a name to follow that character."
+msgstr "サーバーの各セッションにわたるプレイヤーキャラクターの履歴です。名前を選択するとそのキャラクターを追跡できます。"
+
+msgctxt "admin"
+msgid "Name, faction, ID or event"
+msgstr "名前、勢力、ID、イベント"
+
+msgctxt "admin"
+msgid "Search history"
+msgstr "履歴を検索"
+
+msgctxt "admin"
+msgid "Event type"
+msgstr "イベントの種類"
+
+msgctxt "admin"
+msgid "All events"
+msgstr "すべてのイベント"
+
+msgctxt "admin"
+msgid "Task"
+msgstr "タスク"
+
+msgctxt "admin"
+msgid "Combat"
+msgstr "戦闘"
+
+msgctxt "admin"
+msgid "Health"
+msgstr "健康状態"
+
+msgctxt "admin"
+msgid "Death"
+msgstr "死亡"
+
+msgctxt "admin"
+msgid "Name"
+msgstr "名前"
+
+msgctxt "admin"
+msgid "Observed"
+msgstr "初回観測"
+
+msgctxt "admin"
+msgid "Search"
+msgstr "検索"
+
+msgctxt "admin"
+msgid "Clear"
+msgstr "クリア"
+
+msgctxt "admin"
+msgid "Latest"
+msgstr "最新"
+
+msgctxt "admin"
+msgid "Older"
+msgstr "過去の履歴"
+
+msgctxt "admin"
+msgid "Minutes (0 permanent)"
+msgstr "分数（0で無期限）"
+
+msgctxt "admin"
+msgid "Reason"
+msgstr "理由"
+
+msgctxt "admin"
+msgid "Confirm"
+msgstr "確定"
+
+msgctxt "admin"
+msgid "Cancel"
+msgstr "キャンセル"
+
+msgctxt "admin"
+msgid "Are you sure?"
+msgstr "よろしいですか？"
+
+msgctxt "admin"
+msgid "Import save"
+msgstr "セーブデータをインポート"
+
+msgctxt "admin"
+msgid "Starts a fresh world for every player, keeping all player factions and the selected data. Unsaved progress will be lost."
+msgstr "全プレイヤー向けに新しいワールドを開始し、すべてのプレイヤー勢力と選択したデータを引き継ぎます。未保存の進行状況は失われます。"
+
+msgctxt "admin"
+msgid "Reset squad positions (near The Hub)"
+msgstr "部隊の位置をリセット（ハブ付近）"
+
+msgctxt "admin"
+msgid "Import Buildings"
+msgstr "建物をインポート"
+
+msgctxt "admin"
+msgid "Import Research"
+msgstr "研究をインポート"
+
+msgctxt "admin"
+msgid "Import Dead NPCs"
+msgstr "死亡したNPCをインポート"
+
+msgctxt "admin"
+msgid "Import Relations"
+msgstr "勢力関係をインポート"
+
+msgctxt "admin"
+msgid "Import"
+msgstr "インポート"
+
+msgctxt "admin"
+msgid "Server unreachable."
+msgstr "サーバーに接続できません。"
+
+msgctxt "admin"
+msgid "Request failed ({1})"
+msgstr "リクエストに失敗しました（{1}）"
+
+msgctxt "admin"
+msgid "No saved worlds"
+msgstr "保存済みのワールドはありません"
+
+msgctxt "admin"
+msgid "Could not retrieve saves. Try Refresh."
+msgstr "セーブデータを取得できません。リストを更新してください。"
+
+msgctxt "admin"
+msgid "Saved “{1}”."
+msgstr "「{1}」を保存しました。"
+
+msgctxt "admin"
+msgid "Loading “{1}”…"
+msgstr "「{1}」をロード中…"
+
+msgctxt "admin"
+msgid "Import requested."
+msgstr "インポートを要求しました。"
+
+msgctxt "admin"
+msgid "No reply. Check server status before retrying."
+msgstr "応答がありません。再試行する前にサーバーの状態を確認してください。"
+
+msgctxt "admin"
+msgid "Load “{1}”? Unsaved progress will be lost for everyone."
+msgstr "「{1}」をロードしますか？全プレイヤーの未保存の進行状況が失われます。"
+
+msgctxt "admin"
+msgid "Save “{1}”? An existing save with this name will be overwritten."
+msgstr "「{1}」として保存しますか？同名のセーブデータは上書きされます。"
+
+msgctxt "admin"
+msgid "Requesting load..."
+msgstr "ロードを要求中…"
+
+msgctxt "admin"
+msgid "Saving..."
+msgstr "保存中…"
+
+msgctxt "admin"
+msgid "Import “{1}”? Unsaved progress will be lost for everyone."
+msgstr "「{1}」をインポートしますか？全プレイヤーの未保存の進行状況が失われます。"
+
+msgctxt "admin"
+msgid "Requesting import..."
+msgstr "インポートを要求中…"
+
+msgctxt "admin"
+msgid "Import “{1}”?"
+msgstr "「{1}」をインポートしますか？"
+
+msgctxt "admin"
+msgid "Replace “{1}” with “{2}”? The existing save will be overwritten."
+msgstr "「{1}」を「{2}」で置き換えますか？既存のセーブデータは上書きされます。"
+
+msgctxt "admin"
+msgid "Replace"
+msgstr "置換"
+
+msgctxt "admin"
+msgid "Uploading..."
+msgstr "アップロード中…"
+
+msgctxt "admin"
+msgid "Uploading... {1}"
+msgstr "アップロード中… {1}"
+
+msgctxt "admin"
+msgid "{1} MB"
+msgstr "{1} MB"
+
+msgctxt "admin"
+msgid "Upload failed ({1})."
+msgstr "アップロードに失敗しました（{1}）。"
+
+msgctxt "admin"
+msgid "Uploaded “{1}”."
+msgstr "「{1}」をアップロードしました。"
+
+msgctxt "admin"
+msgid "Upload failed. Check connection and try again."
+msgstr "アップロードに失敗しました。接続を確認して再試行してください。"
+
+msgctxt "admin"
+msgid "Working..."
+msgstr "処理中…"
+
+msgctxt "admin"
+msgid "Kick {1} for 10 minutes?"
+msgstr "{1}を10分間キックしますか？"
+
+msgctxt "admin"
+msgid "Ban {1}?"
+msgstr "{1}をBANしますか？"
+
+msgctxt "admin"
+msgid "Warn {1}?"
+msgstr "{1}に警告しますか？"
+
+msgctxt "admin"
+msgid "{1} ms"
+msgstr "{1} ミリ秒"
+
+msgctxt "admin"
+msgid "Unmute"
+msgstr "ミュート解除"
+
+msgctxt "admin"
+msgid "Mute"
+msgstr "ミュート"
+
+msgctxt "admin"
+msgid "Kick"
+msgstr "キック"
+
+msgctxt "admin"
+msgid "Warn"
+msgstr "警告"
+
+msgctxt "admin"
+msgid "Ban"
+msgstr "BAN"
+
+msgctxt "admin"
+msgid "by {1}"
+msgstr "発行者：{1}"
+
+msgctxt "admin"
+msgid "Confirmed {1}"
+msgstr "確認済み：{1}"
+
+msgctxt "admin"
+msgid "Not confirmed yet"
+msgstr "未確認"
+
+msgctxt "admin"
+msgid "Warnings · {1}"
+msgstr "警告一覧 · {1}"
+
+msgctxt "admin"
+msgid "No warnings for this player"
+msgstr "このプレイヤーへの警告はありません"
+
+msgctxt "admin"
+msgid "No warnings"
+msgstr "警告はありません"
+
+msgctxt "admin"
+msgid "Permanent"
+msgstr "無期限"
+
+msgctxt "admin"
+msgid "Unban"
+msgstr "BAN解除"
+
+msgctxt "admin"
+msgid "This player is an admin of this server"
+msgstr "このプレイヤーはこのサーバーの管理者です"
+
+msgctxt "admin"
+msgid "This player is carrying a Meitou weapon"
+msgstr "このプレイヤーは名刀を所持しています"
+
+msgctxt "admin"
+msgid "No messages in the selected channels"
+msgstr "選択したチャンネルにメッセージはありません"
+
+msgctxt "admin"
+msgid "Select a channel to see messages"
+msgstr "チャンネルを選択するとメッセージが表示されます"
+
+msgctxt "admin"
+msgid "Collapse"
+msgstr "縮小"
+
+msgctxt "admin"
+msgid "Map texture unavailable"
+msgstr "マップ画像を読み込めません"
+
+msgctxt "admin"
+msgid "unknown activity"
+msgstr "活動状況不明"
+
+msgctxt "admin"
+msgid "seen just now"
+msgstr "たった今オンライン"
+
+msgctxt "admin"
+msgid "abandoned"
+msgstr "放棄済み"
+
+msgctxt "admin"
+msgid "Factions: {1}"
+msgstr "勢力数：{1}"
+
+msgctxt "admin"
+msgid "{1} (camera)"
+msgstr "{1}（カメラ）"
+
+msgctxt "admin"
+msgid "{1} (character)"
+msgstr "{1}（キャラクター）"
+
+msgctxt "admin"
+msgid "No matching property."
+msgstr "該当する物件はありません。"
+
+msgctxt "admin"
+msgid "Property upkeep"
+msgstr "不動産維持費"
+
+msgctxt "admin"
+msgid "Building upkeep"
+msgstr "建物維持費"
+
+msgctxt "admin"
+msgid "Gross sales"
+msgstr "売上総額"
+
+msgctxt "admin"
+msgid "Shop fees"
+msgstr "店舗手数料"
+
+msgctxt "admin"
+msgid "Sales tax paid"
+msgstr "売上税支払額"
+
+msgctxt "admin"
+msgid "Shop proceeds"
+msgstr "店舗の手取り"
+
+msgctxt "admin"
+msgid "Tax income"
+msgstr "税収"
+
+msgctxt "admin"
+msgid "{1} (today, cats) {2}"
+msgstr "{1}（本日、キャット）{2}"
+
+msgctxt "admin"
+msgid "Player town"
+msgstr "プレイヤーの町"
+
+msgctxt "admin"
+msgid "Admin"
+msgstr "管理者"
+
+msgctxt "admin"
+msgid "Idle"
+msgstr "待機"
+
+msgctxt "admin"
+msgid "Wander"
+msgstr "徘徊"
+
+msgctxt "admin"
+msgid "Move to destination"
+msgstr "目的地に移動"
+
+msgctxt "admin"
+msgid "Follow"
+msgstr "追従"
+
+msgctxt "admin"
+msgid "Attack"
+msgstr "攻撃"
+
+msgctxt "admin"
+msgid "Treat wounds"
+msgstr "治療"
+
+msgctxt "admin"
+msgid "Rest"
+msgstr "休憩"
+
+msgctxt "admin"
+msgid "Pick up"
+msgstr "担ぎ上げる"
+
+msgctxt "admin"
+msgid "Put down"
+msgstr "降ろす"
+
+msgctxt "admin"
+msgid "Loot"
+msgstr "略奪"
+
+msgctxt "admin"
+msgid "Stealth knockout"
+msgstr "隠密KO"
+
+msgctxt "admin"
+msgid "Construct building"
+msgstr "建設"
+
+msgctxt "admin"
+msgid "Dismantle"
+msgstr "解体"
+
+msgctxt "admin"
+msgid "Deliver materials"
+msgstr "資材を搬入"
+
+msgctxt "admin"
+msgid "Operate machine"
+msgstr "機械を操作"
+
+msgctxt "admin"
+msgid "Haul"
+msgstr "運搬"
+
+msgctxt "admin"
+msgid "Prospect"
+msgstr "資源探査"
+
+msgctxt "admin"
+msgid "Fetch materials"
+msgstr "資材を調達"
+
+msgctxt "admin"
+msgid "Sleep"
+msgstr "睡眠"
+
+msgctxt "admin"
+msgid "Talk"
+msgstr "会話"
+
+msgctxt "admin"
+msgid "Dead"
+msgstr "死亡"
+
+msgctxt "admin"
+msgid "Unconscious"
+msgstr "意識不明"
+
+msgctxt "admin"
+msgid "In combat"
+msgstr "戦闘中"
+
+msgctxt "admin"
+msgid "Conscious"
+msgstr "意識あり"
+
+msgctxt "admin"
+msgid "Died"
+msgstr "死亡した"
+
+msgctxt "admin"
+msgid "Lost consciousness"
+msgstr "意識を失った"
+
+msgctxt "admin"
+msgid "Regained consciousness"
+msgstr "意識を取り戻した"
+
+msgctxt "admin"
+msgid "Entered combat"
+msgstr "戦闘開始"
+
+msgctxt "admin"
+msgid "Left combat"
+msgstr "戦闘離脱"
+
+msgctxt "admin"
+msgid "Renamed from {1}"
+msgstr "変更前の名前：{1}"
+
+msgctxt "admin"
+msgid "day {1} {2} tick {3}"
+msgstr "{1}日目 {2} ティック {3}"
+
+msgctxt "admin"
+msgid "No matching events"
+msgstr "該当するイベントはありません"
+
+msgctxt "admin"
+msgid "{1} shown"
+msgstr "{1}件を表示"
+
+msgctxt "admin"
+msgid "History unavailable. Try again."
+msgstr "履歴を取得できません。もう一度お試しください。"
+
+msgctxt "admin"
+msgid "No players found"
+msgstr "プレイヤーが見つかりません"
+
+msgctxt "admin"
+msgid "{1} of {2}"
+msgstr "{1} / {2}"
+
+msgctxt "admin"
+msgid "{1} online"
+msgstr "{1}人オンライン"
+
+msgctxt "admin"
+msgid "No active bans"
+msgstr "現在有効なBANはありません"
+
+msgctxt "admin"
+msgid "Disconnected · retrying"
+msgstr "切断 · 再接続中"
+
+msgctxt "admin"
+msgid "Collecting the first samples"
+msgstr "最初のサンプルを収集中"
+
+msgctxt "admin"
+msgid "{1} ms at 1x"
+msgstr "等速時 {1} ミリ秒"
+
+msgctxt "admin"
+msgid "No ticks"
+msgstr "ティックなし"
+
+msgctxt "admin"
+msgid "{1} ms simulation per tick"
+msgstr "1ティックのシミュレーション時間：{1} ミリ秒"
+
+msgctxt "admin"
+msgid "{1} (slowshift)"
+msgstr "{1}（低速モード）"
+
+msgctxt "admin"
+msgid "{1}x effective speed"
+msgstr "実効速度：{1}倍"
+
+msgctxt "admin"
+msgid "Updates per second: {1}"
+msgstr "毎秒の更新回数：{1}"
+
+msgctxt "admin"
+msgid "Players: {1}"
+msgstr "プレイヤー数：{1}"
+
+msgctxt "admin"
+msgid "{1} ms loop work per tick"
+msgstr "1ティックのループ処理時間：{1} ミリ秒"
+
+msgctxt "admin"
+msgid "{1} ms cadence threshold"
+msgstr "更新頻度の切替しきい値：{1} ミリ秒"
+
+msgctxt "admin"
+msgid "Cadence threshold"
+msgstr "更新頻度の切替しきい値"
+
+msgctxt "admin"
+msgid "Smoothed loop work per tick and active threshold in milliseconds"
+msgstr "1ティックのループ処理時間の移動平均と現在のしきい値（ミリ秒）"
+
+msgctxt "admin"
+msgid "Budget at 1x"
+msgstr "等速時の持ち時間"
+
+msgctxt "admin"
+msgid "Simulation time per tick in milliseconds"
+msgstr "1ティックのシミュレーション時間（ミリ秒）"
+
+msgctxt "admin"
+msgid "Game seconds advanced per real second"
+msgstr "実時間1秒あたりに進むゲーム内の秒数"
+
+msgctxt "admin"
+msgid "{1} a second"
+msgstr "毎秒{1}回"
+
+msgctxt "admin"
+msgid "Updates sent to the players a second"
+msgstr "プレイヤーへの毎秒の更新送信回数"
+
+msgctxt "admin"
+msgid "Inputs"
+msgstr "入力"
+
+msgctxt "admin"
+msgid "Grid"
+msgstr "グリッド"
+
+msgctxt "admin"
+msgid "Sight"
+msgstr "視界"
+
+msgctxt "admin"
+msgid "Schedule"
+msgstr "スケジューリング"
+
+msgctxt "admin"
+msgid "Think"
+msgstr "思考"
+
+msgctxt "admin"
+msgid "Move"
+msgstr "移動"
+
+msgctxt "admin"
+msgid "Act"
+msgstr "行動"
+
+msgctxt "admin"
+msgid "Commit"
+msgstr "確定"
+
+msgctxt "admin"
+msgid "Slow world"
+msgstr "低頻度の世界更新"
+
+msgctxt "admin"
+msgid "Publish"
+msgstr "配信"
+
+msgctxt "admin"
+msgid "{1}: {2} ms a tick, {3}% of the tick"
+msgstr "{1}：1ティックあたり{2} ミリ秒（全体の{3}%）"
+
+msgctxt "admin"
+msgid "{1} GB"
+msgstr "{1} GB"
+
+msgctxt "admin"
+msgid "{1} d {2} h"
+msgstr "{1}日{2}時間"
+
+msgctxt "admin"
+msgid "{1} h {2} min"
+msgstr "{1}時間{2}分"
+
+msgctxt "admin"
+msgid "{1} min {2} s"
+msgstr "{1}分{2}秒"
+
+msgctxt "admin"
+msgid "Step every {1} ticks"
+msgstr "{1}ティックごと"
+
+msgctxt "admin"
+msgid "Step every tick"
+msgstr "毎ティック"
+
+msgctxt "admin"
+msgid "Active characters taking a step covering {1} ticks"
+msgstr "1回で{1}ティック分の処理を進めるアクティブなキャラクター"
+
+msgctxt "admin"
+msgid "Active characters updated every tick"
+msgstr "毎ティック更新されるアクティブなキャラクター"
+
+msgctxt "admin"
+msgid "Reduced background work"
+msgstr "バックグラウンド処理を軽減"
+
+msgctxt "admin"
+msgid "Normal"
+msgstr "通常"
+
+msgctxt "admin"
+msgid "Resume normal cadence"
+msgstr "通常の更新頻度に復帰"
+
+msgctxt "admin"
+msgid "Enter Slowshift"
+msgstr "低速モードに移行"
+
+msgctxt "admin"
+msgid "Restore background work"
+msgstr "バックグラウンド処理を復元"
+
+msgctxt "admin"
+msgid "Reduce background work"
+msgstr "バックグラウンド処理を軽減"
+
+msgctxt "admin"
+msgid "{1} below {2} ms for {3} s"
+msgstr "{2} ミリ秒未満が{3}秒続くと{1}"
+
+msgctxt "admin"
+msgid "{1} above {2} ms for {3} s"
+msgstr "{2} ミリ秒超が{3}秒続くと{1}"
+
+msgctxt "admin"
+msgid "{1} · {2} Hz · {3}x speed"
+msgstr "{1}・{2} Hz・{3}倍速"
+
+msgctxt "admin"
+msgid "{1} ({2} s left)"
+msgstr "{1}（残り{2}秒）"
+
+msgctxt "admin"
+msgid "About {1}"
+msgstr "{1}について"
+
+msgctxt "admin"
+msgid "Background NPCs"
+msgstr "バックグラウンドのNPC"
+
+msgctxt "admin"
+msgid "Routine NPC checks follow the world clock, including 15 Hz during Slowshift."
+msgstr "NPCの定期チェックはワールドの時計に従い、低速モードでは15 Hzで行われます。"
+
+msgctxt "admin"
+msgid "Reduced"
+msgstr "軽減"
+
+msgctxt "admin"
+msgid "With Slowshift disabled, sustained load slows routine NPC decisions and searches. Player actions and combat stay at 30 Hz."
+msgstr "低速モードが無効の場合、負荷が続くとNPCの日常的な判断や探索の頻度が下がります。プレイヤーの行動と戦闘は30 Hzのままです。"
+
+msgctxt "admin"
+msgid "Cadence"
+msgstr "更新頻度"
+
+msgctxt "admin"
+msgid "{1} Hz"
+msgstr "{1} Hz"
+
+msgctxt "admin"
+msgid "Requested speed"
+msgstr "設定速度"
+
+msgctxt "admin"
+msgid "Paused"
+msgstr "一時停止"
+
+msgctxt "admin"
+msgid "Target ticks/s"
+msgstr "目標ティック数/秒"
+
+msgctxt "admin"
+msgid "ms"
+msgstr "ミリ秒"
+
+msgctxt "admin"
+msgid "Worker threads"
+msgstr "ワーカースレッド"
+
+msgctxt "admin"
+msgid "Simulation at 1x"
+msgstr "等速時のシミュレーション"
+
+msgctxt "admin"
+msgid "Share of the 1x budget used by simulation alone"
+msgstr "等速時の持ち時間のうちシミュレーションだけに使った割合"
+
+msgctxt "admin"
+msgid "Ticks a second"
+msgstr "毎秒のティック数"
+
+msgctxt "admin"
+msgid "Effective speed"
+msgstr "実効速度"
+
+msgctxt "admin"
+msgid "Mean budget at 1x"
+msgstr "等速時の平均持ち時間"
+
+msgctxt "admin"
+msgid "World"
+msgstr "ワールド"
+
+msgctxt "admin"
+msgid "Loading"
+msgstr "読み込み中"
+
+msgctxt "admin"
+msgid "Simulated"
+msgstr "シミュレーション対象"
+
+msgctxt "admin"
+msgid "Alive in the last tick and not dormant: each steps as often as its tier"
+msgstr "前のティックで生存し、休止中ではないキャラクター。各自の階層に応じた頻度で更新されます。"
+
+msgctxt "admin"
+msgid "Stepped last tick"
+msgstr "前ティックで更新"
+
+msgctxt "admin"
+msgid "Took a turn in the last tick: simulated, and its tier's turn"
+msgstr "シミュレーション対象のうち、前ティックで更新順が回ってきた階層のキャラクター"
+
+msgctxt "admin"
+msgid "Dormant"
+msgstr "休止中"
+
+msgctxt "admin"
+msgid "In a zone that is not loaded: not updated"
+msgstr "ゾーンが未読み込みのため更新されないキャラクター"
+
+msgctxt "admin"
+msgid "Left out"
+msgstr "更新対象外"
+
+msgctxt "admin"
+msgid "Of players who are away or still joining: no tick takes them"
+msgstr "不在または参加処理中のプレイヤーのキャラクター。どのティックでも更新されません。"
+
+msgctxt "admin"
+msgid "In the world"
+msgstr "ワールド内"
+
+msgctxt "admin"
+msgid "Everyone alive: simulated, dormant and left out"
+msgstr "生存者全員。シミュレーション対象、休止中、更新対象外を含みます。"
+
+msgctxt "admin"
+msgid "Active zones"
+msgstr "アクティブなゾーン"
+
+msgctxt "admin"
+msgid "Loaded towns"
+msgstr "読み込み済みの町"
+
+msgctxt "admin"
+msgid "Squads"
+msgstr "部隊"
+
+msgctxt "admin"
+msgid "Player buildings"
+msgstr "プレイヤーの建物"
+
+msgctxt "admin"
+msgid "Built by players, with what stands inside them"
+msgstr "プレイヤーが建てた建物。内部の設置物も含みます。"
+
+msgctxt "admin"
+msgid "Items on the ground"
+msgstr "地面のアイテム"
+
+msgctxt "admin"
+msgid "Data out"
+msgstr "送信データ"
+
+msgctxt "admin"
+msgid "KB/s"
+msgstr "KB/秒"
+
+msgctxt "admin"
+msgid "Per player"
+msgstr "プレイヤーあたり"
+
+msgctxt "admin"
+msgid "The average of the players"
+msgstr "全プレイヤーの平均"
+
+msgctxt "admin"
+msgid "Busiest player"
+msgstr "プレイヤー別の最大値"
+
+msgctxt "admin"
+msgid "Capture"
+msgstr "キャプチャ"
+
+msgctxt "admin"
+msgid "A send's capture on the tick thread, running average"
+msgstr "ティックスレッドで送信データを取得する時間の移動平均"
+
+msgctxt "admin"
+msgid "Encode"
+msgstr "エンコード"
+
+msgctxt "admin"
+msgid "A send's encode on a worker, running average"
+msgstr "ワーカースレッドで送信データをエンコードする時間の移動平均"
+
+msgctxt "admin"
+msgid "Fan-out"
+msgstr "全員への配信"
+
+msgctxt "admin"
+msgid "From a send's start to its last player, running average"
+msgstr "送信開始から最後のプレイヤーへの送信までの移動平均時間"
+
+msgctxt "admin"
+msgid "Messages in"
+msgstr "メッセージ受信"
+
+msgctxt "admin"
+msgid "Accepting, messages in and joins on the tick thread, running average"
+msgstr "ティックスレッドで接続、受信メッセージ、参加を処理する時間の移動平均"
+
+msgctxt "admin"
+msgid "Sends skipped"
+msgstr "送信スキップ"
+
+msgctxt "admin"
+msgid "Since the server started: the send before was still going out"
+msgstr "サーバー起動後、前回の送信が終わっていなかったためにスキップした回数"
+
+msgctxt "admin"
+msgid "Sends abandoned"
+msgstr "送信中止"
+
+msgctxt "admin"
+msgid "Since the server started: the world moved on before the encode ended"
+msgstr "サーバー起動後、エンコード完了前にワールドが進んだために中止した回数"
+
+msgctxt "admin"
+msgid "Frames dropped"
+msgstr "破棄フレーム"
+
+msgctxt "admin"
+msgid "Since the server started: each made a player resync"
+msgstr "サーバー起動後の合計。破棄のたびにプレイヤーの再同期が発生しました。"
+
+msgctxt "admin"
+msgid "Collections"
+msgstr "GC回数"
+
+msgctxt "admin"
+msgid "Generation 0 / 1 / 2 since the server started"
+msgstr "サーバー起動後の第0／1／2世代別の合計"
+
+msgctxt "admin"
+msgid "Uptime"
+msgstr "稼働時間"
+
+msgctxt "admin"
+msgid "of {1} cores"
+msgstr "全{1}コア中"
+
+msgctxt "admin"
+msgid "Memory"
+msgstr "メモリ"
+
+msgctxt "admin"
+msgid "The process's working set"
+msgstr "プロセスのワーキングセット"
+
+msgctxt "admin"
+msgid "Managed heap"
+msgstr "マネージドヒープ"
+
+msgctxt "admin"
+msgid "Allocations"
+msgstr "メモリ割り当て"
+
+msgctxt "admin"
+msgid "MB/s"
+msgstr "MB/秒"
+
+msgctxt "admin"
+msgid "GC pauses"
+msgstr "GCによる停止"
+
+msgctxt "admin"
+msgid "% of the time"
+msgstr "%（時間比）"
+
+msgctxt "admin"
+msgid "By phase"
+msgstr "フェーズ別"
+
+msgctxt "admin"
+msgid "By system, the largest"
+msgstr "処理時間の長いシステム"
+
+msgctxt "admin"
+msgid "Clock now"
+msgstr "現在のクロック"
+
+msgctxt "admin"
+msgid "Tick profile"
+msgstr "ティック分析"
+
+msgctxt "admin"
+msgid "Characters"
+msgstr "キャラクター"
+
+msgctxt "admin"
+msgid "Network"
+msgstr "ネットワーク"
+
+msgctxt "admin"
+msgid "Process"
+msgstr "プロセス"
+
+msgctxt "admin"
+msgid "N/A"
+msgstr "該当なし"
+
+msgctxt "admin"
+msgid "Inflows"
+msgstr "流入"
+
+msgctxt "admin"
+msgid "Outflows"
+msgstr "流出"
+
+msgctxt "admin"
+msgid "Transfer"
+msgstr "送金"
+
+msgctxt "admin"
+msgid "NPCs only"
+msgstr "NPC 間のみ"
+
+msgctxt "admin"
+msgid "Clan dissolution"
+msgstr "クラン解散"
+
+msgctxt "admin"
+msgid "NPC → NPC"
+msgstr "NPC → NPC"
+
+msgctxt "admin"
+msgid "NPC → player"
+msgstr "NPC → プレイヤー"
+
+msgctxt "admin"
+msgid "Player → NPC"
+msgstr "プレイヤー → NPC"
+
+msgctxt "admin"
+msgid "Player → player"
+msgstr "プレイヤー → プレイヤー"
+
+msgctxt "admin"
+msgid "Starting cats"
+msgstr "初期資金"
+
+msgctxt "admin"
+msgid "Trade purchase"
+msgstr "取引で購入"
+
+msgctxt "admin"
+msgid "Trade sale"
+msgstr "取引で売却"
+
+msgctxt "admin"
+msgid "Sale reversal"
+msgstr "売却の取消"
+
+msgctxt "admin"
+msgid "Purchase reversal"
+msgstr "購入の取消"
+
+msgctxt "admin"
+msgid "Blueprint study"
+msgstr "設計図の学習"
+
+msgctxt "admin"
+msgid "Counter sale to NPC"
+msgstr "店舗で NPC に売却"
+
+msgctxt "admin"
+msgid "Purchase from NPC"
+msgstr "NPC から購入"
+
+msgctxt "admin"
+msgid "NPC shopping"
+msgstr "NPC の買い物"
+
+msgctxt "admin"
+msgid "Player shop counter"
+msgstr "プレイヤーの店頭"
+
+msgctxt "admin"
+msgid "Barter"
+msgstr "物々交換"
+
+msgctxt "admin"
+msgid "House lease"
+msgstr "家屋の賃貸"
+
+msgctxt "admin"
+msgid "Inn rental"
+msgstr "宿屋の利用料"
+
+msgctxt "admin"
+msgid "House market"
+msgstr "不動産市場"
+
+msgctxt "admin"
+msgid "Reclaim compensation"
+msgstr "収用補償金"
+
+msgctxt "admin"
+msgid "Building purchase"
+msgstr "建物の購入"
+
+msgctxt "admin"
+msgid "Bounty"
+msgstr "賞金"
+
+msgctxt "admin"
+msgid "Bail"
+msgstr "保釈金"
+
+msgctxt "admin"
+msgid "Slave sale"
+msgstr "奴隷の売却"
+
+msgctxt "admin"
+msgid "Slave purchase"
+msgstr "奴隷の買い取り"
+
+msgctxt "admin"
+msgid "Animal purchase"
+msgstr "動物の購入"
+
+msgctxt "admin"
+msgid "Dialogue reward"
+msgstr "会話報酬"
+
+msgctxt "admin"
+msgid "Dialogue fee"
+msgstr "会話での支払い"
+
+msgctxt "admin"
+msgid "Plastic surgery"
+msgstr "美容整形"
+
+msgctxt "admin"
+msgid "Bed rental"
+msgstr "ベッドの利用料"
+
+msgctxt "admin"
+msgid "Cash deposit"
+msgstr "現金の入金"
+
+msgctxt "admin"
+msgid "Admin adjustment"
+msgstr "管理者による調整"
+
+msgctxt "admin"
+msgid "Clan merger"
+msgstr "クラン合併"
+
+msgctxt "admin"
+msgid "Purse merger"
+msgstr "資金の統合"
+
+msgctxt "admin"
+msgid "City buyback"
+msgstr "都市による買い戻し"
+
+msgctxt "admin"
+msgid "Absolute jump (1h)"
+msgstr "金額の急増（1時間）"
+
+msgctxt "admin"
+msgid "Relative jump (1h)"
+msgstr "増加率の急上昇（1時間）"
+
+msgctxt "admin"
+msgid "From zero (1h)"
+msgstr "ゼロから増加（1時間）"
+
+msgctxt "admin"
+msgid "Unknown"
+msgstr "不明"
+
+msgctxt "admin"
+msgid "Unattributed"
+msgstr "未分類"
+
+msgctxt "admin"
+msgid "+{1} cats in {2} min (top source: {3})"
+msgstr "{2}分間で +{1} キャット（主な収入源：{3}）"
+
+msgctxt "admin"
+msgid "Collecting snapshots (every 5 minutes)"
+msgstr "5分ごとにデータを収集中"
+
+msgctxt "admin"
+msgid "Circulating player cats over time"
+msgstr "プレイヤーの流通キャットの推移"
+
+msgctxt "admin"
+msgid "No daily records yet"
+msgstr "日次記録なし"
+
+msgctxt "admin"
+msgid "Daily inflows and outflows"
+msgstr "日別の流入と流出"
+
+msgctxt "admin"
+msgid "{1} inflows: {2}"
+msgstr "{1} 流入：{2}"
+
+msgctxt "admin"
+msgid "{1} outflows: {2}"
+msgstr "{1} 流出：{2}"
+
+msgctxt "admin"
+msgid "No daily player GDP records for this window."
+msgstr "この期間のプレイヤー GDP の日次記録はありません。"
+
+msgctxt "admin"
+msgid "Daily player GDP in cats"
+msgstr "プレイヤーの日別 GDP（キャット）"
+
+msgctxt "admin"
+msgid "{1} UTC: {2} cats"
+msgstr "{1} UTC：{2} キャット"
+
+msgctxt "admin"
+msgid "Unknown day"
+msgstr "日付不明"
+
+msgctxt "admin"
+msgid "All daily player GDP values are 0 in this window."
+msgstr "期間中のプレイヤー GDP は全日 0 です。"
+
+msgctxt "admin"
+msgid "{1}d UTC window including today so far"
+msgstr "本日の現時点までを含む {1} 日間（UTC）"
+
+msgctxt "admin"
+msgid "Player GDP data is unavailable."
+msgstr "プレイヤー GDP のデータはありません。"
+
+msgctxt "admin"
+msgid "Player GDP trend is unavailable."
+msgstr "プレイヤー GDP の推移は表示できません。"
+
+msgctxt "admin"
+msgid "Player GDP breakdown is unavailable."
+msgstr "プレイヤー GDP の内訳は表示できません。"
+
+msgctxt "admin"
+msgid "Player GDP ({1}d)"
+msgstr "プレイヤー GDP（{1}日間）"
+
+msgctxt "admin"
+msgid "Fixed-price player output minus inputs in cats (UTC, NPCs and reserved host excluded)."
+msgstr "固定価格での産出額から投入額を引いた値（キャット、UTC）。NPC とホスト予約枠を除きます。"
+
+msgctxt "admin"
+msgid "Growth vs prior {1}d"
+msgstr "前の{1}日間比"
+
+msgctxt "admin"
+msgid "Unavailable"
+msgstr "利用不可"
+
+msgctxt "admin"
+msgid "Prior equal UTC period is unavailable or not positive (retention is 30 days, so 30d growth is unavailable)."
+msgstr "前の同期間（UTC）の値がないか 0 以下です。保存期間は30日間のため、30日間の成長率は表示できません。"
+
+msgctxt "admin"
+msgid "Percent change in player GDP versus the prior {1}-day UTC period."
+msgstr "前の{1}日間（UTC）に対するプレイヤー GDP の変化率。"
+
+msgctxt "admin"
+msgid "Per member"
+msgstr "メンバー当たり"
+
+msgctxt "admin"
+msgid "Player GDP divided by {1} current player faction members."
+msgstr "プレイヤー GDP を現在のプレイヤー派閥の総人数（{1}人）で割った値。"
+
+msgctxt "admin"
+msgid "No current player faction members."
+msgstr "現在プレイヤー派閥にメンバーがいません。"
+
+msgctxt "admin"
+msgid "Wealth / GDP"
+msgstr "資産 / GDP"
+
+msgctxt "admin"
+msgid "Current total faction wealth divided by player GDP. Unavailable when GDP is 0 or negative."
+msgstr "現在の派閥総資産をプレイヤー GDP で割った値。GDP が 0 以下の場合は表示できません。"
+
+msgctxt "admin"
+msgid "Current total wealth ({1} cats) divided by player GDP over this window."
+msgstr "現在の総資産（{1} キャット）を期間中のプレイヤー GDP で割った値。"
+
+msgctxt "admin"
+msgid "Mining"
+msgstr "採掘"
+
+msgctxt "admin"
+msgid "Net output from player mining and resource nodes (finished item value minus recipe inputs)."
+msgstr "プレイヤーの採掘・資源採取による純産出額（完成品の価値から材料費を控除）。"
+
+msgctxt "admin"
+msgid "Agriculture"
+msgstr "農業"
+
+msgctxt "admin"
+msgid "Net output from player farming (harvested crops minus physical irrigation supplies drawn)."
+msgstr "プレイヤーの農業による純産出額（収穫物から実際に使用した灌漑資材を控除）。"
+
+msgctxt "admin"
+msgid "Manufacturing"
+msgstr "製造"
+
+msgctxt "admin"
+msgid "Net output from player crafting and smelting (finished item value minus consumed inputs)."
+msgstr "プレイヤーの製作・精錬による純産出額（完成品の価値から消費した材料費を控除）。"
+
+msgctxt "admin"
+msgid "Construction"
+msgstr "建設"
+
+msgctxt "admin"
+msgid "House assessment minus required materials for new player builds (excludes upgrades, repairs, and free builds)."
+msgstr "プレイヤーの新築物件の評価額から必要資材を控除。改築・修理・無料建築は除きます。"
+
+msgctxt "admin"
+msgid "Members"
+msgstr "メンバー数"
+
+msgctxt "admin"
+msgid "GDP"
+msgstr "GDP"
+
+msgctxt "admin"
+msgid "Share"
+msgstr "割合"
+
+msgctxt "admin"
+msgid "Growth"
+msgstr "成長率"
+
+msgctxt "admin"
+msgid "Imports*"
+msgstr "輸入*"
+
+msgctxt "admin"
+msgid "Exports*"
+msgstr "輸出*"
+
+msgctxt "admin"
+msgid "Trade balance*"
+msgstr "貿易収支*"
+
+msgctxt "admin"
+msgid "Prior equal period unavailable"
+msgstr "前の同期間のデータなし"
+
+msgctxt "admin"
+msgid "Growth vs prior {1}-day UTC period"
+msgstr "前の{1}日間（UTC）比の成長率"
+
+msgctxt "admin"
+msgid "Unavailable when GDP is 0 or negative (wealth: {1} cats)"
+msgstr "GDP が 0 以下のため表示不可（資産：{1} キャット）"
+
+msgctxt "admin"
+msgid "Wealth: {1} cats"
+msgstr "資産：{1} キャット"
+
+msgctxt "admin"
+msgid "No player GDP activity recorded in this window."
+msgstr "この期間にプレイヤー GDP の活動記録はありません。"
+
+msgctxt "admin"
+msgid "Circulating cats"
+msgstr "流通キャット"
+
+msgctxt "admin"
+msgid "Active factions + own-purse shops + reserved host. Excludes dissolved factions."
+msgstr "活動中の派閥＋独立会計の店舗＋ホスト予約枠。解散済みの派閥は除きます。"
+
+msgctxt "admin"
+msgid "Total cats in active player faction purses. The number in parentheses is the count of active factions."
+msgstr "活動中のプレイヤー派閥の所持金合計。括弧内は活動中の派閥数です。"
+
+msgctxt "admin"
+msgid "Own-purse shops"
+msgstr "独立会計の店舗"
+
+msgctxt "admin"
+msgid "Cats held separately on code-mod squads with OwnPurse enabled, instead of sharing the faction purse. Excludes dissolved factions."
+msgstr "コード MOD で OwnPurse を有効にした部隊が派閥とは別に持つ資金。解散した派閥は除きます。"
+
+msgctxt "admin"
+msgid "Reserved host"
+msgstr "ホスト予約枠"
+
+msgctxt "admin"
+msgid "Cats in the empty host faction slot (ordinal 0) when unplayed in Clans mode. Excluded from active factions and GDP."
+msgstr "クランモードでホスト派閥枠（0）が空いている場合の資金。活動中の派閥や GDP に含めません。"
+
+msgctxt "admin"
+msgid "Dissolved (inactive)"
+msgstr "解散済み（非活動）"
+
+msgctxt "admin"
+msgid "Cats left on dissolved factions, including any squad own-purse balances. Excluded from circulating cats."
+msgstr "解散済み派閥の残高。部隊の独立資金を含み、流通額からは除きます。"
+
+msgctxt "admin"
+msgid "Inflows ({1}d)"
+msgstr "流入（{1}日間）"
+
+msgctxt "admin"
+msgid "Cats created into player circulation during this window (UTC)."
+msgstr "期間中に新たにプレイヤー間で流通し始めたキャット（UTC）。"
+
+msgctxt "admin"
+msgid "Outflows ({1}d)"
+msgstr "流出（{1}日間）"
+
+msgctxt "admin"
+msgid "Cats destroyed or paid out to NPC sinks during this window (UTC)."
+msgstr "期間中に消滅したか NPC に支払われたキャット（UTC）。"
+
+msgctxt "admin"
+msgid "Transfers ({1}d)"
+msgstr "送金（{1}日間）"
+
+msgctxt "admin"
+msgid "Internal player-to-player cat moves during this window (zero net creation)."
+msgstr "期間中のプレイヤー間の送金（純増なし）。"
+
+msgctxt "admin"
+msgid "Actual balance change minus inflows, outflows, and dissolved exits inside loaded worlds. 0 means all changes are accounted for."
+msgstr "読み込んだ各ワールドの残高変化から流入・流出・解散の影響を除いた値。0 なら全変動を説明できます。"
+
+msgctxt "admin"
+msgid "Baseline resets"
+msgstr "基準残高のリセット"
+
+msgctxt "admin"
+msgid "Starting balance resets from save loads, imports, or restarts with a different circulating balance (summed across UTC days)."
+msgstr "ロード、インポート、再起動で流通額が変わり、開始残高がリセットされた回数の合計（UTC 日単位）。"
+
+msgctxt "admin"
+msgid "Window: {1} to {2} UTC."
+msgstr "期間：{1} ～ {2}（UTC）。"
+
+msgctxt "admin"
+msgid "Kind"
+msgstr "種類"
+
+msgctxt "admin"
+msgid "Source"
+msgstr "発生源"
+
+msgctxt "admin"
+msgid "Cats"
+msgstr "キャット"
+
+msgctxt "admin"
+msgid "Transactions"
+msgstr "取引回数"
+
+msgctxt "admin"
+msgid "Units"
+msgstr "数量"
+
+msgctxt "admin"
+msgid "No flows recorded in this window."
+msgstr "この期間の資金移動はありません。"
+
+msgctxt "admin"
+msgid "Channel"
+msgstr "チャネル"
+
+msgctxt "admin"
+msgid "Deals"
+msgstr "取引件数"
+
+msgctxt "admin"
+msgid "Delivered"
+msgstr "引き渡し済み"
+
+msgctxt "admin"
+msgid "Consumed"
+msgstr "消費済み"
+
+msgctxt "admin"
+msgid "Buyback cats"
+msgstr "買い戻し額"
+
+msgctxt "admin"
+msgid "No trades recorded in this window."
+msgstr "この期間の取引はありません。"
+
+msgctxt "admin"
+msgid "Factions"
+msgstr "派閥"
+
+msgctxt "admin"
+msgid "Active player factions included in the wealth distribution."
+msgstr "資産分布に含まれる活動中のプレイヤー派閥。"
+
+msgctxt "admin"
+msgid "Gini"
+msgstr "ジニ係数"
+
+msgctxt "admin"
+msgid "Wealth inequality index from 0 (equal) to 1 (all wealth held by one faction)."
+msgstr "資産格差の指標。0 は平等、1 は全資産が一派閥に集中した状態です。"
+
+msgctxt "admin"
+msgid "Median (p50)"
+msgstr "中央値（p50）"
+
+msgctxt "admin"
+msgid "Middle active faction wealth (purse plus own-purse shops)."
+msgstr "活動中の派閥の資産の中央値（派閥資金＋独立会計店舗の資金）。"
+
+msgctxt "admin"
+msgid "90th percentile wealth: 90% of active factions hold this amount or less."
+msgstr "第90百分位数。活動中の派閥の90%がこの金額以下の資産を持ちます。"
+
+msgctxt "admin"
+msgid "Mean"
+msgstr "平均値"
+
+msgctxt "admin"
+msgid "Average total wealth per active faction."
+msgstr "活動中の派閥当たりの平均総資産。"
+
+msgctxt "admin"
+msgid "Top 1 share"
+msgstr "首位の割合"
+
+msgctxt "admin"
+msgid "Share of active faction wealth held by the richest faction."
+msgstr "活動中の派閥の総資産に占める最富裕派閥の割合。"
+
+msgctxt "admin"
+msgid "Top 10% share"
+msgstr "上位10%の割合"
+
+msgctxt "admin"
+msgid "Share of active faction wealth held by the richest 10% of factions (at least 1)."
+msgstr "活動中の派閥の総資産に占める上位10%（最低1派閥）の割合。"
+
+msgctxt "admin"
+msgid "Own purse"
+msgstr "独立資金"
+
+msgctxt "admin"
+msgid "Total"
+msgstr "合計"
+
+msgctxt "admin"
+msgid "In today"
+msgstr "本日の流入"
+
+msgctxt "admin"
+msgid "Out today"
+msgstr "本日の流出"
+
+msgctxt "admin"
+msgid "No active player factions."
+msgstr "活動中のプレイヤー派閥はありません。"
+
+msgctxt "admin"
+msgid "Item"
+msgstr "アイテム"
+
+msgctxt "admin"
+msgid "Net cashflow"
+msgstr "純収支"
+
+msgctxt "admin"
+msgid "Sell rev"
+msgstr "売上額"
+
+msgctxt "admin"
+msgid "Sell units"
+msgstr "販売数"
+
+msgctxt "admin"
+msgid "Sold to NPCs"
+msgstr "NPC への売上"
+
+msgctxt "admin"
+msgid "Sold to players"
+msgstr "プレイヤーへの売上"
+
+msgctxt "admin"
+msgid "Buy spend"
+msgstr "購入費"
+
+msgctxt "admin"
+msgid "Buy units"
+msgstr "購入数"
+
+msgctxt "admin"
+msgid "Reversals"
+msgstr "取消額"
+
+msgctxt "admin"
+msgid "Avg sell"
+msgstr "平均売価"
+
+msgctxt "admin"
+msgid "Avg buy"
+msgstr "平均購入価格"
+
+msgctxt "admin"
+msgid "Other items"
+msgstr "その他のアイテム"
+
+msgctxt "admin"
+msgid "No player item trades recorded in this window."
+msgstr "この期間にプレイヤーのアイテム取引はありません。"
+
+msgctxt "admin"
+msgid "Triggers in {1} min: ≥ {2} cats gained, ≥ {3} cats and ≥ {4} growth, or ≥ {5} cats from zero. Cooldown: {6} min unless the gain doubles."
+msgstr "{1}分以内に {2} キャット以上増加、{3} キャット以上かつ {4} 以上増加、またはゼロから {5} キャット以上増加で警告。増加額が倍になる場合を除き、再通知は{6}分後。"
+
+msgctxt "admin"
+msgid "Time (UTC)"
+msgstr "時刻（UTC）"
+
+msgctxt "admin"
+msgid "Delta"
+msgstr "増減額"
+
+msgctxt "admin"
+msgid "From"
+msgstr "変動前"
+
+msgctxt "admin"
+msgid "To"
+msgstr "変動後"
+
+msgctxt "admin"
+msgid "Top source"
+msgstr "主な収入源"
+
+msgctxt "admin"
+msgid "Net transfers"
+msgstr "送金差額"
+
+msgctxt "admin"
+msgid "Detail"
+msgstr "詳細"
+
+msgctxt "admin"
+msgid "No unusual wealth growth alerts recorded in the last 30 days."
+msgstr "過去30日間に資産の異常増加の警告はありません。"
+
+msgctxt "admin"
+msgid "Economy monitoring is unavailable."
+msgstr "経済監視は利用できません。"
+
+msgctxt "admin"
+msgid "Expected change = inflows - outflows - dissolvedExits. Unattributed = (endCats - startCats) - expected change, measured continuously per loaded world. Server restarts, save loads, and imports reset the live baseline (counted in baselineResets)."
+msgstr "予想変動額＝流入−流出−解散による減少。未分類額＝終了残高−開始残高−予想変動額。読み込んだワールドごとに継続計測します。サーバー再起動、ロード、インポート時に基準残高をリセットし、回数を記録します。"
+
+msgctxt "admin"
+msgid "Gross player sales revenue minus gross player purchase spend per item record over the selected window, with same-window trade buybacks subtracted as reversals. Does not include crafting, looting, or prior inventory cost basis."
+msgstr "期間内のアイテム別のプレイヤー売上総額から購入総額を差し引き、同期間の買い戻しは取消として反映します。製作・略奪・以前の在庫の取得費用は含みません。"
+
+msgctxt "admin"
+msgid "Missing X-Meitou header."
+msgstr "X-Meitou ヘッダーがありません。"
+
+msgctxt "admin"
+msgid "Upload exceeds the 512 MB limit."
+msgstr "アップロード可能な上限の512 MBを超えています。"
+
+msgctxt "admin"
+msgid "Another save upload is already in progress."
+msgstr "別のセーブデータをアップロード中です。"
+
+msgctxt "admin"
+msgid "Upload was cancelled."
+msgstr "アップロードをキャンセルしました。"
+
+msgctxt "admin"
+msgid "That folder already exists and is not a save slot."
+msgstr "そのフォルダーはすでに存在し、セーブスロットではありません。"
+
+msgctxt "admin"
+msgid "A save with that name already exists."
+msgstr "同名のセーブデータがすでにあります。"
+
+msgctxt "admin"
+msgid "A save or load is in progress. Try again in a moment."
+msgstr "セーブまたはロード中です。しばらくしてからもう一度お試しください。"
+
+msgctxt "admin"
+msgid "Zip archive must contain quick.save at the root or inside a single top-level folder."
+msgstr "quick.save はZIPの直下か、最上位にフォルダーが1つだけある場合はその直下に置いてください。"
+
+msgctxt "admin"
+msgid "Zip archive contains a reserved file name."
+msgstr "ZIPに予約済みのファイル名が含まれています。"
+
+msgctxt "admin"
+msgid "Zip archive contains an invalid path."
+msgstr "ZIPに無効なパスが含まれています。"
+
+msgctxt "admin"
+msgid "Zip archive must contain quick.save."
+msgstr "ZIPに quick.save が必要です。"
+
+msgctxt "admin"
+msgid "Zip archive must not contain symbolic links."
+msgstr "ZIPにシンボリックリンクは含められません。"
+
+msgctxt "admin"
+msgid "Zip archive contains more than 50000 files."
+msgstr "ZIP内のファイル数が50,000個を超えています。"
+
+msgctxt "admin"
+msgid "Zip archive is empty."
+msgstr "ZIPが空です。"
+
+msgctxt "admin"
+msgid "Extracted save exceeds the 2 GB limit."
+msgstr "展開後のセーブデータが上限の2 GBを超えています。"
+
+msgctxt "admin"
+msgid "Save name cannot be empty."
+msgstr "セーブ名を入力してください。"
+
+msgctxt "admin"
+msgid "Save name is invalid or nested too deeply."
+msgstr "セーブ名が無効か、フォルダーの階層が深すぎます。"
+
+msgctxt "admin"
+msgid "Save name cannot start with a dot or use a temporary folder name."
+msgstr "セーブ名の先頭にピリオドは使えません。一時フォルダー名も使用できません。"
+
+msgctxt "admin"
+msgid "Save name cannot be placed inside another save slot."
+msgstr "別のセーブスロット内には保存できません。"
+
+msgctxt "admin"
+msgid "Central Directory corrupt."
+msgstr "ZIPのセントラルディレクトリが破損しています。"
+
+msgctxt "admin"
+msgid "End of Central Directory record could not be found."
+msgstr "ZIPのセントラルディレクトリ終端レコードが見つかりません。"
+
+msgctxt "admin"
+msgid "error: save or stop already in progress"
+msgstr "すでにセーブまたはサーバー停止の処理中です。"
+
+msgctxt "admin"
+msgid "error: save or stop in progress"
+msgstr "セーブまたはサーバー停止の処理中です。"
+
+msgctxt "admin"
+msgid "error: save timed out"
+msgstr "セーブがタイムアウトしました。"
+
+msgctxt "admin"
+msgid "error: server hub is not running"
+msgstr "サーバーハブが稼働していません。"
+
+msgctxt "admin"
+msgid "error: Busy"
+msgstr "サーバーは現在処理できません。"
+
+msgctxt "admin"
+msgid "error: BadText"
+msgstr "名前またはテキストが無効です。"
+
+msgctxt "admin"
+msgid "error: NoSuchSave"
+msgstr "セーブデータが見つかりません。"
+
+msgctxt "admin"
+msgid "error: NoSuchPlayer"
+msgstr "プレイヤーが見つかりません。"
+
+msgctxt "admin"
+msgid "error: Protected"
+msgstr "このプレイヤーは保護されています。"
+
+msgctxt "admin"
+msgid "error: NoModerationFile"
+msgstr "モデレーションファイルの読み書きに失敗しました。変更はありません。"
+
+msgctxt "admin"
+msgid "announced"
+msgstr "お知らせを送信しました。"
+
+msgctxt "admin"
+msgid "error: Failed"
+msgstr "処理に失敗しました。サーバーログを確認してください。"
+
+msgctxt "admin"
+msgid "Muted {1}."
+msgstr "{1} をミュートしました。"
+
+msgctxt "admin"
+msgid "Unmuted {1}."
+msgstr "{1} のミュートを解除しました。"
+
+msgctxt "admin"
+msgid "Kicked {1}."
+msgstr "{1} をキックしました。"
+
+msgctxt "admin"
+msgid "Warned {1}."
+msgstr "{1} に警告しました。"
+
+msgctxt "admin"
+msgid "Banned {1}."
+msgstr "{1} をアクセス禁止にしました。"
+
+msgctxt "admin"
+msgid "Unbanned {1}."
+msgstr "{1} のアクセス禁止を解除しました。"
+
+msgctxt "admin"
+msgid "Zip archive contains a duplicate entry: {1}."
+msgstr "ZIP に同じ項目が複数あります（{1}）。"
+
+msgctxt "admin"
+msgid "Zip archive contains an invalid path: {1}."
+msgstr "ZIP に無効なパスがあります（{1}）。"
+
+msgctxt "admin"
+msgid "Invalid quick.save: {1}"
+msgstr "quick.save が無効です。{1}"
+
+msgctxt "admin"
+msgid "Could not install save: {1}"
+msgstr "セーブデータを配置できませんでした。{1}"
