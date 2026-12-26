@@ -422,7 +422,9 @@ public sealed record MachineData
     public static IReadOnlyList<GameReference> Limits(GameDatabase db, GameRecord building)
     {
         var function = building.GetReferences("functionality") is [var link, ..] ? db.Find(link.TargetStringId) : null;
-        return function?.GetInt("function", -1) == ResourceStorageFunction ? building.GetReferences("limit inventory") : [];
+        if (function?.GetInt("function", -1) != ResourceStorageFunction) return [];
+
+        return [.. building.GetReferences("limit inventory").Where(r => db.Find(r.TargetStringId) is not null)];
     }
 
     /// <summary>

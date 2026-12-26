@@ -2371,7 +2371,10 @@ sealed partial class PlayerInterface(ClientSession session, Func<float, float, f
         if (Session.CurrentSnapshot.Characters.FirstOrDefault(c => c.Id == id) is not { } c) return;
         var view = Session.Camera.Current;
         c = Carrier(c);
-        Session.Camera.Place(new Vector2(c.Position.X, c.Position.Z), view.Yaw, view.Pitch, view.Distance, c.Position.Y);
+        var pos = c.InBed && Host.WorldSync.CharacterFeed.BedPositionNear(Session.CurrentSnapshot.Beds, c.Position) is { } bedPos
+            ? bedPos
+            : c.Position;
+        Session.Camera.Place(new Vector2(pos.X, pos.Z), view.Yaw, view.Pitch, view.Distance, pos.Y);
         Follow = follow ? id : null;
     }
 

@@ -124,6 +124,7 @@ public sealed partial class CaptiveSystem
     internal static Items.GroundItem? LimbFor(World world, int slot, CharacterCold cold, Items.GroundItemView? limbs = null)
     {
         if (cold.Mouth is not null || cold.PickingUpItem is not null || cold.Medical is not { } med) return null;
+        if ((cold.Orders & CharacterOrders.Hold) != 0) return null;
         if (cold.Age > 0.9f && (med.Fed > 0 || med.Hunger > 2.75f)) return null;
 
         var at = world.Characters.Next[slot].Position;
@@ -147,14 +148,16 @@ public sealed partial class CaptiveSystem
     /// 0.3 for one of the player's squads over age 0.4; 0 for the player's adults (over 0.95). Any desire above 0 plays (it beats IDLE's 0.1).
     /// </summary>
     internal static float PlayDesire(World world, CharacterCold c) =>
-        c.Mouth is null || world.Players.Includes(c) && c.Age > 0.95f ? 0 : world.Players.Includes(c) && c.Age > 0.4f ? 0.3f : 1.1f;
+        c.Mouth is null || (c.Orders & CharacterOrders.Hold) != 0 || world.Players.Includes(c) && c.Age > 0.95f ? 0
+        : world.Players.Includes(c) && c.Age > 0.4f ? 0.3f : 1.1f;
 
     /// <summary>
-    /// 279's desire (<c>AI::scoreDogPlayingChase</c>): 1.2 for an NPC animal; of the player's squads 0 for an adult (over 0.95), 0.3 over 0.2, 0.6
-    /// younger.
+    /// 279's desire (<c>AI::scoreDogPlayingChase</c>): 1.2 for an NPC animal; of the player's squads 0 for an adult (over 0.95) or on Hold, 0.3 over
+    /// 0.2, 0.6 younger.
     /// </summary>
     internal static float ChaseDesire(World world, CharacterCold c) =>
-        !world.Players.Includes(c) ? 1.2f
+        (c.Orders & CharacterOrders.Hold) != 0 ? 0
+        : !world.Players.Includes(c) ? 1.2f
         : c.Age > 0.95f ? 0
         : c.Age > 0.2f ? 0.3f
         : 0.6f;
@@ -188,9 +191,9 @@ public sealed partial class CaptiveSystem
     }
 
     /// <summary>
-    /// <c>Task_DogLimbRunningPlay</c> (278): while it holds the limb the dog sprints in random legs of 1000-1400, a new one when under 200 is left or
-    /// it stopped. Over when its mouth is empty (A !149). Engine choice: the first leg too is random (the original runs it
-    /// 80-180 past the centroid of who it senses, away from them).
+    /// <c>Task_DogLimbRunningPlay</c> (278): while it holds the limb the dog sprints in random legs (anchored near its squad for player dogs so they
+    /// play locally rather than chaining unbounded 1000-1400 unit sprints across the continent, #3726), a new one when under 200 is left or it
+    /// stopped. Over when its mouth is empty (A !149).
     /// </summary>
     bool StepPlay(World world, CaptiveJob j, int w, CharacterCold wc)
     {
@@ -202,9 +205,47 @@ public sealed partial class CaptiveSystem
         ulong h = Rng.Hash(world.Seed, (ulong)Rng.Key(j.Worker), RngPurpose.Slow, AnimalSalt ^ (ulong)j.Walks++ << 8);
         var dir = new Vector2(Rng.Float(h) * 2 - 1, Rng.Float(h ^ 0x9E3779B97F4A7C15) * 2 - 1);
         dir = dir.LengthSquared() > 1e-6f ? Vector2.Normalize(dir) : Vector2.UnitX;
-        float leg = PlayLeg + PlayLegRandom * Rng.Float(h ^ 0x5851F42D4C957F2D);
-        TaskStart.Walk(world, w, new Vector2(n.Position.X, n.Position.Z) + dir * leg, SpeedMode.Run, RowOf(j.Kind), TaskSource.Goal);
+
+        Vector2 goal;
+        if (world.Players.Includes(wc))
+        {
+            var anchor = PlayAnchor(world, w, wc);
+            float leg = 80f + 100f * Rng.Float(h ^ 0x5851F42D4C957F2D);
+            goal = anchor + dir * leg;
+        }
+        else
+        {
+            float leg = PlayLeg + PlayLegRandom * Rng.Float(h ^ 0x5851F42D4C957F2D);
+            goal = new Vector2(n.Position.X, n.Position.Z) + dir * leg;
+        }
+
+        TaskStart.Walk(world, w, goal, SpeedMode.Run, RowOf(j.Kind), TaskSource.Goal);
         return true;
+    }
+
+    /// <summary>
+    /// Play anchor for a player animal: the nearest awake humanoid squadmate's position, else the animal's own current position, so limb-playing
+    /// legs stay near the player's group instead of wandering across the map.
+    /// </summary>
+    static Vector2 PlayAnchor(World world, int slot, CharacterCold cold)
+    {
+        var table = world.Characters;
+        var self = table.Next[slot].Position;
+        if (cold.SquadId < 0 || world.Squads.Find(cold.SquadId) is not { } squad) return new Vector2(self.X, self.Z);
+
+        Vector2? best = null;
+        float bestD2 = float.MaxValue;
+        foreach (var member in squad.Members)
+        {
+            if (!table.TryResolveNext(member, out int s) || s == slot || !table.Next[s].Alive) continue;
+            if (table.Cold(s) is not { Fighter.IsAnimal: false, Medical.Incapacitated: false }) continue;
+
+            var p = table.Next[s].Position;
+            float d2 = Vector3.DistanceSquared(self, p);
+            if (d2 < bestD2) (best, bestD2) = (new Vector2(p.X, p.Z), d2);
+        }
+
+        return best ?? new Vector2(self.X, self.Z);
     }
 
     /// <summary>
