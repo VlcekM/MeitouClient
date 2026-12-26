@@ -12,22 +12,89 @@ namespace Meitou.Game.Ui.Hud;
 /// </summary>
 internal sealed class CraftBillDetails
 {
+    /// <summary>
+    /// The bill name input's identity.
+    /// </summary>
     static readonly ulong NameId = KitMotion.Id(0x74E0u);
+
+    /// <summary>
+    /// The fixed-amount input's identity.
+    /// </summary>
     static readonly ulong FixedAmountId = KitMotion.Id(0x74E2u);
+
+    /// <summary>
+    /// The stock-target input's identity.
+    /// </summary>
     static readonly ulong StockAmountId = KitMotion.Id(0x74E4u);
+
+    /// <summary>
+    /// The unpause-threshold input's identity.
+    /// </summary>
     static readonly ulong ResumeId = KitMotion.Id(0x74E6u);
+
+    /// <summary>
+    /// The item pane scroll identity.
+    /// </summary>
     static readonly ulong ItemScrollId = KitMotion.Id(0x74F0u);
+
+    /// <summary>
+    /// The per-item ingredients list scroll identity.
+    /// </summary>
     static readonly ulong IngredientScrollId = KitMotion.Id(0x74F1u);
+
+    /// <summary>
+    /// The bill-totals list scroll identity.
+    /// </summary>
     static readonly ulong TotalsScrollId = KitMotion.Id(0x74F2u);
+
+    /// <summary>
+    /// The bill settings scroll identity.
+    /// </summary>
     static readonly ulong SettingsScrollId = KitMotion.Id(0x74F3u);
+
+    /// <summary>
+    /// The inner stats list layout identity.
+    /// </summary>
     static readonly ulong StatsLayoutId = KitMotion.Id(0x74F4u);
 
+    /// <summary>
+    /// Divider tint between ingredient rows and before the total craft time.
+    /// </summary>
+    static readonly Vector4 MaterialSeparator = UiTokens.Rgba(93, 58, 38, 0.63f);
+
+    /// <summary>
+    /// Bill settings when Details opened, used to detect whether the player edited the fixed amount.
+    /// </summary>
     CraftBillSettings _initial = new("", 1);
+
+    /// <summary>
+    /// Draft bill name.
+    /// </summary>
     string _name = "";
+
+    /// <summary>
+    /// Draft fixed remaining quantity.
+    /// </summary>
     int _fixed;
+
+    /// <summary>
+    /// Draft stock target quantity.
+    /// </summary>
     int _target;
+
+    /// <summary>
+    /// Draft unpause threshold.
+    /// </summary>
     int _resume;
+
+    /// <summary>
+    /// Whether the draft uses stock-target mode instead of fixed-amount mode.
+    /// </summary>
     bool _stockMode;
+
+    /// <summary>
+    /// Whether the stock-mode draft uses an unpause threshold.
+    /// </summary>
     bool _useResume;
 
     /// <summary>
@@ -308,8 +375,6 @@ internal sealed class CraftBillDetails
     /// </summary>
     internal static int RemainingUnits(bool stockMode, int fixedAmount, int initialAmount, int liveAmount, int stockTarget, int currentStock) =>
         stockMode ? Math.Max(0, stockTarget - currentStock) : fixedAmount == initialAmount ? liveAmount : fixedAmount;
-
-    static readonly Vector4 MaterialSeparator = UiTokens.Rgba(93, 58, 38, 0.63f);
 
     /// <summary>
     /// Shares the ingredient artwork, striping and scrolling between per-item and total quantities.

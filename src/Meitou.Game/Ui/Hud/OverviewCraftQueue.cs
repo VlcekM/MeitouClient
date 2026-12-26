@@ -42,9 +42,13 @@ internal sealed class OverviewCraftQueue
     public int HoveredIndex { get; private set; } = -1;
 
     /// <summary>
-    /// The bill selected for copying and the bill whose Details button was clicked this frame.
+    /// The bill selected for copying.
     /// </summary>
     public Guid? SelectedBill { get; set; }
+
+    /// <summary>
+    /// The bill whose Details button was clicked this frame.
+    /// </summary>
     public Guid? DetailsRequested { get; private set; }
 
     /// <summary>

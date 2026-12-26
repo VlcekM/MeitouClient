@@ -204,12 +204,24 @@ public readonly record struct CraftStationView(string Site, string Name)
 public sealed record CraftOptionView(string Key, string Name, CraftKind Kind, int Level, float Hours,
     IReadOnlyList<(string Name, float PerItem)> Inputs, bool Unlocked)
 {
+    /// <summary>
+    /// Item record ids matching <see cref="Inputs"/> in order.
+    /// </summary>
     public IReadOnlyList<string> IngredientRecords { get; init; } = [];
 
+    /// <summary>
+    /// Research entries that unlock the item, as (name, tech level).
+    /// </summary>
     public IReadOnlyList<(string Name, int Level)> ItemResearch { get; init; } = [];
 
+    /// <summary>
+    /// Research entries that unlock the weapon model, as (name, tech level).
+    /// </summary>
     public IReadOnlyList<(string Name, int Level)> ModelResearch { get; init; } = [];
 
+    /// <summary>
+    /// Mod name that defined the item, or null for base game content.
+    /// </summary>
     public string? AddedBy { get; init; }
 
     /// <summary>
@@ -244,7 +256,14 @@ public sealed record CraftOptionView(string Key, string Name, CraftKind Kind, in
 /// </summary>
 public readonly record struct CraftPrediction(int Quality, string? Model, bool ModelChanged, int MaterialCost, int Critical)
 {
+    /// <summary>
+    /// Predicted weapon model record id, when crafting a weapon.
+    /// </summary>
     public string? ModelId { get; init; }
+
+    /// <summary>
+    /// Predicted weapon model level, when crafting a weapon.
+    /// </summary>
     public int ModelLevel { get; init; }
 }
 

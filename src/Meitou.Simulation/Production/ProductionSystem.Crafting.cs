@@ -188,10 +188,20 @@ public sealed partial class ProductionSystem
                 craft.BillStock = stock;
 
             var before = craft.NextCraft;
+            bool latchChanged = false;
             foreach (var job in craft.Queue)
-                if (job.Bill is { } bill) job.Bill = bill.WithStock(stock.GetValueOrDefault(job.Option.Item));
+            {
+                if (job.Bill is not { } bill) continue;
+
+                var updated = bill.WithStock(stock.GetValueOrDefault(job.Option.Item));
+                if (updated == bill) continue;
+
+                job.Bill = updated;
+                latchChanged = true;
+            }
 
             if (craft.NextCraft is { } next && next != before) Bind(world, machine, craft, next);
+            if (latchChanged) world.Machines.Touch();
         }
     }
 

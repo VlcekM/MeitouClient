@@ -18,9 +18,9 @@ sealed class CraftStationViews(Func<World, Machine, BuildSite?> standing, Produc
     #region The stations
 
     /// <summary>
-    /// A standing station: its machine's site id and its site, with all that says who lists it and under which name.
+    /// A standing station: its machine's site id and its site, with all that says who lists it, its town, and under which name.
     /// </summary>
-    readonly record struct Station(string Machine, BuildSite Site, string Name, string Record, int Owner, AccessTier Tier, int Tenant);
+    readonly record struct Station(string Machine, BuildSite Site, string Name, string Record, int Owner, AccessTier Tier, int Tenant, int Town);
 
     /// <summary>
     /// The batch <see cref="_stations"/> was found in (0: outside any, so found again at the next call).
@@ -75,7 +75,7 @@ sealed class CraftStationViews(Func<World, Machine, BuildSite?> standing, Produc
             if (standing(world, m) is not { } site) continue;
 
             var station = new Station(m.Site, site, site.Name, site.Record, site.Owner, site.UseAccess,
-                world.Players.InnRentals.TenantOfSite(site.Id));
+                world.Players.InnRentals.TenantOfSite(site.Id), site.Town);
             if (count >= same || _stations[count] != station)
             {
                 CutAt(count);
@@ -125,8 +125,8 @@ sealed class CraftStationViews(Func<World, Machine, BuildSite?> standing, Produc
     {
         if (_views[i] is { } made) return made;
 
-        var (machine, site) = _stations[i];
-        var view = new CraftStationView(machine, nameOf(site)) { Town = site.Town };
+        var station = _stations[i];
+        var view = new CraftStationView(station.Machine, nameOf(station.Site)) { Town = station.Town };
         _views[i] = view;
         return view;
     }

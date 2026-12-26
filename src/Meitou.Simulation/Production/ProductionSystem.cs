@@ -1794,10 +1794,11 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
 
         float dt = world.TickSeconds;
         RefreshCraftBills(world);
+        long machinesBefore = world.Machines.Version;
         FrontUnheld(world);
         StepMachines(world, dt);
         OperatorsStep(world, dt);
-        RefreshCraftBills(world);
+        if (world.Machines.Version != machinesBefore) RefreshCraftBills(world);
         long tPrePower = SimDiag ? Stopwatch.GetTimestamp() : 0;
         PowerTick(world, dt);
         long tPower = SimDiag ? Stopwatch.GetTimestamp() : 0;

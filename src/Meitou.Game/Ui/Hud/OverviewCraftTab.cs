@@ -202,17 +202,22 @@ internal sealed class OverviewCraftTab
         foreach (var item in layout)
         {
             var rowR = new UiRect(innerR.X, innerR.Y + item.Y - scroll, innerR.Width, item.Height);
-            if (rowR.Y + rowR.Height < innerR.Y || rowR.Y > innerR.Y + innerR.Height) continue;
+            if (rowR.Y + rowR.Height <= rowsTop || rowR.Y > innerR.Y + innerR.Height) continue;
 
+            // Rows clipped by the pinned header must not take hover or clicks beneath it.
+            bool blocked = canvas.Input.BlockedByWindow;
+            canvas.Input.BlockedByWindow |= canvas.Input.Pointer.Y < rowsTop;
             if (item.Station is not { } st)
             {
                 DrawGroupHeader(canvas, KitMotion.Id(0x7408u, item.Group), rowR, groups[item.Group], s);
+                canvas.Input.BlockedByWindow = blocked;
                 continue;
             }
 
             bool selected = st.Site == prod.CraftStation;
             if (canvas.ForgedButton(KitMotion.Id(0x7410u, item.Index), rowR, prod.StationName(st), selected: selected, fontSize: 12f, uppercase: false))
                 prod.CraftStation = st.Site;
+            canvas.Input.BlockedByWindow = blocked;
         }
 
         canvas.Renderer.PopClip();

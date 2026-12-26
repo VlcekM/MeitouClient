@@ -16,13 +16,34 @@ namespace Meitou.Game.Host;
 /// </summary>
 sealed class CraftItemPreviews(GameHost host)
 {
+    /// <summary>
+    /// Draw key bit separating crafting mannequin instances from live characters and other preview systems.
+    /// </summary>
     const long MannequinKeyBit = 1L << 50;
 
+    /// <summary>
+    /// Pending or built mannequin preview for one armour item key.
+    /// </summary>
     sealed record Mannequin(IconKey Item, long Key, (float Centre, float Height) Framing, Task<CharacterAppearance?> Look);
 
+    /// <summary>
+    /// Game database the cached mannequin was built from.
+    /// </summary>
     GameDatabase? _db;
+
+    /// <summary>
+    /// Current armour mannequin request, if any.
+    /// </summary>
     Mannequin? _mannequin;
+
+    /// <summary>
+    /// Whether the current frame wants the armour mannequin rendered into the portrait atlas.
+    /// </summary>
     bool _showArmour;
+
+    /// <summary>
+    /// Monotonic counter keeping each mannequin's draw key unique.
+    /// </summary>
     uint _serial;
 
     /// <summary>
