@@ -247,7 +247,8 @@ internal static class MeitouPanelHelpers
     /// Draws a building icon for <paramref name="buildingRecord"/> aspect-fitted inside <paramref name="box"/> using the shared
     /// <see cref="UiPainter"/> icon pipeline (Vulkan and Metal); returns <see langword="true"/> when the texture was ready and drawn.
     /// </summary>
-    public static bool TryDrawBuildingIcon(KitCanvas canvas, PlayerInterface player, string buildingRecord, UiRect box, float radius = 0f)
+    public static bool TryDrawBuildingIcon(KitCanvas canvas, PlayerInterface player, string buildingRecord, UiRect box, float radius = 0f,
+        Vector4? tint = null, float grayscale = 0f)
     {
         if (string.IsNullOrEmpty(buildingRecord) || player.UiTextures is not { } textures) return false;
 
@@ -256,30 +257,47 @@ internal static class MeitouPanelHelpers
         if (textures.TryGetIconSampled(file, rendered) is not { } tex) return false;
 
         var fit = FitAspect(box, tex.Width, tex.Height);
-        canvas.Renderer.Texture(tex.Sampled, fit, new Vector4(0f, 0f, 1f, 1f), Vector4.One, radius: radius, flipV: tex.FlipV);
+        canvas.Renderer.Texture(tex.Sampled, fit, new Vector4(0f, 0f, 1f, 1f), tint ?? Vector4.One, radius: radius, flipV: tex.FlipV,
+            grayscale: grayscale);
         return true;
+    }
+
+    /// <summary>
+    /// Resolves a building or item icon for <paramref name="unlock"/> using the shared <see cref="UiPainter"/> icon pipeline (Vulkan and Metal),
+    /// returning <see langword="null"/> until the texture is ready on the GPU.
+    /// </summary>
+    public static (Rendering.Gpu.SampledTexture Sampled, int Width, int Height, bool FlipV)? TryResolveUnlockIcon(PlayerInterface player,
+        ResearchUnlockPreview unlock)
+    {
+        if (string.IsNullOrEmpty(unlock.RecordId) || player.UiTextures is not { } textures) return null;
+
+        if (unlock.Field == "enable buildings")
+        {
+            string? bFile = player.Build.Services?.IconFile(unlock.RecordId);
+            string? bRendered = bFile is null ? UiPainter.RenderedBuildingIconTexture(unlock.RecordId) : null;
+            return textures.TryGetIconSampled(bFile, bRendered);
+        }
+
+        string mat = unlock.MaterialId ?? "";
+        if (player.ItemCells.ItemIcons?.Choose(unlock.RecordId, mat) is not { } choice) return null;
+
+        string? file = choice.Source == ItemIconSource.File ? choice.File : null;
+        string? rendered = choice.Source == ItemIconSource.Render ? UiPainter.RenderedIconTexture(unlock.RecordId, mat, choice.Colour) : null;
+        return textures.TryGetIconSampled(file, rendered);
     }
 
     /// <summary>
     /// Draws a building or item icon for <paramref name="unlock"/> aspect-fitted inside <paramref name="box"/> using the shared
     /// <see cref="UiPainter"/> icon pipeline (Vulkan and Metal); returns <see langword="true"/> if the icon texture is ready and drawn.
     /// </summary>
-    public static bool TryDrawUnlockIcon(KitCanvas canvas, PlayerInterface player, ResearchUnlockPreview unlock, UiRect box, float radius = 0f)
+    public static bool TryDrawUnlockIcon(KitCanvas canvas, PlayerInterface player, ResearchUnlockPreview unlock, UiRect box, float radius = 0f,
+        Vector4? tint = null, float grayscale = 0f)
     {
-        if (string.IsNullOrEmpty(unlock.RecordId) || player.UiTextures is not { } textures) return false;
-
-        if (unlock.Field == "enable buildings")
-            return TryDrawBuildingIcon(canvas, player, unlock.RecordId, box, radius);
-
-        string mat = unlock.MaterialId ?? "";
-        if (player.ItemCells.ItemIcons?.Choose(unlock.RecordId, mat) is not { } choice) return false;
-
-        string? file = choice.Source == ItemIconSource.File ? choice.File : null;
-        string? rendered = choice.Source == ItemIconSource.Render ? UiPainter.RenderedIconTexture(unlock.RecordId, mat, choice.Colour) : null;
-        if (textures.TryGetIconSampled(file, rendered) is not { } tex) return false;
+        if (TryResolveUnlockIcon(player, unlock) is not { } tex) return false;
 
         var fit = FitAspect(box, tex.Width, tex.Height);
-        canvas.Renderer.Texture(tex.Sampled, fit, new Vector4(0f, 0f, 1f, 1f), Vector4.One, radius: radius, flipV: tex.FlipV);
+        canvas.Renderer.Texture(tex.Sampled, fit, new Vector4(0f, 0f, 1f, 1f), tint ?? Vector4.One, radius: radius, flipV: tex.FlipV,
+            grayscale: grayscale);
         return true;
     }
 
