@@ -276,6 +276,7 @@ An item added to the inventory of a player-faction building the original makes a
 10, 14, 26, so a resource storage such as the Weapon Cabinet, a crafting bench or a furnace, not a function 13 general storage) loses its mark, whoever
 puts it in: the section auto-add `FUN_14074c8b0` and a drag's drop `FUN_140715560` set the null owner (**Verified**, decompile; the classes from the
 factory `FUN_14057cc70` and the vtables). Meitou: `HeldItemTheft.ClearsMarks` (drag, right click `StoreMark`, a hauler's `Deposit`), #2066.
+The two manual transfers use the issuing seat's faction; hauling uses the character's human faction, even without a connected seat.
 
 Meitou: `CrimeSystem.IsStealing` (character and container overloads) gates `Pickpocket`, `Steal` and the marks (`MarksTheft`, container takes);
 the player's-windows and trade terms are the callers' own-faction tests and the separate trade window.

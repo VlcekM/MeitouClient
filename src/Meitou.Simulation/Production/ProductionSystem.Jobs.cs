@@ -1714,7 +1714,7 @@ public sealed partial class ProductionSystem
             return;
         }
 
-        bool clears = Player.HeldItemTheft.ClearsMarks(world, store.Site);
+        bool clears = Player.HeldItemTheft.ClearsMarks(world, world.Players.OfCharacter(cold), store.Site);
         foreach (var item in items)
         {
             var mark = item.Mark;
