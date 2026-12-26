@@ -16,11 +16,12 @@ public sealed partial class ModFrame
     internal string? CurrentMod { get; set; }
 
     /// <summary>
-    /// Releases every view and camera hold owned by <paramref name="mod"/>, and the objects it outlined this frame.
+    /// Releases every view, camera and interface hold owned by <paramref name="mod"/>, and the objects it outlined this frame.
     /// </summary>
     internal void ReleaseAll(string mod)
     {
         _host.Interiors.ReleaseMod(mod);
+        _host.Modding.Mods?.HiddenHolds.ReleaseMod(mod);
         _host.Modding.Mods?.Outlines.Drop(mod);
     }
 

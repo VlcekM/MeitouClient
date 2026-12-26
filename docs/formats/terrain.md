@@ -143,7 +143,8 @@ stay explicit. Sun trajectory derives latitude/sunrise/sunset and sky controller
 ## Expression reference
 
 - World coordinates: `height = raw × 9800 / 65535`; `zone = floor(x / S) + 32`
-- Layer model: `slope = 1 − normal.y`; `uv = p.xz / 5000 × tiling`; `v = 1 − p.y / 5000`; `binormal = normalize(n × (−1, 0, 0))`; `tangent = binormal × n`
+- Layer model: `slope = 1 − normal.y`; a slope range's weight = `smoothstep(min − fade, min, slope) × smoothstep(max + fade, max, slope)`, so it is half drawn at `min − fade / 2`; the
+  layers lie over each other in the order base, grass, slope, dirt, road, cliff; `uv = p.xz / 5000 × tiling`; `v = 1 − p.y / 5000`; `binormal = normalize(n × (−1, 0, 0))`; `tangent = binormal × n`
 - Placement: `waterHeightRel = waterHeight − origin.y`
 - Sun path: `a = phase × π`
 - Atmosphere: `pFogParams = (D, 0.06 D, min(D, 0.6 D), 0)`

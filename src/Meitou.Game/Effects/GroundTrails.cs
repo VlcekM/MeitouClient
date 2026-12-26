@@ -9,13 +9,15 @@ using Meitou.Game.Rendering.Gpu;
 using Meitou.Game.Rendering.Terrain;
 using Meitou.Simulation;
 using Meitou.Simulation.Session;
+using static Meitou.Modding.FiniteVectors;
 
 namespace Meitou.Game.Effects;
 
 /// <summary>
 /// The ground trails and real body-contact imprints (docs/render-terrain.md "Ground trails"): with the <c>trails</c> switch on, characters near what
 /// the camera looks at press marks into soft ground from their posed capsules and meshes, read from the shown snapshots and the posed bodies only,
-/// and human footfalls are raised for the blood prints even while trails are off. Display only: the simulation is not affected and nothing is saved.
+/// and human footfalls are raised for the blood prints even while trails are off. The mods' marks (<see cref="PressGround"/>) go by the same rules.
+/// Display only: the simulation is not affected and nothing is saved.
 /// </summary>
 sealed class GroundTrails(GameHost host)
 {
@@ -30,6 +32,21 @@ sealed class GroundTrails(GameHost host)
     /// The furrow of a crawling or sliding body: one every this many units, its length and width.
     /// </summary>
     const float DragStep = 1.2f, DragLength = 3, DragWidth = 3;
+
+    /// <summary>
+    /// The most marks a frame takes from the mods, all of them together (<see cref="PressGround"/>); the characters' are not counted.
+    /// </summary>
+    const int MaxModMarks = 256;
+
+    /// <summary>
+    /// The longest and widest mark a mod makes (units), half the fine image's side: the image repeats, and a larger mark could lie over itself.
+    /// </summary>
+    const float MaxModMark = TerrainTrailRenderer.Side * TerrainTrailRenderer.FineTexel / 2;
+
+    /// <summary>
+    /// The marks the mods made since the last <see cref="UpdateTrails"/>.
+    /// </summary>
+    int _modMarks;
 
     /// <summary>
     /// The GPU context the trail renderer is made on once trails are first drawn; null before the GPU is up.
@@ -195,6 +212,7 @@ sealed class GroundTrails(GameHost host)
     /// </summary>
     internal void UpdateTrails()
     {
+        _modMarks = 0;
         bool marks = TerrainTrails.Enabled && _trailContext is not null;
         bool prints = host.BloodDecals.WantsFootfalls;
         if ((!marks && !prints) || host.Scene.Database is not { } db)
@@ -221,6 +239,31 @@ sealed class GroundTrails(GameHost host)
             foreach (var (key, w) in _walkers)
                 if (w.Frame != _trailFrame) _walkers.Remove(key);
     }
+
+    /// <summary>
+    /// A mod's mark in the ground under <paramref name="at"/> (<see cref="Modding.ModContext.PressGround"/>), made as a character's is
+    /// (<see cref="Press"/>); false when it was not. The mods' frame comes after <see cref="UpdateTrails"/> and before the marks are drawn.
+    /// </summary>
+    internal bool PressGround(Vector3 at, Vector2 along, float length, float width, float depth, TrailKind kind)
+    {
+        if (!TerrainTrails.Enabled || host.Gpu is not { Trails: { } trails } || host.Scene.Database is not { } db) return false;
+        if (_modMarks == MaxModMarks || !Markable(at, along, length, width, depth, kind)) return false;
+
+        var stamp = new TrailStamp(new Vector2(at.X, at.Z), Vector2.Normalize(along), length, width, MathF.Min(depth, 1), kind);
+        if (!Press(trails, host.Sound.GroundSurfacesOf(db), at, stamp)) return false;
+
+        _modMarks++;
+        return true;
+    }
+
+    /// <summary>
+    /// Whether a mod's mark can be made at all: of a kind with a shape of its own (an imprint is a character's mesh), its values finite, its size and
+    /// depth above 0 and the size within <see cref="MaxModMark"/>, in the trail renderer's reach.
+    /// </summary>
+    bool Markable(Vector3 at, Vector2 along, float length, float width, float depth, TrailKind kind) =>
+        kind is TrailKind.Drag or TrailKind.Press or TrailKind.Plough
+        && length is > 0 and <= MaxModMark && width is > 0 and <= MaxModMark && depth > 0
+        && Finite(at) && Finite(along) && along.LengthSquared() > 1e-8f && !OutOfReach(at);
 
     /// <summary>
     /// Counts the trail frame and measures <see cref="_trailDt"/>, clamped to 0.5 ms to 0.1 s.
@@ -280,13 +323,10 @@ sealed class GroundTrails(GameHost host)
     void GatherWalkers(bool marks)
     {
         _nearCount = 0;
-        var focus = host.Camera.Target;
         float alpha = host.Session.SimulationAlpha;
         foreach (var c in host.Session.CurrentSnapshot.Characters)
         {
-            var flat = new Vector2(c.Position.X - focus.X, c.Position.Z - focus.Z);
-            if (flat.LengthSquared() > TerrainTrailRenderer.Reach * TerrainTrailRenderer.Reach || c.Appearance is null)
-                continue;
+            if (OutOfReach(c.Position) || c.Appearance is null) continue;
             if (!c.CarriedBy.IsNone || c.InBed || c.Imprisoned) continue;
             if (!marks && !host.BloodDecals.WantsFootfallsOf(c)) continue;
 
@@ -299,6 +339,15 @@ sealed class GroundTrails(GameHost host)
             if (!_walkers.TryGetValue(key, out var last)) _walkers[key] = last = new Walker();
             _near[_nearCount++].Set(c, key, shown, last);
         }
+    }
+
+    /// <summary>
+    /// Whether <paramref name="at"/> is, seen from above, further from the camera's target than the trail renderer keeps marks.
+    /// </summary>
+    bool OutOfReach(Vector3 at)
+    {
+        var focus = host.Camera.Target;
+        return new Vector2(at.X - focus.X, at.Z - focus.Z).LengthSquared() > TerrainTrailRenderer.Reach * TerrainTrailRenderer.Reach;
     }
 
     /// <summary>
@@ -334,19 +383,23 @@ sealed class GroundTrails(GameHost host)
     }
 
     /// <summary>
-    /// Queues a mark where the ground takes one: soft, above the water, and right under what pressed it (not from a floor or a roof).
+    /// Queues a mark where the ground takes one: soft, above the water, and right under what pressed it (not from a floor or a roof). False when it
+    /// takes none.
     /// </summary>
-    void Press(TerrainTrailRenderer? trails, GroundSurfaces ground, Vector3 at, in TrailStamp stamp)
+    bool Press(TerrainTrailRenderer? trails, GroundSurfaces ground, Vector3 at, in TrailStamp stamp)
     {
-        if (trails is null || (stamp.Kind == TrailKind.Imprint && trails.ImprintsFull)) return;
+        if (trails is null || (stamp.Kind == TrailKind.Imprint && trails.ImprintsFull)) return false;
 
         float height = host.Gpu.Terrain.HeightAt(stamp.Centre.X, stamp.Centre.Y);
         if (at.Y - height > MarkAboveGround || height < WorldWater.Height || host.Session.InsideCutRoom(at))
-            return;
+            return false;
 
         var (type, texture) = ground.LayerAt(stamp.Centre.X, stamp.Centre.Y);
         float soft = type < 0 ? 0 : (_groundSoftness ??= new GroundSoftness(host.Install, host.Scene.Database!)).Of(type, texture);
-        if (soft > 0) trails.Stamp(stamp with { Strength = stamp.Strength * soft });
+        if (!(soft > 0)) return false;
+
+        trails.Stamp(stamp with { Strength = stamp.Strength * soft });
+        return true;
     }
 
     #endregion

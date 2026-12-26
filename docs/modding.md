@@ -1685,10 +1685,19 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
   the pause key's pause (the speed it resumes at is stored) and `Pause(false)` its resume (only while the speed is 0). `HoldPause()` returns a
   `ModPauseHold` for a mod's window: the first hold of all mods keeps the player's speeds, each hold pauses the game when it runs, and
   releasing the last (`Release()` or `Dispose()`) puts the kept speeds back while the game is still paused, so a speed the player chose
-  meanwhile stays; a new session drops the holds (`Held` false). Refused calls answer false, 0, none or null. The clock decides only how
-  many fixed ticks a frame runs, so speed never changes a tick's result or the state hash. Engine API, not in the original. **Observed**
-  with a scratch program against a stub interface (speeds, pause and resume, nested holds, a player's speed kept, a new session, off-thread
-  refusal); no test yet.
+  meanwhile stays. A load or a new game ends the holds the same way, before its own pause (`Held` false). Refused calls answer false, 0,
+  none or null. The clock decides only how many fixed ticks a frame runs, so speed never changes a tick's result or the state hash. Engine
+  API, not in the original. **Observed** with a scratch program against a stub interface (speeds, pause and resume, nested holds, a player's
+  speed kept, another world, off-thread refusal) and in a running game (holds over loads, *Pause after loading* on and off); no test yet.
+- **Hiding the interface:** `context.Interface.HoldHidden()` hides the game's interface as F7 does while a view of the mod's own takes the
+  screen (a map, a cinematic), and returns a `ModHiddenHold`; an overlay root with `ShowWithHudHidden` is still drawn. Several mods may hold it:
+  it is back once the last hold is released (`Release()` or `Dispose()`) and the player has not hidden it too. The player always wins: F7,
+  `hud show` and Esc (which then goes on to `AddKeyInput` and the game menu) bring it back and drop every mod's hold. A load or a new game drops
+  them too, and a fault in a mod's frame or key callback that mod's own. `Held` is then false; don't hold again for the same view. Photo mode
+  leaves the holds alone. Hold it where the view's nodes are made, but release it from the mod's frame (`AddFrame`) as well: no nodes are made
+  under `--no-gpu` while the interface is hidden, in the cinema's clean picture or in recorded frames. Host thread; null when refused. Display
+  state only: nothing enters the state hash or a save. Engine API, not in the original. **Observed** with a scratch program on the game's own
+  session and interface, both styles (two mods' holds, F7, `hud show`, Esc, photo mode's switch, another world, both faults, an off-thread call).
 - **Screen controls:** in `Register`, `registration.AddScreenControls(screen, anchorWidget, placement, context => node)` adds a `UiNode` tree
   to a faithful screen (its id as the interface registers it, e.g. `stats`, `inventory`, `dialogue`, `bench`, or its kind: a pinned inventory
   is `inventory`) or the HUD (`UiScreens.Hud`; the time controls are `TimeMoneyPanel`), laid out against the arranged widget named
@@ -1750,6 +1759,13 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
   runs). Several mods may each use their own files at once. A source that throws or gives a marker with a group the marker set lacks (with an
   image: a group neither empty nor in the set), a point, tint or size not finite, a size not above 0 or a zoom level outside 0 to 2 is logged
   once and dropped.
+- **Map lines:** `UiRegistration.AddMapLines(lines)` draws lines on the world map in both interface styles, over the map image and its roads
+  and under every marker (a route, a border, a patrol's beat). `lines` is asked as a marker source is, with the same `UiMapContext`, and returns
+  `UiMapLine`s: the world points (X, Z) the line goes through, its colour (RGBA, 0 to 1), its width in pixels at UI scale 1 and the least zoom
+  level it shows at. Pieces too short to see at the map's zoom are left out, so one array of points serves every zoom and may be kept between
+  frames; corners are not rounded, and fewer than two points draw nothing. A source that throws or gives a line without a points array, a
+  point, colour or width not finite, a width not above 0 or a zoom level outside 0 to 2 is logged once and dropped. Engine API, not in the
+  original. **Observed** (2026-12-26, macOS Metal, both styles): the whole map and zoomed in, with and without roads.
 - **Overhead name tags:** `registration.AddNameTagOverrides(context => override)` controls and customises overhead character name tags in both
   UI styles (`StealthView.AddNameTags` and `StealthView.TagClearance`, so speech bubbles adjust clearance to match). The source runs on the host
   thread each frame for each living, on-screen character within tag range (skipping characters hidden by stealth or undrawn non-viewer
@@ -1826,8 +1842,8 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
   `ScreenToMap`/`MapToScreen` for map points 0..1, `ScreenToWorld`/`WorldToScreen` and the static `MapToWorld`/`WorldToMap` for world X, Z),
   `Snapshot`, `Tick` and `Enqueue`. Returning true takes the press or key from the game (no pan, no move order, no hotkey); the first handler in
   registration order that takes it ends the round. It runs on the host thread and must not touch the world. A handler that throws is logged once and
-  dropped. Draw on the map with `AddScreenControls("overview", "MapImage", ...)` (Faithful UI style only: the Meitou style's Map tab does not draw
-  screen controls). Engine API, not in the original.
+  dropped. Draw on the map with `AddMapLines` and `AddMapMarkers`, or put controls over it with `AddScreenControls("overview", "MapImage", ...)`
+  (Faithful UI style only: the Meitou style's Map tab does not draw screen controls). Engine API, not in the original.
 - **Interface keys:** `registration.AddKeyInput(input => taken)` gets each key going down to the game's interface (`UiKeyInput`: `Kind`
   `Down`, `Key`, `Ctrl`, `Shift`, `Alt`, `Modifiers`, `Cancel` (Esc), `OpenScreens`, `Snapshot`, `Tick`, `Enqueue`) before the interface uses
   it: before Esc cancels a drag, closes the top window or opens the game menu, before window hotkeys, map input and the game's bindings
@@ -1948,7 +1964,7 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
   snapshot (`WorldSnapshot.Extras`, `Extra<T>()`), so the host draws it from the same tick as the characters.
 - <a id="mod-containers"></a>**Mod containers:** a system implementing `IContainerSource` answers `Container(world, key)` (a fixture with
   contents) for keys of its own. Orders and windows reach such a container as any other. `Reaches(world, slot, key)` lets a character open it
-  without walking (one seated in the carrier).
+  and move items in and out from where it is (one seated in the carrier), besides those within 60 of the fixture's `Position`.
 - <a id="container-sections"></a>**Container sections:** `IContainerSource.Sections(world, key)` names the sections a mod's container has
   beside its main grid: `ContainerSection(name, width, height)`, the places a [mod window's item slots](#item-slots) show. The declaration
   alone gives a section's size; the `Inventory`'s own width and height are its main grid's (0 x 0 for a container of slots only). A section
@@ -1984,9 +2000,11 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
   (fault-isolated and hashed on fault via `SerialHooks`). Cost: zero when unused; when used, a binary search per moved item, and a tick with a
   move publishes the item list again for the host to diff without allocations. Engine API, not in the original.
 - <a id="ground-types"></a>**Ground types:** `SystemBuildContext.Options.GroundTypes` (`Meitou.Simulation.Ground.IGroundTypes`) gives the
-  ground type at a point. It reads the biome and overlay maps, with the slope layer by steepness, or the floor material of a building. The
-  host's answer is safe on the simulation's thread; it is `PlainGround` without a host. `SystemBuildContext.Options` also has the host's
-  ragdoll geometry and the synchronous-paths switch.
+  ground type at a point. It reads the biome and overlay maps, or the floor material of a building. `Terrain(x, z, steepness)` gives the
+  biome's slope type where the slope layer is drawn at least half and no dirt or road covers it. `GroundType.Ash` is Meitou's name for a type
+  the original has without one ([audio](audio.md)): the Ashlands' floor and some gravel; a table by type needs its tenth value. The host's
+  answer is safe on the simulation's thread; it is `PlainGround` without a host. `SystemBuildContext.Options` also has the host's ragdoll
+  geometry and the synchronous-paths switch.
 - <a id="moving-meshes"></a>**Moving meshes:** `context.Meshes` (host thread, from the mod's frame) shows meshes drawn this frame.
   `Draw(key, meshes, tint)` takes `ModMesh(file, transform)`. `DrawBuilding(key, record, transform, turret)` draws a building record
   (FCS type BUILDING) whole: its parts and materials as the game builds them. The game's turrets are such records, so a mod can draw one it
@@ -2065,6 +2083,8 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
   "..." with the control's property `Ellipsize` `true`). `bind.Tab(control)` is the open tab's index
   among those shown and `bind.SelectTab(control, index)` opens one; every tab control opens on its first tab with the window. Lines and item
   slots are not widgets of a page: a binding declares them for the open tab only.
+  A list or combo box keeps the number of the row clicked last and lights that row over `Bindings.SelectedItems`, also once its rows have
+  changed. `bind.SelectItem(list, index)` lights the row the mod means instead (-1: none).
   **Observed** (2026-12-07, macOS Metal, a scratch mod): placed and hidden pooled widgets and lines following a dragged window.
 - <a id="item-slots"></a>**Item slots:** in a window's `bind`, `bind.ItemSlot(new UiItemSlot(key, section, x, y) { Anchor, Cell, Tint, Frame,
   FrameWidth })` shows a [container section](#container-sections) as a slot, declared again at each binding (any number, changing with what
@@ -2083,6 +2103,15 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
   mod plays it as any effect (`PlayEffect`), on an anchor with `.Lit()`: the particles are then lit by the scene as dust and spray are, not by
   their own colour alone. The effect API does not cull: a mod leaves out what the camera does not see (`ModFrame.Project`).
   `EffectAnchor.Tracked(name, at)` is a point keyed by its name, so a kept effect follows a moving point.
+- <a id="ground-marks"></a>**Ground marks** (host thread, from the mod's frame; drawing only): `PressGround(at, along, length, width,
+  depth = 1, kind = TrailKind.Press)` presses a mark into the ground under `at`, as the characters' feet and bodies do with the Ground trails
+  setting on ([render-terrain](render-terrain.md#ground-trails)): `length` units along `along` (world x and z) and `width` across it, each up
+  to 64. `Press` is a print with round ends, `Drag` a furrow whose ends fade so that the next one joins it, `Plough` a print swept along,
+  heaped at its front; `Imprint`, a character's own mesh, is refused. `depth` (0 to 1) is a share of a full mark's 12 cm, taken times the
+  softness of the ground there: a mod need not ask what the ground is. The mark wears away, and is lost when the camera leaves it, as the
+  characters' are. False when not made: the setting off, hard ground, water, over 2.5 units above the terrain (a floor, a roof), over 240 from
+  the camera's target, a value not finite or out of range, or the 256 marks all mods together have a frame used up (the characters' are not
+  counted). Both backends. **Observed** (2026-12-26, macOS Metal): furrows and prints on sand and ash, none on rock, a raised floor or under water.
 - <a id="water-surface"></a>**Water surface** (host thread, drawing only): `WaterSurface(point)` is the height of the drawn water over a
   point, its level plus what the open waves lift it by there now ([render-water](render-water.md) "Open waves"), so a mod draws its floating
   bodies on the waves the player sees; the level alone where the water is flat (the Faithful water, inland). The simulation's water is flat:

@@ -130,4 +130,7 @@ sealed class PlayerModInterface(PlayerInterface player) : IModInterfaceHost
 
     /// <inheritdoc/>
     public Simulation.Session.SimulationClock Clock => player.Session.Simulation;
+
+    /// <inheritdoc/>
+    public long World => player.Session.Epoch;
 }
