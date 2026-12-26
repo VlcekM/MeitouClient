@@ -135,7 +135,7 @@ public sealed class ChatTranslationTests
         using var party = Party.Start(settings, ("Alice", "en_GB", ChatTranslationChoice.Both), ("Bob", "de_DE", ChatTranslationChoice.Both));
 
         HubJoin.SendChat(party.Connection("Alice"), ChatChannel.Global, text);
-        party.PumpUntil(() => party.Answers("Bob").Chats.Count > 0);
+        party.PumpUntil(() => party.Answers("Bob").Chats.Count > 0 && party.Answers("Bob").Translations.Count >= asked);
         party.PumpFrames(10);
 
         Assert.Equal(asked, translator.Asked.Count);
@@ -253,16 +253,24 @@ public sealed class ChatTranslationTests
         public HubJoin.Answers Answers(string name) => _players[name].Answers;
 
         /// <summary>
+        /// How long <see cref="PumpUntil"/> waits: translations come back on the thread pool, which a busy test run can hold up for a while.
+        /// </summary>
+        static readonly TimeSpan Patience = TimeSpan.FromSeconds(30);
+
+        /// <summary>
         /// Runs the hub, taking every player's messages, until <paramref name="done"/>.
         /// </summary>
-        public void PumpUntil(Func<bool> done) => ModerationTests.Pump(_world, Hub, () =>
+        public void PumpUntil(Func<bool> done)
         {
-            TakeAll();
-            if (done()) return true;
+            var deadline = DateTime.UtcNow + Patience;
+            while (DateTime.UtcNow < deadline)
+            {
+                PumpFrames(1);
+                if (done()) return;
+            }
 
-            Thread.Sleep(1);
-            return false;
-        });
+            Assert.Fail($"nothing came in {Patience.TotalSeconds} s");
+        }
 
         /// <summary>
         /// Runs the hub <paramref name="frames"/> frames, taking every player's messages.
