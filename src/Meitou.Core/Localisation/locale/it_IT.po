@@ -13505,3 +13505,2252 @@ msgstr "Gli avamposti attivi pagano una manutenzione giornaliera per livello a m
 
 msgid "You restarted less than five minutes ago. You can restart again in {1,num} seconds."
 msgstr "Hai ricominciato meno di cinque minuti fa. Potrai ricominciare tra {1,num} secondi."
+
+# Dedicated server dashboard (Meitou.Game/Administration/index.html).
+msgctxt "admin"
+msgid "Meitou · Server"
+msgstr "Meitou · Server"
+
+msgctxt "admin"
+msgid "Server"
+msgstr "Server"
+
+msgctxt "admin"
+msgid "Overview"
+msgstr "Panoramica"
+
+msgctxt "admin"
+msgid "Economy"
+msgstr "Economia"
+
+msgctxt "admin"
+msgid "Map"
+msgstr "Mappa"
+
+msgctxt "admin"
+msgid "Chat"
+msgstr "Chat"
+
+msgctxt "admin"
+msgid "Players"
+msgstr "Giocatori"
+
+msgctxt "admin"
+msgid "History"
+msgstr "Cronologia"
+
+msgctxt "admin"
+msgid "Language"
+msgstr "Lingua"
+
+msgctxt "admin"
+msgid "Connecting…"
+msgstr "Connessione…"
+
+msgctxt "admin"
+msgid "Server load"
+msgstr "Carico del server"
+
+msgctxt "admin"
+msgid "Chart history"
+msgstr "Intervallo del grafico"
+
+msgctxt "admin"
+msgid "Loop work is a running average of simulation, replication capture and other main-thread work."
+msgstr "Il tempo di ciclo è la media mobile dei tempi di simulazione, acquisizione dei dati da replicare e altre attività del thread principale."
+
+msgctxt "admin"
+msgid "Loop work / tick"
+msgstr "Tempo di ciclo per tick"
+
+msgctxt "admin"
+msgid "Simulation / tick"
+msgstr "Simulazione / tick"
+
+msgctxt "admin"
+msgid "Effective game speed"
+msgstr "Velocità effettiva di gioco"
+
+msgctxt "admin"
+msgid "Player updates / s"
+msgstr "Aggiornamenti giocatori/s"
+
+msgctxt "admin"
+msgid "10 s samples"
+msgstr "Campioni ogni 10 s"
+
+msgctxt "admin"
+msgid "Cadence threshold, 1x reference or send target"
+msgstr "Soglia di frequenza, riferimento a 1× o obiettivo di invio"
+
+msgctxt "admin"
+msgid "Slowshift"
+msgstr "Modalità rallentata"
+
+msgctxt "admin"
+msgid "Collecting live stats…"
+msgstr "Raccolta dati in tempo reale…"
+
+msgctxt "admin"
+msgid "Live stats refresh twice a second. Tick and send rates average the current 10 s interval. Process rates cover five seconds."
+msgstr "I dati si aggiornano due volte al secondo. Le frequenze di tick e invio sono medie dell’intervallo corrente di 10 s, quelle del processo coprono 5 s."
+
+msgctxt "admin"
+msgid "Economy & reconciliation"
+msgstr "Economia e riconciliazione"
+
+msgctxt "admin"
+msgid "Economy window"
+msgstr "Periodo economico"
+
+msgctxt "admin"
+msgid "Refresh"
+msgstr "Aggiorna"
+
+msgctxt "admin"
+msgid "Loading economy statistics…"
+msgstr "Caricamento statistiche economiche…"
+
+msgctxt "admin"
+msgid "Circulating player cats"
+msgstr "Cats dei giocatori in circolazione"
+
+msgctxt "admin"
+msgid "Daily inflows vs outflows"
+msgstr "Entrate e uscite giornaliere"
+
+msgctxt "admin"
+msgid "Olive shows inflows and coral shows outflows. Data is kept for 30 real days (UTC), even after restarts."
+msgstr "Il verde oliva indica le entrate e il corallo le uscite. I dati si conservano per 30 giorni reali (UTC), anche dopo i riavvii."
+
+msgctxt "admin"
+msgid "Player GDP"
+msgstr "PIL dei giocatori"
+
+msgctxt "admin"
+msgid "Player factions only (NPCs excluded). Fixed-price output minus inputs. Imports and exports mean player counter trade and do not count toward GDP."
+msgstr "Solo fazioni dei giocatori, senza PNG. Produzione meno consumi intermedi a prezzi fissi. Importazioni ed esportazioni ai banchi dei giocatori sono escluse dal PIL."
+
+msgctxt "admin"
+msgid "Loading player GDP…"
+msgstr "Caricamento PIL dei giocatori…"
+
+msgctxt "admin"
+msgid "Daily player GDP trend (UTC)"
+msgstr "PIL giornaliero dei giocatori (UTC)"
+
+msgctxt "admin"
+msgid "Olive bars show gains. Coral bars show losses."
+msgstr "Il verde oliva indica guadagni e il corallo perdite."
+
+msgctxt "admin"
+msgid "Faction leaderboard & industry breakdown"
+msgstr "Classifica fazioni e ripartizione per settore"
+
+msgctxt "admin"
+msgid "* Player counter trade only. Excluded from GDP."
+msgstr "* Solo scambi ai banchi dei giocatori. Esclusi dal PIL."
+
+msgctxt "admin"
+msgid "Flows by source"
+msgstr "Flussi per origine"
+
+msgctxt "admin"
+msgid "Trading volumes"
+msgstr "Volumi di scambio"
+
+msgctxt "admin"
+msgid "Mutually exclusive channels (no double counting). Buyback reversals are shown separately from fresh trades."
+msgstr "Ogni scambio conta in un solo canale. Gli storni per riacquisto sono separati dai nuovi scambi."
+
+msgctxt "admin"
+msgid "Wealth distribution"
+msgstr "Distribuzione della ricchezza"
+
+msgctxt "admin"
+msgid "Active factions"
+msgstr "Fazioni attive"
+
+msgctxt "admin"
+msgid "Top items by net cashflow"
+msgstr "Oggetti per flusso di cassa netto"
+
+msgctxt "admin"
+msgid "Unusual wealth growth alerts"
+msgstr "Avvisi di crescita anomala della ricchezza"
+
+msgctxt "admin"
+msgid "World map"
+msgstr "Mappa del mondo"
+
+msgctxt "admin"
+msgid "Expand"
+msgstr "Espandi"
+
+msgctxt "admin"
+msgid "Zoom out"
+msgstr "Riduci zoom"
+
+msgctxt "admin"
+msgid "Fit"
+msgstr "Adatta"
+
+msgctxt "admin"
+msgid "Zoom in"
+msgstr "Aumenta zoom"
+
+msgctxt "admin"
+msgid "Click to centre, drag to pan, scroll to zoom. Brass markers show cameras."
+msgstr "Fai clic per centrare, trascina per spostare e usa la rotella per lo zoom. Gli indicatori color ottone mostrano le telecamere."
+
+msgctxt "admin"
+msgid "Map layers"
+msgstr "Livelli della mappa"
+
+msgctxt "admin"
+msgid "Player towns"
+msgstr "Città dei giocatori"
+
+msgctxt "admin"
+msgid "Owned city buildings"
+msgstr "Edifici di proprietà in città"
+
+msgctxt "admin"
+msgid "Filter map markers by name"
+msgstr "Filtra indicatori della mappa per nome"
+
+msgctxt "admin"
+msgid "Filter markers by name"
+msgstr "Filtra indicatori per nome"
+
+msgctxt "admin"
+msgid "Player property"
+msgstr "Proprietà dei giocatori"
+
+msgctxt "admin"
+msgid "Abandoned only"
+msgstr "Solo proprietà abbandonate"
+
+msgctxt "admin"
+msgid "Minimum inactive days"
+msgstr "Giorni minimi di inattività"
+
+msgctxt "admin"
+msgid "Abandoned means the clan dissolved. Unknown activity is excluded when a minimum is set."
+msgstr "Una proprietà è abbandonata se il clan si è sciolto. Se imposti un minimo, le attività sconosciute sono escluse."
+
+msgctxt "admin"
+msgid "Server chat"
+msgstr "Chat del server"
+
+msgctxt "admin"
+msgid "Last 100 messages"
+msgstr "Ultimi 100 messaggi"
+
+msgctxt "admin"
+msgid "Show chat channels"
+msgstr "Mostra canali della chat"
+
+msgctxt "admin"
+msgid "Global"
+msgstr "Globale"
+
+msgctxt "admin"
+msgid "Faction"
+msgstr "Fazione"
+
+msgctxt "admin"
+msgid "Local"
+msgstr "Locale"
+
+msgctxt "admin"
+msgid "Coalition"
+msgstr "Coalizione"
+
+msgctxt "admin"
+msgid "Other"
+msgstr "Altro"
+
+msgctxt "admin"
+msgid "New messages ↓"
+msgstr "Nuovi messaggi ↓"
+
+msgctxt "admin"
+msgid "Announcement"
+msgstr "Annuncio"
+
+msgctxt "admin"
+msgid "Announce to everyone"
+msgstr "Invia un annuncio a tutti"
+
+msgctxt "admin"
+msgid "Send"
+msgstr "Invia"
+
+msgctxt "admin"
+msgid "Online now"
+msgstr "Online adesso"
+
+msgctxt "admin"
+msgid "Filter online players"
+msgstr "Filtra giocatori online"
+
+msgctxt "admin"
+msgid "Find a player or faction"
+msgstr "Trova giocatore o fazione"
+
+msgctxt "admin"
+msgid "Filter players"
+msgstr "Filtra giocatori"
+
+msgctxt "admin"
+msgid "Search players and factions"
+msgstr "Cerca giocatori e fazioni"
+
+msgctxt "admin"
+msgid "Connection status"
+msgstr "Stato della connessione"
+
+msgctxt "admin"
+msgid "All players"
+msgstr "Tutti i giocatori"
+
+msgctxt "admin"
+msgid "Online"
+msgstr "Online"
+
+msgctxt "admin"
+msgid "Away"
+msgstr "Offline"
+
+msgctxt "admin"
+msgid "Bans"
+msgstr "Ban"
+
+msgctxt "admin"
+msgid "Warnings"
+msgstr "Ammonizioni"
+
+msgctxt "admin"
+msgid "Server saves"
+msgstr "Salvataggi del server"
+
+msgctxt "admin"
+msgid "Save current world"
+msgstr "Salva il mondo attuale"
+
+msgctxt "admin"
+msgid "Save name"
+msgstr "Nome del salvataggio"
+
+msgctxt "admin"
+msgid "Save"
+msgstr "Salva"
+
+msgctxt "admin"
+msgid "Load or import a saved world"
+msgstr "Carica o importa un mondo salvato"
+
+msgctxt "admin"
+msgid "Saved worlds"
+msgstr "Mondi salvati"
+
+msgctxt "admin"
+msgid "Load"
+msgstr "Carica"
+
+msgctxt "admin"
+msgid "Import..."
+msgstr "Importa…"
+
+msgctxt "admin"
+msgid "Download"
+msgstr "Scarica"
+
+msgctxt "admin"
+msgid "Upload save (.zip)"
+msgstr "Carica un salvataggio sul server (.zip)"
+
+msgctxt "admin"
+msgid "Save archive (.zip)"
+msgstr "Archivio del salvataggio (.zip)"
+
+msgctxt "admin"
+msgid "Uploaded save name"
+msgstr "Nome del salvataggio inviato"
+
+msgctxt "admin"
+msgid "Upload"
+msgstr "Invia"
+
+msgctxt "admin"
+msgid "Console"
+msgstr "Console"
+
+msgctxt "admin"
+msgid "Status"
+msgstr "Stato"
+
+msgctxt "admin"
+msgid "Saves"
+msgstr "Salvataggi"
+
+msgctxt "admin"
+msgid "Help"
+msgstr "Aiuto"
+
+msgctxt "admin"
+msgid "Command"
+msgstr "Comando"
+
+msgctxt "admin"
+msgid "Enter a server command"
+msgstr "Inserisci un comando del server"
+
+msgctxt "admin"
+msgid "Run"
+msgstr "Esegui"
+
+msgctxt "admin"
+msgid "Run “help” to list commands."
+msgstr "Esegui “help” per elencare i comandi."
+
+msgctxt "admin"
+msgid "Character history"
+msgstr "Cronologia dei personaggi"
+
+msgctxt "admin"
+msgid "Player characters across server sessions. Select a name to follow that character."
+msgstr "Personaggi dei giocatori nelle diverse sessioni del server. Seleziona un nome per seguire quel personaggio."
+
+msgctxt "admin"
+msgid "Name, faction, ID or event"
+msgstr "Nome, fazione, ID o evento"
+
+msgctxt "admin"
+msgid "Search history"
+msgstr "Cerca nella cronologia"
+
+msgctxt "admin"
+msgid "Event type"
+msgstr "Tipo di evento"
+
+msgctxt "admin"
+msgid "All events"
+msgstr "Tutti gli eventi"
+
+msgctxt "admin"
+msgid "Task"
+msgstr "Compito"
+
+msgctxt "admin"
+msgid "Combat"
+msgstr "Combattimento"
+
+msgctxt "admin"
+msgid "Health"
+msgstr "Salute"
+
+msgctxt "admin"
+msgid "Death"
+msgstr "Morte"
+
+msgctxt "admin"
+msgid "Name"
+msgstr "Nome"
+
+msgctxt "admin"
+msgid "Observed"
+msgstr "Prima osservazione"
+
+msgctxt "admin"
+msgid "Search"
+msgstr "Cerca"
+
+msgctxt "admin"
+msgid "Clear"
+msgstr "Cancella"
+
+msgctxt "admin"
+msgid "Latest"
+msgstr "Più recenti"
+
+msgctxt "admin"
+msgid "Older"
+msgstr "Meno recenti"
+
+msgctxt "admin"
+msgid "Minutes (0 permanent)"
+msgstr "Minuti (0 = permanente)"
+
+msgctxt "admin"
+msgid "Reason"
+msgstr "Motivo"
+
+msgctxt "admin"
+msgid "Confirm"
+msgstr "Conferma"
+
+msgctxt "admin"
+msgid "Cancel"
+msgstr "Annulla"
+
+msgctxt "admin"
+msgid "Are you sure?"
+msgstr "Vuoi continuare?"
+
+msgctxt "admin"
+msgid "Import save"
+msgstr "Importa salvataggio"
+
+msgctxt "admin"
+msgid "Starts a fresh world for every player, keeping all player factions and the selected data. Unsaved progress will be lost."
+msgstr "Avvia un nuovo mondo per tutti i giocatori, mantenendo tutte le fazioni dei giocatori e i dati selezionati. I progressi non salvati andranno persi."
+
+msgctxt "admin"
+msgid "Reset squad positions (near The Hub)"
+msgstr "Ripristina le posizioni delle squadre (vicino a The Hub)"
+
+msgctxt "admin"
+msgid "Import Buildings"
+msgstr "Importa edifici"
+
+msgctxt "admin"
+msgid "Import Research"
+msgstr "Importa ricerche"
+
+msgctxt "admin"
+msgid "Import Dead NPCs"
+msgstr "Importa PNG morti"
+
+msgctxt "admin"
+msgid "Import Relations"
+msgstr "Importa relazioni"
+
+msgctxt "admin"
+msgid "Import"
+msgstr "Importa"
+
+msgctxt "admin"
+msgid "Server unreachable."
+msgstr "Server non raggiungibile."
+
+msgctxt "admin"
+msgid "Request failed ({1})"
+msgstr "Richiesta non riuscita ({1})"
+
+msgctxt "admin"
+msgid "No saved worlds"
+msgstr "Nessun mondo salvato"
+
+msgctxt "admin"
+msgid "Could not retrieve saves. Try Refresh."
+msgstr "Impossibile recuperare i salvataggi. Prova ad aggiornare l’elenco."
+
+msgctxt "admin"
+msgid "Saved “{1}”."
+msgstr "“{1}” salvato."
+
+msgctxt "admin"
+msgid "Loading “{1}”…"
+msgstr "Caricamento di “{1}”…"
+
+msgctxt "admin"
+msgid "Import requested."
+msgstr "Importazione richiesta."
+
+msgctxt "admin"
+msgid "No reply. Check server status before retrying."
+msgstr "Nessuna risposta. Controlla lo stato del server prima di riprovare."
+
+msgctxt "admin"
+msgid "Load “{1}”? Unsaved progress will be lost for everyone."
+msgstr "Caricare “{1}”? Tutti i giocatori perderanno i progressi non salvati."
+
+msgctxt "admin"
+msgid "Save “{1}”? An existing save with this name will be overwritten."
+msgstr "Salvare come “{1}”? Un eventuale salvataggio con lo stesso nome verrà sovrascritto."
+
+msgctxt "admin"
+msgid "Requesting load..."
+msgstr "Richiesta di caricamento…"
+
+msgctxt "admin"
+msgid "Saving..."
+msgstr "Salvataggio…"
+
+msgctxt "admin"
+msgid "Import “{1}”? Unsaved progress will be lost for everyone."
+msgstr "Importare “{1}”? Tutti i giocatori perderanno i progressi non salvati."
+
+msgctxt "admin"
+msgid "Requesting import..."
+msgstr "Richiesta di importazione…"
+
+msgctxt "admin"
+msgid "Import “{1}”?"
+msgstr "Importare “{1}”?"
+
+msgctxt "admin"
+msgid "Replace “{1}” with “{2}”? The existing save will be overwritten."
+msgstr "Sostituire “{1}” con “{2}”? Il salvataggio esistente verrà sovrascritto."
+
+msgctxt "admin"
+msgid "Replace"
+msgstr "Sostituisci"
+
+msgctxt "admin"
+msgid "Uploading..."
+msgstr "Invio in corso…"
+
+msgctxt "admin"
+msgid "Uploading... {1}"
+msgstr "Invio in corso… {1}"
+
+msgctxt "admin"
+msgid "{1} MB"
+msgstr "{1} MB"
+
+msgctxt "admin"
+msgid "Upload failed ({1})."
+msgstr "Invio non riuscito ({1})."
+
+msgctxt "admin"
+msgid "Uploaded “{1}”."
+msgstr "“{1}” inviato."
+
+msgctxt "admin"
+msgid "Upload failed. Check connection and try again."
+msgstr "Invio non riuscito. Controlla la connessione e riprova."
+
+msgctxt "admin"
+msgid "Working..."
+msgstr "Elaborazione in corso…"
+
+msgctxt "admin"
+msgid "Kick {1} for 10 minutes?"
+msgstr "Espellere {1} per 10 minuti?"
+
+msgctxt "admin"
+msgid "Ban {1}?"
+msgstr "Bannare {1}?"
+
+msgctxt "admin"
+msgid "Warn {1}?"
+msgstr "Ammonire {1}?"
+
+msgctxt "admin"
+msgid "{1} ms"
+msgstr "{1} ms"
+
+msgctxt "admin"
+msgid "Unmute"
+msgstr "Riattiva chat"
+
+msgctxt "admin"
+msgid "Mute"
+msgstr "Silenzia"
+
+msgctxt "admin"
+msgid "Kick"
+msgstr "Espelli"
+
+msgctxt "admin"
+msgid "Warn"
+msgstr "Ammonisci"
+
+msgctxt "admin"
+msgid "Ban"
+msgstr "Banna"
+
+msgctxt "admin"
+msgid "by {1}"
+msgstr "da {1}"
+
+msgctxt "admin"
+msgid "Confirmed {1}"
+msgstr "Confermata il {1}"
+
+msgctxt "admin"
+msgid "Not confirmed yet"
+msgstr "Non ancora confermata"
+
+msgctxt "admin"
+msgid "Warnings · {1}"
+msgstr "Ammonizioni · {1}"
+
+msgctxt "admin"
+msgid "No warnings for this player"
+msgstr "Nessuna ammonizione per questo giocatore"
+
+msgctxt "admin"
+msgid "No warnings"
+msgstr "Nessuna ammonizione"
+
+msgctxt "admin"
+msgid "Permanent"
+msgstr "Permanente"
+
+msgctxt "admin"
+msgid "Unban"
+msgstr "Rimuovi ban"
+
+msgctxt "admin"
+msgid "This player is an admin of this server"
+msgstr "Questo giocatore è un amministratore di questo server"
+
+msgctxt "admin"
+msgid "This player is carrying a Meitou weapon"
+msgstr "Questo giocatore porta un'arma Meitou"
+
+msgctxt "admin"
+msgid "No messages in the selected channels"
+msgstr "Nessun messaggio nei canali selezionati"
+
+msgctxt "admin"
+msgid "Select a channel to see messages"
+msgstr "Seleziona un canale per vedere i messaggi"
+
+msgctxt "admin"
+msgid "Collapse"
+msgstr "Riduci"
+
+msgctxt "admin"
+msgid "Map texture unavailable"
+msgstr "Texture della mappa non disponibile"
+
+msgctxt "admin"
+msgid "unknown activity"
+msgstr "attività sconosciuta"
+
+msgctxt "admin"
+msgid "seen just now"
+msgstr "online poco fa"
+
+msgctxt "admin"
+msgid "abandoned"
+msgstr "in abbandono"
+
+msgctxt "admin"
+msgid "Factions: {1}"
+msgstr "Fazioni: {1}"
+
+msgctxt "admin"
+msgid "{1} (camera)"
+msgstr "{1} (telecamera)"
+
+msgctxt "admin"
+msgid "{1} (character)"
+msgstr "{1} (personaggio)"
+
+msgctxt "admin"
+msgid "No matching property."
+msgstr "Nessuna proprietà corrispondente."
+
+msgctxt "admin"
+msgid "Property upkeep"
+msgstr "Spese immobiliari"
+
+msgctxt "admin"
+msgid "Building upkeep"
+msgstr "Manutenzione edifici"
+
+msgctxt "admin"
+msgid "Gross sales"
+msgstr "Vendite lorde"
+
+msgctxt "admin"
+msgid "Shop fees"
+msgstr "Commissioni negozio"
+
+msgctxt "admin"
+msgid "Sales tax paid"
+msgstr "Tasse sulle vendite pagate"
+
+msgctxt "admin"
+msgid "Shop proceeds"
+msgstr "Ricavo netto del negozio"
+
+msgctxt "admin"
+msgid "Tax income"
+msgstr "Tasse riscosse"
+
+msgctxt "admin"
+msgid "{1} (today, cats) {2}"
+msgstr "{1} (oggi, cats) {2}"
+
+msgctxt "admin"
+msgid "Player town"
+msgstr "Città del giocatore"
+
+msgctxt "admin"
+msgid "Admin"
+msgstr "Amministratore"
+
+msgctxt "admin"
+msgid "Idle"
+msgstr "Inattivo"
+
+msgctxt "admin"
+msgid "Wander"
+msgstr "Vagare"
+
+msgctxt "admin"
+msgid "Move to destination"
+msgstr "Raggiungere la destinazione"
+
+msgctxt "admin"
+msgid "Follow"
+msgstr "Seguire"
+
+msgctxt "admin"
+msgid "Attack"
+msgstr "Attaccare"
+
+msgctxt "admin"
+msgid "Treat wounds"
+msgstr "Curare le ferite"
+
+msgctxt "admin"
+msgid "Rest"
+msgstr "Riposare"
+
+msgctxt "admin"
+msgid "Pick up"
+msgstr "Sollevare"
+
+msgctxt "admin"
+msgid "Put down"
+msgstr "Mettere a terra"
+
+msgctxt "admin"
+msgid "Loot"
+msgstr "Saccheggiare"
+
+msgctxt "admin"
+msgid "Stealth knockout"
+msgstr "Stordire di nascosto"
+
+msgctxt "admin"
+msgid "Construct building"
+msgstr "Costruire un edificio"
+
+msgctxt "admin"
+msgid "Dismantle"
+msgstr "Smantellare"
+
+msgctxt "admin"
+msgid "Deliver materials"
+msgstr "Consegnare materiali"
+
+msgctxt "admin"
+msgid "Operate machine"
+msgstr "Azionare il macchinario"
+
+msgctxt "admin"
+msgid "Haul"
+msgstr "Trasportare"
+
+msgctxt "admin"
+msgid "Prospect"
+msgstr "Cercare risorse"
+
+msgctxt "admin"
+msgid "Fetch materials"
+msgstr "Procurarsi materiali"
+
+msgctxt "admin"
+msgid "Sleep"
+msgstr "Dormire"
+
+msgctxt "admin"
+msgid "Talk"
+msgstr "Parlare"
+
+msgctxt "admin"
+msgid "Dead"
+msgstr "Morto"
+
+msgctxt "admin"
+msgid "Unconscious"
+msgstr "Incosciente"
+
+msgctxt "admin"
+msgid "In combat"
+msgstr "In combattimento"
+
+msgctxt "admin"
+msgid "Conscious"
+msgstr "Cosciente"
+
+msgctxt "admin"
+msgid "Died"
+msgstr "Decesso"
+
+msgctxt "admin"
+msgid "Lost consciousness"
+msgstr "Ha perso conoscenza"
+
+msgctxt "admin"
+msgid "Regained consciousness"
+msgstr "Ha ripreso conoscenza"
+
+msgctxt "admin"
+msgid "Entered combat"
+msgstr "È entrato in combattimento"
+
+msgctxt "admin"
+msgid "Left combat"
+msgstr "Ha lasciato il combattimento"
+
+msgctxt "admin"
+msgid "Renamed from {1}"
+msgstr "Nome precedente: {1}"
+
+msgctxt "admin"
+msgid "day {1} {2} tick {3}"
+msgstr "giorno {1}, {2}, tick {3}"
+
+msgctxt "admin"
+msgid "No matching events"
+msgstr "Nessun evento corrispondente"
+
+msgctxt "admin"
+msgid "{1} shown"
+msgstr "Visualizzati: {1}"
+
+msgctxt "admin"
+msgid "History unavailable. Try again."
+msgstr "Cronologia non disponibile. Riprova."
+
+msgctxt "admin"
+msgid "No players found"
+msgstr "Nessun giocatore trovato"
+
+msgctxt "admin"
+msgid "{1} of {2}"
+msgstr "{1} di {2}"
+
+msgctxt "admin"
+msgid "{1} online"
+msgstr "{1} online"
+
+msgctxt "admin"
+msgid "No active bans"
+msgstr "Nessun ban attivo"
+
+msgctxt "admin"
+msgid "Disconnected · retrying"
+msgstr "Connessione persa · riconnessione"
+
+msgctxt "admin"
+msgid "Collecting the first samples"
+msgstr "Raccolta dei primi campioni"
+
+msgctxt "admin"
+msgid "{1} ms at 1x"
+msgstr "{1} ms a 1×"
+
+msgctxt "admin"
+msgid "No ticks"
+msgstr "Nessun tick"
+
+msgctxt "admin"
+msgid "{1} ms simulation per tick"
+msgstr "Simulazione per tick: {1} ms"
+
+msgctxt "admin"
+msgid "{1} (slowshift)"
+msgstr "{1} (modalità rallentata)"
+
+msgctxt "admin"
+msgid "{1}x effective speed"
+msgstr "Velocità effettiva: {1}×"
+
+msgctxt "admin"
+msgid "Updates per second: {1}"
+msgstr "Aggiornamenti al secondo: {1}"
+
+msgctxt "admin"
+msgid "Players: {1}"
+msgstr "Giocatori: {1}"
+
+msgctxt "admin"
+msgid "{1} ms loop work per tick"
+msgstr "Lavoro del ciclo per tick: {1} ms"
+
+msgctxt "admin"
+msgid "{1} ms cadence threshold"
+msgstr "Soglia di frequenza: {1} ms"
+
+msgctxt "admin"
+msgid "Cadence threshold"
+msgstr "Soglia di frequenza"
+
+msgctxt "admin"
+msgid "Smoothed loop work per tick and active threshold in milliseconds"
+msgstr "Tempo medio mobile del ciclo per tick e soglia attiva in millisecondi"
+
+msgctxt "admin"
+msgid "Budget at 1x"
+msgstr "Tempo disponibile a 1×"
+
+msgctxt "admin"
+msgid "Simulation time per tick in milliseconds"
+msgstr "Tempo di simulazione per tick in millisecondi"
+
+msgctxt "admin"
+msgid "Game seconds advanced per real second"
+msgstr "Secondi di gioco per secondo reale"
+
+msgctxt "admin"
+msgid "{1} a second"
+msgstr "{1} al secondo"
+
+msgctxt "admin"
+msgid "Updates sent to the players a second"
+msgstr "Aggiornamenti inviati ai giocatori al secondo"
+
+msgctxt "admin"
+msgid "Inputs"
+msgstr "Input"
+
+msgctxt "admin"
+msgid "Grid"
+msgstr "Griglia"
+
+msgctxt "admin"
+msgid "Sight"
+msgstr "Vista"
+
+msgctxt "admin"
+msgid "Schedule"
+msgstr "Pianificazione"
+
+msgctxt "admin"
+msgid "Think"
+msgstr "Decisioni"
+
+msgctxt "admin"
+msgid "Move"
+msgstr "Movimento"
+
+msgctxt "admin"
+msgid "Act"
+msgstr "Azione"
+
+msgctxt "admin"
+msgid "Commit"
+msgstr "Applicazione"
+
+msgctxt "admin"
+msgid "Slow world"
+msgstr "Mondo a bassa frequenza"
+
+msgctxt "admin"
+msgid "Publish"
+msgstr "Pubblicazione"
+
+msgctxt "admin"
+msgid "{1}: {2} ms a tick, {3}% of the tick"
+msgstr "{1}: {2} ms per tick, pari al {3}% del tick"
+
+msgctxt "admin"
+msgid "{1} GB"
+msgstr "{1} GB"
+
+msgctxt "admin"
+msgid "{1} d {2} h"
+msgstr "{1} g {2} h"
+
+msgctxt "admin"
+msgid "{1} h {2} min"
+msgstr "{1} h {2} min"
+
+msgctxt "admin"
+msgid "{1} min {2} s"
+msgstr "{1} min {2} s"
+
+msgctxt "admin"
+msgid "Step every {1} ticks"
+msgstr "Ogni {1} tick"
+
+msgctxt "admin"
+msgid "Step every tick"
+msgstr "A ogni tick"
+
+msgctxt "admin"
+msgid "Active characters taking a step covering {1} ticks"
+msgstr "Personaggi attivi che avanzano di {1} tick per passo"
+
+msgctxt "admin"
+msgid "Active characters updated every tick"
+msgstr "Personaggi attivi aggiornati a ogni tick"
+
+msgctxt "admin"
+msgid "Reduced background work"
+msgstr "Attività in background ridotta"
+
+msgctxt "admin"
+msgid "Normal"
+msgstr "Normale"
+
+msgctxt "admin"
+msgid "Resume normal cadence"
+msgstr "Ripristina la frequenza normale"
+
+msgctxt "admin"
+msgid "Enter Slowshift"
+msgstr "Attiva la modalità rallentata"
+
+msgctxt "admin"
+msgid "Restore background work"
+msgstr "Ripristina l’attività in background"
+
+msgctxt "admin"
+msgid "Reduce background work"
+msgstr "Riduci l’attività in background"
+
+msgctxt "admin"
+msgid "{1} below {2} ms for {3} s"
+msgstr "{1} sotto i {2} ms per {3} s"
+
+msgctxt "admin"
+msgid "{1} above {2} ms for {3} s"
+msgstr "{1} sopra i {2} ms per {3} s"
+
+msgctxt "admin"
+msgid "{1} · {2} Hz · {3}x speed"
+msgstr "{1} · {2} Hz · Velocità {3}×"
+
+msgctxt "admin"
+msgid "{1} ({2} s left)"
+msgstr "{1} (ancora {2} s)"
+
+msgctxt "admin"
+msgid "About {1}"
+msgstr "Informazioni su «{1}»"
+
+msgctxt "admin"
+msgid "Background NPCs"
+msgstr "PNG in background"
+
+msgctxt "admin"
+msgid "Routine NPC checks follow the world clock, including 15 Hz during Slowshift."
+msgstr "I controlli ordinari dei PNG seguono l’orologio del mondo, a 15 Hz in modalità rallentata."
+
+msgctxt "admin"
+msgid "Reduced"
+msgstr "Ridotta"
+
+msgctxt "admin"
+msgid "With Slowshift disabled, sustained load slows routine NPC decisions and searches. Player actions and combat stay at 30 Hz."
+msgstr "Con la modalità rallentata disattivata, un carico prolungato rallenta le decisioni e le ricerche di routine dei PNG. Le azioni dei giocatori e i combattimenti restano a 30 Hz."
+
+msgctxt "admin"
+msgid "Cadence"
+msgstr "Frequenza"
+
+msgctxt "admin"
+msgid "{1} Hz"
+msgstr "{1} Hz"
+
+msgctxt "admin"
+msgid "Requested speed"
+msgstr "Velocità richiesta"
+
+msgctxt "admin"
+msgid "Paused"
+msgstr "In pausa"
+
+msgctxt "admin"
+msgid "Target ticks/s"
+msgstr "Tick/s previsti"
+
+msgctxt "admin"
+msgid "ms"
+msgstr "ms"
+
+msgctxt "admin"
+msgid "Worker threads"
+msgstr "Thread di lavoro"
+
+msgctxt "admin"
+msgid "Simulation at 1x"
+msgstr "Simulazione a 1×"
+
+msgctxt "admin"
+msgid "Share of the 1x budget used by simulation alone"
+msgstr "Quota del tempo disponibile a 1× usata dalla sola simulazione"
+
+msgctxt "admin"
+msgid "Ticks a second"
+msgstr "Tick al secondo"
+
+msgctxt "admin"
+msgid "Effective speed"
+msgstr "Velocità effettiva"
+
+msgctxt "admin"
+msgid "Mean budget at 1x"
+msgstr "Tempo medio disponibile a 1×"
+
+msgctxt "admin"
+msgid "World"
+msgstr "Mondo"
+
+msgctxt "admin"
+msgid "Loading"
+msgstr "Caricamento"
+
+msgctxt "admin"
+msgid "Simulated"
+msgstr "In simulazione"
+
+msgctxt "admin"
+msgid "Alive in the last tick and not dormant: each steps as often as its tier"
+msgstr "Vivi e non dormienti nell’ultimo tick. Ognuno si aggiorna al ritmo del proprio livello."
+
+msgctxt "admin"
+msgid "Stepped last tick"
+msgstr "Aggiornati all’ultimo tick"
+
+msgctxt "admin"
+msgid "Took a turn in the last tick: simulated, and its tier's turn"
+msgstr "Personaggi simulati il cui livello è stato aggiornato nell’ultimo tick"
+
+msgctxt "admin"
+msgid "Dormant"
+msgstr "Dormienti"
+
+msgctxt "admin"
+msgid "In a zone that is not loaded: not updated"
+msgstr "In una zona non caricata, quindi non aggiornati"
+
+msgctxt "admin"
+msgid "Left out"
+msgstr "Esclusi"
+
+msgctxt "admin"
+msgid "Of players who are away or still joining: no tick takes them"
+msgstr "Di giocatori assenti o ancora in fase di accesso. Non vengono aggiornati in alcun tick."
+
+msgctxt "admin"
+msgid "In the world"
+msgstr "Nel mondo"
+
+msgctxt "admin"
+msgid "Everyone alive: simulated, dormant and left out"
+msgstr "Tutti i vivi: in simulazione, dormienti ed esclusi"
+
+msgctxt "admin"
+msgid "Active zones"
+msgstr "Zone attive"
+
+msgctxt "admin"
+msgid "Loaded towns"
+msgstr "Città caricate"
+
+msgctxt "admin"
+msgid "Squads"
+msgstr "Squadre"
+
+msgctxt "admin"
+msgid "Player buildings"
+msgstr "Edifici dei giocatori"
+
+msgctxt "admin"
+msgid "Built by players, with what stands inside them"
+msgstr "Costruzioni dei giocatori, inclusi gli arredi interni"
+
+msgctxt "admin"
+msgid "Items on the ground"
+msgstr "Oggetti a terra"
+
+msgctxt "admin"
+msgid "Data out"
+msgstr "Dati in uscita"
+
+msgctxt "admin"
+msgid "KB/s"
+msgstr "KB/s"
+
+msgctxt "admin"
+msgid "Per player"
+msgstr "Per giocatore"
+
+msgctxt "admin"
+msgid "The average of the players"
+msgstr "Media di tutti i giocatori"
+
+msgctxt "admin"
+msgid "Busiest player"
+msgstr "Traffico massimo per giocatore"
+
+msgctxt "admin"
+msgid "Capture"
+msgstr "Acquisizione"
+
+msgctxt "admin"
+msgid "A send's capture on the tick thread, running average"
+msgstr "Media mobile del tempo di acquisizione per invio sul thread dei tick"
+
+msgctxt "admin"
+msgid "Encode"
+msgstr "Codifica"
+
+msgctxt "admin"
+msgid "A send's encode on a worker, running average"
+msgstr "Media mobile del tempo di codifica per invio su un thread di lavoro"
+
+msgctxt "admin"
+msgid "Fan-out"
+msgstr "Distribuzione"
+
+msgctxt "admin"
+msgid "From a send's start to its last player, running average"
+msgstr "Media mobile dall’inizio dell’invio all’ultimo giocatore"
+
+msgctxt "admin"
+msgid "Messages in"
+msgstr "Messaggi in arrivo"
+
+msgctxt "admin"
+msgid "Accepting, messages in and joins on the tick thread, running average"
+msgstr "Media mobile del tempo per connessioni, messaggi in arrivo e accessi sul thread dei tick"
+
+msgctxt "admin"
+msgid "Sends skipped"
+msgstr "Invii saltati"
+
+msgctxt "admin"
+msgid "Since the server started: the send before was still going out"
+msgstr "Dall’avvio del server, perché l’invio precedente era ancora in corso"
+
+msgctxt "admin"
+msgid "Sends abandoned"
+msgstr "Invii annullati"
+
+msgctxt "admin"
+msgid "Since the server started: the world moved on before the encode ended"
+msgstr "Dall’avvio del server, perché il mondo è avanzato prima della fine della codifica"
+
+msgctxt "admin"
+msgid "Frames dropped"
+msgstr "Frame scartati"
+
+msgctxt "admin"
+msgid "Since the server started: each made a player resync"
+msgstr "Dall’avvio del server. Ogni frame scartato ha richiesto la risincronizzazione di un giocatore."
+
+msgctxt "admin"
+msgid "Collections"
+msgstr "Raccolte GC"
+
+msgctxt "admin"
+msgid "Generation 0 / 1 / 2 since the server started"
+msgstr "Generazioni 0 / 1 / 2 dall’avvio del server"
+
+msgctxt "admin"
+msgid "Uptime"
+msgstr "Tempo di attività"
+
+msgctxt "admin"
+msgid "of {1} cores"
+msgstr "su {1} core"
+
+msgctxt "admin"
+msgid "Memory"
+msgstr "Memoria"
+
+msgctxt "admin"
+msgid "The process's working set"
+msgstr "Memoria residente del processo"
+
+msgctxt "admin"
+msgid "Managed heap"
+msgstr "Heap gestito"
+
+msgctxt "admin"
+msgid "Allocations"
+msgstr "Allocazioni"
+
+msgctxt "admin"
+msgid "MB/s"
+msgstr "MB/s"
+
+msgctxt "admin"
+msgid "GC pauses"
+msgstr "Pause GC"
+
+msgctxt "admin"
+msgid "% of the time"
+msgstr "% del tempo"
+
+msgctxt "admin"
+msgid "By phase"
+msgstr "Per fase"
+
+msgctxt "admin"
+msgid "By system, the largest"
+msgstr "Sistemi più onerosi"
+
+msgctxt "admin"
+msgid "Clock now"
+msgstr "Orologio attuale"
+
+msgctxt "admin"
+msgid "Tick profile"
+msgstr "Profilo dei tick"
+
+msgctxt "admin"
+msgid "Characters"
+msgstr "Personaggi"
+
+msgctxt "admin"
+msgid "Network"
+msgstr "Rete"
+
+msgctxt "admin"
+msgid "Process"
+msgstr "Processo"
+
+msgctxt "admin"
+msgid "N/A"
+msgstr "N/D"
+
+msgctxt "admin"
+msgid "Inflows"
+msgstr "Entrate"
+
+msgctxt "admin"
+msgid "Outflows"
+msgstr "Uscite"
+
+msgctxt "admin"
+msgid "Transfer"
+msgstr "Trasferimento"
+
+msgctxt "admin"
+msgid "NPCs only"
+msgstr "Solo PNG"
+
+msgctxt "admin"
+msgid "Clan dissolution"
+msgstr "Scioglimento del clan"
+
+msgctxt "admin"
+msgid "NPC → NPC"
+msgstr "PNG → PNG"
+
+msgctxt "admin"
+msgid "NPC → player"
+msgstr "PNG → giocatore"
+
+msgctxt "admin"
+msgid "Player → NPC"
+msgstr "Giocatore → PNG"
+
+msgctxt "admin"
+msgid "Player → player"
+msgstr "Giocatore → giocatore"
+
+msgctxt "admin"
+msgid "Starting cats"
+msgstr "Capitale iniziale"
+
+msgctxt "admin"
+msgid "Trade purchase"
+msgstr "Acquisto commerciale"
+
+msgctxt "admin"
+msgid "Trade sale"
+msgstr "Vendita commerciale"
+
+msgctxt "admin"
+msgid "Sale reversal"
+msgstr "Storno vendita"
+
+msgctxt "admin"
+msgid "Purchase reversal"
+msgstr "Storno acquisto"
+
+msgctxt "admin"
+msgid "Blueprint study"
+msgstr "Studio progetti"
+
+msgctxt "admin"
+msgid "Counter sale to NPC"
+msgstr "Vendita al banco a PNG"
+
+msgctxt "admin"
+msgid "Purchase from NPC"
+msgstr "Acquisto da PNG"
+
+msgctxt "admin"
+msgid "NPC shopping"
+msgstr "Acquisti dei PNG"
+
+msgctxt "admin"
+msgid "Player shop counter"
+msgstr "Banco del giocatore"
+
+msgctxt "admin"
+msgid "Barter"
+msgstr "Baratto"
+
+msgctxt "admin"
+msgid "House lease"
+msgstr "Affitto casa"
+
+msgctxt "admin"
+msgid "Inn rental"
+msgstr "Affitto in locanda"
+
+msgctxt "admin"
+msgid "House market"
+msgstr "Mercato immobiliare"
+
+msgctxt "admin"
+msgid "Reclaim compensation"
+msgstr "Indennizzo per esproprio"
+
+msgctxt "admin"
+msgid "Building purchase"
+msgstr "Acquisto edificio"
+
+msgctxt "admin"
+msgid "Bounty"
+msgstr "Taglia"
+
+msgctxt "admin"
+msgid "Bail"
+msgstr "Cauzione"
+
+msgctxt "admin"
+msgid "Slave sale"
+msgstr "Vendita di schiavi"
+
+msgctxt "admin"
+msgid "Slave purchase"
+msgstr "Acquisto di schiavi"
+
+msgctxt "admin"
+msgid "Animal purchase"
+msgstr "Acquisto animali"
+
+msgctxt "admin"
+msgid "Dialogue reward"
+msgstr "Ricompensa dialogo"
+
+msgctxt "admin"
+msgid "Dialogue fee"
+msgstr "Costo dialogo"
+
+msgctxt "admin"
+msgid "Plastic surgery"
+msgstr "Chirurgia plastica"
+
+msgctxt "admin"
+msgid "Bed rental"
+msgstr "Affitto letto"
+
+msgctxt "admin"
+msgid "Cash deposit"
+msgstr "Deposito contanti"
+
+msgctxt "admin"
+msgid "Admin adjustment"
+msgstr "Rettifica admin"
+
+msgctxt "admin"
+msgid "Clan merger"
+msgstr "Fusione di clan"
+
+msgctxt "admin"
+msgid "Purse merger"
+msgstr "Unione delle casse"
+
+msgctxt "admin"
+msgid "City buyback"
+msgstr "Riacquisto comunale"
+
+msgctxt "admin"
+msgid "Absolute jump (1h)"
+msgstr "Balzo assoluto (1 h)"
+
+msgctxt "admin"
+msgid "Relative jump (1h)"
+msgstr "Balzo relativo (1 h)"
+
+msgctxt "admin"
+msgid "From zero (1h)"
+msgstr "Da zero (1 h)"
+
+msgctxt "admin"
+msgid "Unknown"
+msgstr "Sconosciuto"
+
+msgctxt "admin"
+msgid "Unattributed"
+msgstr "Non attribuito"
+
+msgctxt "admin"
+msgid "+{1} cats in {2} min (top source: {3})"
+msgstr "+{1} cat in {2} min (fonte principale: {3})"
+
+msgctxt "admin"
+msgid "Collecting snapshots (every 5 minutes)"
+msgstr "Raccolta dati ogni 5 minuti"
+
+msgctxt "admin"
+msgid "Circulating player cats over time"
+msgstr "Andamento dei cat dei giocatori in circolazione"
+
+msgctxt "admin"
+msgid "No daily records yet"
+msgstr "Nessun dato giornaliero"
+
+msgctxt "admin"
+msgid "Daily inflows and outflows"
+msgstr "Entrate e uscite giornaliere"
+
+msgctxt "admin"
+msgid "{1} inflows: {2}"
+msgstr "{1} Entrate: {2}"
+
+msgctxt "admin"
+msgid "{1} outflows: {2}"
+msgstr "{1} Uscite: {2}"
+
+msgctxt "admin"
+msgid "No daily player GDP records for this window."
+msgstr "Nessun PIL giornaliero dei giocatori per il periodo."
+
+msgctxt "admin"
+msgid "Daily player GDP in cats"
+msgstr "PIL giornaliero dei giocatori in cat"
+
+msgctxt "admin"
+msgid "{1} UTC: {2} cats"
+msgstr "{1} UTC: {2} cat"
+
+msgctxt "admin"
+msgid "Unknown day"
+msgstr "Giorno ignoto"
+
+msgctxt "admin"
+msgid "All daily player GDP values are 0 in this window."
+msgstr "Il PIL dei giocatori è zero ogni giorno del periodo."
+
+msgctxt "admin"
+msgid "{1}d UTC window including today so far"
+msgstr "{1} gg UTC, oggi compreso fino a ora"
+
+msgctxt "admin"
+msgid "Player GDP data is unavailable."
+msgstr "PIL dei giocatori non disponibile."
+
+msgctxt "admin"
+msgid "Player GDP trend is unavailable."
+msgstr "Andamento del PIL dei giocatori non disponibile."
+
+msgctxt "admin"
+msgid "Player GDP breakdown is unavailable."
+msgstr "Ripartizione del PIL dei giocatori non disponibile."
+
+msgctxt "admin"
+msgid "Player GDP ({1}d)"
+msgstr "PIL giocatori ({1} gg)"
+
+msgctxt "admin"
+msgid "Fixed-price player output minus inputs in cats (UTC, NPCs and reserved host excluded)."
+msgstr "Produzione dei giocatori meno risorse impiegate a prezzi fissi in cat (UTC, esclusi PNG e host riservato)."
+
+msgctxt "admin"
+msgid "Growth vs prior {1}d"
+msgstr "Crescita vs {1} gg precedenti"
+
+msgctxt "admin"
+msgid "Unavailable"
+msgstr "Non disponibile"
+
+msgctxt "admin"
+msgid "Prior equal UTC period is unavailable or not positive (retention is 30 days, so 30d growth is unavailable)."
+msgstr "Periodo UTC precedente equivalente assente o valore ≤ 0. Si conservano 30 giorni, quindi il confronto su 30 giorni non è disponibile."
+
+msgctxt "admin"
+msgid "Percent change in player GDP versus the prior {1}-day UTC period."
+msgstr "Variazione percentuale del PIL dei giocatori rispetto ai {1} giorni precedenti (UTC)."
+
+msgctxt "admin"
+msgid "Per member"
+msgstr "Per membro"
+
+msgctxt "admin"
+msgid "Player GDP divided by {1} current player faction members."
+msgstr "PIL dei giocatori diviso per i {1} membri attuali delle fazioni dei giocatori."
+
+msgctxt "admin"
+msgid "No current player faction members."
+msgstr "Nessun membro nelle fazioni dei giocatori."
+
+msgctxt "admin"
+msgid "Wealth / GDP"
+msgstr "Ricchezza / PIL"
+
+msgctxt "admin"
+msgid "Current total faction wealth divided by player GDP. Unavailable when GDP is 0 or negative."
+msgstr "Ricchezza totale delle fazioni divisa per il PIL dei giocatori. Non disponibile con PIL ≤ 0."
+
+msgctxt "admin"
+msgid "Current total wealth ({1} cats) divided by player GDP over this window."
+msgstr "Ricchezza totale attuale ({1} cat) divisa per il PIL dei giocatori nel periodo."
+
+msgctxt "admin"
+msgid "Mining"
+msgstr "Estrazione"
+
+msgctxt "admin"
+msgid "Net output from player mining and resource nodes (finished item value minus recipe inputs)."
+msgstr "Resa netta di miniere e giacimenti dei giocatori (valore finale meno ingredienti)."
+
+msgctxt "admin"
+msgid "Agriculture"
+msgstr "Agricoltura"
+
+msgctxt "admin"
+msgid "Net output from player farming (harvested crops minus physical irrigation supplies drawn)."
+msgstr "Produzione agricola netta dei giocatori (raccolto meno risorse usate per irrigare)."
+
+msgctxt "admin"
+msgid "Manufacturing"
+msgstr "Manifattura"
+
+msgctxt "admin"
+msgid "Net output from player crafting and smelting (finished item value minus consumed inputs)."
+msgstr "Produzione netta da artigianato e fusione dei giocatori (valore finale meno materiali consumati)."
+
+msgctxt "admin"
+msgid "Construction"
+msgstr "Edilizia"
+
+msgctxt "admin"
+msgid "House assessment minus required materials for new player builds (excludes upgrades, repairs, and free builds)."
+msgstr "Stima delle nuove costruzioni dei giocatori meno materiali richiesti, esclusi migliorie, riparazioni e lavori gratuiti."
+
+msgctxt "admin"
+msgid "Members"
+msgstr "Membri"
+
+msgctxt "admin"
+msgid "GDP"
+msgstr "PIL"
+
+msgctxt "admin"
+msgid "Share"
+msgstr "Quota"
+
+msgctxt "admin"
+msgid "Growth"
+msgstr "Crescita"
+
+msgctxt "admin"
+msgid "Imports*"
+msgstr "Importazioni*"
+
+msgctxt "admin"
+msgid "Exports*"
+msgstr "Esportazioni*"
+
+msgctxt "admin"
+msgid "Trade balance*"
+msgstr "Saldo commerciale*"
+
+msgctxt "admin"
+msgid "Prior equal period unavailable"
+msgstr "Periodo precedente equivalente non disponibile"
+
+msgctxt "admin"
+msgid "Growth vs prior {1}-day UTC period"
+msgstr "Crescita rispetto ai {1} giorni precedenti (UTC)"
+
+msgctxt "admin"
+msgid "Unavailable when GDP is 0 or negative (wealth: {1} cats)"
+msgstr "Non disponibile con PIL ≤ 0 (ricchezza: {1} cat)"
+
+msgctxt "admin"
+msgid "Wealth: {1} cats"
+msgstr "Ricchezza: {1} cat"
+
+msgctxt "admin"
+msgid "No player GDP activity recorded in this window."
+msgstr "Nessuna attività di PIL dei giocatori nel periodo."
+
+msgctxt "admin"
+msgid "Circulating cats"
+msgstr "Cat in circolazione"
+
+msgctxt "admin"
+msgid "Active factions + own-purse shops + reserved host. Excludes dissolved factions."
+msgstr "Fazioni attive + negozi con cassa propria + host riservato. Escluse le fazioni sciolte."
+
+msgctxt "admin"
+msgid "Total cats in active player faction purses. The number in parentheses is the count of active factions."
+msgstr "Totale dei cat nelle casse delle fazioni attive dei giocatori. Tra parentesi il numero di fazioni."
+
+msgctxt "admin"
+msgid "Own-purse shops"
+msgstr "Negozi con cassa propria"
+
+msgctxt "admin"
+msgid "Cats held separately on code-mod squads with OwnPurse enabled, instead of sharing the faction purse. Excludes dissolved factions."
+msgstr "Cat delle squadre di mod con OwnPurse, separati dalla cassa della fazione. Escluse fazioni sciolte."
+
+msgctxt "admin"
+msgid "Reserved host"
+msgstr "Host riservato"
+
+msgctxt "admin"
+msgid "Cats in the empty host faction slot (ordinal 0) when unplayed in Clans mode. Excluded from active factions and GDP."
+msgstr "Cat dello slot host vuoto (0) in modalità Clan. Esclusi dalle fazioni attive e dal PIL."
+
+msgctxt "admin"
+msgid "Dissolved (inactive)"
+msgstr "Sciolte (inattive)"
+
+msgctxt "admin"
+msgid "Cats left on dissolved factions, including any squad own-purse balances. Excluded from circulating cats."
+msgstr "Saldo delle fazioni sciolte, incluse le casse delle squadre. Fuori circolazione."
+
+msgctxt "admin"
+msgid "Inflows ({1}d)"
+msgstr "Entrate ({1} gg)"
+
+msgctxt "admin"
+msgid "Cats created into player circulation during this window (UTC)."
+msgstr "Cat creati e messi in circolazione tra i giocatori nel periodo (UTC)."
+
+msgctxt "admin"
+msgid "Outflows ({1}d)"
+msgstr "Uscite ({1} gg)"
+
+msgctxt "admin"
+msgid "Cats destroyed or paid out to NPC sinks during this window (UTC)."
+msgstr "Cat distrutti o pagati ai PNG nel periodo (UTC)."
+
+msgctxt "admin"
+msgid "Transfers ({1}d)"
+msgstr "Trasferimenti ({1} gg)"
+
+msgctxt "admin"
+msgid "Internal player-to-player cat moves during this window (zero net creation)."
+msgstr "Trasferimenti fra giocatori nel periodo (creazione netta nulla)."
+
+msgctxt "admin"
+msgid "Actual balance change minus inflows, outflows, and dissolved exits inside loaded worlds. 0 means all changes are accounted for."
+msgstr "Variazione effettiva meno flussi netti, inclusi gli scioglimenti, nei mondi caricati. 0 indica che tutto torna."
+
+msgctxt "admin"
+msgid "Baseline resets"
+msgstr "Ripristini della base"
+
+msgctxt "admin"
+msgid "Starting balance resets from save loads, imports, or restarts with a different circulating balance (summed across UTC days)."
+msgstr "Ripristini del saldo iniziale per caricamenti, importazioni o riavvii con saldo circolante diverso, sommati sui giorni UTC."
+
+msgctxt "admin"
+msgid "Window: {1} to {2} UTC."
+msgstr "Periodo: dal {1} al {2} UTC."
+
+msgctxt "admin"
+msgid "Kind"
+msgstr "Tipo"
+
+msgctxt "admin"
+msgid "Source"
+msgstr "Fonte"
+
+msgctxt "admin"
+msgid "Cats"
+msgstr "Cats"
+
+msgctxt "admin"
+msgid "Transactions"
+msgstr "Transazioni"
+
+msgctxt "admin"
+msgid "Units"
+msgstr "Unità"
+
+msgctxt "admin"
+msgid "No flows recorded in this window."
+msgstr "Nessun flusso nel periodo."
+
+msgctxt "admin"
+msgid "Channel"
+msgstr "Canale"
+
+msgctxt "admin"
+msgid "Deals"
+msgstr "Scambi"
+
+msgctxt "admin"
+msgid "Delivered"
+msgstr "Consegnate"
+
+msgctxt "admin"
+msgid "Consumed"
+msgstr "Consumate"
+
+msgctxt "admin"
+msgid "Buyback cats"
+msgstr "Riacquisto (cat)"
+
+msgctxt "admin"
+msgid "No trades recorded in this window."
+msgstr "Nessuno scambio nel periodo."
+
+msgctxt "admin"
+msgid "Factions"
+msgstr "Fazioni"
+
+msgctxt "admin"
+msgid "Active player factions included in the wealth distribution."
+msgstr "Fazioni attive dei giocatori incluse nella distribuzione della ricchezza."
+
+msgctxt "admin"
+msgid "Gini"
+msgstr "Indice di Gini"
+
+msgctxt "admin"
+msgid "Wealth inequality index from 0 (equal) to 1 (all wealth held by one faction)."
+msgstr "Disuguaglianza da 0 (parità) a 1 (una fazione possiede tutto)."
+
+msgctxt "admin"
+msgid "Median (p50)"
+msgstr "Mediana (p50)"
+
+msgctxt "admin"
+msgid "Middle active faction wealth (purse plus own-purse shops)."
+msgstr "Ricchezza mediana delle fazioni attive (cassa comune e casse dei negozi)."
+
+msgctxt "admin"
+msgid "90th percentile wealth: 90% of active factions hold this amount or less."
+msgstr "90º percentile: il 90% delle fazioni attive possiede al massimo questa somma."
+
+msgctxt "admin"
+msgid "Mean"
+msgstr "Media"
+
+msgctxt "admin"
+msgid "Average total wealth per active faction."
+msgstr "Ricchezza totale media per fazione attiva."
+
+msgctxt "admin"
+msgid "Top 1 share"
+msgstr "Quota della più ricca"
+
+msgctxt "admin"
+msgid "Share of active faction wealth held by the richest faction."
+msgstr "Quota della ricchezza delle fazioni attive posseduta dalla più ricca."
+
+msgctxt "admin"
+msgid "Top 10% share"
+msgstr "Quota del primo 10%"
+
+msgctxt "admin"
+msgid "Share of active faction wealth held by the richest 10% of factions (at least 1)."
+msgstr "Quota della ricchezza delle fazioni attive detenuta dal 10% più ricco (almeno una fazione)."
+
+msgctxt "admin"
+msgid "Own purse"
+msgstr "Cassa propria"
+
+msgctxt "admin"
+msgid "Total"
+msgstr "Totale"
+
+msgctxt "admin"
+msgid "In today"
+msgstr "Entrate oggi"
+
+msgctxt "admin"
+msgid "Out today"
+msgstr "Uscite oggi"
+
+msgctxt "admin"
+msgid "No active player factions."
+msgstr "Nessuna fazione di giocatori attiva."
+
+msgctxt "admin"
+msgid "Item"
+msgstr "Oggetto"
+
+msgctxt "admin"
+msgid "Net cashflow"
+msgstr "Flusso netto"
+
+msgctxt "admin"
+msgid "Sell rev"
+msgstr "Ricavi vendite"
+
+msgctxt "admin"
+msgid "Sell units"
+msgstr "Unità vendute"
+
+msgctxt "admin"
+msgid "Sold to NPCs"
+msgstr "Vendite ai PNG"
+
+msgctxt "admin"
+msgid "Sold to players"
+msgstr "Vendite ai giocatori"
+
+msgctxt "admin"
+msgid "Buy spend"
+msgstr "Spesa acquisti"
+
+msgctxt "admin"
+msgid "Buy units"
+msgstr "Unità acquistate"
+
+msgctxt "admin"
+msgid "Reversals"
+msgstr "Storni"
+
+msgctxt "admin"
+msgid "Avg sell"
+msgstr "Vendita media"
+
+msgctxt "admin"
+msgid "Avg buy"
+msgstr "Acquisto medio"
+
+msgctxt "admin"
+msgid "Other items"
+msgstr "Altri oggetti"
+
+msgctxt "admin"
+msgid "No player item trades recorded in this window."
+msgstr "Nessuno scambio di oggetti dei giocatori nel periodo."
+
+msgctxt "admin"
+msgid "Triggers in {1} min: ≥ {2} cats gained, ≥ {3} cats and ≥ {4} growth, or ≥ {5} cats from zero. Cooldown: {6} min unless the gain doubles."
+msgstr "In {1} min: aumento ≥ {2} cat, ≥ {3} cat e ≥ {4}, oppure ≥ {5} cat da zero. Attesa: {6} min salvo raddoppio dell’aumento."
+
+msgctxt "admin"
+msgid "Time (UTC)"
+msgstr "Ora (UTC)"
+
+msgctxt "admin"
+msgid "Delta"
+msgstr "Variazione"
+
+msgctxt "admin"
+msgid "From"
+msgstr "Da"
+
+msgctxt "admin"
+msgid "To"
+msgstr "A"
+
+msgctxt "admin"
+msgid "Top source"
+msgstr "Fonte principale"
+
+msgctxt "admin"
+msgid "Net transfers"
+msgstr "Trasferimenti netti"
+
+msgctxt "admin"
+msgid "Detail"
+msgstr "Dettaglio"
+
+msgctxt "admin"
+msgid "No unusual wealth growth alerts recorded in the last 30 days."
+msgstr "Nessun avviso di crescita anomala della ricchezza negli ultimi 30 giorni."
+
+msgctxt "admin"
+msgid "Economy monitoring is unavailable."
+msgstr "Monitoraggio economico non disponibile."
+
+msgctxt "admin"
+msgid "Expected change = inflows - outflows - dissolvedExits. Unattributed = (endCats - startCats) - expected change, measured continuously per loaded world. Server restarts, save loads, and imports reset the live baseline (counted in baselineResets)."
+msgstr "Variazione prevista = entrate − uscite − uscite per scioglimento. Non attribuito = saldo finale − saldo iniziale − variazione prevista, misurato continuamente per mondo caricato. Riavvii, caricamenti e importazioni azzerano la base e sono conteggiati nei ripristini."
+
+msgctxt "admin"
+msgid "Gross player sales revenue minus gross player purchase spend per item record over the selected window, with same-window trade buybacks subtracted as reversals. Does not include crafting, looting, or prior inventory cost basis."
+msgstr "Per oggetto, ricavi lordi delle vendite dei giocatori meno spese lorde di acquisto nel periodo. I riacquisti nello stesso periodo sono detratti come storni. Esclusi produzione, saccheggio e costi delle scorte precedenti."
+
+msgctxt "admin"
+msgid "Missing X-Meitou header."
+msgstr "Manca l’intestazione X-Meitou."
+
+msgctxt "admin"
+msgid "Upload exceeds the 512 MB limit."
+msgstr "Il file supera il limite di caricamento di 512 MB."
+
+msgctxt "admin"
+msgid "Another save upload is already in progress."
+msgstr "È già in corso l’invio di un altro salvataggio."
+
+msgctxt "admin"
+msgid "Upload was cancelled."
+msgstr "Invio annullato."
+
+msgctxt "admin"
+msgid "That folder already exists and is not a save slot."
+msgstr "Questa cartella esiste già e non è uno slot di salvataggio."
+
+msgctxt "admin"
+msgid "A save with that name already exists."
+msgstr "Esiste già un salvataggio con questo nome."
+
+msgctxt "admin"
+msgid "A save or load is in progress. Try again in a moment."
+msgstr "Salvataggio o caricamento in corso. Riprova tra poco."
+
+msgctxt "admin"
+msgid "Zip archive must contain quick.save at the root or inside a single top-level folder."
+msgstr "quick.save deve trovarsi nella radice dello ZIP o nella sua unica cartella di primo livello."
+
+msgctxt "admin"
+msgid "Zip archive contains a reserved file name."
+msgstr "Lo ZIP contiene un nome di file riservato."
+
+msgctxt "admin"
+msgid "Zip archive contains an invalid path."
+msgstr "Lo ZIP contiene un percorso non valido."
+
+msgctxt "admin"
+msgid "Zip archive must contain quick.save."
+msgstr "Lo ZIP deve contenere quick.save."
+
+msgctxt "admin"
+msgid "Zip archive must not contain symbolic links."
+msgstr "Lo ZIP non deve contenere collegamenti simbolici."
+
+msgctxt "admin"
+msgid "Zip archive contains more than 50000 files."
+msgstr "Lo ZIP contiene più di 50.000 file."
+
+msgctxt "admin"
+msgid "Zip archive is empty."
+msgstr "Lo ZIP è vuoto."
+
+msgctxt "admin"
+msgid "Extracted save exceeds the 2 GB limit."
+msgstr "Il salvataggio estratto supera il limite di 2 GB."
+
+msgctxt "admin"
+msgid "Save name cannot be empty."
+msgstr "Il nome del salvataggio non può essere vuoto."
+
+msgctxt "admin"
+msgid "Save name is invalid or nested too deeply."
+msgstr "Nome del salvataggio non valido o troppe sottocartelle annidate."
+
+msgctxt "admin"
+msgid "Save name cannot start with a dot or use a temporary folder name."
+msgstr "Il nome del salvataggio non può iniziare con un punto né usare il nome di una cartella temporanea."
+
+msgctxt "admin"
+msgid "Save name cannot be placed inside another save slot."
+msgstr "Non puoi inserire un salvataggio in un altro."
+
+msgctxt "admin"
+msgid "Central Directory corrupt."
+msgstr "La directory centrale dello ZIP è danneggiata."
+
+msgctxt "admin"
+msgid "End of Central Directory record could not be found."
+msgstr "Record di fine della directory centrale dello ZIP non trovato."
+
+msgctxt "admin"
+msgid "error: save or stop already in progress"
+msgstr "Il server sta già salvando o arrestandosi."
+
+msgctxt "admin"
+msgid "error: save or stop in progress"
+msgstr "Salvataggio o arresto del server in corso."
+
+msgctxt "admin"
+msgid "error: save timed out"
+msgstr "Tempo di attesa per il salvataggio scaduto."
+
+msgctxt "admin"
+msgid "error: server hub is not running"
+msgstr "L’hub del server non è in esecuzione."
+
+msgctxt "admin"
+msgid "error: Busy"
+msgstr "Il server non è al momento disponibile."
+
+msgctxt "admin"
+msgid "error: BadText"
+msgstr "Nome o testo non valido."
+
+msgctxt "admin"
+msgid "error: NoSuchSave"
+msgstr "Salvataggio non trovato."
+
+msgctxt "admin"
+msgid "error: NoSuchPlayer"
+msgstr "Giocatore non trovato."
+
+msgctxt "admin"
+msgid "error: Protected"
+msgstr "Questo giocatore è protetto."
+
+msgctxt "admin"
+msgid "error: NoModerationFile"
+msgstr "Impossibile leggere o scrivere il file di moderazione. Nessuna modifica effettuata."
+
+msgctxt "admin"
+msgid "announced"
+msgstr "Annuncio inviato."
+
+msgctxt "admin"
+msgid "error: Failed"
+msgstr "Operazione non riuscita. Consulta il registro del server."
+
+msgctxt "admin"
+msgid "Muted {1}."
+msgstr "{1} è ora silenziato."
+
+msgctxt "admin"
+msgid "Unmuted {1}."
+msgstr "Chat riattivata per {1}."
+
+msgctxt "admin"
+msgid "Kicked {1}."
+msgstr "{1} è stato espulso."
+
+msgctxt "admin"
+msgid "Warned {1}."
+msgstr "Avvertimento inviato a {1}."
+
+msgctxt "admin"
+msgid "Banned {1}."
+msgstr "{1} è stato bandito."
+
+msgctxt "admin"
+msgid "Unbanned {1}."
+msgstr "Ban di {1} revocato."
+
+msgctxt "admin"
+msgid "Zip archive contains a duplicate entry: {1}."
+msgstr "L’archivio ZIP contiene una voce duplicata: {1}."
+
+msgctxt "admin"
+msgid "Zip archive contains an invalid path: {1}."
+msgstr "L’archivio ZIP contiene un percorso non valido: {1}."
+
+msgctxt "admin"
+msgid "Invalid quick.save: {1}"
+msgstr "File quick.save non valido: {1}"
+
+msgctxt "admin"
+msgid "Could not install save: {1}"
+msgstr "Impossibile installare il salvataggio: {1}"

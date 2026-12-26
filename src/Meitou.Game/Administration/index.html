@@ -2,7 +2,7 @@
 <html lang="en">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Meitou · Server</title>
+<title data-tr>Meitou · Server</title>
 <style>
 *{box-sizing:border-box}
 [hidden]{display:none!important}
@@ -15,10 +15,11 @@ input,button,select,pre,#chat,#viewport,#feedback,#tip,#players article{border-r
 main{max-width:1712px;margin:auto;padding:0 clamp(12px,2vw,36px) 18px}
 header,form,article,nav,.sectionHead,h1,#online{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 article,.sectionHead{justify-content:space-between}
-header{position:sticky;top:0;z-index:4;background:#0b0908;padding:10px 0;gap:3vw;border-bottom:1px solid #6e6559;margin-bottom:14px}
+header{position:sticky;top:0;z-index:4;background:#0b0908;padding:10px 0;gap:8px clamp(8px,1.5vw,26px);border-bottom:1px solid #6e6559;margin-bottom:14px}
 h1,h2,p{margin:0}
 h1{font-size:21px;font-weight:600;color:#cfc4ae}
-#online{margin-left:auto;color:var(--olive);font-variant-numeric:tabular-nums}
+#language{margin-left:auto;padding:6px 8px;max-width:100%;font-size:13px;color:var(--ink)}
+#online{color:var(--olive);font-variant-numeric:tabular-nums}
 #online[data-state=away]{color:#ffab94}
 h2,#live h3{font-weight:600;font-size:13px;line-height:1.5;letter-spacing:1px;text-transform:uppercase;color:#cfc4ae;margin:0 0 10px}
 small,label{color:var(--muted);font-size:13px}
@@ -43,8 +44,9 @@ dialog{width:min(420px,95vw);padding:24px;color:inherit}
 dialog::backdrop{background:#080605bb}
 dialog input{width:100%;flex:auto}
 :focus-visible{outline:2px solid var(--brass);outline-offset:2px}
-#tabs{margin:0;gap:2px}
-#tabs button{padding:7px clamp(8px,1.3vw,24px);color:var(--muted);background:none;border-color:transparent;font-weight:400}
+#tabs{margin:0;gap:2px;min-width:0}
+#tabs button,#live dt,#economy dt{overflow-wrap:anywhere}
+#tabs button{padding:7px clamp(7px,.85vw,14px);color:var(--muted);background:none;border-color:transparent;font-weight:400}
 #tabs button:hover{color:var(--ink);background:#201c18}
 #ranges button:hover,#econRanges button:hover{color:var(--ink)}
 #tabs [aria-selected=true],#ranges [aria-pressed=true],#econRanges [aria-pressed=true]{color:var(--ink);background:#494542;border-color:#918b85}
@@ -149,6 +151,7 @@ select{font:inherit;background:#0b0908;color:inherit;padding:9px;border:1px soli
 #historyTools small{margin-right:auto}
 @media(max-width:650px){#historyList article{grid-template-columns:1fr 1fr}#historyList time{grid-column:span 2}}
 #load,#live{background:none;border:0;padding:0}
+#ranges,#econRanges{flex-wrap:wrap}
 #ranges{display:flex;gap:2px}
 #ranges button{font-size:13px;padding:3px 11px;font-weight:400}
 #ranges button:hover{color:var(--ink)}
@@ -160,7 +163,7 @@ select{font:inherit;background:#0b0908;color:inherit;padding:9px;border:1px soli
 #load figure:first-child{--series:#edab76}
 #load figure:nth-child(3){--series:var(--olive)}
 #load figure:nth-child(4){--series:#a4b7c9}
-#load figcaption{display:flex;justify-content:space-between;align-items:baseline;gap:8px;color:#d9ceb8}
+#load figcaption{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:8px;color:#d9ceb8}
 #load figcaption b{font-size:18px;font-weight:500;line-height:1.5;font-variant-numeric:tabular-nums;color:var(--ink);white-space:nowrap}
 #load .plot{min-height:150px}
 #load svg{display:block}
@@ -171,7 +174,7 @@ select{font:inherit;background:#0b0908;color:inherit;padding:9px;border:1px soli
 .key span+span:before{display:inline-block;content:"";width:17px;border-bottom:2px dashed #d0b680;margin:0 7px 3px 0}
 .key span:last-child:before{height:10px;width:10px;margin-bottom:0;border:1px solid #efad5577;background:#efad5533}
 #tip{position:fixed;display:none;pointer-events:none;z-index:3;background:#0b0908;border:1px solid #514539;padding:6px 10px;
-    font-size:13px;line-height:1.45;white-space:nowrap;box-shadow:0 6px 16px #08060588}
+    font-size:13px;line-height:1.45;max-width:95vw;overflow-wrap:anywhere;box-shadow:0 6px 16px #08060588}
 #tip b{color:#f3f1ee}
 #liveStats{grid-template-columns:repeat(2,minmax(0,1fr))}
 #liveStats>div:nth-child(-n+2){grid-column:1/-1}
@@ -280,20 +283,21 @@ select{font:inherit;background:#0b0908;color:inherit;padding:9px;border:1px soli
 <header>
     <h1><img src="/meitou.png" alt="" width="34" height="34">Meitou</h1>
     <nav id="tabs" aria-label="Server" role="tablist">
-        <button role="tab" id="tab-overview" aria-controls="overview">Overview</button>
-        <button role="tab" id="tab-economy" aria-controls="economy">Economy</button>
-        <button role="tab" id="tab-world" aria-controls="world">Map</button>
-        <button role="tab" id="tab-chat" aria-controls="messages">Chat<span id="unread"></span></button>
-        <button role="tab" id="tab-players" aria-controls="roster">Players</button>
-        <button role="tab" id="tab-history" aria-controls="events">History</button>
-        <button role="tab" id="tab-server" aria-controls="operations">Server</button>
+        <button role="tab" id="tab-overview" aria-controls="overview" data-tr>Overview</button>
+        <button role="tab" id="tab-economy" aria-controls="economy" data-tr>Economy</button>
+        <button role="tab" id="tab-world" aria-controls="world" data-tr>Map</button>
+        <button role="tab" id="tab-chat" aria-controls="messages" data-tr>Chat<span id="unread"></span></button>
+        <button role="tab" id="tab-players" aria-controls="roster" data-tr>Players</button>
+        <button role="tab" id="tab-history" aria-controls="events" data-tr>History</button>
+        <button role="tab" id="tab-server" aria-controls="operations" data-tr>Server</button>
     </nav>
-    <span id="online" role="status">Connecting…</span>
+    <select id="language" aria-label="Language" hidden></select>
+    <span id="online" role="status" data-tr>Connecting…</span>
 </header>
 <div id="overview" role="tabpanel" aria-labelledby="tab-overview">
 <section id="load">
     <div class="sectionHead">
-        <h2>Server load</h2>
+        <h2 data-tr>Server load</h2>
         <div id="ranges" role="group" aria-label="Chart history">
             <button data-hours="0.25">15m</button><button data-hours="1">1h</button>
             <button data-hours="6">6h</button><button data-hours="24" aria-pressed="true">24h</button>
@@ -301,105 +305,105 @@ select{font:inherit;background:#0b0908;color:inherit;padding:9px;border:1px soli
     </div>
     <div id="cadence" hidden>
         <b></b><span></span>
-        <small>Loop work is a running average of simulation, replication capture and other main-thread work.</small>
+        <small data-tr>Loop work is a running average of simulation, replication capture and other main-thread work.</small>
     </div>
     <div class="charts">
         <figure>
-            <figcaption><span>Loop work / tick</span><b id="workNow"></b></figcaption>
+            <figcaption><span data-tr>Loop work / tick</span><b id="workNow"></b></figcaption>
             <div class="plot" id="workChart"></div>
         </figure>
         <figure>
-            <figcaption><span>Simulation / tick</span><b id="tickNow"></b></figcaption>
+            <figcaption><span data-tr>Simulation / tick</span><b id="tickNow"></b></figcaption>
             <div class="plot" id="tickChart"></div>
         </figure>
         <figure>
-            <figcaption><span>Effective game speed</span><b id="speedNow"></b></figcaption>
+            <figcaption><span data-tr>Effective game speed</span><b id="speedNow"></b></figcaption>
             <div class="plot" id="speedChart"></div>
         </figure>
         <figure>
-            <figcaption><span>Player updates / s</span><b id="sendsNow"></b></figcaption>
+            <figcaption><span data-tr>Player updates / s</span><b id="sendsNow"></b></figcaption>
             <div class="plot" id="sendsChart"></div>
         </figure>
     </div>
-    <div class="key"><span>10 s samples</span><span>Cadence threshold, 1x reference or send target</span><span>Slowshift</span></div>
+    <div class="key"><span data-tr>10 s samples</span><span data-tr>Cadence threshold, 1x reference or send target</span><span data-tr>Slowshift</span></div>
 </section>
 <section id="live">
-    <div id="liveStats"><small>Collecting live stats…</small></div>
-    <small>Live stats refresh twice a second. Tick and send rates average the current 10 s interval. Process rates cover five seconds.</small>
+    <div id="liveStats"><small data-tr>Collecting live stats…</small></div>
+    <small data-tr>Live stats refresh twice a second. Tick and send rates average the current 10 s interval. Process rates cover five seconds.</small>
 </section>
 </div>
 <div id="economy" role="tabpanel" aria-labelledby="tab-economy" hidden>
 <section id="econSummary">
     <div class="sectionHead">
-        <h2>Economy &amp; reconciliation</h2>
+        <h2 data-tr>Economy &amp; reconciliation</h2>
         <div id="econRanges" role="group" aria-label="Economy window">
             <button data-days="1">1d</button>
             <button data-days="7" aria-pressed="true">7d</button>
             <button data-days="30">30d</button>
-            <button type="button" id="econRefresh">Refresh</button>
+            <button type="button" id="econRefresh" data-tr>Refresh</button>
         </div>
     </div>
-    <dl id="econKpis"><small>Loading economy statistics…</small></dl>
+    <dl id="econKpis"><small data-tr>Loading economy statistics…</small></dl>
     <small id="econRecNote" class="note"></small>
 </section>
 <div class="econCharts">
     <section>
-        <h3>Circulating player cats</h3>
+        <h3 data-tr>Circulating player cats</h3>
         <div class="plot" id="econTrend"></div>
     </section>
     <section>
-        <h3>Daily inflows vs outflows</h3>
+        <h3 data-tr>Daily inflows vs outflows</h3>
         <div class="plot" id="econDaily"></div>
-        <small class="note">Olive: inflows. Coral: outflows. Retained for 30 real UTC days across restarts.</small>
+        <small class="note" data-tr>Olive shows inflows and coral shows outflows. Data is kept for 30 real days (UTC), even after restarts.</small>
     </section>
 </div>
 <section id="econGdp">
     <div class="sectionHead">
-        <h3>Player GDP</h3>
+        <h3 data-tr>Player GDP</h3>
         <small id="econGdpWindow"></small>
     </div>
-    <small class="note" style="margin-top:0;margin-bottom:10px">Player factions only (NPCs excluded). Fixed-price output minus inputs. Imports and exports mean player counter trade and do not count toward GDP.</small>
-    <dl id="econGdpKpis"><small>Loading player GDP…</small></dl>
+    <small class="note" style="margin-top:0;margin-bottom:10px" data-tr>Player factions only (NPCs excluded). Fixed-price output minus inputs. Imports and exports mean player counter trade and do not count toward GDP.</small>
+    <dl id="econGdpKpis"><small data-tr>Loading player GDP…</small></dl>
     <div class="subhead">
-        <h4>Daily player GDP trend (UTC)</h4>
-        <small>Olive bars show gains. Coral bars show losses.</small>
+        <h4 data-tr>Daily player GDP trend (UTC)</h4>
+        <small data-tr>Olive bars show gains. Coral bars show losses.</small>
     </div>
     <div class="plot" id="econGdpDaily"></div>
     <div class="subhead">
-        <h4>Faction leaderboard &amp; industry breakdown</h4>
-        <small>* Player counter trade only. Excluded from GDP.</small>
+        <h4 data-tr>Faction leaderboard &amp; industry breakdown</h4>
+        <small data-tr>* Player counter trade only. Excluded from GDP.</small>
     </div>
     <div class="econScroll" id="econGdpFactions"></div>
 </section>
 <div class="econTables">
     <section>
-        <h3>Flows by source</h3>
+        <h3 data-tr>Flows by source</h3>
         <div class="econScroll" id="econFlows"></div>
     </section>
     <section>
-        <h3>Trading volumes</h3>
+        <h3 data-tr>Trading volumes</h3>
         <div class="econScroll" id="econChannels"></div>
-        <small class="note">Mutually exclusive channels (no double counting). Buyback reversals are shown separately from fresh trades.</small>
+        <small class="note" data-tr>Mutually exclusive channels (no double counting). Buyback reversals are shown separately from fresh trades.</small>
     </section>
 </div>
 <div class="econTables">
     <section id="econWealth">
-        <h3>Wealth distribution</h3>
+        <h3 data-tr>Wealth distribution</h3>
         <dl id="econWealthKpis"></dl>
         <div id="econHist" style="margin-top:12px"></div>
     </section>
     <section>
-        <h3>Active factions</h3>
+        <h3 data-tr>Active factions</h3>
         <div class="econScroll" id="econFactions"></div>
     </section>
 </div>
 <section>
-    <h3>Top items by net cashflow</h3>
+    <h3 data-tr>Top items by net cashflow</h3>
     <small id="econItemNote" class="note" style="margin-top:0;margin-bottom:8px"></small>
     <div class="econScroll" id="econItems"></div>
 </section>
 <section>
-    <h3>Unusual wealth growth alerts</h3>
+    <h3 data-tr>Unusual wealth growth alerts</h3>
     <small id="econAlertNote" class="note" style="margin-top:0;margin-bottom:8px"></small>
     <div class="econScroll" id="econAlerts"></div>
 </section>
@@ -407,122 +411,124 @@ select{font:inherit;background:#0b0908;color:inherit;padding:9px;border:1px soli
 <div class="grid" id="world" role="tabpanel" aria-labelledby="tab-world" hidden>
 <section id="mapPanel">
     <div class="mapHead">
-        <h2>World map</h2>
-        <nav class="zoom"><button id="expand">Expand</button><button id="out" aria-label="Zoom out">-</button><button id="fit">Fit</button><button id="in" aria-label="Zoom in">+</button></nav>
+        <h2 data-tr>World map</h2>
+        <nav class="zoom"><button id="expand" data-tr>Expand</button><button id="out" aria-label="Zoom out">-</button><button id="fit" data-tr>Fit</button><button id="in" aria-label="Zoom in">+</button></nav>
     </div>
     <div id="viewport">
         <div id="atlas"><img draggable="false" src="/api/map.png" alt="World map"><div id="markers"></div></div>
     </div>
-    <small id="legend">Click to centre, drag to pan, scroll to zoom. Brass markers show cameras.</small>
+    <small id="legend" data-tr>Click to centre, drag to pan, scroll to zoom. Brass markers show cameras.</small>
 </section>
 <section id="places">
-    <h2>Map layers</h2>
+    <h2 data-tr>Map layers</h2>
     <div id="layers">
-        <label><input type="checkbox" data-layer="players"> Players</label>
-        <label><input type="checkbox" data-layer="outposts"> Player towns</label>
-        <label><input type="checkbox" data-layer="houses"> Owned city buildings</label>
+        <label data-tr><input type="checkbox" data-layer="players"> Players</label>
+        <label data-tr><input type="checkbox" data-layer="outposts"> Player towns</label>
+        <label data-tr><input type="checkbox" data-layer="houses"> Owned city buildings</label>
     </div>
     <input id="findDot" type="search" aria-label="Filter map markers by name" placeholder="Filter markers by name">
-    <h2>Player property</h2>
+    <h2 data-tr>Player property</h2>
     <div id="propertyFilters">
-        <label><input id="abandoned" type="checkbox"> Abandoned only</label>
-        <label>Inactive for at least <input id="idleDays" type="number" min="0" step="1" value="0"> days</label>
+        <label data-tr><input id="abandoned" type="checkbox"> Abandoned only</label>
+        <label data-tr>Minimum inactive days <input id="idleDays" type="number" min="0" step="1" value="0"></label>
     </div>
-    <small>Abandoned means the clan dissolved. Unknown activity is excluded when a minimum is set.</small>
+    <small data-tr>Abandoned means the clan dissolved. Unknown activity is excluded when a minimum is set.</small>
     <div id="property"></div>
 </section>
 </div>
 <div class="grid" id="messages" role="tabpanel" aria-labelledby="tab-chat" hidden>
     <section id="channel">
-        <div class="sectionHead"><h2>Server chat</h2><small>Last 100 messages</small></div>
+        <div class="sectionHead"><h2 data-tr>Server chat</h2><small data-tr>Last 100 messages</small></div>
         <div id="chatFilters" role="group" aria-label="Show chat channels">
-            <label><input type="checkbox" value="Global" autocomplete="off" checked>Global</label>
-            <label><input type="checkbox" value="Faction" autocomplete="off">Faction</label>
-            <label><input type="checkbox" value="Local" autocomplete="off">Local</label>
-            <label><input type="checkbox" value="Coalition" autocomplete="off">Coalition</label>
-            <label><input type="checkbox" value="Custom" autocomplete="off">Other</label>
+            <label data-tr><input type="checkbox" value="Global" autocomplete="off" checked>Global</label>
+            <label data-tr><input type="checkbox" value="Faction" autocomplete="off">Faction</label>
+            <label data-tr><input type="checkbox" value="Local" autocomplete="off">Local</label>
+            <label data-tr><input type="checkbox" value="Coalition" autocomplete="off">Coalition</label>
+            <label data-tr><input type="checkbox" value="Custom" autocomplete="off">Other</label>
         </div>
         <div class="feed" id="chat" role="log" aria-label="Server chat" aria-live="polite"></div>
-        <div id="jump"><button hidden>New messages ↓</button></div>
+        <div id="jump"><button hidden data-tr>New messages ↓</button></div>
         <form id="announce">
             <input aria-label="Announcement" placeholder="Announce to everyone" maxlength="300" required>
-            <button type="submit">Send</button>
+            <button type="submit" data-tr>Send</button>
         </form>
     </section>
     <section id="people">
-        <div class="sectionHead"><h2>Online now</h2><small id="onlineCount"></small></div>
+        <div class="sectionHead"><h2 data-tr>Online now</h2><small id="onlineCount"></small></div>
         <input id="findOnline" type="search" aria-label="Filter online players" placeholder="Find a player or faction">
         <div id="connected"></div>
     </section>
 </div>
 <div class="grid" id="roster" role="tabpanel" aria-labelledby="tab-players" hidden>
     <section id="directory">
-        <div class="sectionHead"><h2>Players</h2><small id="playerCount"></small></div>
+        <div class="sectionHead"><h2 data-tr>Players</h2><small id="playerCount"></small></div>
         <form id="playerFilters" role="search">
             <input id="findPlayer" type="search" aria-label="Filter players" placeholder="Search players and factions">
-            <select id="presence" aria-label="Connection status"><option>All players</option><option>Online</option><option>Away</option></select>
+            <select id="presence" aria-label="Connection status"><option data-tr>All players</option><option data-tr>Online</option><option data-tr>Away</option></select>
         </form>
         <div id="players"></div>
     </section>
     <section id="moderation">
-        <div><h2>Bans</h2><div id="bans"></div></div>
-        <div><h2 id="warningsTitle">Warnings</h2><div id="warnings"></div></div>
+        <div><h2 data-tr>Bans</h2><div id="bans"></div></div>
+        <div><h2 id="warningsTitle" data-tr>Warnings</h2><div id="warnings"></div></div>
     </section>
 </div>
 <div id="tip"></div>
 <div class="grid" id="operations" role="tabpanel" aria-labelledby="tab-server" hidden>
 <section id="saves">
-    <h2>Server saves</h2>
-    <label for="saveName">Save current world</label>
+    <h2 data-tr>Server saves</h2>
+    <label for="saveName" data-tr>Save current world</label>
     <form id="saveTools">
         <input id="saveName" aria-label="Save name" placeholder="Save name" value="quicksave" required>
-        <button type="submit">Save</button>
+        <button type="submit" data-tr>Save</button>
     </form>
-    <label for="saveMenu">Load or import a saved world</label>
+    <label for="saveMenu" data-tr>Load or import a saved world</label>
     <form id="loadTools">
         <select id="saveMenu" aria-label="Saved worlds" required></select>
-        <button type="button" id="reloadSaves">Refresh</button>
-        <button type="submit" id="loadButton" disabled>Load</button>
-        <button type="button" id="importButton" disabled>Import...</button>
-        <button type="button" id="downloadButton" disabled>Download</button>
+        <button type="button" id="reloadSaves" data-tr>Refresh</button>
+        <button type="submit" id="loadButton" disabled data-tr>Load</button>
+        <button type="button" id="importButton" disabled data-tr>Import...</button>
+        <button type="button" id="downloadButton" disabled data-tr>Download</button>
     </form>
-    <label for="uploadFile">Upload save (.zip)</label>
+    <label for="uploadFile" data-tr>Upload save (.zip)</label>
     <form id="uploadTools">
         <input id="uploadFile" type="file" accept=".zip,application/zip" aria-label="Save archive (.zip)" required>
         <input id="uploadName" aria-label="Uploaded save name" placeholder="Save name" required>
-        <button type="submit" id="uploadButton">Upload</button>
+        <button type="submit" id="uploadButton" data-tr>Upload</button>
     </form>
     <small id="saveStatus" role="status"></small>
 </section>
 <section id="terminal">
-    <h2>Console</h2>
-    <nav><button>status</button><button>saves</button><button>help</button></nav>
+    <h2 data-tr>Console</h2>
+    <nav>
+        <button value="status" data-tr>Status</button><button value="saves" data-tr>Saves</button><button value="help" data-tr>Help</button>
+    </nav>
     <form id="console">
         <input aria-label="Command" placeholder="Enter a server command" autocomplete="off" required>
-        <button type="submit">Run</button>
+        <button type="submit" data-tr>Run</button>
     </form>
-    <pre id="result" role="status">Run help to list commands.</pre>
+    <pre id="result" role="status" data-tr>Run “help” to list commands.</pre>
 </section>
 </div>
 <div id="events" role="tabpanel" aria-labelledby="tab-history" hidden>
 <section id="history">
-    <h2>Character history</h2>
-    <small>Player characters across server sessions. Select a name to follow that character.</small>
+    <h2 data-tr>Character history</h2>
+    <small data-tr>Player characters across server sessions. Select a name to follow that character.</small>
     <form id="filters">
         <input type="search" id="query" placeholder="Name, faction, ID or event" aria-label="Search history" maxlength="160">
         <select id="kind" aria-label="Event type">
-            <option value="">All events</option>
-            <option>Task</option><option>Combat</option><option>Health</option>
-            <option>Death</option><option>Name</option><option>Observed</option>
+            <option value="" data-tr>All events</option>
+            <option value="Task" data-tr>Task</option><option value="Combat" data-tr>Combat</option><option value="Health" data-tr>Health</option>
+            <option value="Death" data-tr>Death</option><option value="Name" data-tr>Name</option><option value="Observed" data-tr>Observed</option>
         </select>
-        <button type="submit">Search</button>
-        <button type="button" id="reset">Clear</button>
+        <button type="submit" data-tr>Search</button>
+        <button type="button" id="reset" data-tr>Clear</button>
     </form>
     <div id="historyList"></div>
     <div id="historyTools">
         <small id="historyStatus" role="status"></small>
-        <button id="latest">Latest</button>
-        <button id="older" disabled>Older</button>
+        <button id="latest" data-tr>Latest</button>
+        <button id="older" disabled data-tr>Older</button>
     </div>
 </section>
 </div>
@@ -532,39 +538,128 @@ select{font:inherit;background:#0b0908;color:inherit;padding:9px;border:1px soli
     <h2 id="title"></h2>
     <form id="moderate">
         <div id="duration">
-            <label>Minutes (0 permanent)<input id="minutes" type="number" min="0" value="60" required></label>
+            <label data-tr>Minutes (0 permanent)<input id="minutes" type="number" min="0" value="60" required></label>
         </div>
         <input id="reason" placeholder="Reason" aria-label="Reason" maxlength="200">
-        <button type="submit">Confirm</button>
-        <button type="button" id="cancel">Cancel</button>
+        <button type="submit" data-tr>Confirm</button>
+        <button type="button" id="cancel" data-tr>Cancel</button>
     </form>
 </dialog>
 <dialog id="confirmation" aria-labelledby="confirmTitle">
-    <h2 id="confirmTitle">Are you sure?</h2>
+    <h2 id="confirmTitle" data-tr>Are you sure?</h2>
     <p id="confirmText"></p>
     <form method="dialog">
-        <button value="cancel" autofocus>Cancel</button>
-        <button type="submit" id="confirmAction" value="yes">Confirm</button>
+        <button value="cancel" autofocus data-tr>Cancel</button>
+        <button type="submit" id="confirmAction" value="yes" data-tr>Confirm</button>
     </form>
 </dialog>
 <dialog id="importDialog" aria-labelledby="importTitle">
-    <h2 id="importTitle">Import save</h2>
-    <p>Starts a fresh world for every player, keeping all player factions and the selected data. Unsaved progress will be lost.</p>
+    <h2 id="importTitle" data-tr>Import save</h2>
+    <p data-tr>Starts a fresh world for every player, keeping all player factions and the selected data. Unsaved progress will be lost.</p>
     <form id="importForm">
         <div id="importOptions">
-            <label><input type="checkbox" id="impReset"> Reset squad positions (near The Hub)</label>
-            <label><input type="checkbox" id="impBuildings" checked> Import Buildings</label>
-            <label><input type="checkbox" id="impResearch" checked> Import Research</label>
-            <label><input type="checkbox" id="impDeadNpcs" checked> Import Dead NPCs</label>
-            <label><input type="checkbox" id="impRelations" checked> Import Relations</label>
+            <label data-tr><input type="checkbox" id="impReset"> Reset squad positions (near The Hub)</label>
+            <label data-tr><input type="checkbox" id="impBuildings" checked> Import Buildings</label>
+            <label data-tr><input type="checkbox" id="impResearch" checked> Import Research</label>
+            <label data-tr><input type="checkbox" id="impDeadNpcs" checked> Import Dead NPCs</label>
+            <label data-tr><input type="checkbox" id="impRelations" checked> Import Relations</label>
         </div>
-        <button type="button" id="importCancel">Cancel</button>
-        <button type="submit">Import</button>
+        <button type="button" id="importCancel" data-tr>Cancel</button>
+        <button type="submit" data-tr>Import</button>
     </form>
 </dialog>
-<script>
-"use strict";
+<script type="module">
 const find = selector => document.querySelector(selector);
+
+// Browser preferences are optional, including in private windows.
+function readPreference(key) {
+    try {
+        return localStorage.getItem(key);
+    } catch {
+        return null;
+    }
+}
+
+function writePreference(key, value) {
+    try {
+        localStorage.setItem(key, value);
+        return true;
+    } catch {
+        return false;
+    }
+}
+
+async function languagePack() {
+    const params = new URLSearchParams();
+    const preferred = new URL(location.href).searchParams.get("lang") || readPreference("meitou.adminLanguage");
+    if (preferred) params.append("lang", preferred);
+    for (const tag of navigator.languages) params.append("lang", tag);
+
+    try {
+        const response = await fetch("/api/languages?" + params, {signal: AbortSignal.timeout(5000)});
+        if (response.ok) return await response.json();
+    } catch {
+        // Keep the console usable even if the catalog request fails.
+    }
+    return {codes: [], code: "en-GB", messages: {}};
+}
+
+const {codes, code: locale, messages} = await languagePack();
+const language = find("#language");
+document.documentElement.lang = locale;
+
+function tr(english, ...args) {
+    const text = Object.hasOwn(messages, english) ? messages[english] : english;
+    return args.length ? text.replace(/\{(\d+)\}/g, (_, index) => args[index - 1]) : text;
+}
+
+const formats = new Map();
+function num(value, maximumFractionDigits = 0, minimumFractionDigits = 0) {
+    const key = maximumFractionDigits + "/" + minimumFractionDigits;
+    if (!formats.has(key)) formats.set(key, new Intl.NumberFormat(locale, {maximumFractionDigits, minimumFractionDigits}));
+    return formats.get(key).format(value);
+}
+
+// Translate only the original UI, before any player names, chat or command replies are inserted.
+// A label can also contain a checkbox or a badge. Leave those child elements intact.
+for (const item of document.querySelectorAll("[data-tr]")) {
+    for (const node of item.childNodes) {
+        if (node.nodeType !== Node.TEXT_NODE || !node.data.trim()) continue;
+        const key = node.data.trim();
+        node.data = node.data.replace(key, () => tr(key));
+    }
+}
+for (const attr of ["aria-label", "placeholder", "alt"]) {
+    for (const item of document.querySelectorAll("[" + attr + "]")) {
+        if (item.getAttribute(attr)) item.setAttribute(attr, tr(item.getAttribute(attr)));
+    }
+}
+
+for (const button of document.querySelectorAll("#ranges [data-hours], #econRanges [data-days]")) {
+    const hours = Number(button.dataset.hours);
+    const unit = button.dataset.days ? "day" : hours < 1 ? "minute" : "hour";
+    const value = button.dataset.days ?? (hours < 1 ? hours * 60 : hours);
+    button.textContent = new Intl.NumberFormat(locale, {style: "unit", unit, unitDisplay: "narrow"}).format(value);
+}
+
+function languageName(tag) {
+    const name = new Intl.DisplayNames([tag], {type: "language"});
+    const code = tag === "zh-CN" ? "zh-Hans" : tag === "pt-BR" ? tag : tag.split("-")[0];
+    const label = name.of(code);
+    return label[0].toLocaleUpperCase(tag) + label.slice(1);
+}
+
+for (const tag of codes) language.add(new Option(languageName(tag), tag, false, tag === locale));
+language.hidden = codes.length < 2;
+language.onchange = () => {
+    const url = new URL(location.href);
+    if (writePreference("meitou.adminLanguage", language.value)) url.searchParams.delete("lang");
+    else url.searchParams.set("lang", language.value);
+    // Rebuild cached tables, chart labels and tooltips, keeping the active tab.
+    if (url.href === location.href) location.reload();
+    else location.replace(url);
+};
+
 const dialog = find("dialog");
 const result = find("#result");
 const active = panel => !find("#" + panel).hidden;
@@ -579,8 +674,10 @@ function feedback(text) {
 }
 
 async function request(path, options) {
-    const response = await fetch(path, options);
-    if (!response.ok) throw new Error("Request failed (" + response.status + ")");
+    const response = await fetch(path, options).catch(() => {
+        throw new Error(tr("Server unreachable."));
+    });
+    if (!response.ok) throw new Error(tr("Request failed ({1})", response.status));
     return response.text();
 }
 
@@ -605,64 +702,68 @@ async function listSaves(preferred = menu.value) {
     try {
         const saves = JSON.parse(await rcon("saves --json"));
         knownSaves = new Set(saves.map(save => save.name));
-        const options = saves.map(save => new Option(save.name + " / " + new Date(save.modifiedUtc).toLocaleString(), save.name));
+        const options = saves.map(save => new Option(save.name + " / " + new Date(save.modifiedUtc).toLocaleString(locale), save.name));
         menu.replaceChildren(...options);
         if (saves.some(save => save.name === preferred)) menu.value = preferred;
-        if (!saves.length) menu.add(new Option("No saved worlds", ""));
+        if (!saves.length) menu.add(new Option(tr("No saved worlds"), ""));
         find("#loadButton").disabled = !saves.length;
         find("#importButton").disabled = !saves.length;
         find("#downloadButton").disabled = !saves.length;
     } catch {
-        saveStatus.textContent = "Could not retrieve saves. Try Refresh.";
+        saveStatus.textContent = tr("Could not retrieve saves. Try Refresh.");
     }
 }
 
 async function runWorldCommand(line, pendingText, refreshName) {
-    saving = true;
+    saving = language.disabled = true;
     saveStatus.textContent = result.textContent = pendingText;
     try {
         const response = await rcon(line);
-        saveStatus.textContent = result.textContent = response;
+        result.textContent = response;
+        if (response.startsWith("saved (")) saveStatus.textContent = tr("Saved “{1}”.", refreshName);
+        else if (response.startsWith("loading ")) saveStatus.textContent = tr("Loading “{1}”…", response.slice(8));
+        else if (response.startsWith("importing ")) saveStatus.textContent = tr("Import requested.");
+        else saveStatus.textContent = tr(response);
         if (refreshName && response.startsWith("saved")) await listSaves(refreshName);
     } catch {
-        saveStatus.textContent = result.textContent = "No reply. Check server status before retrying.";
+        saveStatus.textContent = result.textContent = tr("No reply. Check server status before retrying.");
     } finally {
-        saving = false;
+        saving = language.disabled = false;
     }
 }
 
 function confirmWorld(command, name) {
     if (saving || confirmation.open || importDialog.open) return;
     const load = command === "load";
-    const label = load ? "Load" : "Save";
-    const warning = load ? "Unsaved progress will be lost for everyone." : "An existing save with this name will be overwritten.";
-    find("#confirmText").textContent = label + ' "' + name + '"? ' + warning;
-    find("#confirmAction").textContent = label;
+    find("#confirmText").textContent = load
+        ? tr("Load “{1}”? Unsaved progress will be lost for everyone.", name)
+        : tr("Save “{1}”? An existing save with this name will be overwritten.", name);
+    find("#confirmAction").textContent = load ? tr("Load") : tr("Save");
     confirmation.returnValue = "";
     confirmation.onclose = () => {
         if (confirmation.returnValue !== "yes") return;
 
-        runWorldCommand(command + " " + name, load ? "Requesting load..." : "Saving...", load ? null : name);
+        runWorldCommand(command + " " + name, load ? tr("Requesting load...") : tr("Saving..."), load ? null : name);
     };
     confirmation.showModal();
 }
 
 function confirmImportLine(commandLine, summary) {
     if (saving || confirmation.open || importDialog.open) return;
-    find("#confirmText").textContent = 'Import "' + summary + '"? Unsaved progress will be lost for everyone.';
-    find("#confirmAction").textContent = "Import";
+    find("#confirmText").textContent = tr("Import “{1}”? Unsaved progress will be lost for everyone.", summary);
+    find("#confirmAction").textContent = tr("Import");
     confirmation.returnValue = "";
     confirmation.onclose = () => {
         if (confirmation.returnValue !== "yes") return;
 
-        runWorldCommand(commandLine, "Requesting import...", null);
+        runWorldCommand(commandLine, tr("Requesting import..."), null);
     };
     confirmation.showModal();
 }
 
 function openImportDialog(name) {
     if (saving || confirmation.open || importDialog.open) return;
-    find("#importTitle").textContent = 'Import "' + name + '"?';
+    find("#importTitle").textContent = tr("Import “{1}”?", name);
     find("#impReset").checked = false;
     find("#impBuildings").checked = true;
     find("#impResearch").checked = true;
@@ -677,7 +778,7 @@ function openImportDialog(name) {
         if (!find("#impDeadNpcs").checked) flags.push("--no-dead-npcs");
         if (!find("#impRelations").checked) flags.push("--no-relations");
         importDialog.close();
-        runWorldCommand(["import", quoteArg(name), ...flags].join(" "), "Requesting import...", null);
+        runWorldCommand(["import", quoteArg(name), ...flags].join(" "), tr("Requesting import..."), null);
     };
     importDialog.showModal();
 }
@@ -694,8 +795,8 @@ function downloadSave(name) {
 
 function confirmUpload(file, name) {
     if (saving || confirmation.open || importDialog.open) return;
-    find("#confirmText").textContent = 'Replace "' + name + '" with "' + file.name + '"? The existing save will be overwritten.';
-    find("#confirmAction").textContent = "Replace";
+    find("#confirmText").textContent = tr("Replace “{1}” with “{2}”? The existing save will be overwritten.", name, file.name);
+    find("#confirmAction").textContent = tr("Replace");
     confirmation.returnValue = "";
     confirmation.onclose = () => {
         if (confirmation.returnValue !== "yes") return;
@@ -705,11 +806,25 @@ function confirmUpload(file, name) {
     confirmation.showModal();
 }
 
+// Keep the file name and any underlying exception verbatim.
+function uploadError(reply) {
+    const split = reply.indexOf(": ");
+    if (split < 0) return tr(reply);
+    const detail = reply.slice(split + 2);
+    switch (reply.slice(0, split)) {
+        case "Zip archive contains a duplicate entry": return tr("Zip archive contains a duplicate entry: {1}.", detail.slice(0, -1));
+        case "Zip archive contains an invalid path": return tr("Zip archive contains an invalid path: {1}.", detail.slice(0, -1));
+        case "Invalid quick.save": return tr("Invalid quick.save: {1}", detail);
+        case "Could not install save": return tr("Could not install save: {1}", detail);
+        default: return tr(reply);
+    }
+}
+
 function uploadSave(file, name, overwrite) {
     if (saving || confirmation.open || importDialog.open) return;
-    saving = true;
+    saving = language.disabled = true;
     find("#uploadButton").disabled = true;
-    saveStatus.textContent = "Uploading...";
+    saveStatus.textContent = tr("Uploading...");
 
     const xhr = new XMLHttpRequest();
     const url = "/api/saves/upload?name=" + encodeURIComponent(name) + (overwrite ? "&overwrite=1" : "");
@@ -720,22 +835,23 @@ function uploadSave(file, name, overwrite) {
     xhr.upload.onprogress = event => {
         if (event.lengthComputable) {
             const pct = Math.min(100, Math.round(event.loaded * 100 / Math.max(1, event.total)));
-            saveStatus.textContent = "Uploading... " + pct + "%";
+            saveStatus.textContent = tr("Uploading... {1}", num(pct) + "%");
         } else {
-            saveStatus.textContent = "Uploading... " + (event.loaded / 1048576).toFixed(1) + " MB";
+            saveStatus.textContent = tr("Uploading... {1}", tr("{1} MB", num(event.loaded / 1048576, 1, 1)));
         }
     };
 
     const finish = () => {
-        saving = false;
+        saving = language.disabled = false;
         find("#uploadButton").disabled = false;
     };
 
     xhr.onload = async () => {
-        const reply = xhr.responseText || ("Upload failed (" + xhr.status + ").");
+        const reply = xhr.responseText || tr("Upload failed ({1}).", xhr.status);
         finish();
         if (xhr.status >= 200 && xhr.status < 300) {
-            saveStatus.textContent = result.textContent = reply;
+            result.textContent = reply;
+            saveStatus.textContent = tr("Uploaded “{1}”.", name);
             find("#uploadTools").reset();
             lastAutoUploadName = "";
             await listSaves(name);
@@ -746,12 +862,13 @@ function uploadSave(file, name, overwrite) {
             confirmUpload(file, name);
             return;
         }
-        saveStatus.textContent = result.textContent = reply;
+        result.textContent = reply;
+        saveStatus.textContent = uploadError(reply);
     };
 
     xhr.onerror = () => {
         finish();
-        saveStatus.textContent = "Upload failed. Check connection and try again.";
+        saveStatus.textContent = tr("Upload failed. Check connection and try again.");
     };
 
     xhr.send(file);
@@ -792,6 +909,22 @@ find("#importCancel").onclick = () => importDialog.close();
 find("#reloadSaves").onclick = () => listSaves();
 listSaves();
 
+// Localize the notification only. Keep the exact server reply in the console.
+function actionReply(reply) {
+    const done = /^(\w+): done \((.+)\)$/.exec(reply);
+    if (!done) return tr(reply);
+    const [, command, identity] = done;
+    switch (command) {
+        case "mute": return tr("Muted {1}.", identity);
+        case "unmute": return tr("Unmuted {1}.", identity);
+        case "kick": return tr("Kicked {1}.", identity);
+        case "warn": return tr("Warned {1}.", identity);
+        case "ban": return tr("Banned {1}.", identity);
+        case "unban": return tr("Unbanned {1}.", identity);
+        default: return reply;
+    }
+}
+
 async function run(line) {
     const trimmed = line.trim();
     const world = /^(save|load)(?:\s+(.*))?$/i.exec(trimmed);
@@ -806,13 +939,13 @@ async function run(line) {
     }
 
     const showReply = !active("operations");
-    result.textContent = "Working...";
+    result.textContent = tr("Working...");
     try {
         result.textContent = await rcon(line);
     } catch (error) {
         result.textContent = error.message;
     }
-    if (showReply) feedback(result.textContent);
+    if (showReply) feedback(actionReply(result.textContent));
 }
 
 function bind(selector, prefix) {
@@ -827,21 +960,25 @@ function bind(selector, prefix) {
 bind("#announce", "say ");
 bind("#console", "");
 for (const button of document.querySelectorAll("#terminal nav button")) {
-    button.onclick = () => run(button.textContent);
+    button.onclick = () => run(button.value);
 }
+
 
 // The titles and commands of the moderation dialog: a kick asks nothing more, a ban its length and a reason, a warning its reason (required).
 const moderations = {
-    kick: {title: "Kick for 10 minutes · ", command: player => "kick " + player.identity},
-    ban: {title: "Ban ", command: player => "ban " + player.identity + " " + find("#minutes").value + " " + find("#reason").value},
-    warn: {title: "Warn ", command: player => "warn " + player.identity + " " + find("#reason").value}
+    kick: {title: name => tr("Kick {1} for 10 minutes?", name), command: player => "kick " + player.identity},
+    ban: {
+        title: name => tr("Ban {1}?", name),
+        command: player => "ban " + player.identity + " " + find("#minutes").value + " " + find("#reason").value
+    },
+    warn: {title: name => tr("Warn {1}?", name), command: player => "warn " + player.identity + " " + find("#reason").value}
 };
 
 function moderate(player, kind) {
     const form = find("#moderate");
     const moderation = moderations[kind];
     form.reset();
-    find("#title").textContent = moderation.title + player.name + "?";
+    find("#title").textContent = moderation.title(player.name);
     find("#duration").hidden = kind !== "ban";
     find("#reason").hidden = kind === "kick";
     find("#reason").required = kind === "warn";
@@ -876,16 +1013,16 @@ function action(label, handler) {
 }
 
 function playerRow(player) {
-    const state = player.connected ? player.ping + " ms" : "Away";
+    const state = player.connected ? tr("{1} ms", num(player.ping)) : tr("Away");
     const article = row(player, player.faction + " · " + state);
     article.dataset.identity = player.identity;
     article.classList.toggle("selected", player.identity === selected?.identity);
     article.onclick = () => select(player);
-    const mute = player.muted ? "Unmute" : "Mute";
-    article.append(action(mute, () => run(mute.toLowerCase() + " " + player.identity)));
-    if (player.connected) article.append(action("Kick", () => moderate(player, "kick")));
-    article.append(action("Warn", () => moderate(player, "warn")));
-    const ban = action("Ban", () => moderate(player, "ban"));
+    const mute = player.muted ? tr("Unmute") : tr("Mute");
+    article.append(action(mute, () => run((player.muted ? "unmute " : "mute ") + player.identity)));
+    if (player.connected) article.append(action(tr("Kick"), () => moderate(player, "kick")));
+    article.append(action(tr("Warn"), () => moderate(player, "warn")));
+    const ban = action(tr("Ban"), () => moderate(player, "ban"));
     ban.className = "danger";
     article.append(ban);
     return article;
@@ -917,10 +1054,10 @@ document.addEventListener("click", event => {
 });
 
 function warningRow(warning) {
-    const when = new Date(warning.at).toLocaleString();
+    const when = new Date(warning.at).toLocaleString(locale);
     const article = row({name: warning.name || warning.identity, identity: warning.identity},
-        [when, "by " + warning.by, warning.reason].join(" · "));
-    const seen = warning.seen ? "Confirmed " + new Date(warning.seen).toLocaleString() : "Not confirmed yet";
+        [when, tr("by {1}", warning.by), warning.reason].join(" · "));
+    const seen = warning.seen ? tr("Confirmed {1}", new Date(warning.seen).toLocaleString(locale)) : tr("Not confirmed yet");
     const status = element("small", seen);
     if (!warning.seen) status.className = "unseen";
     article.firstChild.append(document.createElement("br"), status);
@@ -929,19 +1066,19 @@ function warningRow(warning) {
 
 function renderWarnings() {
     const shown = selected ? warnings.filter(warning => warning.identity === selected.identity) : warnings;
-    find("#warningsTitle").textContent = selected ? "Warnings · " + selected.name : "Warnings";
-    render("#warnings", shown, warningRow, selected ? "No warnings for this player" : "No warnings");
+    find("#warningsTitle").textContent = selected ? tr("Warnings · {1}", selected.name) : tr("Warnings");
+    render("#warnings", shown, warningRow, selected ? tr("No warnings for this player") : tr("No warnings"));
 }
 
 function banRow(ban) {
-    const until = ban.until ? new Date(ban.until).toLocaleString() : "Permanent";
+    const until = ban.until ? new Date(ban.until).toLocaleString(locale) : tr("Permanent");
     const article = row(ban, [until, ban.ip, ban.reason].filter(Boolean).join(" · "));
-    article.append(action("Unban", () => run("unban " + ban.identity)));
+    article.append(action(tr("Unban"), () => run("unban " + ban.identity)));
     return article;
 }
 
 // hh:mm:ss on the 24-hour clock, in the browser's time zone.
-const clock = new Intl.DateTimeFormat("en-GB", {hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23"});
+const clock = new Intl.DateTimeFormat(locale, {hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23"});
 
 function coloured(tag, text, ink) {
     const node = element(tag, text);
@@ -954,13 +1091,14 @@ function message(line) {
     p.dataset.id = line.id;
     const when = coloured("time", clock.format(new Date(line.time)), line.timeInk);
     when.dateTime = line.time;
-    when.title = new Date(line.time).toLocaleString();
+    when.title = new Date(line.time).toLocaleString(locale);
 
     const content = document.createElement("div");
-    const label = coloured("span", "[" + line.channel + "]", line.tagInk);
+    const channel = line.channelKind === "Custom" ? line.channel : channelLabels.get(line.channelKind) ?? line.channel;
+    const label = coloured("span", "[" + channel + "]", line.tagInk);
     label.className = "tag";
     const name = coloured("strong", line.name, line.nameInk);
-    name.title = line.tooltip || "";
+    name.title = line.tooltip?.split("\n").map(text => chatHints.get(text) ?? text).join("\n") || "";
     const body = coloured("span", "", line.textInk);
     body.className = line.isShout ? "body shout" : "body";
 
@@ -980,6 +1118,11 @@ function message(line) {
 const feed = find("#chat");
 const jump = find("#jump button");
 const filters = find("#chatFilters");
+const channelLabels = new Map(Array.from(filters.querySelectorAll("input"), box => [box.value, box.labels[0].textContent.trim()]));
+const chatHints = new Map([
+    ["This player is an admin of this server", tr("This player is an admin of this server")],
+    ["This player is carrying a Meitou weapon", tr("This player is carrying a Meitou weapon")]
+]);
 let snapshot = null, newest = "", unread = 0, following = true;
 
 filters.onchange = () => {
@@ -989,7 +1132,7 @@ filters.onchange = () => {
 function showUnread(count) {
     unread = Math.min(count, 100);
     const badge = find("#unread");
-    badge.textContent = unread || "";
+    badge.textContent = unread ? num(unread) : "";
     jump.hidden = !unread;
 }
 
@@ -1018,7 +1161,7 @@ function transcript(all, changed = false) {
     const matches = line => selected.has(line.channelKind);
     const lines = all.filter(matches);
     if (!lines.length) {
-        const hint = selected.size ? "No messages in the selected channels" : "Select a channel to see messages";
+        const hint = selected.size ? tr("No messages in the selected channels") : tr("Select a channel to see messages");
         if (reset || !feed.querySelector("small")) feed.replaceChildren(element("small", hint));
         follow();
         return;
@@ -1054,7 +1197,7 @@ function transcript(all, changed = false) {
 
 const previous = new Map();
 function render(selector, items, makeRow, empty) {
-    const data = JSON.stringify(items);
+    const data = JSON.stringify(items.length ? items : empty);
     if (previous.get(selector) === data) return;
 
     const rows = items.length ? items.map(makeRow) : [element("small", empty)];
@@ -1138,27 +1281,36 @@ atlas.onlostpointercapture = event => {
 
 find("#expand").onclick = event => {
     const large = find("#mapPanel").classList.toggle("large");
-    event.target.textContent = large ? "Collapse" : "Expand";
+    event.target.textContent = large ? tr("Collapse") : tr("Expand");
     scale(1, 0.5, 0.5);
 };
 find("#in").onclick = () => scale(zoom * 2);
 find("#out").onclick = () => scale(zoom / 2);
 find("#fit").onclick = () => scale(1);
 function mapError() {
-    find("#legend").textContent = "Map texture unavailable";
+    find("#legend").textContent = tr("Map texture unavailable");
 }
 const texture = find("#atlas img");
 texture.onerror = mapError;
 if (texture.complete && !texture.naturalWidth) mapError();
 
 // The map layers the checkboxes show, remembered in this browser.
-const layers = JSON.parse(localStorage.getItem("meitou.mapLayers") || "{}");
+function mapLayers() {
+    try {
+        const saved = JSON.parse(readPreference("meitou.mapLayers"));
+        if (saved && typeof saved === "object" && !Array.isArray(saved)) return saved;
+    } catch {
+        // Ignore a corrupt preference and show every layer.
+    }
+    return {};
+}
+const layers = mapLayers();
 const shown = layer => layers[layer] ?? true;
 for (const box of document.querySelectorAll("#layers input")) {
     box.checked = shown(box.dataset.layer);
     box.onchange = () => {
         layers[box.dataset.layer] = box.checked;
-        localStorage.setItem("meitou.mapLayers", JSON.stringify(layers));
+        writePreference("meitou.mapLayers", JSON.stringify(layers));
         draw();
     };
 }
@@ -1173,6 +1325,7 @@ abandoned.onchange = draw;
 idleDays.oninput = draw;
 
 const matchesDot = (name, query) => !query || name.toLowerCase().includes(query);
+const relativeTime = new Intl.RelativeTimeFormat(locale, {style: "narrow"});
 
 function filteredProperty(query) {
     const days = Math.max(0, idleDays.valueAsNumber || 0);
@@ -1190,19 +1343,19 @@ function filteredProperty(query) {
             const elapsed = holding.lastOnlineUtc ? Math.max(0, now - holding.lastOnlineUtc) : null;
             if (days && (elapsed === null || elapsed < days * 86400)) continue;
 
-            const age = elapsed === null ? "unknown activity"
-                : elapsed < 60 ? "seen just now"
-                : elapsed < 3600 ? Math.floor(elapsed / 60) + "m ago"
-                : elapsed < 86400 ? Math.floor(elapsed / 3600) + "h ago"
-                : Math.floor(elapsed / 86400) + "d ago";
-            const label = holding.owner + (holding.abandoned ? " · abandoned" : "") + " · " + age;
+            const age = elapsed === null ? tr("unknown activity")
+                : elapsed < 60 ? tr("seen just now")
+                : elapsed < 3600 ? relativeTime.format(-Math.floor(elapsed / 60), "minute")
+                : elapsed < 86400 ? relativeTime.format(-Math.floor(elapsed / 3600), "hour")
+                : relativeTime.format(-Math.floor(elapsed / 86400), "day");
+            const label = [holding.owner, holding.abandoned ? tr("abandoned") : null, age].filter(Boolean).join(" · ");
             owners.push(label);
             if (holding.finances) finances.push(propertyFinance(holding.owner, holding.finances));
             for (const building of holding.buildings) buildings.push([label, building]);
         }
         if (!owners.length) continue;
 
-        const owner = owners.length === 1 ? owners[0] : owners.length + " factions";
+        const owner = owners.length === 1 ? owners[0] : tr("Factions: {1}", num(owners.length));
         const names = buildings.map(([label, building]) => owners.length === 1 ? building : label + " — " + building);
         groups.push({name: group.name, outpost: group.outpost, x: group.x, y: group.y, buildings: names, owner, finances});
     }
@@ -1221,7 +1374,8 @@ function pin(className, x, y, name, title) {
 }
 
 function playerPin(player) {
-    return pin(player.camera ? "pin camera" : "pin", player.x, player.y, player.name, player.name + (player.camera ? " (camera)" : " (character)"));
+    const title = player.camera ? tr("{1} (camera)", player.name) : tr("{1} (character)", player.name);
+    return pin(player.camera ? "pin camera" : "pin", player.x, player.y, player.name, title);
 }
 
 function groupPin(group) {
@@ -1237,22 +1391,23 @@ function draw() {
     const pins = [...players.map(playerPin), ...groups.map(groupPin)];
     find("#markers").replaceChildren(...pins);
     layoutLabels();
-    render("#property", groups, propertyRow, "No matching property.");
+    render("#property", groups, propertyRow, tr("No matching property."));
 }
 
 function propertyFinance(owner, a) {
     const rows = [
-        ["Property upkeep", a.propertyPaid], ["Building upkeep", a.buildingPaid], ["Gross sales", a.sales],
-        ["Shop fees", a.fees], ["Sales tax paid", a.taxPaid], ["Shop proceeds", a.proceeds], ["Tax income", a.taxReceived]
+        [tr("Property upkeep"), a.propertyPaid], [tr("Building upkeep"), a.buildingPaid], [tr("Gross sales"), a.sales],
+        [tr("Shop fees"), a.fees], [tr("Sales tax paid"), a.taxPaid], [tr("Shop proceeds"), a.proceeds, a.sales],
+        [tr("Tax income"), a.taxReceived]
     ];
-    const amounts = rows.filter(([label, amount]) => amount || (label === "Shop proceeds" && a.sales))
-        .map(([label, amount]) => label + " " + amount.toLocaleString());
-    return owner + " (today, cats) " + amounts.join(", ");
+    const amounts = rows.filter(([, amount, showZero]) => amount || showZero)
+        .map(([label, amount]) => label + " " + amount.toLocaleString(locale));
+    return tr("{1} (today, cats) {2}", owner, amounts.join(", "));
 }
 
 function propertyRow(group) {
     const article = document.createElement("article");
-    const type = group.outpost ? "Player town" : "Owned city buildings";
+    const type = group.outpost ? tr("Player town") : tr("Owned city buildings");
     article.append(action(group.name, () => scale(Math.max(zoom, 4), group.x, group.y)), " ", element("small", group.owner + " · " + type),
         document.createElement("br"), element("small", group.buildings.join(", ")));
     for (const line of group.finances) article.append(document.createElement("br"), element("small", line));
@@ -1336,20 +1491,55 @@ let before = "";
 let nextPage = "";
 let historyRequest = 0;
 
+// CharacterHistory records event details in English for all operators. Preserve the source text for searches and audits.
+const historyKinds = new Map(Array.from(find("#kind").options, option => [option.value, option.textContent]));
+historyKinds.set("Admin", tr("Admin"));
+const historyTasks = new Map([
+    ["Idle", tr("Idle")], ["Wander", tr("Wander")], ["GoTo", tr("Move to destination")], ["Follow", tr("Follow")],
+    ["Attack", tr("Attack")], ["Treat", tr("Treat wounds")], ["Rest", tr("Rest")], ["PickUp", tr("Pick up")],
+    ["PutDown", tr("Put down")], ["Loot", tr("Loot")], ["StealthKo", tr("Stealth knockout")], ["Build", tr("Construct building")],
+    ["Dismantle", tr("Dismantle")], ["DeliverMaterials", tr("Deliver materials")], ["Operate", tr("Operate machine")],
+    ["Haul", tr("Haul")], ["Prospect", tr("Prospect")], ["FetchMaterials", tr("Fetch materials")],
+    ["Sleep", tr("Sleep")], ["Talk", tr("Talk")]
+]);
+const historyStates = new Map([
+    ["Dead", tr("Dead")], ["Unconscious", tr("Unconscious")], ["In combat", tr("In combat")], ["Conscious", tr("Conscious")],
+    ["Died", tr("Died")], ["Lost consciousness", tr("Lost consciousness")], ["Regained consciousness", tr("Regained consciousness")],
+    ["Entered combat", tr("Entered combat")], ["Left combat", tr("Left combat")]
+]);
+
+function historyDetail({kind, detail}) {
+    if (kind === "Name" && detail.startsWith("Renamed from ")) return tr("Renamed from {1}", detail.slice("Renamed from ".length));
+    if (kind === "Observed") {
+        const [state, task] = detail.split(" / ");
+        if (historyStates.has(state) && task) return historyStates.get(state) + " / " + (historyTasks.get(task) ?? task);
+    }
+    if (kind === "Task") {
+        const [from, to] = detail.split(" to ");
+        if (from && to) return (historyTasks.get(from) ?? from) + " → " + (historyTasks.get(to) ?? to);
+    }
+    if (kind === "Death" || kind === "Health" || kind === "Combat") return historyStates.get(detail) ?? detail;
+    return detail;
+}
+
 function historyRow(entry) {
     const article = document.createElement("article");
     const who = document.createElement("div");
-    const name = action(entry.name || entry.character, () => {
+    const caption = entry.kind === "Admin" && entry.name === "server" ? tr("Server") : entry.name || entry.character;
+    const name = action(caption, () => {
         character = entry.character;
         find("#query").value = "";
         applyFilters();
     });
     name.title = entry.character;
     who.append(name, element("small", entry.faction));
-    const event = element("div", entry.detail);
-    event.append(element("small", entry.kind + " / X " + entry.x + " Z " + entry.z));
-    const when = element("time", new Date(entry.time).toLocaleString());
-    when.append(element("small", entry.stamp));
+    const event = element("div", historyDetail(entry));
+    event.title = entry.detail;
+    event.append(element("small", (historyKinds.get(entry.kind) ?? entry.kind) + " / X " + entry.x + " Z " + entry.z));
+    const when = element("time", new Date(entry.time).toLocaleString(locale));
+    const stamp = entry.stamp?.replace(/^day (-?\d+) (\d\d:\d\d) tick (\d+)$/, (_, day, time, tick) =>
+        tr("day {1} {2} tick {3}", day, time, tick));
+    when.append(element("small", stamp));
     article.append(who, event, when);
     return article;
 }
@@ -1367,11 +1557,11 @@ async function historyPage(cursor = "") {
         before = cursor;
         nextPage = rows.length > 50 ? rows[49].id : "";
         const visible = rows.slice(0, 50);
-        render("#historyList", visible, historyRow, "No matching events");
-        status.textContent = (character ? "ID " + character + " / " : "") + visible.length + " shown";
+        render("#historyList", visible, historyRow, tr("No matching events"));
+        status.textContent = (character ? "ID " + character + " / " : "") + tr("{1} shown", num(visible.length));
         find("#older").disabled = !nextPage;
     } catch {
-        if (ticket === historyRequest) status.textContent = "History unavailable. Try again.";
+        if (ticket === historyRequest) status.textContent = tr("History unavailable. Try again.");
     }
 }
 
@@ -1417,22 +1607,22 @@ function onlineRow(player) {
     });
     const text = element("span", player.name);
     text.append(element("small", player.faction));
-    button.append(text, element("small", player.ping >= 0 ? player.ping + " ms" : "—"));
+    button.append(text, element("small", player.ping >= 0 ? tr("{1} ms", num(player.ping)) : "—"));
     return button;
 }
 
 function showPlayers() {
     if (active("messages")) {
         const online = roster.filter(p => p.connected);
-        find("#onlineCount").textContent = online.length;
-        render("#connected", filterPlayers(online, "#findOnline"), onlineRow, "No players found");
+        find("#onlineCount").textContent = num(online.length);
+        render("#connected", filterPlayers(online, "#findOnline"), onlineRow, tr("No players found"));
     }
     if (!active("roster")) return;
 
     const presence = find("#presence").selectedIndex;
     const players = filterPlayers(roster, "#findPlayer").filter(p => !presence || p.connected === (presence === 1));
-    find("#playerCount").textContent = players.length + " of " + roster.length;
-    render("#players", players, playerRow, "No players found");
+    find("#playerCount").textContent = tr("{1} of {2}", num(players.length), num(roster.length));
+    render("#players", players, playerRow, tr("No players found"));
     showSelection();
 }
 
@@ -1446,16 +1636,16 @@ async function refresh() {
         if (active("roster")) tasks.push(rcon("bans --json"), rcon("warnings --json"));
         const [players, chat, bans, warned] = await Promise.all(tasks);
         roster = JSON.parse(players);
-        online.textContent = roster.filter(p => p.connected).length + " online";
+        online.textContent = tr("{1} online", num(roster.filter(p => p.connected).length));
         online.dataset.state = "connected";
         if (bans) {
-            render("#bans", JSON.parse(bans), banRow, "No active bans");
+            render("#bans", JSON.parse(bans), banRow, tr("No active bans"));
             warnings = JSON.parse(warned);
         }
         showPlayers();
         if (chat && (newest || !snapshot || chat !== "[]")) transcript(JSON.parse(chat));
     } catch {
-        online.textContent = "Disconnected · retrying";
+        online.textContent = tr("Disconnected · retrying");
         online.dataset.state = "away";
     }
     setTimeout(refresh, 1000);
@@ -1514,7 +1704,7 @@ function shape(tag, attributes, parent) {
 }
 
 function hourMinute(seconds) {
-    return new Date(seconds * 1000).toLocaleTimeString([], {hour: "2-digit", minute: "2-digit", hour12: false});
+    return new Date(seconds * 1000).toLocaleTimeString(locale, {hour: "2-digit", minute: "2-digit", hour12: false});
 }
 
 // Each point represents the whole interval ending at its timestamp. Keep pauses as gaps in the tick line.
@@ -1553,7 +1743,7 @@ function steps(from, to, width) {
 function plot(host, points, note, label) {
     host.replaceChildren();
     if (!points.length) {
-        host.append(element("small", "Collecting the first samples"));
+        host.append(element("small", tr("Collecting the first samples")));
         return;
     }
 
@@ -1567,7 +1757,7 @@ function plot(host, points, note, label) {
     for (let i = 0; i <= 3; i++) {
         const value = most / 3 * i;
         shape("line", {x1: left, x2: width - right, y1: y(value), y2: y(value), stroke: i ? "#2c2622" : "#514539"}, svg);
-        shape("text", {x: left - 6, y: y(value) + 4, "text-anchor": "end"}, svg).textContent = value;
+        shape("text", {x: left - 6, y: y(value) + 4, "text-anchor": "end"}, svg).textContent = num(value, 1);
     }
     for (const at of steps(from, to, width - left - right)) {
         shape("line", {x1: x(at), x2: x(at), y1: top, y2: height - bottom, stroke: "#2c2622"}, svg);
@@ -1623,11 +1813,18 @@ function pointAt(point, event) {
 
     const work = load.points.work[point.index], tick = load.points.ticks[point.index];
     const sends = load.points.sends[point.index], speed = load.points.speed[point.index];
-    const head = element("b", new Date(tick.at * 1000).toLocaleTimeString());
-    const lines = [tick.value === null ? "No ticks" : tick.value.toFixed(2) + " ms simulation per tick",
-        tick.reference.toFixed(2) + " ms at 1x" + (tick.shift ? " (slowshift)" : ""),
-        speed.value.toFixed(2) + "x effective speed", sends.value.toFixed(1) + " updates a second", tick.players + " players"];
-    if (work.value !== null) lines.unshift(work.value.toFixed(2) + " ms loop work per tick", work.reference.toFixed(2) + " ms cadence threshold");
+    const head = element("b", new Date(tick.at * 1000).toLocaleTimeString(locale));
+    const budget = tr("{1} ms at 1x", rate(tick.reference, 2));
+    const lines = [
+        tick.value === null ? tr("No ticks") : tr("{1} ms simulation per tick", rate(tick.value, 2)),
+        tick.shift ? tr("{1} (slowshift)", budget) : budget,
+        tr("{1}x effective speed", rate(speed.value, 2)),
+        tr("Updates per second: {1}", rate(sends.value, 1)),
+        tr("Players: {1}", num(tick.players))
+    ];
+    if (work.value !== null) {
+        lines.unshift(tr("{1} ms loop work per tick", rate(work.value, 2)), tr("{1} ms cadence threshold", rate(work.reference, 2)));
+    }
     tip.replaceChildren(head, ...lines.map(text => element("div", text)));
     tip.style.display = "block";
     tip.style.left = Math.max(6, Math.min(event.clientX + 14, innerWidth - tip.offsetWidth - 6)) + "px";
@@ -1660,17 +1857,17 @@ function drawLoad() {
     const last = load.samples.at(-1);
     if (!load.hasLive) showRates(last?.[1], last?.[5], last?.[2], last?.[6]);
 
-    plot(find("#workChart"), load.points.work, "Cadence threshold", "Smoothed loop work per tick and active threshold in milliseconds");
-    plot(find("#tickChart"), load.points.ticks, "Budget at 1x", "Simulation time per tick in milliseconds");
-    plot(find("#speedChart"), load.points.speed, "1x", "Game seconds advanced per real second");
-    plot(find("#sendsChart"), load.points.sends, load.target + " a second", "Updates sent to the players a second");
+    plot(find("#workChart"), load.points.work, tr("Cadence threshold"), tr("Smoothed loop work per tick and active threshold in milliseconds"));
+    plot(find("#tickChart"), load.points.ticks, tr("Budget at 1x"), tr("Simulation time per tick in milliseconds"));
+    plot(find("#speedChart"), load.points.speed, "1x", tr("Game seconds advanced per real second"));
+    plot(find("#sendsChart"), load.points.sends, tr("{1} a second", num(load.target, 2)), tr("Updates sent to the players a second"));
 }
 
 function showRates(ms, speed, sends, work) {
-    find("#workNow").textContent = work == null ? "" : work.toFixed(2) + " ms";
-    find("#tickNow").textContent = ms == null ? "" : ms.toFixed(2) + " ms";
-    find("#speedNow").textContent = speed == null ? "" : speed.toFixed(2) + "x";
-    find("#sendsNow").textContent = sends == null ? "" : sends.toFixed(1);
+    find("#workNow").textContent = work == null ? "" : tr("{1} ms", rate(work, 2));
+    find("#tickNow").textContent = ms == null ? "" : tr("{1} ms", rate(ms, 2));
+    find("#speedNow").textContent = speed == null ? "" : rate(speed, 2) + "x";
+    find("#sendsNow").textContent = sends == null ? "" : rate(sends, 1);
 }
 
 async function sample() {
@@ -1742,8 +1939,15 @@ function group(title, tiles, lists) {
     return box;
 }
 
+// TickProfile.PhaseNames are fixed. The system names are diagnostic identifiers and can come from mods.
+const phaseLabels = new Map([
+    ["inputs", tr("Inputs")], ["grid", tr("Grid")], ["sight", tr("Sight")], ["schedule", tr("Schedule")],
+    ["think", tr("Think")], ["move", tr("Move")], ["act", tr("Act")], ["commit", tr("Commit")],
+    ["slow world", tr("Slow world")], ["publish", tr("Publish")]
+]);
+
 // One list of the tick's breakdown: each entry's ms a tick, its bar the share of the whole tick it takes.
-function shares(title, entries, tick) {
+function shares(title, entries, tick, labels) {
     const box = kept("list " + title, () => {
         const made = document.createElement("div");
         made.append(element("h4", title));
@@ -1758,28 +1962,28 @@ function shares(title, entries, tick) {
             made.append(element("span", ""), track, element("span", ""));
             return made;
         });
-        const name = entry.name[0].toUpperCase() + entry.name.slice(1);
+        const name = labels?.get(entry.name) ?? entry.name[0].toUpperCase() + entry.name.slice(1);
         const share = tick > 0 ? Math.min(1, entry.ms / tick) : 0;
         row.firstChild.textContent = name;
         row.children[1].firstChild.style.width = (share * 100).toFixed(1) + "%";
-        row.lastChild.textContent = entry.ms.toFixed(2) + " ms";
-        row.title = name + ": " + entry.ms.toFixed(2) + " ms a tick, " + Math.round(share * 100) + "% of the tick";
+        const ms = rate(entry.ms, 2);
+        row.lastChild.textContent = tr("{1} ms", ms);
+        row.title = tr("{1}: {2} ms a tick, {3}% of the tick", name, ms, num(share * 100));
         return row;
     });
     fill(box, [box.firstChild, ...rows]);
     return box;
 }
 
-const whole = value => value.toLocaleString();
-const rate = (value, digits) => value === null ? "..." : value.toFixed(digits);
-const bytes = value => value >= 2 ** 30 ? (value / 2 ** 30).toFixed(2) + " GB" : Math.round(value / 2 ** 20) + " MB";
-const kilobytes = value => (value / 1024).toFixed(1);
+const rate = (value, digits) => value === null ? "..." : num(value, digits, digits);
+const bytes = value => value >= 2 ** 30 ? tr("{1} GB", rate(value / 2 ** 30, 2)) : tr("{1} MB", num(value / 2 ** 20));
+const kilobytes = value => rate(value / 1024, 1);
 
 function lasted(seconds) {
     const days = Math.floor(seconds / 86400), hours = Math.floor(seconds % 86400 / 3600), minutes = Math.floor(seconds % 3600 / 60);
-    if (days) return days + " d " + hours + " h";
-    if (hours) return hours + " h " + minutes + " min";
-    return minutes + " min " + seconds % 60 + " s";
+    if (days) return tr("{1} d {2} h", num(days), num(hours));
+    if (hours) return tr("{1} h {2} min", num(hours), num(minutes));
+    return tr("{1} min {2} s", num(minutes), num(seconds % 60));
 }
 
 // The characters by how often they step: every tick, and one tile for each longer period (the middle and far tiers share one when their
@@ -1794,9 +1998,9 @@ function tiers(c) {
         periods.set(ticks, (periods.get(ticks) || 0) + count);
     }
     return [...periods].sort((a, b) => a[0] - b[0]).map(([ticks, count]) =>
-        tile("tier " + ticks, ticks > 1 ? "Step every " + ticks + " ticks" : "Step every tick", whole(count), "",
-            ticks > 1 ? "Active characters taking a step covering " + ticks + " ticks"
-                : "Active characters updated every tick"));
+        tile("tier " + ticks, ticks > 1 ? tr("Step every {1} ticks", num(ticks)) : tr("Step every tick"), num(count), "",
+            ticks > 1 ? tr("Active characters taking a step covering {1} ticks", num(ticks))
+                : tr("Active characters updated every tick")));
 }
 
 function showCadence(t, work) {
@@ -1805,19 +2009,21 @@ function showCadence(t, work) {
     if (!work) return;
 
     const {reduced, slowshiftEnabled, thresholdMs, settleSeconds, pendingSeconds} = work;
-    const mode = t.slowshift ? "Slowshift"
-        : t.reducedBackground ? "Reduced background work"
-        : "Normal";
+    const mode = t.slowshift ? tr("Slowshift")
+        : t.reducedBackground ? tr("Reduced background work")
+        : tr("Normal");
     const action = slowshiftEnabled
-        ? (reduced ? "Resume normal cadence" : "Enter Slowshift")
-        : (reduced ? "Restore background work" : "Reduce background work");
-    const limit = (reduced ? "below " : "above ") + thresholdMs.toFixed(2) + " ms";
+        ? (reduced ? tr("Resume normal cadence") : tr("Enter Slowshift"))
+        : (reduced ? tr("Restore background work") : tr("Reduce background work"));
+    const threshold = rate(thresholdMs, 2);
+    const duration = num(settleSeconds, 2);
+    const rule = reduced ? tr("{1} below {2} ms for {3} s", action, threshold, duration)
+        : tr("{1} above {2} ms for {3} s", action, threshold, duration);
     const remaining = Math.ceil((settleSeconds - pendingSeconds) * 10) / 10;
 
     box.classList.toggle("shift", reduced);
-    box.querySelector("b").textContent = mode + " · " + t.targetRate + " Hz · " + t.speed + "x speed";
-    box.querySelector("span").textContent = action + " " + limit + " for " + settleSeconds + " s"
-        + (pendingSeconds > 0 ? " (" + remaining.toFixed(1) + " s left)" : "");
+    box.querySelector("b").textContent = tr("{1} · {2} Hz · {3}x speed", mode, num(t.targetRate, 2), num(t.speed, 2));
+    box.querySelector("span").textContent = pendingSeconds > 0 ? tr("{1} ({2} s left)", rule, rate(remaining, 1)) : rule;
 }
 
 let tipSeq = 0;
@@ -1829,7 +2035,7 @@ function infoTip(label, content, tipId = "") {
     const id = tipId || "tip-" + (++tipSeq);
     info.className = "info";
     button.type = "button";
-    button.setAttribute("aria-label", "About " + label);
+    button.setAttribute("aria-label", tr("About {1}", label));
     button.setAttribute("aria-describedby", id);
     tip.id = id;
     tip.setAttribute("role", "tooltip");
@@ -1843,11 +2049,14 @@ function infoTip(label, content, tipId = "") {
 
 // Keep the button mounted through live updates so keyboard focus and an open explanation survive the next reading.
 function backgroundLabel() {
-    const label = element("span", "Background NPCs ");
-    const content = [element("b", "Normal"), " — Routine NPC checks follow the world clock, including 15 Hz during Slowshift.",
-        document.createElement("br"), element("b", "Reduced"), " — With Slowshift disabled, sustained load slows routine NPC decisions ",
-        "and searches. Player actions and combat stay at 30 Hz."];
-    label.append(infoTip("background NPCs", content, "npcTip"));
+    const name = tr("Background NPCs");
+    const label = element("span", name + " ");
+    const content = [
+        element("b", tr("Normal")), " — ", tr("Routine NPC checks follow the world clock, including 15 Hz during Slowshift."),
+        document.createElement("br"), element("b", tr("Reduced")), " — ",
+        tr("With Slowshift disabled, sustained load slows routine NPC decisions and searches. Player actions and combat stay at 30 Hz.")
+    ];
+    label.append(infoTip(name, content, "npcTip"));
 
     return label;
 }
@@ -1876,82 +2085,83 @@ function attachTooltip(info, button, tip) {
 }
 
 function clockTiles(t) {
-    const mode = tile("mode", "Cadence", t.slowshift ? "Slowshift" : "Normal", t.targetRate + " Hz");
+    const mode = tile("mode", tr("Cadence"), t.slowshift ? tr("Slowshift") : tr("Normal"), tr("{1} Hz", num(t.targetRate, 2)));
     mode.className = t.slowshift ? "shift" : "";
-    const background = tile("background", kept("backgroundLabel", backgroundLabel), t.reducedBackground ? "Reduced" : "Normal", "");
+    const background = tile("background", kept("backgroundLabel", backgroundLabel), t.reducedBackground ? tr("Reduced") : tr("Normal"), "");
     background.className = t.reducedBackground ? "shift" : "";
     return [
         mode,
-        tile("speed", "Requested speed", t.paused ? "Paused" : t.speed + "x", ""),
-        tile("target", "Target ticks/s", t.paused ? "0" : String(t.speed * t.targetRate), ""),
-        tile("currentBudget", "Budget at 1x", (1000 / t.targetRate).toFixed(2), "ms"),
+        tile("speed", tr("Requested speed"), t.paused ? tr("Paused") : num(t.speed, 2) + "x", ""),
+        tile("target", tr("Target ticks/s"), t.paused ? "0" : num(t.speed * t.targetRate, 2), ""),
+        tile("currentBudget", tr("Budget at 1x"), rate(1000 / t.targetRate, 2), tr("ms")),
         background,
-        ...(t.threads === null ? [] : [tile("threads", "Worker threads", whole(t.threads), "")]),
+        ...(t.threads === null ? [] : [tile("threads", tr("Worker threads"), num(t.threads), "")]),
     ];
 }
 
 function measurementTiles(t) {
-    const used = t.budgetMs ? Math.round(100 * t.ms / t.budgetMs) + "%" : "\u2014";
-    const budget = tile("used", "Simulation at 1x", used, "", "Share of the 1x budget used by simulation alone");
+    const used = t.budgetMs ? num(100 * t.ms / t.budgetMs) + "%" : "\u2014";
+    const budget = tile("used", tr("Simulation at 1x"), used, "", tr("Share of the 1x budget used by simulation alone"));
     budget.className = t.budgetMs && t.ms > t.budgetMs ? "shift" : "";
     return [
-        tile("tickMs", "Simulation / tick", t.ms === null ? "\u2014" : t.ms.toFixed(2), t.ms === null ? "" : "ms"),
-        tile("ticks", "Ticks a second", rate(t.perSecond, 1), ""),
-        tile("effective", "Effective speed", t.effectiveSpeed === null ? "..." : t.effectiveSpeed.toFixed(2) + "x", ""),
-        tile("budget", "Mean budget at 1x", t.budgetMs === null ? "\u2014" : t.budgetMs.toFixed(2), t.budgetMs === null ? "" : "ms"),
+        tile("tickMs", tr("Simulation / tick"), t.ms === null ? "\u2014" : rate(t.ms, 2), t.ms === null ? "" : tr("ms")),
+        tile("ticks", tr("Ticks a second"), rate(t.perSecond, 1), ""),
+        tile("effective", tr("Effective speed"), t.effectiveSpeed === null ? "..." : rate(t.effectiveSpeed, 2) + "x", ""),
+        tile("budget", tr("Mean budget at 1x"), t.budgetMs === null ? "\u2014" : rate(t.budgetMs, 2), t.budgetMs === null ? "" : tr("ms")),
         budget,
     ];
 }
 
-const loading = group => [tile("loading " + group, "World", "Loading", "")];
+const loading = group => [tile("loading " + group, tr("World"), tr("Loading"), "")];
 
 function characterTiles(c) {
     return c ? [
-        tile("simulated", "Simulated", whole(c.simulated), "", "Alive in the last tick and not dormant: each steps as often as its tier"),
-        tile("stepped", "Stepped last tick", whole(c.stepped), "", "Took a turn in the last tick: simulated, and its tier's turn"),
+        tile("simulated", tr("Simulated"), num(c.simulated), "", tr("Alive in the last tick and not dormant: each steps as often as its tier")),
+        tile("stepped", tr("Stepped last tick"), num(c.stepped), "", tr("Took a turn in the last tick: simulated, and its tier's turn")),
         ...tiers(c),
-        tile("dormant", "Dormant", whole(c.dormant), "", "In a zone that is not loaded: not updated"),
-        tile("held", "Left out", whole(c.held), "", "Of players who are away or still joining: no tick takes them"),
-        tile("alive", "In the world", whole(c.alive), "", "Everyone alive: simulated, dormant and left out"),
+        tile("dormant", tr("Dormant"), num(c.dormant), "", tr("In a zone that is not loaded: not updated")),
+        tile("held", tr("Left out"), num(c.held), "", tr("Of players who are away or still joining: no tick takes them")),
+        tile("alive", tr("In the world"), num(c.alive), "", tr("Everyone alive: simulated, dormant and left out")),
     ] : loading("characters");
 }
 
 function worldTiles(w) {
     return w ? [
-        tile("zones", "Active zones", whole(w.zones), ""),
-        tile("towns", "Loaded towns", whole(w.towns), ""),
-        tile("squads", "Squads", whole(w.squads), ""),
-        tile("buildings", "Player buildings", whole(w.buildings), "", "Built by players, with what stands inside them"),
-        tile("items", "Items on the ground", whole(w.items), ""),
+        tile("zones", tr("Active zones"), num(w.zones), ""),
+        tile("towns", tr("Loaded towns"), num(w.towns), ""),
+        tile("squads", tr("Squads"), num(w.squads), ""),
+        tile("buildings", tr("Player buildings"), num(w.buildings), "", tr("Built by players, with what stands inside them")),
+        tile("items", tr("Items on the ground"), num(w.items), ""),
     ] : loading("world");
 }
 
 function networkTiles(n) {
     return [
-        tile("players", "Players", whole(n.players), ""),
-        tile("out", "Data out", kilobytes(n.bytesPerSecond), "KB/s"),
-        tile("perPlayer", "Per player", kilobytes(n.perPlayer), "KB/s", "The average of the players"),
-        tile("busiest", "Busiest player", kilobytes(n.busiest), "KB/s"),
-        tile("capture", "Capture", n.captureMs.toFixed(2), "ms", "A send's capture on the tick thread, running average"),
-        tile("encode", "Encode", n.encodeMs.toFixed(2), "ms", "A send's encode on a worker, running average"),
-        tile("fanOut", "Fan-out", n.fanOutMs.toFixed(2), "ms", "From a send's start to its last player, running average"),
-        tile("pump", "Messages in", n.pumpMs.toFixed(2), "ms", "Accepting, messages in and joins on the tick thread, running average"),
-        tile("skipped", "Sends skipped", whole(n.skipped), "", "Since the server started: the send before was still going out"),
-        tile("abandoned", "Sends abandoned", whole(n.abandoned), "", "Since the server started: the world moved on before the encode ended"),
-        tile("dropped", "Frames dropped", whole(n.dropped), "", "Since the server started: each made a player resync"),
+        tile("players", tr("Players"), num(n.players), ""),
+        tile("out", tr("Data out"), kilobytes(n.bytesPerSecond), tr("KB/s")),
+        tile("perPlayer", tr("Per player"), kilobytes(n.perPlayer), tr("KB/s"), tr("The average of the players")),
+        tile("busiest", tr("Busiest player"), kilobytes(n.busiest), tr("KB/s")),
+        tile("capture", tr("Capture"), rate(n.captureMs, 2), tr("ms"), tr("A send's capture on the tick thread, running average")),
+        tile("encode", tr("Encode"), rate(n.encodeMs, 2), tr("ms"), tr("A send's encode on a worker, running average")),
+        tile("fanOut", tr("Fan-out"), rate(n.fanOutMs, 2), tr("ms"), tr("From a send's start to its last player, running average")),
+        tile("pump", tr("Messages in"), rate(n.pumpMs, 2), tr("ms"), tr("Accepting, messages in and joins on the tick thread, running average")),
+        tile("skipped", tr("Sends skipped"), num(n.skipped), "", tr("Since the server started: the send before was still going out")),
+        tile("abandoned", tr("Sends abandoned"), num(n.abandoned), "", tr("Since the server started: the world moved on before the encode ended")),
+        tile("dropped", tr("Frames dropped"), num(n.dropped), "", tr("Since the server started: each made a player resync")),
     ];
 }
 
 function processTiles(p) {
-    const collections = tile("collections", "Collections", p.collections.map(whole).join(" / "), "", "Generation 0 / 1 / 2 since the server started");
+    const collections = tile("collections", tr("Collections"), p.collections.map(value => num(value)).join(" / "), "",
+        tr("Generation 0 / 1 / 2 since the server started"));
     collections.className = "wide";
     return [
-        tile("uptime", "Uptime", lasted(p.uptime), ""),
-        tile("cores", "CPU", rate(p.cores, 1), "of " + p.processors + " cores"),
-        tile("memory", "Memory", bytes(p.workingSet), "", "The process's working set"),
-        tile("heap", "Managed heap", bytes(p.heap), ""),
-        tile("allocated", "Allocations", p.allocatedPerSecond === null ? "..." : (p.allocatedPerSecond / 2 ** 20).toFixed(1), "MB/s"),
-        tile("gcPause", "GC pauses", p.gcPause === null ? "..." : (p.gcPause * 100).toFixed(2), "% of the time"),
+        tile("uptime", tr("Uptime"), lasted(p.uptime), ""),
+        tile("cores", "CPU", rate(p.cores, 1), tr("of {1} cores", num(p.processors))),
+        tile("memory", tr("Memory"), bytes(p.workingSet), "", tr("The process's working set")),
+        tile("heap", tr("Managed heap"), bytes(p.heap), ""),
+        tile("allocated", tr("Allocations"), p.allocatedPerSecond === null ? "..." : rate(p.allocatedPerSecond / 2 ** 20, 1), tr("MB/s")),
+        tile("gcPause", tr("GC pauses"), p.gcPause === null ? "..." : rate(p.gcPause * 100, 2), tr("% of the time")),
         collections,
     ];
 }
@@ -1966,17 +2176,17 @@ function drawLive(s) {
     const tick = w ? clockTiles(t) : loading("clock");
     const measured = measurementTiles(t);
     const lists = t.window ? [
-        shares("By phase", t.window.phases, t.window.ms),
-        shares("By system, the largest", t.window.systems, t.window.ms),
+        shares(tr("By phase"), t.window.phases, t.window.ms, phaseLabels),
+        shares(tr("By system, the largest"), t.window.systems, t.window.ms),
     ] : [];
 
     fill(live.host, [
-        group("Clock now", tick),
-        group("Tick profile", measured, lists),
-        group("Characters", characterTiles(s.characters)),
-        group("World", worldTiles(w)),
-        group("Network", networkTiles(s.network)),
-        group("Process", processTiles(s.process)),
+        group(tr("Clock now"), tick),
+        group(tr("Tick profile"), measured, lists),
+        group(tr("Characters"), characterTiles(s.characters)),
+        group(tr("World"), worldTiles(w)),
+        group(tr("Network"), networkTiles(s.network)),
+        group(tr("Process"), processTiles(s.process)),
     ]);
 }
 
@@ -1998,19 +2208,29 @@ async function watch() {
     }
     if (turn === live.turn && active("overview")) live.timer = setTimeout(watch, wait);
 }
+
 const econ = {days: 7, timer: 0, loading: false, data: null};
-const econNum = value => Number(value ?? 0).toLocaleString();
-const econPct = value => (Number(value ?? 0) * 100).toFixed(1) + "%";
-const econWhole = value => Number.isFinite(Number(value)) ? Number(value).toLocaleString() : "N/A";
-const econPerMember = value => value != null && Number.isFinite(Number(value)) ? Number(value).toLocaleString(undefined, {maximumFractionDigits: 1}) : "N/A";
-const econSharePct = value => value != null && Number.isFinite(Number(value)) ? Number(value).toFixed(1) + "%" : "N/A";
+const econNum = value => num(Number(value ?? 0), 3);
+const econPercent = new Intl.NumberFormat(locale, {style: "percent", minimumFractionDigits: 1, maximumFractionDigits: 1});
+const econPct = value => econPercent.format(Number(value ?? 0));
+const econWhole = value => Number.isFinite(Number(value)) ? econNum(value) : tr("N/A");
+const econPerMember = value => value != null && Number.isFinite(Number(value)) ? num(Number(value), 1) : tr("N/A");
+const econSharePct = value => value != null && Number.isFinite(Number(value)) ? econPct(Number(value) / 100) : tr("N/A");
+const econDate = new Intl.DateTimeFormat(locale, {timeZone: "UTC"});
+const econTime = new Intl.DateTimeFormat(locale, {timeZone: "UTC", dateStyle: "short", timeStyle: "short"});
+
+function econDay(day) {
+    const time = Date.parse(day);
+    return Number.isFinite(time) ? econDate.format(time) : day || "";
+}
+
 const econGrowthPct = value => value === null || value === undefined || !Number.isFinite(Number(value))
     ? null
     : Number(value);
 const econGrowthText = value => {
     const n = econGrowthPct(value);
-    if (n === null) return "N/A";
-    return (n > 0 ? "+" : "") + n.toFixed(1) + "%";
+    if (n === null) return tr("N/A");
+    return (n > 0 ? "+" : "") + econPct(n / 100);
 };
 const econGrowthCls = value => {
     const n = econGrowthPct(value);
@@ -2022,6 +2242,65 @@ const econWealthRatio = (wealth, gdp) => {
     if (!Number.isFinite(w) || !Number.isFinite(g) || g <= 0) return null;
     return w / g;
 };
+
+// Translate the known telemetry codes for display only. Keep unknown and modded codes intact.
+const econLabels = {
+    inflow: tr("Inflows"),
+    outflow: tr("Outflows"),
+    transfer: tr("Transfer"),
+    npc_only: tr("NPCs only"),
+    dissolved_exit: tr("Clan dissolution"),
+    npc_to_npc: tr("NPC → NPC"),
+    npc_to_player: tr("NPC → player"),
+    player_to_npc: tr("Player → NPC"),
+    player_to_player: tr("Player → player"),
+    starting_cats: tr("Starting cats"),
+    trade_buy: tr("Trade purchase"),
+    trade_sell: tr("Trade sale"),
+    buyback_buy: tr("Sale reversal"),
+    buyback_sell: tr("Purchase reversal"),
+    blueprint_read: tr("Blueprint study"),
+    npc_shop_sale: tr("Counter sale to NPC"),
+    player_npc_purchase: tr("Purchase from NPC"),
+    npc_shopping: tr("NPC shopping"),
+    player_shop_counter: tr("Player shop counter"),
+    barter: tr("Barter"),
+    house_lease: tr("House lease"),
+    inn_rental: tr("Inn rental"),
+    house_market: tr("House market"),
+    house_reclaim: tr("Reclaim compensation"),
+    building_purchase: tr("Building purchase"),
+    bounty: tr("Bounty"),
+    bail: tr("Bail"),
+    slave_sale: tr("Slave sale"),
+    slave_purchase: tr("Slave purchase"),
+    animal_purchase: tr("Animal purchase"),
+    dialogue_reward: tr("Dialogue reward"),
+    dialogue_fee: tr("Dialogue fee"),
+    surgery: tr("Plastic surgery"),
+    bed_rental: tr("Bed rental"),
+    cats_item: tr("Cash deposit"),
+    admin_debug: tr("Admin adjustment"),
+    clan_merge: tr("Clan merger"),
+    purse_merge: tr("Purse merger"),
+    property_upkeep: tr("Property upkeep"),
+    city_buyback: tr("City buyback"),
+    abs_jump_1h: tr("Absolute jump (1h)"),
+    rel_jump_1h: tr("Relative jump (1h)"),
+    from_zero_1h: tr("From zero (1h)"),
+    unknown: tr("Unknown"),
+    unattributed: tr("Unattributed"),
+};
+
+function econLabel(code) {
+    return Object.hasOwn(econLabels, code) ? econLabels[code] : code;
+}
+
+function econAlertDetail(alert) {
+    // Only the stored text includes elapsed minutes. Preserve unrecognized formats.
+    const match = /^\+[\d,]+ cats over (\d+)m \(top source: .+\)$/.exec(alert.detail);
+    return match ? tr("+{1} cats in {2} min (top source: {3})", econNum(alert.deltaCats), match[1], econLabel(alert.topSource)) : alert.detail;
+}
 
 function econTile(label, value, cls = "", hint = "") {
     const box = document.createElement("div");
@@ -2067,7 +2346,7 @@ function drawEconTrend(snaps) {
     const host = find("#econTrend");
     host.replaceChildren();
     if (!snaps || snaps.length < 2) {
-        host.append(element("small", "Collecting snapshots (every 5 minutes)"));
+        host.append(element("small", tr("Collecting snapshots (every 5 minutes)")));
         return;
     }
 
@@ -2076,23 +2355,23 @@ function drawEconTrend(snaps) {
     const most = Math.max(1, ...snaps.map(s => s.circulatingCats));
     const x = t => left + (t - minT) / (maxT - minT) * (width - left - right);
     const y = v => height - bottom - v / most * (height - top - bottom);
-    const svg = shape("svg", {width, height, role: "img", "aria-label": "Circulating player cats over time"}, host);
+    const svg = shape("svg", {width, height, role: "img", "aria-label": tr("Circulating player cats over time")}, host);
     for (let i = 0; i <= 3; i++) {
         const v = most / 3 * i;
         shape("line", {x1: left, x2: width - right, y1: y(v), y2: y(v), stroke: i ? "#2c2622" : "#514539"}, svg);
-        shape("text", {x: left - 6, y: y(v) + 4, "text-anchor": "end"}, svg).textContent = Math.round(v).toLocaleString();
+        shape("text", {x: left - 6, y: y(v) + 4, "text-anchor": "end"}, svg).textContent = num(Math.round(v));
     }
     const d = snaps.map((s, i) => (i ? "L" : "M") + x(s.utcMs).toFixed(1) + " " + y(s.circulatingCats).toFixed(1)).join(" ");
     shape("path", {d, fill: "none", stroke: "#baa87f", "stroke-width": 2, "stroke-linejoin": "round"}, svg);
-    shape("text", {x: left, y: height - 5}, svg).textContent = snaps[0].day;
-    shape("text", {x: width - right, y: height - 5, "text-anchor": "end"}, svg).textContent = snaps[snaps.length - 1].day;
+    shape("text", {x: left, y: height - 5}, svg).textContent = econDay(snaps[0].day);
+    shape("text", {x: width - right, y: height - 5, "text-anchor": "end"}, svg).textContent = econDay(snaps[snaps.length - 1].day);
 }
 
 function drawEconDaily(days) {
     const host = find("#econDaily");
     host.replaceChildren();
     if (!days || !days.length) {
-        host.append(element("small", "No daily records yet"));
+        host.append(element("small", tr("No daily records yet")));
         return;
     }
 
@@ -2102,30 +2381,30 @@ function drawEconDaily(days) {
     const slot = plotW / days.length;
     const barW = Math.max(2, Math.min(18, slot * 0.36));
     const y = v => height - bottom - v / most * plotH;
-    const svg = shape("svg", {width, height, role: "img", "aria-label": "Daily inflows and outflows"}, host);
+    const svg = shape("svg", {width, height, role: "img", "aria-label": tr("Daily inflows and outflows")}, host);
     for (let i = 0; i <= 3; i++) {
         const v = most / 3 * i;
         shape("line", {x1: left, x2: width - right, y1: y(v), y2: y(v), stroke: i ? "#2c2622" : "#514539"}, svg);
-        shape("text", {x: left - 6, y: y(v) + 4, "text-anchor": "end"}, svg).textContent = Math.round(v).toLocaleString();
+        shape("text", {x: left - 6, y: y(v) + 4, "text-anchor": "end"}, svg).textContent = num(Math.round(v));
     }
     days.forEach((d, i) => {
         const cx = left + slot * (i + 0.5);
         const hIn = d.inflowsCats / most * plotH;
         const hOut = d.outflowsCats / most * plotH;
         const rIn = shape("rect", {x: (cx - barW - 1).toFixed(1), y: (height - bottom - hIn).toFixed(1), width: barW.toFixed(1), height: hIn.toFixed(1), fill: "#a8b774"}, svg);
-        rIn.append(Object.assign(document.createElementNS("http://www.w3.org/2000/svg", "title"), {textContent: d.day + " inflows: " + econNum(d.inflowsCats)}));
+        rIn.append(Object.assign(document.createElementNS("http://www.w3.org/2000/svg", "title"), {textContent: tr("{1} inflows: {2}", econDay(d.day), econNum(d.inflowsCats))}));
         const rOut = shape("rect", {x: (cx + 1).toFixed(1), y: (height - bottom - hOut).toFixed(1), width: barW.toFixed(1), height: hOut.toFixed(1), fill: "#e08e79"}, svg);
-        rOut.append(Object.assign(document.createElementNS("http://www.w3.org/2000/svg", "title"), {textContent: d.day + " outflows: " + econNum(d.outflowsCats)}));
+        rOut.append(Object.assign(document.createElementNS("http://www.w3.org/2000/svg", "title"), {textContent: tr("{1} outflows: {2}", econDay(d.day), econNum(d.outflowsCats))}));
     });
-    shape("text", {x: left, y: height - 5}, svg).textContent = days[0].day;
-    shape("text", {x: width - right, y: height - 5, "text-anchor": "end"}, svg).textContent = days[days.length - 1].day;
+    shape("text", {x: left, y: height - 5}, svg).textContent = econDay(days[0].day);
+    shape("text", {x: width - right, y: height - 5, "text-anchor": "end"}, svg).textContent = econDay(days[days.length - 1].day);
 }
 
 function drawEconGdpDaily(days) {
     const host = find("#econGdpDaily");
     host.replaceChildren();
     if (!Array.isArray(days) || !days.length) {
-        host.append(element("small", "No daily player GDP records for this window."));
+        host.append(element("small", tr("No daily player GDP records for this window.")));
         return;
     }
 
@@ -2139,12 +2418,12 @@ function drawEconGdpDaily(days) {
     const barW = Math.max(2, Math.min(24, slot * 0.65));
     const y = v => height - bottom - (v - minV) / span * plotH;
     const y0 = y(0);
-    const svg = shape("svg", {width, height, role: "img", "aria-label": "Daily player GDP in cats"}, host);
+    const svg = shape("svg", {width, height, role: "img", "aria-label": tr("Daily player GDP in cats")}, host);
 
     for (let i = 0; i <= 3; i++) {
         const v = minV + span / 3 * i;
         shape("line", {x1: left, x2: width - right, y1: y(v), y2: y(v), stroke: i ? "#2c2622" : "#514539"}, svg);
-        shape("text", {x: left - 6, y: y(v) + 4, "text-anchor": "end"}, svg).textContent = Math.round(v).toLocaleString();
+        shape("text", {x: left - 6, y: y(v) + 4, "text-anchor": "end"}, svg).textContent = num(Math.round(v));
     }
     if (minV < 0 && maxV > 0) shape("line", {x1: left, x2: width - right, y1: y0, y2: y0, stroke: "#6e6559"}, svg);
 
@@ -2161,22 +2440,22 @@ function drawEconGdpDaily(days) {
             height: barH.toFixed(1),
             fill: v < 0 ? "#e08e79" : "#a8b774",
         }, svg);
-        const tipText = (d?.day || "Unknown day") + " UTC: " + econNum(v) + " cats";
+        const tipText = tr("{1} UTC: {2} cats", econDay(d?.day) || tr("Unknown day"), econNum(v));
         bar.append(Object.assign(document.createElementNS("http://www.w3.org/2000/svg", "title"), {textContent: tipText}));
     });
 
-    shape("text", {x: left, y: height - 5}, svg).textContent = days[0]?.day || "";
-    if (days.length > 1) shape("text", {x: width - right, y: height - 5, "text-anchor": "end"}, svg).textContent = days[days.length - 1]?.day || "";
-    if (vals.every(v => v === 0)) host.append(element("small", "All daily player GDP values are 0 in this window."));
+    shape("text", {x: left, y: height - 5}, svg).textContent = econDay(days[0].day);
+    if (days.length > 1) shape("text", {x: width - right, y: height - 5, "text-anchor": "end"}, svg).textContent = econDay(days[days.length - 1].day);
+    if (vals.every(v => v === 0)) host.append(element("small", tr("All daily player GDP values are 0 in this window.")));
 }
 
 function drawEconomyGdp(gdp, windowDays) {
     const windowLabel = find("#econGdpWindow");
-    windowLabel.textContent = windowDays ? windowDays + "d UTC window including today so far" : "";
+    windowLabel.textContent = windowDays ? tr("{1}d UTC window including today so far", windowDays) : "";
     if (!gdp || typeof gdp !== "object") {
-        find("#econGdpKpis").replaceChildren(element("small", "Player GDP data is unavailable."));
-        find("#econGdpDaily").replaceChildren(element("small", "Player GDP trend is unavailable."));
-        find("#econGdpFactions").replaceChildren(element("small", "Player GDP breakdown is unavailable."));
+        find("#econGdpKpis").replaceChildren(element("small", tr("Player GDP data is unavailable.")));
+        find("#econGdpDaily").replaceChildren(element("small", tr("Player GDP trend is unavailable.")));
+        find("#econGdpFactions").replaceChildren(element("small", tr("Player GDP breakdown is unavailable.")));
         return;
     }
 
@@ -2192,68 +2471,70 @@ function drawEconomyGdp(gdp, windowDays) {
     const ratio = econWealthRatio(totalWealth, totalCats);
 
     find("#econGdpKpis").replaceChildren(
-        econTile("Player GDP (" + windowDays + "d)", econNum(totalCats), totalCats > 0 ? "pos" : totalCats < 0 ? "neg" : "",
-            "Fixed-price player output minus inputs in cats (UTC, NPCs and reserved host excluded)."),
-        econTile("Growth vs prior " + windowDays + "d", growth === null ? "Unavailable" : econGrowthText(growth),
+        econTile(tr("Player GDP ({1}d)", windowDays), econNum(totalCats), totalCats > 0 ? "pos" : totalCats < 0 ? "neg" : "",
+            tr("Fixed-price player output minus inputs in cats (UTC, NPCs and reserved host excluded).")),
+        econTile(tr("Growth vs prior {1}d", windowDays), growth === null ? tr("Unavailable") : econGrowthText(growth),
             econGrowthCls(growth), growth === null
-                ? "Prior equal UTC period is unavailable or not positive (retention is 30 days, so 30d growth is unavailable)."
-                : "Percent change in player GDP versus the prior " + windowDays + "-day UTC period."),
-        econTile("Per member", totalMembers > 0 ? econPerMember(totalCats / totalMembers) : "N/A", "",
+                ? tr("Prior equal UTC period is unavailable or not positive (retention is 30 days, so 30d growth is unavailable).")
+                : tr("Percent change in player GDP versus the prior {1}-day UTC period.", windowDays)),
+        econTile(tr("Per member"), totalMembers > 0 ? econPerMember(totalCats / totalMembers) : tr("N/A"), "",
             totalMembers > 0
-                ? "Player GDP divided by " + econNum(totalMembers) + " current player faction members."
-                : "No current player faction members."),
-        econTile("Wealth / GDP", ratio === null ? "N/A" : ratio.toFixed(2) + "x", "",
+                ? tr("Player GDP divided by {1} current player faction members.", econNum(totalMembers))
+                : tr("No current player faction members.")),
+        econTile(tr("Wealth / GDP"), ratio === null ? tr("N/A") : num(ratio, 2, 2) + "×", "",
             ratio === null
-                ? "Current total faction wealth divided by player GDP. Unavailable when GDP is 0 or negative."
-                : "Current total wealth (" + econNum(totalWealth) + " cats) divided by player GDP over this window."),
-        econTile("Mining", econNum(totalMining), "",
-            "Net output from player mining and resource nodes (finished item value minus recipe inputs)."),
-        econTile("Agriculture", econNum(totalAgri), "",
-            "Net output from player farming (harvested crops minus physical irrigation supplies drawn)."),
-        econTile("Manufacturing", econNum(totalMfg), "",
-            "Net output from player crafting and smelting (finished item value minus consumed inputs)."),
-        econTile("Construction", econNum(totalBuild), "",
-            "House assessment minus required materials for new player builds (excludes upgrades, repairs, and free builds)."),
+                ? tr("Current total faction wealth divided by player GDP. Unavailable when GDP is 0 or negative.")
+                : tr("Current total wealth ({1} cats) divided by player GDP over this window.", econNum(totalWealth))),
+        econTile(tr("Mining"), econNum(totalMining), "",
+            tr("Net output from player mining and resource nodes (finished item value minus recipe inputs).")),
+        econTile(tr("Agriculture"), econNum(totalAgri), "",
+            tr("Net output from player farming (harvested crops minus physical irrigation supplies drawn).")),
+        econTile(tr("Manufacturing"), econNum(totalMfg), "",
+            tr("Net output from player crafting and smelting (finished item value minus consumed inputs).")),
+        econTile(tr("Construction"), econNum(totalBuild), "",
+            tr("House assessment minus required materials for new player builds (excludes upgrades, repairs, and free builds).")),
     );
 
     drawEconGdpDaily(gdp.daily);
 
     econTable(find("#econGdpFactions"), [
         ["#", true],
-        ["Faction", false],
-        ["Members", true],
-        ["GDP", true],
-        ["Share", true],
-        ["Growth", true],
-        ["Per member", true],
-        ["Wealth / GDP", true],
-        ["Mining", true],
-        ["Agriculture", true],
-        ["Manufacturing", true],
-        ["Construction", true],
-        ["Imports*", true],
-        ["Exports*", true],
-        ["Trade balance*", true],
+        [tr("Faction"), false],
+        [tr("Members"), true],
+        [tr("GDP"), true],
+        [tr("Share"), true],
+        [tr("Growth"), true],
+        [tr("Per member"), true],
+        [tr("Wealth / GDP"), true],
+        [tr("Mining"), true],
+        [tr("Agriculture"), true],
+        [tr("Manufacturing"), true],
+        [tr("Construction"), true],
+        [tr("Imports*"), true],
+        [tr("Exports*"), true],
+        [tr("Trade balance*"), true],
     ], factions.map((f, i) => {
         const gdpVal = Number(f?.gdpCats ?? 0);
         const fRatio = econWealthRatio(f?.wealthCats, gdpVal);
         const fGrowth = econGrowthPct(f?.growthPercent);
         return [
             {text: String(i + 1), cls: "num muted"},
-            {text: f?.name || f?.id || "Unknown", cls: "wrap", title: f?.id || ""},
+            {text: f?.name || f?.id || tr("Unknown"), cls: "wrap", title: f?.id || ""},
             {text: econWhole(f?.members), cls: "num"},
             {text: econNum(gdpVal), cls: "num " + (gdpVal > 0 ? "pos" : gdpVal < 0 ? "neg" : "")},
             {text: econSharePct(f?.sharePercent), cls: "num"},
             {
                 text: econGrowthText(f?.growthPercent),
                 cls: "num " + econGrowthCls(f?.growthPercent),
-                title: fGrowth === null ? "Prior equal period unavailable" : "Growth vs prior " + windowDays + "-day UTC period",
+                title: fGrowth === null ? tr("Prior equal period unavailable") : tr("Growth vs prior {1}-day UTC period", windowDays),
             },
             {text: econPerMember(f?.perMemberCats), cls: "num"},
             {
-                text: fRatio === null ? "N/A" : fRatio.toFixed(2) + "x",
+                text: fRatio === null ? tr("N/A") : num(fRatio, 2, 2) + "×",
                 cls: "num" + (fRatio === null ? " muted" : ""),
-                title: fRatio === null ? "Unavailable when GDP is 0 or negative (wealth: " + econNum(f?.wealthCats) + " cats)" : "Wealth: " + econNum(f?.wealthCats) + " cats",
+                title: fRatio === null
+                    ? tr("Unavailable when GDP is 0 or negative (wealth: {1} cats)", econNum(f?.wealthCats))
+                    : tr("Wealth: {1} cats", econNum(f?.wealthCats)),
             },
             {text: econNum(f?.miningCats), cls: "num"},
             {text: econNum(f?.agricultureCats), cls: "num"},
@@ -2263,7 +2544,7 @@ function drawEconomyGdp(gdp, windowDays) {
             {text: econNum(f?.exportsCats), cls: "num"},
             {text: econNum(f?.tradeBalanceCats), cls: "num"},
         ];
-    }), "No player GDP activity recorded in this window.");
+    }), tr("No player GDP activity recorded in this window."));
 }
 
 function drawEconomy(d) {
@@ -2272,68 +2553,71 @@ function drawEconomy(d) {
     const transferTotal = d.flows.filter(f => f.flowKind === "transfer").reduce((s, f) => s + f.cats, 0);
     const unattrCls = r.unattributedCats === 0 ? "ok" : "warn";
     find("#econKpis").replaceChildren(
-        econTile("Circulating cats", econNum(c.total), "",
-            "Active factions + own-purse shops + reserved host. Excludes dissolved factions."),
-        econTile("Active factions", econNum(c.activeFactions) + " (" + c.activeFactionCount + ")", "",
-            "Total cats in active player faction purses. The number in parentheses is the count of active factions."),
-        econTile("Own-purse shops", econNum(c.ownPurse), "",
-            "Cats held separately on code-mod squads with OwnPurse enabled, instead of sharing the faction purse. Excludes dissolved factions."),
-        econTile("Reserved host", econNum(c.reservedHost), "",
-            "Cats in the empty host faction slot (ordinal 0) when unplayed in Clans mode. Excluded from active factions and GDP."),
-        econTile("Dissolved (inactive)", econNum(c.dissolved), "",
-            "Cats left on dissolved factions, including any squad own-purse balances. Excluded from circulating cats."),
-        econTile("Inflows (" + d.windowDays + "d)", econNum(r.inflowsCats), "ok",
-            "Cats created into player circulation during this window (UTC)."),
-        econTile("Outflows (" + d.windowDays + "d)", econNum(r.outflowsCats), "",
-            "Cats destroyed or paid out to NPC sinks during this window (UTC)."),
-        econTile("Transfers (" + d.windowDays + "d)", econNum(transferTotal), "",
-            "Internal player-to-player cat moves during this window (zero net creation)."),
-        econTile("Unattributed", econNum(r.unattributedCats), unattrCls,
-            "Actual balance change minus inflows, outflows, and dissolved exits inside loaded worlds. 0 means all changes are accounted for."),
-        econTile("Baseline resets", econNum(r.baselineResets), "",
-            "Starting balance resets from save loads, imports, or restarts with a different circulating balance (summed across UTC days)."),
+        econTile(tr("Circulating cats"), econNum(c.total), "",
+            tr("Active factions + own-purse shops + reserved host. Excludes dissolved factions.")),
+        econTile(tr("Active factions"), econNum(c.activeFactions) + " (" + econNum(c.activeFactionCount) + ")", "",
+            tr("Total cats in active player faction purses. The number in parentheses is the count of active factions.")),
+        econTile(tr("Own-purse shops"), econNum(c.ownPurse), "",
+            tr("Cats held separately on code-mod squads with OwnPurse enabled, instead of sharing the faction purse. Excludes dissolved factions.")),
+        econTile(tr("Reserved host"), econNum(c.reservedHost), "",
+            tr("Cats in the empty host faction slot (ordinal 0) when unplayed in Clans mode. Excluded from active factions and GDP.")),
+        econTile(tr("Dissolved (inactive)"), econNum(c.dissolved), "",
+            tr("Cats left on dissolved factions, including any squad own-purse balances. Excluded from circulating cats.")),
+        econTile(tr("Inflows ({1}d)", d.windowDays), econNum(r.inflowsCats), "ok",
+            tr("Cats created into player circulation during this window (UTC).")),
+        econTile(tr("Outflows ({1}d)", d.windowDays), econNum(r.outflowsCats), "",
+            tr("Cats destroyed or paid out to NPC sinks during this window (UTC).")),
+        econTile(tr("Transfers ({1}d)", d.windowDays), econNum(transferTotal), "",
+            tr("Internal player-to-player cat moves during this window (zero net creation).")),
+        econTile(tr("Unattributed"), econNum(r.unattributedCats), unattrCls,
+            tr("Actual balance change minus inflows, outflows, and dissolved exits inside loaded worlds. 0 means all changes are accounted for.")),
+        econTile(tr("Baseline resets"), econNum(r.baselineResets), "",
+            tr("Starting balance resets from save loads, imports, or restarts with a different circulating balance (summed across UTC days).")),
     );
-    find("#econRecNote").textContent = r.definition + " Window: " + d.minDay + " to " + d.maxDay + " UTC.";
+    find("#econRecNote").textContent = tr(r.definition) + " " + tr("Window: {1} to {2} UTC.", econDay(d.minDay), econDay(d.maxDay));
 
     drawEconTrend(d.snapshots);
     drawEconDaily(d.daily);
     drawEconomyGdp(d.gdp, d.windowDays);
 
-    econTable(find("#econFlows"), [["Kind", false], ["Source", false], ["Cats", true], ["Tx", true], ["Units", true]],
-        d.flows.map(f => [
-            {text: f.flowKind},
-            {text: f.source},
-            {text: econNum(f.cats), cls: "num"},
-            {text: econNum(f.count), cls: "num"},
-            {text: econNum(f.units), cls: "num"},
-        ]), "No flows recorded in this window.");
+    econTable(find("#econFlows"), [
+        [tr("Kind"), false], [tr("Source"), false], [tr("Cats"), true], [tr("Transactions"), true], [tr("Units"), true],
+    ], d.flows.map(f => [
+        {text: econLabel(f.flowKind), title: f.flowKind},
+        {text: econLabel(f.source), title: f.source},
+        {text: econNum(f.cats), cls: "num"},
+        {text: econNum(f.count), cls: "num"},
+        {text: econNum(f.units), cls: "num"},
+    ]), tr("No flows recorded in this window."));
 
-    econTable(find("#econChannels"), [["Channel", false], ["Cats", true], ["Deals", true], ["Units", true], ["Delivered", true], ["Consumed", true], ["Buyback cats", true]],
-        d.tradeChannels.map(ch => [
-            {text: ch.channel},
-            {text: econNum(ch.cats), cls: "num"},
-            {text: econNum(ch.count), cls: "num"},
-            {text: econNum(ch.units), cls: "num"},
-            {text: econNum(ch.deliveredUnits), cls: "num"},
-            {text: econNum(ch.consumedUnits), cls: "num"},
-            {text: econNum(ch.buybackCats), cls: "num"},
-        ]), "No trades recorded in this window.");
+    econTable(find("#econChannels"), [
+        [tr("Channel"), false], [tr("Cats"), true], [tr("Deals"), true], [tr("Units"), true], [tr("Delivered"), true],
+        [tr("Consumed"), true], [tr("Buyback cats"), true],
+    ], d.tradeChannels.map(ch => [
+        {text: econLabel(ch.channel), title: ch.channel},
+        {text: econNum(ch.cats), cls: "num"},
+        {text: econNum(ch.count), cls: "num"},
+        {text: econNum(ch.units), cls: "num"},
+        {text: econNum(ch.deliveredUnits), cls: "num"},
+        {text: econNum(ch.consumedUnits), cls: "num"},
+        {text: econNum(ch.buybackCats), cls: "num"},
+    ]), tr("No trades recorded in this window."));
 
     find("#econWealthKpis").replaceChildren(
-        econTile("Factions", econNum(w.count), "",
-            "Active player factions included in the wealth distribution."),
-        econTile("Gini", w.count ? Number(w.gini).toFixed(3) : "0.000", "",
-            "Wealth inequality index from 0 (equal) to 1 (all wealth held by one faction)."),
-        econTile("Median (p50)", econNum(w.p50), "",
-            "Middle active faction wealth (purse plus own-purse shops)."),
+        econTile(tr("Factions"), econNum(w.count), "",
+            tr("Active player factions included in the wealth distribution.")),
+        econTile(tr("Gini"), num(w.count ? Number(w.gini) : 0, 3, 3), "",
+            tr("Wealth inequality index from 0 (equal) to 1 (all wealth held by one faction).")),
+        econTile(tr("Median (p50)"), econNum(w.p50), "",
+            tr("Middle active faction wealth (purse plus own-purse shops).")),
         econTile("p90", econNum(w.p90), "",
-            "90th percentile wealth: 90% of active factions hold this amount or less."),
-        econTile("Mean", econNum(w.mean), "",
-            "Average total wealth per active faction."),
-        econTile("Top 1 share", econPct(w.top1Share), "",
-            "Share of active faction wealth held by the richest faction."),
-        econTile("Top 10% share", econPct(w.top10Share), "",
-            "Share of active faction wealth held by the richest 10% of factions (at least 1)."),
+            tr("90th percentile wealth: 90% of active factions hold this amount or less.")),
+        econTile(tr("Mean"), econNum(w.mean), "",
+            tr("Average total wealth per active faction.")),
+        econTile(tr("Top 1 share"), econPct(w.top1Share), "",
+            tr("Share of active faction wealth held by the richest faction.")),
+        econTile(tr("Top 10% share"), econPct(w.top10Share), "",
+            tr("Share of active faction wealth held by the richest 10% of factions (at least 1).")),
     );
     const maxBucket = Math.max(1, ...(w.histogram || []).map(b => b.count));
     const histNodes = (w.histogram || []).map(b => {
@@ -2348,54 +2632,61 @@ function drawEconomy(d) {
     });
     find("#econHist").replaceChildren(...histNodes);
 
-    econTable(find("#econFactions"), [["Faction", false], ["Cats", true], ["Own purse", true], ["Total", true], ["Share", true], ["In today", true], ["Out today", true], ["Deals", true], ["Chars", true], ["On", true]],
-        d.factions.items.map(f => [
-            {text: f.name, cls: "wrap", title: f.id},
-            {text: econNum(f.money), cls: "num"},
-            {text: econNum(f.ownPurse), cls: "num"},
-            {text: econNum(f.totalWealth), cls: "num"},
-            {text: econPct(f.share), cls: "num"},
-            {text: econNum(f.inflowsToday), cls: "num"},
-            {text: econNum(f.outflowsToday), cls: "num"},
-            {text: econNum(f.tradeDealsToday), cls: "num"},
-            {text: econNum(f.characters), cls: "num"},
-            {text: econNum(f.online), cls: "num"},
-        ]), "No active player factions.");
+    econTable(find("#econFactions"), [
+        [tr("Faction"), false], [tr("Cats"), true], [tr("Own purse"), true], [tr("Total"), true], [tr("Share"), true],
+        [tr("In today"), true], [tr("Out today"), true], [tr("Deals"), true], [tr("Characters"), true], [tr("Online"), true],
+    ], d.factions.items.map(f => [
+        {text: f.name, cls: "wrap", title: f.id},
+        {text: econNum(f.money), cls: "num"},
+        {text: econNum(f.ownPurse), cls: "num"},
+        {text: econNum(f.totalWealth), cls: "num"},
+        {text: econPct(f.share), cls: "num"},
+        {text: econNum(f.inflowsToday), cls: "num"},
+        {text: econNum(f.outflowsToday), cls: "num"},
+        {text: econNum(f.tradeDealsToday), cls: "num"},
+        {text: econNum(f.characters), cls: "num"},
+        {text: econNum(f.online), cls: "num"},
+    ]), tr("No active player factions."));
 
-    find("#econItemNote").textContent = d.topItems.definition;
-    econTable(find("#econItems"), [["Item", false], ["Net cashflow", true], ["Sell rev", true], ["Sell units", true], ["NPC sell", true], ["Player sell", true], ["Buy spend", true], ["Buy units", true], ["Buyback rev", true], ["Avg sell", true], ["Avg buy", true]],
-        d.topItems.items.map(i => [
-            {text: i.name, cls: "wrap", title: i.record},
-            {text: econNum(i.netCashflowCats), cls: "num " + (i.netCashflowCats < 0 ? "neg" : i.netCashflowCats > 0 ? "pos" : "")},
-            {text: econNum(i.sellRevenueCats), cls: "num"},
-            {text: econNum(i.sellUnits), cls: "num"},
-            {text: econNum(i.npcSellCats), cls: "num"},
-            {text: econNum(i.playerSellCats), cls: "num"},
-            {text: econNum(i.buySpendCats), cls: "num"},
-            {text: econNum(i.buyUnits), cls: "num"},
-            {text: econNum(i.buybackReversalCats), cls: "num"},
-            {text: econNum(i.avgSellPrice), cls: "num"},
-            {text: econNum(i.avgBuyPrice), cls: "num"},
-        ]), "No player item trades recorded in this window.");
+    find("#econItemNote").textContent = tr(d.topItems.definition);
+    econTable(find("#econItems"), [
+        [tr("Item"), false], [tr("Net cashflow"), true], [tr("Sell rev"), true], [tr("Sell units"), true], [tr("Sold to NPCs"), true],
+        [tr("Sold to players"), true], [tr("Buy spend"), true], [tr("Buy units"), true], [tr("Reversals"), true], [tr("Avg sell"), true],
+        [tr("Avg buy"), true],
+    ], d.topItems.items.map(i => [
+        {text: i.record === "__other__" ? tr("Other items") : i.name, cls: "wrap", title: i.record},
+        {text: econNum(i.netCashflowCats), cls: "num " + (i.netCashflowCats < 0 ? "neg" : i.netCashflowCats > 0 ? "pos" : "")},
+        {text: econNum(i.sellRevenueCats), cls: "num"},
+        {text: econNum(i.sellUnits), cls: "num"},
+        {text: econNum(i.npcSellCats), cls: "num"},
+        {text: econNum(i.playerSellCats), cls: "num"},
+        {text: econNum(i.buySpendCats), cls: "num"},
+        {text: econNum(i.buyUnits), cls: "num"},
+        {text: econNum(i.buybackReversalCats), cls: "num"},
+        {text: econNum(i.avgSellPrice), cls: "num"},
+        {text: econNum(i.avgBuyPrice), cls: "num"},
+    ]), tr("No player item trades recorded in this window."));
 
     const t = d.alerts.thresholds;
-    find("#econAlertNote").textContent = "Triggers inside " + t.windowMinutes + " min: gain >= " + econNum(t.absJumpCats)
-        + " cats, or >= " + econNum(t.relMinCats) + " cats and >= " + Math.round(t.relRatio * 100) + "% growth, or >= "
-        + econNum(t.fromZeroCats) + " from zero (cooldown " + t.cooldownMinutes + " min unless doubled).";
-    econTable(find("#econAlerts"), [["Time (UTC)", false], ["Faction", false], ["Kind", false], ["Delta", true], ["From", true], ["To", true], ["Top source", false], ["In", true], ["Out", true], ["Net xfer", true], ["Detail", false]],
-        d.alerts.items.map(a => [
-            {text: new Date(a.utcMs).toISOString().slice(0, 16).replace("T", " ")},
-            {text: a.factionName, title: a.factionId},
-            {text: a.kind},
-            {text: "+" + econNum(a.deltaCats), cls: "num pos"},
-            {text: econNum(a.startCats), cls: "num"},
-            {text: econNum(a.endCats), cls: "num"},
-            {text: a.topSource},
-            {text: econNum(a.inflowsCats), cls: "num"},
-            {text: econNum(a.outflowsCats), cls: "num"},
-            {text: econNum(a.netTransfersCats), cls: "num"},
-            {text: a.detail, cls: "wrap"},
-        ]), "No unusual wealth growth alerts recorded in the last 30 days.");
+    find("#econAlertNote").textContent = tr(
+        "Triggers in {1} min: ≥ {2} cats gained, ≥ {3} cats and ≥ {4} growth, or ≥ {5} cats from zero. Cooldown: {6} min unless the gain doubles.",
+        t.windowMinutes, econNum(t.absJumpCats), econNum(t.relMinCats), t.relRatio.toLocaleString(locale, {style: "percent"}), econNum(t.fromZeroCats), t.cooldownMinutes);
+    econTable(find("#econAlerts"), [
+        [tr("Time (UTC)"), false], [tr("Faction"), false], [tr("Kind"), false], [tr("Delta"), true], [tr("From"), true],
+        [tr("To"), true], [tr("Top source"), false], [tr("Inflows"), true], [tr("Outflows"), true], [tr("Net transfers"), true], [tr("Detail"), false],
+    ], d.alerts.items.map(a => [
+        {text: econTime.format(a.utcMs)},
+        {text: a.factionName, title: a.factionId},
+        {text: econLabel(a.kind), title: a.kind},
+        {text: "+" + econNum(a.deltaCats), cls: "num pos"},
+        {text: econNum(a.startCats), cls: "num"},
+        {text: econNum(a.endCats), cls: "num"},
+        {text: econLabel(a.topSource), title: a.topSource},
+        {text: econNum(a.inflowsCats), cls: "num"},
+        {text: econNum(a.outflowsCats), cls: "num"},
+        {text: econNum(a.netTransfersCats), cls: "num"},
+        {text: econAlertDetail(a), cls: "wrap"},
+    ]), tr("No unusual wealth growth alerts recorded in the last 30 days."));
 }
 
 async function loadEconomy() {
@@ -2406,6 +2697,7 @@ async function loadEconomy() {
     try {
         const text = await request("/api/economy?days=" + econ.days);
         if (text) drawEconomy(JSON.parse(text));
+        else find("#econKpis").replaceChildren(element("small", tr("Economy monitoring is unavailable.")));
     } catch {
         // The header shows server reachability; keep the last rendered snapshot.
     } finally {

@@ -14304,3 +14304,2252 @@ msgstr "活跃的玩家前哨会在每日午夜按等级缴纳维护费（不会
 
 msgid "You restarted less than five minutes ago. You can restart again in {1,num} seconds."
 msgstr "距离上次重新开始不到五分钟。{1,num} 秒后可以再次重新开始。"
+
+# Dedicated server dashboard (Meitou.Game/Administration/index.html).
+msgctxt "admin"
+msgid "Meitou · Server"
+msgstr "Meitou · 服务器"
+
+msgctxt "admin"
+msgid "Server"
+msgstr "服务器"
+
+msgctxt "admin"
+msgid "Overview"
+msgstr "概览"
+
+msgctxt "admin"
+msgid "Economy"
+msgstr "经济"
+
+msgctxt "admin"
+msgid "Map"
+msgstr "地图"
+
+msgctxt "admin"
+msgid "Chat"
+msgstr "聊天"
+
+msgctxt "admin"
+msgid "Players"
+msgstr "玩家"
+
+msgctxt "admin"
+msgid "History"
+msgstr "历史"
+
+msgctxt "admin"
+msgid "Language"
+msgstr "语言"
+
+msgctxt "admin"
+msgid "Connecting…"
+msgstr "正在连接…"
+
+msgctxt "admin"
+msgid "Server load"
+msgstr "服务器负载"
+
+msgctxt "admin"
+msgid "Chart history"
+msgstr "图表时间范围"
+
+msgctxt "admin"
+msgid "Loop work is a running average of simulation, replication capture and other main-thread work."
+msgstr "循环耗时是模拟、同步数据采集及其他主线程工作耗时的移动平均值。"
+
+msgctxt "admin"
+msgid "Loop work / tick"
+msgstr "每刻循环耗时"
+
+msgctxt "admin"
+msgid "Simulation / tick"
+msgstr "每刻模拟耗时"
+
+msgctxt "admin"
+msgid "Effective game speed"
+msgstr "实际游戏速度"
+
+msgctxt "admin"
+msgid "Player updates / s"
+msgstr "每秒玩家更新次数"
+
+msgctxt "admin"
+msgid "10 s samples"
+msgstr "每 10 秒采样"
+
+msgctxt "admin"
+msgid "Cadence threshold, 1x reference or send target"
+msgstr "频率阈值、1 倍速参考值或发送目标"
+
+msgctxt "admin"
+msgid "Slowshift"
+msgstr "降速模式"
+
+msgctxt "admin"
+msgid "Collecting live stats…"
+msgstr "正在收集实时统计…"
+
+msgctxt "admin"
+msgid "Live stats refresh twice a second. Tick and send rates average the current 10 s interval. Process rates cover five seconds."
+msgstr "实时统计每秒刷新两次。逻辑刻频率和发送频率取当前 10 秒区间的平均值，进程速率按 5 秒统计。"
+
+msgctxt "admin"
+msgid "Economy & reconciliation"
+msgstr "经济与对账"
+
+msgctxt "admin"
+msgid "Economy window"
+msgstr "经济统计周期"
+
+msgctxt "admin"
+msgid "Refresh"
+msgstr "刷新"
+
+msgctxt "admin"
+msgid "Loading economy statistics…"
+msgstr "正在加载经济统计…"
+
+msgctxt "admin"
+msgid "Circulating player cats"
+msgstr "玩家开币流通量"
+
+msgctxt "admin"
+msgid "Daily inflows vs outflows"
+msgstr "每日流入与流出"
+
+msgctxt "admin"
+msgid "Olive shows inflows and coral shows outflows. Data is kept for 30 real days (UTC), even after restarts."
+msgstr "橄榄色表示流入，珊瑚色表示流出。按 UTC 保留 30 个现实日的数据，重启后仍会保留。"
+
+msgctxt "admin"
+msgid "Player GDP"
+msgstr "玩家 GDP"
+
+msgctxt "admin"
+msgid "Player factions only (NPCs excluded). Fixed-price output minus inputs. Imports and exports mean player counter trade and do not count toward GDP."
+msgstr "只统计玩家派系，不含 NPC。按固定价格计算产出减投入。进出口指玩家柜台交易，不计入 GDP。"
+
+msgctxt "admin"
+msgid "Loading player GDP…"
+msgstr "正在加载玩家 GDP…"
+
+msgctxt "admin"
+msgid "Daily player GDP trend (UTC)"
+msgstr "玩家 GDP 每日趋势（UTC）"
+
+msgctxt "admin"
+msgid "Olive bars show gains. Coral bars show losses."
+msgstr "橄榄色柱表示收益，珊瑚色柱表示亏损。"
+
+msgctxt "admin"
+msgid "Faction leaderboard & industry breakdown"
+msgstr "派系排行与行业明细"
+
+msgctxt "admin"
+msgid "* Player counter trade only. Excluded from GDP."
+msgstr "* 仅统计玩家柜台交易，不计入 GDP。"
+
+msgctxt "admin"
+msgid "Flows by source"
+msgstr "各来源资金流"
+
+msgctxt "admin"
+msgid "Trading volumes"
+msgstr "交易量"
+
+msgctxt "admin"
+msgid "Mutually exclusive channels (no double counting). Buyback reversals are shown separately from fresh trades."
+msgstr "各渠道互斥，不重复计数。回购冲销与新增交易分开显示。"
+
+msgctxt "admin"
+msgid "Wealth distribution"
+msgstr "财富分布"
+
+msgctxt "admin"
+msgid "Active factions"
+msgstr "活跃派系"
+
+msgctxt "admin"
+msgid "Top items by net cashflow"
+msgstr "物品净现金流排行"
+
+msgctxt "admin"
+msgid "Unusual wealth growth alerts"
+msgstr "财富异常增长警报"
+
+msgctxt "admin"
+msgid "World map"
+msgstr "世界地图"
+
+msgctxt "admin"
+msgid "Expand"
+msgstr "展开"
+
+msgctxt "admin"
+msgid "Zoom out"
+msgstr "缩小"
+
+msgctxt "admin"
+msgid "Fit"
+msgstr "适应窗口"
+
+msgctxt "admin"
+msgid "Zoom in"
+msgstr "放大"
+
+msgctxt "admin"
+msgid "Click to centre, drag to pan, scroll to zoom. Brass markers show cameras."
+msgstr "点击居中，拖动平移，滚轮缩放。黄铜色标记表示镜头位置。"
+
+msgctxt "admin"
+msgid "Map layers"
+msgstr "地图图层"
+
+msgctxt "admin"
+msgid "Player towns"
+msgstr "玩家城镇"
+
+msgctxt "admin"
+msgid "Owned city buildings"
+msgstr "玩家拥有的城内建筑"
+
+msgctxt "admin"
+msgid "Filter map markers by name"
+msgstr "按名称筛选地图标记"
+
+msgctxt "admin"
+msgid "Filter markers by name"
+msgstr "按名称筛选标记"
+
+msgctxt "admin"
+msgid "Player property"
+msgstr "玩家房产"
+
+msgctxt "admin"
+msgid "Abandoned only"
+msgstr "仅显示废弃房产"
+
+msgctxt "admin"
+msgid "Minimum inactive days"
+msgstr "最少未活跃天数"
+
+msgctxt "admin"
+msgid "Abandoned means the clan dissolved. Unknown activity is excluded when a minimum is set."
+msgstr "所属氏族解散后，房产即标为废弃。设置最少天数后，活跃时间未知的房产将被排除。"
+
+msgctxt "admin"
+msgid "Server chat"
+msgstr "服务器聊天"
+
+msgctxt "admin"
+msgid "Last 100 messages"
+msgstr "最近 100 条消息"
+
+msgctxt "admin"
+msgid "Show chat channels"
+msgstr "显示聊天频道"
+
+msgctxt "admin"
+msgid "Global"
+msgstr "全局"
+
+msgctxt "admin"
+msgid "Faction"
+msgstr "派系"
+
+msgctxt "admin"
+msgid "Local"
+msgstr "附近"
+
+msgctxt "admin"
+msgid "Coalition"
+msgstr "联盟"
+
+msgctxt "admin"
+msgid "Other"
+msgstr "其他"
+
+msgctxt "admin"
+msgid "New messages ↓"
+msgstr "新消息 ↓"
+
+msgctxt "admin"
+msgid "Announcement"
+msgstr "公告"
+
+msgctxt "admin"
+msgid "Announce to everyone"
+msgstr "向全服发布公告"
+
+msgctxt "admin"
+msgid "Send"
+msgstr "发送"
+
+msgctxt "admin"
+msgid "Online now"
+msgstr "当前在线"
+
+msgctxt "admin"
+msgid "Filter online players"
+msgstr "筛选在线玩家"
+
+msgctxt "admin"
+msgid "Find a player or faction"
+msgstr "查找玩家或派系"
+
+msgctxt "admin"
+msgid "Filter players"
+msgstr "筛选玩家"
+
+msgctxt "admin"
+msgid "Search players and factions"
+msgstr "搜索玩家和派系"
+
+msgctxt "admin"
+msgid "Connection status"
+msgstr "连接状态"
+
+msgctxt "admin"
+msgid "All players"
+msgstr "全部玩家"
+
+msgctxt "admin"
+msgid "Online"
+msgstr "在线"
+
+msgctxt "admin"
+msgid "Away"
+msgstr "离线"
+
+msgctxt "admin"
+msgid "Bans"
+msgstr "封禁列表"
+
+msgctxt "admin"
+msgid "Warnings"
+msgstr "警告列表"
+
+msgctxt "admin"
+msgid "Server saves"
+msgstr "服务器存档"
+
+msgctxt "admin"
+msgid "Save current world"
+msgstr "保存当前世界"
+
+msgctxt "admin"
+msgid "Save name"
+msgstr "存档名称"
+
+msgctxt "admin"
+msgid "Save"
+msgstr "保存"
+
+msgctxt "admin"
+msgid "Load or import a saved world"
+msgstr "读取或导入已保存的世界"
+
+msgctxt "admin"
+msgid "Saved worlds"
+msgstr "已保存的世界"
+
+msgctxt "admin"
+msgid "Load"
+msgstr "读取"
+
+msgctxt "admin"
+msgid "Import..."
+msgstr "导入…"
+
+msgctxt "admin"
+msgid "Download"
+msgstr "下载"
+
+msgctxt "admin"
+msgid "Upload save (.zip)"
+msgstr "上传存档（.zip）"
+
+msgctxt "admin"
+msgid "Save archive (.zip)"
+msgstr "存档压缩包（.zip）"
+
+msgctxt "admin"
+msgid "Uploaded save name"
+msgstr "上传的存档名称"
+
+msgctxt "admin"
+msgid "Upload"
+msgstr "上传"
+
+msgctxt "admin"
+msgid "Console"
+msgstr "控制台"
+
+msgctxt "admin"
+msgid "Status"
+msgstr "状态"
+
+msgctxt "admin"
+msgid "Saves"
+msgstr "存档"
+
+msgctxt "admin"
+msgid "Help"
+msgstr "帮助"
+
+msgctxt "admin"
+msgid "Command"
+msgstr "命令"
+
+msgctxt "admin"
+msgid "Enter a server command"
+msgstr "输入服务器命令"
+
+msgctxt "admin"
+msgid "Run"
+msgstr "执行"
+
+msgctxt "admin"
+msgid "Run “help” to list commands."
+msgstr "执行“help”查看命令列表。"
+
+msgctxt "admin"
+msgid "Character history"
+msgstr "角色历史记录"
+
+msgctxt "admin"
+msgid "Player characters across server sessions. Select a name to follow that character."
+msgstr "这里汇总了服务器历次运行期间的玩家角色记录。选择名字可跟踪该角色。"
+
+msgctxt "admin"
+msgid "Name, faction, ID or event"
+msgstr "姓名、派系、ID 或事件"
+
+msgctxt "admin"
+msgid "Search history"
+msgstr "搜索历史记录"
+
+msgctxt "admin"
+msgid "Event type"
+msgstr "事件类型"
+
+msgctxt "admin"
+msgid "All events"
+msgstr "所有事件"
+
+msgctxt "admin"
+msgid "Task"
+msgstr "任务"
+
+msgctxt "admin"
+msgid "Combat"
+msgstr "战斗"
+
+msgctxt "admin"
+msgid "Health"
+msgstr "健康"
+
+msgctxt "admin"
+msgid "Death"
+msgstr "死亡"
+
+msgctxt "admin"
+msgid "Name"
+msgstr "姓名"
+
+msgctxt "admin"
+msgid "Observed"
+msgstr "首次记录"
+
+msgctxt "admin"
+msgid "Search"
+msgstr "搜索"
+
+msgctxt "admin"
+msgid "Clear"
+msgstr "清除"
+
+msgctxt "admin"
+msgid "Latest"
+msgstr "最新记录"
+
+msgctxt "admin"
+msgid "Older"
+msgstr "更早记录"
+
+msgctxt "admin"
+msgid "Minutes (0 permanent)"
+msgstr "时长（分钟，0 表示永久）"
+
+msgctxt "admin"
+msgid "Reason"
+msgstr "原因"
+
+msgctxt "admin"
+msgid "Confirm"
+msgstr "确认"
+
+msgctxt "admin"
+msgid "Cancel"
+msgstr "取消"
+
+msgctxt "admin"
+msgid "Are you sure?"
+msgstr "确认执行此操作？"
+
+msgctxt "admin"
+msgid "Import save"
+msgstr "导入存档"
+
+msgctxt "admin"
+msgid "Starts a fresh world for every player, keeping all player factions and the selected data. Unsaved progress will be lost."
+msgstr "为所有玩家开启一个全新世界，保留所有玩家派系及选中的数据。未保存的进度将会丢失。"
+
+msgctxt "admin"
+msgid "Reset squad positions (near The Hub)"
+msgstr "重置小队位置（枢纽城附近）"
+
+msgctxt "admin"
+msgid "Import Buildings"
+msgstr "导入建筑"
+
+msgctxt "admin"
+msgid "Import Research"
+msgstr "导入研究"
+
+msgctxt "admin"
+msgid "Import Dead NPCs"
+msgstr "导入已死亡的 NPC"
+
+msgctxt "admin"
+msgid "Import Relations"
+msgstr "导入派系关系"
+
+msgctxt "admin"
+msgid "Import"
+msgstr "导入"
+
+msgctxt "admin"
+msgid "Server unreachable."
+msgstr "无法连接到服务器。"
+
+msgctxt "admin"
+msgid "Request failed ({1})"
+msgstr "请求失败（{1}）"
+
+msgctxt "admin"
+msgid "No saved worlds"
+msgstr "暂无已保存的世界"
+
+msgctxt "admin"
+msgid "Could not retrieve saves. Try Refresh."
+msgstr "无法获取存档，请尝试刷新列表。"
+
+msgctxt "admin"
+msgid "Saved “{1}”."
+msgstr "已保存“{1}”。"
+
+msgctxt "admin"
+msgid "Loading “{1}”…"
+msgstr "正在读取“{1}”…"
+
+msgctxt "admin"
+msgid "Import requested."
+msgstr "已发送导入请求。"
+
+msgctxt "admin"
+msgid "No reply. Check server status before retrying."
+msgstr "服务器未响应，请检查服务器状态后再重试。"
+
+msgctxt "admin"
+msgid "Load “{1}”? Unsaved progress will be lost for everyone."
+msgstr "读取“{1}”？所有玩家未保存的进度都将丢失。"
+
+msgctxt "admin"
+msgid "Save “{1}”? An existing save with this name will be overwritten."
+msgstr "保存为“{1}”？如果已有同名存档，它将被覆盖。"
+
+msgctxt "admin"
+msgid "Requesting load..."
+msgstr "正在请求读取存档…"
+
+msgctxt "admin"
+msgid "Saving..."
+msgstr "正在保存…"
+
+msgctxt "admin"
+msgid "Import “{1}”? Unsaved progress will be lost for everyone."
+msgstr "导入“{1}”？所有玩家未保存的进度都将丢失。"
+
+msgctxt "admin"
+msgid "Requesting import..."
+msgstr "正在请求导入…"
+
+msgctxt "admin"
+msgid "Import “{1}”?"
+msgstr "导入“{1}”？"
+
+msgctxt "admin"
+msgid "Replace “{1}” with “{2}”? The existing save will be overwritten."
+msgstr "用“{2}”替换“{1}”？现有存档将被覆盖。"
+
+msgctxt "admin"
+msgid "Replace"
+msgstr "替换"
+
+msgctxt "admin"
+msgid "Uploading..."
+msgstr "正在上传…"
+
+msgctxt "admin"
+msgid "Uploading... {1}"
+msgstr "正在上传… {1}"
+
+msgctxt "admin"
+msgid "{1} MB"
+msgstr "{1} MB"
+
+msgctxt "admin"
+msgid "Upload failed ({1})."
+msgstr "上传失败（{1}）。"
+
+msgctxt "admin"
+msgid "Uploaded “{1}”."
+msgstr "已上传“{1}”。"
+
+msgctxt "admin"
+msgid "Upload failed. Check connection and try again."
+msgstr "上传失败，请检查连接后重试。"
+
+msgctxt "admin"
+msgid "Working..."
+msgstr "正在处理…"
+
+msgctxt "admin"
+msgid "Kick {1} for 10 minutes?"
+msgstr "将 {1} 踢出 10 分钟？"
+
+msgctxt "admin"
+msgid "Ban {1}?"
+msgstr "封禁 {1}？"
+
+msgctxt "admin"
+msgid "Warn {1}?"
+msgstr "警告 {1}？"
+
+msgctxt "admin"
+msgid "{1} ms"
+msgstr "{1} 毫秒"
+
+msgctxt "admin"
+msgid "Unmute"
+msgstr "解除禁言"
+
+msgctxt "admin"
+msgid "Mute"
+msgstr "禁言"
+
+msgctxt "admin"
+msgid "Kick"
+msgstr "踢出"
+
+msgctxt "admin"
+msgid "Warn"
+msgstr "警告"
+
+msgctxt "admin"
+msgid "Ban"
+msgstr "封禁"
+
+msgctxt "admin"
+msgid "by {1}"
+msgstr "发出者：{1}"
+
+msgctxt "admin"
+msgid "Confirmed {1}"
+msgstr "已确认于 {1}"
+
+msgctxt "admin"
+msgid "Not confirmed yet"
+msgstr "尚未确认"
+
+msgctxt "admin"
+msgid "Warnings · {1}"
+msgstr "警告列表 · {1}"
+
+msgctxt "admin"
+msgid "No warnings for this player"
+msgstr "该玩家没有警告记录"
+
+msgctxt "admin"
+msgid "No warnings"
+msgstr "暂无警告记录"
+
+msgctxt "admin"
+msgid "Permanent"
+msgstr "永久"
+
+msgctxt "admin"
+msgid "Unban"
+msgstr "解除封禁"
+
+msgctxt "admin"
+msgid "This player is an admin of this server"
+msgstr "该玩家是此服务器的管理员"
+
+msgctxt "admin"
+msgid "This player is carrying a Meitou weapon"
+msgstr "该玩家携带了铭刃级武器"
+
+msgctxt "admin"
+msgid "No messages in the selected channels"
+msgstr "所选频道中暂无消息"
+
+msgctxt "admin"
+msgid "Select a channel to see messages"
+msgstr "选择频道以查看消息"
+
+msgctxt "admin"
+msgid "Collapse"
+msgstr "收起"
+
+msgctxt "admin"
+msgid "Map texture unavailable"
+msgstr "地图纹理不可用"
+
+msgctxt "admin"
+msgid "unknown activity"
+msgstr "活跃情况未知"
+
+msgctxt "admin"
+msgid "seen just now"
+msgstr "刚刚在线"
+
+msgctxt "admin"
+msgid "abandoned"
+msgstr "已废弃"
+
+msgctxt "admin"
+msgid "Factions: {1}"
+msgstr "{1} 个派系"
+
+msgctxt "admin"
+msgid "{1} (camera)"
+msgstr "{1}（镜头）"
+
+msgctxt "admin"
+msgid "{1} (character)"
+msgstr "{1}（角色）"
+
+msgctxt "admin"
+msgid "No matching property."
+msgstr "没有符合条件的房产。"
+
+msgctxt "admin"
+msgid "Property upkeep"
+msgstr "房产维护费"
+
+msgctxt "admin"
+msgid "Building upkeep"
+msgstr "建筑维护费"
+
+msgctxt "admin"
+msgid "Gross sales"
+msgstr "销售总额"
+
+msgctxt "admin"
+msgid "Shop fees"
+msgstr "商店手续费"
+
+msgctxt "admin"
+msgid "Sales tax paid"
+msgstr "已缴销售税"
+
+msgctxt "admin"
+msgid "Shop proceeds"
+msgstr "商店实收"
+
+msgctxt "admin"
+msgid "Tax income"
+msgstr "税收收入"
+
+msgctxt "admin"
+msgid "{1} (today, cats) {2}"
+msgstr "{1}（今日，开币）{2}"
+
+msgctxt "admin"
+msgid "Player town"
+msgstr "玩家城镇"
+
+msgctxt "admin"
+msgid "Admin"
+msgstr "管理员"
+
+msgctxt "admin"
+msgid "Idle"
+msgstr "待命"
+
+msgctxt "admin"
+msgid "Wander"
+msgstr "游荡"
+
+msgctxt "admin"
+msgid "Move to destination"
+msgstr "前往目标地点"
+
+msgctxt "admin"
+msgid "Follow"
+msgstr "跟随"
+
+msgctxt "admin"
+msgid "Attack"
+msgstr "攻击"
+
+msgctxt "admin"
+msgid "Treat wounds"
+msgstr "治疗伤口"
+
+msgctxt "admin"
+msgid "Rest"
+msgstr "休息"
+
+msgctxt "admin"
+msgid "Pick up"
+msgstr "扛起"
+
+msgctxt "admin"
+msgid "Put down"
+msgstr "放下"
+
+msgctxt "admin"
+msgid "Loot"
+msgstr "搜刮"
+
+msgctxt "admin"
+msgid "Stealth knockout"
+msgstr "潜行击昏"
+
+msgctxt "admin"
+msgid "Construct building"
+msgstr "施工"
+
+msgctxt "admin"
+msgid "Dismantle"
+msgstr "拆除"
+
+msgctxt "admin"
+msgid "Deliver materials"
+msgstr "运送建材"
+
+msgctxt "admin"
+msgid "Operate machine"
+msgstr "操作设备"
+
+msgctxt "admin"
+msgid "Haul"
+msgstr "搬运"
+
+msgctxt "admin"
+msgid "Prospect"
+msgstr "探矿"
+
+msgctxt "admin"
+msgid "Fetch materials"
+msgstr "收集建材"
+
+msgctxt "admin"
+msgid "Sleep"
+msgstr "睡觉"
+
+msgctxt "admin"
+msgid "Talk"
+msgstr "交谈"
+
+msgctxt "admin"
+msgid "Dead"
+msgstr "已死亡"
+
+msgctxt "admin"
+msgid "Unconscious"
+msgstr "昏迷"
+
+msgctxt "admin"
+msgid "In combat"
+msgstr "战斗中"
+
+msgctxt "admin"
+msgid "Conscious"
+msgstr "清醒"
+
+msgctxt "admin"
+msgid "Died"
+msgstr "死亡"
+
+msgctxt "admin"
+msgid "Lost consciousness"
+msgstr "失去意识"
+
+msgctxt "admin"
+msgid "Regained consciousness"
+msgstr "恢复意识"
+
+msgctxt "admin"
+msgid "Entered combat"
+msgstr "进入战斗"
+
+msgctxt "admin"
+msgid "Left combat"
+msgstr "脱离战斗"
+
+msgctxt "admin"
+msgid "Renamed from {1}"
+msgstr "原名：{1}"
+
+msgctxt "admin"
+msgid "day {1} {2} tick {3}"
+msgstr "第 {1} 天 {2}，第 {3} 刻"
+
+msgctxt "admin"
+msgid "No matching events"
+msgstr "没有符合条件的事件"
+
+msgctxt "admin"
+msgid "{1} shown"
+msgstr "显示 {1} 条"
+
+msgctxt "admin"
+msgid "History unavailable. Try again."
+msgstr "历史记录不可用，请重试。"
+
+msgctxt "admin"
+msgid "No players found"
+msgstr "未找到玩家"
+
+msgctxt "admin"
+msgid "{1} of {2}"
+msgstr "{1} / {2}"
+
+msgctxt "admin"
+msgid "{1} online"
+msgstr "{1} 人在线"
+
+msgctxt "admin"
+msgid "No active bans"
+msgstr "当前没有生效的封禁"
+
+msgctxt "admin"
+msgid "Disconnected · retrying"
+msgstr "连接已断开 · 正在重试"
+
+msgctxt "admin"
+msgid "Collecting the first samples"
+msgstr "正在采集首批样本"
+
+msgctxt "admin"
+msgid "{1} ms at 1x"
+msgstr "1 倍速下 {1} 毫秒"
+
+msgctxt "admin"
+msgid "No ticks"
+msgstr "无逻辑刻"
+
+msgctxt "admin"
+msgid "{1} ms simulation per tick"
+msgstr "每刻模拟耗时 {1} 毫秒"
+
+msgctxt "admin"
+msgid "{1} (slowshift)"
+msgstr "{1}（降速模式）"
+
+msgctxt "admin"
+msgid "{1}x effective speed"
+msgstr "实际速度 {1} 倍"
+
+msgctxt "admin"
+msgid "Updates per second: {1}"
+msgstr "每秒更新 {1} 次"
+
+msgctxt "admin"
+msgid "Players: {1}"
+msgstr "玩家数 {1}"
+
+msgctxt "admin"
+msgid "{1} ms loop work per tick"
+msgstr "每刻主循环耗时 {1} 毫秒"
+
+msgctxt "admin"
+msgid "{1} ms cadence threshold"
+msgstr "调频阈值 {1} 毫秒"
+
+msgctxt "admin"
+msgid "Cadence threshold"
+msgstr "调频阈值"
+
+msgctxt "admin"
+msgid "Smoothed loop work per tick and active threshold in milliseconds"
+msgstr "每刻主循环耗时的平滑值和当前阈值，单位为毫秒"
+
+msgctxt "admin"
+msgid "Budget at 1x"
+msgstr "1 倍速时间预算"
+
+msgctxt "admin"
+msgid "Simulation time per tick in milliseconds"
+msgstr "每刻模拟耗时，单位为毫秒"
+
+msgctxt "admin"
+msgid "Game seconds advanced per real second"
+msgstr "现实每秒推进的游戏秒数"
+
+msgctxt "admin"
+msgid "{1} a second"
+msgstr "每秒 {1} 次"
+
+msgctxt "admin"
+msgid "Updates sent to the players a second"
+msgstr "每秒向玩家发送更新的次数"
+
+msgctxt "admin"
+msgid "Inputs"
+msgstr "输入"
+
+msgctxt "admin"
+msgid "Grid"
+msgstr "网格"
+
+msgctxt "admin"
+msgid "Sight"
+msgstr "视野"
+
+msgctxt "admin"
+msgid "Schedule"
+msgstr "调度"
+
+msgctxt "admin"
+msgid "Think"
+msgstr "决策"
+
+msgctxt "admin"
+msgid "Move"
+msgstr "移动"
+
+msgctxt "admin"
+msgid "Act"
+msgstr "行动"
+
+msgctxt "admin"
+msgid "Commit"
+msgstr "提交"
+
+msgctxt "admin"
+msgid "Slow world"
+msgstr "世界低频更新"
+
+msgctxt "admin"
+msgid "Publish"
+msgstr "发布"
+
+msgctxt "admin"
+msgid "{1}: {2} ms a tick, {3}% of the tick"
+msgstr "{1}：每刻 {2} 毫秒，占该刻耗时的 {3}%"
+
+msgctxt "admin"
+msgid "{1} GB"
+msgstr "{1} GB"
+
+msgctxt "admin"
+msgid "{1} d {2} h"
+msgstr "{1} 天 {2} 小时"
+
+msgctxt "admin"
+msgid "{1} h {2} min"
+msgstr "{1} 小时 {2} 分钟"
+
+msgctxt "admin"
+msgid "{1} min {2} s"
+msgstr "{1} 分 {2} 秒"
+
+msgctxt "admin"
+msgid "Step every {1} ticks"
+msgstr "每 {1} 刻更新"
+
+msgctxt "admin"
+msgid "Step every tick"
+msgstr "每刻更新"
+
+msgctxt "admin"
+msgid "Active characters taking a step covering {1} ticks"
+msgstr "每次更新推进 {1} 刻的活跃角色"
+
+msgctxt "admin"
+msgid "Active characters updated every tick"
+msgstr "每刻都更新的活跃角色"
+
+msgctxt "admin"
+msgid "Reduced background work"
+msgstr "后台负载已降低"
+
+msgctxt "admin"
+msgid "Normal"
+msgstr "正常"
+
+msgctxt "admin"
+msgid "Resume normal cadence"
+msgstr "恢复正常频率"
+
+msgctxt "admin"
+msgid "Enter Slowshift"
+msgstr "进入降速模式"
+
+msgctxt "admin"
+msgid "Restore background work"
+msgstr "恢复后台任务"
+
+msgctxt "admin"
+msgid "Reduce background work"
+msgstr "减少后台任务"
+
+msgctxt "admin"
+msgid "{1} below {2} ms for {3} s"
+msgstr "低于 {2} 毫秒持续 {3} 秒后{1}"
+
+msgctxt "admin"
+msgid "{1} above {2} ms for {3} s"
+msgstr "高于 {2} 毫秒持续 {3} 秒后{1}"
+
+msgctxt "admin"
+msgid "{1} · {2} Hz · {3}x speed"
+msgstr "{1} · {2} Hz · {3} 倍速"
+
+msgctxt "admin"
+msgid "{1} ({2} s left)"
+msgstr "{1}（剩余 {2} 秒）"
+
+msgctxt "admin"
+msgid "About {1}"
+msgstr "关于{1}"
+
+msgctxt "admin"
+msgid "Background NPCs"
+msgstr "后台 NPC"
+
+msgctxt "admin"
+msgid "Routine NPC checks follow the world clock, including 15 Hz during Slowshift."
+msgstr "NPC 的常规检查跟随世界时钟，降速模式下为 15 Hz。"
+
+msgctxt "admin"
+msgid "Reduced"
+msgstr "已减少"
+
+msgctxt "admin"
+msgid "With Slowshift disabled, sustained load slows routine NPC decisions and searches. Player actions and combat stay at 30 Hz."
+msgstr "关闭降速模式后，如果负载持续偏高，NPC 的日常决策和搜索频率会降低。玩家操作和战斗仍保持在 30 Hz。"
+
+msgctxt "admin"
+msgid "Cadence"
+msgstr "更新频率"
+
+msgctxt "admin"
+msgid "{1} Hz"
+msgstr "{1} Hz"
+
+msgctxt "admin"
+msgid "Requested speed"
+msgstr "设定速度"
+
+msgctxt "admin"
+msgid "Paused"
+msgstr "已暂停"
+
+msgctxt "admin"
+msgid "Target ticks/s"
+msgstr "目标刻数/秒"
+
+msgctxt "admin"
+msgid "ms"
+msgstr "毫秒"
+
+msgctxt "admin"
+msgid "Worker threads"
+msgstr "工作线程"
+
+msgctxt "admin"
+msgid "Simulation at 1x"
+msgstr "1 倍速模拟占比"
+
+msgctxt "admin"
+msgid "Share of the 1x budget used by simulation alone"
+msgstr "仅模拟所用时间占 1 倍速时间预算的比例"
+
+msgctxt "admin"
+msgid "Ticks a second"
+msgstr "每秒刻数"
+
+msgctxt "admin"
+msgid "Effective speed"
+msgstr "实际速度"
+
+msgctxt "admin"
+msgid "Mean budget at 1x"
+msgstr "1 倍速平均时间预算"
+
+msgctxt "admin"
+msgid "World"
+msgstr "世界"
+
+msgctxt "admin"
+msgid "Loading"
+msgstr "加载中"
+
+msgctxt "admin"
+msgid "Simulated"
+msgstr "参与模拟"
+
+msgctxt "admin"
+msgid "Alive in the last tick and not dormant: each steps as often as its tier"
+msgstr "上一刻存活且未休眠的角色，各自按所属层级的频率更新"
+
+msgctxt "admin"
+msgid "Stepped last tick"
+msgstr "上一刻已更新"
+
+msgctxt "admin"
+msgid "Took a turn in the last tick: simulated, and its tier's turn"
+msgstr "参与模拟且上一刻轮到其所属层级更新的角色"
+
+msgctxt "admin"
+msgid "Dormant"
+msgstr "休眠中"
+
+msgctxt "admin"
+msgid "In a zone that is not loaded: not updated"
+msgstr "位于未加载的区域，暂不更新"
+
+msgctxt "admin"
+msgid "Left out"
+msgstr "暂不参与"
+
+msgctxt "admin"
+msgid "Of players who are away or still joining: no tick takes them"
+msgstr "所属玩家不在线或仍在加入中，任何逻辑刻都不更新"
+
+msgctxt "admin"
+msgid "In the world"
+msgstr "世界总数"
+
+msgctxt "admin"
+msgid "Everyone alive: simulated, dormant and left out"
+msgstr "所有存活角色，包括参与模拟、休眠和暂不参与的角色"
+
+msgctxt "admin"
+msgid "Active zones"
+msgstr "活跃区域"
+
+msgctxt "admin"
+msgid "Loaded towns"
+msgstr "已加载城镇"
+
+msgctxt "admin"
+msgid "Squads"
+msgstr "小队"
+
+msgctxt "admin"
+msgid "Player buildings"
+msgstr "玩家建筑"
+
+msgctxt "admin"
+msgid "Built by players, with what stands inside them"
+msgstr "玩家建造的建筑及其内部设施"
+
+msgctxt "admin"
+msgid "Items on the ground"
+msgstr "地面物品"
+
+msgctxt "admin"
+msgid "Data out"
+msgstr "出站流量"
+
+msgctxt "admin"
+msgid "KB/s"
+msgstr "KB/秒"
+
+msgctxt "admin"
+msgid "Per player"
+msgstr "每位玩家"
+
+msgctxt "admin"
+msgid "The average of the players"
+msgstr "所有玩家的平均流量"
+
+msgctxt "admin"
+msgid "Busiest player"
+msgstr "单个玩家峰值"
+
+msgctxt "admin"
+msgid "Capture"
+msgstr "采集"
+
+msgctxt "admin"
+msgid "A send's capture on the tick thread, running average"
+msgstr "逻辑刻线程每次发送时采集数据的平均耗时（滑动平均）"
+
+msgctxt "admin"
+msgid "Encode"
+msgstr "编码"
+
+msgctxt "admin"
+msgid "A send's encode on a worker, running average"
+msgstr "工作线程每次发送时编码数据的平均耗时（滑动平均）"
+
+msgctxt "admin"
+msgid "Fan-out"
+msgstr "分发"
+
+msgctxt "admin"
+msgid "From a send's start to its last player, running average"
+msgstr "从开始发送到发给最后一名玩家的平均耗时（滑动平均）"
+
+msgctxt "admin"
+msgid "Messages in"
+msgstr "接收消息"
+
+msgctxt "admin"
+msgid "Accepting, messages in and joins on the tick thread, running average"
+msgstr "逻辑刻线程处理连接、接收消息和玩家加入的平均耗时（滑动平均）"
+
+msgctxt "admin"
+msgid "Sends skipped"
+msgstr "跳过发送"
+
+msgctxt "admin"
+msgid "Since the server started: the send before was still going out"
+msgstr "服务器启动以来，因上一次发送尚未结束而跳过的次数"
+
+msgctxt "admin"
+msgid "Sends abandoned"
+msgstr "中止发送"
+
+msgctxt "admin"
+msgid "Since the server started: the world moved on before the encode ended"
+msgstr "服务器启动以来，因编码结束前世界已推进而中止的次数"
+
+msgctxt "admin"
+msgid "Frames dropped"
+msgstr "丢弃帧数"
+
+msgctxt "admin"
+msgid "Since the server started: each made a player resync"
+msgstr "服务器启动以来丢弃的帧数，每丢弃一帧都会使一名玩家重新同步"
+
+msgctxt "admin"
+msgid "Collections"
+msgstr "垃圾回收次数"
+
+msgctxt "admin"
+msgid "Generation 0 / 1 / 2 since the server started"
+msgstr "服务器启动以来第 0 / 1 / 2 代垃圾回收次数"
+
+msgctxt "admin"
+msgid "Uptime"
+msgstr "运行时长"
+
+msgctxt "admin"
+msgid "of {1} cores"
+msgstr "共 {1} 核"
+
+msgctxt "admin"
+msgid "Memory"
+msgstr "内存"
+
+msgctxt "admin"
+msgid "The process's working set"
+msgstr "进程工作集"
+
+msgctxt "admin"
+msgid "Managed heap"
+msgstr "托管堆"
+
+msgctxt "admin"
+msgid "Allocations"
+msgstr "内存分配"
+
+msgctxt "admin"
+msgid "MB/s"
+msgstr "MB/秒"
+
+msgctxt "admin"
+msgid "GC pauses"
+msgstr "垃圾回收暂停"
+
+msgctxt "admin"
+msgid "% of the time"
+msgstr "% 时间占比"
+
+msgctxt "admin"
+msgid "By phase"
+msgstr "按阶段"
+
+msgctxt "admin"
+msgid "By system, the largest"
+msgstr "耗时最多的系统"
+
+msgctxt "admin"
+msgid "Clock now"
+msgstr "当前时钟"
+
+msgctxt "admin"
+msgid "Tick profile"
+msgstr "逻辑刻性能"
+
+msgctxt "admin"
+msgid "Characters"
+msgstr "角色"
+
+msgctxt "admin"
+msgid "Network"
+msgstr "网络"
+
+msgctxt "admin"
+msgid "Process"
+msgstr "进程"
+
+msgctxt "admin"
+msgid "N/A"
+msgstr "暂无"
+
+msgctxt "admin"
+msgid "Inflows"
+msgstr "流入"
+
+msgctxt "admin"
+msgid "Outflows"
+msgstr "流出"
+
+msgctxt "admin"
+msgid "Transfer"
+msgstr "转账"
+
+msgctxt "admin"
+msgid "NPCs only"
+msgstr "仅 NPC"
+
+msgctxt "admin"
+msgid "Clan dissolution"
+msgstr "氏族解散"
+
+msgctxt "admin"
+msgid "NPC → NPC"
+msgstr "NPC → NPC"
+
+msgctxt "admin"
+msgid "NPC → player"
+msgstr "NPC → 玩家"
+
+msgctxt "admin"
+msgid "Player → NPC"
+msgstr "玩家 → NPC"
+
+msgctxt "admin"
+msgid "Player → player"
+msgstr "玩家 → 玩家"
+
+msgctxt "admin"
+msgid "Starting cats"
+msgstr "初始资金"
+
+msgctxt "admin"
+msgid "Trade purchase"
+msgstr "交易购买"
+
+msgctxt "admin"
+msgid "Trade sale"
+msgstr "交易出售"
+
+msgctxt "admin"
+msgid "Sale reversal"
+msgstr "回购已售物品"
+
+msgctxt "admin"
+msgid "Purchase reversal"
+msgstr "退回已购物品"
+
+msgctxt "admin"
+msgid "Blueprint study"
+msgstr "学习蓝图"
+
+msgctxt "admin"
+msgid "Counter sale to NPC"
+msgstr "柜台出售给 NPC"
+
+msgctxt "admin"
+msgid "Purchase from NPC"
+msgstr "向 NPC 购买"
+
+msgctxt "admin"
+msgid "NPC shopping"
+msgstr "NPC 购物"
+
+msgctxt "admin"
+msgid "Player shop counter"
+msgstr "玩家商店柜台"
+
+msgctxt "admin"
+msgid "Barter"
+msgstr "以物易物"
+
+msgctxt "admin"
+msgid "House lease"
+msgstr "房屋租赁"
+
+msgctxt "admin"
+msgid "Inn rental"
+msgstr "旅店租赁"
+
+msgctxt "admin"
+msgid "House market"
+msgstr "房屋市场"
+
+msgctxt "admin"
+msgid "Reclaim compensation"
+msgstr "房屋征收补偿"
+
+msgctxt "admin"
+msgid "Building purchase"
+msgstr "购买建筑"
+
+msgctxt "admin"
+msgid "Bounty"
+msgstr "赏金"
+
+msgctxt "admin"
+msgid "Bail"
+msgstr "保释金"
+
+msgctxt "admin"
+msgid "Slave sale"
+msgstr "出售奴隶"
+
+msgctxt "admin"
+msgid "Slave purchase"
+msgstr "赎买奴隶"
+
+msgctxt "admin"
+msgid "Animal purchase"
+msgstr "购买动物"
+
+msgctxt "admin"
+msgid "Dialogue reward"
+msgstr "对话奖励"
+
+msgctxt "admin"
+msgid "Dialogue fee"
+msgstr "对话付费"
+
+msgctxt "admin"
+msgid "Plastic surgery"
+msgstr "整形手术"
+
+msgctxt "admin"
+msgid "Bed rental"
+msgstr "租床"
+
+msgctxt "admin"
+msgid "Cash deposit"
+msgstr "现金入账"
+
+msgctxt "admin"
+msgid "Admin adjustment"
+msgstr "管理员调整"
+
+msgctxt "admin"
+msgid "Clan merger"
+msgstr "氏族合并"
+
+msgctxt "admin"
+msgid "Purse merger"
+msgstr "钱包合并"
+
+msgctxt "admin"
+msgid "City buyback"
+msgstr "城镇回购"
+
+msgctxt "admin"
+msgid "Absolute jump (1h)"
+msgstr "金额激增（1 小时）"
+
+msgctxt "admin"
+msgid "Relative jump (1h)"
+msgstr "增幅异常（1 小时）"
+
+msgctxt "admin"
+msgid "From zero (1h)"
+msgstr "从零增长（1 小时）"
+
+msgctxt "admin"
+msgid "Unknown"
+msgstr "未知"
+
+msgctxt "admin"
+msgid "Unattributed"
+msgstr "未归因"
+
+msgctxt "admin"
+msgid "+{1} cats in {2} min (top source: {3})"
+msgstr "{2} 分钟内增加 {1} 开币（主要来源：{3}）"
+
+msgctxt "admin"
+msgid "Collecting snapshots (every 5 minutes)"
+msgstr "正在采集快照（每 5 分钟一次）"
+
+msgctxt "admin"
+msgid "Circulating player cats over time"
+msgstr "玩家开币流通量趋势"
+
+msgctxt "admin"
+msgid "No daily records yet"
+msgstr "暂无每日记录"
+
+msgctxt "admin"
+msgid "Daily inflows and outflows"
+msgstr "每日流入和流出"
+
+msgctxt "admin"
+msgid "{1} inflows: {2}"
+msgstr "{1} 流入：{2}"
+
+msgctxt "admin"
+msgid "{1} outflows: {2}"
+msgstr "{1} 流出：{2}"
+
+msgctxt "admin"
+msgid "No daily player GDP records for this window."
+msgstr "此期间没有玩家 GDP 日报。"
+
+msgctxt "admin"
+msgid "Daily player GDP in cats"
+msgstr "玩家每日 GDP（开币）"
+
+msgctxt "admin"
+msgid "{1} UTC: {2} cats"
+msgstr "{1} UTC：{2} 开币"
+
+msgctxt "admin"
+msgid "Unknown day"
+msgstr "日期未知"
+
+msgctxt "admin"
+msgid "All daily player GDP values are 0 in this window."
+msgstr "此期间玩家每日 GDP 均为 0。"
+
+msgctxt "admin"
+msgid "{1}d UTC window including today so far"
+msgstr "过去 {1} 天（UTC，含今天截至当前的数据）"
+
+msgctxt "admin"
+msgid "Player GDP data is unavailable."
+msgstr "暂无玩家 GDP 数据。"
+
+msgctxt "admin"
+msgid "Player GDP trend is unavailable."
+msgstr "暂无玩家 GDP 趋势。"
+
+msgctxt "admin"
+msgid "Player GDP breakdown is unavailable."
+msgstr "暂无玩家 GDP 明细。"
+
+msgctxt "admin"
+msgid "Player GDP ({1}d)"
+msgstr "玩家 GDP（{1} 天）"
+
+msgctxt "admin"
+msgid "Fixed-price player output minus inputs in cats (UTC, NPCs and reserved host excluded)."
+msgstr "按固定价格计算玩家产出减投入的差额（开币，UTC，不含 NPC 和预留房主）。"
+
+msgctxt "admin"
+msgid "Growth vs prior {1}d"
+msgstr "较前 {1} 天增长"
+
+msgctxt "admin"
+msgid "Unavailable"
+msgstr "不可用"
+
+msgctxt "admin"
+msgid "Prior equal UTC period is unavailable or not positive (retention is 30 days, so 30d growth is unavailable)."
+msgstr "前一等长时段（UTC）无数据或数值不为正。数据仅保留 30 天，无法计算 30 天增长率。"
+
+msgctxt "admin"
+msgid "Percent change in player GDP versus the prior {1}-day UTC period."
+msgstr "玩家 GDP 相对前 {1} 天（UTC）的变化百分比。"
+
+msgctxt "admin"
+msgid "Per member"
+msgstr "人均"
+
+msgctxt "admin"
+msgid "Player GDP divided by {1} current player faction members."
+msgstr "玩家 GDP 除以当前玩家派系成员总数（{1} 人）。"
+
+msgctxt "admin"
+msgid "No current player faction members."
+msgstr "当前玩家派系没有成员。"
+
+msgctxt "admin"
+msgid "Wealth / GDP"
+msgstr "财富 / GDP"
+
+msgctxt "admin"
+msgid "Current total faction wealth divided by player GDP. Unavailable when GDP is 0 or negative."
+msgstr "当前派系总财富除以玩家 GDP。GDP 小于等于 0 时不可用。"
+
+msgctxt "admin"
+msgid "Current total wealth ({1} cats) divided by player GDP over this window."
+msgstr "当前总财富（{1} 开币）除以此期间的玩家 GDP。"
+
+msgctxt "admin"
+msgid "Mining"
+msgstr "采矿"
+
+msgctxt "admin"
+msgid "Net output from player mining and resource nodes (finished item value minus recipe inputs)."
+msgstr "玩家采矿及资源点净产出（成品价值减配方材料成本）。"
+
+msgctxt "admin"
+msgid "Agriculture"
+msgstr "农业"
+
+msgctxt "admin"
+msgid "Net output from player farming (harvested crops minus physical irrigation supplies drawn)."
+msgstr "玩家农业净产出（收成价值减实际消耗的灌溉物资成本）。"
+
+msgctxt "admin"
+msgid "Manufacturing"
+msgstr "制造业"
+
+msgctxt "admin"
+msgid "Net output from player crafting and smelting (finished item value minus consumed inputs)."
+msgstr "玩家制作和冶炼净产出（成品价值减消耗的材料成本）。"
+
+msgctxt "admin"
+msgid "Construction"
+msgstr "建筑业"
+
+msgctxt "admin"
+msgid "House assessment minus required materials for new player builds (excludes upgrades, repairs, and free builds)."
+msgstr "玩家新建房屋估值减所需材料成本（不含升级、维修和免费建造）。"
+
+msgctxt "admin"
+msgid "Members"
+msgstr "成员"
+
+msgctxt "admin"
+msgid "GDP"
+msgstr "GDP"
+
+msgctxt "admin"
+msgid "Share"
+msgstr "占比"
+
+msgctxt "admin"
+msgid "Growth"
+msgstr "增长率"
+
+msgctxt "admin"
+msgid "Imports*"
+msgstr "进口*"
+
+msgctxt "admin"
+msgid "Exports*"
+msgstr "出口*"
+
+msgctxt "admin"
+msgid "Trade balance*"
+msgstr "贸易差额*"
+
+msgctxt "admin"
+msgid "Prior equal period unavailable"
+msgstr "无前一等长时段数据"
+
+msgctxt "admin"
+msgid "Growth vs prior {1}-day UTC period"
+msgstr "较前 {1} 天（UTC）的增长率"
+
+msgctxt "admin"
+msgid "Unavailable when GDP is 0 or negative (wealth: {1} cats)"
+msgstr "GDP 非正时不可用（财富：{1} 开币）"
+
+msgctxt "admin"
+msgid "Wealth: {1} cats"
+msgstr "财富：{1} 开币"
+
+msgctxt "admin"
+msgid "No player GDP activity recorded in this window."
+msgstr "此期间未记录到玩家 GDP 相关活动。"
+
+msgctxt "admin"
+msgid "Circulating cats"
+msgstr "流通开币"
+
+msgctxt "admin"
+msgid "Active factions + own-purse shops + reserved host. Excludes dissolved factions."
+msgstr "活跃派系 + 独立钱包商店 + 预留房主。不含已解散派系。"
+
+msgctxt "admin"
+msgid "Total cats in active player faction purses. The number in parentheses is the count of active factions."
+msgstr "活跃玩家派系的钱包开币总额。括号内为活跃派系数。"
+
+msgctxt "admin"
+msgid "Own-purse shops"
+msgstr "独立钱包商店"
+
+msgctxt "admin"
+msgid "Cats held separately on code-mod squads with OwnPurse enabled, instead of sharing the faction purse. Excludes dissolved factions."
+msgstr "代码模组中启用 OwnPurse 的小队独立持有的开币，不与派系共用钱包。不含已解散派系。"
+
+msgctxt "admin"
+msgid "Reserved host"
+msgstr "预留房主"
+
+msgctxt "admin"
+msgid "Cats in the empty host faction slot (ordinal 0) when unplayed in Clans mode. Excluded from active factions and GDP."
+msgstr "氏族模式下无人使用的房主派系槽位（编号 0）中的开币。不计入活跃派系或 GDP。"
+
+msgctxt "admin"
+msgid "Dissolved (inactive)"
+msgstr "已解散（非活跃）"
+
+msgctxt "admin"
+msgid "Cats left on dissolved factions, including any squad own-purse balances. Excluded from circulating cats."
+msgstr "已解散派系剩余的开币，含各小队独立钱包余额。不计入流通量。"
+
+msgctxt "admin"
+msgid "Inflows ({1}d)"
+msgstr "流入（{1} 天）"
+
+msgctxt "admin"
+msgid "Cats created into player circulation during this window (UTC)."
+msgstr "此期间（UTC）新产生并进入玩家流通的开币。"
+
+msgctxt "admin"
+msgid "Outflows ({1}d)"
+msgstr "流出（{1} 天）"
+
+msgctxt "admin"
+msgid "Cats destroyed or paid out to NPC sinks during this window (UTC)."
+msgstr "此期间（UTC）销毁或支付给 NPC 的开币。"
+
+msgctxt "admin"
+msgid "Transfers ({1}d)"
+msgstr "转账（{1} 天）"
+
+msgctxt "admin"
+msgid "Internal player-to-player cat moves during this window (zero net creation)."
+msgstr "此期间玩家之间转移的开币（净增量为零）。"
+
+msgctxt "admin"
+msgid "Actual balance change minus inflows, outflows, and dissolved exits inside loaded worlds. 0 means all changes are accounted for."
+msgstr "已加载世界中的实际余额变动扣除流入、流出及解散影响后的差值。0 表示所有变动均可解释。"
+
+msgctxt "admin"
+msgid "Baseline resets"
+msgstr "基线重置"
+
+msgctxt "admin"
+msgid "Starting balance resets from save loads, imports, or restarts with a different circulating balance (summed across UTC days)."
+msgstr "读档、导入或重启导致流通余额发生变化时重置起始余额的次数（按 UTC 日期汇总）。"
+
+msgctxt "admin"
+msgid "Window: {1} to {2} UTC."
+msgstr "时间范围：{1} 至 {2}（UTC）。"
+
+msgctxt "admin"
+msgid "Kind"
+msgstr "类型"
+
+msgctxt "admin"
+msgid "Source"
+msgstr "来源"
+
+msgctxt "admin"
+msgid "Cats"
+msgstr "开币"
+
+msgctxt "admin"
+msgid "Transactions"
+msgstr "交易笔数"
+
+msgctxt "admin"
+msgid "Units"
+msgstr "数量"
+
+msgctxt "admin"
+msgid "No flows recorded in this window."
+msgstr "此期间没有资金流动记录。"
+
+msgctxt "admin"
+msgid "Channel"
+msgstr "渠道"
+
+msgctxt "admin"
+msgid "Deals"
+msgstr "成交笔数"
+
+msgctxt "admin"
+msgid "Delivered"
+msgstr "已交付"
+
+msgctxt "admin"
+msgid "Consumed"
+msgstr "已消耗"
+
+msgctxt "admin"
+msgid "Buyback cats"
+msgstr "回购金额"
+
+msgctxt "admin"
+msgid "No trades recorded in this window."
+msgstr "此期间没有交易记录。"
+
+msgctxt "admin"
+msgid "Factions"
+msgstr "派系"
+
+msgctxt "admin"
+msgid "Active player factions included in the wealth distribution."
+msgstr "纳入财富分布统计的活跃玩家派系。"
+
+msgctxt "admin"
+msgid "Gini"
+msgstr "基尼系数"
+
+msgctxt "admin"
+msgid "Wealth inequality index from 0 (equal) to 1 (all wealth held by one faction)."
+msgstr "财富不平等指数，从 0（完全平等）到 1（一个派系拥有全部财富）。"
+
+msgctxt "admin"
+msgid "Median (p50)"
+msgstr "中位数（p50）"
+
+msgctxt "admin"
+msgid "Middle active faction wealth (purse plus own-purse shops)."
+msgstr "活跃派系财富中位数（派系钱包加独立商店钱包）。"
+
+msgctxt "admin"
+msgid "90th percentile wealth: 90% of active factions hold this amount or less."
+msgstr "第 90 百分位数，90% 的活跃派系财富不超过此金额。"
+
+msgctxt "admin"
+msgid "Mean"
+msgstr "平均值"
+
+msgctxt "admin"
+msgid "Average total wealth per active faction."
+msgstr "每个活跃派系的平均总财富。"
+
+msgctxt "admin"
+msgid "Top 1 share"
+msgstr "首富占比"
+
+msgctxt "admin"
+msgid "Share of active faction wealth held by the richest faction."
+msgstr "最富有的派系占活跃派系总财富的比例。"
+
+msgctxt "admin"
+msgid "Top 10% share"
+msgstr "前 10% 占比"
+
+msgctxt "admin"
+msgid "Share of active faction wealth held by the richest 10% of factions (at least 1)."
+msgstr "最富有的前 10% 派系（至少一个）占活跃派系总财富的比例。"
+
+msgctxt "admin"
+msgid "Own purse"
+msgstr "独立钱包"
+
+msgctxt "admin"
+msgid "Total"
+msgstr "总计"
+
+msgctxt "admin"
+msgid "In today"
+msgstr "今日流入"
+
+msgctxt "admin"
+msgid "Out today"
+msgstr "今日流出"
+
+msgctxt "admin"
+msgid "No active player factions."
+msgstr "没有活跃的玩家派系。"
+
+msgctxt "admin"
+msgid "Item"
+msgstr "物品"
+
+msgctxt "admin"
+msgid "Net cashflow"
+msgstr "净现金流"
+
+msgctxt "admin"
+msgid "Sell rev"
+msgstr "销售收入"
+
+msgctxt "admin"
+msgid "Sell units"
+msgstr "销售数量"
+
+msgctxt "admin"
+msgid "Sold to NPCs"
+msgstr "售给 NPC"
+
+msgctxt "admin"
+msgid "Sold to players"
+msgstr "售给玩家"
+
+msgctxt "admin"
+msgid "Buy spend"
+msgstr "购买支出"
+
+msgctxt "admin"
+msgid "Buy units"
+msgstr "购买数量"
+
+msgctxt "admin"
+msgid "Reversals"
+msgstr "冲销金额"
+
+msgctxt "admin"
+msgid "Avg sell"
+msgstr "平均售价"
+
+msgctxt "admin"
+msgid "Avg buy"
+msgstr "平均买价"
+
+msgctxt "admin"
+msgid "Other items"
+msgstr "其他物品"
+
+msgctxt "admin"
+msgid "No player item trades recorded in this window."
+msgstr "此期间没有玩家物品交易记录。"
+
+msgctxt "admin"
+msgid "Triggers in {1} min: ≥ {2} cats gained, ≥ {3} cats and ≥ {4} growth, or ≥ {5} cats from zero. Cooldown: {6} min unless the gain doubles."
+msgstr "{1} 分钟内满足任一条件即触发：增加至少 {2} 开币、增加至少 {3} 开币且增幅不低于 {4}、从零增加至少 {5} 开币。冷却 {6} 分钟，增量翻倍时除外。"
+
+msgctxt "admin"
+msgid "Time (UTC)"
+msgstr "时间（UTC）"
+
+msgctxt "admin"
+msgid "Delta"
+msgstr "变化额"
+
+msgctxt "admin"
+msgid "From"
+msgstr "起始"
+
+msgctxt "admin"
+msgid "To"
+msgstr "结束"
+
+msgctxt "admin"
+msgid "Top source"
+msgstr "主要来源"
+
+msgctxt "admin"
+msgid "Net transfers"
+msgstr "净转账"
+
+msgctxt "admin"
+msgid "Detail"
+msgstr "详情"
+
+msgctxt "admin"
+msgid "No unusual wealth growth alerts recorded in the last 30 days."
+msgstr "最近 30 天没有财富异常增长警报。"
+
+msgctxt "admin"
+msgid "Economy monitoring is unavailable."
+msgstr "经济监控不可用。"
+
+msgctxt "admin"
+msgid "Expected change = inflows - outflows - dissolvedExits. Unattributed = (endCats - startCats) - expected change, measured continuously per loaded world. Server restarts, save loads, and imports reset the live baseline (counted in baselineResets)."
+msgstr "预期变动 = 流入 − 流出 − 解散退出金额。未归因金额 = 期末余额 − 期初余额 − 预期变动。按加载的世界分别持续统计。服务器重启、读档和导入都会重置实时基线，并计入基线重置次数。"
+
+msgctxt "admin"
+msgid "Gross player sales revenue minus gross player purchase spend per item record over the selected window, with same-window trade buybacks subtracted as reversals. Does not include crafting, looting, or prior inventory cost basis."
+msgstr "按物品统计所选期间玩家销售总收入减购买总支出，同期回购按交易冲销处理。不计制作、掠夺或原有库存成本。"
+
+msgctxt "admin"
+msgid "Missing X-Meitou header."
+msgstr "缺少 X-Meitou 请求头。"
+
+msgctxt "admin"
+msgid "Upload exceeds the 512 MB limit."
+msgstr "上传文件超过 512 MB 的限制。"
+
+msgctxt "admin"
+msgid "Another save upload is already in progress."
+msgstr "另一个存档正在上传。"
+
+msgctxt "admin"
+msgid "Upload was cancelled."
+msgstr "上传已取消。"
+
+msgctxt "admin"
+msgid "That folder already exists and is not a save slot."
+msgstr "同名文件夹已存在，且不是存档目录。"
+
+msgctxt "admin"
+msgid "A save with that name already exists."
+msgstr "同名存档已存在。"
+
+msgctxt "admin"
+msgid "A save or load is in progress. Try again in a moment."
+msgstr "正在保存或载入存档，请稍后重试。"
+
+msgctxt "admin"
+msgid "Zip archive must contain quick.save at the root or inside a single top-level folder."
+msgstr "请将 quick.save 放在 ZIP 根目录下，或放在唯一的顶层文件夹内。"
+
+msgctxt "admin"
+msgid "Zip archive contains a reserved file name."
+msgstr "ZIP 中包含保留文件名。"
+
+msgctxt "admin"
+msgid "Zip archive contains an invalid path."
+msgstr "ZIP 中包含无效路径。"
+
+msgctxt "admin"
+msgid "Zip archive must contain quick.save."
+msgstr "ZIP 必须包含 quick.save 文件。"
+
+msgctxt "admin"
+msgid "Zip archive must not contain symbolic links."
+msgstr "ZIP 中不能包含符号链接。"
+
+msgctxt "admin"
+msgid "Zip archive contains more than 50000 files."
+msgstr "ZIP 中的文件超过 50,000 个。"
+
+msgctxt "admin"
+msgid "Zip archive is empty."
+msgstr "ZIP 为空。"
+
+msgctxt "admin"
+msgid "Extracted save exceeds the 2 GB limit."
+msgstr "存档解压后超过 2 GB 的限制。"
+
+msgctxt "admin"
+msgid "Save name cannot be empty."
+msgstr "存档名不能为空。"
+
+msgctxt "admin"
+msgid "Save name is invalid or nested too deeply."
+msgstr "存档名无效或目录层级过深。"
+
+msgctxt "admin"
+msgid "Save name cannot start with a dot or use a temporary folder name."
+msgstr "存档名不能以点开头，也不能使用临时文件夹名。"
+
+msgctxt "admin"
+msgid "Save name cannot be placed inside another save slot."
+msgstr "不能将存档放入另一个存档目录。"
+
+msgctxt "admin"
+msgid "Central Directory corrupt."
+msgstr "ZIP 中央目录已损坏。"
+
+msgctxt "admin"
+msgid "End of Central Directory record could not be found."
+msgstr "找不到 ZIP 中央目录的结束记录。"
+
+msgctxt "admin"
+msgid "error: save or stop already in progress"
+msgstr "服务器已在保存或停服中。"
+
+msgctxt "admin"
+msgid "error: save or stop in progress"
+msgstr "服务器正在保存或停服。"
+
+msgctxt "admin"
+msgid "error: save timed out"
+msgstr "等待保存超时。"
+
+msgctxt "admin"
+msgid "error: server hub is not running"
+msgstr "服务器通信中心未运行。"
+
+msgctxt "admin"
+msgid "error: Busy"
+msgstr "服务器暂时无法处理请求。"
+
+msgctxt "admin"
+msgid "error: BadText"
+msgstr "名称或文本无效。"
+
+msgctxt "admin"
+msgid "error: NoSuchSave"
+msgstr "找不到存档。"
+
+msgctxt "admin"
+msgid "error: NoSuchPlayer"
+msgstr "找不到玩家。"
+
+msgctxt "admin"
+msgid "error: Protected"
+msgstr "该玩家受保护，无法执行此操作。"
+
+msgctxt "admin"
+msgid "error: NoModerationFile"
+msgstr "无法读写管理记录文件，未做任何更改。"
+
+msgctxt "admin"
+msgid "announced"
+msgstr "公告已发送。"
+
+msgctxt "admin"
+msgid "error: Failed"
+msgstr "操作失败，请查看服务器日志。"
+
+msgctxt "admin"
+msgid "Muted {1}."
+msgstr "已禁言 {1}。"
+
+msgctxt "admin"
+msgid "Unmuted {1}."
+msgstr "已解除 {1} 的禁言。"
+
+msgctxt "admin"
+msgid "Kicked {1}."
+msgstr "已踢出 {1}。"
+
+msgctxt "admin"
+msgid "Warned {1}."
+msgstr "已警告 {1}。"
+
+msgctxt "admin"
+msgid "Banned {1}."
+msgstr "已封禁 {1}。"
+
+msgctxt "admin"
+msgid "Unbanned {1}."
+msgstr "已解除 {1} 的封禁。"
+
+msgctxt "admin"
+msgid "Zip archive contains a duplicate entry: {1}."
+msgstr "ZIP 压缩包内存在重复条目“{1}”。"
+
+msgctxt "admin"
+msgid "Zip archive contains an invalid path: {1}."
+msgstr "ZIP 压缩包内的路径“{1}”无效。"
+
+msgctxt "admin"
+msgid "Invalid quick.save: {1}"
+msgstr "quick.save 文件无效。{1}"
+
+msgctxt "admin"
+msgid "Could not install save: {1}"
+msgstr "无法写入存档。{1}"

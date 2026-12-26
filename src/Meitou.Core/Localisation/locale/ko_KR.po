@@ -13497,3 +13497,2252 @@ msgstr "활성 플레이어 전초기지는 자정마다 등급별 일일 유지
 
 msgid "You restarted less than five minutes ago. You can restart again in {1,num} seconds."
 msgstr "다시 시작한 지 5분이 지나지 않았습니다. {1,num}초 후에 다시 시작할 수 있습니다."
+
+# Dedicated server dashboard (Meitou.Game/Administration/index.html).
+msgctxt "admin"
+msgid "Meitou · Server"
+msgstr "Meitou · 서버"
+
+msgctxt "admin"
+msgid "Server"
+msgstr "서버"
+
+msgctxt "admin"
+msgid "Overview"
+msgstr "개요"
+
+msgctxt "admin"
+msgid "Economy"
+msgstr "경제"
+
+msgctxt "admin"
+msgid "Map"
+msgstr "지도"
+
+msgctxt "admin"
+msgid "Chat"
+msgstr "채팅"
+
+msgctxt "admin"
+msgid "Players"
+msgstr "플레이어"
+
+msgctxt "admin"
+msgid "History"
+msgstr "기록"
+
+msgctxt "admin"
+msgid "Language"
+msgstr "언어"
+
+msgctxt "admin"
+msgid "Connecting…"
+msgstr "연결 중…"
+
+msgctxt "admin"
+msgid "Server load"
+msgstr "서버 부하"
+
+msgctxt "admin"
+msgid "Chart history"
+msgstr "그래프 표시 기간"
+
+msgctxt "admin"
+msgid "Loop work is a running average of simulation, replication capture and other main-thread work."
+msgstr "루프 처리 시간은 시뮬레이션과 복제 데이터 수집 등 메인 스레드 작업 시간의 이동 평균입니다."
+
+msgctxt "admin"
+msgid "Loop work / tick"
+msgstr "틱당 루프 처리 시간"
+
+msgctxt "admin"
+msgid "Simulation / tick"
+msgstr "틱당 시뮬레이션 시간"
+
+msgctxt "admin"
+msgid "Effective game speed"
+msgstr "실제 게임 속도"
+
+msgctxt "admin"
+msgid "Player updates / s"
+msgstr "초당 플레이어 업데이트"
+
+msgctxt "admin"
+msgid "10 s samples"
+msgstr "10초마다 측정"
+
+msgctxt "admin"
+msgid "Cadence threshold, 1x reference or send target"
+msgstr "주기 임곗값, 1배속 기준 또는 목표 전송률"
+
+msgctxt "admin"
+msgid "Slowshift"
+msgstr "저속 모드"
+
+msgctxt "admin"
+msgid "Collecting live stats…"
+msgstr "실시간 통계 수집 중…"
+
+msgctxt "admin"
+msgid "Live stats refresh twice a second. Tick and send rates average the current 10 s interval. Process rates cover five seconds."
+msgstr "초당 두 번 갱신합니다. 틱과 전송 빈도는 현재 10초 구간의 평균이며 프로세스 통계는 5초 기준입니다."
+
+msgctxt "admin"
+msgid "Economy & reconciliation"
+msgstr "경제 및 정산 검증"
+
+msgctxt "admin"
+msgid "Economy window"
+msgstr "경제 통계 기간"
+
+msgctxt "admin"
+msgid "Refresh"
+msgstr "새로 고침"
+
+msgctxt "admin"
+msgid "Loading economy statistics…"
+msgstr "경제 통계 불러오는 중…"
+
+msgctxt "admin"
+msgid "Circulating player cats"
+msgstr "플레이어 보유 캣 유통량"
+
+msgctxt "admin"
+msgid "Daily inflows vs outflows"
+msgstr "일별 유입 및 유출"
+
+msgctxt "admin"
+msgid "Olive shows inflows and coral shows outflows. Data is kept for 30 real days (UTC), even after restarts."
+msgstr "올리브색은 유입, 산호색은 유출입니다. 재시작 후에도 실제 시간으로 30일간(UTC) 보관합니다."
+
+msgctxt "admin"
+msgid "Player GDP"
+msgstr "플레이어 GDP"
+
+msgctxt "admin"
+msgid "Player factions only (NPCs excluded). Fixed-price output minus inputs. Imports and exports mean player counter trade and do not count toward GDP."
+msgstr "플레이어 세력만 집계합니다(NPC 제외). 고정 가격으로 산출액에서 투입액을 뺍니다. 수출입은 플레이어 상점 거래로 GDP에서 제외됩니다."
+
+msgctxt "admin"
+msgid "Loading player GDP…"
+msgstr "플레이어 GDP 불러오는 중…"
+
+msgctxt "admin"
+msgid "Daily player GDP trend (UTC)"
+msgstr "일별 플레이어 GDP 추이(UTC)"
+
+msgctxt "admin"
+msgid "Olive bars show gains. Coral bars show losses."
+msgstr "올리브색은 이익, 산호색은 손실입니다."
+
+msgctxt "admin"
+msgid "Faction leaderboard & industry breakdown"
+msgstr "세력 순위 및 산업별 내역"
+
+msgctxt "admin"
+msgid "* Player counter trade only. Excluded from GDP."
+msgstr "* 플레이어 상점 거래만 해당하며 GDP에서 제외됩니다."
+
+msgctxt "admin"
+msgid "Flows by source"
+msgstr "출처별 자금 흐름"
+
+msgctxt "admin"
+msgid "Trading volumes"
+msgstr "거래량"
+
+msgctxt "admin"
+msgid "Mutually exclusive channels (no double counting). Buyback reversals are shown separately from fresh trades."
+msgstr "거래는 한 경로에만 집계합니다. 재구매로 취소된 거래는 신규 거래와 별도로 표시합니다."
+
+msgctxt "admin"
+msgid "Wealth distribution"
+msgstr "자산 분포"
+
+msgctxt "admin"
+msgid "Active factions"
+msgstr "활성 세력"
+
+msgctxt "admin"
+msgid "Top items by net cashflow"
+msgstr "순현금 흐름 상위 아이템"
+
+msgctxt "admin"
+msgid "Unusual wealth growth alerts"
+msgstr "비정상적인 자산 증가 알림"
+
+msgctxt "admin"
+msgid "World map"
+msgstr "세계 지도"
+
+msgctxt "admin"
+msgid "Expand"
+msgstr "크게 보기"
+
+msgctxt "admin"
+msgid "Zoom out"
+msgstr "축소"
+
+msgctxt "admin"
+msgid "Fit"
+msgstr "화면 맞춤"
+
+msgctxt "admin"
+msgid "Zoom in"
+msgstr "확대"
+
+msgctxt "admin"
+msgid "Click to centre, drag to pan, scroll to zoom. Brass markers show cameras."
+msgstr "클릭하면 중앙에 맞추고 드래그하면 이동하며 스크롤하면 확대 또는 축소합니다. 황동색 표시는 카메라 위치입니다."
+
+msgctxt "admin"
+msgid "Map layers"
+msgstr "지도 레이어"
+
+msgctxt "admin"
+msgid "Player towns"
+msgstr "플레이어 마을"
+
+msgctxt "admin"
+msgid "Owned city buildings"
+msgstr "도시 내 소유 건물"
+
+msgctxt "admin"
+msgid "Filter map markers by name"
+msgstr "이름으로 지도 표시 필터링"
+
+msgctxt "admin"
+msgid "Filter markers by name"
+msgstr "표시 이름으로 검색"
+
+msgctxt "admin"
+msgid "Player property"
+msgstr "플레이어 부동산"
+
+msgctxt "admin"
+msgid "Abandoned only"
+msgstr "버려진 건물만"
+
+msgctxt "admin"
+msgid "Minimum inactive days"
+msgstr "최소 비활성 일수"
+
+msgctxt "admin"
+msgid "Abandoned means the clan dissolved. Unknown activity is excluded when a minimum is set."
+msgstr "클랜이 해산되면 버려진 건물로 표시됩니다. 최소 일수를 지정하면 활동 기록이 불명확한 건물은 제외됩니다."
+
+msgctxt "admin"
+msgid "Server chat"
+msgstr "서버 채팅"
+
+msgctxt "admin"
+msgid "Last 100 messages"
+msgstr "최근 메시지 100개"
+
+msgctxt "admin"
+msgid "Show chat channels"
+msgstr "채팅 채널 표시"
+
+msgctxt "admin"
+msgid "Global"
+msgstr "전체"
+
+msgctxt "admin"
+msgid "Faction"
+msgstr "세력"
+
+msgctxt "admin"
+msgid "Local"
+msgstr "주변"
+
+msgctxt "admin"
+msgid "Coalition"
+msgstr "연합"
+
+msgctxt "admin"
+msgid "Other"
+msgstr "기타"
+
+msgctxt "admin"
+msgid "New messages ↓"
+msgstr "새 메시지 ↓"
+
+msgctxt "admin"
+msgid "Announcement"
+msgstr "공지"
+
+msgctxt "admin"
+msgid "Announce to everyone"
+msgstr "모두에게 공지하기"
+
+msgctxt "admin"
+msgid "Send"
+msgstr "보내기"
+
+msgctxt "admin"
+msgid "Online now"
+msgstr "현재 접속 중"
+
+msgctxt "admin"
+msgid "Filter online players"
+msgstr "접속 중인 플레이어 필터링"
+
+msgctxt "admin"
+msgid "Find a player or faction"
+msgstr "플레이어 또는 세력 찾기"
+
+msgctxt "admin"
+msgid "Filter players"
+msgstr "플레이어 필터링"
+
+msgctxt "admin"
+msgid "Search players and factions"
+msgstr "플레이어 및 세력 검색"
+
+msgctxt "admin"
+msgid "Connection status"
+msgstr "연결 상태"
+
+msgctxt "admin"
+msgid "All players"
+msgstr "모든 플레이어"
+
+msgctxt "admin"
+msgid "Online"
+msgstr "온라인"
+
+msgctxt "admin"
+msgid "Away"
+msgstr "오프라인"
+
+msgctxt "admin"
+msgid "Bans"
+msgstr "차단 목록"
+
+msgctxt "admin"
+msgid "Warnings"
+msgstr "경고 목록"
+
+msgctxt "admin"
+msgid "Server saves"
+msgstr "서버 저장 파일"
+
+msgctxt "admin"
+msgid "Save current world"
+msgstr "현재 월드 저장"
+
+msgctxt "admin"
+msgid "Save name"
+msgstr "저장 이름"
+
+msgctxt "admin"
+msgid "Save"
+msgstr "저장"
+
+msgctxt "admin"
+msgid "Load or import a saved world"
+msgstr "저장된 월드 불러오기 또는 가져오기"
+
+msgctxt "admin"
+msgid "Saved worlds"
+msgstr "저장된 월드"
+
+msgctxt "admin"
+msgid "Load"
+msgstr "불러오기"
+
+msgctxt "admin"
+msgid "Import..."
+msgstr "가져오기…"
+
+msgctxt "admin"
+msgid "Download"
+msgstr "다운로드"
+
+msgctxt "admin"
+msgid "Upload save (.zip)"
+msgstr "저장 파일 업로드 (.zip)"
+
+msgctxt "admin"
+msgid "Save archive (.zip)"
+msgstr "압축된 저장 파일 (.zip)"
+
+msgctxt "admin"
+msgid "Uploaded save name"
+msgstr "업로드할 저장 파일 이름"
+
+msgctxt "admin"
+msgid "Upload"
+msgstr "업로드"
+
+msgctxt "admin"
+msgid "Console"
+msgstr "콘솔"
+
+msgctxt "admin"
+msgid "Status"
+msgstr "상태"
+
+msgctxt "admin"
+msgid "Saves"
+msgstr "저장 파일"
+
+msgctxt "admin"
+msgid "Help"
+msgstr "도움말"
+
+msgctxt "admin"
+msgid "Command"
+msgstr "명령어"
+
+msgctxt "admin"
+msgid "Enter a server command"
+msgstr "서버 명령어 입력"
+
+msgctxt "admin"
+msgid "Run"
+msgstr "실행"
+
+msgctxt "admin"
+msgid "Run “help” to list commands."
+msgstr "“help”를 실행하면 명령어 목록이 표시됩니다."
+
+msgctxt "admin"
+msgid "Character history"
+msgstr "캐릭터 기록"
+
+msgctxt "admin"
+msgid "Player characters across server sessions. Select a name to follow that character."
+msgstr "여러 서버 세션에 걸친 플레이어 캐릭터 기록입니다. 이름을 선택하면 해당 캐릭터를 추적할 수 있습니다."
+
+msgctxt "admin"
+msgid "Name, faction, ID or event"
+msgstr "이름, 세력, ID 또는 이벤트"
+
+msgctxt "admin"
+msgid "Search history"
+msgstr "기록 검색"
+
+msgctxt "admin"
+msgid "Event type"
+msgstr "이벤트 유형"
+
+msgctxt "admin"
+msgid "All events"
+msgstr "모든 이벤트"
+
+msgctxt "admin"
+msgid "Task"
+msgstr "작업"
+
+msgctxt "admin"
+msgid "Combat"
+msgstr "전투"
+
+msgctxt "admin"
+msgid "Health"
+msgstr "건강"
+
+msgctxt "admin"
+msgid "Death"
+msgstr "사망"
+
+msgctxt "admin"
+msgid "Name"
+msgstr "이름"
+
+msgctxt "admin"
+msgid "Observed"
+msgstr "최초 관찰"
+
+msgctxt "admin"
+msgid "Search"
+msgstr "검색"
+
+msgctxt "admin"
+msgid "Clear"
+msgstr "지우기"
+
+msgctxt "admin"
+msgid "Latest"
+msgstr "최신"
+
+msgctxt "admin"
+msgid "Older"
+msgstr "이전 기록"
+
+msgctxt "admin"
+msgid "Minutes (0 permanent)"
+msgstr "기간(분, 0은 영구)"
+
+msgctxt "admin"
+msgid "Reason"
+msgstr "사유"
+
+msgctxt "admin"
+msgid "Confirm"
+msgstr "확인"
+
+msgctxt "admin"
+msgid "Cancel"
+msgstr "취소"
+
+msgctxt "admin"
+msgid "Are you sure?"
+msgstr "계속하시겠습니까?"
+
+msgctxt "admin"
+msgid "Import save"
+msgstr "저장 파일 가져오기"
+
+msgctxt "admin"
+msgid "Starts a fresh world for every player, keeping all player factions and the selected data. Unsaved progress will be lost."
+msgstr "모든 플레이어를 위해 새 월드를 시작하며, 모든 플레이어 세력과 선택한 데이터를 유지합니다. 저장되지 않은 진행 상황은 사라집니다."
+
+msgctxt "admin"
+msgid "Reset squad positions (near The Hub)"
+msgstr "분대 위치 초기화(허브 근처)"
+
+msgctxt "admin"
+msgid "Import Buildings"
+msgstr "건물 가져오기"
+
+msgctxt "admin"
+msgid "Import Research"
+msgstr "연구 가져오기"
+
+msgctxt "admin"
+msgid "Import Dead NPCs"
+msgstr "사망한 NPC 가져오기"
+
+msgctxt "admin"
+msgid "Import Relations"
+msgstr "세력 관계 가져오기"
+
+msgctxt "admin"
+msgid "Import"
+msgstr "가져오기"
+
+msgctxt "admin"
+msgid "Server unreachable."
+msgstr "서버에 연결할 수 없습니다."
+
+msgctxt "admin"
+msgid "Request failed ({1})"
+msgstr "요청 실패 ({1})"
+
+msgctxt "admin"
+msgid "No saved worlds"
+msgstr "저장된 월드 없음"
+
+msgctxt "admin"
+msgid "Could not retrieve saves. Try Refresh."
+msgstr "저장 파일을 불러올 수 없습니다. 목록을 새로 고치세요."
+
+msgctxt "admin"
+msgid "Saved “{1}”."
+msgstr "“{1}” 저장 완료."
+
+msgctxt "admin"
+msgid "Loading “{1}”…"
+msgstr "“{1}” 불러오는 중…"
+
+msgctxt "admin"
+msgid "Import requested."
+msgstr "가져오기를 요청했습니다."
+
+msgctxt "admin"
+msgid "No reply. Check server status before retrying."
+msgstr "응답이 없습니다. 다시 시도하기 전에 서버 상태를 확인하세요."
+
+msgctxt "admin"
+msgid "Load “{1}”? Unsaved progress will be lost for everyone."
+msgstr "“{1}”을(를) 불러올까요? 모든 플레이어의 저장되지 않은 진행 상황이 사라집니다."
+
+msgctxt "admin"
+msgid "Save “{1}”? An existing save with this name will be overwritten."
+msgstr "“{1}”(으)로 저장할까요? 같은 이름의 저장 파일이 있으면 덮어씁니다."
+
+msgctxt "admin"
+msgid "Requesting load..."
+msgstr "불러오기 요청 중…"
+
+msgctxt "admin"
+msgid "Saving..."
+msgstr "저장 중…"
+
+msgctxt "admin"
+msgid "Import “{1}”? Unsaved progress will be lost for everyone."
+msgstr "“{1}”을(를) 가져올까요? 모든 플레이어의 저장되지 않은 진행 상황이 사라집니다."
+
+msgctxt "admin"
+msgid "Requesting import..."
+msgstr "가져오기 요청 중…"
+
+msgctxt "admin"
+msgid "Import “{1}”?"
+msgstr "“{1}”을(를) 가져올까요?"
+
+msgctxt "admin"
+msgid "Replace “{1}” with “{2}”? The existing save will be overwritten."
+msgstr "“{1}”을(를) “{2}”(으)로 교체할까요? 기존 저장 파일을 덮어씁니다."
+
+msgctxt "admin"
+msgid "Replace"
+msgstr "교체"
+
+msgctxt "admin"
+msgid "Uploading..."
+msgstr "업로드 중…"
+
+msgctxt "admin"
+msgid "Uploading... {1}"
+msgstr "업로드 중… {1}"
+
+msgctxt "admin"
+msgid "{1} MB"
+msgstr "{1} MB"
+
+msgctxt "admin"
+msgid "Upload failed ({1})."
+msgstr "업로드 실패 ({1})."
+
+msgctxt "admin"
+msgid "Uploaded “{1}”."
+msgstr "“{1}” 업로드 완료."
+
+msgctxt "admin"
+msgid "Upload failed. Check connection and try again."
+msgstr "업로드에 실패했습니다. 연결 상태를 확인한 후 다시 시도하세요."
+
+msgctxt "admin"
+msgid "Working..."
+msgstr "처리 중…"
+
+msgctxt "admin"
+msgid "Kick {1} for 10 minutes?"
+msgstr "{1} 님을 10분간 추방하시겠습니까?"
+
+msgctxt "admin"
+msgid "Ban {1}?"
+msgstr "{1} 님을 차단하시겠습니까?"
+
+msgctxt "admin"
+msgid "Warn {1}?"
+msgstr "{1} 님에게 경고하시겠습니까?"
+
+msgctxt "admin"
+msgid "{1} ms"
+msgstr "{1}ms"
+
+msgctxt "admin"
+msgid "Unmute"
+msgstr "음소거 해제"
+
+msgctxt "admin"
+msgid "Mute"
+msgstr "음소거"
+
+msgctxt "admin"
+msgid "Kick"
+msgstr "추방"
+
+msgctxt "admin"
+msgid "Warn"
+msgstr "경고"
+
+msgctxt "admin"
+msgid "Ban"
+msgstr "차단"
+
+msgctxt "admin"
+msgid "by {1}"
+msgstr "경고자: {1}"
+
+msgctxt "admin"
+msgid "Confirmed {1}"
+msgstr "확인 일시: {1}"
+
+msgctxt "admin"
+msgid "Not confirmed yet"
+msgstr "아직 확인하지 않음"
+
+msgctxt "admin"
+msgid "Warnings · {1}"
+msgstr "경고 목록 · {1}"
+
+msgctxt "admin"
+msgid "No warnings for this player"
+msgstr "이 플레이어에게 내린 경고가 없습니다"
+
+msgctxt "admin"
+msgid "No warnings"
+msgstr "경고 없음"
+
+msgctxt "admin"
+msgid "Permanent"
+msgstr "영구"
+
+msgctxt "admin"
+msgid "Unban"
+msgstr "차단 해제"
+
+msgctxt "admin"
+msgid "This player is an admin of this server"
+msgstr "이 플레이어는 이 서버의 관리자입니다"
+
+msgctxt "admin"
+msgid "This player is carrying a Meitou weapon"
+msgstr "이 플레이어는 메이토 무기를 소지하고 있습니다"
+
+msgctxt "admin"
+msgid "No messages in the selected channels"
+msgstr "선택한 채널에 메시지가 없습니다"
+
+msgctxt "admin"
+msgid "Select a channel to see messages"
+msgstr "메시지를 보려면 채널을 선택하세요"
+
+msgctxt "admin"
+msgid "Collapse"
+msgstr "접기"
+
+msgctxt "admin"
+msgid "Map texture unavailable"
+msgstr "지도 텍스처를 불러올 수 없습니다"
+
+msgctxt "admin"
+msgid "unknown activity"
+msgstr "활동 정보 없음"
+
+msgctxt "admin"
+msgid "seen just now"
+msgstr "방금 접속함"
+
+msgctxt "admin"
+msgid "abandoned"
+msgstr "버려짐"
+
+msgctxt "admin"
+msgid "Factions: {1}"
+msgstr "세력 수: {1}"
+
+msgctxt "admin"
+msgid "{1} (camera)"
+msgstr "{1} (카메라)"
+
+msgctxt "admin"
+msgid "{1} (character)"
+msgstr "{1} (캐릭터)"
+
+msgctxt "admin"
+msgid "No matching property."
+msgstr "조건에 맞는 부동산이 없습니다."
+
+msgctxt "admin"
+msgid "Property upkeep"
+msgstr "부동산 유지비"
+
+msgctxt "admin"
+msgid "Building upkeep"
+msgstr "건물 유지비"
+
+msgctxt "admin"
+msgid "Gross sales"
+msgstr "총매출"
+
+msgctxt "admin"
+msgid "Shop fees"
+msgstr "상점 수수료"
+
+msgctxt "admin"
+msgid "Sales tax paid"
+msgstr "납부한 판매세"
+
+msgctxt "admin"
+msgid "Shop proceeds"
+msgstr "상점 실수령액"
+
+msgctxt "admin"
+msgid "Tax income"
+msgstr "세수"
+
+msgctxt "admin"
+msgid "{1} (today, cats) {2}"
+msgstr "{1} (오늘, 캣) {2}"
+
+msgctxt "admin"
+msgid "Player town"
+msgstr "플레이어 마을"
+
+msgctxt "admin"
+msgid "Admin"
+msgstr "관리자"
+
+msgctxt "admin"
+msgid "Idle"
+msgstr "대기"
+
+msgctxt "admin"
+msgid "Wander"
+msgstr "배회"
+
+msgctxt "admin"
+msgid "Move to destination"
+msgstr "목적지로 이동"
+
+msgctxt "admin"
+msgid "Follow"
+msgstr "따라가기"
+
+msgctxt "admin"
+msgid "Attack"
+msgstr "공격"
+
+msgctxt "admin"
+msgid "Treat wounds"
+msgstr "상처 치료"
+
+msgctxt "admin"
+msgid "Rest"
+msgstr "휴식"
+
+msgctxt "admin"
+msgid "Pick up"
+msgstr "들어 올리기"
+
+msgctxt "admin"
+msgid "Put down"
+msgstr "내려놓기"
+
+msgctxt "admin"
+msgid "Loot"
+msgstr "약탈"
+
+msgctxt "admin"
+msgid "Stealth knockout"
+msgstr "은신 기절 공격"
+
+msgctxt "admin"
+msgid "Construct building"
+msgstr "건설"
+
+msgctxt "admin"
+msgid "Dismantle"
+msgstr "철거"
+
+msgctxt "admin"
+msgid "Deliver materials"
+msgstr "자재 배달"
+
+msgctxt "admin"
+msgid "Operate machine"
+msgstr "기계 작동"
+
+msgctxt "admin"
+msgid "Haul"
+msgstr "운반"
+
+msgctxt "admin"
+msgid "Prospect"
+msgstr "탐사"
+
+msgctxt "admin"
+msgid "Fetch materials"
+msgstr "자재 수집"
+
+msgctxt "admin"
+msgid "Sleep"
+msgstr "수면"
+
+msgctxt "admin"
+msgid "Talk"
+msgstr "대화"
+
+msgctxt "admin"
+msgid "Dead"
+msgstr "사망"
+
+msgctxt "admin"
+msgid "Unconscious"
+msgstr "의식 없음"
+
+msgctxt "admin"
+msgid "In combat"
+msgstr "전투 중"
+
+msgctxt "admin"
+msgid "Conscious"
+msgstr "의식 있음"
+
+msgctxt "admin"
+msgid "Died"
+msgstr "사망함"
+
+msgctxt "admin"
+msgid "Lost consciousness"
+msgstr "의식을 잃음"
+
+msgctxt "admin"
+msgid "Regained consciousness"
+msgstr "의식을 되찾음"
+
+msgctxt "admin"
+msgid "Entered combat"
+msgstr "전투 시작"
+
+msgctxt "admin"
+msgid "Left combat"
+msgstr "전투 이탈"
+
+msgctxt "admin"
+msgid "Renamed from {1}"
+msgstr "이전 이름: {1}"
+
+msgctxt "admin"
+msgid "day {1} {2} tick {3}"
+msgstr "{1}일 차 {2} 틱 {3}"
+
+msgctxt "admin"
+msgid "No matching events"
+msgstr "일치하는 이벤트가 없습니다"
+
+msgctxt "admin"
+msgid "{1} shown"
+msgstr "{1}건 표시"
+
+msgctxt "admin"
+msgid "History unavailable. Try again."
+msgstr "기록을 불러올 수 없습니다. 다시 시도하세요."
+
+msgctxt "admin"
+msgid "No players found"
+msgstr "플레이어를 찾을 수 없습니다"
+
+msgctxt "admin"
+msgid "{1} of {2}"
+msgstr "{1} / {2}"
+
+msgctxt "admin"
+msgid "{1} online"
+msgstr "{1}명 접속 중"
+
+msgctxt "admin"
+msgid "No active bans"
+msgstr "현재 차단된 플레이어가 없습니다"
+
+msgctxt "admin"
+msgid "Disconnected · retrying"
+msgstr "연결 끊김 · 재시도 중"
+
+msgctxt "admin"
+msgid "Collecting the first samples"
+msgstr "첫 샘플 수집 중"
+
+msgctxt "admin"
+msgid "{1} ms at 1x"
+msgstr "1배속에서 {1}ms"
+
+msgctxt "admin"
+msgid "No ticks"
+msgstr "틱 없음"
+
+msgctxt "admin"
+msgid "{1} ms simulation per tick"
+msgstr "틱당 시뮬레이션 시간 {1}ms"
+
+msgctxt "admin"
+msgid "{1} (slowshift)"
+msgstr "{1} (저속 모드)"
+
+msgctxt "admin"
+msgid "{1}x effective speed"
+msgstr "실제 속도 {1}배"
+
+msgctxt "admin"
+msgid "Updates per second: {1}"
+msgstr "초당 업데이트 횟수: {1}"
+
+msgctxt "admin"
+msgid "Players: {1}"
+msgstr "플레이어 수: {1}"
+
+msgctxt "admin"
+msgid "{1} ms loop work per tick"
+msgstr "틱당 루프 처리 시간 {1}ms"
+
+msgctxt "admin"
+msgid "{1} ms cadence threshold"
+msgstr "주기 전환 기준 {1}ms"
+
+msgctxt "admin"
+msgid "Cadence threshold"
+msgstr "주기 전환 기준"
+
+msgctxt "admin"
+msgid "Smoothed loop work per tick and active threshold in milliseconds"
+msgstr "틱당 루프 처리 시간의 이동 평균과 현재 기준값(밀리초)"
+
+msgctxt "admin"
+msgid "Budget at 1x"
+msgstr "1배속 시간 예산"
+
+msgctxt "admin"
+msgid "Simulation time per tick in milliseconds"
+msgstr "틱당 시뮬레이션 시간(밀리초)"
+
+msgctxt "admin"
+msgid "Game seconds advanced per real second"
+msgstr "실제 1초 동안 흐른 게임 내 시간(초)"
+
+msgctxt "admin"
+msgid "{1} a second"
+msgstr "초당 {1}회"
+
+msgctxt "admin"
+msgid "Updates sent to the players a second"
+msgstr "초당 플레이어에게 보낸 업데이트 횟수"
+
+msgctxt "admin"
+msgid "Inputs"
+msgstr "입력"
+
+msgctxt "admin"
+msgid "Grid"
+msgstr "격자"
+
+msgctxt "admin"
+msgid "Sight"
+msgstr "시야"
+
+msgctxt "admin"
+msgid "Schedule"
+msgstr "일정 관리"
+
+msgctxt "admin"
+msgid "Think"
+msgstr "판단"
+
+msgctxt "admin"
+msgid "Move"
+msgstr "이동"
+
+msgctxt "admin"
+msgid "Act"
+msgstr "행동"
+
+msgctxt "admin"
+msgid "Commit"
+msgstr "반영"
+
+msgctxt "admin"
+msgid "Slow world"
+msgstr "저빈도 월드 갱신"
+
+msgctxt "admin"
+msgid "Publish"
+msgstr "배포"
+
+msgctxt "admin"
+msgid "{1}: {2} ms a tick, {3}% of the tick"
+msgstr "{1}: 틱당 {2}ms, 틱의 {3}%"
+
+msgctxt "admin"
+msgid "{1} GB"
+msgstr "{1} GB"
+
+msgctxt "admin"
+msgid "{1} d {2} h"
+msgstr "{1}일 {2}시간"
+
+msgctxt "admin"
+msgid "{1} h {2} min"
+msgstr "{1}시간 {2}분"
+
+msgctxt "admin"
+msgid "{1} min {2} s"
+msgstr "{1}분 {2}초"
+
+msgctxt "admin"
+msgid "Step every {1} ticks"
+msgstr "{1}틱마다"
+
+msgctxt "admin"
+msgid "Step every tick"
+msgstr "매 틱"
+
+msgctxt "admin"
+msgid "Active characters taking a step covering {1} ticks"
+msgstr "한 번에 {1}틱씩 처리하는 활성 캐릭터"
+
+msgctxt "admin"
+msgid "Active characters updated every tick"
+msgstr "매 틱 갱신하는 활성 캐릭터"
+
+msgctxt "admin"
+msgid "Reduced background work"
+msgstr "백그라운드 작업 축소"
+
+msgctxt "admin"
+msgid "Normal"
+msgstr "정상"
+
+msgctxt "admin"
+msgid "Resume normal cadence"
+msgstr "정상 주기 복귀"
+
+msgctxt "admin"
+msgid "Enter Slowshift"
+msgstr "저속 모드 전환"
+
+msgctxt "admin"
+msgid "Restore background work"
+msgstr "백그라운드 작업 복원"
+
+msgctxt "admin"
+msgid "Reduce background work"
+msgstr "백그라운드 작업 축소"
+
+msgctxt "admin"
+msgid "{1} below {2} ms for {3} s"
+msgstr "{2}ms 미만이 {3}초간 지속되면 {1}"
+
+msgctxt "admin"
+msgid "{1} above {2} ms for {3} s"
+msgstr "{2}ms 초과가 {3}초간 지속되면 {1}"
+
+msgctxt "admin"
+msgid "{1} · {2} Hz · {3}x speed"
+msgstr "{1} · {2}Hz · {3}배속"
+
+msgctxt "admin"
+msgid "{1} ({2} s left)"
+msgstr "{1} ({2}초 남음)"
+
+msgctxt "admin"
+msgid "About {1}"
+msgstr "{1} 정보"
+
+msgctxt "admin"
+msgid "Background NPCs"
+msgstr "백그라운드 NPC"
+
+msgctxt "admin"
+msgid "Routine NPC checks follow the world clock, including 15 Hz during Slowshift."
+msgstr "NPC의 정기 점검은 월드 시계를 따르며 저속 모드에서는 15Hz로 실행됩니다."
+
+msgctxt "admin"
+msgid "Reduced"
+msgstr "축소"
+
+msgctxt "admin"
+msgid "With Slowshift disabled, sustained load slows routine NPC decisions and searches. Player actions and combat stay at 30 Hz."
+msgstr "저속 모드를 끈 상태에서 부하가 지속되면 NPC의 일상적인 판단과 탐색 빈도가 낮아집니다. 플레이어 행동과 전투는 30Hz를 유지합니다."
+
+msgctxt "admin"
+msgid "Cadence"
+msgstr "갱신 주기"
+
+msgctxt "admin"
+msgid "{1} Hz"
+msgstr "{1}Hz"
+
+msgctxt "admin"
+msgid "Requested speed"
+msgstr "요청 속도"
+
+msgctxt "admin"
+msgid "Paused"
+msgstr "일시 정지"
+
+msgctxt "admin"
+msgid "Target ticks/s"
+msgstr "목표 틱/초"
+
+msgctxt "admin"
+msgid "ms"
+msgstr "ms"
+
+msgctxt "admin"
+msgid "Worker threads"
+msgstr "작업 스레드"
+
+msgctxt "admin"
+msgid "Simulation at 1x"
+msgstr "1배속 시뮬레이션"
+
+msgctxt "admin"
+msgid "Share of the 1x budget used by simulation alone"
+msgstr "1배속 시간 예산 중 시뮬레이션에만 사용한 비율"
+
+msgctxt "admin"
+msgid "Ticks a second"
+msgstr "초당 틱 수"
+
+msgctxt "admin"
+msgid "Effective speed"
+msgstr "실제 속도"
+
+msgctxt "admin"
+msgid "Mean budget at 1x"
+msgstr "1배속 평균 시간 예산"
+
+msgctxt "admin"
+msgid "World"
+msgstr "월드"
+
+msgctxt "admin"
+msgid "Loading"
+msgstr "불러오는 중"
+
+msgctxt "admin"
+msgid "Simulated"
+msgstr "시뮬레이션 대상"
+
+msgctxt "admin"
+msgid "Alive in the last tick and not dormant: each steps as often as its tier"
+msgstr "지난 틱에 생존하고 휴면 상태가 아닌 캐릭터로, 각 단계의 주기에 따라 갱신됩니다."
+
+msgctxt "admin"
+msgid "Stepped last tick"
+msgstr "지난 틱에 갱신됨"
+
+msgctxt "admin"
+msgid "Took a turn in the last tick: simulated, and its tier's turn"
+msgstr "시뮬레이션 대상 중 지난 틱에 해당 단계의 갱신 차례가 온 캐릭터"
+
+msgctxt "admin"
+msgid "Dormant"
+msgstr "휴면"
+
+msgctxt "admin"
+msgid "In a zone that is not loaded: not updated"
+msgstr "불러오지 않은 구역에 있어 갱신되지 않는 캐릭터"
+
+msgctxt "admin"
+msgid "Left out"
+msgstr "제외됨"
+
+msgctxt "admin"
+msgid "Of players who are away or still joining: no tick takes them"
+msgstr "자리를 비웠거나 아직 접속 중인 플레이어의 캐릭터로, 어떤 틱에도 갱신되지 않습니다."
+
+msgctxt "admin"
+msgid "In the world"
+msgstr "월드 내"
+
+msgctxt "admin"
+msgid "Everyone alive: simulated, dormant and left out"
+msgstr "시뮬레이션 대상, 휴면 및 제외된 캐릭터를 포함한 전체 생존자"
+
+msgctxt "admin"
+msgid "Active zones"
+msgstr "활성 구역"
+
+msgctxt "admin"
+msgid "Loaded towns"
+msgstr "불러온 도시"
+
+msgctxt "admin"
+msgid "Squads"
+msgstr "분대"
+
+msgctxt "admin"
+msgid "Player buildings"
+msgstr "플레이어 건물"
+
+msgctxt "admin"
+msgid "Built by players, with what stands inside them"
+msgstr "플레이어가 건설한 건물과 내부 설치물"
+
+msgctxt "admin"
+msgid "Items on the ground"
+msgstr "바닥의 아이템"
+
+msgctxt "admin"
+msgid "Data out"
+msgstr "송신 데이터"
+
+msgctxt "admin"
+msgid "KB/s"
+msgstr "KB/초"
+
+msgctxt "admin"
+msgid "Per player"
+msgstr "플레이어당"
+
+msgctxt "admin"
+msgid "The average of the players"
+msgstr "전체 플레이어의 평균"
+
+msgctxt "admin"
+msgid "Busiest player"
+msgstr "플레이어별 최댓값"
+
+msgctxt "admin"
+msgid "Capture"
+msgstr "캡처"
+
+msgctxt "admin"
+msgid "A send's capture on the tick thread, running average"
+msgstr "틱 스레드에서 전송당 데이터 캡처 시간의 이동 평균"
+
+msgctxt "admin"
+msgid "Encode"
+msgstr "인코딩"
+
+msgctxt "admin"
+msgid "A send's encode on a worker, running average"
+msgstr "작업 스레드에서 전송당 인코딩 시간의 이동 평균"
+
+msgctxt "admin"
+msgid "Fan-out"
+msgstr "전체 전송"
+
+msgctxt "admin"
+msgid "From a send's start to its last player, running average"
+msgstr "전송 시작부터 마지막 플레이어에게 보낼 때까지 걸린 시간의 이동 평균"
+
+msgctxt "admin"
+msgid "Messages in"
+msgstr "수신 메시지"
+
+msgctxt "admin"
+msgid "Accepting, messages in and joins on the tick thread, running average"
+msgstr "틱 스레드에서 연결 수락, 메시지 수신 및 참가 처리에 걸린 시간의 이동 평균"
+
+msgctxt "admin"
+msgid "Sends skipped"
+msgstr "건너뛴 전송"
+
+msgctxt "admin"
+msgid "Since the server started: the send before was still going out"
+msgstr "서버 시작 후 이전 전송이 끝나지 않아 건너뛴 횟수"
+
+msgctxt "admin"
+msgid "Sends abandoned"
+msgstr "중단한 전송"
+
+msgctxt "admin"
+msgid "Since the server started: the world moved on before the encode ended"
+msgstr "서버 시작 후 인코딩이 끝나기 전에 월드가 진행되어 중단한 횟수"
+
+msgctxt "admin"
+msgid "Frames dropped"
+msgstr "폐기된 프레임"
+
+msgctxt "admin"
+msgid "Since the server started: each made a player resync"
+msgstr "서버 시작 후 합계입니다. 프레임을 폐기할 때마다 플레이어를 다시 동기화했습니다."
+
+msgctxt "admin"
+msgid "Collections"
+msgstr "GC 횟수"
+
+msgctxt "admin"
+msgid "Generation 0 / 1 / 2 since the server started"
+msgstr "서버 시작 이후 0 / 1 / 2세대별 횟수"
+
+msgctxt "admin"
+msgid "Uptime"
+msgstr "가동 시간"
+
+msgctxt "admin"
+msgid "of {1} cores"
+msgstr "전체 {1}코어 중"
+
+msgctxt "admin"
+msgid "Memory"
+msgstr "메모리"
+
+msgctxt "admin"
+msgid "The process's working set"
+msgstr "프로세스의 작업 집합"
+
+msgctxt "admin"
+msgid "Managed heap"
+msgstr "관리 힙"
+
+msgctxt "admin"
+msgid "Allocations"
+msgstr "메모리 할당"
+
+msgctxt "admin"
+msgid "MB/s"
+msgstr "MB/초"
+
+msgctxt "admin"
+msgid "GC pauses"
+msgstr "GC 일시 정지"
+
+msgctxt "admin"
+msgid "% of the time"
+msgstr "% (시간 비율)"
+
+msgctxt "admin"
+msgid "By phase"
+msgstr "단계별"
+
+msgctxt "admin"
+msgid "By system, the largest"
+msgstr "처리 시간이 긴 시스템"
+
+msgctxt "admin"
+msgid "Clock now"
+msgstr "현재 클록"
+
+msgctxt "admin"
+msgid "Tick profile"
+msgstr "틱 프로필"
+
+msgctxt "admin"
+msgid "Characters"
+msgstr "캐릭터"
+
+msgctxt "admin"
+msgid "Network"
+msgstr "네트워크"
+
+msgctxt "admin"
+msgid "Process"
+msgstr "프로세스"
+
+msgctxt "admin"
+msgid "N/A"
+msgstr "해당 없음"
+
+msgctxt "admin"
+msgid "Inflows"
+msgstr "유입"
+
+msgctxt "admin"
+msgid "Outflows"
+msgstr "유출"
+
+msgctxt "admin"
+msgid "Transfer"
+msgstr "이체"
+
+msgctxt "admin"
+msgid "NPCs only"
+msgstr "NPC 간 거래"
+
+msgctxt "admin"
+msgid "Clan dissolution"
+msgstr "클랜 해산"
+
+msgctxt "admin"
+msgid "NPC → NPC"
+msgstr "NPC → NPC"
+
+msgctxt "admin"
+msgid "NPC → player"
+msgstr "NPC → 플레이어"
+
+msgctxt "admin"
+msgid "Player → NPC"
+msgstr "플레이어 → NPC"
+
+msgctxt "admin"
+msgid "Player → player"
+msgstr "플레이어 → 플레이어"
+
+msgctxt "admin"
+msgid "Starting cats"
+msgstr "초기 자금"
+
+msgctxt "admin"
+msgid "Trade purchase"
+msgstr "거래 구매"
+
+msgctxt "admin"
+msgid "Trade sale"
+msgstr "거래 판매"
+
+msgctxt "admin"
+msgid "Sale reversal"
+msgstr "판매 취소"
+
+msgctxt "admin"
+msgid "Purchase reversal"
+msgstr "구매 취소"
+
+msgctxt "admin"
+msgid "Blueprint study"
+msgstr "설계도 학습"
+
+msgctxt "admin"
+msgid "Counter sale to NPC"
+msgstr "상점에서 NPC에게 판매"
+
+msgctxt "admin"
+msgid "Purchase from NPC"
+msgstr "NPC에게서 구매"
+
+msgctxt "admin"
+msgid "NPC shopping"
+msgstr "NPC 쇼핑"
+
+msgctxt "admin"
+msgid "Player shop counter"
+msgstr "플레이어 상점 가판대"
+
+msgctxt "admin"
+msgid "Barter"
+msgstr "물물교환"
+
+msgctxt "admin"
+msgid "House lease"
+msgstr "주택 임대"
+
+msgctxt "admin"
+msgid "Inn rental"
+msgstr "여관 임대"
+
+msgctxt "admin"
+msgid "House market"
+msgstr "부동산 시장"
+
+msgctxt "admin"
+msgid "Reclaim compensation"
+msgstr "수용 보상금"
+
+msgctxt "admin"
+msgid "Building purchase"
+msgstr "건물 구매"
+
+msgctxt "admin"
+msgid "Bounty"
+msgstr "현상금"
+
+msgctxt "admin"
+msgid "Bail"
+msgstr "보석금"
+
+msgctxt "admin"
+msgid "Slave sale"
+msgstr "노예 판매"
+
+msgctxt "admin"
+msgid "Slave purchase"
+msgstr "노예 구매"
+
+msgctxt "admin"
+msgid "Animal purchase"
+msgstr "동물 구매"
+
+msgctxt "admin"
+msgid "Dialogue reward"
+msgstr "대화 보상"
+
+msgctxt "admin"
+msgid "Dialogue fee"
+msgstr "대화 비용"
+
+msgctxt "admin"
+msgid "Plastic surgery"
+msgstr "성형 수술"
+
+msgctxt "admin"
+msgid "Bed rental"
+msgstr "침대 대여"
+
+msgctxt "admin"
+msgid "Cash deposit"
+msgstr "현금 입금"
+
+msgctxt "admin"
+msgid "Admin adjustment"
+msgstr "관리자 조정"
+
+msgctxt "admin"
+msgid "Clan merger"
+msgstr "클랜 합병"
+
+msgctxt "admin"
+msgid "Purse merger"
+msgstr "자금 통합"
+
+msgctxt "admin"
+msgid "City buyback"
+msgstr "도시 매입"
+
+msgctxt "admin"
+msgid "Absolute jump (1h)"
+msgstr "금액 급증(1시간)"
+
+msgctxt "admin"
+msgid "Relative jump (1h)"
+msgstr "증가율 급등(1시간)"
+
+msgctxt "admin"
+msgid "From zero (1h)"
+msgstr "0에서 증가(1시간)"
+
+msgctxt "admin"
+msgid "Unknown"
+msgstr "알 수 없음"
+
+msgctxt "admin"
+msgid "Unattributed"
+msgstr "출처 불명"
+
+msgctxt "admin"
+msgid "+{1} cats in {2} min (top source: {3})"
+msgstr "{2}분간 +{1}캣(주요 출처: {3})"
+
+msgctxt "admin"
+msgid "Collecting snapshots (every 5 minutes)"
+msgstr "5분마다 데이터 수집 중"
+
+msgctxt "admin"
+msgid "Circulating player cats over time"
+msgstr "플레이어 캣 유통량 추이"
+
+msgctxt "admin"
+msgid "No daily records yet"
+msgstr "아직 일별 기록 없음"
+
+msgctxt "admin"
+msgid "Daily inflows and outflows"
+msgstr "일별 유입 및 유출"
+
+msgctxt "admin"
+msgid "{1} inflows: {2}"
+msgstr "{1} 유입: {2}"
+
+msgctxt "admin"
+msgid "{1} outflows: {2}"
+msgstr "{1} 유출: {2}"
+
+msgctxt "admin"
+msgid "No daily player GDP records for this window."
+msgstr "이 기간의 일별 플레이어 GDP 기록이 없습니다."
+
+msgctxt "admin"
+msgid "Daily player GDP in cats"
+msgstr "일별 플레이어 GDP(캣)"
+
+msgctxt "admin"
+msgid "{1} UTC: {2} cats"
+msgstr "{1} UTC: {2}캣"
+
+msgctxt "admin"
+msgid "Unknown day"
+msgstr "날짜 미상"
+
+msgctxt "admin"
+msgid "All daily player GDP values are 0 in this window."
+msgstr "이 기간의 일별 플레이어 GDP는 모두 0입니다."
+
+msgctxt "admin"
+msgid "{1}d UTC window including today so far"
+msgstr "오늘 현재까지 포함한 {1}일간(UTC)"
+
+msgctxt "admin"
+msgid "Player GDP data is unavailable."
+msgstr "플레이어 GDP 데이터가 없습니다."
+
+msgctxt "admin"
+msgid "Player GDP trend is unavailable."
+msgstr "플레이어 GDP 추이를 확인할 수 없습니다."
+
+msgctxt "admin"
+msgid "Player GDP breakdown is unavailable."
+msgstr "플레이어 GDP 내역을 확인할 수 없습니다."
+
+msgctxt "admin"
+msgid "Player GDP ({1}d)"
+msgstr "플레이어 GDP({1}일)"
+
+msgctxt "admin"
+msgid "Fixed-price player output minus inputs in cats (UTC, NPCs and reserved host excluded)."
+msgstr "고정 가격 기준 플레이어 생산액에서 투입액을 뺀 값입니다(캣, UTC, NPC와 호스트 예약 슬롯 제외)."
+
+msgctxt "admin"
+msgid "Growth vs prior {1}d"
+msgstr "이전 {1}일 대비 성장률"
+
+msgctxt "admin"
+msgid "Unavailable"
+msgstr "확인 불가"
+
+msgctxt "admin"
+msgid "Prior equal UTC period is unavailable or not positive (retention is 30 days, so 30d growth is unavailable)."
+msgstr "직전 동일 기간(UTC)의 값이 없거나 0 이하입니다. 기록 보관 기간이 30일이라 30일 성장률은 제공되지 않습니다."
+
+msgctxt "admin"
+msgid "Percent change in player GDP versus the prior {1}-day UTC period."
+msgstr "직전 {1}일(UTC) 대비 플레이어 GDP 변동률입니다."
+
+msgctxt "admin"
+msgid "Per member"
+msgstr "구성원당"
+
+msgctxt "admin"
+msgid "Player GDP divided by {1} current player faction members."
+msgstr "플레이어 GDP를 현재 플레이어 세력 구성원 {1}명으로 나눈 값입니다."
+
+msgctxt "admin"
+msgid "No current player faction members."
+msgstr "현재 플레이어 세력에 구성원이 없습니다."
+
+msgctxt "admin"
+msgid "Wealth / GDP"
+msgstr "자산 / GDP"
+
+msgctxt "admin"
+msgid "Current total faction wealth divided by player GDP. Unavailable when GDP is 0 or negative."
+msgstr "현재 세력 총자산을 플레이어 GDP로 나눈 값입니다. GDP가 0 이하면 제공되지 않습니다."
+
+msgctxt "admin"
+msgid "Current total wealth ({1} cats) divided by player GDP over this window."
+msgstr "현재 총자산({1}캣)을 이 기간의 플레이어 GDP로 나눈 값입니다."
+
+msgctxt "admin"
+msgid "Mining"
+msgstr "채광"
+
+msgctxt "admin"
+msgid "Net output from player mining and resource nodes (finished item value minus recipe inputs)."
+msgstr "플레이어 채광 및 자원 거점의 순생산액(완제품 가치에서 재료비 차감)입니다."
+
+msgctxt "admin"
+msgid "Agriculture"
+msgstr "농업"
+
+msgctxt "admin"
+msgid "Net output from player farming (harvested crops minus physical irrigation supplies drawn)."
+msgstr "플레이어 농업 순생산액(수확량에서 실제 관개용품 사용량 차감)입니다."
+
+msgctxt "admin"
+msgid "Manufacturing"
+msgstr "제조업"
+
+msgctxt "admin"
+msgid "Net output from player crafting and smelting (finished item value minus consumed inputs)."
+msgstr "플레이어 제작 및 제련 순생산액(완제품 가치에서 소모한 재료비 차감)입니다."
+
+msgctxt "admin"
+msgid "Construction"
+msgstr "건설업"
+
+msgctxt "admin"
+msgid "House assessment minus required materials for new player builds (excludes upgrades, repairs, and free builds)."
+msgstr "플레이어 신축 건물 평가액에서 필요 자재비를 뺀 값입니다. 업그레이드, 수리, 무료 건설은 제외됩니다."
+
+msgctxt "admin"
+msgid "Members"
+msgstr "구성원"
+
+msgctxt "admin"
+msgid "GDP"
+msgstr "GDP"
+
+msgctxt "admin"
+msgid "Share"
+msgstr "비중"
+
+msgctxt "admin"
+msgid "Growth"
+msgstr "성장률"
+
+msgctxt "admin"
+msgid "Imports*"
+msgstr "수입*"
+
+msgctxt "admin"
+msgid "Exports*"
+msgstr "수출*"
+
+msgctxt "admin"
+msgid "Trade balance*"
+msgstr "무역 수지*"
+
+msgctxt "admin"
+msgid "Prior equal period unavailable"
+msgstr "직전 동일 기간 데이터 없음"
+
+msgctxt "admin"
+msgid "Growth vs prior {1}-day UTC period"
+msgstr "직전 {1}일(UTC) 대비 성장률"
+
+msgctxt "admin"
+msgid "Unavailable when GDP is 0 or negative (wealth: {1} cats)"
+msgstr "GDP가 0 이하면 확인 불가(자산: {1}캣)"
+
+msgctxt "admin"
+msgid "Wealth: {1} cats"
+msgstr "자산: {1}캣"
+
+msgctxt "admin"
+msgid "No player GDP activity recorded in this window."
+msgstr "이 기간에 플레이어 GDP 관련 활동이 없습니다."
+
+msgctxt "admin"
+msgid "Circulating cats"
+msgstr "유통 중인 캣"
+
+msgctxt "admin"
+msgid "Active factions + own-purse shops + reserved host. Excludes dissolved factions."
+msgstr "활성 세력 + 독립 자금 상점 + 호스트 예약 슬롯. 해산한 세력은 제외됩니다."
+
+msgctxt "admin"
+msgid "Total cats in active player faction purses. The number in parentheses is the count of active factions."
+msgstr "활성 플레이어 세력의 보유 캣 합계입니다. 괄호 안은 활성 세력 수입니다."
+
+msgctxt "admin"
+msgid "Own-purse shops"
+msgstr "독립 자금 상점"
+
+msgctxt "admin"
+msgid "Cats held separately on code-mod squads with OwnPurse enabled, instead of sharing the faction purse. Excludes dissolved factions."
+msgstr "코드 모드에서 OwnPurse를 켠 분대가 세력과 별도로 보유한 캣입니다. 해산한 세력은 제외됩니다."
+
+msgctxt "admin"
+msgid "Reserved host"
+msgstr "호스트 예약 슬롯"
+
+msgctxt "admin"
+msgid "Cats in the empty host faction slot (ordinal 0) when unplayed in Clans mode. Excluded from active factions and GDP."
+msgstr "클랜 모드에서 비어 있는 호스트 세력 슬롯(0)의 캣입니다. 활성 세력과 GDP에 포함되지 않습니다."
+
+msgctxt "admin"
+msgid "Dissolved (inactive)"
+msgstr "해산(비활성)"
+
+msgctxt "admin"
+msgid "Cats left on dissolved factions, including any squad own-purse balances. Excluded from circulating cats."
+msgstr "해산한 세력의 잔액으로 분대 독립 자금도 포함합니다. 유통량에서는 제외됩니다."
+
+msgctxt "admin"
+msgid "Inflows ({1}d)"
+msgstr "유입({1}일)"
+
+msgctxt "admin"
+msgid "Cats created into player circulation during this window (UTC)."
+msgstr "이 기간(UTC)에 생성되어 플레이어에게 유통된 캣입니다."
+
+msgctxt "admin"
+msgid "Outflows ({1}d)"
+msgstr "유출({1}일)"
+
+msgctxt "admin"
+msgid "Cats destroyed or paid out to NPC sinks during this window (UTC)."
+msgstr "이 기간(UTC)에 소멸하거나 NPC에게 지급된 캣입니다."
+
+msgctxt "admin"
+msgid "Transfers ({1}d)"
+msgstr "이체({1}일)"
+
+msgctxt "admin"
+msgid "Internal player-to-player cat moves during this window (zero net creation)."
+msgstr "이 기간의 플레이어 간 캣 이동입니다(순증가 없음)."
+
+msgctxt "admin"
+msgid "Actual balance change minus inflows, outflows, and dissolved exits inside loaded worlds. 0 means all changes are accounted for."
+msgstr "불러온 세계의 실제 잔액 변동에서 유입, 유출, 해산 효과를 뺀 값입니다. 0이면 모든 변동이 설명됩니다."
+
+msgctxt "admin"
+msgid "Baseline resets"
+msgstr "기준 잔액 초기화"
+
+msgctxt "admin"
+msgid "Starting balance resets from save loads, imports, or restarts with a different circulating balance (summed across UTC days)."
+msgstr "불러오기, 가져오기, 재시작으로 유통 잔액이 달라져 시작 잔액을 초기화한 횟수의 합계입니다(UTC 일 기준)."
+
+msgctxt "admin"
+msgid "Window: {1} to {2} UTC."
+msgstr "기간: {1}~{2} UTC."
+
+msgctxt "admin"
+msgid "Kind"
+msgstr "유형"
+
+msgctxt "admin"
+msgid "Source"
+msgstr "출처"
+
+msgctxt "admin"
+msgid "Cats"
+msgstr "캣"
+
+msgctxt "admin"
+msgid "Transactions"
+msgstr "거래 수"
+
+msgctxt "admin"
+msgid "Units"
+msgstr "수량"
+
+msgctxt "admin"
+msgid "No flows recorded in this window."
+msgstr "이 기간의 자금 흐름 기록이 없습니다."
+
+msgctxt "admin"
+msgid "Channel"
+msgstr "채널"
+
+msgctxt "admin"
+msgid "Deals"
+msgstr "거래 건수"
+
+msgctxt "admin"
+msgid "Delivered"
+msgstr "전달됨"
+
+msgctxt "admin"
+msgid "Consumed"
+msgstr "소비됨"
+
+msgctxt "admin"
+msgid "Buyback cats"
+msgstr "재구매액(캣)"
+
+msgctxt "admin"
+msgid "No trades recorded in this window."
+msgstr "이 기간의 거래 기록이 없습니다."
+
+msgctxt "admin"
+msgid "Factions"
+msgstr "세력"
+
+msgctxt "admin"
+msgid "Active player factions included in the wealth distribution."
+msgstr "자산 분포에 포함된 활성 플레이어 세력입니다."
+
+msgctxt "admin"
+msgid "Gini"
+msgstr "지니 계수"
+
+msgctxt "admin"
+msgid "Wealth inequality index from 0 (equal) to 1 (all wealth held by one faction)."
+msgstr "0(평등)에서 1(한 세력의 자산 독점) 사이의 자산 불평등 지수입니다."
+
+msgctxt "admin"
+msgid "Median (p50)"
+msgstr "중앙값(p50)"
+
+msgctxt "admin"
+msgid "Middle active faction wealth (purse plus own-purse shops)."
+msgstr "활성 세력 자산의 중앙값입니다(세력 자금과 독립 상점 자금 합계)."
+
+msgctxt "admin"
+msgid "90th percentile wealth: 90% of active factions hold this amount or less."
+msgstr "90번째 백분위수입니다. 활성 세력의 90%가 이 금액 이하를 보유합니다."
+
+msgctxt "admin"
+msgid "Mean"
+msgstr "평균"
+
+msgctxt "admin"
+msgid "Average total wealth per active faction."
+msgstr "활성 세력당 평균 총자산입니다."
+
+msgctxt "admin"
+msgid "Top 1 share"
+msgstr "1위 비중"
+
+msgctxt "admin"
+msgid "Share of active faction wealth held by the richest faction."
+msgstr "활성 세력 총자산 중 가장 부유한 세력의 비중입니다."
+
+msgctxt "admin"
+msgid "Top 10% share"
+msgstr "상위 10% 비중"
+
+msgctxt "admin"
+msgid "Share of active faction wealth held by the richest 10% of factions (at least 1)."
+msgstr "활성 세력 총자산 중 가장 부유한 상위 10%(최소 한 세력)의 비중입니다."
+
+msgctxt "admin"
+msgid "Own purse"
+msgstr "독립 자금"
+
+msgctxt "admin"
+msgid "Total"
+msgstr "합계"
+
+msgctxt "admin"
+msgid "In today"
+msgstr "오늘 유입"
+
+msgctxt "admin"
+msgid "Out today"
+msgstr "오늘 유출"
+
+msgctxt "admin"
+msgid "No active player factions."
+msgstr "활성 플레이어 세력이 없습니다."
+
+msgctxt "admin"
+msgid "Item"
+msgstr "아이템"
+
+msgctxt "admin"
+msgid "Net cashflow"
+msgstr "순현금흐름"
+
+msgctxt "admin"
+msgid "Sell rev"
+msgstr "판매 수익"
+
+msgctxt "admin"
+msgid "Sell units"
+msgstr "판매 수량"
+
+msgctxt "admin"
+msgid "Sold to NPCs"
+msgstr "NPC 대상 매출"
+
+msgctxt "admin"
+msgid "Sold to players"
+msgstr "플레이어 대상 매출"
+
+msgctxt "admin"
+msgid "Buy spend"
+msgstr "구매 지출"
+
+msgctxt "admin"
+msgid "Buy units"
+msgstr "구매 수량"
+
+msgctxt "admin"
+msgid "Reversals"
+msgstr "취소액"
+
+msgctxt "admin"
+msgid "Avg sell"
+msgstr "평균 판매가"
+
+msgctxt "admin"
+msgid "Avg buy"
+msgstr "평균 구매가"
+
+msgctxt "admin"
+msgid "Other items"
+msgstr "기타 아이템"
+
+msgctxt "admin"
+msgid "No player item trades recorded in this window."
+msgstr "이 기간의 플레이어 아이템 거래 기록이 없습니다."
+
+msgctxt "admin"
+msgid "Triggers in {1} min: ≥ {2} cats gained, ≥ {3} cats and ≥ {4} growth, or ≥ {5} cats from zero. Cooldown: {6} min unless the gain doubles."
+msgstr "{1}분 내 증가액이 {2}캣 이상, {3}캣 이상이면서 증가율이 {4} 이상, 또는 0에서 {5}캣 이상이면 경고합니다. 증가액이 두 배가 되지 않으면 {6}분간 재경고하지 않습니다."
+
+msgctxt "admin"
+msgid "Time (UTC)"
+msgstr "시각(UTC)"
+
+msgctxt "admin"
+msgid "Delta"
+msgstr "변동액"
+
+msgctxt "admin"
+msgid "From"
+msgstr "시작"
+
+msgctxt "admin"
+msgid "To"
+msgstr "종료"
+
+msgctxt "admin"
+msgid "Top source"
+msgstr "주요 출처"
+
+msgctxt "admin"
+msgid "Net transfers"
+msgstr "순이체"
+
+msgctxt "admin"
+msgid "Detail"
+msgstr "세부 정보"
+
+msgctxt "admin"
+msgid "No unusual wealth growth alerts recorded in the last 30 days."
+msgstr "지난 30일간 비정상 자산 증가 경고가 없습니다."
+
+msgctxt "admin"
+msgid "Economy monitoring is unavailable."
+msgstr "경제 모니터링을 사용할 수 없습니다."
+
+msgctxt "admin"
+msgid "Expected change = inflows - outflows - dissolvedExits. Unattributed = (endCats - startCats) - expected change, measured continuously per loaded world. Server restarts, save loads, and imports reset the live baseline (counted in baselineResets)."
+msgstr "예상 변동액 = 유입 − 유출 − 해산에 따른 이탈액. 출처 불명 금액 = 종료 잔액 − 시작 잔액 − 예상 변동액. 불러온 세계별로 계속 측정합니다. 서버 재시작, 불러오기, 가져오기 시 기준 잔액을 초기화하고 횟수를 기록합니다."
+
+msgctxt "admin"
+msgid "Gross player sales revenue minus gross player purchase spend per item record over the selected window, with same-window trade buybacks subtracted as reversals. Does not include crafting, looting, or prior inventory cost basis."
+msgstr "선택한 기간의 아이템별 플레이어 총판매액에서 총구매액을 빼고 같은 기간의 재구매를 거래 취소로 반영합니다. 제작, 약탈, 기존 재고 원가는 제외됩니다."
+
+msgctxt "admin"
+msgid "Missing X-Meitou header."
+msgstr "X-Meitou 헤더가 없습니다."
+
+msgctxt "admin"
+msgid "Upload exceeds the 512 MB limit."
+msgstr "업로드 용량이 512MB 제한을 초과했습니다."
+
+msgctxt "admin"
+msgid "Another save upload is already in progress."
+msgstr "다른 저장 파일을 업로드하는 중입니다."
+
+msgctxt "admin"
+msgid "Upload was cancelled."
+msgstr "업로드를 취소했습니다."
+
+msgctxt "admin"
+msgid "That folder already exists and is not a save slot."
+msgstr "해당 폴더가 이미 존재하며 저장 슬롯이 아닙니다."
+
+msgctxt "admin"
+msgid "A save with that name already exists."
+msgstr "같은 이름의 저장 파일이 이미 있습니다."
+
+msgctxt "admin"
+msgid "A save or load is in progress. Try again in a moment."
+msgstr "저장하거나 불러오는 중입니다. 잠시 후 다시 시도하세요."
+
+msgctxt "admin"
+msgid "Zip archive must contain quick.save at the root or inside a single top-level folder."
+msgstr "quick.save는 ZIP 루트에 있거나 유일한 최상위 폴더 바로 아래에 있어야 합니다."
+
+msgctxt "admin"
+msgid "Zip archive contains a reserved file name."
+msgstr "ZIP에 예약된 파일 이름이 있습니다."
+
+msgctxt "admin"
+msgid "Zip archive contains an invalid path."
+msgstr "ZIP에 잘못된 경로가 있습니다."
+
+msgctxt "admin"
+msgid "Zip archive must contain quick.save."
+msgstr "ZIP에 quick.save가 있어야 합니다."
+
+msgctxt "admin"
+msgid "Zip archive must not contain symbolic links."
+msgstr "ZIP에는 심볼릭 링크를 넣을 수 없습니다."
+
+msgctxt "admin"
+msgid "Zip archive contains more than 50000 files."
+msgstr "ZIP에 파일이 50,000개 넘게 있습니다."
+
+msgctxt "admin"
+msgid "Zip archive is empty."
+msgstr "ZIP이 비어 있습니다."
+
+msgctxt "admin"
+msgid "Extracted save exceeds the 2 GB limit."
+msgstr "압축을 푼 저장 데이터가 2GB 제한을 초과했습니다."
+
+msgctxt "admin"
+msgid "Save name cannot be empty."
+msgstr "저장 이름을 입력하세요."
+
+msgctxt "admin"
+msgid "Save name is invalid or nested too deeply."
+msgstr "저장 이름이 잘못되었거나 폴더 단계가 너무 깊습니다."
+
+msgctxt "admin"
+msgid "Save name cannot start with a dot or use a temporary folder name."
+msgstr "저장 이름은 점으로 시작하거나 임시 폴더 이름을 사용할 수 없습니다."
+
+msgctxt "admin"
+msgid "Save name cannot be placed inside another save slot."
+msgstr "다른 저장 슬롯 안에 저장할 수 없습니다."
+
+msgctxt "admin"
+msgid "Central Directory corrupt."
+msgstr "ZIP 중앙 디렉터리가 손상되었습니다."
+
+msgctxt "admin"
+msgid "End of Central Directory record could not be found."
+msgstr "ZIP 중앙 디렉터리의 끝 레코드를 찾을 수 없습니다."
+
+msgctxt "admin"
+msgid "error: save or stop already in progress"
+msgstr "이미 저장 중이거나 서버를 종료하고 있습니다."
+
+msgctxt "admin"
+msgid "error: save or stop in progress"
+msgstr "저장 중이거나 서버를 종료하고 있습니다."
+
+msgctxt "admin"
+msgid "error: save timed out"
+msgstr "저장 시간이 초과되었습니다."
+
+msgctxt "admin"
+msgid "error: server hub is not running"
+msgstr "서버 허브가 실행 중이 아닙니다."
+
+msgctxt "admin"
+msgid "error: Busy"
+msgstr "현재 서버에서 처리할 수 없습니다."
+
+msgctxt "admin"
+msgid "error: BadText"
+msgstr "이름이나 텍스트가 잘못되었습니다."
+
+msgctxt "admin"
+msgid "error: NoSuchSave"
+msgstr "저장 파일을 찾을 수 없습니다."
+
+msgctxt "admin"
+msgid "error: NoSuchPlayer"
+msgstr "플레이어를 찾을 수 없습니다."
+
+msgctxt "admin"
+msgid "error: Protected"
+msgstr "보호된 플레이어입니다."
+
+msgctxt "admin"
+msgid "error: NoModerationFile"
+msgstr "관리 기록 파일을 읽거나 쓸 수 없습니다. 변경된 내용은 없습니다."
+
+msgctxt "admin"
+msgid "announced"
+msgstr "공지를 보냈습니다."
+
+msgctxt "admin"
+msgid "error: Failed"
+msgstr "작업에 실패했습니다. 서버 로그를 확인하세요."
+
+msgctxt "admin"
+msgid "Muted {1}."
+msgstr "{1} 님을 음소거했습니다."
+
+msgctxt "admin"
+msgid "Unmuted {1}."
+msgstr "{1} 님의 음소거를 해제했습니다."
+
+msgctxt "admin"
+msgid "Kicked {1}."
+msgstr "{1} 님을 추방했습니다."
+
+msgctxt "admin"
+msgid "Warned {1}."
+msgstr "{1} 님에게 경고했습니다."
+
+msgctxt "admin"
+msgid "Banned {1}."
+msgstr "{1} 님을 차단했습니다."
+
+msgctxt "admin"
+msgid "Unbanned {1}."
+msgstr "{1} 님의 차단을 해제했습니다."
+
+msgctxt "admin"
+msgid "Zip archive contains a duplicate entry: {1}."
+msgstr "ZIP 파일에 중복 항목이 있습니다({1})."
+
+msgctxt "admin"
+msgid "Zip archive contains an invalid path: {1}."
+msgstr "ZIP 파일에 잘못된 경로가 있습니다({1})."
+
+msgctxt "admin"
+msgid "Invalid quick.save: {1}"
+msgstr "quick.save 파일이 잘못되었습니다. {1}"
+
+msgctxt "admin"
+msgid "Could not install save: {1}"
+msgstr "저장 파일을 설치할 수 없습니다. {1}"

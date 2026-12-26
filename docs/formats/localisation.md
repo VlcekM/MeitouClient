@@ -118,6 +118,13 @@ Addresses are `kenshi_x64.exe` (1.0.68).
 - **New-game option help**: `NewGameHelpCatalog` reads the installed English `main.pot` source references and passes the exact msgid through `Loc.Tr`; no paraphrases or translated paragraphs are embedded. Missing translations fall back to the original English; a missing template leaves help empty. Font resources use the active locale overlay.
 - All text files are read and written as UTF-8, except `settings.cfg`: without a byte order mark it is edited as Latin-1, so its bytes are kept.
 
+## Server dashboard
+
+The [web admin page](../dedicated-server.md#web-administration) uses the built-in catalogs with `msgctxt "admin"`.
+Mark static captions with `data-tr`. The page also translates `aria-label`, `placeholder` and `alt` at startup.
+Use `tr("English text {1}", value)` for dynamic captions and keep command values separate from labels.
+The authenticated `/api/languages` route returns the built-in language tags and only the selected dashboard messages.
+
 ## Code mods' catalogues
 
 - **Observed** (installed KenshiLib plugin mods BetterLooting, BuildingSearchBar, JobManagement, MapMarkers, SquadAutonomy, read with a

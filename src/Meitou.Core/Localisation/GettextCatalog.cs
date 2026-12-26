@@ -88,6 +88,16 @@ public sealed class GettextCatalog
     public IEnumerable<KeyValuePair<string, string>> Messages => _messages.Select(m => new KeyValuePair<string, string>(m.Key, m.Value[0]));
 
     /// <summary>
+    /// The first form of each message in one context, keyed by its English text alone.
+    /// </summary>
+    internal Dictionary<string, string> MessagesIn(string context)
+    {
+        string prefix = context + ContextSeparator;
+        return Messages.Where(m => m.Key.StartsWith(prefix, StringComparison.Ordinal))
+            .ToDictionary(m => m.Key[prefix.Length..], m => m.Value, StringComparer.Ordinal);
+    }
+
+    /// <summary>
     /// Puts <paramref name="later"/>'s messages over this catalog's (a later file overrides an earlier one); the plural rule stays.
     /// </summary>
     public void Add(GettextCatalog later)
