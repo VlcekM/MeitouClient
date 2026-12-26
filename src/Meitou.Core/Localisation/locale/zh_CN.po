@@ -12507,6 +12507,12 @@ msgstr "酒馆新兵补充"
 msgid "Depleted generic bar recruit squads in living towns are replenished after this many game hours (0: never)."
 msgstr "存活城镇中耗尽的普通酒馆新兵小队将在指定游戏小时后补充（0：从不）。"
 
+msgid "Bar recruit despawn"
+msgstr "酒馆新兵离去"
+
+msgid "Unhired generic bar recruits in living towns despawn after this many game hours to free their slot (0: never)."
+msgstr "存活城镇中未被雇佣的普通酒馆新兵将在指定游戏小时后消失以腾出名额（0：从不）。"
+
 msgid "Offer to spar"
 msgstr "邀请切磋"
 

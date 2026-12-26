@@ -268,6 +268,12 @@ sealed class GameOptions
     public float BarRecruitRespawn { get; set; } = Simulation.ServerScaling.Default.BarRecruitRespawnHours;
 
     /// <summary>
+    /// Unhired generic bar recruits in living non-player towns despawn after this many game hours to free their slot
+    /// (<c>--bar-recruit-despawn</c>, with <c>--server</c>; <see cref="Simulation.ServerScaling.BarRecruitDespawnHours"/>); 0: never.
+    /// </summary>
+    public float BarRecruitDespawn { get; set; } = Simulation.ServerScaling.Default.BarRecruitDespawnHours;
+
+    /// <summary>
     /// An NPC whose worn gear a player took gets new gear in the emptied slots after this many game hours
     /// (<c>--npc-redress</c>, with <c>--server</c>; <see cref="Simulation.ServerScaling.NpcRedressHours"/>); 0: never.
     /// </summary>
@@ -1531,6 +1537,9 @@ sealed class GameOptions
             case "--bar-recruit-respawn":
                 g.BarRecruitRespawn = ParseRespawnHours(Next(), a);
                 break;
+            case "--bar-recruit-despawn":
+                g.BarRecruitDespawn = ParseRespawnHours(Next(), a);
+                break;
             case "--npc-redress":
                 g.NpcRedress = ParseRespawnHours(Next(), a);
                 break;
@@ -1978,6 +1987,7 @@ sealed class GameOptions
             LootRespawnHours = LootRespawn,
             UniqueRespawnHours = UniqueRespawn,
             BarRecruitRespawnHours = BarRecruitRespawn,
+            BarRecruitDespawnHours = BarRecruitDespawn,
             NpcRedressHours = NpcRedress,
             BossRegearHours = BossRegear,
             TownGuardRespawnHours = TownGuardRespawn,

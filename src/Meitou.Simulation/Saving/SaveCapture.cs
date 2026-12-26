@@ -1432,6 +1432,7 @@ public static partial class SaveCapture
         FormerUniqueSave.Write(g, cold);
         StrippedGearSave.Write(g, cold);
         NpcRecoverySave.Write(g, cold);
+        BarRecruitSave.Write(g, cold);
         SlaveSave.Write(g, cold, data);
         SavedKit.WriteHiddenSlots(g, cold);
         SavedKit.WriteHeadgearHair(g, cold);

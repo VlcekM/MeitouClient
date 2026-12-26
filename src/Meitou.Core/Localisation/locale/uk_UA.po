@@ -11663,6 +11663,12 @@ msgstr "Відновлення рекрутів у барах"
 msgid "Depleted generic bar recruit squads in living towns are replenished after this many game hours (0: never)."
 msgstr "Вичерпані звичайні загони рекрутів у барах живих міст поповнюються через стільки ігрових годин (0: ніколи)."
 
+msgid "Bar recruit despawn"
+msgstr "Зникнення рекрутів у барах"
+
+msgid "Unhired generic bar recruits in living towns despawn after this many game hours to free their slot (0: never)."
+msgstr "Ненайняті звичайні рекрути в барах живих міст зникають через стільки ігрових годин, звільняючи своє місце (0: ніколи)."
+
 msgid "Offer to spar"
 msgstr "Запропонувати спаринг"
 

@@ -11701,6 +11701,12 @@ msgstr "Ripopolamento reclute da bar"
 msgid "Depleted generic bar recruit squads in living towns are replenished after this many game hours (0: never)."
 msgstr "Le squadre generiche di reclute da bar esaurite nelle città attive vengono ripristinate dopo queste ore di gioco (0: mai)."
 
+msgid "Bar recruit despawn"
+msgstr "Rimozione reclute da bar"
+
+msgid "Unhired generic bar recruits in living towns despawn after this many game hours to free their slot (0: never)."
+msgstr "Le reclute generiche da bar non assoldate nelle città attive scompaiono dopo queste ore di gioco per liberare il loro posto (0: mai)."
+
 msgid "Offer to spar"
 msgstr "Proponi un duello amichevole"
 

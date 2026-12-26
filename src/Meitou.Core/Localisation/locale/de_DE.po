@@ -11695,6 +11695,12 @@ msgstr "Bar-Rekruten-Nachschub"
 msgid "Depleted generic bar recruit squads in living towns are replenished after this many game hours (0: never)."
 msgstr "Ausgedünnte allgemeine Bar-Rekrutentrupps in lebenden Städten werden nach so vielen Spielstunden aufgefüllt (0: nie)."
 
+msgid "Bar recruit despawn"
+msgstr "Bar-Rekruten-Wechsel"
+
+msgid "Unhired generic bar recruits in living towns despawn after this many game hours to free their slot (0: never)."
+msgstr "Nicht angeheuerte allgemeine Bar-Rekruten in lebenden Städten verschwinden nach so vielen Spielstunden, um ihren Platz freizugeben (0: nie)."
+
 msgid "Offer to spar"
 msgstr "Zum Sparring einladen"
 

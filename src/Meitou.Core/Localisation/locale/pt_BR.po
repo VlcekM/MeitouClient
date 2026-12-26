@@ -12117,6 +12117,12 @@ msgstr "Reposição de recrutas de bar"
 msgid "Depleted generic bar recruit squads in living towns are replenished after this many game hours (0: never)."
 msgstr "Esquadrões genéricos de recrutas de bar esgotados em cidades vivas são repostos após tantas horas de jogo (0: nunca)."
 
+msgid "Bar recruit despawn"
+msgstr "Desaparecimento de recrutas de bar"
+
+msgid "Unhired generic bar recruits in living towns despawn after this many game hours to free their slot (0: never)."
+msgstr "Recrutas genéricos de bar não contratados em cidades vivas desaparecem após tantas horas de jogo para liberar sua vaga (0: nunca)."
+
 msgid "Offer to spar"
 msgstr "Propor duelo de treino"
 

@@ -1,6 +1,7 @@
 using Meitou.Data;
 using Meitou.Data.Fcs;
 using Meitou.Data.Gameplay;
+using Meitou.Data.Gameplay.Dialogue;
 using Meitou.Simulation.Factions;
 
 namespace Meitou.Simulation.Population;
@@ -30,19 +31,25 @@ internal sealed class BarRecruitRespawn(PopulationSystem population, PopulationD
     /// </summary>
     readonly Dictionary<string, SquadTemplate> _templates = new(StringComparer.Ordinal);
     /// <summary>
+    /// Cached check of whether a character record in a bar squad template has a recruitment dialogue action (immutable game data).
+    /// </summary>
+    readonly Dictionary<(string RecordId, string TemplateId, bool Leader), bool> _canRecruit = new();
+    /// <summary>
     /// The living pinned platoons of each town, by site, as this step found them: one walk for all the towns. A town's replenishing changes only its
     /// own, after they were read.
     /// </summary>
     ILookup<int, Platoon>? _townPlatoons;
 
     /// <summary>
-    /// Checks every loaded living non-player town in site order: clears its clock while generic bar squads are full, starts the clock when depleted,
-    /// and replenishes missing generic bar squads once <see cref="World.BarRecruitRespawnHours"/> have elapsed.
+    /// Checks every loaded living non-player town in site order: despawns expired unhired generic bar recruits when
+    /// <see cref="World.BarRecruitDespawnHours"/> is set, clears the town's replenishment clock while generic bar squads are full, starts the clock
+    /// when depleted, and replenishes missing generic bar squads once <see cref="World.BarRecruitRespawnHours"/> have elapsed.
     /// </summary>
     internal void Step(World world)
     {
-        double hours = world.BarRecruitRespawnHours;
-        if (hours <= 0) return;
+        double respawnHours = world.BarRecruitRespawnHours;
+        double despawnHours = world.BarRecruitDespawnHours;
+        if (respawnHours <= 0 && despawnHours <= 0) return;
 
         _townPlatoons = world.Platoons.All.Where(IsTownPlatoon).ToLookup(p => p.Origin);
         for (int i = 0; i < data.Sites.Count; i++)
@@ -57,6 +64,9 @@ internal sealed class BarRecruitRespawn(PopulationSystem population, PopulationD
             var barEntries = PopulationSystem.BarEntries(site.Town, townFactionRecord);
             if (barEntries.Count == 0) continue;
 
+            if (despawnHours > 0) DespawnExpired(world, site, barEntries, despawnHours);
+            if (respawnHours <= 0) continue;
+
             var missing = MissingGeneric(world, site, barEntries);
             if (missing is null)
             {
@@ -70,11 +80,96 @@ internal sealed class BarRecruitRespawn(PopulationSystem population, PopulationD
                 continue;
             }
 
-            if (world.GameHours - pools.BarRecruitsSince < hours) continue;
+            if (world.GameHours - pools.BarRecruitsSince < respawnHours) continue;
 
             Replenish(world, site, missing);
             pools.BarRecruitsSince = -1;
         }
+    }
+
+    /// <summary>
+    /// Stamps unhired generic bar recruits in <paramref name="site"/> on first sight and despawns any that remain unhired and idle after
+    /// <paramref name="despawnHours"/> game hours so their slot opens for replenishment.
+    /// </summary>
+    void DespawnExpired(World world, TownSite site, List<RecordLink> barEntries, double despawnHours)
+    {
+        Dictionary<string, SquadTemplate>? generic = null;
+        foreach (var entry in barEntries)
+        {
+            if (data.Db.Find(entry.Id) is not { } record || !SquadFactory.IsTemplate(record) || HasUnique(record)) continue;
+
+            (generic ??= new(StringComparer.Ordinal))[record.StringId] = TemplateOf(record);
+        }
+
+        if (generic is null) return;
+
+        int despawned = 0;
+        var table = world.Characters;
+        foreach (var squad in LivingSquads(world, site.Index))
+        {
+            if (!generic.TryGetValue(squad.TemplateId, out var template)) continue;
+
+            for (int m = squad.Members.Count - 1; m >= 0; m--)
+            {
+                var id = squad.Members[m];
+                if (!table.TryResolveNext(id, out int slot) || !table.Next[slot].Alive) continue;
+                if (table.Cold(slot) is not { IsPlayer: false, DiedTick: < 0 } cold) continue;
+                if (!IsGenericRecruit(cold, squad, template, squad.Leader == id)) continue;
+
+                if (cold.BarRecruitSince < 0)
+                {
+                    cold.BarRecruitSince = world.GameHours;
+                    continue;
+                }
+
+                if (world.GameHours - cold.BarRecruitSince < despawnHours) continue;
+                if (!NpcRedress.Ready(cold) || !cold.Carrying.IsNone) continue;
+
+                population.DespawnBarRecruit(world, site.Index, squad, id, PlatoonOf(site.Index, squad.Id));
+                despawned++;
+                if (world.Squads.Find(squad.Id) is null) break;
+            }
+        }
+
+        if (despawned > 0) population.Log($"{site.Town.Name}: despawned {despawned} expired bar recruit(s)");
+    }
+
+    /// <summary>
+    /// Whether <paramref name="cold"/> is a non-unique hireable recruit of generic bar <paramref name="template"/>.
+    /// </summary>
+    bool IsGenericRecruit(CharacterCold cold, Squad squad, SquadTemplate template, bool isLeader)
+    {
+        if (data.Db.Find(cold.RecordId) is not { } record || UniqueCharacters.IsUnique(record)) return false;
+        if (template.NumRandomChars > 0 && template.ChooseFrom.Count > 0 && !template.ChooseFrom.Any(e => e.Id == cold.RecordId)) return false;
+
+        return CanRecruit(cold.RecordId, squad.TemplateId, isLeader);
+    }
+
+    /// <summary>
+    /// Whether a character of <paramref name="recordId"/> in <paramref name="templateId"/> has a join-squad dialogue action.
+    /// </summary>
+    bool CanRecruit(string recordId, string templateId, bool isLeader)
+    {
+        var key = (recordId, templateId, isLeader);
+        if (_canRecruit.TryGetValue(key, out bool cached)) return cached;
+
+        var set = data.Dialogue.SetFor(recordId, templateId, isLeader, false, false);
+        bool recruitable = set.HasEffect(DialogueActions.JoinSquadWithEdit) || set.HasEffect(DialogueActions.JoinSquadFast);
+        _canRecruit[key] = recruitable;
+        return recruitable;
+    }
+
+    /// <summary>
+    /// The loaded town platoon for <paramref name="squadId"/> in <paramref name="siteIndex"/>, or null when none.
+    /// </summary>
+    Platoon? PlatoonOf(int siteIndex, int squadId)
+    {
+        foreach (var p in _townPlatoons![siteIndex])
+        {
+            if (p.State == PlatoonState.Loaded && p.SquadId == squadId) return p;
+        }
+
+        return null;
     }
 
     /// <summary>

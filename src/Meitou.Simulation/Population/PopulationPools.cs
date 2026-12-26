@@ -882,6 +882,48 @@ public sealed partial class PopulationSystem
     }
 
     /// <summary>
+    /// Removes an expired unhired bar recruit from <paramref name="squad"/> (the server's bar recruit despawn, <see cref="BarRecruitRespawn"/>),
+    /// and despawns the squad and its platoon if no living non-player members remain so the bar slot opens for replenishment. Serial.
+    /// </summary>
+    internal void DespawnBarRecruit(World world, int siteIndex, Squad squad, CharacterId id, Platoon? platoon)
+    {
+        Trading.ItemsGone.Note(world, id);
+        squad.Members.Remove(id);
+        if (squad.Leader == id) squad.Leader = CharacterId.None;
+        RemoveMember(world, id);
+
+        if (HasLivingNonPlayer(world.Characters, squad)) return;
+
+        if (platoon is not null)
+        {
+            Despawn(world, platoon, release: false);
+        }
+        else
+        {
+            foreach (var member in squad.Members) RemoveMember(world, member);
+            world.Squads.Remove(squad.Id);
+            ForgetSquad(squad.Id);
+        }
+
+        if (siteIndex >= 0 && siteIndex < _states.Length) _states[siteIndex].Squads.Remove(squad.Id);
+    }
+
+    /// <summary>
+    /// Whether <paramref name="squad"/> still has any living non-player member.
+    /// </summary>
+    static bool HasLivingNonPlayer(CharacterTable table, Squad squad)
+    {
+        foreach (var member in squad.Members)
+        {
+            if (table.TryResolveNext(member, out int slot) && table.Next[slot].Alive
+                && table.Cold(slot) is { IsPlayer: false, DiedTick: < 0 })
+                return true;
+        }
+
+        return false;
+    }
+
+    /// <summary>
     /// The home building (and host template faction for a housemate) assigned to resident template <paramref name="templateId"/> in
     /// <paramref name="site"/>; null when the town has no matching unowned building.
     /// </summary>

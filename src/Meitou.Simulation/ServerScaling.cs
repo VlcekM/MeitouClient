@@ -306,6 +306,13 @@ public sealed record ServerScaling
     public float BarRecruitRespawnHours { get; init; } = 24;
 
     /// <summary>
+    /// Unhired non-unique bar recruits in living non-player towns despawn after this many game hours to free their slot for replenishment
+    /// (<c>--bar-recruit-despawn</c>; docs/simulation.md "Bar recruit respawn"). Set to 0 to disable. From 0 to
+    /// <see cref="MaxRespawnHours"/>.
+    /// </summary>
+    public float BarRecruitDespawnHours { get; init; } = 48;
+
+    /// <summary>
     /// An NPC whose worn gear a player took gets its record's clothes, armour and weapons again in the emptied slots after this many game hours
     /// (<c>--npc-redress</c>; docs/simulation.md "NPC redress"). Set to 0 to disable. From 0 to <see cref="MaxRespawnHours"/>.
     /// </summary>

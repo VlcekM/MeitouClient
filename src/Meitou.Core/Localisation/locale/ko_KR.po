@@ -11697,6 +11697,12 @@ msgstr "술집 신병 보충"
 msgid "Depleted generic bar recruit squads in living towns are replenished after this many game hours (0: never)."
 msgstr "살아 있는 마을에서 소진된 일반 술집 신병 분대가 지정한 게임 시간 후에 보충됩니다(0: 안 함)."
 
+msgid "Bar recruit despawn"
+msgstr "술집 신병 퇴장"
+
+msgid "Unhired generic bar recruits in living towns despawn after this many game hours to free their slot (0: never)."
+msgstr "살아 있는 마을에서 고용되지 않은 일반 술집 신병이 지정한 게임 시간 후에 사라져 자리를 비웁니다(0: 안 함)."
+
 msgid "Offer to spar"
 msgstr "대련 신청"
 

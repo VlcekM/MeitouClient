@@ -11697,6 +11697,12 @@ msgstr "酒場の新兵補充"
 msgid "Depleted generic bar recruit squads in living towns are replenished after this many game hours (0: never)."
 msgstr "存続中の町で減った一般の酒場新兵部隊は、指定のゲーム内時間後に補充されます（0：なし）。"
 
+msgid "Bar recruit despawn"
+msgstr "酒場の新兵消滅"
+
+msgid "Unhired generic bar recruits in living towns despawn after this many game hours to free their slot (0: never)."
+msgstr "存続中の町で雇われていない一般の酒場新兵は、指定のゲーム内時間後に消滅して枠を空けます（0：なし）。"
+
 msgid "Offer to spar"
 msgstr "手合わせを申し込む"
 

@@ -54,7 +54,7 @@ static class ServerConfigFile
         ("--no-offline-rent", false), ("--rent-grace-hours", true), ("--real-day-billing", false),
         ("--boss-attack-slots", true), ("--boss-respawn", true), ("--boss-leash", true), ("--boss-guards", true),
         ("--boss-guard-respawn", true), ("--nest-respawn", true), ("--relocate-nests", false), ("--loot-respawn", true),
-        ("--unique-respawn", true), ("--bar-recruit-respawn", true), ("--npc-redress", true), ("--boss-regear", true),
+        ("--unique-respawn", true), ("--bar-recruit-respawn", true), ("--bar-recruit-despawn", true), ("--npc-redress", true), ("--boss-regear", true),
         ("--town-guard-respawn", true),
         ("--police-respawn", true),
         ("--civilian-respawn", true),
