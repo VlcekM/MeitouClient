@@ -163,6 +163,7 @@ select{font:inherit;background:#0b0908;color:inherit;padding:9px;border:1px soli
 #load figcaption{display:flex;justify-content:space-between;align-items:baseline;gap:8px;color:#d9ceb8}
 #load figcaption b{font-size:18px;font-weight:500;line-height:1.5;font-variant-numeric:tabular-nums;color:var(--ink);white-space:nowrap}
 #load .plot{min-height:150px}
+#load figure.wide{grid-column:1/-1}
 #load svg{display:block}
 #load text{font-size:11px;fill:#b8ad9e;font-variant-numeric:tabular-nums}
 #load text.note{paint-order:stroke;stroke:var(--panel);stroke-width:4px;stroke-linejoin:round}
@@ -319,6 +320,10 @@ select{font:inherit;background:#0b0908;color:inherit;padding:9px;border:1px soli
         <figure>
             <figcaption><span>Player updates / s</span><b id="sendsNow"></b></figcaption>
             <div class="plot" id="sendsChart"></div>
+        </figure>
+        <figure class="wide">
+            <figcaption><span>Chat characters / sample</span><b id="chatTotal" title="Players' chat in the shown history; each character a Unicode code point, spaces included"></b></figcaption>
+            <div class="plot" id="chatChart"></div>
         </figure>
     </div>
     <div class="key"><span>10 s samples</span><span>Cadence threshold, 1x reference or send target</span><span>Slowshift</span></div>
@@ -1501,8 +1506,9 @@ async function survey() {
 survey();
 
 // Server load: the samples the server keeps (one every ten seconds since it started), asked for whole once and after that only the new ones.
-// A sample is [end time, simulation ms, sends a second, players, mean budget at 1x, effective speed, loop ms, active threshold ms].
-// The last two are the controller's smoothed work and its threshold at the end of the interval.
+// A sample is [end time, simulation ms, sends a second, players, mean budget at 1x, effective speed, loop ms, active threshold ms,
+// chat lines, chat characters]. Loop ms and the threshold are the controller's smoothed work and its threshold at the end of the interval;
+// the chat figures are the players' lines delivered in the interval and their characters.
 const load = {hours: 24, samples: [], started: 0, budget: 0, target: 0, points: null, pointers: []};
 const tip = find("#tip");
 
@@ -1656,6 +1662,7 @@ function drawLoad() {
         ticks: series(1, row => row[4]),
         sends: series(2, () => load.target),
         speed: series(5, () => 1),
+        chat: series(9, () => null),
     };
     const last = load.samples.at(-1);
     if (!load.hasLive) showRates(last?.[1], last?.[5], last?.[2], last?.[6]);
@@ -1664,6 +1671,15 @@ function drawLoad() {
     plot(find("#tickChart"), load.points.ticks, "Budget at 1x", "Simulation time per tick in milliseconds");
     plot(find("#speedChart"), load.points.speed, "1x", "Game seconds advanced per real second");
     plot(find("#sendsChart"), load.points.sends, load.target + " a second", "Updates sent to the players a second");
+    plot(find("#chatChart"), load.points.chat, "", "Characters of players' chat lines a sample");
+    showChat(samples);
+}
+
+// The players' chat in the shown history: lines and characters, the figures a translation service's free allowance is measured against.
+function showChat(samples) {
+    const lines = samples.reduce((sum, row) => sum + (row[8] ?? 0), 0);
+    const characters = samples.reduce((sum, row) => sum + (row[9] ?? 0), 0);
+    find("#chatTotal").textContent = lines.toLocaleString() + " lines, " + characters.toLocaleString() + " characters";
 }
 
 function showRates(ms, speed, sends, work) {
