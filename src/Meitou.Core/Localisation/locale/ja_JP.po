@@ -15682,3 +15682,19 @@ msgstr "quick.save が無効です。{1}"
 msgctxt "admin"
 msgid "Could not install save: {1}"
 msgstr "セーブデータを配置できませんでした。{1}"
+
+msgctxt "admin"
+msgid "Chat characters / sample"
+msgstr "チャット文字数 / サンプル"
+
+msgctxt "admin"
+msgid "Players' chat in the shown history; each character a Unicode code point, spaces included"
+msgstr "表示中の期間のプレイヤーのチャット。1文字はUnicodeの1コードポイントで、空白も数えます"
+
+msgctxt "admin"
+msgid "Characters of players' chat lines a sample"
+msgstr "サンプルごとのプレイヤーのチャット文字数"
+
+msgctxt "admin"
+msgid "{1} lines, {2} characters"
+msgstr "{1} 行、{2} 文字"

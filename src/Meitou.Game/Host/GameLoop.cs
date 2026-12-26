@@ -480,7 +480,7 @@ sealed class GameLoop(GameHost host)
         _savedFullScreen = host.Config.FullScreen && !host.WorldOptions.Windowed;
         _windowFocused = !host.WorldOptions.Background;
         mac.Show(host.WorldOptions.Background, _savedFullScreen);
-        if (!Measured) mac.LoadProgress = LoadFraction;
+        if (!Unpaced) mac.LoadProgress = LoadFraction;
     }
 
     /// <summary>
@@ -1775,9 +1775,10 @@ sealed class GameLoop(GameHost host)
     }
 
     /// <summary>
-    /// The run is a benchmark: its frames are not paced and the Dock icon shows no progress.
+    /// The run is a benchmark or a still: its frames are not paced in the background and the Dock icon shows no progress, as on the Metal path.
     /// </summary>
-    bool Measured => host.GameOptions.Benchmark is not null || host.GameOptions.Sweep is not null || host.GameOptions.PlayBench is not null;
+    bool Unpaced => host.GameOptions.Benchmark is not null || host.GameOptions.Sweep is not null || host.GameOptions.PlayBench is not null
+        || host.WorldOptions.Screenshot is not null;
 
     /// <summary>
     /// The seconds a frame should take, 0 for no wait: the frame limit without vsync, on presented frames: with frame generation on every rendered
@@ -1786,7 +1787,7 @@ sealed class GameLoop(GameHost host)
     /// </summary>
     double FramePeriod()
     {
-        if (Mac is { InBackground: true } mac && !Measured && !host.WorldOptions.HiddenWindow)
+        if (Mac is { InBackground: true } mac && !Unpaced && !host.WorldOptions.HiddenWindow)
             return BackgroundPacing.Period(_display.VSync, _fpsLimit, mac.RefreshRate);
 
         return !_display.VSync && _fpsLimit > 0 ? (_frameGen is { Enabled: true } ? 2.0 : 1.0) / _fpsLimit : 0;

@@ -16489,3 +16489,19 @@ msgstr "quick.save 文件无效。{1}"
 msgctxt "admin"
 msgid "Could not install save: {1}"
 msgstr "无法写入存档。{1}"
+
+msgctxt "admin"
+msgid "Chat characters / sample"
+msgstr "聊天字符数 / 采样"
+
+msgctxt "admin"
+msgid "Players' chat in the shown history; each character a Unicode code point, spaces included"
+msgstr "所示时段内玩家的聊天；每个字符为一个 Unicode 码点，包括空格"
+
+msgctxt "admin"
+msgid "Characters of players' chat lines a sample"
+msgstr "每次采样中玩家聊天消息的字符数"
+
+msgctxt "admin"
+msgid "{1} lines, {2} characters"
+msgstr "{1} 条，{2} 个字符"

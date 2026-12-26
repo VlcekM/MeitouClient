@@ -326,7 +326,7 @@ select{font:inherit;background:#0b0908;color:inherit;padding:9px;border:1px soli
             <div class="plot" id="sendsChart"></div>
         </figure>
         <figure class="wide">
-            <figcaption><span>Chat characters / sample</span><b id="chatTotal" title="Players' chat in the shown history; each character a Unicode code point, spaces included"></b></figcaption>
+            <figcaption><span data-tr>Chat characters / sample</span><b id="chatTotal" title="Players' chat in the shown history; each character a Unicode code point, spaces included"></b></figcaption>
             <div class="plot" id="chatChart"></div>
         </figure>
     </div>
@@ -634,7 +634,7 @@ for (const item of document.querySelectorAll("[data-tr]")) {
         node.data = node.data.replace(key, () => tr(key));
     }
 }
-for (const attr of ["aria-label", "placeholder", "alt"]) {
+for (const attr of ["aria-label", "placeholder", "alt", "title"]) {
     for (const item of document.querySelectorAll("[" + attr + "]")) {
         if (item.getAttribute(attr)) item.setAttribute(attr, tr(item.getAttribute(attr)));
     }
@@ -1868,7 +1868,7 @@ function drawLoad() {
     plot(find("#tickChart"), load.points.ticks, tr("Budget at 1x"), tr("Simulation time per tick in milliseconds"));
     plot(find("#speedChart"), load.points.speed, "1x", tr("Game seconds advanced per real second"));
     plot(find("#sendsChart"), load.points.sends, tr("{1} a second", num(load.target, 2)), tr("Updates sent to the players a second"));
-    plot(find("#chatChart"), load.points.chat, "", "Characters of players' chat lines a sample");
+    plot(find("#chatChart"), load.points.chat, "", tr("Characters of players' chat lines a sample"));
     showChat(samples);
 }
 
@@ -1876,7 +1876,7 @@ function drawLoad() {
 function showChat(samples) {
     const lines = samples.reduce((sum, row) => sum + (row[8] ?? 0), 0);
     const characters = samples.reduce((sum, row) => sum + (row[9] ?? 0), 0);
-    find("#chatTotal").textContent = lines.toLocaleString() + " lines, " + characters.toLocaleString() + " characters";
+    find("#chatTotal").textContent = tr("{1} lines, {2} characters", num(lines), num(characters));
 }
 
 function showRates(ms, speed, sends, work) {

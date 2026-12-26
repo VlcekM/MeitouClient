@@ -15690,3 +15690,19 @@ msgstr "Fichier quick.save incorrect : {1}"
 msgctxt "admin"
 msgid "Could not install save: {1}"
 msgstr "Installation de la sauvegarde impossible : {1}"
+
+msgctxt "admin"
+msgid "Chat characters / sample"
+msgstr "Caractères de discussion / relevé"
+
+msgctxt "admin"
+msgid "Players' chat in the shown history; each character a Unicode code point, spaces included"
+msgstr "Discussion des joueurs sur la période affichée ; chaque caractère est un point de code Unicode, espaces compris"
+
+msgctxt "admin"
+msgid "Characters of players' chat lines a sample"
+msgstr "Caractères des messages des joueurs par relevé"
+
+msgctxt "admin"
+msgid "{1} lines, {2} characters"
+msgstr "{1} messages, {2} caractères"

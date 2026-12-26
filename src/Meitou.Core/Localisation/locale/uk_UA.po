@@ -15687,3 +15687,19 @@ msgstr "Неприпустимий файл quick.save: {1}"
 msgctxt "admin"
 msgid "Could not install save: {1}"
 msgstr "Не вдалося встановити збереження: {1}"
+
+msgctxt "admin"
+msgid "Chat characters / sample"
+msgstr "Символів у чаті / замір"
+
+msgctxt "admin"
+msgid "Players' chat in the shown history; each character a Unicode code point, spaces included"
+msgstr "Чат гравців за показаний період; кожен символ рахується як одна кодова точка Unicode, пробіли враховано"
+
+msgctxt "admin"
+msgid "Characters of players' chat lines a sample"
+msgstr "Символи повідомлень гравців у чаті за замір"
+
+msgctxt "admin"
+msgid "{1} lines, {2} characters"
+msgstr "Рядків: {1}, символів: {2}"

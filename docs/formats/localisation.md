@@ -121,7 +121,7 @@ Addresses are `kenshi_x64.exe` (1.0.68).
 ## Server dashboard
 
 The [web admin page](../dedicated-server.md#web-administration) uses the built-in catalogs with `msgctxt "admin"`.
-Mark static captions with `data-tr`. The page also translates `aria-label`, `placeholder` and `alt` at startup.
+Mark static captions with `data-tr`. The page also translates `aria-label`, `placeholder`, `alt` and `title` at startup.
 Use `tr("English text {1}", value)` for dynamic captions and keep command values separate from labels.
 The authenticated `/api/languages` route returns the built-in language tags and only the selected dashboard messages.
 

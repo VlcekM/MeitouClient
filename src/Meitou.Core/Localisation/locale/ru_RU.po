@@ -15698,3 +15698,19 @@ msgstr "Недопустимый файл quick.save: {1}"
 msgctxt "admin"
 msgid "Could not install save: {1}"
 msgstr "Не удалось установить сохранение: {1}"
+
+msgctxt "admin"
+msgid "Chat characters / sample"
+msgstr "Символов в чате / замер"
+
+msgctxt "admin"
+msgid "Players' chat in the shown history; each character a Unicode code point, spaces included"
+msgstr "Чат игроков за показанный период; каждый символ считается одной кодовой точкой Unicode, пробелы учитываются"
+
+msgctxt "admin"
+msgid "Characters of players' chat lines a sample"
+msgstr "Символы сообщений игроков в чате за замер"
+
+msgctxt "admin"
+msgid "{1} lines, {2} characters"
+msgstr "Строк: {1}, символов: {2}"
