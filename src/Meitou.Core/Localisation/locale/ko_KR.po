@@ -15873,3 +15873,24 @@ msgstr "방치된 건물 해체 (일)"
 
 msgid "Dismantle buildings of inactive solo unallied factions after this many real days (0: never)."
 msgstr "이 실제 일수 동안 활동이 없는 비동맹 솔로 세력의 건물을 해체합니다(0: 안 함)."
+
+msgid "Password required"
+msgstr "비밀번호 필요"
+
+msgid "Kick, ban and mute players, or give one a faction."
+msgstr "플레이어를 추방, 차단, 음소거하거나 세력을 배정합니다."
+
+msgid "Server password"
+msgstr "서버 비밀번호"
+
+msgid "Server password is required to join. Admin password unlocks F10 cheats (you are admin as host)."
+msgstr "서버 비밀번호는 접속 시 필요합니다. 관리자 비밀번호는 F10 치트를 엽니다 (호스트는 자동으로 관리자입니다)."
+
+msgid "Wrong server password. Try again."
+msgstr "서버 비밀번호가 틀렸습니다. 다시 시도하세요."
+
+msgid "Enter the password for {1}."
+msgstr "{1}의 비밀번호를 입력하세요."
+
+msgid "[Password] {1}"
+msgstr "[비밀번호] {1}"

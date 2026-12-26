@@ -15878,3 +15878,24 @@ msgstr "Розбирання покинутих споруд (дні)"
 
 msgid "Dismantle buildings of inactive solo unallied factions after this many real days (0: never)."
 msgstr "Розбирання споруд неактивних одиночних фракцій без союзників після стількох реальних днів (0: ніколи)."
+
+msgid "Password required"
+msgstr "Потрібен пароль"
+
+msgid "Kick, ban and mute players, or give one a faction."
+msgstr "Кікайте, баньте та заглушайте гравців або передайте фракцію."
+
+msgid "Server password"
+msgstr "Пароль сервера"
+
+msgid "Server password is required to join. Admin password unlocks F10 cheats (you are admin as host)."
+msgstr "Пароль сервера потрібен для входу. Пароль адміна відкриває чити F10 (хост уже є адміном)."
+
+msgid "Wrong server password. Try again."
+msgstr "Неправильний пароль сервера. Спробуйте ще раз."
+
+msgid "Enter the password for {1}."
+msgstr "Введіть пароль для {1}."
+
+msgid "[Password] {1}"
+msgstr "[Пароль] {1}"

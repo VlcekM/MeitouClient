@@ -89,9 +89,13 @@ public static class ServerList
         bool reachable = IPAddress.TryParse(host, out var address) && address.AddressFamily == AddressFamily.InterNetwork && port is > 0 and < 65536;
         if (!reachable) return null;
 
+        bool passwordRequired = row.TryGetProperty("passwordRequired", out var pw) && pw.ValueKind == JsonValueKind.True;
         var info = new ServerInfo(ServerText.CleanName(Text(row, "name")), ServerText.CleanToken(Text(row, "version"), MaxToken),
             Number(row, "protocol"), ServerText.CleanToken(Text(row, "mode"), MaxToken), Number(row, "players"), Number(row, "maxPlayers"),
-            ServerText.CleanToken(Text(row, "modsHash"), MaxToken), Number(row, "modCount"));
+            ServerText.CleanToken(Text(row, "modsHash"), MaxToken), Number(row, "modCount"))
+        {
+            PasswordRequired = passwordRequired,
+        };
         return new ServerEntry(address!.ToString(), port, info);
     }
 

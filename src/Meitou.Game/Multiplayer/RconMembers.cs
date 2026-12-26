@@ -10,10 +10,9 @@ using Meitou.Simulation.Replication.Protocol;
 namespace Meitou.Game.Multiplayer;
 
 /// <summary>
-/// RCON's commands on who may join and who belongs to which clan and coalition (docs/dedicated-server.md "RCON"): the allowlist, the lists of clans
-/// and coalitions, renaming and kicking, and the host's recovery actions (giving a faction, naming its owner), which a dedicated server without a
-/// host token has no other way to do. Always called on the
-/// frame thread.
+/// RCON's commands on who belongs to which clan and coalition (docs/dedicated-server.md "RCON"): the lists of clans and coalitions, renaming and
+/// kicking, and the host's recovery actions (giving a faction, naming its owner), which a dedicated server without a host token has no other way to
+/// do. Always called on the frame thread.
 /// </summary>
 /// <param name="runningHub">The server's hub; null while none runs.</param>
 /// <param name="scope">The loaded world and its data; null while none is.</param>
@@ -26,10 +25,6 @@ sealed class RconMembers(Func<ReplicationHub?> runningHub, Func<(World World, Po
     /// </summary>
     public static readonly (string Name, string Usage, string Summary)[] HelpEntries =
     [
-        ("allowlist", "allowlist [--json]", "list the identities that may join (without an allowlist everyone may)"),
-        ("allow", "allow <player|identity> [name...] [--start]",
-            "add a player to the allowlist; --start makes the list when there is none: from then on only listed players join"),
-        ("disallow", "disallow <player|identity>", "take a player off the allowlist: refused at their next join, not disconnected now"),
         ("clans", "clans [text] [--json]", "list player factions, or those whose id or name holds the text: money, characters, members, also offline"),
         ("givefaction", "givefaction <player|identity> <clan id|name|player>",
             "give a connected or seated player a faction no present player plays (a lost key's)"),
@@ -58,16 +53,6 @@ sealed class RconMembers(Func<ReplicationHub?> runningHub, Func<(World World, Po
     /// </summary>
     string Run(ReplicationHub hub, string cmd, List<string> args)
     {
-        switch (cmd)
-        {
-            case "allowlist":
-                return Listed(hub.Allowlist, args);
-            case "allow":
-                return Allow(hub, args);
-            case "disallow":
-                return Disallow(hub, args);
-        }
-
         if (scope() is not var (world, data)) return "error: no world is loaded";
 
         return cmd switch
@@ -79,88 +64,6 @@ sealed class RconMembers(Func<ReplicationHub?> runningHub, Func<(World World, Po
             "coalitions" => Coalitions(world, data, args),
             _ => Coalition(world, data, args),
         };
-    }
-
-    #endregion
-
-    #region Allowlist
-
-    /// <summary>
-    /// The <c>allowlist</c> command.
-    /// </summary>
-    static string Listed(HubAllowlist allowlist, List<string> args)
-    {
-        bool json = RconTargets.TakeFlag(args, "--json");
-        if (args.Count > 0) return Usage("allowlist");
-        if (allowlist.Entries() is not { } entries) return "error: the allowlist cannot be read";
-
-        if (json) return ListedJson(allowlist.Exists, entries);
-        if (!allowlist.Exists) return "no allowlist: everyone may join";
-        if (entries.Count == 0) return "the allowlist is empty: nobody may join";
-
-        return string.Join('\n', entries.Select(e => e.Name.Length > 0 ? $"{e.Identity}  {e.Name}" : e.Identity));
-    }
-
-    /// <summary>
-    /// JSON representation of <see cref="Listed"/>.
-    /// </summary>
-    static string ListedJson(bool active, IReadOnlyList<(string Identity, string Name)> entries) =>
-        RconCommands.WriteJson(w =>
-        {
-            w.WriteStartObject();
-            w.WriteBoolean("active", active);
-            w.WriteStartArray("players");
-            foreach (var (identity, name) in entries)
-            {
-                w.WriteStartObject();
-                w.WriteString("identity", identity);
-                w.WriteString("name", name);
-                w.WriteEndObject();
-            }
-
-            w.WriteEndArray();
-            w.WriteEndObject();
-        });
-
-    /// <summary>
-    /// The <c>allow</c> command: a seated player by name, or any identity (a refused player is told theirs). Making the list shuts everyone else out,
-    /// so that takes <c>--start</c>.
-    /// </summary>
-    static string Allow(ReplicationHub hub, List<string> args)
-    {
-        bool start = RconTargets.TakeFlag(args, "--start");
-        if (args.Count == 0) return Usage("allow");
-        if (!RconCommands.ResolvePlayer(hub, args[0], out string identity, out string error)) return $"error: {error}";
-        if (!JoinProof.IsIdentity(identity)) return $"error: '{identity}' is not a complete identity";
-
-        var allowlist = hub.Allowlist;
-        if (!allowlist.Exists && !start) return "error: no allowlist, everyone may join; add --start to make one: then only listed players join";
-
-        string typed = string.Join(' ', args.Skip(1));
-        string name = typed.Length > 0 ? typed : hub.Players.FirstOrDefault(p => p.PlayerId == identity)?.Name ?? "";
-        return allowlist.Add(identity, name) ? $"allow: done ({identity})" : "error: the allowlist cannot be written";
-    }
-
-    /// <summary>
-    /// The <c>disallow</c> command: an identity, or a name as the list has it or of a seated player.
-    /// </summary>
-    static string Disallow(ReplicationHub hub, List<string> args)
-    {
-        if (args.Count != 1) return Usage("disallow");
-
-        var allowlist = hub.Allowlist;
-        if (!allowlist.Exists) return "error: no allowlist, everyone may join";
-        if (allowlist.Entries() is not { } entries) return "error: the allowlist cannot be read";
-
-        var seated = hub.Players.Where(p => Same(p.Name, args[0])).Select(p => p.PlayerId);
-        var matches = entries.Where(e => e.Identity == args[0] || Same(e.Name, args[0]) || seated.Contains(e.Identity));
-        if (!RconCommands.PickSingle(args[0], "allowlist entry", [.. matches.Select(e => e.Identity)], out string identity, out string error))
-            return $"error: {error}";
-
-        if (!allowlist.Remove(identity)) return "error: the allowlist cannot be written";
-
-        bool last = entries.All(e => e.Identity == identity);
-        return $"disallow: done ({identity}){(last ? "; the allowlist is now empty: nobody may join" : "")}";
     }
 
     #endregion

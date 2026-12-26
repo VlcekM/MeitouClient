@@ -59,7 +59,7 @@ public enum ClientMessage : byte
 
     /// <summary>
     /// The answer to the <see cref="ServerMessage.Challenge"/>: the challenge signed with the client's key (<see cref="JoinProof"/>; a length, then
-    /// its bytes). The hub verifies it before the player is anyone: its identity, kicks and the allowlist come after.
+    /// its bytes). The hub verifies it before the player is anyone: its identity, kicks and the server password come after.
     /// </summary>
     Proof = 10,
 
@@ -131,6 +131,12 @@ public enum ClientMessage : byte
     /// <see cref="ServerMessage.AdminGrant"/> of <see cref="AdminAnswer.LoggedOut"/>.
     /// </summary>
     AdminLogout = 36,
+
+    /// <summary>
+    /// The server join password proof, sent before <see cref="Proof"/>: the challenge hashed with the join password
+    /// (<see cref="JoinProof.PasswordAnswer"/>; a length, then its bytes), never the password itself.
+    /// </summary>
+    PasswordAuth = 37,
 }
 
 /// <summary>
@@ -191,12 +197,6 @@ public enum HostRequestKind : byte
     /// Disconnects the player whose identity is the text (<see cref="HostPlayer.PlayerId"/>), and refuses that identity for 10 minutes.
     /// </summary>
     Kick = 4,
-
-    /// <summary>
-    /// Adds the player whose identity is the text to the server's allowlist (docs/replication.md "Identity"), which is made when there is none: from
-    /// then on only the players it lists join.
-    /// </summary>
-    Allow = 5,
 
     /// <summary>
     /// Gives a human faction no present seat plays to a player (a lost key's faction, docs/replication.md "Identity"): the text is the player's identity, a
@@ -295,14 +295,9 @@ public enum HostResult : byte
     Busy = 4,
 
     /// <summary>
-    /// No such player is connected (a kick), plays a seat (the allowlist, a faction given), or is banned or muted (an unban or unmute).
+    /// No such player is connected (a kick), plays a seat (a faction given), or is banned or muted (an unban or unmute).
     /// </summary>
     NoSuchPlayer = 5,
-
-    /// <summary>
-    /// The server's allowlist could not be written (or the server keeps none).
-    /// </summary>
-    NoAllowlist = 6,
 
     /// <summary>
     /// A moderation request from a connection that is neither an admin's nor the host's.
@@ -1002,8 +997,24 @@ public static class HubProtocol
     /// Version 137 adds <see cref="ChatItemLink"/> payloads on chat messages (<see cref="ChatLine.Items"/>) and <see cref="Items.HeldItemView.Tooltip"/>.
     /// Version 138 adds chat translation: <see cref="ChatLine.Id"/>, <see cref="ClientMessage.ChatTranslation"/>,
     /// <see cref="ServerMessage.ChatTranslated"/> and <see cref="ChatServerFlags.Translation"/>.
+    /// Version 139 replaces the allowlist with an optional server join password (<see cref="ClientMessage.PasswordAuth"/>).
     /// </summary>
-    public const int Version = 138;
+    public const int Version = 139;
+
+    /// <summary>
+    /// Refusal reason when a server requires a join password and the client sent none.
+    /// </summary>
+    public const string PasswordRequiredRefusal = "this server requires a password";
+
+    /// <summary>
+    /// Refusal reason when the client sent a wrong join password.
+    /// </summary>
+    public const string WrongPasswordRefusal = "wrong server password";
+
+    /// <summary>
+    /// Refusal reason when too many wrong join passwords came from the client's address.
+    /// </summary>
+    public const string PasswordLockedOutRefusal = "too many wrong server passwords; try again later";
 
     /// <summary>
     /// The first <see cref="Version"/> whose servers answer a <see cref="ClientMessage.ModList"/>.

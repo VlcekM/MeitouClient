@@ -67,7 +67,7 @@ static class MultiplayerLayouts
     /// </summary>
     public static readonly string[] ModerationWidgets =
     [
-        PlayersWindow.Backdrop, "lbPlayers", "PlayersList", "KickButton", "MuteButton", "AllowButton", "lbReason", PlayersWindow.ReasonBox,
+        PlayersWindow.Backdrop, "lbPlayers", "PlayersList", "KickButton", "MuteButton", "lbReason", PlayersWindow.ReasonBox,
         "WarnButton", "lbDuration", "DurationPrev", "DurationName", "DurationNext", "BanButton", "lbGive", "GivePrev", "GiveName", "GiveNext",
         "GiveButton", "OwnerButton", "lbBans", "lbSearch", PlayersWindow.SearchBox, "BansList", "UnbanButton", "lbWarnings", "WarningsList",
         "StatusText",
@@ -179,6 +179,7 @@ static class MultiplayerLayouts
         Label("lbServerName", 0.68, 0.482, 0.10, 0.05, "Right VCenter"),
         Edit(MultiplayerDialog.ServerNameBox, 0.79, 0.48, 0.18, 0.052, Online.ServerText.MaxNameLength),
         Label("lbAdminPassword", 0.50, 0.548, 0.18, 0.05), Edit(MultiplayerDialog.AdminPasswordBox, 0.69, 0.546, 0.28, 0.052, 128, "Password", "true"),
+        Label("lbServerPassword", 0.50, 0.614, 0.18, 0.05), Edit(MultiplayerDialog.ServerPasswordBox, 0.69, 0.612, 0.28, 0.052, 128, "Password", "true"),
         Label("lbName", 0.03, 0.795, 0.12, 0.05), Edit(MultiplayerDialog.NameBox, 0.16, 0.793, 0.32, 0.052, 64),
         Button(MultiplayerDialog.AdvancedOptionsButton, 0.50, 0.793, 0.24, 0.055),
         Label("StatusText", 0.03, 0.855, 0.94, 0.05),
@@ -208,7 +209,7 @@ static class MultiplayerLayouts
         Label("StatusText", 0.04, 0.775, 0.92, 0.14))));
 
     /// <summary>
-    /// The players window: for an admin (<see cref="ModerationWidgets"/>) the players with Kick, Mute and Allow, a reason with Warn, a ban's length
+    /// The players window: for an admin (<see cref="ModerationWidgets"/>) the players with Kick and Mute, a reason with Warn, a ban's length
     /// with Ban and the faction recovery on the left, and on the right the bans searched, with Unban, over the warnings; for any other player the
     /// public list alone. A click on the backdrop behind them (<see cref="PlayersWindow.Backdrop"/>) leaves the player selected.
     /// </summary>
@@ -218,7 +219,6 @@ static class MultiplayerLayouts
         Label("lbPlayerSearch", 0.02, 0.135, 0.1, 0.05), Edit(PlayersWindow.PlayerSearchBox, 0.13, 0.135, 0.36, 0.05, 64),
         List("PlayersList", 0.02, 0.195, 0.47, 0.19), List("PublicPlayers", 0.02, 0.195, 0.96, 0.655),
         Button("KickButton", 0.02, 0.395, 0.153, 0.055), Button("MuteButton", 0.183, 0.395, 0.112, 0.055),
-        Button("AllowButton", 0.303, 0.395, 0.102, 0.055),
         Label("lbReason", 0.02, 0.465, 0.105, 0.055), Edit(PlayersWindow.ReasonBox, 0.132, 0.465, 0.25, 0.055, 200),
         Button("WarnButton", 0.388, 0.465, 0.102, 0.055),
         Label("lbDuration", 0.02, 0.535, 0.105, 0.055), Button("DurationPrev", 0.132, 0.535, 0.031, 0.055),

@@ -915,9 +915,9 @@ sealed partial class PlayerInterface(ClientSession session, Func<float, float, f
     /// calling <paramref name="confirm"/>.
     /// </summary>
     internal void PromptText(string title, string hint, string placeholder, string initial, int maxLength, Action<string> confirm,
-        string ok, string cancel, (string Caption, Action Act)? middle = null, Title.MessagePalette? palette = null)
+        string ok, string cancel, (string Caption, Action Act)? middle = null, Title.MessagePalette? palette = null, bool masked = false)
     {
-        var input = new Title.MessageTextInput(hint, placeholder, initial, maxLength, palette);
+        var input = new Title.MessageTextInput(hint, placeholder, initial, maxLength, palette, masked);
         Frontend.PendingConfirmation = new(title, "", () => confirm(input.Text), ok, middle, cancel) { TextInput = input };
         FaithfulScreens.Open("message");
         FaithfulScreens.SetText("message", Title.MessageTextInput.Box, initial);

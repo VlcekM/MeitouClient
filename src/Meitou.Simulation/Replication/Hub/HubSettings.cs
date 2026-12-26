@@ -167,10 +167,10 @@ public sealed record HubSettings
     public string? AdminPassword { get; init; }
 
     /// <summary>
-    /// The allowlist file (docs/replication.md "Identity"): while it exists, only the identities it lists join (the host's connection always does).
-    /// Null: everyone may join.
+    /// The server join password: a connection that is not the host's must prove it with <see cref="Protocol.ClientMessage.PasswordAuth"/> before
+    /// joining. Null or empty: everyone may join without a password.
     /// </summary>
-    public string? AllowlistFile { get; init; }
+    public string? ServerPassword { get; init; }
 
     /// <summary>
     /// The server's moderation file, a JSON file of its bans and mutes (docs/replication.md "Moderation"); null keeps them in memory for the run.

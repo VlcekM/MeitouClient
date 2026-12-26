@@ -268,8 +268,10 @@ internal sealed class MeitouMessageBox
         if (firstFrame)
             canvas.Input.BeginEdit(editId, input.Text, boxR);
 
-        string updated = MeitouPanelHelpers.DrawSearchBox(canvas, editId, KitMotion.Id(0x7D21u),
-            boxR, input.Text, input.Placeholder, s, showSearchIcon: false);
+        string updated = input.Masked
+            ? MeitouDialogWidgets.DrawTextInput(canvas, editId, boxR, input.Text, input.Placeholder, s, 13f, masked: true)
+            : MeitouPanelHelpers.DrawSearchBox(canvas, editId, KitMotion.Id(0x7D21u),
+                boxR, input.Text, input.Placeholder, s, showSearchIcon: false);
         input.Text = updated;
     }
 

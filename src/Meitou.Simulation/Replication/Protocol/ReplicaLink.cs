@@ -122,6 +122,17 @@ public sealed class ReplicaLink : IDisposable
     /// the host's (<see cref="IsHost"/> says whether the server took it). The caller keeps a key it gave.
     /// </summary>
     public ReplicaLink(IConnection connection, string playerName, IWireRecords records, CommandWire? wire, string? hostToken, PlayerKey? key)
+        : this(connection, playerName, records, wire, hostToken, key, null)
+    {
+    }
+
+    /// <summary>
+    /// A link over <paramref name="connection"/> that says hello for the player named <paramref name="playerName"/> holding <paramref name="key"/>
+    /// (null: a key made for this link alone) at once, answers the server's challenge with it and, with a <paramref name="hostToken"/> or
+    /// <paramref name="serverPassword"/>, proves them before the key's signature. The caller keeps a key it gave.
+    /// </summary>
+    public ReplicaLink(IConnection connection, string playerName, IWireRecords records, CommandWire? wire, string? hostToken, PlayerKey? key,
+        string? serverPassword)
     {
         _connection = connection;
         _records = records;
@@ -129,6 +140,7 @@ public sealed class ReplicaLink : IDisposable
         PlayerId = playerName;
         (_key, _ownsKey) = key is null ? (PlayerKey.Create(), true) : (key, false);
         _hostToken = hostToken is { Length: > 0 } ? hostToken : null;
+        _serverPassword = serverPassword is { Length: > 0 } ? serverPassword : null;
         _writer.Reset();
         HubProtocol.WriteHello(_writer, playerName, Data.Parity.ModParity.Hash, _key.PublicKey);
         _connection.TrySend(_writer.Written);
@@ -797,13 +809,18 @@ public sealed class ReplicaLink : IDisposable
     string? _hostToken;
 
     /// <summary>
+    /// The server join password to prove once challenged; null without one, or once proven.
+    /// </summary>
+    string? _serverPassword;
+
+    /// <summary>
     /// The server's challenge of this connection; null until it came.
     /// </summary>
     byte[]? _nonce;
 
     /// <summary>
-    /// The server's challenge (pumping thread): answered with the host token's proof when the link has one (first: a host gets in where the
-    /// allowlist or a kick would refuse its identity), then the key's signature.
+    /// The server's challenge (pumping thread): answered with the host token's proof when the link has one (first: a host gets in where a server
+    /// password or a kick would refuse its identity), then the server join password's proof when given, then the key's signature.
     /// </summary>
     void Answer(byte[] nonce)
     {
@@ -812,6 +829,8 @@ public sealed class ReplicaLink : IDisposable
         Volatile.Write(ref _nonce, nonce);
         if (_hostToken is { } token) SendAnswer(ClientMessage.HostAuth, JoinProof.HostAnswer(token, nonce));
         _hostToken = null;
+        if (_serverPassword is { } password) SendAnswer(ClientMessage.PasswordAuth, JoinProof.PasswordAnswer(password, nonce));
+        _serverPassword = null;
         SendAnswer(ClientMessage.Proof, _key.Sign(nonce));
     }
 

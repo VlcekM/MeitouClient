@@ -9,13 +9,13 @@ namespace Meitou.Simulation.Replication.Hub;
 
 /// <summary>
 /// What only the host's connection may do (docs/replication.md "Host and join"), on the tick thread: proving itself with the host token (which also
-/// makes it an admin's, <see cref="HubAdmins"/>), saving, loading, switching the players' mode, the allowlist and giving a faction; the gate of the
+/// makes it an admin's, <see cref="HubAdmins"/>), saving, loading, switching the players' mode and giving a faction; the gate of the
 /// moderation requests, which an admin's connection may make too (<see cref="HubModeration"/>); and the feedback saves any seated player may ask
 /// for (<see cref="HostRequestKind.FeedbackSave"/>); and, when the server turns it on (<see cref="ServerScaling.PlayerQuicksaves"/>), a seated
 /// player's quicksave and quickload. The host flag is on the connection
 /// (<see cref="HubClient.IsHost"/>), not the seat: a load numbers the seats again.
 /// </summary>
-sealed class HubHost(HubSettings settings, HubReplies replies, HubAllowlist allowlist, HubModeration moderation)
+sealed class HubHost(HubSettings settings, HubReplies replies, HubModeration moderation)
 {
     #region Authority
 
@@ -221,7 +221,6 @@ sealed class HubHost(HubSettings settings, HubReplies replies, HubAllowlist allo
         HostRequestKind.Import => Import(text),
         HostRequestKind.SetMode => SetMode(world, text),
         HostRequestKind.SetMutualWar => SetMutualWar(world, text),
-        HostRequestKind.Allow => Allow(world, text),
         HostRequestKind.GiveFaction => Enqueued(world, GiveFaction(world, clients, text, out var give), give),
         HostRequestKind.RecoverOwnership => Enqueued(world, RecoverOwnership(world, clients, text, out var recover), recover),
         HostRequestKind.WorldSettings => Actions?.ChangeWorldSettings(text) ?? HostResult.Busy,
@@ -262,18 +261,6 @@ sealed class HubHost(HubSettings settings, HubReplies replies, HubAllowlist allo
 
         world.Commands.Enqueue(new MutualWarCommand(on.Value) { Tick = world.Tick });
         return HostResult.Ok;
-    }
-
-    /// <summary>
-    /// Adds the player of a seat whose identity is <paramref name="playerId"/> to the allowlist, named after the seat's player.
-    /// </summary>
-    HostResult Allow(World world, string playerId)
-    {
-        string member = world.Players.Logins.MemberOf(playerId);
-        var seat = world.Players.Seats.FirstOrDefault(s => s.Id >= 1 && s.PlayerId == member);
-        if (seat is null) return HostResult.NoSuchPlayer;
-
-        return allowlist.Add(playerId, seat.Name) ? HostResult.Ok : HostResult.NoAllowlist;
     }
 
     /// <summary>

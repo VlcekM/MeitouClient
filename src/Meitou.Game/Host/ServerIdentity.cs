@@ -41,6 +41,11 @@ sealed class ServerIdentity
     readonly ModParityManifest _parity;
 
     /// <summary>
+    /// Whether joining this server requires a password.
+    /// </summary>
+    readonly bool _passwordRequired;
+
+    /// <summary>
     /// The last reading.
     /// </summary>
     ServerInfo _info;
@@ -68,12 +73,13 @@ sealed class ServerIdentity
     /// <summary>
     /// The identity of the server <paramref name="options"/> start, with the mods of <paramref name="parity"/>; nobody plays yet.
     /// </summary>
-    public ServerIdentity(GameOptions options, ModParityManifest parity)
+    public ServerIdentity(GameOptions options, ModParityManifest parity, bool passwordRequired = false)
     {
         string name = ServerText.CleanName(options.ServerName);
         _name = name.Length > 0 ? name : DefaultName;
         _maxPlayers = options.MaxPlayers;
         _parity = parity;
+        _passwordRequired = passwordRequired;
         _wanted = options.PlayerMode;
         _info = Describe(0, _wanted ?? PlayerMode.SharedCoop);
     }
@@ -113,5 +119,8 @@ sealed class ServerIdentity
     /// The server with <paramref name="players"/> connected, in <paramref name="mode"/>.
     /// </summary>
     ServerInfo Describe(int players, PlayerMode mode) => new(_name, SteamLobbyData.Version(), HubProtocol.Version, mode.OptionName(), players,
-        _maxPlayers, _parity.Hash, _parity.ModFiles.Count());
+        _maxPlayers, _parity.Hash, _parity.ModFiles.Count())
+    {
+        PasswordRequired = _passwordRequired,
+    };
 }

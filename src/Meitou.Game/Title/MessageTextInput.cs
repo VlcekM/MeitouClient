@@ -9,7 +9,8 @@ namespace Meitou.Game.Title;
 /// A text-entry prompt shown inside the message box (<see cref="FrontendScreens.Confirmation.TextInput"/>): a hint line over an edit box, shared by
 /// both the Faithful UI (decorated <c>EditBox</c>) and the Meitou UI (<see cref="Ui.Hud.MeitouMessageBox"/>).
 /// </summary>
-internal sealed class MessageTextInput(string hint, string placeholder, string initial, int maxLength, MessagePalette? palette)
+internal sealed class MessageTextInput(string hint, string placeholder, string initial, int maxLength, MessagePalette? palette,
+    bool masked = false)
 {
     /// <summary>
     /// The text box's widget name in the Faithful message screen.
@@ -40,6 +41,11 @@ internal sealed class MessageTextInput(string hint, string placeholder, string i
     /// The maximum number of characters accepted by the Faithful edit box.
     /// </summary>
     public int MaxLength { get; } = maxLength;
+
+    /// <summary>
+    /// Whether typed characters are masked (password entry).
+    /// </summary>
+    public bool Masked { get; } = masked;
 
     /// <summary>
     /// The text typed so far (read and written by both the Faithful edit box and the Meitou message box).
@@ -103,6 +109,7 @@ internal sealed class MessageTextInput(string hint, string placeholder, string i
             ["TextAlign"] = "Left VCenter",
             ["MaxTextLength"] = MaxLength.ToString(CultureInfo.InvariantCulture),
         };
+        if (Masked) properties["Password"] = "true";
         var box = new UiControl(Box, "EditBox", at, Text, "", "Kenshi_EditBox", true, properties, Vector4.Zero);
         if (_focusPending)
         {

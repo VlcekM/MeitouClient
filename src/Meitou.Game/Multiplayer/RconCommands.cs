@@ -72,7 +72,7 @@ sealed class RconCommands(GameHost host, ServerHostActions hostActions, ServerCl
         word => host.DevConsoleHost.ForceSimWeather(word));
 
     /// <summary>
-    /// The allowlist and the clans' members.
+    /// The clans' members and coalitions.
     /// </summary>
     readonly RconMembers _members = new(() => host.ServerHub?.Hub, () => Scope(host));
 
@@ -84,7 +84,7 @@ sealed class RconCommands(GameHost host, ServerHostActions hostActions, ServerCl
     /// <summary>
     /// The read-only commands of those groups, which <see cref="Audit"/> does not record.
     /// </summary>
-    static readonly string[] Queries = ["characters", "npcs", "towns", "buildings", "clans", "coalitions", "allowlist", "looks"];
+    static readonly string[] Queries = ["characters", "npcs", "towns", "buildings", "clans", "coalitions", "looks"];
 
     /// <summary>
     /// Records a cheat or world edit that was carried out (the web console's history, docs/dedicated-server.md "History"); null: none.

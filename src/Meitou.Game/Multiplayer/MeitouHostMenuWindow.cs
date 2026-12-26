@@ -129,7 +129,7 @@ internal sealed class MeitouHostMenuWindow
         if (canvas.ForgedButton(IdPlayers, playersR, Loc.Tr("Players"), fontSize: 12f)) menu.OpenPlayers();
 
         var noteR = new UiRect(r.X, playersR.Y + playersR.Height + 6f * s, r.Width, 32f * s);
-        string note = Loc.Tr("Kick, ban and mute players, add them to the allowlist or give one a faction.");
+        string note = Loc.Tr("Kick, ban and mute players, or give one a faction.");
         MeitouServerPlate.DrawWrapped(canvas, note, noteR, 11f * s, canvas.Tokens.GreyedBright);
     }
 

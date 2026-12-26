@@ -12,9 +12,14 @@ namespace Meitou.Simulation.Replication.Hub;
 /// <see cref="HubChat"/>), and the drop of connections that closed, stalled or went quiet.
 /// </summary>
 sealed class HubInbound(HubSettings settings, HubStats stats, CommandWire wire, HubReplies replies, HubHost host, HubAdmins admins,
-    HubAllowlist allowlist, HubModeration moderation, HubRules rules, HubChat chat, HubChatChannels chatChannels, HubVoice voice)
+    HubModeration moderation, HubRules rules, HubChat chat, HubChatChannels chatChannels, HubVoice voice)
 {
     #region Connections
+
+    /// <summary>
+    /// Wrong join passwords so far, by client address.
+    /// </summary>
+    readonly LoginLockout _passwordLockout = new();
 
     /// <summary>
     /// Decides what a client's commands may do.
@@ -236,6 +241,9 @@ sealed class HubInbound(HubSettings settings, HubStats stats, CommandWire wire, 
             case ClientMessage.HostAuth:
                 HostAuth(client);
                 break;
+            case ClientMessage.PasswordAuth:
+                PasswordAuth(client);
+                break;
             case ClientMessage.HostRequest:
                 HostRequest(world, client);
                 break;
@@ -335,8 +343,8 @@ sealed class HubInbound(HubSettings settings, HubStats stats, CommandWire wire, 
 
     /// <summary>
     /// The proof: the challenge must be signed by the hello's key. The player is then who the transport vouches for (a Steam user) or else who holds
-    /// the key; a kicked identity, or one the allowlist leaves out, is refused unless the connection proved the host token (sent before the proof);
-    /// else the client is joining.
+    /// the key; a kicked or banned identity, or one that did not prove the server's join password, is refused unless the connection proved the host
+    /// token (sent before the proof); else the client is joining.
     /// </summary>
     void Proof(HubClient client)
     {
@@ -359,8 +367,24 @@ sealed class HubInbound(HubSettings settings, HubStats stats, CommandWire wire, 
             : client.KeyId);
 
         if (moderation.Refusal(client, identity) is { } refusal) replies.Reject(client, refusal);
-        else if (!client.IsHost && !allowlist.Admits(identity)) replies.Reject(client, AllowlistRefusal(identity));
+        else if (PasswordRefusal(client) is { } passwordRefusal) replies.Reject(client, passwordRefusal);
         else EnterJoinOrQueue(client, identity);
+    }
+
+    /// <summary>
+    /// Refusal reason when the server has a join password and <paramref name="client"/> (not the host) has not proven it; null when admitted.
+    /// </summary>
+    string? PasswordRefusal(HubClient client)
+    {
+        if (client.IsHost || settings.ServerPassword is not { Length: > 0 }) return null;
+
+        return client.PasswordState switch
+        {
+            PasswordCheck.Ok => null,
+            PasswordCheck.LockedOut => HubProtocol.PasswordLockedOutRefusal,
+            PasswordCheck.Wrong => HubProtocol.WrongPasswordRefusal,
+            _ => HubProtocol.PasswordRequiredRefusal,
+        };
     }
 
     /// <summary>
@@ -402,10 +426,42 @@ sealed class HubInbound(HubSettings settings, HubStats stats, CommandWire wire, 
     }
 
     /// <summary>
-    /// The refusal of an identity the allowlist leaves out, which names it for the player to give the host.
+    /// The join password proof (once challenged, before <see cref="Proof"/>): verified against <see cref="HubSettings.ServerPassword"/> with per-IP
+    /// lockout on failures.
     /// </summary>
-    static string AllowlistRefusal(string identity) =>
-        $"this server lets in only the players on its allowlist: ask the host to add your identity {identity}";
+    void PasswordAuth(HubClient client)
+    {
+        byte[] answer = HubProtocol.ReadAnswer(_reader);
+        if (client.Phase != ClientPhase.AwaitProof || client.Nonce is not { } nonce)
+        {
+            client.BadMessages++;
+            return;
+        }
+
+        if (settings.ServerPassword is not { Length: > 0 } expected)
+        {
+            client.PasswordState = PasswordCheck.Ok;
+            return;
+        }
+
+        string address = HubAdmins.AddressOf(client.Connection.Remote);
+        if (_passwordLockout.IsLockedOut(address))
+        {
+            client.PasswordState = PasswordCheck.LockedOut;
+            return;
+        }
+
+        if (JoinProof.ProvesPassword(expected, nonce, answer))
+        {
+            _passwordLockout.Forget(address);
+            client.PasswordState = PasswordCheck.Ok;
+        }
+        else
+        {
+            _passwordLockout.CountFailure(address);
+            client.PasswordState = PasswordCheck.Wrong;
+        }
+    }
 
     /// <summary>
     /// A ping: answered at once with the world's tick; the round trip the client measured is its ping in the host's list.

@@ -135,12 +135,13 @@ static class ReplicaStart
         Console.Error.WriteLine(failure);
         var serverMods = connection.ServerManifest;
         bool rejected = connection.State == LinkState.Rejected;
+        string? rejectReason = connection.RejectReason;
         connection.Dispose();
         var refusal = serverMods is null
             ? null
             : ModParityRefusal.TryCreate(serverMods, mods, game.Connect!, Relaunch.JoinOptions(game), playerId, install);
         refusal?.Log();
-        return new(null, failure, 3, refusal) { Rejected = rejected };
+        return new(null, failure, 3, refusal) { Rejected = rejected, RejectReason = rejectReason };
     }
 
     /// <summary>
@@ -152,7 +153,8 @@ static class ReplicaStart
         try
         {
             var link = Impaired(Transports.ConnectAsync(address, cancel).GetAwaiter().GetResult(), game);
-            return (new ReplicaConnection(link, address.ToString(), playerId, records, null, hostToken, Multiplayer.PlayerKeyFile.Key), null);
+            string? joinPassword = ResolveJoinPassword(game);
+            return (new ReplicaConnection(link, address.ToString(), playerId, records, null, hostToken, Multiplayer.PlayerKeyFile.Key, joinPassword), null);
         }
         catch (Exception e) when (Transports.IsConnectFailure(e) || e is OperationCanceledException)
         {
@@ -169,8 +171,16 @@ static class ReplicaStart
             return (null, $"cannot connect over Steam to {game.Connect}: {problem}");
 
         var connection = Impaired(link, game);
-        return (new ReplicaConnection(connection, $"steam:{game.Connect}", playerId, records, null, hostToken, Multiplayer.PlayerKeyFile.Key), null);
+        string? joinPassword = ResolveJoinPassword(game);
+        return (new ReplicaConnection(connection, $"steam:{game.Connect}", playerId, records, null, hostToken, Multiplayer.PlayerKeyFile.Key, joinPassword),
+            null);
     }
+
+    /// <summary>
+    /// Resolves the join password from <paramref name="game"/> or <see cref="ServerHubHost.ServerPasswordVariable"/>.
+    /// </summary>
+    static string? ResolveJoinPassword(GameOptions game) =>
+        game.JoinPassword is { Length: > 0 } pw ? pw : Environment.GetEnvironmentVariable(ServerHubHost.ServerPasswordVariable);
 
     /// <summary>
     /// <paramref name="link"/>, made to behave as over a worse network when <c>--net-delay</c>, <c>--net-jitter</c> or <c>--net-loss</c> is given (a test aid,
@@ -315,4 +325,9 @@ sealed record ReplicaAttempt(ReplicaConnection? Connection, string? Failure, int
     /// Whether the server refused this client (a kick, a ban, its mods): joining again is not tried.
     /// </summary>
     public bool Rejected { get; init; }
+
+    /// <summary>
+    /// Raw reject reason from the server when <see cref="Rejected"/> is true; null otherwise.
+    /// </summary>
+    public string? RejectReason { get; init; }
 }

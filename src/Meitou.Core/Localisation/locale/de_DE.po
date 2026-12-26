@@ -15882,3 +15882,24 @@ msgstr "Abbau verlassener Gebäude (Tage)"
 
 msgid "Dismantle buildings of inactive solo unallied factions after this many real days (0: never)."
 msgstr "Gebäude inaktiver, unverbündeter Solo-Fraktionen nach dieser Anzahl echter Tage abbauen (0: nie)."
+
+msgid "Password required"
+msgstr "Passwort erforderlich"
+
+msgid "Kick, ban and mute players, or give one a faction."
+msgstr "Spieler kicken, bannen und stummschalten oder einem eine Fraktion geben."
+
+msgid "Server password"
+msgstr "Serverpasswort"
+
+msgid "Server password is required to join. Admin password unlocks F10 cheats (you are admin as host)."
+msgstr "Das Serverpasswort ist zum Beitreten erforderlich. Das Admin-Passwort schaltet F10-Cheats frei (als Host bist du Admin)."
+
+msgid "Wrong server password. Try again."
+msgstr "Falsches Serverpasswort. Versuche es erneut."
+
+msgid "Enter the password for {1}."
+msgstr "Gib das Passwort für {1} ein."
+
+msgid "[Password] {1}"
+msgstr "[Passwort] {1}"

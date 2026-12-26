@@ -42,10 +42,10 @@ sealed class MultiplayerDialog(PlayerInterface player)
     internal const string NewGameRow = ":new-game";
 
     /// <summary>
-    /// The edit boxes' widget names: the port, the admin password, the player's name, the player limit, the character/squad caps and the hosted
-    /// server's name.
+    /// The edit boxes' widget names: the port, the admin password, the server join password, the player's name, the player limit, the character/squad
+    /// caps and the hosted server's name.
     /// </summary>
-    internal const string PortBox = "PortEdit", AdminPasswordBox = "AdminPasswordEdit", NameBox = "NameEdit",
+    internal const string PortBox = "PortEdit", AdminPasswordBox = "AdminPasswordEdit", ServerPasswordBox = "ServerPasswordEdit", NameBox = "NameEdit",
         MaxPlayersBox = "MaxPlayersEdit", CharsPerPlayerBox = "CharsPerPlayerEdit", CoopFactionSizeBox = "CoopFactionSizeEdit",
         CoopSquadSizeBox = "CoopSquadSizeEdit", CoopMaxSquadsBox = "CoopMaxSquadsEdit", ServerNameBox = "ServerNameEdit";
 
@@ -61,7 +61,8 @@ sealed class MultiplayerDialog(PlayerInterface player)
     [
         "lbSaves", "HostSaves", "lbStart", "StartPrev", "StartName", "StartNext", "lbPort", PortBox, "lbMode", "ModeCoop", "ModeClans",
         "lbCharsPerPlayer", CharsPerPlayerBox, "lbCoopFactionSize", CoopFactionSizeBox, "lbCoopSquadSize", CoopSquadSizeBox,
-        "lbCoopMaxSquads", CoopMaxSquadsBox, "lbTransport", "TransportButton", "lbAdminPassword", AdminPasswordBox, "lbMaxPlayers", MaxPlayersBox,
+        "lbCoopMaxSquads", CoopMaxSquadsBox, "lbTransport", "TransportButton", "lbAdminPassword", AdminPasswordBox,
+        "lbServerPassword", ServerPasswordBox, "lbMaxPlayers", MaxPlayersBox,
         PublicButton, "lbServerName", ServerNameBox, AdvancedOptionsButton,
     ];
 
@@ -233,6 +234,8 @@ sealed class MultiplayerDialog(PlayerInterface player)
         SetText(CoopMaxSquadsBox, NormalizedCap(Settings.CoopMaxSquads, Simulation.ServerScaling.DefaultCoopMaxSquads).ToString(CultureInfo.InvariantCulture));
         SetText(NameBox, Settings.PlayerId);
         SetText(ServerNameBox, Settings.ServerName);
+        SetText(AdminPasswordBox, "");
+        SetText(ServerPasswordBox, "");
         ServerRules.AdoptOlderSettings(Settings);
         Rules.Open();
         if (_page == MultiplayerPage.Join) Browser.Shown();
@@ -422,6 +425,7 @@ sealed class MultiplayerDialog(PlayerInterface player)
         b.Text["lbMode"] = Loc.Tr("Players");
         b.Text["lbTransport"] = Loc.Tr("Connection");
         b.Text["lbAdminPassword"] = Loc.Tr("Admin password");
+        b.Text["lbServerPassword"] = Loc.Tr("Server password");
         b.Text["lbMaxPlayers"] = Loc.Tr("Max players");
         b.Text["lbCharsPerPlayer"] = Loc.Tr("Characters per player");
         b.Text["lbCoopFactionSize"] = Loc.Tr("Max faction size");
@@ -713,9 +717,11 @@ sealed class MultiplayerDialog(PlayerInterface player)
             ? player.Frontend.Starts[Math.Clamp(player.Frontend.StartIndex, 0, player.Frontend.Starts.Count - 1)].Id : null;
         string? saveFolder = _selection == NewGameRow ? null : _selection;
         string adminPassword = Text(AdminPasswordBox);
+        string serverPassword = Text(ServerPasswordBox);
         var request = new HostGameRequest(saveFolder, startId, port, HostedMode, Settings.Transport, name)
         {
             AdminPassword = adminPassword,
+            ServerPassword = serverPassword,
             MaxPlayers = Settings.MaxPlayers,
             CharactersPerPlayer = Settings.CharactersPerPlayer,
             CoopFactionSize = Settings.CoopFactionSize,
@@ -731,18 +737,18 @@ sealed class MultiplayerDialog(PlayerInterface player)
     }
 
     /// <summary>
-    /// Join: connects to the server selected in the browser.
+    /// Join: connects to the server selected in the browser, prompting for a password first when the server advertises one.
     /// </summary>
     void StartJoining()
     {
-        string selected = Browser.SelectedAddress;
-        if (selected.Length == 0)
+        var server = Browser.SelectedServer;
+        if (server is null)
         {
             SetStatus(Loc.Tr("Select a server to join."), true);
             return;
         }
 
-        ConnectTo(selected, rememberAddress: false);
+        ConnectTo(server.Entry.Address, rememberAddress: false, passwordRequired: server.Info.PasswordRequired);
     }
 
     /// <summary>
@@ -751,9 +757,10 @@ sealed class MultiplayerDialog(PlayerInterface player)
     void JoinByAddress(string typed) => ConnectTo(typed, rememberAddress: true);
 
     /// <summary>
-    /// Validates the player name and <paramref name="typed"/> address, remembers the server and connects in this game (<see cref="Joins"/>).
+    /// Validates the player name and <paramref name="typed"/> address, remembers the server and connects in this game (<see cref="Joins"/>),
+    /// prompting for a password first when <paramref name="passwordRequired"/> is set.
     /// </summary>
-    void ConnectTo(string typed, bool rememberAddress)
+    void ConnectTo(string typed, bool rememberAddress, bool passwordRequired = false)
     {
         if (!TakeName(out string name)) return;
 
@@ -766,7 +773,31 @@ sealed class MultiplayerDialog(PlayerInterface player)
         if (rememberAddress) Settings.Address = typed.Trim();
         Settings.Remember(request.Display);
         SaveSettings?.Invoke();
-        if (Joins?.Start(request, name) == true) SetStatus(Loc.Tr("Connecting to {1}...", request.Display), false);
+        if (passwordRequired)
+        {
+            OpenPasswordPrompt(request, name, wrong: false);
+            return;
+        }
+
+        BeginJoin(request, name, serverPassword: null);
+    }
+
+    /// <summary>
+    /// Opens a masked prompt asking for the server's join password and connects when confirmed.
+    /// </summary>
+    void OpenPasswordPrompt(JoinRequest request, string playerId, bool wrong)
+    {
+        string hint = wrong ? Loc.Tr("Wrong server password. Try again.") : Loc.Tr("Enter the password for {1}.", request.Display);
+        player.PromptText(TitleMenu.UpperTr("Server password"), hint, Loc.Tr("Password"), "", 128,
+            pw => BeginJoin(request, playerId, pw), TitleMenu.UpperTr("Join"), TitleMenu.UpperTr("Cancel"), masked: true);
+    }
+
+    /// <summary>
+    /// Starts joining <paramref name="request"/> as <paramref name="playerId"/> with optional <paramref name="serverPassword"/>.
+    /// </summary>
+    void BeginJoin(JoinRequest request, string playerId, string? serverPassword)
+    {
+        if (Joins?.Start(request, playerId, serverPassword) == true) SetStatus(Loc.Tr("Connecting to {1}...", request.Display), false);
     }
 
     /// <summary>
@@ -901,6 +932,12 @@ sealed class MultiplayerDialog(PlayerInterface player)
     internal void Step()
     {
         if (Joins?.Connecting == true && Joins.QueueStatus is { } queue) SetStatus(ServerSessions.FormatQueue(queue), false);
+        if (Joins?.TakePasswordPrompt() is var (req, pid, wrong))
+        {
+            SetStatus("", false);
+            OpenPasswordPrompt(req, pid, wrong);
+        }
+
         if (Joins?.TakeFailure() is { } failure) SetStatus(failure, true);
         if (_launcher.State == HostLaunchState.Failed) SetStatus(_launcher.Failure, true);
         if (_launcher.State != HostLaunchState.Ready || Joins is not { } joins) return;

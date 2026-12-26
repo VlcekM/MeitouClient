@@ -168,8 +168,19 @@ public sealed class ReplicaConnection : IDisposable
     /// </summary>
     public ReplicaConnection(IConnection connection, string remote, string playerName, IWireRecords records, IModSoundAssets? assets, string? hostToken,
         PlayerKey? key)
+        : this(connection, remote, playerName, records, assets, hostToken, key, null)
     {
-        _link = new ReplicaLink(connection, playerName, records, new CommandWire(() => Mods?.Commands), hostToken, key);
+    }
+
+    /// <summary>
+    /// Plays over <paramref name="connection"/> to the server at <paramref name="remote"/> as the player named <paramref name="playerName"/> holding
+    /// <paramref name="key"/> (null: a key made for this connection alone; the caller keeps one it gave) and, with a <paramref name="hostToken"/> or
+    /// <paramref name="serverPassword"/>, proves them before the key's signature; starts receiving.
+    /// </summary>
+    public ReplicaConnection(IConnection connection, string remote, string playerName, IWireRecords records, IModSoundAssets? assets, string? hostToken,
+        PlayerKey? key, string? serverPassword)
+    {
+        _link = new ReplicaLink(connection, playerName, records, new CommandWire(() => Mods?.Commands), hostToken, key, serverPassword);
         _decoder = new WorldEventDecoder(assets);
         _link.FrameApplied += OnFrame;
         _link.ReplyReceived += OnReply;

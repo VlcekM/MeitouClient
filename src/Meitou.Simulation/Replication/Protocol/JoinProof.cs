@@ -70,6 +70,11 @@ public static class JoinProof
     static readonly byte[] AdminContext = Encoding.ASCII.GetBytes("Meitou admin proof\0");
 
     /// <summary>
+    /// What a server join-password answer hashes before the challenge.
+    /// </summary>
+    static readonly byte[] PasswordContext = Encoding.ASCII.GetBytes("Meitou server password\0");
+
+    /// <summary>
     /// A new random challenge.
     /// </summary>
     public static byte[] NewNonce() => RandomNumberGenerator.GetBytes(NonceBytes);
@@ -142,6 +147,23 @@ public static class JoinProof
     /// The answer that proves the admin password <paramref name="password"/> for <paramref name="nonce"/>.
     /// </summary>
     public static byte[] AdminAnswer(string password, ReadOnlySpan<byte> nonce) => Answer(AdminContext, password, nonce);
+
+    /// <summary>
+    /// The answer that proves the server join password <paramref name="password"/> for <paramref name="nonce"/>.
+    /// </summary>
+    public static byte[] PasswordAnswer(string password, ReadOnlySpan<byte> nonce) => Answer(PasswordContext, password, nonce);
+
+    /// <summary>
+    /// Whether <paramref name="answer"/> proves the server join password <paramref name="password"/> for <paramref name="nonce"/>, compared in
+    /// constant time; never for an empty password.
+    /// </summary>
+    internal static bool ProvesPassword(string password, ReadOnlySpan<byte> nonce, ReadOnlySpan<byte> answer)
+    {
+        if (password.Length == 0) return false;
+
+        byte[] expected = Answer(PasswordContext, password, nonce);
+        return CryptographicOperations.FixedTimeEquals(expected, answer);
+    }
 
     /// <summary>
     /// Whether <paramref name="answer"/> proves <paramref name="secret"/> for <paramref name="nonce"/>, compared in constant time; never for an empty

@@ -11,7 +11,13 @@ namespace Meitou.Online;
 /// <param name="MaxPlayers">The most players seated at once; 0: no limit.</param>
 /// <param name="ModsHash">The hash of the server's mod parity manifest (docs/replication.md "Mod parity").</param>
 /// <param name="ModCount">How many mods the server loads, the game's own files not counted.</param>
-public sealed record ServerInfo(string Name, string Version, int Protocol, string Mode, int Players, int MaxPlayers, string ModsHash, int ModCount);
+public sealed record ServerInfo(string Name, string Version, int Protocol, string Mode, int Players, int MaxPlayers, string ModsHash, int ModCount)
+{
+    /// <summary>
+    /// Whether joining the server requires a password.
+    /// </summary>
+    public bool PasswordRequired { get; init; }
+}
 
 /// <summary>
 /// A server of the public list: where it is and what it said of itself last.

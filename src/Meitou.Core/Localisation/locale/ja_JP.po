@@ -15873,3 +15873,24 @@ msgstr "放置された建物の解体（日）"
 
 msgid "Dismantle buildings of inactive solo unallied factions after this many real days (0: never)."
 msgstr "この実日数以上活動がない同盟なしのソロ派閥の建物を自動解体します（0：なし）。"
+
+msgid "Password required"
+msgstr "パスワードが必要"
+
+msgid "Kick, ban and mute players, or give one a faction."
+msgstr "プレイヤーのキック・BAN・ミュート、または派閥の割り当てを行います。"
+
+msgid "Server password"
+msgstr "サーバーパスワード"
+
+msgid "Server password is required to join. Admin password unlocks F10 cheats (you are admin as host)."
+msgstr "サーバーパスワードは参加に必要です。管理者パスワードはF10チートを解放します（ホストは自動的に管理者です）。"
+
+msgid "Wrong server password. Try again."
+msgstr "サーバーパスワードが違います。もう一度お試しください。"
+
+msgid "Enter the password for {1}."
+msgstr "{1} のパスワードを入力してください。"
+
+msgid "[Password] {1}"
+msgstr "[パスワード] {1}"

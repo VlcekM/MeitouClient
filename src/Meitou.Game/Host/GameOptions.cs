@@ -745,6 +745,17 @@ sealed class GameOptions
     public string? AdminPassword;
 
     /// <summary>
+    /// Server join password from <c>meitou.server.json</c> (<c>serverPassword</c>), never from the command line; null when unset.
+    /// <see cref="ServerHubHost.ServerPasswordVariable"/> overrides it.
+    /// </summary>
+    public string? ServerPassword;
+
+    /// <summary>
+    /// Join password supplied by a client connecting to a password-protected server; null when none.
+    /// </summary>
+    public string? JoinPassword;
+
+    /// <summary>
     /// Source RCON password from <c>meitou.server.json</c> (<c>rconPassword</c>), never from the command line; null when unset.
     /// <see cref="Multiplayer.RconServer.PasswordVariable"/> overrides it.
     /// </summary>

@@ -22,7 +22,7 @@ static class ServerConfigFile
     /// each is overridden by its matching environment variable when set and non-empty).
     /// </summary>
     public const string AdminPasswordKey = "adminPassword", RconPasswordKey = "rconPassword", HostTokenKey = "hostToken",
-        ChatTranslationKeyKey = "chatTranslationKey";
+        ServerPasswordKey = "serverPassword", ChatTranslationKeyKey = "chatTranslationKey";
 
     /// <summary>
     /// Repeatable option holding per-world difficulty settings (<see cref="Title.NewGameSettings"/>) as a JSON object of <c>key: value</c> pairs.
@@ -94,6 +94,12 @@ static class ServerConfigFile
     public readonly record struct ServerSecrets(string? AdminPassword, string? RconPassword, string? HostToken, string? ChatTranslationKey = null)
     {
         /// <summary>
+        /// Server join password from <c>meitou.server.json</c> (<c>serverPassword</c>); null when unset or overridden by
+        /// <see cref="ServerHubHost.ServerPasswordVariable"/>.
+        /// </summary>
+        public string? ServerPassword { get; init; }
+
+        /// <summary>
         /// Copies the loaded file secrets onto <paramref name="options"/>.
         /// </summary>
         public void ApplyTo(GameOptions options)
@@ -102,6 +108,7 @@ static class ServerConfigFile
             options.RconPassword = RconPassword;
             options.HostToken = HostToken;
             options.ChatTranslationKey = ChatTranslationKey;
+            options.ServerPassword = ServerPassword;
         }
     }
 
@@ -153,13 +160,15 @@ static class ServerConfigFile
     /// </summary>
     static List<string> Read(string file, string[] given, out ServerSecrets secrets)
     {
-        string? adminPassword = null, rconPassword = null, hostToken = null, chatTranslationKey = null;
+        string? adminPassword = null, rconPassword = null, hostToken = null, serverPassword = null, chatTranslationKey = null;
         var json = Parse(file);
         var args = new List<string>();
         int overridden = 0;
         foreach (var (key, value) in json)
         {
-            if (TryReadSecret(file, key, value, ref adminPassword, ref rconPassword, ref hostToken, ref chatTranslationKey, ref overridden)) continue;
+            if (TryReadSecret(file, key, value, ref adminPassword, ref rconPassword, ref hostToken, ref serverPassword, ref chatTranslationKey,
+                ref overridden))
+                continue;
             string option = OptionOf(key);
             // Retired charges in older configs must not block startup or collect money.
             if (option is "--player-shop-tax" or "--player-town-shop-tax" or "--building-upkeep") continue;
@@ -179,23 +188,24 @@ static class ServerConfigFile
             else args.AddRange(arguments);
         }
 
-        secrets = new ServerSecrets(adminPassword, rconPassword, hostToken, chatTranslationKey);
+        secrets = new ServerSecrets(adminPassword, rconPassword, hostToken, chatTranslationKey) { ServerPassword = serverPassword };
         Console.WriteLine($"config    {file}: {json.Count} server options, {overridden} overridden");
         return args;
     }
 
     /// <summary>
     /// Handles a file-only secret key (<see cref="AdminPasswordKey"/>, <see cref="RconPasswordKey"/>, <see cref="HostTokenKey"/>,
-    /// <see cref="ChatTranslationKeyKey"/>); returns false for ordinary launch options.
+    /// <see cref="ServerPasswordKey"/>, <see cref="ChatTranslationKeyKey"/>); returns false for ordinary launch options.
     /// </summary>
     static bool TryReadSecret(string file, string key, JsonNode? value, ref string? adminPassword, ref string? rconPassword, ref string? hostToken,
-        ref string? chatTranslationKey, ref int overridden)
+        ref string? serverPassword, ref string? chatTranslationKey, ref int overridden)
     {
         string? variable = key switch
         {
             AdminPasswordKey => ServerHubHost.AdminPasswordVariable,
             RconPasswordKey => RconServer.PasswordVariable,
             HostTokenKey => ServerHubHost.HostTokenVariable,
+            ServerPasswordKey => ServerHubHost.ServerPasswordVariable,
             ChatTranslationKeyKey => ServerHubHost.ChatTranslationKeyVariable,
             _ => null,
         };
@@ -213,6 +223,7 @@ static class ServerConfigFile
         if (key == AdminPasswordKey) adminPassword = secret;
         else if (key == RconPasswordKey) rconPassword = secret;
         else if (key == HostTokenKey) hostToken = secret;
+        else if (key == ServerPasswordKey) serverPassword = secret;
         else chatTranslationKey = secret;
         return true;
     }

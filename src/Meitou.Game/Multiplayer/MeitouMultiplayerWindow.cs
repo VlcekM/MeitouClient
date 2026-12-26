@@ -48,7 +48,7 @@ internal sealed class MeitouMultiplayerWindow
         IdServers = KitMotion.Id(0x8C37u), IdServerSearch = KitMotion.Id(0x8C38u), IdServerSearchClear = KitMotion.Id(0x8C39u),
         IdHideFull = KitMotion.Id(0x8C3Au), IdHideBuilds = KitMotion.Id(0x8C3Bu), IdRefresh = KitMotion.Id(0x8C3Cu),
         IdFavoritesOnly = KitMotion.Id(0x8C3Du), IdHostSubPage = KitMotion.Id(0x8C3Eu), IdRuleCategory = KitMotion.Id(0x8C3Fu),
-        IdRuleReset = KitMotion.Id(0x8C41u);
+        IdRuleReset = KitMotion.Id(0x8C41u), IdServerPassword = KitMotion.Id(0x8C43u);
 
     /// <summary>
     /// Base widget id prefix for the host page's world settings panel.
@@ -67,6 +67,7 @@ internal sealed class MeitouMultiplayerWindow
     static readonly (ulong Id, string Box)[] Boxes =
     [
         (IdPort, MultiplayerDialog.PortBox), (IdPassword, MultiplayerDialog.AdminPasswordBox),
+        (IdServerPassword, MultiplayerDialog.ServerPasswordBox),
         (IdName, MultiplayerDialog.NameBox), (IdMaxPlayers, MultiplayerDialog.MaxPlayersBox),
         (IdCharsPerPlayer, MultiplayerDialog.CharsPerPlayerBox), (IdCoopFactionSize, MultiplayerDialog.CoopFactionSizeBox),
         (IdCoopSquadSize, MultiplayerDialog.CoopSquadSizeBox), (IdCoopMaxSquads, MultiplayerDialog.CoopMaxSquadsBox),
@@ -494,14 +495,18 @@ internal sealed class MeitouMultiplayerWindow
     }
 
     /// <summary>
-    /// The admin password, typed as stars, with what it does under it.
+    /// The server join password and admin password, side by side, typed as stars, with a hint underneath.
     /// </summary>
     static void DrawPassword(KitCanvas canvas, MultiplayerDialog dialog, UiRect r, float s)
     {
-        DrawBox(canvas, dialog, IdPassword, MultiplayerDialog.AdminPasswordBox, Loc.Tr("Admin password"), Loc.Tr("None"), r, s, masked: true);
+        float gap = 10f * s, colW = (r.Width - gap) * 0.5f;
+        DrawBox(canvas, dialog, IdServerPassword, MultiplayerDialog.ServerPasswordBox, Loc.Tr("Server password"), Loc.Tr("None"),
+            r with { Width = colW }, s, masked: true);
+        DrawBox(canvas, dialog, IdPassword, MultiplayerDialog.AdminPasswordBox, Loc.Tr("Admin password"), Loc.Tr("None"),
+            r with { X = r.X + colW + gap, Width = colW }, s, masked: true);
 
         float hintPx = 11f * s;
-        string hint = Loc.Tr("Players who type it in the F10 menu may use the cheats. You are admin as the host.");
+        string hint = Loc.Tr("Server password is required to join. Admin password unlocks F10 cheats (you are admin as host).");
         DrawWrapped(canvas, hint, new UiRect(r.X, r.Y + r.Height + 5f * s, r.Width, 32f * s), hintPx, canvas.Tokens.GreyedBright);
     }
 
@@ -948,14 +953,15 @@ internal sealed class MeitouMultiplayerWindow
             server.Info.Name, server.PlayersText, Loc.Tr(server.ModeCaption), page.ModsText(server), server.Info.Version,
             page.LastJoinedText(server), server.PingText,
         ];
-        DrawServerCells(canvas, rowR, cells, 12f * s, nameColour, restColour, s);
+        DrawServerCells(canvas, rowR, cells, 12f * s, nameColour, restColour, server.Info.PasswordRequired, s);
     }
 
     /// <summary>
-    /// A row's cells: the first (the name) from the left after the icon gutter, the others each right-aligned in its column
-    /// (<see cref="ServerColumns"/>), every text cut to its room.
+    /// A row's cells: the first (the name, with a padlock icon when <paramref name="passwordRequired"/>) from the left after the icon gutter, the
+    /// others each right-aligned in its column (<see cref="ServerColumns"/>), every text cut to its room.
     /// </summary>
-    static void DrawServerCells(KitCanvas canvas, UiRect rowR, ReadOnlySpan<string> cells, float px, Vector4 nameColour, Vector4 restColour, float s)
+    static void DrawServerCells(KitCanvas canvas, UiRect rowR, ReadOnlySpan<string> cells, float px, Vector4 nameColour, Vector4 restColour,
+        bool passwordRequired, float s)
     {
         float lineH = canvas.Renderer.LineHeight(px), y = rowR.Y + (rowR.Height - lineH) * 0.5f, pad = 9f * s;
         var rects = ServerColumnRects(rowR, ServerIconGutter * s, pad, s);
@@ -965,7 +971,35 @@ internal sealed class MeitouMultiplayerWindow
             canvas.DrawRightText(canvas.Renderer.FitText(cells[i], cellR.Width - 6f * s, px), new UiRect(cellR.X, y, cellR.Width, lineH), px, restColour);
         }
 
-        canvas.Renderer.DrawText(canvas.Renderer.FitText(cells[0], rects[0].Width, px), rects[0].X, y, px, nameColour);
+        float nameX = rects[0].X, nameW = rects[0].Width;
+        if (passwordRequired)
+        {
+            float lockSize = 13f * s;
+            var lockR = new UiRect(nameX, rowR.Y + (rowR.Height - lockSize) * 0.5f, lockSize, lockSize);
+            DrawLockIcon(canvas.Renderer, lockR, canvas.Tokens.BrassLight, s);
+            nameX += lockSize + 5f * s;
+            nameW = MathF.Max(16f * s, nameW - lockSize - 5f * s);
+        }
+
+        canvas.Renderer.DrawText(canvas.Renderer.FitText(cells[0], nameW, px), nameX, y, px, nameColour);
+    }
+
+    /// <summary>
+    /// Draws a compact padlock icon inside <paramref name="box"/> for password-protected servers.
+    /// </summary>
+    static void DrawLockIcon(MeitouUiRenderer renderer, UiRect box, Vector4 colour, float s)
+    {
+        float stroke = MathF.Max(1.2f * s, 1f);
+        float bodyY = box.Y + box.Height * 0.44f, bodyH = box.Height * 0.54f;
+        var bodyR = new UiRect(box.X + box.Width * 0.14f, bodyY, box.Width * 0.72f, bodyH);
+        renderer.Rect(bodyR, colour with { W = 0.85f }, 1.5f * s);
+
+        float shackleX = box.X + box.Width * 0.28f, shackleW = box.Width * 0.44f, shackleTop = box.Y + box.Height * 0.10f;
+        renderer.Line(new(shackleX, bodyY), new(shackleX, shackleTop + 2f * s), stroke, colour);
+        renderer.Line(new(shackleX + shackleW, bodyY), new(shackleX + shackleW, shackleTop + 2f * s), stroke, colour);
+        renderer.Line(new(shackleX, shackleTop + 2f * s), new(shackleX + shackleW * 0.25f, shackleTop), stroke, colour);
+        renderer.Line(new(shackleX + shackleW * 0.25f, shackleTop), new(shackleX + shackleW * 0.75f, shackleTop), stroke, colour);
+        renderer.Line(new(shackleX + shackleW * 0.75f, shackleTop), new(shackleX + shackleW, shackleTop + 2f * s), stroke, colour);
     }
 
     /// <summary>

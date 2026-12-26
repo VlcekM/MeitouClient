@@ -15881,3 +15881,24 @@ msgstr "Smantellamento edifici abbandonati (giorni)"
 
 msgid "Dismantle buildings of inactive solo unallied factions after this many real days (0: never)."
 msgstr "Smantella gli edifici di fazioni singole non alleate inattive dopo questi giorni reali (0: mai)."
+
+msgid "Password required"
+msgstr "Password richiesta"
+
+msgid "Kick, ban and mute players, or give one a faction."
+msgstr "Espelli, banna e silenzia giocatori, oppure assegna una fazione."
+
+msgid "Server password"
+msgstr "Password del server"
+
+msgid "Server password is required to join. Admin password unlocks F10 cheats (you are admin as host)."
+msgstr "La password del server è richiesta per entrare. La password admin sblocca i trucchi F10 (come host sei admin)."
+
+msgid "Wrong server password. Try again."
+msgstr "Password del server errata. Riprova."
+
+msgid "Enter the password for {1}."
+msgstr "Inserisci la password per {1}."
+
+msgid "[Password] {1}"
+msgstr "[Password] {1}"

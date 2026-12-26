@@ -16677,3 +16677,24 @@ msgstr "废弃建筑拆除（天）"
 
 msgid "Dismantle buildings of inactive solo unallied factions after this many real days (0: never)."
 msgstr "在这么多现实天无活动后拆除无盟友单人势力的建筑（0：从不）。"
+
+msgid "Password required"
+msgstr "需要密码"
+
+msgid "Kick, ban and mute players, or give one a faction."
+msgstr "踢出、封禁或禁言玩家，或将派系移交给玩家。"
+
+msgid "Server password"
+msgstr "服务器密码"
+
+msgid "Server password is required to join. Admin password unlocks F10 cheats (you are admin as host)."
+msgstr "加入服务器需要服务器密码。管理员密码用于解锁 F10 作弊菜单（房主自动拥有管理员权限）。"
+
+msgid "Wrong server password. Try again."
+msgstr "服务器密码错误，请重试。"
+
+msgid "Enter the password for {1}."
+msgstr "请输入 {1} 的密码。"
+
+msgid "[Password] {1}"
+msgstr "[密码] {1}"

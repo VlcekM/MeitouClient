@@ -84,7 +84,7 @@ sealed class PlayersWindow(PlayerInterface player)
     public bool MayModerate => Connection is { IsAdmin: true };
 
     /// <summary>
-    /// Whether this game is the host of its server (Allow and the faction recovery are the host's alone).
+    /// Whether this game is the host of its server (faction recovery is the host's alone).
     /// </summary>
     public bool IsHost => Connection is { IsHost: true };
 
@@ -387,19 +387,15 @@ sealed class PlayersWindow(PlayerInterface player)
     static string? RowColour(HostPlayer p) => p.Connected ? null : "0.6 0.6 0.6";
 
     /// <summary>
-    /// Kick for a connected player selected, Mute or Unmute and (the host's) Allow for a player selected; never for the host.
+    /// Kick for a connected player selected, and Mute or Unmute for a player selected; never for the host.
     /// </summary>
     void BindPlayerButtons(UiBindings b)
     {
         var target = SelectedPlayer;
         b.Text["KickButton"] = FrontendScreens.UpperCaption("Kick (10 min)");
         b.Text["MuteButton"] = FrontendScreens.UpperCaption(target is { Muted: true } ? "Unmute" : "Mute");
-        b.Text["AllowButton"] = FrontendScreens.UpperCaption("Allow");
         if (target is { IsHost: false, Connected: true }) Enable(b, "KickButton");
         if (target is { IsHost: false }) Enable(b, "MuteButton");
-
-        if (!IsHost) b.Hidden.Add("AllowButton");
-        else if (target is { IsHost: false }) Enable(b, "AllowButton");
     }
 
     /// <summary>
@@ -576,7 +572,6 @@ sealed class PlayersWindow(PlayerInterface player)
             HostRequestKind.Mute => Loc.Tr("The player was muted."),
             HostRequestKind.Unmute => Loc.Tr("The player can chat again."),
             HostRequestKind.Warn => Loc.Tr("The player was warned."),
-            HostRequestKind.Allow => Loc.Tr("The player is on the allowlist."),
             HostRequestKind.RecoverOwnership => Loc.Tr("Ownership transfer requested."),
             _ => Loc.Tr("The faction was given."),
         },
@@ -584,7 +579,6 @@ sealed class PlayersWindow(PlayerInterface player)
         HostResult.NotHost => Loc.Tr("Only the server's host can do this."),
         HostResult.Protected => Loc.Tr("Neither the host nor you yourself can be kicked, banned or muted."),
         HostResult.NoModerationFile => Loc.Tr("The server's moderation file could not be read or written."),
-        HostResult.NoAllowlist => Loc.Tr("The server's allowlist could not be written."),
         HostResult.NoSuchPlayer when reply.Kind is HostRequestKind.Unban or HostRequestKind.Unmute => Loc.Tr("That player is not banned or muted."),
         HostResult.NoSuchPlayer => Loc.Tr("That player is not connected."),
         HostResult.BadText when reply.Kind == HostRequestKind.RecoverOwnership => Loc.Tr("That player cannot become the owner."),
@@ -650,7 +644,6 @@ sealed class PlayersWindow(PlayerInterface player)
             case "IgnoreButton": ToggleIgnoreSelected(); break;
             case "KickButton": KickSelected(); break;
             case "MuteButton": ToggleMuteSelected(); break;
-            case "AllowButton": AllowSelected(); break;
             case "DurationPrev" or "DurationNext": StepDuration(e.Widget == "DurationNext" ? 1 : -1); break;
             case "BanButton": BanSelected(); break;
             case "GivePrev" or "GiveNext": Recovery.Step(e.Widget == "GiveNext" ? 1 : -1); break;
@@ -818,17 +811,6 @@ sealed class PlayersWindow(PlayerInterface player)
 
         player.Confirm("Unban", Loc.Tr("Lift the ban of {1}? They can join again at once.", BanName(ban)),
             () => Request(HostRequestKind.Unban, ban.PlayerId));
-    }
-
-    /// <summary>
-    /// Allow, asked first, for the player selected.
-    /// </summary>
-    internal void AllowSelected()
-    {
-        if (SelectedPlayer is not { IsHost: false } p) return;
-
-        player.Confirm("Allow", Loc.Tr("Add {1} to the allowlist? While the server has one, only the players on it can join.", p.Name),
-            () => Request(HostRequestKind.Allow, p.PlayerId));
     }
 
     /// <summary>

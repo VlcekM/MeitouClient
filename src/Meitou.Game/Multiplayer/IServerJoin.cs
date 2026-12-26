@@ -19,9 +19,10 @@ interface IServerJoin
     QueueStatus? QueueStatus { get; }
 
     /// <summary>
-    /// Starts connecting to the server <paramref name="request"/> names as <paramref name="playerId"/>; false when the game cannot start an attempt now.
+    /// Starts connecting to the server <paramref name="request"/> names as <paramref name="playerId"/> with optional
+    /// <paramref name="serverPassword"/>; false when the game cannot start an attempt now.
     /// </summary>
-    bool Start(JoinRequest request, string playerId);
+    bool Start(JoinRequest request, string playerId, string? serverPassword = null);
 
     /// <summary>
     /// Starts connecting to the server this game started and hosts (<paramref name="server"/>, which listens), with its <paramref name="hostToken"/>;
@@ -50,4 +51,9 @@ interface IServerJoin
     /// Why the last attempt failed, once; null when it did not or was already taken.
     /// </summary>
     string? TakeFailure();
+
+    /// <summary>
+    /// Pending join password prompt when the server refused a join for a missing or wrong password, once; null otherwise.
+    /// </summary>
+    (JoinRequest Request, string PlayerId, bool Wrong)? TakePasswordPrompt();
 }

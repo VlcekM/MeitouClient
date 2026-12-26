@@ -109,6 +109,7 @@ public static class ServerQuery
         at = WriteText(buffer, at, info.Version, MaxVersionBytes);
         at = WriteText(buffer, at, info.Mode, MaxModeBytes);
         at = WriteText(buffer, at, info.ModsHash, MaxHashBytes);
+        if (at < PayloadBytes) buffer[at++] = (byte)(info.PasswordRequired ? 1 : 0);
         return buffer[..at];
     }
 
@@ -127,8 +128,12 @@ public static class ServerQuery
         if (!TryReadText(ref rest, MaxNameBytes, out string name) || !TryReadText(ref rest, MaxVersionBytes, out string version)) return false;
         if (!TryReadText(ref rest, MaxModeBytes, out string mode) || !TryReadText(ref rest, MaxHashBytes, out string hash)) return false;
 
+        bool passwordRequired = rest.Length > 0 && (rest[0] & 1) != 0;
         info = new ServerInfo(ServerText.CleanName(name), ServerText.CleanToken(version, MaxVersionBytes), protocol,
-            ServerText.CleanToken(mode, MaxModeBytes), players, maxPlayers, ServerText.CleanToken(hash, MaxHashBytes), modCount);
+            ServerText.CleanToken(mode, MaxModeBytes), players, maxPlayers, ServerText.CleanToken(hash, MaxHashBytes), modCount)
+        {
+            PasswordRequired = passwordRequired,
+        };
         return true;
     }
 

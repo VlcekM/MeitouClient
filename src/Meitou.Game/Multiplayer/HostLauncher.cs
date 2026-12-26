@@ -56,6 +56,11 @@ public sealed record HostGameRequest(string? SaveFolder, string? StartName, int 
     public string AdminPassword { get; init; } = "";
 
     /// <summary>
+    /// The server's join password (<see cref="ServerHubHost.ServerPasswordVariable"/>); empty: no password required to join.
+    /// </summary>
+    public string ServerPassword { get; init; } = "";
+
+    /// <summary>
     /// The most players the server seats at once, the host among them (<c>--max-players</c>); 0: no limit.
     /// </summary>
     public int MaxPlayers { get; init; }
@@ -318,6 +323,7 @@ sealed class HostLauncher
 
         Relaunch.ServerDefaults((name, value) => environment[name] = value);
         if (request.AdminPassword.Length > 0) environment[ServerHubHost.AdminPasswordVariable] = request.AdminPassword;
+        if (request.ServerPassword.Length > 0) environment[ServerHubHost.ServerPasswordVariable] = request.ServerPassword;
         return environment;
     }
 

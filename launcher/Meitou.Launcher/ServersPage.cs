@@ -37,6 +37,11 @@ public sealed class ServersPage : UserControl
     static readonly Geometry StarGeometry = Geometry.Parse("M8,1.5 L9.9,5.6 L14.4,6.1 L11.1,9.1 L12,13.6 L8,11.3 L4,13.6 L4.9,9.1 L1.6,6.1 L6.1,5.6 Z");
 
     /// <summary>
+    /// Vector icon (16x16 coordinate space) for password-protected servers.
+    /// </summary>
+    static readonly Geometry LockGeometry = Geometry.Parse("M4.5,7 V5 A3.5,3.5 0 0 1 11.5,5 V7 M3,7 H13 V14 H3 Z");
+
+    /// <summary>
     /// Brass gold for an active star.
     /// </summary>
     static readonly IBrush ActiveIconBrush = SolidColorBrush.Parse("#d9b56e");
@@ -397,8 +402,7 @@ public sealed class ServersPage : UserControl
         var grid = new Grid { ColumnDefinitions = new ColumnDefinitions(Columns), Margin = new(12, 5) };
         grid.Children.Add(RowIcons(server.Entry.Address, fav));
 
-        var name = Cell(server.Info.Name, 1, "name");
-        ToolTip.SetTip(name, server.Entry.Address);
+        var name = NameCell(server);
         grid.Children.Add(name);
         grid.Children.Add(Cell(server.PlayersText, 2, "desc"));
         grid.Children.Add(Cell(Tr(server.ModeCaption), 3, "desc"));
@@ -423,6 +427,50 @@ public sealed class ServersPage : UserControl
         var panel = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4, VerticalAlignment = VerticalAlignment.Center };
         panel.Children.Add(IconToggle(StarGeometry, favorite, favorite ? Tr("Remove favorite") : Tr("Favorite"), () => ToggleFavorite(address)));
         Grid.SetColumn(panel, 0);
+        return panel;
+    }
+
+    /// <summary>
+    /// Server name cell in column 1, prefixed with a padlock icon when the server requires a join password.
+    /// </summary>
+    static Control NameCell(ScannedServer server)
+    {
+        var text = new TextBlock
+        {
+            Classes = { "name" },
+            Text = server.Info.Name,
+            VerticalAlignment = VerticalAlignment.Center,
+            TextTrimming = TextTrimming.CharacterEllipsis,
+        };
+        if (!server.Info.PasswordRequired)
+        {
+            text.Margin = new(0, 0, 10, 0);
+            ToolTip.SetTip(text, server.Entry.Address);
+            Grid.SetColumn(text, 1);
+            return text;
+        }
+
+        var lockIcon = new Avalonia.Controls.Shapes.Path
+        {
+            Data = LockGeometry,
+            Width = 12,
+            Height = 12,
+            Stretch = Stretch.Uniform,
+            Stroke = ActiveIconBrush,
+            StrokeThickness = 1.4,
+            VerticalAlignment = VerticalAlignment.Center,
+        };
+        ToolTip.SetTip(lockIcon, Tr("Password required"));
+        var panel = new StackPanel
+        {
+            Orientation = Orientation.Horizontal,
+            Spacing = 6,
+            Margin = new(0, 0, 10, 0),
+            VerticalAlignment = VerticalAlignment.Center,
+            Children = { lockIcon, text },
+        };
+        ToolTip.SetTip(panel, server.Entry.Address);
+        Grid.SetColumn(panel, 1);
         return panel;
     }
 

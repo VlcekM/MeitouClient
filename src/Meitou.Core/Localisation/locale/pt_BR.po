@@ -16294,3 +16294,24 @@ msgstr "Desmonte de construções abandonadas (dias)"
 
 msgid "Dismantle buildings of inactive solo unallied factions after this many real days (0: never)."
 msgstr "Desmonta construções de facções solo sem aliados após estes dias reais de inatividade (0: nunca)."
+
+msgid "Password required"
+msgstr "Senha necessária"
+
+msgid "Kick, ban and mute players, or give one a faction."
+msgstr "Expulse, bana e silencie jogadores, ou atribua uma facção."
+
+msgid "Server password"
+msgstr "Senha do servidor"
+
+msgid "Server password is required to join. Admin password unlocks F10 cheats (you are admin as host)."
+msgstr "A senha do servidor é necessária para entrar. A senha de admin libera os cheats do F10 (como host você já é admin)."
+
+msgid "Wrong server password. Try again."
+msgstr "Senha do servidor incorreta. Tente novamente."
+
+msgid "Enter the password for {1}."
+msgstr "Digite a senha para {1}."
+
+msgid "[Password] {1}"
+msgstr "[Senha] {1}"

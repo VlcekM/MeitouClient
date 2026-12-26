@@ -36,7 +36,7 @@ internal sealed class MeitouPlayersWindow
     /// Stable widget ids for <see cref="KitInput"/>.
     /// </summary>
     static readonly ulong IdClose = KitMotion.Id(0x8E00u), IdCloseButton = KitMotion.Id(0x8E01u), IdPlayers = KitMotion.Id(0x8E02u),
-        IdKick = KitMotion.Id(0x8E03u), IdMute = KitMotion.Id(0x8E04u), IdAllow = KitMotion.Id(0x8E05u), IdReason = KitMotion.Id(0x8E06u),
+        IdKick = KitMotion.Id(0x8E03u), IdMute = KitMotion.Id(0x8E04u), IdReason = KitMotion.Id(0x8E06u),
         IdDuration = KitMotion.Id(0x8E07u), IdBan = KitMotion.Id(0x8E08u), IdGiveFaction = KitMotion.Id(0x8E09u), IdGive = KitMotion.Id(0x8E0Au),
         IdSearch = KitMotion.Id(0x8E0Bu), IdBans = KitMotion.Id(0x8E0Cu), IdUnban = KitMotion.Id(0x8E0Du), IdMuteVoice = KitMotion.Id(0x8E0Eu),
         IdWarn = KitMotion.Id(0x8E0Fu), IdWarnings = KitMotion.Id(0x8E30u), IdBackdrop = KitMotion.Id(0x8E31u),
@@ -308,12 +308,12 @@ internal sealed class MeitouPlayersWindow
     }
 
     /// <summary>
-    /// Kick (10 minutes) for a connected player, Mute or Unmute, and the host's Allow; none for the host.
+    /// Kick (10 minutes) for a connected player, and Mute or Unmute; none for the host.
     /// </summary>
     static void DrawButtons(KitCanvas canvas, PlayersWindow window, HostPlayer? target, UiRect rowR, float s)
     {
         bool showVoice = window.VoiceServerEnabled;
-        int columns = (window.IsHost ? 4 : 3) + (showVoice ? 1 : 0);
+        int columns = 3 + (showVoice ? 1 : 0);
         float gap = 8f * s, w = (rowR.Width - gap * (columns - 1)) / columns;
         bool other = target is { IsHost: false };
         bool canLocal = target is not null && !window.IsOwnSeat(target);
@@ -326,8 +326,6 @@ internal sealed class MeitouPlayersWindow
 
         string mute = target is { Muted: true } ? Loc.Tr("Unmute") : Loc.Tr("Mute");
         if (canvas.ForgedButton(IdMute, Slot(), mute, disabled: !other, fontSize: 11f)) window.ToggleMuteSelected();
-
-        if (window.IsHost && canvas.ForgedButton(IdAllow, Slot(), Loc.Tr("Allow"), disabled: !other, fontSize: 11f)) window.AllowSelected();
 
         string ignoreLabel = target is not null && window.IsIgnored(target) ? Loc.Tr("Unignore") : Loc.Tr("Ignore");
         if (canvas.ForgedButton(IdIgnore, Slot(), ignoreLabel, disabled: !canLocal, fontSize: 11f)) window.ToggleIgnoreSelected();

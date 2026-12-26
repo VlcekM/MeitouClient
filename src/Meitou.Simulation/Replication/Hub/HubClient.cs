@@ -37,6 +37,32 @@ enum ClientPhase
 }
 
 /// <summary>
+/// Outcome of a connection's <see cref="ClientMessage.PasswordAuth"/> before <see cref="ClientMessage.Proof"/>.
+/// </summary>
+enum PasswordCheck : byte
+{
+    /// <summary>
+    /// No join password proof was sent.
+    /// </summary>
+    None,
+
+    /// <summary>
+    /// The join password proof matched the server's password.
+    /// </summary>
+    Ok,
+
+    /// <summary>
+    /// The join password proof was wrong.
+    /// </summary>
+    Wrong,
+
+    /// <summary>
+    /// Too many wrong join passwords came from this address.
+    /// </summary>
+    LockedOut,
+}
+
+/// <summary>
 /// One connection as the hub holds it. Two threads own its parts: the tick thread (the pump) the phase, the seat and the inbound counters; the
 /// fan-out worker the baselines (what the client holds of each stream). They meet only through the atomically read fields.
 /// </summary>
@@ -113,6 +139,11 @@ sealed class HubClient(IConnection connection)
     /// The challenge the connection was given; null before its hello was taken.
     /// </summary>
     public byte[]? Nonce { get; set; }
+
+    /// <summary>
+    /// Whether this connection proved the server's join password before <see cref="ClientMessage.Proof"/>.
+    /// </summary>
+    public PasswordCheck PasswordState { get; set; }
 
     /// <summary>
     /// Who the client is in the server's log: its name, the short form of its identity and its address.

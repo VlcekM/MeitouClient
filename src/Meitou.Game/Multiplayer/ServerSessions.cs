@@ -40,6 +40,11 @@ sealed class ServerSessions(GameHost host) : IServerJoin
     string? _failure;
 
     /// <summary>
+    /// Pending password prompt when a server refused a join because a password is required or wrong.
+    /// </summary>
+    (JoinRequest Request, string PlayerId, bool Wrong)? _passwordPrompt;
+
+    /// <summary>
     /// Current login queue status reported by the server for the active join attempt, or null when not queued.
     /// </summary>
     QueueStatus? _queueStatus;
@@ -71,7 +76,8 @@ sealed class ServerSessions(GameHost host) : IServerJoin
     internal string? LastFailure => _failure;
 
     /// <inheritdoc/>
-    public bool Start(JoinRequest request, string playerId) => StartAttempt(request, playerId, hostToken: null);
+    public bool Start(JoinRequest request, string playerId, string? serverPassword = null) =>
+        StartAttempt(request, playerId, hostToken: null, serverPassword);
 
     /// <inheritdoc/>
     public void Cancel()
@@ -102,6 +108,14 @@ sealed class ServerSessions(GameHost host) : IServerJoin
         string? failure = _failure;
         _failure = null;
         return failure;
+    }
+
+    /// <inheritdoc/>
+    public (JoinRequest Request, string PlayerId, bool Wrong)? TakePasswordPrompt()
+    {
+        var prompt = _passwordPrompt;
+        _passwordPrompt = null;
+        return prompt;
     }
 
     /// <summary>
@@ -146,6 +160,8 @@ sealed class ServerSessions(GameHost host) : IServerJoin
 
         EndHostedServer();
         if (result.Refusal is { } refusal) OfferModSync(refusal);
+        else if (result.Rejected && result.RejectReason is HubProtocol.PasswordRequiredRefusal or HubProtocol.WrongPasswordRefusal)
+            _passwordPrompt = (attempt.Join.Request, attempt.Join.PlayerId, result.RejectReason == HubProtocol.WrongPasswordRefusal);
         else _failure = Loc.Tr("Could not join the game: {1}", result.Failure ?? "?");
     }
 
@@ -153,7 +169,7 @@ sealed class ServerSessions(GameHost host) : IServerJoin
     /// Starts an attempt on a worker; <paramref name="hostToken"/> goes only to this server: the token of the server this game started, else null.
     /// False, with the reason kept for the window, when an attempt cannot start now.
     /// </summary>
-    bool StartAttempt(JoinRequest request, string playerId, string? hostToken)
+    bool StartAttempt(JoinRequest request, string playerId, string? hostToken, string? serverPassword = null)
     {
         if (!CanJoin())
         {
@@ -161,7 +177,7 @@ sealed class ServerSessions(GameHost host) : IServerJoin
             return false;
         }
 
-        Launch(new(request, playerId, hostToken));
+        Launch(new(request, playerId, hostToken, serverPassword));
         return true;
     }
 
@@ -173,6 +189,7 @@ sealed class ServerSessions(GameHost host) : IServerJoin
         var db = host.Scene.Database!;
         var (options, _) = GameOptions.Split([.. join.Request.Arguments, "--player-id", join.PlayerId]);
         options.NetImpairment = host.GameOptions.NetImpairment;
+        options.JoinPassword = join.ServerPassword;
         var cancel = new CancellationTokenSource();
         var levels = host.SaveLevels;
         if (options.Join is { IsLobby: true }) SteamSession.StartOnlineLate(host.Install, host.GameOptions);   // the lobby and its transport
@@ -755,4 +772,4 @@ sealed class ServerSessions(GameHost host) : IServerJoin
 /// A join as it was made: the server's request, the player id and the host token of a server this game hosts (null for any other), so joining again
 /// repeats it.
 /// </summary>
-readonly record struct PlayedJoin(JoinRequest Request, string PlayerId, string? HostToken);
+readonly record struct PlayedJoin(JoinRequest Request, string PlayerId, string? HostToken, string? ServerPassword = null);

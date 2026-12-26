@@ -97,7 +97,12 @@ sealed class ServerBrowserPage(MultiplayerDialog dialog, PlayerInterface player)
     /// <summary>
     /// The address of the selected server (<c>host:port</c>) while it is among the rows; empty: none.
     /// </summary>
-    internal string SelectedAddress => Rows.Any(row => row.Entry.Address == _selected) ? _selected : "";
+    internal string SelectedAddress => SelectedServer?.Entry.Address ?? "";
+
+    /// <summary>
+    /// The selected server while it is among the rows; null when none is selected.
+    /// </summary>
+    internal ScannedServer? SelectedServer => Rows.FirstOrDefault(row => row.Entry.Address == _selected);
 
     /// <summary>
     /// Whether full servers are left out (kept in the settings).
@@ -346,7 +351,9 @@ sealed class ServerBrowserPage(MultiplayerDialog dialog, PlayerInterface player)
     UiListItem Row(ScannedServer server)
     {
         bool favorite = IsFavorite(server);
-        string name = (favorite ? "[*] " : "") + MyGuiColours.Literal(server.Info.Name);
+        string rawName = MyGuiColours.Literal(server.Info.Name);
+        if (server.Info.PasswordRequired) rawName = Loc.Tr("[Password] {1}", rawName);
+        string name = favorite ? Loc.Tr("[*] {1}", rawName) : rawName;
 
         // The list turns the whole key round when it sorts descending, so the favorites' digit turns with it to keep them at the top.
         bool descending = player.FaithfulScreens.SortsDescending(MultiplayerLayouts.DialogScreen, ListName);
