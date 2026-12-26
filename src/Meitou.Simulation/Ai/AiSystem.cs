@@ -5674,8 +5674,13 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
         if (squad.HomeBuilding is { } given)
         {
             if (players || !KeepsResidentsOut(world, squad.Town, given.Key)) return given;
-            SetHome(world, squad, null);   // a save from before a bought house's squads moved out (Evict)
-            return null;
+
+            // Bought before the squad came into the world, or in a save from before a bought house's squads moved out; taken over by a code mod, it is
+            // given another house as Evict gives one.
+            bool takenOver = world.Fixtures.IsTakenOver(given.Key);
+            Rehome(world, squad, takenOver ? HouseForSale(world, squad, given.Key) : null);
+            if (takenOver) Trading.TradeSystem.LoseBuilding(world, given.Key);
+            return squad.HomeBuilding;
         }
 
         // The original looks for a home only at the purchase and finds none (AI::findHome, FUN_14099f370, then names its home town, no building).

@@ -718,7 +718,7 @@ public sealed partial class LockSystem
     /// <summary>
     /// The walkers at a locked door (docs/game/locks.md "Locked doors on the way"): the planner's way through (<see cref="WayThrough"/>: out, 80
     /// unlocking its own or 287 bashing; in, 81 bashing, 78 / 140 unlocking its own, or where the restricted rows are offered 285 cutting or 76
-    /// picking), then 72 / 74 opening it, so the first with a way goes through (<see cref="StartDoorWay"/>) unless someone already works the door;
+    /// picking), then 72 / 74 opening it, so the first with a way goes through (<see cref="StartDoorWay"/>) unless someone at the door works it;
     /// the others stop there, a player's character saying "It's locked." (a lift's or a talk's own walk that no order runs fails instead, its owner
     /// taking it as a lost walk, <see cref="MovementSystem.FailOwnWalk"/>, as a fight's chase does, <see cref="MovementSystem.FailPath"/>). A patroller has
     /// no way through a gate and no way in (<see cref="PatrolsPast"/>), nor has a member of an AI-run squad living in an outpost through a door of
@@ -727,7 +727,7 @@ public sealed partial class LockSystem
     void AtLockedDoor(World world, Fixture door, List<int> stopped)
     {
         var table = world.Characters;
-        bool worked = Worked(world, door.Id);
+        bool worked = Worked(world, door, there: true);
         foreach (int slot in stopped)
         {
             var c = table.Cold(slot)!;
@@ -779,16 +779,26 @@ public sealed partial class LockSystem
     static bool Patrols(CharacterCold c) => !c.IsPlayer && c.Ai?.Goal?.Task.Type == TaskType.PatrolTown;
 
     /// <summary>
-    /// Someone is on its way through the door (<see cref="StartDoorWay"/>).
+    /// Someone is on its way through the door (<see cref="StartDoorWay"/>); with <paramref name="there"/> only someone who has come to it, since a way
+    /// can begin far off (<see cref="HouseOnTheWay"/>).
     /// </summary>
-    static bool Worked(World world, string doorId)
+    static bool Worked(World world, Fixture door, bool there = false)
     {
         var table = world.Characters;
+        var spot = there ? world.Fixtures.DoorSpotOf(door) : null;
         foreach (int s in table.Slots(ColdColumn.Bashing))
-            if (table.Next[s].Alive && table.Cold(s) is { DoorWay: not null, Bashing: { } id } && id == doorId) return true;
+        {
+            if (!table.Next[s].Alive || table.Cold(s) is not { DoorWay: not null, Bashing: { } id } || id != door.Id) continue;
+            if (!there || spot is { } at && AtLeaf(door, table.Next[s], at)) return true;
+        }
 
         return false;
     }
+
+    /// <summary>
+    /// Whether a walker stands at the door it is to work (<see cref="DoorPlan.AtDoor"/>; a gate's reach is longer, <see cref="GatePlan.AtGate"/>).
+    /// </summary>
+    static bool AtLeaf(Fixture door, in CharacterHot n, DoorSpot spot) => door.IsGate ? GatePlan.AtGate(n, spot) : DoorPlan.AtDoor(n, spot);
 
     /// <summary>
     /// Says "It's locked." for a walker stopped at <paramref name="door"/>, unless it last said so at that door from within <see cref="OpenReach"/>

@@ -583,6 +583,7 @@ public sealed partial class LockSystem
     {
         var c = world.Characters.Cold(s)!;
         (c.Bashing, c.BashErrand, c.BashTime, c.DoorWay) = (door.Id, true, DoorWayFresh, (goal, mode));
+        c.DoorWayHeight = c.GoalHeightAt == goal ? c.GoalHeight : float.NaN;
         c.DoorWayHold = (HolderOf(world, s, c, door), c.Running);
 
         ref var n = ref world.Characters.Next[s];
@@ -672,7 +673,7 @@ public sealed partial class LockSystem
         bool locked = door.Lock is { EffectivelyLocked: true };
         var way = locked ? WayThrough(world, s, door.Building, door) : DoorWayKind.None;
         if (way == DoorWayKind.Bash && DrawForBash(c)) return;
-        if (!ReachDoor(table, next, s, c, door, spot)) return;
+        if (!ReachDoor(world, next, s, c, door, spot)) return;
 
         if (!locked)
         {
@@ -760,14 +761,17 @@ public sealed partial class LockSystem
     }
 
     /// <summary>
-    /// Brings the walker to its door, the stand spot <see cref="BashStandOff"/> out on its own side: true once it stands there (stopped, facing the
-    /// leaf; a gate has a longer reach). A walk there that ends elsewhere fails the way; a walk elsewhere (an order, or one it was pushed into)
-    /// drops it.
+    /// Brings the walker to its door, the stand spot <see cref="BashStandOff"/> out on its own side (outside a house for one not in it, wherever it
+    /// comes from): true once it stands there (stopped, facing the leaf; a gate has a longer reach). A walk there that ends elsewhere fails the
+    /// way; a walk elsewhere (an order, or one it was pushed into) drops it. The walk aims for the height of the leaf's foot: the door can be up a
+    /// ramp or on another floor than the walker.
     /// </summary>
-    bool ReachDoor(CharacterTable table, Span<CharacterHot> next, int s, CharacterCold c, Fixture door, DoorSpot spot)
+    bool ReachDoor(World world, Span<CharacterHot> next, int s, CharacterCold c, Fixture door, DoorSpot spot)
     {
+        var table = world.Characters;
         ref var n = ref next[s];
-        var stand = GateStandSpot(Regions, door.Building, spot, n.Position);
+        bool outside = !door.IsGate && world.Sight.LocationBuildingOf(s) != door.Building;
+        var stand = outside ? StandSpot(door, spot) : GateStandSpot(Regions, door.Building, spot, n.Position);
         bool walking = (n.Flags & (ushort)MoveFlags.AnyPath) != 0;
         bool sent = c.BashTime == -1;
         if (walking && !(sent && Vector2.DistanceSquared(n.Goal, stand) < DoorWorkReach * DoorWorkReach))
@@ -776,10 +780,14 @@ public sealed partial class LockSystem
             return false;
         }
 
-        if (!(door.IsGate ? GatePlan.AtGate(n, spot) : DoorPlan.AtDoor(n, spot)))
+        if (!AtLeaf(door, n, spot))
         {
             if (sent && !walking) FailDoorWay(table, s, c);
-            else if (!walking) (n.Goal, n.Flags, c.BashTime) = (stand, (ushort)(n.Flags | (ushort)MoveFlags.NeedPath), -1);
+            else if (!walking)
+            {
+                (n.Goal, n.Flags, c.BashTime) = (stand, (ushort)(n.Flags | (ushort)MoveFlags.NeedPath), -1);
+                (c.GoalHeight, c.GoalHeightAt) = (spot.Foot, stand);
+            }
             return false;
         }
 
@@ -844,6 +852,7 @@ public sealed partial class LockSystem
         if (way is not { } w || n.Task != (byte)CharacterTask.GoTo) return;
 
         (n.Goal, n.Mode) = (w.Goal, w.Mode);
+        (c.GoalHeight, c.GoalHeightAt) = (c.DoorWayHeight, w.Goal);
         n.Flags |= (ushort)MoveFlags.NeedPath;
     }
 
