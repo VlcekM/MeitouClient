@@ -170,11 +170,8 @@ public sealed partial class DialogueSystem
         var tc = Cold(world, other);
         if (!SpeakerPasses(world, c, node, me, ms, mc, tc, other)) return false;
         if (node.TargetCarryingCharacter.Count > 0 && !CarrierFound(world, c, node, me, other)) return false;
-        var states = _population?.States ?? _data.States;
-        foreach (var (state, value) in node.WorldStates)
-        {
-            if (!IWorldStates.Passes(states, _data.Db, state, value ? 1 : 0)) return false;
-        }
+        int side = tc is { IsPlayer: true } ? tc.Faction : mc.IsPlayer ? mc.Faction : PlayerSide(world, c).Index;
+        if (!WorldStatesHold(node, side)) return false;
         if ((node.TargetHasItemFunction != 0 || node.TargetHasItem.Count > 0) && !ItemsFound(world, c, node, me, other)) return false;
         if (node.TargetRace.Count > 0 && !(tc?.Race is { } targetRace && _dialogue.RaceMatches(targetRace.StringId, node.TargetRace))
             && !RaceFound(world, c, node, me, other, retarget))
@@ -182,6 +179,20 @@ public sealed partial class DialogueSystem
             return false;
         }
         return LastChecksPass(world, c, node, me, mc, tc, other);
+    }
+
+    /// <summary>
+    /// The line's <c>world state</c> list. <paramref name="playerFaction"/> is the human faction the talk is with (-1: none), whose allies and
+    /// enemies the states are about: in a world of several players each is judged by its own relations (Meitou), not the first player's.
+    /// </summary>
+    bool WorldStatesHold(DialogueNode node, int playerFaction)
+    {
+        var states = _population?.States ?? _data.States;
+        foreach (var (state, value) in node.WorldStates)
+        {
+            if (!IWorldStates.Passes(states, _data.Db, state, value ? 1 : 0, playerFaction)) return false;
+        }
+        return true;
     }
 
     /// <summary>

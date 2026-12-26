@@ -81,7 +81,12 @@ public sealed class WorldStates(GameDatabase db, FactionRelations relations) : I
     /// <summary>
     /// Whether the state holds by the live answers (see the class remarks); false for an id that is no WORLD_EVENT_STATE.
     /// </summary>
-    public bool IsTrue(string worldStateId)
+    public bool IsTrue(string worldStateId) => IsTrue(worldStateId, -1);
+
+    /// <summary>
+    /// The state's answer with <c>player ally</c> and <c>player enemy</c> asked of <paramref name="playerFaction"/> (-1: the first player's).
+    /// </summary>
+    public bool IsTrue(string worldStateId, int playerFaction)
     {
         if (Find(worldStateId) is not { } s) return false;
         var now = _current;
@@ -100,8 +105,8 @@ public sealed class WorldStates(GameDatabase db, FactionRelations relations) : I
             if ((int)state == unwanted) return false;
             if (s.PlayerInvolvement && unwanted == 1 && !player) return false;
         }
-        int p = now.Player;
-        if (s.PlayerAlly.Count + s.PlayerEnemy.Count > 0 && !relations.Contains(p)) return false;
+        int p = playerFaction >= 0 ? playerFaction : now.Player;
+        if (s.PlayerAlly.Count + s.PlayerEnemy.Count > 0 && !relations.Knows(p)) return false;
         foreach (var (faction, ally) in s.PlayerAlly)
             if (relations.IndexOf(faction) is var f and >= 0 && relations.IsAlly(f, p) != ally) return false;
         foreach (var (faction, enemy) in s.PlayerEnemy)
