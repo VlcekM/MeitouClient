@@ -888,7 +888,6 @@ public sealed partial class LockSystem
     static void WalkOn(CharacterTable table, int s, CharacterCold c)
     {
         var way = c.DoorWay;
-        DropDoorWay(c);
         StopBashing(table, s, c);
         ref var n = ref table.Next[s];
         if (way is not { } w || n.Task != (byte)CharacterTask.GoTo) return;
@@ -904,7 +903,6 @@ public sealed partial class LockSystem
     /// </summary>
     static void FailDoorWay(CharacterTable table, int s, CharacterCold c)
     {
-        DropDoorWay(c);
         StopBashing(table, s, c);
         ref var n = ref table.Next[s];
         if (n.Task == (byte)CharacterTask.Attack)
@@ -1008,16 +1006,21 @@ public sealed partial class LockSystem
     }
 
     /// <summary>
-    /// Ends a character's bash: its bash state cleared and its task stopped.
+    /// Ends a character's bash: its bash state cleared and its walk to the door dropped. A fight's basher that is on another task by now, or an
+    /// ordered one on another walk's task, keeps the walk that task asked for: dropped, it stood there on that task for good.
     /// </summary>
     static void StopBashing(CharacterTable table, int s, CharacterCold c)
     {
+        bool taken = c.DoorWay is null && !c.BashErrand
+            && table.Next[s].Task != (byte)(c.BashOrdered ? CharacterTask.GoTo : CharacterTask.Attack);
         DropDoorWay(c);
         c.Bashing = null;
         c.BashWall = false;
         c.BashErrand = false;
         c.BashOrdered = false;
         c.BashTime = 0;
+        if (taken) return;
+
         ref var n = ref table.Next[s];
         n.Flags = (ushort)(n.Flags & ~(ushort)MoveFlags.AnyPath);
         n.PathCursor = 0;
