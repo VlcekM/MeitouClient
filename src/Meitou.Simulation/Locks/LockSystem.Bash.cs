@@ -148,7 +148,7 @@ public sealed partial class LockSystem
 
         if (DrawForBash(c)) return;   // 6 Equipping weapon, the first step of the bash's plan
 
-        var stand = door.IsGate ? GateStandSpot(spot, Flat(next[s].Position)) : StandSpot(door, spot);
+        var stand = door.IsGate ? GateStandSpot(Regions, door.Building, spot, next[s].Position) : StandSpot(door, spot);
         bool there = door.IsGate ? GatePlan.AtGate(next[s], spot) : DoorPlan.AtDoor(next[s], spot);
         if (!there && c.BashOrdered)
         {
@@ -661,7 +661,7 @@ public sealed partial class LockSystem
         bool locked = door.Lock is { EffectivelyLocked: true };
         var way = locked ? WayThrough(world, s, door.Building, door) : DoorWayKind.None;
         if (way == DoorWayKind.Bash && DrawForBash(c)) return;
-        if (!ReachDoor(table, next, s, c, spot)) return;
+        if (!ReachDoor(table, next, s, c, door, spot)) return;
 
         if (!locked)
         {
@@ -750,12 +750,13 @@ public sealed partial class LockSystem
 
     /// <summary>
     /// Brings the walker to its door, the stand spot <see cref="BashStandOff"/> out on its own side: true once it stands there (stopped, facing the
-    /// leaf). A walk there that ends elsewhere fails the way; a walk elsewhere (an order, or one it was pushed into) drops it.
+    /// leaf; a gate has a longer reach). A walk there that ends elsewhere fails the way; a walk elsewhere (an order, or one it was pushed into)
+    /// drops it.
     /// </summary>
-    static bool ReachDoor(CharacterTable table, Span<CharacterHot> next, int s, CharacterCold c, DoorSpot spot)
+    bool ReachDoor(CharacterTable table, Span<CharacterHot> next, int s, CharacterCold c, Fixture door, DoorSpot spot)
     {
         ref var n = ref next[s];
-        var stand = GateStandSpot(spot, Flat(n.Position));
+        var stand = GateStandSpot(Regions, door.Building, spot, n.Position);
         bool walking = (n.Flags & (ushort)MoveFlags.AnyPath) != 0;
         bool sent = c.BashTime == -1;
         if (walking && !(sent && Vector2.DistanceSquared(n.Goal, stand) < DoorWorkReach * DoorWorkReach))
@@ -764,7 +765,7 @@ public sealed partial class LockSystem
             return false;
         }
 
-        if (!DoorPlan.AtDoor(n, spot))
+        if (!(door.IsGate ? GatePlan.AtGate(n, spot) : DoorPlan.AtDoor(n, spot)))
         {
             if (sent && !walking) FailDoorWay(table, s, c);
             else if (!walking) (n.Goal, n.Flags, c.BashTime) = (stand, (ushort)(n.Flags | (ushort)MoveFlags.NeedPath), -1);

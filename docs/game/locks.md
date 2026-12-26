@@ -208,6 +208,8 @@ Same targets as picking; Task_CutLock / Task_BruteForceLock share the shackle ta
     the planner's building destinations pass the door point (`DoorPlan`), which is that second test, and no gate building is a destination, so no overload is added. Providers of 90: 122 Open gate (needs !54 unlocked) and 270 Assaulting
     town; 123/290 give !54 and 56 at a gate (91, walked to by 121). So raiders breaking a locked gate is the planner's chain on gate codes
     (the chain itself is an inference from the table, as for 81; the user reports it in play). Codes and states: [gate codes](pathfinding.md#gate-codes).
+    Meitou: an NPC whose walk finds no path because the first gate on its route is shut goes to that gate, unlocks it when it is its own and opens
+    it (`LockSystem.GateOnTheWay`; 122, 78, 72); at another faction's locked gate, and on 36 Patrolling town, it stays where it is.
     Meitou: a fight's melee row and a combat goal's Moving step toward a pick 500 or more away share it (`LockSystem.BlockedForFight`, `AiSystem.Fortified`):
     a route the attacker would bash through starts the fight, whose gate check (`FindGateBasher`, `GatePlan`) bashes or gives the target up.
     122 and 270 are restricted rows, offered to every NPC plan (**Verified**, `FUN_14051bae0`: the acting character's faction is not the player's, [planner](ai-tasks.md#planner)), so raiders plan the gate chain. Meitou: [simulation](../simulation.md#cages-beds-and-locks) ("Bashing gates").

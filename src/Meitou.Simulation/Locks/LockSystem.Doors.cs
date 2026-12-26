@@ -764,10 +764,15 @@ public sealed partial class LockSystem
     /// </summary>
     static bool PatrolsPast(World world, int slot, CharacterCold c, Fixture door)
     {
-        if (c.IsPlayer || c.Ai?.Goal?.Task.Type != TaskType.PatrolTown) return false;
+        if (!Patrols(c)) return false;
 
         return door.IsGate || world.Sight.BuildingOf(slot) != door.Building;
     }
+
+    /// <summary>
+    /// An NPC on 36 Patrolling town, whose walks have no way through a gate (<see cref="PatrolsPast"/>).
+    /// </summary>
+    static bool Patrols(CharacterCold c) => !c.IsPlayer && c.Ai?.Goal?.Task.Type == TaskType.PatrolTown;
 
     /// <summary>
     /// Someone is on its way through the door (<see cref="StartDoorWay"/>).
