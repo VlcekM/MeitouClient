@@ -1132,15 +1132,18 @@ Why a delta from the client's last send (figures from "Sizes and cost", not meas
 streams that changed (every zone with a moving character) come close to the 390 KB whole view each time; merging the skipped sends' deltas gives the same bytes as a delta from the last send but
 needs a merge for character sets, element lists and the tables. A delta from the last send carries each changed unit once, however many sends it spans.
 
-- **Signal** (`QueueDelay`): the queue's bytes (the last whole-view frame's left out, `HubClient.WholeFrameQueued`) over the rate the other end acknowledges (`IConnection.BytesSent`, averaged over
+- **Signal** (`QueueDelay`): the queue's bytes over the rate the other end acknowledges (`IConnection.BytesSent`, averaged over
   1 s, at least 4 KB/s), averaged over 0.5 s. A healthy link shows a delay of its own (UDP holds a round trip of bytes in flight, TCP next to none): the least delay of the last 5-10 s, at most the
   client's round trip (`HubClient.PingMs`) when it reports one. The excess over it is the signal.
 - **Pace**: at its stride's send, a client whose queue is over 32 KB and whose excess is over 0.2 s is held (no frame, its events kept) and its stride goes up by one, at most once per link delay +
   0.25 s. After the excess has stayed under 0.08 s (or the queue under 32 KB) for 2 s, its stride goes down by one; a step down taken back within twice that wait doubles the wait (up to 32 s,
-  back to 2 s after 32 s without a step up). The stride is kept across a restart. A queue over `MaxQueuedBytes` (256 KiB, the last whole frame left out) is held too. While the world stands, a
+  back to 2 s after 32 s without a step up). The stride is kept across a restart. A queue over `MaxQueuedBytes` (256 KiB) is held too. While the world stands, a
   held client is sent the last send when its queue is not backed up (`Stopped`: paused, or held while zones load).
 - **Last resort**: a client held for `MaxHeld` (5 s) and more than 6 sends restarts from keyframes once its queue has drained to a quarter of `MaxQueuedBytes`, which lets go of the old send (each holds its streams'
   bytes, let go at once); a `TrySend` that refuses restarts too. Both count as dropped frames.
+- **Behind a large frame**: while the last frame over a quarter of `MaxQueuedBytes` (the whole view, zones newly in range, the changes of a long wait) is on its way (`HubClient.LargeFrameQueued`
+  over 0) the client is sent frames at its stride only until 32 KB wait behind it, the next frame then carrying the rest as one delta. A message counts as taken only when all of it is, so until
+  then neither the stride nor the last resort's 5 s apply (`SendPacer.TakeSendBehindLarge`): a view that takes longer than that on a slow link would be sent again for ever.
 - **Replica**: frames come further apart, so `ReplicaTimeline.Interval` rises at once to a longer gap and falls back by a tenth a frame ("Responsiveness").
 
 ## UDP transport
@@ -1160,9 +1163,9 @@ MTU); small messages sent together share a datagram. A message that arrives on a
 most about 64 x MTU per round trip plus `UpdateInterval` (**Observed**: 7.5 MB/s on loopback); a client's steady 20 KB/s is far under it.
 
 **Bounds.** `TrySend` hands the message to the library at once and counts its bytes in a `ByteBudget`; the library's delivery event (the peer acknowledged the message) releases them. `QueuedBytes` is so what was sent and not yet
-acknowledged, bounded by `MaxOutboundBytes` (1 MiB; an empty budget takes any single message); the hub's pacing reads it as it reads TCP's queue. A client that stops
+acknowledged, bounded by `MaxOutboundBytes` (`IConnection.DefaultOutboundBytes`, the same on TCP and Steam: 1 MiB beside a message of the largest size, 8 MiB, so a whole view in the queue never has the frame after it refused); the hub's pacing reads it as it reads TCP's queue. A client that stops
 acknowledging for `DisconnectTimeout` (10 s) is disconnected before its queue reaches `MaxQueuedBytes` at a steady 20 KB/s (the TCP link waits for the hub's `StallTimeout`, 20 s). `StalledFor` is the time since the last
-acknowledgement while bytes are held, `BytesSent` the acknowledged bytes. UDP has no flow control to slow the peer, so a connection whose received messages wait over `MaxInboundBytes` (16 MiB) or that gets one over 8 MiB
+acknowledged message or datagram left the queue while bytes are held, `BytesSent` the acknowledged bytes. UDP has no flow control to slow the peer, so a connection whose received messages wait over `MaxInboundBytes` (16 MiB) or that gets one over 8 MiB
 closes. `ByteBudget` is also the count of `MessageQueue` (the TCP and loopback queues).
 
 **Lifecycle.** A request carries the key `Meitou.Replication` (another program is refused) and is refused over `MaxConnections` (256). `UdpConnection.ConnectAsync` tries for `ConnectTimeout` (5 s) and throws

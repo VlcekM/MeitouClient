@@ -180,7 +180,6 @@ sealed class FanOut(HubSettings settings, HubStats stats, ThreadScheduler thread
         bool reset = client.TakeResync() || (client.Base is { } held && held.Epoch != send.Epoch);
         if (reset) Restart(client);
 
-        bool whole = !client.HasGlobal;
         if (events is not null) client.HeldEvents.Add(events);
 
         var frame = worker.Frame;
@@ -191,19 +190,23 @@ sealed class FanOut(HubSettings settings, HubStats stats, ThreadScheduler thread
         WriteZones(client, seat.ViewPosition ?? client.FallbackView, send, zones, worker);
         WriteEvents(client, seat.Id, worker);
 
-        bool sent = Queue(client, send, frame.Message, whole);
+        bool sent = Queue(client, send, frame.Message);
         client.Lag.Observe(client, send, seat.Id, sent);
     }
 
     /// <summary>
     /// Whether the client gets a frame now. One that needs a resync waits until its queue has drained to a quarter of the limit; one held past
     /// <see cref="HubSettings.MaxHeld"/> and more sends than the slowest stride is made to resync (the last resort); the others are paced (<see cref="SendPacer"/>) and held while their
-    /// queue is over the limit.
+    /// queue is over the limit. While the last large frame is on its way neither the pace nor the last resort applies
+    /// (<see cref="SendPacer.TakeSendBehindLarge"/>).
     /// </summary>
     bool MayServe(HubClient client, bool catchUp)
     {
         var connection = client.Connection;
         if (client.NeedsResync) return connection.QueuedBytes <= settings.MaxQueuedBytes / 4;
+
+        int large = client.LargeFrameQueued;
+        if (large > 0) return client.Pacer.TakeSendBehindLarge(connection, connection.QueuedBytes - large, catchUp);
 
         if (client.Pacer.HeldFor > settings.MaxHeld.TotalSeconds && client.Pacer.HeldSends > SendPacer.MaxStride)
         {
@@ -211,9 +214,8 @@ sealed class FanOut(HubSettings settings, HubStats stats, ThreadScheduler thread
             return false;
         }
 
-        int whole = client.WholeFrameQueued;
-        bool paced = catchUp ? client.Pacer.MayCatchUp(connection, whole, client.PingMs) : client.Pacer.TakeSend(connection, whole, client.PingMs);
-        return paced && connection.QueuedBytes - whole <= settings.MaxQueuedBytes;
+        bool paced = catchUp ? client.Pacer.MayCatchUp(connection, client.PingMs) : client.Pacer.TakeSend(connection, client.PingMs);
+        return paced && connection.QueuedBytes <= settings.MaxQueuedBytes;
     }
 
     /// <summary>
@@ -233,7 +235,7 @@ sealed class FanOut(HubSettings settings, HubStats stats, ThreadScheduler thread
     /// Queues the frame built for <paramref name="client"/>: the send becomes its baseline. A frame the connection refuses leaves the client's
     /// baselines unknown, so it resyncs.
     /// </summary>
-    bool Queue(HubClient client, ReplicationSend send, ReadOnlySpan<byte> message, bool whole)
+    bool Queue(HubClient client, ReplicationSend send, ReadOnlySpan<byte> message)
     {
         client.HeldEvents.Clear();
 
@@ -244,7 +246,7 @@ sealed class FanOut(HubSettings settings, HubStats stats, ThreadScheduler thread
         }
 
         stats.CountFrameSent(message.Length);
-        if (whole) NoteWholeFrame(client, message.Length);
+        if (message.Length > settings.MaxQueuedBytes / 4) NoteLargeFrame(client, message.Length);
 
         client.Base = send;
         client.Pacer.Sent();
@@ -262,12 +264,13 @@ sealed class FanOut(HubSettings settings, HubStats stats, ThreadScheduler thread
     }
 
     /// <summary>
-    /// Remembers a frame that sent the whole view, so the back-pressure leaves its bytes out until they are through.
+    /// Remembers a frame over a quarter of the limit (the whole view, zones newly in range, the changes of a long wait), so the back-pressure leaves
+    /// its bytes out until they are through.
     /// </summary>
-    static void NoteWholeFrame(HubClient client, int bytes)
+    static void NoteLargeFrame(HubClient client, int bytes)
     {
-        client.WholeFrameBytes = bytes;
-        client.WholeFrameEnd = client.Connection.BytesSent + client.Connection.QueuedBytes;
+        client.LargeFrameBytes = bytes;
+        client.LargeFrameEnd = client.Connection.BytesSent + client.Connection.QueuedBytes;
     }
 
     /// <summary>

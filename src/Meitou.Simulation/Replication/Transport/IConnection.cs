@@ -17,6 +17,13 @@ public interface IConnection : IDisposable
     public const int MaxMessageBytes = 8 * 1024 * 1024;
 
     /// <summary>
+    /// The bytes of messages a transport holds for a peer that takes them slower than they are sent before <see cref="TrySend"/> refuses, by default:
+    /// 1 MiB beside a message of the largest size. One bound for both would refuse the small messages after a large one until it is through; the hub
+    /// answers a refused frame with the whole view again, the largest message there is, so a client with a large view would be sent nothing else.
+    /// </summary>
+    public const int DefaultOutboundBytes = MaxMessageBytes + 1024 * 1024;
+
+    /// <summary>
     /// The largest unreliable datagram message (voice frames), kept under a typical path MTU so it never fragments.
     /// </summary>
     public const int MaxUnreliableBytes = 1200;
