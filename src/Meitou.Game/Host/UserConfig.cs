@@ -2348,8 +2348,8 @@ sealed class UserConfig
     {
         string mod = setting.Group.ModId;
         if (!ModSettings.TryGetValue(mod, out var saved)) ModSettings[mod] = saved = [];
-        if (setting.IsDefault) saved.Remove(setting.Key);
-        else saved[setting.Key] = setting.Text;
+        if (setting.KeptDefault) saved.Remove(setting.Key);
+        else saved[setting.Key] = setting.KeptText;
         if (saved.Count == 0) ModSettings.Remove(mod);
     }
 

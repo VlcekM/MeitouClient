@@ -7,8 +7,8 @@ using Meitou.Simulation.Replication.Protocol;
 namespace Meitou.Game.Multiplayer;
 
 /// <summary>
-/// The world settings of the server this game plays on (docs/replication.md "World settings"): what the settings menu shows of them, and for the
-/// host the changes made there, sent to the server while it runs. A server this game started reads the same settings file, so its host's changes
+/// The world settings of the server this game plays on (docs/replication.md "World settings"), the mods' server-wide settings among them: what the
+/// settings menu shows of them, and for the host or an admin the changes made there, sent to the server while it runs. A server this game started reads the same settings file, so its host's changes
 /// also go into this game's own config, which keeps them for the next game.
 /// </summary>
 sealed class ServerWorldSettings(GameHost host)
@@ -54,14 +54,19 @@ sealed class ServerWorldSettings(GameHost host)
     JsonObject? _carried;
 
     /// <summary>
+    /// The mods' server-wide settings, which hold the server's values while this game plays on it.
+    /// </summary>
+    readonly RuledModSettings _mods = new();
+
+    /// <summary>
     /// The server's world settings as the settings menu shows them, the host's changes included; null off a server and until it sent them.
     /// </summary>
     internal UserConfig? View { get; private set; }
 
     /// <summary>
-    /// Whether this player may change <see cref="View"/>: the server's host.
+    /// Whether this player may change <see cref="View"/> and the mods' server-wide settings: the server's host or an admin.
     /// </summary>
-    internal bool MayChange => View is not null && _connection?.IsHost == true;
+    internal bool MayChange => View is not null && _connection?.IsAdmin == true;
 
     /// <summary>
     /// The menu changed <see cref="View"/>.
@@ -79,6 +84,7 @@ sealed class ServerWorldSettings(GameHost host)
         if (_edited) KeepEdits();
         TakeAnswer();
         if (connection.Link.WorldSettings is { } sent && !ReferenceEquals(sent, _received)) Receive(sent);
+        if (View is not null && _mods.Step(MayChange, host.Servers.HostsServer, host.Config)) _sendAt = After(Quiet);
         if (_sendAt != 0 && _request is null && Stopwatch.GetTimestamp() >= _sendAt) Send(connection);
     }
 
@@ -89,6 +95,7 @@ sealed class ServerWorldSettings(GameHost host)
     void Begin(ReplicaConnection? connection)
     {
         bool rejoined = connection is not null && MayChange;
+        _mods.End();
         _carried = rejoined ? UserConfig.WorldSettingChanges(_server!, View!) : null;
         (_connection, _received, _server, View) = (connection, null, null, null);
         (_edited, _sendAt, _request) = (false, 0, null);
@@ -115,6 +122,7 @@ sealed class ServerWorldSettings(GameHost host)
         else if (_carried is not null && view.TakeWorldSettings(_carried)) _sendAt = After(Quiet);
 
         (_server, View, _carried) = (server, view, null);
+        _mods.Receive(host.Modding.SettingsGroups(), UserConfig.ParseWorldSettings(sent)?[ServerModSettings.Key] as JsonObject, MayChange);
     }
 
     /// <summary>
@@ -136,6 +144,7 @@ sealed class ServerWorldSettings(GameHost host)
         if (_server is null || View is null) return;
 
         var changes = UserConfig.WorldSettingChanges(_server, View);
+        if (_mods.Changes() is { } mods) changes[ServerModSettings.Key] = mods;
         if (changes.Count > 0) _request = (changes, connection.AskHost(HostRequestKind.WorldSettings, changes.ToJsonString(), TimeSpan.MaxValue));
     }
 
@@ -148,9 +157,18 @@ sealed class ServerWorldSettings(GameHost host)
 
         _request = null;
         var result = request.Answer.IsCompletedSuccessfully ? request.Answer.Result : null;
-        if (result == HostResult.Ok) _server?.TakeWorldSettings(request.Changes);
+        if (result == HostResult.Ok) Taken(request.Changes);
         else if (result is null or HostResult.Busy) _sendAt = Math.Max(_sendAt, After(BusyWait));
         else PutBack();
+    }
+
+    /// <summary>
+    /// The server took <paramref name="changes"/>: they are its settings now.
+    /// </summary>
+    void Taken(JsonObject changes)
+    {
+        _server?.TakeWorldSettings(changes);
+        if (changes[ServerModSettings.Key] is JsonObject mods) _mods.Taken(mods);
     }
 
     /// <summary>
@@ -158,6 +176,7 @@ sealed class ServerWorldSettings(GameHost host)
     /// </summary>
     void PutBack()
     {
+        _mods.PutBack();
         if (_server is null || View is null) return;
 
         var back = UserConfig.WorldSettingChanges(View, _server);

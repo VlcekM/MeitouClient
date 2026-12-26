@@ -387,7 +387,7 @@ sealed class ModSettingsRows(SettingsMenu menu)
         var shown = setting.Group;
         var entry = new SettingsMenu.Entry(shown.Shown(setting.Label), shown.Shown(setting.Hint), Changed: Changed(setting, look), Raw: raw,
             Depth: depth, Reset: () => ResetSetting(setting, look));
-        return setting.Kind switch
+        entry = setting.Kind switch
         {
             ModSettingKind.Switch => entry with { Toggle = new Toggle(raw, () => setting.Get() is true, v => SetModSetting(setting, v)) },
             ModSettingKind.Slider => entry with { Slider = ModSlider(setting, raw) },
@@ -395,7 +395,23 @@ sealed class ModSettingsRows(SettingsMenu menu)
             ModSettingKind.Action => entry with { Run = () => ChangeModSetting(setting, setting.Press), RunLabel = shown.Shown(setting.Button) },
             _ => entry with { Choice = new(() => ShownOptions(setting), () => setting.Choice, i => SetModSetting(setting, setting.Options[i])) },
         };
+        return ServerRuled(setting) ? RuledEntry(entry) : entry;
     }
+
+    /// <summary>
+    /// <paramref name="entry"/> greyed and tagged as the server's, with no reset and a text box that takes no typing.
+    /// </summary>
+    static SettingsMenu.Entry RuledEntry(SettingsMenu.Entry entry) => HostRuledRows.Locked(entry, HostRuledRows.Tag) with
+    {
+        Reset = null,
+        Text = entry.Text is null ? null : entry.Text with { Set = _ => { } },
+    };
+
+    /// <summary>
+    /// Whether <paramref name="setting"/> is server-wide and the server this game plays on decides it, this player being neither its host nor an
+    /// admin (docs/modding.md "Server-wide settings").
+    /// </summary>
+    bool ServerRuled(ModSetting setting) => setting.ServerWide && menu.Player.PlaysOnServer && menu.Player.ServerSettings?.MayChange != true;
 
     /// <summary>
     /// A free text setting's box; its key is the row's, so two mods' texts of one name stay apart.

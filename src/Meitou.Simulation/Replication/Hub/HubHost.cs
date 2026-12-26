@@ -137,10 +137,11 @@ sealed class HubHost(HubSettings settings, HubReplies replies, HubAllowlist allo
     }
 
     /// <summary>
-    /// Carries out the request when <paramref name="client"/> may make it; else why not.
+    /// Carries out the request when <paramref name="client"/> may make it (the world settings: the host or an admin); else why not.
     /// </summary>
     HostResult Authorized(World world, HubClient client, IReadOnlyList<HubClient> clients, HostRequestKind kind, string text)
     {
+        if (kind == HostRequestKind.WorldSettings) return client.IsAdmin ? Carry(world, clients, kind, text) : HostResult.NotAdmin;
         if (!HubModeration.Moderates(kind)) return client.IsHost ? Carry(world, clients, kind, text) : HostResult.NotHost;
         if (!client.IsAdmin) return HostResult.NotAdmin;
 

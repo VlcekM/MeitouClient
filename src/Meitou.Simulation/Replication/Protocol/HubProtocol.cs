@@ -251,8 +251,9 @@ public enum HostRequestKind : byte
     RecoverOwnership = 15,
 
     /// <summary>
-    /// Changes the server's world settings while it runs: the text is a JSON object of the changed settings only, keyed as in meitou.user.json. The
-    /// server applies them to its world and sends every client the new settings (<see cref="ServerMessage.WorldSettings"/>).
+    /// Changes the server's world settings while it runs (the host or an admin): the text is a JSON object of the changed settings only, keyed as in
+    /// meitou.user.json, the mods' server-wide settings under <c>serverModSettings</c>. The server applies them to its world and sends every client
+    /// the new settings (<see cref="ServerMessage.WorldSettings"/>).
     /// </summary>
     WorldSettings = 16,
 }

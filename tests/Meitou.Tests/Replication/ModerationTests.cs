@@ -60,7 +60,7 @@ public sealed class ModerationTests : IDisposable
     }
 
     /// <summary>
-    /// An admin bans a player but may not save or switch the mode; a plain player may not moderate; nobody bans the host or themselves. The banned
+    /// An admin bans a player and changes the world settings but may not save or switch the mode; a plain player may do neither; nobody bans the host or themselves. The banned
     /// player is refused under another name and by a restarted server, with the reason, until the ban is lifted. Catches moderation gated on the
     /// client alone, admins given the host's powers, and a ban that a rename or a restart drops.
     /// </summary>
@@ -86,6 +86,9 @@ public sealed class ModerationTests : IDisposable
             // The quick pair's rule-off answer, as an empty Load gets (docs/replication.md "Host and join").
             Assert.Equal(HostResult.Off, Ask(world, hub, admin, adminAnswers, HostRequestKind.Save, ""));
             Assert.Equal(HostResult.NotHost, Ask(world, hub, admin, adminAnswers, HostRequestKind.SetMode, "clans"));
+            // The world settings (the mods' server-wide ones among them) are an admin's to change; no host actions here, so the admin's is Busy.
+            Assert.Equal(HostResult.NotAdmin, Ask(world, hub, player, playerAnswers, HostRequestKind.WorldSettings, "{}"));
+            Assert.Equal(HostResult.Busy, Ask(world, hub, admin, adminAnswers, HostRequestKind.WorldSettings, "{}"));
             Assert.Equal(HostResult.Protected, Ask(world, hub, admin, adminAnswers, HostRequestKind.Ban, BanText(hostKey.Identity)));
             Assert.Equal(HostResult.Protected, Ask(world, hub, admin, adminAnswers, HostRequestKind.Ban, BanText(adminKey.Identity)));
             Assert.Equal(HostResult.Ok, Ask(world, hub, admin, adminAnswers, HostRequestKind.Ban, BanText(playerKey.Identity)));
