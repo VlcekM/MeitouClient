@@ -2,6 +2,7 @@ using System.Numerics;
 using Meitou.Data.Ui;
 using Meitou.Game.Multiplayer;
 using Meitou.Game.Rendering.Ui;
+using Meitou.Game.Ui;
 using Meitou.Game.Ui.Hud;
 using Meitou.Game.Ui.Kit;
 using Meitou.Simulation;
@@ -23,7 +24,8 @@ sealed class LoadingSlideCard
     /// <summary>
     /// Logical layout dimensions at 1080 rows.
     /// </summary>
-    const float PreferredWidth = 500f, MinWidth = 260f, Margin = 40f, Pad = 12f, HeaderHeight = 34f, Gap = 8f, DotsHeight = 10f;
+    const float PreferredWidth = 500f, MinWidth = 260f, Margin = 40f, Pad = 12f, HeaderHeight = 34f, Gap = 8f, DotsHeight = 10f,
+        LinkHeight = 20f;
 
     /// <summary>
     /// Active slides for the current multiplayer load; null for single-player, main menu, and Co-op loads.
@@ -39,6 +41,16 @@ sealed class LoadingSlideCard
     /// Clock time (seconds) when the current slide began showing.
     /// </summary>
     double _slideStartedAt;
+
+    /// <summary>
+    /// Last drawn hit rectangle of the <see cref="BrowserLink.KenshiWikiMultiplayerLabel"/> link in framebuffer pixels; empty when hidden or exiting.
+    /// </summary>
+    UiRect _wikiLinkRect;
+
+    /// <summary>
+    /// Last pointer position in framebuffer pixels while the loading screen covers the window.
+    /// </summary>
+    Vector2 _pointer = new(-1f, -1f);
 
     /// <summary>
     /// Whether the loading screen should draw the multiplayer slide card instead of the tip card.
@@ -64,7 +76,24 @@ sealed class LoadingSlideCard
     /// <summary>
     /// Clears the multiplayer slides so the loading screen shows normal tips again.
     /// </summary>
-    public void Clear() => (_slides, _index, _slideStartedAt) = (null, 0, 0);
+    public void Clear() => (_slides, _index, _slideStartedAt, _wikiLinkRect) = (null, 0, 0, default);
+
+    /// <summary>
+    /// Updates the pointer position in framebuffer pixels for link hover feedback while covered.
+    /// </summary>
+    public void PointerMove(Vector2 pointer) => _pointer = pointer;
+
+    /// <summary>
+    /// Opens the active slide's Kenshi Wiki Meitou multiplayer section when <paramref name="pointer"/> clicks the wiki link; returns true if handled.
+    /// </summary>
+    public bool Click(Vector2 pointer)
+    {
+        if (_slides is not { Count: > 0 } slides || _wikiLinkRect.Width <= 0f || !_wikiLinkRect.Contains(pointer.X, pointer.Y)) return false;
+
+        int index = Math.Clamp(_index, 0, slides.Count - 1);
+        BrowserLink.Open(BrowserLink.KenshiWiki(slides[index].WikiPath));
+        return true;
+    }
 
     /// <summary>
     /// Advances the active slide by <paramref name="delta"/> (wrapping around) and resets the auto-advance timer.
@@ -103,9 +132,10 @@ sealed class LoadingSlideCard
         float headH = HeaderHeight * s;
         float gap = Gap * s;
         float dotsH = DotsHeight * s;
+        float linkH = LinkHeight * s;
 
         float maxCardH = MathF.Max(200f * s, height - margin * 2f);
-        float imgH = MathF.Round(MathF.Min(innerW * (9f / 16f), maxCardH * 0.52f));
+        float imgH = MathF.Round(MathF.Min(innerW * (9f / 16f), maxCardH * 0.50f));
 
         float titlePx = 14.5f * s;
         float descPx = 12.5f * s;
@@ -115,7 +145,7 @@ sealed class LoadingSlideCard
         var lines = canvas.Renderer.WrapText(slide.Description, MathF.Max(40f, innerW - wellPadX * 2f), descPx);
 
         float desiredWellH = wellPadY * 2f + titleH + 5f * s + lines.Count * lineStep;
-        float fixedH = headH + pad + imgH + gap + gap + dotsH + pad;
+        float fixedH = headH + pad + imgH + gap + gap + dotsH + gap * 0.75f + linkH + pad * 0.85f;
         float wellH = MathF.Min(desiredWellH, MathF.Max(60f * s, maxCardH - fixedH));
         float cardH = MathF.Min(maxCardH, fixedH + wellH);
 
@@ -140,6 +170,9 @@ sealed class LoadingSlideCard
 
         float progress = (float)Math.Clamp(elapsed / SlideSeconds, 0, 1);
         DrawProgressPills(canvas, new UiRect(cardR.X + pad, y, innerW, dotsH), _index, slides.Count, progress, s);
+        y += dotsH + gap * 0.75f;
+
+        DrawWikiLink(canvas, new UiRect(cardR.X + pad, y, innerW, linkH), departure, s);
 
         canvas.Renderer.PopOpacity();
         canvas.Scale = prevScale;
@@ -234,5 +267,28 @@ sealed class LoadingSlideCard
                 canvas.Renderer.Rect(new UiRect(segR.X, segR.Y, MathF.Min(segW, fillW), barH), canvas.Tokens.BrassLight, rad);
             }
         }
+    }
+
+    /// <summary>
+    /// Draws a centred, underlined, clickable <see cref="BrowserLink.KenshiWikiMultiplayerLabel"/> link at the foot of the card.
+    /// </summary>
+    void DrawWikiLink(KitCanvas canvas, UiRect r, float departure, float s)
+    {
+        float px = 12f * s;
+        string label = canvas.Renderer.FitText(BrowserLink.KenshiWikiMultiplayerLabel, r.Width, px);
+        float textW = canvas.Renderer.MeasureText(label, px);
+        float textH = canvas.Renderer.LineHeight(px);
+        float tx = r.X + (r.Width - textW) * 0.5f;
+        float ty = r.Y + (r.Height - textH) * 0.5f;
+        float hitPad = 4f * s;
+        var hitR = new UiRect(tx - hitPad, r.Y - hitPad * 0.5f, textW + hitPad * 2f, r.Height + hitPad);
+        _wikiLinkRect = departure <= 0f ? hitR : default;
+
+        bool hovered = _wikiLinkRect.Width > 0f && _wikiLinkRect.Contains(_pointer.X, _pointer.Y);
+        var colour = hovered ? canvas.Tokens.PaperLight : canvas.Tokens.BrassLight;
+        canvas.Renderer.DrawText(label, tx, ty, px, colour);
+
+        float underlineH = MathF.Max(1f, MathF.Round(s));
+        canvas.Renderer.Rect(new UiRect(tx, ty + textH - underlineH, textW, underlineH), colour with { W = hovered ? 0.9f : 0.6f });
     }
 }

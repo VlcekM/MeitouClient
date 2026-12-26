@@ -1,5 +1,6 @@
 using Meitou.Game.Rendering.Gpu;
 using Meitou.Game.Rendering.Ui;
+using Meitou.Game.Ui;
 using Meitou.Simulation;
 using Meitou.Simulation.Session;
 
@@ -26,22 +27,32 @@ static class ClansGuideSlides
     /// <param name="TextureKey">Texture key in <see cref="UiTextureStore"/>.</param>
     /// <param name="Title">Localised slide heading.</param>
     /// <param name="Description">Localised slide body shown below the screenshot.</param>
-    public readonly record struct Slide(string Id, string ResourceName, string TextureKey, string Title, string Description);
+    /// <param name="WikiPath">Relative Kenshi Wiki subpage path and section anchor for this slide.</param>
+    public readonly record struct Slide(string Id, string ResourceName, string TextureKey, string Title, string Description, string WikiPath);
 
     /// <summary>
     /// Static slide resource metadata (order matches the slides returned by <see cref="Build"/>).
     /// </summary>
-    static readonly (string Id, string ResourceName, string TextureKey)[] SlideAssets =
+    static readonly (string Id, string ResourceName, string TextureKey, string WikiPath)[] SlideAssets =
     [
-        ("clans", "clans-slide-clans.jpg", TexturePrefix + "clans"),
-        ("market", "clans-slide-market.jpg", TexturePrefix + "market"),
-        ("property", "clans-slide-property.jpg", TexturePrefix + "property"),
-        ("outposts", "clans-slide-renting.jpg", TexturePrefix + "outposts"),
-        ("pvp", "clans-slide-pvp.jpg", TexturePrefix + "pvp"),
-        ("bossloot", "clans-slide-bossloot.jpg", TexturePrefix + "bossloot"),
-        ("chat", "clans-slide-chat.jpg", TexturePrefix + "chat"),
-        ("rules", "clans-slide-rules.jpg", TexturePrefix + "rules"),
-        ("recovery", "clans-slide-recovery.jpg", TexturePrefix + "recovery"),
+        ("clans", "clans-slide-clans.jpg", TexturePrefix + "clans",
+            BrowserLink.KenshiWikiMultiplayerPath + "#clans-ranks-and-squad-control"),
+        ("market", "clans-slide-market.jpg", TexturePrefix + "market",
+            BrowserLink.KenshiWikiMultiplayerPath + "#barter-trade-player-shops-and-the-market-tab"),
+        ("property", "clans-slide-property.jpg", TexturePrefix + "property",
+            BrowserLink.KenshiWikiMultiplayerPath + "#property-transfers-renting-eminent-domain-and-inns"),
+        ("outposts", "clans-slide-renting.jpg", TexturePrefix + "outposts",
+            BrowserLink.KenshiWikiMultiplayerPath + "#dissolved-clans-and-claiming-ruins"),
+        ("pvp", "clans-slide-pvp.jpg", TexturePrefix + "pvp",
+            BrowserLink.KenshiWikiMultiplayerPath + "#coalitions-diplomacy-pvp-and-boss-loot"),
+        ("bossloot", "clans-slide-bossloot.jpg", TexturePrefix + "bossloot",
+            BrowserLink.KenshiWikiMultiplayerPath + "#boss-loot-claims"),
+        ("chat", "clans-slide-chat.jpg", TexturePrefix + "chat",
+            BrowserLink.KenshiWikiMultiplayerPath + "#chat-proximity-voice-map-sharing-and-unstuck"),
+        ("rules", "clans-slide-rules.jpg", TexturePrefix + "rules",
+            BrowserLink.KenshiWikiMultiplayerPath + "#common-optional-server-rules"),
+        ("recovery", "clans-slide-recovery.jpg", TexturePrefix + "recovery",
+            BrowserLink.KenshiWikiMultiplayerPath + "#joining-character-creation-and-restarting"),
     ];
 
     /// <summary>
@@ -55,31 +66,40 @@ static class ClansGuideSlides
         [
             new(SlideAssets[0].Id, SlideAssets[0].ResourceName, SlideAssets[0].TextureKey,
                 Loc.Tr("Clans & Squads"),
-                Loc.Tr("Each player leads their own faction ({1} characters per player on this server). Use the Clan tab to invite players, promote leaders, or split off with selected characters; delegate per-squad control in Squads.", cap)),
+                Loc.Tr("Each player leads their own faction ({1} characters per player on this server). Use the Clan tab to invite players, promote leaders, or split off with selected characters; delegate per-squad control in Squads.", cap),
+                SlideAssets[0].WikiPath),
             new(SlideAssets[1].Id, SlideAssets[1].ResourceName, SlideAssets[1].TextureKey,
                 Loc.Tr("Trade, Shops & Market"),
-                Loc.Tr("Right-click another player to barter Cats and items directly. Build a Shop Counter with linked Shop Stock and a Shop Sign to sell or post Buy Orders, and browse worldwide shops, orders, and listings in the Market tab. Servers may expire idle orders, hide unfunded ones, or cap NPC prices.")),
+                Loc.Tr("Right-click another player to barter Cats and items directly. Build a Shop Counter with linked Shop Stock and a Shop Sign to sell or post Buy Orders, and browse worldwide shops, orders, and listings in the Market tab. Servers may expire idle orders, hide unfunded ones, or cap NPC prices."),
+                SlideAssets[1].WikiPath),
             new(SlideAssets[2].Id, SlideAssets[2].ResourceName, SlideAssets[2].TextureKey,
                 Loc.Tr("Renting & Property"),
-                PropertyGuide(rules)),
+                PropertyGuide(rules),
+                SlideAssets[2].WikiPath),
             new(SlideAssets[3].Id, SlideAssets[3].ResourceName, SlideAssets[3].TextureKey,
                 Loc.Tr("Outposts, Upkeep & Expiry"),
-                OutpostsGuide(rules)),
+                OutpostsGuide(rules),
+                SlideAssets[3].WikiPath),
             new(SlideAssets[4].Id, SlideAssets[4].ResourceName, SlideAssets[4].TextureKey,
                 Loc.Tr("Coalitions & PvP"),
-                Loc.Tr("Form Coalitions on the Faction tab to share allies, building repairs, Coalition chat, map pins, and boss loot claims; hold Alt and drag to drop world pings. Declare war or peace in Factions (Mutual War needs both sides; PvP zones allow open combat), or right-click a friendly player to spar or offer a consensual pick-up.")),
+                Loc.Tr("Form Coalitions on the Faction tab to share allies, building repairs, Coalition chat, map pins, and boss loot claims; hold Alt and drag to drop world pings. Declare war or peace in Factions (Mutual War needs both sides; PvP zones allow open combat), or right-click a friendly player to spar or offer a consensual pick-up."),
+                SlideAssets[4].WikiPath),
             new(SlideAssets[5].Id, SlideAssets[5].ResourceName, SlideAssets[5].TextureKey,
                 Loc.Tr("Bosses"),
-                Loc.Tr("By default, one fighter at a time attacks a boss in melee and bosses leash at 500 m from home. Deal over half the damage as a faction or Coalition for temporary exclusive loot and carry rights. Servers can adjust slots, leash, guards, respawns, re-gearing, and stealth-KO protection.")),
+                Loc.Tr("By default, one fighter at a time attacks a boss in melee and bosses leash at 500 m from home. Deal over half the damage as a faction or Coalition for temporary exclusive loot and carry rights. Servers can adjust slots, leash, guards, respawns, re-gearing, and stealth-KO protection."),
+                SlideAssets[5].WikiPath),
             new(SlideAssets[6].Id, SlideAssets[6].ResourceName, SlideAssets[6].TextureKey,
                 Loc.Tr("Chat, Channels & Proximity Voice"),
-                Loc.Tr("Switch between Global, Faction, Coalition, Local, and custom channels, mention players with @name, or share map pins; servers can allow Global opt-out and highlight Meitou-weapon carriers. Proximity voice carries nearby speech with distance falloff; use /players to mute anyone.")),
+                Loc.Tr("Switch between Global, Faction, Coalition, Local, and custom channels, mention players with @name, or share map pins; servers can allow Global opt-out and highlight Meitou-weapon carriers. Proximity voice carries nearby speech with distance falloff; use /players to mute anyone."),
+                SlideAssets[6].WikiPath),
             new(SlideAssets[7].Id, SlideAssets[7].ResourceName, SlideAssets[7].TextureKey,
                 Loc.Tr("Offline & World Rules"),
-                Loc.Tr("On logout, characters leave at once in towns or your base, or after a combat timer elsewhere; servers can freeze offline factions, block offline raids and wars, and open offline cages. Game speed is voted, cameras default to faction leash, and servers can enable town recovery, daily restock, per-player vendor Cats, learn-in-place blueprints, and loot or nest respawns.")),
+                Loc.Tr("On logout, characters leave at once in towns or your base, or after a combat timer elsewhere; servers can freeze offline factions, block offline raids and wars, and open offline cages. Game speed is voted, cameras default to faction leash, and servers can enable town recovery, daily restock, per-player vendor Cats, learn-in-place blueprints, and loot or nest respawns."),
+                SlideAssets[7].WikiPath),
             new(SlideAssets[8].Id, SlideAssets[8].ResourceName, SlideAssets[8].TextureKey,
                 Loc.Tr("Unstuck & Clan Restart"),
-                Loc.Tr("Type /unstuck in chat to move selected characters out of terrain or another player's outpost to the nearest safe spot. If wiped out or starting over, use Restart Clan in the pause menu to found a fresh faction.")),
+                Loc.Tr("Type /unstuck in chat to move selected characters out of terrain or another player's outpost to the nearest safe spot. If wiped out or starting over, use Restart Clan in the pause menu to found a fresh faction."),
+                SlideAssets[8].WikiPath),
         ];
     }
 
@@ -131,7 +151,7 @@ static class ClansGuideSlides
     {
         if (textures is null) return;
 
-        foreach (var (_, resource, key) in SlideAssets)
+        foreach (var (_, resource, key, _) in SlideAssets)
             textures.EnsureEmbeddedImage(key, resource, srgb: false);
     }
 

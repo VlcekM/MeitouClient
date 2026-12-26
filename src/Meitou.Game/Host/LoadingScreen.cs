@@ -364,6 +364,16 @@ sealed class LoadingScreen : IDisposable
     public void StepSlide(int delta) => _slides.Step(delta, _clock.Elapsed.TotalSeconds);
 
     /// <summary>
+    /// Updates pointer position in framebuffer pixels for interactive links on the Meitou loading screen.
+    /// </summary>
+    public void PointerMove(Vector2 pointer) => _slides.PointerMove(pointer);
+
+    /// <summary>
+    /// Handles a left click at <paramref name="pointer"/> (framebuffer pixels) on the Meitou loading screen; returns true if handled.
+    /// </summary>
+    public bool Click(Vector2 pointer) => !Faithful && _slides.Click(pointer);
+
+    /// <summary>
     /// One frame of the screen: the splash while it plays, else the Faithful window or Meitou's two panels with the bar, sliding out as it exits;
     /// nothing once gone.
     /// </summary>

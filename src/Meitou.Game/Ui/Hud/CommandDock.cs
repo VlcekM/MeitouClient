@@ -35,11 +35,6 @@ internal sealed class CommandDock
     public const float LogicalHeight = 248f;
 
     /// <summary>
-    /// Kenshi Wiki URL opened by the <c>WIKI</c> navigation button.
-    /// </summary>
-    const string WikiUrl = "https://kenshiwiki.com";
-
-    /// <summary>
     /// Stance toggles displayed in Column 2 with their localized tooltip keys, rebindable hotkeys and the original HUD widget whose tooltip text
     /// says what the toggle does.
     /// </summary>
@@ -1001,9 +996,9 @@ internal sealed class CommandDock
     }
 
     /// <summary>
-    /// Opens <see cref="WikiUrl"/> in the system browser, guarded safely on headless or sandboxed hosts.
+    /// Opens <see cref="BrowserLink.KenshiWikiUrl"/> in the system browser, guarded safely on headless or sandboxed hosts.
     /// </summary>
-    static void OpenWiki() => BrowserLink.Open(WikiUrl);
+    static void OpenWiki() => BrowserLink.Open(BrowserLink.KenshiWikiUrl);
 
     #endregion
 }

@@ -1401,6 +1401,7 @@ sealed class GameLoop(GameHost host)
         {
             if (host.Transitions.Covered)
             {
+                if (b == SilkButton.Left && host.Loader.Screen?.Click(Pixels(_orbitAnchor ?? m.Position)) == true) return;
                 host.Loader.Screen?.SkipSplash();
                 return;
             }
@@ -1620,6 +1621,7 @@ sealed class GameLoop(GameHost host)
         if (host.Transitions.Covered)
         {
             _lastMouse = p;
+            host.Loader.Screen?.PointerMove(Pixels(p));
             return;
         }
         if (PanelLive() && _panel?.MouseMove(Pixels(p)) == true || _panelDrag)

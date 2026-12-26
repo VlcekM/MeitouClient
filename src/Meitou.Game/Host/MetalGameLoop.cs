@@ -2365,7 +2365,11 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
     /// </summary>
     void PointerDown(EngineButton? physical, Vector2 at)
     {
-        if (host.Transitions.Covered) return;
+        if (host.Transitions.Covered)
+        {
+            if (physical == EngineButton.Left) host.Loader.Screen?.Click(at);
+            return;
+        }
         if (physical is not { } mapped) return;
 
         host.Session.Input.SetPointer(mapped, true);
@@ -2515,6 +2519,7 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
         if (host.Transitions.Covered)
         {
             _lastMouse = p;
+            host.Loader.Screen?.PointerMove(Pixels(p));
             return;
         }
         if (PointerMoved(Pixels(p)))
