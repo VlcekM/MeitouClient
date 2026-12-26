@@ -1,4 +1,5 @@
 using Meitou.Data.Ui;
+using Meitou.Translation;
 using Meitou.Data.World;
 using Meitou.Game.Effects;
 using Meitou.Game.Host;
@@ -1806,7 +1807,70 @@ sealed class GamePages(SettingsMenu menu)
                 menu.Config.DebugMenuEnabled = v;
                 menu.DebugMenuChanged?.Invoke(v);
             }, OnOff: true)));
+        AddMachineTranslationRows(result);
     }
+
+    /// <summary>
+    /// The machine translation rows (docs/formats/localisation.md "Machine translation"): the service and, while one is chosen, the language, its
+    /// address and key, and for Azure its region. Each change starts the translation again.
+    /// </summary>
+    void AddMachineTranslationRows(List<SettingsMenu.Entry> result)
+    {
+        var config = menu.Config;
+        var kind = TranslatorSettings.KindOf(config.MachineTranslation);
+        result.Add(new("Machine translation", MachineTranslationHint(kind),
+            Choice: new(() => ["Off", "LibreTranslate", "Google", "Azure"], () => Math.Max(0, Array.IndexOf(MachineTranslationSetup.Kinds, kind)),
+                i => SetMachineTranslation(() => config.MachineTranslation = TranslatorSettings.NameOf(MachineTranslationSetup.Kinds[i])))));
+        if (kind == TranslatorKind.Off) return;
+
+        result.Add(new("Translate into", "The language texts are translated into. A text already in it stays as it is.",
+            Choice: new(MachineTranslationSetup.LanguageNames,
+                () => Math.Max(0, Array.IndexOf(MachineTranslationSetup.Languages, config.MachineTranslationLanguage)),
+                i => SetMachineTranslation(() => config.MachineTranslationLanguage = MachineTranslationSetup.Languages[i]))));
+        result.Add(new("Translation service address", MachineTranslationAddressHint(kind),
+            Text: new("machine-translation-url", () => config.MachineTranslationUrl,
+                v => SetMachineTranslation(() => config.MachineTranslationUrl = v.Trim()), 200)));
+        result.Add(new("Translation service key", "The service's key. Google and Azure need one; a LibreTranslate server may. Kept only in Meitou's settings file.",
+            Text: new("machine-translation-key", () => config.MachineTranslationKey,
+                v => SetMachineTranslation(() => config.MachineTranslationKey = v.Trim()), 200, Secret: true)));
+        if (kind != TranslatorKind.Azure) return;
+
+        result.Add(new("Azure region", "The region of the Azure Translator resource, such as westeurope. Empty for a global resource.",
+            Text: new("machine-translation-region", () => config.MachineTranslationRegion,
+                v => SetMachineTranslation(() => config.MachineTranslationRegion = v.Trim()), 40)));
+    }
+
+    /// <summary>
+    /// Changes a machine translation setting with <paramref name="change"/> and starts the translation again.
+    /// </summary>
+    void SetMachineTranslation(Action change)
+    {
+        change();
+        MachineTranslationSetup.Apply(menu.Config);
+    }
+
+    /// <summary>
+    /// The machine translation row's hint: what it does and, while it runs, what it has sent and its last error.
+    /// </summary>
+    static string MachineTranslationHint(TranslatorKind kind)
+    {
+        string hint = Loc.Tr("Translates the interface's untranslated texts, item names and descriptions and dialogue into a chosen language "
+            + "through a translation service: for testing, and for mods not translated into your language. A text shows as it is until its "
+            + "translation arrives, and a dialogue line already said stays as it was. Services may charge for each character sent.");
+        if (kind == TranslatorKind.Google) hint += " " + Loc.Tr("Translations by Google Translate.");
+        if (MachineTranslationSetup.Problem.Length > 0) return hint + " " + MachineTranslationSetup.Problem;
+        if (MachineTranslationSetup.Running is not { } running) return hint;
+
+        hint += " " + Loc.Tr("{1} characters sent, {2} translations kept.", running.CharactersSent, running.Known);
+        return running.LastError is { } error ? hint + " " + Loc.Tr("Last error: {1}", error) : hint;
+    }
+
+    /// <summary>
+    /// The address row's hint for <paramref name="kind"/>.
+    /// </summary>
+    static string MachineTranslationAddressHint(TranslatorKind kind) => kind == TranslatorKind.LibreTranslate
+        ? Loc.Tr("The LibreTranslate server's address. Empty for one on this computer ({1}).", "http://localhost:5000")
+        : Loc.Tr("The service's address. Empty for its own.");
 
     /// <summary>
     /// Existing enabled configurations retain automatic dye on player gear.

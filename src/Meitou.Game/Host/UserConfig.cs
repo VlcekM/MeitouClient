@@ -1403,6 +1403,32 @@ sealed class UserConfig
     [BenchmarkNeutral]
     public bool DebugMenuEnabled { get; set; } = true;
     /// <summary>
+    /// The machine translation service for shown text (Advanced settings, docs/formats/localisation.md "Machine translation"): <c>off</c>,
+    /// <c>libretranslate</c>, <c>google</c> or <c>azure</c>.
+    /// </summary>
+    [BenchmarkNeutral]
+    public string MachineTranslation { get; set; } = "off";
+    /// <summary>
+    /// The language machine translation translates into (a locale code such as <c>de_DE</c>); "" the game's language.
+    /// </summary>
+    [BenchmarkNeutral]
+    public string MachineTranslationLanguage { get; set; } = "";
+    /// <summary>
+    /// The machine translation service's address ("" its own: LibreTranslate's on this computer, Google's, Azure's global one).
+    /// </summary>
+    [BenchmarkNeutral]
+    public string MachineTranslationUrl { get; set; } = "";
+    /// <summary>
+    /// The machine translation service's key ("" none; Google and Azure need one). Kept only in this file.
+    /// </summary>
+    [BenchmarkNeutral]
+    public string MachineTranslationKey { get; set; } = "";
+    /// <summary>
+    /// The Azure resource's region ("" global).
+    /// </summary>
+    [BenchmarkNeutral]
+    public string MachineTranslationRegion { get; set; } = "";
+    /// <summary>
     /// The original's `invert X` (default off) and `invert Y` (default on); Controls settings. Null until first used, then taken from the install's
     /// settings.cfg.
     /// </summary>

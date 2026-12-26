@@ -13467,3 +13467,51 @@ msgstr "Außenposten, Unterhalt & Ablauf"
 
 msgid "Active player outposts pay daily upkeep by tier at midnight (no debt; check Plots -> Fee ledger). Standalone camp items, standalone furniture outside buildings or outposts, and empty build plans expire after 72 in-game hours once vacant, including containers and their contents. Dissolved clan ruins expire after 72 real hours if unclaimed, empty outposts are removed, and servers can auto-dismantle inactive solo factions' buildings into a claimable stash."
 msgstr "Aktive Spieler-Außenposten zahlen um Mitternacht täglichen Unterhalt je Stufe (keine Schulden; siehe Grundstücke -> Gebührenbuch). Freistehende Lagerobjekte, Möbel außerhalb von Gebäuden oder Außenposten sowie leere Baupläne verfallen nach 72 Spielstunden ohne Nutzung, einschließlich Behältern samt Inhalt. Ruinen aufgelöster Clans verfallen unbeansprucht nach 72 Echtzeitstunden, leere Außenposten werden entfernt, und Server können Gebäude inaktiver Solo-Fraktionen in ein abholbares Lager zerlegen."
+
+msgid "This service needs a key."
+msgstr "Dieser Dienst braucht einen Schlüssel."
+
+msgid "The game's language"
+msgstr "Sprache des Spiels"
+
+msgid "Machine translation"
+msgstr "Maschinelle Übersetzung"
+
+msgid "Translate into"
+msgstr "Übersetzen ins"
+
+msgid "The language texts are translated into. A text already in it stays as it is."
+msgstr "Die Sprache, in die Texte übersetzt werden. Ein Text, der schon in ihr ist, bleibt wie er ist."
+
+msgid "Translation service address"
+msgstr "Adresse des Übersetzungsdienstes"
+
+msgid "Translation service key"
+msgstr "Schlüssel des Übersetzungsdienstes"
+
+msgid "The service's key. Google and Azure need one; a LibreTranslate server may. Kept only in Meitou's settings file."
+msgstr "Der Schlüssel des Dienstes. Google und Azure brauchen einen; ein LibreTranslate-Server vielleicht. Er wird nur in Meitous Einstellungsdatei gespeichert."
+
+msgid "Azure region"
+msgstr "Azure-Region"
+
+msgid "The region of the Azure Translator resource, such as westeurope. Empty for a global resource."
+msgstr "Die Region der Azure-Translator-Ressource, etwa westeurope. Leer bei einer globalen Ressource."
+
+msgid "Translates the interface's untranslated texts, item names and descriptions and dialogue into a chosen language through a translation service: for testing, and for mods not translated into your language. A text shows as it is until its translation arrives, and a dialogue line already said stays as it was. Services may charge for each character sent."
+msgstr "Übersetzt die unübersetzten Texte der Oberfläche, Gegenstandsnamen und -beschreibungen sowie Dialoge über einen Übersetzungsdienst in eine gewählte Sprache: zum Testen und für Mods, die nicht in deine Sprache übersetzt sind. Ein Text erscheint unverändert, bis seine Übersetzung eintrifft, und eine schon gesagte Dialogzeile bleibt, wie sie war. Dienste können für jedes gesendete Zeichen Gebühren verlangen."
+
+msgid "Translations by Google Translate."
+msgstr "Übersetzungen von Google Übersetzer."
+
+msgid "{1} characters sent, {2} translations kept."
+msgstr "{1} Zeichen gesendet, {2} Übersetzungen gespeichert."
+
+msgid "Last error: {1}"
+msgstr "Letzter Fehler: {1}"
+
+msgid "The LibreTranslate server's address. Empty for one on this computer ({1})."
+msgstr "Die Adresse des LibreTranslate-Servers. Leer für einen auf diesem Computer ({1})."
+
+msgid "The service's address. Empty for its own."
+msgstr "Die Adresse des Dienstes. Leer für seine eigene."

@@ -13474,3 +13474,51 @@ msgstr "Форпосты, содержание и срок жизни"
 
 msgid "Active player outposts pay daily upkeep by tier at midnight (no debt; check Plots -> Fee ledger). Standalone camp items, standalone furniture outside buildings or outposts, and empty build plans expire after 72 in-game hours once vacant, including containers and their contents. Dissolved clan ruins expire after 72 real hours if unclaimed, empty outposts are removed, and servers can auto-dismantle inactive solo factions' buildings into a claimable stash."
 msgstr "Активные форпосты игроков в полночь платят ежедневное содержание по уровню (без долга; смотрите «Участки -> Книга сборов»). Отдельные походные объекты, мебель вне зданий и форпостов и пустые планы построек исчезают через 72 игровых часа простоя, включая контейнеры с содержимым. Руины распущенных кланов исчезают через 72 реальных часа без захвата, пустые форпосты удаляются, а сервер может автоматически разбирать постройки неактивных одиночных фракций в забираемый тайник."
+
+msgid "This service needs a key."
+msgstr "Этому сервису нужен ключ."
+
+msgid "The game's language"
+msgstr "Язык игры"
+
+msgid "Machine translation"
+msgstr "Машинный перевод"
+
+msgid "Translate into"
+msgstr "Переводить на"
+
+msgid "The language texts are translated into. A text already in it stays as it is."
+msgstr "Язык, на который переводятся тексты. Текст, уже написанный на нём, остаётся как есть."
+
+msgid "Translation service address"
+msgstr "Адрес сервиса перевода"
+
+msgid "Translation service key"
+msgstr "Ключ сервиса перевода"
+
+msgid "The service's key. Google and Azure need one; a LibreTranslate server may. Kept only in Meitou's settings file."
+msgstr "Ключ сервиса. Google и Azure требуют его; сервер LibreTranslate может требовать. Хранится только в файле настроек Meitou."
+
+msgid "Azure region"
+msgstr "Регион Azure"
+
+msgid "The region of the Azure Translator resource, such as westeurope. Empty for a global resource."
+msgstr "Регион ресурса Azure Translator, например westeurope. Пусто для глобального ресурса."
+
+msgid "Translates the interface's untranslated texts, item names and descriptions and dialogue into a chosen language through a translation service: for testing, and for mods not translated into your language. A text shows as it is until its translation arrives, and a dialogue line already said stays as it was. Services may charge for each character sent."
+msgstr "Переводит непереведённые тексты интерфейса, названия и описания предметов и диалоги на выбранный язык через сервис перевода: для тестов и для модов, не переведённых на ваш язык. Текст показывается как есть, пока не придёт его перевод, а уже сказанная реплика остаётся прежней. Сервисы могут брать плату за каждый отправленный символ."
+
+msgid "Translations by Google Translate."
+msgstr "Перевод: Google Переводчик."
+
+msgid "{1} characters sent, {2} translations kept."
+msgstr "Отправлено символов: {1}, сохранено переводов: {2}."
+
+msgid "Last error: {1}"
+msgstr "Последняя ошибка: {1}"
+
+msgid "The LibreTranslate server's address. Empty for one on this computer ({1})."
+msgstr "Адрес сервера LibreTranslate. Пусто для сервера на этом компьютере ({1})."
+
+msgid "The service's address. Empty for its own."
+msgstr "Адрес сервиса. Пусто для его собственного."

@@ -13458,3 +13458,51 @@ msgstr "拠点・維持費・期限切れ"
 
 msgid "Active player outposts pay daily upkeep by tier at midnight (no debt; check Plots -> Fee ledger). Standalone camp items, standalone furniture outside buildings or outposts, and empty build plans expire after 72 in-game hours once vacant, including containers and their contents. Dissolved clan ruins expire after 72 real hours if unclaimed, empty outposts are removed, and servers can auto-dismantle inactive solo factions' buildings into a claimable stash."
 msgstr "稼働中のプレイヤー拠点は毎日0時にティア別の維持費が差し引かれます（負債なし。区画 -> 料金台帳で確認可能）。建物や拠点外の単独キャンプ用品・単独家具・未着工の建築予定は未使用のままゲーム内72時間で消滅します（収納箱は中身ごと消滅）。解散したクランの廃墟は未確保のまま現実時間72時間で消滅し、空の拠点は撤去されます。サーバー設定により非アクティブな単独派閥の建物が自動解体され、受取用保管庫に資材が返還される場合もあります。"
+
+msgid "This service needs a key."
+msgstr "このサービスにはキーが必要です。"
+
+msgid "The game's language"
+msgstr "ゲームの言語"
+
+msgid "Machine translation"
+msgstr "機械翻訳"
+
+msgid "Translate into"
+msgstr "翻訳先の言語"
+
+msgid "The language texts are translated into. A text already in it stays as it is."
+msgstr "テキストの翻訳先の言語。すでにその言語のテキストはそのままです。"
+
+msgid "Translation service address"
+msgstr "翻訳サービスのアドレス"
+
+msgid "Translation service key"
+msgstr "翻訳サービスのキー"
+
+msgid "The service's key. Google and Azure need one; a LibreTranslate server may. Kept only in Meitou's settings file."
+msgstr "サービスのキー。GoogleとAzureには必要です。LibreTranslateサーバーでも必要な場合があります。Meitouの設定ファイルにのみ保存されます。"
+
+msgid "Azure region"
+msgstr "Azure のリージョン"
+
+msgid "The region of the Azure Translator resource, such as westeurope. Empty for a global resource."
+msgstr "Azure Translator リソースのリージョン（例: westeurope）。グローバルなリソースでは空のままにします。"
+
+msgid "Translates the interface's untranslated texts, item names and descriptions and dialogue into a chosen language through a translation service: for testing, and for mods not translated into your language. A text shows as it is until its translation arrives, and a dialogue line already said stays as it was. Services may charge for each character sent."
+msgstr "インターフェースの未翻訳のテキスト、アイテムの名前と説明、会話を、翻訳サービスを通して選んだ言語に翻訳します。テスト用、そしてあなたの言語に翻訳されていないMOD用です。翻訳が届くまでテキストはそのまま表示され、すでに話された会話の行は元のままです。サービスは送信した文字ごとに料金がかかる場合があります。"
+
+msgid "Translations by Google Translate."
+msgstr "翻訳: Google 翻訳。"
+
+msgid "{1} characters sent, {2} translations kept."
+msgstr "{1} 文字を送信、{2} 件の翻訳を保存。"
+
+msgid "Last error: {1}"
+msgstr "最後のエラー: {1}"
+
+msgid "The LibreTranslate server's address. Empty for one on this computer ({1})."
+msgstr "LibreTranslate サーバーのアドレス。このコンピューター上のサーバーなら空のままにします（{1}）。"
+
+msgid "The service's address. Empty for its own."
+msgstr "サービスのアドレス。既定のアドレスなら空のままにします。"

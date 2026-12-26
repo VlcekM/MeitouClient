@@ -14265,3 +14265,51 @@ msgstr "前哨、维护费与过期"
 
 msgid "Active player outposts pay daily upkeep by tier at midnight (no debt; check Plots -> Fee ledger). Standalone camp items, standalone furniture outside buildings or outposts, and empty build plans expire after 72 in-game hours once vacant, including containers and their contents. Dissolved clan ruins expire after 72 real hours if unclaimed, empty outposts are removed, and servers can auto-dismantle inactive solo factions' buildings into a claimable stash."
 msgstr "活跃的玩家前哨会在每日午夜按等级缴纳维护费（不会产生负债，可在地块 -> 费用账本查看）。位于建筑或前哨外的独立营地设施、独立家具和空置蓝图在无人使用 72 游戏小时后会过期消失，容器及其内物品也会一并移除。解散氏族的废墟无人认领 72 现实小时后会清除，空置前哨会被移除，服务器也可自动拆解长期不活跃单人阵营的建筑并将返还材料存入可领取的暂存库。"
+
+msgid "This service needs a key."
+msgstr "此服务需要密钥。"
+
+msgid "The game's language"
+msgstr "游戏语言"
+
+msgid "Machine translation"
+msgstr "机器翻译"
+
+msgid "Translate into"
+msgstr "翻译为"
+
+msgid "The language texts are translated into. A text already in it stays as it is."
+msgstr "文本要翻译成的语言。已经是该语言的文本保持不变。"
+
+msgid "Translation service address"
+msgstr "翻译服务地址"
+
+msgid "Translation service key"
+msgstr "翻译服务密钥"
+
+msgid "The service's key. Google and Azure need one; a LibreTranslate server may. Kept only in Meitou's settings file."
+msgstr "服务的密钥。Google 和 Azure 需要密钥；LibreTranslate 服务器可能需要。只保存在 Meitou 的设置文件中。"
+
+msgid "Azure region"
+msgstr "Azure 区域"
+
+msgid "The region of the Azure Translator resource, such as westeurope. Empty for a global resource."
+msgstr "Azure Translator 资源的区域，例如 westeurope。全局资源留空。"
+
+msgid "Translates the interface's untranslated texts, item names and descriptions and dialogue into a chosen language through a translation service: for testing, and for mods not translated into your language. A text shows as it is until its translation arrives, and a dialogue line already said stays as it was. Services may charge for each character sent."
+msgstr "通过翻译服务，把界面中未翻译的文本、物品名称和描述以及对话翻译成所选语言：用于测试，也用于没有翻译成你的语言的模组。文本在译文到达前按原样显示，已经说出的对话行保持原样。服务可能按发送的每个字符收费。"
+
+msgid "Translations by Google Translate."
+msgstr "翻译由 Google 翻译提供。"
+
+msgid "{1} characters sent, {2} translations kept."
+msgstr "已发送 {1} 个字符，已保存 {2} 条译文。"
+
+msgid "Last error: {1}"
+msgstr "上次错误：{1}"
+
+msgid "The LibreTranslate server's address. Empty for one on this computer ({1})."
+msgstr "LibreTranslate 服务器的地址。本机上的服务器留空（{1}）。"
+
+msgid "The service's address. Empty for its own."
+msgstr "服务的地址。使用其默认地址则留空。"
