@@ -1756,18 +1756,23 @@ Whatever the rules, the characters of players who are not there leave the world 
 `UserConfig.WorldSettings`, `HubHost.SendWorldSettings`.
 
 The settings menu's rows that set the world (`UserConfig` properties marked `WorldSettingAttribute`) are the server's while the game plays on one, and
-the host changes them while it runs.
+the host or an admin changes them while it runs.
 
 - **To the clients**: `ServerMessage.WorldSettings`, a JSON object of all of them keyed as in `meitou.user.json`, once a client is seated and again to
   everyone after each change. The settings menu shows these values.
-- **From the host**: `HostRequestKind.WorldSettings` (the host's connection only), a JSON object of the changed settings, sent once the menu was left alone
-  for 0.3 s, so a dragged slider is one request. The server takes all of them or, when one cannot be read, none (`BadText`). `Busy` while a save or load
-  runs: the client asks again a second later. A change the server had not taken when the link was lost is sent once the game joined it again.
+- **Mods' settings**: the mods' [server-wide settings](modding.md#registration-surface) go in the same object under `serverModSettings`, by mod id
+  and key, each value its invariant text (`ServerModSettings`); a client sets them on its own mods and keeps the player's values aside
+  (`RuledModSettings`). A mod or setting a client lacks is left out. **Verified** by `ServerWideSettingsTests` and
+  `ModerationTests` (an admin passes, a player gets `NotAdmin`).
+- **From the host or an admin**: `HostRequestKind.WorldSettings` (`NotAdmin` for anyone else), a JSON object of the changed settings, sent once
+  the menu was left alone for 0.3 s, so a dragged slider is one request. The server takes all of them, the mods' included, or, when one cannot be
+  read, none (`BadText`). `Busy` while a save or load runs: the client asks again a second later. A change the server had not
+  taken when the link was lost is sent once the game joined it again.
 - **Applied** between ticks through the table the settings menu uses in a game of one's own (`SettingsLink.WorldSettingActions`, `WorldSwitch.All`), only for
   the settings that changed, so a value a mod set on the world stays; the Gameplay page's and the offscreen world's settings each go as a group.
 - **Kept**: a dedicated server saves its `meitou.user.json` (one on its host's computer needs a `MEITOU_DATA_DIR` of its own: the game writes the
   same file when it closes). A server started from the Host page shares its host's file, so there the host's game keeps
-  the change in its own settings too, for the next game.
+  the change, the host's or an admin's, in its own settings too, for the next game.
 - **Not among them**: what a server is given when it starts (the faction limits, the dye mode and the other [server rules](#server-rules)).
 
 ### Server join rules

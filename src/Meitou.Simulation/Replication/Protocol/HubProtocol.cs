@@ -108,8 +108,8 @@ public enum ClientMessage : byte
     HostAuth = 33,
 
     /// <summary>
-    /// A request only the host's connection may make (<see cref="HostRequestKind"/>): its kind and a text. The hub answers with a
-    /// <see cref="ServerMessage.HostResult"/>; a connection that is not the host's is refused.
+    /// A request of the host's connection, some kinds also an admin's or a player's (<see cref="HostRequestKind"/>): its kind and a text. The hub
+    /// answers with a <see cref="ServerMessage.HostResult"/>; a connection that may not make it is refused.
     /// </summary>
     HostRequest = 34,
 
@@ -162,7 +162,7 @@ public enum AdminAnswer : byte
 /// <summary>
 /// What the host's connection may ask of the server (<see cref="ClientMessage.HostRequest"/>); the moderation kinds (<see cref="Kick"/>,
 /// <see cref="Ban"/>, <see cref="Unban"/>, <see cref="Mute"/>, <see cref="Unmute"/>, <see cref="Warn"/>) an admin's connection may ask too
-/// (docs/replication.md "Moderation"), and <see cref="FeedbackSave"/> any seated player's. Keys are append-only.
+/// (docs/replication.md "Moderation"), as <see cref="WorldSettings"/>, and <see cref="FeedbackSave"/> any seated player's. Keys are append-only.
 /// </summary>
 public enum HostRequestKind : byte
 {
@@ -251,8 +251,9 @@ public enum HostRequestKind : byte
     RecoverOwnership = 15,
 
     /// <summary>
-    /// Changes the server's world settings while it runs: the text is a JSON object of the changed settings only, keyed as in meitou.user.json. The
-    /// server applies them to its world and sends every client the new settings (<see cref="ServerMessage.WorldSettings"/>).
+    /// Changes the server's world settings while it runs (the host or an admin): the text is a JSON object of the changed settings only, keyed as in
+    /// meitou.user.json, the mods' server-wide settings under <c>serverModSettings</c>. The server applies them to its world and sends every client
+    /// the new settings (<see cref="ServerMessage.WorldSettings"/>).
     /// </summary>
     WorldSettings = 16,
 }

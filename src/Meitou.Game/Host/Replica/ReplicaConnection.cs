@@ -508,8 +508,9 @@ public sealed class ReplicaConnection : IDisposable
     public void AskHostMap() => _link.SendQuery(QueryKind.HostMap);
 
     /// <summary>
-    /// Asks the server to carry out a host request (a moderation request refused unless <see cref="IsAdmin"/>, any other unless <see cref="IsHost"/>;
-    /// a feedback save and the world settings go through <see cref="AskHost"/>); the answer lands in <see cref="LastHostReply"/>.
+    /// Asks the server to carry out a host request (a moderation request or the world settings refused unless <see cref="IsAdmin"/>, any other
+    /// unless <see cref="IsHost"/>; a feedback save and the world settings go through <see cref="AskHost"/>); the answer lands in
+    /// <see cref="LastHostReply"/>.
     /// </summary>
     public bool SendHostRequest(HostRequestKind kind, string text) => _link.SendHostRequest(kind, text);
 

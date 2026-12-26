@@ -38,18 +38,7 @@ sealed class LookModSettings(Func<IReadOnlyList<ModSettingsGroup>> groups)
     /// </summary>
     internal void Apply(Dictionary<string, Dictionary<string, string>> mods)
     {
-        foreach (var setting in Settings())
-        {
-            try
-            {
-                Restore(setting, mods);
-            }
-            catch (Exception e)
-            {
-                Console.Error.WriteLine($"mod       {setting.Group.ModId}: look setting '{setting.Key}' not applied: {e.GetType().Name}: {e.Message}");
-                Content.CodeModFaults.Tell(setting.Group.ModId, e);
-            }
-        }
+        foreach (var setting in Settings()) setting.Guarded(() => Restore(setting, mods));
     }
 
     /// <summary>

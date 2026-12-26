@@ -85,6 +85,12 @@ public sealed class SettingAttribute(string label) : Attribute
     /// the sub-group's other settings fold under it, as a feature of the game's own pages does. One per sub-group.
     /// </summary>
     public bool Header { get; init; }
+
+    /// <summary>
+    /// Whether the server decides the setting for everyone who plays on it (docs/modding.md "Server-wide settings"): a client shows and uses the
+    /// server's value, and only the server's host or an admin changes it, also while the server runs. A game of one's own uses the player's value.
+    /// </summary>
+    public bool Server { get; init; }
 }
 
 /// <summary>
@@ -164,6 +170,11 @@ public sealed class ModSetting
     bool _visibleFailed;
 
     /// <summary>
+    /// The player's own value while the value is the server's (<see cref="Rule"/>); null otherwise.
+    /// </summary>
+    string? _own;
+
+    /// <summary>
     /// Reads the attribute and the property: its kind, choices and range; the value now becomes <see cref="Default"/>. Throws when the property
     /// cannot be a setting, a list's value is not one of its options, or a <c>VisibleWhen</c> is not a public <c>bool</c> property.
     /// </summary>
@@ -208,6 +219,7 @@ public sealed class ModSetting
         if (about.Secret && Kind != ModSettingKind.Text) throw new ArgumentException($"Setting '{key}': Secret needs a free text.");
 
         Secret = about.Secret;
+        if (about.Server) MarkServerWide();
         if (VisibleWhen.Length > 0) _visibleWhen = VisibleProperty(target, key, VisibleWhen);
         Default = Get();
         if (Kind == ModSettingKind.List && Choice < 0)
@@ -263,6 +275,114 @@ public sealed class ModSetting
     /// Whether the setting is its <see cref="SubGroup"/>'s header row (<see cref="SettingAttribute.Header"/>).
     /// </summary>
     public bool Header { get; }
+
+    /// <summary>
+    /// Whether the server decides the setting for everyone who plays on it (<see cref="SettingAttribute.Server"/>,
+    /// <see cref="ModSettingsGroup.MakeServerWide"/>).
+    /// </summary>
+    public bool ServerWide { get; private set; }
+
+    /// <summary>
+    /// Whether the value is the server's now (<see cref="Rule"/>): this game plays on a server that decides it.
+    /// </summary>
+    public bool Ruled => _own is not null;
+
+    /// <summary>
+    /// Makes the setting server-wide (<see cref="ModSettingsGroup.MakeServerWide"/>); throws for a button or a secret.
+    /// </summary>
+    internal void MarkServerWide()
+    {
+        if (Kind == ModSettingKind.Action) throw new ArgumentException($"Setting '{Key}': a button cannot be server-wide.");
+        if (Secret) throw new ArgumentException($"Setting '{Key}': a secret cannot be server-wide (the server sends it to every player).");
+        ServerWide = true;
+    }
+
+    /// <summary>
+    /// Whether <paramref name="text"/> is a value of this setting (<see cref="Take"/>).
+    /// </summary>
+    internal bool Accepts(string text) => Kind != ModSettingKind.Action && (text == Format(Default) || Parse(text) is not null);
+
+    /// <summary>
+    /// Sets the server's value <paramref name="text"/> (<see cref="Take"/>), the player's own kept aside (<see cref="KeptText"/>) until
+    /// <see cref="Unrule"/>; false, with nothing changed, when the text is not a value of this setting.
+    /// </summary>
+    internal bool Rule(string text)
+    {
+        if (!Accepts(text)) return false;
+
+        _own ??= Text;
+        Take(text);
+        return true;
+    }
+
+    /// <summary>
+    /// Sets the value another game's setting of the same mod has, given as its <see cref="Text"/>, telling
+    /// <see cref="ModSettingsGroup.Changed"/>: as it is there, not snapped to the step (a default need not lie on one), a number clamped to the
+    /// range. A throw from the mod's setter or handlers is logged (<see cref="Guarded"/>). Nothing for a text that is not a value of this setting.
+    /// </summary>
+    internal void Take(string text)
+    {
+        if (!Accepts(text)) return;
+
+        object? value = text == Format(Default) ? Default : Kind == ModSettingKind.Slider ? Typed((double)Parse(text)!) : Convert(Parse(text)!);
+        Guarded(() => Apply(value));
+    }
+
+    /// <summary>
+    /// Runs a change of the value. The setter and the <see cref="ModSettingsGroup.Changed"/> handlers are the mod's own code: a throw is logged,
+    /// told to the player if the mod is outdated, and returned (null: none).
+    /// </summary>
+    internal Exception? Guarded(Action change)
+    {
+        try
+        {
+            change();
+            return null;
+        }
+        catch (Exception e)
+        {
+            Console.Error.WriteLine($"mod       {Group.ModId}: setting '{Key}' failed: {e}");
+            Content.CodeModFaults.Tell(Group.ModId, e);
+            return e;
+        }
+    }
+
+    /// <summary>
+    /// Puts the player's own value back once the game no longer plays on the server that decided it; nothing when the value is not the server's.
+    /// </summary>
+    internal void Unrule()
+    {
+        if (_own is not { } own) return;
+
+        _own = null;
+        Take(own);
+    }
+
+    /// <summary>
+    /// Puts the player's own value back to <see cref="Default"/> while the value is the server's, which stays.
+    /// </summary>
+    internal void ResetOwn()
+    {
+        if (Ruled) _own = Format(Default);
+    }
+
+    /// <summary>
+    /// Takes the value now as the player's own as well (the host's change on a server its own game started, which keeps it for the next game).
+    /// </summary>
+    internal void Adopt()
+    {
+        if (Ruled) _own = Text;
+    }
+
+    /// <summary>
+    /// The player's own value as kept in the config: the value now, or while it is the server's the one kept aside.
+    /// </summary>
+    internal string KeptText => _own ?? Text;
+
+    /// <summary>
+    /// Whether <see cref="KeptText"/> is the value the mod registered (a default is not kept).
+    /// </summary>
+    internal bool KeptDefault => _own is null ? IsDefault : _own == Format(Default);
 
     /// <summary>
     /// Whether the page shows the setting now: its <see cref="VisibleWhen"/> property is true, or it has none; a throw from that property is logged
@@ -491,10 +611,19 @@ public sealed class ModSetting
             return type.IsEnum ? Enum.Parse(type, name) : name;
         }
         double v = Math.Clamp(System.Convert.ToDouble(value, CultureInfo.InvariantCulture), Min, Max);
-        v = Math.Clamp(Min + Math.Round((v - Min) / Step) * Step, Min, Max);
-        if (type == typeof(int)) return (int)Math.Round(v);
-        if (type == typeof(float)) return (float)v;
-        return Math.Round(v, 10);
+        v = Min + Math.Round((v - Min) / Step) * Step;
+        return Typed(type == typeof(double) ? Math.Round(Math.Clamp(v, Min, Max), 10) : v);
+    }
+
+    /// <summary>
+    /// A number clamped to the range, as the slider's type.
+    /// </summary>
+    object Typed(double value)
+    {
+        double v = Math.Clamp(value, Min, Max);
+        if (_type == typeof(int)) return (int)Math.Round(v);
+        if (_type == typeof(float)) return (float)v;
+        return v;
     }
 
     /// <summary>
@@ -587,6 +716,17 @@ public sealed class ModSettingsGroup
     /// Tells <see cref="Changed"/> that a setting was changed.
     /// </summary>
     internal void RaiseChanged(ModSetting setting) => Changed?.Invoke(setting);
+
+    /// <summary>
+    /// Makes the settings of these keys (property names) server-wide, as <see cref="SettingAttribute.Server"/> does: for a mod that also runs on
+    /// a game without this method, which calls it by reflection. Throws for a key the group has not, a button or a secret.
+    /// </summary>
+    public void MakeServerWide(params string[] keys)
+    {
+        var marked = keys.Select(key => Settings.FirstOrDefault(s => s.Key == key)
+            ?? throw new ArgumentException($"No setting '{key}' in {ModId}'s settings.")).ToList();
+        foreach (var setting in marked) setting.MarkServerWide();
+    }
 
     /// <summary>
     /// Throws when a sub-group has more than one header setting.

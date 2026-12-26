@@ -2438,7 +2438,7 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
   cut to 200 characters. A source that throws or gives a reply without a text or press is logged once and dropped; a press that throws is
   logged. Without a source the conversation window is as before. Engine API, not in the original.
 - **Settings:** `AddSettings(object)`, once per mod: the object's public get/set properties marked
-  `[Setting(label, Hint, Min, Max, Step, Options, MaxLength, Secret, SubGroup, VisibleWhen, Look, Tab, Header)]` (`ModSettings.cs`) become one group, in declaration order (a
+  `[Setting(label, Hint, Min, Max, Step, Options, MaxLength, Secret, SubGroup, VisibleWhen, Look, Tab, Header, Server)]` (`ModSettings.cs`) become one group, in declaration order (a
   sub-group's settings together at its first one's place), under the mod's row on the Settings screen's Mods page
   ([native UI](native-ui.md#settings)): `bool` an Off | On switch, `int`/`float`/`double` a slider (Min and Max required; Step 0 = 1 for `int`, a
   hundredth of the range otherwise), an enum or a `string` with Options a list, a `string` without Options a free text box (one line, at most
@@ -2466,6 +2466,14 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
   id, preset, key, text), not dropped by Restore defaults, and read once the game starts the mods (after `Initialize`). With buttons and a text
   setting for the name a mod builds its own preset slots. A mod copies what its simulation needs in a serial step (its system's `Inputs`). **Verified** by
   `ModdingTests`; the page **Observed** drawn (2026-11-04, Windows, Vulkan, `--settings-showcase` changed locally to open it with a scratch group).
+- **Server-wide settings:** `[Setting(..., Server = true)]`, or `ModSettingsGroup.MakeServerWide(keys)` on the group `AddSettings` returned (for
+  a mod that also runs on games without it: an older game fails reading the attribute, so call the method by reflection), makes a setting the
+  server's for everyone who plays on it. A button or a `Secret` cannot be server-wide (refused). The server sends its values with its world
+  settings ([replication](replication.md#world-settings)); while a client plays there, the property holds the server's value (`ModSetting.Ruled`)
+  and the player's own stays in `meitou.user.json`, coming back when the game leaves the server. The Mods page shows the row greyed and tagged
+  "Overridden by host", except to the server's host and admins, whose change is sent to the server while it runs and set there as the page
+  sets it (raising `Changed` on the server and then on each client). A server-only plugin's settings exist only on the server, so no client shows
+  them. In a game of one's own the setting is an ordinary one. Engine API, not in the original. **Verified** by `ServerWideSettingsTests`.
 - **Lua settings:** a KenshiLua mod (`scripts/init/*.lua`, `Meitou.Lua`) has `settings.get(key, default)`, `settings.set(key, value)` and
   `settings.register(schema)`, scoped to the mod (`LuaSettingsStore`). A key is 1 to 64 letters, digits, `_ - .`; a value a boolean, a finite
   number or a string of at most 256 characters; at most 64 values a mod. They are kept in `meitou.user.json` (`modSettings` under `lua:` and

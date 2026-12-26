@@ -1,3 +1,4 @@
+using System.Text.Json.Nodes;
 using Meitou.Data.Save;
 using Meitou.Game.Host;
 using Meitou.Simulation.Replication.Hub;
@@ -104,33 +105,68 @@ sealed class ServerHostActions(GameHost host) : IHubHostActions
     bool Occupied => host.Saves.Busy() || host.Saves.RequestPending;
 
     /// <inheritdoc/>
-    public string? WorldSettings => _worldSettings ??= WorldSettingsText();
+    public string? WorldSettings
+    {
+        get
+        {
+            // A mod may change its own server-wide setting (a window of its own, its console command): the players get that too.
+            string? mods = ServerModSettings.Values(host.Modding.SettingsGroups())?.ToJsonString();
+            if (mods != _modSettings) (_modSettings, _worldSettings) = (mods, null);
+
+            return _worldSettings ??= WorldSettingsText();
+        }
+    }
 
     /// <summary>
-    /// <see cref="WorldSettings"/>' text, kept until the host changes a setting.
+    /// <see cref="WorldSettings"/>' text, kept until a setting changes.
     /// </summary>
     string? _worldSettings;
 
     /// <summary>
-    /// The settings this server's world plays by, the Gameplay ones read from the install's settings.cfg when the config has none.
+    /// The mods' server-wide settings as <see cref="WorldSettings"/> holds them (null: no mod has one).
+    /// </summary>
+    string? _modSettings;
+
+    /// <summary>
+    /// The settings this server's world plays by, the Gameplay ones read from the install's settings.cfg when the config has none, and the mods'
+    /// server-wide settings (<see cref="ServerModSettings"/>).
     /// </summary>
     string WorldSettingsText()
     {
         _ = host.Saves.Gameplay;
-        return host.Config.WorldSettings().ToJsonString();
+        var settings = host.Config.WorldSettings();
+        if (ServerModSettings.Values(host.Modding.SettingsGroups()) is { } mods) settings[ServerModSettings.Key] = mods;
+
+        return settings.ToJsonString();
     }
 
     /// <inheritdoc/>
     public HostResult ChangeWorldSettings(string json)
     {
         if (Occupied) return HostResult.Busy;   // a load makes its world from the config, so none changes under it
-        if (UserConfig.ParseWorldSettings(json) is not { } changes || !SettingsLink.TakeWorldSettings(host, changes)) return HostResult.BadText;
+        if (UserConfig.ParseWorldSettings(json) is not { } changes || !TakeSettings(changes)) return HostResult.BadText;
 
         _worldSettings = WorldSettingsText();
         host.LocalWorld?.MarkSeatInterestChanged();   // a paused world publishes the rules the players read
         if (!host.GameOptions.StopWithHost) host.Config.Save();   // a hosted game's config is its host's, which keeps the change itself
-        Console.WriteLine($"server    the host changed {changes.ToJsonString()}");
+        Console.WriteLine($"server    the settings changed: {changes.ToJsonString()}");
         return HostResult.Ok;
+    }
+
+    /// <summary>
+    /// Takes the changed world settings and mods' server-wide settings in <paramref name="changes"/>: all of them or, when one cannot be read,
+    /// none (false). The mods' are checked first, as the world's are taken at once.
+    /// </summary>
+    bool TakeSettings(JsonObject changes)
+    {
+        changes.Remove(ServerModSettings.Key, out var node);
+        var mods = node is JsonObject values ? ServerModSettings.Checked(host.Modding.SettingsGroups(), values) : null;
+        if (node is not null && mods is null) return false;
+        if (changes.Count > 0 && !SettingsLink.TakeWorldSettings(host, changes)) return false;
+
+        if (mods is not null) ServerModSettings.Take(mods);
+        if (node is not null) changes[ServerModSettings.Key] = node;
+        return true;
     }
 
     /// <summary>

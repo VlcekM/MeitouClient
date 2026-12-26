@@ -83,10 +83,10 @@ sealed class HubHost(HubSettings settings, HubReplies replies, HubAllowlist allo
     readonly ConcurrentQueue<(HubClient Client, HostRequestKind Kind, HostResult Result)> _playerSaves = new();
 
     /// <summary>
-    /// A host request: a moderation request is carried out for an admin's connection (the host's is one), a feedback save for any seated player's,
-    /// any other for the host's alone; the client is told how it ended (a feedback save once it is uploaded, a save once it is written, unless
-    /// refused at once). A seated player's empty save and load are the chat commands' own (<see cref="Commands"/>), asked for no other way, and
-    /// are refused here rather than carried out unanswered.
+    /// A host request: a moderation request or a change of the world settings is carried out for an admin's connection (the host's is one), a
+    /// feedback save for any seated player's, any other for the host's alone; the client is told how it ended (a feedback save once it is
+    /// uploaded, a save once it is written, unless refused at once). A seated player's empty save and load are the chat commands' own
+    /// (<see cref="Commands"/>), asked for no other way, and are refused here rather than carried out unanswered.
     /// </summary>
     public void Request(World world, HubClient client, IReadOnlyList<HubClient> clients, HostRequestKind kind, string text)
     {
@@ -137,10 +137,11 @@ sealed class HubHost(HubSettings settings, HubReplies replies, HubAllowlist allo
     }
 
     /// <summary>
-    /// Carries out the request when <paramref name="client"/> may make it; else why not.
+    /// Carries out the request when <paramref name="client"/> may make it (the world settings: the host or an admin); else why not.
     /// </summary>
     HostResult Authorized(World world, HubClient client, IReadOnlyList<HubClient> clients, HostRequestKind kind, string text)
     {
+        if (kind == HostRequestKind.WorldSettings) return client.IsAdmin ? Carry(world, clients, kind, text) : HostResult.NotAdmin;
         if (!HubModeration.Moderates(kind)) return client.IsHost ? Carry(world, clients, kind, text) : HostResult.NotHost;
         if (!client.IsAdmin) return HostResult.NotAdmin;
 
