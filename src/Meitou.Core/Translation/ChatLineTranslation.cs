@@ -163,6 +163,9 @@ public sealed class ChatLineTranslation : IDisposable
 
         try
         {
+            // A burst queued before the limit was reached stops here instead of sending past MaxFailures or raising Stopped again.
+            if (Stopped) return;
+
             if (_remembered.TryGetValue(text, out string? known))
             {
                 if (known.Length > 0) _done.Enqueue((key, known));

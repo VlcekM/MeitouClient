@@ -206,7 +206,8 @@ static class MachineTranslationSetup
         if (!chat && !gameText) return "";
 
         string note = Stopped(chat, gameText);
-        return LastError is { } error ? note + " " + Loc.Tr("Last error: {1}", error) : note;
+        string? error = chat && !gameText ? Chat?.LastError : gameText && !chat ? Running?.LastError : LastError;
+        return error is not null ? note + " " + Loc.Tr("Last error: {1}", error) : note;
     }
 
     /// <summary>
