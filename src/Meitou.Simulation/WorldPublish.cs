@@ -962,7 +962,7 @@ public sealed partial class World
                 limitName = limits.Count == 1
                     ? population.Db.Find(limits[0].TargetStringId)?.Name ?? limits[0].TargetStringId
                     : string.Join(", ", limits.Select(r => population.Db.Find(r.TargetStringId)?.Name ?? r.TargetStringId));
-                capacity = Data.Gameplay.Construction.MachineData.StorageCapacity(limits.Count, rec.GetFloat("stackable bonus mult", 1));
+                capacity = (int)rec.GetFloat("stackable bonus mult", 1);
             }
         }
 
