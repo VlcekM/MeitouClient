@@ -235,6 +235,49 @@ public sealed class ServerWideSettingsTests
     }
 
     /// <summary>
+    /// On a server the host's own game started, an admin's change is kept for the host's next game; the values first sent are no change.
+    /// </summary>
+    [Fact]
+    public void An_admins_change_in_a_hosted_game_is_kept_by_its_host()
+    {
+        var group = Group();
+        var ruled = new RuledModSettings();
+        var config = new UserConfig();
+        ruled.Receive([group], Json("""{"recruits":{"Uniques":"true","Difficulty":"2"}}"""), mayChange: true, config);
+        Assert.Empty(config.ModSettings);
+
+        ruled.Receive([group], Json("""{"recruits":{"Uniques":"true","Difficulty":"3"}}"""), mayChange: true, config);
+        Assert.Equal("3", config.ModSettings["recruits"]["Difficulty"]);
+
+        ruled.End();
+        Assert.Equal("3", group.Settings.Single(setting => setting.Key == "Difficulty").Text);
+    }
+
+    /// <summary>
+    /// A change the server had not taken when the link was lost is told and sent again once the game joined it again; a mod or setting it no longer
+    /// sends is left out.
+    /// </summary>
+    [Fact]
+    public void A_change_a_lost_link_held_is_sent_after_rejoining()
+    {
+        var settings = new RecruitSettings();
+        var group = Group(settings);
+        var ruled = new RuledModSettings();
+        var config = new UserConfig();
+        ruled.Receive([group], Json("""{"recruits":{"Uniques":"true","Difficulty":"1"}}"""), mayChange: true);
+        settings.Uniques = false;
+        settings.Difficulty = 3;
+        var held = ruled.Changes()!;
+        ruled.End();
+
+        ruled.Receive([group], Json("""{"recruits":{"Uniques":"true"}}"""), mayChange: true);
+        ruled.Carry(held);
+
+        Assert.True(ruled.Step(mayChange: true, hostsServer: false, config));
+        Assert.Equal("""{"recruits":{"Uniques":"false"}}""", ruled.Changes()!.ToJsonString());
+    }
+
+    /// <summary>
     /// On a server the host's own game started, the change is the host's own value for the next game, and a refusal takes that back.
     /// </summary>
     [Fact]

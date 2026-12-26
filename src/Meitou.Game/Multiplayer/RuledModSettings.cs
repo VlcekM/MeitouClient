@@ -23,19 +23,38 @@ sealed class RuledModSettings
 
     /// <summary>
     /// Takes the server's values <paramref name="values"/> (null: none) for the settings of <paramref name="groups"/>. A setting whose change
-    /// <paramref name="mayChange"/> made and the server has not taken yet keeps it; one no longer sent gets the player's own value back.
+    /// <paramref name="mayChange"/> made and the server has not taken yet keeps it; one no longer sent gets the player's own value back. On a
+    /// server this game started, <paramref name="own"/> is the host's config: a value an admin changed there is kept in it for the next game.
     /// </summary>
-    internal void Receive(IEnumerable<ModSettingsGroup> groups, JsonObject? values, bool mayChange)
+    internal void Receive(IEnumerable<ModSettingsGroup> groups, JsonObject? values, bool mayChange, UserConfig? own = null)
     {
         var sent = values is null ? [] : ServerModSettings.Named(groups, values).ToDictionary(change => change.Setting, change => change.Text);
         foreach (var gone in _server.Keys.Where(setting => !sent.ContainsKey(setting)).ToList()) Release(gone);
 
         foreach (var (setting, text) in sent)
         {
-            bool pending = mayChange && _server.TryGetValue(setting, out string? before) && setting.Text != before;
-            if (pending) _server[setting] = text;
-            else if (setting.Rule(text)) _server[setting] = _seen[setting] = setting.Text;
+            bool known = _server.TryGetValue(setting, out string? before);
+            if (mayChange && known && setting.Text != before)
+            {
+                _server[setting] = text;
+                continue;
+            }
+
+            if (!setting.Rule(text)) continue;
+
+            _server[setting] = _seen[setting] = setting.Text;
+            if (known && setting.Text != before && own is not null) KeepOwn(setting, own);
         }
+    }
+
+    /// <summary>
+    /// Sets the changes <paramref name="changes"/> (<see cref="Changes"/>' form) a lost link's server had not taken, on the values it sent once
+    /// joined again; the next <see cref="Step"/> tells them.
+    /// </summary>
+    internal void Carry(JsonObject changes)
+    {
+        foreach (var (setting, text) in ServerModSettings.Named(_server.Keys.Select(s => s.Group).Distinct(), changes))
+            if (_server.ContainsKey(setting)) setting.Take(text);
     }
 
     /// <summary>

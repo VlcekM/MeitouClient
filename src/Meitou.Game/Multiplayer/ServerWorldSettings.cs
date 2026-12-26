@@ -54,6 +54,11 @@ sealed class ServerWorldSettings(GameHost host)
     JsonObject? _carried;
 
     /// <summary>
+    /// The mods' part of <see cref="_carried"/> (<see cref="RuledModSettings.Changes"/>).
+    /// </summary>
+    JsonObject? _carriedMods;
+
+    /// <summary>
     /// The mods' server-wide settings, which hold the server's values while this game plays on it.
     /// </summary>
     readonly RuledModSettings _mods = new();
@@ -100,6 +105,7 @@ sealed class ServerWorldSettings(GameHost host)
     void Begin(ReplicaConnection? connection)
     {
         bool rejoined = connection is not null && MayChange;
+        _carriedMods = rejoined ? _mods.Changes() : null;
         _mods.End();
         _carried = rejoined ? UserConfig.WorldSettingChanges(_server!, View!) : null;
         (_connection, _received, _server, View) = (connection, null, null, null);
@@ -123,12 +129,25 @@ sealed class ServerWorldSettings(GameHost host)
                 _server.TakeWorldSettings(request.Changes);
             }
             view.TakeWorldSettings(UserConfig.WorldSettingChanges(_server, View));
+
+            // What an admin changed on a server this game started: the host's own settings keep it as they do the host's changes.
+            if (host.Servers.HostsServer) SettingsLink.TakeWorldSettings(host, UserConfig.WorldSettingChanges(View, view));
         }
         else if (_carried is not null && view.TakeWorldSettings(_carried)) _sendAt = After(Quiet);
 
         (_server, View, _carried) = (server, view, null);
+        ReceiveMods(UserConfig.ParseWorldSettings(sent)?[ServerModSettings.Key] as JsonObject);
+    }
+
+    /// <summary>
+    /// Takes the server's values of the mods' server-wide settings <paramref name="values"/> (null: none), the changes it has not taken yet kept.
+    /// </summary>
+    void ReceiveMods(JsonObject? values)
+    {
         if (_request?.Changes[ServerModSettings.Key] is JsonObject asked) _mods.Taken(asked);
-        _mods.Receive(host.Modding.SettingsGroups(), UserConfig.ParseWorldSettings(sent)?[ServerModSettings.Key] as JsonObject, MayChange);
+        _mods.Receive(host.Modding.SettingsGroups(), values, MayChange, host.Servers.HostsServer ? host.Config : null);
+        if (_carriedMods is not null) _mods.Carry(_carriedMods);
+        _carriedMods = null;
     }
 
     /// <summary>

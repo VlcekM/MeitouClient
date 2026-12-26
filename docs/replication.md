@@ -1754,13 +1754,13 @@ the host or an admin changes them while it runs.
   `ModerationTests` (an admin passes, a player gets `NotAdmin`).
 - **From the host or an admin**: `HostRequestKind.WorldSettings` (`NotAdmin` for anyone else), a JSON object of the changed settings, sent once
   the menu was left alone for 0.3 s, so a dragged slider is one request. The server takes all of them, the mods' included, or, when one cannot be
-  read, none (`BadText`). `Busy` while a save or load runs: the client asks again a second later. A change of the engine's settings the server had
-  not taken when the link was lost is sent once the game joined it again.
+  read, none (`BadText`). `Busy` while a save or load runs: the client asks again a second later. A change the server had not
+  taken when the link was lost is sent once the game joined it again.
 - **Applied** between ticks through the table the settings menu uses in a game of one's own (`SettingsLink.WorldSettingActions`, `WorldSwitch.All`), only for
   the settings that changed, so a value a mod set on the world stays; the Gameplay page's and the offscreen world's settings each go as a group.
 - **Kept**: a dedicated server saves its `meitou.user.json` (one on its host's computer needs a `MEITOU_DATA_DIR` of its own: the game writes the
   same file when it closes). A server started from the Host page shares its host's file, so there the host's game keeps
-  the change in its own settings too, for the next game.
+  the change, the host's or an admin's, in its own settings too, for the next game.
 - **Not among them**: what a server is given when it starts (the faction limits, the dye mode and the other [server rules](#server-rules)).
 
 ### Server join rules
