@@ -4147,7 +4147,9 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
             return false;
         }
 
-        return PutInGrid(world, owner, item, storage, put, Player.HeldItemTheft.StoreMark(world, put.Site, item));
+        if (world.Players.SeatOf(put) is not { } seat) return false;
+
+        return PutInGrid(world, owner, item, storage, put, Player.HeldItemTheft.StoreMark(world, seat, put.Site, item));
     }
 
     /// <summary>

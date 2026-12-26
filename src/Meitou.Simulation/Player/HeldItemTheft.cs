@@ -54,7 +54,7 @@ static class HeldItemTheft
         if (taker is not null)
             return item.StolenFrom >= 0 && item.StolenFrom == taker.Faction ? StolenMark.None : TheftMark(world, held, taker.Faction, overwrite);
         if (site is null) return item.Mark;
-        if (ClearsMarks(world, seat, site)) return StolenMark.None;
+        if (ClearsMarks(world, seat.Faction, site)) return StolenMark.None;
 
         return FromPlayerWindow(world, seat, held) ? PutMark(item, OwnerOf(world, seat, site)) : TheftMark(world, held, -1, overwrite);
     }
@@ -69,8 +69,13 @@ static class HeldItemTheft
     /// The faction owning the container or machine at <paramref name="site"/>: a container's or town machine's owner, else a machine's of a human
     /// faction, else (the own machine of <paramref name="seat"/>) the seat's faction.
     /// </summary>
-    internal static int OwnerOf(World world, PlayerSeat seat, string site) =>
-        Goods(world, site)?.Owner ?? PlayerMachineOwner(world, site) ?? seat.Faction.Index;
+    internal static int OwnerOf(World world, PlayerSeat seat, string site) => OwnerOf(world, seat.Faction, site);
+
+    /// <summary>
+    /// A site's owner, falling back to the acting faction for its own machine when no explicit owner is available.
+    /// </summary>
+    static int OwnerOf(World world, PlayerFaction faction, string site) =>
+        Goods(world, site)?.Owner ?? PlayerMachineOwner(world, site) ?? faction.Index;
 
     /// <summary>
     /// The human faction that owns the machine at <paramref name="site"/>; null for a machine of no human faction and for any other site.
@@ -118,27 +123,17 @@ static class HeldItemTheft
     /// storage that clears marks (<see cref="ClearsMarks"/>), else <see cref="PutMark"/> with the machine's owner.
     /// </summary>
     internal static StolenMark StoreMark(World world, PlayerSeat seat, string site, ItemInstance item) =>
-        ClearsMarks(world, seat, site) ? StolenMark.None : PutMark(item, OwnerOf(world, seat, site));
+        ClearsMarks(world, seat.Faction, site) ? StolenMark.None : PutMark(item, OwnerOf(world, seat, site));
 
     /// <summary>
-    /// <see cref="StoreMark(World, PlayerSeat, string, ItemInstance)"/> for seat 0, the first player's (a caller with no seat to hand).
-    /// </summary>
-    internal static StolenMark StoreMark(World world, string site, ItemInstance item) => StoreMark(world, world.Players.Seats[0], site, item);
-
-    /// <summary>
-    /// Whether an item added to the storage at <paramref name="site"/> loses its stolen mark: a machine of <paramref name="seat"/>'s faction that the
+    /// Whether an item added to the storage at <paramref name="site"/> loses its stolen mark: a machine of the acting human <paramref name="faction"/> that the
     /// original builds as a <c>ProductionBuilding</c> (<see cref="Data.Gameplay.Construction.MachineData.IsProductionBuilding"/>), so a resource
     /// storage such as a weapon or armour rack, not a general storage. The original clears the owner of an item added to such a building's inventory
     /// section (auto-add <c>FUN_14074c8b0</c>, a drag's drop <c>FUN_140715560</c>; <b>Verified</b> in the decompile: the holder's faction has
     /// <c>+0x250</c> set and its vfunc <c>0x2f8</c> cast is not null), whoever puts it there.
     /// </summary>
-    internal static bool ClearsMarks(World world, PlayerSeat seat, string site) =>
-        world.Machines.Find(site) is { Data.IsProductionBuilding: true } && OwnerOf(world, seat, site) == seat.Faction.Index;
-
-    /// <summary>
-    /// <see cref="ClearsMarks(World, PlayerSeat, string)"/> for seat 0, the first player's (a caller with no seat to hand).
-    /// </summary>
-    internal static bool ClearsMarks(World world, string site) => ClearsMarks(world, world.Players.Seats[0], site);
+    internal static bool ClearsMarks(World world, PlayerFaction? faction, string site) =>
+        faction is not null && world.Machines.Find(site) is { Data.IsProductionBuilding: true } && OwnerOf(world, faction, site) == faction.Index;
 
     /// <summary>
     /// The held item leaves another faction's container or character for another owner: the pending crime of the move (a container: against its
