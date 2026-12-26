@@ -20,6 +20,11 @@ enum ClientPhase
     AwaitProof,
 
     /// <summary>
+    /// The player proved its identity and is waiting in the login queue for admission.
+    /// </summary>
+    Queued,
+
+    /// <summary>
     /// The player proved its identity; the seat is being made or looked up.
     /// </summary>
     Joining,
@@ -157,6 +162,16 @@ sealed class HubClient(IConnection connection)
     /// world sent every client back to joining): joining times out from it.
     /// </summary>
     public long JoiningSince { get; set; } = Stopwatch.GetTimestamp();
+
+    /// <summary>
+    /// The clock when the client last received a <see cref="Protocol.ServerMessage.QueueStatus"/> update (0: none sent yet).
+    /// </summary>
+    public long LastQueueSentAt { get; set; }
+
+    /// <summary>
+    /// The last <see cref="Protocol.QueueStatus"/> sent to this client while queued (null: none sent yet).
+    /// </summary>
+    public Protocol.QueueStatus? LastQueueSent { get; set; }
 
     /// <summary>
     /// The clock when a message last came.

@@ -13,6 +13,16 @@ sealed class HubReplies : IDisposable
     readonly WireWriter _writer = new(128);
 
     /// <summary>
+    /// Tells <paramref name="client"/> its place in the login queue.
+    /// </summary>
+    public void QueueStatus(HubClient client, QueueStatus status)
+    {
+        _writer.Reset();
+        HubProtocol.WriteQueueStatus(_writer, status);
+        client.Connection.TrySend(_writer.Written);
+    }
+
+    /// <summary>
     /// Tells <paramref name="client"/> it is seated.
     /// </summary>
     public void Welcome(HubClient client, Welcome welcome)

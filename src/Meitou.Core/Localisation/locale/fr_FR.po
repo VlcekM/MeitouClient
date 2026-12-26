@@ -15706,3 +15706,12 @@ msgstr "Caractères des messages des joueurs par relevé"
 msgctxt "admin"
 msgid "{1} lines, {2} characters"
 msgstr "{1} messages, {2} caractères"
+
+msgid "In login queue: position {1} of {2} (server full)"
+msgstr "En file de connexion : position {1} sur {2} (serveur plein)"
+
+msgid "In login queue: position {1} of {2} (server busy)"
+msgstr "En file de connexion : position {1} sur {2} (serveur chargé)"
+
+msgid "In login queue: position {1} of {2}"
+msgstr "En file de connexion : position {1} sur {2}"

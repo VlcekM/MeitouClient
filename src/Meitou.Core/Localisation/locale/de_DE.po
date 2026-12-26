@@ -15707,3 +15707,12 @@ msgstr "Zeichen der Chatzeilen der Spieler je Messung"
 msgctxt "admin"
 msgid "{1} lines, {2} characters"
 msgstr "{1} Zeilen, {2} Zeichen"
+
+msgid "In login queue: position {1} of {2} (server full)"
+msgstr "In der Anmeldewarteschlange: Position {1} von {2} (Server voll)"
+
+msgid "In login queue: position {1} of {2} (server busy)"
+msgstr "In der Anmeldewarteschlange: Position {1} von {2} (Server ausgelastet)"
+
+msgid "In login queue: position {1} of {2}"
+msgstr "In der Anmeldewarteschlange: Position {1} von {2}"

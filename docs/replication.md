@@ -1035,13 +1035,18 @@ Version 128 drops `SeatView.CharactersStayOnLeave` (protocol 96) and adds `World
 Version 129 adds the [Clans raid size rule](#server-rules) to `WorldRules`.
 Version 130 adds `FactionPropertyEntry.UpkeepValue` for the [daily upkeep breakdown](simulation.md#property-upkeep).
 Version 133 sends the server's [daily outpost prices](simulation.md#property-upkeep) in `WorldRules.OutpostUpkeep`.
+Version 135 adds `ServerMessage.QueueStatus` (kind 17: 1-based position, total queued, `QueueReason`) for the server's login queue.
 The version is the hello's first field after the magic, so a hub reads it from a hello of any version and rejects another with which side is older ("the game is older than the server's
 (protocol 11, the server's 12): update the game to the server's version"). A hello of another schema, or with no valid name, or (where the hub checks mods) with another mod hash, or with
 no key, is rejected. The frame header's flags byte (`FrameFlags`) has one bit, `Reset`: the frame is made of
 keyframes for a client that holds no baseline (its first, after a resync, after a
 world load); `ReplicaLink` drops frames after one it could not apply until the next `Reset` frame.
 
-**Joining** (`SeatJoiner`, on the tick thread in `ReplicationHub.Frame`). A proven connection resolves its saved member ("Identity"). A remote seat (1 and up) that holds the member
+**Joining** (`SeatJoiner`, on the tick thread in `ReplicationHub.Frame`). A proven non-host, non-admin connection enters `ClientPhase.Queued` when
+`HubSettings.JoinRate` (`--join-rate`, default 2/s on dedicated servers) or `HubSettings.MaxQueue` (`--max-queue`, default 64 on dedicated servers)
+is above 0. Queued clients are admitted in FIFO order at the configured rate (capped at 0.5/s while `ServerWorkload` is over budget, slowshift or
+`ReduceBackgroundWork` is active) while capacity allows, receiving periodic `ServerMessage.QueueStatus` updates (holding `JoinTimeout` and the
+client's 60 s wait while keep-alives keep the link open). Once admitted, a proven connection resolves its saved member ("Identity"). A remote seat (1 and up) that holds the member
 is reused on reconnect, closing the old connection and taking the new name. A guest cannot replace a connected host. Otherwise the hub enqueues the host's own `SeatJoinCommand` with that
 `PlayerId` and `PlayerName` (clan id a free `clan_<n>`, clan name the name cut to 32 characters, the start the game was begun with) as seat 0 (docs/simulation.md "Players": in `SharedCoop` the seat plays the player faction, in `FreeClans` a clan is founded and started for it), and seats the client once the roster has it,
 except that the host's connection ("Host and join") on a world loaded from a save names the player faction as its clan id, so in `FreeClans` too the host plays the save's own party

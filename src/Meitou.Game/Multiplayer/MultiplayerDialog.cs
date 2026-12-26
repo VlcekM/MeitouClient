@@ -900,6 +900,7 @@ sealed class MultiplayerDialog(PlayerInterface player)
     /// </summary>
     internal void Step()
     {
+        if (Joins?.Connecting == true && Joins.QueueStatus is { } queue) SetStatus(ServerSessions.FormatQueue(queue), false);
         if (Joins?.TakeFailure() is { } failure) SetStatus(failure, true);
         if (_launcher.State == HostLaunchState.Failed) SetStatus(_launcher.Failure, true);
         if (_launcher.State != HostLaunchState.Ready || Joins is not { } joins) return;

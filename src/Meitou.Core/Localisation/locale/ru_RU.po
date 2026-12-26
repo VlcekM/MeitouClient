@@ -15714,3 +15714,12 @@ msgstr "Символы сообщений игроков в чате за зам
 msgctxt "admin"
 msgid "{1} lines, {2} characters"
 msgstr "Строк: {1}, символов: {2}"
+
+msgid "In login queue: position {1} of {2} (server full)"
+msgstr "В очереди на вход: место {1} из {2} (сервер полон)"
+
+msgid "In login queue: position {1} of {2} (server busy)"
+msgstr "В очереди на вход: место {1} из {2} (сервер перегружен)"
+
+msgid "In login queue: position {1} of {2}"
+msgstr "В очереди на вход: место {1} из {2}"

@@ -16122,3 +16122,12 @@ msgstr "Caracteres das mensagens de chat dos jogadores por amostra"
 msgctxt "admin"
 msgid "{1} lines, {2} characters"
 msgstr "{1} mensagens, {2} caracteres"
+
+msgid "In login queue: position {1} of {2} (server full)"
+msgstr "Na fila de entrada: posição {1} de {2} (servidor cheio)"
+
+msgid "In login queue: position {1} of {2} (server busy)"
+msgstr "Na fila de entrada: posição {1} de {2} (servidor ocupado)"
+
+msgid "In login queue: position {1} of {2}"
+msgstr "Na fila de entrada: posição {1} de {2}"

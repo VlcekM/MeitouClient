@@ -190,7 +190,13 @@ public sealed class ReplicationHub : IDisposable
     /// One loop frame, on the tick thread, after the world's ticks: the clients' messages and joins, then the send when one is due. Does nothing for
     /// a world that is not a server's.
     /// </summary>
-    public void Frame(World world)
+    public void Frame(World world) => Frame(world, overloaded: false);
+
+    /// <summary>
+    /// One loop frame, on the tick thread, after the world's ticks: the clients' messages and joins (slowed when <paramref name="overloaded"/>),
+    /// then the send when one is due. Does nothing for a world that is not a server's.
+    /// </summary>
+    public void Frame(World world, bool overloaded)
     {
         if (world.Settings.Server is not { } server) return;
 
@@ -203,7 +209,7 @@ public sealed class ReplicationHub : IDisposable
         _inbound.Receive(world, _clients);
         _host.AnswerEndedSaves();
         int sendRate = Math.Max(1, server.SendRate);
-        _joiner.Step(world, _clients, _sender.Epoch, sendRate);
+        _joiner.Step(world, _clients, _sender.Epoch, sendRate, overloaded);
         _host.SendWorldSettings(_clients);
         _inbound.Refresh(world, _clients);
         _voice.Refresh(world, _clients);

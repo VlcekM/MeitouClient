@@ -15698,3 +15698,12 @@ msgstr "サンプルごとのプレイヤーのチャット文字数"
 msgctxt "admin"
 msgid "{1} lines, {2} characters"
 msgstr "{1} 行、{2} 文字"
+
+msgid "In login queue: position {1} of {2} (server full)"
+msgstr "ログイン待ち行列: {2}人中 {1}番目 (サーバー満員)"
+
+msgid "In login queue: position {1} of {2} (server busy)"
+msgstr "ログイン待ち行列: {2}人中 {1}番目 (サーバー混雑)"
+
+msgid "In login queue: position {1} of {2}"
+msgstr "ログイン待ち行列: {2}人中 {1}番目"

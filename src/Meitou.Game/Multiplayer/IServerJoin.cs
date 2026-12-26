@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using Meitou.Simulation.Replication.Protocol;
 
 namespace Meitou.Game.Multiplayer;
 
@@ -11,6 +12,11 @@ interface IServerJoin
     /// Whether an attempt is connecting.
     /// </summary>
     bool Connecting { get; }
+
+    /// <summary>
+    /// The connecting client's current login queue status, or null when not queued.
+    /// </summary>
+    QueueStatus? QueueStatus { get; }
 
     /// <summary>
     /// Starts connecting to the server <paramref name="request"/> names as <paramref name="playerId"/>; false when the game cannot start an attempt now.

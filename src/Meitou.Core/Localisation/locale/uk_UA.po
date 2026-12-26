@@ -15703,3 +15703,12 @@ msgstr "Символи повідомлень гравців у чаті за з
 msgctxt "admin"
 msgid "{1} lines, {2} characters"
 msgstr "Рядків: {1}, символів: {2}"
+
+msgid "In login queue: position {1} of {2} (server full)"
+msgstr "У черзі на вхід: позиція {1} із {2} (сервер заповнений)"
+
+msgid "In login queue: position {1} of {2} (server busy)"
+msgstr "У черзі на вхід: позиція {1} із {2} (сервер перевантажений)"
+
+msgid "In login queue: position {1} of {2}"
+msgstr "У черзі на вхід: позиція {1} із {2}"

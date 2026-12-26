@@ -102,6 +102,10 @@ sealed class ServerHubHost : IDisposable
         IHubHostActions hostActions)
     {
         var listener = OpenListener(options, port);
+        bool dedicated = !options.StopWithHost;
+        double joinRate = options.JoinRate ?? (dedicated ? HubSettings.DefaultJoinRate : 0);
+        int maxQueue = options.MaxQueue ?? (dedicated ? HubSettings.DefaultMaxQueue : 0);
+        int maxClients = options.MaxPlayers > 0 ? options.MaxPlayers + Math.Max(0, maxQueue) + 16 : 0;
         var settings = new HubSettings
         {
             Mode = options.PlayerMode,
@@ -118,7 +122,11 @@ sealed class ServerHubHost : IDisposable
             ChannelsFile = Multiplayer.ServerFiles.Channels,
             PlayerChatChannels = options.PlayerChatChannels,
             GlobalChatOptOut = options.GlobalChatOptOut,
+            MaxClients = maxClients,
             MaxPlayers = options.MaxPlayers,
+            JoinRate = joinRate,
+            MaxQueue = maxQueue,
+            MaxKeyframesPerSend = dedicated ? HubSettings.DefaultMaxKeyframesPerSend : 0,
             ChatLocalRadius = options.ChatLocalRadius,
             MeitouChatHighlight = !options.NoMeitouChatHighlight,
             VoiceEnabled = !options.NoVoice,
@@ -266,9 +274,9 @@ sealed class ServerHubHost : IDisposable
     /// One loop frame: the hub takes the clients' messages and sends the state when it is due. <paramref name="tickMs"/> is the world's average
     /// tick time, for the log.
     /// </summary>
-    public void Frame(World world, double tickMs)
+    public void Frame(World world, double tickMs, bool overloaded = false)
     {
-        _hub.Frame(world);
+        _hub.Frame(world, overloaded);
         _positions?.Sample(_hub, world);
         if (_economy is not null)
         {

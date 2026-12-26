@@ -15698,3 +15698,12 @@ msgstr "샘플별 플레이어 채팅 글자 수"
 msgctxt "admin"
 msgid "{1} lines, {2} characters"
 msgstr "{1}줄, {2}자"
+
+msgid "In login queue: position {1} of {2} (server full)"
+msgstr "로그인 대기열: {2}명 중 {1}번째 (서버 가득 참)"
+
+msgid "In login queue: position {1} of {2} (server busy)"
+msgstr "로그인 대기열: {2}명 중 {1}번째 (서버 혼잡)"
+
+msgid "In login queue: position {1} of {2}"
+msgstr "로그인 대기열: {2}명 중 {1}번째"

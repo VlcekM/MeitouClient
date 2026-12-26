@@ -32,6 +32,49 @@ public sealed record HubSettings
     public const int MostPlayers = 200;
 
     /// <summary>
+    /// The default dedicated-server login admission rate, in players per second (<c>--join-rate</c>).
+    /// </summary>
+    public const double DefaultJoinRate = 2.0;
+
+    /// <summary>
+    /// The highest <see cref="JoinRate"/> a server is given (<c>--join-rate</c>).
+    /// </summary>
+    public const double MostJoinRate = 50.0;
+
+    /// <summary>
+    /// The default maximum number of proven clients waiting in a dedicated server's login queue (<c>--max-queue</c>).
+    /// </summary>
+    public const int DefaultMaxQueue = 64;
+
+    /// <summary>
+    /// The highest <see cref="MaxQueue"/> a server is given (<c>--max-queue</c>).
+    /// </summary>
+    public const int MostQueue = 500;
+
+    /// <summary>
+    /// The default cap on full keyframe (<see cref="Protocol.FrameFlags.Reset"/>) frames built in a single send on a dedicated server.
+    /// </summary>
+    public const int DefaultMaxKeyframesPerSend = 4;
+
+    /// <summary>
+    /// The most players admitted from the login queue per second; 0 or less: unlimited. Non-host, non-admin proven clients wait in
+    /// <see cref="ClientPhase.Queued"/> and are admitted in FIFO order (slowed further when the server is overloaded).
+    /// </summary>
+    public double JoinRate { get; init; }
+
+    /// <summary>
+    /// The most proven clients allowed to wait in the login queue when the server is full or pacing joins; 0 or less: no full-server queue
+    /// (excess players past <see cref="MaxPlayers"/> are rejected immediately).
+    /// </summary>
+    public int MaxQueue { get; init; }
+
+    /// <summary>
+    /// The most full-keyframe (<see cref="Protocol.FrameFlags.Reset"/>) frames <see cref="FanOut"/> builds in a single send; 0 or less: unlimited.
+    /// Remaining resyncing clients receive their keyframes on the next send, smoothing bandwidth and CPU spikes on restarts and world loads.
+    /// </summary>
+    public int MaxKeyframesPerSend { get; init; }
+
+    /// <summary>
     /// When a client's connection has this many bytes queued (beyond the last large frame's), the hub holds its frames until it drains; the frame
     /// that follows is a delta from the last send the client was sent, so nothing is restarted.
     /// </summary>

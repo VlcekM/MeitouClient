@@ -35,6 +35,7 @@ static class ServerConfigFile
     static readonly (string Option, bool TakesValue)[] Options =
     [
         (WorldSettingOption, true), ("--listen", true), ("--listen-bind", true), ("--transport", true), ("--player-mode", true), ("--max-players", true),
+        ("--join-rate", true), ("--max-queue", true),
         ("--public", false), ("--server-name", true), ("--public-port", true),
         ("--pause-when-empty", false), ("--admin-pause-key", true),
         ("--release-normal-speed", true), ("--slowshift", true), ("--adaptive-send-rate", true),

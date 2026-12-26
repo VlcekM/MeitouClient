@@ -15706,3 +15706,12 @@ msgstr "Caracteres de las líneas de chat de los jugadores por muestra"
 msgctxt "admin"
 msgid "{1} lines, {2} characters"
 msgstr "{1} líneas, {2} caracteres"
+
+msgid "In login queue: position {1} of {2} (server full)"
+msgstr "En cola de acceso: posición {1} de {2} (servidor lleno)"
+
+msgid "In login queue: position {1} of {2} (server busy)"
+msgstr "En cola de acceso: posición {1} de {2} (servidor ocupado)"
+
+msgid "In login queue: position {1} of {2}"
+msgstr "En cola de acceso: posición {1} de {2}"

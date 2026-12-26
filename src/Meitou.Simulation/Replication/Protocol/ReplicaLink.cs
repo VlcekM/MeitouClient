@@ -257,6 +257,16 @@ public sealed class ReplicaLink : IDisposable
     string? _worldSettings;
 
     /// <summary>
+    /// The client's place in the server's login queue (<see cref="ServerMessage.QueueStatus"/>) while waiting to be seated; null otherwise.
+    /// </summary>
+    public QueueStatus? Queue => Volatile.Read(ref _queue);
+
+    /// <summary>
+    /// <see cref="Queue"/>'s value.
+    /// </summary>
+    QueueStatus? _queue;
+
+    /// <summary>
     /// Frames applied.
     /// </summary>
     public long FramesApplied { get; private set; }
@@ -367,6 +377,7 @@ public sealed class ReplicaLink : IDisposable
                     Seat(HubProtocol.ReadWelcome(_reader));
                     return false;
                 case ServerMessage.Reject:
+                    Volatile.Write(ref _queue, null);
                     RejectReason = _reader.ReadString();
                     State = LinkState.Rejected;
                     return false;
@@ -422,6 +433,9 @@ public sealed class ReplicaLink : IDisposable
                 case ServerMessage.ServerRules:
                     Volatile.Write(ref _serverRules, HubProtocol.ReadServerRules(_reader));
                     return false;
+                case ServerMessage.QueueStatus:
+                    Volatile.Write(ref _queue, HubProtocol.ReadQueueStatus(_reader));
+                    return false;
                 default:
                     return false;
             }
@@ -447,6 +461,7 @@ public sealed class ReplicaLink : IDisposable
     /// </summary>
     void Seat(Welcome welcome)
     {
+        Volatile.Write(ref _queue, null);
         Welcome = welcome;
         Assembler = new ReplicaAssembler(welcome.Seat, _records);
         State = LinkState.Seated;

@@ -468,6 +468,12 @@ public enum ServerMessage : byte
     ModManifest = 16,
 
     /// <summary>
+    /// The client's place in the server's login queue (<see cref="QueueStatus"/>): 1-based position, total queued and <see cref="QueueReason"/>.
+    /// Sent while the connection waits to be seated so the client shows progress and does not time out.
+    /// </summary>
+    QueueStatus = 17,
+
+    /// <summary>
     /// The answer to a <see cref="ClientMessage.HostAuth"/>: a byte, 1 when the connection is the host's.
     /// </summary>
     HostGrant = 33,
@@ -710,6 +716,35 @@ public sealed record VoicePacket(int Seat, string SenderTag, CharacterId Speaker
 public readonly record struct Welcome(int Seat, int Epoch, long Tick, int SendRate);
 
 /// <summary>
+/// Why a joining connection is waiting in the server's login queue (<see cref="ServerMessage.QueueStatus"/>). Keys are append-only.
+/// </summary>
+public enum QueueReason : byte
+{
+    /// <summary>
+    /// Waiting for the server's join admission rate to admit the next player.
+    /// </summary>
+    Pacing = 0,
+
+    /// <summary>
+    /// Waiting because the server is currently under heavy tick load and admitting more slowly.
+    /// </summary>
+    Busy = 1,
+
+    /// <summary>
+    /// Waiting for a player slot to open up (<see cref="Hub.HubSettings.MaxPlayers"/> reached).
+    /// </summary>
+    Full = 2,
+}
+
+/// <summary>
+/// A client's place in the server's login queue (<see cref="ServerMessage.QueueStatus"/>).
+/// </summary>
+/// <param name="Position">The client's 1-based place in the queue.</param>
+/// <param name="Total">Total clients currently waiting in the queue.</param>
+/// <param name="Reason">Why the client is waiting.</param>
+public sealed record QueueStatus(int Position, int Total, QueueReason Reason);
+
+/// <summary>
 /// The server's join rules delivered on connect (<see cref="ServerMessage.ServerRules"/>).
 /// </summary>
 /// <param name="Hash">Lower-case SHA-256 hex digest of the rule lines.</param>
@@ -896,8 +931,9 @@ public static class HubProtocol
     /// Version 133 sends the effective daily outpost prices for tiers 0 through 3 in the world rules.
     /// Version 134 adds <see cref="Construction.BuildingSnapshot.ExpiryGameHours"/> for in-game hour decay of standalone camp items, one-off
     /// furniture and empty build plans.
+    /// Version 135 adds <see cref="ServerMessage.QueueStatus"/> (<see cref="QueueStatus"/>) for the server's login queue.
     /// </summary>
-    public const int Version = 134;
+    public const int Version = 135;
 
     /// <summary>
     /// The first <see cref="Version"/> whose servers answer a <see cref="ClientMessage.ModList"/>.
@@ -1576,13 +1612,35 @@ public static class HubProtocol
     }
 
     /// <summary>
-    /// Writes the server's mod manifest (<paramref name="manifest"/>, <c>ModParityManifest.Encode</c>'s bytes) for a client it refused.
+    /// Writes a mod manifest message (<paramref name="manifest"/>, <c>ModParityManifest.Encode</c>'s bytes) for a client it refused.
     /// </summary>
     public static void WriteModManifest(WireWriter writer, ReadOnlySpan<byte> manifest)
     {
         writer.WriteByte((byte)ServerMessage.ModManifest);
         writer.WriteVarUInt((uint)manifest.Length);
         writer.WriteBytes(manifest);
+    }
+
+    /// <summary>
+    /// Writes the client's login queue status (<see cref="ServerMessage.QueueStatus"/>).
+    /// </summary>
+    public static void WriteQueueStatus(WireWriter writer, QueueStatus status)
+    {
+        writer.WriteByte((byte)ServerMessage.QueueStatus);
+        writer.WriteVarUInt((uint)Math.Max(0, status.Position));
+        writer.WriteVarUInt((uint)Math.Max(0, status.Total));
+        writer.WriteByte((byte)status.Reason);
+    }
+
+    /// <summary>
+    /// Reads a login queue status message (the kind byte already taken).
+    /// </summary>
+    public static QueueStatus ReadQueueStatus(WireReader reader)
+    {
+        int position = (int)reader.ReadVarUInt();
+        int total = (int)reader.ReadVarUInt();
+        var reason = (QueueReason)reader.ReadByte();
+        return new(position, total, reason);
     }
 
     /// <summary>

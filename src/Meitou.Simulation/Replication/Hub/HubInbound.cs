@@ -357,15 +357,45 @@ sealed class HubInbound(HubSettings settings, HubStats stats, CommandWire wire, 
 
         if (moderation.Refusal(client, identity) is { } refusal) replies.Reject(client, refusal);
         else if (!client.IsHost && !allowlist.Admits(identity)) replies.Reject(client, AllowlistRefusal(identity));
-        else
-        {
-            moderation.NoteConnection(client, identity);
-            client.PlayerId = identity;
-            client.Phase = ClientPhase.Joining;
+        else EnterJoinOrQueue(client, identity);
+    }
 
-            // A slow handshake must not use up the time its seat needs: the seat would be made for a client already refused.
-            client.JoiningSince = Stopwatch.GetTimestamp();
+    /// <summary>
+    /// Moves a verified client into <see cref="ClientPhase.Queued"/> when the login queue or join rate limiter is enabled (host and admins bypass),
+    /// or directly into <see cref="ClientPhase.Joining"/> otherwise. Rejects when the queue itself is full.
+    /// </summary>
+    void EnterJoinOrQueue(HubClient client, string identity)
+    {
+        bool useQueue = !client.IsHost && !client.IsAdmin && (settings.JoinRate > 0 || settings.MaxQueue > 0);
+        if (useQueue && settings.MaxQueue > 0 && QueuedCount(client) >= settings.MaxQueue)
+        {
+            replies.Reject(client, "the server is full");
+            return;
         }
+
+        moderation.NoteConnection(client, identity);
+        client.PlayerId = identity;
+        client.LastQueueSent = null;
+        client.LastQueueSentAt = 0;
+        client.Phase = useQueue ? ClientPhase.Queued : ClientPhase.Joining;
+
+        // A slow handshake must not use up the time its seat needs: the seat would be made for a client already refused.
+        client.JoiningSince = Stopwatch.GetTimestamp();
+    }
+
+    /// <summary>
+    /// Counts other open connections currently waiting in <see cref="ClientPhase.Queued"/>.
+    /// </summary>
+    int QueuedCount(HubClient excluding)
+    {
+        int count = 0;
+        for (int i = 0; i < _clients.Count; i++)
+        {
+            var other = _clients[i];
+            if (other != excluding && other.Phase == ClientPhase.Queued && other.Connection.IsOpen) count++;
+        }
+
+        return count;
     }
 
     /// <summary>
@@ -401,7 +431,7 @@ sealed class HubInbound(HubSettings settings, HubStats stats, CommandWire wire, 
     void AdminAuth(HubClient client)
     {
         byte[] answer = HubProtocol.ReadAnswer(_reader);
-        if (client.Phase < ClientPhase.Joining) client.BadMessages++;
+        if (client.Phase < ClientPhase.Queued) client.BadMessages++;
         else admins.Authenticate(client, client.Nonce!, answer, _clients);
     }
 

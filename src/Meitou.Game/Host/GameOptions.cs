@@ -616,6 +616,14 @@ sealed class GameOptions
     /// </summary>
     public int MaxPlayers;
     /// <summary>
+    /// <c>--join-rate</c>: with <c>--listen</c>, max players admitted from the login queue per second (0: unlimited; null: dedicated server default).
+    /// </summary>
+    public double? JoinRate;
+    /// <summary>
+    /// <c>--max-queue</c>: with <c>--listen</c>, max proven clients waiting in the login queue (0: reject when full; null: dedicated server default).
+    /// </summary>
+    public int? MaxQueue;
+    /// <summary>
     /// <c>--public</c>: with <c>--listen</c> over UDP, the server asks Meitou's service to put it on the public server list
     /// (<see cref="ServerListing"/>, docs/replication.md "Server list").
     /// </summary>
@@ -1066,6 +1074,8 @@ sealed class GameOptions
           --player-mode <coop|clans> with --listen: the seats' mode before the first client joins (default: as the world is)
           --stop-with-host           with --listen: end the server when its host (MEITOU_HOST_TOKEN) has gone (the Host game dialog starts servers so)
           --max-players <n>          with --listen: the most players at once, the host among them (default 0: no limit)
+          --join-rate <n>            with --listen: max players admitted from the login queue per second (default 2 on dedicated, 0: unlimited)
+          --max-queue <n>            with --listen: max players waiting in the login queue (default 64 on dedicated, 0: reject when full)
           --public                   with --listen over UDP: put the server on the public server list (its address becomes public)
           --server-name <text>       with --listen: the server's name in the server browser, up to 48 characters (default "Meitou server")
           --public-port <port>       with --public: the UDP port players reach the server on, when it is not the --listen one
@@ -1290,8 +1300,8 @@ sealed class GameOptions
         if (g.MutualWar && g.Listen is null) throw new ArgumentException("--mutual-war needs --listen <port>");
         if (g.AdminPauseKey is not null && g.Listen is null) throw new ArgumentException("--admin-pause-key needs --listen <port>");
         if (g.PvpZone is not null && g.Listen is null) throw new ArgumentException("--pvp-zone needs --listen <port>");
-        if ((g.MaxPlayers > 0 || g.PauseWhenEmpty || g.ReleaseNormalSpeed is not null) && g.Listen is null)
-            throw new ArgumentException("--max-players, --pause-when-empty and --release-normal-speed need --listen <port>");
+        if ((g.MaxPlayers > 0 || g.JoinRate is not null || g.MaxQueue is not null || g.PauseWhenEmpty || g.ReleaseNormalSpeed is not null) && g.Listen is null)
+            throw new ArgumentException("--max-players, --join-rate, --max-queue, --pause-when-empty and --release-normal-speed need --listen <port>");
 
         CheckListing(g);
         CheckListeners(g);
@@ -1708,6 +1718,12 @@ sealed class GameOptions
             case "--max-players":
                 g.MaxPlayers = Math.Clamp(int.Parse(Next(), CultureInfo.InvariantCulture), 0, Simulation.Replication.Hub.HubSettings.MostPlayers);
                 break;
+            case "--join-rate":
+                g.JoinRate = ParseJoinRate(Next());
+                break;
+            case "--max-queue":
+                g.MaxQueue = Math.Clamp(int.Parse(Next(), CultureInfo.InvariantCulture), 0, Simulation.Replication.Hub.HubSettings.MostQueue);
+                break;
             case "--public":
                 g.Public = true;
                 break;
@@ -1949,6 +1965,17 @@ sealed class GameOptions
         if (days is 0 or (>= Simulation.Trading.LootRecovery.MinDelayDays and <= Simulation.Trading.LootRecovery.MaxDelayDays)) return days;
 
         throw new ArgumentException("--blueprint-recovery must be 0 or from 1 to 60");
+    }
+
+    /// <summary>
+    /// The rate of <c>--join-rate</c> <paramref name="value"/>: 0 (unlimited) or up to <see cref="Simulation.Replication.Hub.HubSettings.MostJoinRate"/>.
+    /// </summary>
+    static double ParseJoinRate(string value)
+    {
+        double rate = double.Parse(value, CultureInfo.InvariantCulture);
+        if (double.IsFinite(rate) && rate >= 0 && rate <= Simulation.Replication.Hub.HubSettings.MostJoinRate) return rate;
+
+        throw new ArgumentException($"--join-rate must be from 0 to {Simulation.Replication.Hub.HubSettings.MostJoinRate}");
     }
 
     /// <summary>

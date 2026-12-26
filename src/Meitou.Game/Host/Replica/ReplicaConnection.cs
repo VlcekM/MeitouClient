@@ -201,6 +201,11 @@ public sealed class ReplicaConnection : IDisposable
     public ServerRulesPayload? ServerRules => _link.ServerRules;
 
     /// <summary>
+    /// The client's place in the server's login queue while waiting to be seated; null otherwise.
+    /// </summary>
+    public QueueStatus? Queue => _link.Queue;
+
+    /// <summary>
     /// Whether the link has ended: the server closed it or refused this client (a kick), or the network lost it.
     /// </summary>
     public bool Ended => State is LinkState.Closed or LinkState.Rejected;

@@ -74,7 +74,7 @@ static class ReplicaStart
     /// loaded (<paramref name="db"/>). Shows the friends nothing: the caller shares the attempt's join once it plays on the server (<see cref="Share"/>).
     /// </summary>
     internal static ReplicaAttempt Open(GameInstall install, GameDatabase db, IWireRecords records, GameOptions game, string? hostToken,
-        CancellationToken cancel)
+        CancellationToken cancel, Action<QueueStatus?>? onQueue = null)
     {
         if (!TryAddress(game, out var address)) return Failed(AddressProblem, 2);
 
@@ -88,7 +88,7 @@ static class ReplicaStart
             : ConnectSocket(game, address, playerId, records, hostToken, cancel);
         if (connection is null) return Failed(problem ?? "cannot connect", 3);
 
-        if (AwaitSeat(connection, cancel) is { } failure) return Unseated(connection, failure, mods, game, playerId, install);
+        if (AwaitSeat(connection, cancel, onQueue) is { } failure) return Unseated(connection, failure, mods, game, playerId, install);
 
         Console.WriteLine($"replica   seat {connection.Welcome!.Value.Seat} as {playerId} on {connection.Remote}, tick {connection.Latest!.Tick}");
         return new(connection, null, 0, null) { Join = JoinShown(game, address) };
@@ -217,19 +217,31 @@ static class ReplicaStart
 
     /// <summary>
     /// Waits for the seat and the first frame; why not when the server refuses or does not answer, or <paramref name="cancel"/> ends the wait.
+    /// While the server reports a login queue position, the timeout is held and <paramref name="onQueue"/> is told whenever it changes.
     /// </summary>
-    static string? AwaitSeat(ReplicaConnection connection, CancellationToken cancel)
+    static string? AwaitSeat(ReplicaConnection connection, CancellationToken cancel, Action<QueueStatus?>? onQueue)
     {
         var watch = Stopwatch.StartNew();
+        QueueStatus? shown = null;
         while (connection.Latest is null)
         {
             if (connection.Ended) return connection.EndReason;
             if (cancel.IsCancellationRequested) return "cancelled";
+
+            var queue = connection.Queue;
+            if (queue is not null) watch.Restart();
+            if (queue != shown)
+            {
+                shown = queue;
+                onQueue?.Invoke(queue);
+            }
+
             if (watch.Elapsed > Wait) return "the server sent nothing";
 
             Thread.Sleep(10);
         }
 
+        if (shown is not null) onQueue?.Invoke(null);
         return null;
     }
 

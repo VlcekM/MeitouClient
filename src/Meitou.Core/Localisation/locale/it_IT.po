@@ -15706,3 +15706,12 @@ msgstr "Caratteri dei messaggi di chat dei giocatori per campione"
 msgctxt "admin"
 msgid "{1} lines, {2} characters"
 msgstr "{1} messaggi, {2} caratteri"
+
+msgid "In login queue: position {1} of {2} (server full)"
+msgstr "In coda di accesso: posizione {1} di {2} (server pieno)"
+
+msgid "In login queue: position {1} of {2} (server busy)"
+msgstr "In coda di accesso: posizione {1} di {2} (server occupato)"
+
+msgid "In login queue: position {1} of {2}"
+msgstr "In coda di accesso: posizione {1} di {2}"

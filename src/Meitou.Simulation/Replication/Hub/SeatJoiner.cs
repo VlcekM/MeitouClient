@@ -23,9 +23,29 @@ sealed class SeatJoiner(HubSettings settings, HubReplies replies, HubModeration 
     const string FullRefusal = "the server is full";
 
     /// <summary>
+    /// The capped admission rate (players per second) used while the server is under sustained tick load.
+    /// </summary>
+    const double BusyJoinRate = 0.5;
+
+    /// <summary>
+    /// How often a queued client is re-sent its <see cref="QueueStatus"/> even when its position has not changed.
+    /// </summary>
+    const double QueueRefreshSeconds = 2.0;
+
+    /// <summary>
     /// Whether <see cref="HubSettings.Mode"/> and <see cref="HubSettings.MutualWar"/> were put to the world already.
     /// </summary>
     bool _modeSet;
+
+    /// <summary>
+    /// The clock when the last queued client was admitted to <see cref="ClientPhase.Joining"/> (0: none yet).
+    /// </summary>
+    long _lastAdmitAt;
+
+    /// <summary>
+    /// Reusable list of queued clients for <see cref="StepQueue"/> so idle frames allocate nothing.
+    /// </summary>
+    readonly List<HubClient> _queued = [];
 
     /// <summary>
     /// Forgets that the mode and mutual war were set (a new world).
@@ -33,25 +53,99 @@ sealed class SeatJoiner(HubSettings settings, HubReplies replies, HubModeration 
     public void NewWorld() => _modeSet = false;
 
     /// <summary>
-    /// Moves every client that is joining one step on: its seat found, or its join asked for, or refused when it takes too long.
+    /// Moves queued clients toward admission, then moves every joining client one step on: its seat found, or its join asked for, or refused when
+    /// it takes too long.
     /// </summary>
-    public void Step(World world, IReadOnlyList<HubClient> clients, int epoch, int sendRate)
+    public void Step(World world, IReadOnlyList<HubClient> clients, int epoch, int sendRate, bool overloaded = false)
     {
         SetMode(world);
+        StepQueue(world, clients, overloaded);
+
+        bool anySeated = false;
         for (int i = 0; i < clients.Count; i++)
         {
             var client = clients[i];
             if (client.Phase != ClientPhase.Joining) continue;
             if (!Admit(world.Players, client, clients)) continue;
 
-            if (FindSeat(world, client.MemberId!) is { } seat) Seat(world, client, seat, clients, epoch, sendRate);
+            if (FindSeat(world, client.MemberId!) is { } seat)
+            {
+                if (Seat(world, client, seat, clients, epoch, sendRate)) anySeated = true;
+            }
             else if (!WaitForRecovery(world.Players, client, clients)) AskJoin(world, client);
         }
+
+        if (anySeated) chatChannels.BroadcastRosters(clients);
 
         for (int i = 0; i < clients.Count; i++)
         {
             var client = clients[i];
-            if (client.Phase != ClientPhase.Active) CheckTimeout(client);
+            if (client.Phase is not (ClientPhase.Active or ClientPhase.Queued)) CheckTimeout(client);
+        }
+    }
+
+    /// <summary>
+    /// Admits queued clients in FIFO order at the configured (or load-reduced) join rate while capacity allows, and sends updated
+    /// <see cref="QueueStatus"/> messages to those still waiting.
+    /// </summary>
+    void StepQueue(World world, IReadOnlyList<HubClient> clients, bool overloaded)
+    {
+        _queued.Clear();
+        for (int i = 0; i < clients.Count; i++)
+        {
+            var c = clients[i];
+            if (c.Phase == ClientPhase.Queued && c.Connection.IsOpen) _queued.Add(c);
+        }
+
+        if (_queued.Count == 0) return;
+
+        long now = Stopwatch.GetTimestamp();
+        bool busy = overloaded || world.ReduceBackgroundWork || world.TickSeconds > world.Settings.TickSeconds;
+        double rate = settings.JoinRate > 0 ? (busy ? Math.Min(settings.JoinRate, BusyJoinRate) : settings.JoinRate) : 0;
+        double interval = rate > 0 ? 1.0 / rate : 0;
+        bool rateReady = interval <= 0 || _lastAdmitAt == 0 || Stopwatch.GetElapsedTime(_lastAdmitAt, now).TotalSeconds >= interval;
+        bool serverFull = false;
+
+        int firstWaiting = 0;
+        while (firstWaiting < _queued.Count && rateReady)
+        {
+            var client = _queued[firstWaiting];
+            string memberId = client.MemberId ?? world.Players.Logins.Resolve(world.Players, client.PlayerId!, client.KeyId);
+            if (FullFor(client, memberId, clients))
+            {
+                if (settings.MaxQueue <= 0)
+                {
+                    replies.Reject(client, FullRefusal);
+                    firstWaiting++;
+                    continue;
+                }
+
+                serverFull = true;
+                break;
+            }
+
+            client.Phase = ClientPhase.Joining;
+            client.JoiningSince = now;
+            client.LastQueueSent = null;
+            _lastAdmitAt = now;
+            firstWaiting++;
+            if (interval > 0) break;
+        }
+
+        int total = _queued.Count - firstWaiting;
+        if (total <= 0) return;
+
+        var reason = serverFull ? QueueReason.Full : busy ? QueueReason.Busy : QueueReason.Pacing;
+        for (int i = firstWaiting; i < _queued.Count; i++)
+        {
+            var client = _queued[i];
+            var status = new QueueStatus(i - firstWaiting + 1, total, reason);
+            if (status != client.LastQueueSent || Stopwatch.GetElapsedTime(client.LastQueueSentAt, now).TotalSeconds >= QueueRefreshSeconds)
+            {
+                client.LastQueueSent = status;
+                client.LastQueueSentAt = now;
+                replies.QueueStatus(client, status);
+            }
         }
     }
 
@@ -93,12 +187,17 @@ sealed class SeatJoiner(HubSettings settings, HubReplies replies, HubModeration 
     /// Whether seating <paramref name="client"/> would go beyond <see cref="HubSettings.MaxPlayers"/>: the other players, seated or with their join
     /// asked for, its own identity left out (a reconnect while its dropped connection lingers), already fill it. Never for the host.
     /// </summary>
-    bool Full(HubClient client, IReadOnlyList<HubClient> clients)
+    bool Full(HubClient client, IReadOnlyList<HubClient> clients) => FullFor(client, client.MemberId, clients);
+
+    /// <summary>
+    /// Capacity check for <paramref name="client"/> under resolved <paramref name="memberId"/> without mutating the client.
+    /// </summary>
+    bool FullFor(HubClient client, string? memberId, IReadOnlyList<HubClient> clients)
     {
         if (settings.MaxPlayers <= 0 || client.IsHost) return false;
 
         int players = clients
-            .Where(c => c != client && c.MemberId != client.MemberId && Counted(c))
+            .Where(c => c != client && c.MemberId != memberId && Counted(c))
             .Select(c => c.MemberId)
             .Distinct()
             .Count();
@@ -166,14 +265,14 @@ sealed class SeatJoiner(HubSettings settings, HubReplies replies, HubModeration 
     /// <summary>
     /// Gives <paramref name="client"/> <paramref name="seat"/>: any other connection holding it is closed, the seat takes the name the player joined
     /// with now, the players are told it joined unless it took the seat over or was told before a load (<see cref="SeatAnnouncer"/>), the client is
-    /// welcomed and its view starts at its characters.
+    /// welcomed and its view starts at its characters. Returns true when a roster broadcast is needed.
     /// </summary>
-    void Seat(World world, HubClient client, PlayerSeat seat, IReadOnlyList<HubClient> clients, int epoch, int sendRate)
+    bool Seat(World world, HubClient client, PlayerSeat seat, IReadOnlyList<HubClient> clients, int epoch, int sendRate)
     {
         if (!client.IsHost && clients.Any(c => c.Seat == seat && c.IsHost && c.Connection.IsOpen))
         {
             replies.Reject(client, "the host is playing this seat");
-            return;
+            return false;
         }
 
         client.RecoverySince = 0;
@@ -206,7 +305,7 @@ sealed class SeatJoiner(HubSettings settings, HubReplies replies, HubModeration 
         if (!string.IsNullOrWhiteSpace(settings.Motd)) replies.Greet(client, settings.Motd);
         rules.Remind(client);
         moderation.Remind(client);
-        if (!awaitingRules) chatChannels.BroadcastRosters(clients);
+        return !awaitingRules;
     }
 
     /// <summary>

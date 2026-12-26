@@ -26,6 +26,11 @@ sealed class FanOut(HubSettings settings, HubStats stats, ThreadScheduler thread
     readonly ParallelOptions _parallelOptions = threads.Options(settings.FanOutThreads);
 
     /// <summary>
+    /// Full keyframe (<see cref="FrameFlags.Reset"/>) frames admitted so far in the current <see cref="Run"/>.
+    /// </summary>
+    int _keyframesSent;
+
+    /// <summary>
     /// Buffers one worker reuses across clients and the time it spent.
     /// </summary>
     sealed class Worker
@@ -114,6 +119,7 @@ sealed class FanOut(HubSettings settings, HubStats stats, ThreadScheduler thread
     public void Run(ReplicationSend send, IReadOnlyList<HubClient> clients, bool catchUp, WorldEventSend? events = null)
     {
         long start = Stopwatch.GetTimestamp();
+        Volatile.Write(ref _keyframesSent, 0);
         var zones = send.Zones as IReadOnlySet<int> ?? send.Zones.ToHashSet();
         var targets = catchUp ? clients.Where(c => IsBehind(c, send)).ToList() : clients;
         double workMs = 0;
@@ -203,7 +209,14 @@ sealed class FanOut(HubSettings settings, HubStats stats, ThreadScheduler thread
     bool MayServe(HubClient client, bool catchUp)
     {
         var connection = client.Connection;
-        if (client.NeedsResync) return connection.QueuedBytes <= settings.MaxQueuedBytes / 4;
+        if (client.NeedsResync)
+        {
+            if (connection.QueuedBytes > settings.MaxQueuedBytes / 4) return false;
+            if (!client.IsHost && settings.MaxKeyframesPerSend > 0 && Interlocked.Increment(ref _keyframesSent) > settings.MaxKeyframesPerSend)
+                return false;
+
+            return true;
+        }
 
         int large = client.LargeFrameQueued;
         if (large > 0) return client.Pacer.TakeSendBehindLarge(connection, connection.QueuedBytes - large, catchUp);

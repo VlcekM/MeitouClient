@@ -16505,3 +16505,12 @@ msgstr "每次采样中玩家聊天消息的字符数"
 msgctxt "admin"
 msgid "{1} lines, {2} characters"
 msgstr "{1} 条，{2} 个字符"
+
+msgid "In login queue: position {1} of {2} (server full)"
+msgstr "登录排队中：第 {1} / {2} 位（服务器已满）"
+
+msgid "In login queue: position {1} of {2} (server busy)"
+msgstr "登录排队中：第 {1} / {2} 位（服务器繁忙）"
+
+msgid "In login queue: position {1} of {2}"
+msgstr "登录排队中：第 {1} / {2} 位"

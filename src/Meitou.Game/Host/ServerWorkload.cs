@@ -138,6 +138,11 @@ sealed class ServerWorkload(bool slowshift = true)
     }
 
     /// <summary>
+    /// Whether the dedicated server is currently over its per-tick work budget or in reduced-cadence overload mode.
+    /// </summary>
+    internal bool IsOverloaded(World world, SimulationClock clock) => Busy(world, clock) || _seconds > Budget;
+
+    /// <summary>
     /// Both forms of reduced work use the recovery threshold.
     /// </summary>
     static bool Busy(World world, SimulationClock clock) => world.ReduceBackgroundWork || clock.Slowshift;
