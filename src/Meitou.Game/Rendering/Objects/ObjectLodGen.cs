@@ -119,6 +119,12 @@ public static class ObjectLodGen
     static readonly ConcurrentDictionary<int, ConcurrentDictionary<string, Plan?>> Plans = new();
 
     /// <summary>
+    /// The generated levels by cache file (null: the mesh gets none), shared by every mesh name with the same content: the first to ask makes them,
+    /// one that asks meanwhile waits for it.
+    /// </summary>
+    static readonly ConcurrentDictionary<string, Lazy<FoliageLodSet?>> Sets = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>
     /// The plan of a mesh (null: it gets no generated levels), made once per mesh and pixel scale and kept, so a mesh remade with another
     /// finest level keeps its level numbers. Only a mesh of unskinned parts without manual levels qualifies.
     /// </summary>
@@ -161,13 +167,38 @@ public static class ObjectLodGen
     }
 
     /// <summary>
-    /// The mesh's generated levels: from the disk cache, else built and saved there (null when the mesh file cannot be read).
+    /// The mesh's generated levels: from an earlier mesh with the same content or the disk cache, else built and saved there (null when the mesh
+    /// file cannot be read). They are kept by content alone: a code mod writes its meshes again under new names, most of them unchanged.
     /// </summary>
     static FoliageLodSet? Load(string path, Model model, float radius, string variant)
     {
-        string file;
-        try { file = FoliageLodCache.PathForFile(path, path, Root, Version, variant); }
+        byte[] digest;
+        try { digest = FoliageLodCache.DigestOf(path); }
         catch (IOException) { return null; }
+        string file = FoliageLodCache.PathForDigest("", digest, Root, Version, variant);
+        var made = new Lazy<FoliageLodSet?>(() => ReadOrBuild(file, FoliageLodCache.PathForDigest(path, digest, Root, Version, variant), model,
+                radius));
+        var kept = Sets.GetOrAdd(file, made);
+        if (kept != made) Interlocked.Increment(ref Cached);
+        try { return kept.Value; }
+        catch
+        {
+            Sets.TryRemove(new(file, kept));   // a Lazy keeps its exception: the next mesh with this content tries again
+            throw;
+        }
+    }
+
+    /// <summary>
+    /// The levels in cache file <paramref name="file"/>, else built and saved there. A file under the mesh's own name
+    /// (<paramref name="named"/>), as older versions wrote them, is renamed and used.
+    /// </summary>
+    static FoliageLodSet? ReadOrBuild(string file, string named, Model model, float radius)
+    {
+        if (!File.Exists(file) && File.Exists(named))
+        {
+            try { File.Move(named, file); }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+        }
         var parts = model.Parts.Count(p => p.Indices.Length > 0);
         var (hit, cached) = FoliageLodCache.TryLoad(file, parts, Version);
         if (hit)

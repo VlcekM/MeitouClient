@@ -68,6 +68,10 @@ dot-magnitude angles stay in 0..pi/2; before, 3.2 rad never triggered and 0.25 r
 4K at zoom 1100 and 2200, plus The Hub `--view hub`): modular shells and `Wall3.mesh` keep intact seams (`aa0` static pixel diff max 0),
 compared with 467 of 970 prior v5 object LODs across decoded game meshes over 1.0 unit and 580 over 0.8 rad (`Storm-House_04_Exterior_BASE.mesh`
 1.384, `Wall3.mesh` 12.355, `Outpost_PRISON_AWNINGS.mesh` 114.681).
+The levels are kept in memory and on disk by the mesh file's content alone (`ObjectLodGen.Load`), so a mesh a code mod writes again under
+another name uses the levels already made; its first build runs on a streaming thread. **Observed** (17 cave pieces of the Excavation mod,
+4,000 to 142,000 triangles, i5-9400F, one thread): 4.2 s for all, of which `MeshSimplifier.Chain` 2.0 s; without the triangle blocks of
+`FoliageLodBuilder.Farthest` and with every step measured, 24.4 s for the same levels.
 
 ## Arrival prefetch
 
