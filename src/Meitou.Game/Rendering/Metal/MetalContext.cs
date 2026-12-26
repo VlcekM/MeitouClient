@@ -448,7 +448,7 @@ public sealed unsafe class MetalContext : IGpuContext, IDisposable
         foreach (var t in _textures) if (t is not null) tex++;
         foreach (var v in _views) if (v is not null) liveViews++;
         foreach (var b in _buffers) if (b is not null) liveBuffers++;
-        foreach (var r in _retiredTextures) retired += r.Views.Length;
+        foreach (var r in _retiredTextures) retired += r.Texture.Views.Count;
         foreach (var r in _retiredLevelViews) level += r.Views.Length;
 
         int deferred = _deferredDeletes.Count;
@@ -590,7 +590,7 @@ public sealed unsafe class MetalContext : IGpuContext, IDisposable
     /// <summary>
     /// Released textures kept until the command that could name them has completed; see <see cref="ReleaseRetired"/>.
     /// </summary>
-    readonly List<(long Frame, MTLCommandBuffer Command, MTLTexture[] Views, MetalTexture Texture)> _retiredTextures = [];
+    readonly List<(long Frame, MTLCommandBuffer Command, MetalTexture Texture)> _retiredTextures = [];
     /// <summary>
     /// Mip-bake level views retained by their encoding command (the impostor bakes create these).
     /// </summary>
@@ -807,32 +807,24 @@ public sealed unsafe class MetalContext : IGpuContext, IDisposable
     };
 
     /// <summary>
-    /// Releases a texture and its views: their handles are cleared now and the Metal objects released once the command buffer that could name them
-    /// has completed (<see cref="ReleaseRetired"/>); before the first frame they are released at once.
+    /// Releases a texture and its views. The Metal objects and the views' handles stay until the command buffer that could name them has completed
+    /// (<see cref="ReleaseRetired"/>), because a pass recorded later this frame may still draw with a view, as the interface's queued glyphs do when
+    /// their atlas grows; before the first frame they are released at once.
     /// </summary>
     public void ReleaseTexture(GpuTexture texture)
     {
         var of = _textures[texture.Index]!;
-        var images = new List<MTLTexture>(of.Views.Count);
-
-        for (int i = 0; i < of.Views.Count; i++)
-        {
-            _views[of.Views[i].ViewIndex] = null;
-            if (of.Views[i].OwnsImage) images.Add(of.Views[i].Image);
-        }
 
         // No table entry may keep naming the images that are about to be released.
         var gone = new HashSet<nint> { of.Image.NativePtr };
-        foreach (var image in images) gone.Add(image.NativePtr);
+        foreach (var view in of.Views) gone.Add(view.Image.NativePtr);
         _bindless.Forget(gone);
 
-        of.Views.Clear();
-        of.ViewCache.Clear();
         lock (_texturesGate) _textures[texture.Index] = null;
 
         // A texture view retains its parent. Releasing both at once while an earlier command buffer still names either can
         // fault the driver; retain the command buffer that could name them and retire the texture once it completes.
-        if (_slot < 0) ReleaseTextureNow(images, of);
+        if (_slot < 0) ReleaseTextureNow(of);
         else
         {
             var command = _frames[_slot].Command;
@@ -845,16 +837,20 @@ public sealed unsafe class MetalContext : IGpuContext, IDisposable
             else
                 command = default;   // already complete (or forgotten by Finish): no command check is needed
 
-            _retiredTextures.Add((_frameNumber, command, images.ToArray(), of));
+            _retiredTextures.Add((_frameNumber, command, of));
         }
     }
 
     /// <summary>
-    /// Releases a texture's own image views and the texture.
+    /// Clears the handles of a texture's views, then releases the views' own images and the texture.
     /// </summary>
-    void ReleaseTextureNow(IReadOnlyList<MTLTexture> images, MetalTexture texture)
+    void ReleaseTextureNow(MetalTexture texture)
     {
-        foreach (var image in images) image.Dispose();
+        foreach (var view in texture.Views)
+        {
+            _views[view.ViewIndex] = null;
+            if (view.OwnsImage) view.Image.Dispose();
+        }
 
         texture.Release();
     }
@@ -895,11 +891,11 @@ public sealed unsafe class MetalContext : IGpuContext, IDisposable
                 }
             }
 
-            ReleaseTextureNow(retired.Views, retired.Texture);
+            ReleaseTextureNow(retired.Texture);
             if (retired.Command.NativePtr != IntPtr.Zero) retired.Command.Dispose();
 
             _retiredTextures.RemoveAt(i);
-            budget -= Math.Max(1, retired.Views.Length);
+            budget -= Math.Max(1, retired.Texture.Views.Count);
         }
     }
 
