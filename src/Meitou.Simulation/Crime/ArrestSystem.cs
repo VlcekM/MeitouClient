@@ -1623,6 +1623,17 @@ public sealed partial class ArrestSystem(CrimeSystem crimes, GameConstants const
     }
 
     /// <summary>
+    /// Adds every cage <see cref="CageReserved"/> holds for <paramref name="squad"/> to <paramref name="cages"/>.
+    /// </summary>
+    internal void AddReservedCages(World world, int squad, HashSet<string> cages)
+    {
+        foreach (var a in _arrests)
+        {
+            if (a.Cage is { } cage && InSquad(world, a.Guard, squad)) cages.Add(cage);
+        }
+    }
+
+    /// <summary>
     /// Whether another arrest than <paramref name="self"/> has taken cage <paramref name="f"/>: any guard's, or with <paramref name="squad"/> only a
     /// member's of that squad.
     /// </summary>

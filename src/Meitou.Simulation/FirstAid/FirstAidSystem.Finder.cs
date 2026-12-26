@@ -402,10 +402,9 @@ public sealed partial class FirstAidSystem
     void IGoalSource.Publish(World world, SquadGoals goals)
     {
         var table = world.Characters;
-        for (int i = 0; i < table.HighWater; i++)
+        foreach (int i in table.TaskSlots(CharacterTask.Treat))
         {
-            if (table.Next[i].Alive && table.Next[i].Task == (byte)CharacterTask.Treat && table.Cold(i) is { TreatTarget.IsNone: false } c
-                    && table.TryResolveNext(c.TreatTarget, out int busy))
+            if (table.Cold(i) is { TreatTarget.IsNone: false } c && table.TryResolveNext(c.TreatTarget, out int busy))
                 goals.Add(c.SquadId, table.IdOf(i), GoalTarget.Of(table.IdOf(busy)));
         }
     }
@@ -535,20 +534,27 @@ public sealed partial class FirstAidSystem
     /// </summary>
     List<int> Candidates(World world, int i, Vector3 origin, float range)
     {
-        if (_sweeping && !_indexed) return _sweepNeedy;
+        if (!_sweeping) return Nearby(world, i, origin, range);
+        if (!_indexed) return _sweepNeedy;
 
+        var candidates = s_patientCandidates ??= [];
+        candidates.Clear();
+        var local = new CandidateCollector(candidates);
+        _patients.Query(origin.X, origin.Z, MathF.Abs(range), ref local, CandidateCollector.Add);
+        candidates.Sort();
+        return candidates;
+    }
+
+    /// <summary>
+    /// The characters that may stand within <paramref name="range"/> of the medic at <paramref name="origin"/>, ascending: the grid's near ones with
+    /// those it cannot place, else every slot. The list is the thread's own, valid until the next call.
+    /// </summary>
+    List<int> Nearby(World world, int i, Vector3 origin, float range)
+    {
         var table = world.Characters;
         var previous = table.Previous;
         var candidates = s_patientCandidates ??= [];
         candidates.Clear();
-        if (_sweeping)
-        {
-            var local = new CandidateCollector(candidates);
-            _patients.Query(origin.X, origin.Z, MathF.Abs(range), ref local, CandidateCollector.Add);
-            candidates.Sort();
-
-            return candidates;
-        }
 
         // The grid is last tick's snapshot: a medic that spawned or jumped since (a teleport into a cage) is searched by the full scan.
         bool useGrid = previous[i].Alive && (previous[i].Position - origin).LengthSquared() <= PatientGridJump * PatientGridJump;
@@ -994,7 +1000,7 @@ public sealed partial class FirstAidSystem
         float range = AggroSystem.RangeOf(cold, AggroSystem.OutdoorSight);
         int best = -1;
         float bestScore = 0;
-        for (int s = 0; s < table.HighWater; s++)
+        foreach (int s in Nearby(world, i, next[i].Position, range))
         {
             if (s == i || !next[s].Alive || PursuitSystem.PathImpossible(cold, table.IdOf(s), world.Tick)
                     || table.Cold(s) is not { Medical: { Dead: false } med, Race: { } race } other)

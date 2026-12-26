@@ -1013,9 +1013,15 @@ public sealed class TownDutySystem(PopulationData data, PopulationSystem populat
     internal bool CageTaken(World world, string cage, CharacterId member, int squad)
     {
         foreach (var d in _duties)
-            if (d.Member != member && d.Target == cage && Crime.ArrestSystem.InSquad(world, d.Member, squad)) return true;
+            if (d.Target == cage && OfSquadMate(world, d, member, squad)) return true;
         return false;
     }
+
+    /// <summary>
+    /// Whether <paramref name="duty"/> is another member's of <paramref name="squad"/> than <paramref name="member"/>.
+    /// </summary>
+    static bool OfSquadMate(World world, TownDuty duty, CharacterId member, int squad) =>
+        duty.Member != member && Crime.ArrestSystem.InSquad(world, duty.Member, squad);
 
     /// <summary>
     /// 224 and 274's act-out (<c>Task_TakeIntruderOutside</c> and <c>Task_TakeIntruderOutsideTown</c>, <b>Verified</b>: slots 5 / 7
@@ -2298,9 +2304,27 @@ public sealed class TownDutySystem(PopulationData data, PopulationSystem populat
 
         var id = world.Characters.IdOf(slot);
 
-        // A carrier's look asks every tick. Visit only cages in reach of its towns before checking reservations.
+        // A carrier's look asks every few ticks. Visit only cages in reach of its towns before checking reservations, and gather the squad's
+        // reservations once a search: each cage asking alone walks every errand and arrest of the world.
+        HashSet<string>? claimed = null;
         return world.Fixtures.FindCageAmong(world, carrier, at, FixtureRegistry.HomeOf(world, carrier), data,
-            f => CageTaken(world, f.Id, id, carrier.SquadId) || Arrests?.CageReserved(world, f.Id, carrier.SquadId) == true);
+            f => (claimed ??= ClaimedCages(world, id, carrier.SquadId)).Contains(f.Id));
+    }
+
+    /// <summary>
+    /// The cages <see cref="CageTaken"/> or <see cref="Crime.ArrestSystem.CageReserved"/> tells <paramref name="member"/> of
+    /// <paramref name="squad"/> are claimed (an errand's machine, no cage, may be among them).
+    /// </summary>
+    HashSet<string> ClaimedCages(World world, CharacterId member, int squad)
+    {
+        var claimed = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var d in _duties)
+        {
+            if (d.Target is { } target && OfSquadMate(world, d, member, squad)) claimed.Add(target);
+        }
+
+        Arrests?.AddReservedCages(world, squad, claimed);
+        return claimed;
     }
 
     #endregion

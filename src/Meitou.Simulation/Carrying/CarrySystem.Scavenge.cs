@@ -91,11 +91,14 @@ public sealed partial class CarrySystem
     /// </summary>
     void IGoalSource.Publish(World world, SquadGoals goals)
     {
+        // A finder asks for the list per character, so the bodies' own column is walked, not every slot (the task column names no dead slot).
         var table = world.Characters;
-        for (int i = 0; i < table.HighWater; i++)
-            if (table.Next[i].Alive && table.Next[i].Task is (byte)CharacterTask.PickUp or (byte)CharacterTask.Loot
-                && table.Cold(i) is { CarryTarget.IsNone: false } c)
+        var tasks = table.NextTaskColumn;
+        foreach (int i in table.Slots(ColdColumn.CarryTarget))
+        {
+            if (tasks[i] is (byte)CharacterTask.PickUp or (byte)CharacterTask.Loot && table.Cold(i) is { CarryTarget.IsNone: false } c)
                 goals.Add(c.SquadId, table.IdOf(i), GoalTarget.Of(c.CarryTarget));
+        }
     }
 
     /// <summary>

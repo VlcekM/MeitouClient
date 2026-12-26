@@ -828,7 +828,7 @@ public sealed partial class ProductionSystem
     /// <paramref name="rank"/> forbids one out of the item finder's range (<see cref="InSourceRange"/>).
     /// </summary>
     string? BestStore(World world, CharacterCold by, Vector3 at, Func<BuildSite, Machine, StoragePriority> rank, HaulReach? overrideReach = null) =>
-        BestTarget(world, by, at, _storesInReach.Near(world, SiteStamp(world), world.Machines.Stores, at), rank, overrideReach);
+        BestTarget(world, by, at, _storesInReach.Within(world, SiteStamp(world), world.Machines.Stores, at), rank, overrideReach);
 
     /// <summary>
     /// <see cref="NearestSite"/> for a storage or put-target search over <paramref name="targets"/>: the player's complete building that
@@ -836,7 +836,8 @@ public sealed partial class ProductionSystem
     /// <see cref="Player.PlayerRoster.StoreReachOf"/>) and whose <paramref name="rank"/> (a test of the site and machine that answers
     /// <see cref="StoragePriority.Forbidden"/> for one that fails, else its storage priority,
     /// <see cref="World.StorageRank(CharacterCold, string, StorageUse, string?)"/>) is highest; among equals the nearest (ties: the lower site id).
-    /// With no priority system every rank is Normal or Forbidden, so it is the nearest that passes.
+    /// With no priority system every rank is Normal or Forbidden, so it is the nearest that passes. Every <paramref name="rank"/> forbids a building out
+    /// of the item finder's range, so <paramref name="targets"/> may leave those out (<see cref="MachineNeighborhood.Within"/>).
     /// </summary>
     string? BestTarget(World world, CharacterCold by, Vector3 at, IReadOnlyList<Machine> targets, Func<BuildSite, Machine, StoragePriority> rank,
         HaulReach? overrideReach = null)
@@ -848,11 +849,14 @@ public sealed partial class ProductionSystem
         for (int k = 0; k < targets.Count; k++)
         {
             var m = targets[k];
-            if (Site(world, m) is not { Complete: true } site || !world.Players.MayPick(by, site, reach)) continue;
+            if (Site(world, m) is not { Complete: true } site) continue;
 
             float gap = Gap(site.Position, at);
             bool nearer = gap < bestGap || gap == bestGap && string.CompareOrdinal(m.Site, best) < 0;
             if (!nearer && !world.StorageMayOutrank(bestRank)) continue;
+
+            // Whose it is comes after the distance: the tenant of a site is a lookup by its id.
+            if (!world.Players.MayPick(by, site, reach)) continue;
 
             var r = rank(site, m);
             if (r == StoragePriority.Forbidden || r < bestRank || r == bestRank && !nearer) continue;
@@ -872,7 +876,7 @@ public sealed partial class ProductionSystem
     {
         if (PlayerOrders.Holds(world, slot) || cold.Inventory is not { } carried || !Ditchable(world, cold, carried).Any()) return null;
 
-        return BestTarget(world, cold, at, _putTargetsInReach.Near(world, SiteStamp(world), world.Machines.PutTargets, at), Ditches);
+        return BestTarget(world, cold, at, _putTargetsInReach.Within(world, SiteStamp(world), world.Machines.PutTargets, at), Ditches);
 
         StoragePriority Ditches(BuildSite s, Machine m) =>
             InFinderRange(s.Position, at) && Gap(s.Position, at) <= range && TakesDitched(world, cold, carried, m)

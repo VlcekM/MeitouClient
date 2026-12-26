@@ -2675,15 +2675,15 @@ public sealed partial class FixtureRegistry
         int faction = carrier.Faction;
         bool police = false, policeKnown = false;
         var here = new Vector2(at.X, at.Z);
+        (string? Building, bool Closed) doors = default;
         foreach (var f in CagesInReach(world, towns, carrier, at))
         {
-            if (towns is not null && carrier.IsUnreachable(f.Id, world.Tick)) continue;
-
             bool own = faction >= 0 && f.Owner == faction;
             float w = CageWeight(here, f, own, home);
 
             // The weight only falls from here (the law enforcer's factor is below 1), so a cage that cannot beat the best is left out unasked.
-            if (w <= bestWeight || !Admits(world, carrier, f, occupied, skip)) continue;
+            if (w <= bestWeight || towns is not null && carrier.IsUnreachable(f.Id, world.Tick)) continue;
+            if (!Admits(world, carrier, f, occupied, skip, ref doors)) continue;
 
             if (IsInside(f) && !IsPublic(f.Building))
             {
@@ -2710,10 +2710,11 @@ public sealed partial class FixtureRegistry
     /// </summary>
     internal bool AnyCageAmong(World world, CharacterCold carrier, Vector3 at, PopulationData? towns, Func<Fixture, bool>? skip)
     {
+        (string? Building, bool Closed) doors = default;
         foreach (var f in CagesInReach(world, towns, carrier, at))
         {
             if (towns is not null && carrier.IsUnreachable(f.Id, world.Tick)) continue;
-            if (Admits(world, carrier, f, occupied: false, skip)) return true;
+            if (Admits(world, carrier, f, occupied: false, skip, ref doors)) return true;
         }
 
         return false;
@@ -2722,12 +2723,21 @@ public sealed partial class FixtureRegistry
     /// <summary>
     /// <see cref="FindCage"/>'s tests of a cage before its weight: free (or occupied, with <paramref name="occupied"/>), one the carrier can reach,
     /// not left out by <paramref name="skip"/>, and one of its own faction or one it may use (an AI ownership test: the player's characters may use
-    /// any cage).
+    /// any cage). <paramref name="doors"/> is the search's own note of the building it asked for last (<see cref="ClosedTo"/>): the cages of a
+    /// building follow each other in the registry.
     /// </summary>
-    bool Admits(World world, CharacterCold carrier, Fixture f, bool occupied, Func<Fixture, bool>? skip)
+    bool Admits(World world, CharacterCold carrier, Fixture f, bool occupied, Func<Fixture, bool>? skip, ref (string? Building, bool Closed) doors)
     {
         int faction = carrier.Faction;
-        if (IsFree(world.Characters, f) == occupied || !occupied && !Reachable(world, f, faction) || skip?.Invoke(f) == true) return false;
+        if (IsFree(world.Characters, f) == occupied) return false;
+
+        if (!occupied)
+        {
+            if (doors.Building != f.Building) doors = (f.Building, ClosedTo(world, f.Building, faction));
+            if (doors.Closed || WalksFail(world, f, faction)) return false;
+        }
+
+        if (skip?.Invoke(f) == true) return false;
 
         return faction >= 0 && f.Owner == faction || carrier.IsPlayer || CanUseGathered(world, carrier, f);
     }
@@ -2752,12 +2762,20 @@ public sealed partial class FixtureRegistry
     /// walk of that faction there is known to fail (<see cref="MarkUnreachable"/>: no path query may run inside a tick, so a failed walk stands in
     /// for one).
     /// </summary>
-    public bool Reachable(World world, Fixture f, int faction)
-    {
-        if (IsShut(f.Building) && DoorOwner(f.Building) != faction && !world.Players.InnRentals.HasTenantInBuilding(world, f.Building, faction))
-            return false;
-        return _unreachable.Count == 0 || !_unreachable.TryGetValue((f.Id, faction), out double until) || until <= world.GameHours;
-    }
+    public bool Reachable(World world, Fixture f, int faction) => !ClosedTo(world, f.Building, faction) && !WalksFail(world, f, faction);
+
+    /// <summary>
+    /// Whether <paramref name="building"/> is shut (<see cref="IsShut"/>) by doors that <paramref name="faction"/> neither owns nor may use as a
+    /// tenant in it.
+    /// </summary>
+    bool ClosedTo(World world, string building, int faction) =>
+        IsShut(building) && DoorOwner(building) != faction && !world.Players.InnRentals.HasTenantInBuilding(world, building, faction);
+
+    /// <summary>
+    /// Whether a walk of <paramref name="faction"/> to the fixture is known to fail now (<see cref="MarkUnreachable"/>).
+    /// </summary>
+    bool WalksFail(World world, Fixture f, int faction) =>
+        _unreachable.Count > 0 && _unreachable.TryGetValue((f.Id, faction), out double until) && until > world.GameHours;
 
     /// <summary>
     /// Walks of <paramref name="faction"/> to the fixture keep failing: <see cref="Reachable"/> is false for <paramref name="hours"/> game hours
