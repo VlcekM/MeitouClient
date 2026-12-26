@@ -13550,3 +13550,9 @@ msgstr "Возобновить при"
 msgid "Bill total ({1,num})"
 msgstr "Итого по заказу ({1,num})"
 
+
+msgid "Other stations"
+msgstr "Другие станки"
+
+msgid "Queue: {1,num}"
+msgstr "Очередь: {1,num}"

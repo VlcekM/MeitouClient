@@ -13543,3 +13543,9 @@ msgstr "Fortsetzen bei"
 msgid "Bill total ({1,num})"
 msgstr "Auftrag gesamt ({1,num})"
 
+
+msgid "Other stations"
+msgstr "Andere Stationen"
+
+msgid "Queue: {1,num}"
+msgstr "Warteschlange: {1,num}"

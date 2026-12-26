@@ -13542,3 +13542,9 @@ msgstr "Reanudar con"
 msgid "Bill total ({1,num})"
 msgstr "Total del encargo ({1,num})"
 
+
+msgid "Other stations"
+msgstr "Otras estaciones"
+
+msgid "Queue: {1,num}"
+msgstr "Cola: {1,num}"

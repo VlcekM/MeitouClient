@@ -190,7 +190,13 @@ public sealed record CraftView(IReadOnlyList<(string Key, string Name, float Pro
 /// <summary>
 /// A station of the overview's Craft tab (<see cref="ProductionSystem.CraftStationsView"/>): its machine's site and the name it shows.
 /// </summary>
-public readonly record struct CraftStationView(string Site, string Name);
+public readonly record struct CraftStationView(string Site, string Name)
+{
+    /// <summary>
+    /// The <see cref="Construction.PlayerTown.Number"/> of the player town its building belongs to (<see cref="OutpostSnapshot.Number"/>); 0 for none.
+    /// </summary>
+    public int Town { get; init; }
+}
 
 /// <summary>
 /// Something a bench can craft, with its hours and inputs per item, and whether research and the bench level allow it now.

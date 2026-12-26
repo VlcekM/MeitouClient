@@ -13534,3 +13534,9 @@ msgstr "再開する在庫数"
 msgid "Bill total ({1,num})"
 msgstr "製作指示の合計（{1,num}）"
 
+
+msgid "Other stations"
+msgstr "その他の作業台"
+
+msgid "Queue: {1,num}"
+msgstr "キュー: {1,num}"

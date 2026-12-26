@@ -13538,3 +13538,9 @@ msgstr "Відновити при"
 
 msgid "Bill total ({1,num})"
 msgstr "Разом за замовленням ({1,num})"
+
+msgid "Other stations"
+msgstr "Інші верстати"
+
+msgid "Queue: {1,num}"
+msgstr "Черга: {1,num}"

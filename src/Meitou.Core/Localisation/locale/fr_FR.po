@@ -13542,3 +13542,9 @@ msgstr "Reprendre à"
 msgid "Bill total ({1,num})"
 msgstr "Total de l’ordre ({1,num})"
 
+
+msgid "Other stations"
+msgstr "Autres postes"
+
+msgid "Queue: {1,num}"
+msgstr "File : {1,num}"

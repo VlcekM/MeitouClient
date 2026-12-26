@@ -101,7 +101,7 @@ sealed class CraftStationViews(Func<World, Machine, BuildSite?> standing, Func<W
         if (_views[i] is { } made) return made;
 
         var (machine, site) = _stations[i];
-        var view = new CraftStationView(machine.Site, nameOf(site));
+        var view = new CraftStationView(machine.Site, nameOf(site)) { Town = site.Town };
         _views[i] = view;
         return view;
     }

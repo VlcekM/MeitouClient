@@ -13958,3 +13958,9 @@ msgstr "Retomar com"
 msgid "Bill total ({1,num})"
 msgstr "Total da ordem ({1,num})"
 
+
+msgid "Other stations"
+msgstr "Outras estações"
+
+msgid "Queue: {1,num}"
+msgstr "Fila: {1,num}"

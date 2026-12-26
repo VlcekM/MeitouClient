@@ -82,13 +82,14 @@ internal sealed class OverviewCraftQueue
     /// <summary>
     /// Draws bills and grouped legacy crafts.
     /// </summary>
-    public void Draw(KitCanvas canvas, PlayerInterface player, string? site, CraftView? craft, UiRect r, float s)
+    public void Draw(KitCanvas canvas, PlayerInterface player, string? site, CraftView? craft, UiRect r, float s, string? place = null)
     {
         HoveredIndex = -1;
         DetailsRequested = null;
         if (canvas.Input.RightJustPressed) CancelDrag();
 
-        MeitouPanelHelpers.DrawSectionHeader(canvas, Loc.Tr("Queue"), new(r.X, r.Y, r.Width, 18f * s), s);
+        string caption = place is null ? Loc.Tr("Queue") : Loc.Format("{1}: {2}", Loc.Tr("Queue"), place);
+        MeitouPanelHelpers.DrawSectionHeader(canvas, caption, new(r.X, r.Y, r.Width, 18f * s), s);
         var well = new UiRect(r.X, r.Y + 23f * s, r.Width, MathF.Max(40f, r.Height - 23f * s));
         MeitouPanelHelpers.DrawWarmWell(canvas, well, 4f);
         var inner = new UiRect(well.X + 6f * s, well.Y + 6f * s, well.Width - 20f * s, well.Height - 12f * s);

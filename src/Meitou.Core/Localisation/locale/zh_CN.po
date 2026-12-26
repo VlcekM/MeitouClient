@@ -14341,3 +14341,9 @@ msgstr "恢复时的库存量"
 msgid "Bill total ({1,num})"
 msgstr "制作指令合计（{1,num}）"
 
+
+msgid "Other stations"
+msgstr "其他工作台"
+
+msgid "Queue: {1,num}"
+msgstr "队列：{1,num}"

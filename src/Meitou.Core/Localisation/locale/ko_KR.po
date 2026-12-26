@@ -13534,3 +13534,9 @@ msgstr "재개할 재고 수량"
 msgid "Bill total ({1,num})"
 msgstr "제작 지시 합계 ({1,num})"
 
+
+msgid "Other stations"
+msgstr "기타 작업대"
+
+msgid "Queue: {1,num}"
+msgstr "대기열: {1,num}"

@@ -38,11 +38,31 @@ internal sealed class OverviewCraftTab
     static readonly ulong SearchId = KitMotion.Id(0x74B0u);
 
     /// <summary>
+    /// The station search field's input identity.
+    /// </summary>
+    static readonly ulong StationSearchId = KitMotion.Id(0x7404u);
+
+    /// <summary>
+    /// The station list's scroll identity.
+    /// </summary>
+    static readonly ulong StationScrollId = KitMotion.Id(0x7400u);
+
+    /// <summary>
+    /// The live station search text.
+    /// </summary>
+    string _stationSearch = "";
+
+    /// <summary>
+    /// The outposts whose groups the player collapsed this session, by <see cref="CraftStationGroup.Town"/>.
+    /// </summary>
+    readonly HashSet<int> _collapsedTowns = [];
+
+    /// <summary>
     /// Releases keyboard focus and queue gestures when the crafting tab closes or loses visibility.
     /// </summary>
     internal void Deactivate(KitCanvas canvas, PlayerInterface player)
     {
-        if (canvas.Input.EditingId == SearchId) canvas.Input.CancelEdit();
+        if (canvas.Input.EditingId == SearchId || canvas.Input.EditingId == StationSearchId) canvas.Input.CancelEdit();
         _queue.CancelDrag();
         _details.Close(canvas);
         player.ItemCells.CraftPreview?.Invoke(null);
@@ -81,7 +101,7 @@ internal sealed class OverviewCraftTab
 
         bool blocked = canvas.Input.BlockedByWindow;
         canvas.Input.BlockedByWindow |= _details.BillId.HasValue;
-        DrawStationsColumn(canvas, prod, stations, col1R, s);
+        DrawStationsColumn(canvas, player, stations, col1R, s);
 
         var activeSite = prod.CraftStation;
         var activeMachine = activeSite is not null ? prod.Machine(activeSite) : null;
@@ -99,7 +119,7 @@ internal sealed class OverviewCraftTab
         }
 
         DrawItemsColumn(canvas, player, activeSite, options, col2R, s);
-        _queue.Draw(canvas, player, activeSite, activeMachine?.Craft, col3R, s);
+        _queue.Draw(canvas, player, activeSite, activeMachine?.Craft, col3R, s, activeMachine is null ? null : StationPlace(player, activeMachine));
         DrawDescriptionCard(canvas, player, activeSite, activeMachine?.Craft, options, descR, s);
         DrawClipboard(canvas, player, activeSite, activeMachine?.Craft, options, full, s);
         canvas.Input.BlockedByWindow = blocked;
@@ -143,48 +163,175 @@ internal sealed class OverviewCraftTab
     }
 
     /// <summary>
-    /// Draws Column 1 (STATIONS): scrollable list of the player's and allies' crafting benches.
+    /// Draws Column 1 (STATIONS): the player's and allies' crafting benches under the station search, one collapsible group per outpost, the
+    /// group scrolled under pinned at the top.
     /// </summary>
-    static void DrawStationsColumn(KitCanvas canvas, ProductionWindows prod, List<MachineSnapshot> stations, UiRect r, float s)
+    void DrawStationsColumn(KitCanvas canvas, PlayerInterface player, List<MachineSnapshot> stations, UiRect r, float s)
     {
+        var prod = player.Production;
         float headH = 18f * s;
         MeitouPanelHelpers.DrawSectionHeader(canvas, Loc.Tr("Stations"), new UiRect(r.X, r.Y, r.Width, headH), s);
 
-        var wellR = new UiRect(r.X, r.Y + headH + 5f * s, r.Width, r.Height - headH - 5f * s);
-        MeitouPanelHelpers.DrawWarmWell(canvas, wellR, 4f);
+        float searchHeight = 29f * s;
+        var search = new UiRect(r.X, r.Y + headH + 5f * s, r.Width, searchHeight);
+        string query = MeitouPanelHelpers.DrawSearchBox(canvas, StationSearchId, KitMotion.Id(0x7405u), search, _stationSearch,
+            Loc.Tr("Search..."), s);
+        if (query != _stationSearch) canvas.Input.SetScroll(StationScrollId, 0);
+        _stationSearch = query;
 
+        var wellR = new UiRect(r.X, search.Y + searchHeight + 6f * s, r.Width, MathF.Max(0f, r.Y + r.Height - search.Y - searchHeight - 6f * s));
+        MeitouPanelHelpers.DrawWarmWell(canvas, wellR, 4f);
         float pad = 6f * s;
         var innerR = new UiRect(wellR.X + pad, wellR.Y + pad, wellR.Width - pad * 2f - 8f * s, wellR.Height - pad * 2f);
-        float rowH = 28f * s, rowGap = 4f * s;
-        float contentH = stations.Count * (rowH + rowGap);
-        ulong scrollId = KitMotion.Id(0x7400u);
-        float scroll = canvas.Input.Scroll(scrollId, wellR, contentH, viewHeight: innerR.Height, barPadY: 5f * s, barHitW: 14f * s);
+
+        var groups = StationGroups(player, stations);
+        var layout = StationLayout(groups, s);
+        float contentH = layout.Count == 0 ? 0f : layout[^1].Y + layout[^1].Height;
+        float scroll = canvas.Input.Scroll(StationScrollId, wellR, contentH, viewHeight: innerR.Height, barPadY: 5f * s, barHitW: 14f * s);
 
         canvas.Renderer.PushClip(innerR);
-        if (stations.Count == 0)
+        if (groups.Count == 0)
         {
-            canvas.DrawCenteredText(Loc.Tr("No crafting stations"), innerR, 12f * s, canvas.Tokens.GreyedBright);
+            string empty = stations.Count == 0 ? Loc.Tr("No crafting stations") : Loc.Tr("No matches");
+            canvas.DrawCenteredText(empty, innerR, 12f * s, canvas.Tokens.GreyedBright);
         }
-        else
-        {
-            float y = innerR.Y - scroll;
-            for (int i = 0; i < stations.Count; i++)
-            {
-                var st = stations[i];
-                var rowR = new UiRect(innerR.X, y, innerR.Width, rowH);
-                if (rowR.Y + rowR.Height >= innerR.Y && rowR.Y <= innerR.Y + innerR.Height)
-                {
-                    bool selected = st.Site == prod.CraftStation;
-                    if (canvas.ForgedButton(KitMotion.Id(0x7410u, i), rowR, prod.StationName(st), selected: selected, fontSize: 12f, uppercase: false))
-                        prod.CraftStation = st.Site;
-                }
 
-                y += rowH + rowGap;
+        foreach (var item in layout)
+        {
+            var rowR = new UiRect(innerR.X, innerR.Y + item.Y - scroll, innerR.Width, item.Height);
+            if (rowR.Y + rowR.Height < innerR.Y || rowR.Y > innerR.Y + innerR.Height) continue;
+
+            if (item.Station is not { } st)
+            {
+                DrawGroupHeader(canvas, KitMotion.Id(0x7408u, item.Group), rowR, groups[item.Group], s);
+                continue;
+            }
+
+            bool selected = st.Site == prod.CraftStation;
+            if (canvas.ForgedButton(KitMotion.Id(0x7410u, item.Index), rowR, prod.StationName(st), selected: selected, fontSize: 12f, uppercase: false))
+                prod.CraftStation = st.Site;
+        }
+
+        DrawPinnedHeader(canvas, groups, layout, innerR, scroll, s);
+        canvas.Renderer.PopClip();
+        canvas.Scrollbar(StationScrollId, wellR, contentH, innerR.Height, insetRight: 3f, padY: 5f);
+    }
+
+    /// <summary>
+    /// The benches grouped by outpost and filtered by the station search, the outpost the player is at (else the selected bench's) first.
+    /// </summary>
+    List<CraftStationGroup> StationGroups(PlayerInterface player, List<MachineSnapshot> stations)
+    {
+        var snapshot = player.Session.CurrentSnapshot;
+        var towns = snapshot.CraftStations.ToDictionary(v => v.Site, v => v.Town, StringComparer.Ordinal);
+        int TownOf(string site) => towns.GetValueOrDefault(site);
+        string? TownName(int number) => OutpostName(snapshot, number);
+
+        int first = player.TownPanel.ActiveTown()?.Number is > 0 and var at ? at
+            : player.Production.CraftStation is { } selected ? TownOf(selected) : 0;
+        return CraftStationGroups.Of(stations, player.Production.StationName, TownOf, TownName, first, _stationSearch);
+    }
+
+    /// <summary>
+    /// A bench's name and, when it stands in a known outpost, the outpost's, so the queue and its bills always say where they are.
+    /// </summary>
+    static string StationPlace(PlayerInterface player, MachineSnapshot station)
+    {
+        var snapshot = player.Session.CurrentSnapshot;
+        string name = player.Production.StationName(station);
+        int town = snapshot.CraftStations.FirstOrDefault(v => v.Site == station.Site).Town;
+        return OutpostName(snapshot, town) is { } outpost ? Loc.Format("{1}, {2}", name, outpost) : name;
+    }
+
+    /// <summary>
+    /// The name of the viewer's known outpost or owned town <paramref name="number"/>; null for 0 or one it does not know.
+    /// </summary>
+    static string? OutpostName(WorldSnapshot snapshot, int number) => number == 0 ? null
+        : snapshot.Outposts.FirstOrDefault(t => t.Number == number)?.Name ?? snapshot.OwnedTowns.FirstOrDefault(t => t.Number == number)?.Name;
+
+    /// <summary>
+    /// One line of the station list: a group's header (no station) or a bench, at <see cref="Y"/> from the list's top.
+    /// </summary>
+    readonly record struct StationLine(int Group, int Index, MachineSnapshot? Station, float Y, float Height);
+
+    /// <summary>
+    /// Lays out each group's header and, unless it is collapsed (never while searching), its benches.
+    /// </summary>
+    List<StationLine> StationLayout(List<CraftStationGroup> groups, float s)
+    {
+        float headerH = 24f * s, rowH = 28f * s, gap = 4f * s;
+        bool searching = _stationSearch.Trim().Length > 0;
+        var lines = new List<StationLine>();
+        float y = 0f;
+        int index = 0;
+        for (int g = 0; g < groups.Count; g++)
+        {
+            lines.Add(new(g, -1, null, y, headerH));
+            y += headerH + gap;
+            if (!searching && _collapsedTowns.Contains(groups[g].Town)) continue;
+
+            foreach (var station in groups[g].Stations)
+            {
+                lines.Add(new(g, index++, station, y, rowH));
+                y += rowH + gap;
             }
         }
 
-        canvas.Renderer.PopClip();
-        canvas.Scrollbar(scrollId, wellR, contentH, innerR.Height, insetRight: 3f, padY: 5f);
+        return lines;
+    }
+
+    /// <summary>
+    /// Keeps the header of the group scrolled under at the top of the list, pushed up by the next group's header as it arrives.
+    /// </summary>
+    void DrawPinnedHeader(KitCanvas canvas, List<CraftStationGroup> groups, List<StationLine> layout, UiRect innerR, float scroll, float s)
+    {
+        if (scroll <= 0f) return;
+
+        var headers = layout.Where(l => l.Station is null).ToList();
+        int current = headers.FindLastIndex(h => h.Y < scroll);
+        if (current < 0) return;
+
+        var header = headers[current];
+        float y = innerR.Y;
+        if (current + 1 < headers.Count) y = MathF.Min(y, innerR.Y + headers[current + 1].Y - scroll - header.Height - 4f * s);
+        DrawGroupHeader(canvas, KitMotion.Id(0x7409u, header.Group), new UiRect(innerR.X, y, innerR.Width, header.Height), groups[header.Group], s);
+    }
+
+    /// <summary>
+    /// Draws an outpost's header: a chevron, its name and bench count, and its benches' queued crafts; a click collapses or opens it.
+    /// </summary>
+    void DrawGroupHeader(KitCanvas canvas, ulong id, UiRect r, CraftStationGroup group, float s)
+    {
+        bool searching = _stationSearch.Trim().Length > 0;
+        bool collapsed = !searching && _collapsedTowns.Contains(group.Town);
+        var (hovered, _, clicked, _, _) = canvas.Input.Interact(id, r, focusable: true);
+        if (clicked && !searching && !_collapsedTowns.Remove(group.Town)) _collapsedTowns.Add(group.Town);
+
+        canvas.Renderer.Rect(r, UiTokens.Rgba(20, 16, 13, 0.97f), 3f * s, hovered ? canvas.Tokens.BrassLight : canvas.Tokens.PlateRimSoft, 1f);
+        var ink = hovered ? canvas.Tokens.PaperLight : canvas.Tokens.BrassLight;
+        float cx = r.X + 11f * s, cy = r.Y + r.Height * 0.5f, k = 3.5f * s;
+        if (collapsed)
+        {
+            canvas.Renderer.Line(new(cx - k * 0.5f, cy - k), new(cx + k * 0.5f, cy), 1.5f * s, ink);
+            canvas.Renderer.Line(new(cx + k * 0.5f, cy), new(cx - k * 0.5f, cy + k), 1.5f * s, ink);
+        }
+        else
+        {
+            canvas.Renderer.Line(new(cx - k, cy - k * 0.5f), new(cx, cy + k * 0.5f), 1.5f * s, ink);
+            canvas.Renderer.Line(new(cx, cy + k * 0.5f), new(cx + k, cy - k * 0.5f), 1.5f * s, ink);
+        }
+
+        float px = 11.5f * s;
+        float textY = r.Y + (r.Height - canvas.Renderer.LineHeight(px)) * 0.5f;
+        int queued = group.Stations.Sum(st => st.Craft?.Queue.Count ?? 0);
+        string summary = Loc.Tr("Queue: {1,num}", queued);
+        float summaryW = canvas.Renderer.MeasureText(summary, px);
+        float right = r.X + r.Width - 8f * s;
+        canvas.Renderer.DrawText(summary, right - summaryW, textY, px, canvas.Tokens.Secondary);
+
+        string name = Loc.Format("{1} ({2,num})", group.Name ?? Loc.Tr("Other stations"), group.Stations.Count);
+        float nameX = r.X + 21f * s;
+        canvas.Renderer.DrawText(canvas.Renderer.FitText(name, MathF.Max(0f, right - summaryW - 8f * s - nameX), px), nameX, textY, px, ink);
     }
 
     /// <summary>
