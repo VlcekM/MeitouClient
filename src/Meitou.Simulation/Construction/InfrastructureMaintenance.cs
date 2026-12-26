@@ -68,6 +68,11 @@ sealed class InfrastructureMaintenance
     long _nextHouseLook;
 
     /// <summary>
+    /// When the next look for abandoned buildings to auto-dismantle is due (Unix seconds).
+    /// </summary>
+    long _nextDismantleLook;
+
+    /// <summary>
     /// When the next look for empty outposts is due whatever happens to the buildings (Unix seconds).
     /// </summary>
     long _nextOutpostLook;
@@ -91,6 +96,9 @@ sealed class InfrastructureMaintenance
 
         if (rules.AbandonedHouseReclaimDays > 0 && world.SystemOf<PopulationSystem>()?.Data is { } data)
             ReclaimAbandonedHouses(world, data, now, rules.AbandonedHouseReclaimDays);
+
+        if (rules.AbandonedBuildingDismantleDays > 0)
+            DismantleAbandonedBuildings(world, now, rules.AbandonedBuildingDismantleDays);
 
         if (rules.RemoveEmptyOutposts)
             RemoveEmptyOutposts(world, now);
@@ -332,6 +340,25 @@ sealed class InfrastructureMaintenance
         var houses = world.Fixtures.TownHouses(world).ToList();
         foreach (string building in houses)
             world.Players.Reclaims.ReclaimAbandoned(world, data, building, now, days);
+    }
+
+    /// <summary>
+    /// Automatically dismantles player-built buildings of solo, unallied factions inactive for at least <paramref name="days"/> real days, moving
+    /// refunded ingredients into each faction's claimable <see cref="DismantleStash"/>.
+    /// </summary>
+    void DismantleAbandonedBuildings(World world, long now, float days)
+    {
+        if (now < _nextDismantleLook) return;
+
+        _nextDismantleLook = now + LookSeconds;
+        if (world.SystemOf<ConstructionSystem>() is not { } construction) return;
+
+        foreach (var faction in world.Players.Factions)
+        {
+            if (!world.Players.IsInactive(faction, now, days) || !world.Players.IsSoloWithoutAllies(faction)) continue;
+
+            construction.DismantleAbandoned(world, faction);
+        }
     }
 
     /// <summary>

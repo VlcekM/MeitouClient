@@ -320,6 +320,12 @@ sealed class GameOptions
     public float AbandonedHouseReclaim { get; set; } = Simulation.ServerScaling.Default.AbandonedHouseReclaimDays;
 
     /// <summary>
+    /// Automatically dismantle player-built buildings of solo, unallied factions after this many real days of inactivity
+    /// (<c>--abandoned-building-dismantle</c>; 0 disables, e.g. 7). Ingredients go into the faction's claimable stash.
+    /// </summary>
+    public float AbandonedBuildingDismantle { get; set; } = Simulation.ServerScaling.Default.AbandonedBuildingDismantleDays;
+
+    /// <summary>
     /// Remove player outposts once no meaningful structures remain (<c>--remove-empty-outposts</c>).
     /// </summary>
     public bool RemoveEmptyOutposts { get; set; } = Simulation.ServerScaling.Default.RemoveEmptyOutposts;
@@ -1525,6 +1531,9 @@ sealed class GameOptions
             case "--abandoned-house-reclaim":
                 g.AbandonedHouseReclaim = ParseReclaimDays(Next(), a);
                 break;
+            case "--abandoned-building-dismantle":
+                g.AbandonedBuildingDismantle = ParseReclaimDays(Next(), a);
+                break;
             case "--remove-empty-outposts":
                 g.RemoveEmptyOutposts = ParseOnOff(Next(), a);
                 break;
@@ -1922,6 +1931,7 @@ sealed class GameOptions
             NpcBuildingRepairHours = NpcBuildingRepair,
             NpcTurretRepairHours = NpcTurretRepair,
             AbandonedHouseReclaimDays = AbandonedHouseReclaim,
+            AbandonedBuildingDismantleDays = AbandonedBuildingDismantle,
             RemoveEmptyOutposts = RemoveEmptyOutposts,
             ReclaimNoticeHours = ReclaimNotice ?? defaults.ReclaimNoticeHours,
             BlueprintRecoveryDays = BlueprintRecovery,

@@ -156,6 +156,22 @@ public sealed class PlayerRoster
     }
 
     /// <summary>
+    /// Whether <paramref name="faction"/> has exactly one human member (including offline bindings) and no active permanent treaty ally or coalition
+    /// mate.
+    /// </summary>
+    internal bool IsSoloWithoutAllies(PlayerFaction faction)
+    {
+        if (!faction.Exists || faction.Dissolved || HumanMembersOf(faction) != 1) return false;
+
+        foreach (var other in SideOf(faction.Index))
+        {
+            if (other != faction && other.Exists && !other.Dissolved) return false;
+        }
+
+        return true;
+    }
+
+    /// <summary>
     /// The <see cref="PlayerState"/> over <paramref name="seat"/> and its faction, the one object per seat (seat 0's is <see cref="World.Player"/>):
     /// what a publish for that seat reads instead of the world's player.
     /// </summary>

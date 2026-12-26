@@ -66,6 +66,7 @@ static class ServerConfigFile
         ("--npc-building-repair", true),
         ("--npc-turret-repair", true),
         ("--abandoned-house-reclaim", true),
+        ("--abandoned-building-dismantle", true),
         ("--remove-empty-outposts", true),
         ("--spawn-towns", true),
         ("--reclaim-notice", true), ("--no-landlords", false), ("--no-road-building", false), ("--no-meitou-chat-highlight", false),

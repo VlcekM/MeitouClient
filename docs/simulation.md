@@ -3157,6 +3157,10 @@ abandoned holdings according to `ServerScaling`:
 - **Abandoned city houses** (`--abandoned-house-reclaim`, default `14` real days, `0` disables): player-owned houses in towns no human faction owns
   are reclaimed via `HouseReclaims` once the owning clan has been offline for at least that many real days (`LastOnlineUtc > 0`; unknown times are
   skipped). Looked for once a real minute, through the houses only while some clan is past the limit.
+- **Abandoned solo buildings** (`--abandoned-building-dismantle`, default `0` / disabled, e.g. `7` real days): player-built buildings owned by a
+  solo faction (`HumanMembersOf == 1`, including offline bindings) with no active permanent treaty ally or coalition mate (`SideOf`) are
+  automatically dismantled once inactive for at least that many real days (`LastOnlineUtc > 0`). Refunded ingredients go into the faction's
+  claimable `DismantleStash` and players are notified on login. Looked for once a real minute.
 - **Empty outposts** (`--remove-empty-outposts`, default `on`): non-twin, non-hibernated player outposts with no meaningful or occupied sites are
   removed, clearing `BuildSite.Town` on any leftover temporary camp items so they continue normal expiry. Partially built structures
   (`Progress > 0` or `Deliverable > 0`), ruins, active upgrades/dismantles, completed non-camp buildings and unexpired non-camp plans keep their
@@ -3164,12 +3168,17 @@ abandoned holdings according to `ServerScaling`:
 
 ## Buildings
 
-**Engine**. Multiplayer servers remove player Campfires after 24 real hours and Camp Beds after 48, once vacant. Other empty plans expire
-after 48 hours. Any progress or material delivery protects a partial build indefinitely. Upgrades and dismantling are excluded.
-A dissolved clan's player-built ruins remain claimable for 72 hours before removal starts, one root site per real second, children first.
-Claiming cancels ruin removal. Leased and occupied sites wait. Wall pieces follow their root. No refund. Deadlines start on first observation,
-including older saves, and run through pauses and downtime. Both building inspectors show the countdown. GAMESTATE_BUILDING stores Unix
-seconds as text in `meitou site expiry` (also reads `meitou campfire expiry`). BuildingSnapshot sends the deadline in protocol 120.
+**Engine**. Multiplayer servers expire standalone camping structures (`building category` `CAMPING`), standalone furniture (`is interior furniture` or
+`is exterior furniture` with no parent building, wall parent or outpost, and not `creates player town` or `links together`) and empty build plans
+after 72 in-game hours, once vacant (containers expire regardless of contents). Furniture or camp items inside a building or outpost do not expire.
+Any progress or material delivery protects a non-furniture partial build indefinitely; upgrades and dismantling are excluded.
+A dissolved clan's player-built ruins remain claimable for 72 real hours before removal starts, one root site per real second, children first.
+Claiming cancels ruin removal. Leased, carried, hibernated and occupied sites wait. Wall pieces follow their root. No refund. Deadlines start on
+first observation, including older saves; real-time ruin deadlines run through pauses and downtime, while in-game hour deadlines advance with
+`World.GameHours`. Both building inspectors show the countdown, the build window warns for expiring blueprints and standalone ghosts, and container
+inventory windows display a decay warning banner with the remaining countdown. GAMESTATE_BUILDING stores real-time Unix seconds in
+`meitou site expiry` (also reads `meitou campfire expiry`) and in-game hours (`double` `"R"`) in `meitou site expiry hours`. BuildingSnapshot sends
+`ExpiryUnixSeconds` (protocol 120) and `ExpiryGameHours` (protocol 134).
 **Verified** by reading BUILDING headers in `gamedata.base` and `rebirth.mod`: Campfire is `16848-nodes_otto1.mod`, Camp Bed is `16845-nodes_otto1.mod`.
 
 Player construction contract (Faithful UI). Facts: [construction](game/buildings-production.md#construction),

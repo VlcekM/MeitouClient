@@ -3237,7 +3237,20 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
     /// <paramref name="centre"/> (RCON <c>dismantle --all</c> / <c>--radius</c>): puts every refunded ingredient into each owner faction's
     /// <see cref="DismantleStash"/>, increments its removed count, and posts an immediate notice to online members.
     /// </summary>
-    internal BulkDismantleResult OperatorDismantleBulk(World world, PlayerFaction? ownerFilter, Vector2? centre, float? radius)
+    internal BulkDismantleResult OperatorDismantleBulk(World world, PlayerFaction? ownerFilter, Vector2? centre, float? radius) =>
+        DismantleBulk(world, ownerFilter, centre, radius, insideStep: false);
+
+    /// <summary>
+    /// Automatically dismantles all player-built buildings of an inactive, solo, unallied faction during <see cref="World.MaintainServer"/>
+    /// (<c>TablePhase.Inputs</c>), placing refunded ingredients into its <see cref="DismantleStash"/> for collection on login.
+    /// </summary>
+    internal BulkDismantleResult DismantleAbandoned(World world, PlayerFaction owner) =>
+        DismantleBulk(world, owner, centre: null, radius: null, insideStep: true);
+
+    /// <summary>
+    /// Shared implementation for operator and automatic abandoned-building bulk dismantles.
+    /// </summary>
+    BulkDismantleResult DismantleBulk(World world, PlayerFaction? ownerFilter, Vector2? centre, float? radius, bool insideStep)
     {
         var reg = world.Buildings;
         var roots = new List<BuildSite>();
@@ -3266,7 +3279,7 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
 
         int buildings = 0, furniture = 0, skippedMounted = 0, skippedLeased = 0;
         var byFaction = new Dictionary<int, (int Removed, Dictionary<string, int> Items)>();
-        world.RunOperatorStep(() =>
+        void Run()
         {
             foreach (var site in roots)
             {
@@ -3294,7 +3307,10 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
             }
 
             if (buildings > 0) reg.Touch();
-        });
+        }
+
+        if (insideStep) Run();
+        else world.RunOperatorStep(Run);
 
         int totalItems = 0;
         foreach (var (ownerIndex, (removed, items)) in byFaction)
