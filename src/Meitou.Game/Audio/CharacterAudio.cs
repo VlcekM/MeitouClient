@@ -499,6 +499,23 @@ sealed class CharacterAudio(GameHost host)
     }
 
     /// <summary>
+    /// Whether <paramref name="id"/> belongs to the viewer's own faction. Keeps 2D UI-mixer character sounds (<c>Character_Pick_Up_Ground</c>) from
+    /// playing at full volume when other players or NPCs pick up ground items nearby.
+    /// </summary>
+    bool OwnFaction(CharacterId id)
+    {
+        var snapshot = host.Session.CurrentSnapshot;
+        int own = snapshot.Viewer.Faction;
+        if (own < 0) return false;
+
+        var all = snapshot.Characters;
+        for (int i = 0; i < all.Count; i++)
+            if (all[i].Id == id) return all[i].Faction == own;
+
+        return false;
+    }
+
+    /// <summary>
     /// Plays one of the combat's happenings: on the characters' objects, or as an interface sound.
     /// </summary>
     void PlayCombatSound(CharacterSounds sounds, in SoundEvent e, Vector3 eye)
@@ -543,7 +560,7 @@ sealed class CharacterAudio(GameHost host)
                 sounds.Job(subject, "Character_Lock");
                 break;
             case SoundKind.PickedUp:
-                sounds.Job(subject, "Character_Pick_Up_Ground");
+                if (OwnFaction(e.Subject)) sounds.Job(subject, "Character_Pick_Up_Ground");
                 break;
             case SoundKind.ShacklesOn or SoundKind.ShacklesOff:
                 if (e.Item is not null) host.Sound.Ui.Sounds?.Play(new UiSoundEvent("Item_Drop", Item: e.Item));

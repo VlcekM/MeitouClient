@@ -262,6 +262,12 @@ public sealed class WorldEventCollector
         if (sound.Kind == SoundKind.Traded)
             return new SoundWorldEvent(stamp, EventAudience.OfSeat(sound.TradingSeat), in sound, handleId);
 
+        // Character_Pick_Up_Ground plays 2D UI-mixer sounds (Inventory_Open + an item sound, no 3D attenuation), so scope it to the picker's faction.
+        if (sound.Kind == SoundKind.PickedUp)
+            return FactionOf(world, sound.Subject) is { } picker
+                ? new SoundWorldEvent(stamp, EventAudience.OfFaction(picker), sound.Position, in sound, handleId)
+                : null;
+
         if (IsInterfaceKind(sound.Kind))
             return InterfaceAudience(world, sound) is { } audience ? new SoundWorldEvent(stamp, audience, in sound, handleId) : null;
 
