@@ -142,4 +142,32 @@ public class DuelTests(ITestOutputHelper output)
         Assert.True(logOne > 150, "the crowd really fought");
         Assert.Equal(one.Count, one.Distinct().Count());
     }
+
+    /// <summary>
+    /// A fighter whose target is removed in the middle of a swing at it lets go of it at once, on one thread and on several, and fights on.
+    /// </summary>
+    [Theory]
+    [InlineData(1)]
+    [InlineData(3)]
+    public void A_fighter_lets_go_of_a_target_removed_in_the_middle_of_its_swing(int threads)
+    {
+        using var world = NewWorld(1, threads, out var combat);
+        var a = Spawn(world, new Combatant { Name = "A" }, new Vector3(1000, 150, 1000));
+        var b = Spawn(world, new Combatant { Name = "B" }, new Vector3(1014, 150, 1000));
+        var c = Spawn(world, new Combatant { Name = "C" }, new Vector3(986, 150, 1000));
+        world.Commands.Enqueue(new AttackOrder([a], b) { Tick = 0 });
+        world.Commands.Enqueue(new AttackOrder([c], a) { Tick = 2 });
+        bool SwingsAtB() => combat.StateOf(a).AttackTech >= 0 && combat.StateOf(a).TargetSlot == b.Slot;
+        for (int i = 0; i < 600 && !SwingsAtB(); i++) world.RunTick();
+        Assert.True(SwingsAtB());
+
+        Assert.True(world.Characters.Remove(b));
+        world.RunTick();
+
+        Assert.NotEqual(b.Slot, combat.StateOf(a).TargetSlot);
+
+        // The rest of the swing and the fight with C run on without the one who is gone.
+        world.RunTicks(120);
+        Assert.NotEqual(b.Slot, combat.StateOf(a).TargetSlot);
+    }
 }

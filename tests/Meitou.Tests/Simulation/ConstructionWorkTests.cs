@@ -112,6 +112,187 @@ public class ConstructionWorkTests
     }
 
     /// <summary>
+    /// A clan of no coalition and no treaty with the owner cannot repair its broken gate, by order or by the Engineer job.
+    /// </summary>
+    [Fact]
+    public void A_neutral_clan_cannot_repair_a_broken_gate()
+    {
+        using var rig = new Rig(movement: true);
+        var ally = new AlliedClan(rig);
+        rig.BreakDoor();
+
+        ally.Repair(rig.Door.Id);
+        rig.World.RunTicks(5);
+
+        Assert.True(rig.Door.DoorBroken);
+        Assert.Equal(0, rig.Door.DoorProgress);
+        Assert.Null(ally.EngineerWork());
+    }
+
+    /// <summary>
+    /// A mate of the owner's coalition repairs its broken gate, and the Engineer job finds it.
+    /// </summary>
+    [Fact]
+    public void A_coalition_mate_repairs_a_broken_gate()
+    {
+        using var rig = new Rig(movement: true);
+        var ally = new AlliedClan(rig);
+        rig.BreakDoor();
+        ally.Relations.SetCoalitions(new Dictionary<int, int> { [ally.Owner] = 1, [ally.Faction] = 1 });
+
+        Assert.Equal(rig.Door.Id, ally.EngineerWork()?.Id);
+
+        ally.Repair(rig.Door.Id);
+        rig.World.RunTicks(20);
+
+        Assert.False(rig.Door.DoorBroken);
+        Assert.True(rig.Door.DoorProgress > 0);
+    }
+
+    /// <summary>
+    /// A clan allied by treaty repairs the owner's damaged gate; the end of the alliance stops the repair under way and drops the order.
+    /// </summary>
+    [Fact]
+    public void An_ally_repairs_a_gate_until_the_alliance_ends()
+    {
+        using var rig = new Rig(movement: true);
+        var ally = new AlliedClan(rig);
+        ally.Relations.SetTreaty(ally.Owner, ally.Faction, FactionTreaty.Allied);
+        ally.Repair(rig.Door.Id);
+        rig.World.RunTicks(10);
+        float before = rig.Door.DoorProgress;
+        Assert.True(before is > 0.3f and < 1, $"{before}");
+
+        ally.Relations.SetTreaty(ally.Owner, ally.Faction, FactionTreaty.Neutral);
+        rig.World.RunTicks(10);
+
+        Assert.Equal(before, rig.Door.DoorProgress);
+        Assert.Empty(ally.Cold.OrderQueue);
+    }
+
+    /// <summary>
+    /// The Engineer job finds an ally's damaged finished building; the end of the alliance stops that repair as well.
+    /// </summary>
+    [Fact]
+    public void An_ally_repairs_a_damaged_building_until_the_alliance_ends()
+    {
+        using var rig = new Rig(movement: true);
+        var ally = new AlliedClan(rig);
+        rig.DamageSite();
+        rig.World.Characters.Place(ally.Builder.Slot, rig.Site.Position + new Vector3(10, 0, 0), 0, CharacterTask.Idle);
+        ally.Relations.SetTreaty(ally.Owner, ally.Faction, FactionTreaty.Allied);
+
+        Assert.Equal(rig.Site.Id, ally.EngineerWork()?.Id);
+
+        ally.Repair(rig.Site.Id);
+        rig.World.RunTicks(10);
+        float repaired = rig.Site.Progress;
+        Assert.True(repaired is > 50 and < 100, $"{repaired}");
+
+        ally.Relations.SetTreaty(ally.Owner, ally.Faction, FactionTreaty.Neutral);
+        rig.World.RunTicks(10);
+
+        Assert.Equal(repaired, rig.Site.Progress);
+        Assert.Empty(ally.Cold.OrderQueue);
+    }
+
+    /// <summary>
+    /// The Engineer job passes over what an offline ally owns while the server freezes it, so that the engineer does not stall there.
+    /// </summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void An_engineer_passes_over_a_frozen_allys_gate_and_building(bool freeze)
+    {
+        using var rig = new Rig(movement: true, server: new ServerScaling { FreezeOffline = freeze });
+        var ally = new AlliedClan(rig);
+        ally.Relations.SetTreaty(ally.Owner, ally.Faction, FactionTreaty.Allied);
+        rig.BreakDoor();
+        rig.DamageSite();
+        rig.World.RunTick();
+
+        Assert.Equal(freeze, rig.World.Offline.Frozen(ally.Owner));
+        Assert.False(rig.World.Offline.Frozen(ally.Faction));
+        Assert.Equal(freeze, ally.EngineerWork() is null);
+    }
+
+    /// <summary>
+    /// Another player's clan with an engineer of its own beside the rig's door; neutral to the rig's owner until a test says otherwise.
+    /// </summary>
+    sealed class AlliedClan
+    {
+        /// <summary>
+        /// The rig whose door and site the engineer works at.
+        /// </summary>
+        readonly Rig _rig;
+
+        /// <summary>
+        /// The seat the clan's orders come from.
+        /// </summary>
+        readonly int _seat;
+
+        /// <summary>
+        /// The relations of the rig's world, with the clan in them.
+        /// </summary>
+        public FactionRelations Relations { get; }
+
+        /// <summary>
+        /// The faction that owns the door and the site.
+        /// </summary>
+        public int Owner { get; }
+
+        /// <summary>
+        /// The clan's faction.
+        /// </summary>
+        public int Faction { get; }
+
+        /// <summary>
+        /// The clan's engineer.
+        /// </summary>
+        public CharacterId Builder { get; }
+
+        /// <summary>
+        /// The engineer's state.
+        /// </summary>
+        public CharacterCold Cold => _rig.World.Characters.Cold(Builder.Slot)!;
+
+        /// <summary>
+        /// Adds the clan, its seat and its engineer to the rig's world.
+        /// </summary>
+        public AlliedClan(Rig rig)
+        {
+            _rig = rig;
+            Owner = rig.World.Player.Faction;
+            Relations = FactionRelations.Build([.. Enumerable.Range(0, Owner + 1).Select(i => new FactionData { Id = $"f{i}", Name = $"f{i}" })]);
+            Relations.PlayerFaction = Owner;
+            Faction = Relations.AddClan("ally", "Ally");
+            rig.World.Players.Relations = Relations;
+            _seat = rig.World.Players.AddSeat(rig.World.Players.AddFaction(Faction)).Id;
+            Builder = rig.World.Characters.Spawn(
+                new CharacterHot
+                {
+                    Position = rig.Door.Position + new Vector3(5, 0, 0), Health = 100, MaxSpeed = 90, WalkSpeed = 90, Mode = SpeedMode.Free,
+                },
+                new CharacterCold
+                {
+                    Name = "AllyEngineer", Race = Human, Medical = MedicalState.Create(Human, 50), Stats = new CharacterStats(),
+                    Inventory = new Inventory(), IsPlayer = true, Faction = Faction,
+                }, 0);
+        }
+
+        /// <summary>
+        /// Orders the engineer to repair the building or door <paramref name="site"/>.
+        /// </summary>
+        public void Repair(string site) =>
+            _rig.World.Commands.Enqueue(new BuildOrder([Builder], site) { Tick = _rig.World.Tick, Seat = _seat });
+
+        /// <summary>
+        /// What the Engineer job would have the engineer work at now.
+        /// </summary>
+        public EngineerTarget? EngineerWork() => _rig.Construction.EngineerWork(_rig.World, Builder.Slot);
+    }
+
+    /// <summary>
     /// Flat ground whose door goal is either reachable, refused, or answered by a path ending 100 units before it.
     /// </summary>
     sealed class RepairWalk(bool blocked, bool partial) : IWalkability
@@ -191,7 +372,7 @@ public class ConstructionWorkTests
         /// <summary>
         /// Registers actual fixtures and construction tasks; the paths run synchronously when movement is present.
         /// </summary>
-        public Rig(bool movement, bool blocked = false, bool partial = false)
+        public Rig(bool movement, bool blocked = false, bool partial = false, ServerScaling? server = null)
         {
             var material = SyntheticTown.Rec(BuildingBuildData.BuildingMaterialsItem, FcsRecordType.Item, "Building Materials");
             var building = SyntheticTown.Rec("work-site", FcsRecordType.Building, "Work site");
@@ -207,7 +388,7 @@ public class ConstructionWorkTests
             var walk = new RepairWalk(blocked, partial);
             var systems = new List<ITickSystem> { this, Construction, new AnimationSystem(Library, new AnimationLengths()) };
             if (movement) systems.Insert(0, new MovementSystem(new PathService(walk, true)));
-            World = new SimWorld(new WorldSettings { Seed = 4, Threads = 1, PublishSnapshots = false }, walk, systems);
+            World = new SimWorld(new WorldSettings { Seed = 4, Threads = 1, PublishSnapshots = false, Server = server }, walk, systems);
             World.Player.Faction = data.PlayerFaction;
             World.Fixtures.RegisterSite(World, data, 0);
             Door = World.Fixtures.Find("0.0:house#0")!;
@@ -237,6 +418,24 @@ public class ConstructionWorkTests
 
             var request = new TaskRequest(task, TaskType.Build, TaskSource.Job) { Site = door ? Door.Id : Site.Id };
             Do(() => Assert.Equal(StartResult.Started, TaskStart.Start(World, Builder.Slot, request)));
+        }
+
+        /// <summary>
+        /// Breaks the door down.
+        /// </summary>
+        public void BreakDoor()
+        {
+            Door.DoorBroken = true;
+            Door.DoorProgress = 0;
+        }
+
+        /// <summary>
+        /// Makes the site a finished building damaged to half.
+        /// </summary>
+        public void DamageSite()
+        {
+            Site.Complete = true;
+            Site.Progress = 50;
         }
 
         /// <summary>

@@ -60,6 +60,10 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
     /// The towns built and ready to be taken in at the next tick.
     /// </summary>
     readonly ConcurrentQueue<BuiltTown> _built = new();
+    /// <summary>
+    /// Whether a town the build thread has finished waits for the next tick to take it in (what a test waits on, instead of an unknown time).
+    /// </summary>
+    internal bool TownBuilt => !_built.IsEmpty;
 
     /// <summary>
     /// Sorted staging list of built towns waiting to be committed (at most one per play tick to avoid multi-town spawn spikes).
