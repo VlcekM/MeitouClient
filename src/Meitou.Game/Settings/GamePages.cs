@@ -1782,7 +1782,7 @@ sealed class GamePages(SettingsMenu menu)
             + "On dyes it by default. Use the drop under the eye to override the default for everyone who sees the item.",
             Choice: new(() => ["Off", "Per item", "On"], DyeMode, SetDyeMode)));
         result.Add(new("Debug menu",
-            "Enable the F10 (Ctrl+F10 on macOS) debug menu shortcut for developer tools and world repair. Off by default.",
+            "Enable the F10 (Ctrl+F10 on macOS) debug menu shortcut for developer tools and world repair. On by default.",
             Toggle: new("Debug menu", () => menu.Config.DebugMenu, v =>
             {
                 menu.Config.DebugMenu = v;
@@ -1889,8 +1889,8 @@ sealed class GamePages(SettingsMenu menu)
         (menu.Config.FollowCameraRaise, menu.Config.FollowCameraSide) = (FollowFocus.DefaultRaise, 0);
         (menu.Config.HideHats, menu.Config.HideHatsOfOthers) = (HideHats.Off, false);
         SetDyeMode(0);
-        menu.Config.DebugMenu = false;
-        menu.DebugMenuChanged?.Invoke(false);
+        menu.Config.DebugMenu = true;
+        menu.DebugMenuChanged?.Invoke(true);
     }
 
     /// <summary>

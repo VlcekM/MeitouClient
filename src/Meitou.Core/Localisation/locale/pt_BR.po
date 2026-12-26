@@ -13758,8 +13758,8 @@ msgstr "Mostra poças, manchas e respingos de sangue, além de sangue em armas e
 msgid "Debug menu"
 msgstr "Menu de depuração"
 
-msgid "Enable the F10 (Ctrl+F10 on macOS) debug menu shortcut for developer tools and world repair. Off by default."
-msgstr "Ativa o atalho F10 (Ctrl+F10 no macOS) do menu de depuração para ferramentas de desenvolvimento e reparo do mundo. Desligado por padrão."
+msgid "Enable the F10 (Ctrl+F10 on macOS) debug menu shortcut for developer tools and world repair. On by default."
+msgstr "Ativa o atalho F10 (Ctrl+F10 no macOS) do menu de depuração para ferramentas de desenvolvimento e reparo do mundo. Ligado por padrão."
 
 msgid "Toggle Console"
 msgstr "Alternar console"

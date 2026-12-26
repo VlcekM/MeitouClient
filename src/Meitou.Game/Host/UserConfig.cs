@@ -1393,10 +1393,10 @@ sealed class UserConfig
     [BenchmarkNeutral]
     public bool? Blood { get; set; }
     /// <summary>
-    /// Whether the F10 (Ctrl+F10 on Metal) debug menu shortcut is enabled (Advanced settings, off by default).
+    /// Whether the F10 (Ctrl+F10 on Metal) debug menu shortcut is enabled (Advanced settings, on by default).
     /// </summary>
     [BenchmarkNeutral]
-    public bool DebugMenu { get; set; }
+    public bool DebugMenu { get; set; } = true;
     /// <summary>
     /// The original's `invert X` (default off) and `invert Y` (default on); Controls settings. Null until first used, then taken from the install's
     /// settings.cfg.

@@ -14145,8 +14145,8 @@ msgstr "显示血泊、血迹、血溅以及武器与衣物上的血污（初始
 msgid "Debug menu"
 msgstr "调试菜单"
 
-msgid "Enable the F10 (Ctrl+F10 on macOS) debug menu shortcut for developer tools and world repair. Off by default."
-msgstr "启用用于开发工具和世界修复的 F10（macOS 为 Ctrl+F10）调试菜单快捷键。默认关闭。"
+msgid "Enable the F10 (Ctrl+F10 on macOS) debug menu shortcut for developer tools and world repair. On by default."
+msgstr "启用用于开发工具和世界修复的 F10（macOS 为 Ctrl+F10）调试菜单快捷键。默认开启。"
 
 msgid "Toggle Console"
 msgstr "切换控制台"

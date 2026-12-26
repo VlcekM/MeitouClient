@@ -13342,8 +13342,8 @@ msgstr "Mostra pozze, strisce e schizzi di sangue e sangue su armi e vestiti (ri
 msgid "Debug menu"
 msgstr "Menu di debug"
 
-msgid "Enable the F10 (Ctrl+F10 on macOS) debug menu shortcut for developer tools and world repair. Off by default."
-msgstr "Abilita la scorciatoia F10 (Ctrl+F10 su macOS) del menu di debug per strumenti sviluppatore e riparazione del mondo. Disattivato di default."
+msgid "Enable the F10 (Ctrl+F10 on macOS) debug menu shortcut for developer tools and world repair. On by default."
+msgstr "Abilita la scorciatoia F10 (Ctrl+F10 su macOS) del menu di debug per strumenti sviluppatore e riparazione del mondo. Attivato di default."
 
 msgid "Toggle Console"
 msgstr "Apri/chiudi console"

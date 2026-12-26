@@ -13343,8 +13343,8 @@ msgstr "Zeigt Blutlachen, Schmier- und Spritzspuren sowie Blut auf Waffen und Kl
 msgid "Debug menu"
 msgstr "Debug-Menü"
 
-msgid "Enable the F10 (Ctrl+F10 on macOS) debug menu shortcut for developer tools and world repair. Off by default."
-msgstr "Aktiviert die Tastenkombination F10 (Strg+F10 unter macOS) für das Debug-Menü mit Entwicklerwerkzeugen und Weltreparatur. Standardmäßig aus."
+msgid "Enable the F10 (Ctrl+F10 on macOS) debug menu shortcut for developer tools and world repair. On by default."
+msgstr "Aktiviert die Tastenkombination F10 (Strg+F10 unter macOS) für das Debug-Menü mit Entwicklerwerkzeugen und Weltreparatur. Standardmäßig an."
 
 msgid "Toggle Console"
 msgstr "Konsole umschalten"

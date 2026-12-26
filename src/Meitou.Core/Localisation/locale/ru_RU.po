@@ -13346,8 +13346,8 @@ msgstr "Показывает лужи, следы и брызги крови, а
 msgid "Debug menu"
 msgstr "Меню отладки"
 
-msgid "Enable the F10 (Ctrl+F10 on macOS) debug menu shortcut for developer tools and world repair. Off by default."
-msgstr "Включает горячую клавишу F10 (Ctrl+F10 на macOS) меню отладки для инструментов разработчика и починки мира. По умолчанию выкл."
+msgid "Enable the F10 (Ctrl+F10 on macOS) debug menu shortcut for developer tools and world repair. On by default."
+msgstr "Включает горячую клавишу F10 (Ctrl+F10 на macOS) меню отладки для инструментов разработчика и починки мира. По умолчанию вкл."
 
 msgid "Toggle Console"
 msgstr "Открыть/закрыть консоль"

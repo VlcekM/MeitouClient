@@ -13338,8 +13338,8 @@ msgstr "피 웅덩이, 자국, 튀김 및 무기·의복의 피를 표시합니�
 msgid "Debug menu"
 msgstr "디버그 메뉴"
 
-msgid "Enable the F10 (Ctrl+F10 on macOS) debug menu shortcut for developer tools and world repair. Off by default."
-msgstr "개발자 도구 및 월드 복구용 F10(macOS는 Ctrl+F10) 디버그 메뉴 단축키를 활성화합니다. 기본값은 꺼짐입니다."
+msgid "Enable the F10 (Ctrl+F10 on macOS) debug menu shortcut for developer tools and world repair. On by default."
+msgstr "개발자 도구 및 월드 복구용 F10(macOS는 Ctrl+F10) 디버그 메뉴 단축키를 활성화합니다. 기본값은 켜짐입니다."
 
 msgid "Toggle Console"
 msgstr "콘솔 전환"

@@ -13338,8 +13338,8 @@ msgstr "血だまり・血痕・飛沫および武器・防具の血を表示し
 msgid "Debug menu"
 msgstr "デバッグメニュー"
 
-msgid "Enable the F10 (Ctrl+F10 on macOS) debug menu shortcut for developer tools and world repair. Off by default."
-msgstr "開発者ツールやワールド修復用の F10（macOS では Ctrl+F10）デバッグメニューを有効にします。既定はオフ。"
+msgid "Enable the F10 (Ctrl+F10 on macOS) debug menu shortcut for developer tools and world repair. On by default."
+msgstr "開発者ツールやワールド修復用の F10（macOS では Ctrl+F10）デバッグメニューを有効にします。既定はオン。"
 
 msgid "Toggle Console"
 msgstr "コンソール切替"

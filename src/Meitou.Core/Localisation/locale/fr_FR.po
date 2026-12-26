@@ -13342,8 +13342,8 @@ msgstr "Affiche les flaques, traînées et éclaboussures de sang ainsi que le s
 msgid "Debug menu"
 msgstr "Menu de débogage"
 
-msgid "Enable the F10 (Ctrl+F10 on macOS) debug menu shortcut for developer tools and world repair. Off by default."
-msgstr "Active le raccourci F10 (Ctrl+F10 sur macOS) du menu de débogage pour les outils développeur et la réparation du monde. Désactivé par défaut."
+msgid "Enable the F10 (Ctrl+F10 on macOS) debug menu shortcut for developer tools and world repair. On by default."
+msgstr "Active le raccourci F10 (Ctrl+F10 sur macOS) du menu de débogage pour les outils développeur et la réparation du monde. Activé par défaut."
 
 msgid "Toggle Console"
 msgstr "Afficher/masquer la console"

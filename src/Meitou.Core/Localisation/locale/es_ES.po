@@ -13342,8 +13342,8 @@ msgstr "Muestra charcos, manchas y salpicaduras de sangre, así como sangre en a
 msgid "Debug menu"
 msgstr "Menú de depuración"
 
-msgid "Enable the F10 (Ctrl+F10 on macOS) debug menu shortcut for developer tools and world repair. Off by default."
-msgstr "Activa el atajo F10 (Ctrl+F10 en macOS) del menú de depuración para herramientas de desarrollo y reparación del mundo. Desactivado por defecto."
+msgid "Enable the F10 (Ctrl+F10 on macOS) debug menu shortcut for developer tools and world repair. On by default."
+msgstr "Activa el atajo F10 (Ctrl+F10 en macOS) del menú de depuración para herramientas de desarrollo y reparación del mundo. Activado por defecto."
 
 msgid "Toggle Console"
 msgstr "Alternar consola"
