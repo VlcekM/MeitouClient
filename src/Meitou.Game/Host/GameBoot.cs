@@ -717,6 +717,7 @@ sealed class GameBoot(GameHost host, NewGameStart? start) : IDisposable
         host.Loader.AwaitLoading(navmesh);
         host.Transitions.SettleNewWorld();
         host.Saves.FinishLoadNotice(summary);
+        host.Saves.PauseAfterLoad();
     }
 
     #endregion
