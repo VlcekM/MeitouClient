@@ -962,6 +962,24 @@ public sealed partial class MedicalState
     }
 
     /// <summary>
+    /// The sum of the fitted prosthetics' <c>unarmed damage bonus</c> (<see cref="LimbReplacement.UnarmedDamageBonus"/>, truncated to an int as the
+    /// original stores and displays it) across arms and legs.
+    /// </summary>
+    public int UnarmedDamageBonus
+    {
+        get
+        {
+            int bonus = 0;
+            foreach (var p in _parts)
+            {
+                if (p.Limb == LimbState.Replaced && p.Replacement is { } r && p.Template.Type is BodyPartType.Arm or BodyPartType.Leg)
+                    bonus += r.UnarmedDamageBonus(p.ReplacementQuality);
+            }
+            return bonus;
+        }
+    }
+
+    /// <summary>
     /// The product of the fitted prosthetics' multipliers for <paramref name="stat"/>, over the legs or over the arms.
     /// </summary>
     float ItemFactor(StatsEnumerated stat, bool legs)

@@ -312,7 +312,7 @@ public sealed partial class CombatSystem
         float str = Eff(ac, StatsEnumerated.Strength);
         var packet = fighter.Unarmed
             ? DamageFormulas.UnarmedPacket(UnarmedRating(world, a, ac, fighter), ac.Stats!.ScaledToughness, str, fighter.FistsItem, kind,
-                race.StringId, fighter.DamageOutput, _combat)
+                race.StringId, fighter.DamageOutput, _combat, LimbUnarmedBonus(world, ac.Medical!))
             : DamageFormulas.Packet(skill, dex, str, fighter.Weapon!, kind, race.StringId, fighter.DamageOutput, _combat);
 
         return Powered(packet, tech, blow);

@@ -190,6 +190,12 @@ sealed class WorldSwitch(Func<UserConfig, bool> setting, Action<UserConfig, bool
         w => w.FullBagStoreEatFix, (w, on) => w.FullBagStoreEatFix = on);
 
     /// <summary>
+    /// "Prosthetic unarmed damage bonus" (<see cref="UserConfig.FixLimbUnarmedDamage"/>, <see cref="World.LimbUnarmedDamageFix"/>).
+    /// </summary>
+    internal static readonly WorldSwitch LimbUnarmedDamage = new(c => c.FixLimbUnarmedDamage, (c, on) => c.FixLimbUnarmedDamage = on,
+        w => w.LimbUnarmedDamageFix, (w, on) => w.LimbUnarmedDamageFix = on);
+
+    /// <summary>
     /// "Talk across shop counters" (<see cref="UserConfig.CounterTalk"/>, <see cref="World.CounterTalk"/>).
     /// </summary>
     internal static readonly WorldSwitch CounterTalk = new(c => c.CounterTalk, (c, on) => c.CounterTalk = on,
@@ -263,7 +269,7 @@ sealed class WorldSwitch(Func<UserConfig, bool> setting, Action<UserConfig, bool
         BenchFacing, SeatBeds, BedNodes, WokenCarry, KidnapRescue, FollowerDefence, PrisonPose, CagedAnimals, BagSearch,
         PickUpTheft, MissingMaterials, FetchAll, KeepMaterials, CoveredUpgrade, FreedSlaves,
         SleepersStay, RepairBeds, ResearchOrder, AnimalStayClose, AnimalBed, RelaxWithLeader, TalkOverStarter, RobotReply, FreedThanks, HungerFloor, ShopRestockClear,
-        SlaveSale, StealthKoRetaliation, HungryRobotsEat, FullBagStoreEat, CounterTalk, AnimalsEatLimbs, KeepGroupSpeedInCombat,
+        SlaveSale, StealthKoRetaliation, HungryRobotsEat, FullBagStoreEat, LimbUnarmedDamage, CounterTalk, AnimalsEatLimbs, KeepGroupSpeedInCombat,
         TakeIntoBackpack, DropFromLoot, RotateItems, FullHaulLoads,
         CarryUnstoredOutput, CopperDrills, StockBuildings, Luckyren,
     ];

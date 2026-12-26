@@ -101,10 +101,17 @@ public static class DamageFormulas
     /// toughness + strength + 10), at least 1; blunt share g = lerp(rating x 0.01, 1, 0.4); blunt = g x total, cut = (1 - g) x total. Toughness is
     /// the stat times the read-time scale (no multiplier row); strength is the effective strength. No term is halved.
     /// </summary>
-    public static (float Cut, float Blunt) Unarmed(float rating, float toughness, float strength, CombatConstants c)
+    public static (float Cut, float Blunt) Unarmed(float rating, float toughness, float strength, CombatConstants c) =>
+        Unarmed(rating, toughness, strength, c, 0);
+
+    /// <summary>
+    /// As <see cref="Unarmed(float, float, float, CombatConstants)"/>, adding <paramref name="damageBonus"/> (the fitted prosthetics'
+    /// <c>unarmed damage bonus</c> when <see cref="World.LimbUnarmedDamageFix"/> is on) to the total before splitting cut and blunt.
+    /// </summary>
+    public static (float Cut, float Blunt) Unarmed(float rating, float toughness, float strength, CombatConstants c, float damageBonus)
     {
         float f = Lerp(rating * 0.01f, 0.25f, 1f);
-        float total = MathF.Max(1, f * (c.UnarmedDamageMult * toughness + strength + 10));
+        float total = MathF.Max(1, f * (c.UnarmedDamageMult * toughness + strength + 10) + damageBonus);
         float g = Lerp(rating * 0.01f, 1f, 0.4f);
 
         return ((1 - g) * total, g * total);
@@ -141,8 +148,9 @@ public static class DamageFormulas
     }
 
     /// <summary>
-    /// The packet of a fist: cut and blunt from <see cref="Unarmed"/> (<paramref name="rating"/> from <see cref="UnarmedRating"/>), no pierce, no
-    /// stun, the fists item's bleed multiplier and penetration (1 and 0 without one).
+    /// The packet of a fist: cut and blunt from <see cref="Unarmed(float, float, float, CombatConstants)"/> (<paramref name="rating"/> from
+    /// <see cref="UnarmedRating(float, float, float, float, float)"/>), no pierce, no stun, the fists item's bleed multiplier and penetration
+    /// (1 and 0 without one).
     /// </summary>
     public static DamagePacket UnarmedPacket(
         float rating,
@@ -152,9 +160,25 @@ public static class DamageFormulas
         TargetKind kind,
         string? targetRace,
         float damageOutput,
-        CombatConstants c)
+        CombatConstants c) =>
+        UnarmedPacket(rating, toughness, strength, fists, kind, targetRace, damageOutput, c, 0);
+
+    /// <summary>
+    /// As <see cref="UnarmedPacket(float, float, float, WeaponInstance?, TargetKind, string?, float, CombatConstants)"/>, adding
+    /// <paramref name="damageBonus"/> to the fist blow's total before splitting cut and blunt and applying multipliers.
+    /// </summary>
+    public static DamagePacket UnarmedPacket(
+        float rating,
+        float toughness,
+        float strength,
+        WeaponInstance? fists,
+        TargetKind kind,
+        string? targetRace,
+        float damageOutput,
+        CombatConstants c,
+        float damageBonus)
     {
-        var (cut, blunt) = Unarmed(rating, toughness, strength, c);
+        var (cut, blunt) = Unarmed(rating, toughness, strength, c, damageBonus);
         float scale =
             GeneralMultiplier(damageOutput) * (fists is null ? 1 : KindMultiplier(fists.Data, kind) * RaceMultiplier(fists.Data, targetRace));
 

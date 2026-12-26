@@ -293,13 +293,19 @@ public sealed partial class LockSystem
     /// One swing at a door (<c>FUN_14029d690</c>): true when it broke the door.
     /// </summary>
     bool Hit(World world, Fixture door, CharacterCold c)
-            => Damage(world, door, Packet(c) is var (cut, blunt, animal) ? BlowDamage(cut, blunt, animal) : 20);
+            => Damage(world, door, Packet(world, c) is var (cut, blunt, animal) ? BlowDamage(cut, blunt, animal) : 20);
 
     /// <summary>
     /// The cut and blunt damage of a basher's blow (its weapon's or fists' packet) and whether it is an animal's; null without the combat constants
     /// (every swing then does the minimum).
     /// </summary>
-    public (float Cut, float Blunt, bool Animal)? Packet(CharacterCold c)
+    public (float Cut, float Blunt, bool Animal)? Packet(CharacterCold c) => Packet(null, c);
+
+    /// <summary>
+    /// As <see cref="Packet(CharacterCold)"/>, adding the fitted prosthetics' <c>unarmed damage bonus</c> when <paramref name="world"/> is set and
+    /// <see cref="World.LimbUnarmedDamageFix"/> is on.
+    /// </summary>
+    public (float Cut, float Blunt, bool Animal)? Packet(World? world, CharacterCold c)
     {
         if (CombatConstants is not { } k || c.Fighter is not { } f || c.Stats is not { } stats || c.Medical is not { } med)
             return null;
@@ -307,8 +313,9 @@ public sealed partial class LockSystem
         float str = CombatSystem.Eff(c, StatsEnumerated.Strength);
         float fists = DamageFormulas.UnarmedRating(stats[StatsEnumerated.MartialArts], f.UnarmedBonus, med.DustAttackPenalty, f.EncumbranceFactor,
             stats.Scale);
+        float limbBonus = world is null ? 0 : CombatSystem.LimbUnarmedBonus(world, med);
         var packet = f.Unarmed
-            ? DamageFormulas.UnarmedPacket(fists, stats.ScaledToughness, str, f.FistsItem, TargetKind.Human, null, f.DamageOutput, k)
+            ? DamageFormulas.UnarmedPacket(fists, stats.ScaledToughness, str, f.FistsItem, TargetKind.Human, null, f.DamageOutput, k, limbBonus)
             : DamageFormulas.Packet(CombatSystem.WeaponSkillLevel(c, f), CombatSystem.Eff(c, StatsEnumerated.Dexterity), str, f.Weapon!,
                 TargetKind.Human, null, f.DamageOutput, k);
         return (packet.Cut, packet.Blunt, f.IsAnimal);

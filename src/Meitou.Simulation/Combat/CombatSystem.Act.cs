@@ -71,7 +71,7 @@ public sealed partial class CombatSystem
         float str = Eff(c, StatsEnumerated.Strength);
         return (f.Unarmed
             ? DamageFormulas.UnarmedPacket(UnarmedRating(world, slot, c, f), c.Stats.ScaledToughness, str, f.FistsItem,
-                TargetKind.None, null, f.DamageOutput, _combat)
+                TargetKind.None, null, f.DamageOutput, _combat, LimbUnarmedBonus(world, c.Medical))
             : DamageFormulas.Packet(WeaponSkillLevel(c, f), Eff(c, StatsEnumerated.Dexterity), str, f.Weapon!,
                 TargetKind.None, null, f.DamageOutput, _combat)).Sum;
     }
@@ -104,6 +104,12 @@ public sealed partial class CombatSystem
     internal static float UnarmedRating(World world, int slot, CharacterCold c, Fighter fighter) =>
         DamageFormulas.UnarmedRating(c.Stats![StatsEnumerated.MartialArts], IndoorsAttackBonus(fighter.UnarmedBonus, IndoorsMod(world, slot, fighter)),
             c.Medical!.DustAttackPenalty, fighter.EncumbranceFactor, c.Stats.Scale);
+
+    /// <summary>
+    /// The fitted prosthetics' summed <c>unarmed damage bonus</c> when <see cref="World.LimbUnarmedDamageFix"/> is on, else 0.
+    /// </summary>
+    internal static float LimbUnarmedBonus(World world, MedicalState medical) =>
+        world.LimbUnarmedDamageFix ? medical.UnarmedDamageBonus : 0;
 
     /// <summary>
     /// The worn gear's factor of a stat for the readers outside the stat getter (the carry rolls): <c>ranged skill mult</c> for crossbows,

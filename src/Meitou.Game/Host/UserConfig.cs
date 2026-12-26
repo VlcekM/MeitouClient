@@ -1244,6 +1244,13 @@ sealed class UserConfig
     [WorldSetting]
     public bool FixFullBagStoreEat { get; set; } = true;
     /// <summary>
+    /// Fitted prosthetics add their <c>unarmed damage bonus</c> to martial arts attacks (Fixes settings,
+    /// <see cref="Simulation.World.LimbUnarmedDamageFix"/>; off: shown on the item tooltip but never applied, as in the game;
+    /// docs/optional-fixes.md "Prosthetic unarmed damage bonus does nothing").
+    /// </summary>
+    [WorldSetting]
+    public bool FixLimbUnarmedDamage { get; set; } = true;
+    /// <summary>
     /// A shopkeeper at its counter is talked to from the counter's front (Gameplay settings, Meitou; off: the game's talk reach, so the customer
     /// walks round behind the counter; <c>World.CounterTalk</c>).
     /// </summary>

@@ -13481,3 +13481,9 @@ msgstr "Avant-postes, entretien et expiration"
 
 msgid "Active player outposts pay daily upkeep by tier at midnight while online (no debt; check Plots -> Fee ledger). Standalone camp items, standalone furniture outside buildings or outposts, and empty build plans expire after 72 in-game hours once vacant, including containers and their contents. Dissolved clan ruins expire after 72 real hours if unclaimed, empty outposts are removed, and servers can auto-dismantle inactive solo factions' buildings into a claimable stash."
 msgstr "Les avant-postes actifs paient un entretien quotidien selon leur niveau à minuit lorsque vous êtes en ligne (sans dette ; voir Parcelles -> Registre des frais). Les objets de campement, les meubles isolés hors bâtiment ou avant-poste et les plans vides expirent après 72 heures de jeu sans occupation, conteneurs et contenu inclus. Les ruines de clans dissous expirent après 72 heures réelles si non réclamées, les avant-postes vides sont supprimés et les serveurs peuvent démonter les bâtiments de factions solo inactives dans une réserve récupérable."
+
+msgid "Prosthetic unarmed damage bonus"
+msgstr "Bonus de dégâts à mains nues des prothèses"
+
+msgid "Fitted prosthetics add their unarmed damage bonus to martial arts attacks. In the game the stat is shown on the item tooltip but never applied."
+msgstr "Les prothèses équipées ajoutent leur bonus de dégâts à mains nues aux attaques d'arts martiaux. Dans le jeu, cette statistique apparaît dans l'infobulle de l'objet mais n'est jamais appliquée."

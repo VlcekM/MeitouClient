@@ -1342,6 +1342,11 @@ sealed class GamePages(SettingsMenu menu)
             + "In the game the take needs room, so a bag filled with anything (ore, bars, crops) leaves the character idle and hungry.",
             Toggle: new("Eat from a food store with a full bag", () => menu.WorldConfig.FixFullBagStoreEat,
                 v => menu.SetWorldSwitch(WorldSwitch.FullBagStoreEat, v), Remaster: true, OnOff: true)));
+        result.Add(new("Prosthetic unarmed damage bonus",
+            "Fitted prosthetics add their unarmed damage bonus to martial arts attacks. "
+            + "In the game the stat is shown on the item tooltip but never applied.",
+            Toggle: new("Prosthetic unarmed damage bonus", () => menu.WorldConfig.FixLimbUnarmedDamage,
+                v => menu.SetWorldSwitch(WorldSwitch.LimbUnarmedDamage, v), Remaster: true, OnOff: true)));
         result.Add(new("Guards spare their own",
             "Slavers and other cage guards leave their own faction's people in their cages alone instead of making them slaves. "
             + "In the game they enslave them too. Arrests that end in slavery are not affected.",

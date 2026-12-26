@@ -795,6 +795,12 @@ public sealed partial class World : IDisposable
     /// </summary>
     public bool FullBagStoreEatFix { get; set; } = true;
     /// <summary>
+    /// Fitted prosthetics add their <c>unarmed damage bonus</c> (<see cref="Bodies.MedicalState.UnarmedDamageBonus"/>) to martial arts blows
+    /// (Fixes settings, Meitou); off, the bonus is shown on the tooltip but ignored, as in the game
+    /// (docs/optional-fixes.md "Prosthetic unarmed damage bonus does nothing").
+    /// </summary>
+    public bool LimbUnarmedDamageFix { get; set; } = true;
+    /// <summary>
     /// Multiplayer's Learn in place (the server's <c>--learn-in-place</c>, Meitou, off by default; docs/game/loot-recovery.md "Learn in place"): a blueprint or map item is read
     /// where it lies, for the reader's faction, and never moves (<see cref="Trading.BlueprintReading"/>); off, they are taken and read as in the game.
     /// </summary>

@@ -25,6 +25,7 @@ Unarmed (stat-set category 5, the FISTS item for a person): rating R = lerp(e,0.
 `FUN_140884ee0` sets `dl` = 1 before its jump, the defence rating `FUN_140886290` goes through it), so an unarmed fighter's attack, defence and damage rating are this one number (**Verified**, disassembly);
 total = max(1, lerp(R/100,0.25,1) x (`unarmed damage mult` x toughness x scale + str + 10)) with no halving of any term; blunt share lerp(R/100,1,0.4), the rest cut; no pierce.
 The kind/race/general multipliers, bleed and penetration are the FISTS item's. Stumble threshold toughness*m*0.52 plus state eligibility.
+With Fixes "Prosthetic unarmed damage bonus" (`World.LimbUnarmedDamageFix`, on by default), Meitou adds `MedicalState.UnarmedDamageBonus` to the total before clamping and splitting cut/blunt ([optional-fixes](../optional-fixes.md#prosthetic-unarmed-damage-bonus-does-nothing)).
 
 ## Techniques, block and dodge
 

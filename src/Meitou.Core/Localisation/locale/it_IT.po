@@ -13481,3 +13481,9 @@ msgstr "Avamposti, manutenzione e scadenza"
 
 msgid "Active player outposts pay daily upkeep by tier at midnight while online (no debt; check Plots -> Fee ledger). Standalone camp items, standalone furniture outside buildings or outposts, and empty build plans expire after 72 in-game hours once vacant, including containers and their contents. Dissolved clan ruins expire after 72 real hours if unclaimed, empty outposts are removed, and servers can auto-dismantle inactive solo factions' buildings into a claimable stash."
 msgstr "Gli avamposti attivi pagano una manutenzione giornaliera per livello a mezzanotte mentre sei online (senza debiti; vedi Lotti -> Registro spese). Oggetti da campo, mobili isolati fuori da edifici o avamposti e progetti vuoti scadono dopo 72 ore di gioco se inutilizzati, inclusi contenitori e contenuto. Le rovine di clan sciolti scadono dopo 72 ore reali se non reclamate, gli avamposti vuoti vengono rimossi e i server possono smantellare gli edifici di fazioni singole inattive in una scorta riscattabile."
+
+msgid "Prosthetic unarmed damage bonus"
+msgstr "Bonus danno senz'armi delle protesi"
+
+msgid "Fitted prosthetics add their unarmed damage bonus to martial arts attacks. In the game the stat is shown on the item tooltip but never applied."
+msgstr "Le protesi installate aggiungono il loro bonus al danno senz'armi agli attacchi di arti marziali. Nel gioco il valore è mostrato nel tooltip dell'oggetto ma non viene mai applicato."

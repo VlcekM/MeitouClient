@@ -34,7 +34,7 @@ public sealed partial class CombatSystem
         float str = Eff(ac, StatsEnumerated.Strength);
         var packet = fighter.Unarmed
             ? DamageFormulas.UnarmedPacket(UnarmedRating(world, a, ac, fighter), ac.Stats.ScaledToughness, str, fighter.FistsItem, kind,
-                race.StringId, fighter.DamageOutput, _combat)
+                race.StringId, fighter.DamageOutput, _combat, LimbUnarmedBonus(world, ac.Medical))
             : DamageFormulas.Packet(skill, Eff(ac, StatsEnumerated.Dexterity), str, fighter.Weapon!, kind, race.StringId,
                 fighter.DamageOutput, _combat);
         if (!world.CombatHitFilters.Pass(world, CombatHitSource.Execution, table.IdOf(a), table.IdOf(d), 0, blow, true, ref packet)) return false;

@@ -308,3 +308,13 @@ original's behaviour), or is to get one.
   navmesh counts it shut) stops the line of fire, the closing ray and bolts as a building does, an upright rectangle at its closed place
   (`GateLeaves`, `CombatSystem.ShotHit`): a crossbowman walks closer instead, a turret holds, a bolt lands on the leaf. Other doors and sight are
   unchanged. The server's value rules in multiplayer. Off keeps the original's shots.
+
+## Prosthetic unarmed damage bonus does nothing
+
+- **Original** (**Verified** in `docs/game/character-stats.md` "Limb replacements and robots" and `docs/game/combat.md` "Weapons and damage"): a
+  LIMB_REPLACEMENT's `unarmed damage bonus` (and `unarmed damage bonus 1`) is read into the limb item and shown on its tooltip as
+  `-Unarmed damage bonus`, but no unarmed combat formula reads it.
+- **Fix** (Fixes setting "Prosthetic unarmed damage bonus", `World.LimbUnarmedDamageFix`, on by default): `MedicalState.UnarmedDamageBonus` sums the
+  truncated int bonus across all fitted arm and leg prosthetics, and `DamageFormulas.Unarmed` adds it to the fist blow's total before clamping to 1,
+  splitting cut and blunt, and applying multipliers (used by combat hits, executions, door bashes and the HUD damage figure). Off leaves the bonus
+  unused, as in the game.

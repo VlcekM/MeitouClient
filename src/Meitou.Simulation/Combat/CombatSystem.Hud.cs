@@ -40,7 +40,8 @@ public sealed partial class CombatSystem
         float str = Eff(cold, StatsEnumerated.Strength);
         float dex = Eff(cold, StatsEnumerated.Dexterity);
         float tough = stats.ScaledToughness;
-        var fists = DamageFormulas.Unarmed(UnarmedRating(world, slot, cold, fighter), tough, str, _combat);
+        var fists = DamageFormulas.Unarmed(UnarmedRating(world, slot, cold, fighter), tough, str, _combat,
+            LimbUnarmedBonus(world, cold.Medical));
         float cut = fists.Cut, blunt = fists.Blunt;
         if (!fighter.Unarmed)
         {
