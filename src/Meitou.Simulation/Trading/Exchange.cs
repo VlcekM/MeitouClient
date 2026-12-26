@@ -2126,18 +2126,22 @@ sealed class Counter(PlayerFaction owner)
         if (!Enabled || Suspended) return [];
 
         var terms = new List<ExchangeTerm>();
-        foreach (var pair in _orders)
+        var activeOrders = _orders
+            .Where(pair => !IsExpired(pair.Value, now, expiryDays))
+            .Select(pair => (pair.Key, Bid: pair.Value, Count: EffectiveOrderCount(pair.Value, owner, hideUnfunded)))
+            .Where(entry => entry.Count > 0)
+            .OrderBy(entry => entry.Bid.Name, StringComparer.OrdinalIgnoreCase)
+            .ThenByDescending(entry => entry.Key.QualityGrade)
+            .ThenByDescending(entry => entry.Key.ExactQuality)
+            .ThenByDescending(entry => entry.Bid.Price)
+            .ThenBy(entry => entry.Key.Record, StringComparer.Ordinal);
+        foreach (var (key, bid, count) in activeOrders)
         {
-            if (IsExpired(pair.Value, now, expiryDays)) continue;
-
-            int count = EffectiveOrderCount(pair.Value, owner, hideUnfunded);
-            if (count <= 0) continue;
-
-            terms.Add(new ExchangeTerm(ExchangeRowKind.ShopBuyOrder, pair.Value.Name,
-                FormatOrderDetail(pair.Value.Price, count, pair.Value.Type, pair.Key.QualityGrade, pair.Key.ExactQuality))
+            terms.Add(new ExchangeTerm(ExchangeRowKind.ShopBuyOrder, bid.Name,
+                FormatOrderDetail(bid.Price, count, bid.Type, key.QualityGrade, key.ExactQuality))
             {
-                Record = pair.Key.Record,
-                QualityGrade = pair.Key.QualityGrade,
+                Record = key.Record,
+                QualityGrade = key.QualityGrade,
             });
         }
 
@@ -2168,7 +2172,14 @@ sealed class Counter(PlayerFaction owner)
                 _ => SellToTownsfolk = !SellToTownsfolk, "", "", 0, ShopQuality.Any, null);
 
             var stockGradeCounts = CountByRecordGrade(stocks);
-            foreach (var item in stocks.SelectMany(s => Goods(s.Grid)).Concat(bags.SelectMany(Goods)).DistinctBy(ItemRecordGrade))
+            var localItems = stocks
+                .SelectMany(s => Goods(s.Grid))
+                .Concat(bags.SelectMany(Goods))
+                .DistinctBy(ItemRecordGrade)
+                .OrderBy(item => item.ShownName(), StringComparer.OrdinalIgnoreCase)
+                .ThenByDescending(item => ShopQuality.GradeOf(item.Type, item.GearLevel))
+                .ThenBy(item => item.Record, StringComparer.Ordinal);
+            foreach (var item in localItems)
             {
                 string key = item.Record;
                 var itemType = item.Type;
@@ -2189,24 +2200,41 @@ sealed class Counter(PlayerFaction owner)
             }
 
             var priceCounts = CountByPriceKey(stocks);
-            foreach (var (priceKey, price) in _prices)
+            var activePrices = _prices
+                .Where(pair => pair.Value > 0)
+                .Select(pair =>
+                {
+                    var record = data?.Db.Find(pair.Key.Record);
+                    return (
+                        Key: pair.Key,
+                        Price: pair.Value,
+                        Name: record?.Name ?? pair.Key.Record,
+                        Type: record?.Type ?? FcsRecordType.Item
+                    );
+                })
+                .OrderBy(entry => entry.Name, StringComparer.OrdinalIgnoreCase)
+                .ThenByDescending(entry => entry.Key.QualityGrade)
+                .ThenByDescending(entry => entry.Key.ExactQuality)
+                .ThenByDescending(entry => entry.Price)
+                .ThenBy(entry => entry.Key.Record, StringComparer.Ordinal);
+            foreach (var entry in activePrices)
             {
-                if (price <= 0) continue;
-
-                var captured = priceKey;
-                var record = data?.Db.Find(captured.Record);
-                string name = record?.Name ?? captured.Record;
-                var itemType = record?.Type ?? FcsRecordType.Item;
-                string detail = FormatPriceDetail(price, itemType, captured.QualityGrade, captured.ExactQuality);
+                var captured = entry.Key;
+                string detail = FormatPriceDetail(entry.Price, entry.Type, captured.QualityGrade, captured.ExactQuality);
                 int matchingStock = priceCounts.GetValueOrDefault(captured);
-                add(ExchangeRowKind.ShopRemovePrice, name, Loc.Tr("Clear"), _ => _prices.Remove(captured), detail, captured.Record, matchingStock,
-                    captured.QualityGrade, null);
+                add(ExchangeRowKind.ShopRemovePrice, entry.Name, Loc.Tr("Clear"), _ => _prices.Remove(captured), detail, captured.Record,
+                    matchingStock, captured.QualityGrade, null);
             }
 
-            foreach (var (orderKey, bid) in _orders)
+            var activeOrders = _orders
+                .Where(pair => pair.Value.Count > 0 && pair.Value.Price > 0 && !IsExpired(pair.Value, now, expiryDays))
+                .OrderBy(pair => pair.Value.Name, StringComparer.OrdinalIgnoreCase)
+                .ThenByDescending(pair => pair.Key.QualityGrade)
+                .ThenByDescending(pair => pair.Key.ExactQuality)
+                .ThenByDescending(pair => pair.Value.Price)
+                .ThenBy(pair => pair.Key.Record, StringComparer.Ordinal);
+            foreach (var (orderKey, bid) in activeOrders)
             {
-                if (bid.Count <= 0 || bid.Price <= 0 || IsExpired(bid, now, expiryDays)) continue;
-
                 var captured = orderKey;
                 string detail = FormatOrderDetail(bid.Price, bid.Count, bid.Type, captured.QualityGrade, captured.ExactQuality);
                 add(ExchangeRowKind.ShopRemoveOrder, bid.Name, Loc.Tr("Remove"), _ =>
@@ -2221,31 +2249,58 @@ sealed class Counter(PlayerFaction owner)
 
         if (!Enabled || Suspended || Exchange.IsAbandoned(world, owner, now)) return;
 
+        var forSale = new List<(Inventory Source, ItemInstance Item, SalePriceKey PriceKey, int Price, sbyte Grade, string Name)>();
         foreach (var (source, _) in stocks)
         {
-            var capturedSource = source;
             foreach (var item in Goods(source))
             {
                 if (!TryGetSalePrice(item, out var priceKey, out int price)) continue;
 
-                var capturedPriceKey = priceKey;
                 sbyte grade = (sbyte)ShopQuality.GradeOf(item.Type, item.GearLevel);
-                add(ExchangeRowKind.ShopBuy, ShopQuality.LabelWithGrade(item), Loc.Tr("Buy"),
-                    _ => Fill(world, seat, site, stocks, capturedSource, item, default, capturedPriceKey, price, true), "c." + price, item.Record,
-                    stockCounts.GetValueOrDefault(item.Record), grade, Offer.ItemView(world, data, item, item.Quantity, owner.Index));
+                forSale.Add((source, item, priceKey, price, grade, item.ShownName()));
             }
         }
 
+        foreach (var entry in forSale
+            .OrderBy(e => e.Name, StringComparer.OrdinalIgnoreCase)
+            .ThenByDescending(e => e.Grade)
+            .ThenByDescending(e => e.Price)
+            .ThenBy(e => e.Item.Record, StringComparer.Ordinal))
+        {
+            var capturedSource = entry.Source;
+            var capturedItem = entry.Item;
+            var capturedPriceKey = entry.PriceKey;
+            int capturedPrice = entry.Price;
+            add(ExchangeRowKind.ShopBuy, ShopQuality.LabelWithGrade(capturedItem), Loc.Tr("Buy"),
+                _ => Fill(world, seat, site, stocks, capturedSource, capturedItem, default, capturedPriceKey, capturedPrice, true),
+                "c." + capturedPrice, capturedItem.Record, stockCounts.GetValueOrDefault(capturedItem.Record), entry.Grade,
+                Offer.ItemView(world, data, capturedItem, capturedItem.Quantity, owner.Index));
+        }
+
+        var sellable = new List<(ItemInstance Item, BuyOrderKey OrderKey, BuyOrder Bid, int EffectiveCount, sbyte Grade, string Name)>();
         foreach (var item in bags.SelectMany(Goods))
         {
             if (!TryMatchOrder(item, now, expiryDays, hideUnfunded, out var orderKey, out var bid, out int effectiveCount)) continue;
 
-            var capturedKey = orderKey;
             sbyte grade = (sbyte)ShopQuality.GradeOf(item.Type, item.GearLevel);
-            string detail = FormatOrderDetail(bid.Price, effectiveCount, bid.Type, capturedKey.QualityGrade, capturedKey.ExactQuality);
-            add(ExchangeRowKind.ShopSell, ShopQuality.LabelWithGrade(item), Loc.Tr("Sell"),
-                _ => Fill(world, seat, site, stocks, stocks[0].Grid, item, capturedKey, default, bid.Price, false), detail, item.Record,
-                effectiveCount, grade, Offer.ItemView(world, data, item, item.Quantity, seat.Faction.Index));
+            sellable.Add((item, orderKey, bid, effectiveCount, grade, item.ShownName()));
+        }
+
+        foreach (var entry in sellable
+            .OrderBy(e => e.Name, StringComparer.OrdinalIgnoreCase)
+            .ThenByDescending(e => e.Grade)
+            .ThenByDescending(e => e.Bid.Price)
+            .ThenBy(e => e.Item.Record, StringComparer.Ordinal))
+        {
+            var capturedItem = entry.Item;
+            var capturedKey = entry.OrderKey;
+            var capturedBid = entry.Bid;
+            string detail = FormatOrderDetail(capturedBid.Price, entry.EffectiveCount, capturedBid.Type, capturedKey.QualityGrade,
+                capturedKey.ExactQuality);
+            add(ExchangeRowKind.ShopSell, ShopQuality.LabelWithGrade(capturedItem), Loc.Tr("Sell"),
+                _ => Fill(world, seat, site, stocks, stocks[0].Grid, capturedItem, capturedKey, default, capturedBid.Price, false), detail,
+                capturedItem.Record, entry.EffectiveCount, entry.Grade, Offer.ItemView(world, data, capturedItem, capturedItem.Quantity,
+                    seat.Faction.Index));
         }
     }
 

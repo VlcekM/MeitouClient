@@ -1645,7 +1645,8 @@ opens its trade menu, and holding right-click still offers `Trade`, `Inventory`,
 singleplayer (for townsfolk sales and custom prices) and multiplayer (for player trading as well). The faction's owner and leaders enable it,
 toggle `Sell to townsfolk` (off by default), and set per-item, per-quality sale prices (exact quality wins, then highest matching minimum grade,
 then any-quality fallback) and buy limits from sample goods in the counter, selected inventories, or the all-items catalog; active sale prices
-(each counting the stocked units that resolve to it) and buy orders are listed in the right column with Clear / Remove actions. Zero stops a listing. When `Sell to townsfolk` is enabled, NPC shoppers
+(each counting the stocked units that resolve to it) and buy orders are listed in the right column with Clear / Remove actions, sorted A-Z by item name
+and highest quality first (as are the owner's item list and customer rows). Zero stops a listing. When `Sell to townsfolk` is enabled, NPC shoppers
 (`NpcTrade`) buy from the counter and its linked shop-stock storages and pay the counter's custom quality-specific sale price (falling back to the
 built-in market price when unpriced). Customers in reach buy or sell one unit per click, including at closed outposts: the first selected
 character with an open inventory in [trading range](game/economy.md#trading-range) of the counter (40 of its footprint or 60 of its position, as an
