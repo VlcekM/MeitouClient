@@ -125,8 +125,8 @@ do not turn wet fabric and limbs oily/plastic: cloth and underwear cap at `0.06`
 the clothes darker and glossier up to the chest, the shoulders dry. Not ported: KenshiNative's drops and film (a baked drop map, a G-buffer path).
 An animal's body takes the whole absorbance (`deferred/creature.hlsl`: `1 - 2 gloss`, no clothing share; `CharacterShaders.Animal`).
 The original draws the character editor and the portraits with the same materials, so `makeWet` runs there too, never wet but by the water's height. **Verified** (the exe): the
-shared parameter `waterHeightRel` is -1e8 while the character editor is open (`FUN_14082cc10`, the flag of `PlayerInterface::setCharacterEditMode`, 0x1407F4740), so there only a gloss
-over 0.5 changes; a portrait's node stands at the origin of a scene of its own (`RenderToTextureotron::renderCharacter`, 0x14084B890), under the water's 100, so it is darker (up to
+shared parameter `waterHeightRel` is -1e8 while the character editor is open (`FUN_14082cc10`, the flag of `PlayerInterface::setCharacterEditMode`, 0x1407F4740), so there nothing
+is wet: a gloss over 0.5 comes down and a matte body gets up to a fifth brighter; a portrait's node stands at the origin of a scene of its own (`RenderToTextureotron::renderCharacter`, 0x14084B890), under the water's 100, so it is darker (up to
 a fifth) and keeps its gloss. Here: `wetSurface`'s branch for the previews; Meitou's studio light takes the gloss only, its brightness is its own. **Measured** (seven portraits of
 one save against the `portraits_texture.png` the original wrote, the key light): 0.88 to 1.08 of the original's brightness, 1.05 to 1.26 without the water. **Observed**
 (1.0.68, a body texture without an alpha channel): a soft shine in its editor, sharp highlights in its squad bar portraits, as here.
