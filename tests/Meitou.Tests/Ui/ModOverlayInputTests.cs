@@ -7,7 +7,8 @@ namespace Meitou.Tests.Ui;
 
 /// <summary>
 /// A press over a mod window the native Meitou HUD draws over its docks goes to the window, not to the HUD under it
-/// (<see cref="PlayerInterface.HudComposerTakesPointer"/>, <see cref="PlayerInterface.TopIsModOverlay"/>).
+/// (<see cref="PlayerInterface.HudComposerTakesPointer"/>, <see cref="PlayerInterface.TopIsModOverlay"/>), and the game's windows drawn over a
+/// mod window take Esc before it (<see cref="PlayerInterface.WindowsOverModOverlays"/>).
 /// </summary>
 public class ModOverlayInputTests
 {
@@ -75,5 +76,16 @@ public class ModOverlayInputTests
         Assert.Equal(0, MyGuiPresentation.HitIndex(controls, 25, 25));
         Assert.Equal(-1, MyGuiPresentation.HitIndex(controls, 180, 180));
         Assert.Same(over, MyGuiPresentation.HitTest(controls, 75, 75));
+    }
+
+    [Fact]
+    public void TheGamesWindowsAreOnTopOfModOverlaysUnlessAFaithfulPopupCoversThem()
+    {
+        var hud = ModWindow();
+        var popup = hud.Select(c => c with { Properties = new Dictionary<string, string>(c.Properties) { [UiHost.LayerProperty] = "Popup" } }).ToList();
+
+        Assert.True(PlayerInterface.WindowsOverModOverlays(nativeHud: true, popup));    // the Meitou HUD draws its windows over every layer
+        Assert.True(PlayerInterface.WindowsOverModOverlays(nativeHud: false, hud));     // a HUD-layer window lies under the Faithful screens
+        Assert.False(PlayerInterface.WindowsOverModOverlays(nativeHud: false, popup));  // a Faithful popup overlay lies over them
     }
 }
