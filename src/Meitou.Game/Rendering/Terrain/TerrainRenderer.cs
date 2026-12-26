@@ -1235,14 +1235,8 @@ public sealed unsafe class TerrainRenderer : IDisposable
     {
         if (_lateNear is not { } near) return null;
 
-        int x0 = Math.Max((int)MathF.Floor((near.X + 1) * 0.5f * targets.Width) - 4, 0);
-        int y0 = Math.Max((int)MathF.Floor((near.Y + 1) * 0.5f * targets.Height) - 4, 0);
-        int x1 = Math.Min((int)MathF.Ceiling((near.Z + 1) * 0.5f * targets.Width) + 4, targets.Width);
-        int y1 = Math.Min((int)MathF.Ceiling((near.W + 1) * 0.5f * targets.Height) + 4, targets.Height);
-        if (x1 <= x0 || y1 <= y0) return null;
-        if (!_gpu.RenderTargetsBottomUp) (y0, y1) = (targets.Height - y1, targets.Height - y0);
-
-        return new PixelRect(x0, y0, (uint)(x1 - x0), (uint)(y1 - y0));
+        var rect = PixelRect.OfClip(near, targets.Width, targets.Height, _gpu.RenderTargetsBottomUp, pad: 4);
+        return rect.Width == 0 || rect.Height == 0 ? null : rect;
     }
 
     /// <summary>

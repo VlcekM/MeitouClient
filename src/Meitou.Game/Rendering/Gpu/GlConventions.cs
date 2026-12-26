@@ -1,3 +1,4 @@
+using System.Numerics;
 using Meitou.Game.Rendering.Frame;
 using Meitou.Game.Rendering.Gpu.Shaders;
 using Silk.NET.Vulkan;
@@ -608,7 +609,25 @@ public enum ColorMask
 /// <summary>
 /// GL's scissor rectangle, in pixels.
 /// </summary>
-public readonly record struct PixelRect(int X, int Y, uint Width, uint Height);
+public readonly record struct PixelRect(int X, int Y, uint Width, uint Height)
+{
+    /// <summary>
+    /// The one way to turn a rectangle (x0, y0, x1, y1) of clip space into a target's pixels: whole pixels outwards, <paramref name="pad"/> more on
+    /// every side, cut to the target (empty when it lies outside). The clip space's y goes up; the target's row 0 is at its bottom
+    /// (<paramref name="bottomUp"/>, <see cref="IGpuContext.RenderTargetsBottomUp"/>, Vulkan) or at its top (Metal). Never write out the scaling and
+    /// the flip at a use.
+    /// </summary>
+    public static PixelRect OfClip(Vector4 rect, int width, int height, bool bottomUp, int pad = 0)
+    {
+        var (low, high) = bottomUp ? (rect.Y, rect.W) : (-rect.W, -rect.Y);
+        int x0 = First(rect.X, width), x1 = Last(rect.Z, width);
+        int y0 = First(low, height), y1 = Last(high, height);
+        return new PixelRect(x0, y0, (uint)Math.Max(x1 - x0, 0), (uint)Math.Max(y1 - y0, 0));
+
+        int First(float clip, int size) => Math.Clamp((int)MathF.Floor((clip + 1) * 0.5f * size) - pad, 0, size);
+        int Last(float clip, int size) => Math.Clamp((int)MathF.Ceiling((clip + 1) * 0.5f * size) + pad, 0, size);
+    }
+}
 
 /// <summary>
 /// GL's viewport: a pixel rectangle with the depth range.

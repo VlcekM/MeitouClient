@@ -205,6 +205,10 @@ Metal uses the same native bindless water programs (including the underwater pas
 Vulkan; there is no Metal-only water fragment. The reflected scene remains mirrored around Y100
 despite waves. Reflect level/range, frustum,
 clip plane, water coverage and reuse age determine work; use original rules in Faithful.
+The image is drawn only inside the rectangle the visible water looks up (`ReflectionPass.WaterRect`, padded): the culling to the water within the
+reflection range, the sky and the fog volumes to the water up to full haze. Outside it the image keeps the fog color it was cleared with, which is
+what water smaller than the rectangle's samples (about 20 pixels apart) mirrors when no other water is beside it. The clouds are still marched for
+the whole image, since their history needs it.
 The game pushes the reflection's lookup sideways by the normal times 60 units over the depth, cut at 4% of the screen (Faithful keeps that). Meitou's
 push is by at most the distance to the waterline (what the water mirrors stands at least that far off) and eases towards 3% instead of being cut.
 **Observed** (Bark's beaches, low views along the shore, the debug run with the mirror switched off removing the marks): with the game's rule the
