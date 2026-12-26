@@ -3864,8 +3864,10 @@ after the unique states are refreshed):
   If the boss becomes due while a wiped home squad is still loaded in its town (including with carried or caged corpses that never decay or
   unload, or before loose-corpse decay), `RemakeWipedHome` splits off its remaining bodies and converts the home into an unloaded regenerating
   stand-in at the town site so it rebuilds with the boss on the next activation.
-  Once its dead are cleared away it stays a stand-in out of the world (`KeepsEmptied`, as a shop squad waiting for its vendor does)
-  rather than being dropped, and is made afresh at its next activation, with the unique once due. Saved, it is a town platoon with no
+  Once its dead are cleared away it stays a stand-in out of the world (`KeepsEmptied`, as a shop squad waiting for its vendor does, pulled back to
+  its home town so a carried-off boss does not strand it in the wild) rather than being dropped, and is made afresh at its next activation, with the
+  unique once due (`HomeOutOfWorld` clears `AwaitsLeave` and returns every matching regenerating stand-in to its town so duplicate or carried-off
+  stand-ins cannot block the return). Saved, it is a town platoon with no
   characters; with the option on, a load makes such a platoon whose template names a returning unique that is timed, away or has no entry (the unique
   table is read before the platoons) a stand-in to be made afresh (`SaveLoader.AwaitsBoss`, as `AwaitsVendor`) instead of leaving it in the
   save, where the unique, once due, would find no home and its entry be erased with no squad left to make it (#2887).

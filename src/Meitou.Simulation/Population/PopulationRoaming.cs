@@ -923,6 +923,11 @@ public sealed partial class PopulationSystem
         KeepCharacters(world, p, squad);
         foreach (var m in squad.Members) { world.Uniques.Left(m); RemoveMember(world, m); }
         BecomeStandIn(world, p, squad);
+        if (p.Pinned && (uint)p.Origin < (uint)_data.Sites.Count)
+        {
+            var site = _data.Sites[p.Origin];
+            p.Position = new Vector2(site.Position.X, site.Position.Z);
+        }
     }
 
     /// <summary>

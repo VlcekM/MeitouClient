@@ -1127,11 +1127,15 @@ public static class SaveLoader
     {
         string template = platoon.SquadTemplate;
 
+        // A captive split off its squad (the "captured NPC" package, FUN_14079c1c0) is made at its own place, its cage's, not with its town (#1271).
+        if (platoon.Record.Strings.GetValueOrDefault("currentPackage") == PopulationSystem.CapturedPackage) return true;
+
+        // A resident with a home building is never a roaming squad; a stale RoamsKey from an older save must not strip its HomeBuilding.
+        if (platoon.Record.Bools.GetValueOrDefault("is resident") && IsResident(platoon)) return false;
+
         // One Meitou saved as roaming roams (SaveCapture.RoamsKey): the package it ran when saved may be the bar's of a town it had stopped in.
         if (platoon.Record.Bools.GetValueOrDefault(SaveCapture.RoamsKey)) return true;
 
-        // A captive split off its squad (the "captured NPC" package, FUN_14079c1c0) is made at its own place, its cage's, not with its town (#1271).
-        if (platoon.Record.Strings.GetValueOrDefault("currentPackage") == PopulationSystem.CapturedPackage) return true;
         if (platoon.Record.Bools.GetValueOrDefault("is resident")) return false;
 
         // `sqt` 1 is the town's resident pool (residents and bar squads, docs/formats/save.md "PLATOON keys"): the platoon belongs to its town,
