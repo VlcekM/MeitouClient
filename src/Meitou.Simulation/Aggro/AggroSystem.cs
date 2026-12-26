@@ -1341,10 +1341,10 @@ public sealed class AggroSystem(FactionRelations relations, AggroSettings? setti
 
     /// <summary>
     /// Tags an existing sense entry of <paramref name="looker"/> for its new fight target <paramref name="target"/> as <see cref="SenseTag.Enemy"/>
-    /// (unless it is the looker's own chained slave, matching <see cref="TagOf"/>). At high game speeds <see cref="World.Every"/> stretches the look
-    /// cadence past <see cref="CombatSystem.PickSeconds"/> (75 ticks at 5x vs 30), so without this a fighter starting on a non-hostile target that
-    /// does not fight back (a crawling slave, an arrest) had its first periodic pick see <see cref="SenseTag.Neutral"/> and drop the target (#1957).
-    /// Serial phases only.
+    /// (unless it is in a cage or the looker's own chained slave, matching <see cref="TagOf"/>). At high game speeds <see cref="World.Every"/>
+    /// stretches the look cadence past <see cref="CombatSystem.PickSeconds"/> (75 ticks at 5x vs 30), so without this a fighter starting on a
+    /// non-hostile target that does not fight back (a crawling slave, an arrest) had its first periodic pick see <see cref="SenseTag.Neutral"/> and
+    /// drop the target (#1957). Serial phases only.
     /// </summary>
     internal void MarkFighting(World world, int looker, int target)
     {
@@ -1352,7 +1352,7 @@ public sealed class AggroSystem(FactionRelations relations, AggroSettings? setti
         if ((uint)looker >= (uint)_slots.Length || _slots[looker].Senses is not { } b) return;
         if ((uint)target >= (uint)table.HighWater || !table.Next[target].Alive) return;
         if (table.Cold(looker) is not { } cold || table.Cold(target) is not { } tc) return;
-        if (tc.SlaveState == 1 && tc.SlaveOwner == cold.Faction && Locks.LockSystem.Chained(tc)) return;
+        if (HeldFast(cold.Faction, tc)) return;
 
         int k = b.IndexOf(target, table.Next[target].Generation);
         if (k < 0) return;
@@ -1367,7 +1367,6 @@ public sealed class AggroSystem(FactionRelations relations, AggroSettings? setti
         if (CharacterFacts.Down(tc) || tc.Medical is { Dead: true }) return;
 
         b.Enemies++;
-        if (tc.IsImprisoned) b.CagedEnemies++;
         if (wasNeutral && b.Neutrals > 0) b.Neutrals--;
 
         float d2 = Vector3.DistanceSquared(table.Next[target].Position, table.Next[looker].Position);
@@ -2048,7 +2047,7 @@ public sealed class AggroSystem(FactionRelations relations, AggroSettings? setti
     /// <summary>
     /// The tags of a sensed character (<c>FUN_1408580d0</c>, docs/game/perception.md "Sense tags"): KO when down or dead
     /// (<see cref="CharacterFacts.Down"/>), imprisoned, and ENEMY when the looker regards it an enemy (<see cref="Regards"/>; one with diplomatic
-    /// status NEUTRAL instead; the looker's own slave NEUTRAL too, <see cref="EnemyUnlessOwnSlave"/>), else ALLY when slot 126
+    /// status NEUTRAL instead; one in a cage and the looker's own slave NEUTRAL too, <see cref="EnemyUnlessHeld"/>), else ALLY when slot 126
     /// (<see cref="CharacterFacts.RegardsFriendly"/>) holds, else NEUTRAL; none of the three on the look its contract's hook spares it
     /// (<see cref="HirerSpares"/>).
     /// </summary>
@@ -2057,14 +2056,14 @@ public sealed class AggroSystem(FactionRelations relations, AggroSettings? setti
         var tags = SenseTag.None;
         if (CharacterFacts.Down(c) || c.Medical is { Dead: true }) tags |= SenseTag.Ko;
         if (c.IsImprisoned) tags |= SenseTag.Imprisoned;
-        if (Fighting(ref s, slot) && !EmployerSide(ref s, slot, c)) return tags | EnemyUnlessOwnSlave(ref s, slot, c);
+        if (Fighting(ref s, slot) && !EmployerSide(ref s, slot, c)) return tags | EnemyUnlessHeld(ref s, slot, c);
 
         // The rest (relations, disguise, squad memory, contracts, campaigns) is worked out again on the looker's full looks only (engine choice, for
-        // the look's cost; FullTags). An enemy since enslaved and chained by the looker's faction is worked out at once (#904).
-        if (s.FullTags || e.Base == SenseTag.None || e.Base == SenseTag.Enemy && OwnChained(ref s, c))
+        // the look's cost; FullTags). An enemy since caged, or enslaved and chained by the looker's faction, is worked out at once (#904, #3838).
+        if (s.FullTags || e.Base == SenseTag.None || e.Base == SenseTag.Enemy && HeldFast(s.Faction, c))
         {
             e.Base = HirerSpares(ref s, slot, c, at) ? SenseTag.None
-                : Regards(ref s, slot, c, at, out bool diplomat) ? diplomat ? SenseTag.Neutral : EnemyUnlessOwnSlave(ref s, slot, c)
+                : Regards(ref s, slot, c, at, out bool diplomat) ? diplomat ? SenseTag.Neutral : EnemyUnlessHeld(ref s, slot, c)
                 : Friendly(ref s, slot, c)
                     ? SenseTag.Ally
                     : SenseTag.Neutral;
@@ -2088,7 +2087,7 @@ public sealed class AggroSystem(FactionRelations relations, AggroSettings? setti
         if (!CharacterFacts.RegardsEnemy(s.World, s.Memory, s.Relations, s.Self, me, slot, c, disguise: true) || !HirerFriend(ref s, slot, c))
             return false;
 
-        if (CharacterFacts.DiplomaticStatus(c, at, s.Towns, !s.Human) || OwnChained(ref s, c)) return false;
+        if (CharacterFacts.DiplomaticStatus(c, at, s.Towns, !s.Human) || HeldFast(s.Faction, c)) return false;
         if (s.Squad < 0 || s.Memory is null || s.Effects is not { } fx) return true;
 
         // The original's perception update runs the witness function right after this hook (FUN_1408580d0, then FUN_140854d10), which puts the
@@ -2114,25 +2113,27 @@ public sealed class AggroSystem(FactionRelations relations, AggroSettings? setti
             new CharacterId(slot, s.Table.Previous[slot].Generation), c, disguise: true);
 
     /// <summary>
-    /// The tag of a character the looker regards as an enemy (<c>FUN_1408580d0</c>, <b>Verified</b>): ENEMY, but NEUTRAL for a chained slave its
-    /// faction owns (<see cref="OwnChained"/>), whose TEMP_ENEMY tag the looker's squad then drops (<c>FUN_1406788d0</c>, <see cref="UntagEffect"/>),
-    /// so slavers no longer take the captives they enslaved after a fight for enemies (#904). A slave out of its shackles stays an enemy: guards
-    /// beat a slave whose escape their dialogue answers with an attack (#1660). The fight shortcut (<see cref="Fighting"/>) stands for that tag. The
-    /// original's other arm, an imprisoned enemy sensed NEUTRAL, is not taken: Meitou counts caged enemies (<c>CagedEnemies</c>).
+    /// The tag of a character the looker regards as an enemy (<c>FUN_1408580d0</c>, <b>Verified</b>): ENEMY, but NEUTRAL for one in a cage or a
+    /// chained slave its faction owns (<see cref="HeldFast"/>), whose TEMP_ENEMY tag the looker's squad then drops (<c>FUN_1406788d0</c>,
+    /// <see cref="UntagEffect"/>). So slavers no longer take the captives they enslaved after a fight for enemies (#904), and a base's prisoner is no
+    /// enemy near it for ever, which kept its turret guards from their meals (#3838). A slave out of its shackles stays an enemy: guards beat a slave
+    /// whose escape their dialogue answers with an attack (#1660). The fight shortcut (<see cref="Fighting"/>) stands for that tag.
     /// </summary>
-    static SenseTag EnemyUnlessOwnSlave(ref Scan s, int slot, CharacterCold c)
+    static SenseTag EnemyUnlessHeld(ref Scan s, int slot, CharacterCold c)
     {
-        if (!OwnChained(ref s, c)) return SenseTag.Enemy;
+        if (!HeldFast(s.Faction, c)) return SenseTag.Enemy;
 
         if (s.Squad >= 0) s.Effects?.Emit(s.Self, slot, UntagEffect, Dialogue.MemoryTag.TempEnemy);
         return SenseTag.Neutral;
     }
 
     /// <summary>
-    /// <c>FUN_14032e2a0</c> with the slave state test beside it (<b>Verified</b>, decompile): a slave (state 1) with the chained flag
-    /// (<see cref="Locks.LockSystem.Chained"/>: shackles worn, picked open or not) whose owner faction is the looker's.
+    /// An imprisoned character (<c>+0x2f8</c> 2), or <c>FUN_14032e2a0</c> with the slave state test beside it: a slave (state 1) with the
+    /// chained flag (<see cref="Locks.LockSystem.Chained"/>: shackles worn, picked open or not) whose owner is the looker's <paramref name="faction"/>
+    /// (<b>Verified</b>, decompile).
     /// </summary>
-    static bool OwnChained(ref Scan s, CharacterCold c) => c.SlaveState == 1 && c.SlaveOwner == s.Faction && Locks.LockSystem.Chained(c);
+    static bool HeldFast(int faction, CharacterCold c) =>
+        c.IsImprisoned || c.SlaveState == 1 && c.SlaveOwner == faction && Locks.LockSystem.Chained(c);
 
     /// <summary>
     /// The character in <paramref name="slot"/> fights the looker or is fought by it (last tick's fights).
@@ -2950,7 +2951,7 @@ public sealed class AggroSystem(FactionRelations relations, AggroSettings? setti
 
     /// <summary>
     /// The <see cref="Effect.Kind"/> of the perception update clearing a short-term tag on a sensed character in the looker's squad memory:
-    /// <c>Target</c> is the character, <c>Amount</c> the tag (<see cref="EnemyUnlessOwnSlave"/>).
+    /// <c>Target</c> is the character, <c>Amount</c> the tag (<see cref="EnemyUnlessHeld"/>).
     /// </summary>
     public const int UntagEffect = 7;
 

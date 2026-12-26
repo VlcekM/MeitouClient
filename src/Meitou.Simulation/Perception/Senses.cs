@@ -168,8 +168,8 @@ public sealed class SenseBlock
     public float NearestEnemy { get; internal set; } = float.MaxValue;
 
     /// <summary>
-    /// Those of <see cref="Enemies"/> that are in a cage: nobody can fight them, so no fight waits on them
-    /// (<see cref="Combat.CombatSystem.NothingLeft"/>, <b>engine</b>).
+    /// Those of <see cref="Enemies"/> that are in a cage: one sensed there is tagged neutral, so these are entries from before it was put in, not yet
+    /// decayed. Nobody can fight them, so no fight waits on them (<see cref="Combat.CombatSystem.NothingLeft"/>, <b>engine</b>).
     /// </summary>
     public int CagedEnemies { get; internal set; }
 
