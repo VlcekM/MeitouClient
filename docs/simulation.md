@@ -1800,7 +1800,7 @@ Only built: no live run and no test covers it.
 
 #### House cap
 
-**Engine** (not in the original; `HouseCap` in `Construction/`). With `--max-houses-per-town <n>` (server only, off by default) a human faction
+**Engine** (not in the original; `HouseCap` in `Construction/`). With `--max-houses-per-town <n>` (server only, default 1, 0 disables) a human faction
 holding n houses of one town takes no other house there: buying it from the town (a static town's or an admin-placed one), buying or renting it
 on the house market, accepting it as an offer or claiming it from a dissolved clan is refused with a message, and the offer stays open. A house
 counts for the faction that owns it (a tenant too) and for the landlord renting it out; plots of outposts do not count. An operator's `property`

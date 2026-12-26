@@ -400,9 +400,9 @@ sealed class GameOptions
 
     /// <summary>
     /// The most houses one human faction may own or rent in one town (<c>--max-houses-per-town</c>, with <c>--server</c>;
-    /// <see cref="Simulation.ServerScaling.MaxHousesPerTown"/>); 0: no cap.
+    /// <see cref="Simulation.ServerScaling.MaxHousesPerTown"/>); default 1, 0: no cap.
     /// </summary>
-    public int MaxHousesPerTown { get; set; }
+    public int MaxHousesPerTown { get; set; } = Simulation.ServerScaling.DefaultMaxHousesPerTown;
 
     /// <summary>
     /// Characters each player in a faction adds to its character cap in Clans mode (<c>--characters-per-player</c>, with <c>--server</c>;
@@ -1021,7 +1021,7 @@ sealed class GameOptions
           --no-landlords             with --server: no selling houses of outposts on their own, no eminent domain, no renting (docs/simulation.md)
           --no-road-building         with --server: blocks placing or moving exterior buildings within 25 m of a road (docs/replication.md)
           --no-meitou-chat-highlight with --listen: do not highlight chat names of players carrying a Meitou weapon in yellow (default: on)
-          --max-houses-per-town <n>  with --server: the most houses one clan may own or rent in one town, 0-1000 (default 0: no cap)
+          --max-houses-per-town <n>  with --server: the most houses one clan may own or rent in one town, 0-1000 (default 1, 0: no cap)
           --characters-per-player <n> with --server: characters per player in a faction in Clans mode, 1-2048 (default 10)
           --coop-faction-size <n>    with --server: total character limit of the shared faction in Co-op mode, 1-2048 (default 30)
           --coop-squad-size <n>      with --server: maximum members in one squad in Co-op mode, 1-2048 (default 20)

@@ -477,10 +477,15 @@ public sealed record ServerScaling
     public bool NoRoadBuilding { get; init; }
 
     /// <summary>
-    /// The most houses one human faction may own or rent in one town (<c>--max-houses-per-town</c>; docs/simulation.md "House cap"); 0, the
-    /// default: no cap. From 0 to <see cref="MaxHouseCap"/>.
+    /// Default house cap per town (<see cref="MaxHousesPerTown"/>).
     /// </summary>
-    public int MaxHousesPerTown { get; init; }
+    public const int DefaultMaxHousesPerTown = 1;
+
+    /// <summary>
+    /// The most houses one human faction may own or rent in one town (<c>--max-houses-per-town</c>; docs/simulation.md "House cap"); default 1,
+    /// 0: no cap. From 0 to <see cref="MaxHouseCap"/>.
+    /// </summary>
+    public int MaxHousesPerTown { get; init; } = DefaultMaxHousesPerTown;
 
     /// <summary>
     /// The highest house cap a server may set.
