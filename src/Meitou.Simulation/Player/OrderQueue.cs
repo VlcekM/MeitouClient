@@ -299,6 +299,13 @@ public sealed class OrderEntry(TaskType row, IOrderOwner owner)
 public sealed class OrderQueue : IReadOnlyList<OrderEntry>
 {
     /// <summary>
+    /// The most orders a character holds on a server, the one in hand included (engine choice: far more than a planned route needs; the original
+    /// has no limit, and single player keeps none). The queue is saved in full, so without it one player holding Shift under an automatic clicker
+    /// makes every save of the server longer and larger.
+    /// </summary>
+    internal const int MaxOnServer = 100;
+
+    /// <summary>
     /// The orders, the front first.
     /// </summary>
     readonly List<OrderEntry> _entries = [];
@@ -431,7 +438,7 @@ public static class PlayerOrders
     /// Gives a character an order (serial phases only): without <paramref name="queued"/> the queue is cleared first; the order is queued and, at the
     /// front, started when it can run, else its failure text is shown (<paramref name="show"/>). The character's task is left alone while the order
     /// cannot run. Any character takes orders; an NPC's front starts only while its chooser runs (<see cref="DecisionSystem.TakesOrders"/>), else it
-    /// waits queued. Returns the check of the front.
+    /// waits queued. On a server a queued order past <see cref="OrderQueue.MaxOnServer"/> is refused. Returns the check of the front.
     /// </summary>
     public static OrderCheck Give(World world, int slot, OrderEntry order, bool queued, bool show = true)
     {
@@ -447,6 +454,7 @@ public static class PlayerOrders
         else
         {
             Settle(world, slot);
+            if (world.Settings.Server is not null && q.Count >= OrderQueue.MaxOnServer) return OrderCheck.Blocked();
         }
 
         if (order.MoveRoute is null && world.SystemOf<MovementSystem>() is { } movement

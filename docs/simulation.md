@@ -9,7 +9,9 @@ below do not claim original-game parity. Retain Verified/Observed/Unknown scopes
 Control: 30 Hz real time, input/UI/camera continue while paused. The interface's own commands (selection, order toggles, run speed, job lists,
 crafting/research queues, squads, inventory, shops, building settings, the Stop order and every order, [order queue](#order-queue)) apply between ticks while paused
 (`World.ApplyPausedInterfaceCommands`); orders only set tasks, nobody moves or fights until the next tick. Of the camera views, one a frame, the queue keeps
-only the last for a tick, so a pause does not pile them up (`CommandQueue.Enqueue`). Simulation: 1/30 s game time;
+only the last for a tick, so a pause does not pile them up (`CommandQueue.Enqueue`). A connected player's move
+order drops that player's move before it while it still waits and names the same characters (`CommandQueue.ReplacingLast`; engine choice, not for the host's own commands),
+so an automatic clicker costs a server one move a tick. Simulation: 1/30 s game time;
 accumulate `min(realDt, 0.05)*speed` (the original's cap before the speed multiplier, slows below 20 fps, [game loop](game/game-loop.md#frame-clocks), **Verified**
 `FUN_14082ac70`), speeds 0/1/2/5 (the 2 and 5 are Advanced settings, 1.5-4x and 5-20x in half steps). A safety budget of `ceil(2*speed)` ticks per frame stays above that cap (engine choice; a larger one let a heavy world snowball); excess is dropped and
 `AchievedSpeed` reports it. Control ticks precede simulation ticks; a speed change applies
@@ -799,6 +801,9 @@ first step, `ListTests.OrderBlocked`: the first list B entry `RowStates` evaluat
 repertoire that leads to a step (`ListTests.ProviderSearch`, the planner's rules) blocks it with that state's line, `StateFailureLines`, so a Follow on a downed character
 waits silently until it is up; one with a provider is a step the act-out carries out first, the row's list B tested once the entry it provides holds:
 `OrderEntry.Planned`, `OrderEntry.RowRuns`).
+- On a server (`Settings.Server`) a character holds at most `OrderQueue.MaxOnServer` (100) orders: a queued order past that is refused, and a load takes
+  that many into the second list (engine choice; the original has no limit, and single player keeps none). The save writes every queue in full and the chooser scores the whole
+  second list at each look, so an unlimited queue let one player slow every save and, after a restart, every decision.
 - A blocked front shows its text (a bark, or a posted message) and stays queued; the character's task is left alone, so its jobs, goals and reactions go on (S5). `Gone` pops it,
   except a front not started whose target character or site resolves to nothing now and whose plan fails on that (`ListTests.BlockedOnGone`): it stays blocked, as the
   original's order keeps its hand ([vanished targets](game/ai-tasks.md#precedence)).

@@ -206,7 +206,8 @@ public static class OrderSave
     }
 
     /// <summary>
-    /// Adds the orders a load read to the second list, those whose target is still to come as waiting entries; true when one was made.
+    /// Adds the orders a load read to the second list, those whose target is still to come as waiting entries; true when one was made. A server
+    /// takes the first <see cref="OrderQueue.MaxOnServer"/>: every look of the chooser scores the whole list.
     /// </summary>
     static bool Load(World world, int slot, CharacterCold cold)
     {
@@ -215,7 +216,8 @@ public static class OrderSave
         if (saved is null) return false;
 
         bool added = false;
-        foreach (var o in saved)
+        int most = world.Settings.Server is null ? saved.Count : Math.Min(saved.Count, OrderQueue.MaxOnServer);
+        foreach (var o in saved.Take(most))
         {
             var step = Make(world, slot, o, out var entry);
             if (step == Restored.Waits) entry = Waiting(world, o);

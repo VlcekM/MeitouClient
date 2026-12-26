@@ -106,7 +106,8 @@ public sealed class CommandQueue
     }
 
     /// <summary>
-    /// Queues a command for its tick (any thread). A camera view takes the place of the one still waiting for that tick (<see cref="RemoveWaiting"/>).
+    /// Queues a command for its tick (any thread). A camera view takes the place of the one still waiting for that tick (<see cref="RemoveWaiting"/>),
+    /// and a connected player's move drops that player's move before it (<see cref="ReplacingLast"/>).
     /// </summary>
     public void Enqueue(SimCommand command)
     {
@@ -114,6 +115,8 @@ public sealed class CommandQueue
         lock (_gate)
         {
             if (command is Bodies.CameraViewCommand view) RemoveWaiting(view);
+            else if (command is MoveOrder { Seat: > 0, Queued: false } move) command = ReplacingLast(move);
+
             _pending.Add((command, _sequence++));
         }
     }
@@ -134,6 +137,27 @@ public sealed class CommandQueue
                 return;
             }
         }
+    }
+
+    /// <summary>
+    /// <paramref name="move"/> without the move it makes useless: the last command its seat has waiting leaves the queue when it is a move of the
+    /// same characters, which this one would replace in the same tick after the full work of both. So a player clicking a thousand times a second
+    /// costs the server one move a tick (engine choice, connected players only: every command of the host's own is kept). The move takes over the
+    /// earlier tick, so a stream of clicks never puts it off.
+    /// </summary>
+    MoveOrder ReplacingLast(MoveOrder move)
+    {
+        for (int k = _pending.Count - 1; k >= 0; k--)
+        {
+            var waiting = _pending[k].Command;
+            if (waiting.Seat != move.Seat) continue;
+            if (waiting is not MoveOrder before || !before.Characters.SequenceEqual(move.Characters)) break;
+
+            _pending.RemoveAt(k);
+            return before.Tick < move.Tick ? move with { Tick = before.Tick } : move;
+        }
+
+        return move;
     }
 
     /// <summary>
