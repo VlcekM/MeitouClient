@@ -90,13 +90,12 @@ sealed class SendPacer
 
     /// <summary>
     /// Whether the client gets a frame of this send (a new one, not a resend): only every <see cref="Stride"/>th, and not while its queue is backed
-    /// up. <paramref name="wholeQueued"/> is the bytes of the last whole-view frame still queued (not counted), <paramref name="pingMs"/> the round
-    /// trip the client measured (-1: not known).
+    /// up. <paramref name="pingMs"/> is the round trip the client measured (-1: not known).
     /// </summary>
-    public bool TakeSend(IConnection connection, int wholeQueued, int pingMs)
+    public bool TakeSend(IConnection connection, int pingMs)
     {
         long now = Stopwatch.GetTimestamp();
-        var queue = _queue.Read(connection, wholeQueued, pingMs, now);
+        var queue = _queue.Read(connection, pingMs, now);
         if (++_sinceFrame < Stride) return Hold(now);
 
         if (IsBackedUp(queue))
@@ -110,12 +109,27 @@ sealed class SendPacer
     }
 
     /// <summary>
+    /// <see cref="TakeSend"/> (<see cref="MayCatchUp"/> with <paramref name="catchUp"/>) while the last large frame is still on its way, with
+    /// <paramref name="queuedBehind"/> other bytes queued: a frame at the client's stride as long as those stay a small queue. A message counts as
+    /// taken only once all of it is, so until then the queue says nothing about the link: the stride stays, and the wait does not count as held
+    /// (<see cref="HeldFor"/>), which would send the whole view again.
+    /// </summary>
+    public bool TakeSendBehindLarge(IConnection connection, int queuedBehind, bool catchUp)
+    {
+        _queue.Start(connection, Stopwatch.GetTimestamp());
+        _heldSince = 0;
+        if (!catchUp) _sinceFrame++;
+
+        return queuedBehind <= SmallQueue && (catchUp || _sinceFrame >= Stride);
+    }
+
+    /// <summary>
     /// Whether a client behind the last send may be sent it while the world stands (no new send comes to pace by): when its queue is not backed up.
     /// </summary>
-    public bool MayCatchUp(IConnection connection, int wholeQueued, int pingMs)
+    public bool MayCatchUp(IConnection connection, int pingMs)
     {
         long now = Stopwatch.GetTimestamp();
-        return !IsBackedUp(_queue.Read(connection, wholeQueued, pingMs, now)) || Hold(now);
+        return !IsBackedUp(_queue.Read(connection, pingMs, now)) || Hold(now);
     }
 
     /// <summary>

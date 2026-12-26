@@ -39,6 +39,11 @@ public sealed class UdpConnection : IConnection
     readonly ByteBudget _outbound;
 
     /// <summary>
+    /// The datagrams waiting in the library's queue at the last read of <see cref="StalledFor"/>.
+    /// </summary>
+    int _datagramsWaiting;
+
+    /// <summary>
     /// The messages received.
     /// </summary>
     readonly MessageQueue _inbound = new(int.MaxValue);
@@ -141,9 +146,20 @@ public sealed class UdpConnection : IConnection
     public int QueuedBytes => _outbound.Bytes;
 
     /// <summary>
-    /// How long the unacknowledged bytes have waited without any being acknowledged.
+    /// How long the unacknowledged bytes have waited without any being acknowledged. A message's bytes are released only once all of it is
+    /// acknowledged, which takes a large one on a slow link longer than a stall may last, so datagrams leaving the library's queue (its window moves on
+    /// as they are acknowledged) between two reads count too.
     /// </summary>
-    public TimeSpan StalledFor => _outbound.StalledFor;
+    public TimeSpan StalledFor
+    {
+        get
+        {
+            int waiting = _peer.GetPacketsCountInReliableQueue(0, true);
+            if (waiting < Interlocked.Exchange(ref _datagramsWaiting, waiting)) _outbound.MarkProgress();
+
+            return _outbound.StalledFor;
+        }
+    }
 
     /// <summary>
     /// Message bytes the peer acknowledged.

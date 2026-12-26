@@ -4,7 +4,7 @@ using Meitou.Simulation.Replication.Transport;
 namespace Meitou.Simulation.Replication.Hub;
 
 /// <summary>
-/// A reading of a client's queue: its bytes (the last whole-view frame's left out), the seconds it takes to drain beyond the link's own delay, and
+/// A reading of a client's queue: its bytes, the seconds it takes to drain beyond the link's own delay, and
 /// that delay.
 /// </summary>
 readonly record struct QueueReading(int Bytes, double Excess, double LinkDelay);
@@ -60,15 +60,23 @@ sealed class QueueDelay
     long _windowAt;
 
     /// <summary>
+    /// Starts the rate's clock at <paramref name="now"/> if no reading has: the first reading then knows how long the link took for the bytes before it.
+    /// </summary>
+    public void Start(IConnection connection, long now)
+    {
+        if (_last.At == 0) _last = (connection.BytesSent, now);
+    }
+
+    /// <summary>
     /// Reads the queue at clock <paramref name="now"/>.
     /// </summary>
-    public QueueReading Read(IConnection connection, int wholeQueued, int pingMs, long now)
+    public QueueReading Read(IConnection connection, int pingMs, long now)
     {
         bool first = _last.At == 0;
         double seconds = first ? 0 : Stopwatch.GetElapsedTime(_last.At, now).TotalSeconds;
         ReadRate(connection.BytesSent, seconds, now);
 
-        int queued = Math.Max(0, connection.QueuedBytes - wholeQueued);
+        int queued = connection.QueuedBytes;
         double delay = queued / Math.Max(_rate, MinRate);
         _delay = first ? delay : _delay + (delay - _delay) * Math.Min(1, seconds / DelaySeconds);
         double linkDelay = LinkDelay(_delay, pingMs, now);

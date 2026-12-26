@@ -277,20 +277,20 @@ sealed class HubClient(IConnection connection)
     public SendPacer Pacer { get; } = new();
 
     /// <summary>
-    /// The size of the last frame that sent the whole view again (the first, a reset or a new world; fan-out thread).
+    /// The size of the last large frame (<see cref="FanOut"/>: most often one that sent the whole view; fan-out thread).
     /// </summary>
-    public int WholeFrameBytes { get; set; }
+    public int LargeFrameBytes { get; set; }
 
     /// <summary>
     /// The connection's <see cref="IConnection.BytesSent"/> once that frame has gone through (fan-out thread).
     /// </summary>
-    public long WholeFrameEnd { get; set; }
+    public long LargeFrameEnd { get; set; }
 
     /// <summary>
-    /// The bytes of the last whole frame still queued: the back-pressure does not count them, since that one frame can be larger than the limit and
+    /// The bytes of the last large frame still queued: the back-pressure does not count them, since that one frame can be larger than the limit and
     /// would otherwise have every frame after it dropped and the whole view sent again, over and over, on a slow link.
     /// </summary>
-    public int WholeFrameQueued => (int)Math.Clamp(WholeFrameEnd - Connection.BytesSent, 0, WholeFrameBytes);
+    public int LargeFrameQueued => (int)Math.Clamp(LargeFrameEnd - Connection.BytesSent, 0, LargeFrameBytes);
 
     /// <summary>
     /// Takes the resync request: true once per request.

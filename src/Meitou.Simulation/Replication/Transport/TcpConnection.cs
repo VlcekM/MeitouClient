@@ -12,7 +12,7 @@ public sealed record TcpOptions
     /// <summary>
     /// The bytes a connection queues for sending before <see cref="IConnection.TrySend"/> refuses (a peer that reads slower than the sender writes).
     /// </summary>
-    public int MaxOutboundBytes { get; init; } = 1024 * 1024;
+    public int MaxOutboundBytes { get; init; } = IConnection.DefaultOutboundBytes;
 
     /// <summary>
     /// The bytes of received messages waiting to be taken before the connection stops reading its socket (TCP's own flow control then slows the peer).
@@ -92,6 +92,11 @@ public sealed class TcpConnection : IConnection
     /// Message bytes written to the socket.
     /// </summary>
     long _bytesSent;
+
+    /// <summary>
+    /// Message bytes queued since the start.
+    /// </summary>
+    long _bytesAccepted;
 
     /// <summary>
     /// Message bytes read from the socket and taken from <see cref="_inbound"/>.
@@ -179,7 +184,7 @@ public sealed class TcpConnection : IConnection
     /// <summary>
     /// The bytes queued for the socket.
     /// </summary>
-    public int QueuedBytes => _outbound.Bytes;
+    public int QueuedBytes => (int)Math.Max(0, Interlocked.Read(ref _bytesAccepted) - Interlocked.Read(ref _bytesSent));
 
     /// <summary>
     /// How long the queued bytes have waited without the socket taking any.
@@ -200,13 +205,24 @@ public sealed class TcpConnection : IConnection
     /// Queues a copy of <paramref name="message"/>; false when the link is closed, the message is over <see cref="IConnection.MaxMessageBytes"/> or
     /// the queue is full.
     /// </summary>
-    public bool TrySend(ReadOnlySpan<byte> message) => IsOpen && message.Length <= IConnection.MaxMessageBytes && _outbound.TryWrite(message);
+    public bool TrySend(ReadOnlySpan<byte> message) => IsOpen && message.Length <= IConnection.MaxMessageBytes && Accept(message);
 
     /// <summary>
     /// Queues a small unreliable message over TCP only when the outbound queue is light, so voice never adds latency to a congested stream.
     /// </summary>
     public bool TrySendUnreliable(ReadOnlySpan<byte> message) =>
-        IsOpen && message.Length <= IConnection.MaxUnreliableBytes && QueuedBytes <= 64 * 1024 && _outbound.TryWrite(message);
+        IsOpen && message.Length <= IConnection.MaxUnreliableBytes && QueuedBytes <= 64 * 1024 && Accept(message);
+
+    /// <summary>
+    /// Queues a copy of <paramref name="message"/> for the writer and counts its bytes; false when the queue is full or closed.
+    /// </summary>
+    bool Accept(ReadOnlySpan<byte> message)
+    {
+        if (!_outbound.TryWrite(message)) return false;
+
+        Interlocked.Add(ref _bytesAccepted, message.Length);
+        return true;
+    }
 
     /// <summary>
     /// Takes the oldest message read.
