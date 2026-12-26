@@ -175,13 +175,14 @@ select{font:inherit;background:#0b0908;color:inherit;padding:9px;border:1px soli
 #liveStats>div:nth-child(-n+2){grid-column:1/-1}
 #live dl{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,128px),1fr));gap:14px;margin:0}
 #live dt{font-size:13px;color:var(--muted)}
-#live .info{display:inline-block;position:relative}
-#live .info button{width:17px;height:17px;padding:0;border:1px solid currentColor;border-radius:50%;background:none;
+.info{display:inline-block;position:relative}
+.info button{width:17px;height:17px;padding:0;border:1px solid currentColor;border-radius:50%;background:none;
     color:var(--brass);font:italic 600 13px/1 Georgia,serif;cursor:help;vertical-align:1px}
-#live .info button:hover,#live .info button:focus-visible{color:var(--ink)}
-#live [role=tooltip]{position:absolute;z-index:3;width:min(310px,calc(100vw - 48px));padding:10px 12px;border:1px solid #6e6559;
-    border-radius:4px;background:#100e0c;color:#d9ceb8;box-shadow:0 6px 16px #08060588;line-height:1.5}
-#live [role=tooltip] b{color:var(--ink)}
+.info button:hover,.info button:focus-visible{color:var(--ink)}
+.info [role=tooltip]{position:absolute;z-index:4;width:min(310px,calc(100vw - 48px));padding:10px 12px;border:1px solid #6e6559;
+    border-radius:4px;background:#100e0c;color:#d9ceb8;box-shadow:0 6px 16px #08060588;line-height:1.5;
+    font-weight:400;text-align:left;white-space:normal;text-transform:none;letter-spacing:0}
+.info [role=tooltip] b{color:var(--ink)}
 #live dd{margin:0;font-size:17px;color:#f3f1ee;font-variant-numeric:tabular-nums}
 #live dd small{font-size:13px}
 #live .wide{grid-column:span 2}
@@ -1712,25 +1713,34 @@ function showCadence(t, work) {
         + (pendingSeconds > 0 ? " (" + remaining.toFixed(1) + " s left)" : "");
 }
 
-// Keep the button mounted through live updates so keyboard focus and an open explanation survive the next reading.
-function backgroundLabel() {
-    const label = element("span", "Background NPCs ");
+let tipSeq = 0;
+
+function infoTip(label, content, tipId = "") {
     const info = element("span", "");
     const button = element("button", "i");
     const tip = element("span", "");
+    const id = tipId || "tip-" + (++tipSeq);
     info.className = "info";
     button.type = "button";
-    button.setAttribute("aria-label", "About background NPCs");
-    button.setAttribute("aria-describedby", "npcTip");
-    tip.id = "npcTip";
+    button.setAttribute("aria-label", "About " + label);
+    button.setAttribute("aria-describedby", id);
+    tip.id = id;
     tip.setAttribute("role", "tooltip");
     tip.hidden = true;
-    tip.append(element("b", "Normal"), " — Routine NPC checks follow the world clock, including 15 Hz during Slowshift.",
-        document.createElement("br"), element("b", "Reduced"), " — With Slowshift disabled, sustained load slows routine NPC decisions ",
-        "and searches. Player actions and combat stay at 30 Hz.");
+    if (Array.isArray(content)) tip.append(...content);
+    else tip.textContent = content;
     info.append(button, tip);
-    label.append(info);
     attachTooltip(info, button, tip);
+    return info;
+}
+
+// Keep the button mounted through live updates so keyboard focus and an open explanation survive the next reading.
+function backgroundLabel() {
+    const label = element("span", "Background NPCs ");
+    const content = [element("b", "Normal"), " — Routine NPC checks follow the world clock, including 15 Hz during Slowshift.",
+        document.createElement("br"), element("b", "Reduced"), " — With Slowshift disabled, sustained load slows routine NPC decisions ",
+        "and searches. Player actions and combat stay at 30 Hz."];
+    label.append(infoTip("background NPCs", content, "npcTip"));
 
     return label;
 }
@@ -1908,9 +1918,11 @@ const econWealthRatio = (wealth, gdp) => {
 
 function econTile(label, value, cls = "", hint = "") {
     const box = document.createElement("div");
+    const dt = document.createElement("dt");
     if (cls) box.className = cls;
-    if (hint) box.title = hint;
-    box.append(element("dt", label), element("dd", value));
+    dt.append(label);
+    if (hint) dt.append(" ", infoTip(label, hint));
+    box.append(dt, element("dd", value));
     return box;
 }
 
@@ -2074,17 +2086,27 @@ function drawEconomyGdp(gdp, windowDays) {
 
     find("#econGdpKpis").replaceChildren(
         econTile("Player GDP (" + windowDays + "d)", econNum(totalCats), totalCats > 0 ? "pos" : totalCats < 0 ? "neg" : "",
-            "Fixed-price player output minus inputs in cats (NPCs excluded)"),
+            "Fixed-price player output minus inputs in cats (UTC, NPCs and reserved host excluded)."),
         econTile("Growth vs prior " + windowDays + "d", growth === null ? "Unavailable" : econGrowthText(growth),
-            econGrowthCls(growth), growth === null ? "Prior equal period unavailable" : "Change vs prior " + windowDays + "-day UTC period"),
+            econGrowthCls(growth), growth === null
+                ? "Prior equal UTC period is unavailable or not positive (retention is 30 days, so 30d growth is unavailable)."
+                : "Percent change in player GDP versus the prior " + windowDays + "-day UTC period."),
         econTile("Per member", totalMembers > 0 ? econPerMember(totalCats / totalMembers) : "N/A", "",
-            totalMembers > 0 ? econNum(totalMembers) + " total player faction members" : "No player faction members"),
+            totalMembers > 0
+                ? "Player GDP divided by " + econNum(totalMembers) + " current player faction members."
+                : "No current player faction members."),
         econTile("Wealth / GDP", ratio === null ? "N/A" : ratio.toFixed(2) + "x", "",
-            ratio === null ? "Unavailable when player GDP is 0 or negative" : "Total wealth " + econNum(totalWealth) + " cats / player GDP"),
-        econTile("Mining", econNum(totalMining)),
-        econTile("Agriculture", econNum(totalAgri)),
-        econTile("Manufacturing", econNum(totalMfg)),
-        econTile("Construction", econNum(totalBuild)),
+            ratio === null
+                ? "Current total faction wealth divided by player GDP. Unavailable when GDP is 0 or negative."
+                : "Current total wealth (" + econNum(totalWealth) + " cats) divided by player GDP over this window."),
+        econTile("Mining", econNum(totalMining), "",
+            "Net output from player mining and resource nodes (finished item value minus recipe inputs)."),
+        econTile("Agriculture", econNum(totalAgri), "",
+            "Net output from player farming (harvested crops minus physical irrigation supplies drawn)."),
+        econTile("Manufacturing", econNum(totalMfg), "",
+            "Net output from player crafting and smelting (finished item value minus consumed inputs)."),
+        econTile("Construction", econNum(totalBuild), "",
+            "House assessment minus required materials for new player builds (excludes upgrades, repairs, and free builds)."),
     );
 
     drawEconGdpDaily(gdp.daily);
@@ -2143,16 +2165,26 @@ function drawEconomy(d) {
     const transferTotal = d.flows.filter(f => f.flowKind === "transfer").reduce((s, f) => s + f.cats, 0);
     const unattrCls = r.unattributedCats === 0 ? "ok" : "warn";
     find("#econKpis").replaceChildren(
-        econTile("Circulating cats", econNum(c.total), "", "Active factions + reserved host + own-purse shops"),
-        econTile("Active factions", econNum(c.activeFactions) + " (" + c.activeFactionCount + ")"),
-        econTile("Own-purse shops", econNum(c.ownPurse)),
-        econTile("Reserved host", econNum(c.reservedHost)),
-        econTile("Dissolved (inactive)", econNum(c.dissolved)),
-        econTile("Inflows (" + d.windowDays + "d)", econNum(r.inflowsCats), "ok"),
-        econTile("Outflows (" + d.windowDays + "d)", econNum(r.outflowsCats)),
-        econTile("Transfers (" + d.windowDays + "d)", econNum(transferTotal), "", "Internal player-to-player moves (zero net creation)"),
-        econTile("Unattributed", econNum(r.unattributedCats), unattrCls, "Actual minus attributed balance change inside loaded worlds"),
-        econTile("Baseline resets", econNum(r.baselineResets), "", "Restarts with changed balance, save loads, and imports"),
+        econTile("Circulating cats", econNum(c.total), "",
+            "Active factions + own-purse shops + reserved host. Excludes dissolved factions."),
+        econTile("Active factions", econNum(c.activeFactions) + " (" + c.activeFactionCount + ")", "",
+            "Total cats in active player faction purses. The number in parentheses is the count of active factions."),
+        econTile("Own-purse shops", econNum(c.ownPurse), "",
+            "Cats held separately on code-mod squads with OwnPurse enabled, instead of sharing the faction purse. Excludes dissolved factions."),
+        econTile("Reserved host", econNum(c.reservedHost), "",
+            "Cats in the empty host faction slot (ordinal 0) when unplayed in Clans mode. Excluded from active factions and GDP."),
+        econTile("Dissolved (inactive)", econNum(c.dissolved), "",
+            "Cats left on dissolved factions, including any squad own-purse balances. Excluded from circulating cats."),
+        econTile("Inflows (" + d.windowDays + "d)", econNum(r.inflowsCats), "ok",
+            "Cats created into player circulation during this window (UTC)."),
+        econTile("Outflows (" + d.windowDays + "d)", econNum(r.outflowsCats), "",
+            "Cats destroyed or paid out to NPC sinks during this window (UTC)."),
+        econTile("Transfers (" + d.windowDays + "d)", econNum(transferTotal), "",
+            "Internal player-to-player cat moves during this window (zero net creation)."),
+        econTile("Unattributed", econNum(r.unattributedCats), unattrCls,
+            "Actual balance change minus inflows, outflows, and dissolved exits inside loaded worlds. 0 means all changes are accounted for."),
+        econTile("Baseline resets", econNum(r.baselineResets), "",
+            "Starting balance resets from save loads, imports, or restarts with a different circulating balance (summed across UTC days)."),
     );
     find("#econRecNote").textContent = r.definition + " Window: " + d.minDay + " to " + d.maxDay + " UTC.";
 
@@ -2181,13 +2213,20 @@ function drawEconomy(d) {
         ]), "No trades recorded in this window.");
 
     find("#econWealthKpis").replaceChildren(
-        econTile("Factions", econNum(w.count)),
-        econTile("Gini", w.count ? Number(w.gini).toFixed(3) : "0.000"),
-        econTile("Median (p50)", econNum(w.p50)),
-        econTile("p90", econNum(w.p90)),
-        econTile("Mean", econNum(w.mean)),
-        econTile("Top 1 share", econPct(w.top1Share)),
-        econTile("Top 10% share", econPct(w.top10Share)),
+        econTile("Factions", econNum(w.count), "",
+            "Active player factions included in the wealth distribution."),
+        econTile("Gini", w.count ? Number(w.gini).toFixed(3) : "0.000", "",
+            "Wealth inequality index from 0 (equal) to 1 (all wealth held by one faction)."),
+        econTile("Median (p50)", econNum(w.p50), "",
+            "Middle active faction wealth (purse plus own-purse shops)."),
+        econTile("p90", econNum(w.p90), "",
+            "90th percentile wealth: 90% of active factions hold this amount or less."),
+        econTile("Mean", econNum(w.mean), "",
+            "Average total wealth per active faction."),
+        econTile("Top 1 share", econPct(w.top1Share), "",
+            "Share of active faction wealth held by the richest faction."),
+        econTile("Top 10% share", econPct(w.top10Share), "",
+            "Share of active faction wealth held by the richest 10% of factions (at least 1)."),
     );
     const maxBucket = Math.max(1, ...(w.histogram || []).map(b => b.count));
     const histNodes = (w.histogram || []).map(b => {
