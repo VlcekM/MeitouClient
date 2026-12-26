@@ -186,6 +186,27 @@ public sealed class UiTextureStore : IDisposable
     internal bool SkinsReleased { get; private set; }
 
     /// <summary>
+    /// Cached <c>ResourceImageSet</c> entries resolved from <see cref="_cachedImageResources"/>, avoiding repeated XML scans per frame.
+    /// </summary>
+    readonly Dictionary<(string ImageSet, string Group, string Name, int Frame), MyGuiImage?> _imageCache = [];
+
+    /// <summary>
+    /// The <see cref="MyGuiResources"/> instance <see cref="_imageCache"/> and <see cref="_sampledImageCache"/> were built from.
+    /// </summary>
+    MyGuiResources? _cachedImageResources;
+
+    /// <summary>
+    /// Cached sampled sprites for non-volatile <c>ResourceImageSet</c> entries, keyed by image set, group, name, and frame.
+    /// </summary>
+    readonly Dictionary<(string ImageSet, string Group, string Name, int Frame), (SampledTexture Sampled, Vector4 Uv, float Width, float Height)>
+        _sampledImageCache = [];
+
+    /// <summary>
+    /// <see cref="TextureVersion"/> when <see cref="_sampledImageCache"/> was last validated.
+    /// </summary>
+    int _sampledImageVersion = -1;
+
+    /// <summary>
     /// Monotonic counter incremented whenever textures change (for <see cref="UiPainter"/> recording cache invalidation).
     /// </summary>
     internal int TextureVersion { get; private set; }
@@ -386,25 +407,89 @@ public sealed class UiTextureStore : IDisposable
     }
 
     /// <summary>
-    /// Resolves a named MyGUI <c>ResourceImageSet</c> entry to a <see cref="SampledTexture"/>, normalized UV bounds, and pixel dimensions.
+    /// Resolves a widget's image properties using cached <c>ResourceImageSet</c> lookups where possible.
     /// </summary>
-    internal (SampledTexture Sampled, Vector4 Uv, float Width, float Height)? TryResolveImageSampled(
-        MyGuiResources resources, string imageSet, string group, string name)
+    internal MyGuiImage? ResolveImage(MyGuiResources resources, IReadOnlyDictionary<string, string> properties)
     {
-        var props = new Dictionary<string, string>(3, StringComparer.Ordinal)
+        if (properties.ContainsKey("ImageTexture")
+            || !properties.TryGetValue("ImageResource", out var imageSet)
+            || !properties.TryGetValue("ImageGroup", out var group)
+            || !properties.TryGetValue("ImageName", out var name))
+        {
+            return MyGuiImages.Resolve(resources, properties);
+        }
+
+        int frame = int.TryParse(properties.GetValueOrDefault("ImageFrame"), System.Globalization.NumberStyles.Integer,
+            System.Globalization.CultureInfo.InvariantCulture, out int f)
+            ? f
+            : 0;
+        return ResolveImage(resources, imageSet, group, name, frame);
+    }
+
+    /// <summary>
+    /// Resolves a named MyGUI <c>ResourceImageSet</c> entry with per-store caching so repeated marker and icon lookups skip XML traversal.
+    /// </summary>
+    internal MyGuiImage? ResolveImage(MyGuiResources resources, string imageSet, string group, string name, int frame = 0)
+    {
+        if (!ReferenceEquals(resources, _cachedImageResources))
+        {
+            _cachedImageResources = resources;
+            _imageCache.Clear();
+            _sampledImageCache.Clear();
+        }
+
+        var key = (imageSet, group, name, frame);
+        if (_imageCache.TryGetValue(key, out var cached)) return cached;
+
+        var props = new Dictionary<string, string>(4, StringComparer.Ordinal)
         {
             ["ImageResource"] = imageSet,
             ["ImageGroup"] = group,
             ["ImageName"] = name,
         };
-        if (MyGuiImages.Resolve(resources, props) is not { } img || img.Source.Width <= 0f || img.Source.Height <= 0f) return null;
+        if (frame != 0) props["ImageFrame"] = frame.ToString(System.Globalization.CultureInfo.InvariantCulture);
+
+        return _imageCache[key] = MyGuiImages.Resolve(resources, props);
+    }
+
+    /// <summary>
+    /// Resolves a named MyGUI <c>ResourceImageSet</c> entry to a <see cref="SampledTexture"/>, normalized UV bounds, and pixel dimensions.
+    /// </summary>
+    internal (SampledTexture Sampled, Vector4 Uv, float Width, float Height)? TryResolveImageSampled(
+        MyGuiResources resources, string imageSet, string group, string name, int frame = 0)
+    {
+        if (!ReferenceEquals(resources, _cachedImageResources))
+        {
+            _cachedImageResources = resources;
+            _imageCache.Clear();
+            _sampledImageCache.Clear();
+        }
+
+        if (_sampledImageVersion != TextureVersion)
+        {
+            _sampledImageCache.Clear();
+            _sampledImageVersion = TextureVersion;
+        }
+
+        var key = (imageSet, group, name, frame);
+        if (_sampledImageCache.TryGetValue(key, out var hit)) return hit;
+
+        if (ResolveImage(resources, imageSet, group, name, frame) is not { } img || img.Source.Width <= 0f || img.Source.Height <= 0f)
+            return null;
         if (TryGetTextureSampled(img.Texture) is not { Width: > 0, Height: > 0 } tex) return null;
 
         float u0 = img.Source.X / tex.Width;
         float v0 = img.Source.Y / tex.Height;
         float u1 = (img.Source.X + img.Source.Width) / tex.Width;
         float v1 = (img.Source.Y + img.Source.Height) / tex.Height;
-        return (tex.Sampled, new Vector4(u0, v0, u1, v1), img.Source.Width, img.Source.Height);
+        var resolved = (tex.Sampled, new Vector4(u0, v0, u1, v1), img.Source.Width, img.Source.Height);
+
+        bool volatileTex = img.Texture.StartsWith(IconPrefix, StringComparison.Ordinal)
+            || img.Texture.StartsWith(UiPainter.RenderedIconPrefix, StringComparison.Ordinal)
+            || img.Texture.StartsWith(UiPainter.RenderedBuildingIconPrefix, StringComparison.Ordinal);
+        if (!volatileTex) _sampledImageCache[key] = resolved;
+
+        return resolved;
     }
 
     /// <summary>

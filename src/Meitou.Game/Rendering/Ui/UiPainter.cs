@@ -669,11 +669,10 @@ public sealed partial class UiPainter : IDisposable
     /// </summary>
     void PaintImage(UiControl c, UiRect b, UiRect clip, int width, int height, DebugOverlay.OverlayPass pass)
     {
-        if (c.Type == "ImageBox" && MyGuiImages.Resolve(_resources, c.Properties) is { } shown && IsVolatileIcon(shown.Texture))
-            _paintVolatile = true;
+        if (c.Type != "ImageBox" || Textures.ResolveImage(_resources, c.Properties) is not { } image) return;
 
-        if (c.Type == "ImageBox" && MyGuiImages.Resolve(_resources, c.Properties) is { } image && IsImageReady(image.Texture))
-            DrawImageBox(c, image, b, clip, width, height, pass);
+        if (IsVolatileIcon(image.Texture)) _paintVolatile = true;
+        if (IsImageReady(image.Texture)) DrawImageBox(c, image, b, clip, width, height, pass);
     }
 
     /// <summary>
