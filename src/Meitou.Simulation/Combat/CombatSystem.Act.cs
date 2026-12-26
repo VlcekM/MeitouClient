@@ -683,7 +683,7 @@ public sealed partial class CombatSystem
         }
 
         // The periodic pick runs in the deciding state, outside a path chase (FUN_14060d6a0). A failed path still asks for a new target.
-        else if (fighting && CanRepick(in s, cold, now, approaching))
+        else if (fighting && CanRepick(world, i, in s, cold, now, approaching))
         {
             int pick = ChooseTarget(world, i, s, cold);
             s.PickTick = now + PickTicks(world, cold);
@@ -722,16 +722,20 @@ public sealed partial class CombatSystem
     /// <summary>
     /// Whether the fighter can choose another target. A focused order or a melee path chase keeps its target until the path fails. A basher
     /// (<see cref="CharacterCold.Bashing"/>) keeps it too: its bash is a step of the attack's plan ahead of the melee task (Task_BashDoor before
-    /// Task_MeleeAttack, docs/game/locks.md "Gates"), whose in-fight chooser does not run until the gate or door is through. So does one
+    /// Task_MeleeAttack, docs/game/locks.md "Gates"), whose in-fight chooser does not run until the gate or door is through (<b>Verified</b>: only
+    /// Task_MeleeAttack's update <c>FUN_14034ca40</c> runs the fight's, <c>FUN_14060cc50</c> to <c>FUN_14060d6a0</c>, which holds every call of the
+    /// chooser <c>FUN_140666ee0</c>). One between two bashes, stopped by somebody in its way, keeps it as well
+    /// (<see cref="PursuitSystem.BashesFirst"/>): the target behind the door need not be sensed any more. So does one
     /// <paramref name="approaching"/> to swing or told to defend (<see cref="CombatSlot.AskTick"/>): the chooser runs in the deciding state and
     /// state 5 only (FUN_14060c8b0, FUN_1402b3180).
     /// </summary>
-    static bool CanRepick(in CombatSlot s, CharacterCold cold, int now, bool approaching)
+    bool CanRepick(World world, int i, in CombatSlot s, CharacterCold cold, int now, bool approaching)
     {
         if (now < s.PickTick || s.AttackTech >= 0 || s.ReactTech >= 0 || cold.Bashing is not null) return false;
-        if (!s.Picked && !approaching && now >= s.AskTick && (s.Ranged || !PathChasing(cold, s.TargetSlot))) return true;
+        if (PursuitSystem.PathImpossible(cold, new CharacterId(s.TargetSlot, s.TargetGeneration), now)) return true;
+        if (s.Picked || approaching || now < s.AskTick || !s.Ranged && PathChasing(cold, s.TargetSlot)) return false;
 
-        return PursuitSystem.PathImpossible(cold, new CharacterId(s.TargetSlot, s.TargetGeneration), now);
+        return !PursuitSystem.BashesFirst(world, this, cold, in s, i, s.TargetSlot);
     }
 
     /// <summary>

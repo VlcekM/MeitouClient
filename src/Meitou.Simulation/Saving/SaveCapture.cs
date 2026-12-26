@@ -1879,10 +1879,11 @@ public static partial class SaveCapture
     }
 
     /// <summary>
-    /// A save's platoon whose saved home is a house the player has bought or taken over since: the purchase moved it out (<see cref="Ai.AiSystem.Evict"/>, again at
-    /// each load), so it is written as the original's purchase leaves it (<b>Observed</b>, ShopCounterSold, docs/formats/save.md "NPC platoons"):
-    /// <c>homebuilding</c> its new home, else the null handle; that entry of its owned list (<c>owned stuff count</c>, <c>owned&lt;k&gt;</c>) replaced
-    /// by the new home, else dropped; <c>persistent</c> false when it has no home, but for a house taken over, which is no purchase (<see cref="Ai.AiSystem.Evict"/>).
+    /// A save's platoon whose saved home is a house the player has bought or taken over since: the purchase moved it out
+    /// (<see cref="Ai.AiSystem.Evict"/>, again at each load), so it is written as the original's purchase leaves it (<b>Observed</b>,
+    /// ShopCounterSold, docs/formats/save.md "NPC platoons"): <c>homebuilding</c> its new home, else the null handle; that entry of its owned list
+    /// (<c>owned stuff count</c>, <c>owned&lt;k&gt;</c>) replaced by the new home, else dropped; <c>persistent</c> false when it has no home, but for
+    /// a squad of a house taken over that is still to be given another when it comes back (<see cref="Platoon.MovedOut"/> not set).
     /// <c>is resident</c>, <c>sqt</c> and <c>hometown</c> stay.
     /// </summary>
     static void WriteMovedOut(SaveGame game, World world, PopulationData data, FcsRecord record, SavedPlatoon sp, Platoon p, Squad? squad)
@@ -1895,7 +1896,7 @@ public static partial class SaveCapture
         var hand = home is not null && home.Key != old.Key ? HomeHandle(game, home) : null;
         (hand ?? Hand.Null).Write(record, "homebuilding");
         WriteOwned(record, oldHand, hand);
-        if (hand is null && !world.Fixtures.IsTakenOver(old.Key)) record.Bools["persistent"] = false;
+        if (hand is null && (p.MovedOut || !world.Fixtures.IsTakenOver(old.Key))) record.Bools["persistent"] = false;
     }
 
     /// <summary>

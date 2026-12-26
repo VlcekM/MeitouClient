@@ -302,11 +302,11 @@ Goal 118/119 shoppers: the sale is `FUN_14074a630`, called by [`FUN_1409a14b0`](
 **Verified** by decompile (`FUN_1400b90a0`, `FUN_140931a90` and the functions named below); the base data by probe.
 
 **The towns' lists** (`FUN_1400b90a0`, run once the towns exist in a new game and in an [import](../formats/save.md#importing-a-game-savemanagerimportgame-fun_140378a30)).
-From the first ARTIFACTS record (base game: one, `44877-rebirth.mod`):
+From the first ARTIFACTS record in the original's list order ([boost containers](../formats/boost-unordered.md); base game: one, `44877-rebirth.mod`):
 - `items` (ITEM): v0 units each, level 0. These are the item artifacts; the rest are gear.
 - `armours` (ARMOUR): v0 units at level 80; `armours hq`: at level 95.
 - `crossbows`, `robotics`: v0 units at level 95 and v1 units at level 80, each when above 0.
-- `weapons` (MATERIAL_SPECS_WEAPON, a model): the WEAPON_MANUFACTURER other than `PLAYER_WEAPONS` whose `weapon models` lists it (the last one in data order); one artifact per
+- `weapons` (MATERIAL_SPECS_WEAPON, a model): the WEAPON_MANUFACTURER other than `PLAYER_WEAPONS` whose `weapon models` lists it (the last one in the same list order, not in load order: a mod's own makers may list the models too, #3834); one artifact per
   WEAPON of its `weapon types`, each with the entry's v0 units, the model as material, the manufacturer as maker and the manufacturer's v0 for the model as level.
 - In `items`, `armours`, `armours hq` and `weapons` the units are read by the entry's position among the entries whose record exists.
 

@@ -160,6 +160,11 @@ public sealed record MachineData
     public IReadOnlyList<string> StorageLimit { get; init; } = [];
 
     /// <summary>
+    /// <c>inventory content name</c>: what a storage's window calls its contents ("Food Items"; empty: none given).
+    /// </summary>
+    public string ContentName { get; init; } = "";
+
+    /// <summary>
     /// <c>itemtype limit</c>: the record type the storage takes (fcs.def default ITEM).
     /// </summary>
     public FcsRecordType ItemTypeLimit { get; init; } = FcsRecordType.Item;
@@ -414,6 +419,36 @@ public sealed record MachineData
     }
 
     /// <summary>
+    /// The field of <see cref="ContentName"/>.
+    /// </summary>
+    const string ContentNameField = "inventory content name";
+
+    /// <summary>
+    /// <see cref="StorageWindow(string, IReadOnlyList{string}, string, float, Func{string, string})"/> read from <paramref name="building"/> itself.
+    /// </summary>
+    public static (string? Heading, int Capacity) StorageWindow(GameDatabase db, GameRecord building) =>
+        StorageWindow(building.StringId, [.. Limits(db, building).Select(r => r.TargetStringId)], building.GetString(ContentNameField),
+            building.GetFloat("stackable bonus mult", 1), item => db.Find(item)?.ShownName() ?? item);
+
+    /// <summary>
+    /// The one way to say what a storage's window shows for the <paramref name="limits"/> on building <paramref name="record"/>
+    /// (<see cref="StorageLimit"/>), as <c>BuildingContainerInventoryLayout::setupSections</c> (<c>FUN_14014fc00</c>, <b>Verified</b>): no heading
+    /// and no capacity without a list; else the building's <paramref name="contentName"/> as heading, or without one the single item's name
+    /// (<paramref name="itemName"/> by record); and <c>Max Capacity</c> (<paramref name="stackBonusMult"/>) only when the list names exactly one
+    /// item, since the others fill a grid. Capacity 0: none shown.
+    /// </summary>
+    public static (string? Heading, int Capacity) StorageWindow(string record, IReadOnlyList<string> limits, string contentName, float stackBonusMult,
+        Func<string, string> itemName)
+    {
+        if (limits.Count == 0) return (null, 0);
+
+        string? heading = contentName.Length > 0 ? ShownText.Record(record, contentName, ContentNameField)
+            : limits.Count == 1 ? itemName(limits[0])
+            : null;
+        return (heading, limits.Count == 1 ? Math.Max(1, (int)stackBonusMult) : 0);
+    }
+
+    /// <summary>
     /// The building's <c>limit inventory</c> list where the original reads it: only a function 2 BF_RESOURCE_STORAGE building is a
     /// <c>StorageBuilding</c>, whose constructor (<c>FUN_1402a30d0</c>) reads the list (the factory <c>FUN_14057cc70</c>, <b>Verified</b>). Any other
     /// building's inventory (<c>FUN_140554530</c>) is its <c>storage size</c> with no list, so the Wooden Barrel (function 13, list: Cactus Rum)
@@ -504,6 +539,7 @@ public sealed record MachineData
             StorageWidth = storageWidth,
             StorageHeight = storageHeight,
             StorageLimit = [.. limits.Select(r => r.TargetStringId)],
+            ContentName = building.GetString(ContentNameField),
             ItemTypeLimit = (FcsRecordType)building.GetInt("itemtype limit", (int)FcsRecordType.Item),
             StackBonusMult = building.GetFloat("stackable bonus mult", 1),
             PowerOutput = building.GetInt("power output"),

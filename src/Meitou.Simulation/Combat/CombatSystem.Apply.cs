@@ -433,6 +433,7 @@ public sealed partial class CombatSystem
             bool fightOff = FightOff(table, victimId, dc, ranged: false);
             world.SystemOf<AggroSystem>()?.Alarm(world, victimId, table.IdOf(a));
             HitReplan(dc, world.Tick, fightOff);
+            BasherReplans(world, d, dc);
 
             // With its fight off the call also ends the victim's sneaking (FUN_140999f00 from FUN_1404394f0, Verified): a staggered knock-out's
             // attacker stands up, until the order's restart sneaks again (#1792).

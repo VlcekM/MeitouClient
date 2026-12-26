@@ -952,24 +952,14 @@ public sealed partial class World
         var items = grid.Items.Select(ContainerItem);
         if (sections.Count > 0) items = items.Where(view => !sections.Any(s => s.Name == grid.Items[view.Index].Section));
         var storage = new InventoryView(grid.Width, grid.Height, 0, 0, Array.AsReadOnly(items.ToArray()));
-        string? limitName = null;
-        int capacity = 0;
-        if (population?.Db.Find(f.RecordId) is { } rec)
-        {
-            var limits = Data.Gameplay.Construction.MachineData.Limits(population.Db, rec);
-            if (limits.Count > 0)
-            {
-                limitName = limits.Count == 1
-                    ? population.Db.Find(limits[0].TargetStringId)?.Name ?? limits[0].TargetStringId
-                    : string.Join(", ", limits.Select(r => population.Db.Find(r.TargetStringId)?.Name ?? r.TargetStringId));
-                capacity = (int)rec.GetFloat("stackable bonus mult", 1);
-            }
-        }
+        var (heading, capacity) = population?.Db is { } db && db.Find(f.RecordId) is { } rec
+            ? Data.Gameplay.Construction.MachineData.StorageWindow(db, rec)
+            : default;
 
         return new Production.MachineSnapshot(id, f.RecordId, [], null, storage, null, 0, 0, 0)
         {
             IsContainer = true,
-            StorageLimitName = limitName,
+            StorageLimitName = heading,
             StorageCapacity = capacity,
         };
 

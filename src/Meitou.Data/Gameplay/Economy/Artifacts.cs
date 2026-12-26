@@ -126,7 +126,7 @@ public static class Artifacts
     public static Dictionary<int, List<ArtifactStack>> Plan(GameDatabase db, IEnumerable<ArtifactTown> towns)
     {
         var result = new Dictionary<int, List<ArtifactStack>>();
-        if (db.OfType(FcsRecordType.Artifacts).FirstOrDefault() is not { } record) return result;
+        if (db.OfTypeInGameOrder(FcsRecordType.Artifacts).FirstOrDefault() is not { } record) return result;
 
         var items = new List<Entry>();
         var gear = new List<Entry>();
@@ -266,7 +266,8 @@ public static class Artifacts
 
     /// <summary>
     /// <c>weapons</c>: each model's maker is the WEAPON_MANUFACTURER other than <c>PLAYER_WEAPONS</c> that lists it in <c>weapon models</c> (the last
-    /// in data order), and each WEAPON of its <c>weapon types</c> is an artifact of the model, the maker and the maker's v0 for the model as level.
+    /// in the original's list order, <see cref="GameDatabase.OfTypeInGameOrder"/>, <c>FUN_1400b90a0</c>, <b>Verified</b>), and each WEAPON of its
+    /// <c>weapon types</c> is an artifact of the model, the maker and the maker's v0 for the model as level.
     /// </summary>
     static void AddWeapons(GameDatabase db, GameRecord record, List<Entry> gear, Action<List<Entry>, ArtifactStack> add)
     {
@@ -276,7 +277,7 @@ public static class Artifacts
         var makerOf = new Dictionary<string, string>(StringComparer.Ordinal);
         var levelOf = new Dictionary<(string Maker, string Model), int>();
         var typesOf = new Dictionary<string, List<string>>(StringComparer.Ordinal);
-        foreach (var maker in db.OfType(FcsRecordType.WeaponManufacturer))
+        foreach (var maker in db.OfTypeInGameOrder(FcsRecordType.WeaponManufacturer))
         {
             if (maker.StringId == "PLAYER_WEAPONS") continue;
             var modelRefs = maker.GetReferences("weapon models");

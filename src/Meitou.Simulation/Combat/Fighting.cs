@@ -96,7 +96,11 @@ public sealed class PursuitSystem(CombatSystem combat) : ITickSystem
         var st = combat.StateOf(new CharacterId(i, n.Generation));
         int t = st.TargetSlot;
         if (t < 0 || t >= table.HighWater || !next[t].Alive || next[t].Generation != st.TargetGeneration) return;
-        if (BashesFirst(world, combat, self, in st, i, t)) return;
+        if (BashesFirst(world, combat, self, in st, i, t))
+        {
+            DropChase(ref n, self!);
+            return;
+        }
 
         Chase(world, table, i, ref n, st, t, dt);
     }
@@ -105,10 +109,21 @@ public sealed class PursuitSystem(CombatSystem combat) : ITickSystem
     /// Whether an NPC's melee fight waits for the lock system's bash check instead of chasing (docs/game/locks.md "Gates"): its row 4 needs 90
     /// DESTINATION_NOT_BLOCKED_BY_FORTIFICATIONS, so with the route to the target locked the plan walks to the gate and bashes it (121, 123) before the
     /// melee task starts (<b>Verified</b>, TaskData rows 4, 122, 123), and no chase path through the gate fails and marks the target unreachable. When
-    /// the check plans no bash the lock system gives the target up (<see cref="GiveUp"/>).
+    /// the check plans no bash the lock system gives the target up (<see cref="GiveUp"/>). The same goes for a target shut in a house
+    /// (<see cref="Locks.LockSystem.ShutInHouse"/>): row 4 and the animals' row 227 need 59 DESTINATION_IS_ACCESSIBLE too, so the plan breaks the
+    /// door first (85, 81) and a target behind it is never marked unreachable (<b>Verified</b>, TaskData; <c>FUN_140597030</c>,
+    /// <c>FUN_14050d970</c>).
     /// </summary>
     internal static bool BashesFirst(World world, CombatSystem combat, CharacterCold? self, in CombatSlot st, int s, int t) =>
-        self is not null && PlansThroughLocks(self, st) && combat.Locks is { } locks && locks.BlockedForFight(world, s, t, self);
+        self is not null && combat.Locks is { } locks
+        && (PlansThroughLocks(self, st) && locks.BlockedForFight(world, s, t, self)
+            || PlansThroughDoors(self, st) && Locks.LockSystem.ShutInHouse(world, s, t));
+
+    /// <summary>
+    /// Whether the fighter's melee plan needs a house's door open before the fight (59 DESTINATION_IS_ACCESSIBLE): an NPC person's row 4 and an
+    /// animal's row 227; a player's character (row 5) and a shooter have no such need.
+    /// </summary>
+    internal static bool PlansThroughDoors(CharacterCold cold, in CombatSlot st) => !cold.IsPlayer && !st.Ranged;
 
     /// <summary>
     /// Whether the fighter's melee plan reaches its target through a locked route only by bashing (<see cref="BashesFirst"/>): an NPC person's melee
@@ -272,6 +287,18 @@ public sealed class PursuitSystem(CombatSystem combat) : ITickSystem
         n.Flags = (ushort)(n.Flags & ~PathFlags);
         n.PathCursor = 0;
         cold.PathRequest = 0;
+    }
+
+    /// <summary>
+    /// Ends the fighter's own way to its target, for one whose plan opens a door or gate first (<see cref="BashesFirst"/>): the path it still holds or
+    /// has asked for, its path chase and its footwork's steering. A path failure not read yet is forgotten: it was the way's that is over, and
+    /// <see cref="Chase"/> would give the target up for it once the door is open.
+    /// </summary>
+    internal static void DropChase(ref CharacterHot n, CharacterCold cold)
+    {
+        DropPath(ref n, cold);
+        cold.PathFailed = false;
+        if (cold.Steer is { } steer) (steer.ChaseTarget, steer.Active) = (-1, false);
     }
 
     /// <summary>
@@ -853,6 +880,8 @@ public sealed class RetaliationSystem(CombatSystem combat) : ITickSystem
         {
             DecisionSystem.Replan(tc);
         }
+
+        combat.BasherReplans(world, t, tc);
 
         // With its fight off its conversation breaks off (FUN_1406855c0) and a campaign it marches in may start (FUN_140999c30): under a melee
         // attack even while it gets up, under a shot only when not.
