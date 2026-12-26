@@ -1822,11 +1822,12 @@ public static partial class SaveCapture
         if (squad is not null) HomeLockSave.Write(platoon.Record, world, squad);
         else if (p is not null) HomeLockSave.Write(platoon.Record, world, data, sp, p);
 
-        // A wild one the AI ran: its package, persistent while it occupies a town (as the original's occupation).
+        // A wild one the AI ran: its package, persistent while it occupies a town (as the original's occupation) and when it is so on its own
+        // (a dismissed character's), unless declared dead, which clears it.
         if (sp.Wild is not null && p is not null && (squad?.Ai?.Current?.Id ?? p.Package) is { } package)
         {
             platoon.Record.Strings["currentPackage"] = package;
-            platoon.Record.Bools["persistent"] = Ai.AiSystem.Occupies(data.Ai, package);
+            platoon.Record.Bools["persistent"] = Ai.AiSystem.Occupies(data.Ai, package) || !p.Dead && PackageSave.OwnPersistent(p);
         }
 
         if (p is not null) WriteMovedOut(builder.Game, world, data, platoon.Record, sp, p, squad);
