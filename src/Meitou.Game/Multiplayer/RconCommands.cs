@@ -39,6 +39,7 @@ sealed class RconCommands(GameHost host, ServerHostActions hostActions, ServerCl
         ("bans", "bans [search] [--json]", "list active bans, optionally filtered by text"),
         ("warnings", "warnings [player|identity] [--json]", "list every warning, newest first, or one player's"),
         ("say", "say <text...>", "announce text to every player in chat and on screen"),
+        ("tell", "tell <player|identity> <text...>", "send a private server message to one online player (alias: whisper)"),
         ("channels", "channels [--json | add | set | delete | allow-players | global-opt-out | reload]",
             "manage persistent custom chat channels and Global chat opt-out"),
         ("kick", "kick <player|identity>", "disconnect a player and refuse joins for 10 minutes"),
@@ -123,6 +124,10 @@ sealed class RconCommands(GameHost host, ServerHostActions hostActions, ServerCl
                 return;
             case "say":
                 reply(Say(rest));
+                return;
+            case "tell":
+            case "whisper":
+                reply(Tell(rest));
                 return;
             case "channels":
                 reply(Channels(rest));
@@ -426,6 +431,20 @@ sealed class RconCommands(GameHost host, ServerHostActions hostActions, ServerCl
 
         var result = hub.Announce(text);
         return result == HostResult.Ok ? "announced" : $"error: {result}";
+    }
+
+    /// <summary>
+    /// The <c>tell</c> / <c>whisper</c> command: sends <paramref name="rest"/>'s message privately to one online player as the server.
+    /// </summary>
+    string Tell(string rest)
+    {
+        if (Hub() is not { } hub) return "error: server hub is not running";
+        if (!SplitFirstArg(rest, out string target, out string text)) return "usage: tell <player|identity> <text...>";
+        if (!ResolvePlayer(hub, target, out string identity, out string error)) return $"error: {error}";
+
+        var result = hub.Tell(identity, text);
+        if (result == HostResult.NoSuchPlayer) return $"error: player '{target}' is not online";
+        return result == HostResult.Ok ? $"sent ({identity})" : $"error: {result}";
     }
 
     /// <summary>
@@ -1054,6 +1073,45 @@ sealed class RconCommands(GameHost host, ServerHostActions hostActions, ServerCl
     /// </summary>
     static string Unquote(string text) =>
         text.Length >= 2 && text[0] == '"' && text[^1] == '"' ? text[1..^1].Trim() : text.Trim();
+
+    /// <summary>
+    /// Splits off the first argument (supporting double quotes with <c>\"</c> / <c>\\</c> escapes) and leaves the rest of the line verbatim.
+    /// </summary>
+    static bool SplitFirstArg(string text, out string first, out string remainder)
+    {
+        (first, remainder) = ("", "");
+        if (text.Length == 0) return false;
+
+        int i = 0;
+        if (text[0] == '"')
+        {
+            var sb = new StringBuilder();
+            bool closed = false;
+            for (i = 1; i < text.Length; i++)
+            {
+                char c = text[i];
+                if (c == '\\' && i + 1 < text.Length && text[i + 1] is '"' or '\\') sb.Append(text[++i]);
+                else if (c == '"')
+                {
+                    closed = true;
+                    i++;
+                    break;
+                }
+                else sb.Append(c);
+            }
+
+            if (!closed || sb.Length == 0) return false;
+            first = sb.ToString();
+        }
+        else
+        {
+            while (i < text.Length && !char.IsWhiteSpace(text[i])) i++;
+            first = text[..i];
+        }
+
+        remainder = text[i..].Trim();
+        return first.Length > 0 && remainder.Length > 0;
+    }
 
     /// <summary>
     /// Splits <paramref name="text"/> on whitespace while keeping double-quoted strings (with <c>\"</c> escapes) as single tokens.

@@ -108,6 +108,24 @@ sealed class HubChat(HubSettings settings, HubModeration moderation) : IDisposab
     }
 
     /// <summary>
+    /// What the server's operator tells one player privately (RCON <c>tell</c>/<c>whisper</c>, <see cref="ReplicationHub.Tell"/>):
+    /// <paramref name="text"/> on one line goes only to the seated client(s) matching <paramref name="identity"/> as a server line with the admin and
+    /// announcement flags, and is not published to the dashboard chat transcript.
+    /// </summary>
+    public HostResult Tell(IReadOnlyList<HubClient> clients, string identity, string text)
+    {
+        string line = HubModeration.OneLine(text, HubProtocol.MaxChatChars);
+        if (line.Length == 0 || text.Length > HubProtocol.MaxChatChars) return HostResult.BadText;
+
+        List<HubClient> audience = [.. Seated(clients).Where(c => string.Equals(c.PlayerId, identity, StringComparison.OrdinalIgnoreCase))];
+        if (audience.Count == 0) return HostResult.NoSuchPlayer;
+
+        Write(new ChatLine(ChatChannel.Global, ServerName, "", line) { IsAdmin = true, IsAnnouncement = true }, audience);
+        Console.WriteLine($"chat      tell to {string.Join(", ", audience.Select(c => c.LogName))}: {line}");
+        return HostResult.Ok;
+    }
+
+    /// <summary>
     /// What the server says of itself to the hosted game's player alone (<see cref="ReplicationHub.TellHost"/>): <paramref name="text"/> on one
     /// line as a Global line of the server's own, to the seated host and nobody else, and not published. False, nothing sent, while no host is
     /// seated or for no text.

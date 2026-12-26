@@ -19,19 +19,19 @@ sealed class MessageRoller(PlayerInterface player)
     const float AnnouncementHoldSeconds = 10;
 
     /// <summary>
-    /// The messages waiting for the panel, with their error styling and hold time.
+    /// The messages waiting for the panel, with their error styling, hold time and server announcement flag.
     /// </summary>
-    readonly Queue<(string Text, bool Error, float Hold)> _noticeQueue = new();
+    readonly Queue<(string Text, bool Error, float Hold, bool Announcement)> _noticeQueue = new();
 
     /// <summary>
     /// The message shown; null when none is.
     /// </summary>
-    (string Text, bool Error)? _notice;
+    (string Text, bool Error, bool Announcement)? _notice;
 
     /// <summary>
     /// The currently displayed notice for the native Meitou HUD roller.
     /// </summary>
-    internal (string Text, bool Error)? CurrentNotice => _notice;
+    internal (string Text, bool Error, bool Announcement)? CurrentNotice => _notice;
 
     /// <summary>
     /// The current notice opacity (<c>0..1</c>).
@@ -67,7 +67,7 @@ sealed class MessageRoller(PlayerInterface player)
         player.DialogueLog.LogMessage("", logText?.ReplaceLineEndings(" ") ?? line, MessageTone.System);
         if (IsQueuedOrShown(line)) return;
 
-        _noticeQueue.Enqueue((line, error, announcement ? AnnouncementHoldSeconds : NoticeHoldSeconds));
+        _noticeQueue.Enqueue((line, error, announcement ? AnnouncementHoldSeconds : NoticeHoldSeconds, announcement));
     }
 
     /// <summary>
@@ -78,7 +78,7 @@ sealed class MessageRoller(PlayerInterface player)
     {
         if (_notice is { } shown && shown.Text == line) return true;
 
-        foreach (var (queued, _, _) in _noticeQueue)
+        foreach (var (queued, _, _, _) in _noticeQueue)
             if (queued == line) return true;
 
         return false;
@@ -95,7 +95,7 @@ sealed class MessageRoller(PlayerInterface player)
         if (_notice is null)
         {
             if (_noticeQueue.TryDequeue(out var next))
-                (_notice, _noticeHold, _noticeAlpha) = ((next.Text, next.Error), next.Hold, 1);
+                (_notice, _noticeHold, _noticeAlpha) = ((next.Text, next.Error, next.Announcement), next.Hold, 1);
             return;
         }
 

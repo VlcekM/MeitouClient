@@ -277,6 +277,17 @@ public sealed class ReplicationHub : IDisposable
     }
 
     /// <summary>
+    /// Sends a private operator message (<paramref name="text"/>) to the seated client(s) matching <paramref name="identity"/> (RCON
+    /// <c>tell</c>/<c>whisper</c>), on the tick thread. Busy before the first frame; bad text for none or too long; no such player when offline.
+    /// </summary>
+    public HostResult Tell(string identity, string text)
+    {
+        if (_world is null) return HostResult.Busy;
+
+        return _chat.Tell(_clients, identity, text);
+    }
+
+    /// <summary>
     /// Tells the hosted game's player alone <paramref name="text"/> in the chat, as the server (what a server has to say of itself: its public
     /// listing), on the tick thread. False while no host is seated to read it.
     /// </summary>
