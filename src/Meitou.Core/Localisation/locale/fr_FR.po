@@ -13311,3 +13311,27 @@ msgstr "Style d'étiquette de joueur"
 
 msgid "Faction tag shows the 3-letter faction tag in front of player names in multiplayer. Classic shows only the player name, or the full faction name for clans of two or more."
 msgstr "Sigle de faction affiche le sigle à 3 lettres de la faction devant le nom des joueurs en multijoueur. Classique affiche uniquement le nom du joueur, ou le nom complet de la faction pour les clans de deux joueurs ou plus."
+
+msgid "Blood"
+msgstr "Sang"
+
+msgid "Shows blood pools, smears, splashes and weapon/clothing blood (seeded from settings.cfg; the game: on)."
+msgstr "Affiche les flaques, traînées et éclaboussures de sang ainsi que le sang sur les armes et vêtements (repris de settings.cfg ; jeu : activé)."
+
+msgid "Debug menu"
+msgstr "Menu de débogage"
+
+msgid "Enable the F10 (Ctrl+F10 on macOS) debug menu shortcut for developer tools and world repair. Off by default."
+msgstr "Active le raccourci F10 (Ctrl+F10 sur macOS) du menu de débogage pour les outils développeur et la réparation du monde. Désactivé par défaut."
+
+msgid "Toggle Console"
+msgstr "Afficher/masquer la console"
+
+msgid "Open or close the developer console (Delete or Backspace unbinds it)."
+msgstr "Ouvre ou ferme la console développeur (Suppr ou Retour arrière supprime le raccourci)."
+
+msgid "The FEEDBACK button during play (movable in HUD layout edit). Off, it still shows on the title screen and in the Esc menu."
+msgstr "Le bouton FEEDBACK en jeu (déplaçable dans l'éditeur de HUD). Désactivé, il reste affiché sur l'écran titre et dans le menu Échap."
+
+msgid "Faithful shows only the game's loading screen pictures and replaces tips with the last mod's tips.txt. Meitou also shows mod pictures and merges tips from every enabled mod's tips.txt."
+msgstr "Fidèle affiche uniquement les images de chargement du jeu et remplace les astuces par le tips.txt du dernier mod. Meitou affiche aussi les images des mods et fusionne les astuces du tips.txt de chaque mod activé."

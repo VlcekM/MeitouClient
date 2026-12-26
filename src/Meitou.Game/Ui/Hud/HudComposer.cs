@@ -226,6 +226,7 @@ internal sealed class HudComposer : IDisposable
     readonly List<MeitouDockOption> _bannersOptions = new(4);
     readonly List<MeitouDockOption> _pausedBannerOptions = new(4);
     readonly List<MeitouDockOption> _chatOptions = new(2);
+    readonly List<MeitouDockOption> _feedbackOptions = new(2);
 
     /// <summary>
     /// Duration (seconds) of the slide transition between the regular HUD and the native Build Mode HUD, and vertical slide distance (logical px).
@@ -398,6 +399,10 @@ internal sealed class HudComposer : IDisposable
         bool prevVignette = cfg?.HudVignette ?? true;
         RunSpeedLabelMode prevRunSpeedLabels = cfg?.RunSpeedLabels ?? RunSpeedLabelMode.IconAndText;
 
+        bool hadFeedbackDock = Layout.Docks.ContainsKey(HudLayoutConfig.FeedbackButtonId);
+        if (!hadFeedbackDock && cfg is not null)
+            Layout.GetOrCreate(HudLayoutConfig.FeedbackButtonId).Visible = cfg.FeedbackButton;
+
         RebuildBuiltInDockOptions();
 
         EditOverlay.Open(Layout,
@@ -406,6 +411,11 @@ internal sealed class HudComposer : IDisposable
                 if (cfg is not null)
                 {
                     cfg.HudLayout ??= _defaultLayout.Clone();
+                    if (cfg.HudLayout.Docks.TryGetValue(HudLayoutConfig.FeedbackButtonId, out var fbDock))
+                    {
+                        cfg.FeedbackButton = fbDock.Visible;
+                        if (_lastPlayer is not null) _lastPlayer.FeedbackButtonInPlay = fbDock.Visible;
+                    }
                     cfg.Save();
                 }
 
@@ -727,6 +737,13 @@ internal sealed class HudComposer : IDisposable
                         HasOpacity: true));
                 }
 
+                _myGuiScreens.DrawFeedbackButton(_canvas, player, controls, baseScale);
+                if (player.FeedbackPanel.ButtonBounds.Width > 0f)
+                {
+                    _editableDocks.Add(new(HudLayoutConfig.FeedbackButtonId, Loc.Tr("Feedback"), player.FeedbackPanel.ButtonBounds,
+                        layout.GetOrCreate(HudLayoutConfig.FeedbackButtonId), _feedbackOptions));
+                }
+
                 for (int i = 0; i < ModHost.Docks.Count; i++)
                 {
                     var md = ModHost.Docks[i];
@@ -795,7 +812,7 @@ internal sealed class HudComposer : IDisposable
         bool drewWarning = _warningWindow.Draw(_canvas, player, width, height);
         bool drewContext = _contextMenu.Draw(_canvas, player, controls, baseScale);
         bool drewMessage = !feedback.HiddenInShot("message") && _messageBox.Draw(_canvas, player, width, height, baseScale);
-        bool drewFeedback = _myGuiScreens.DrawFeedbackButton(_canvas, player, controls, baseScale);
+        bool drewFeedback = !EditOverlay.Active && _myGuiScreens.DrawFeedbackButton(_canvas, player, controls, baseScale);
 
         _input.BlockedByWindow = prevBlocked;
 
@@ -1132,7 +1149,7 @@ internal sealed class HudComposer : IDisposable
     /// Computes the responsive base HUD scale from framebuffer resolution and user <c>UiScale</c>.
     /// At 1920x1080 with <c>uiScale = 1</c> this evaluates to <c>1.11</c>, scaling smoothly at 1440p/4K and smaller viewports.
     /// </summary>
-    static float ComputeBaseScale(int width, int height, float userScale)
+    internal static float ComputeBaseScale(int width, int height, float userScale)
     {
         float auto = MathF.Min(width / 1920f, height / 1080f) * 1.11f;
         return Math.Clamp(auto * Math.Clamp(userScale, 0.7f, 1.6f), 0.65f, 2.25f);
@@ -1164,6 +1181,7 @@ internal sealed class HudComposer : IDisposable
         _bannersOptions.Clear();
         _pausedBannerOptions.Clear();
         _chatOptions.Clear();
+        _feedbackOptions.Clear();
 
         if (Config is { } cfg)
         {
@@ -1357,6 +1375,7 @@ internal sealed class HudComposer : IDisposable
         ModHost.AppendExtraDockOptions(HudLayoutConfig.BannersId, _bannersOptions);
         ModHost.AppendExtraDockOptions(HudLayoutConfig.PausedBannerId, _pausedBannerOptions);
         ModHost.AppendExtraDockOptions(HudLayoutConfig.ChatId, _chatOptions);
+        ModHost.AppendExtraDockOptions(HudLayoutConfig.FeedbackButtonId, _feedbackOptions);
     }
 
     #endregion

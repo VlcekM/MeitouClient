@@ -1387,6 +1387,17 @@ sealed class UserConfig
     /// </summary>
     public bool? Tutorials { get; set; }
     /// <summary>
+    /// Blood decals and blood on weapons/gear (the original's <c>Blood</c>, default on; Gameplay settings); null until first used, then taken from
+    /// the install's settings.cfg.
+    /// </summary>
+    [BenchmarkNeutral]
+    public bool? Blood { get; set; }
+    /// <summary>
+    /// Whether the F10 (Ctrl+F10 on Metal) debug menu shortcut is enabled (Advanced settings, off by default).
+    /// </summary>
+    [BenchmarkNeutral]
+    public bool DebugMenu { get; set; }
+    /// <summary>
     /// The original's `invert X` (default off) and `invert Y` (default on); Controls settings. Null until first used, then taken from the install's
     /// settings.cfg.
     /// </summary>

@@ -219,7 +219,9 @@ Empire Citizen and The Cannibal Hunters). The "Meitou" sentences are engine choi
 - Hiding is immediate, with no fade.
 - The bar at the top right is the background loading bar below, not part of this window.
 - Meitou (`LoadingScreen`, Faithful mode): as above. `tips.txt` is read as UTF-8, else Windows-1252, since the French, German and Spanish files are
-  Windows-1252. The Meitou mode keeps its own panel, spinner, bar and slide-out.
+  Windows-1252. With "Mod loading screens" (`UserConfig.ModLoadingScreens`, default on) enabled, Meitou merges the active-locale base `tips.txt` with
+  every enabled non-base mod's `tips.txt` in load order (`LoadingScreen.CollectTips`), deduplicating exact lines so mods can add tips without copying
+  or overwriting vanilla tips; its Faithful side keeps the single-file resource lookup. The Meitou mode keeps its own panel, spinner, bar and slide-out.
 - Meitou mode picture (engine choice): one at random per showing of `loading_screen0.dds` to `loading_screen15.dds` as the resource lookup finds them
   (a mod's file of the same name replaces one). With the Interface setting "Mod loading screens" on its Meitou side (`UserConfig.ModLoadingScreens`,
   the default) every other `loading_screen*.dds` name in the resource folders joins them, once per name, so a data mod adds pictures by shipping

@@ -13307,3 +13307,27 @@ msgstr "プレイヤータグ表示"
 
 msgid "Faction tag shows the 3-letter faction tag in front of player names in multiplayer. Classic shows only the player name, or the full faction name for clans of two or more."
 msgstr "勢力タグはマルチプレイでプレイヤー名の前に3文字の勢力タグを表示します。クラシックはプレイヤー名のみ、2人以上のクランでは正式な勢力名を表示します。"
+
+msgid "Blood"
+msgstr "出血表現"
+
+msgid "Shows blood pools, smears, splashes and weapon/clothing blood (seeded from settings.cfg; the game: on)."
+msgstr "血だまり・血痕・飛沫および武器・防具の血を表示します（settings.cfg の値を継承、ゲーム既定：オン）。"
+
+msgid "Debug menu"
+msgstr "デバッグメニュー"
+
+msgid "Enable the F10 (Ctrl+F10 on macOS) debug menu shortcut for developer tools and world repair. Off by default."
+msgstr "開発者ツールやワールド修復用の F10（macOS では Ctrl+F10）デバッグメニューを有効にします。既定はオフ。"
+
+msgid "Toggle Console"
+msgstr "コンソール切替"
+
+msgid "Open or close the developer console (Delete or Backspace unbinds it)."
+msgstr "開発者コンソールを開閉します（Delete または Backspace で割り当て解除）。"
+
+msgid "The FEEDBACK button during play (movable in HUD layout edit). Off, it still shows on the title screen and in the Esc menu."
+msgstr "プレイ中の FEEDBACK ボタン（HUDレイアウト編集で移動可能）。オフでもタイトル画面と Esc メニューには表示されます。"
+
+msgid "Faithful shows only the game's loading screen pictures and replaces tips with the last mod's tips.txt. Meitou also shows mod pictures and merges tips from every enabled mod's tips.txt."
+msgstr "原作準拠ではゲームのロード画像のみ表示し、ヒントは最後の MOD の tips.txt で上書きされます。Meitou では MOD の画像も表示し、有効な全 MOD の tips.txt のヒントを統合します。"

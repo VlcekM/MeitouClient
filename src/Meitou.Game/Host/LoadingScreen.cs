@@ -1,6 +1,8 @@
 using System.Diagnostics;
 using System.Globalization;
 using System.Numerics;
+using Meitou.Data;
+using Meitou.Data.Ogre;
 using Meitou.Data.Textures;
 using Meitou.Data.Ui;
 using Meitou.Game.Rendering.Overlays;
@@ -73,10 +75,14 @@ sealed class LoadingScreen : IDisposable
     /// </summary>
     readonly Random _random = new();
     /// <summary>
-    /// What a showing picks from: the tips, the Meitou pictures (the game's numbered <c>loading_screen*.dds</c>) and the image set's groups
-    /// (Faithful).
+    /// What a showing picks from: the faithful single-file tips, the merged base + enabled mod tips, the Meitou pictures (the game's numbered
+    /// <c>loading_screen*.dds</c>) and the image set's groups (Faithful).
     /// </summary>
-    readonly string[] _tips, _pictures, _groups;
+    readonly string[] _tips, _mergedTips, _pictures, _groups;
+    /// <summary>
+    /// Whether <see cref="_mergedTips"/> should be used instead of the faithful single-file <see cref="_tips"/>.
+    /// </summary>
+    readonly Func<bool>? _mergeTips;
     /// <summary>
     /// The other <c>loading_screen*.dds</c> pictures the resource folders hold (mods'), each added to <see cref="_pictures"/> while
     /// <see cref="_shows"/> says so.
@@ -164,13 +170,14 @@ sealed class LoadingScreen : IDisposable
     /// <summary>
     /// A screen with its resources and what it picks from, the first showing's tip and picture picked.
     /// </summary>
-    LoadingScreen(DebugOverlay overlay, UiPainter? painter, MyGuiResources? resources, MyGuiLayout? layout, string[] tips,
-        LoadingPictures pictures, string[] groups, Func<LoadingPicture, bool> shows, string? atlasPath = null)
+    LoadingScreen(DebugOverlay overlay, UiPainter? painter, MyGuiResources? resources, MyGuiLayout? layout, string[] tips, string[] mergedTips,
+        LoadingPictures pictures, string[] groups, Func<LoadingPicture, bool> shows, Func<bool>? mergeTips = null, string? atlasPath = null)
     {
         (this._overlay, this._painter, this._resources, this._layout,
-            this._tips, this._pictures, this._extraPictures, this._groups, _atlasPath) =
-            (overlay, painter, resources, layout, tips, [.. pictures.Numbered], pictures.Extra, groups, atlasPath);
+            this._tips, this._mergedTips, this._pictures, this._extraPictures, this._groups, _atlasPath) =
+            (overlay, painter, resources, layout, tips, mergedTips, [.. pictures.Numbered], pictures.Extra, groups, atlasPath);
         _shows = shows;
+        _mergeTips = mergeTips;
         Pick();
     }
 
@@ -181,7 +188,8 @@ sealed class LoadingScreen : IDisposable
     /// </summary>
     void Pick()
     {
-        _tip = _tips.Length > 0 ? Loc.Tr(_tips[_random.Next(_tips.Length)]) : "";
+        var pool = _mergeTips?.Invoke() == true && _mergedTips.Length > 0 ? _mergedTips : _tips;
+        _tip = pool.Length > 0 ? Loc.Tr(pool[_random.Next(pool.Length)]) : "";
         string[] pictures = [.. _pictures, .. _extraPictures.Where(_shows).Select(p => p.Name)];
         _picture = pictures.Length > 0 ? pictures[_random.Next(pictures.Length)] : null;
         _group = _groups.Length > 0 ? _groups[_random.Next(_groups.Length)] : null;
@@ -193,7 +201,17 @@ sealed class LoadingScreen : IDisposable
     /// one of <paramref name="pictures"/>' numbered ones or of its others that <paramref name="shows"/> lets through.
     /// </summary>
     public static LoadingScreen Create(DebugOverlay overlay, Func<string, string?> resolve, string? dataDirectory, bool faithful,
-        LoadingPictures pictures, Func<LoadingPicture, bool> shows)
+        LoadingPictures pictures, Func<LoadingPicture, bool> shows) =>
+        Create(overlay, resolve, dataDirectory, faithful, pictures, shows, null, null, null);
+
+    /// <summary>
+    /// <see cref="Create(DebugOverlay, Func{string, string?}, string?, bool, LoadingPictures, Func{LoadingPicture, bool})"/> also collecting
+    /// additive tips from enabled mods' <c>tips.txt</c> files (deduplicated against the base game's tips and earlier mods) while
+    /// <paramref name="mergeTips"/> returns true.
+    /// </summary>
+    public static LoadingScreen Create(DebugOverlay overlay, Func<string, string?> resolve, string? dataDirectory, bool faithful,
+        LoadingPictures pictures, Func<LoadingPicture, bool> shows, IReadOnlyList<LoadOrderEntry>? mods, OgreScriptResources? assetResources,
+        Func<bool>? mergeTips)
     {
         // tips.txt through the resource lookup: the active language's own copy (locale/<code>/tips.txt) replaces data/tips.txt; a tip that is also a
         // message of the catalog (main.pot lists the tips) is translated. The original keeps every non-empty line (FUN_14091a280; a written "\n" is a
@@ -201,6 +219,7 @@ sealed class LoadingScreen : IDisposable
         string[] tips = [];
         string? tipsFile = resolve("tips.txt") ?? (dataDirectory is null ? null : Path.Combine(dataDirectory, "tips.txt"));
         if (tipsFile is not null && File.Exists(tipsFile)) tips = ReadTips(tipsFile);
+        string[] mergedTips = mods is { Count: > 0 } ? CollectTips(tips, dataDirectory, mods, assetResources) : tips;
         try
         {
             var resources = MyGuiResources.Load("kenshi_init.xml", resolve, "kenshi_fonts.xml");
@@ -213,7 +232,7 @@ sealed class LoadingScreen : IDisposable
             var meitouCanvas = new KitCanvas(meitouRenderer, new UiTokens(), new KitMotion(), new KitInput());
             var stamp = resolve("MailartRubberstamp-Regular.ttf") is { } stampFile ? DebugOverlay.FromFont(overlay.Gpu, stampFile, 96) : null;
             var step = DebugOverlay.TryCreate(overlay.Gpu, resolve, StepBakedPixels);
-            return new(overlay, painter, resources, layout, tips, pictures, groups, shows, resolve("Kenshi_UI.png"))
+            return new(overlay, painter, resources, layout, tips, mergedTips, pictures, groups, shows, mergeTips, resolve("Kenshi_UI.png"))
             {
                 _meitouRenderer = meitouRenderer,
                 _meitouCanvas = meitouCanvas,
@@ -225,8 +244,70 @@ sealed class LoadingScreen : IDisposable
         catch (Exception e) when (e is IOException or InvalidDataException or System.Xml.XmlException)
         {
             Console.Error.WriteLine($"loading   the original loading screen did not load ({e.Message}); spinner only");
-            return new(overlay, null, null, null, tips, LoadingPictures.Empty, [], shows) { Faithful = faithful };
+            return new(overlay, null, null, null, tips, mergedTips, LoadingPictures.Empty, [], shows, mergeTips) { Faithful = faithful };
         }
+    }
+
+    /// <summary>
+    /// Merges the base game's active-locale <c>tips.txt</c> with every enabled non-base mod's <c>tips.txt</c> in load order, skipping exact
+    /// duplicate lines so mods that copied vanilla tips do not repeat them and mods with only their own tips add cleanly to the pool.
+    /// </summary>
+    internal static string[] CollectTips(string[] fallbackTips, string? dataDirectory, IReadOnlyList<LoadOrderEntry> mods,
+        OgreScriptResources? resources = null)
+    {
+        var collected = new List<string>();
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        var filesSeen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        void AddFile(string? path)
+        {
+            if (path is null || !File.Exists(path) || !filesSeen.Add(Path.GetFullPath(path))) return;
+
+            foreach (string line in ReadTips(path))
+            {
+                if (seen.Add(line)) collected.Add(line);
+            }
+        }
+
+        if (dataDirectory is not null) AddFile(Loc.FindTextFile(dataDirectory, "tips.txt"));
+
+        foreach (var entry in mods)
+        {
+            if (LoadOrder.BaseFiles.Contains(entry.Name) || string.IsNullOrEmpty(entry.Path)) continue;
+            if (Path.GetDirectoryName(entry.Path) is not { Length: > 0 } modDir || !Directory.Exists(modDir)) continue;
+
+            AddFile(FindFileInDirectory(modDir, "tips.txt"));
+            if (resources is null) continue;
+
+            string modRoot = Path.GetFullPath(modDir).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)
+                + Path.DirectorySeparatorChar;
+            foreach (var loc in resources.Locations)
+            {
+                string fullLoc = Path.GetFullPath(loc.Path);
+                if (fullLoc.StartsWith(modRoot, StringComparison.OrdinalIgnoreCase))
+                    AddFile(FindFileInDirectory(fullLoc, "tips.txt"));
+            }
+        }
+
+        return collected.Count > 0 ? [.. collected] : fallbackTips;
+    }
+
+    /// <summary>
+    /// Finds a file named <paramref name="fileName"/> (case-insensitive) directly inside <paramref name="directory"/>; null if absent.
+    /// </summary>
+    static string? FindFileInDirectory(string directory, string fileName)
+    {
+        if (!Directory.Exists(directory)) return null;
+
+        string direct = Path.Combine(directory, fileName);
+        if (File.Exists(direct)) return direct;
+
+        foreach (string path in Directory.EnumerateFiles(directory))
+        {
+            if (string.Equals(Path.GetFileName(path), fileName, StringComparison.OrdinalIgnoreCase)) return path;
+        }
+
+        return null;
     }
 
     /// <summary>

@@ -1140,16 +1140,14 @@ sealed class GameLoop(GameHost host)
     /// </summary>
     bool ModalKey(Silk.NET.Input.IKeyboard keyboard, SilkKey k)
     {
-        // Insert or Ctrl+` opens the dev console, which then takes every key (the settings panel's, the animation list's and the debug menu's too)
-        // until it closes.
-        if (DevConsoleHost.IsConsoleToggle(k, CtrlDown(keyboard)))
-        {
-            host.DevConsoleHost.ToggleConsole();
-            return true;
-        }
+        var held = InputBindings.Modifiers(CtrlDown(keyboard), _shiftDown, AltDown(keyboard));
+        // While the dev console is open it takes every key (except its own toggle binding, which closes it).
         if (host.DevConsoleHost.ConsoleOpen)
         {
-            host.DevConsoleHost.ConsoleKey(keyboard, k);
+            if (KeyMap.Map(k) is { } consoleKey && host.DevConsoleHost.IsConsoleToggle(consoleKey, held))
+                host.DevConsoleHost.ToggleConsole();
+            else
+                host.DevConsoleHost.ConsoleKey(keyboard, k);
             return true;
         }
         host.Player.UiVisible = PanelLive() && !host.GameOptions.NoPopulation;
@@ -1167,9 +1165,16 @@ sealed class GameLoop(GameHost host)
             if (ModalKeyOf(k) is { } pickerKey) host.Sandbox.SandboxPicker.KeyDown(pickerKey);
             return true;
         }
-        // F10 (rebindable) opens the debug menu, which then takes every key until it closes.
-        if (KeyMap.Map(k) is { } mapped && DebugMenuBinding(mapped, InputBindings.Modifiers(CtrlDown(keyboard), _shiftDown, AltDown(keyboard))))
-            return true;
+        // ToggleConsole (rebindable, default Insert / Ctrl+`) opens the dev console; F10 (when enabled in Advanced settings) opens the debug menu.
+        if (KeyMap.Map(k) is { } mapped)
+        {
+            if (host.DevConsoleHost.IsConsoleToggle(mapped, held))
+            {
+                host.DevConsoleHost.ToggleConsole();
+                return true;
+            }
+            if (DebugMenuBinding(mapped, held)) return true;
+        }
         // The debug menu takes every key while its selection takes typed text, else only the navigation and activation keys; the rest are the game's.
         if (host.DebugMenu.DebugMenuOpen)
         {
@@ -1498,21 +1503,35 @@ sealed class GameLoop(GameHost host)
     /// </summary>
     bool HostButton(EngineButton button)
     {
-        if (host.Input.ClickButton(button) || host.DevConsoleHost.ConsoleOpen || _panel?.Modal == true) return false;
-        if (host.Sandbox.SandboxPicker is { Open: true }) return false;
+        if (host.Input.ClickButton(button)) return false;
 
         var held = ButtonModifiers();
+        if (host.DevConsoleHost.ConsoleOpen)
+        {
+            if (!host.DevConsoleHost.IsConsoleToggle(button, held)) return false;
+
+            host.DevConsoleHost.ToggleConsole();
+            return true;
+        }
+        if (_panel?.Modal == true || host.Sandbox.SandboxPicker is { Open: true }) return false;
+
+        if (host.DevConsoleHost.IsConsoleToggle(button, held))
+        {
+            host.DevConsoleHost.ToggleConsole();
+            return true;
+        }
         if (DebugMenuBinding(button, held)) return true;
         if (PhotoHears() && PhotoCanTake() && _photo.ButtonDown(button, held)) return true;
         return !_photo.Active && !host.Player.UiEditing && host.Input.ToggleInterface(button, held);
     }
 
     /// <summary>
-    /// <paramref name="binding"/> pressed with <paramref name="held"/> is the debug menu's key (F10, rebindable): opens or closes the menu.
+    /// <paramref name="binding"/> pressed with <paramref name="held"/> is the debug menu's key (F10, rebindable, enabled in Advanced settings):
+    /// opens or closes the menu.
     /// </summary>
     bool DebugMenuBinding(Binding binding, KeyModifiers held)
     {
-        if (!host.Session.Bindings.Matches(InputAction.ToggleDebugMenu, binding, held)) return false;
+        if (!host.Config.DebugMenu || !host.Session.Bindings.Matches(InputAction.ToggleDebugMenu, binding, held)) return false;
 
         host.DebugMenu.ToggleMenu();
         return true;
