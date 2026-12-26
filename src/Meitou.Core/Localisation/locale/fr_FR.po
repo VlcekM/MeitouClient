@@ -10975,6 +10975,9 @@ msgstr "Qui peut commercer à ce comptoir et voir ses offres dans l'onglet March
 msgid "Who may work here, haul to and from it, and use its inventory and crafting queue. Private: only your faction. Ally: permanent allies. Coalition: allies and coalition mates. Public: everyone."
 msgstr "Qui peut travailler ici, transporter des ressources et utiliser son inventaire et sa file de fabrication. Privé : votre faction uniquement. Allié : alliés permanents. Coalition : alliés et membres de coalition. Public : tout le monde."
 
+msgid "Who may use this bed. Private: only your faction. Ally: permanent allies. Coalition: allies and coalition mates. Public: everyone."
+msgstr "Qui peut utiliser ce lit. Privé : votre faction uniquement. Allié : alliés permanents. Coalition : alliés et membres de coalition. Public : tout le monde."
+
 msgid "Your coalition has reached the server faction limit."
 msgstr "Votre coalition a atteint la limite de factions du serveur."
 

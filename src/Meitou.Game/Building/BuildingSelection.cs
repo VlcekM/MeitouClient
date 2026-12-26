@@ -765,21 +765,22 @@ sealed class BuildingSelection(PlayerInterface player)
     }
 
     /// <summary>
-    /// The Access line of a complete storage, crafting station, or shop counter (four tiers: Private, Ally, Coalition, Public; dropdown in Meitou
-    /// UI, cycling button in Faithful UI).
+    /// The Access line of a complete storage, crafting station, shop counter, or bed (four tiers: Private, Ally, Coalition, Public; dropdown in
+    /// Meitou UI, cycling button in Faithful UI).
     /// </summary>
     void AddAccessLine(Simulation.Construction.BuildingSnapshot? site, bool playerSite, List<PlayerInterface.HudLine> stats)
     {
         var machine = site is { Complete: true } ? player.Production.Machine(site.Id) : null;
-        if (site is null || !IsWorkplace(machine)) return;
+        bool isBed = site is { Complete: true } && Useable.IsBed(site.Record);
+        if (site is null || !isBed && !IsWorkplace(machine)) return;
 
-        bool isCounter = machine!.Function == Data.World.TownBuildings.ShopFunction;
+        bool isCounter = !isBed && machine!.Function == Data.World.TownBuildings.ShopFunction;
         var tier = isCounter ? site.TradeAccess : site.UseAccess;
         if (!playerSite && tier == Data.Gameplay.AccessTier.Private) return;
 
         string value = AccessTierLabel(tier);
         string colour = AccessTierColour(tier);
-        string tip = isCounter ? CounterAccessTip : AccessTip;
+        string tip = isCounter ? CounterAccessTip : isBed ? BedAccessTip : AccessTip;
         string action = isCounter ? "meitou:building-trade-access" : "meitou:building-public-use";
         stats.Add(playerSite
             ? new(Loc.Tr("Access:"), value, PlayerInterface.MainColour, colour, tip, action, ButtonWidth: 0.36f)
@@ -845,6 +846,11 @@ sealed class BuildingSelection(PlayerInterface player)
     /// The Access line's tooltip for storages and crafting stations.
     /// </summary>
     static string AccessTip => Loc.Tr("Who may work here, haul to and from it, and use its inventory and crafting queue. Private: only your faction. Ally: permanent allies. Coalition: allies and coalition mates. Public: everyone.");
+
+    /// <summary>
+    /// The Access line's tooltip for player-built beds.
+    /// </summary>
+    static string BedAccessTip => Loc.Tr("Who may use this bed. Private: only your faction. Ally: permanent allies. Coalition: allies and coalition mates. Public: everyone.");
 
     /// <summary>
     /// The Access line's tooltip for shop counters.

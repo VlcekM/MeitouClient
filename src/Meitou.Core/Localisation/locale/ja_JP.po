@@ -10971,6 +10971,9 @@ msgstr "この販売カウンターで取引し市場タブで出品を見られ
 msgid "Who may work here, haul to and from it, and use its inventory and crafting queue. Private: only your faction. Ally: permanent allies. Coalition: allies and coalition mates. Public: everyone."
 msgstr "ここで作業・運搬し、インベントリや製作キューを使える対象。非公開：自派閥のみ。同盟：恒久同盟。連合：同盟と連合メンバー。公開：全員。"
 
+msgid "Who may use this bed. Private: only your faction. Ally: permanent allies. Coalition: allies and coalition mates. Public: everyone."
+msgstr "このベッドを使える対象。非公開：自派閥のみ。同盟：恒久同盟。連合：同盟と連合メンバー。公開：全員。"
+
 msgid "Your coalition has reached the server faction limit."
 msgstr "あなたの連合はサーバーの派閥上限に達しています。"
 

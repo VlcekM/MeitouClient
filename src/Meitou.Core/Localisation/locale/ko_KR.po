@@ -10971,6 +10971,9 @@ msgstr "이 판매대에서 거래하고 시장 탭에서 품목을 볼 수 있�
 msgid "Who may work here, haul to and from it, and use its inventory and crafting queue. Private: only your faction. Ally: permanent allies. Coalition: allies and coalition mates. Public: everyone."
 msgstr "여기서 작업·운반하고 인벤토리와 제작 대기열을 사용할 수 있는 대상. 비공개: 내 세력만. 동맹: 영구 동맹. 연합: 동맹 및 연합원. 공개: 모두."
 
+msgid "Who may use this bed. Private: only your faction. Ally: permanent allies. Coalition: allies and coalition mates. Public: everyone."
+msgstr "이 침대를 사용할 수 있는 대상. 비공개: 내 세력만. 동맹: 영구 동맹. 연합: 동맹 및 연합원. 공개: 모두."
+
 msgid "Your coalition has reached the server faction limit."
 msgstr "당신의 연합이 서버 세력 상한에 도달했습니다."
 

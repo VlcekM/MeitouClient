@@ -10934,6 +10934,9 @@ msgstr "Хто може торгувати біля цього прилавка 
 msgid "Who may work here, haul to and from it, and use its inventory and crafting queue. Private: only your faction. Ally: permanent allies. Coalition: allies and coalition mates. Public: everyone."
 msgstr "Хто може тут працювати, носити сюди й звідси й користуватися інвентарем і чергою виготовлення. Приватне: лише ваша фракція. Союзне: постійні союзники. Коаліція: союзники й товариші по коаліції. Загальне: усі."
 
+msgid "Who may use this bed. Private: only your faction. Ally: permanent allies. Coalition: allies and coalition mates. Public: everyone."
+msgstr "Хто може користуватися цим ліжком. Приватне: лише ваша фракція. Союзне: постійні союзники. Коаліція: союзники й товариші по коаліції. Загальне: усі."
+
 msgid "Your coalition has reached the server faction limit."
 msgstr "Ваша коаліція досягла обмеження фракцій сервера."
 

@@ -626,6 +626,9 @@ public sealed class BedSystem(PopulationData data, BedSettings? settings = null)
         if (world.Players.InnRentals.TenantOfSite(bed.Building) is >= 0 and var tenant)
             return faction == tenant ? 0 : -1;
 
+        if (bed.Site < 0 && world.Buildings.Find(bed.Building) is { } built)
+            return world.Players.MayUseSite(faction, built) ? 0 : -1;
+
         int owner = bed.Owner;
         if (owner < 0 || owner == faction || !bed.Indoors) return 0;
         if (owner < data.Factions.Count && data.FactionRecord(owner).NotReal) return 0;

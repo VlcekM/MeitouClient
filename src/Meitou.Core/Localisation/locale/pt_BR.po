@@ -11391,6 +11391,9 @@ msgstr "Quem pode negociar neste balcão e ver seus anúncios na aba Mercado. Pr
 msgid "Who may work here, haul to and from it, and use its inventory and crafting queue. Private: only your faction. Ally: permanent allies. Coalition: allies and coalition mates. Public: everyone."
 msgstr "Quem pode trabalhar aqui, transportar itens e usar o inventário e a fila de produção. Privado: só sua facção. Aliado: aliados permanentes. Coalizão: aliados e membros de coalizão. Público: todos."
 
+msgid "Who may use this bed. Private: only your faction. Ally: permanent allies. Coalition: allies and coalition mates. Public: everyone."
+msgstr "Quem pode usar esta cama. Privado: só sua facção. Aliado: aliados permanentes. Coalizão: aliados e membros de coalizão. Público: todos."
+
 msgid "Your coalition has reached the server faction limit."
 msgstr "Sua coalizão atingiu o limite de facções do servidor."
 

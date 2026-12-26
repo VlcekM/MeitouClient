@@ -11781,6 +11781,9 @@ msgstr "允许在此商店柜台交易并在市场标签页查看商品的对象
 msgid "Who may work here, haul to and from it, and use its inventory and crafting queue. Private: only your faction. Ally: permanent allies. Coalition: allies and coalition mates. Public: everyone."
 msgstr "允许在此工作、搬运物资并使用物品栏与制作队列的对象。私密：仅本派系。盟友：永久盟友。联军：盟友与联军成员。公开：所有人。"
 
+msgid "Who may use this bed. Private: only your faction. Ally: permanent allies. Coalition: allies and coalition mates. Public: everyone."
+msgstr "允许使用这张床的对象。私密：仅本派系。盟友：永久盟友。联军：盟友与联军成员。公开：所有人。"
+
 msgid "Your coalition has reached the server faction limit."
 msgstr "你的联军已达到服务器派系上限。"
 

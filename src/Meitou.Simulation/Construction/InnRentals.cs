@@ -650,7 +650,13 @@ public sealed class InnRentals
     /// <summary>
     /// Wakes any occupant of the bed <paramref name="primary"/> whose faction is not <paramref name="allowedFaction"/>.
     /// </summary>
-    static void EvictSleeper(World world, string primary, int allowedFaction)
+    static void EvictSleeper(World world, string primary, int allowedFaction) =>
+        EvictSleepers(world, primary, faction => faction == allowedFaction);
+
+    /// <summary>
+    /// Wakes any occupant of the bed fixtures on <paramref name="primary"/> whose faction fails <paramref name="allowed"/>.
+    /// </summary>
+    internal static void EvictSleepers(World world, string primary, Func<int, bool> allowed)
     {
         foreach (var f in world.Fixtures.OfBuilding(primary))
         {
@@ -659,7 +665,7 @@ public sealed class InnRentals
             foreach (var id in f.Occupants.ToArray())
             {
                 if (id.IsNone || !world.Characters.TryResolveNext(id, out int slot)) continue;
-                if (world.Characters.Cold(slot) is { } cold && cold.Faction != allowedFaction)
+                if (world.Characters.Cold(slot) is { } cold && !allowed(cold.Faction))
                     world.Fixtures.LeaveBed(world, id);
             }
         }

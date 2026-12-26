@@ -960,9 +960,16 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
                 site.EntryAccess = access.Tier;
                 reg.Touch();
                 break;
-            case AccessTarget.Use when site.UseAccess != access.Tier && world.Machines.Find(site.Id) is not null:
+            case AccessTarget.Use when site.UseAccess != access.Tier
+                && (world.Machines.Find(site.Id) is not null || world.Fixtures.HasBed(site.Id)):
                 site.UseAccess = access.Tier;
                 reg.Touch();
+                if (world.Fixtures.HasBed(site.Id))
+                {
+                    InnRentals.EvictSleepers(world, site.Id,
+                        actor => !world.Players.IsHuman(actor) || world.Players.MayUseSite(actor, site));
+                }
+
                 break;
             case AccessTarget.Trade when site.TradeAccess != access.Tier && world.Machines.Find(site.Id) is not null:
                 site.TradeAccess = access.Tier;

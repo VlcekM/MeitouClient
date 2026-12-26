@@ -10969,6 +10969,9 @@ msgstr "Wer an diesem Verkaufstresen handeln und seine Angebote im Reiter Markt 
 msgid "Who may work here, haul to and from it, and use its inventory and crafting queue. Private: only your faction. Ally: permanent allies. Coalition: allies and coalition mates. Public: everyone."
 msgstr "Wer hier arbeiten, Waren bringen oder holen sowie Inventar und Fertigungswarteschlange nutzen darf. Privat: nur deine Fraktion. Verbündet: dauerhafte Verbündete. Koalition: Verbündete und Koalitionspartner. Öffentlich: alle."
 
+msgid "Who may use this bed. Private: only your faction. Ally: permanent allies. Coalition: allies and coalition mates. Public: everyone."
+msgstr "Wer dieses Bett nutzen darf. Privat: nur deine Fraktion. Verbündet: dauerhafte Verbündete. Koalition: Verbündete und Koalitionspartner. Öffentlich: alle."
+
 msgid "Your coalition has reached the server faction limit."
 msgstr "Deine Koalition hat das Fraktionslimit des Servers erreicht."
 

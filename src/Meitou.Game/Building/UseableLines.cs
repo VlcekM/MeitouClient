@@ -70,6 +70,11 @@ sealed class UseableLines(PlayerInterface player)
     }
 
     /// <summary>
+    /// Whether <paramref name="record"/> is a bed or skeleton repair bed (<see cref="BedFunction"/> or <see cref="SkeletonBedFunction"/>).
+    /// </summary>
+    internal bool IsBed(string? record) => DataOf(record) is { Function: BedFunction or SkeletonBedFunction };
+
+    /// <summary>
     /// Whether <paramref name="record"/> is a skeleton bed, whose panel has the machine lines and no Healing bonus.
     /// </summary>
     internal bool IsSkeletonBed(string? record) => DataOf(record) is { Function: SkeletonBedFunction };

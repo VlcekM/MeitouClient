@@ -159,6 +159,17 @@ public sealed partial class FixtureRegistry
     internal IReadOnlyList<Fixture> Racks => _rackList ??= [.. _all.Where(f => f.Rack)];
 
     /// <summary>
+    /// Whether building <paramref name="buildingId"/> has any registered bed fixture (<see cref="FixtureKind.Bed"/>).
+    /// </summary>
+    internal bool HasBed(string buildingId)
+    {
+        foreach (var f in OfBuilding(buildingId))
+            if (f.Kind == FixtureKind.Bed) return true;
+
+        return false;
+    }
+
+    /// <summary>
     /// The fixture <paramref name="id"/> (null: none).
     /// </summary>
     public Fixture? Find(string id) => _byId.GetValueOrDefault(id);
@@ -2904,11 +2915,8 @@ public sealed partial class FixtureRegistry
                 {
                     var (f, order) = list[i];
                     if (f.Bed.Function != function || f.Owner < 0) continue;
-                    int tenant = world.Players.InnRentals.TenantOfSite(f.Building);
-                    float weight = tenant >= 0
-                        ? (tenant == c.Faction ? 0.5f : 0)
-                        : f.Owner == c.Faction ? 0.5f : relations is not null && relations.Knows(f.Owner) && relations.Knows(c.Faction)
-                            && relations.IsAlly(f.Owner, c.Faction) ? 0.01f : 0;
+
+                    float weight = PlayerBedWeight(world, c, f, relations);
                     if (weight <= 0 && !filtered || Vector2.DistanceSquared(at2, new Vector2(f.Position.X, f.Position.Z)) > r2)
                         continue;
 
@@ -2926,6 +2934,29 @@ public sealed partial class FixtureRegistry
         }
 
         return best;
+    }
+
+    /// <summary>
+    /// Base selection weight of bed <paramref name="bed"/> for player character <paramref name="actor"/>: active inn rentals grant access only
+    /// to their tenant; player-built beds follow <see cref="Construction.BuildSite.UseAccess"/> via <see cref="Player.PlayerRoster.MayUseSite"/>;
+    /// other beds keep the original owner/ally weighting.
+    /// </summary>
+    static float PlayerBedWeight(World world, CharacterCold actor, Fixture bed, FactionRelations? relations)
+    {
+        if (world.Players.InnRentals.TenantOfSite(bed.Building) is >= 0 and var tenant)
+            return tenant == actor.Faction ? 0.5f : 0;
+
+        if (bed.Site < 0 && world.Buildings.Find(bed.Building) is { } site)
+        {
+            if (site.Owner == actor.Faction) return 0.5f;
+
+            return world.Players.MayUseSite(actor.Faction, site) ? 0.01f : 0;
+        }
+
+        if (bed.Owner == actor.Faction) return 0.5f;
+
+        return relations is not null && relations.Knows(bed.Owner) && relations.Knows(actor.Faction)
+            && relations.IsAlly(bed.Owner, actor.Faction) ? 0.01f : 0;
     }
 
     /// <summary>
