@@ -20,7 +20,8 @@ sealed class EngineOrders(AiSystem ai, PopulationData data) : IOrderOwner
 
     /// <summary>
     /// The order's check: a fight needs a fighter able to fight (else it waits queued) and a member its finder picks (else it leaves the queue); a
-    /// move to a character needs it there and not the character itself.
+    /// move to a character needs it there and not the character itself; a leader's patrol waits queued until the squad's first point is drawn
+    /// (<see cref="Squad.PatrolPoint"/>, by the population's patrol step), since an order that starts nothing leaves the queue.
     /// </summary>
     OrderCheck IOrderOwner.CanRun(World world, int slot, OrderEntry order)
     {
@@ -30,10 +31,21 @@ sealed class EngineOrders(AiSystem ai, PopulationData data) : IOrderOwner
             return Able(world.Characters.Cold(slot)!) ? OrderCheck.Run : OrderCheck.Blocked();
         }
 
+        if (order.Row == TaskType.Patrol && AwaitsPoint(world, slot)) return OrderCheck.Blocked();
         if (order.Row != TaskType.MoveOnFreeWillFast) return OrderCheck.Run;
 
         bool there = world.Characters.TryResolveNext(order.Target, out int t) && t != slot;
         return there ? OrderCheck.Run : OrderCheck.Gone;
+    }
+
+    /// <summary>
+    /// Whether the character leads a squad that has no patrol point yet.
+    /// </summary>
+    static bool AwaitsPoint(World world, int slot)
+    {
+        var table = world.Characters;
+        return world.Squads.Find(table.Cold(slot)!.SquadId) is { PatrolPoint: null } squad
+            && PopulationSystem.ActingLeaderOf(world, squad) == table.IdOf(slot);
     }
 
     /// <summary>

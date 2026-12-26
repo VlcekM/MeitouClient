@@ -4652,8 +4652,9 @@ their contents, beds, dummies) and seats go, occupants let out first; its loose-
 renderer, navmesh and lamps lay it out without its interior layout (`BuildingPlacement.WithoutInterior`: `FixtureRegistry.PublishedEmptied`,
 or a bought ruin's site placement). The pieces of its residents' camp standing on it (as a Hub squatters' ruin's campfire and camp beds) and
 the camp's debris round it go too, the camp's pieces beside it when the town unloads, and a town never lays one round the player's buildings ([nest debris](formats/zones.md#nest-debris-and-loot), #857). Every squad living in it (engine reading: the original takes the owner faction's, whose town
-housed them) moves to a random other house of its town that is for sale (by the original's finder), else has none; its members plan
-again. Their town never houses residents in a building the player owns (`ResidentHomes.Assign`, `AiSystem.AssignHome`), so nobody
+housed them) is left without a home and its members leave on a patrol at once: the original looks for another building of the town for sale,
+but its finder never holds a house ([what it does](game/ui-screens.md#selected-building)). Only the code mods' takeover and ruin
+([modding](modding.md)) give the squad another house of its town for sale. Their town never houses residents in a building the player owns (`ResidentHomes.Assign`, `AiSystem.AssignHome`), so nobody
 lives there to call the buyer a trespasser. Saved as `owner faction ID` with
 `sell home` false; a loaded player owner that is not the level's counts as bought (saved again; not with `meitou taken over`, a code mod's
 furnished takeover, [modding](modding.md) "Taking over buildings"), is applied before the fixtures are made and empties the house again

@@ -837,7 +837,7 @@ public sealed partial class FixtureRegistry
         world.ItemSlots.EmptyBuilding(world, p.Building);
         EmptyInterior(world, key, spill: false);
         ClearCamp(world, p, ruin);
-        world.SystemOf<Ai.AiSystem>()?.Evict(world, key);
+        world.SystemOf<Ai.AiSystem>()?.EvictFromBought(world, key);
     }
 
     /// <summary>
