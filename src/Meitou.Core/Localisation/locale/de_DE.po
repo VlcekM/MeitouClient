@@ -13474,8 +13474,8 @@ msgstr "Dieser Dienst braucht einen Schlüssel."
 msgid "The game's language"
 msgstr "Sprache des Spiels"
 
-msgid "Machine translation"
-msgstr "Maschinelle Übersetzung"
+msgid "Debug: translate game text"
+msgstr "Debug: Spieltext übersetzen"
 
 msgid "Translate into"
 msgstr "Übersetzen ins"
@@ -13539,3 +13539,18 @@ msgstr "Chat-Übersetzungen anzeigen"
 
 msgid "On a server that translates chat, other players' messages in another language are shown translated into the game's language. Point at the sender's name to read the original."
 msgstr "Auf einem Server, der den Chat übersetzt, werden Nachrichten anderer Spieler in einer anderen Sprache in die Sprache des Spiels übersetzt angezeigt. Zeige auf den Namen des Absenders, um das Original zu lesen."
+
+msgid "Daily character limit"
+msgstr "Tageslimit für Zeichen"
+
+msgid "The most characters sent to the service in a day (UTC), for every language together. Once it is reached, texts show as they are until the next day. Google and Azure bill by the character; Google's free tier is 500,000 characters a month."
+msgstr "Die meisten Zeichen, die an einem Tag (UTC) an den Dienst gesendet werden, für alle Sprachen zusammen. Ist es erreicht, werden Texte bis zum nächsten Tag unverändert angezeigt. Google und Azure rechnen pro Zeichen ab; das kostenlose Kontingent von Google umfasst 500.000 Zeichen im Monat."
+
+msgid "{1} of {2} characters sent today."
+msgstr "{1} von {2} Zeichen heute gesendet."
+
+msgid "The daily limit is reached: texts show as they are until the next day (UTC)."
+msgstr "Das Tageslimit ist erreicht: Texte werden bis zum nächsten Tag (UTC) unverändert angezeigt."
+
+msgid "A debug tool for testing translations. For everyday play, chat translation is on the Interface page: the server chooses the service, and you choose Translate my chat messages and Show chat translations."
+msgstr "Ein Debug-Werkzeug zum Testen von Übersetzungen. Für das normale Spiel liegt die Chat-Übersetzung auf der Seite Oberfläche: Der Server wählt den Dienst, und du wählst Meine Chatnachrichten übersetzen und Chat-Übersetzungen anzeigen."

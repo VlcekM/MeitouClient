@@ -13465,8 +13465,8 @@ msgstr "このサービスにはキーが必要です。"
 msgid "The game's language"
 msgstr "ゲームの言語"
 
-msgid "Machine translation"
-msgstr "機械翻訳"
+msgid "Debug: translate game text"
+msgstr "デバッグ: ゲームのテキストを翻訳"
 
 msgid "Translate into"
 msgstr "翻訳先の言語"
@@ -13530,3 +13530,18 @@ msgstr "チャットの翻訳を表示"
 
 msgid "On a server that translates chat, other players' messages in another language are shown translated into the game's language. Point at the sender's name to read the original."
 msgstr "チャットを翻訳するサーバーでは、他の言語で書かれた他のプレイヤーのメッセージがゲームの言語に翻訳されて表示されます。送信者の名前にポインターを合わせると原文を読めます。"
+
+msgid "Daily character limit"
+msgstr "1日の文字数上限"
+
+msgid "The most characters sent to the service in a day (UTC), for every language together. Once it is reached, texts show as they are until the next day. Google and Azure bill by the character; Google's free tier is 500,000 characters a month."
+msgstr "1日(UTC)にサービスへ送る文字数の上限です。すべての言語の合計です。上限に達すると、翌日までテキストは元のまま表示されます。GoogleとAzureは文字数で課金します。Googleの無料枠は月50万文字です。"
+
+msgid "{1} of {2} characters sent today."
+msgstr "今日は{2}文字中{1}文字を送信しました。"
+
+msgid "The daily limit is reached: texts show as they are until the next day (UTC)."
+msgstr "1日の上限に達しました。翌日(UTC)までテキストは元のまま表示されます。"
+
+msgid "A debug tool for testing translations. For everyday play, chat translation is on the Interface page: the server chooses the service, and you choose Translate my chat messages and Show chat translations."
+msgstr "翻訳をテストするためのデバッグ用ツールです。普段のプレイでは、チャットの翻訳はインターフェースのページにあります。サービスはサーバーが選び、あなたは「自分のチャットメッセージを翻訳」と「チャットの翻訳を表示」を選びます。"

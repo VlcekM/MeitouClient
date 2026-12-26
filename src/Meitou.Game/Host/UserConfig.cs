@@ -1439,6 +1439,11 @@ sealed class UserConfig
     [BenchmarkNeutral]
     public string MachineTranslationRegion { get; set; } = "";
     /// <summary>
+    /// The most characters machine translation sends to Google or Azure in a day (UTC); 0 for no limit. Those services bill by the character.
+    /// </summary>
+    [BenchmarkNeutral]
+    public int MachineTranslationDailyChars { get; set; } = MachineTranslationSetup.DefaultDailyChars;
+    /// <summary>
     /// The original's `invert X` (default off) and `invert Y` (default on); Controls settings. Null until first used, then taken from the install's
     /// settings.cfg.
     /// </summary>

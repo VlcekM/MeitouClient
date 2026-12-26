@@ -13481,8 +13481,8 @@ msgstr "Этому сервису нужен ключ."
 msgid "The game's language"
 msgstr "Язык игры"
 
-msgid "Machine translation"
-msgstr "Машинный перевод"
+msgid "Debug: translate game text"
+msgstr "Отладка: переводить текст игры"
 
 msgid "Translate into"
 msgstr "Переводить на"
@@ -13546,3 +13546,18 @@ msgstr "Показывать переводы чата"
 
 msgid "On a server that translates chat, other players' messages in another language are shown translated into the game's language. Point at the sender's name to read the original."
 msgstr "На сервере, который переводит чат, сообщения других игроков на другом языке показываются переведёнными на язык игры. Наведите указатель на имя отправителя, чтобы прочитать оригинал."
+
+msgid "Daily character limit"
+msgstr "Дневной лимит символов"
+
+msgid "The most characters sent to the service in a day (UTC), for every language together. Once it is reached, texts show as they are until the next day. Google and Azure bill by the character; Google's free tier is 500,000 characters a month."
+msgstr "Наибольшее число символов, отправляемых службе за день (UTC), для всех языков вместе. Когда он исчерпан, тексты показываются как есть до следующего дня. Google и Azure берут плату за каждый символ; бесплатный объём Google составляет 500 000 символов в месяц."
+
+msgid "{1} of {2} characters sent today."
+msgstr "Сегодня отправлено {1} из {2} символов."
+
+msgid "The daily limit is reached: texts show as they are until the next day (UTC)."
+msgstr "Дневной лимит исчерпан: тексты показываются как есть до следующего дня (UTC)."
+
+msgid "A debug tool for testing translations. For everyday play, chat translation is on the Interface page: the server chooses the service, and you choose Translate my chat messages and Show chat translations."
+msgstr "Отладочный инструмент для проверки переводов. В обычной игре перевод чата находится на странице Интерфейс: службу выбирает сервер, а вы выбираете Переводить мои сообщения в чате и Показывать переводы чата."

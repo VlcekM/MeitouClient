@@ -13473,8 +13473,8 @@ msgstr "Ce service a besoin d'une clé."
 msgid "The game's language"
 msgstr "Langue du jeu"
 
-msgid "Machine translation"
-msgstr "Traduction automatique"
+msgid "Debug: translate game text"
+msgstr "Débogage : traduire le texte du jeu"
 
 msgid "Translate into"
 msgstr "Traduire en"
@@ -13538,3 +13538,18 @@ msgstr "Afficher les traductions du chat"
 
 msgid "On a server that translates chat, other players' messages in another language are shown translated into the game's language. Point at the sender's name to read the original."
 msgstr "Sur un serveur qui traduit le chat, les messages des autres joueurs dans une autre langue s'affichent traduits dans la langue du jeu. Survole le nom de l'expéditeur pour lire l'original."
+
+msgid "Daily character limit"
+msgstr "Limite quotidienne de caractères"
+
+msgid "The most characters sent to the service in a day (UTC), for every language together. Once it is reached, texts show as they are until the next day. Google and Azure bill by the character; Google's free tier is 500,000 characters a month."
+msgstr "Le nombre maximal de caractères envoyés au service en un jour (UTC), toutes langues confondues. Une fois atteinte, les textes s'affichent tels quels jusqu'au lendemain. Google et Azure facturent au caractère ; l'offre gratuite de Google est de 500 000 caractères par mois."
+
+msgid "{1} of {2} characters sent today."
+msgstr "{1} caractères sur {2} envoyés aujourd'hui."
+
+msgid "The daily limit is reached: texts show as they are until the next day (UTC)."
+msgstr "La limite quotidienne est atteinte : les textes s'affichent tels quels jusqu'au lendemain (UTC)."
+
+msgid "A debug tool for testing translations. For everyday play, chat translation is on the Interface page: the server chooses the service, and you choose Translate my chat messages and Show chat translations."
+msgstr "Un outil de débogage pour tester les traductions. Pour jouer au quotidien, la traduction du chat se trouve sur la page Interface : le serveur choisit le service, et vous choisissez Traduire mes messages du chat et Afficher les traductions du chat."

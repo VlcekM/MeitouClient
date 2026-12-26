@@ -129,14 +129,20 @@ Meitou's own, not in the original; display only, like every shown text.
   codes, the written `\n` and `%s`/`%d` into empty marker tags the services keep, line breaks into `<br>`, and restores them; an answer that lost
   or doubled a marker, or holds a tag of its own, is dropped. A text the service detects as already in the target language stays as it is.
   Google's terms ask that its results say they are Google's.
-- **Shown text** (Advanced settings, Machine translation; `UserConfig.MachineTranslation*`): `ShownTranslation` is `ShownText.Machine`, the
+- **Shown text** (a debug tool: Advanced settings, Debug: translate game text, shown and working only while the Debug menu row is on;
+  `UserConfig.MachineTranslation*`; players' everyday translation is the multiplayer chat's, [replication](../replication.md) "Chat
+  translation"): `ShownTranslation` is `ShownText.Machine`, the
   engine's pass after every mod's source ([modding](../modding.md) "Shown text"). It translates a `Message` still its English `msgid` (no
   catalog or source translated it), a `Record` text and a `DialogueLine` no source changed (`ShownTextContext.Original`), never a `Name`, into
   the chosen language (the game's by default). A text shows as it is until its translation comes back (batched, off the asking thread), then
   `ShownText.Refresh` shows it; a dialogue line already said keeps its text. Translations are kept per service and language in
   `<data folder>/translations/<service>.<code>.jsonl` (one `{"s", "t"}` object a line, "" for a text kept as it is), so each text is sent once.
-  The row's hint shows the characters sent and the last error; six failed requests in a row stop it until a setting changes. The key is kept
-  only in the user's settings file.
+  Texts that differ only in their digits are sent `ShownTranslation.MaxVariants` (8) times at most, kept ones counting: a text built with a live
+  number (a counter, a timer, the row's own hint) is a new text at each change, and was sent again each time. Google and Azure bill by the
+  character, so they send no more a day (UTC) than `MachineTranslationDailyChars` (50,000 by default, 0 no limit; `TranslationAllowance`,
+  counted per service in `<data folder>/translations/<service>.usage.json`, a refused request not counted); past it texts show as they are until
+  the next day. The row's hint shows the characters sent, today's count against the limit and the last error; six failed requests in a row stop
+  it until a setting changes. The key is kept only in the user's settings file.
 
 ## Code mods' catalogues
 

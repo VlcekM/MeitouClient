@@ -13889,8 +13889,8 @@ msgstr "Este serviço precisa de uma chave."
 msgid "The game's language"
 msgstr "Idioma do jogo"
 
-msgid "Machine translation"
-msgstr "Tradução automática"
+msgid "Debug: translate game text"
+msgstr "Depuração: traduzir o texto do jogo"
 
 msgid "Translate into"
 msgstr "Traduzir para"
@@ -13954,3 +13954,18 @@ msgstr "Mostrar traduções do chat"
 
 msgid "On a server that translates chat, other players' messages in another language are shown translated into the game's language. Point at the sender's name to read the original."
 msgstr "Em um servidor que traduz o chat, as mensagens de outros jogadores em outro idioma aparecem traduzidas para o idioma do jogo. Aponte para o nome do remetente para ler o original."
+
+msgid "Daily character limit"
+msgstr "Limite diário de caracteres"
+
+msgid "The most characters sent to the service in a day (UTC), for every language together. Once it is reached, texts show as they are until the next day. Google and Azure bill by the character; Google's free tier is 500,000 characters a month."
+msgstr "O máximo de caracteres enviados ao serviço em um dia (UTC), somando todos os idiomas. Ao chegar nele, os textos aparecem como estão até o dia seguinte. Google e Azure cobram por caractere; o nível gratuito do Google é de 500.000 caracteres por mês."
+
+msgid "{1} of {2} characters sent today."
+msgstr "{1} de {2} caracteres enviados hoje."
+
+msgid "The daily limit is reached: texts show as they are until the next day (UTC)."
+msgstr "O limite diário foi atingido: os textos aparecem como estão até o dia seguinte (UTC)."
+
+msgid "A debug tool for testing translations. For everyday play, chat translation is on the Interface page: the server chooses the service, and you choose Translate my chat messages and Show chat translations."
+msgstr "Uma ferramenta de depuração para testar traduções. No jogo do dia a dia, a tradução do chat fica na página Interface: o servidor escolhe o serviço, e você escolhe Traduzir minhas mensagens do chat e Mostrar traduções do chat."

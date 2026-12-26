@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using Meitou.Localisation;
 
 namespace Meitou.Translation;
@@ -9,9 +10,11 @@ namespace Meitou.Translation;
 /// translated, records' texts (item names and descriptions among them) and dialogue lines, into one language, through one
 /// <see cref="IMachineTranslator"/>. It is <see cref="ShownText"/>'s last pass: a text is shown as it is until its translation comes back, then
 /// <see cref="ShownText.Refresh"/> shows the translation. Texts a catalog or a mod's source already changed, and names of their own, are left
-/// alone. Translations are kept in a file, so each text is sent once. Display only, like every shown text.
+/// alone. Translations are kept in a file, so each text is sent once; texts that differ only in their numbers (a counter, a timer) are sent
+/// <see cref="MaxVariants"/> times at most, and a <see cref="TranslationAllowance"/> caps the characters sent a day. Display only, like every
+/// shown text.
 /// </summary>
-public sealed class ShownTranslation : IDisposable
+public sealed partial class ShownTranslation : IDisposable
 {
     #region State
 
@@ -39,6 +42,17 @@ public sealed class ShownTranslation : IDisposable
     /// The most translations read from the file.
     /// </summary>
     const int MaxKept = 500_000;
+
+    /// <summary>
+    /// The most texts sent that differ only in their numbers: a text that shows a live count changes all the time, and each change would be a
+    /// new text sent again.
+    /// </summary>
+    public const int MaxVariants = 8;
+
+    /// <summary>
+    /// How long the worker waits for a new text while the day's allowance is spent before it tries again.
+    /// </summary>
+    static readonly TimeSpan HeldWait = TimeSpan.FromMinutes(10);
 
     /// <summary>
     /// The service.
@@ -69,6 +83,11 @@ public sealed class ShownTranslation : IDisposable
     /// The texts waiting, in the order they were first shown.
     /// </summary>
     readonly ConcurrentQueue<string> _queue = new();
+
+    /// <summary>
+    /// How many texts of each shape (<see cref="Shape"/>: digits as <c>#</c>) were sent or kept.
+    /// </summary>
+    readonly ConcurrentDictionary<string, int> _variants = new(StringComparer.Ordinal);
 
     /// <summary>
     /// Released when a text is queued.
@@ -105,12 +124,32 @@ public sealed class ShownTranslation : IDisposable
     /// none).
     /// </summary>
     public ShownTranslation(IMachineTranslator translator, string language, string? file)
+        : this(translator, language, file, null)
+    {
+    }
+
+    /// <summary>
+    /// Translates into <paramref name="language"/> through <paramref name="translator"/>, keeping translations in <paramref name="file"/> (null:
+    /// none) and sending no more each day than <paramref name="allowance"/> allows (null: no limit).
+    /// </summary>
+    public ShownTranslation(IMachineTranslator translator, string language, string? file, TranslationAllowance? allowance)
     {
         _translator = translator;
         _language = language;
         _file = file;
+        Allowance = allowance;
         _pass = Shown;
     }
+
+    /// <summary>
+    /// The day's allowance of characters; null for no limit.
+    /// </summary>
+    public TranslationAllowance? Allowance { get; }
+
+    /// <summary>
+    /// Whether the last request was held back because the day's allowance was spent: texts show as they are until the next day.
+    /// </summary>
+    public bool LimitReached { get; private set; }
 
     /// <summary>
     /// The characters sent to the service since <see cref="Start"/> (each counts; services bill by them).
@@ -176,6 +215,12 @@ public sealed class ShownTranslation : IDisposable
 
         if (_pending.TryAdd(context.Text, 0))
         {
+            if (!Admit(context.Text))
+            {
+                _pending.TryRemove(context.Text, out _);
+                return null;
+            }
+
             _queue.Enqueue(context.Text);
             if (_worker is not null) _signal.Release();
         }
@@ -199,6 +244,39 @@ public sealed class ShownTranslation : IDisposable
         };
     }
 
+    /// <summary>
+    /// Whether <paramref name="text"/> may be sent: true unless <see cref="MaxVariants"/> texts of its shape were already sent or kept, which it
+    /// then counts.
+    /// </summary>
+    bool Admit(string text)
+    {
+        string shape = Shape(text);
+        if (ReferenceEquals(shape, text)) return true;
+
+        while (true)
+        {
+            if (!_variants.TryGetValue(shape, out int count))
+            {
+                if (_variants.TryAdd(shape, 1)) return true;
+                continue;
+            }
+
+            if (count >= MaxVariants) return false;
+            if (_variants.TryUpdate(shape, count + 1, count)) return true;
+        }
+    }
+
+    /// <summary>
+    /// <paramref name="text"/> with each run of digits as <c>#</c>; the same instance when it has none.
+    /// </summary>
+    internal static string Shape(string text) => text.AsSpan().IndexOfAnyInRange('0', '9') < 0 ? text : Digits().Replace(text, "#");
+
+    /// <summary>
+    /// A run of digits.
+    /// </summary>
+    [GeneratedRegex("[0-9]+")]
+    private static partial Regex Digits();
+
     #endregion
 
     #region Sending
@@ -213,7 +291,9 @@ public sealed class ShownTranslation : IDisposable
         {
             while (Failures < MaxFailures)
             {
-                await _signal.WaitAsync(stop).ConfigureAwait(false);
+                if (LimitReached) await _signal.WaitAsync(HeldWait, stop).ConfigureAwait(false);
+                else await _signal.WaitAsync(stop).ConfigureAwait(false);
+
                 await Task.Delay(300, stop).ConfigureAwait(false);
                 await SendQueuedAsync(stop).ConfigureAwait(false);
             }
@@ -236,6 +316,7 @@ public sealed class ShownTranslation : IDisposable
             try
             {
                 translated += await TranslateQueuedAsync(stop).ConfigureAwait(false);
+                if (LimitReached) break;
             }
             catch (Exception e) when (e is HttpRequestException or MachineTranslationException or TaskCanceledException && !stop.IsCancellationRequested)
             {
@@ -247,8 +328,9 @@ public sealed class ShownTranslation : IDisposable
     }
 
     /// <summary>
-    /// Sends one request's worth of the queued texts and keeps their translations; returns how many texts now show a translation. On a failure
-    /// the texts go back to the queue, <see cref="Failures"/> and <see cref="LastError"/> say so, and the error is thrown.
+    /// Sends one request's worth of the queued texts and keeps their translations; returns how many texts now show a translation. Texts the
+    /// day's allowance has no room for go back to the queue and <see cref="LimitReached"/> says so. On a failure the texts go back to the queue,
+    /// <see cref="Failures"/> and <see cref="LastError"/> say so, and the error is thrown.
     /// </summary>
     public async Task<int> TranslateQueuedAsync(CancellationToken cancel)
     {
@@ -258,6 +340,7 @@ public sealed class ShownTranslation : IDisposable
         var shields = texts.Select(t => new TranslationShield(t, TranslationShield.GameTokens())).ToList();
         var sent = Enumerable.Range(0, texts.Count).Where(i => shields[i].HasWords).ToList();
         foreach (int i in Enumerable.Range(0, texts.Count).Except(sent)) Keep(texts[i], "");
+        HoldBack(texts, shields, sent);
 
         try
         {
@@ -269,11 +352,37 @@ public sealed class ShownTranslation : IDisposable
         catch (Exception e) when (e is HttpRequestException or MachineTranslationException or TaskCanceledException)
         {
             foreach (int i in sent) _queue.Enqueue(texts[i]);
+            Allowance?.Refund(sent.Sum(i => (long)shields[i].Html.Length));
             Failures++;
             LastError = e.Message;
             Console.WriteLine($"machine translation: {_translator.Kind} failed ({Failures}): {e.Message}");
             throw;
         }
+    }
+
+    /// <summary>
+    /// Leaves in <paramref name="sent"/> only as many texts as the day's allowance has room for (counting them), putting the rest back.
+    /// </summary>
+    void HoldBack(List<string> texts, List<TranslationShield> shields, List<int> sent)
+    {
+        LimitReached = false;
+        if (Allowance is null || sent.Count == 0) return;
+
+        long left = Allowance.Left();
+        long chars = 0;
+        int fits = 0;
+        while (fits < sent.Count && chars + shields[sent[fits]].Html.Length <= left)
+        {
+            chars += shields[sent[fits]].Html.Length;
+            fits++;
+        }
+
+        if (!Allowance.TryTake(chars)) fits = 0;
+        if (fits == sent.Count) return;
+
+        LimitReached = true;
+        foreach (int i in sent.Skip(fits)) _queue.Enqueue(texts[i]);
+        sent.RemoveRange(fits, sent.Count - fits);
     }
 
     /// <summary>
@@ -379,7 +488,10 @@ public sealed class ShownTranslation : IDisposable
 
         foreach (string line in File.ReadLines(_file).Take(MaxKept))
         {
-            if (Read(line) is { } kept) _known[kept.Source] = kept.Translation;
+            if (Read(line) is not { } kept) continue;
+
+            if (_known.TryAdd(kept.Source, kept.Translation)) Admit(kept.Source);
+            else _known[kept.Source] = kept.Translation;
         }
     }
 

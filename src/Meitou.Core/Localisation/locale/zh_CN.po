@@ -14272,8 +14272,8 @@ msgstr "此服务需要密钥。"
 msgid "The game's language"
 msgstr "游戏语言"
 
-msgid "Machine translation"
-msgstr "机器翻译"
+msgid "Debug: translate game text"
+msgstr "调试：翻译游戏文本"
 
 msgid "Translate into"
 msgstr "翻译为"
@@ -14337,3 +14337,18 @@ msgstr "显示聊天翻译"
 
 msgid "On a server that translates chat, other players' messages in another language are shown translated into the game's language. Point at the sender's name to read the original."
 msgstr "在会翻译聊天的服务器上，其他玩家用别的语言写的消息会翻译成游戏语言显示。把指针移到发送者的名字上即可查看原文。"
+
+msgid "Daily character limit"
+msgstr "每日字符上限"
+
+msgid "The most characters sent to the service in a day (UTC), for every language together. Once it is reached, texts show as they are until the next day. Google and Azure bill by the character; Google's free tier is 500,000 characters a month."
+msgstr "每天(UTC)最多发送给服务的字符数，所有语言合计。达到上限后，文本将按原样显示，直到第二天。Google 和 Azure 按字符收费；Google 的免费额度为每月 500,000 个字符。"
+
+msgid "{1} of {2} characters sent today."
+msgstr "今天已发送 {1}/{2} 个字符。"
+
+msgid "The daily limit is reached: texts show as they are until the next day (UTC)."
+msgstr "已达到每日上限：文本将按原样显示，直到第二天(UTC)。"
+
+msgid "A debug tool for testing translations. For everyday play, chat translation is on the Interface page: the server chooses the service, and you choose Translate my chat messages and Show chat translations."
+msgstr "用于测试翻译的调试工具。日常游戏中，聊天翻译位于“界面”页面：服务由服务器选择，你可以选择“翻译我的聊天消息”和“显示聊天翻译”。"

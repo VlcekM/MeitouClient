@@ -6,7 +6,8 @@ namespace Meitou.Game.Host;
 
 /// <summary>
 /// Starts and stops the machine translation of shown text (<see cref="ShownTranslation"/>, docs/formats/localisation.md "Machine translation")
-/// as the player's settings say (<see cref="UserConfig.MachineTranslation"/> and the rows after it on the Advanced page).
+/// as the player's settings say (<see cref="UserConfig.MachineTranslation"/> and the rows after it, a debug tool on the Advanced page shown and
+/// working only while <see cref="UserConfig.DebugMenuEnabled"/> is on).
 /// </summary>
 static class MachineTranslationSetup
 {
@@ -29,6 +30,16 @@ static class MachineTranslationSetup
     /// </summary>
     internal static readonly TranslatorKind[] Kinds =
         [TranslatorKind.Off, TranslatorKind.LibreTranslate, TranslatorKind.Google, TranslatorKind.Azure];
+
+    /// <summary>
+    /// The characters a day Google or Azure is sent by default: about 1.5 million a month at most.
+    /// </summary>
+    internal const int DefaultDailyChars = 50_000;
+
+    /// <summary>
+    /// The daily limits the Advanced page offers, in characters; 0 for no limit.
+    /// </summary>
+    internal static readonly int[] DailyLimits = [10_000, DefaultDailyChars, 100_000, 250_000, 500_000, 0];
 
     /// <summary>
     /// The connection the services are asked through.
@@ -55,7 +66,7 @@ static class MachineTranslationSetup
         Problem = "";
 
         var kind = TranslatorSettings.KindOf(config.MachineTranslation);
-        if (kind == TranslatorKind.Off) return;
+        if (kind == TranslatorKind.Off || !config.DebugMenuEnabled) return;
 
         var settings = new TranslatorSettings(kind, config.MachineTranslationUrl, config.MachineTranslationKey, config.MachineTranslationRegion);
         if (MachineTranslators.Create(settings, Http) is not { } translator)
@@ -65,10 +76,24 @@ static class MachineTranslationSetup
         }
 
         string language = LanguageOf(config);
-        Running = new ShownTranslation(translator, language, KeptFile(kind, language));
+        Running = new ShownTranslation(translator, language, KeptFile(kind, language), AllowanceOf(kind, config));
         Running.Start();
         Console.WriteLine($"machine translation: {TranslatorSettings.NameOf(kind)} into {language}, {Running.Known} translations kept");
     }
+
+    /// <summary>
+    /// The day's allowance for <paramref name="kind"/>: Google and Azure bill by the character, so they get <paramref name="config"/>'s limit,
+    /// counted per service in Meitou's data folder whatever the language; LibreTranslate none.
+    /// </summary>
+    internal static TranslationAllowance? AllowanceOf(TranslatorKind kind, UserConfig config) => Billed(kind)
+        ? new TranslationAllowance(config.MachineTranslationDailyChars,
+            DataFolder.Folder("translations", $"{TranslatorSettings.NameOf(kind)}.usage.json"))
+        : null;
+
+    /// <summary>
+    /// Whether <paramref name="kind"/> bills by the character sent.
+    /// </summary>
+    internal static bool Billed(TranslatorKind kind) => kind is TranslatorKind.Google or TranslatorKind.Azure;
 
     /// <summary>
     /// The language <paramref name="config"/> translates into: its choice, or the game's language.

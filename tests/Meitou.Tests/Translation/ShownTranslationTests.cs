@@ -85,15 +85,22 @@ public sealed partial class ShownTranslationTests : IDisposable
         _running?.Dispose();
         ShownText.Machine = null;
         File.Delete(_file);
+        File.Delete(_usage);
     }
 
     /// <summary>
-    /// Starts translating into German through <paramref name="translator"/>, without a worker (the test sends).
+    /// The file the day's count is kept in.
     /// </summary>
-    ShownTranslation Start(IMachineTranslator translator)
+    readonly string _usage = Path.Combine(Path.GetTempPath(), $"meitou-usage-{Guid.NewGuid():N}.json");
+
+    /// <summary>
+    /// Starts translating into German through <paramref name="translator"/>, without a worker (the test sends), within
+    /// <paramref name="allowance"/> (null: no limit).
+    /// </summary>
+    ShownTranslation Start(IMachineTranslator translator, TranslationAllowance? allowance = null)
     {
         _running?.Dispose();
-        _running = new ShownTranslation(translator, "de_DE", _file);
+        _running = new ShownTranslation(translator, "de_DE", _file, allowance);
         _running.Start(worker: false);
         return _running;
     }
@@ -233,5 +240,80 @@ public sealed partial class ShownTranslationTests : IDisposable
 
         Assert.Null(ShownText.Machine);
         Assert.Equal("A rusty blade", ShownText.Record("item1", "A rusty blade", "description"));
+    }
+
+    /// <summary>
+    /// A text that shows a live count (a status line) is a new text each time the count changes: texts that differ only in their numbers are
+    /// sent <see cref="ShownTranslation.MaxVariants"/> times at most, also after a restart; other texts still go.
+    /// </summary>
+    [Fact]
+    public async Task A_text_with_a_changing_count_is_not_sent_again_and_again()
+    {
+        var shouter = new Shouter();
+        var running = Start(shouter);
+
+        for (int n = 0; n < 50; n++)
+        {
+            string status = $"{n * 1234} characters sent, {n} translations kept.";
+            ShownText.Of(ShownTextKind.Message, status, status);
+            await running.TranslateQueuedAsync(TestContext.Current.CancellationToken);
+        }
+
+        ShownText.Record("item1", "A rusty blade", "description");
+        await running.TranslateQueuedAsync(TestContext.Current.CancellationToken);
+        Assert.Equal(ShownTranslation.MaxVariants + 1, shouter.Sent.Count);
+
+        var again = new Shouter();
+        var restarted = Start(again);
+        ShownText.Of(ShownTextKind.Message, "99999 characters sent, 77 translations kept.", "99999 characters sent, 77 translations kept.");
+        await restarted.TranslateQueuedAsync(TestContext.Current.CancellationToken);
+        Assert.Empty(again.Sent);
+    }
+
+    /// <summary>
+    /// The day's allowance: what has no room is held back and shown as it is, the hold is said, the count survives a restart, and the next day
+    /// (UTC) sends the rest.
+    /// </summary>
+    [Fact]
+    public async Task The_daily_allowance_holds_texts_back_until_the_next_day()
+    {
+        var now = new DateTime(2026, 12, 26, 20, 0, 0, DateTimeKind.Utc);
+        var shouter = new Shouter();
+        var running = Start(shouter, new TranslationAllowance(30, _usage, () => now));
+
+        ShownText.Record("item1", "A rusty blade", "description");
+        ShownText.Record("item2", "A broken sword", "description");
+        ShownText.Record("item3", "A heavy jitte", "description");
+        Assert.Equal(2, await running.TranslateQueuedAsync(TestContext.Current.CancellationToken));
+        Assert.True(running.LimitReached);
+        Assert.Equal(0, await running.TranslateQueuedAsync(TestContext.Current.CancellationToken));
+        Assert.Equal(2, shouter.Sent.Count);
+        Assert.Equal("A heavy jitte", ShownText.Record("item3", "A heavy jitte", "description"));
+
+        var kept = new TranslationAllowance(30, _usage, () => now);
+        Assert.Equal(27, kept.UsedToday);
+        Assert.False(kept.TryTake(4));
+
+        now = now.AddHours(5);
+        Assert.Equal(1, await running.TranslateQueuedAsync(TestContext.Current.CancellationToken));
+        Assert.False(running.LimitReached);
+        Assert.Equal(13, running.Allowance!.UsedToday);
+    }
+
+    /// <summary>
+    /// A request the service refused is not counted against the day's allowance.
+    /// </summary>
+    [Fact]
+    public async Task A_refused_request_is_not_counted()
+    {
+        var allowance = new TranslationAllowance(1000, null);
+        var shouter = new Shouter { Refuses = true };
+        var running = Start(shouter, allowance);
+        ShownText.Record("item1", "A rusty blade", "description");
+
+        await Assert.ThrowsAsync<MachineTranslationException>(() => running.TranslateQueuedAsync(TestContext.Current.CancellationToken));
+
+        Assert.Equal(0, allowance.UsedToday);
+        Assert.Equal(1000, allowance.Left());
     }
 }

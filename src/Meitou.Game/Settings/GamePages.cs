@@ -1,3 +1,4 @@
+using System.Globalization;
 using Meitou.Data.Ui;
 using Meitou.Translation;
 using Meitou.Data.World;
@@ -1822,19 +1823,21 @@ sealed class GamePages(SettingsMenu menu)
             {
                 menu.Config.DebugMenuEnabled = v;
                 menu.DebugMenuChanged?.Invoke(v);
+                MachineTranslationSetup.Apply(menu.Config);
             }, OnOff: true)));
-        AddMachineTranslationRows(result);
+        if (menu.Config.DebugMenuEnabled) AddMachineTranslationRows(result);
     }
 
     /// <summary>
-    /// The machine translation rows (docs/formats/localisation.md "Machine translation"): the service and, while one is chosen, the language, its
-    /// address and key, and for Azure its region. Each change starts the translation again.
+    /// The machine translation rows (docs/formats/localisation.md "Machine translation"), a debug tool shown under the Debug menu row while it is
+    /// on: the service and, while one is chosen, the language, its address and key, the daily limit for a billed service, and for Azure its
+    /// region. Each change starts the translation again. Players' everyday translation is the multiplayer chat's (Interface page).
     /// </summary>
     void AddMachineTranslationRows(List<SettingsMenu.Entry> result)
     {
         var config = menu.Config;
         var kind = TranslatorSettings.KindOf(config.MachineTranslation);
-        result.Add(new("Machine translation", MachineTranslationHint(kind),
+        result.Add(new("Debug: translate game text", MachineTranslationHint(kind), Depth: 1,
             Choice: new(() => ["Off", "LibreTranslate", "Google", "Azure"], () => Math.Max(0, Array.IndexOf(MachineTranslationSetup.Kinds, kind)),
                 i => SetMachineTranslation(() => config.MachineTranslation = TranslatorSettings.NameOf(MachineTranslationSetup.Kinds[i])))));
         if (kind == TranslatorKind.Off) return;
@@ -1842,18 +1845,50 @@ sealed class GamePages(SettingsMenu menu)
         result.Add(new("Translate into", "The language texts are translated into. A text already in it stays as it is.",
             Choice: new(MachineTranslationSetup.LanguageNames,
                 () => Math.Max(0, Array.IndexOf(MachineTranslationSetup.Languages, config.MachineTranslationLanguage)),
-                i => SetMachineTranslation(() => config.MachineTranslationLanguage = MachineTranslationSetup.Languages[i]))));
+                i => SetMachineTranslation(() => config.MachineTranslationLanguage = MachineTranslationSetup.Languages[i])), Depth: 2));
         result.Add(new("Translation service address", MachineTranslationAddressHint(kind),
             Text: new("machine-translation-url", () => config.MachineTranslationUrl,
-                v => SetMachineTranslation(() => config.MachineTranslationUrl = v.Trim()), 200)));
+                v => SetMachineTranslation(() => config.MachineTranslationUrl = v.Trim()), 200), Depth: 2));
         result.Add(new("Translation service key", "The service's key. Google and Azure need one; a LibreTranslate server may. Kept only in Meitou's settings file.",
             Text: new("machine-translation-key", () => config.MachineTranslationKey,
-                v => SetMachineTranslation(() => config.MachineTranslationKey = v.Trim()), 200, Secret: true)));
+                v => SetMachineTranslation(() => config.MachineTranslationKey = v.Trim()), 200, Secret: true), Depth: 2));
+        if (MachineTranslationSetup.Billed(kind))
+        {
+            result.Add(new("Daily character limit", "The most characters sent to the service in a day (UTC), for every language together. "
+                + "Once it is reached, texts show as they are until the next day. Google and Azure bill by the character; Google's free tier is "
+                + "500,000 characters a month.",
+                Choice: new(DailyLimitNames, () => DailyLimitIndex(config.MachineTranslationDailyChars),
+                    i => SetMachineTranslation(() => config.MachineTranslationDailyChars = MachineTranslationSetup.DailyLimits[i])), Depth: 2));
+        }
+
         if (kind != TranslatorKind.Azure) return;
 
         result.Add(new("Azure region", "The region of the Azure Translator resource, such as westeurope. Empty for a global resource.",
             Text: new("machine-translation-region", () => config.MachineTranslationRegion,
-                v => SetMachineTranslation(() => config.MachineTranslationRegion = v.Trim()), 40)));
+                v => SetMachineTranslation(() => config.MachineTranslationRegion = v.Trim()), 40), Depth: 2));
+    }
+
+    /// <summary>
+    /// The daily limit choice's options: each limit in characters, then no limit.
+    /// </summary>
+    static IReadOnlyList<string> DailyLimitNames() =>
+        [.. MachineTranslationSetup.DailyLimits.Select(n => n > 0 ? n.ToString("N0", CultureInfo.InvariantCulture) : Loc.Tr("No limit"))];
+
+    /// <summary>
+    /// The daily limit choice's option for <paramref name="chars"/>: the largest offered limit not over it (no limit for 0).
+    /// </summary>
+    internal static int DailyLimitIndex(int chars)
+    {
+        var limits = MachineTranslationSetup.DailyLimits;
+        if (chars <= 0) return Array.IndexOf(limits, 0);
+
+        int best = 0;
+        for (int i = 0; i < limits.Length; i++)
+        {
+            if (limits[i] > 0 && limits[i] <= chars) best = i;
+        }
+
+        return best;
     }
 
     /// <summary>
@@ -1870,7 +1905,8 @@ sealed class GamePages(SettingsMenu menu)
     /// </summary>
     static string MachineTranslationHint(TranslatorKind kind)
     {
-        string hint = Loc.Tr("Translates the interface's untranslated texts, item names and descriptions and dialogue into a chosen language "
+        string hint = Loc.Tr("A debug tool for testing translations. For everyday play, chat translation is on the Interface page: the server "
+            + "chooses the service, and you choose Translate my chat messages and Show chat translations.") + " " + Loc.Tr("Translates the interface's untranslated texts, item names and descriptions and dialogue into a chosen language "
             + "through a translation service: for testing, and for mods not translated into your language. A text shows as it is until its "
             + "translation arrives, and a dialogue line already said stays as it was. Services may charge for each character sent.");
         if (kind == TranslatorKind.Google) hint += " " + Loc.Tr("Translations by Google Translate.");
@@ -1878,6 +1914,9 @@ sealed class GamePages(SettingsMenu menu)
         if (MachineTranslationSetup.Running is not { } running) return hint;
 
         hint += " " + Loc.Tr("{1} characters sent, {2} translations kept.", running.CharactersSent, running.Known);
+        if (running.Allowance is { PerDay: > 0 } allowance)
+            hint += " " + Loc.Tr("{1} of {2} characters sent today.", allowance.UsedToday, allowance.PerDay);
+        if (running.LimitReached) hint += " " + Loc.Tr("The daily limit is reached: texts show as they are until the next day (UTC).");
         return running.LastError is { } error ? hint + " " + Loc.Tr("Last error: {1}", error) : hint;
     }
 

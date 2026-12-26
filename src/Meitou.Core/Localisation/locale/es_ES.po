@@ -13473,8 +13473,8 @@ msgstr "Este servicio necesita una clave."
 msgid "The game's language"
 msgstr "Idioma del juego"
 
-msgid "Machine translation"
-msgstr "Traducción automática"
+msgid "Debug: translate game text"
+msgstr "Depuración: traducir el texto del juego"
 
 msgid "Translate into"
 msgstr "Traducir al"
@@ -13538,3 +13538,18 @@ msgstr "Mostrar traducciones del chat"
 
 msgid "On a server that translates chat, other players' messages in another language are shown translated into the game's language. Point at the sender's name to read the original."
 msgstr "En un servidor que traduce el chat, los mensajes de otros jugadores en otro idioma se muestran traducidos al idioma del juego. Señala el nombre del remitente para leer el original."
+
+msgid "Daily character limit"
+msgstr "Límite diario de caracteres"
+
+msgid "The most characters sent to the service in a day (UTC), for every language together. Once it is reached, texts show as they are until the next day. Google and Azure bill by the character; Google's free tier is 500,000 characters a month."
+msgstr "Los caracteres que se envían como máximo al servicio en un día (UTC), para todos los idiomas juntos. Al alcanzarlo, los textos se muestran tal cual hasta el día siguiente. Google y Azure cobran por carácter; el nivel gratuito de Google son 500.000 caracteres al mes."
+
+msgid "{1} of {2} characters sent today."
+msgstr "{1} de {2} caracteres enviados hoy."
+
+msgid "The daily limit is reached: texts show as they are until the next day (UTC)."
+msgstr "Se ha alcanzado el límite diario: los textos se muestran tal cual hasta el día siguiente (UTC)."
+
+msgid "A debug tool for testing translations. For everyday play, chat translation is on the Interface page: the server chooses the service, and you choose Translate my chat messages and Show chat translations."
+msgstr "Una herramienta de depuración para probar traducciones. Para jugar a diario, la traducción del chat está en la página Interfaz: el servidor elige el servicio y tú eliges Traducir mis mensajes del chat y Mostrar traducciones del chat."
