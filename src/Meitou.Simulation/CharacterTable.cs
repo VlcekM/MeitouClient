@@ -3448,9 +3448,22 @@ public sealed class CharacterTable
     }
 
     /// <summary>
-    /// Copies <paramref name="slot"/> from the next buffer to the previous buffer outside a tick (for load-time adjustments before tick 1).
+    /// Copies <paramref name="slot"/> from the next buffer to the previous buffer: outside a tick for load-time adjustments before tick 1, in one
+    /// for a character made in it, which has no last tick's state, that leaves in the same tick (<c>PopulationSystem.Unload</c>).
     /// </summary>
     internal void SyncPrevious(int slot) => _previous[slot] = _next[slot];
+
+    /// <summary>
+    /// Brings the state being computed level with the last tick's, at a tick boundary: until the next tick begins it is the state of the tick
+    /// before, so <see cref="TryResolveNext"/> misses a character made in the last tick and finds one removed in it. A save calls it before it
+    /// reads the world (<see cref="Saving.SaveCapture.BeginState"/>).
+    /// </summary>
+    internal void Settle()
+    {
+        if (_inTick) throw new InvalidOperationException("the table is settled at a tick boundary only");
+
+        Array.Copy(_previous, _next, _highWater);
+    }
 
     /// <summary>
     /// Adds a character; call only from the serial phases (inputs, commit, slow world) or before the first tick. The slot is the

@@ -168,6 +168,9 @@ public static partial class SaveCapture
         ArgumentNullException.ThrowIfNull(data);
         options ??= new SaveCaptureOptions();
 
+        // A squad made in the last tick is in the world with everyone, and one removed in it is gone, whichever state a writer below reads.
+        world.Characters.Settle();
+
         // The item on the mouse is not saved: it goes back into its window first (docs/game/ui-screens.md section 6 "Holding an item").
         world.ReturnHeldItem();
 
