@@ -89,9 +89,10 @@ DDS codec, Observed (source)).
 - Every file is exactly header + computed surfaces, except `land/textures/randomredrock.dds` and
   `randomredrock_N.dds` (512×512 DXT1, 10 levels): 16 extra bytes at the end, i.e. two more 8-byte blocks
   than a full chain. Readers ignore them.
-- The other texture files under data/ are 1,967 `.png`, 11 `.tga` and 1 `.jpg`
-  (`TextureLoaderTests.Loads_base_game_png_tga_and_jpg` decodes all `.tga` / `.jpg` and every 20th `.png` with
-  StbImageSharp).
+- Outside `data/icons/` the base game has 507 `.png`, 11 `.tga` and 1 `.jpg` (**Observed** in the Steam base data).
+  Kenshi saves [item and building pictures](../game/ui-screens.md#6-inventory-trade-dialogue-build) under `data/icons/`, so the total varies.
+  **Verified** by `TextureLoaderTests.Loads_base_game_png_tga_and_jpg` for the PNG and TGA counts. It decodes all TGA and JPG files
+  and every 20th PNG in each of the two groups with StbImageSharp.
 
 ## Terrain layer textures (Verified 2026-10-05, `data/newland/land/textures` by header survey)
 
