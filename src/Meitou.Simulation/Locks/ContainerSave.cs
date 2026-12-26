@@ -9,9 +9,9 @@ namespace Meitou.Simulation.Locks;
 /// <summary>
 /// A container's contents in a save (docs/game/locks.md "Containers"): Meitou's own GAMESTATE_BUILDING string <c>meitou container &lt;layout
 /// index&gt;</c> (the index of <see cref="Fixture.Id"/>, whose interior ids the original's keys cannot name), a JSON list of the items with their
-/// cell, quality, level, material, maker, charge, colour, unique flag, turn, uniform faction and stolen faction (the optional fields only when set)
-/// and a bag's own contents. Present only while the container holds something. A shackle's lock and a prosthetic's wear are not kept (they are not
-/// stored in chests).
+/// cell, quality, level, material, maker, charge, colour, unique flag, turn, uniform faction, stolen faction and code-mod marks (the optional fields
+/// only when set) and a bag's own contents. Present only while the container holds something. A shackle's lock and a prosthetic's wear are not kept
+/// (they are not stored in chests).
 /// </summary>
 public static class ContainerSave
 {
@@ -22,15 +22,16 @@ public static class ContainerSave
 
     /// <summary>
     /// One saved item: record, quantity, cell, quality, level, material, maker, charges, section, a bag's contents, unique flag, colour, whether
-    /// it lies turned (<see cref="ItemInstance.Rotated"/>), uniform faction id (<see cref="ItemInstance.Uniform"/>) and stolen-from faction id
-    /// (<see cref="ItemInstance.StolenFrom"/>).
+    /// it lies turned (<see cref="ItemInstance.Rotated"/>), uniform faction id (<see cref="ItemInstance.Uniform"/>), stolen-from faction id
+    /// (<see cref="ItemInstance.StolenFrom"/>) and code-mod marks (<see cref="ItemInstance.Tags"/>).
     /// </summary>
     sealed record Entry(string R, int Q, int X, int Y, float Ql, int Lv, string M, string C, float Ch, string S, List<Entry>? I,
         [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool U = false, string? Co = null,
         [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool T = false,
         [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Uf = null,
         [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Sf = null,
-        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? Dye = null);
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? Dye = null,
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Tg = null);
 
     /// <summary>
     /// The key of the container <paramref name="f"/> of <paramref name="building"/>, or null when it is not an interior item of it.
@@ -59,9 +60,10 @@ public static class ContainerSave
         string? colour = i.ColourId.Length > 0 ? i.ColourId : null;
         string? uniform = i.Uniform.Length > 0 ? i.Uniform : null;
         string? stolenFrom = (uint)i.StolenFrom < (uint)(factions?.Count ?? 0) ? factions![i.StolenFrom].Id : null;
+        string? tags = i.Tags.Length > 0 ? i.Tags : null;
 
         return new Entry(i.Record, i.Quantity, i.X, i.Y, i.Quality, i.Level, i.MaterialId, i.CompanyId, i.Charges, i.Section, bag, i.Unique, colour,
-            i.Rotated, uniform, stolenFrom, i.DyeEnabled);
+            i.Rotated, uniform, stolenFrom, i.DyeEnabled, tags);
     }
 
     /// <summary>
@@ -105,7 +107,7 @@ public static class ContainerSave
                 : e.S is { } kept && sections.Any(s => s.Name == kept) ? kept
                 : "main";
             var saved = new SaveItem { BaseId = e.R, Quantity = e.Q, X = e.X, Y = e.Y, Quality = e.Ql, Level = e.Lv, MaterialId = e.M ?? "",
-                    DyeEnabled = e.Dye,
+                    DyeEnabled = e.Dye, ModTag = e.Tg ?? "",
                     CompanyId = e.C ?? "", Charges = e.Ch, ColourId = e.Co ?? "", Section = section, Unique = e.U,
                     Rotated = e.T, Uniform = e.Uf ?? "" };
             if (SavedKit.ItemOf(saved, factory) is not { } item) continue;
