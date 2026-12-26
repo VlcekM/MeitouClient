@@ -147,6 +147,11 @@ public sealed record UiWindowBind(UiBindings Bindings, Vector2 ScreenSize, float
     internal Action<string, int>? Select { get; init; }
 
     /// <summary>
+    /// Forgets the row the player clicked last in a list of the window, by the list's name (null: the window has none).
+    /// </summary>
+    internal Action<string>? Unpick { get; init; }
+
+    /// <summary>
     /// The font of the interface's standard text, what <see cref="TextSize"/> measures by default.
     /// </summary>
     public const string StandardFont = "Kenshi_StandardFont_Medium";
@@ -202,6 +207,18 @@ public sealed record UiWindowBind(UiBindings Bindings, Vector2 ScreenSize, float
         ArgumentException.ThrowIfNullOrEmpty(tabControl);
 
         Select?.Invoke(tabControl, index);
+    }
+
+    /// <summary>
+    /// Shows row <paramref name="index"/> (from 0; -1: none) of the layout's list or combo box <paramref name="list"/> as the picked one at this
+    /// drawing, whichever the player clicked last: for a list whose rows change, where the clicked row's number would light another row.
+    /// </summary>
+    public void SelectItem(string list, int index)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(list);
+
+        Unpick?.Invoke(list);
+        Bindings.SelectedItems[list] = index;
     }
 
     /// <summary>

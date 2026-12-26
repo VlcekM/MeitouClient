@@ -55,6 +55,7 @@ sealed class ModWindows(PlayerInterface player)
                 Measure = player.ModWindowSlots.Measure,
                 SelectedTab = tabs => player.FaithfulScreens.GetTab(screen, tabs),
                 Select = (tabs, index) => player.FaithfulScreens.SetTab(screen, tabs, index),
+                Unpick = list => player.FaithfulScreens.ClearSelection(screen, list),
             };
             window.Bind(bind);
             player.ModWindowSlots.Declare(screen, bind.Slots, bind.Lines);

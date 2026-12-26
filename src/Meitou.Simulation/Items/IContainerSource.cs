@@ -14,7 +14,7 @@ public interface IContainerSource : ITickSystem
 
     /// <summary>
     /// Whether the character in <paramref name="slot"/> reaches container <paramref name="site"/> from where it is now without walking (one sitting
-    /// in the carrier the storage is in); by default only by standing beside it.
+    /// in the carrier the storage is in), to open it and to move items in and out; by default only by standing beside it.
     /// </summary>
     bool Reaches(World world, int slot, string site) => false;
 

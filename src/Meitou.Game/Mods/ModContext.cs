@@ -1442,6 +1442,18 @@ public sealed class ModContext
         _registry.Meshes.Host is { Gpu.Water: { } water } host && water.LayFoam(host.Camera.Target, from, to, radius, strength);
 
     /// <summary>
+    /// Presses a mark into the ground under <paramref name="at"/> (docs/modding.md "Ground marks"), as the characters' feet and bodies do with the
+    /// Ground trails on: <paramref name="length"/> units along <paramref name="along"/> (world x and z) and <paramref name="width"/> across it, each
+    /// up to 64, <paramref name="depth"/> (0 to 1) of a full mark's 12 cm where the ground is softest. <paramref name="kind"/> is its shape, any but
+    /// <see cref="Game.Rendering.Terrain.TrailKind.Imprint"/>. False when not made: the trails off or not drawn, hard ground, water, over 2.5 units
+    /// above the terrain (a floor, a roof), over 240 from the camera's target, a value not finite or out of range, or the 256 marks the mods have a
+    /// frame used up. Drawing only. Host thread, from the mod's frame.
+    /// </summary>
+    public bool PressGround(System.Numerics.Vector3 at, System.Numerics.Vector2 along, float length, float width, float depth = 1,
+        Game.Rendering.Terrain.TrailKind kind = Game.Rendering.Terrain.TrailKind.Press) =>
+        _registry.Meshes.Host?.Trails.PressGround(at, along, length, width, depth, kind) == true;
+
+    /// <summary>
     /// Claims the WORLD_EVENT_STATE <paramref name="record"/> (docs/modding.md "World states"): while the mod has set a value on it in a world
     /// (<see cref="Simulation.Factions.ModWorldState.Set"/>, in a serial phase), every data record that tests the state reads that value; until then,
     /// and without the mod, its own conditions answer. The values are saved in the mod's save data. Several mods may claim one state: the latest in

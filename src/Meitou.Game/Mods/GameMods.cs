@@ -901,7 +901,7 @@ sealed class GameMods(GameHost host)
             }
             if (!wasFaulted && action.Faulted)
             {
-                host.Interiors.ReleaseMod(action.Owner);
+                context.Frame?.ReleaseAll(action.Owner);
                 Mods?.DropGraphics(action.Owner);
             }
         }
