@@ -1138,6 +1138,9 @@ sealed class EconomyMonitor : IEconomyObserver, IDisposable
         long activeFactionCats = 0, reservedHostCats = 0, ownPurseCats = 0, dissolvedCats = 0;
         var rows = new List<FactionDailyRow>();
 
+        // One pass over the characters for all factions: counting each faction alone walks every player character per faction.
+        var censuses = FactionCensus.Of(world, players.Factions.Where(static f => f is { Exists: true, Dissolved: false }));
+
         foreach (var faction in players.Factions)
         {
             if (!faction.Exists) continue;
@@ -1161,7 +1164,7 @@ sealed class EconomyMonitor : IEconomyObserver, IDisposable
             string id = data is not null ? data.FactionRecord(faction.Index).Id : $"faction_{faction.Index}";
             string name = data is not null ? ClanMembership.FactionLabel(data, faction) : faction.FactionName ?? id;
             int online = players.Seats.Count(s => s.Faction == faction && ClanMembership.IsPlayed(world, s));
-            int chars = SquadManagement.CappedHeads(world, faction);
+            int chars = censuses[faction].Capped;
             _factions.TryGetValue(id, out var acc);
 
             rows.Add(new FactionDailyRow(id, name, faction.Money, squadOwn,
