@@ -272,12 +272,13 @@ public sealed partial class LockSystem
     }
 
     /// <summary>
-    /// The door of the shut house of its own that an NPC walks into: 59 DESTINATION_IS_ACCESSIBLE in every walk row's list B puts 78 Unlocking door
-    /// ahead of the walk, so the original goes to the house's door first, wherever it comes from (<b>Verified</b>, docs/game/locks.md "Locked doors
-    /// on the way"). A path into a shut house ends at the reachable point nearest the goal, which need not be at its door (for a bed upstairs, the
-    /// town wall beside it), or is not found at all. Null in the house or on its roof already (<see cref="ShutIn"/>), at a door not its own (one that
-    /// would break in does so where its path ends at the door, <see cref="AtLockedDoor"/>), while a round works the house, while its owner is frozen
-    /// offline, or behind a shut gate, which comes first (90, <see cref="NotBlocked"/>, in the same list B; <see cref="GateOnTheWay"/>).
+    /// The door of the shut house of its own that an NPC walks into, or onto (a post on its roof is in the house too, as the original's location has
+    /// it): 59 DESTINATION_IS_ACCESSIBLE in every walk row's list B puts 78 Unlocking door ahead of the walk, so the original goes to the house's
+    /// door first, wherever it comes from (<b>Verified</b>, docs/game/locks.md "Locked doors on the way"). A path into a shut house ends at the
+    /// reachable point nearest the goal, which need not be at its door (for a bed upstairs, the town wall beside it), or is not found at all. Null in
+    /// the house or on its roof already (<see cref="ShutIn"/>), at a door not its own (one that would break in does so where its path ends at the
+    /// door, <see cref="AtLockedDoor"/>), while a round works the house, while its owner is frozen offline, or behind a shut gate, which comes first
+    /// (90, <see cref="NotBlocked"/>, in the same list B; <see cref="GateOnTheWay"/>).
     /// </summary>
     Fixture? HouseOnTheWay(World world, int s)
     {
@@ -286,13 +287,9 @@ public sealed partial class LockSystem
 
         bool onFloor = c.GoalHeightAt == n.Goal && !float.IsNaN(c.GoalHeight);
         float y = onFloor ? c.GoalHeight : world.Walkability.GroundHeight(n.Goal.X, n.Goal.Y, n.Position.Y);
-        int place = world.Sight.PlaceAtPoint(new Vector3(n.Goal.X, y, n.Goal.Y));
-        if (place < 0) return null;
-
-        string building = world.Sight.PlaceKey(place);
+        if (DestinationAccess.BuildingAt(world, new Vector3(n.Goal.X, y, n.Goal.Y)) is not { } building) return null;
         if (building == world.Sight.LocationBuildingOf(s) || !world.Fixtures.IsShut(building) || Targeted(building)) return null;
         if (MainDoor(world, building) is not { IsGate: false } door || world.Offline.Frozen(door.Owner)) return null;
-
         if (WayThrough(world, s, building, door) != DoorWayKind.Unlock || world.Fixtures.DoorSpotOf(door) is not { } spot) return null;
 
         var at = StandSpot(door, spot);

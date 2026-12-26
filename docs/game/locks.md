@@ -313,9 +313,10 @@ damaged one (`DoorView.Damaged`: progress below 1, not broken) Repair before Unl
   (`LockSystem.WayThrough`: `WayOut` / `WayIn`, `CanLeave`, `CanEnter`, `StartDoorWay`): a walk out of a shut building without a way is not
   started (the AI stands; a player's move order waits with that text), nor a player's move into another shut building without a way in ("I can't
   get there."); a walker stopped at a locked door, or standing in a shut building with a walk leading out (`LeaveSweep`), walks to the
-  building's door on its side (the paths stop at the shut doors), as does an NPC on its way into a shut house of its own, from wherever it is
-  (`LockSystem.HouseOnTheWay`: its path ends at the reachable point nearest its goal, for a bed upstairs perhaps on the town wall beside the
-  house), unlocks its own (3.3 s), bashes another's (Burglary booked, the blows of the
+  building's door on its side (the paths stop at the shut doors), as does an NPC on its way into a shut house of its own, or to a post on
+  its roof, from wherever it is (`LockSystem.HouseOnTheWay`: its path ends at the reachable point nearest its goal, for a bed upstairs perhaps on
+  the town wall beside the house; a shut gate in between comes first, `LockSystem.GateOnTheWay`; until it is at the lock, others may work it),
+  unlocks its own (3.3 s), bashes another's (Burglary booked, the blows of the
   attackers' bash; never a gate, which its own rows bash, [gates](#doors)) or, on its way in where the restricted rows are offered (an NPC, a
   player's character on an order: `LockSystem.Restricted`), cuts (`Lockpicking.CutLock`) or picks it (`Lockpicking.Step`, the pick's clip and
   floaters), and walks on once it is open; anyone else stops at the door ("It's locked." for the player), except a lift's or a talk's own walk

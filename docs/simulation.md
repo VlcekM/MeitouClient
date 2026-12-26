@@ -4678,7 +4678,8 @@ that keeps roaming squads does not hold it. Saved as `owner faction ID` with
 furnished takeover, [modding](modding.md) "Taking over buildings"), is applied before the fixtures are made and empties the house again
 (a container's contents from an older save are dropped at its place); a squad of an older save living
 in it, or one of the town's that had not come into the world yet when the house was bought, moves out when its AI attaches, its members leaving
-on the same patrol. Not built: the sound emitters of interior furniture (ovens; `WorldObjects.Emitters`, made once from
+on the same patrol (from a house a code mod took over: to another house for sale, as above).
+Not built: the sound emitters of interior furniture (ovens; `WorldObjects.Emitters`, made once from
 the level data) stay.
 
 ## Open questions and known gaps
