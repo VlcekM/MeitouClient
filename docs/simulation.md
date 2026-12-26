@@ -3150,11 +3150,11 @@ abandoned holdings according to `ServerScaling`:
   game hours while out of combat. Static `TownBuilding` turrets have no damage or broken state.
 - **Abandoned city houses** (`--abandoned-house-reclaim`, default `14` real days, `0` disables): player-owned houses in towns no human faction owns
   are reclaimed via `HouseReclaims` once the owning clan has been offline for at least that many real days (`LastOnlineUtc > 0`; unknown times are
-  skipped).
+  skipped). Looked for once a real minute, through the houses only while some clan is past the limit.
 - **Empty outposts** (`--remove-empty-outposts`, default `on`): non-twin, non-hibernated player outposts with no meaningful or occupied sites are
   removed, clearing `BuildSite.Town` on any leftover temporary camp items so they continue normal expiry. Partially built structures
   (`Progress > 0` or `Deliverable > 0`), ruins, active upgrades/dismantles, completed non-camp buildings and unexpired non-camp plans keep their
-  outpost alive.
+  outpost alive. Looked for when a building has changed (`BuildingRegistry.Revision`), else once a real minute.
 
 ## Buildings
 

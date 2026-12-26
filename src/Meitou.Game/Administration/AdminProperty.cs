@@ -70,11 +70,12 @@ sealed class AdminProperty(Func<(World World, PopulationData Data)?> scope)
     /// </summary>
     static IEnumerable<Group> Outposts(World world, PopulationData data)
     {
+        var sitesByTown = world.Buildings.All.Where(site => site.Parent is null).ToLookup(site => site.Town);
         foreach (var town in world.Buildings.Towns)
         {
             if (world.Players.Of(town.Owner) is not { } faction) continue;
 
-            var sites = world.Buildings.All.Where(site => site.Town == town.Number && site.Parent is null);
+            var sites = sitesByTown[town.Number];
             var holdings = new List<Holding>();
             var accounts = world.Players.Upkeep.Accounts;
             var owners = sites.ToLookup(site => world.Players.Of(site.Owner) ?? faction);

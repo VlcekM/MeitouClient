@@ -56,6 +56,27 @@ sealed class InfrastructureMaintenance
     /// </summary>
     readonly Dictionary<string, bool> _turretRecords = new(StringComparer.Ordinal);
 
+    /// <summary>
+    /// Real seconds between two looks for abandoned houses (their limit counts days), and between two looks for empty outposts while no building
+    /// changes (a camp plan's expiry and a bed's occupant change without one).
+    /// </summary>
+    const int LookSeconds = 60;
+
+    /// <summary>
+    /// When the next look for abandoned houses is due (Unix seconds).
+    /// </summary>
+    long _nextHouseLook;
+
+    /// <summary>
+    /// When the next look for empty outposts is due whatever happens to the buildings (Unix seconds).
+    /// </summary>
+    long _nextOutpostLook;
+
+    /// <summary>
+    /// <see cref="BuildingRegistry.Revision"/> at the last look for empty outposts.
+    /// </summary>
+    long _outpostsSeenAt = -1;
+
     #endregion
 
     #region Entry points
@@ -298,10 +319,16 @@ sealed class InfrastructureMaintenance
     #region Abandoned city houses and empty outposts
 
     /// <summary>
-    /// Reclaims player-owned city houses whose owning clan has been inactive for at least <paramref name="days"/> real days.
+    /// Reclaims player-owned city houses whose owning clan has been inactive for at least <paramref name="days"/> real days. The clans are asked
+    /// first: the houses are looked through only while one is inactive that long.
     /// </summary>
-    static void ReclaimAbandonedHouses(World world, PopulationData data, long now, float days)
+    void ReclaimAbandonedHouses(World world, PopulationData data, long now, float days)
     {
+        if (now < _nextHouseLook) return;
+
+        _nextHouseLook = now + LookSeconds;
+        if (!world.Players.Factions.Any(f => f.Exists && world.Players.IsInactive(f, now, days))) return;
+
         var houses = world.Fixtures.TownHouses(world).ToList();
         foreach (string building in houses)
             world.Players.Reclaims.ReclaimAbandoned(world, data, building, now, days);
@@ -309,21 +336,18 @@ sealed class InfrastructureMaintenance
 
     /// <summary>
     /// Removes non-twin, non-hibernated player outposts once no meaningful structures remain, clearing the town link on any leftover temporary camp
-    /// items so they continue their normal expiry.
+    /// items so they continue their normal expiry. Looks when a building has changed since the last look, else every <see cref="LookSeconds"/>.
     /// </summary>
-    static void RemoveEmptyOutposts(World world, long now)
+    void RemoveEmptyOutposts(World world, long now)
     {
-        List<PlayerTown>? empty = null;
-        foreach (var town in world.Buildings.Towns)
-        {
-            if (town.Twin || world.Buildings.IsTownHibernated(town.Number)) continue;
-            if (HasMeaningfulSite(world, town, now)) continue;
+        if (world.Buildings.Revision == _outpostsSeenAt && now < _nextOutpostLook) return;
 
-            (empty ??= []).Add(town);
-        }
-
-        if (empty is null) return;
-
+        _outpostsSeenAt = world.Buildings.Revision;
+        _nextOutpostLook = now + LookSeconds;
+        var kept = TownsInUse(world, now);
+        var empty = world.Buildings.Towns
+            .Where(town => !town.Twin && !kept.Contains(town.Number) && !world.Buildings.IsTownHibernated(town.Number))
+            .ToList();
         foreach (var town in empty)
         {
             foreach (var site in world.Buildings.All)
@@ -334,18 +358,19 @@ sealed class InfrastructureMaintenance
     }
 
     /// <summary>
-    /// Whether <paramref name="town"/> still contains any meaningful or occupied site (partially built structures always count).
+    /// The numbers of the towns that still contain a meaningful or occupied site (partially built structures always count), from one pass over the
+    /// sites where asking each town alone walks them all for every town.
     /// </summary>
-    static bool HasMeaningfulSite(World world, PlayerTown town, long now)
+    static HashSet<int> TownsInUse(World world, long now)
     {
+        var used = new HashSet<int>();
         foreach (var site in world.Buildings.All)
         {
-            if (site.Town != town.Number) continue;
-            if (SiteLifetime.IsMeaningful(site, now)) return true;
-            if (Occupied(world, site)) return true;
+            if (site.Town == 0 || used.Contains(site.Town)) continue;
+            if (SiteLifetime.IsMeaningful(site, now) || Occupied(world, site)) used.Add(site.Town);
         }
 
-        return false;
+        return used;
     }
 
     /// <summary>

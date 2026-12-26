@@ -150,9 +150,9 @@ public sealed class PlayerRoster
     /// </summary>
     internal bool IsInactive(PlayerFaction faction, long now, float days)
     {
-        if (days <= 0 || faction.LastOnlineUtc <= 0 || HasOnlineMember(faction)) return false;
+        if (days <= 0 || faction.LastOnlineUtc <= 0) return false;
 
-        return now - faction.LastOnlineUtc >= (long)(days * TimeSpan.SecondsPerDay);
+        return now - faction.LastOnlineUtc >= (long)(days * TimeSpan.SecondsPerDay) && !HasOnlineMember(faction);
     }
 
     /// <summary>

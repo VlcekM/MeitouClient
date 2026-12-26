@@ -327,8 +327,10 @@ public sealed class HouseReclaims
     internal bool ReclaimAbandoned(World world, PopulationData data, string building, long now, float days)
     {
         if (_pending.ContainsKey(building)) return false;
+
+        // Who holds it is a lookup; the rest of the target gathers the house's scope from every site of the world.
+        if (HolderOf(world, building).Holder is not { } holder || !world.Players.IsInactive(holder, now, days)) return false;
         if (TargetOf(world, data, building) is not { ByAdmin: true } target) return false;
-        if (!world.Players.IsInactive(target.Holder, now, days)) return false;
 
         long cost = CostOf(data, target);
         var pending = new Pending(target.Scope.Name, target.Landlord, IdOf(data, target.Landlord), true, target.Holder.Index,
@@ -447,14 +449,24 @@ public sealed class HouseReclaims
     #region Targets
 
     /// <summary>
+    /// The owner of <paramref name="building"/>, the faction with the title to it (its landlord while it is rented out, else its owner), and that
+    /// faction when it is a human one still there.
+    /// </summary>
+    static (int Owner, int Title, PlayerFaction? Holder) HolderOf(World world, string building)
+    {
+        int owner = world.Buildings.Find(building)?.Owner ?? world.Fixtures.OwnerOf(building);
+        int title = world.Players.Leases.LandlordOf(building) is >= 0 and var lessor ? lessor : owner;
+        return (owner, title, world.Players.Of(title) is { Exists: true } holder ? holder : null);
+    }
+
+    /// <summary>
     /// What a reclaim of <paramref name="building"/> acts on: a house (or a building sold out of an outpost) a human faction holds as its
     /// property, or rents out (<see cref="HouseLeases"/>), in a town another faction owns; null otherwise.
     /// </summary>
     static Target? TargetOf(World world, PopulationData data, string building)
     {
-        int owner = world.Buildings.Find(building)?.Owner ?? world.Fixtures.OwnerOf(building);
-        int title = world.Players.Leases.LandlordOf(building) is >= 0 and var lessor ? lessor : owner;
-        if (world.Players.Of(title) is not { Exists: true } holder) return null;
+        var (owner, title, found) = HolderOf(world, building);
+        if (found is not { } holder) return null;
         if (PropertyScope.RefOf(world, building, owner) is not { IsOutpost: false } property || property.Building != building) return null;
         if (PropertyScope.Of(world, property, owner) is not { } scope) return null;
         if (TownOf(world, data, building) is not ( >= 0 and var landlord, var record) || landlord == owner || landlord == title) return null;
