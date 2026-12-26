@@ -5,6 +5,54 @@ notes and refuses to release a version without one: add a `## vX.Y.Z` section be
 `### Category` subheadings (as in `v0.37.0`, e.g. `### Multiplayer`, `### Gameplay and controls`, `### Graphics and loading`) rather
 than inline `Category:` prefixes.
 
+## v0.51.0
+
+### Multiplayer
+
+- Added client-side prediction when opening dialogue and trade windows.
+- Added four-tier **Access** settings to player-built beds, and persisted gate and building entry access tiers across restarts.
+- Added `--no-offline-break-ins` (default on) to stop NPCs from breaking into offline factions' bases.
+- Refined multiplayer player tags with multi-player faction tags, range fade and a **Player tag dots** slider (defaulting above 20 characters).
+- Raised default outpost upkeep 2.5x (250/500/1000/2000 cats) and town property upkeep to 2%, charged only while online (noted in Clans guide and Plots).
+- Lowered default `--max-houses-per-town` to 1 house per town per faction.
+- Pinned market item names now show in a Map tab card, with a blue outpost tint and icon-grid map market tooltip for all player towns.
+- Added an All / For sale / Buy orders toggle to the Market browser footer.
+- Shop counters sort listings and items A-Z, default quality to Exact, show item grade/tooltip (#3825) and count sales by resolved price key.
+- Player shops banner now shows a 5-item row with hover shop name tags.
+- Enlarged server announcement text and added a clickable Kenshi Wiki section link to Clans loading slides.
+
+### Dedicated servers
+
+- Added `--offline-upkeep`, `--no-offline-rent`, `--rent-grace-hours` (default 24h) and `--real-day-billing` for upkeep and rent control.
+- Added `--bar-recruit-despawn` (default 48 game hours) to cycle unhired generic bar recruits (#3827).
+- Added RCON `tell`/`whisper` for private server messages and `reclaim --now` to skip notice and finish pending town reclaims.
+- Added save archive download and upload endpoints to the admin dashboard.
+- Reduced stalls by counting clan characters in one pass in RCON `clans` and the economy monitor, and pruning gate labelling searches.
+- Skipped automatic NPC prosthetics for The Holy Nation.
+- Fixed resident home buildings keeping stale roam flags and pulled regenerating boss stand-ins back to their home town.
+
+### Gameplay, AI and world
+
+- Added the optional **Prosthetic unarmed damage bonus** fix (on by default) applying fitted limb unarmed bonuses to martial arts.
+- Kept combat steering off walls so sparring fighters cannot phase through them.
+- Kept swimming humans at the water surface using head height.
+- Fixed barter trading away worn gear not refreshing the character's fighter state and look (#3721).
+- Fixed a crash when a finishing swing is cut after its target is removed (#3793).
+- Kept dismissed characters' squads persistent in every later save.
+- Enabled the F10 debug menu by default again.
+
+### Interface and controls
+
+- Added a **Reset controls** button to the Controls settings page.
+- Added a once-per-session confirmation before deleting in build mode (#3824).
+- Widened the Research tech tree view and allowed single-click queueing of available research.
+- Desaturated and crossed out known maps and blueprints in Meitou UI, with framed unlock icons capped to inventory cell count.
+- Showed **Import Game** on the Meitou main menu when Faithful UI is active (#3682).
+
+### Modding
+
+- Preserved code-mod item marks in container JSON saves (#3815).
+
 ## v0.50.0
 
 ### Multiplayer
