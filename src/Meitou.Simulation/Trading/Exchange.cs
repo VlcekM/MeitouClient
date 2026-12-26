@@ -883,8 +883,10 @@ sealed class Deal(PlayerFaction first, PlayerFaction second)
             && Right.Receive(world, left, undo) && Left.Receive(world, right, undo))
         {
             foreach (var id in changed)
+            {
                 if (world.Characters.Cold(id.Slot) is { } cold)
                     CharacterRefresh.Refresh(data, cold, CharacterRefreshKind.Equipment);
+            }
 
             return true;
         }
