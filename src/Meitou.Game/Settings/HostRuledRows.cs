@@ -2,9 +2,9 @@ namespace Meitou.Game.Settings;
 
 /// <summary>
 /// The settings rows a server decides for everyone who plays on it (docs/native-ui.md "Overridden by host"): the rows that set the world. While the
-/// game plays on a server they show the server's own settings (<see cref="SettingsMenu.WorldConfig"/>). The host changes them there and then
-/// (<see cref="Multiplayer.ServerWorldSettings"/>), but for the few a running server cannot take; everyone else sees them greyed and tagged. Rows
-/// are named by their labels, as the settings' other tables name them.
+/// game plays on a server they show the server's own settings (<see cref="SettingsMenu.WorldConfig"/>). Its host and admins change them there and
+/// then (<see cref="Multiplayer.ServerWorldSettings"/>), but for the few a running server cannot take; everyone else sees them greyed and tagged.
+/// Rows are named by their labels, as the settings' other tables name them.
 /// </summary>
 static class HostRuledRows
 {

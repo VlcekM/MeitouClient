@@ -8,8 +8,8 @@ namespace Meitou.Game.Multiplayer;
 
 /// <summary>
 /// The world settings of the server this game plays on (docs/replication.md "World settings"), the mods' server-wide settings among them: what the
-/// settings menu shows of them, and for the host or an admin the changes made there, sent to the server while it runs. A server this game started reads the same settings file, so its host's changes
-/// also go into this game's own config, which keeps them for the next game.
+/// settings menu shows of them, and for the host or an admin the changes made there, sent to the server while it runs. A server this game started
+/// reads the same settings file, so its host's changes also go into this game's own config, which keeps them for the next game.
 /// </summary>
 sealed class ServerWorldSettings(GameHost host)
 {
@@ -69,6 +69,11 @@ sealed class ServerWorldSettings(GameHost host)
     internal bool MayChange => View is not null && _connection?.IsAdmin == true;
 
     /// <summary>
+    /// Whether Restore defaults resets the server's settings too: for its host only (an admin's preferences are not the server's).
+    /// </summary>
+    internal bool RestoresDefaults => MayChange && _connection?.IsHost == true;
+
+    /// <summary>
     /// The menu changed <see cref="View"/>.
     /// </summary>
     internal void Edited() => _edited = true;
@@ -122,6 +127,7 @@ sealed class ServerWorldSettings(GameHost host)
         else if (_carried is not null && view.TakeWorldSettings(_carried)) _sendAt = After(Quiet);
 
         (_server, View, _carried) = (server, view, null);
+        if (_request?.Changes[ServerModSettings.Key] is JsonObject asked) _mods.Taken(asked);
         _mods.Receive(host.Modding.SettingsGroups(), UserConfig.ParseWorldSettings(sent)?[ServerModSettings.Key] as JsonObject, MayChange);
     }
 
@@ -176,7 +182,7 @@ sealed class ServerWorldSettings(GameHost host)
     /// </summary>
     void PutBack()
     {
-        _mods.PutBack();
+        _mods.PutBack(host.Servers.HostsServer, host.Config);
         if (_server is null || View is null) return;
 
         var back = UserConfig.WorldSettingChanges(View, _server);

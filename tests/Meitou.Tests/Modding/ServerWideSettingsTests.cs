@@ -115,7 +115,7 @@ public sealed class ServerWideSettingsTests
         Assert.Null(ServerModSettings.Checked([group], Json("""{"other":{"Uniques":"false"}}""")));
 
         ServerModSettings.Take(ServerModSettings.Checked([group], Json("""{"recruits":{"Uniques":"false","Difficulty":"2.4"}}"""))!);
-        Assert.Equal((false, 2.5, 2), (settings.Uniques, settings.Difficulty, changed));
+        Assert.Equal((false, 2.4, 2), (settings.Uniques, settings.Difficulty, changed));
     }
 
     /// <summary>
@@ -182,12 +182,91 @@ public sealed class ServerWideSettingsTests
         ruled.Receive([group], Json("""{"recruits":{"Uniques":"false","Difficulty":"1"}}"""), mayChange: true);
 
         settings.Difficulty = 3;
-        ruled.PutBack();
+        ruled.PutBack(hostsServer: false, new UserConfig());
         Assert.Equal(1, settings.Difficulty);
 
         ruled.End();
         Assert.True(settings.Uniques);
         Assert.All(group.Settings, setting => Assert.False(setting.Ruled));
+    }
+
+    /// <summary>
+    /// A server's value off the slider's steps (a mod's default need not lie on one) is held as it is, so an admin who joins sends nothing back.
+    /// </summary>
+    [Fact]
+    public void A_value_between_steps_is_not_taken_for_an_admins_change()
+    {
+        var settings = new RecruitSettings { Difficulty = 1.2 };
+        var group = Group(settings);
+        var ruled = new RuledModSettings();
+        ruled.Receive([group], Json("""{"recruits":{"Uniques":"true","Difficulty":"1.3"}}"""), mayChange: true);
+
+        Assert.Equal(1.3, settings.Difficulty);
+        Assert.False(ruled.Step(mayChange: true, hostsServer: false, new UserConfig()));
+        Assert.Null(ruled.Changes());
+
+        ruled.End();
+        Assert.Equal(1.2, settings.Difficulty);
+    }
+
+    /// <summary>
+    /// A change put back while the server was still taking it is a change too: it is told and sent once the first is taken.
+    /// </summary>
+    [Fact]
+    public void A_change_put_back_while_it_is_sent_is_sent_again()
+    {
+        var settings = new RecruitSettings();
+        var group = Group(settings);
+        var ruled = new RuledModSettings();
+        var config = new UserConfig();
+        ruled.Receive([group], Json("""{"recruits":{"Uniques":"true"}}"""), mayChange: true);
+
+        settings.Uniques = false;
+        Assert.True(ruled.Step(mayChange: true, hostsServer: false, config));
+        var sent = ruled.Changes()!;
+
+        settings.Uniques = true;
+        Assert.True(ruled.Step(mayChange: true, hostsServer: false, config));
+        ruled.Taken(sent);
+        ruled.Receive([group], Json("""{"recruits":{"Uniques":"false"}}"""), mayChange: true);
+
+        Assert.True(settings.Uniques);
+        Assert.Equal("""{"recruits":{"Uniques":"true"}}""", ruled.Changes()!.ToJsonString());
+    }
+
+    /// <summary>
+    /// On a server the host's own game started, the change is the host's own value for the next game, and a refusal takes that back.
+    /// </summary>
+    [Fact]
+    public void A_hosted_games_change_is_kept_for_the_next_game()
+    {
+        var settings = new RecruitSettings();
+        var group = Group(settings);
+        var ruled = new RuledModSettings();
+        var config = new UserConfig();
+        ruled.Receive([group], Json("""{"recruits":{"Difficulty":"1"}}"""), mayChange: true);
+
+        settings.Difficulty = 3;
+        ruled.Step(mayChange: true, hostsServer: true, config);
+        Assert.Equal("3", config.ModSettings["recruits"]["Difficulty"]);
+
+        ruled.PutBack(hostsServer: true, config);
+        Assert.Empty(config.ModSettings);
+    }
+
+    /// <summary>
+    /// A mod's handler that throws does not stop the server's values from being taken.
+    /// </summary>
+    [Fact]
+    public void A_throwing_handler_does_not_stop_the_servers_values()
+    {
+        var settings = new RecruitSettings();
+        var group = Group(settings);
+        group.Changed += _ => throw new InvalidOperationException("the mod's own");
+
+        new RuledModSettings().Receive([group], Json("""{"recruits":{"Uniques":"false","Difficulty":"2"}}"""), mayChange: false);
+
+        Assert.Equal((false, 2.0), (settings.Uniques, settings.Difficulty));
     }
 
     /// <summary>

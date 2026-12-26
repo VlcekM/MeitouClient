@@ -2304,7 +2304,7 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
         Config.TakeWorldSettings(defaults);
         WorldSettingsChanged?.Invoke(defaults.Select(setting => setting.Key));
         foreach (var worldSwitch in WorldSwitch.All) WorldSwitchChanged?.Invoke(worldSwitch, worldSwitch.Setting(Config));
-        if (Player.ServerSettings is not { MayChange: true, View: { } server }) return;
+        if (Player.ServerSettings is not { RestoresDefaults: true, View: { } server }) return;
 
         server.TakeWorldSettings(defaults);
         Player.ServerSettings.Edited();

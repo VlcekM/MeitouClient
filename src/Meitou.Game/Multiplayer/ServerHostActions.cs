@@ -118,7 +118,7 @@ sealed class ServerHostActions(GameHost host) : IHubHostActions
     }
 
     /// <summary>
-    /// <see cref="WorldSettings"/>' text, kept until the host changes a setting.
+    /// <see cref="WorldSettings"/>' text, kept until a setting changes.
     /// </summary>
     string? _worldSettings;
 
@@ -149,7 +149,7 @@ sealed class ServerHostActions(GameHost host) : IHubHostActions
         _worldSettings = WorldSettingsText();
         host.LocalWorld?.MarkSeatInterestChanged();   // a paused world publishes the rules the players read
         if (!host.GameOptions.StopWithHost) host.Config.Save();   // a hosted game's config is its host's, which keeps the change itself
-        Console.WriteLine($"server    the host changed {changes.ToJsonString()}");
+        Console.WriteLine($"server    the settings changed: {changes.ToJsonString()}");
         return HostResult.Ok;
     }
 

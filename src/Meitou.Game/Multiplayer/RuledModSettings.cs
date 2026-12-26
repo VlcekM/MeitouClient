@@ -12,7 +12,7 @@ namespace Meitou.Game.Multiplayer;
 sealed class RuledModSettings
 {
     /// <summary>
-    /// The server's value of each server-wide setting this game has, as the server last sent or took it.
+    /// The server's value of each server-wide setting this game has, as the server last sent or took it and the mod's property holds it.
     /// </summary>
     readonly Dictionary<ModSetting, string> _server = [];
 
@@ -33,8 +33,8 @@ sealed class RuledModSettings
         foreach (var (setting, text) in sent)
         {
             bool pending = mayChange && _server.TryGetValue(setting, out string? before) && setting.Text != before;
-            if (!pending) setting.Rule(text);
-            _server[setting] = text;
+            if (pending) _server[setting] = text;
+            else if (setting.Rule(text)) _server[setting] = _seen[setting] = setting.Text;
         }
     }
 
@@ -49,8 +49,12 @@ sealed class RuledModSettings
         foreach (var (setting, server) in _server)
         {
             string text = setting.Text;
-            if (text != server && !mayChange) setting.Rule(server);
-            else if (_seen.GetValueOrDefault(setting) != text && text != server) edited |= Edited(setting, hostsServer, config);
+            if (!mayChange && text != server) setting.Rule(server);
+            else if (_seen.GetValueOrDefault(setting) != text)
+            {
+                edited = true;
+                if (hostsServer) KeepOwn(setting, config);
+            }
 
             _seen[setting] = setting.Text;
         }
@@ -80,11 +84,19 @@ sealed class RuledModSettings
     }
 
     /// <summary>
-    /// The server refused the changes: every setting shows its value again.
+    /// The server refused the changes: every setting shows its value again; on a server this game started (<paramref name="hostsServer"/>) the
+    /// host's own value is it again too, kept in <paramref name="config"/>.
     /// </summary>
-    internal void PutBack()
+    internal void PutBack(bool hostsServer, UserConfig config)
     {
-        foreach (var (setting, server) in _server) setting.Rule(server);
+        foreach (var (setting, server) in _server)
+        {
+            if (setting.Text == server) continue;
+
+            setting.Rule(server);
+            _seen[setting] = setting.Text;
+            if (hostsServer) KeepOwn(setting, config);
+        }
     }
 
     /// <summary>
@@ -96,15 +108,12 @@ sealed class RuledModSettings
     }
 
     /// <summary>
-    /// A change of the host's or an admin's to send; on a server this game started, the host's own value too.
+    /// Makes the value now the host's own as well, kept in <paramref name="config"/> for the next game.
     /// </summary>
-    static bool Edited(ModSetting setting, bool hostsServer, UserConfig config)
+    static void KeepOwn(ModSetting setting, UserConfig config)
     {
-        if (!hostsServer) return true;
-
         setting.Adopt();
         config.KeepModSetting(setting);
-        return true;
     }
 
     /// <summary>

@@ -49,8 +49,9 @@ their own; the screen-space contact shadows, in the Shadows group, have no row w
 A row whose setting is read at start-up only (`SettingsMenu.RestartKeys`: HDR output, texture quality, the water grid and its wave resolution) carries a tag beside its name: "Needs restart", and a filled "Restart to apply" once its value is no longer the one the game started with. The Display page folds the upscaler's and the HDR output's settings under their rows, as the Graphics features, and the Advanced page folds a slider per skill under Squad XP. An optional effect's switch is Off | On.
 
 Overridden by host (`HostRuledRows`): while the game plays on a server (a joined one, or the server its own Host page started), the rows that set
-the world show the server's settings ([world settings](replication.md#world-settings)). The host changes them as in a game of their own and the
-server applies each at once. For everyone else they are greyed and tagged "Overridden by host", and a page's all switch leaves them alone. They are
+the world show the server's settings ([world settings](replication.md#world-settings)). The host and the admins change them as in a game of their own
+and the server applies each at once. For everyone else they are greyed and tagged "Overridden by host", and a page's all switch leaves them alone.
+Restore defaults resets the server's for its host only. A mod's [server-wide settings](modding.md#registration-surface) are shown alike. They are
 the Gameplay page's rows, the simulation's fixes and changes on Fixes and Advanced, the offscreen world, the body rates, Loot into backpack, Item
 rotation, Dropped items kept and luckyren Mode. The faction limits and Dye all colourable player gear, which a server is given when it starts, show
 the server's value greyed for the host too, tagged "Set when hosting starts". A dedicated server's building move limit carries the same tags, shown

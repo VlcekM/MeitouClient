@@ -66,11 +66,18 @@ sealed class ModSettingsRows(SettingsMenu menu)
     readonly HashSet<string> _modGroupsSeen = [];
 
     /// <summary>
-    /// Restore defaults: every mod's settings back to their defaults, and no saved value kept (also of mods not loaded now).
+    /// Restore defaults: every mod's settings back to their defaults, and no saved value kept (also of mods not loaded now). On a server the
+    /// server-wide ones reset the player's own value, and the server's only for its host.
     /// </summary>
     internal void ResetModSettings()
     {
-        foreach (var group in menu.ModSettings()) ResetModGroup(group);
+        bool server = menu.Player.ServerSettings?.RestoresDefaults == true;
+        foreach (var setting in menu.ModSettings().SelectMany(group => group.Settings))
+        {
+            setting.ResetOwn();
+            if (!setting.Ruled || server) ChangeModSetting(setting, setting.Reset);
+        }
+
         menu.Config.ModSettings.Clear();
     }
 
@@ -348,9 +355,16 @@ sealed class ModSettingsRows(SettingsMenu menu)
     static bool AgainstLook(ModSetting setting, HashSet<string>? look) => look is not null && setting.Look && setting.Kind != ModSettingKind.Action;
 
     /// <summary>
-    /// Whether a setting's row is marked as changed: off the active preset's value for a row marked against the look, else off its default.
+    /// Whether a setting's row is marked as changed: off the active preset's value for a row marked against the look, else off its default. A row
+    /// the server decides never is, so no reset touches it.
     /// </summary>
-    static bool Changed(ModSetting setting, HashSet<string>? look) =>
+    bool Changed(ModSetting setting, HashSet<string>? look) =>
+        !ServerRuled(setting) && Differs(setting, look);
+
+    /// <summary>
+    /// Whether the value is not the one <see cref="ResetSetting"/> goes back to.
+    /// </summary>
+    static bool Differs(ModSetting setting, HashSet<string>? look) =>
         AgainstLook(setting, look) ? look!.Contains(LookModSettings.KeyOf(setting)) : !setting.IsDefault;
 
     /// <summary>
@@ -408,10 +422,10 @@ sealed class ModSettingsRows(SettingsMenu menu)
     };
 
     /// <summary>
-    /// Whether <paramref name="setting"/> is server-wide and the server this game plays on decides it, this player being neither its host nor an
-    /// admin (docs/modding.md "Server-wide settings").
+    /// Whether the server this game plays on decides <paramref name="setting"/>, this player being neither its host nor an admin
+    /// (docs/modding.md "Server-wide settings").
     /// </summary>
-    bool ServerRuled(ModSetting setting) => setting.ServerWide && menu.Player.PlaysOnServer && menu.Player.ServerSettings?.MayChange != true;
+    bool ServerRuled(ModSetting setting) => setting.Ruled && menu.Player.ServerSettings?.MayChange != true;
 
     /// <summary>
     /// A free text setting's box; its key is the row's, so two mods' texts of one name stay apart.
@@ -441,7 +455,7 @@ sealed class ModSettingsRows(SettingsMenu menu)
     /// </summary>
     void ResetModGroup(ModSettingsGroup group)
     {
-        foreach (var setting in group.Settings) ChangeModSetting(setting, setting.Reset);
+        foreach (var setting in group.Settings.Where(setting => !ServerRuled(setting))) ChangeModSetting(setting, setting.Reset);
     }
 
     /// <summary>
@@ -455,16 +469,7 @@ sealed class ModSettingsRows(SettingsMenu menu)
     /// </summary>
     void ChangeModSetting(ModSetting setting, Action change)
     {
-        try
-        {
-            change();
-        }
-        catch (Exception e)
-        {
-            Console.Error.WriteLine($"mod       {setting.Group.ModId}: setting '{setting.Key}' failed: {e}");
-            Content.CodeModFaults.Tell(setting.Group.ModId, e);
-            menu.Notice = $"{setting.Group.Name}: {e.GetBaseException().Message}";
-        }
+        if (setting.Guarded(change) is { } e) menu.Notice = $"{setting.Group.Name}: {e.GetBaseException().Message}";
 
         menu.Config.KeepModSetting(setting);
     }

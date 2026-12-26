@@ -66,11 +66,11 @@ static class ServerModSettings
     }
 
     /// <summary>
-    /// Sets each checked change (<see cref="Checked"/>) as the Mods page sets it, raising the mod's <see cref="ModSettingsGroup.Changed"/>.
+    /// Sets each checked change (<see cref="Checked"/>), raising the mod's <see cref="ModSettingsGroup.Changed"/> (<see cref="ModSetting.Take"/>).
     /// </summary>
     internal static void Take(IEnumerable<(ModSetting Setting, string Text)> changes)
     {
-        foreach (var (setting, text) in changes) setting.Restore(text);
+        foreach (var (setting, text) in changes) setting.Take(text);
     }
 
     /// <summary>

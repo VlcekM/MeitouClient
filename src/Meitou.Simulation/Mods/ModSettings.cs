@@ -298,12 +298,12 @@ public sealed class ModSetting
     }
 
     /// <summary>
-    /// Whether <paramref name="text"/> is a value of this setting, as <see cref="Restore"/> would take it.
+    /// Whether <paramref name="text"/> is a value of this setting (<see cref="Take"/>).
     /// </summary>
-    internal bool Accepts(string text) => Kind != ModSettingKind.Action && Parse(text) is not null;
+    internal bool Accepts(string text) => Kind != ModSettingKind.Action && (text == Format(Default) || Parse(text) is not null);
 
     /// <summary>
-    /// Sets the server's value <paramref name="text"/> as <see cref="Set"/> does, the player's own kept aside (<see cref="KeptText"/>) until
+    /// Sets the server's value <paramref name="text"/> (<see cref="Take"/>), the player's own kept aside (<see cref="KeptText"/>) until
     /// <see cref="Unrule"/>; false, with nothing changed, when the text is not a value of this setting.
     /// </summary>
     internal bool Rule(string text)
@@ -311,8 +311,40 @@ public sealed class ModSetting
         if (!Accepts(text)) return false;
 
         _own ??= Text;
-        Restore(text);
+        Take(text);
         return true;
+    }
+
+    /// <summary>
+    /// Sets the value another game's setting of the same mod has, given as its <see cref="Text"/>, telling
+    /// <see cref="ModSettingsGroup.Changed"/>: as it is there, not snapped to the step (a default need not lie on one), a number clamped to the
+    /// range. A throw from the mod's setter or handlers is logged (<see cref="Guarded"/>). Nothing for a text that is not a value of this setting.
+    /// </summary>
+    internal void Take(string text)
+    {
+        if (!Accepts(text)) return;
+
+        object? value = text == Format(Default) ? Default : Kind == ModSettingKind.Slider ? Typed((double)Parse(text)!) : Convert(Parse(text)!);
+        Guarded(() => Apply(value));
+    }
+
+    /// <summary>
+    /// Runs a change of the value. The setter and the <see cref="ModSettingsGroup.Changed"/> handlers are the mod's own code: a throw is logged,
+    /// told to the player if the mod is outdated, and returned (null: none).
+    /// </summary>
+    internal Exception? Guarded(Action change)
+    {
+        try
+        {
+            change();
+            return null;
+        }
+        catch (Exception e)
+        {
+            Console.Error.WriteLine($"mod       {Group.ModId}: setting '{Key}' failed: {e}");
+            Content.CodeModFaults.Tell(Group.ModId, e);
+            return e;
+        }
     }
 
     /// <summary>
@@ -323,7 +355,15 @@ public sealed class ModSetting
         if (_own is not { } own) return;
 
         _own = null;
-        Restore(own);
+        Take(own);
+    }
+
+    /// <summary>
+    /// Puts the player's own value back to <see cref="Default"/> while the value is the server's, which stays.
+    /// </summary>
+    internal void ResetOwn()
+    {
+        if (Ruled) _own = Format(Default);
     }
 
     /// <summary>
@@ -571,10 +611,19 @@ public sealed class ModSetting
             return type.IsEnum ? Enum.Parse(type, name) : name;
         }
         double v = Math.Clamp(System.Convert.ToDouble(value, CultureInfo.InvariantCulture), Min, Max);
-        v = Math.Clamp(Min + Math.Round((v - Min) / Step) * Step, Min, Max);
-        if (type == typeof(int)) return (int)Math.Round(v);
-        if (type == typeof(float)) return (float)v;
-        return Math.Round(v, 10);
+        v = Min + Math.Round((v - Min) / Step) * Step;
+        return Typed(type == typeof(double) ? Math.Round(Math.Clamp(v, Min, Max), 10) : v);
+    }
+
+    /// <summary>
+    /// A number clamped to the range, as the slider's type.
+    /// </summary>
+    object Typed(double value)
+    {
+        double v = Math.Clamp(value, Min, Max);
+        if (_type == typeof(int)) return (int)Math.Round(v);
+        if (_type == typeof(float)) return (float)v;
+        return v;
     }
 
     /// <summary>

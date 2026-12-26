@@ -386,7 +386,9 @@ sealed class GameMods(GameHost host)
 
         // A change since the read keeps its own time: the next frames write again.
         Interlocked.CompareExchange(ref _settingsChangedAt, 0, changed);
-        host.Config.Save();
+
+        // A hosted game's server shares its host's file, which the host's game writes (docs/replication.md "World settings").
+        if (!host.GameOptions.StopWithHost) host.Config.Save();
     }
 
     /// <summary>

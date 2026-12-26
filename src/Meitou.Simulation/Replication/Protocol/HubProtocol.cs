@@ -108,8 +108,8 @@ public enum ClientMessage : byte
     HostAuth = 33,
 
     /// <summary>
-    /// A request only the host's connection may make (<see cref="HostRequestKind"/>): its kind and a text. The hub answers with a
-    /// <see cref="ServerMessage.HostResult"/>; a connection that is not the host's is refused.
+    /// A request of the host's connection, some kinds also an admin's or a player's (<see cref="HostRequestKind"/>): its kind and a text. The hub
+    /// answers with a <see cref="ServerMessage.HostResult"/>; a connection that may not make it is refused.
     /// </summary>
     HostRequest = 34,
 
@@ -162,7 +162,7 @@ public enum AdminAnswer : byte
 /// <summary>
 /// What the host's connection may ask of the server (<see cref="ClientMessage.HostRequest"/>); the moderation kinds (<see cref="Kick"/>,
 /// <see cref="Ban"/>, <see cref="Unban"/>, <see cref="Mute"/>, <see cref="Unmute"/>, <see cref="Warn"/>) an admin's connection may ask too
-/// (docs/replication.md "Moderation"), and <see cref="FeedbackSave"/> any seated player's. Keys are append-only.
+/// (docs/replication.md "Moderation"), as <see cref="WorldSettings"/>, and <see cref="FeedbackSave"/> any seated player's. Keys are append-only.
 /// </summary>
 public enum HostRequestKind : byte
 {
