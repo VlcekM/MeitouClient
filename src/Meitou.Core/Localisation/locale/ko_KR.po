@@ -15873,3 +15873,24 @@ msgstr "방치된 건물 해체 (일)"
 
 msgid "Dismantle buildings of inactive solo unallied factions after this many real days (0: never)."
 msgstr "이 실제 일수 동안 활동이 없는 비동맹 솔로 세력의 건물을 해체합니다(0: 안 함)."
+
+msgid "Translation stopped"
+msgstr "번역 중지됨"
+
+msgid "Chat translation failed ({1} of {2}): {3}"
+msgstr "채팅 번역 실패 ({1}/{2}): {3}"
+
+msgid "Game text translation failed ({1} of {2}): {3}"
+msgstr "게임 텍스트 번역 실패 ({1}/{2}): {3}"
+
+msgid "Chat and game text translation stopped after {1} failures in a row."
+msgstr "채팅과 게임 텍스트 번역이 {1}번 연속 실패하여 중지되었습니다."
+
+msgid "Chat translation stopped after {1} failures in a row."
+msgstr "채팅 번역이 {1}번 연속 실패하여 중지되었습니다."
+
+msgid "Game text translation stopped after {1} failures in a row."
+msgstr "게임 텍스트 번역이 {1}번 연속 실패하여 중지되었습니다."
+
+msgid "It won't try again until you change a translation setting or restart the game."
+msgstr "번역 설정을 바꾸거나 게임을 다시 시작하기 전까지는 다시 시도하지 않습니다."

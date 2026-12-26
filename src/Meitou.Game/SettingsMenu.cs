@@ -427,7 +427,8 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
     internal sealed record Entry(string Label, string Hint = "", Slider? Slider = null, Toggle? Toggle = null, Choice? Choice = null,
         InputAction? Binding = null, Action? Run = null, string? Picture = null, bool Segmented = false, bool Changed = false,
         string? Impact = null, bool Warn = false, string? Raw = null, int Depth = 0, bool? Open = null, string? GroupId = null, Action? Reset = null,
-        bool Locked = false, string? Tag = null, bool TagHot = false, string? RunLabel = null, TextEntry? Text = null, string? Help = null);
+        bool Locked = false, string? Tag = null, bool TagHot = false, string? RunLabel = null, TextEntry? Text = null, string? Help = null,
+        bool Danger = false);
 
     /// <summary>
     /// A clickable widget as the last frame drew it: its bounds, what a click does, and a slider's track.

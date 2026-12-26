@@ -15873,3 +15873,24 @@ msgstr "放置された建物の解体（日）"
 
 msgid "Dismantle buildings of inactive solo unallied factions after this many real days (0: never)."
 msgstr "この実日数以上活動がない同盟なしのソロ派閥の建物を自動解体します（0：なし）。"
+
+msgid "Translation stopped"
+msgstr "翻訳停止中"
+
+msgid "Chat translation failed ({1} of {2}): {3}"
+msgstr "チャットの翻訳に失敗しました ({1}/{2}): {3}"
+
+msgid "Game text translation failed ({1} of {2}): {3}"
+msgstr "ゲームのテキストの翻訳に失敗しました ({1}/{2}): {3}"
+
+msgid "Chat and game text translation stopped after {1} failures in a row."
+msgstr "チャットとゲームのテキストの翻訳は、{1}回続けて失敗したため停止しました。"
+
+msgid "Chat translation stopped after {1} failures in a row."
+msgstr "チャットの翻訳は、{1}回続けて失敗したため停止しました。"
+
+msgid "Game text translation stopped after {1} failures in a row."
+msgstr "ゲームのテキストの翻訳は、{1}回続けて失敗したため停止しました。"
+
+msgid "It won't try again until you change a translation setting or restart the game."
+msgstr "翻訳の設定を変えるかゲームを再起動するまで、再試行しません。"

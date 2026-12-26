@@ -15889,3 +15889,24 @@ msgstr "Разбор заброшенных построек (дни)"
 
 msgid "Dismantle buildings of inactive solo unallied factions after this many real days (0: never)."
 msgstr "Разбор построек неактивных одиночных фракций без союзников после стольких реальных дней (0: никогда)."
+
+msgid "Translation stopped"
+msgstr "Перевод остановлен"
+
+msgid "Chat translation failed ({1} of {2}): {3}"
+msgstr "Ошибка перевода чата ({1} из {2}): {3}"
+
+msgid "Game text translation failed ({1} of {2}): {3}"
+msgstr "Ошибка перевода текста игры ({1} из {2}): {3}"
+
+msgid "Chat and game text translation stopped after {1} failures in a row."
+msgstr "Перевод чата и текста игры остановлен после {1} ошибок подряд."
+
+msgid "Chat translation stopped after {1} failures in a row."
+msgstr "Перевод чата остановлен после {1} ошибок подряд."
+
+msgid "Game text translation stopped after {1} failures in a row."
+msgstr "Перевод текста игры остановлен после {1} ошибок подряд."
+
+msgid "It won't try again until you change a translation setting or restart the game."
+msgstr "Новых попыток не будет, пока вы не измените настройку перевода или не перезапустите игру."

@@ -15878,3 +15878,24 @@ msgstr "Розбирання покинутих споруд (дні)"
 
 msgid "Dismantle buildings of inactive solo unallied factions after this many real days (0: never)."
 msgstr "Розбирання споруд неактивних одиночних фракцій без союзників після стількох реальних днів (0: ніколи)."
+
+msgid "Translation stopped"
+msgstr "Переклад зупинено"
+
+msgid "Chat translation failed ({1} of {2}): {3}"
+msgstr "Помилка перекладу чату ({1} з {2}): {3}"
+
+msgid "Game text translation failed ({1} of {2}): {3}"
+msgstr "Помилка перекладу тексту гри ({1} з {2}): {3}"
+
+msgid "Chat and game text translation stopped after {1} failures in a row."
+msgstr "Переклад чату й тексту гри зупинено після {1} помилок поспіль."
+
+msgid "Chat translation stopped after {1} failures in a row."
+msgstr "Переклад чату зупинено після {1} помилок поспіль."
+
+msgid "Game text translation stopped after {1} failures in a row."
+msgstr "Переклад тексту гри зупинено після {1} помилок поспіль."
+
+msgid "It won't try again until you change a translation setting or restart the game."
+msgstr "Нових спроб не буде, доки ви не зміните налаштування перекладу або не перезапустите гру."

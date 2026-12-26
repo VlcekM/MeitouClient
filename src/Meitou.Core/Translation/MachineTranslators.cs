@@ -13,6 +13,12 @@ public static class MachineTranslators
     #region Making
 
     /// <summary>
+    /// The failed requests in a row after which a translation stops asking until its settings change or the game restarts (a wrong key or
+    /// address): <see cref="ShownTranslation"/> and <see cref="ChatLineTranslation"/> alike.
+    /// </summary>
+    public const int MaxFailures = 6;
+
+    /// <summary>
     /// The translator <paramref name="settings"/> name, sending through <paramref name="http"/>; null when off, or when a service that needs a key
     /// (Google, Azure) has none.
     /// </summary>

@@ -651,7 +651,11 @@ sealed class SettingsCanvas(SettingsMenu menu)
     void DrawName(SettingsMenu.Entry entry, float y, float row, float indent, float labelSize, float labelHeight, bool labelWrap)
     {
         // A setting that differs from the preset: its name in brass and a Reset link back to the preset's value (a header's resets the feature).
-        var nameInk = entry.Changed ? Brass : entry.Depth == 0 ? LightInk : ChildInk;
+        // Something that does not work (Danger): its name and hint in red.
+        var nameInk = entry.Danger ? DangerInk
+            : entry.Changed ? Brass
+            : entry.Depth == 0 ? LightInk
+            : ChildInk;
         Text(entry.Label, C(CardPadX + indent, y + 3, Math.Max(80, LabelColumnWidth - indent), entry.Hint.Length > 0 ? labelHeight + 1 : row - 6),
             labelSize, nameInk, clip: menu.Viewport, wrap: labelWrap);
 
@@ -736,10 +740,15 @@ sealed class SettingsCanvas(SettingsMenu menu)
         {
             float hintW = HintWidth(entry);
             float hintHeight = TextHeight(Loc.Tr(entry.Hint), hintW, 12);
-            Text(entry.Hint, C(CardPadX + indent, y + 3 + labelHeight + 1, hintW, hintHeight + 1), 12, entry.Warn ? Brass : HintInk,
+            Text(entry.Hint, C(CardPadX + indent, y + 3 + labelHeight + 1, hintW, hintHeight + 1), 12, HintInkOf(entry),
                 "Left Top", menu.Viewport, wrap: true);
         }
     }
+
+    /// <summary>
+    /// The ink of <paramref name="entry"/>'s hint: red for something that does not work, brass for a warning, else the hint's.
+    /// </summary>
+    static Vector4 HintInkOf(SettingsMenu.Entry entry) => entry.Danger ? DangerInk : entry.Warn ? Brass : HintInk;
 
     /// <summary>
     /// The entry's control: a Faithful / Meitou switch, a worded or plain toggle, a choice, a slider, a key binding or a run button.
