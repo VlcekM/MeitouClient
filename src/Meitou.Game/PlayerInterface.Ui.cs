@@ -326,8 +326,15 @@ sealed partial class PlayerInterface
     /// <summary>
     /// The expanded layout and the current bindings of the HUD (<c>"hud"</c>) or of a faithful screen, for the layout audit test.
     /// </summary>
-    internal (MyGuiLayout Layout, UiBindings Bindings) FaithfulBindings(string id) =>
-        id == "hud" ? (FaithfulHud, BindUi()) : (FaithfulScreens.Layout(id), ScreenRouter.BindFaithfulScreen(id));
+    internal (MyGuiLayout Layout, UiBindings Bindings) FaithfulBindings(string id)
+    {
+        if (id == "hud") return (FaithfulHud, BindUi());
+
+        // Binding can add widgets such as the faction tag box to the registered layout.
+        var bindings = ScreenRouter.BindFaithfulScreen(id);
+
+        return (FaithfulScreens.Layout(id), bindings);
+    }
 
     /// <summary>
     /// Whether text measurement is available (via <see cref="HudComposer"/> in Meitou mode or <see cref="UiPainter"/> in Faithful mode).
