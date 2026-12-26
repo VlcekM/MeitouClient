@@ -8,7 +8,9 @@ using Meitou.Data.Gameplay.Bodies;
 using Meitou.Data.Gameplay.Combat;
 using Meitou.Data.Gameplay.Construction;
 using Meitou.Data.Ogre;
+using Meitou.Data.Ui;
 using Meitou.Data.World;
+using Meitou.Game.Ui;
 using Meitou.Simulation;
 using Meitou.Simulation.Bodies;
 using Meitou.Simulation.Combat;
@@ -710,6 +712,73 @@ public class ProductionTests
     // ------------------------------------------------------------------ hauling
 
     #region Haulage and job lists
+
+    /// <summary>
+    /// A single-item store fits one stack. A mixed store like the Animal Feeder (#3839) still has room when the first stack fills.
+    /// Both built machines and open town containers should agree with the build menu and keep their list of accepted items.
+    /// </summary>
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public void Storage_capacity_only_describes_a_single_item_bin(bool town, bool mixed)
+    {
+        var tank = TankBuilding();
+        if (mixed)
+        {
+            tank.References["limit inventory"].Add(SyntheticTown.Ref(Crop));
+            tank.Floats["stackable bonus mult"] = 1;
+        }
+
+        var function = Function("88-t", MachineData.ResourceStorageFunction, 0);
+        var db = SyntheticTown.Database(extra: [Item(Water, "Water"), Item(Crop, "Crop"), function, tank]);
+        var at = SyntheticTown.Centre;
+        var (width, height) = MachineData.StorageGrid(db, db.Find(Tank)!);
+        var bin = new TownFixture("bin", Tank, false, at, 0)
+        {
+            Function = MachineData.ResourceStorageFunction, StorageWidth = width, StorageHeight = height,
+        };
+        var store = new TownBuilding("store", "house-t", "Store", at, 0, false, false, [])
+        {
+            Zone = WorldLayout.ZoneOf(at.X, at.Z), Fixtures = [bin],
+        };
+        var data = PopulationData.Create(db, [new TownPlacement("inst", "30-t", at, null)],
+            buildings: new Dictionary<string, List<TownBuilding>> { ["inst"] = [store] });
+        using var rig = new Rig(db, Constants, town ? [] : [Tank], population: data);
+        var world = rig.World;
+        var water = rig.Items.Create(Water, mixed ? 1 : 10)!;
+        MachineSnapshot view;
+        if (town)
+        {
+            world.Fixtures.RegisterSite(world, data, 0);
+            var fixture = world.Fixtures.Find(bin.Id)!;
+            Assert.True(fixture.Contents!.Add(water));
+            world.Player.OpenContainer = fixture.Id;
+            world.Publish();
+            view = world.Snapshot.Machines.Single(m => m.Site == fixture.Id);
+        }
+        else
+        {
+            world.RunTick();
+            var machine = rig.Machine(0);
+            Assert.True(machine.Storage!.Add(water));
+            view = MachineSnapshot.Of(machine, rig.Items);
+        }
+
+        Assert.Single(view.Storage!.Items);
+        Assert.Equal(mixed ? "Water, Crop" : "Water", view.StorageLimitName);
+        Assert.Equal(mixed ? 0 : 10, view.StorageCapacity);
+        Assert.Equal(BuildingBuildData.From(db.Find(Tank)!, db).StorageCapacity, view.StorageCapacity);
+
+        var labels = new UiBindings();
+        ProductionWindows.BindStorageLabels(view, labels);
+        Assert.DoesNotContain("TypeText", labels.Hidden);
+        Assert.Equal(view.StorageLimitName, labels.Text["TypeText"]);
+        Assert.Contains("ArrangeButton", labels.Hidden);
+        if (mixed) Assert.Contains("CapacityText", labels.Hidden);
+        else Assert.Equal("Max Capacity: 10 (Full)", labels.Text["CapacityText"]);
+    }
 
     /// <summary>
     /// Taking an output into an empty inventory moves it (once); the labourer carries the well's full output to the tank, the farmer fetches it for
