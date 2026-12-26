@@ -225,6 +225,7 @@ sealed class ServerSessions(GameHost host) : IServerJoin
                 ShareJoin(join);
                 return null;
             }));
+        host.Loader.Screen?.SetMultiplayerSlides(connection.Latest?.Current);
         host.Transitions.SkyArrival?.ClimbAtOnce();   // from the Meitou title the flight waits to be told, as a new game's does
     }
 

@@ -1460,6 +1460,7 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
                 (host.GameOptions.UiMode ?? host.Config.UiMode) == Meitou.Data.Ui.UiMode.Faithful, host.Loader.Pictures,
                 host.Config.ShowsLoadingPicture, Meitou.Data.LoadOrder.FromInstall(host.Install).Entries, host.Assets.Configured,
                 () => host.Config.ModLoadingScreens);
+            host.Loader.Screen.SetMultiplayerSlides(host.Replica?.Latest?.Current);
         }
         catch (Exception e)
         {
@@ -2114,6 +2115,7 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
         if (host.Transitions.Covered)
         {
             if (key is SilkKey.Escape or SilkKey.Space) host.Transitions.SkyArrival?.Skip();
+            if (key is SilkKey.Left or SilkKey.Right) host.Loader.Screen?.StepSlide(key == SilkKey.Right ? 1 : -1);
             return;
         }
         // Command is the Mac's editing modifier: in a text field it is Ctrl to everything below, and elsewhere its chords are the system's.

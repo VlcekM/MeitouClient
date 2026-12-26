@@ -1125,6 +1125,7 @@ sealed class GameLoop(GameHost host)
         if (host.Transitions.Covered)
         {
             if (k is SilkKey.Escape or SilkKey.Space) host.Transitions.SkyArrival?.Skip();
+            if (k is SilkKey.Left or SilkKey.Right) host.Loader.Screen?.StepSlide(k == SilkKey.Right ? 1 : -1);
             host.Loader.Screen?.SkipSplash();
             return;
         }

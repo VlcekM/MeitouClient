@@ -11,6 +11,7 @@ using Meitou.Game.Settings;
 using Meitou.Game.Ui;
 using Meitou.Game.Ui.Hud;
 using Meitou.Game.Ui.Kit;
+using Meitou.Simulation;
 
 namespace Meitou.Game.Host;
 
@@ -62,6 +63,10 @@ sealed class LoadingScreen : IDisposable
     /// Direct <see cref="UiControl"/> painter for Meitou mode loading panels.
     /// </summary>
     readonly MeitouControlPainter _meitouControlPainter = new();
+    /// <summary>
+    /// Bottom-right Clans <c>/motd</c> onboarding slide card shown instead of the tip while connecting to a Clans multiplayer server.
+    /// </summary>
+    readonly LoadingSlideCard _slides = new();
     /// <summary>
     /// The original's MyGUI resources (<c>kenshi_init.xml</c>); null when they did not load.
     /// </summary>
@@ -341,10 +346,22 @@ sealed class LoadingScreen : IDisposable
         _exitStart = null;
         _drawn = false;
         _released = false;
+        _slides.Clear();
         if (_painter is not null && (!_painter.HasTexture(MeitouWindowTexture) || !_painter.HasTexture(MeitouTipTexture)))
             _meitouArtReady = false;
         Pick();
     }
+
+    /// <summary>
+    /// Shows the Clans <c>/motd</c> onboarding slides in place of the bottom-right tip in Meitou UI mode when <paramref name="snapshot"/> is a
+    /// Clans multiplayer server.
+    /// </summary>
+    public void SetMultiplayerSlides(WorldSnapshot? snapshot) => _slides.Set(snapshot, _random, _clock.Elapsed.TotalSeconds);
+
+    /// <summary>
+    /// Steps the active multiplayer loading slide by <paramref name="delta"/> when slides are showing.
+    /// </summary>
+    public void StepSlide(int delta) => _slides.Step(delta, _clock.Elapsed.TotalSeconds);
 
     /// <summary>
     /// One frame of the screen: the splash while it plays, else the Faithful window or Meitou's two panels with the bar, sliding out as it exits;
@@ -383,7 +400,7 @@ sealed class LoadingScreen : IDisposable
         float slide = (box.Width + margin + 24 * s) * departure;
         box = box with { X = box.X - slide };
         tipBox = tipBox with { X = tipBox.X + slide };
-        DrawPanels(width, height, background, opacity, s, box, tipBox);
+        DrawPanels(width, height, background, departure, opacity, s, box, tipBox);
         DrawProgressRow(width, height, s, box, progress, opacity);
     }
 
@@ -462,10 +479,10 @@ sealed class LoadingScreen : IDisposable
     }
 
     /// <summary>
-    /// The Meitou dark rust plate round <paramref name="box"/> (the loading panel) and worn parchment card round <paramref name="tipBox"/> (the tip),
-    /// over the picture.
+    /// The Meitou dark rust plate round <paramref name="box"/> (the loading panel) and either the Clans multiplayer slide card or the worn
+    /// parchment tip card round <paramref name="tipBox"/>, over the picture.
     /// </summary>
-    void DrawPanels(int width, int height, bool background, float opacity, float s, UiRect box, UiRect tipBox)
+    void DrawPanels(int width, int height, bool background, float departure, float opacity, float s, UiRect box, UiRect tipBox)
     {
         if (_painter is null || _layout is null || _resources is null)
         {
@@ -475,11 +492,16 @@ sealed class LoadingScreen : IDisposable
 
         EnsureMeitouArt();
 
+        bool showSlides = _slides.Active && _meitouRenderer is not null && _meitouCanvas is not null;
+
         // A tip wrapped to more lines than the text box holds grows its panel upwards, so the last line is not cut off; never past the top.
-        var tipTextArea = new UiRect(tipBox.X + 18 * s, tipBox.Y + 12 * s, tipBox.Width - 36 * s, tipBox.Height - 24 * s);
-        float overflow = Math.Min(TipOverflow(tipTextArea, s), tipBox.Y);
-        if (overflow > 0)
-            tipBox = tipBox with { Y = tipBox.Y - overflow, Height = tipBox.Height + overflow };
+        if (!showSlides)
+        {
+            var tipTextArea = new UiRect(tipBox.X + 18 * s, tipBox.Y + 12 * s, tipBox.Width - 36 * s, tipBox.Height - 24 * s);
+            float overflow = Math.Min(TipOverflow(tipTextArea, s), tipBox.Y);
+            if (overflow > 0)
+                tipBox = tipBox with { Y = tipBox.Y - overflow, Height = tipBox.Height + overflow };
+        }
 
         var controls = new List<UiControl>(12);
         if (background && _picture is not null)
@@ -503,8 +525,8 @@ sealed class LoadingScreen : IDisposable
         controls.Add(new("LoadingHeaderRule", "Panel", new(box.X + line, box.Y + headH, box.Width - line * 2, line), "", "", "", true,
             new Dictionary<string, string>(), rim, Pickable: false));
 
-        // Bottom-right worn parchment tip card with dark-ink wrapped tip text.
-        if (_tip.Length > 0)
+        // Bottom-right worn parchment tip card with dark-ink wrapped tip text (replaced by the Clans slide card when loading a Clans MP server).
+        if (!showSlides && _tip.Length > 0)
         {
             AddMeitouParchment(controls, "TipBox", tipBox, s, opacity);
 
@@ -525,6 +547,8 @@ sealed class LoadingScreen : IDisposable
             _meitouRenderer.BeginFrame(width, height);
             _meitouControlPainter.Draw(_meitouCanvas, _resources, _painter?.Textures, controls, width, height, new Vector2(-1, -1), null,
                 1f, 0f, resetEditBoxes: true);
+            if (showSlides)
+                _slides.Draw(_meitouCanvas, _painter?.Textures, width, height, box.Width, s, departure, opacity, _clock.Elapsed.TotalSeconds);
             _meitouRenderer.Flush(_overlay.Target);
         }
         else

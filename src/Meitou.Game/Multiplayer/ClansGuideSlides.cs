@@ -118,6 +118,13 @@ static class ClansGuideSlides
     #region Textures
 
     /// <summary>
+    /// Uploads <paramref name="slide"/>'s embedded screenshot into <paramref name="textures"/> once (no-op when already uploaded or without a texture
+    /// store).
+    /// </summary>
+    public static void EnsureImage(UiTextureStore? textures, Slide slide) =>
+        textures?.EnsureEmbeddedImage(slide.TextureKey, slide.ResourceName, srgb: false);
+
+    /// <summary>
     /// Uploads every embedded slide screenshot into <paramref name="textures"/> once (no-op when already uploaded or without a texture store).
     /// </summary>
     public static void EnsureImages(UiTextureStore? textures)
