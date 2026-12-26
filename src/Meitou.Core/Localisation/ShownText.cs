@@ -138,6 +138,11 @@ public sealed record ShownTextContext(ShownTextKind Kind, string Key, string Tex
     public ShownDialogue? Dialogue { get; init; }
 
     /// <summary>
+    /// The text as the game would show it, before any source changed it; <see cref="Text"/> is the text so far.
+    /// </summary>
+    public string Original { get; init; } = "";
+
+    /// <summary>
     /// For an item's <see cref="ShownTextKind.Record"/> text, the item's code-mod marks as stored (<see cref="Meitou.Content.ItemTags"/>), of which
     /// <see cref="Tag"/> is the shared one; "" otherwise.
     /// </summary>
@@ -185,12 +190,40 @@ public static class ShownText
     /// <summary>
     /// Whether any mod adds a text source.
     /// </summary>
-    public static bool Any => s_sources.Length > 0;
+    public static bool Any => s_sources.Length > 0 || s_machine is not null;
 
     /// <summary>
     /// Whether any source asked for the dialogue context: the dialogue code builds it only then.
     /// </summary>
     public static bool WantsDialogue => s_talk;
+
+    /// <summary>
+    /// The engine's machine translation of shown text (docs/formats/localisation.md "Machine translation"), asked after every mod's source with the
+    /// text they left; null when off. It belongs to no interface, so a new world's interface keeps it. Setting it forgets the answers.
+    /// </summary>
+    static volatile Func<ShownTextContext, string?>? s_machine;
+
+    /// <summary>
+    /// The machine translation pass (<see cref="s_machine"/>): null when off. One that throws is turned off and reported through
+    /// <see cref="Dropped"/> with <see cref="MachineHost"/>.
+    /// </summary>
+    public static Func<ShownTextContext, string?>? Machine
+    {
+        get => s_machine;
+        set
+        {
+            lock (Asking)
+            {
+                s_machine = value;
+                Forget();
+            }
+        }
+    }
+
+    /// <summary>
+    /// The host <see cref="Dropped"/> names for the machine translation pass.
+    /// </summary>
+    public static object MachineHost { get; } = new();
 
     /// <summary>
     /// Adds <paramref name="owner"/>'s source after the others, for the interface <paramref name="host"/> (the engine's; a mod adds one through its
@@ -305,7 +338,7 @@ public static class ShownText
     /// <see cref="ShownTextKind.Record"/>.
     /// </summary>
     public static string Record(string record, string text, string field = RecordName, string tag = "") =>
-        s_sources.Length == 0 ? text : Ask((ShownTextKind.Record, record ?? "", text, tag ?? "", field ?? "", 0, ShownPlace.Unknown, null));
+        !Any ? text : Ask((ShownTextKind.Record, record ?? "", text, tag ?? "", field ?? "", 0, ShownPlace.Unknown, null));
 
     /// <summary>
     /// The name of a <paramref name="what"/> (<c>character</c>, <c>squad</c>, <c>outpost</c>, <c>faction</c>, <c>place</c>) made from
@@ -321,7 +354,7 @@ public static class ShownText
     /// </summary>
     public static string Name(string what, string record, string recordName, string name, ulong character, ShownPlace place)
     {
-        if (s_sources.Length == 0) return name;
+        if (!Any) return name;
 
         bool asRecord = record.Length > 0 && string.Equals(name, recordName, StringComparison.Ordinal);
         return asRecord
@@ -337,7 +370,7 @@ public static class ShownText
     /// is.
     /// </summary>
     public static string Of(ShownTextKind kind, string key, string text, string tag = "", string field = "") =>
-        s_sources.Length == 0 ? text : Ask((kind, key ?? "", text, tag ?? "", field ?? "", 0, ShownPlace.Unknown, null));
+        !Any ? text : Ask((kind, key ?? "", text, tag ?? "", field ?? "", 0, ShownPlace.Unknown, null));
 
     /// <summary>
     /// Dialogue line <paramref name="line"/>'s <paramref name="text"/> (a <see cref="ShownTextKind.DialogueLine"/>) as shown, said as
@@ -345,14 +378,14 @@ public static class ShownText
     /// (<see cref="WantsDialogue"/>).
     /// </summary>
     public static string Line(string line, string text, ShownDialogue? dialogue) =>
-        s_sources.Length == 0 ? text : Ask((ShownTextKind.DialogueLine, line ?? "", text, "", "", 0, ShownPlace.Unknown, s_talk ? dialogue : null));
+        !Any ? text : Ask((ShownTextKind.DialogueLine, line ?? "", text, "", "", 0, ShownPlace.Unknown, s_talk ? dialogue : null));
 
     /// <summary>
     /// The text shown for <paramref name="asked"/> (<see cref="Of"/>): the answer kept, else each source asked.
     /// </summary>
     static string Ask(Asked asked)
     {
-        if (s_sources.Length == 0 || s_inside || string.IsNullOrWhiteSpace(asked.Text)) return asked.Text;
+        if (!Any || s_inside || string.IsNullOrWhiteSpace(asked.Text)) return asked.Text;
         if (Answers.TryGetValue(asked, out var known)) return known;
 
         lock (Asking)
@@ -376,6 +409,7 @@ public static class ShownText
         try
         {
             foreach (var (host, owner, source, _) in s_sources) shown = AskSource(host, owner, source, asked, shown);
+            if (s_machine is { } machine) shown = AskSource(MachineHost, "machine translation", machine, asked, shown);
         }
         finally
         {
@@ -398,6 +432,7 @@ public static class ShownText
             Character = asked.Character,
             Place = asked.Place,
             Dialogue = asked.Talk,
+            Original = asked.Text,
         };
         try
         {
@@ -409,6 +444,7 @@ public static class ShownText
         }
         catch (Exception e)
         {
+            if (ReferenceEquals(source, s_machine)) s_machine = null;
             Set(Array.FindAll(s_sources, s => !ReferenceEquals(s.Source, source)));
             Dropped?.Invoke(host, owner, context, e);
             return shown;

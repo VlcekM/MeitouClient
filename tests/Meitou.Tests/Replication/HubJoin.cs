@@ -59,6 +59,11 @@ static class HubJoin
         /// The custom chat channel notices delivered, in order.
         /// </summary>
         public List<ChatChannelNotice> ChannelNotices { get; } = [];
+
+        /// <summary>
+        /// The chat translations delivered, in order.
+        /// </summary>
+        public List<(uint Id, string Text, Meitou.Translation.TranslatorKind By)> Translations { get; } = [];
     }
 
     /// <summary>
@@ -112,6 +117,16 @@ static class HubJoin
     {
         using var writer = new WireWriter();
         HubProtocol.WriteChat(writer, channel, text, customChannelId);
+        Assert.True(connection.TrySend(writer.Written));
+    }
+
+    /// <summary>
+    /// Tells the server the player reads chat in <paramref name="language"/> and what they want translated (<see cref="ClientMessage.ChatTranslation"/>).
+    /// </summary>
+    internal static void SendChatTranslation(IConnection connection, string language, ChatTranslationChoice choice)
+    {
+        using var writer = new WireWriter();
+        HubProtocol.WriteChatTranslation(writer, language, choice);
         Assert.True(connection.TrySend(writer.Written));
     }
 
@@ -179,6 +194,9 @@ static class HubJoin
                 break;
             case ServerMessage.ChatChannelNotice:
                 answers.ChannelNotices.Add(HubProtocol.ReadChatChannelNotice(reader));
+                break;
+            case ServerMessage.ChatTranslated:
+                answers.Translations.Add(HubProtocol.ReadChatTranslated(reader));
                 break;
         }
     }

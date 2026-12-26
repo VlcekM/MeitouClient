@@ -101,6 +101,12 @@ public enum ClientMessage : byte
     ModList = 16,
 
     /// <summary>
+    /// The player's chat translation choices (docs/replication.md "Chat translation"): the client's language (a locale code such as <c>de_DE</c>,
+    /// at most <see cref="HubProtocol.MaxLanguageChars"/>) and a <see cref="ChatTranslationChoice"/> byte. Sent on joining and when they change.
+    /// </summary>
+    ChatTranslation = 17,
+
+    /// <summary>
     /// The host's proof, sent after the <see cref="Proof"/>: the challenge hashed with the session's host token (<see cref="JoinProof.HostAnswer"/>; a
     /// length, then its bytes), never the token. The hub marks the connection as the host's when it is right and answers with a
     /// <see cref="ServerMessage.HostGrant"/>.
@@ -475,6 +481,12 @@ public enum ServerMessage : byte
     QueueStatus = 17,
 
     /// <summary>
+    /// A machine translation of a chat line this connection was sent (docs/replication.md "Chat translation"): the line's
+    /// <see cref="ChatLine.Id"/>, the translated text and the <see cref="Meitou.Translation.TranslatorKind"/> that made it.
+    /// </summary>
+    ChatTranslated = 18,
+
+    /// <summary>
     /// The answer to a <see cref="ClientMessage.HostAuth"/>: a byte, 1 when the connection is the host's.
     /// </summary>
     HostGrant = 33,
@@ -601,6 +613,43 @@ public enum ChatServerFlags : byte
     AllowPlayerChannels = 1,
     AllowGlobalOptOut = 2,
     GlobalJoined = 4,
+
+    /// <summary>
+    /// The server machine-translates chat (docs/replication.md "Chat translation").
+    /// </summary>
+    Translation = 8,
+
+    /// <summary>
+    /// The server's chat translations are Google's (its terms ask that they say so).
+    /// </summary>
+    TranslationByGoogle = 16,
+}
+
+/// <summary>
+/// A player's chat translation choices (<see cref="ClientMessage.ChatTranslation"/>).
+/// </summary>
+[Flags]
+public enum ChatTranslationChoice : byte
+{
+    /// <summary>
+    /// Neither: their lines are never sent to the service, and they are sent no translations.
+    /// </summary>
+    None = 0,
+
+    /// <summary>
+    /// Their own lines may be translated for others.
+    /// </summary>
+    TranslateMine = 1,
+
+    /// <summary>
+    /// They are sent translations of others' lines into their language.
+    /// </summary>
+    ShowTranslations = 2,
+
+    /// <summary>
+    /// Both, what a player has until they choose.
+    /// </summary>
+    Both = TranslateMine | ShowTranslations,
 }
 
 /// <summary>
@@ -699,6 +748,17 @@ public sealed record ChatLine(ChatChannel Channel, string Sender, string SenderT
     /// Item links embedded in <see cref="Text"/>, sorted by <see cref="ChatItemLink.Start"/> and non-overlapping.
     /// </summary>
     public IReadOnlyList<ChatItemLink> Items { get; init; } = [];
+
+    /// <summary>
+    /// The server's number of the line, which a later <see cref="ServerMessage.ChatTranslated"/> names; 0 for a line no translation can follow.
+    /// </summary>
+    public uint Id { get; init; }
+
+    /// <summary>
+    /// Whether the sender allows their line to be machine translated (their Translate my chat messages): a reader's own translation service
+    /// (docs/replication.md "Chat translation") translates only such lines. False for the server's own lines.
+    /// </summary>
+    public bool MayTranslate { get; init; }
 }
 
 /// <summary>
@@ -940,8 +1000,10 @@ public static class HubProtocol
     /// Version 135 adds <see cref="ServerMessage.QueueStatus"/> (<see cref="QueueStatus"/>) for the server's login queue.
     /// Version 136 adds <see cref="DebugClearItems"/> for admin removal of dropped ground items.
     /// Version 137 adds <see cref="ChatItemLink"/> payloads on chat messages (<see cref="ChatLine.Items"/>) and <see cref="Items.HeldItemView.Tooltip"/>.
+    /// Version 138 adds chat translation: <see cref="ChatLine.Id"/>, <see cref="ClientMessage.ChatTranslation"/>,
+    /// <see cref="ServerMessage.ChatTranslated"/> and <see cref="ChatServerFlags.Translation"/>.
     /// </summary>
-    public const int Version = 137;
+    public const int Version = 138;
 
     /// <summary>
     /// The first <see cref="Version"/> whose servers answer a <see cref="ClientMessage.ModList"/>.
@@ -987,6 +1049,16 @@ public static class HubProtocol
     /// The longest <see cref="ChatItemLink.Tags"/> string carried in a chat item link.
     /// </summary>
     public const int MaxChatItemTagsChars = 256;
+
+    /// <summary>
+    /// The longest translation of a chat line kept (a translation may run longer than its line).
+    /// </summary>
+    public const int MaxTranslatedChatChars = 2 * MaxChatChars;
+
+    /// <summary>
+    /// The longest language code a client sends (<see cref="ClientMessage.ChatTranslation"/>).
+    /// </summary>
+    public const int MaxLanguageChars = 16;
 
     /// <summary>
     /// The longest custom chat channel name (UTF-16 characters).
@@ -1353,7 +1425,7 @@ public static class HubProtocol
         writer.WriteString(line.Sender);
         writer.WriteString(line.SenderTag);
         writer.WriteString(line.Text);
-        writer.WriteByte((byte)((line.IsAdmin ? 1 : 0) | (line.HasMeitou ? 2 : 0) | (line.IsAnnouncement ? 4 : 0)));
+        writer.WriteByte((byte)((line.IsAdmin ? 1 : 0) | (line.HasMeitou ? 2 : 0) | (line.IsAnnouncement ? 4 : 0) | (line.MayTranslate ? 8 : 0)));
         writer.WriteCharacterId(line.Speaker);
         if (line.Channel == ChatChannel.Custom)
         {
@@ -1362,6 +1434,7 @@ public static class HubProtocol
         }
 
         WriteChatItemLinks(writer, line.Items);
+        writer.WriteVarUInt(line.Id);
     }
 
     /// <summary>
@@ -1372,7 +1445,13 @@ public static class HubProtocol
         var channel = (ChatChannel)reader.ReadByte();
         var line = new ChatLine(channel, reader.ReadString() ?? "", reader.ReadString() ?? "", reader.ReadString() ?? "");
         byte flags = reader.ReadByte();
-        line = line with { IsAdmin = (flags & 1) != 0, HasMeitou = (flags & 2) != 0, IsAnnouncement = (flags & 4) != 0 };
+        line = line with
+        {
+            IsAdmin = (flags & 1) != 0,
+            HasMeitou = (flags & 2) != 0,
+            IsAnnouncement = (flags & 4) != 0,
+            MayTranslate = (flags & 8) != 0,
+        };
         var speaker = reader.ReadCharacterId();
         ushort customId = 0;
         string customName = "";
@@ -1386,7 +1465,10 @@ public static class HubProtocol
         }
 
         var items = ReadChatItemLinks(reader);
-        return line with { Speaker = speaker, CustomChannelId = customId, CustomChannelName = customName, Items = items };
+        ulong id = reader.ReadVarUInt();
+        if (id > uint.MaxValue) throw new WireException("Invalid chat line id.");
+
+        return line with { Speaker = speaker, CustomChannelId = customId, CustomChannelName = customName, Items = items, Id = (uint)id };
     }
 
     /// <summary>
@@ -1472,6 +1554,51 @@ public static class HubProtocol
         }
 
         return list;
+    }
+
+    /// <summary>
+    /// Writes the player's chat translation choices (<see cref="ClientMessage.ChatTranslation"/>).
+    /// </summary>
+    public static void WriteChatTranslation(WireWriter writer, string language, ChatTranslationChoice choice)
+    {
+        writer.WriteByte((byte)ClientMessage.ChatTranslation);
+        writer.WriteString(Truncate(language, MaxLanguageChars));
+        writer.WriteByte((byte)choice);
+    }
+
+    /// <summary>
+    /// Reads a player's chat translation choices (the kind byte already taken): a language of letters, digits, <c>_</c> and <c>-</c> ("" for
+    /// anything else) and the known choices.
+    /// </summary>
+    public static (string Language, ChatTranslationChoice Choice) ReadChatTranslation(WireReader reader)
+    {
+        string language = Truncate(reader.ReadString() ?? "", MaxLanguageChars);
+        if (!language.All(c => char.IsAsciiLetterOrDigit(c) || c is '_' or '-')) language = "";
+
+        return (language, (ChatTranslationChoice)reader.ReadByte() & ChatTranslationChoice.Both);
+    }
+
+    /// <summary>
+    /// Writes a translation of chat line <paramref name="id"/> (<see cref="ServerMessage.ChatTranslated"/>).
+    /// </summary>
+    public static void WriteChatTranslated(WireWriter writer, uint id, string text, Meitou.Translation.TranslatorKind by)
+    {
+        writer.WriteByte((byte)ServerMessage.ChatTranslated);
+        writer.WriteVarUInt(id);
+        writer.WriteString(Truncate(text, MaxTranslatedChatChars));
+        writer.WriteByte((byte)by);
+    }
+
+    /// <summary>
+    /// Reads a chat line's translation (the kind byte already taken).
+    /// </summary>
+    public static (uint Id, string Text, Meitou.Translation.TranslatorKind By) ReadChatTranslated(WireReader reader)
+    {
+        ulong id = reader.ReadVarUInt();
+        if (id == 0 || id > uint.MaxValue) throw new WireException("Invalid chat line id.");
+
+        string text = Truncate(reader.ReadString() ?? "", MaxTranslatedChatChars);
+        return ((uint)id, text, (Meitou.Translation.TranslatorKind)reader.ReadByte());
     }
 
     /// <summary>

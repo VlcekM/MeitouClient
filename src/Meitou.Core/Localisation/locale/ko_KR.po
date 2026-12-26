@@ -15707,3 +15707,100 @@ msgstr "로그인 대기열: {2}명 중 {1}번째 (서버 혼잡)"
 
 msgid "In login queue: position {1} of {2}"
 msgstr "로그인 대기열: {2}명 중 {1}번째"
+
+msgid "This service needs a key."
+msgstr "이 서비스에는 키가 필요합니다."
+
+msgid "The game's language"
+msgstr "게임 언어"
+
+
+msgid "Translate into"
+msgstr "번역할 언어"
+
+msgid "The language texts are translated into. A text already in it stays as it is."
+msgstr "텍스트를 번역할 언어입니다. 이미 그 언어로 된 텍스트는 그대로 둡니다."
+
+msgid "Translation service address"
+msgstr "번역 서비스 주소"
+
+msgid "Translation service key"
+msgstr "번역 서비스 키"
+
+msgid "The service's key. Google and Azure need one; a LibreTranslate server may. Kept only in Meitou's settings file."
+msgstr "서비스의 키입니다. Google과 Azure에는 필요하고, LibreTranslate 서버에는 필요할 수도 있습니다. Meitou 설정 파일에만 저장됩니다."
+
+msgid "Azure region"
+msgstr "Azure 지역"
+
+msgid "The region of the Azure Translator resource, such as westeurope. Empty for a global resource."
+msgstr "Azure Translator 리소스의 지역입니다(예: westeurope). 전역 리소스라면 비워 둡니다."
+
+
+msgid "Translations by Google Translate."
+msgstr "번역: Google 번역."
+
+
+msgid "Last error: {1}"
+msgstr "마지막 오류: {1}"
+
+msgid "The LibreTranslate server's address. Empty for one on this computer ({1})."
+msgstr "LibreTranslate 서버 주소입니다. 이 컴퓨터의 서버라면 비워 둡니다({1})."
+
+msgid "The service's address. Empty for its own."
+msgstr "서비스 주소입니다. 기본 주소라면 비워 둡니다."
+
+msgid "{1} (translated): "
+msgstr "{1} (번역됨): "
+
+msgid "Translated by Google Translate. Original: {1}"
+msgstr "Google 번역으로 번역됨. 원문: {1}"
+
+msgid "Machine translated. Original: {1}"
+msgstr "기계 번역. 원문: {1}"
+
+msgid "This server machine-translates chat between languages. To keep your messages from being sent to its translation service, turn off Translate my chat messages in the Interface settings."
+msgstr "이 서버는 언어 간에 채팅을 기계 번역합니다. 내 메시지가 번역 서비스로 보내지지 않게 하려면 인터페이스 설정에서 내 채팅 메시지 번역을 끄세요."
+
+msgid "Translate my chat messages"
+msgstr "내 채팅 메시지 번역"
+
+msgid "On a server that translates chat, your messages may be sent to its translation service so players of other languages can read them. Off, they are never sent and others read them as you wrote them."
+msgstr "채팅을 번역하는 서버에서는 다른 언어의 플레이어가 읽을 수 있도록 내 메시지가 그 번역 서비스로 보내질 수 있습니다. 끄면 절대 보내지지 않고, 다른 사람은 내가 쓴 그대로 읽습니다."
+
+msgid "Show chat translations"
+msgstr "채팅 번역 표시"
+
+msgid "On a server that translates chat, other players' messages in another language are shown translated into the game's language. Point at the sender's name to read the original."
+msgstr "채팅을 번역하는 서버에서는 다른 언어로 된 다른 플레이어의 메시지가 게임 언어로 번역되어 표시됩니다. 보낸 사람 이름을 가리키면 원문을 읽을 수 있습니다."
+
+msgid "Daily character limit"
+msgstr "하루 글자 수 한도"
+
+msgid "The most characters sent to the service in a day (UTC), for every language together. Once it is reached, texts show as they are until the next day. Google and Azure bill by the character; Google's free tier is 500,000 characters a month."
+msgstr "하루(UTC) 동안 서비스로 보내는 최대 글자 수이며, 모든 언어를 합친 값입니다. 한도에 이르면 다음 날까지 텍스트가 원래대로 표시됩니다. Google과 Azure는 글자 수로 요금을 매기며, Google의 무료 등급은 한 달에 500,000자입니다."
+
+msgid "{1} of {2} characters sent today."
+msgstr "오늘 {2}자 중 {1}자를 보냈습니다."
+
+msgid "The daily limit is reached: texts show as they are until the next day (UTC)."
+msgstr "하루 한도에 이르렀습니다. 다음 날(UTC)까지 텍스트가 원래대로 표시됩니다."
+
+
+msgid "My translation service"
+msgstr "내 번역 서비스"
+
+msgid "Also translate game text"
+msgstr "게임 텍스트도 번역"
+
+msgid "Translates the interface's untranslated texts, item names and descriptions and dialogue too, for mods not translated into your language and for testing. A text shows as it is until its translation arrives. This sends far more text than chat."
+msgstr "인터페이스의 번역되지 않은 텍스트, 아이템 이름과 설명, 대화도 번역합니다. 내 언어로 번역되지 않은 모드나 시험용입니다. 번역이 도착할 때까지 텍스트는 원래대로 표시됩니다. 채팅보다 훨씬 많은 텍스트를 보냅니다."
+
+msgid "Translates other players' chat messages with a translation service of your own, for a server that does not translate chat. If the server does, yours replaces it for what you read. Google and Azure need a key and may charge for each character sent; LibreTranslate is free on your own computer. Click How to set it up for a guide."
+msgstr "채팅을 번역하지 않는 서버를 위해 다른 플레이어의 채팅 메시지를 내 번역 서비스로 번역합니다. 서버가 번역하는 경우 내가 읽는 내용은 내 서비스가 대신합니다. Google과 Azure는 키가 필요하고 보낸 글자마다 요금이 들 수 있습니다. LibreTranslate는 내 컴퓨터에서 무료입니다. 안내는 설정 방법을 클릭하세요."
+
+msgid "{1} characters sent."
+msgstr "{1}자를 보냈습니다."
+
+msgid "How to set it up"
+msgstr "설정 방법"

@@ -58,8 +58,29 @@ static class ChatInk
     {
         string? admin = entry.IsAdmin && !entry.IsServer ? Loc.Tr("This player is an admin of this server") : null;
         string? meitou = entry.HasMeitou ? Loc.Tr("This player is carrying a Meitou weapon") : null;
+        string? who = admin is not null && meitou is not null ? admin + "\n" + meitou : admin ?? meitou;
+        if (TranslationTooltip(entry) is not { } translated) return who;
 
-        return admin is not null && meitou is not null ? admin + "\n" + meitou : admin ?? meitou;
+        return who is null ? translated : who + "\n" + translated;
+    }
+
+    /// <summary>
+    /// The sender's name as a line starts with it: "name: ", or "name (translated): " for a line the server translated (the name's tooltip has the
+    /// original, <see cref="TranslationTooltip"/>).
+    /// </summary>
+    public static string NameLabel(ChatEntry entry) =>
+        entry.Original is null ? entry.Sender + ": " : Loc.Tr("{1} (translated): ", entry.Sender);
+
+    /// <summary>
+    /// For a line the server translated (<see cref="ChatEntry.Original"/>), who translated it and the line as its sender wrote it; null otherwise.
+    /// </summary>
+    public static string? TranslationTooltip(ChatEntry entry)
+    {
+        if (entry.Original is not { } original) return null;
+
+        string by = entry.TranslatedBy == Meitou.Translation.TranslatorKind.Google ? Loc.Tr("Translated by Google Translate. Original: {1}", original)
+            : Loc.Tr("Machine translated. Original: {1}", original);
+        return by;
     }
 
     /// <summary>

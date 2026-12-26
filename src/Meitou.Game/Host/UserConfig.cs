@@ -629,6 +629,16 @@ sealed class UserConfig
     /// </summary>
     public bool ChatPings { get; set; } = true;
     /// <summary>
+    /// Whether this player's chat lines may be sent to a server's translation service for players of other languages (Interface settings, default
+    /// on; docs/replication.md "Chat translation").
+    /// </summary>
+    public bool ChatTranslateMine { get; set; } = true;
+    /// <summary>
+    /// Whether a server that translates chat sends this player translations of others' lines into the game's language (Interface settings,
+    /// default on).
+    /// </summary>
+    public bool ChatShowTranslations { get; set; } = true;
+    /// <summary>
     /// Whether the multiplayer chat panel is collapsed to its compact toggle button (both UIs; default expanded).
     /// </summary>
     public bool ChatCollapsed { get; set; }
@@ -1409,6 +1419,43 @@ sealed class UserConfig
     /// </summary>
     [BenchmarkNeutral]
     public bool DebugMenuEnabled { get; set; } = true;
+    /// <summary>
+    /// The player's own translation service (Interface settings): for the chat they read, replacing the server's, and with
+    /// <see cref="MachineTranslationGameText"/> the game's text (docs/formats/localisation.md "Machine translation"): <c>off</c>,
+    /// <c>libretranslate</c>, <c>google</c> or <c>azure</c>.
+    /// </summary>
+    [BenchmarkNeutral]
+    public string MachineTranslation { get; set; } = "off";
+    /// <summary>
+    /// The language machine translation translates into (a locale code such as <c>de_DE</c>); "" the game's language.
+    /// </summary>
+    [BenchmarkNeutral]
+    public string MachineTranslationLanguage { get; set; } = "";
+    /// <summary>
+    /// The machine translation service's address ("" its own: LibreTranslate's on this computer, Google's, Azure's global one).
+    /// </summary>
+    [BenchmarkNeutral]
+    public string MachineTranslationUrl { get; set; } = "";
+    /// <summary>
+    /// The machine translation service's key ("" none; Google and Azure need one). Kept only in this file.
+    /// </summary>
+    [BenchmarkNeutral]
+    public string MachineTranslationKey { get; set; } = "";
+    /// <summary>
+    /// The Azure resource's region ("" global).
+    /// </summary>
+    [BenchmarkNeutral]
+    public string MachineTranslationRegion { get; set; } = "";
+    /// <summary>
+    /// The most characters machine translation sends to Google or Azure in a day (UTC); 0 for no limit. Those services bill by the character.
+    /// </summary>
+    [BenchmarkNeutral]
+    public int MachineTranslationDailyChars { get; set; } = MachineTranslationSetup.DefaultDailyChars;
+    /// <summary>
+    /// Whether the player's translation service also translates the game's own text (interface, items, dialogue), not only the chat.
+    /// </summary>
+    [BenchmarkNeutral]
+    public bool MachineTranslationGameText { get; set; }
     /// <summary>
     /// The original's `invert X` (default off) and `invert Y` (default on); Controls settings. Null until first used, then taken from the install's
     /// settings.cfg.

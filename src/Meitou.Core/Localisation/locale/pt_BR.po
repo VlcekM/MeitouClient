@@ -16131,3 +16131,100 @@ msgstr "Na fila de entrada: posição {1} de {2} (servidor ocupado)"
 
 msgid "In login queue: position {1} of {2}"
 msgstr "Na fila de entrada: posição {1} de {2}"
+
+msgid "This service needs a key."
+msgstr "Este serviço precisa de uma chave."
+
+msgid "The game's language"
+msgstr "Idioma do jogo"
+
+
+msgid "Translate into"
+msgstr "Traduzir para"
+
+msgid "The language texts are translated into. A text already in it stays as it is."
+msgstr "O idioma para o qual os textos são traduzidos. Um texto que já está nele fica como está."
+
+msgid "Translation service address"
+msgstr "Endereço do serviço de tradução"
+
+msgid "Translation service key"
+msgstr "Chave do serviço de tradução"
+
+msgid "The service's key. Google and Azure need one; a LibreTranslate server may. Kept only in Meitou's settings file."
+msgstr "A chave do serviço. Google e Azure precisam de uma; um servidor LibreTranslate pode precisar. Fica guardada apenas no arquivo de configurações do Meitou."
+
+msgid "Azure region"
+msgstr "Região do Azure"
+
+msgid "The region of the Azure Translator resource, such as westeurope. Empty for a global resource."
+msgstr "A região do recurso do Azure Translator, como westeurope. Vazio para um recurso global."
+
+
+msgid "Translations by Google Translate."
+msgstr "Traduções do Google Tradutor."
+
+
+msgid "Last error: {1}"
+msgstr "Último erro: {1}"
+
+msgid "The LibreTranslate server's address. Empty for one on this computer ({1})."
+msgstr "O endereço do servidor LibreTranslate. Vazio para um neste computador ({1})."
+
+msgid "The service's address. Empty for its own."
+msgstr "O endereço do serviço. Vazio para o próprio."
+
+msgid "{1} (translated): "
+msgstr "{1} (traduzido): "
+
+msgid "Translated by Google Translate. Original: {1}"
+msgstr "Traduzido pelo Google Tradutor. Original: {1}"
+
+msgid "Machine translated. Original: {1}"
+msgstr "Tradução automática. Original: {1}"
+
+msgid "This server machine-translates chat between languages. To keep your messages from being sent to its translation service, turn off Translate my chat messages in the Interface settings."
+msgstr "Este servidor traduz o chat automaticamente entre idiomas. Para que suas mensagens não sejam enviadas ao serviço de tradução dele, desative Traduzir minhas mensagens de chat nas configurações de Interface."
+
+msgid "Translate my chat messages"
+msgstr "Traduzir minhas mensagens de chat"
+
+msgid "On a server that translates chat, your messages may be sent to its translation service so players of other languages can read them. Off, they are never sent and others read them as you wrote them."
+msgstr "Em um servidor que traduz o chat, suas mensagens podem ser enviadas ao serviço de tradução dele para que jogadores de outros idiomas as leiam. Desativado, elas nunca são enviadas e os outros as leem como você escreveu."
+
+msgid "Show chat translations"
+msgstr "Mostrar traduções do chat"
+
+msgid "On a server that translates chat, other players' messages in another language are shown translated into the game's language. Point at the sender's name to read the original."
+msgstr "Em um servidor que traduz o chat, as mensagens de outros jogadores em outro idioma aparecem traduzidas para o idioma do jogo. Aponte para o nome do remetente para ler o original."
+
+msgid "Daily character limit"
+msgstr "Limite diário de caracteres"
+
+msgid "The most characters sent to the service in a day (UTC), for every language together. Once it is reached, texts show as they are until the next day. Google and Azure bill by the character; Google's free tier is 500,000 characters a month."
+msgstr "O máximo de caracteres enviados ao serviço em um dia (UTC), somando todos os idiomas. Ao chegar nele, os textos aparecem como estão até o dia seguinte. Google e Azure cobram por caractere; o nível gratuito do Google é de 500.000 caracteres por mês."
+
+msgid "{1} of {2} characters sent today."
+msgstr "{1} de {2} caracteres enviados hoje."
+
+msgid "The daily limit is reached: texts show as they are until the next day (UTC)."
+msgstr "O limite diário foi atingido: os textos aparecem como estão até o dia seguinte (UTC)."
+
+
+msgid "My translation service"
+msgstr "Meu serviço de tradução"
+
+msgid "Also translate game text"
+msgstr "Traduzir também o texto do jogo"
+
+msgid "Translates the interface's untranslated texts, item names and descriptions and dialogue too, for mods not translated into your language and for testing. A text shows as it is until its translation arrives. This sends far more text than chat."
+msgstr "Traduz também os textos sem tradução da interface, nomes e descrições de itens e diálogos, para mods sem tradução no seu idioma e para testes. Um texto aparece como está até chegar a tradução. Isso envia muito mais texto que o chat."
+
+msgid "Translates other players' chat messages with a translation service of your own, for a server that does not translate chat. If the server does, yours replaces it for what you read. Google and Azure need a key and may charge for each character sent; LibreTranslate is free on your own computer. Click How to set it up for a guide."
+msgstr "Traduz as mensagens de chat de outros jogadores com um serviço de tradução seu, para um servidor que não traduz o chat. Se o servidor traduz, o seu o substitui no que você lê. Google e Azure precisam de uma chave e podem cobrar por caractere enviado; o LibreTranslate é gratuito no seu próprio computador. Clique em Como configurar para ver um guia."
+
+msgid "{1} characters sent."
+msgstr "{1} caracteres enviados."
+
+msgid "How to set it up"
+msgstr "Como configurar"

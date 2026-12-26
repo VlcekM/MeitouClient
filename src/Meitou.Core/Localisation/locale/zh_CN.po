@@ -16514,3 +16514,100 @@ msgstr "登录排队中：第 {1} / {2} 位（服务器繁忙）"
 
 msgid "In login queue: position {1} of {2}"
 msgstr "登录排队中：第 {1} / {2} 位"
+
+msgid "This service needs a key."
+msgstr "此服务需要密钥。"
+
+msgid "The game's language"
+msgstr "游戏语言"
+
+
+msgid "Translate into"
+msgstr "翻译为"
+
+msgid "The language texts are translated into. A text already in it stays as it is."
+msgstr "文本要翻译成的语言。已经是该语言的文本保持不变。"
+
+msgid "Translation service address"
+msgstr "翻译服务地址"
+
+msgid "Translation service key"
+msgstr "翻译服务密钥"
+
+msgid "The service's key. Google and Azure need one; a LibreTranslate server may. Kept only in Meitou's settings file."
+msgstr "服务的密钥。Google 和 Azure 需要密钥；LibreTranslate 服务器可能需要。只保存在 Meitou 的设置文件中。"
+
+msgid "Azure region"
+msgstr "Azure 区域"
+
+msgid "The region of the Azure Translator resource, such as westeurope. Empty for a global resource."
+msgstr "Azure Translator 资源的区域，例如 westeurope。全局资源留空。"
+
+
+msgid "Translations by Google Translate."
+msgstr "翻译由 Google 翻译提供。"
+
+
+msgid "Last error: {1}"
+msgstr "上次错误：{1}"
+
+msgid "The LibreTranslate server's address. Empty for one on this computer ({1})."
+msgstr "LibreTranslate 服务器的地址。本机上的服务器留空（{1}）。"
+
+msgid "The service's address. Empty for its own."
+msgstr "服务的地址。使用其默认地址则留空。"
+
+msgid "{1} (translated): "
+msgstr "{1}（译）： "
+
+msgid "Translated by Google Translate. Original: {1}"
+msgstr "由 Google 翻译翻译。原文：{1}"
+
+msgid "Machine translated. Original: {1}"
+msgstr "机器翻译。原文：{1}"
+
+msgid "This server machine-translates chat between languages. To keep your messages from being sent to its translation service, turn off Translate my chat messages in the Interface settings."
+msgstr "此服务器会在不同语言之间机器翻译聊天。若不想让你的消息发送到它的翻译服务，请在界面设置中关闭“翻译我的聊天消息”。"
+
+msgid "Translate my chat messages"
+msgstr "翻译我的聊天消息"
+
+msgid "On a server that translates chat, your messages may be sent to its translation service so players of other languages can read them. Off, they are never sent and others read them as you wrote them."
+msgstr "在会翻译聊天的服务器上，你的消息可能会发送到它的翻译服务，让其他语言的玩家能读懂。关闭后，消息绝不会被发送，其他人看到的就是你写的原文。"
+
+msgid "Show chat translations"
+msgstr "显示聊天翻译"
+
+msgid "On a server that translates chat, other players' messages in another language are shown translated into the game's language. Point at the sender's name to read the original."
+msgstr "在会翻译聊天的服务器上，其他玩家用别的语言写的消息会翻译成游戏语言显示。把指针移到发送者的名字上即可查看原文。"
+
+msgid "Daily character limit"
+msgstr "每日字符上限"
+
+msgid "The most characters sent to the service in a day (UTC), for every language together. Once it is reached, texts show as they are until the next day. Google and Azure bill by the character; Google's free tier is 500,000 characters a month."
+msgstr "每天(UTC)最多发送给服务的字符数，所有语言合计。达到上限后，文本将按原样显示，直到第二天。Google 和 Azure 按字符收费；Google 的免费额度为每月 500,000 个字符。"
+
+msgid "{1} of {2} characters sent today."
+msgstr "今天已发送 {1}/{2} 个字符。"
+
+msgid "The daily limit is reached: texts show as they are until the next day (UTC)."
+msgstr "已达到每日上限：文本将按原样显示，直到第二天(UTC)。"
+
+
+msgid "My translation service"
+msgstr "我的翻译服务"
+
+msgid "Also translate game text"
+msgstr "同时翻译游戏文本"
+
+msgid "Translates the interface's untranslated texts, item names and descriptions and dialogue too, for mods not translated into your language and for testing. A text shows as it is until its translation arrives. This sends far more text than chat."
+msgstr "同时翻译界面中未翻译的文本、物品名称和描述以及对话，适用于未翻译成你的语言的模组和测试。文本在译文到达前按原样显示。这会比聊天发送多得多的文本。"
+
+msgid "Translates other players' chat messages with a translation service of your own, for a server that does not translate chat. If the server does, yours replaces it for what you read. Google and Azure need a key and may charge for each character sent; LibreTranslate is free on your own computer. Click How to set it up for a guide."
+msgstr "用你自己的翻译服务翻译其他玩家的聊天消息，适用于不翻译聊天的服务器。如果服务器会翻译，你看到的内容将由你的服务取代。Google 和 Azure 需要密钥，并可能按发送的每个字符收费；LibreTranslate 在你自己的电脑上免费。点击“设置方法”查看指南。"
+
+msgid "{1} characters sent."
+msgstr "已发送 {1} 个字符。"
+
+msgid "How to set it up"
+msgstr "设置方法"

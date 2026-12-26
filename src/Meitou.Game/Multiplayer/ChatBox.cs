@@ -355,6 +355,7 @@ sealed class ChatBox(PlayerInterface player)
     void ApplyRoster(ReplicaConnection connection, ChatChannelRoster roster)
     {
         _roster = roster;
+        Log.ServerTranslates(roster.ServerFlags);
         bool globalNow = GlobalJoined;
         if (_globalWasJoined && !globalNow)
         {

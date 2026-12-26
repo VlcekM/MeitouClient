@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Globalization;
+using Meitou.Game.Host;
 using Meitou.Game.Host.Replica;
 using Meitou.Simulation.Dialogue;
 using Meitou.Simulation.Replication.Hub;
@@ -78,6 +79,26 @@ sealed record ChatEntry(ChatChannel? Channel, string Sender, string SenderTag, s
     /// The server-assigned id of a <see cref="ChatChannel.Custom"/> entry's channel (0 for built-in channels).
     /// </summary>
     public ushort CustomChannelId { get; init; }
+
+    /// <summary>
+    /// The server's number of the line (<see cref="ChatLine.Id"/>), which a translation names; 0 none.
+    /// </summary>
+    public uint LineId { get; init; }
+
+    /// <summary>
+    /// The number this game gave the line for the player's own translation service (<see cref="MachineTranslationSetup.Chat"/>); 0 none.
+    /// </summary>
+    public long OwnKey { get; init; }
+
+    /// <summary>
+    /// The text as its sender wrote it, when <see cref="Text"/> is the server's translation of it; null for a line not translated.
+    /// </summary>
+    public string? Original { get; init; }
+
+    /// <summary>
+    /// The service that translated the line (<see cref="Original"/>).
+    /// </summary>
+    public Meitou.Translation.TranslatorKind TranslatedBy { get; init; }
 
     /// <summary>
     /// The display name of a <see cref="ChatChannel.Custom"/> entry's channel (empty for built-in channels).
@@ -197,8 +218,10 @@ sealed class ChatLog(Action<string> announce)
 
         _speech.RemoveAll(static item => SpeechAlphaOf(item.Entry) <= 0);
         while (connection is not null && connection.TryTakeChat(out var arrival)) Arrive(arrival, connection);
+        if (connection is not null) TakeOwnTranslations(connection);
 
         _presence.Compare(connection, Presence);
+        SendChoices(connection);
         TakeQuickAnswer(connection);
         GuideOnJoin();
     }
@@ -367,6 +390,8 @@ sealed class ChatLog(Action<string> announce)
         _ignoredNames.Clear();
         _presence.Forget();
         _guided = false;
+        _toldTranslation = false;
+        _sentChoices = null;
         _shownAnswer = 0;
         _askedSave = _askedLoad = 0;
 
@@ -385,6 +410,12 @@ sealed class ChatLog(Action<string> announce)
     /// </summary>
     void Arrive(ChatArrival arrival, ReplicaConnection connection)
     {
+        if (arrival.Translated is { } translated)
+        {
+            if (MachineTranslationSetup.Chat is null) Translate(translated, connection);
+            return;
+        }
+
         if (arrival.Line is not { } line)
         {
             // the line was refused as chat, so the quick command it may have been never reached the server's quick pair: the counts cannot say which
@@ -406,7 +437,7 @@ sealed class ChatLog(Action<string> announce)
         }
 
         string[] names = [.. ChatPings.HeldSeats(connection).Select(static s => s.Name)];
-        var entry = Delivered(line, names, ownName, own);
+        var entry = OfferOwn(Delivered(line, names, ownName, own), line);
 
         Add(entry);
         if (arrival.Epoch == _speechEpoch && entry.IsServer && line.IsAnnouncement) announce(entry.Text);
@@ -438,6 +469,7 @@ sealed class ChatLog(Action<string> announce)
             Mentions = mentions,
             CustomChannelId = line.CustomChannelId,
             CustomChannelName = line.CustomChannelName,
+            LineId = line.Id,
         };
     }
 
@@ -529,6 +561,126 @@ sealed class ChatLog(Action<string> announce)
         Received++;
         _lines.Add(entry);
         if (_lines.Count > MaxLines) _lines.RemoveAt(0);
+    }
+
+    #endregion
+
+    #region Translation
+
+    /// <summary>
+    /// Whether this server was said to translate chat (once a server, as <see cref="_guided"/>).
+    /// </summary>
+    bool _toldTranslation;
+
+    /// <summary>
+    /// The chat translation choices this server was told (<see cref="ChatTranslationChoices"/>); null: none yet.
+    /// </summary>
+    (string Language, ChatTranslationChoice Choice)? _sentChoices;
+
+    /// <summary>
+    /// Tells the player's chat translation choices to <paramref name="connection"/>'s server once this game's seat has joined, and again when they
+    /// change.
+    /// </summary>
+    void SendChoices(ReplicaConnection? connection)
+    {
+        if (connection is null || !_presence.OwnJoined) return;
+
+        var choices = (ChatTranslationChoices.Language, ChatTranslationChoices.Sent);
+        if (_sentChoices == choices) return;
+        if (connection.SendChatTranslation(choices.Language, choices.Sent)) _sentChoices = choices;
+    }
+
+    /// <summary>
+    /// Says once a server, when its chat roster first tells it (<paramref name="flags"/>), that the server translates chat and how to keep one's
+    /// lines from its service.
+    /// </summary>
+    public void ServerTranslates(ChatServerFlags flags)
+    {
+        if (_toldTranslation || !flags.HasFlag(ChatServerFlags.Translation)) return;
+
+        _toldTranslation = true;
+        string text = Loc.Tr("This server machine-translates chat between languages. To keep your messages from being sent to its translation "
+            + "service, turn off Translate my chat messages in the Interface settings.");
+        if (flags.HasFlag(ChatServerFlags.TranslationByGoogle)) text += " " + Loc.Tr("Translations by Google Translate.");
+        Guide(text);
+    }
+
+    /// <summary>
+    /// The last number given a line for the player's own translation service.
+    /// </summary>
+    long _ownKeys;
+
+    /// <summary>
+    /// <paramref name="entry"/>, numbered and offered to the player's own translation service (<see cref="MachineTranslationSetup.Chat"/>) when
+    /// there is one, the player shows translations, and the line is another player's whose sender allows it (<see cref="ChatLine.MayTranslate"/>).
+    /// </summary>
+    ChatEntry OfferOwn(ChatEntry entry, ChatLine line)
+    {
+        if (MachineTranslationSetup.Chat is not { } own || !OwnTranslates(entry, line)) return entry;
+
+        var keyed = entry with { OwnKey = ++_ownKeys };
+        own.Offer(keyed.OwnKey, entry.IsShout ? line.Text[1..].TrimStart() : line.Text);
+        return keyed;
+    }
+
+    /// <summary>
+    /// Whether the player's own service translates <paramref name="line"/>: shown translations, another player's line, the sender allowing it.
+    /// </summary>
+    internal static bool OwnTranslates(ChatEntry entry, ChatLine line) =>
+        ChatTranslationChoices.Choice.HasFlag(ChatTranslationChoice.ShowTranslations) && !entry.IsOwn && !entry.IsServer && line.MayTranslate;
+
+    /// <summary>
+    /// Shows the translations the player's own service made, in place of their lines' text.
+    /// </summary>
+    void TakeOwnTranslations(ReplicaConnection connection)
+    {
+        if (MachineTranslationSetup.Chat is not { } own) return;
+
+        while (own.TryTake(out long key, out string text))
+        {
+            int index = _lines.FindLastIndex(e => e.OwnKey == key && e.Original is null);
+            if (index >= 0) Show(index, new ChatTranslatedLine(0, text, own.Kind), connection);
+        }
+    }
+
+    /// <summary>
+    /// Shows the server's translation <paramref name="translated"/> in place of its line's text (and its speech bubble's), keeping the original;
+    /// nothing when the player turned translations off or the line is gone.
+    /// </summary>
+    void Translate(ChatTranslatedLine translated, ReplicaConnection connection)
+    {
+        if (!ChatTranslationChoices.Choice.HasFlag(ChatTranslationChoice.ShowTranslations)) return;
+
+        int index = _lines.FindLastIndex(e => e.LineId == translated.Id && e.Original is null);
+        if (index >= 0) Show(index, translated, connection);
+    }
+
+    /// <summary>
+    /// Shows <paramref name="translated"/> in place of the text of the line at <paramref name="index"/> and of its speech bubble.
+    /// </summary>
+    void Show(int index, ChatTranslatedLine translated, ReplicaConnection connection)
+    {
+        var entry = _lines[index];
+        var shown = Translated(entry, translated, ChatPings.OwnName(connection), [.. ChatPings.HeldSeats(connection).Select(static s => s.Name)]);
+        _lines[index] = shown;
+        int bubble = _speech.FindIndex(item => ReferenceEquals(item.Entry, entry));
+        if (bubble >= 0) _speech[bubble] = (_speech[bubble].Bubble with { Text = shown.Text }, shown);
+    }
+
+    /// <summary>
+    /// <paramref name="entry"/> showing <paramref name="translated"/>'s text, a shout still a shout, its mentions found again.
+    /// </summary>
+    internal static ChatEntry Translated(ChatEntry entry, ChatTranslatedLine translated, string? ownName, IReadOnlyCollection<string> names)
+    {
+        string text = entry.IsShout && TryShout(translated.Text, out string shouted) ? shouted
+            : entry.IsShout ? translated.Text.ToUpper(CultureInfo.CurrentCulture) : translated.Text;
+        return entry with
+        {
+            Text = text,
+            Original = entry.Text,
+            TranslatedBy = translated.By,
+            Mentions = entry.IsNotice ? [] : MentionsOf(text, ownName, entry.IsOwn, names),
+        };
     }
 
     #endregion
