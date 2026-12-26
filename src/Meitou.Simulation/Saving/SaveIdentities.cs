@@ -11,7 +11,7 @@ static class SaveIdentities
 {
     /// <summary>
     /// Writes each player id in the captured <paramref name="game"/> as <c>player-1</c>, <c>player-2</c> and so on, the same id the same name
-    /// everywhere (numbered in the bindings' order first): the clans' bindings and roles (<see cref="SaveClans.HideIdentities"/>) and the squads'
+    /// everywhere (numbered in the bindings' order first): the clans' bindings, roles, members and map pins (<see cref="SaveClans.HideIdentities"/>) and the squads'
     /// control lists (<see cref="SquadControlSave.HideIdentities"/>). A seat's member key (<c>#</c> and its number) names no one and stays.
     /// Only for a capture's own records, which nothing reads after the write.
     /// </summary>

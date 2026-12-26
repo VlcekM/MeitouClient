@@ -65,8 +65,9 @@ public sealed class SaveClans
     public List<SaveBinding> Bindings { get; } = [];
 
     /// <summary>
-    /// Writes each player id in the bindings, then in the roles' owners and leaders, as <paramref name="hide"/> names it, for a save that leaves the
-    /// server (a feedback report): on a server the ids are the players' identities, which only the host and the admins see.
+    /// Writes each player id in the bindings, the roles' owners and leaders, the characters' <see cref="JoinedWith"/> and the map pins' owners as
+    /// <paramref name="hide"/> names it, for a save that leaves the server (a feedback report): on a server the ids are the players' identities, which
+    /// only the host and the admins see. A pin's owner name goes with its id. A new member that keeps a player id belongs here too.
     /// </summary>
     public void HideIdentities(Func<string, string> hide)
     {
@@ -75,6 +76,15 @@ public sealed class SaveClans
         {
             var roles = Roles[i];
             Roles[i] = roles with { Owner = roles.Owner is { } owner ? hide(owner) : null, Leaders = [.. roles.Leaders.Select(hide)] };
+        }
+
+        foreach (var (character, member) in JoinedWith.ToArray()) JoinedWith[character] = hide(member);
+        for (int i = 0; i < Pins.Count; i++)
+        {
+            if (Pins[i].OwnerKey is not { Length: > 0 } key) continue;
+
+            string owner = hide(key);
+            Pins[i] = Pins[i] with { OwnerKey = owner, OwnerName = owner };
         }
     }
 
