@@ -724,28 +724,31 @@ internal sealed unsafe class MeitouUiRenderer : IDisposable
     }
 
     /// <summary>
-    /// Draws a custom GPU texture (live portrait atlas, rib-cage overlay, mod icon) with optional vertical flip (<paramref name="flipV"/>).
+    /// Draws a custom GPU texture (live portrait atlas, rib-cage overlay, mod icon) with optional vertical flip (<paramref name="flipV"/>) and
+    /// desaturation (<paramref name="grayscale"/> in <c>0..1</c>).
     /// </summary>
     public void Texture(SampledTexture texture, UiRect r, Vector4 uvBounds, Vector4 tint, float radius = 0f,
-        bool flipV = false, Vector4? border = null, float borderWidth = 0f, float bottomFade = 0f, float sideFade = 0f, float topFade = 0f)
+        bool flipV = false, Vector4? border = null, float borderWidth = 0f, float bottomFade = 0f, float sideFade = 0f, float topFade = 0f,
+        float grayscale = 0f)
     {
         if (r.Width <= 0 || r.Height <= 0) return;
         float v0 = flipV ? uvBounds.W : uvBounds.Y;
         float v1 = flipV ? uvBounds.Y : uvBounds.W;
-        EmitSpriteQuad(texture, r, uvBounds.X, v0, uvBounds.Z, v1, tint, radius, border, borderWidth, bottomFade, sideFade, topFade);
+        EmitSpriteQuad(texture, r, uvBounds.X, v0, uvBounds.Z, v1, tint, radius, border, borderWidth, bottomFade, sideFade, topFade, grayscale);
     }
 
     /// <summary>
     /// Draws a custom GPU texture rotated clockwise by <paramref name="angleRadians"/> around the centre of <paramref name="r"/> (used for
-    /// rotated inventory item icons and the map camera arrow).
+    /// rotated inventory item icons and the map camera arrow), with optional desaturation (<paramref name="grayscale"/> in <c>0..1</c>).
     /// </summary>
-    public void RotatedTexture(SampledTexture texture, UiRect r, Vector4 uvBounds, float angleRadians, Vector4 tint, bool flipV = false)
+    public void RotatedTexture(SampledTexture texture, UiRect r, Vector4 uvBounds, float angleRadians, Vector4 tint, bool flipV = false,
+        float grayscale = 0f)
     {
         if (_opacity <= 0.001f || r.Width <= 0f || r.Height <= 0f || tint.W <= 0.001f) return;
 
         if (MathF.Abs(angleRadians) < 1e-5f)
         {
-            Texture(texture, r, uvBounds, tint, flipV: flipV);
+            Texture(texture, r, uvBounds, tint, flipV: flipV, grayscale: grayscale);
             return;
         }
 
@@ -777,16 +780,17 @@ internal sealed unsafe class MeitouUiRenderer : IDisposable
         float v0 = flipV ? uvBounds.W : uvBounds.Y;
         float v1 = flipV ? uvBounds.Y : uvBounds.W;
         var parms = new Vector4(0f, 0f, MeitouUiShader.ModeSprite, 0f);
+        var rectUv = new Vector4(grayscale, 0f, 0f, 0f);
 
         EnsureCapacity(MeitouUiShader.VertexFloats * 6);
         int firstVertex = _floatCount / MeitouUiShader.VertexFloats;
 
-        WriteVertex(p0.X, p0.Y, -hw, -hh, hw, hh, new(u0, v0, 0f, 0f), tint, Vector4.Zero, parms, Vector4.Zero);
-        WriteVertex(p1.X, p1.Y, hw, -hh, hw, hh, new(u1, v0, 0f, 0f), tint, Vector4.Zero, parms, Vector4.Zero);
-        WriteVertex(p2.X, p2.Y, hw, hh, hw, hh, new(u1, v1, 0f, 0f), tint, Vector4.Zero, parms, Vector4.Zero);
-        WriteVertex(p0.X, p0.Y, -hw, -hh, hw, hh, new(u0, v0, 0f, 0f), tint, Vector4.Zero, parms, Vector4.Zero);
-        WriteVertex(p2.X, p2.Y, hw, hh, hw, hh, new(u1, v1, 0f, 0f), tint, Vector4.Zero, parms, Vector4.Zero);
-        WriteVertex(p3.X, p3.Y, -hw, hh, hw, hh, new(u0, v1, 0f, 0f), tint, Vector4.Zero, parms, Vector4.Zero);
+        WriteVertex(p0.X, p0.Y, -hw, -hh, hw, hh, new(u0, v0, 0f, 0f), tint, Vector4.Zero, parms, rectUv);
+        WriteVertex(p1.X, p1.Y, hw, -hh, hw, hh, new(u1, v0, 0f, 0f), tint, Vector4.Zero, parms, rectUv);
+        WriteVertex(p2.X, p2.Y, hw, hh, hw, hh, new(u1, v1, 0f, 0f), tint, Vector4.Zero, parms, rectUv);
+        WriteVertex(p0.X, p0.Y, -hw, -hh, hw, hh, new(u0, v0, 0f, 0f), tint, Vector4.Zero, parms, rectUv);
+        WriteVertex(p2.X, p2.Y, hw, hh, hw, hh, new(u1, v1, 0f, 0f), tint, Vector4.Zero, parms, rectUv);
+        WriteVertex(p3.X, p3.Y, -hw, hh, hw, hh, new(u0, v1, 0f, 0f), tint, Vector4.Zero, parms, rectUv);
 
         AppendRun(texture, scissor, firstVertex, 6, isGlyph: false);
     }
@@ -1457,10 +1461,10 @@ internal sealed unsafe class MeitouUiRenderer : IDisposable
     }
 
     /// <summary>
-    /// Emits a textured sprite quad with per-corner UV interpolation and SDF rounded clipping.
+    /// Emits a textured sprite quad with per-corner UV interpolation, SDF rounded clipping, and optional desaturation.
     /// </summary>
     void EmitSpriteQuad(SampledTexture texture, UiRect r, float u0, float v0, float u1, float v1, Vector4 tint,
-        float radius, Vector4? border, float borderWidth, float bottomFade = 0f, float sideFade = 0f, float topFade = 0f)
+        float radius, Vector4? border, float borderWidth, float bottomFade = 0f, float sideFade = 0f, float topFade = 0f, float grayscale = 0f)
     {
         if (_opacity <= 0.001f) return;
 
@@ -1482,13 +1486,14 @@ internal sealed unsafe class MeitouUiRenderer : IDisposable
         float hw = r.Width * 0.5f, hh = r.Height * 0.5f;
         float x0 = r.X, y0 = r.Y, x1 = r.X + r.Width, y1 = r.Y + r.Height;
         var parms = new Vector4(radius, border is not null ? borderWidth : 0f, MeitouUiShader.ModeSprite, bottomFade);
+        var rectUv = new Vector4(grayscale, 0f, 0f, 0f);
 
-        WriteVertex(x0, y0, -hw, -hh, hw, hh, new(u0, v0, sideFade, topFade), tint, bCol, parms, Vector4.Zero);
-        WriteVertex(x1, y0, hw, -hh, hw, hh, new(u1, v0, sideFade, topFade), tint, bCol, parms, Vector4.Zero);
-        WriteVertex(x1, y1, hw, hh, hw, hh, new(u1, v1, sideFade, topFade), tint, bCol, parms, Vector4.Zero);
-        WriteVertex(x0, y0, -hw, -hh, hw, hh, new(u0, v0, sideFade, topFade), tint, bCol, parms, Vector4.Zero);
-        WriteVertex(x1, y1, hw, hh, hw, hh, new(u1, v1, sideFade, topFade), tint, bCol, parms, Vector4.Zero);
-        WriteVertex(x0, y1, -hw, hh, hw, hh, new(u0, v1, sideFade, topFade), tint, bCol, parms, Vector4.Zero);
+        WriteVertex(x0, y0, -hw, -hh, hw, hh, new(u0, v0, sideFade, topFade), tint, bCol, parms, rectUv);
+        WriteVertex(x1, y0, hw, -hh, hw, hh, new(u1, v0, sideFade, topFade), tint, bCol, parms, rectUv);
+        WriteVertex(x1, y1, hw, hh, hw, hh, new(u1, v1, sideFade, topFade), tint, bCol, parms, rectUv);
+        WriteVertex(x0, y0, -hw, -hh, hw, hh, new(u0, v0, sideFade, topFade), tint, bCol, parms, rectUv);
+        WriteVertex(x1, y1, hw, hh, hw, hh, new(u1, v1, sideFade, topFade), tint, bCol, parms, rectUv);
+        WriteVertex(x0, y1, -hw, hh, hw, hh, new(u0, v1, sideFade, topFade), tint, bCol, parms, rectUv);
 
         AppendRun(texture, scissor, firstVertex, 6, isGlyph: false);
     }

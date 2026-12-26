@@ -261,6 +261,12 @@ internal sealed class MeitouUiShader : IDisposable
             if (mode == 5)
             {
                 vec4 tex = texture(uAtlas, vUv.xy);
+                if (vRectUv.x > 0.001)
+                {
+                    float luma = dot(tex.rgb, vec3(0.299, 0.587, 0.114));
+                    tex.rgb = mix(tex.rgb, vec3(luma), vRectUv.x);
+                }
+
                 vec4 col = tex * vColor;
                 if (vParams.y > 0.01)
                 {

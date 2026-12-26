@@ -152,7 +152,7 @@ internal sealed class MeitouInventoryWindows
             }
             else if (IsItemIcon(c))
             {
-                DrawItemIcon(canvas, textures, c);
+                DrawItemIcon(canvas, player, textures, c, s);
             }
             else if (c.Name.EndsWith("-charge-track", StringComparison.Ordinal))
             {
@@ -440,9 +440,10 @@ internal sealed class MeitouInventoryWindows
     };
 
     /// <summary>
-    /// Draws a single item icon (supporting file icons, 3D rendered icons with <c>ImageFlipV</c>, and 90-degree rotated grid items).
+    /// Draws a single item icon (supporting file icons, 3D rendered icons with <c>ImageFlipV</c>, and 90-degree rotated grid items). Already-known
+    /// maps and blueprints are desaturated and crossed out with an <c>X</c>.
     /// </summary>
-    static void DrawItemIcon(KitCanvas canvas, Rendering.Ui.UiTextureStore? textures, UiControl c)
+    static void DrawItemIcon(KitCanvas canvas, PlayerInterface player, Rendering.Ui.UiTextureStore? textures, UiControl c, float s)
     {
         if (textures is null || !c.Properties.TryGetValue("ImageTexture", out string? texName)) return;
         if (textures.TryGetTextureSampled(texName) is not { } tex) return;
@@ -453,8 +454,46 @@ internal sealed class MeitouInventoryWindows
             ? parsed
             : 0f;
 
-        canvas.Renderer.RotatedTexture(tex.Sampled, c.Bounds, new Vector4(0f, 0f, 1f, 1f), angle, Vector4.One, flipV);
+        const string suffix = "-icon";
+        string itemKey = c.Name.Length > suffix.Length ? c.Name[..^suffix.Length] : "";
+        bool alreadyKnown = itemKey.Length > 0 && player.TooltipRuntime.ItemAlreadyKnown(itemKey);
+
+        var tint = alreadyKnown ? new Vector4(0.75f, 0.75f, 0.75f, 0.90f) : Vector4.One;
+        canvas.Renderer.RotatedTexture(tex.Sampled, c.Bounds, new Vector4(0f, 0f, 1f, 1f), angle, tint, flipV,
+            grayscale: alreadyKnown ? 1f : 0f);
+
+        if (!alreadyKnown) return;
+
+        var box = MathF.Abs(angle) > 0.1f ? SwappedBox(c.Bounds) : c.Bounds;
+        DrawAlreadyKnownMark(canvas, box, s);
     }
+
+    /// <summary>
+    /// Draws a shadowed diagonal <c>X</c> across <paramref name="r"/> to mark an already-known map or blueprint.
+    /// </summary>
+    static void DrawAlreadyKnownMark(KitCanvas canvas, UiRect r, float s)
+    {
+        float pad = MathF.Max(4f * s, MathF.Min(r.Width, r.Height) * 0.14f);
+        var tl = new Vector2(r.X + pad, r.Y + pad);
+        var br = new Vector2(r.X + r.Width - pad, r.Y + r.Height - pad);
+        var tr = new Vector2(r.X + r.Width - pad, r.Y + pad);
+        var bl = new Vector2(r.X + pad, r.Y + r.Height - pad);
+
+        float thick = MathF.Max(2f, MathF.Round(2.6f * s));
+        var shadow = new Vector4(0f, 0f, 0f, 0.65f);
+        var ink = canvas.Tokens.BadBright with { W = 0.90f };
+
+        canvas.Renderer.Line(tl, br, thick + 1.6f * s, shadow);
+        canvas.Renderer.Line(tr, bl, thick + 1.6f * s, shadow);
+        canvas.Renderer.Line(tl, br, thick, ink);
+        canvas.Renderer.Line(tr, bl, thick, ink);
+    }
+
+    /// <summary>
+    /// Returns <paramref name="r"/> with its width and height swapped around its center (undoing a 90-degree icon box turn).
+    /// </summary>
+    static UiRect SwappedBox(UiRect r) =>
+        new(r.X + (r.Width - r.Height) * 0.5f, r.Y + (r.Height - r.Width) * 0.5f, r.Height, r.Width);
 
     /// <summary>
     /// Draws a forged 9-slice button for inventory/container controls (<c>OPEN BAG</c>, <c>LIMBS</c>, <c>ARRANGE</c>, <c>RESEARCH</c>,

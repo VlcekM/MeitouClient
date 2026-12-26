@@ -2326,6 +2326,24 @@ sealed class TooltipRuntime(PlayerInterface player)
     }
 
     /// <summary>
+    /// Whether the item cell registered under <paramref name="itemKey"/> is a map whose locations are already known or a blueprint whose research
+    /// is already known.
+    /// </summary>
+    internal bool ItemAlreadyKnown(string itemKey)
+    {
+        if (!ItemTips.TryGetValue(itemKey, out var tip)) return false;
+
+        var record = ItemRecordOf?.Invoke(tip.Record);
+        if (record?.Type == Data.Fcs.FcsRecordType.MapItem)
+            return tip.MapNote == "[Location already known]" || player.WorldMap.MapItemTowns?.Invoke(tip.Record) is { Count: 0 };
+
+        if (tip.Company.Length > 0 && ItemRecordOf?.Invoke(tip.Company) is { Type: Data.Fcs.FcsRecordType.Research } research)
+            return player.Session.CurrentSnapshot.Research.Known.Contains(research.StringId);
+
+        return false;
+    }
+
+    /// <summary>
     /// An armour line (<see cref="ArmourTooltip"/>, docs/game/ui-screens.md "Item tooltip") as a tooltip row: a statistic's or effect's label in the
     /// title colour, a grade in its grade's colour, an effect's value in the bad colour below neutral and the good colour above.
     /// </summary>
