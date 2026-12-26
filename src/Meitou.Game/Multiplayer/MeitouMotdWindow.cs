@@ -241,6 +241,10 @@ internal sealed class MeitouMotdWindow
         };
         if (rules.TownPropertyUpkeepPercent > 0)
             rows.Add((Loc.Tr("Property upkeep"), Loc.Tr("{1,num}% / day", rules.TownPropertyUpkeepPercent), canvas.Tokens.BrassLight));
+        if (rules.OutpostUpkeep is { } outpostPrices)
+            rows.Add((Loc.Tr("Outpost upkeep"),
+                Loc.Tr("{1,num}/{2,num}/{3,num}/{4,num}", outpostPrices.Tier0, outpostPrices.Tier1, outpostPrices.Tier2, outpostPrices.Tier3),
+                canvas.Tokens.BrassLight));
         if (rules.LearnInPlace)
             rows.Add((Loc.Tr("Learn in place"), Loc.Tr("Enabled"), canvas.Tokens.Good));
         if (rules.NoRoadBuilding)

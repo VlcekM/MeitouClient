@@ -13425,3 +13425,15 @@ msgstr "劣化警告: 残り {1}"
 
 msgid "Removed when the timer reaches zero."
 msgstr "タイマーがゼロになると撤去されます。"
+
+msgid "Outpost upkeep"
+msgstr "拠点維持費"
+
+msgid "{1,num}/{2,num}/{3,num}/{4,num}"
+msgstr "{1,num}/{2,num}/{3,num}/{4,num}"
+
+msgid "Outposts, Upkeep & Expiry"
+msgstr "拠点・維持費・期限切れ"
+
+msgid "Active player outposts pay daily upkeep by tier at midnight (no debt; check Plots -> Fee ledger). Standalone camp items, standalone furniture outside buildings or outposts, and empty build plans expire after 72 in-game hours once vacant, including containers and their contents. Dissolved clan ruins expire after 72 real hours if unclaimed, empty outposts are removed, and servers can auto-dismantle inactive solo factions' buildings into a claimable stash."
+msgstr "稼働中のプレイヤー拠点は毎日0時にティア別の維持費が差し引かれます（負債なし。区画 -> 料金台帳で確認可能）。建物や拠点外の単独キャンプ用品・単独家具・未着工の建築予定は未使用のままゲーム内72時間で消滅します（収納箱は中身ごと消滅）。解散したクランの廃墟は未確保のまま現実時間72時間で消滅し、空の拠点は撤去されます。サーバー設定により非アクティブな単独派閥の建物が自動解体され、受取用保管庫に資材が返還される場合もあります。"

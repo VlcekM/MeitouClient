@@ -13425,3 +13425,15 @@ msgstr "소멸 경고: {1} 남음"
 
 msgid "Removed when the timer reaches zero."
 msgstr "타이머가 0이 되면 제거됩니다."
+
+msgid "Outpost upkeep"
+msgstr "전초기지 유지비"
+
+msgid "{1,num}/{2,num}/{3,num}/{4,num}"
+msgstr "{1,num}/{2,num}/{3,num}/{4,num}"
+
+msgid "Outposts, Upkeep & Expiry"
+msgstr "전초기지, 유지비 및 만료"
+
+msgid "Active player outposts pay daily upkeep by tier at midnight (no debt; check Plots -> Fee ledger). Standalone camp items, standalone furniture outside buildings or outposts, and empty build plans expire after 72 in-game hours once vacant, including containers and their contents. Dissolved clan ruins expire after 72 real hours if unclaimed, empty outposts are removed, and servers can auto-dismantle inactive solo factions' buildings into a claimable stash."
+msgstr "활성 플레이어 전초기지는 자정마다 등급별 일일 유지비를 냅니다(부채 없음, 부지 -> 비용 장부에서 확인). 건물이나 전초기지 밖의 단독 야영 시설, 단독 가구, 빈 건축 계획은 비어 있는 상태로 게임 내 72시간이 지나면 보관함과 내용물까지 함께 만료됩니다. 해산된 클랜의 폐허는 미점유 상태로 실제 72시간이 지나면 사라지고, 빈 전초기지는 제거되며, 서버에 따라 장기 미접속 1인 세력의 건물이 자동 해체되어 수령 가능한 보관함에 재료가 반환될 수 있습니다."

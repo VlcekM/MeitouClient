@@ -97,6 +97,7 @@
     <!-- Clans mode onboarding slide screenshots (ClansGuideSlides). -->
     <EmbeddedResource Include="../../assets/clans-guide/clans-slide-clans.jpg" LogicalName="clans-slide-clans.jpg" Link="Assets/clans-guide/clans-slide-clans.jpg" />
     <EmbeddedResource Include="../../assets/clans-guide/clans-slide-market.jpg" LogicalName="clans-slide-market.jpg" Link="Assets/clans-guide/clans-slide-market.jpg" />
+    <EmbeddedResource Include="../../assets/clans-guide/clans-slide-renting.jpg" LogicalName="clans-slide-renting.jpg" Link="Assets/clans-guide/clans-slide-renting.jpg" />
     <EmbeddedResource Include="../../assets/clans-guide/clans-slide-property.jpg" LogicalName="clans-slide-property.jpg" Link="Assets/clans-guide/clans-slide-property.jpg" />
     <EmbeddedResource Include="../../assets/clans-guide/clans-slide-pvp.jpg" LogicalName="clans-slide-pvp.jpg" Link="Assets/clans-guide/clans-slide-pvp.jpg" />
     <EmbeddedResource Include="../../assets/clans-guide/clans-slide-bossloot.jpg" LogicalName="clans-slide-bossloot.jpg" Link="Assets/clans-guide/clans-slide-bossloot.jpg" />

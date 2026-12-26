@@ -36,6 +36,7 @@ static class ClansGuideSlides
         ("clans", "clans-slide-clans.jpg", TexturePrefix + "clans"),
         ("market", "clans-slide-market.jpg", TexturePrefix + "market"),
         ("property", "clans-slide-property.jpg", TexturePrefix + "property"),
+        ("outposts", "clans-slide-renting.jpg", TexturePrefix + "outposts"),
         ("pvp", "clans-slide-pvp.jpg", TexturePrefix + "pvp"),
         ("bossloot", "clans-slide-bossloot.jpg", TexturePrefix + "bossloot"),
         ("chat", "clans-slide-chat.jpg", TexturePrefix + "chat"),
@@ -62,18 +63,21 @@ static class ClansGuideSlides
                 Loc.Tr("Renting & Property"),
                 PropertyGuide(rules)),
             new(SlideAssets[3].Id, SlideAssets[3].ResourceName, SlideAssets[3].TextureKey,
+                Loc.Tr("Outposts, Upkeep & Expiry"),
+                OutpostsGuide(rules)),
+            new(SlideAssets[4].Id, SlideAssets[4].ResourceName, SlideAssets[4].TextureKey,
                 Loc.Tr("Coalitions & PvP"),
                 Loc.Tr("Form Coalitions on the Faction tab to share allies, building repairs, Coalition chat, map pins, and boss loot claims; hold Alt and drag to drop world pings. Declare war or peace in Factions (Mutual War needs both sides; PvP zones allow open combat), or right-click a friendly player to spar or offer a consensual pick-up.")),
-            new(SlideAssets[4].Id, SlideAssets[4].ResourceName, SlideAssets[4].TextureKey,
+            new(SlideAssets[5].Id, SlideAssets[5].ResourceName, SlideAssets[5].TextureKey,
                 Loc.Tr("Bosses"),
                 Loc.Tr("By default, one fighter at a time attacks a boss in melee and bosses leash at 500 m from home. Deal over half the damage as a faction or Coalition for temporary exclusive loot and carry rights. Servers can adjust slots, leash, guards, respawns, re-gearing, and stealth-KO protection.")),
-            new(SlideAssets[5].Id, SlideAssets[5].ResourceName, SlideAssets[5].TextureKey,
+            new(SlideAssets[6].Id, SlideAssets[6].ResourceName, SlideAssets[6].TextureKey,
                 Loc.Tr("Chat, Channels & Proximity Voice"),
                 Loc.Tr("Switch between Global, Faction, Coalition, Local, and custom channels, mention players with @name, or share map pins; servers can allow Global opt-out and highlight Meitou-weapon carriers. Proximity voice carries nearby speech with distance falloff; use /players to mute anyone.")),
-            new(SlideAssets[6].Id, SlideAssets[6].ResourceName, SlideAssets[6].TextureKey,
+            new(SlideAssets[7].Id, SlideAssets[7].ResourceName, SlideAssets[7].TextureKey,
                 Loc.Tr("Offline & World Rules"),
                 Loc.Tr("On logout, characters leave at once in towns or your base, or after a combat timer elsewhere; servers can freeze offline factions, block offline raids and wars, and open offline cages. Game speed is voted, cameras default to faction leash, and servers can enable town recovery, daily restock, per-player vendor Cats, learn-in-place blueprints, and loot or nest respawns.")),
-            new(SlideAssets[7].Id, SlideAssets[7].ResourceName, SlideAssets[7].TextureKey,
+            new(SlideAssets[8].Id, SlideAssets[8].ResourceName, SlideAssets[8].TextureKey,
                 Loc.Tr("Unstuck & Clan Restart"),
                 Loc.Tr("Type /unstuck in chat to move selected characters out of terrain or another player's outpost to the nearest safe spot. If wiped out or starting over, use Restart Clan in the pause menu to found a fresh faction.")),
         ];
@@ -88,12 +92,23 @@ static class ClansGuideSlides
         if (rules.TownPropertyUpkeepPercent > 0)
             lines.Add(Loc.Tr("Houses in NPC towns cost {1,num}% of their assessed value per game day in upkeep.", rules.TownPropertyUpkeepPercent));
 
-        if (rules.OutpostUpkeep is { } prices) lines.Add(Ui.UpkeepEstimate.Schedule(prices));
-
         if (rules.TownHouseBuybackPercent > 0)
             lines.Add(Loc.Tr("In Properties, sell a house back to the city for {1,num}% of its current city price.", rules.TownHouseBuybackPercent));
 
         lines.Add(Loc.Tr("List town houses, outpost plots, or inn beds and chests for daily rent, set four-tier building access, or click Give to transfer property. Inactive city houses and empty outposts can be reclaimed, and servers may cap houses per town or block road building."));
+
+        return string.Join("\n\n", lines);
+    }
+
+    /// <summary>
+    /// Show active outpost upkeep prices first, followed by standalone expiry and dismantling rules.
+    /// </summary>
+    static string OutpostsGuide(WorldRules rules)
+    {
+        var lines = new List<string>(2);
+        if (rules.OutpostUpkeep is { } prices) lines.Add(Ui.UpkeepEstimate.Schedule(prices));
+
+        lines.Add(Loc.Tr("Active player outposts pay daily upkeep by tier at midnight (no debt; check Plots -> Fee ledger). Standalone camp items, standalone furniture outside buildings or outposts, and empty build plans expire after 72 in-game hours once vacant, including containers and their contents. Dissolved clan ruins expire after 72 real hours if unclaimed, empty outposts are removed, and servers can auto-dismantle inactive solo factions' buildings into a claimable stash."));
 
         return string.Join("\n\n", lines);
     }
