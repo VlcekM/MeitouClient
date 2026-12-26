@@ -12722,6 +12722,9 @@ msgstr "Тип будівлі"
 msgid "Buy a town house, build an outpost, or rent a property from the Market tab or an inn to manage it here."
 msgstr "Купіть будинок у місті, збудуйте аванпост або орендуйте нерухомість у вкладці Ринок чи в корчмі, щоб керувати нею тут."
 
+msgid "Buy a town house or build an outpost to manage it here."
+msgstr "Купіть будинок у місті або збудуйте аванпост, щоб керувати ними тут."
+
 msgid "c.{1,num}/d"
 msgstr "c.{1,num}/день"
 
@@ -12781,6 +12784,9 @@ msgstr "На ринку"
 
 msgid "Manage your owned and rented properties from anywhere."
 msgstr "Керуйте власними та орендованими володіннями звідки завгодно."
+
+msgid "Manage your owned properties from anywhere."
+msgstr "Керуйте власними володіннями звідки завгодно."
 
 msgid "Market listing"
 msgstr "На ринку"
@@ -12847,6 +12853,9 @@ msgstr "Зруйновано"
 
 msgid "Search property, town, or faction..."
 msgstr "Пошук володіння, міста або фракції..."
+
+msgid "Search property or town..."
+msgstr "Пошук володіння або міста..."
 
 msgid "Select a property to view details and manage it remotely."
 msgstr "Виберіть володіння, щоб переглянути деталі та керувати ним віддалено."

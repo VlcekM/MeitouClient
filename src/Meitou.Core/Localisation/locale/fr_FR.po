@@ -12741,6 +12741,9 @@ msgstr "Type de bâtiment"
 msgid "Buy a town house, build an outpost, or rent a property from the Market tab or an inn to manage it here."
 msgstr "Achetez une maison en ville, construisez un avant-poste ou louez un bien depuis l'onglet Marché ou une auberge pour le gérer ici."
 
+msgid "Buy a town house or build an outpost to manage it here."
+msgstr "Achetez une maison en ville ou construisez un avant-poste pour les gérer ici."
+
 msgid "c.{1,num}/d"
 msgstr "c.{1,num}/j"
 
@@ -12800,6 +12803,9 @@ msgstr "En annonce"
 
 msgid "Manage your owned and rented properties from anywhere."
 msgstr "Gérez vos biens possédés et loués où que vous soyez."
+
+msgid "Manage your owned properties from anywhere."
+msgstr "Gérez vos biens où que vous soyez."
 
 msgid "Market listing"
 msgstr "Annonce marché"
@@ -12866,6 +12872,9 @@ msgstr "En ruines"
 
 msgid "Search property, town, or faction..."
 msgstr "Rechercher un bien, une ville ou une faction..."
+
+msgid "Search property or town..."
+msgstr "Rechercher un bien ou une ville..."
 
 msgid "Select a property to view details and manage it remotely."
 msgstr "Sélectionnez un bien pour voir ses détails et le gérer à distance."

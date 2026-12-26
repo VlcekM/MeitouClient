@@ -13547,6 +13547,9 @@ msgstr "建筑类型"
 msgid "Buy a town house, build an outpost, or rent a property from the Market tab or an inn to manage it here."
 msgstr "购买城镇房屋、建造前哨站，或在市场标签页或旅店租赁房产后，即可在此管理。"
 
+msgid "Buy a town house or build an outpost to manage it here."
+msgstr "购买城镇房屋或建造前哨站后，即可在此管理。"
+
 msgid "c.{1,num}/d"
 msgstr "c.{1,num}/天"
 
@@ -13606,6 +13609,9 @@ msgstr "已挂牌"
 
 msgid "Manage your owned and rented properties from anywhere."
 msgstr "随时随地管理你拥有和租赁的房产。"
+
+msgid "Manage your owned properties from anywhere."
+msgstr "随时随地管理你拥有的房产。"
 
 msgid "Market listing"
 msgstr "市场挂牌"
@@ -13672,6 +13678,9 @@ msgstr "已毁坏"
 
 msgid "Search property, town, or faction..."
 msgstr "搜索房产、城镇或派系..."
+
+msgid "Search property or town..."
+msgstr "搜索房产或城镇..."
 
 msgid "Select a property to view details and manage it remotely."
 msgstr "选择一个房产以查看详情并进行远程管理。"

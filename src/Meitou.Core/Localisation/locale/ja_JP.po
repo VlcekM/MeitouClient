@@ -12737,6 +12737,9 @@ msgstr "建物の種類"
 msgid "Buy a town house, build an outpost, or rent a property from the Market tab or an inn to manage it here."
 msgstr "町の家を購入するか、拠点を築くか、市場タブや宿屋で物件を借りると、ここで管理できます。"
 
+msgid "Buy a town house or build an outpost to manage it here."
+msgstr "町の家を購入するか、拠点を築くと、ここで管理できます。"
+
 msgid "c.{1,num}/d"
 msgstr "c.{1,num}/日"
 
@@ -12796,6 +12799,9 @@ msgstr "出品中"
 
 msgid "Manage your owned and rented properties from anywhere."
 msgstr "所有・賃貸中の物件をどこからでも管理できます。"
+
+msgid "Manage your owned properties from anywhere."
+msgstr "所有している物件をどこからでも管理できます。"
 
 msgid "Market listing"
 msgstr "市場出品"
@@ -12862,6 +12868,9 @@ msgstr "廃墟"
 
 msgid "Search property, town, or faction..."
 msgstr "物件、町、勢力を検索..."
+
+msgid "Search property or town..."
+msgstr "物件または町を検索..."
 
 msgid "Select a property to view details and manage it remotely."
 msgstr "物件を選択すると詳細を確認し、遠隔で管理できます。"

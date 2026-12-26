@@ -13157,6 +13157,9 @@ msgstr "Tipo de construção"
 msgid "Buy a town house, build an outpost, or rent a property from the Market tab or an inn to manage it here."
 msgstr "Compre uma casa na cidade, construa um posto avançado ou alugue uma propriedade na aba Mercado ou em uma estalagem para gerenciá-la aqui."
 
+msgid "Buy a town house or build an outpost to manage it here."
+msgstr "Compre uma casa na cidade ou construa um posto avançado para gerenciá-los aqui."
+
 msgid "c.{1,num}/d"
 msgstr "c.{1,num}/d"
 
@@ -13216,6 +13219,9 @@ msgstr "Anunciado"
 
 msgid "Manage your owned and rented properties from anywhere."
 msgstr "Gerencie suas propriedades próprias e alugadas de qualquer lugar."
+
+msgid "Manage your owned properties from anywhere."
+msgstr "Gerencie suas propriedades de qualquer lugar."
 
 msgid "Market listing"
 msgstr "Anúncio"
@@ -13282,6 +13288,9 @@ msgstr "Em ruínas"
 
 msgid "Search property, town, or faction..."
 msgstr "Buscar propriedade, cidade ou facção..."
+
+msgid "Search property or town..."
+msgstr "Buscar propriedade ou cidade..."
 
 msgid "Select a property to view details and manage it remotely."
 msgstr "Selecione uma propriedade para ver detalhes e gerenciá-la remotamente."

@@ -12737,6 +12737,9 @@ msgstr "건물 유형"
 msgid "Buy a town house, build an outpost, or rent a property from the Market tab or an inn to manage it here."
 msgstr "마을 집을 구매하거나 전초기지를 짓거나, 시장 탭 또는 여관에서 건물을 임대하면 이곳에서 관리할 수 있습니다."
 
+msgid "Buy a town house or build an outpost to manage it here."
+msgstr "마을 집을 구매하거나 전초기지를 지으면 이곳에서 관리할 수 있습니다."
+
 msgid "c.{1,num}/d"
 msgstr "c.{1,num}/일"
 
@@ -12796,6 +12799,9 @@ msgstr "등록됨"
 
 msgid "Manage your owned and rented properties from anywhere."
 msgstr "어디서든 소유하거나 임대 중인 부동산을 관리하세요."
+
+msgid "Manage your owned properties from anywhere."
+msgstr "어디서든 소유한 부동산을 관리하세요."
 
 msgid "Market listing"
 msgstr "시장 등록"
@@ -12862,6 +12868,9 @@ msgstr "폐허"
 
 msgid "Search property, town, or faction..."
 msgstr "부동산, 마을 또는 세력 검색..."
+
+msgid "Search property or town..."
+msgstr "부동산 또는 마을 검색..."
 
 msgid "Select a property to view details and manage it remotely."
 msgstr "부동산을 선택해 세부 정보를 확인하고 원격으로 관리하세요."
