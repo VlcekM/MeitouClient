@@ -42,7 +42,7 @@ sealed class HubChat(HubSettings settings, HubModeration moderation, HubStats st
     /// A message from <paramref name="client"/> on <paramref name="channel"/>: refused (and the client told why) or delivered to its audience.
     /// </summary>
     public void Receive(World world, HubClient client, IReadOnlyList<HubClient> clients, ChatChannel channel, string text,
-        ushort customChannelId = 0)
+        ushort customChannelId = 0, IReadOnlyList<ChatItemLink>? items = null)
     {
         if (client.Seat is not { } seat || client.PlayerId is not { } identity) return;
 
@@ -71,11 +71,52 @@ sealed class HubChat(HubSettings settings, HubModeration moderation, HubStats st
             HasMeitou = hasMeitou,
             CustomChannelId = custom?.Id ?? 0,
             CustomChannelName = custom?.Name ?? "",
+            Items = SanitizeItemLinks(items, line.Length),
         };
         Send(message, audience);
         stats.CountChat(line);
         string chLabel = custom is not null ? $"Custom({custom.Name})" : channel.ToString();
         Console.WriteLine($"chat      {chLabel} {client.LogName} to {audience.Count}: {line}");
+    }
+
+    /// <summary>
+    /// Validates and clamps <paramref name="items"/> against <paramref name="lineLength"/>: keeps up to <see cref="HubProtocol.MaxChatItemLinks"/>
+    /// in-bounds, non-overlapping links with a non-empty record id, sorted by start index.
+    /// </summary>
+    static IReadOnlyList<ChatItemLink> SanitizeItemLinks(IReadOnlyList<ChatItemLink>? items, int lineLength)
+    {
+        if (items is not { Count: > 0 } || lineLength <= 0) return [];
+
+        var valid = new List<ChatItemLink>(Math.Min(items.Count, HubProtocol.MaxChatItemLinks));
+        for (int i = 0; i < items.Count && valid.Count < HubProtocol.MaxChatItemLinks; i++)
+        {
+            var item = items[i];
+            if (item is null || item.Record.Length == 0 || item.Start < 0 || item.Length <= 0 || item.Start + item.Length > lineLength) continue;
+
+            valid.Add(item with
+            {
+                Quantity = Math.Max(1, item.Quantity),
+                Weight = float.IsFinite(item.Weight) ? MathF.Max(0f, item.Weight) : 0f,
+                Quality = float.IsFinite(item.Quality) ? item.Quality : 0f,
+                Charges = float.IsFinite(item.Charges) ? MathF.Max(0f, item.Charges) : 0f,
+                MaxCharges = float.IsFinite(item.MaxCharges) ? MathF.Max(0f, item.MaxCharges) : 0f,
+            });
+        }
+
+        if (valid.Count <= 1) return valid;
+
+        valid.Sort(static (a, b) => a.Start.CompareTo(b.Start));
+        var kept = new List<ChatItemLink>(valid.Count);
+        int end = 0;
+        for (int i = 0; i < valid.Count; i++)
+        {
+            if (valid[i].Start < end) continue;
+
+            kept.Add(valid[i]);
+            end = valid[i].Start + valid[i].Length;
+        }
+
+        return kept;
     }
 
     /// <summary>

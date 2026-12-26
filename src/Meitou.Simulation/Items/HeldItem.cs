@@ -120,6 +120,11 @@ public sealed record HeldItemView(string Record, string Name, string Material, D
     public string Tags { get; init; } = "";
 
     /// <summary>
+    /// The item's full tooltip view (quality, level, crafter, charges, tags) for linking the held item in chat.
+    /// </summary>
+    public InventoryItemView? Tooltip { get; init; }
+
+    /// <summary>
     /// The view of <paramref name="held"/>.
     /// </summary>
     public static HeldItemView Of(HeldItem held)
@@ -129,6 +134,7 @@ public sealed record HeldItemView(string Record, string Name, string Material, D
         WornOnlyBy = held.Item.WornOnlyBy, WornNeverBy = held.Item.WornNeverBy, Colour = held.Item.ColourId,
         DyeEnabled = held.Item.DyeEnabled, Rotated = held.Item.Rotated,
         AttachSlot = held.Item.AttachSlot, ModTag = held.Item.ModTag, Tags = held.Item.Tags,
+        Tooltip = InventoryItemView.Of(-1, held.Item),
     };
 
     /// <summary>

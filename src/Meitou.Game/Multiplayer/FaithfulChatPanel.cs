@@ -772,7 +772,11 @@ sealed class FaithfulChatPanel(PlayerInterface player)
         if (draft.Length == 0) return tag + PlayerInterface.Tag(ChatInk.Hint) + "|" + MyGuiColours.Literal(ChatBox.Hint);
 
         string beforeCaret = MyGuiColours.Literal(draft[..chat.Caret]);
-        return tag + PlayerInterface.Tag(ChatInk.Name) + beforeCaret + "|" + MyGuiColours.Literal(draft[chat.Caret..]);
+        if (chat.DraftLinks.Count == 0) return tag + PlayerInterface.Tag(ChatInk.Name) + beforeCaret + "|" + MyGuiColours.Literal(draft[chat.Caret..]);
+
+        string ink = PlayerInterface.Tag(ChatInk.Name);
+        var spans = chat.DraftLinks.Select(l => new ChatMention(l.Start, l.Length, false, Item: l)).ToList();
+        return tag + ink + ChatInk.Marked(draft, spans, ink);
     }
 
     #endregion

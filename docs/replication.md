@@ -1862,6 +1862,12 @@ default). The keys older builds kept directly under `multiplayer` (`freezeOfflin
   (`WorldMap.AddChatPlaces`), labelled with the sender; on the Meitou map a click on one opens the pin editor with it as a new pin named
   "<sender>'s location". They go with their line, fade out over 10 s once it is 5 minutes old, and go at once when their sender leaves the server; a
   place opened from a chat link stays marked at full strength until the Map tab closes.
+- **Item links** (`ChatItemLink`, `ChatBox.TryDropHeldAt`): dragging and dropping a held item onto the chat panel returns the item to its slot,
+  opens typing if closed, and inserts a bracketed link with the item's quality in front of its name (e.g. `[Edge Type 2 Falling Sun]`,
+  `[Masterwork Samurai Armour]`, or `[Foodcube]` for ungraded items; up to `HubProtocol.MaxChatItemLinks` = 4 per message). The wire protocol carries
+  the item fields alongside the chat text (`ChatLine.Items`, validated by `HubChat`), drawn in the mention teal (`ChatInk.OtherMention`) and
+  underlined in the Meitou UI; hovering over an item link in the Meitou chat panel or Overview chat history shows the full item tooltip and pauses
+  chat scrolling so incoming lines do not scroll the link away.
 - **Lines** (`ChatLog`): arrivals cross from the receive thread through a queue (`ReplicaConnection.TryTakeChat`); the newest 200 are kept. The log and the
   ignores start over when the game leaves its server or plays another (a reconnect to the same address keeps them). A refusal shows as a notice.
   A message reads `[G] [hh:mm:ss] Name: text`: the first letter of its channel's name in brackets in the channel's colour (`ChatInk.Letter`; the Meitou

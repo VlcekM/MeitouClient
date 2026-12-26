@@ -42,8 +42,9 @@ sealed class ChatScrollback
 
     /// <summary>
     /// Once a frame, whether or not the panel draws: counts the lines that arrived; the scroll back drops while not typing or on a view switch.
+    /// When <paramref name="paused"/> is true (hovering an item link), arrival tracking is frozen so the shown rows stay put.
     /// </summary>
-    public void Track(ChatBox chat)
+    public void Track(ChatBox chat, bool paused = false)
     {
         if (chat.ViewTopic != _viewTopic)
         {
@@ -51,6 +52,13 @@ sealed class ChatScrollback
             _received = chat.VisibleReceived;
             _arrived = 0;
             _back = 0f;
+            return;
+        }
+
+        if (paused)
+        {
+            _arrived = 0;
+            if (!chat.Typing) _back = 0f;
             return;
         }
 

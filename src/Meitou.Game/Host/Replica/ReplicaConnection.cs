@@ -640,9 +640,20 @@ public sealed class ReplicaConnection : IDisposable
     public bool SendChat(ChatChannel channel, string text) => _link.SendChat(channel, text);
 
     /// <summary>
+    /// Sends a chat message on <paramref name="channel"/> carrying <paramref name="items"/>.
+    /// </summary>
+    public bool SendChat(ChatChannel channel, string text, IReadOnlyList<ChatItemLink>? items) => _link.SendChat(channel, text, items);
+
+    /// <summary>
     /// Sends a chat message on custom channel <paramref name="channelId"/>.
     /// </summary>
     public bool SendCustomChat(ushort channelId, string text) => _link.SendCustomChat(channelId, text);
+
+    /// <summary>
+    /// Sends a chat message on custom channel <paramref name="channelId"/> carrying <paramref name="items"/>.
+    /// </summary>
+    public bool SendCustomChat(ushort channelId, string text, IReadOnlyList<ChatItemLink>? items) =>
+        _link.SendCustomChat(channelId, text, items);
 
     /// <summary>
     /// Sends a custom chat channel action to the server.

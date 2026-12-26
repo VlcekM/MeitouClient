@@ -1,9 +1,14 @@
 using System.Numerics;
 using System.Text;
+using Meitou.Data.Fcs;
 using Meitou.Game.Host.Input;
 using Meitou.Game.Host.Replica;
+using Meitou.Simulation;
+using Meitou.Simulation.Combat;
+using Meitou.Simulation.Items;
 using Meitou.Simulation.Replication.Hub;
 using Meitou.Simulation.Replication.Protocol;
+using Meitou.Simulation.Trading;
 using EngineKey = Meitou.Game.Host.Input.Key;
 
 namespace Meitou.Game.Multiplayer;
@@ -56,6 +61,21 @@ sealed class ChatBox(PlayerInterface player)
     /// Tab completion of <c>@</c> names in the draft.
     /// </summary>
     readonly ChatCompletion _completion = new();
+
+    /// <summary>
+    /// Item links currently embedded in <see cref="_draft"/>, kept in sync as the draft is edited.
+    /// </summary>
+    readonly List<ChatItemLink> _draftLinks = [];
+
+    /// <summary>
+    /// Item links currently embedded in <see cref="Draft"/>.
+    /// </summary>
+    public IReadOnlyList<ChatItemLink> DraftLinks => _draftLinks;
+
+    /// <summary>
+    /// Whether the chat panel is currently pausing scroll because the pointer is hovering over an item link.
+    /// </summary>
+    internal bool ScrollPaused { get; set; }
 
     /// <summary>
     /// The lines.
@@ -309,7 +329,7 @@ sealed class ChatBox(PlayerInterface player)
         int arrivedVisible = CountNewMatching(arrived, ViewTopic);
         VisibleReceived += arrivedVisible;
         if (_scrollLimit is { } limit) _scrollLimit = limit + arrivedVisible;
-        if (_scroll > 0) ScrollBy(arrivedVisible);
+        if (!ScrollPaused && _scroll > 0) ScrollBy(arrivedVisible);
         if (Typing && !CanType) Close();
     }
 
@@ -678,6 +698,7 @@ sealed class ChatBox(PlayerInterface player)
     {
         (Typing, _scroll, _scrollLimit, _caret) = (false, 0, null, 0);
         _draft.Clear();
+        _draftLinks.Clear();
         _completion.Reset();
     }
 
@@ -695,10 +716,10 @@ sealed class ChatBox(PlayerInterface player)
                 Submit();
                 break;
             case EngineKey.Tab:
-                if (!_completion.Complete(_draft, ref _caret, shift, Connection)) Cycle(shift);
+                if (!CompleteDraft(shift)) Cycle(shift);
                 break;
             case EngineKey.Down or EngineKey.Up:
-                _completion.Complete(_draft, ref _caret, key == EngineKey.Up, Connection);
+                CompleteDraft(key == EngineKey.Up);
                 break;
             case EngineKey.PageUp:
                 ScrollBy(ChatLog.ShownLines - 1);
@@ -716,6 +737,19 @@ sealed class ChatBox(PlayerInterface player)
     }
 
     /// <summary>
+    /// Runs <see cref="ChatCompletion.Complete"/> on <see cref="_draft"/> and shifts any following <see cref="_draftLinks"/> by the length delta.
+    /// </summary>
+    bool CompleteDraft(bool backwards)
+    {
+        int beforeLen = _draft.Length, beforeCaret = _caret;
+        if (!_completion.Complete(_draft, ref _caret, backwards, Connection)) return false;
+
+        int delta = _draft.Length - beforeLen;
+        if (delta != 0) ShiftDraftLinksOnInsert(beforeCaret, delta);
+        return true;
+    }
+
+    /// <summary>
     /// Opens the typing line prefilled with <paramref name="prefill"/> (used when joining a password-protected channel from the popup).
     /// </summary>
     public void OpenPrefilled(string prefill)
@@ -725,8 +759,110 @@ sealed class ChatBox(PlayerInterface player)
         ChannelsPopupOpen = false;
         (Typing, _scroll, _scrollLimit, _swallowChar, _high) = (true, 0, null, false, null);
         _draft.Clear();
+        _draftLinks.Clear();
         _caret = 0;
         Insert(prefill);
+    }
+
+    /// <summary>
+    /// Whether screen point <paramref name="p"/> lies inside the visible chat panel and can accept a dropped item link.
+    /// </summary>
+    internal bool ContainsDrop(Vector2 p)
+    {
+        if (!CanType || player.UiEditing) return false;
+
+        var bounds = player.NativeMeitouHud && player.HudComposer is { } hud
+            ? hud.ChatDropBounds
+            : player.ChatPanel.LastBounds;
+        return bounds.Width > 0f && bounds.Height > 0f && bounds.Contains(p.X, p.Y);
+    }
+
+    /// <summary>
+    /// If <paramref name="p"/> lies over the chat panel, opens typing (when not already typing) and inserts a link to <paramref name="held"/> into
+    /// the draft; returns true when the drop landed on chat.
+    /// </summary>
+    internal bool TryDropHeldAt(Vector2 p, HeldItemView held)
+    {
+        if (!ContainsDrop(p)) return false;
+
+        if (!Typing)
+        {
+            ChannelsPopupOpen = false;
+            (Typing, _scroll, _scrollLimit, _swallowChar, _high) = (true, 0, null, false, null);
+        }
+
+        if (_draftLinks.Count >= HubProtocol.MaxChatItemLinks) return true;
+
+        var item = held.Tooltip ?? FallbackItemView(held);
+        string label = FormatItemLink(item);
+        InsertItemLink(item, label);
+        return true;
+    }
+
+    /// <summary>
+    /// Builds a minimal <see cref="InventoryItemView"/> from <paramref name="held"/> when <see cref="HeldItemView.Tooltip"/> is unavailable.
+    /// </summary>
+    static InventoryItemView FallbackItemView(HeldItemView held) =>
+        new(-1, held.Record, held.Name, "", 0, 0, held.Width, held.Height, held.Quantity, 0f, 1f)
+        {
+            Material = held.Material,
+            Rotated = held.Rotated,
+            BagItems = held.BagItems,
+            Tags = held.Tags,
+        };
+
+    /// <summary>
+    /// Formats <paramref name="item"/> as a bracketed chat link with its quality in front of its name (e.g. <c>[Masterwork Samurai Armour]</c> or
+    /// <c>[Edge Type 2 Falling Sun]</c>, or <c>[Foodcube]</c> for ungraded items).
+    /// </summary>
+    string FormatItemLink(InventoryItemView item)
+    {
+        var record = player.TooltipRuntime.ItemRecordOf?.Invoke(item.Record);
+        var type = record?.Type;
+        var research = item.Company.Length > 0
+            && player.TooltipRuntime.ItemRecordOf?.Invoke(item.Company) is { Type: FcsRecordType.Research } r
+            ? r
+            : null;
+        string name = research?.ShownName() ?? player.ShownItemName(item.Record, item.Name, item.Tags);
+        if (string.IsNullOrWhiteSpace(name)) name = item.Name;
+
+        string? quality = null;
+        if (research is null)
+        {
+            if (type == FcsRecordType.Weapon)
+            {
+                quality = item.Material.Length > 0 && player.RecordName?.Invoke(item.Material) is { Length: > 0 } model
+                    ? model
+                    : ShopQuality.WeaponGradeName(ShopQuality.WeaponGrade(item.Level));
+            }
+            else if (type is FcsRecordType.Armour or FcsRecordType.Crossbow or FcsRecordType.LimbReplacement)
+            {
+                quality = Loc.Tr(ArmourTooltip.GradeNames[ArmourTooltip.GradeOf(item.Level)]);
+            }
+        }
+
+        string clean = HubProtocol.Flatten(quality is { Length: > 0 } ? quality + " " + name : name);
+        return "[" + clean + "]";
+    }
+
+    /// <summary>
+    /// Inserts <paramref name="label"/> into <see cref="_draft"/> at <see cref="_caret"/> (with separating spaces when needed) and records the
+    /// matching <see cref="ChatItemLink"/> in <see cref="_draftLinks"/>.
+    /// </summary>
+    void InsertItemLink(InventoryItemView item, string label)
+    {
+        bool needBefore = _caret > 0 && !char.IsWhiteSpace(_draft[_caret - 1]);
+        bool needAfter = _caret >= _draft.Length || !char.IsWhiteSpace(_draft[_caret]);
+        int needed = label.Length + (needBefore ? 1 : 0);
+        if (_draft.Length + needed > HubProtocol.MaxChatChars) return;
+
+        if (needBefore) Insert(" ");
+        int start = _caret;
+        Insert(label);
+        if (needAfter && _draft.Length < HubProtocol.MaxChatChars) Insert(" ");
+
+        _draftLinks.Add(ChatItemLink.FromItem(item, start, label.Length));
+        _draftLinks.Sort(static (a, b) => a.Start.CompareTo(b.Start));
     }
 
     /// <summary>
@@ -800,6 +936,14 @@ sealed class ChatBox(PlayerInterface player)
     }
 
     /// <summary>
+    /// Keeps a scrolled-back position steady when unpausing after <paramref name="skipped"/> new entries arrived during item-link hover.
+    /// </summary>
+    internal void AdjustScrollOnResume(int skipped)
+    {
+        if (skipped > 0 && Typing && _scroll > 0) ScrollBy(skipped);
+    }
+
+    /// <summary>
     /// Scrolls the scrollback by <paramref name="lines"/> (back for more than 0), within the lines kept and the drawing panel's limit.
     /// </summary>
     void ScrollBy(int lines)
@@ -816,17 +960,28 @@ sealed class ChatBox(PlayerInterface player)
     /// </summary>
     void Submit()
     {
-        string text = Draft.Trim();
+        string raw = Draft;
+        var links = _draftLinks.Count > 0 ? new List<ChatItemLink>(_draftLinks) : null;
         Close();
+
+        int lead = 0;
+        while (lead < raw.Length && char.IsWhiteSpace(raw[lead])) lead++;
+        string text = raw.Trim();
         if (text.Length == 0 || Command(text)) return;
         if (!IsTopicAvailable(Topic)) Topic = DefaultSendTopic();
 
-        string filled = ChatLocation.Fill(text, player.Session.Camera.Current.Target);
+        if (links is not null)
+        {
+            for (int i = 0; i < links.Count; i++) links[i] = links[i] with { Start = links[i].Start - lead };
+            links.RemoveAll(l => l.Start < 0 || l.Length <= 0 || l.Start + l.Length > text.Length);
+        }
+
+        string filled = ChatLocation.Fill(text, player.Session.Camera.Current.Target, links);
         if (Connection is not { } conn) return;
 
         if (HubChat.IsQuickCommand(text, out var asked)) Log.AskedQuick(asked);
-        if (Topic.IsCustom) conn.SendCustomChat(Topic.CustomId, filled);
-        else conn.SendChat(Topic.Channel, filled);
+        if (Topic.IsCustom) conn.SendCustomChat(Topic.CustomId, filled, links);
+        else conn.SendChat(Topic.Channel, filled, links);
     }
 
     /// <summary>
@@ -1085,8 +1240,11 @@ sealed class ChatBox(PlayerInterface player)
     /// </summary>
     void Erase(int start, int end)
     {
+        if (end <= start) return;
+
         _draft.Remove(start, end - start);
         _caret = start;
+        ShiftDraftLinksOnErase(start, end);
     }
 
     /// <summary>
@@ -1097,8 +1255,38 @@ sealed class ChatBox(PlayerInterface player)
         int take = Fit(text, HubProtocol.MaxChatChars - _draft.Length);
         if (take <= 0) return;
 
-        _draft.Insert(_caret, text.AsSpan(0, take));
+        int pos = _caret;
+        _draft.Insert(pos, text.AsSpan(0, take));
         _caret += take;
+        ShiftDraftLinksOnInsert(pos, take);
+    }
+
+    /// <summary>
+    /// Shifts <see cref="_draftLinks"/> after inserting <paramref name="delta"/> characters at <paramref name="pos"/>, dropping any link split in
+    /// the middle.
+    /// </summary>
+    void ShiftDraftLinksOnInsert(int pos, int delta)
+    {
+        for (int i = _draftLinks.Count - 1; i >= 0; i--)
+        {
+            var link = _draftLinks[i];
+            if (pos > link.Start && pos < link.Start + link.Length) _draftLinks.RemoveAt(i);
+            else if (link.Start >= pos) _draftLinks[i] = link with { Start = link.Start + delta };
+        }
+    }
+
+    /// <summary>
+    /// Shifts <see cref="_draftLinks"/> after erasing [<paramref name="start"/>, <paramref name="end"/>), dropping any link overlapped by the erase.
+    /// </summary>
+    void ShiftDraftLinksOnErase(int start, int end)
+    {
+        int removed = end - start;
+        for (int i = _draftLinks.Count - 1; i >= 0; i--)
+        {
+            var link = _draftLinks[i];
+            if (link.Start < end && link.Start + link.Length > start) _draftLinks.RemoveAt(i);
+            else if (link.Start >= end) _draftLinks[i] = link with { Start = link.Start - removed };
+        }
     }
 
     /// <summary>

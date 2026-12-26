@@ -317,6 +317,11 @@ internal sealed class HudComposer : IDisposable
     public Meitou.Simulation.InventoryItemView? HoveredItem => EditOverlay.Active ? null : _input.FrameItem;
 
     /// <summary>
+    /// The screen bounds of the visible native chat plate or collapsed pill last frame, for item drag-and-drop linking.
+    /// </summary>
+    internal UiRect ChatDropBounds => _chat.LastDropBounds;
+
+    /// <summary>
     /// The kind of surface painted last under the pointer in the last frame (<see cref="KitInput.TopSurface"/>).
     /// </summary>
     public PointerSurface TopSurface => _input.TopSurface;

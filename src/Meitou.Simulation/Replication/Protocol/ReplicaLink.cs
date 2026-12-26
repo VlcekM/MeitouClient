@@ -593,22 +593,33 @@ public sealed class ReplicaLink : IDisposable
     /// Sends a chat message on <paramref name="channel"/>: the server finds who says it and who hears it (<see cref="ChatReceived"/>, or
     /// <see cref="ChatRefused"/>).
     /// </summary>
-    public bool SendChat(ChatChannel channel, string text) => SendChat(channel, text, 0);
+    public bool SendChat(ChatChannel channel, string text) => SendChat(channel, text, 0, null);
+
+    /// <summary>
+    /// Sends a chat message on <paramref name="channel"/> carrying <paramref name="items"/>.
+    /// </summary>
+    public bool SendChat(ChatChannel channel, string text, IReadOnlyList<ChatItemLink>? items) => SendChat(channel, text, 0, items);
 
     /// <summary>
     /// Sends a chat message on <see cref="ChatChannel.Custom"/> channel <paramref name="channelId"/>.
     /// </summary>
-    public bool SendCustomChat(ushort channelId, string text) => SendChat(ChatChannel.Custom, text, channelId);
+    public bool SendCustomChat(ushort channelId, string text) => SendChat(ChatChannel.Custom, text, channelId, null);
 
     /// <summary>
-    /// Sends a chat message on <paramref name="channel"/> with an optional <paramref name="customChannelId"/>.
+    /// Sends a chat message on <see cref="ChatChannel.Custom"/> channel <paramref name="channelId"/> carrying <paramref name="items"/>.
     /// </summary>
-    bool SendChat(ChatChannel channel, string text, ushort customChannelId)
+    public bool SendCustomChat(ushort channelId, string text, IReadOnlyList<ChatItemLink>? items) =>
+        SendChat(ChatChannel.Custom, text, channelId, items);
+
+    /// <summary>
+    /// Sends a chat message on <paramref name="channel"/> with an optional <paramref name="customChannelId"/> and <paramref name="items"/>.
+    /// </summary>
+    bool SendChat(ChatChannel channel, string text, ushort customChannelId, IReadOnlyList<ChatItemLink>? items)
     {
         lock (_sendGate)
         {
             _writer.Reset();
-            HubProtocol.WriteChat(_writer, channel, text, customChannelId);
+            HubProtocol.WriteChat(_writer, channel, text, customChannelId, items);
             return _connection.TrySend(_writer.Written);
         }
     }

@@ -425,9 +425,9 @@ sealed class ChatLog(Action<string> announce)
         // Only the server's own announcements have no sender tag.
         bool server = line.SenderTag.Length == 0;
         string sender = server ? Loc.Tr("Server") : line.Sender;
-        bool shout = TryShout(line.Text, out string shouted) && !server;
+        bool shout = TryShout(line.Text, out string shouted, out int shoutStrip) && !server;
         string text = shout ? shouted : line.Text;
-        var mentions = MentionsOf(text, ownName, own, names);
+        var mentions = MentionsOf(text, ownName, own, names, line.Items, shout ? shoutStrip : 0);
         return new ChatEntry(line.Channel, sender, line.SenderTag, text, Stopwatch.GetTimestamp())
         {
             IsAdmin = line.IsAdmin,
@@ -445,29 +445,67 @@ sealed class ChatLog(Action<string> announce)
     /// Whether <paramref name="text"/> is a shout (starts with <c>#</c> followed by non-whitespace text), returning the stripped, uppercased body in
     /// <paramref name="shouted"/>.
     /// </summary>
-    internal static bool TryShout(string text, out string shouted)
+    internal static bool TryShout(string text, out string shouted) => TryShout(text, out shouted, out _);
+
+    /// <summary>
+    /// Whether <paramref name="text"/> is a shout, also reporting how many leading characters were stripped before <paramref name="shouted"/>.
+    /// </summary>
+    internal static bool TryShout(string text, out string shouted, out int stripped)
     {
         if (text.StartsWith('#'))
         {
             string body = text[1..].TrimStart();
             if (body.Length > 0)
             {
+                stripped = text.Length - body.Length;
                 shouted = body.ToUpper(CultureInfo.CurrentCulture);
                 return true;
             }
         }
 
+        stripped = 0;
         shouted = "";
         return false;
     }
 
     /// <summary>
-    /// Mentions of held seats and shared places in display order.
+    /// Mentions of held seats, shared places, and linked items in display order (non-overlapping, item links taking precedence).
     /// </summary>
-    static IReadOnlyList<ChatMention> MentionsOf(string text, string? ownName, bool ownLine, IReadOnlyCollection<string> names)
+    static IReadOnlyList<ChatMention> MentionsOf(string text, string? ownName, bool ownLine, IReadOnlyCollection<string> names,
+        IReadOnlyList<ChatItemLink> items, int shoutStrip)
     {
+        var itemSpans = new List<ChatMention>(items.Count);
+        for (int i = 0; i < items.Count; i++)
+        {
+            var item = items[i];
+            int start = item.Start - shoutStrip;
+            if (start < 0 || item.Length <= 0 || start + item.Length > text.Length) continue;
+
+            itemSpans.Add(new ChatMention(start, item.Length, false, Item: item with { Start = start }));
+        }
+
         var mentions = ChatPings.FindAll(text, names, ownName, ownLine);
-        return [.. mentions.Concat(ChatLocation.FindAll(text)).OrderBy(static m => m.Start)];
+        var places = ChatLocation.FindAll(text);
+        if (itemSpans.Count == 0) return [.. mentions.Concat(places).OrderBy(static m => m.Start)];
+
+        return [.. itemSpans
+            .Concat(mentions.Where(m => !OverlapsAny(itemSpans, m)))
+            .Concat(places.Where(p => !OverlapsAny(itemSpans, p)))
+            .OrderBy(static m => m.Start)];
+    }
+
+    /// <summary>
+    /// Whether <paramref name="span"/> overlaps any span in <paramref name="spans"/>.
+    /// </summary>
+    static bool OverlapsAny(List<ChatMention> spans, ChatMention span)
+    {
+        int end = span.Start + span.Length;
+        for (int i = 0; i < spans.Count; i++)
+        {
+            if (spans[i].Start < end && spans[i].Start + spans[i].Length > span.Start) return true;
+        }
+
+        return false;
     }
 
     /// <summary>

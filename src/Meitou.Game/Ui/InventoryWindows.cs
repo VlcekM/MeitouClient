@@ -744,8 +744,22 @@ sealed class InventoryWindows(PlayerInterface player)
         if (snapshot.Trade is not { } trade || trade.Stock.FirstOrDefault(i => i.Index == code) is not { } stock)
             return null;
 
+        var tip = new InventoryItemView(-1, stock.Record, stock.Name, "", 0, 0, stock.Width, stock.Height, stock.Quantity, stock.Weight,
+            stock.Quality)
+        {
+            Material = stock.Material,
+            Rotated = stock.Rotated,
+            Company = stock.Company,
+            Level = stock.Level,
+            Charges = stock.Charges,
+            MaxCharges = stock.MaxCharges,
+            Unique = stock.Unique,
+            BagItems = stock.BagItems,
+            Uniform = stock.Uniform,
+            Tags = stock.Tags,
+        };
         var view = View(stock.Record, stock.Name, stock.Material, stock.Quantity, stock.Width, stock.Height, stock.Charge, ItemOwner.Stock,
-            stock.Rotated);
+            stock.Rotated) with { Tooltip = tip };
         return new(code, ItemOwner.Stock, trade.Customer, stock.Token, view);
     }
 
@@ -782,7 +796,7 @@ sealed class InventoryWindows(PlayerInterface player)
         {
             var token = new InventoryItemToken(stored.Index, stored.Record, "main", stored.X, stored.Y, stored.Quantity, stored.Quality);
             var view = View(stored.Record, stored.Name, stored.Material, stored.Quantity, stored.Width, stored.Height, stored.Charge, window,
-                stored.Rotated);
+                stored.Rotated) with { Tooltip = stored };
             return new(code, window, actor, token, view);
         }
 
@@ -790,7 +804,7 @@ sealed class InventoryWindows(PlayerInterface player)
         {
             var token = new InventoryItemToken(0, made.Record, "out", 0, 0, made.Quantity, made.Quality);
             return new(code, window, actor, token, View(made.Record, made.Name, made.Material, made.Quantity, made.Width, made.Height, made.Charge,
-                window));
+                window) with { Tooltip = made });
         }
 
         // A bench section's leftover is its first item (Production.InputSlot.Strays).
@@ -818,7 +832,10 @@ sealed class InventoryWindows(PlayerInterface player)
             return null;
 
         var window = ItemOwner.AtSite(slot.Slot.Site);
-        var view = View(item.Record, item.Name, item.Material, item.Quantity, item.Width, item.Height, item.Charge, window, item.Rotated);
+        var view = View(item.Record, item.Name, item.Material, item.Quantity, item.Width, item.Height, item.Charge, window, item.Rotated) with
+        {
+            Tooltip = item,
+        };
         return new(ModWindowSlots.LiftCode(item.Index), window, who.Id, InventoryItemToken.Of(item), view);
     }
 
@@ -838,7 +855,10 @@ sealed class InventoryWindows(PlayerInterface player)
         }
 
         var (window, actor) = (ItemOwner.Of(owner.Id), loot ? snapshot.LootOpener : owner.Id);
-        var view = View(item.Record, item.Name, item.Material, item.Quantity, item.Width, item.Height, item.Charge, window, item.Rotated);
+        var view = View(item.Record, item.Name, item.Material, item.Quantity, item.Width, item.Height, item.Charge, window, item.Rotated) with
+        {
+            Tooltip = item,
+        };
         return new(code, window, actor, InventoryItemToken.Of(item), view);
     }
 
@@ -1088,6 +1108,14 @@ sealed class InventoryWindows(PlayerInterface player)
         {
             player.InterfaceSounds.Sound("Item_Drop", item: h.Record);
             Held = null;
+            return;
+        }
+
+        // Meitou: let go over the multiplayer chat panel (uncovered by open windows), it links the item in chat and returns it to its slot.
+        if (spot.Kind == DropKind.World && player.Chat.TryDropHeldAt(p, h))
+        {
+            player.InterfaceSounds.Sound("Item_Drop", item: h.Record);
+            ReturnHeldItem();
             return;
         }
 

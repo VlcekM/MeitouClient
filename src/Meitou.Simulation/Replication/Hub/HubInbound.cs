@@ -536,14 +536,14 @@ sealed class HubInbound(HubSettings settings, HubStats stats, CommandWire wire, 
     /// </summary>
     void Chat(World world, HubClient client)
     {
-        var (channel, text, customId) = HubProtocol.ReadChatMessage(_reader);
+        var (channel, text, customId, items) = HubProtocol.ReadChatFull(_reader);
         if (world.Settings.Server?.PlayerQuicksaves == true && HubChat.IsQuickCommand(text, out var kind))
         {
             if (chat.QuickCommandChecked(client)) host.Commands(world, client, kind);
             return;
         }
 
-        chat.Receive(world, client, _clients, channel, text, customId);
+        chat.Receive(world, client, _clients, channel, text, customId, items);
     }
 
     /// <summary>

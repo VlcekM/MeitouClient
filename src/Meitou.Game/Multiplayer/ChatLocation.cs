@@ -21,13 +21,60 @@ static partial class ChatLocation
     /// <summary>
     /// <paramref name="text"/> with each <c>@location</c> replaced by <paramref name="target"/>'s position, cut to <see cref="HubProtocol.MaxChatChars"/>.
     /// </summary>
-    public static string Fill(string text, Vector3 target)
+    public static string Fill(string text, Vector3 target) => Fill(text, target, null);
+
+    /// <summary>
+    /// <paramref name="text"/> with each <c>@location</c> outside <paramref name="items"/> replaced by <paramref name="target"/>'s position,
+    /// shifting any following item links and dropping links cut off past <see cref="HubProtocol.MaxChatChars"/>.
+    /// </summary>
+    public static string Fill(string text, Vector3 target, List<ChatItemLink>? items)
     {
         string position = WorldMap.FormatCoords(target.X, target.Z);
-        for (var (start, length) = ChatPings.Find(text, Word); length > 0; (start, length) = ChatPings.Find(text, Word))
-            text = string.Concat(text.AsSpan(0, start), position, text.AsSpan(start + length));
+        int searchFrom = 0;
+        while (searchFrom < text.Length)
+        {
+            var (relStart, length) = ChatPings.Find(text[searchFrom..], Word);
+            if (length <= 0) break;
 
-        return text[..ChatBox.Fit(text, HubProtocol.MaxChatChars)];
+            int start = searchFrom + relStart;
+            if (InsideAny(items, start, length))
+            {
+                searchFrom = start + length;
+                continue;
+            }
+
+            text = string.Concat(text.AsSpan(0, start), position, text.AsSpan(start + length));
+            int delta = position.Length - length;
+            if (items is not null && delta != 0)
+            {
+                for (int i = 0; i < items.Count; i++)
+                {
+                    if (items[i].Start >= start + length) items[i] = items[i] with { Start = items[i].Start + delta };
+                }
+            }
+
+            searchFrom = start + position.Length;
+        }
+
+        int fit = ChatBox.Fit(text, HubProtocol.MaxChatChars);
+        items?.RemoveAll(i => i.Start < 0 || i.Length <= 0 || i.Start + i.Length > fit);
+        return text[..fit];
+    }
+
+    /// <summary>
+    /// Whether [<paramref name="start"/>, <paramref name="start"/> + <paramref name="length"/>) overlaps any item link in <paramref name="items"/>.
+    /// </summary>
+    static bool InsideAny(List<ChatItemLink>? items, int start, int length)
+    {
+        if (items is null) return false;
+
+        int end = start + length;
+        for (int i = 0; i < items.Count; i++)
+        {
+            if (items[i].Start < end && items[i].Start + items[i].Length > start) return true;
+        }
+
+        return false;
     }
 
     /// <summary>

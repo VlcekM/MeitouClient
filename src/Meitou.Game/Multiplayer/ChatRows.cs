@@ -71,13 +71,15 @@ internal static class ChatRows
 
     /// <summary>
     /// Draws <paramref name="rows"/> from (<paramref name="x"/>, <paramref name="y"/>) down, each span in its colour; a channel letter under the
-    /// pointer within <paramref name="view"/> (the rows' clip) names its channel in a tooltip, and a click on a shared place there hands it to
-    /// <paramref name="showPlace"/> (null: the places are no links).
+    /// pointer within <paramref name="view"/> (the rows' clip) names its channel in a tooltip, a click on a shared place there hands it to
+    /// <paramref name="showPlace"/> (null: non-interactive), and hovering a linked item shows its full tooltip. Returns true while the pointer is
+    /// hovering an item link.
     /// </summary>
-    public static void Draw(KitCanvas canvas, ReadOnlySpan<ChatRow> rows, float x, float y, float normalRowH, float shoutRowH, float px, UiRect view,
+    public static bool Draw(KitCanvas canvas, ReadOnlySpan<ChatRow> rows, float x, float y, float normalRowH, float shoutRowH, float px, UiRect view,
         Action<Vector2>? showPlace)
     {
         var renderer = canvas.Renderer;
+        bool hoveringItem = false;
         foreach (var row in rows)
         {
             float rowH = HeightOf(row, normalRowH, shoutRowH);
@@ -86,34 +88,49 @@ internal static class ChatRows
             float at = x + DrawHead(canvas, row, x, headY, rowH, px, view);
             at += DrawName(canvas, row, at, headY, rowH, px, view);
             DrawText(renderer, row, at, y, textPx);
-            if (showPlace is not null) LinkPlaces(canvas, row, at, y, rowH, textPx, view, showPlace);
+            if (showPlace is not null && LinkSpans(canvas, row, at, y, rowH, textPx, view, showPlace)) hoveringItem = true;
 
             y += rowH;
         }
+
+        return hoveringItem;
     }
 
     /// <summary>
-    /// Makes each shared place of <paramref name="row"/>, its text drawn from <paramref name="x"/>, a link within <paramref name="view"/>: it takes the
-    /// mouse, says so in a tooltip and on a click hands its position to <paramref name="showPlace"/>.
+    /// Handles interactive spans of <paramref name="row"/> within <paramref name="view"/>: shared places open the map on click, and linked items
+    /// show their full tooltip on hover. Returns true while an item link in <paramref name="row"/> is hovered.
     /// </summary>
-    static void LinkPlaces(KitCanvas canvas, ChatRow row, float x, float y, float rowH, float px, UiRect view, Action<Vector2> showPlace)
+    static bool LinkSpans(KitCanvas canvas, ChatRow row, float x, float y, float rowH, float px, UiRect view, Action<Vector2> showPlace)
     {
-        if (row.Mentions is not { Count: > 0 } spans) return;
+        if (row.Mentions is not { Count: > 0 } spans) return false;
 
         var renderer = canvas.Renderer;
+        bool hoveringItem = false;
         foreach (var span in spans)
         {
-            if (span.Place is not { } place) continue;
+            if (span.Place is null && span.Item is null) continue;
 
             float from = x + renderer.MeasureText(row.Text[..span.Start], px);
             var link = new UiRect(from, y, renderer.MeasureText(row.Text.Substring(span.Start, span.Length), px), rowH).Intersect(view);
             if (link.Width <= 0f || link.Height <= 0f) continue;
 
             canvas.Input.RegisterHitArea(link);
-            var (hovered, _, clicked, _, _) = canvas.Input.Interact(KitMotion.Id(PlaceLinkId, (int)link.Y, (int)link.X), link);
-            if (hovered) canvas.Input.SetTooltip(link, Loc.Tr("Show on the map"));
-            if (clicked) showPlace(place);
+            if (span.Place is { } place)
+            {
+                var (hovered, _, clicked, _, _) = canvas.Input.Interact(KitMotion.Id(PlaceLinkId, (int)link.Y, (int)link.X), link);
+                if (hovered) canvas.Input.SetTooltip(link, Loc.Tr("Show on the map"));
+                if (clicked) showPlace(place);
+                continue;
+            }
+
+            if (span.Item is { } item && canvas.Input.Hovers(view) && canvas.Input.Hovers(link))
+            {
+                canvas.Input.SetItemTooltip(link, item.Name, item.ToInventoryItemView());
+                hoveringItem = true;
+            }
         }
+
+        return hoveringItem;
     }
 
     /// <summary>
@@ -206,7 +223,7 @@ internal static class ChatRows
         int end = mention.Start + mention.Length;
         bool bold = shout || mention.Own;
         DrawPart(renderer, text, mention.Start, end, x, y, px, ink, bold);
-        if (!mention.Own && mention.Place is null) return;
+        if (!mention.Own && mention.Place is null && mention.Item is null) return;
 
         string part = text[mention.Start..end];
         float from = x + renderer.MeasureText(text[..mention.Start], px);

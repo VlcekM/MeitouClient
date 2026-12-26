@@ -693,6 +693,11 @@ public sealed record ChatLine(ChatChannel Channel, string Sender, string SenderT
     /// The display name of a <see cref="ChatChannel.Custom"/> line's channel (empty for built-in channels).
     /// </summary>
     public string CustomChannelName { get; init; } = "";
+
+    /// <summary>
+    /// Item links embedded in <see cref="Text"/>, sorted by <see cref="ChatItemLink.Start"/> and non-overlapping.
+    /// </summary>
+    public IReadOnlyList<ChatItemLink> Items { get; init; } = [];
 }
 
 /// <summary>
@@ -933,8 +938,9 @@ public static class HubProtocol
     /// furniture and empty build plans.
     /// Version 135 adds <see cref="ServerMessage.QueueStatus"/> (<see cref="QueueStatus"/>) for the server's login queue.
     /// Version 136 adds <see cref="DebugClearItems"/> for admin removal of dropped ground items.
+    /// Version 137 adds <see cref="ChatItemLink"/> payloads on chat messages (<see cref="ChatLine.Items"/>) and <see cref="Items.HeldItemView.Tooltip"/>.
     /// </summary>
-    public const int Version = 136;
+    public const int Version = 137;
 
     /// <summary>
     /// The first <see cref="Version"/> whose servers answer a <see cref="ClientMessage.ModList"/>.
@@ -965,6 +971,21 @@ public static class HubProtocol
     /// The longest chat message (UTF-16 characters) the hub takes and a client sends.
     /// </summary>
     public const int MaxChatChars = 300;
+
+    /// <summary>
+    /// The most item links carried in one chat message.
+    /// </summary>
+    public const int MaxChatItemLinks = 4;
+
+    /// <summary>
+    /// The longest string field (record id, name, crafter, etc.) inside a <see cref="ChatItemLink"/>.
+    /// </summary>
+    public const int MaxChatItemFieldChars = 128;
+
+    /// <summary>
+    /// The longest <see cref="ChatItemLink.Tags"/> string carried in a chat item link.
+    /// </summary>
+    public const int MaxChatItemTagsChars = 256;
 
     /// <summary>
     /// The longest custom chat channel name (UTF-16 characters).
@@ -1261,38 +1282,64 @@ public static class HubProtocol
     /// <summary>
     /// Writes a chat message of the player on <paramref name="channel"/>.
     /// </summary>
-    public static void WriteChat(WireWriter writer, ChatChannel channel, string text) => WriteChat(writer, channel, text, 0);
+    public static void WriteChat(WireWriter writer, ChatChannel channel, string text) => WriteChat(writer, channel, text, 0, null);
 
     /// <summary>
     /// Writes a chat message of the player on <paramref name="channel"/>, carrying <paramref name="customChannelId"/> for
     /// <see cref="ChatChannel.Custom"/>.
     /// </summary>
-    public static void WriteChat(WireWriter writer, ChatChannel channel, string text, ushort customChannelId)
+    public static void WriteChat(WireWriter writer, ChatChannel channel, string text, ushort customChannelId) =>
+        WriteChat(writer, channel, text, customChannelId, null);
+
+    /// <summary>
+    /// Writes a chat message of the player on <paramref name="channel"/>, carrying <paramref name="customChannelId"/> for
+    /// <see cref="ChatChannel.Custom"/> and optional <paramref name="items"/>.
+    /// </summary>
+    public static void WriteChat(WireWriter writer, ChatChannel channel, string text, ushort customChannelId, IReadOnlyList<ChatItemLink>? items)
     {
         writer.WriteByte((byte)ClientMessage.Chat);
         writer.WriteByte((byte)channel);
         writer.WriteString(text);
         if (channel == ChatChannel.Custom) writer.WriteVarUInt(customChannelId);
+        WriteChatItemLinks(writer, items);
     }
 
     /// <summary>
     /// Reads a chat message (the kind byte already taken): its channel and text (empty for none).
     /// </summary>
-    public static (ChatChannel Channel, string Text) ReadChat(WireReader reader) => ((ChatChannel)reader.ReadByte(), reader.ReadString() ?? "");
+    public static (ChatChannel Channel, string Text) ReadChat(WireReader reader)
+    {
+        var (channel, text, _, _) = ReadChatFull(reader);
+        return (channel, text);
+    }
 
     /// <summary>
     /// Reads a chat message (the kind byte already taken), including the custom channel id when <see cref="ChatChannel.Custom"/>.
     /// </summary>
     public static (ChatChannel Channel, string Text, ushort CustomChannelId) ReadChatMessage(WireReader reader)
     {
+        var (channel, text, customId, _) = ReadChatFull(reader);
+        return (channel, text, customId);
+    }
+
+    /// <summary>
+    /// Reads a chat message (the kind byte already taken), including the custom channel id and any embedded item links.
+    /// </summary>
+    public static (ChatChannel Channel, string Text, ushort CustomChannelId, IReadOnlyList<ChatItemLink> Items) ReadChatFull(WireReader reader)
+    {
         var channel = (ChatChannel)reader.ReadByte();
         string text = reader.ReadString() ?? "";
-        if (channel != ChatChannel.Custom) return (channel, text, 0);
+        ushort customId = 0;
+        if (channel == ChatChannel.Custom)
+        {
+            ulong raw = reader.ReadVarUInt();
+            if (raw == 0 || raw > ushort.MaxValue) throw new WireException("Invalid custom chat channel id.");
 
-        ulong customId = reader.ReadVarUInt();
-        if (customId == 0 || customId > ushort.MaxValue) throw new WireException("Invalid custom chat channel id.");
+            customId = (ushort)raw;
+        }
 
-        return (channel, text, (ushort)customId);
+        var items = ReadChatItemLinks(reader);
+        return (channel, text, customId, items);
     }
 
     /// <summary>
@@ -1312,6 +1359,8 @@ public static class HubProtocol
             writer.WriteVarUInt(line.CustomChannelId);
             writer.WriteString(Truncate(line.CustomChannelName, MaxChannelNameChars));
         }
+
+        WriteChatItemLinks(writer, line.Items);
     }
 
     /// <summary>
@@ -1324,13 +1373,104 @@ public static class HubProtocol
         byte flags = reader.ReadByte();
         line = line with { IsAdmin = (flags & 1) != 0, HasMeitou = (flags & 2) != 0, IsAnnouncement = (flags & 4) != 0 };
         var speaker = reader.ReadCharacterId();
-        if (channel != ChatChannel.Custom) return line with { Speaker = speaker };
+        ushort customId = 0;
+        string customName = "";
+        if (channel == ChatChannel.Custom)
+        {
+            ulong raw = reader.ReadVarUInt();
+            if (raw == 0 || raw > ushort.MaxValue) throw new WireException("Invalid custom chat channel id.");
 
-        ulong customId = reader.ReadVarUInt();
-        if (customId == 0 || customId > ushort.MaxValue) throw new WireException("Invalid custom chat channel id.");
+            customId = (ushort)raw;
+            customName = Truncate(reader.ReadString() ?? "", MaxChannelNameChars);
+        }
 
-        string customName = Truncate(reader.ReadString() ?? "", MaxChannelNameChars);
-        return line with { Speaker = speaker, CustomChannelId = (ushort)customId, CustomChannelName = customName };
+        var items = ReadChatItemLinks(reader);
+        return line with { Speaker = speaker, CustomChannelId = customId, CustomChannelName = customName, Items = items };
+    }
+
+    /// <summary>
+    /// Writes up to <see cref="MaxChatItemLinks"/> item links attached to a chat message.
+    /// </summary>
+    static void WriteChatItemLinks(WireWriter writer, IReadOnlyList<ChatItemLink>? items)
+    {
+        int count = items is null ? 0 : Math.Min(items.Count, MaxChatItemLinks);
+        writer.WriteByte((byte)count);
+        for (int i = 0; i < count; i++)
+        {
+            var item = items![i];
+            writer.WriteVarUInt((ulong)Math.Max(0, item.Start));
+            writer.WriteVarUInt((ulong)Math.Max(0, item.Length));
+            writer.WriteString(Truncate(item.Record, MaxChatItemFieldChars));
+            writer.WriteString(Truncate(item.Name, MaxChatItemFieldChars));
+            writer.WriteString(Truncate(item.Material, MaxChatItemFieldChars));
+            writer.WriteString(Truncate(item.Company, MaxChatItemFieldChars));
+            writer.WriteVarInt(item.Quantity);
+            writer.WriteFloat(item.Weight);
+            writer.WriteFloat(item.Quality);
+            writer.WriteVarInt(item.Level);
+            writer.WriteFloat(item.Charges);
+            writer.WriteFloat(item.MaxCharges);
+            writer.WriteString(Truncate(item.Crafter, MaxChatItemFieldChars));
+            writer.WriteString(Truncate(item.CrafterClan, MaxChatItemFieldChars));
+            writer.WriteString(Truncate(item.CrafterPlayers, MaxChatItemFieldChars));
+            writer.WriteByte(item.Unique ? (byte)1 : (byte)0);
+            writer.WriteVarInt(item.BagItems);
+            writer.WriteString(Truncate(item.Uniform, MaxChatItemFieldChars));
+            writer.WriteString(Truncate(item.Tags, MaxChatItemTagsChars));
+            writer.WriteVarInt(item.Width);
+            writer.WriteVarInt(item.Height);
+        }
+    }
+
+    /// <summary>
+    /// Reads item links attached to a chat message.
+    /// </summary>
+    static IReadOnlyList<ChatItemLink> ReadChatItemLinks(WireReader reader)
+    {
+        int count = reader.ReadByte();
+        if (count == 0) return [];
+        if (count > MaxChatItemLinks) throw new WireException($"Too many chat item links ({count}).");
+
+        var list = new ChatItemLink[count];
+        for (int i = 0; i < count; i++)
+        {
+            int start = (int)Math.Min(reader.ReadVarUInt(), (ulong)MaxChatChars);
+            int length = (int)Math.Min(reader.ReadVarUInt(), (ulong)MaxChatChars);
+            string record = Truncate(reader.ReadString() ?? "", MaxChatItemFieldChars);
+            string name = Truncate(reader.ReadString() ?? "", MaxChatItemFieldChars);
+            string material = Truncate(reader.ReadString() ?? "", MaxChatItemFieldChars);
+            string company = Truncate(reader.ReadString() ?? "", MaxChatItemFieldChars);
+            int quantity = (int)reader.ReadVarInt();
+            float weight = reader.ReadFloat();
+            float quality = reader.ReadFloat();
+            int level = (int)reader.ReadVarInt();
+            float charges = reader.ReadFloat();
+            float maxCharges = reader.ReadFloat();
+            string crafter = Truncate(reader.ReadString() ?? "", MaxChatItemFieldChars);
+            string crafterClan = Truncate(reader.ReadString() ?? "", MaxChatItemFieldChars);
+            string crafterPlayers = Truncate(reader.ReadString() ?? "", MaxChatItemFieldChars);
+            bool unique = reader.ReadByte() != 0;
+            int bagItems = (int)reader.ReadVarInt();
+            string uniform = Truncate(reader.ReadString() ?? "", MaxChatItemFieldChars);
+            string tags = Truncate(reader.ReadString() ?? "", MaxChatItemTagsChars);
+            int width = (int)reader.ReadVarInt();
+            int height = (int)reader.ReadVarInt();
+
+            list[i] = new ChatItemLink(start, length, record, name, material, company, quantity, weight, quality, level, charges, maxCharges)
+            {
+                Crafter = crafter,
+                CrafterClan = crafterClan,
+                CrafterPlayers = crafterPlayers,
+                Unique = unique,
+                BagItems = bagItems,
+                Uniform = uniform,
+                Tags = tags,
+                Width = width,
+                Height = height,
+            };
+        }
+
+        return list;
     }
 
     /// <summary>

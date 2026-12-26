@@ -84,9 +84,22 @@ internal sealed class MeitouChatPanel
     public UiRect LastBounds { get; private set; }
 
     /// <summary>
+    /// The actual drawn chat plate or collapsed pill last frame (empty when hidden), used as the item drag-and-drop target.
+    /// </summary>
+    public UiRect LastDropBounds { get; private set; }
+
+    /// <summary>
     /// The scrollback's scroll and scrollbar while typing.
     /// </summary>
     readonly ChatScrollback _scrollback = new();
+
+    /// <summary>
+    /// Scroll pause state while the pointer hovers an item link: freezes <see cref="ChatBox.VisibleReceived"/> at the hovered moment so new lines
+    /// cannot scroll the link away.
+    /// </summary>
+    bool _itemHoverPaused;
+    int _pausedReceived;
+    ChatTopic? _pausedTopic;
 
     /// <summary>
     /// Draws the panel in <paramref name="placement"/>'s box when there is something to show; in HUD Edit Mode
@@ -97,16 +110,31 @@ internal sealed class MeitouChatPanel
         bool editPreview)
     {
         LastBounds = default;
+        LastDropBounds = default;
         var chat = player.Chat;
-        _scrollback.Track(chat);
-        if (!chat.OnServer || !(chat.Shown || editPreview)) return;
-        if (!placement.Visible && !chat.Typing && !chat.ChannelsPopupOpen && !editPreview) return;
+        if (_itemHoverPaused && chat.ViewTopic != _pausedTopic) ClearItemHoverPause(chat);
+
+        _scrollback.Track(chat, _itemHoverPaused);
+        if (!chat.OnServer || !(chat.Shown || editPreview))
+        {
+            ClearItemHoverPause(chat);
+            return;
+        }
+
+        if (!placement.Visible && !chat.Typing && !chat.ChannelsPopupOpen && !editPreview)
+        {
+            ClearItemHoverPause(chat);
+            return;
+        }
 
         var box = Box(placement, viewportW, viewportH, baseScale);
         LastBounds = box;
         if (chat.Log.Lines.Count == 0 && chat.ViewTopic is null && !chat.Typing && !chat.ChannelsPopupOpen && !editPreview
             && !player.Voice.ServerEnabled && chat.Roster.Channels.Count == 0 && !chat.AllowGlobalOptOut)
+        {
+            ClearItemHoverPause(chat);
             return;
+        }
 
         bool fromTop = placement.Anchor is HudAnchor.TopLeft or HudAnchor.TopCenter or HudAnchor.TopRight;
         bool fromRight = placement.Anchor is HudAnchor.TopRight or HudAnchor.RightBottom or HudAnchor.BottomRight;
@@ -116,10 +144,28 @@ internal sealed class MeitouChatPanel
 
         // The dock's opacity, but whole while typing so the draft and the scrollback read.
         bool collapsed = chat.Collapsed && !chat.Typing && !chat.ChannelsPopupOpen && !editPreview;
+        bool holdingItem = !editPreview && player.InventoryWindows.Held is not null;
         canvas.Renderer.PushOpacity(chat.Typing || chat.ChannelsPopupOpen ? 1f : placement.Opacity);
-        if (collapsed) LastBounds = DrawCollapsedPill(canvas, chat, box, _lastPopupScale, fromTop, fromRight);
-        else DrawPanel(canvas, player.Voice, chat, chat.VisibleLines, box, _lastPopupScale, editPreview, fromTop);
+        if (collapsed)
+        {
+            ClearItemHoverPause(chat);
+            LastBounds = LastDropBounds = DrawCollapsedPill(canvas, chat, box, _lastPopupScale, fromTop, fromRight, holdingItem);
+        }
+        else DrawPanel(canvas, player.Voice, chat, chat.VisibleLines, box, _lastPopupScale, editPreview, fromTop, holdingItem);
         canvas.Renderer.PopOpacity();
+    }
+
+    /// <summary>
+    /// Ends an active item-link hover scroll pause, preserving scrollback position if the player is scrolled back while typing.
+    /// </summary>
+    void ClearItemHoverPause(ChatBox chat)
+    {
+        if (!_itemHoverPaused) return;
+
+        int skipped = Math.Max(0, chat.VisibleReceived - _pausedReceived);
+        _itemHoverPaused = false;
+        chat.ScrollPaused = false;
+        chat.AdjustScrollOnResume(skipped);
     }
 
     /// <summary>
@@ -137,7 +183,8 @@ internal sealed class MeitouChatPanel
     /// preview), the rows (while typing the whole scrollback, scrolled back and with a scrollbar when it overflows; else the newest that fit) and the
     /// typing well.
     /// </summary>
-    void DrawPanel(KitCanvas canvas, VoiceChat voice, ChatBox chat, IReadOnlyList<ChatEntry> entries, UiRect box, float s, bool fill, bool fromTop)
+    void DrawPanel(KitCanvas canvas, VoiceChat voice, ChatBox chat, IReadOnlyList<ChatEntry> entries, UiRect box, float s, bool fill, bool fromTop,
+        bool holdingItem)
     {
         var renderer = canvas.Renderer;
         float px = FontSize * s, pad = Pad * s, lineGap = LineGap * s;
@@ -147,6 +194,13 @@ internal sealed class MeitouChatPanel
         float inputH = chat.Typing ? InputHeight * s + pad : 0f;
         float viewBudget = MathF.Max(0f, box.Height - tabsH - inputH - pad * 2f);
         int fit = (int)(viewBudget / normalRowH);
+
+        if (_itemHoverPaused)
+        {
+            int skipped = Math.Max(0, chat.VisibleReceived - _pausedReceived);
+            if (skipped >= entries.Count) ClearItemHoverPause(chat);
+            else if (skipped > 0) entries = Slice(entries, 0, entries.Count - skipped);
+        }
 
         // Not typing, only the newest entries can fit: each is a normal row at least.
         if (!chat.Typing) entries = Tail(entries, fit);
@@ -158,7 +212,9 @@ internal sealed class MeitouChatPanel
         float height = fill ? box.Height : MathF.Min(box.Height, tabsH + contentH + inputH + pad * 2f);
         float top = fromTop ? box.Y : box.Y + box.Height - height;
         var panel = new UiRect(box.X, top, box.Width, height);
-        DrawPlate(canvas, panel, s, chat.Pings.Flash());
+        LastDropBounds = panel;
+        bool dropHighlight = holdingItem && canvas.Input.Hovers(panel);
+        DrawPlate(canvas, panel, s, chat.Pings.Flash(), dropHighlight);
 
         bool popupBlocksPointer = chat.ChannelsPopupOpen && _lastPopupRect.Contains(canvas.Input.Pointer.X, canvas.Input.Pointer.Y);
         bool barInteractive = !fill && !popupBlocksPointer;
@@ -176,14 +232,27 @@ internal sealed class MeitouChatPanel
 
         var view = new UiRect(panel.X, tabBar.Y + tabsH, panel.Width, MathF.Max(0f, height - tabsH - inputH - pad * 2f));
         float back = chat.Typing ? _scrollback.Back(canvas, chat, rows, entries.Count, normalRowH, shoutRowH, view.Height) : 0f;
+        bool hoveringItem = false;
         if (rows.Count > 0)
         {
             renderer.PushClip(view);
             var shownRows = CollectionsMarshal.AsSpan(rows);
-            ChatRows.Draw(canvas, shownRows, panel.X + pad, view.Y + view.Height - contentH + back, normalRowH, shoutRowH, px, view,
+            hoveringItem = ChatRows.Draw(canvas, shownRows, panel.X + pad, view.Y + view.Height - contentH + back, normalRowH, shoutRowH, px, view,
                 fill || popupBlocksPointer ? null : chat.ShowPlace);
             renderer.PopClip();
         }
+
+        if (hoveringItem)
+        {
+            if (!_itemHoverPaused)
+            {
+                _itemHoverPaused = true;
+                _pausedReceived = chat.VisibleReceived;
+                _pausedTopic = chat.ViewTopic;
+                chat.ScrollPaused = true;
+            }
+        }
+        else ClearItemHoverPause(chat);
 
         if (chat.Typing)
         {
@@ -229,7 +298,7 @@ internal sealed class MeitouChatPanel
     /// Draws a compact <c>Chat</c> expand pill in the dock's anchored corner while collapsed, flashing gold on unread messages and showing a dot for
     /// unread pings.
     /// </summary>
-    static UiRect DrawCollapsedPill(KitCanvas canvas, ChatBox chat, UiRect box, float s, bool fromTop, bool fromRight)
+    static UiRect DrawCollapsedPill(KitCanvas canvas, ChatBox chat, UiRect box, float s, bool fromTop, bool fromRight, bool holdingItem)
     {
         float tabPx = TabFontSize * s, padX = 12f * s;
         string label = Loc.Tr("Chat");
@@ -247,8 +316,9 @@ internal sealed class MeitouChatPanel
         bool unreadPing = chat.Pings.HasUnreadOutside([]);
         bool unreadMsg = chat.Pings.HasUnreadMessageOutside([]);
         float flash = unreadMsg ? chat.Pings.UnreadPulse() : 0f;
+        bool dropHighlight = holdingItem && canvas.Input.Hovers(pill);
         var fill = hovered ? Vector4.Lerp(tokens.Plate, tokens.Paper, 0.25f) with { W = 0.90f } : tokens.Plate with { W = 0.78f };
-        var rim = hovered ? tokens.BrassLight with { W = 0.85f } : tokens.PlateRim;
+        var rim = dropHighlight ? ChatRows.Ink(ChatInk.OtherMention) : hovered ? tokens.BrassLight with { W = 0.85f } : tokens.PlateRim;
         var ink = hovered ? tokens.PaperLight : tokens.GreyedBright;
         if (flash > 0f) (fill, rim, ink) = ApplyUnreadFlash(fill, rim, ink, tokens, flash);
 
@@ -684,14 +754,28 @@ internal sealed class MeitouChatPanel
     }
 
     /// <summary>
-    /// The panel's plate, its fill and rim warmed toward paper by a ping's <paramref name="flash"/> (0: none).
+    /// The panel's plate, its fill and rim warmed toward paper by a ping's <paramref name="flash"/> (0: none), or rimmed in link blue when
+    /// <paramref name="dropHighlight"/> indicates an item is held over it.
     /// </summary>
-    static void DrawPlate(KitCanvas canvas, UiRect r, float s, float flash)
+    static void DrawPlate(KitCanvas canvas, UiRect r, float s, float flash, bool dropHighlight)
     {
         var tokens = canvas.Tokens;
         var fill = Vector4.Lerp(tokens.Plate with { W = 0.78f }, tokens.Paper with { W = 0.9f }, flash);
-        var rim = Vector4.Lerp(tokens.PlateRim, tokens.PaperLight, flash);
+        var rim = dropHighlight ? ChatRows.Ink(ChatInk.OtherMention) : Vector4.Lerp(tokens.PlateRim, tokens.PaperLight, flash);
         canvas.Renderer.Rect(r, fill, 6f * s, rim);
+    }
+
+    /// <summary>
+    /// Elements [<paramref name="start"/>, <paramref name="end"/>) of <paramref name="items"/>.
+    /// </summary>
+    static List<T> Slice<T>(IReadOnlyList<T> items, int start, int end)
+    {
+        int from = Math.Clamp(start, 0, items.Count);
+        int to = Math.Clamp(end, from, items.Count);
+        var result = new List<T>(to - from);
+        for (int i = from; i < to; i++) result.Add(items[i]);
+
+        return result;
     }
 
     /// <summary>
@@ -745,14 +829,44 @@ internal sealed class MeitouChatPanel
             return;
         }
 
-        float caretX = renderer.MeasureText(chat.Draft[..chat.Caret], px);
+        string draft = chat.Draft;
+        float caretX = renderer.MeasureText(draft[..chat.Caret], px);
         float shift = MathF.Max(0f, caretX - field.Width + 2f);
         renderer.PushClip(field);
         var ink = ChatRows.Ink(ChatInk.Name);
-        renderer.DrawText(chat.Draft, x - shift, y, px, ink);
+        DrawDraftText(renderer, draft, chat.DraftLinks, x - shift, y, px, ink);
         if (CaretOn()) renderer.Rect(new UiRect(x - shift + caretX, y, 1.5f * canvas.Scale, renderer.LineHeight(px)), ink);
 
         renderer.PopClip();
+    }
+
+    /// <summary>
+    /// Draws <paramref name="draft"/> at (<paramref name="x"/>, <paramref name="y"/>), colouring embedded <paramref name="links"/> in link blue.
+    /// </summary>
+    static void DrawDraftText(Rendering.Ui.MeitouUiRenderer renderer, string draft, IReadOnlyList<ChatItemLink> links, float x, float y, float px,
+        Vector4 ink)
+    {
+        if (links.Count == 0)
+        {
+            renderer.DrawText(draft, x, y, px, ink);
+            return;
+        }
+
+        var linkInk = ChatRows.Ink(ChatInk.OtherMention);
+        int from = 0;
+        for (int i = 0; i < links.Count; i++)
+        {
+            var link = links[i];
+            if (link.Start < from || link.Start + link.Length > draft.Length) continue;
+
+            if (link.Start > from) renderer.DrawText(draft[from..link.Start], x + renderer.MeasureText(draft[..from], px), y, px, ink);
+
+            int end = link.Start + link.Length;
+            renderer.DrawText(draft[link.Start..end], x + renderer.MeasureText(draft[..link.Start], px), y, px, linkInk);
+            from = end;
+        }
+
+        if (from < draft.Length) renderer.DrawText(draft[from..], x + renderer.MeasureText(draft[..from], px), y, px, ink);
     }
 
     /// <summary>
