@@ -403,7 +403,15 @@ before the budget): about 1,900 zones loaded and 14 GB of navmesh (7.4 MB a zone
 collection every minute or two and one save lost to `OutOfMemoryException`. A zone is 2.5 MB of heap with the packed heights (**Observed**, 2026-12-16, Release, a headless server on that server's save with 20 bots and a
 200-zone budget: three batches dropped 311 of 479 zones in 9 to 87 ms each and the live heap, read after a forced full collection before and after,
 fell from 6.03 to 5.26 GB). By those figures the 2,048 zones of an 18 GiB limit are 5.1 GB, with the 4 GB of
-everything else half that limit, and the 128 zones of a batch are 28 minutes of loading. **Pre-bake**: from the first frame `NavPrebaker` asks the builder for the zones of
+everything else half that limit, and the 128 zones of a batch are 28 minutes of loading.
+
+**Builder upgrades** (`NavCacheRefresh`, [dedicated server option](dedicated-server.md#server-config)). On first server ranking, scan cache
+headers for stamps made with an older builder (95 onwards for format 10) and the current data and settings. Replace occupied zones first,
+then other live zones, then disk-only zones without loading them into the world. One background worker builds one tile at a time with a
+one-second pause between zones, independently of pre-bake. It claims the zone only to install the finished file, checks the old stamp again,
+then queues a live zone for normal publication and repathing. Restarts resume from the headers. Explicit rebuilds and clients stay strict.
+
+**Pre-bake**: from the first frame `NavPrebaker` asks the builder for the zones of
 `NavPrebake` three at a time, each from the
 cache file or built: `None`; `Towns` (default), the zones of each town (`WorldLevelData.TownZones` and the town's own zone) and, with `NavPrebakeTownRadius`
 (default 0), the land zones that many rings round them; `All`, those first, then every zone with land. The builder takes a zone a player's characters need

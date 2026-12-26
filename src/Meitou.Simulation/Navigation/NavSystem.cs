@@ -89,6 +89,11 @@ public sealed class NavSystem : IDisposable
     public NavmeshWalkability Walkability { get; }
 
     /// <summary>
+    /// Enables a dedicated server's gradual rebuilds before its first zone request.
+    /// </summary>
+    internal void EnableBackgroundRebuild() => _service.EnableBackgroundRebuild();
+
+    /// <summary>
     /// How many zones keep their tiles for the next rebuild (<see cref="NavMeshService.TileReuseZones"/>; 0: none, the default): a server turns it on
     /// so that a change to the buildings builds only the tiles it reaches.
     /// </summary>

@@ -124,9 +124,14 @@ internal sealed class NavMeshService : IDisposable
     Thread? _occupiedWorker;
 
     /// <summary>
-    /// The common cache stamp, computed once off the simulation thread.
+    /// The shared game data part of every cache stamp, computed once off the simulation thread.
     /// </summary>
-    readonly Lazy<uint> _settingsHash;
+    readonly Lazy<uint> _contentHash;
+
+    /// <summary>
+    /// Dedicated servers can use compatible older files until this worker replaces them.
+    /// </summary>
+    NavCacheRefresh? _refresh;
 
     /// <summary>
     /// Guards <see cref="_full"/>, <see cref="_live"/> and <see cref="_standing"/> and the publishing of the walkability's world.
@@ -174,7 +179,7 @@ internal sealed class NavMeshService : IDisposable
         Cache = cache ?? new NavMeshCache();
         _solver = new ZoneKeptSolver(Settings);
         _collisions = CollisionCache.For(install);
-        _settingsHash = new Lazy<uint>(() => NavMeshCache.SettingsHash(Settings) * 16777619 ^ NavMeshCache.ContentHash(install, db, levels));
+        _contentHash = new Lazy<uint>(() => NavMeshCache.ContentHash(install, db, levels));
         _worker = StartWorker(occupiedOnly: false);
     }
 
@@ -229,6 +234,11 @@ internal sealed class NavMeshService : IDisposable
     public event Action<NavZoneReady>? ZoneReady;
 
     /// <summary>
+    /// Enables older builder stamps before the first load. The refresh itself starts after the host has set up the world and ranked its zones.
+    /// </summary>
+    public void EnableBackgroundRebuild() => _refresh ??= new NavCacheRefresh(this, _queue, _contentHash);
+
+    /// <summary>
     /// Queues a zone (once); the task completes when its mesh is published.
     /// </summary>
     public Task<NavZoneReady> Request(ZoneCoordinate zone)
@@ -236,6 +246,14 @@ internal sealed class NavMeshService : IDisposable
         if (Walkability.World.Find(zone) is { } loaded)
             return Task.FromResult(new NavZoneReady(zone, NavMeshOrigin.Cache, 0, loaded.PolygonCount));
 
+        return Enqueue(zone);
+    }
+
+    /// <summary>
+    /// Shares a single pending task across requests for the same zone, including a reload after a cache refresh.
+    /// </summary>
+    Task<NavZoneReady> Enqueue(ZoneCoordinate zone)
+    {
         var tcs = new TaskCompletionSource<NavZoneReady>(TaskCreationOptions.RunContinuationsAsynchronously);
         var existing = _pending.GetOrAdd(zone, tcs);
         if (ReferenceEquals(existing, tcs)) _queue.Add(zone);
@@ -260,7 +278,10 @@ internal sealed class NavMeshService : IDisposable
     public void Favour(World world, float gameSpeed)
     {
         _queue.Favour(world, gameSpeed);
-        if (world.Settings.Server is not null) _occupiedWorker ??= StartWorker(occupiedOnly: true);
+        if (world.Settings.Server is null) return;
+
+        _occupiedWorker ??= StartWorker(occupiedOnly: true);
+        _refresh?.Start();
     }
 
     /// <summary>
@@ -285,11 +306,7 @@ internal sealed class NavMeshService : IDisposable
                 : Task.FromCanceled<NavZoneReady>(new CancellationToken(true));
         }
 
-        var tcs = new TaskCompletionSource<NavZoneReady>(TaskCreationOptions.RunContinuationsAsynchronously);
-        var existing = _pending.GetOrAdd(zone, tcs);
-        if (ReferenceEquals(existing, tcs)) _queue.Add(zone);
-
-        return existing.Task;
+        return Enqueue(zone);
     }
 
     /// <summary>
@@ -407,13 +424,30 @@ internal sealed class NavMeshService : IDisposable
     }
 
     /// <summary>
+    /// A worker's private terrain window and gather state, with the shared collision cache and live building overlay.
+    /// </summary>
+    internal ZoneGeometryGatherer CreateGatherer() => new(_install, _db, _levels, _collisions, _runtime);
+
+    /// <summary>
+    /// After an atomic cache replacement, reload through the usual publish and repath flow only if the zone is still live.
+    /// Holding the publish lock through enqueue lets an unload cancel the reload too.
+    /// </summary>
+    internal void ReloadIfLive(ZoneCoordinate zone)
+    {
+        lock (_publishLock)
+        {
+            if (_full.ContainsKey(zone)) _ = Enqueue(zone);
+        }
+    }
+
+    /// <summary>
     /// Each worker owns its gatherer. A zone stays claimed through the cache write and publication even if unloaded and requested again.
     /// </summary>
     void Work(bool occupiedOnly)
     {
         Platform.LinuxAffinity.PinCurrentToBackground();
-        using var gatherer = new ZoneGeometryGatherer(_install, _db, _levels, _collisions, _runtime);
-        uint settingsHash = _settingsHash.Value;
+        using var gatherer = CreateGatherer();
+        uint settingsHash = NavMeshCache.Stamp(Settings, _contentHash.Value);
         while (_queue.Take(Walkability, occupiedOnly) is { } zone)
         {
             try
@@ -495,7 +529,8 @@ internal sealed class NavMeshService : IDisposable
     {
         uint hash = gatherer.BuildingHash(zone);
         bool fresh = _fresh.TryRemove(zone, out _);
-        var cached = fresh ? null : Cache.TryLoad(zone.X, zone.Y, hash, settingsHash);
+        var older = fresh || Walkability.World.Contains(zone) ? null : _refresh?.Older;
+        var cached = fresh ? null : Cache.TryLoad(zone.X, zone.Y, hash, settingsHash, older);
         if (cached is not null) return (cached, NavMeshOrigin.Cache);
 
         _queue.Enter(zone, NavBuildStep.Gathering);
@@ -540,12 +575,14 @@ internal sealed class NavMeshService : IDisposable
     public void Dispose()
     {
         _queue.Close();
+        _refresh?.Stop();
         var timeout = TimeSpan.FromSeconds(30);
         long start = Stopwatch.GetTimestamp();
         _worker.Join(timeout);
 
         var remaining = timeout - Stopwatch.GetElapsedTime(start);
         if (remaining > TimeSpan.Zero) _occupiedWorker?.Join(remaining);
+        _refresh?.Join(timeout - Stopwatch.GetElapsedTime(start));
 
         foreach (var tcs in _pending.Values)
             tcs.TrySetCanceled();

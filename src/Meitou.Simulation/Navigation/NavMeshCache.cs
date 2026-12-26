@@ -70,9 +70,14 @@ public sealed class NavMeshCache
     /// <summary>
     /// Hash of the settings that change the mesh (not the thread count).
     /// </summary>
-    public static uint SettingsHash(NavBuildSettings s)
+    public static uint SettingsHash(NavBuildSettings s) => SettingsHash(s, BuilderVersion);
+
+    /// <summary>
+    /// The same settings hashed with a particular builder revision.
+    /// </summary>
+    static uint SettingsHash(NavBuildSettings s, int version)
     {
-        uint h = BuilderVersion;
+        uint h = (uint)version;
         foreach (var v in new[] { s.CellSize, s.CellHeight, s.DoorInflateCells, s.AgentHeight, s.MaxClimb, s.MaxSimplificationError,
             s.SeedDistance, s.SeedHeightSlack })
             h = (h * 16777619) ^ (uint)BitConverter.SingleToInt32Bits(v);
@@ -90,9 +95,34 @@ public sealed class NavMeshCache
     public static uint ContentHash(GameInstall install, GameDatabase db, WorldLevelData levels) => NavContentHash.Of(install, db, levels);
 
     /// <summary>
+    /// The cache stamp for a builder revision, with the current settings and shared game data.
+    /// </summary>
+    internal static uint Stamp(NavBuildSettings settings, uint content, int version = BuilderVersion) =>
+        SettingsHash(settings, version) * 16777619 ^ content;
+
+    /// <summary>
+    /// Older builder stamps that differ only by revision. Builder 95 introduced format 10 (the packed height grids).
+    /// </summary>
+    internal static HashSet<uint> OlderStamps(NavBuildSettings settings, uint content)
+    {
+        const int firstPacked = 95;
+        var stamps = new HashSet<uint>();
+        for (int version = firstPacked; version < BuilderVersion; version++)
+            stamps.Add(Stamp(settings, content, version));
+
+        return stamps;
+    }
+
+    /// <summary>
     /// The cached mesh when the file exists and matches the hashes; null otherwise (missing, stale or damaged).
     /// </summary>
-    public ZoneNavMesh? TryLoad(int zoneX, int zoneZ, uint buildingHash, uint settingsHash)
+    public ZoneNavMesh? TryLoad(int zoneX, int zoneZ, uint buildingHash, uint settingsHash) =>
+        TryLoad(zoneX, zoneZ, buildingHash, settingsHash, null);
+
+    /// <summary>
+    /// Like the strict load, optionally accepting earlier revisions of this builder with the same inputs.
+    /// </summary>
+    internal ZoneNavMesh? TryLoad(int zoneX, int zoneZ, uint buildingHash, uint settingsHash, IReadOnlySet<uint>? older)
     {
         var path = PathOf(zoneX, zoneZ);
         if (!File.Exists(path)) return null;
@@ -100,10 +130,8 @@ public sealed class NavMeshCache
         try
         {
             using var r = new BinaryReader(File.OpenRead(path), Encoding.UTF8);
-            if (!r.ReadBytes(4).AsSpan().SequenceEqual(Magic) || r.ReadInt32() != FormatVersion) return null;
-
-            if (r.ReadInt32() != zoneX || r.ReadInt32() != zoneZ || r.ReadUInt32() != buildingHash || r.ReadUInt32() != settingsHash)
-                return null;
+            if (!ReadHeader(r, zoneX, zoneZ, out uint buildings, out uint stamp) || buildings != buildingHash) return null;
+            if (stamp != settingsHash && older?.Contains(stamp) != true) return null;
 
             return ReadBody(r, zoneX, zoneZ);
         }
@@ -111,6 +139,43 @@ public sealed class NavMeshCache
         {
             return null;
         }
+    }
+
+    /// <summary>
+    /// Reads only the header for a background refresh. An absent, truncated or incompatible file is left to the normal load path.
+    /// </summary>
+    internal bool IsOlder(ZoneCoordinate zone, IReadOnlySet<uint> older, out uint buildings)
+    {
+        buildings = 0;
+        var path = PathOf(zone.X, zone.Y);
+        if (!File.Exists(path)) return false;
+
+        try
+        {
+            using var r = new BinaryReader(File.Open(path, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete), Encoding.UTF8);
+            return ReadHeader(r, zone.X, zone.Y, out buildings, out uint stamp) && older.Contains(stamp);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// Verifies the layout and zone before returning the two hashes of its inputs.
+    /// </summary>
+    static bool ReadHeader(BinaryReader r, int x, int y, out uint buildings, out uint stamp)
+    {
+        buildings = 0;
+        stamp = 0;
+
+        if (!r.ReadBytes(4).AsSpan().SequenceEqual(Magic) || r.ReadInt32() != FormatVersion) return false;
+        if (r.ReadInt32() != x || r.ReadInt32() != y) return false;
+
+        buildings = r.ReadUInt32();
+        stamp = r.ReadUInt32();
+
+        return true;
     }
 
     /// <summary>

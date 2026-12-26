@@ -178,6 +178,37 @@ internal sealed class NavBuildQueue
     }
 
     /// <summary>
+    /// Claims a finished background rebuild just for installation. During its expensive gather and build, requests can still load the old file.
+    /// Waits for any current reader or writer of this zone and stops on shutdown.
+    /// </summary>
+    public bool ClaimSave(ZoneCoordinate zone)
+    {
+        lock (_zones)
+        {
+            while (!_closed && _active.ContainsKey(zone)) Monitor.Wait(_zones);
+            if (_closed) return false;
+
+            _active.Add(zone, NavBuildStep.Saving);
+            return true;
+        }
+    }
+
+    /// <summary>
+    /// Picks an occupied zone for a background replacement first, then any loaded zone, then one only on disk.
+    /// </summary>
+    public ZoneCoordinate NextRefresh(List<ZoneCoordinate> remaining, NavWorld live)
+    {
+        int index = remaining.FindIndex(_ranking.Occupied.Contains);
+        if (index < 0) index = remaining.FindIndex(live.Contains);
+        if (index < 0) index = 0;
+
+        var zone = remaining[index];
+        remaining.RemoveAt(index);
+
+        return zone;
+    }
+
+    /// <summary>
     /// Records the current step for the stalled-zone log.
     /// </summary>
     public void Enter(ZoneCoordinate zone, NavBuildStep step)
@@ -203,7 +234,7 @@ internal sealed class NavBuildQueue
         {
             _active.Remove(zone);
             idle = _zones.Count == 0 && _active.Count == 0;
-            if (_zones.Count > 0) Monitor.PulseAll(_zones);
+            Monitor.PulseAll(_zones);
         }
 
         if (idle) NavTilePool.Clear();

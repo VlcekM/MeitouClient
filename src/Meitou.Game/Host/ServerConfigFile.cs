@@ -46,7 +46,8 @@ static class ServerConfigFile
         ("--local-hidden-slots", false), ("--shared-hidden-slots", false), ("--dye-all-gear", true),
         ("--allow-non-latin-names", false),
         ("--mutual-war", false), ("--pvp-zone", true), ("--learn-in-place", false), ("--interaction-time", true), ("--nav-prebake", true),
-        ("--nav-prebake-radius", true), ("--ragdoll-proxy", true), ("--animation-proxy", true), ("--sim-threads", true),
+        ("--nav-prebake-radius", true), ("--nav-background-rebuild", true),
+        ("--ragdoll-proxy", true), ("--animation-proxy", true), ("--sim-threads", true),
         ("--pin-cores", true), ("--huge-pages", true), ("--vendor-respawn", false),
         ("--daily-restock", false), ("--per-player-vendor-cats", false),
         ("--daily-npc-wages", false), ("--npc-shopping-allowance", true), ("--npc-consume-purchases", false),
@@ -284,7 +285,8 @@ static class ServerConfigFile
         string option = entry.Option;
 
         bool onOff = option is "--free-orphaned-slaves" or "--slowshift" or "--adaptive-send-rate" or "--admin-pause-key"
-            or "--npc-door-repair" or "--remove-empty-outposts" or "--local-raid-spawns" or "--no-offline-break-ins";
+            or "--npc-door-repair" or "--remove-empty-outposts" or "--local-raid-spawns" or "--no-offline-break-ins"
+            or "--nav-background-rebuild";
         if (onOff && value is JsonValue toggle && toggle.TryGetValue(out bool enabled))
             return [option, enabled ? "on" : "off"];
 

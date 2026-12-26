@@ -581,6 +581,12 @@ sealed class GameOptions
     /// (<see cref="Simulation.ServerScaling.NavPrebakeTownRadius"/>); null: the server settings' default.
     /// </summary>
     public int? NavPrebakeRadius;
+
+    /// <summary>
+    /// Whether a dedicated server serves compatible meshes from earlier builders while it replaces them in the background.
+    /// </summary>
+    public bool NavBackgroundRebuild = true;
+
     /// <summary>
     /// <c>--ragdoll-proxy</c>: with <c>--server</c>, whether a whole-body ragdoll is a root proxy on the server (<see cref="Simulation.ServerScaling.RootProxy"/>);
     /// null: the server settings' default.
@@ -1134,6 +1140,7 @@ sealed class GameOptions
           --bots <n>                 with --connect: run n bot clients in this process, no world, no window (they move and select their characters)
           --bot-order <seconds>      with --bots: mean seconds between a bot's orders (default 6)
           --nav-prebake <set>        with --server: build or load the navmesh of none, towns (the towns' zones) or all zones with land at boot (default towns)
+          --nav-background-rebuild <on|off>  dedicated server: use older compatible meshes during gradual rebuilds (default on)
           --nav-prebake-radius <n>   with --nav-prebake towns: also the land zones within n zones of a town's (default 0)
           --ragdoll-proxy <on|off>   with --server: a whole-body ragdoll is one root body on the server, limbs and carried bodies are the replicas' own (default on)
           --animation-proxy <on|off> with --server: lightweight animation proxy on the server, multi-layer blending on replicas (default on)
@@ -2347,6 +2354,9 @@ sealed class GameOptions
                 break;
             case "--nav-prebake":
                 g.NavPrebake = ParseNavPrebake(Next());
+                break;
+            case "--nav-background-rebuild":
+                g.NavBackgroundRebuild = ParseOnOff(Next(), "--nav-background-rebuild");
                 break;
             case "--nav-prebake-radius":
                 g.NavPrebakeRadius = Math.Max(0, int.Parse(Next(), CultureInfo.InvariantCulture));
