@@ -4069,9 +4069,13 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
         bool cut = normal && m.AlphaThreshold > 0;
         bool emissive = textured && normal && m.Emissive;
         uint surface = m.Surface;
-        if (InReflection || !Frame.GroundBandShaders.Enabled) surface |= MeshSurface.NoGroundBlend;
+        if (cut || InReflection || !Frame.GroundBandShaders.Enabled) surface |= MeshSurface.NoGroundBlend;
         else if ((surface & MeshSurface.Foliage) == 0u && b.Asset.HasBounds)
-            surface |= (uint)Math.Max(FoliageBandCode(b.Asset), 1) << 24;   // 0 is "no bounds"; a sixteenth of a unit is next to none
+        {
+            int code = FoliageBandCode(b.Asset);
+            if (code > 0) surface |= (uint)code << 24;
+            else surface |= MeshSurface.NoGroundBlend;
+        }
         var key = new MaterialKey(normal && m.Normal!.Swizzled, textured, textured && m.Triplanar, m.Tile.X, m.Tile.Y, cut ? 2 : 0,
             cut ? m.AlphaThreshold : 0f, emissive, textured ? m.Specular : 0.3f, surface);
         foreach (var gp in mesh.Parts)

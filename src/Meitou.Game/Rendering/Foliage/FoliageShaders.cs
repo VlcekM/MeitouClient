@@ -120,19 +120,24 @@ static class FoliageShaders
     }
 
     /// <summary>
-    /// The shared mesh fragment stage (<see cref="Shaders.MeshFragment"/>) for foliage: the probes read without the visibility test, the fade dither,
-    /// and the cut-out as a hard test or, with alpha to coverage, a one-pixel ramp around the threshold.
+    /// The shared mesh fragment stage (<see cref="Shaders.MeshFragment"/>) for foliage: the fade dither, the cut-out as a hard test or, with alpha
+    /// to coverage, a one-pixel ramp around the threshold, and resolved GI for solid opaque non-leaf foliage (<paramref name="groundBlend"/> true)
+    /// so ground-blended trunks, bones and rocks match the terrain's local GI occlusion instead of reading unoccluded probes.
     /// </summary>
     /// <param name="solid">For fully visible instances of a material without a cut-out: no <c>discard</c> in the program (the depth test runs before
     /// it).</param>
-    public static string MeshFragment(bool solid = false)
+    /// <param name="groundBlend">True for opaque non-leaf foliage (resolved GI, solid receiver); false for leaf cards and reflections (in-shader
+    /// probe reads without visibility testing).</param>
+    public static string MeshFragment(bool solid = false, bool groundBlend = true)
     {
         string f = Shaders.MeshFragment;
-        f = Replace(f, @"#version\s+330\s+core", """
+        string giDefines = groundBlend
+            ? "#define OBJ_WORLD_ONLY"
+            : "// Foliage cards read the probes without the visibility test (docs/render-gi.md \"Cheaper reads\"): half the fetches, over its overdraw.\n"
+              + "#define GI_NO_VISIBILITY\n#define OBJ_WORLD_ONLY";
+        f = Replace(f, @"#version\s+330\s+core", $$"""
             #version 330 core
-            // Foliage reads the probes without the visibility test (docs/render-gi.md "Cheaper reads"): half the fetches, over its overdraw.
-            #define GI_NO_VISIBILITY
-            #define OBJ_WORLD_ONLY
+            {{giDefines}}
             in float vFade;
             in vec3 vWetPos;
             uniform bool uCoverage;      // alpha to coverage (multisampled target): the cut-out edge becomes the coverage
@@ -178,8 +183,11 @@ static class FoliageShaders
             }
             """, required: true);
         f = Replace(f, @"fragColour\s*=\s*vec4\s*\(\s*colour\s*,\s*1\.0\s*\)\s*;", "fragColour = vec4(colour, foliageCoverage);", required: false);
-        f = Replace(f, @"if\s*\(\s*uFogDistance\s*>\s*0\.0\s*&&\s*uAtmoParams\.x\s*>\s*0\.5\s*\)\s*colour\s*=\s*kenshiLight",
-            "atmoReceiver = 2;\n            if (uFogDistance > 0.0 && uAtmoParams.x > 0.5) colour = kenshiLight", required: true);
+        if (!groundBlend)
+        {
+            f = Replace(f, @"if\s*\(\s*uFogDistance\s*>\s*0\.0\s*&&\s*uAtmoParams\.x\s*>\s*0\.5\s*\)\s*colour\s*=\s*kenshiLight",
+                "atmoReceiver = 2;\n            if (uFogDistance > 0.0 && uAtmoParams.x > 0.5) colour = kenshiLight", required: true);
+        }
         return f;
     }
 
@@ -496,10 +504,10 @@ static class FoliageShaders
     /// </summary>
     internal static string MeshFragmentNative(bool solid, bool feedback, bool groundBlend, LightingMode lighting)
     {
-        string f = solid ? MeshFragment(true) : InteriorMaskRenderer.WithCut(MeshFragment());
+        string f = solid ? MeshFragment(true, groundBlend) : InteriorMaskRenderer.WithCut(MeshFragment(false, groundBlend));
         f = LeanLighting.Define(f, lighting);
         if (!groundBlend) f = f.Insert(f.IndexOf('\n') + 1, "#define NO_GROUND_BLEND\n");
-        string native = Gi.GiResolveShaders.WithAlbedo(NativeShaders.Port(f), inShader: true);
+        string native = Gi.GiResolveShaders.WithAlbedo(NativeShaders.Port(f), inShader: !groundBlend);
         return feedback ? TextureFeedback.EnableShader(native, earlyDepth: solid) : native;
     }
 

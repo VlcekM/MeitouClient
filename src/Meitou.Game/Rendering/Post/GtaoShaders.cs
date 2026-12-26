@@ -182,7 +182,9 @@ static class GtaoShaders
             if (depthIsSky(d)) { fragColour = vec4(0.0); return; }
             float z = depthViewZ(d, uNearFar);
             float signedZ = texelFetch(uScene, c, 0).a > 0.5 ? -z : z;
-            bool sand = (texelFetch(uSurface, c, 0).w & (2147483648u | 524288u)) == 2147483648u;
+            uvec4 s = texelFetch(uSurface, c, 0);
+            // Skip horizon occlusion only where the sand fillet dominates (atmoFilletShare >= 0.5), so upper bare wall/rock tails still occlude.
+            bool sand = (s.w & (2147483648u | 524288u)) == 2147483648u && (s.z >> 24) >= 128u;
             uint bits = (floatBitsToUint(signedZ) & ~1u) | (sand ? 1u : 0u);
             fragColour = vec4(uintBitsToFloat(bits), 0.0, 0.0, 1.0);
         }
@@ -307,10 +309,10 @@ static class GtaoShaders
         {
             uvec4 s = texelFetch(uSurface, c, 0);
             bool fillet = (s.w & (2147483648u | 524288u)) == 2147483648u;
-            aoFillet = fillet ? 0.15 : 0.0;
+            aoFillet = 0.0;
             if (fillet)
             {
-                // The band's own normal, the fillet's: at the contact the ground's, so the ground in front of the face is no occluder.
+                // The band's own normal, the fillet's: at the contact the ground's, matching the ground beside it without a brightness jump.
                 vec3 band = giOctDir(vec2(s.xy) / 65535.0 * 2.0 - 1.0);
                 n = gn = dot(band, view) > 0.05 ? band : depthNormal(c, p, z, view);
                 return;

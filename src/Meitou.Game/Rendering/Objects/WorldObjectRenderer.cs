@@ -2016,13 +2016,16 @@ public sealed unsafe partial class WorldObjectRenderer : IObjectSpace, IDisposab
         && InteriorView.TryGetValue(p.PlacementId, out int shown) && (p.Floor <= shown || p.DoorIndex >= 0);
 
     /// <summary>
-    /// Whether the instance's building keeps its rooms in its shell (<see cref="InteriorVolume.ShellHoldsRooms"/>): its faces turned up are the
-    /// rooms' floors, not the street's ledges. False when its own volume is not found round the instance.
+    /// Whether the instance's building keeps this floor's rooms in its shell (<see cref="InteriorVolume.ShellHoldsFloor"/>): its faces turned up are
+    /// the room's floors (such as the Ash Dome or the Ancient Lab's upper floors 1 and 2, whose floor slabs sit in <c>parts</c> rather than
+    /// <c>interior</c>), not the street's ledges. False on unwalkable roofs and when its own volume is not found round the instance.
     /// </summary>
-    bool ShellHoldsRooms(ObjectStreamer.Instance inst)
+    bool ShellHoldsRooms(ObjectStreamer.Instance inst, GpuObjectMesh gpu)
     {
         var p = inst.Placed;
-        return InteriorAt(inst.Transform.Translation, 2, p.PlacementId) is { ShellHoldsRooms: true } own && own.PlacementId == p.PlacementId;
+        if (p.Source.GetBool("is unwalkable roof")) return false;
+        return InteriorAt(inst.Transform.Translation, 2, p.PlacementId) is { } own && own.PlacementId == p.PlacementId
+            && own.ShellHoldsFloor(p.Floor, in inst.Transform, gpu.Min, gpu.Max);
     }
 
     /// <summary>
@@ -2748,7 +2751,7 @@ public sealed unsafe partial class WorldObjectRenderer : IObjectSpace, IDisposab
         m.M34 = (IndoorFurniture(inst) ? 1 : 0)
             + (!_depthPass && EmissiveDark is { } dark && dark(inst.Placed.ParentPlacementId ?? inst.Placed.PlacementId) ? 2 : 0)
             + (_depthPass || !ViewedShell(inst.Placed) ? 0
-                : ShellHoldsRooms(inst) ? 0.75f
+                : ShellHoldsRooms(inst, gpu) ? 0.75f
                 : 0.5f);
 
         // Another spare component, M44: 1, or for a construction site BuildingLodShaders.ScaffoldBase + its look's f, or a negative packed tint

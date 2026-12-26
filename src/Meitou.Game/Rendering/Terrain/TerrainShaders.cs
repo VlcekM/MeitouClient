@@ -2342,7 +2342,7 @@ static partial class TerrainShaders
             {
                 float below = max(2.0, 0.5 * rockBandH);
                 float reachMax = tobReach(1.0, rockBandH);
-                float baseY = terrainHeight(vWorld.xz);
+                float baseY = terrainHeightExact(vWorld.xz);
                 float roughAbove = vWorld.y - baseY;
                 if (roughAbove > -below - GROUND_DISPLACE_MOST && roughAbove < reachMax + GROUND_DISPLACE_MOST)
                 {
@@ -2369,7 +2369,7 @@ static partial class TerrainShaders
                             if (rockGroundBlend > 1.0 / 255.0)
                             {
                                 // The ground laid up the face from the exact height (GroundBandShaders tobUnder).
-                                rockFoldUp = vWorld.y - terrainHeightExact(vWorld.xz);
+                                rockFoldUp = max(roughAbove, 0.0);
                                 float invGy = 1.0 / max(gSmooth.y, 0.25);
                                 rockFoldRise = vec2(texDx.y + dot(texDx.xz, gSmooth.xz) * invGy, texDy.y + dot(texDy.xz, gSmooth.xz) * invGy);
                                 // The ground's normal map on its smooth normal, as the terrain shades it (Shaders.MeshFragment groundBlendSurface).

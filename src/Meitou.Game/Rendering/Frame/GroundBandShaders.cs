@@ -26,7 +26,7 @@ static class GroundBandShaders
     /// The band's height ceiling in world units for non-TERRAIN opaque foliage (trunks, cacti, dead wood): kept low so sand grounds the root
     /// without climbing up short desert plants.
     /// </summary>
-    public const float FoliageHeight = 1.0f;
+    public const float FoliageHeight = 0.65f;
 
     /// <summary>
     /// The band's height ceiling in world units for large natural rock formations (TERRAIN-mode rocks and large map features): taller than
@@ -96,9 +96,10 @@ static class GroundBandShaders
 
     /// <summary>
     /// How far the band's fade on a face runs on over its top (<c>tobFade</c>), a share of H, at most <see cref="FadeOverMax"/> units: paired with
-    /// the feathered <c>tobEase</c> tail so sand thins gradually up walls and large desert rock formations without a visible edge or mid-height veil.
+    /// the feathered <c>tobEase</c> tail so sand thins gradually up walls and large desert rock formations without a visible edge or climbing high
+    /// up thin posts and stalks.
     /// </summary>
-    public const float FadeOverShare = 4.0f, FadeOverMax = 28.0f;
+    public const float FadeOverShare = 2.0f, FadeOverMax = 14.0f;
 
     /// <summary>
     /// How far the drift's shape runs on over the band's top (<c>tobShape</c>), a share of H, at most <see cref="ShapeOverMax"/> units: its normal
@@ -119,13 +120,22 @@ static class GroundBandShaders
     public const float GroundReach = GroundShare * Height * (1 + Spread + Softness);
 
     /// <summary>
-    /// <c>tobTop(n, H)</c>, the band's top for a noise value, and <c>tobReach(n, H)</c>, the highest its sand reaches on a face with the fade over
-    /// the top: part of <see cref="Functions"/>, and apart for the objects' band pass vertex shader (BuildingLodShaders.BandVertexNative).
+    /// <c>tobTop(n, H)</c>, the band's top for a noise value; <c>tobStart(n, H)</c>, where the fade starts above the solid contact;
+    /// <c>tobReach(n, H)</c>, the highest its sand reaches on a face with the fade over the top; and <c>tobVisReach(n, H)</c>, the visible cutoff
+    /// where <c>tobEase</c> falls below 1/255: part of <see cref="Functions"/>, and apart for the objects' band pass vertex shader
+    /// (BuildingLodShaders.BandVertexNative).
     /// </summary>
     public static readonly string ReachFunctions = $$"""
         float tobTop(float n, float H) { return H * (1.0 + {{F(Spread)}} * (2.0 * n - 1.0)) + {{F(Softness)}} * H; }
+        float tobStart(float n, float H)
+        {
+            float top = tobTop(n, H);
+            return min(0.3 * top, max(0.0, top - min(2.0 * {{F(Softness)}} * H, {{F(FadeMax)}})));
+        }
         // The highest the band's sand reaches on a face for a noise value: its top and the fade over it (tobFade).
         float tobReach(float n, float H) { return tobTop(n, H) + min({{F(FadeOverShare)}} * H, {{F(FadeOverMax)}}); }
+        // Where tobFade falls below the 8-bit visibility floor (tobEase(0, 1, 0.87) ~ 0.0022).
+        float tobVisReach(float n, float H) { return mix(tobStart(n, H), tobReach(n, H), 0.87); }
         """;
 
     /// <summary>
@@ -216,15 +226,17 @@ static class GroundBandShaders
         // Dropped from 15 degrees of lean, a boulder's foot met the ground in a hard line (**Observed**, a red boulder in Shem, 12:00).
         float tobRockShare(float y) { return smoothstep(-0.65, -0.3, y); }
 
-        // How far down, and as far out, the band's point at height h goes to the ground (AtmosphereShaders atmoFilletDrop), less up the drift but to
-        // within 0.4 of it: left higher on a rock's tall band the point hung over the ground's GI cells, found no light in them, and the band
-        // kept the open sky's, a pale patch (**Observed**, a red boulder in Shem, 12:00, the cache's confidence drawn). Shorter where the ground
-        // nGround rises away from the face nFace, longer where it falls: of the smooth ground, for the bumps' slope says nothing of where it lies.
+        // How far down to the ground the band's point at height h goes (AtmosphereShaders atmoFilletDrop), less up the drift near the contact but
+        // always to within 0.4 of the ground: left higher on a wall or rock's tall band the point hung over the ground's GI cells, found no light in
+        // them, and leaked coarse probes (**Observed**, a red boulder in Shem, 12:00, and buildings with ground blend). Matches the slope-following
+        // outward step in GiCacheShaders.texelSurface (vertical walls and overhangs drop straight down; flared faces follow their slope out).
         float tobDrop(float h, float n, float H, vec3 nFace, vec3 nGround)
         {
-            float rise = -dot(nGround.xz, nFace.xz) / max(length(nFace.xz) * nGround.y, 0.05);
+            float side = length(nFace.xz);
+            float slopeOut = clamp(nFace.y / max(side, 0.2), 0.0, 1.0);
+            float rise = -dot(nGround.xz, nFace.xz) / max(side * nGround.y, 0.05);
             float down = max(max(h, 0.0) * (1.0 - tobCoord(h, n, H)), h - 0.4);
-            return down / max(1.0 + rise, 0.6);
+            return down / max(1.0 + rise * slopeOut, 0.6);
         }
 
         // How far up its drift height h lies for the terminator's turn on a face turned from the sun, 0 at the contact to 1 at the top, so the band
@@ -392,8 +404,7 @@ static class GroundBandShaders
         {
             if (h < -max(2.0, 0.5 * H)) return 0.0;
 
-            float start = max(0.0, tobTop(n, H) - min(2.0 * {{F(Softness)}} * H, {{F(FadeMax)}}));
-            return tobEase(start, tobReach(n, H), h);
+            return tobEase(tobStart(n, H), tobReach(n, H), h);
         }
 
         // The drift's shape on a face (its normal, the fillet's treatment): whole at the contact, easing out ShapeOver over the top.
@@ -402,8 +413,7 @@ static class GroundBandShaders
             if (h < -max(2.0, 0.5 * H)) return 0.0;
 
             float top = tobTop(n, H);
-            float start = max(0.0, top - min(2.0 * {{F(Softness)}} * H, {{F(FadeMax)}}));
-            return tobEase(start, top + min({{F(ShapeOverShare)}} * H, {{F(ShapeOverMax)}}), h);
+            return tobEase(tobStart(n, H), top + min({{F(ShapeOverShare)}} * H, {{F(ShapeOverMax)}}), h);
         }
 
         float tobBand(float h, float n, float H)
