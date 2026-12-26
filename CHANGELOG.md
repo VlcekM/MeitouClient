@@ -21,6 +21,7 @@ than inline `Category:` prefixes.
 - Show Clans `/motd` guide slides in the bottom-right of the Meitou multiplayer loading screen.
 - Fixed multiplayer characters micro-teleporting forward on move orders and item pickups (#3741, #3732).
 - Fixed multiplayer stolen marks not clearing during storage transfers and trading/storage reach being restricted for non-host factions (#3786, #3744).
+- Market distances now display in metres instead of raw world units.
 - Clients with large views no longer receive repeated full-view resends when their send queue fills. Feedback saves strip player IDs from clan members and map pins.
 - Ground item pickup sounds now play only for the picking character's faction.
 
