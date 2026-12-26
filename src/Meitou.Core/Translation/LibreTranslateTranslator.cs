@@ -32,7 +32,12 @@ sealed class LibreTranslateTranslator(HttpClient http, string url, string key) :
     public async Task<IReadOnlyList<MachineTranslated?>> TranslateAsync(IReadOnlyList<string> html, string to, string? from,
         CancellationToken cancel)
     {
-        var languages = _languages ??= await LanguagesAsync(cancel).ConfigureAwait(false);
+        var languages = Volatile.Read(ref _languages);
+        if (languages is null)
+        {
+            languages = await LanguagesAsync(cancel).ConfigureAwait(false);
+            if (languages.Count > 0) Volatile.Write(ref _languages, languages);
+        }
         string target = Code(languages, to);
         string source = from is null ? "auto" : Code(languages, from);
         var answers = new MachineTranslated?[html.Count];

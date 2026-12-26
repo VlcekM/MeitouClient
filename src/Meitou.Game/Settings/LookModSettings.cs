@@ -30,7 +30,7 @@ sealed class LookModSettings(Func<IReadOnlyList<ModSettingsGroup>> groups)
     /// The look settings that differ from what a preset's <paramref name="mods"/> sets (its value, else the default), by key.
     /// </summary>
     internal IEnumerable<string> Changes(Dictionary<string, Dictionary<string, string>> mods) =>
-        Settings().Where(s => Held(mods, s) is { } text ? !s.Holds(text) : !s.IsDefault).Select(KeyOf);
+        Settings().Where(s => !s.Ruled && (Held(mods, s) is { } text ? !s.Holds(text) : !s.IsDefault)).Select(KeyOf);
 
     /// <summary>
     /// Sets every look setting to what a preset's <paramref name="mods"/> holds, the others (and one whose held value is no longer valid) back
@@ -38,7 +38,7 @@ sealed class LookModSettings(Func<IReadOnlyList<ModSettingsGroup>> groups)
     /// </summary>
     internal void Apply(Dictionary<string, Dictionary<string, string>> mods)
     {
-        foreach (var setting in Settings()) setting.Guarded(() => Restore(setting, mods));
+        foreach (var setting in Settings().Where(s => !s.Ruled)) setting.Guarded(() => Restore(setting, mods));
     }
 
     /// <summary>
@@ -57,10 +57,23 @@ sealed class LookModSettings(Func<IReadOnlyList<ModSettingsGroup>> groups)
     {
         var running = groups().Select(g => g.ModId).ToHashSet(StringComparer.Ordinal);
         var mods = before.Where(m => !running.Contains(m.Key)).ToDictionary(m => m.Key, m => new Dictionary<string, string>(m.Value));
-        foreach (var setting in Settings().Where(s => !s.IsDefault))
+        foreach (var setting in Settings())
         {
-            if (!mods.TryGetValue(setting.Group.ModId, out var values)) mods[setting.Group.ModId] = values = [];
-            values[setting.Key] = setting.Text;
+            if (setting.Ruled)
+            {
+                if (Held(before, setting) is { } kept)
+                {
+                    if (!mods.TryGetValue(setting.Group.ModId, out var values)) mods[setting.Group.ModId] = values = [];
+                    values[setting.Key] = kept;
+                }
+
+                continue;
+            }
+
+            if (setting.IsDefault) continue;
+
+            if (!mods.TryGetValue(setting.Group.ModId, out var current)) mods[setting.Group.ModId] = current = [];
+            current[setting.Key] = setting.Text;
         }
 
         return mods;

@@ -144,9 +144,8 @@ sealed class ServerWorldSettings(GameHost host)
     /// </summary>
     void ReceiveMods(JsonObject? values)
     {
-        if (_request?.Changes[ServerModSettings.Key] is JsonObject asked) _mods.Taken(asked);
         _mods.Receive(host.Modding.SettingsGroups(), values, MayChange, host.Servers.HostsServer ? host.Config : null);
-        if (_carriedMods is not null) _mods.Carry(_carriedMods);
+        if (MayChange && _carriedMods is not null) _mods.Carry(_carriedMods);
         _carriedMods = null;
     }
 

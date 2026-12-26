@@ -15,6 +15,21 @@ namespace Meitou.Game.Multiplayer;
 /// </summary>
 sealed class ServerHostActions(GameHost host) : IHubHostActions
 {
+    /// <summary>
+    /// <see cref="WorldSettings"/>' text, kept until a setting changes.
+    /// </summary>
+    string? _worldSettings;
+
+    /// <summary>
+    /// The mods' server-wide settings as <see cref="WorldSettings"/> holds them (null: no mod has one).
+    /// </summary>
+    string? _modSettings;
+
+    /// <summary>
+    /// Whether a feedback save is queued, being written or being uploaded (one at a time; 0 or 1).
+    /// </summary>
+    int _feedbackSaving;
+
     /// <inheritdoc/>
     public HostResult Save(string name) => Save(name, _ => { });
 
@@ -118,16 +133,6 @@ sealed class ServerHostActions(GameHost host) : IHubHostActions
     }
 
     /// <summary>
-    /// <see cref="WorldSettings"/>' text, kept until a setting changes.
-    /// </summary>
-    string? _worldSettings;
-
-    /// <summary>
-    /// The mods' server-wide settings as <see cref="WorldSettings"/> holds them (null: no mod has one).
-    /// </summary>
-    string? _modSettings;
-
-    /// <summary>
     /// The settings this server's world plays by, the Gameplay ones read from the install's settings.cfg when the config has none, and the mods'
     /// server-wide settings (<see cref="ServerModSettings"/>).
     /// </summary>
@@ -135,7 +140,9 @@ sealed class ServerHostActions(GameHost host) : IHubHostActions
     {
         _ = host.Saves.Gameplay;
         var settings = host.Config.WorldSettings();
-        if (ServerModSettings.Values(host.Modding.SettingsGroups()) is { } mods) settings[ServerModSettings.Key] = mods;
+        var mods = ServerModSettings.Values(host.Modding.SettingsGroups());
+        _modSettings = mods?.ToJsonString();
+        if (mods is not null) settings[ServerModSettings.Key] = mods;
 
         return settings.ToJsonString();
     }
@@ -159,20 +166,15 @@ sealed class ServerHostActions(GameHost host) : IHubHostActions
     /// </summary>
     bool TakeSettings(JsonObject changes)
     {
-        changes.Remove(ServerModSettings.Key, out var node);
+        bool hasMods = changes.Remove(ServerModSettings.Key, out var node);
         var mods = node is JsonObject values ? ServerModSettings.Checked(host.Modding.SettingsGroups(), values) : null;
-        if (node is not null && mods is null) return false;
+        if (hasMods && mods is null) return false;
         if (changes.Count > 0 && !SettingsLink.TakeWorldSettings(host, changes)) return false;
 
         if (mods is not null) ServerModSettings.Take(mods);
         if (node is not null) changes[ServerModSettings.Key] = node;
         return true;
     }
-
-    /// <summary>
-    /// Whether a feedback save is queued, being written or being uploaded (one at a time; 0 or 1).
-    /// </summary>
-    int _feedbackSaving;
 
     /// <inheritdoc/>
     public HostResult FeedbackSave(string token, Action<HostResult> done)

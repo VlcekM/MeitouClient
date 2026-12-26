@@ -75,6 +75,11 @@ public sealed partial class ShownTranslationTests : IDisposable
     readonly string _file = Path.Combine(Path.GetTempPath(), $"meitou-shown-{Guid.NewGuid():N}.jsonl");
 
     /// <summary>
+    /// The file the day's count is kept in.
+    /// </summary>
+    readonly string _usage = Path.Combine(Path.GetTempPath(), $"meitou-usage-{Guid.NewGuid():N}.json");
+
+    /// <summary>
     /// The pass under test, removed after each test.
     /// </summary>
     ShownTranslation? _running;
@@ -87,11 +92,6 @@ public sealed partial class ShownTranslationTests : IDisposable
         File.Delete(_file);
         File.Delete(_usage);
     }
-
-    /// <summary>
-    /// The file the day's count is kept in.
-    /// </summary>
-    readonly string _usage = Path.Combine(Path.GetTempPath(), $"meitou-usage-{Guid.NewGuid():N}.json");
 
     /// <summary>
     /// Starts translating into German through <paramref name="translator"/>, without a worker (the test sends), within

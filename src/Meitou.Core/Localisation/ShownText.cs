@@ -182,6 +182,12 @@ public static class ShownText
     static readonly Lock Asking = new();
 
     /// <summary>
+    /// The engine's machine translation of shown text (docs/formats/localisation.md "Machine translation"), asked after every mod's source with the
+    /// text they left; null when off. It belongs to no interface, so a new world's interface keeps it. Setting it forgets the answers.
+    /// </summary>
+    static volatile Func<ShownTextContext, string?>? s_machine;
+
+    /// <summary>
     /// Told when a source throws and is dropped: the interface that added it, its owner, what it was asked and the error. May be called on any
     /// thread.
     /// </summary>
@@ -196,12 +202,6 @@ public static class ShownText
     /// Whether any source asked for the dialogue context: the dialogue code builds it only then.
     /// </summary>
     public static bool WantsDialogue => s_talk;
-
-    /// <summary>
-    /// The engine's machine translation of shown text (docs/formats/localisation.md "Machine translation"), asked after every mod's source with the
-    /// text they left; null when off. It belongs to no interface, so a new world's interface keeps it. Setting it forgets the answers.
-    /// </summary>
-    static volatile Func<ShownTextContext, string?>? s_machine;
 
     /// <summary>
     /// The machine translation pass (<see cref="s_machine"/>): null when off. One that throws is turned off and reported through

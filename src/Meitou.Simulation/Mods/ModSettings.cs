@@ -288,12 +288,20 @@ public sealed class ModSetting
     public bool Ruled => _own is not null;
 
     /// <summary>
+    /// Throws when the setting cannot be server-wide (a button or a secret).
+    /// </summary>
+    internal void ValidateServerWide()
+    {
+        if (Kind == ModSettingKind.Action) throw new ArgumentException($"Setting '{Key}': a button cannot be server-wide.");
+        if (Secret) throw new ArgumentException($"Setting '{Key}': a secret cannot be server-wide (the server sends it to every player).");
+    }
+
+    /// <summary>
     /// Makes the setting server-wide (<see cref="ModSettingsGroup.MakeServerWide"/>); throws for a button or a secret.
     /// </summary>
     internal void MarkServerWide()
     {
-        if (Kind == ModSettingKind.Action) throw new ArgumentException($"Setting '{Key}': a button cannot be server-wide.");
-        if (Secret) throw new ArgumentException($"Setting '{Key}': a secret cannot be server-wide (the server sends it to every player).");
+        ValidateServerWide();
         ServerWide = true;
     }
 
@@ -324,7 +332,14 @@ public sealed class ModSetting
     {
         if (!Accepts(text)) return;
 
-        object? value = text == Format(Default) ? Default : Kind == ModSettingKind.Slider ? Typed((double)Parse(text)!) : Convert(Parse(text)!);
+        object? value;
+        if (text == Format(Default)) value = Default;
+        else
+        {
+            object parsed = Parse(text)!;
+            value = Kind == ModSettingKind.Slider ? Typed((double)parsed) : Convert(parsed);
+        }
+
         Guarded(() => Apply(value));
     }
 
@@ -723,8 +738,11 @@ public sealed class ModSettingsGroup
     /// </summary>
     public void MakeServerWide(params string[] keys)
     {
+        ArgumentNullException.ThrowIfNull(keys);
+
         var marked = keys.Select(key => Settings.FirstOrDefault(s => s.Key == key)
             ?? throw new ArgumentException($"No setting '{key}' in {ModId}'s settings.")).ToList();
+        foreach (var setting in marked) setting.ValidateServerWide();
         foreach (var setting in marked) setting.MarkServerWide();
     }
 

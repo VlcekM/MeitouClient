@@ -93,7 +93,8 @@ public sealed class MachineTranslatorTests
     {
         var server = new FakeServer((request, _) => request.RequestUri!.AbsolutePath.EndsWith("/languages", StringComparison.Ordinal)
             ? (HttpStatusCode.OK, $$"""[{"code":"en","name":"English"},{"code":"{{listed}}","name":"Chinese"}]""")
-            : (HttpStatusCode.OK, """{"translatedText":["你好","世界"],"detectedLanguage":[{"confidence":90,"language":"en"},{"confidence":90,"language":"en"}]}"""));
+            : (HttpStatusCode.OK,
+                """{"translatedText":["你好","世界"],"detectedLanguage":[{"confidence":90,"language":"en"},{"confidence":90,"language":"en"}]}"""));
         var translator = MachineTranslators.Create(new(TranslatorKind.LibreTranslate, "http://translate.test/", "k"), new HttpClient(server))!;
 
         var answers = await translator.TranslateAsync(["Hello", "World"], "zh_CN", null, TestContext.Current.CancellationToken);

@@ -16,13 +16,39 @@ public static class MachineTranslators
     /// The translator <paramref name="settings"/> name, sending through <paramref name="http"/>; null when off, or when a service that needs a key
     /// (Google, Azure) has none.
     /// </summary>
-    public static IMachineTranslator? Create(TranslatorSettings settings, HttpClient http) => settings.Kind switch
+    public static IMachineTranslator? Create(TranslatorSettings settings, HttpClient http)
     {
-        TranslatorKind.LibreTranslate => new LibreTranslateTranslator(http, settings.Url, settings.Key),
-        TranslatorKind.Google when settings.Key.Length > 0 => new GoogleTranslator(http, settings.Url, settings.Key),
-        TranslatorKind.Azure when settings.Key.Length > 0 => new AzureTranslator(http, settings.Url, settings.Key, settings.Region),
-        _ => null,
-    };
+        if (!ValidUrl(settings.Url)) return null;
+
+        string key = settings.Key.Trim();
+        string region = settings.Region.Trim();
+        if (!ValidHeaderValue(key) || !ValidHeaderValue(region)) return null;
+
+        return settings.Kind switch
+        {
+            TranslatorKind.LibreTranslate => new LibreTranslateTranslator(http, settings.Url, key),
+            TranslatorKind.Google when key.Length > 0 => new GoogleTranslator(http, settings.Url, key),
+            TranslatorKind.Azure when key.Length > 0 => new AzureTranslator(http, settings.Url, key, region),
+            _ => null,
+        };
+    }
+
+    /// <summary>
+    /// Whether <paramref name="url"/> is empty (the service's default) or an absolute <c>http</c> or <c>https</c> address.
+    /// </summary>
+    public static bool ValidUrl(string url) =>
+        string.IsNullOrWhiteSpace(url) || (Uri.TryCreate(url.Trim(), UriKind.Absolute, out var uri) && uri.Scheme is "http" or "https");
+
+    /// <summary>
+    /// Whether <paramref name="value"/> contains no control characters that would break an HTTP header.
+    /// </summary>
+    static bool ValidHeaderValue(string value)
+    {
+        foreach (char c in value)
+            if (char.IsControl(c)) return false;
+
+        return true;
+    }
 
     /// <summary>
     /// Whether <paramref name="kind"/>'s results must be shown with the service's attribution (Google's terms: "translated by Google").

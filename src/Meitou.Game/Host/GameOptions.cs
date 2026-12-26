@@ -1988,9 +1988,6 @@ sealed class GameOptions
     }
 
     /// <summary>
-    /// The radius of <c>--chat-local-radius</c> <paramref name="value"/>: from 1 to <see cref="Simulation.Replication.Hub.HubSettings.MostChatLocalRadius"/>.
-    /// </summary>
-    /// <summary>
     /// <c>--chat-translation</c>: off, libretranslate, google or azure.
     /// </summary>
     internal static Meitou.Translation.TranslatorKind ParseChatTranslation(string value)
@@ -2040,6 +2037,10 @@ sealed class GameOptions
         return channels;
     }
 
+    /// <summary>
+    /// The radius of <c>--chat-local-radius</c> <paramref name="value"/>: from 1 to
+    /// <see cref="Simulation.Replication.Hub.HubSettings.MostChatLocalRadius"/>.
+    /// </summary>
     static float ParseChatLocalRadius(string value)
     {
         float radius = float.Parse(value, CultureInfo.InvariantCulture);

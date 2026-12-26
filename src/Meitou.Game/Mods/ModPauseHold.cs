@@ -9,10 +9,18 @@ namespace Meitou.Modding;
 sealed class ModPauseHolds
 {
     /// <summary>
-    /// The clock held, the speeds it had at the first hold, and the holds not yet released.
+    /// The clock currently held.
     /// </summary>
     SimulationClock? _clock;
+
+    /// <summary>
+    /// The speeds the clock had at the first hold.
+    /// </summary>
     SimulationClock.SpeedState _saved;
+
+    /// <summary>
+    /// How many holds are not yet released.
+    /// </summary>
     int _count;
 
     /// <summary>
@@ -34,6 +42,7 @@ sealed class ModPauseHolds
     /// </summary>
     internal void Release()
     {
+        if (_count == 0) return;
         if (--_count == 0) Drop();
     }
 
@@ -52,9 +61,19 @@ sealed class ModPauseHolds
 /// </summary>
 public sealed class ModPauseHold : IDisposable
 {
+    /// <summary>
+    /// The mod interface that created this hold.
+    /// </summary>
     readonly ModInterface _owner;
+
+    /// <summary>
+    /// The world epoch in which this hold was taken.
+    /// </summary>
     readonly long _world;
 
+    /// <summary>
+    /// Creates a pause hold for <paramref name="owner"/> in <paramref name="world"/>.
+    /// </summary>
     internal ModPauseHold(ModInterface owner, long world)
     {
         _owner = owner;

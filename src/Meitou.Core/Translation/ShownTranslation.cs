@@ -197,8 +197,11 @@ public sealed partial class ShownTranslation : IDisposable
         {
         }
 
-        _stop.Dispose();
-        _signal.Dispose();
+        if (_worker is null || _worker.IsCompleted)
+        {
+            _stop.Dispose();
+            _signal.Dispose();
+        }
     }
 
     #endregion
@@ -222,7 +225,16 @@ public sealed partial class ShownTranslation : IDisposable
             }
 
             _queue.Enqueue(context.Text);
-            if (_worker is not null) _signal.Release();
+            if (_worker is not null && !_stop.IsCancellationRequested && _signal.CurrentCount == 0)
+            {
+                try
+                {
+                    _signal.Release();
+                }
+                catch (ObjectDisposedException)
+                {
+                }
+            }
         }
 
         return null;
@@ -310,6 +322,10 @@ public sealed partial class ShownTranslation : IDisposable
     /// </summary>
     async Task SendQueuedAsync(CancellationToken stop)
     {
+        while (_signal.Wait(0))
+        {
+        }
+
         int translated = 0;
         while (!_queue.IsEmpty && Failures < MaxFailures)
         {
@@ -483,15 +499,22 @@ public sealed partial class ShownTranslation : IDisposable
     {
         if (_file is null) return;
 
-        Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(_file))!);
-        if (!File.Exists(_file)) return;
-
-        foreach (string line in File.ReadLines(_file).Take(MaxKept))
+        try
         {
-            if (Read(line) is not { } kept) continue;
+            Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(_file))!);
+            if (!File.Exists(_file)) return;
 
-            if (_known.TryAdd(kept.Source, kept.Translation)) Admit(kept.Source);
-            else _known[kept.Source] = kept.Translation;
+            foreach (string line in File.ReadLines(_file).Take(MaxKept))
+            {
+                if (Read(line) is not { } kept) continue;
+
+                if (_known.TryAdd(kept.Source, kept.Translation)) Admit(kept.Source);
+                else _known[kept.Source] = kept.Translation;
+            }
+        }
+        catch (IOException e)
+        {
+            Console.WriteLine($"machine translation: could not read kept translations: {e.Message}");
         }
     }
 

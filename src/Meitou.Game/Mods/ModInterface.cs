@@ -165,8 +165,11 @@ sealed class ModInterfaceHub
     /// </summary>
     internal void Attach(IModInterfaceHost host)
     {
+        Holds.Drop();
+        Hidden.Drop();
         _host = host;
         _hostThread = Environment.CurrentManagedThreadId;
+        _heldWorld = host.World;
     }
 
     /// <summary>
@@ -372,7 +375,7 @@ public sealed class ModInterface
     /// <summary>
     /// Whether pause holds taken in <paramref name="world"/> still count.
     /// </summary>
-    internal bool Holds(long world) => _hub.World == world;
+    internal bool Holds(long world) => _hub.Host(_mod) is { } host && host.World == world;
 
     /// <summary>
     /// Releases one pause hold taken in <paramref name="world"/>; false when that world is gone or the call is refused.

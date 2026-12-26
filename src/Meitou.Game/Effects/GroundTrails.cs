@@ -262,8 +262,10 @@ sealed class GroundTrails(GameHost host)
     /// </summary>
     bool Markable(Vector3 at, Vector2 along, float length, float width, float depth, TrailKind kind) =>
         kind is TrailKind.Drag or TrailKind.Press or TrailKind.Plough
-        && length is > 0 and <= MaxModMark && width is > 0 and <= MaxModMark && depth > 0
-        && Finite(at) && Finite(along) && along.LengthSquared() > 1e-8f && !OutOfReach(at);
+        && length is > 0 and <= MaxModMark && width is > 0 and <= MaxModMark && depth is > 0 and <= 1
+        && Finite(at) && Finite(along)
+        && along.LengthSquared() is var lenSq && float.IsFinite(lenSq) && lenSq > 1e-8f
+        && !OutOfReach(at);
 
     /// <summary>
     /// Counts the trail frame and measures <see cref="_trailDt"/>, clamped to 0.5 ms to 0.1 s.

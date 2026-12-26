@@ -1039,6 +1039,10 @@ Version 129 adds the [Clans raid size rule](#server-rules) to `WorldRules`.
 Version 130 adds `FactionPropertyEntry.UpkeepValue` for the [daily upkeep breakdown](simulation.md#property-upkeep).
 Version 133 sends the server's [daily outpost prices](simulation.md#property-upkeep) in `WorldRules.OutpostUpkeep`.
 Version 135 adds `ServerMessage.QueueStatus` (kind 17: 1-based position, total queued, `QueueReason`) for the server's login queue.
+Version 136 adds `DebugClearItems` for admin removal of dropped ground items.
+Version 137 adds `ChatItemLink` payloads on chat messages (`ChatLine.Items`) and `HeldItemView.Tooltip`.
+Version 138 adds [chat translation](#chat-translation): `ChatLine.Id`, `ChatLine.MayTranslate`, `ClientMessage.ChatTranslation` (17),
+`ServerMessage.ChatTranslated` (18) and `ChatServerFlags.Translation`.
 The version is the hello's first field after the magic, so a hub reads it from a hello of any version and rejects another with which side is older ("the game is older than the server's
 (protocol 11, the server's 12): update the game to the server's version"). A hello of another schema, or with no valid name, or (where the hub checks mods) with another mod hash, or with
 no key, is rejected. The frame header's flags byte (`FrameFlags`) has one bit, `Reset`: the frame is made of
@@ -1822,7 +1826,7 @@ default). The keys older builds kept directly under `multiplayer` (`freezeOfflin
 `MeitouChatPanel.cs`.
 
 - **Wire.** `ClientMessage.Chat` (11): a `ChatChannel` byte (0 Global, 1 Local, 2 Faction, 3 Coalition; protocol 64) and the text. The hub sends `ServerMessage.Chat` (7: channel,
-  sender's name, sender's tag, text, a flags byte with bit 0 admin, bit 1 Meitou carrier, bit 2 HUD announcement and bit 3 the sender allows translation (protocol 136), then the speaker's `CharacterId`, none when the sender has no character selected, last the line's number, protocol 135,
+  sender's name, sender's tag, text, a flags byte with bit 0 admin, bit 1 Meitou carrier, bit 2 HUD announcement and bit 3 the sender allows translation (protocol 138), then the speaker's `CharacterId`, none when the sender has no character selected, item links (protocol 137), last the line's number, protocol 138,
   [chat translation](#chat-translation)) to the audience, or `ServerMessage.ChatRefused` (8: a `ChatRefusal`, 1 muted, 2 no speaker, 3 too fast, 4 bad text, 5 no coalition) to
   the sender alone. Read and answered in the hub's message pump, apart from the frames and the world events and not a command (no `CommandTable` key), so it
   works while the world is paused.
@@ -1974,7 +1978,7 @@ Meitou's own, off by default; the server's admin picks a service and pays for it
   language (`ChatTranslated`: the line's number, the text, the service). Mentions (`@name`), links and a shout's `#` stay as they are. A text
   said again is not sent again (the last 2,000 kept); at most 32 lines are under way. `--chat-translation-daily-chars` (default 16,000, a month
   within Google's free 500,000; 0 no limit) caps the characters sent a UTC day, each language counting the line again; past it lines go
-  untranslated and the log says so once a day. The hub's log line and the Server load chart count the characters sent (`ChatTranslatedCharacters`).
+  untranslated and the log says so once a day. The hub's log line counts the characters sent (`ChatTranslatedCharacters`).
 - **Client** (Interface settings): *Translate my chat messages* (off: the server never sends the player's lines to the service) and *Show chat
   translations*; both on by default and sent with the game's language (`ChatTranslation`) on joining and on every change. The roster's
   `ChatServerFlags.Translation` makes the chat say once that the server translates and how to opt out (with Google's attribution when it is

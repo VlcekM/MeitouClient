@@ -1693,7 +1693,7 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
   screen (a map, a cinematic), and returns a `ModHiddenHold`; an overlay root with `ShowWithHudHidden` is still drawn. Several mods may hold it:
   it is back once the last hold is released (`Release()` or `Dispose()`) and the player has not hidden it too. The player always wins: F7,
   `hud show` and Esc (which then goes on to `AddKeyInput` and the game menu) bring it back and drop every mod's hold. A load or a new game drops
-  them too, and a fault in a mod's frame or key callback that mod's own. `Held` is then false; don't hold again for the same view. Photo mode
+  them too, and a fault in a mod's frame or key action (`AddKeyAction`) callback that mod's own. `Held` is then false; don't hold again for the same view. Photo mode
   leaves the holds alone. Hold it where the view's nodes are made, but release it from the mod's frame (`AddFrame`) as well: no nodes are made
   under `--no-gpu` while the interface is hidden, in the cinema's clean picture or in recorded frames. Host thread; null when refused. Display
   state only: nothing enters the state hash or a save. Engine API, not in the original. **Observed** with a scratch program on the game's own

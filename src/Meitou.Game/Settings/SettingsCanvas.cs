@@ -14,6 +14,11 @@ namespace Meitou.Game.Settings;
 sealed class SettingsCanvas(SettingsMenu menu)
 {
     /// <summary>
+    /// The text of a row's guide link (<see cref="SettingsMenu.Entry.Help"/>).
+    /// </summary>
+    internal const string HelpLinkText = "How to set it up";
+
+    /// <summary>
     /// The kit's main ink.
     /// </summary>
     internal static readonly Vector4 MainInk = new(175 / 255f, 166 / 255f, 139 / 255f, 1);
@@ -656,11 +661,6 @@ sealed class SettingsCanvas(SettingsMenu menu)
         if (entry.Impact is { } impact)
             Text(impact, C(CardPadX, y + 3, LabelColumnWidth - tagRoom, 16), 12, ImpactInk(impact), "Right VCenter", menu.Viewport);
     }
-
-    /// <summary>
-    /// The text of a row's guide link (<see cref="SettingsMenu.Entry.Help"/>).
-    /// </summary>
-    internal const string HelpLinkText = "How to set it up";
 
     /// <summary>
     /// A row's guide link at the name column's right end, <paramref name="right"/> left of it, underlined; a click opens the guide in the

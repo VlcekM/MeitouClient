@@ -270,6 +270,11 @@ public sealed class ChatTranslationTests
     sealed class Party : IDisposable
     {
         /// <summary>
+        /// How long <see cref="PumpUntil"/> waits: translations come back on the thread pool, which a busy test run can hold up for a while.
+        /// </summary>
+        static readonly TimeSpan Patience = TimeSpan.FromSeconds(30);
+
+        /// <summary>
         /// The world the hub runs on.
         /// </summary>
         readonly SimWorld _world;
@@ -324,11 +329,6 @@ public sealed class ChatTranslationTests
         /// What <paramref name="name"/> has received.
         /// </summary>
         public HubJoin.Answers Answers(string name) => _players[name].Answers;
-
-        /// <summary>
-        /// How long <see cref="PumpUntil"/> waits: translations come back on the thread pool, which a busy test run can hold up for a while.
-        /// </summary>
-        static readonly TimeSpan Patience = TimeSpan.FromSeconds(30);
 
         /// <summary>
         /// Runs the hub, taking every player's messages, until <paramref name="done"/>.

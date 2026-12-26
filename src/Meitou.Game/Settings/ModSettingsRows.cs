@@ -296,7 +296,7 @@ sealed class ModSettingsRows(SettingsMenu menu)
         string id = GroupId(group);
         if (_modGroupsSeen.Add(id)) menu.Grouping.OpenGroups.Add(id);
         bool open = menu.Grouping.OpenGroups.Contains(id);
-        bool changed = group.Settings.Any(s => !s.IsDefault);
+        bool changed = group.Settings.Any(s => Changed(s, null));
         Action? reset = changed ? () => ResetModGroup(group) : null;
         lines.Add(new(-1, new(label, "", Changed: changed, Raw: id, Open: open, GroupId: id, Reset: reset)));
         if (!open) return;
@@ -316,7 +316,8 @@ sealed class ModSettingsRows(SettingsMenu menu)
         {
             if (setting.SubGroup.Length == 0)
             {
-                rows.Add(ModSettingEntry(setting, set.Parent, set.Depth, set.Look) with { Tag = set.Tag });
+                var entry = ModSettingEntry(setting, set.Parent, set.Depth, set.Look);
+                rows.Add(entry with { Tag = entry.Tag ?? set.Tag });
                 continue;
             }
 
@@ -343,7 +344,7 @@ sealed class ModSettingsRows(SettingsMenu menu)
         var header = head is null
             ? new SettingsMenu.Entry(set.Group.Shown(subGroup), "", Raw: id, Open: open)
             : ModSettingEntry(head, set.Parent, set.Depth, set.Look) with { Open = under.Count > 0 ? open : null };
-        rows.Add(header with { Changed = changed.Count > 0, GroupId = id, Reset = reset, Depth = set.Depth, Tag = set.Tag });
+        rows.Add(header with { Changed = changed.Count > 0, GroupId = id, Reset = reset, Depth = set.Depth, Tag = header.Tag ?? set.Tag });
         if (!open) return;
 
         foreach (var member in under) rows.Add(ModSettingEntry(member, id, set.Depth + 1, set.Look));

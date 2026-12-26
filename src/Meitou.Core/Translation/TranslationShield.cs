@@ -19,6 +19,12 @@ public sealed partial class TranslationShield
     public static partial Regex GameTokens();
 
     /// <summary>
+    /// The pieces of chat text kept as they are: a shout's leading <c>#</c>, a mention (<c>@name</c>) or an <c>http</c>/<c>https</c> link.
+    /// </summary>
+    [GeneratedRegex(@"^#|@\S+|https?://\S+")]
+    public static partial Regex ChatTokens();
+
+    /// <summary>
     /// A marker tag in a service's answer, however it wrote it back (<c>&lt;x i="3"/&gt;</c>, <c>&lt;x i="3"&gt;&lt;/x&gt;</c>, other spacing or
     /// quotes).
     /// </summary>

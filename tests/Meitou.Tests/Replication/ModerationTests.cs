@@ -60,9 +60,9 @@ public sealed class ModerationTests : IDisposable
     }
 
     /// <summary>
-    /// An admin bans a player and changes the world settings but may not save or switch the mode; a plain player may do neither; nobody bans the host or themselves. The banned
-    /// player is refused under another name and by a restarted server, with the reason, until the ban is lifted. Catches moderation gated on the
-    /// client alone, admins given the host's powers, and a ban that a rename or a restart drops.
+    /// An admin bans a player and changes the world settings but may not save or switch the mode; a plain player may do neither; nobody bans the
+    /// host or themselves. The banned player is refused under another name and by a restarted server, with the reason, until the ban is lifted.
+    /// Catches moderation gated on the client alone, admins given the host's powers, and a ban that a rename or a restart drops.
     /// </summary>
     [Fact]
     public void An_admin_bans_without_the_hosts_powers_and_a_player_cannot_moderate()

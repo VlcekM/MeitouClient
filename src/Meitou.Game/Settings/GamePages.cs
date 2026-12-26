@@ -1858,7 +1858,8 @@ sealed class GamePages(SettingsMenu menu)
         result.Add(new("Translation service address", MachineTranslationAddressHint(kind),
             Text: new("machine-translation-url", () => config.MachineTranslationUrl,
                 v => SetMachineTranslation(() => config.MachineTranslationUrl = v.Trim()), 200), Depth: 1));
-        result.Add(new("Translation service key", "The service's key. Google and Azure need one; a LibreTranslate server may. Kept only in Meitou's settings file.",
+        result.Add(new("Translation service key",
+            "The service's key. Google and Azure need one; a LibreTranslate server may. Kept only in Meitou's settings file.",
             Text: new("machine-translation-key", () => config.MachineTranslationKey,
                 v => SetMachineTranslation(() => config.MachineTranslationKey = v.Trim()), 200, Secret: true), Depth: 1));
         if (MachineTranslationSetup.Billed(kind))
@@ -1924,7 +1925,7 @@ sealed class GamePages(SettingsMenu menu)
         hint += " " + Loc.Tr("{1} characters sent.", MachineTranslationSetup.CharactersSent);
         if (MachineTranslationSetup.Allowance is { PerDay: > 0 } allowance)
             hint += " " + Loc.Tr("{1} of {2} characters sent today.", allowance.UsedToday, allowance.PerDay);
-        if (MachineTranslationSetup.Running is { LimitReached: true })
+        if (MachineTranslationSetup.Running is { LimitReached: true } || MachineTranslationSetup.Allowance is { PerDay: > 0 } a && a.Left() == 0)
             hint += " " + Loc.Tr("The daily limit is reached: texts show as they are until the next day (UTC).");
         return MachineTranslationSetup.LastError is { } error ? hint + " " + Loc.Tr("Last error: {1}", error) : hint;
     }

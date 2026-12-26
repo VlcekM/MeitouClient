@@ -61,7 +61,7 @@ static class ServerModSettings
     internal static List<(ModSetting Setting, string Text)>? Checked(IEnumerable<ModSettingsGroup> groups, JsonObject values)
     {
         var named = Named(groups, values);
-        int asked = values.Sum(mod => mod.Value is JsonObject settings ? settings.Count : 1);
+        int asked = values.Sum(mod => mod.Value is JsonObject { Count: > 0 } settings ? settings.Count : 1);
         return named.Count == asked && named.All(change => change.Setting.Accepts(change.Text)) ? named : null;
     }
 

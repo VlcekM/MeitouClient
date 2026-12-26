@@ -1,5 +1,4 @@
 using System.Collections.Concurrent;
-using System.Text.RegularExpressions;
 using Meitou.Simulation.Replication.Protocol;
 using Meitou.Translation;
 
@@ -11,7 +10,7 @@ namespace Meitou.Simulation.Replication.Hub;
 /// its readers asked for that is not the sender's, off the tick thread, and each reader who still shows translations is sent it
 /// (<see cref="ServerMessage.ChatTranslated"/>). Mentions and links are kept as they are. A daily budget of characters caps what is sent.
 /// </summary>
-sealed partial class HubChatTranslation(HubSettings settings, HubStats stats) : IDisposable
+sealed class HubChatTranslation(HubSettings settings, HubStats stats) : IDisposable
 {
     #region State
 
@@ -24,12 +23,6 @@ sealed partial class HubChatTranslation(HubSettings settings, HubStats stats) : 
     /// The most lines being translated at once; a line past it goes untranslated.
     /// </summary>
     const int MaxInFlight = 32;
-
-    /// <summary>
-    /// A shout's mark (a line's first <c>#</c>), a mention (<c>@name</c>) or a link: kept as it is.
-    /// </summary>
-    [GeneratedRegex(@"^#|@\S+|https?://\S+")]
-    private static partial Regex Kept();
 
     /// <summary>
     /// The translations done, waiting for the tick thread to send them.
@@ -124,17 +117,21 @@ sealed partial class HubChatTranslation(HubSettings settings, HubStats stats) : 
         if (!settings.ChatTranslationChannels.Contains(line.Channel)) return;
         if (!sender.ChatTranslation.HasFlag(ChatTranslationChoice.TranslateMine)) return;
 
+        var shield = new TranslationShield(line.Text, TranslationShield.ChatTokens());
+        if (!shield.HasWords) return;
+
         foreach (var (language, readers) in Readers(sender, audience))
         {
-            if (_remembered.TryGetValue((line.Text, language), out string? known))
+            string key = language.ToLowerInvariant();
+            if (_remembered.TryGetValue((line.Text, key), out string? known))
             {
                 _done.Enqueue(new Done(line.Id, language, known, readers));
                 continue;
             }
 
-            if (!Spend(line.Text, now)) return;
+            if (!Spend(line.Text, now)) continue;
 
-            Start(translator, line, language, readers);
+            Start(translator, line, shield, language, readers);
         }
     }
 
@@ -178,7 +175,7 @@ sealed partial class HubChatTranslation(HubSettings settings, HubStats stats) : 
     /// <summary>
     /// Sends <paramref name="line"/> to <paramref name="translator"/> for <paramref name="language"/>, off the tick thread.
     /// </summary>
-    void Start(IMachineTranslator translator, ChatLine line, string language, IReadOnlyList<HubClient> readers)
+    void Start(IMachineTranslator translator, ChatLine line, TranslationShield shield, string language, IReadOnlyList<HubClient> readers)
     {
         Interlocked.Increment(ref _inFlight);
         var token = _stop.Token;
@@ -186,7 +183,7 @@ sealed partial class HubChatTranslation(HubSettings settings, HubStats stats) : 
         {
             try
             {
-                if (await TranslateAsync(translator, line.Text, language, token).ConfigureAwait(false) is { } text)
+                if (await TranslateAsync(translator, line.Text, shield, language, token).ConfigureAwait(false) is { } text)
                     _done.Enqueue(new Done(line.Id, language, text, readers));
             }
             finally
@@ -200,11 +197,8 @@ sealed partial class HubChatTranslation(HubSettings settings, HubStats stats) : 
     /// <paramref name="text"/> in <paramref name="language"/>, remembered; null when the service failed (logged), gave nothing usable, or found the
     /// text already in that language.
     /// </summary>
-    async Task<string?> TranslateAsync(IMachineTranslator translator, string text, string language, CancellationToken cancel)
+    async Task<string?> TranslateAsync(IMachineTranslator translator, string text, TranslationShield shield, string language, CancellationToken cancel)
     {
-        var shield = new TranslationShield(text, Kept());
-        if (!shield.HasWords) return null;
-
         try
         {
             var answers = await translator.TranslateAsync([shield.Html], language, null, cancel).ConfigureAwait(false);
@@ -227,7 +221,7 @@ sealed partial class HubChatTranslation(HubSettings settings, HubStats stats) : 
     void Remember(string text, string language, string translation)
     {
         if (_remembered.Count >= MaxRemembered) _remembered.Clear();
-        _remembered[(text, language)] = translation;
+        _remembered[(text, language.ToLowerInvariant())] = translation;
     }
 
     #endregion

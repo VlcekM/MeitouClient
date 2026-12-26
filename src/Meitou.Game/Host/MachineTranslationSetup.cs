@@ -33,6 +33,11 @@ static class MachineTranslationSetup
         [TranslatorKind.Off, TranslatorKind.LibreTranslate, TranslatorKind.Google, TranslatorKind.Azure];
 
     /// <summary>
+    /// The guide's path on the wiki.
+    /// </summary>
+    const string GuidePath = "/meitouclient/translation";
+
+    /// <summary>
     /// The characters a day Google or Azure is sent by default: about 1.5 million a month at most.
     /// </summary>
     internal const int DefaultDailyChars = 50_000;
@@ -81,7 +86,10 @@ static class MachineTranslationSetup
         var settings = new TranslatorSettings(kind, config.MachineTranslationUrl, config.MachineTranslationKey, config.MachineTranslationRegion);
         if (MachineTranslators.Create(settings, Http) is not { } translator)
         {
-            Problem = Loc.Tr("This service needs a key.");
+            if (Billed(kind) && string.IsNullOrWhiteSpace(config.MachineTranslationKey))
+                Problem = Loc.Tr("This service needs a key.");
+            else
+                Console.WriteLine("machine translation: invalid service URL or header value");
             return;
         }
 
@@ -143,11 +151,6 @@ static class MachineTranslationSetup
         string prefix = language is "ja" or "ru" or "uk" or "zh" ? "/" + language : "";
         return Ui.BrowserLink.KenshiWiki(prefix + GuidePath);
     }
-
-    /// <summary>
-    /// The guide's path on the wiki.
-    /// </summary>
-    const string GuidePath = "/meitouclient/translation";
 
     /// <summary>
     /// The language <paramref name="config"/> translates into: its choice, or the game's language.

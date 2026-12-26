@@ -578,6 +578,11 @@ sealed class ChatLog(Action<string> announce)
     (string Language, ChatTranslationChoice Choice)? _sentChoices;
 
     /// <summary>
+    /// The last number given a line for the player's own translation service.
+    /// </summary>
+    long _ownKeys;
+
+    /// <summary>
     /// Tells the player's chat translation choices to <paramref name="connection"/>'s server once this game's seat has joined, and again when they
     /// change.
     /// </summary>
@@ -604,11 +609,6 @@ sealed class ChatLog(Action<string> announce)
         if (flags.HasFlag(ChatServerFlags.TranslationByGoogle)) text += " " + Loc.Tr("Translations by Google Translate.");
         Guide(text);
     }
-
-    /// <summary>
-    /// The last number given a line for the player's own translation service.
-    /// </summary>
-    long _ownKeys;
 
     /// <summary>
     /// <paramref name="entry"/>, numbered and offered to the player's own translation service (<see cref="MachineTranslationSetup.Chat"/>) when
@@ -679,7 +679,7 @@ sealed class ChatLog(Action<string> announce)
             Text = text,
             Original = entry.Text,
             TranslatedBy = translated.By,
-            Mentions = entry.IsNotice ? [] : MentionsOf(text, ownName, entry.IsOwn, names),
+            Mentions = entry.IsNotice ? [] : MentionsOf(text, ownName, entry.IsOwn, names, [], 0),
         };
     }
 

@@ -26,7 +26,7 @@ public sealed class GroundSoftness
     /// <summary>
     /// The GroundType names a line may end its texture with (<c>texture:Dirt</c>), by value.
     /// </summary>
-    static readonly string[] TypeNames = ["Sand", "Grass", "Concrete", "Wood", "Metal", "Water", "Mud", "Snow", "Dirt"];
+    static readonly string[] TypeNames = ["Sand", "Grass", "Concrete", "Wood", "Metal", "Water", "Mud", "Snow", "Dirt", "Ash"];
 
     /// <summary>
     /// The softness by texture key, or by key and GroundType name (<c>key:Type</c>).
