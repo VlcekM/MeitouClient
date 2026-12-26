@@ -66,7 +66,11 @@ public sealed partial class PopulationSystem
         {
             if (clans && request.Enemy != player && _data.IsPlayerFaction(world, request.Enemy)) continue;
 
-            string name = CampaignOf(request.CampaignId) is { } queued ? Shown(queued) : request.CampaignId;
+            var queued = CampaignOf(request.CampaignId);
+            string name = queued is null ? request.CampaignId : Shown(queued);
+            if (queued is not null && LocalRaid(world, queued, request.Target))
+                name = Loc.Tr("{1} ({2})", ShownNameOf(world, request.Target), name);
+
             lines.Add(new(FactionInfoKind.Queued, name, "", request.Due - world.GameHours));
         }
     }

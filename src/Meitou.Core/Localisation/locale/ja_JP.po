@@ -11376,6 +11376,12 @@ msgstr "オフラインのクランを凍結"
 msgid "A clan with no player online is suspended, its characters and buildings protected."
 msgstr "オンラインのプレイヤーがいないクランは停止し、キャラクターと建物が保護されます。"
 
+msgid "Spawn raids near outposts"
+msgstr "襲撃部隊が前哨基地の近くに出現"
+
+msgid "After the countdown, raiders appear outside the targeted outpost and approach on foot."
+msgstr "カウントダウンが終わると、襲撃部隊が標的の前哨基地の外に出現し、徒歩で接近します。"
+
 msgid "No raids on offline clans"
 msgstr "オフラインのクランへの襲撃なし"
 
@@ -13202,3 +13208,9 @@ msgstr "オフラインクランへの宣戦布告禁止"
 
 msgid "Wars cannot be declared on a clan with no player online."
 msgstr "オンラインのプレイヤーがいないクランには宣戦布告できません。"
+
+msgid "Simulation downshift"
+msgstr "シミュレーション減速"
+
+msgid "Drops the simulation to 15 ticks per game second under heavy load: smoother frame rates at high speeds in crowds, but coarser physics, combat and AI steps while active."
+msgstr "高負荷時にシミュレーションをゲーム内1秒あたり15ティックに落とします。人混みでの倍速時にフレームレートが安定しますが、有効中は物理・戦闘・AIの更新が粗くなります。"

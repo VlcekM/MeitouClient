@@ -110,10 +110,24 @@ sealed class WorldFrameRunner(GameHost host)
     internal void PrepareWorldFrame(float aspect)
     {
         host.SyncReplicaEpoch();
+        SyncAutoSlowshift();
         FeedFrameClocks();
         UpdateFrameEffects(aspect);
         host.FactionDyePreview.SyncFrame();
         host.CustomStartPreview.SyncFrame();
+    }
+
+    /// <summary>
+    /// Syncs <see cref="WorldSession.AutoSlowshift"/> with <see cref="UserConfig.Downshift"/> for local interactive play (never on dedicated
+    /// servers, benches or duels).
+    /// </summary>
+    internal void SyncAutoSlowshift()
+    {
+        if (host.Session is WorldSession local)
+        {
+            local.AutoSlowshift = host.Config.Downshift && host.GameOptions.Listen is null && host.GameOptions.PlayBench is null
+                && !host.Duel.IsDuel;
+        }
     }
 
     /// <summary>

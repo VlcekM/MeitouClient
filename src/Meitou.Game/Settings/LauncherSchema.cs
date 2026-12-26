@@ -524,6 +524,11 @@ static class LauncherSchema
                 Description = SettingsMenu.TickAheadHint, Default = (int)defaults.TickAhead, Shown = (int)defaults.TickAhead, Min = 0, Max = 2,
                 Step = 1, Labels = [.. SettingsMenu.TickAheadChoices],
             },
+            new()
+            {
+                Key = Key(nameof(UserConfig.Downshift)), Kind = SettingKind.Toggle, Name = SettingsMenu.DownshiftName,
+                Description = SettingsMenu.DownshiftHint, Default = defaults.Downshift ? 1 : 0,
+            },
             .. (OperatingSystem.IsMacOS() ? MetalUpscalingSettings(defaults) : []),
             // Null defaults below: the game's value depends on the Faithful / Meitou mode and the computer until the setting is saved.
             .. sliders.Where(s => SettingsMenu.Section(s.Key) == "Display"),

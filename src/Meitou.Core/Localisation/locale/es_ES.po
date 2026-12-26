@@ -11380,6 +11380,12 @@ msgstr "Congelar clanes desconectados"
 msgid "A clan with no player online is suspended, its characters and buildings protected."
 msgstr "Un clan sin jugadores conectados queda suspendido, con sus personajes y edificios protegidos."
 
+msgid "Spawn raids near outposts"
+msgstr "Generar asaltantes cerca del puesto"
+
+msgid "After the countdown, raiders appear outside the targeted outpost and approach on foot."
+msgstr "Al terminar la cuenta atrás, los asaltantes aparecen a las afueras del puesto objetivo y se acercan a pie."
+
 msgid "No raids on offline clans"
 msgstr "Sin asaltos a clanes desconectados"
 
@@ -13206,3 +13212,9 @@ msgstr "Sin guerra contra clanes desconectados"
 
 msgid "Wars cannot be declared on a clan with no player online."
 msgstr "No se puede declarar la guerra a un clan sin jugadores conectados."
+
+msgid "Simulation downshift"
+msgstr "Reducción de simulación"
+
+msgid "Drops the simulation to 15 ticks per game second under heavy load: smoother frame rates at high speeds in crowds, but coarser physics, combat and AI steps while active."
+msgstr "Reduce la simulación a 15 ticks por segundo de juego bajo carga alta: fotogramas más fluidos a velocidades altas en multitudes, pero pasos de física, combate e IA más gruesos mientras está activa."

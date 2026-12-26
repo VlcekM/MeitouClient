@@ -11384,6 +11384,12 @@ msgstr "Заморозить кланы не в сети"
 msgid "A clan with no player online is suspended, its characters and buildings protected."
 msgstr "Клан без игроков в сети приостанавливается, его персонажи и постройки защищены."
 
+msgid "Spawn raids near outposts"
+msgstr "Появление налётчиков у аванпостов"
+
+msgid "After the countdown, raiders appear outside the targeted outpost and approach on foot."
+msgstr "Когда отсчёт закончится, налётчики появятся за пределами выбранного аванпоста и подойдут к нему пешком."
+
 msgid "No raids on offline clans"
 msgstr "Без набегов на кланы не в сети"
 
@@ -13210,3 +13216,9 @@ msgstr "Запрет войн против кланов не в сети"
 
 msgid "Wars cannot be declared on a clan with no player online."
 msgstr "Нельзя объявить войну клану, у которого нет игроков в сети."
+
+msgid "Simulation downshift"
+msgstr "Понижение частоты симуляции"
+
+msgid "Drops the simulation to 15 ticks per game second under heavy load: smoother frame rates at high speeds in crowds, but coarser physics, combat and AI steps while active."
+msgstr "Снижает симуляцию до 15 тиков в игровую секунду при высокой нагрузке: более плавная частота кадров на ускорении в толпе, но более грубые шаги физики, боя и ИИ во время работы."

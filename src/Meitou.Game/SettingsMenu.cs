@@ -786,6 +786,15 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
     internal const string TickAheadHint =
         "Runs the next world tick while the frame draws: higher frame rates in big fights and crowds, up to 33 ms more input delay.";
     /// <summary>
+    /// The Simulation downshift row's label.
+    /// </summary>
+    internal const string DownshiftName = "Simulation downshift";
+    /// <summary>
+    /// The Simulation downshift row's hint.
+    /// </summary>
+    internal const string DownshiftHint =
+        "Drops the simulation to 15 ticks per game second under heavy load: smoother frame rates at high speeds in crowds, but coarser physics, combat and AI steps while active.";
+    /// <summary>
     /// The Frame generation row's hint, its state in place of {1}.
     /// </summary>
     const string FrameGenerationTemplate =
@@ -1434,6 +1443,9 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
         result.Add(new("World tick alongside drawing", TickAheadHint, Choice: new(() => TickAheadChoices, () => (int)Config.TickAhead,
             i => Config.TickAhead = (TickAheadMode)i),
             Raw: "tickAhead"));
+        result.Add(new(DownshiftName, DownshiftHint,
+            Toggle: new(DownshiftName, () => Config.Downshift, v => Config.Downshift = v, OnOff: true),
+            Raw: "downshift"));
 
         if (!OperatingSystem.IsMacOS())
         {
@@ -2402,6 +2414,7 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
         Player.MemoryWarning.Enabled = Config.MemoryWarning = true;
         Player.Chat.Pings.Enabled = Config.ChatPings = true;
         Config.TickAhead = TickAheadMode.Always;
+        Config.Downshift = false;
         Bindings.ResetToDefaults();
         Config.KeyboardLayout = KeyboardLayoutMode.Auto;
         Config.LookPreset = null;

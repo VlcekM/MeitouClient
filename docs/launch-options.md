@@ -46,6 +46,7 @@ Parsed in `src/Meitou.Game/Host/GameOptions.cs` and `Program.cs`. Any flags not 
 | `--rcon-port <port>` | 1-65535 | off | With `--listen` and `MEITOU_RCON_PASSWORD` (or `rconPassword` in `meitou.server.json`): opens a Source RCON TCP listener on this port ([RCON](dedicated-server.md#rcon)). |
 | `--rcon-bind <address>` | IP address | `127.0.0.1` | With `--rcon-port`: the IP address the Source RCON listener binds to ([RCON](dedicated-server.md#rcon)). |
 | `--freeze-offline` | | off | Suspend offline factions' characters and bases, including in loaded zones. See [server rules](replication.md#server-rules). |
+| `--local-raid-spawns` | | off | [Spawn hostile raids outside player outposts after the countdown](replication.md#server-rules). |
 | `--no-offline-raids` | | off | Block hostile campaigns against offline factions and recall active raids. |
 | `--no-offline-war` | | off | With `--server`: block war declarations and unprovoked attacks against offline human factions ([war and peace](simulation.md#war-and-peace)). |
 | `--offline-cages-open` | | off | With `--server`: an offline clan's locked cages, poles and peelers do not hold other clans' player characters ([offline cages](simulation.md#server-scaling)). |
@@ -94,7 +95,7 @@ Parsed in `src/Meitou.Game/Host/GameOptions.cs` and `Program.cs`. Any flags not 
 | `--boss-regear <hours>` | 0-2400 | `72` (0 disables) | With `--server`: a looted or partially looted unique boss re-gears emptied slots that many game hours after a player last took from it or gave to it unless kidnapped ([NPC redress](simulation.md#npc-redress-meitou-only)). |
 | `--town-guard-respawn <hours>` | 0-2400 | `72` (0 disables) | With `--server`: replace missing town guards ([town recovery](simulation.md#town-recovery)). |
 | `--police-respawn <hours>` | 0-2400 | `48` (0 disables) | With `--server`: replace police chiefs and bounty collectors ([town recovery](simulation.md#town-recovery)). |
-| `--civilian-respawn <hours>` | 0-2400 | `12` (0 disables) | With `--server`: restore one missing civilian per eligible town each interval ([town recovery](simulation.md#town-recovery)). |
+| `--civilian-respawn <hours>` | 0-2400 | `8` (0 disables) | With `--server`: restore one missing civilian per eligible town each interval ([town recovery](simulation.md#town-recovery)). |
 | `--npc-prosthetics <hours>` | 0-2400 | `72` (0 disables) | With `--server`: fit prosthetics to NPCs with missing limbs ([town recovery](simulation.md#town-recovery)). |
 | `--npc-return-home <hours>` | 0-2400 | `24` (0 disables) | With `--server`: return stranded town residents after inactivity ([town recovery](simulation.md#town-recovery)). |
 | `--prisoner-decay <hours>` | 0-2400 | `12` (0 disables) | With `--server`: remove dead NPC prisoners from cages ([town recovery](simulation.md#town-recovery)). |
@@ -351,10 +352,10 @@ When an option maps to a settings row, it overrides that setting for the current
 | `--water-waves <n>` | `128` or `256` | `256` | Wave resolution of the Meitou water: the texels a side of each of its four wave maps (Graphics > Water: Water wave resolution, startup only). `--water-ocean <n>`, its old name, is still taken (`64` runs `128`). |
 | `--water-reflection <0..4>` | `0` to `4` | `4` | Water reflection detail (`0` = sky only, `4` = includes trees and rocks). |
 | `--reflection-samples <n>` | samples | `4` | Samples per texel for half-res reflections (Reflection samples: off, 2x, 4x, 8x, live). |
-| `--texture-quality <0..4>` | `0` to `4` | `0` | Drops `n` top mip levels from compressed textures (`0` = full resolution). |
-| `--character-texture-quality <0..4>` | `0` to `4` | `--texture-quality` | Overrides texture mip drop for character textures only. |
-| `--terrain-texture-quality <0..4>` | `0` to `4` | `--texture-quality` | Overrides texture mip drop for terrain textures only. |
-| `--object-texture-quality <0..4>` | `0` to `4` | `--texture-quality` | Overrides texture mip drop for building and object textures only. |
+| `--texture-quality <0..4>` | `0` to `4` | `0` | Drops `n` top mip levels from compressed textures (`0` = full resolution). Applies to this run only (not saved). |
+| `--character-texture-quality <0..4>` | `0` to `4` | `--texture-quality` | Overrides texture mip drop for character textures only. Applies to this run only (not saved). |
+| `--terrain-texture-quality <0..4>` | `0` to `4` | `--texture-quality` | Overrides texture mip drop for terrain textures only. Applies to this run only (not saved). |
+| `--object-texture-quality <0..4>` | `0` to `4` | `--texture-quality` | Overrides texture mip drop for building and object textures only. Applies to this run only (not saved). |
 | `--anisotropy <n>` | `1` to `16` | `16` | Maximum anisotropic texture filtering. |
 | `--shadow-quality <0\|1\|2>` | `0`, `1`, or `2` | `2` | Shadow map resolution: `1024`, `2048`, or `4096`. |
 | `--shadow-range <u>` | units (`0` = off) | `5000` (`10000` with Meitou shadows) | Shadow draw distance, clamped to `1000..9000` (or `1000..15000` with Meitou shadows). |

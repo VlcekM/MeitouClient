@@ -4003,7 +4003,7 @@ Dedicated server rules in [server config](dedicated-server.md#server-config). Ti
   destroyed buildings, traders and pending platoons are skipped. Living squad members count even when unconscious or captive.
 - A town replaces missing military and law enforcement guards after `townGuardRespawn` (72). Bounty and bail dialogue posts and law enforcement
   leaders use `policeRespawn` (48). Dead unique officers go through the unique respawn registry. Other uniques retain their own rules.
-  Each eligible town restores one missing civilian every `civilianRespawn` hours (12 by default, up to two per game day).
+  Each eligible town restores one missing civilian every `civilianRespawn` hours (8 by default, up to three per game day).
   Each group times its first observed shortage independently.
 - Each missing or permanently crushed NPC limb gets the cheapest compatible prosthetic by base price after `npcProsthetics` (72).
   No regrowth. Combat, captivity and being carried delay fitting. Existing prosthetics stay equipped.

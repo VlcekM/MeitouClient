@@ -18,6 +18,10 @@ public sealed record ServerScaling
     /// Prevent hostile campaigns against offline factions.
     /// </summary>
     public bool NoOfflineRaids { get; init; }
+    /// <summary>
+    /// Spawn hostile raids outside the target player outpost when the countdown ends.
+    /// </summary>
+    public bool LocalRaidSpawns { get; init; }
 
     /// <summary>
     /// Prevent declaring war on (or provoking war against) offline human factions (<c>--no-offline-war</c>; docs/simulation.md "War and peace").
@@ -284,7 +288,7 @@ public sealed record ServerScaling
     /// <summary>
     /// Replenish missing civilian residents after this many game hours (0 disables).
     /// </summary>
-    public float CivilianRespawnHours { get; init; } = 12;
+    public float CivilianRespawnHours { get; init; } = 8;
 
     /// <summary>
     /// Fit prosthetics to NPCs with missing limbs after this many game hours (0 disables).
