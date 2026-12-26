@@ -95,7 +95,8 @@ public sealed class PropertyUpkeep
 
         decimal rate = Rate(rules.TownPropertyUpkeepPercent);
         var prices = OutpostPrices.For(world);
-        if (rate == 0 && prices is null || !world.Players.AnyPresent()) return;
+        if (rate == 0 && prices is null) return;
+        if (!rules.OfflineUpkeep && !world.Players.AnyPresent()) return;
 
         _charges.Clear();
         if (rate > 0) CollectHouses(world, data, rate);
@@ -103,7 +104,8 @@ public sealed class PropertyUpkeep
 
         foreach (var faction in world.Players.Factions)
         {
-            if (!faction.Exists || faction.Dissolved || !world.Players.HasOnlineMember(faction)) continue;
+            if (!faction.Exists || faction.Dissolved) continue;
+            if (!rules.OfflineUpkeep && !world.Players.HasOnlineMember(faction)) continue;
 
             ApplyPropertyUpkeep(world, faction, HouseReclaims.IdOf(data, faction.Index), days);
         }

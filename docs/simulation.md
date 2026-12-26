@@ -1812,8 +1812,8 @@ does not ask, and houses held over the cap stay. Only built: no live run and no 
 (a bought or admin-placed town house, or a plot, [eminent domain](#eminent-domain)) is listed for rent at a rent per game day
 (`ListHouseForRentCommand`, the market listing's `Rent`). Renting it (`RentListedHouseCommand`) pays the first day and hands it to the tenant with
 `PropertyTransfers.Give`, so doors, beds, storages, jobs and a held outpost's gates serve the tenant as an owner; no deed is written.
-- **Rent.** Taken from the tenant's money for the landlord every 24 game hours, online or not. One it cannot pay is retried each tick and posted to
-  both once; 24 game hours after it fell due the house goes back.
+- **Rent.** Taken from the tenant's money for the landlord every 24 game hours (online or offline unless `noOfflineRent` skips offline due dates).
+  One it cannot pay is retried each tick and posted to both once; `rentGraceHours` (default 24) game hours after it fell due the house goes back.
 - **Ending.** The tenant hands it back at once, no refund (`EndLeaseCommand`). The landlord gives the server's reclaim notice and refunds the unused
   part of the day when it runs out. A dissolved or replaced tenant (index and id) gives it back; a gone landlord leaves it to the tenant. The
   house goes back with what is in it, the tenant's furniture and storages included (`PropertyScope.OfLease`, found without landlords too).
@@ -1833,7 +1833,7 @@ combo rentals inside player-owned buildings or outposts.
   (`SetInnRentCommand`, 0 unlists), and may link storage chests in the same building/outpost to a bed (`LinkInnChestCommand`) so both rent as one
   combo.
 - **Renting and billing.** Another human faction rents the unit (`RentInnUnitCommand`), paying the first 24 game hours; rent auto-renews every 24
-  hours with a 24-hour grace period (`GraceHours`). The tenant ends the lease at once without refund (`EndInnLeaseCommand`); the landlord gives
+  hours (skipping offline due dates with `noOfflineRent`) with a `rentGraceHours` grace period (default 24, `GraceHours`). The tenant ends the lease at once without refund (`EndInnLeaseCommand`); the landlord gives
   `reclaimNotice` hours of notice and refunds the unused part of the day when it expires. Leftover items in rented chests stay with the owner on
   expiry; any non-allowed sleeper is woken and non-allowed container windows closed.
 - **Access.** While leased, only the tenant faction may sleep in the bed or open/put/take/arrange the chest (`PlayerRoster.MayUse`,
@@ -3768,7 +3768,7 @@ Dedicated servers charge `townPropertyUpkeep` (default 2%, 0 disables) on the re
 once per game day. This includes registered purchases, takeovers and admin-placed town houses. A leased house bills its landlord.
 Separately, `outpostUpkeep` charges a fixed daily price per active player-built outpost at its current tier. Clans defaults to
 250, 500, 1000 and 2000 cats for tiers 0 through 3. Other modes default to zero. Hibernated outposts and placed towns are excluded.
-Both fees apply only to factions with at least one online member at midnight.
+Both fees apply only to factions with at least one online member at midnight, unless `offlineUpkeep` is enabled.
 Sellers receive the full price for counter sales and filled purchase orders, including in player towns.
 
 - `Construction/PropertyUpkeep` initializes without charging, then bills elapsed days at midnight. Fractional cats carry per faction.

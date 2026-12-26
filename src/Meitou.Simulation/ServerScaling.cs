@@ -184,6 +184,21 @@ public sealed record ServerScaling
     public OutpostPrices? OutpostUpkeep { get; init; }
 
     /// <summary>
+    /// Charge property and outpost upkeep at midnight even when the faction has no online member (<c>--offline-upkeep</c>; default off).
+    /// </summary>
+    public bool OfflineUpkeep { get; init; }
+
+    /// <summary>
+    /// Skip recurring house lease and inn rental charges when the tenant has no online member (<c>--no-offline-rent</c>; default off).
+    /// </summary>
+    public bool NoOfflineRent { get; init; }
+
+    /// <summary>
+    /// Game hours an overdue house lease or inn rental rent is retried before ending (<c>--rent-grace-hours</c>; default 24, 0 ends immediately).
+    /// </summary>
+    public float RentGraceHours { get; init; } = (float)Construction.HouseLeases.GraceHours;
+
+    /// <summary>
     /// Former trader time limit switch retained for mods built against 0.39.1. Shared traders ignore it.
     /// </summary>
     public bool TraderTimeLimit { get; init; }

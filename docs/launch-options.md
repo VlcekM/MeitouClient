@@ -82,6 +82,9 @@ Parsed in `src/Meitou.Game/Host/GameOptions.cs` and `Program.cs`. Any flags not 
 | `--town-house-buyback <percent>` | 0-100 | `75` (0 disables) | With `--server`, share of the current city price paid for [house returns](simulation.md#property-upkeep). |
 | `--outpost-upkeep <t0,t1,t2,t3>` | Four non-negative integers or `0` to disable | `250,500,1000,2000` in Clans, otherwise `0` | With `--server`, [daily cats per outpost by tier](simulation.md#property-upkeep). |
 | `--town-property-upkeep <percent>` | 0-100 | `2` (0 disables) | With `--server`: daily percentage upkeep per in-game day on player-owned NPC-town real estate from reference value ([property upkeep](simulation.md#property-upkeep)). |
+| `--offline-upkeep` | | off | With `--server`: charge NPC-town property and outpost upkeep at midnight even when the faction has no online member ([property upkeep](simulation.md#property-upkeep)). |
+| `--no-offline-rent` | | off | With `--server`: skip recurring house lease and inn rental charges when the tenant has no online member ([renting](simulation.md#renting)). |
+| `--rent-grace-hours <hours>` | 0-2400 | `24` (0 immediate) | With `--server`: game hours an overdue house lease or inn rental rent is retried before ending ([renting](simulation.md#renting)). |
 | `--per-player-vendor-cats` | | off | With `--server`: each player faction trades with its own share of a trader's purse; without it all share one, as in the game ([per-player vendor cats](simulation.md#per-player-vendor-cats-meitou-only)). |
 | `--vendor-respawn` | | off | With `--server`: a town shop whose vendor is dead, caged or carried off for a game day gets a new one, and the old one trades no more ([vendor respawn](simulation.md#vendor-respawn-meitou-only)). |
 | `--boss-attack-slots <n>` | 1-5 | `1` | With `--server`, maximum simultaneous melee attackers per NPC boss. Replaces the normal count including race bonuses. A swinging or staggered boss still has one slot. |

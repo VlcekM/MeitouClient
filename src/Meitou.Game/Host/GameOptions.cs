@@ -180,6 +180,21 @@ sealed class GameOptions
     public Simulation.OutpostPrices? OutpostUpkeep { get; set; }
 
     /// <summary>
+    /// Charge property and outpost upkeep at midnight even when the faction has no online member (<c>--offline-upkeep</c>).
+    /// </summary>
+    public bool OfflineUpkeep { get; set; }
+
+    /// <summary>
+    /// Skip recurring house lease and inn rental charges when the tenant has no online member (<c>--no-offline-rent</c>).
+    /// </summary>
+    public bool NoOfflineRent { get; set; }
+
+    /// <summary>
+    /// Game hours an overdue house lease or inn rental rent is retried before ending (<c>--rent-grace-hours</c>); null: the default (24).
+    /// </summary>
+    public float? RentGraceHours { get; set; }
+
+    /// <summary>
     /// Share of the NPC town's house price paid to sellers, in percent.
     /// </summary>
     public float TownHouseBuyback { get; set; } = Simulation.ServerScaling.Default.TownHouseBuybackPercent;
@@ -982,6 +997,9 @@ sealed class GameOptions
           --suspend-abandoned-shops  with --server: suspend shops of inactive or dissolved factions using --abandoned-house-reclaim days
           --outpost-upkeep <a,b,c,d> with --server: daily cats per outpost tier 0-3 (Clans default 250,500,1000,2000, otherwise 0)
           --town-property-upkeep <pct> with --server: daily % upkeep on player-owned NPC-town real estate, 0-100 (default 2, 0 disables)
+          --offline-upkeep           with --server: charge property and outpost upkeep even when the faction is offline
+          --no-offline-rent          with --server: skip recurring house and inn rent while the tenant is offline
+          --rent-grace-hours <hours> with --server: game hours an overdue rent is retried before ending, 0-2400 (default 24, 0 immediate)
           --town-house-buyback <pct> with --server: NPC town buyback percentage of house price, 0-100 (default 75, 0 disables)
           --per-player-vendor-cats   with --server: each player faction trades with its own share of a trader's purse (docs/simulation.md)
           --boss-attack-slots <n>   with --server: simultaneous melee attackers per NPC boss, 1-5 (default 1)
@@ -1454,6 +1472,15 @@ sealed class GameOptions
                 break;
             case "--town-property-upkeep":
                 g.TownPropertyUpkeep = ParseTaxPercent(Next(), a);
+                break;
+            case "--offline-upkeep":
+                g.OfflineUpkeep = true;
+                break;
+            case "--no-offline-rent":
+                g.NoOfflineRent = true;
+                break;
+            case "--rent-grace-hours":
+                g.RentGraceHours = ParseRespawnHours(Next(), a);
                 break;
             case "--town-house-buyback":
                 g.TownHouseBuyback = ParseTaxPercent(Next(), a);
@@ -1929,6 +1956,9 @@ sealed class GameOptions
             SuspendAbandonedShops = SuspendAbandonedShops,
             TownPropertyUpkeepPercent = TownPropertyUpkeep,
             OutpostUpkeep = OutpostUpkeep,
+            OfflineUpkeep = OfflineUpkeep,
+            NoOfflineRent = NoOfflineRent,
+            RentGraceHours = RentGraceHours ?? defaults.RentGraceHours,
             TownHouseBuybackPercent = TownHouseBuyback,
             PerPlayerVendorCats = PerPlayerVendorCats,
             BossAttackSlots = BossAttackSlots,

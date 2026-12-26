@@ -534,6 +534,12 @@ public sealed class InnRentals
     void Charge(World world, string primary, Lease lease)
     {
         var tenant = world.Players.Of(lease.Tenant)!;
+        if (HouseLeases.SkipOfflineCharge(world, tenant, lease.Warned))
+        {
+            _leases[primary] = lease with { Due = HouseLeases.NextDueAfter(lease.Due, world.GameHours) };
+            return;
+        }
+
         var landlord = world.Players.Of(lease.Landlord)!;
         if (tenant.Money >= lease.Rent)
         {
@@ -550,7 +556,8 @@ public sealed class InnRentals
             return;
         }
 
-        if (world.GameHours >= lease.Due + GraceHours)
+        double grace = HouseLeases.EffectiveGraceHours(world);
+        if (world.GameHours >= lease.Due + grace)
         {
             EndLease(world, primary, lease, refund: false, Loc.Tr("The lease of {1} ended: the rent was not paid.", lease.Name));
             return;
@@ -560,7 +567,7 @@ public sealed class InnRentals
 
         _leases[primary] = lease with { Warned = true };
         Tell(world, lease, Loc.Tr("The rent of c.{1,num} for {2} is overdue; the lease ends in {3,num} hours unless it is paid.",
-            lease.Rent, lease.Name, GraceHours));
+            lease.Rent, lease.Name, grace));
     }
 
     /// <summary>
