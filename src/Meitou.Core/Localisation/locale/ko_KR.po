@@ -13220,3 +13220,48 @@ msgstr "시뮬레이션 감속"
 
 msgid "Drops the simulation to 15 ticks per game second under heavy load: smoother frame rates at high speeds in crowds, but coarser physics, combat and AI steps while active."
 msgstr "부하가 높을 때 시뮬레이션을 게임 내 초당 15틱으로 낮춥니다. 인파 속 고속 배속에서 프레임이 더 부드러워지지만, 작동 중에는 물리, 전투, AI 단계가 거칠어집니다."
+
+msgid "Camera leash"
+msgstr "카메라 범위 제한"
+
+msgid "{1,num}% / day"
+msgstr "{1,num}% / 일"
+
+msgid "Clans & Squads"
+msgstr "클랜 및 분대"
+
+msgid "Each player leads their own faction ({1} characters per player on this server). Use the Clan tab to invite players, promote leaders, or split off with selected characters; delegate per-squad control in Squads."
+msgstr "각 플레이어는 자신의 세력을 이끕니다(이 서버에서는 플레이어당 {1}명). 클랜 탭에서 플레이어를 초대하고 리더를 임명하거나 선택한 캐릭터로 독립할 수 있으며, 분대 탭에서 분대별 조작 권한을 위임할 수 있습니다."
+
+msgid "Trade, Shops & Market"
+msgstr "거래, 상점 및 시장"
+
+msgid "Right-click another player to barter Cats and items directly. Build a Shop Counter with linked Shop Stock and a Shop Sign to sell or post Buy Orders, and browse worldwide shops, orders, and listings in the Market tab. Servers may expire idle orders, hide unfunded ones, or cap NPC prices."
+msgstr "다른 플레이어를 우클릭해 캣과 아이템을 직접 교환할 수 있습니다. 상점 카운터에 연결된 재고 보관함과 간판을 설치해 판매하거나 구매 주문을 등록하고, 시장 탭에서 전 세계 상점·주문·매물을 살펴보세요. 서버에 따라 장기 미사용 주문 만료, 자금 부족 주문 숨김, NPC 가격 상한이 적용될 수 있습니다."
+
+msgid "Renting & Property"
+msgstr "임대 및 부동산"
+
+msgid "List town houses, outpost plots, or inn beds and chests for daily rent, set four-tier building access, or click Give to transfer property. Inactive city houses and empty outposts can be reclaimed, and servers may cap houses per town or block road building."
+msgstr "도시 주택, 전초기지 부지, 여관 침대와 상자를 일일 임대로 등록하고 4단계 건물 접근 권한을 설정하거나 양도 버튼으로 소유권을 넘길 수 있습니다. 장기 미접속 도시 주택과 빈 전초기지는 회수될 수 있으며, 도시별 주택 상한이나 도로 건축 제한이 적용될 수 있습니다."
+
+msgid "Coalitions & PvP"
+msgstr "연합 및 PvP"
+
+msgid "Form Coalitions on the Faction tab to share allies, building repairs, Coalition chat, map pins, and boss loot claims; hold Alt and drag to drop world pings. Declare war or peace in Factions (Mutual War needs both sides; PvP zones allow open combat), or right-click a friendly player to spar or offer a consensual pick-up."
+msgstr "세력 탭에서 연합을 결성하면 동맹, 건물 수리, 연합 채팅, 지도 핀, 보스 전리품 권한을 공유하며, Alt를 누른 채 드래그해 월드 핑을 찍을 수 있습니다. 세력 탭에서 선전포고나 평화를 제안할 수 있고(상호 전쟁은 양측 동의 필요, PvP 구역은 자유 전투), 우호 플레이어를 우클릭해 대련하거나 합의된 들기를 요청할 수 있습니다."
+
+msgid "By default, one fighter at a time attacks a boss in melee and bosses leash at 500 m from home. Deal over half the damage as a faction or Coalition for temporary exclusive loot and carry rights. Servers can adjust slots, leash, guards, respawns, re-gearing, and stealth-KO protection."
+msgstr "기본적으로 보스는 근접전에서 한 번에 한 명만 공격할 수 있으며, 거점에서 500m 벗어나면 복귀합니다. 세력이나 연합이 전체 피해의 절반 이상을 입히면 쓰러진 보스의 전리품과 운반 권한을 일정 시간 독점합니다. 서버에서 공격 슬롯, 추적 거리, 호위, 재생성, 장비 재착용, 은신 기절 보호를 조정할 수 있습니다."
+
+msgid "Switch between Global, Faction, Coalition, Local, and custom channels, mention players with @name, or share map pins; servers can allow Global opt-out and highlight Meitou-weapon carriers. Proximity voice carries nearby speech with distance falloff; use /players to mute anyone."
+msgstr "전체, 세력, 연합, 지역 및 사용자 지정 채널을 전환하고 @이름으로 멘션하거나 지도 핀을 공유할 수 있습니다. 서버에서 전체 채팅 나가기나 메이토 무기 보유자 강조를 지원할 수 있습니다. 근접 음성 채팅은 거리 감쇠와 함께 전달되며 /players로 누구나 음소거할 수 있습니다."
+
+msgid "Offline & World Rules"
+msgstr "오프라인 및 월드 규칙"
+
+msgid "On logout, characters leave at once in towns or your base, or after a combat timer elsewhere; servers can freeze offline factions, block offline raids and wars, and open offline cages. Game speed is voted, cameras default to faction leash, and servers can enable town recovery, daily restock, per-player vendor Cats, learn-in-place blueprints, and loot or nest respawns."
+msgstr "로그아웃 시 도시나 본인 기지에서는 즉시, 그 외에서는 전투 타이머 후 캐릭터가 월드에서 퇴장합니다. 서버는 오프라인 세력 동결, 오프라인 습격·선전포고 차단, 오프라인 우리 해제를 켤 수 있습니다. 게임 속도는 투표로 정하고 카메라는 기본으로 세력 주변에 묶이며, 도시 복구, 일일 재입고, 플레이어별 상인 자금, 현장 설계도 습득, 전리품·둥지 재생성이 켜질 수 있습니다."
+
+msgid "Type /unstuck in chat to move selected characters out of terrain or another player's outpost to the nearest safe spot. If wiped out or starting over, use Restart Clan in the pause menu to found a fresh faction."
+msgstr "채팅에 /unstuck을 입력하면 선택한 캐릭터를 지형이나 타인의 전초기지에서 가장 가까운 안전 지점으로 이동합니다. 전멸했거나 새로 시작하려면 일시정지 메뉴의 클랜 재시작을 사용하세요."

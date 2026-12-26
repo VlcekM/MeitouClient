@@ -13225,3 +13225,48 @@ msgstr "Simulations-Herunterschaltung"
 
 msgid "Drops the simulation to 15 ticks per game second under heavy load: smoother frame rates at high speeds in crowds, but coarser physics, combat and AI steps while active."
 msgstr "Senkt die Simulation unter hoher Last auf 15 Ticks pro Spielsekunde: flüssigere Bildraten bei hoher Geschwindigkeit in Menschenmengen, aber gröbere Physik-, Kampf- und KI-Schritte, solange aktiv."
+
+msgid "Camera leash"
+msgstr "Kamera-Leine"
+
+msgid "{1,num}% / day"
+msgstr "{1,num} % / Tag"
+
+msgid "Clans & Squads"
+msgstr "Clans & Trupps"
+
+msgid "Each player leads their own faction ({1} characters per player on this server). Use the Clan tab to invite players, promote leaders, or split off with selected characters; delegate per-squad control in Squads."
+msgstr "Jeder Spieler führt seine eigene Fraktion ({1} Charaktere pro Spieler auf diesem Server). Über den Clan-Tab kannst du Spieler einladen, Anführer ernennen oder dich mit ausgewählten Charakteren abspalten; die Kontrolle einzelner Trupps vergibst du im Trupps-Tab."
+
+msgid "Trade, Shops & Market"
+msgstr "Handel, Läden & Markt"
+
+msgid "Right-click another player to barter Cats and items directly. Build a Shop Counter with linked Shop Stock and a Shop Sign to sell or post Buy Orders, and browse worldwide shops, orders, and listings in the Market tab. Servers may expire idle orders, hide unfunded ones, or cap NPC prices."
+msgstr "Klicke einen anderen Spieler rechts an, um Cats und Gegenstände direkt zu tauschen. Baue eine Ladentheke mit verknüpftem Ladenlager und Ladenschild, um zu verkaufen oder Kaufaufträge zu erstellen, und durchsuche im Markt-Tab weltweite Läden, Aufträge und Angebote. Server können inaktive Aufträge ablaufen lassen, ungedeckte ausblenden oder NPC-Preise begrenzen."
+
+msgid "Renting & Property"
+msgstr "Miete & Eigentum"
+
+msgid "List town houses, outpost plots, or inn beds and chests for daily rent, set four-tier building access, or click Give to transfer property. Inactive city houses and empty outposts can be reclaimed, and servers may cap houses per town or block road building."
+msgstr "Stelle Stadthäuser, Außenposten-Grundstücke oder Gasthausbetten und -truhen zur Tagesmiete ein, lege vierstufige Gebäudezugriffe fest oder klicke auf Übergeben, um Eigentum zu übertragen. Inaktive Stadthäuser und leere Außenposten können zurückgefordert werden, und Server können Häuser pro Stadt begrenzen oder Straßenbau verbieten."
+
+msgid "Coalitions & PvP"
+msgstr "Koalitionen & PvP"
+
+msgid "Form Coalitions on the Faction tab to share allies, building repairs, Coalition chat, map pins, and boss loot claims; hold Alt and drag to drop world pings. Declare war or peace in Factions (Mutual War needs both sides; PvP zones allow open combat), or right-click a friendly player to spar or offer a consensual pick-up."
+msgstr "Bilde im Fraktionen-Tab Koalitionen, um Verbündete, Gebäudereparaturen, Koalitionschat, Kartenmarkierungen und Bossbeute-Ansprüche zu teilen; halte Alt und ziehe, um Welt-Pings zu setzen. Erkläre unter Fraktionen Krieg oder Frieden (Gegenseitiger Krieg braucht beide Seiten; PvP-Zonen erlauben freien Kampf) oder klicke einen freundlichen Spieler rechts an, um zu sparren oder einvernehmliches Tragen anzubieten."
+
+msgid "By default, one fighter at a time attacks a boss in melee and bosses leash at 500 m from home. Deal over half the damage as a faction or Coalition for temporary exclusive loot and carry rights. Servers can adjust slots, leash, guards, respawns, re-gearing, and stealth-KO protection."
+msgstr "Standardmäßig greift immer nur ein Kämpfer einen Boss im Nahkampf an, und Bosse kehren ab 500 m Entfernung von zu Hause um. Verursache als Fraktion oder Koalition über die Hälfte des Schadens für zeitweilig exklusive Plünder- und Tragerechte. Server können Plätze, Reichweite, Wachen, Respawns, Neuausrüstung und Schutz vor Schleich-K.O. anpassen."
+
+msgid "Switch between Global, Faction, Coalition, Local, and custom channels, mention players with @name, or share map pins; servers can allow Global opt-out and highlight Meitou-weapon carriers. Proximity voice carries nearby speech with distance falloff; use /players to mute anyone."
+msgstr "Wechsle zwischen Global-, Fraktions-, Koalitions-, Lokal- und eigenen Kanälen, erwähne Spieler mit @Name oder teile Kartenpunkte; Server können das Ausblenden von Global erlauben und Träger von Meitou-Waffen hervorheben. Der Umgebungs-Sprachchat überträgt nahe Stimmen mit Entfernungsabfall; mit /players kannst du jeden stummschalten."
+
+msgid "Offline & World Rules"
+msgstr "Offline- & Weltregeln"
+
+msgid "On logout, characters leave at once in towns or your base, or after a combat timer elsewhere; servers can freeze offline factions, block offline raids and wars, and open offline cages. Game speed is voted, cameras default to faction leash, and servers can enable town recovery, daily restock, per-player vendor Cats, learn-in-place blueprints, and loot or nest respawns."
+msgstr "Beim Ausloggen verlassen Charaktere die Welt sofort in Städten oder deiner Basis, sonst nach einem Kampf-Timer; Server können Offline-Fraktionen einfrieren, Offline-Überfälle und -Kriege blockieren sowie Offline-Käfige öffnen. Die Spielgeschwindigkeit wird abgestimmt, Kameras sind standardmäßig an die Fraktion gebunden, und Server können Stadterholung, tägliche Warenauffüllung, Händler-Cats pro Spieler, direktes Lesen von Bauplänen sowie Beute- oder Nest-Respawns aktivieren."
+
+msgid "Type /unstuck in chat to move selected characters out of terrain or another player's outpost to the nearest safe spot. If wiped out or starting over, use Restart Clan in the pause menu to found a fresh faction."
+msgstr "Gib /unstuck im Chat ein, um ausgewählte Charaktere aus Gelände oder dem Außenposten eines anderen Spielers an den nächsten sicheren Ort zu versetzen. Nach einer Auslöschung oder für einen Neuanfang nutze Clan neu starten im Pausenmenü."

@@ -14027,3 +14027,48 @@ msgstr "模拟降频"
 
 msgid "Drops the simulation to 15 ticks per game second under heavy load: smoother frame rates at high speeds in crowds, but coarser physics, combat and AI steps while active."
 msgstr "高负载时将模拟降至每游戏秒 15 刻：人群中倍速运行帧率更平稳，但生效期间物理、战斗和 AI 步进会变粗略。"
+
+msgid "Camera leash"
+msgstr "镜头范围限制"
+
+msgid "{1,num}% / day"
+msgstr "{1,num}% / 天"
+
+msgid "Clans & Squads"
+msgstr "氏族与小队"
+
+msgid "Each player leads their own faction ({1} characters per player on this server). Use the Clan tab to invite players, promote leaders, or split off with selected characters; delegate per-squad control in Squads."
+msgstr "每位玩家都领导自己的阵营（本服务器每位玩家上限 {1} 名角色）。可在氏族标签页邀请玩家、任命首领或带领选中角色另立门户，并在小队标签页委派各小队的控制权。"
+
+msgid "Trade, Shops & Market"
+msgstr "交易、商店与市场"
+
+msgid "Right-click another player to barter Cats and items directly. Build a Shop Counter with linked Shop Stock and a Shop Sign to sell or post Buy Orders, and browse worldwide shops, orders, and listings in the Market tab. Servers may expire idle orders, hide unfunded ones, or cap NPC prices."
+msgstr "右键点击其他玩家可直接交易开币和物品。建造商店柜台并关联货架和招牌即可售卖或发布收购单，在市场标签页可浏览全服商店、收购单与房产。服务器可能会让闲置订单过期、隐藏无资金订单或限制 NPC 收购价。"
+
+msgid "Renting & Property"
+msgstr "租赁与房产"
+
+msgid "List town houses, outpost plots, or inn beds and chests for daily rent, set four-tier building access, or click Give to transfer property. Inactive city houses and empty outposts can be reclaimed, and servers may cap houses per town or block road building."
+msgstr "可将城镇房屋、前哨地块或旅馆床铺与箱子按日出租，设置四级建筑权限，或点击转让移交房产。长期不活跃的城镇房屋和空置前哨可能被回收，服务器也可能限制每城购房数或禁止在道路旁建造。"
+
+msgid "Coalitions & PvP"
+msgstr "联盟与 PvP"
+
+msgid "Form Coalitions on the Faction tab to share allies, building repairs, Coalition chat, map pins, and boss loot claims; hold Alt and drag to drop world pings. Declare war or peace in Factions (Mutual War needs both sides; PvP zones allow open combat), or right-click a friendly player to spar or offer a consensual pick-up."
+msgstr "在阵营标签页组建联盟，共享盟友、建筑修理、联盟聊天、地图标记和首领战利品归属；按住 Alt 拖动可发送地图信号。可在阵营页宣战或议和（双向宣战需双方同意；PvP 区允许自由交战），右键友好玩家可切磋或发起自愿背负。"
+
+msgid "By default, one fighter at a time attacks a boss in melee and bosses leash at 500 m from home. Deal over half the damage as a faction or Coalition for temporary exclusive loot and carry rights. Servers can adjust slots, leash, guards, respawns, re-gearing, and stealth-KO protection."
+msgstr "默认情况下，近战同时仅限一名角色攻击首领，首领离开老巢超过 500 米会撤回。阵营或联盟造成过半总伤害即可获得倒地首领的限时专属搜刮与背负权。服务器可调整攻击槽位、脱战距离、护卫、刷新、补装与潜行击晕保护。"
+
+msgid "Switch between Global, Faction, Coalition, Local, and custom channels, mention players with @name, or share map pins; servers can allow Global opt-out and highlight Meitou-weapon carriers. Proximity voice carries nearby speech with distance falloff; use /players to mute anyone."
+msgstr "可在全服、阵营、联盟、本地及自定义频道间切换，用 @名称 提及玩家或分享地图坐标；服务器可允许退出全服频道并高亮持有铭刀武器的玩家。近距离语音随距离衰减，输入 /players 可随时静音。"
+
+msgid "Offline & World Rules"
+msgstr "离线与世界规则"
+
+msgid "On logout, characters leave at once in towns or your base, or after a combat timer elsewhere; servers can freeze offline factions, block offline raids and wars, and open offline cages. Game speed is voted, cameras default to faction leash, and servers can enable town recovery, daily restock, per-player vendor Cats, learn-in-place blueprints, and loot or nest respawns."
+msgstr "下线时，城镇或自家基地内的角色会立即离场，其他地方需等待战斗计时结束；服务器可冻结离线阵营、阻止离线袭击与宣战并开启离线牢笼。游戏速度由投票决定，镜头默认限制在阵营附近，服务器还可启用城镇恢复、每日补货、独立商人资金、就地学习蓝图以及战利品或巢穴刷新。"
+
+msgid "Type /unstuck in chat to move selected characters out of terrain or another player's outpost to the nearest safe spot. If wiped out or starting over, use Restart Clan in the pause menu to found a fresh faction."
+msgstr "在聊天栏输入 /unstuck 可将选中角色从地形或他人前哨移至最近的安全位置。若全灭或想重开，可在暂停菜单选择重启氏族以建立新阵营。"

@@ -13224,3 +13224,48 @@ msgstr "Ralentissement de la simulation"
 
 msgid "Drops the simulation to 15 ticks per game second under heavy load: smoother frame rates at high speeds in crowds, but coarser physics, combat and AI steps while active."
 msgstr "Abaisse la simulation à 15 ticks par seconde de jeu sous forte charge : fréquence d'images plus fluide à grande vitesse dans la foule, mais pas de physique, de combat et d'IA plus grossiers tant qu'elle est active."
+
+msgid "Camera leash"
+msgstr "Laisse de caméra"
+
+msgid "{1,num}% / day"
+msgstr "{1,num} % / jour"
+
+msgid "Clans & Squads"
+msgstr "Clans et escouades"
+
+msgid "Each player leads their own faction ({1} characters per player on this server). Use the Clan tab to invite players, promote leaders, or split off with selected characters; delegate per-squad control in Squads."
+msgstr "Chaque joueur dirige sa propre faction ({1} personnages par joueur sur ce serveur). Utilisez l'onglet Clan pour inviter des joueurs, promouvoir des chefs ou fonder un nouveau clan avec les personnages sélectionnés ; déléguez le contrôle par escouade dans Escouades."
+
+msgid "Trade, Shops & Market"
+msgstr "Échange, boutiques et marché"
+
+msgid "Right-click another player to barter Cats and items directly. Build a Shop Counter with linked Shop Stock and a Shop Sign to sell or post Buy Orders, and browse worldwide shops, orders, and listings in the Market tab. Servers may expire idle orders, hide unfunded ones, or cap NPC prices."
+msgstr "Faites un clic droit sur un autre joueur pour troquer directement des Cats et des objets. Construisez un comptoir avec stock lié et enseigne pour vendre ou publier des ordres d'achat, et parcourez les boutiques, ordres et annonces du monde dans l'onglet Marché. Les serveurs peuvent faire expirer les ordres inactifs, masquer ceux sans fonds ou plafonner les prix PNJ."
+
+msgid "Renting & Property"
+msgstr "Location et propriétés"
+
+msgid "List town houses, outpost plots, or inn beds and chests for daily rent, set four-tier building access, or click Give to transfer property. Inactive city houses and empty outposts can be reclaimed, and servers may cap houses per town or block road building."
+msgstr "Mettez en location journalière maisons de ville, terrains d'avant-poste ou lits et coffres d'auberge, réglez l'accès des bâtiments sur quatre niveaux ou cliquez sur Donner pour céder un bien. Les maisons inactives et avant-postes vides peuvent être repris, et les serveurs peuvent limiter le nombre de maisons par ville ou interdire la construction sur les routes."
+
+msgid "Coalitions & PvP"
+msgstr "Coalitions et JcJ"
+
+msgid "Form Coalitions on the Faction tab to share allies, building repairs, Coalition chat, map pins, and boss loot claims; hold Alt and drag to drop world pings. Declare war or peace in Factions (Mutual War needs both sides; PvP zones allow open combat), or right-click a friendly player to spar or offer a consensual pick-up."
+msgstr "Formez des coalitions dans l'onglet Faction pour partager alliés, réparations de bâtiments, chat de coalition, repères de carte et droits de butin de boss ; maintenez Alt et glissez pour placer des pings. Déclarez la guerre ou la paix dans Factions (la guerre mutuelle exige les deux camps ; les zones JcJ autorisent le combat libre), ou faites un clic droit sur un allié pour vous entraîner ou proposer un portage consenti."
+
+msgid "By default, one fighter at a time attacks a boss in melee and bosses leash at 500 m from home. Deal over half the damage as a faction or Coalition for temporary exclusive loot and carry rights. Servers can adjust slots, leash, guards, respawns, re-gearing, and stealth-KO protection."
+msgstr "Par défaut, un seul combattant à la fois attaque un boss au corps à corps et les boss font demi-tour au-delà de 500 m de chez eux. Infligez plus de la moitié des dégâts en faction ou coalition pour obtenir l'exclusivité temporaire du butin et du portage. Les serveurs peuvent ajuster emplacements, portée, gardes, réapparitions, rééquipement et protection contre l'assommage furtif."
+
+msgid "Switch between Global, Faction, Coalition, Local, and custom channels, mention players with @name, or share map pins; servers can allow Global opt-out and highlight Meitou-weapon carriers. Proximity voice carries nearby speech with distance falloff; use /players to mute anyone."
+msgstr "Basculez entre les canaux Global, Faction, Coalition, Local et personnalisés, mentionnez avec @nom ou partagez des repères de carte ; les serveurs peuvent permettre de quitter Global et mettre en évidence les porteurs d'armes Meitou. La voix de proximité porte les voix proches avec atténuation ; utilisez /players pour rendre quelqu'un muet."
+
+msgid "Offline & World Rules"
+msgstr "Hors ligne et règles du monde"
+
+msgid "On logout, characters leave at once in towns or your base, or after a combat timer elsewhere; servers can freeze offline factions, block offline raids and wars, and open offline cages. Game speed is voted, cameras default to faction leash, and servers can enable town recovery, daily restock, per-player vendor Cats, learn-in-place blueprints, and loot or nest respawns."
+msgstr "À la déconnexion, vos personnages quittent le monde aussitôt en ville ou dans votre base, ou après un délai de combat ailleurs ; les serveurs peuvent geler les factions hors ligne, bloquer raids et guerres hors ligne et ouvrir les cages hors ligne. La vitesse est votée, la caméra reste attachée à votre faction par défaut, et les serveurs peuvent activer reprise des villes, réassort quotidien, Cats de marchand par joueur, plans lus sur place et réapparition du butin ou des nids."
+
+msgid "Type /unstuck in chat to move selected characters out of terrain or another player's outpost to the nearest safe spot. If wiped out or starting over, use Restart Clan in the pause menu to found a fresh faction."
+msgstr "Tapez /unstuck dans le chat pour déplacer les personnages sélectionnés hors du terrain ou d'un avant-poste étranger vers le lieu sûr le plus proche. En cas d'anéantissement ou pour repartir à zéro, utilisez Redémarrer le clan dans le menu pause."

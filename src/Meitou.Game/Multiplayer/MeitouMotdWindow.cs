@@ -26,7 +26,7 @@ internal sealed class MeitouMotdWindow
     /// <summary>
     /// Layout dimensions in logical pixels.
     /// </summary>
-    const float HeaderHeight = 44f, FooterHeight = 52f, Pad = 16f, ColumnGap = 18f, LeftWidth = 420f, RulesHeight = 160f;
+    const float HeaderHeight = 44f, FooterHeight = 52f, Pad = 16f, ColumnGap = 18f, LeftWidth = 420f, RulesHeight = 236f;
 
     /// <summary>
     /// Right-column section heights in logical pixels (770 wide x 433 tall matches 16:9 screenshots cleanly).
@@ -223,18 +223,26 @@ internal sealed class MeitouMotdWindow
         var rules = snap.Rules;
         int cap = rules.CharactersPerPlayer > 0 ? rules.CharactersPerPlayer : ServerScaling.DefaultCharactersPerPlayer;
 
-        var rows = new List<(string Label, string Value, Vector4 Tone)>(5)
+        var rows = new List<(string Label, string Value, Vector4 Tone)>(10)
         {
             (Loc.Tr("Character limit"), Loc.Tr("{1} per player", cap), canvas.Tokens.PaperLight),
             (Loc.Tr("War rules"), rules.MutualWar ? Loc.Tr("Mutual war") : Loc.Tr("Open war"),
                 rules.MutualWar ? canvas.Tokens.Good : canvas.Tokens.BrassLight),
+            (Loc.Tr("PvP zone"), rules.PvpZone.Length > 0 ? rules.PvpZone : Loc.Tr("Disabled"),
+                rules.PvpZone.Length > 0 ? canvas.Tokens.BadBright : canvas.Tokens.GreyedBright),
             (Loc.Tr("Renting"), rules.Landlords ? Loc.Tr("Enabled") : Loc.Tr("Disabled"),
                 rules.Landlords ? canvas.Tokens.Good : canvas.Tokens.GreyedBright),
             (Loc.Tr("Player shops"), !snap.Viewer.NoPlayerShops ? Loc.Tr("Enabled") : Loc.Tr("Disabled"),
                 !snap.Viewer.NoPlayerShops ? canvas.Tokens.Good : canvas.Tokens.GreyedBright),
+            (Loc.Tr("Voice"), rules.VoiceChat ? Loc.Tr("Enabled") : Loc.Tr("Disabled"),
+                rules.VoiceChat ? canvas.Tokens.Good : canvas.Tokens.GreyedBright),
+            (Loc.Tr("Camera leash"), rules.ForceCameraLeash ? Loc.Tr("Enabled") : Loc.Tr("Disabled"),
+                rules.ForceCameraLeash ? canvas.Tokens.BrassLight : canvas.Tokens.Good),
         };
-        if (rules.PvpZone.Length > 0)
-            rows.Insert(2, (Loc.Tr("PvP zone"), rules.PvpZone, canvas.Tokens.BadBright));
+        if (rules.TownPropertyUpkeepPercent > 0)
+            rows.Add((Loc.Tr("Property upkeep"), Loc.Tr("{1,num}% / day", rules.TownPropertyUpkeepPercent), canvas.Tokens.BrassLight));
+        if (rules.LearnInPlace)
+            rows.Add((Loc.Tr("Learn in place"), Loc.Tr("Enabled"), canvas.Tokens.Good));
         if (rules.NoRoadBuilding)
             rows.Add((Loc.Tr("Road building"), Loc.Tr("Disabled"), canvas.Tokens.BadBright));
 

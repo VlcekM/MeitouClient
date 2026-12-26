@@ -95,13 +95,9 @@
     <!-- The picture under the luckyren Mode setting (SettingsMenuArt). -->
     <EmbeddedResource Include="../../assets/luckyren-mode.png" LogicalName="luckyren-mode.png" Link="Assets/luckyren-mode.png" />
     <!-- Clans mode onboarding slide screenshots (ClansGuideSlides). -->
-    <EmbeddedResource Include="../../assets/clans-guide/clans-slide-factions.jpg" LogicalName="clans-slide-factions.jpg" Link="Assets/clans-guide/clans-slide-factions.jpg" />
     <EmbeddedResource Include="../../assets/clans-guide/clans-slide-clans.jpg" LogicalName="clans-slide-clans.jpg" Link="Assets/clans-guide/clans-slide-clans.jpg" />
-    <EmbeddedResource Include="../../assets/clans-guide/clans-slide-trade.jpg" LogicalName="clans-slide-trade.jpg" Link="Assets/clans-guide/clans-slide-trade.jpg" />
     <EmbeddedResource Include="../../assets/clans-guide/clans-slide-market.jpg" LogicalName="clans-slide-market.jpg" Link="Assets/clans-guide/clans-slide-market.jpg" />
-    <EmbeddedResource Include="../../assets/clans-guide/clans-slide-renting.jpg" LogicalName="clans-slide-renting.jpg" Link="Assets/clans-guide/clans-slide-renting.jpg" />
     <EmbeddedResource Include="../../assets/clans-guide/clans-slide-property.jpg" LogicalName="clans-slide-property.jpg" Link="Assets/clans-guide/clans-slide-property.jpg" />
-    <EmbeddedResource Include="../../assets/clans-guide/clans-slide-coalitions.jpg" LogicalName="clans-slide-coalitions.jpg" Link="Assets/clans-guide/clans-slide-coalitions.jpg" />
     <EmbeddedResource Include="../../assets/clans-guide/clans-slide-pvp.jpg" LogicalName="clans-slide-pvp.jpg" Link="Assets/clans-guide/clans-slide-pvp.jpg" />
     <EmbeddedResource Include="../../assets/clans-guide/clans-slide-bossloot.jpg" LogicalName="clans-slide-bossloot.jpg" Link="Assets/clans-guide/clans-slide-bossloot.jpg" />
     <EmbeddedResource Include="../../assets/clans-guide/clans-slide-chat.jpg" LogicalName="clans-slide-chat.jpg" Link="Assets/clans-guide/clans-slide-chat.jpg" />

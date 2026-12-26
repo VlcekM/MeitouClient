@@ -13220,3 +13220,48 @@ msgstr "シミュレーション減速"
 
 msgid "Drops the simulation to 15 ticks per game second under heavy load: smoother frame rates at high speeds in crowds, but coarser physics, combat and AI steps while active."
 msgstr "高負荷時にシミュレーションをゲーム内1秒あたり15ティックに落とします。人混みでの倍速時にフレームレートが安定しますが、有効中は物理・戦闘・AIの更新が粗くなります。"
+
+msgid "Camera leash"
+msgstr "カメラ範囲制限"
+
+msgid "{1,num}% / day"
+msgstr "{1,num}% / 日"
+
+msgid "Clans & Squads"
+msgstr "クランと部隊"
+
+msgid "Each player leads their own faction ({1} characters per player on this server). Use the Clan tab to invite players, promote leaders, or split off with selected characters; delegate per-squad control in Squads."
+msgstr "各プレイヤーは独自の派閥を率います（このサーバーではプレイヤー1人あたり{1}人）。クランタブから招待・リーダー昇格・選択キャラでの独立ができ、部隊タブで部隊ごとの操作権を委譲できます。"
+
+msgid "Trade, Shops & Market"
+msgstr "取引・店舗・マーケット"
+
+msgid "Right-click another player to barter Cats and items directly. Build a Shop Counter with linked Shop Stock and a Shop Sign to sell or post Buy Orders, and browse worldwide shops, orders, and listings in the Market tab. Servers may expire idle orders, hide unfunded ones, or cap NPC prices."
+msgstr "他プレイヤーを右クリックするとキャットやアイテムを直接取引できます。ショップカウンターに連携在庫と看板を置けば販売や買取注文ができ、マーケットタブで世界中の店舗・注文・物件を閲覧できます。サーバー設定で放置注文の期限切れ、残高不足の非表示、NPC購入価格の上限が適用される場合があります。"
+
+msgid "Renting & Property"
+msgstr "賃貸と不動産"
+
+msgid "List town houses, outpost plots, or inn beds and chests for daily rent, set four-tier building access, or click Give to transfer property. Inactive city houses and empty outposts can be reclaimed, and servers may cap houses per town or block road building."
+msgstr "町の家、拠点区画、宿のベッドや箱を日額賃貸に出したり、4段階の建物アクセスを設定したり、「譲渡」で所有権を移せます。長期間放置された町の家や空の拠点は回収される場合があり、町ごとの所有上限や道路沿いの建築禁止が設定されることもあります。"
+
+msgid "Coalitions & PvP"
+msgstr "同盟連合とPvP"
+
+msgid "Form Coalitions on the Faction tab to share allies, building repairs, Coalition chat, map pins, and boss loot claims; hold Alt and drag to drop world pings. Declare war or peace in Factions (Mutual War needs both sides; PvP zones allow open combat), or right-click a friendly player to spar or offer a consensual pick-up."
+msgstr "派閥タブで連合を組むと、同盟関係・建物修理・連合チャット・マップピン・ボス戦利品の権利を共有できます。Altを押しながらドラッグするとワールドピンを出せます。派閥タブで宣戦布告や和平が可能（相互宣戦では双方の同意が必要、PvPゾーンでは自由戦闘）。友好プレイヤーを右クリックすると手合わせや合意の上での担ぎ上げを申し込めます。"
+
+msgid "By default, one fighter at a time attacks a boss in melee and bosses leash at 500 m from home. Deal over half the damage as a faction or Coalition for temporary exclusive loot and carry rights. Servers can adjust slots, leash, guards, respawns, re-gearing, and stealth-KO protection."
+msgstr "標準ではボスへの近接攻撃は同時に1人までで、拠点から500m離れるとボスは帰還します。派閥または連合で総ダメージの過半数を与えると、倒したボスの剥ぎ取りと担ぎ上げの一時独占権を得られます。サーバー設定で攻撃枠・追跡距離・護衛・再出現・装備補充・暗殺保護を変更できます。"
+
+msgid "Switch between Global, Faction, Coalition, Local, and custom channels, mention players with @name, or share map pins; servers can allow Global opt-out and highlight Meitou-weapon carriers. Proximity voice carries nearby speech with distance falloff; use /players to mute anyone."
+msgstr "全体・派閥・連合・ローカル・カスタムチャンネルを切り替え、@名前でのメンションやマップ位置の共有ができます。サーバー設定により全体チャットの非表示やメイトウ武器所持者の強調表示が可能です。近接ボイスチャットは距離減衰付きで届き、/playersからいつでもミュートできます。"
+
+msgid "Offline & World Rules"
+msgstr "オフラインとワールド設定"
+
+msgid "On logout, characters leave at once in towns or your base, or after a combat timer elsewhere; servers can freeze offline factions, block offline raids and wars, and open offline cages. Game speed is voted, cameras default to faction leash, and servers can enable town recovery, daily restock, per-player vendor Cats, learn-in-place blueprints, and loot or nest respawns."
+msgstr "ログアウト時、町や自拠点では即座に、それ以外では戦闘タイマー後にキャラが世界から離脱します。サーバー設定でオフライン派閥の凍結、オフライン襲撃・宣戦の禁止、オフライン檻の開放が可能です。ゲーム速度は投票制、カメラは標準で自派閥周辺に制限され、町の自動復旧・毎日補充・プレイヤー別商人資金・設計図その場習得・戦利品や巣の再出現が有効になる場合があります。"
+
+msgid "Type /unstuck in chat to move selected characters out of terrain or another player's outpost to the nearest safe spot. If wiped out or starting over, use Restart Clan in the pause menu to found a fresh faction."
+msgstr "チャットに /unstuck と入力すると、選択中のキャラを地形や他プレイヤーの拠点から最寄りの安全な場所へ移動できます。全滅したときややり直したいときは、ポーズメニューの「クランを再スタート」から新しい派閥を始められます。"
