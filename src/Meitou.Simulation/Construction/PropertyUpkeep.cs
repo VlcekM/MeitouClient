@@ -106,7 +106,7 @@ public sealed class PropertyUpkeep
         int days = today - _lastDay;
         _lastDay = today;
 
-        decimal rate = Rate(rules.TownPropertyUpkeepPercent);
+        decimal rate = Rate(rules.TownPropertyUpkeepFor(world.Players.Mode));
         var prices = OutpostPrices.For(world);
         if (rate == 0 && prices is null) return;
         if (!rules.OfflineUpkeep && !world.Players.AnyPresent()) return;

@@ -59,7 +59,7 @@ sealed class ServerRulesPage(MultiplayerDialog dialog, PlayerInterface player)
         if (rule.Choices is not { Count: > 0 } choices) return 0;
 
         string current = ServerRules.Value(dialog.Settings, rule);
-        if (current.Length == 0) current = rule.Default;
+        if (current.Length == 0) current = rule.DefaultFor(dialog.HostedMode);
 
         for (int i = 0; i < choices.Count; i++)
             if (choices[i].Value == current) return i;
@@ -80,7 +80,8 @@ sealed class ServerRulesPage(MultiplayerDialog dialog, PlayerInterface player)
         string value = ServerRules.Value(dialog.Settings, rule);
         if (value.Length > 0) return value;
 
-        return rule.Default.Length > 0 ? rule.Default : "-";
+        string fallback = rule.DefaultFor(dialog.HostedMode);
+        return fallback.Length > 0 ? fallback : "-";
     }
 
     /// <summary>
@@ -115,37 +116,49 @@ sealed class ServerRulesPage(MultiplayerDialog dialog, PlayerInterface player)
     }
 
     /// <summary>
+    /// Turns <paramref name="rule"/> on or off when it is a live switch.
+    /// </summary>
+    internal void SetOn(ServerRule rule, bool on)
+    {
+        if (rule.Kind == ServerRuleKind.Switch && Live(rule)) ServerRules.Set(dialog.Settings, rule, on ? ServerRules.On : "", dialog.HostedMode);
+    }
+
+    /// <summary>
     /// Turns the selected switch on or off.
     /// </summary>
-    internal void SetOn(bool on)
+    internal void SetOn(bool on) => SetOn(Selected, on);
+
+    /// <summary>
+    /// Selects option <paramref name="index"/> for choice <paramref name="rule"/>.
+    /// </summary>
+    internal void SetChoice(ServerRule rule, int index)
     {
-        var rule = Selected;
-        if (rule.Kind == ServerRuleKind.Switch && Live(rule)) ServerRules.Set(dialog.Settings, rule, on ? ServerRules.On : "");
+        if (rule.Kind != ServerRuleKind.Choice || !Live(rule) || rule.Choices is not { Count: > 0 } choices) return;
+
+        string value = choices[Math.Clamp(index, 0, choices.Count - 1)].Value;
+        ServerRules.Set(dialog.Settings, rule, value, dialog.HostedMode);
     }
 
     /// <summary>
     /// Selects option <paramref name="index"/> for the selected choice rule.
     /// </summary>
-    internal void SetChoice(int index)
-    {
-        var rule = Selected;
-        if (rule.Kind != ServerRuleKind.Choice || !Live(rule) || rule.Choices is not { Count: > 0 } choices) return;
+    internal void SetChoice(int index) => SetChoice(Selected, index);
 
-        string value = choices[Math.Clamp(index, 0, choices.Count - 1)].Value;
-        ServerRules.Set(dialog.Settings, rule, value);
+    /// <summary>
+    /// Sets the typed value for number or text <paramref name="rule"/>.
+    /// </summary>
+    internal void SetTyped(ServerRule rule, string text)
+    {
+        if (rule.Kind is ServerRuleKind.Switch or ServerRuleKind.Choice || !Live(rule)) return;
+
+        if (rule == Selected) dialog.SetText(ValueBox, text);
+        ServerRules.Set(dialog.Settings, rule, text, dialog.HostedMode);
     }
 
     /// <summary>
     /// The box was typed in: its text is the selected rule's value (checked when the game is hosted, <see cref="ServerRules.Invalid"/>).
     /// </summary>
-    internal void Typed(string text)
-    {
-        var rule = Selected;
-        if (rule.Kind is ServerRuleKind.Switch or ServerRuleKind.Choice || !Live(rule)) return;
-
-        dialog.SetText(ValueBox, text);
-        ServerRules.Set(dialog.Settings, rule, text);
-    }
+    internal void Typed(string text) => SetTyped(Selected, text);
 
     /// <summary>
     /// An event of the page's widgets in the Faithful UI: a rule picked, the switch pressed, or the box typed in. False for another widget's.
@@ -236,7 +249,8 @@ sealed class ServerRulesPage(MultiplayerDialog dialog, PlayerInterface player)
             return;
         }
 
-        b.Text[ValueLabel] = rule.Default.Length > 0 ? Loc.Tr("Value (default {1})", rule.Default) : Loc.Tr("Value");
+        string fallback = rule.DefaultFor(dialog.HostedMode);
+        b.Text[ValueLabel] = fallback.Length > 0 ? Loc.Tr("Value (default {1})", fallback) : Loc.Tr("Value");
     }
 
     #endregion

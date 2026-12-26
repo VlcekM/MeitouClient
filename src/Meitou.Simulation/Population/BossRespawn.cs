@@ -89,7 +89,8 @@ internal sealed class BossRespawn(PopulationSystem population, PopulationData da
     /// </summary>
     double Delay(World world, string record, UniqueEntry entry)
     {
-        if (entry.State != UniqueState.Dead || world.Settings.Server is not { PoliceRespawnHours: > 0 } server)
+        float policeHours = world.Settings.Server?.PoliceRespawnFor(world.Players.Mode) ?? 0;
+        if (entry.State != UniqueState.Dead || policeHours <= 0)
             return world.BossRespawnHours;
 
         if (!_police.TryGetValue(record, out bool police))
@@ -98,7 +99,7 @@ internal sealed class BossRespawn(PopulationSystem population, PopulationData da
             _police[record] = police;
         }
 
-        return police ? server.PoliceRespawnHours : world.BossRespawnHours;
+        return police ? policeHours : world.BossRespawnHours;
     }
 
     /// <summary>
@@ -111,7 +112,7 @@ internal sealed class BossRespawn(PopulationSystem population, PopulationData da
         _heldByPlayer.Clear();
         _due.Clear();
         _holdingKnown = false;
-        if (world.BossRespawnHours <= 0 && world.Settings.Server is not { PoliceRespawnHours: > 0 }) return;
+        if (world.BossRespawnHours <= 0 && (world.Settings.Server?.PoliceRespawnFor(world.Players.Mode) ?? 0) <= 0) return;
 
         List<string>? due = null;
         foreach (var (recordId, e) in world.Uniques.All)
@@ -241,7 +242,7 @@ internal sealed class BossRespawn(PopulationSystem population, PopulationData da
     /// </summary>
     internal bool LostUnique(World world, Squad squad)
     {
-        if (world.BossRespawnHours <= 0 && world.Settings.Server is not { PoliceRespawnHours: > 0 }) return false;
+        if (world.BossRespawnHours <= 0 && (world.Settings.Server?.PoliceRespawnFor(world.Players.Mode) ?? 0) <= 0) return false;
 
         var posts = PostsOf(squad.TemplateId);
         if (posts.Count == 0) return false;

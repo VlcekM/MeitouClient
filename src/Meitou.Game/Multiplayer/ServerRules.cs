@@ -51,6 +51,37 @@ enum ServerRuleScope
 }
 
 /// <summary>
+/// Grouping for <see cref="ServerRule"/> in the Host Server rules screen.
+/// </summary>
+enum ServerRuleCategory
+{
+    /// <summary>
+    /// General server, camera, chat, voice and session rules.
+    /// </summary>
+    Server,
+
+    /// <summary>
+    /// World respawns, town maintenance, blueprints and takeovers.
+    /// </summary>
+    World,
+
+    /// <summary>
+    /// Bosses, raids and combat rules.
+    /// </summary>
+    Combat,
+
+    /// <summary>
+    /// Shops, property upkeep, landlords and house caps.
+    /// </summary>
+    Economy,
+
+    /// <summary>
+    /// Multi-clan diplomacy, offline protection and PvP rules.
+    /// </summary>
+    Clans,
+}
+
+/// <summary>
 /// A server rule the Host game window sets (docs/replication.md "Server rules"): the dedicated server's launch option it passes, its kind and
 /// range, the modes it does something in, and its caption and hint (English; translated where shown).
 /// </summary>
@@ -61,6 +92,11 @@ enum ServerRuleScope
 /// <param name="Hint">What it does, in a sentence.</param>
 sealed record ServerRule(string Option, ServerRuleKind Kind, ServerRuleScope Scope, string Caption, string Hint)
 {
+    /// <summary>
+    /// Category shown in the Host Server rules screen.
+    /// </summary>
+    public ServerRuleCategory Category { get; init; } = ServerRuleCategory.Server;
+
     /// <summary>
     /// The least a number may be.
     /// </summary>
@@ -85,6 +121,16 @@ sealed record ServerRule(string Option, ServerRuleKind Kind, ServerRuleScope Sco
     /// The value the server plays by without the option, as the box shows it while empty (empty: nothing to show).
     /// </summary>
     public string Default { get; init; } = "";
+
+    /// <summary>
+    /// Optional default used in Co-op when it differs from <see cref="Default"/> (null: same as <see cref="Default"/>).
+    /// </summary>
+    public string? CoopDefault { get; init; }
+
+    /// <summary>
+    /// The server's default value for <paramref name="mode"/> (<c>coop</c> or <c>clans</c>).
+    /// </summary>
+    public string DefaultFor(string mode) => mode == "coop" && CoopDefault is not null ? CoopDefault : Default;
 
     /// <summary>
     /// What a switch that is on adds to the server's command line; null: <see cref="Option"/> alone.
@@ -138,141 +184,185 @@ static class ServerRules
     public static readonly string ClansOnlyText = Loc.Mark("Clans only");
 
     /// <summary>
+    /// Display caption of each <see cref="ServerRuleCategory"/> (English; translated where shown).
+    /// </summary>
+    public static string CategoryCaption(ServerRuleCategory category) => category switch
+    {
+        ServerRuleCategory.Server => Loc.Mark("Server"),
+        ServerRuleCategory.World => Loc.Mark("World"),
+        ServerRuleCategory.Combat => Loc.Mark("Combat"),
+        ServerRuleCategory.Economy => Loc.Mark("Economy"),
+        _ => Loc.Mark("Clans"),
+    };
+
+    /// <summary>
     /// Every rule, in the list's order: the ones of both modes, then the clans'.
     /// </summary>
     public static readonly IReadOnlyList<ServerRule> All =
     [
         new("--spawn-towns", ServerRuleKind.Text, ServerRuleScope.Both, Loc.Mark("Extra starting towns"),
-            Loc.Mark("Separate town names or IDs with commas. Leave blank for the original start only.")),
-        new("--motd", ServerRuleKind.Text, ServerRuleScope.Both, Loc.Mark("Message of the day"), Loc.Mark("Shown to every player who joins.")),
+            Loc.Mark("Separate town names or IDs with commas. Leave blank for the original start only.")) { Category = ServerRuleCategory.Server },
+        new("--motd", ServerRuleKind.Text, ServerRuleScope.Both, Loc.Mark("Message of the day"), Loc.Mark("Shown to every player who joins."))
+            { Category = ServerRuleCategory.Server },
         Switch("--no-camera-leash", ServerRuleScope.Both, Loc.Mark("Free camera"),
-            Loc.Mark("Every player's camera may leave their own characters. Off, only an admin's may.")),
+            Loc.Mark("Every player's camera may leave their own characters. Off, only an admin's may.")) with { Category = ServerRuleCategory.Server },
         Number("--interaction-time", ServerRuleScope.Both, ServerScaling.MinInteractionTime, ServerScaling.MaxInteractionTime, "1",
-            Loc.Mark("Lock picking time"), Loc.Mark("How long picking and cutting locks take, as a multiple of the game's time.")),
+            Loc.Mark("Lock picking time"), Loc.Mark("How long picking and cutting locks take, as a multiple of the game's time.")) with { Category = ServerRuleCategory.Server },
         Switch("--vendor-respawn", ServerRuleScope.Both, Loc.Mark("Vendor respawn"),
-            Loc.Mark("A town shop whose vendor is dead, caged or carried off for a game day gets a new one.")),
+            Loc.Mark("A town shop whose vendor is dead, caged or carried off for a game day gets a new one.")) with { Category = ServerRuleCategory.World },
         Switch("--daily-restock", ServerRuleScope.Both, Loc.Mark("Daily restock"),
-            Loc.Mark("Traders restock at midnight each game day.")),
+            Loc.Mark("Traders restock at midnight each game day.")) with { Category = ServerRuleCategory.Economy },
         Number("--boss-attack-slots", ServerRuleScope.Both, 1, Simulation.Combat.CombatSystem.MaxAttackSlots, "1", Loc.Mark("Attackers per boss"),
-            Loc.Mark("Maximum number of melee attackers who can attack a boss at once.")) with { Whole = true },
+            Loc.Mark("Maximum number of melee attackers who can attack a boss at once.")) with { Whole = true, Category = ServerRuleCategory.Combat },
         Hours("--boss-respawn", ServerRuleScope.Both, ServerScaling.MaxBossRespawnHours, "0", Loc.Mark("Boss respawn"),
-            Loc.Mark("A unique character dead, imprisoned or unconscious for this many game hours is made again (0: never).")),
+            Loc.Mark("A unique character dead, imprisoned or unconscious for this many game hours is made again (0: never).")) with { Category = ServerRuleCategory.Combat },
         Number("--boss-leash", ServerRuleScope.Both, 0, ServerScaling.MaxBossLeash, "500", Loc.Mark("Boss pursuit radius"),
-            Loc.Mark("How far bosses and their guards chase enemies from home in metres (0 for unlimited).")),
+            Loc.Mark("How far bosses and their guards chase enemies from home in metres (0 for unlimited).")) with { CoopDefault = "0", Category = ServerRuleCategory.Combat },
         Number("--boss-guards", ServerRuleScope.Both, 1, ServerScaling.MaxBossGuardFactor, "1", Loc.Mark("Boss guards"),
-            Loc.Mark("A living unique character's guards at home are made this many times as numerous (1: as in the game).")),
+            Loc.Mark("A living unique character's guards at home are made this many times as numerous (1: as in the game).")) with { Category = ServerRuleCategory.Combat },
         Hours("--boss-guard-respawn", ServerRuleScope.Both, ServerScaling.MaxRespawnHours, "0", Loc.Mark("Boss guard respawn"),
-            Loc.Mark("Boss guards under their number for this many game hours are made again (0: never).")),
+            Loc.Mark("Boss guards under their number for this many game hours are made again (0: never).")) with { Category = ServerRuleCategory.Combat },
         Hours("--nest-respawn", ServerRuleScope.Both, ServerScaling.MaxRespawnHours, "0", Loc.Mark("Nest respawn"),
-            Loc.Mark("A wiped-out nest stands again after this many game hours (0: never).")),
+            Loc.Mark("A wiped-out nest stands again after this many game hours (0: never).")) with { Category = ServerRuleCategory.World },
         Switch("--relocate-nests", ServerRuleScope.Both, Loc.Mark("Relocate nests"),
-            Loc.Mark("When nests respawn, try a new spot in the same zone.")),
+            Loc.Mark("When nests respawn, try a new spot in the same zone.")) with { Category = ServerRuleCategory.World },
         Hours("--loot-respawn", ServerRuleScope.Both, ServerScaling.MaxRespawnHours, "0", Loc.Mark("Loot respawn"),
-            Loc.Mark("Camp loot is laid again and town containers are refilled after this many game hours (0: never).")),
+            Loc.Mark("Camp loot is laid again and town containers are refilled after this many game hours (0: never).")) with { Category = ServerRuleCategory.World },
         Hours("--unique-respawn", ServerRuleScope.Both, ServerScaling.MaxRespawnHours, "0", Loc.Mark("Unique item respawn"),
-            Loc.Mark("A town's artifacts and special items are put back after this many game hours (0: never).")),
+            Loc.Mark("A town's artifacts and special items are put back after this many game hours (0: never).")) with { Category = ServerRuleCategory.World },
         Hours("--bar-recruit-respawn", ServerRuleScope.Both, ServerScaling.MaxRespawnHours,
             ServerScaling.Default.BarRecruitRespawnHours.ToString(CultureInfo.InvariantCulture), Loc.Mark("Bar recruit respawn"),
-            Loc.Mark("Depleted generic bar recruit squads in living towns are replenished after this many game hours (0: never).")),
+            Loc.Mark("Depleted generic bar recruit squads in living towns are replenished after this many game hours (0: never).")) with { CoopDefault = "0", Category = ServerRuleCategory.World },
         Hours("--bar-recruit-despawn", ServerRuleScope.Both, ServerScaling.MaxRespawnHours,
             ServerScaling.Default.BarRecruitDespawnHours.ToString(CultureInfo.InvariantCulture), Loc.Mark("Bar recruit despawn"),
-            Loc.Mark("Unhired generic bar recruits in living towns despawn after this many game hours to free their slot (0: never).")),
+            Loc.Mark("Unhired generic bar recruits in living towns despawn after this many game hours to free their slot (0: never).")) with { CoopDefault = "0", Category = ServerRuleCategory.World },
         Hours("--npc-redress", ServerRuleScope.Both, ServerScaling.MaxRespawnHours,
             ServerScaling.Default.NpcRedressHours.ToString(CultureInfo.InvariantCulture), Loc.Mark("NPC gear respawn"),
-            Loc.Mark("An NPC whose worn gear a player took gets clothes, armour and weapons again after this many game hours (0: never).")),
+            Loc.Mark("An NPC whose worn gear a player took gets clothes, armour and weapons again after this many game hours (0: never).")) with { CoopDefault = "0", Category = ServerRuleCategory.World },
         Hours("--boss-regear", ServerRuleScope.Both, ServerScaling.MaxRespawnHours,
             ServerScaling.Default.BossRegearHours.ToString(CultureInfo.InvariantCulture), Loc.Mark("Boss gear respawn"),
-            Loc.Mark("A looted or partially looted unique boss re-gears emptied slots after this many game hours unless kidnapped (0: never).")),
+            Loc.Mark("A looted or partially looted unique boss re-gears emptied slots after this many game hours unless kidnapped (0: never).")) with { CoopDefault = "0", Category = ServerRuleCategory.Combat },
+        Hours("--town-guard-respawn", ServerRuleScope.Both, ServerScaling.MaxRespawnHours,
+            ServerScaling.Default.TownGuardRespawnHours.ToString(CultureInfo.InvariantCulture), Loc.Mark("Town guard respawn"),
+            Loc.Mark("Missing town guards are replaced after this many game hours (0: never).")) with { CoopDefault = "0", Category = ServerRuleCategory.World },
+        Hours("--police-respawn", ServerRuleScope.Both, ServerScaling.MaxRespawnHours,
+            ServerScaling.Default.PoliceRespawnHours.ToString(CultureInfo.InvariantCulture), Loc.Mark("Police respawn"),
+            Loc.Mark("Missing police chiefs and bounty collectors are replaced after this many game hours (0: never).")) with { CoopDefault = "0", Category = ServerRuleCategory.World },
+        Hours("--civilian-respawn", ServerRuleScope.Both, ServerScaling.MaxRespawnHours,
+            ServerScaling.Default.CivilianRespawnHours.ToString(CultureInfo.InvariantCulture), Loc.Mark("Civilian respawn"),
+            Loc.Mark("Missing civilian town residents are replenished after this many game hours (0: never).")) with { CoopDefault = "0", Category = ServerRuleCategory.World },
+        Hours("--npc-gate-repair", ServerRuleScope.Both, ServerScaling.MaxRespawnHours,
+            ServerScaling.Default.NpcGateRepairHours.ToString(CultureInfo.InvariantCulture), Loc.Mark("NPC gate repair"),
+            Loc.Mark("Broken NPC town gates are repaired after this many game hours (0: never).")) with { CoopDefault = "0", Category = ServerRuleCategory.World },
+        Choice("--npc-door-repair", ServerRuleScope.Both, "on", [("on", Loc.Mark("On")), ("off", Loc.Mark("Off"))],
+            Loc.Mark("NPC door repair"), Loc.Mark("Repair destroyed or damaged NPC doors overnight.")) with { CoopDefault = "off", Category = ServerRuleCategory.World },
+        Hours("--npc-building-repair", ServerRuleScope.Both, ServerScaling.MaxRespawnHours,
+            ServerScaling.Default.NpcBuildingRepairHours.ToString(CultureInfo.InvariantCulture), Loc.Mark("NPC building repair"),
+            Loc.Mark("Damaged NPC buildings gradually repair out of combat over this many game hours (0: never).")) with { CoopDefault = "0", Category = ServerRuleCategory.World },
+        Hours("--npc-turret-repair", ServerRuleScope.Both, ServerScaling.MaxRespawnHours,
+            ServerScaling.Default.NpcTurretRepairHours.ToString(CultureInfo.InvariantCulture), Loc.Mark("NPC turret repair"),
+            Loc.Mark("Broken NPC turret sites are repaired after this many game hours (0: never).")) with { CoopDefault = "0", Category = ServerRuleCategory.World },
+        Number("--town-property-upkeep", ServerRuleScope.Both, 0, ServerScaling.MaxTaxPercent,
+            ServerScaling.DefaultTownPropertyUpkeepPercent.ToString(CultureInfo.InvariantCulture), Loc.Mark("Town property upkeep (%)"),
+            Loc.Mark("Daily percentage upkeep charged on player-owned NPC-town houses (0: none).")) with { CoopDefault = "0", Category = ServerRuleCategory.Economy },
+        Number("--abandoned-house-reclaim", ServerRuleScope.Both, 0, ServerScaling.MaxAbandonedHouseReclaimDays,
+            ServerScaling.Default.AbandonedHouseReclaimDays.ToString(CultureInfo.InvariantCulture), Loc.Mark("Abandoned house reclaim (days)"),
+            Loc.Mark("Reclaim player-owned city houses after this many real days of inactivity (0: never).")) with { CoopDefault = "0", Category = ServerRuleCategory.Economy },
+        Number("--abandoned-building-dismantle", ServerRuleScope.Both, 0, ServerScaling.MaxAbandonedHouseReclaimDays,
+            ServerScaling.Default.AbandonedBuildingDismantleDays.ToString(CultureInfo.InvariantCulture), Loc.Mark("Abandoned building dismantle (days)"),
+            Loc.Mark("Dismantle buildings of inactive solo unallied factions after this many real days (0: never).")) with { CoopDefault = "0", Category = ServerRuleCategory.Economy },
         Number("--blueprint-recovery", ServerRuleScope.Both, 0, LootRecovery.MaxDelayDays, "0", Loc.Mark("Blueprint recovery"),
             Loc.Mark("A one-time blueprint whose last copy was destroyed comes back after this many game days, 1 to 60 (0: never).")) with
         {
             Refused = days => days is > 0 and < LootRecovery.MinDelayDays,
+            Category = ServerRuleCategory.World,
         },
         Switch("--no-takeovers", ServerRuleScope.Both, Loc.Mark("No town takeovers"),
-            Loc.Mark("No town changes hands or falls, whatever happens to its leaders.")),
-        Switch("--allow-non-latin-names", ServerRuleScope.Both, Loc.Mark("Allow non-Latin names"),
-            Loc.Mark("Allow any script in faction and building names.")),
-        Switch("--npc-relations-change", ServerRuleScope.Both, Loc.Mark("NPC faction relations change"),
-            Loc.Mark("Fights and dialogue change the relations between NPC factions; off, they stay as they are.")),
+            Loc.Mark("No town changes hands or falls, whatever happens to its leaders.")) with { Category = ServerRuleCategory.World },
         Switch("--no-boss-assassination", ServerRuleScope.Both, Loc.Mark("No boss assassination"),
-            Loc.Mark("A unique character cannot be knocked out from behind or kidnapped in its sleep.")),
+            Loc.Mark("A unique character cannot be knocked out from behind or kidnapped in its sleep.")) with { Category = ServerRuleCategory.Combat },
         Switch("--no-road-building", ServerRuleScope.Both, Loc.Mark("No road building"),
-            Loc.Mark("Blocks placing exterior buildings within 25 m of a road.")),
+            Loc.Mark("Blocks placing exterior buildings within 25 m of a road.")) with { Category = ServerRuleCategory.World },
         Switch("--release-normal-speed", ServerRuleScope.Both, Loc.Mark("Release idle 1x votes"),
             Loc.Mark("A player's vote for 1x speed is withdrawn after 30 seconds out of combat.")) with
         {
             OnArguments = ["--release-normal-speed", "on"],
+            Category = ServerRuleCategory.Server,
         },
         Choice("--dye-all-gear", ServerRuleScope.Both, "per-item",
             [("off", Loc.Mark("Off")), ("per-item", Loc.Mark("Per item")), ("on", Loc.Mark("On"))],
             Loc.Mark("Dye all colourable player gear"),
-            Loc.Mark("Off follows normal dye rules. Per item lets players enable dye on extra gear individually. On dyes it by default.")),
-        Switch("--no-voice", ServerRuleScope.Both, Loc.Mark("No voice chat"), Loc.Mark("Turns proximity voice chat off.")),
+            Loc.Mark("Off follows normal dye rules. Per item lets players enable dye on extra gear individually. On dyes it by default.")) with { Category = ServerRuleCategory.Server },
+        Switch("--no-voice", ServerRuleScope.Both, Loc.Mark("No voice chat"), Loc.Mark("Turns proximity voice chat off.")) with { Category = ServerRuleCategory.Server },
         Number("--voice-radius", ServerRuleScope.Both, ServerScaling.MinVoiceRadius, ServerScaling.MaxVoiceRadius, "",
-            Loc.Mark("Voice range"), Loc.Mark("How far voice chat carries, in world units; empty: as far as Local chat.")),
+            Loc.Mark("Voice range"), Loc.Mark("How far voice chat carries, in world units; empty: as far as Local chat.")) with { Category = ServerRuleCategory.Server },
         Switch("--no-meitou-chat-highlight", ServerRuleScope.Both, Loc.Mark("No Meitou chat highlight"),
-            Loc.Mark("Players carrying a Meitou weapon are not marked in chat.")),
+            Loc.Mark("Players carrying a Meitou weapon are not marked in chat.")) with { Category = ServerRuleCategory.Server },
         Switch("--no-feedback-saves", ServerRuleScope.Both, Loc.Mark("No feedback saves"),
-            Loc.Mark("A player's feedback report never carries this game's save.")),
+            Loc.Mark("A player's feedback report never carries this game's save.")) with { Category = ServerRuleCategory.Server },
         Switch("--player-quicksaves", ServerRuleScope.Both, Loc.Mark("Player quicksaves and quickloads"),
-            Loc.Mark("Any player may /quicksave and /quickload the players' own save slot, only an admin's in Clans, each at most once a minute.")),
+            Loc.Mark("Any player may /quicksave and /quickload the players' own save slot, only an admin's in Clans, each at most once a minute.")) with { Category = ServerRuleCategory.Server },
         Switch("--player-chat-channels", ServerRuleScope.Both, Loc.Mark("Player-created chat channels"),
-            Loc.Mark("Allow non-admin players to create, invite, kick, password-protect and delete their own custom chat channels.")),
+            Loc.Mark("Allow non-admin players to create, invite, kick, password-protect and delete their own custom chat channels.")) with { Category = ServerRuleCategory.Server },
         Switch("--global-chat-opt-out", ServerRuleScope.Both, Loc.Mark("Allow leaving Global chat"),
-            Loc.Mark("Allow players to opt out of Global chat; server announcements still reach everyone.")),
+            Loc.Mark("Allow players to opt out of Global chat; server announcements still reach everyone.")) with { Category = ServerRuleCategory.Server },
         Choice("--local-raid-spawns", ServerRuleScope.Both, "",
             [("", ClansOnlyText), ("on", Loc.Mark("On")), ("off", Loc.Mark("Off"))], Loc.Mark("Spawn raids near outposts"),
-            Loc.Mark("After the countdown, raiders appear outside the targeted outpost and approach on foot.")),
+            Loc.Mark("After the countdown, raiders appear outside the targeted outpost and approach on foot.")) with { Category = ServerRuleCategory.Combat },
+        Switch("--allow-non-latin-names", ServerRuleScope.Clans, Loc.Mark("Allow non-Latin names"),
+            Loc.Mark("Allow any script in faction and building names.")) with { Category = ServerRuleCategory.Clans },
+        Switch("--npc-relations-change", ServerRuleScope.Clans, Loc.Mark("NPC faction relations change"),
+            Loc.Mark("Fights and dialogue change the relations between NPC factions; off, they stay as they are.")) with { Category = ServerRuleCategory.World },
         Switch("--freeze-offline", ServerRuleScope.Clans, Loc.Mark("Freeze offline clans"),
-            Loc.Mark("A clan with no player online is suspended, its characters and buildings protected.")),
+            Loc.Mark("A clan with no player online is suspended, its characters and buildings protected.")) with { Category = ServerRuleCategory.Clans },
         Switch("--no-offline-raids", ServerRuleScope.Clans, Loc.Mark("No raids on offline clans"),
-            Loc.Mark("Hostile raids do not target a clan with no player online.")),
+            Loc.Mark("Hostile raids do not target a clan with no player online.")) with { Category = ServerRuleCategory.Clans },
         Choice("--no-offline-break-ins", ServerRuleScope.Clans, "on",
             [("on", Loc.Mark("On")), ("off", Loc.Mark("Off"))], Loc.Mark("No NPC break-ins when offline"),
-            Loc.Mark("NPCs do not bash doors, gates or walls, or pick locks, to enter an offline clan's base.")),
+            Loc.Mark("NPCs do not bash doors, gates or walls, or pick locks, to enter an offline clan's base.")) with { Category = ServerRuleCategory.Clans },
         Choice("--raid-scaling", ServerRuleScope.Clans, ServerScaling.Default.RaidScaling.ToString().ToLowerInvariant(),
             [("outposts", Loc.Mark("Outposts")), ("tier", Loc.Mark("Tier")), ("off", Loc.Mark("Off"))], Loc.Mark("Raid size"),
-            Loc.Mark("Raids seek 50% more fighters per extra outpost the clan owns or per tier of the target, up to triple strength.")),
+            Loc.Mark("Raids seek 50% more fighters per extra outpost the clan owns or per tier of the target, up to triple strength.")) with { Category = ServerRuleCategory.Combat },
         Switch("--no-offline-war", ServerRuleScope.Clans, Loc.Mark("No war on offline clans"),
-            Loc.Mark("Wars cannot be declared on a clan with no player online.")),
+            Loc.Mark("Wars cannot be declared on a clan with no player online.")) with { Category = ServerRuleCategory.Clans },
         Switch("--offline-cages-open", ServerRuleScope.Clans, Loc.Mark("Offline cages open"),
-            Loc.Mark("An offline clan's locked cages do not hold other players' characters.")),
+            Loc.Mark("An offline clan's locked cages do not hold other players' characters.")) with { Category = ServerRuleCategory.Clans },
         Switch("--mutual-war", ServerRuleScope.Clans, Loc.Mark("Mutual war"),
-            Loc.Mark("A war needs both factions to declare it; factions not at war cannot attack or rob each other.")),
+            Loc.Mark("A war needs both factions to declare it; factions not at war cannot attack or rob each other.")) with { Category = ServerRuleCategory.Clans },
         new("--pvp-zone", ServerRuleKind.Text, ServerRuleScope.Clans, Loc.Mark("PvP zone"),
-            Loc.Mark("The biome groups where clans fight without a war, separated by commas; empty: Bast, off: none.")),
-        Switch("--no-sparring", ServerRuleScope.Clans, Loc.Mark("Disable sparring"), Loc.Mark("Disable one-on-one sparring between clans.")),
+            Loc.Mark("The biome groups where clans fight without a war, separated by commas; empty: Bast, off: none.")) { Category = ServerRuleCategory.Clans },
+        Switch("--no-sparring", ServerRuleScope.Clans, Loc.Mark("Disable sparring"), Loc.Mark("Disable one-on-one sparring between clans.")) with { Category = ServerRuleCategory.Combat },
         Number("--sparring-xp", ServerRuleScope.Clans, ServerScaling.MinSparringXp, ServerScaling.MaxSparringXp,
             ServerScaling.DefaultSparringXp.ToString(CultureInfo.InvariantCulture), Loc.Mark("Sparring XP"),
-            Loc.Mark("Multiplier on combat XP gained while sparring (0: none, 1: normal).")),
+            Loc.Mark("Multiplier on combat XP gained while sparring (0: none, 1: normal).")) with { Category = ServerRuleCategory.Combat },
         Switch("--war-open-reinforcements", ServerRuleScope.Clans, Loc.Mark("Open war reinforcements"),
-            Loc.Mark("A clan joins a war under way with only its own side's war leader approving.")),
+            Loc.Mark("A clan joins a war under way with only its own side's war leader approving.")) with { Category = ServerRuleCategory.Clans },
         Number("--max-coalition-factions", ServerRuleScope.Clans, 0, MostCoalitionFactions, "0", Loc.Mark("Coalition size"),
-            Loc.Mark("The most clans in one coalition (0: no limit).")) with { Whole = true },
+            Loc.Mark("The most clans in one coalition (0: no limit).")) with { Whole = true, Category = ServerRuleCategory.Clans },
         Number("--boss-loot-claim-seconds", ServerRuleScope.Clans, 0, MostBossLootClaimSeconds,
             BossLootClaims.DefaultClaimSeconds.ToString(CultureInfo.InvariantCulture), Loc.Mark("Boss loot claim"),
-            Loc.Mark("The seconds a boss's body is left to the side that dealt most of its damage (0: off).")),
+            Loc.Mark("The seconds a boss's body is left to the side that dealt most of its damage (0: off).")) with { Category = ServerRuleCategory.Combat },
         Switch("--per-player-vendor-cats", ServerRuleScope.Clans, Loc.Mark("Trader money per clan"),
-            Loc.Mark("Each clan trades with its own share of a trader's money.")),
+            Loc.Mark("Each clan trades with its own share of a trader's money.")) with { Category = ServerRuleCategory.Economy },
         Switch("--no-landlords", ServerRuleScope.Clans, Loc.Mark("No landlords"),
-            Loc.Mark("Houses in outposts are not sold or rented out, and none is reclaimed.")),
+            Loc.Mark("Houses in outposts are not sold or rented out, and none is reclaimed.")) with { Category = ServerRuleCategory.Economy },
         Hours("--reclaim-notice", ServerRuleScope.Clans, ServerScaling.MaxRespawnHours,
             HouseReclaims.DefaultNoticeHours.ToString(CultureInfo.InvariantCulture), Loc.Mark("Reclaim notice"),
-            Loc.Mark("The game hours of notice before a house is reclaimed or a tenant has to leave.")),
+            Loc.Mark("The game hours of notice before a house is reclaimed or a tenant has to leave.")) with { Category = ServerRuleCategory.Economy },
         Number("--max-houses-per-town", ServerRuleScope.Clans, 0, ServerScaling.MaxHouseCap,
             ServerScaling.DefaultMaxHousesPerTown.ToString(CultureInfo.InvariantCulture), Loc.Mark("Houses per town"),
-            Loc.Mark("The most houses one clan may own or rent in a town (0: no limit).")) with { Whole = true },
+            Loc.Mark("The most houses one clan may own or rent in a town (0: no limit).")) with { Whole = true, Category = ServerRuleCategory.Economy },
         Switch("--no-player-shops", ServerRuleScope.Clans, Loc.Mark("No player shops"),
-            Loc.Mark("Turns off buying from other players' shop counters and their orders.")),
+            Loc.Mark("Turns off buying from other players' shop counters and their orders.")) with { Category = ServerRuleCategory.Economy },
         Switch("--local-hidden-slots", ServerRuleScope.Clans, Loc.Mark("Hide gear for own clan only"),
-            Loc.Mark("Other clans always see your gear. With both options off, they see it in PvP zones or when hostile.")),
+            Loc.Mark("Other clans always see your gear. With both options off, they see it in PvP zones or when hostile.")) with { Category = ServerRuleCategory.Clans },
         Switch("--shared-hidden-slots", ServerRuleScope.Clans, Loc.Mark("Hidden gear hides for all"),
-            Loc.Mark("A hidden equipment slot is hidden for the other players too.")),
+            Loc.Mark("A hidden equipment slot is hidden for the other players too.")) with { Category = ServerRuleCategory.Clans },
         Number("--chat-local-radius", ServerRuleScope.Clans, 1, HubSettings.MostChatLocalRadius,
             Data.World.KenshiCamera.LeashRadius.ToString(CultureInfo.InvariantCulture), Loc.Mark("Local chat range"),
-            Loc.Mark("How far a Local chat message carries, in world units.")),
+            Loc.Mark("How far a Local chat message carries, in world units.")) with { Category = ServerRuleCategory.Clans },
         Switch("--learn-in-place", ServerRuleScope.Clans, Loc.Mark("Learn in place"),
-            Loc.Mark("Blueprints and maps are read where they lie and stay there for the next clan.")),
+            Loc.Mark("Blueprints and maps are read where they lie and stay there for the next clan.")) with { Category = ServerRuleCategory.Clans },
     ];
 
     /// <summary>
@@ -323,10 +413,10 @@ static class ServerRules
     /// <summary>
     /// Keeps <paramref name="value"/> for <paramref name="rule"/> (trimmed; empty: the server's own).
     /// </summary>
-    public static void Set(MultiplayerSettings settings, ServerRule rule, string value)
+    public static void Set(MultiplayerSettings settings, ServerRule rule, string value, string mode = "clans")
     {
         string kept = value.Trim();
-        if (kept.Length == 0 || rule.Kind == ServerRuleKind.Choice && kept == rule.Default) settings.Rules.Remove(rule.Key);
+        if (kept.Length == 0 || rule.Kind == ServerRuleKind.Choice && kept == rule.DefaultFor(mode)) settings.Rules.Remove(rule.Key);
         else
         {
             if (rule.Key == "sharedHiddenSlots") settings.Rules.Remove("localHiddenSlots");
@@ -334,6 +424,27 @@ static class ServerRules
 
             settings.Rules[rule.Key] = kept;
         }
+    }
+
+    /// <summary>
+    /// How many rules applicable to <paramref name="mode"/> have a custom value in <paramref name="settings"/>.
+    /// </summary>
+    public static int CountSet(MultiplayerSettings settings, string mode)
+    {
+        int count = 0;
+        foreach (var rule in All)
+            if (Applies(rule, mode) && Value(settings, rule).Length > 0) count++;
+
+        return count;
+    }
+
+    /// <summary>
+    /// Clears all custom values for rules applicable to <paramref name="mode"/>.
+    /// </summary>
+    public static void Reset(MultiplayerSettings settings, string mode)
+    {
+        foreach (var rule in All)
+            if (Applies(rule, mode)) settings.Rules.Remove(rule.Key);
     }
 
     /// <summary>

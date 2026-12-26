@@ -23,7 +23,7 @@ internal sealed class MeitouMultiplayerWindow
     /// <summary>
     /// Logical window dimensions (the title dialogs' 16:9 unit density, <see cref="MeitouDialogWidgets.ComputeScale"/>).
     /// </summary>
-    const float LogicalWidth = 960f, LogicalHeight = 740f;
+    const float LogicalWidth = 1080f, LogicalHeight = 740f;
 
     /// <summary>
     /// Layout proportions in logical pixels.
@@ -43,11 +43,12 @@ internal sealed class MeitouMultiplayerWindow
         IdPassword = KitMotion.Id(0x8C07u), IdJoinIp = KitMotion.Id(0x8C08u), IdName = KitMotion.Id(0x8C0Au),
         IdCancel = KitMotion.Id(0x8C0Bu), IdGo = KitMotion.Id(0x8C0Cu), IdMaxPlayers = KitMotion.Id(0x8C0Du),
         IdCharsPerPlayer = KitMotion.Id(0x8C0Eu), IdCoopFactionSize = KitMotion.Id(0x8C0Fu), IdCoopSquadSize = KitMotion.Id(0x8C30u),
-        IdCoopMaxSquads = KitMotion.Id(0x8C31u), IdRules = KitMotion.Id(0x8C32u), IdRuleSwitch = KitMotion.Id(0x8C33u),
-        IdRuleValue = KitMotion.Id(0x8C34u), IdPublic = KitMotion.Id(0x8C35u), IdServerName = KitMotion.Id(0x8C36u),
+        IdCoopMaxSquads = KitMotion.Id(0x8C31u), IdRules = KitMotion.Id(0x8C32u), IdRuleSearch = KitMotion.Id(0x8C33u),
+        IdRuleSearchClear = KitMotion.Id(0x8C34u), IdPublic = KitMotion.Id(0x8C35u), IdServerName = KitMotion.Id(0x8C36u),
         IdServers = KitMotion.Id(0x8C37u), IdServerSearch = KitMotion.Id(0x8C38u), IdServerSearchClear = KitMotion.Id(0x8C39u),
         IdHideFull = KitMotion.Id(0x8C3Au), IdHideBuilds = KitMotion.Id(0x8C3Bu), IdRefresh = KitMotion.Id(0x8C3Cu),
-        IdFavoritesOnly = KitMotion.Id(0x8C3Du), IdHostSubPage = KitMotion.Id(0x8C3Eu);
+        IdFavoritesOnly = KitMotion.Id(0x8C3Du), IdHostSubPage = KitMotion.Id(0x8C3Eu), IdRuleCategory = KitMotion.Id(0x8C3Fu),
+        IdRuleReset = KitMotion.Id(0x8C41u);
 
     /// <summary>
     /// Base widget id prefix for the host page's world settings panel.
@@ -57,7 +58,7 @@ internal sealed class MeitouMultiplayerWindow
     /// <summary>
     /// The row and button scopes of the lists.
     /// </summary>
-    const uint GameRowScope = 0x8C10u, RuleRowScope = 0x8C40u, ServerRowScope = 0x8C50u, ServerHeaderScope = 0x8C60u,
+    const uint GameRowScope = 0x8C10u, RuleControlScope = 0x8C42u, ServerRowScope = 0x8C50u, ServerHeaderScope = 0x8C60u,
         ServerFavScope = 0x8C80u;
 
     /// <summary>
@@ -69,8 +70,20 @@ internal sealed class MeitouMultiplayerWindow
         (IdName, MultiplayerDialog.NameBox), (IdMaxPlayers, MultiplayerDialog.MaxPlayersBox),
         (IdCharsPerPlayer, MultiplayerDialog.CharsPerPlayerBox), (IdCoopFactionSize, MultiplayerDialog.CoopFactionSizeBox),
         (IdCoopSquadSize, MultiplayerDialog.CoopSquadSizeBox), (IdCoopMaxSquads, MultiplayerDialog.CoopMaxSquadsBox),
-        (IdRuleValue, ServerRulesPage.ValueBox), (IdServerName, MultiplayerDialog.ServerNameBox), (IdServerSearch, ServerBrowserPage.SearchBox),
+        (IdServerName, MultiplayerDialog.ServerNameBox), (IdServerSearch, ServerBrowserPage.SearchBox),
     ];
+
+    /// <summary>
+    /// Categories offered on the Server rules screen in Co-op and Clans modes.
+    /// </summary>
+    static readonly ServerRuleCategory[] CoopCategories =
+        [ServerRuleCategory.Server, ServerRuleCategory.World, ServerRuleCategory.Combat, ServerRuleCategory.Economy];
+
+    /// <summary>
+    /// Categories offered on the Server rules screen in Clans mode.
+    /// </summary>
+    static readonly ServerRuleCategory[] ClansCategories =
+        [ServerRuleCategory.Server, ServerRuleCategory.World, ServerRuleCategory.Combat, ServerRuleCategory.Economy, ServerRuleCategory.Clans];
 
     /// <summary>
     /// Open/close progress (0..1).
@@ -98,9 +111,19 @@ internal sealed class MeitouMultiplayerWindow
     readonly MeitouDifficultyPanel _difficultyPanel = new(IdDifficultyPrefix);
 
     /// <summary>
-    /// Right-column Host sub-page while New game is selected: 0 server settings, 1 world settings.
+    /// Active Host sub-page: 0 server setup, 1 server rules, 2 world settings (new game only).
     /// </summary>
     int _hostSubPage;
+
+    /// <summary>
+    /// Selected Server rules category filter (0: All, 1..N: category index).
+    /// </summary>
+    int _ruleCategory;
+
+    /// <summary>
+    /// Live search query filtering the Server rules screen.
+    /// </summary>
+    string _ruleSearch = "";
 
     /// <summary>
     /// Whether the window was open on the previous frame (resets transient sub-page and profile-naming state).
@@ -121,13 +144,15 @@ internal sealed class MeitouMultiplayerWindow
         if (isOpen && !_wasOpen)
         {
             _hostSubPage = 0;
+            _ruleCategory = 0;
+            _ruleSearch = "";
             _difficultyPanel.Reset();
         }
 
         if (!isOpen && _wasOpen) _difficultyPanel.Reset(canvas.Input);
         _wasOpen = isOpen;
 
-        if (!isOpen && Boxes.Any(b => b.Id == canvas.Input.EditingId)) canvas.Input.CancelEdit();
+        if (!isOpen && OwnsTextEdit(canvas.Input.EditingId)) canvas.Input.CancelEdit();
         if (isOpen) dialog.Step();
 
         _openProgress = canvas.Motion.Advance(_openProgress, isOpen ? OpenDuration : -CloseDuration);
@@ -154,13 +179,13 @@ internal sealed class MeitouMultiplayerWindow
     {
         if (player.MultiplayerDialog.Page == MultiplayerPage.Host
             && player.MultiplayerDialog.Selection == MultiplayerDialog.NewGameRow
-            && _hostSubPage == 1)
+            && _hostSubPage == 2)
         {
             if (_difficultyPanel.HandleKey(player, input, key)) return true;
             if (_difficultyPanel.OwnsEdit(input)) return false;
         }
 
-        if (Boxes.Any(b => b.Id == input.EditingId))
+        if (OwnsTextEdit(input.EditingId))
         {
             if (key == Key.Escape) input.CancelEdit();
             else if (key == Key.Enter) input.CommitEdit();
@@ -174,6 +199,20 @@ internal sealed class MeitouMultiplayerWindow
         else return false;
 
         return true;
+    }
+
+    /// <summary>
+    /// Whether <paramref name="editingId"/> belongs to a text box in this window (including inline rule inputs and rule search).
+    /// </summary>
+    static bool OwnsTextEdit(ulong editingId)
+    {
+        if (editingId == 0) return false;
+        if (editingId == IdRuleSearch || Boxes.Any(b => b.Id == editingId)) return true;
+
+        for (int i = 0; i < ServerRules.All.Count; i++)
+            if (KitMotion.Id(RuleControlScope, i) == editingId) return true;
+
+        return false;
     }
 
     #endregion
@@ -261,37 +300,45 @@ internal sealed class MeitouMultiplayerWindow
     #region Host page
 
     /// <summary>
-    /// The Host page: the games to host and server rules stacked on the left, the server's settings (or world settings for a new game) on the right.
+    /// The Host page: a tabbed screen switching between Server setup (saves + core server options), Server rules (full-width searchable
+    /// settings screen) and World settings (for a new game).
     /// </summary>
     void DrawHostPage(KitCanvas canvas, PlayerInterface player, MultiplayerDialog dialog, UiRect r, float s)
     {
-        float leftW = LeftWidth * s, gap = ColumnGap * s, gamesH = 200f * s, stackGap = 12f * s;
-        DrawGames(canvas, player, dialog, new UiRect(r.X, r.Y, leftW, gamesH), s);
-        DrawRulesSection(canvas, dialog.Rules, new UiRect(r.X, r.Y + gamesH + stackGap, leftW, r.Height - gamesH - stackGap), s);
-        var rightR = new UiRect(r.X + leftW + gap, r.Y, r.Width - leftW - gap, r.Height);
-        if (dialog.Selection != MultiplayerDialog.NewGameRow)
+        bool isNewGame = dialog.Selection == MultiplayerDialog.NewGameRow;
+        if (!isNewGame && _hostSubPage == 2)
         {
-            if (_hostSubPage != 0)
-            {
-                _hostSubPage = 0;
-                _difficultyPanel.Reset(canvas.Input);
-            }
-            DrawHostSettings(canvas, player, dialog, rightR, s);
-            return;
+            _hostSubPage = 0;
+            _difficultyPanel.Reset(canvas.Input);
         }
 
-        float switchH = 28f * s, switchGap = 8f * s;
-        var switchR = new UiRect(rightR.X, rightR.Y, rightR.Width, switchH);
-        int chosen = canvas.SegmentedSwitch(IdHostSubPage, switchR, [Loc.Tr("Server"), Loc.Tr("World settings")], _hostSubPage);
+        float tabH = 30f * s, tabGap = 12f * s;
+        var tabR = new UiRect(r.X, r.Y, MathF.Min(540f * s, r.Width), tabH);
+        string[] tabs = [Loc.Tr("Server"), Loc.Tr("Server rules"), Loc.Tr("World settings")];
+        int chosen = canvas.SegmentedSwitch(IdHostSubPage, tabR, tabs, _hostSubPage, i => i == 2 && !isNewGame);
         if (chosen != _hostSubPage)
         {
             _hostSubPage = chosen;
             _difficultyPanel.Reset(canvas.Input);
+            if (OwnsTextEdit(canvas.Input.EditingId)) canvas.Input.CancelEdit();
         }
 
-        var subR = new UiRect(rightR.X, rightR.Y + switchH + switchGap, rightR.Width, rightR.Height - switchH - switchGap);
-        if (_hostSubPage == 1) _difficultyPanel.Draw(canvas, player, subR, twoColumnSliders: false, s);
-        else DrawHostSettings(canvas, player, dialog, subR, s);
+        var contentR = new UiRect(r.X, r.Y + tabH + tabGap, r.Width, r.Height - tabH - tabGap);
+        if (_hostSubPage == 1)
+        {
+            DrawRulesScreen(canvas, dialog, dialog.Rules, contentR, s);
+            return;
+        }
+
+        if (_hostSubPage == 2)
+        {
+            _difficultyPanel.Draw(canvas, player, contentR, twoColumnSliders: true, s);
+            return;
+        }
+
+        float leftW = LeftWidth * s, gap = ColumnGap * s;
+        DrawGames(canvas, player, dialog, new UiRect(contentR.X, contentR.Y, leftW, contentR.Height), s);
+        DrawHostSettings(canvas, player, dialog, new UiRect(contentR.X + leftW + gap, contentR.Y, contentR.Width - leftW - gap, contentR.Height), s);
     }
 
     /// <summary>
@@ -463,96 +510,213 @@ internal sealed class MeitouMultiplayerWindow
     #region Server rules
 
     /// <summary>
-    /// The height of a rule's row and of the selected rule's editor under the list, in logical pixels.
+    /// Category header height and inline control column width on the Server rules screen, in logical pixels.
     /// </summary>
-    const float RuleRowHeight = 26f, RuleEditorHeight = 82f;
+    const float RuleSectionHeaderH = 24f, RuleControlWidth = 230f;
 
     /// <summary>
-    /// The Server rules section on the Host page: the rules with their values as rows, and the selected rule's switch or box with its hint
-    /// under them.
+    /// Full-width Host Server rules screen: search box, category filter bar, Reset defaults button, and a scrollable list of applicable rules
+    /// with inline controls and always-visible descriptions.
     /// </summary>
-    static void DrawRulesSection(KitCanvas canvas, ServerRulesPage rules, UiRect r, float s)
+    void DrawRulesScreen(KitCanvas canvas, MultiplayerDialog dialog, ServerRulesPage rules, UiRect r, float s)
     {
-        float editorH = RuleEditorHeight * s, gap = 8f * s;
-        var listR = DrawLabel(canvas, Loc.Tr("Server rules"), r with { Height = r.Height - editorH - gap }, s);
-        var all = ServerRules.All;
+        float toolH = FieldHeight * s, toolGap = 10f * s;
+        DrawRulesToolbar(canvas, dialog, new UiRect(r.X, r.Y, r.Width, toolH), s);
+
+        var listR = new UiRect(r.X, r.Y + toolH + toolGap, r.Width, r.Height - toolH - toolGap);
         canvas.Well(listR, 6f);
-
-        var (clicked, _) = MeitouDialogWidgets.DrawRowList(canvas, IdRules, RuleRowScope, listR, all.Count, RuleRowHeight * s,
-            i => all[i] == rules.Selected, (i, rowR, selected) => DrawRuleRow(canvas, rules, all[i], rowR, selected, s), s);
-        if (clicked >= 0) rules.Select(all[clicked].Key);
-
-        DrawRuleEditor(canvas, rules, new UiRect(r.X, r.Y + r.Height - editorH, r.Width, editorH), s);
+        DrawRulesList(canvas, dialog, rules, listR, s);
     }
 
     /// <summary>
-    /// A rule's row: its name, and its value at the right (brass when the host set it, greyed with the name for a rule the chosen mode has no
-    /// use for).
+    /// Top toolbar of the Server rules screen: live search box, category filter pills, and Reset defaults.
     /// </summary>
-    static void DrawRuleRow(KitCanvas canvas, ServerRulesPage rules, ServerRule rule, UiRect rowR, bool selected, float s)
+    void DrawRulesToolbar(KitCanvas canvas, MultiplayerDialog dialog, UiRect r, float s)
     {
+        float gap = 8f * s, searchW = 240f * s, resetW = 132f * s;
+        var searchR = r with { Width = searchW };
+        _ruleSearch = MeitouDialogWidgets.DrawSearchBox(canvas, IdRuleSearch, IdRuleSearchClear, searchR, _ruleSearch, Loc.Tr("Search"), s);
+
+        var categories = dialog.HostedMode == "clans" ? ClansCategories : CoopCategories;
+        if (_ruleCategory > categories.Length) _ruleCategory = 0;
+
+        string[] labels = new string[categories.Length + 1];
+        labels[0] = Loc.Tr("All");
+        for (int i = 0; i < categories.Length; i++) labels[i + 1] = Loc.Tr(ServerRules.CategoryCaption(categories[i]));
+
+        float catX = r.X + searchW + gap;
+        float catW = MathF.Max(120f * s, r.Width - searchW - resetW - gap * 2f);
+        int chosen = canvas.SegmentedSwitch(IdRuleCategory, new UiRect(catX, r.Y, catW, r.Height), labels, _ruleCategory);
+        if (chosen != _ruleCategory) _ruleCategory = chosen;
+
+        bool hasCustom = ServerRules.CountSet(dialog.Settings, dialog.HostedMode) > 0;
+        var resetR = new UiRect(r.X + r.Width - resetW, r.Y, resetW, r.Height);
+        if (canvas.ForgedButton(IdRuleReset, resetR, Loc.Tr("Reset defaults"), disabled: !hasCustom, fontSize: 11f))
+            ServerRules.Reset(dialog.Settings, dialog.HostedMode);
+    }
+
+    /// <summary>
+    /// Scrollable well of inline rule cards, grouped by category when viewing All without a search query.
+    /// </summary>
+    void DrawRulesList(KitCanvas canvas, MultiplayerDialog dialog, ServerRulesPage rules, UiRect wellR, float s)
+    {
+        var entries = FilteredRules(dialog, rules, out bool showHeaders);
+        if (entries.Count == 0)
+        {
+            canvas.DrawCenteredText(Loc.Tr("No matching rules."), wellR, 12.5f * s, canvas.Tokens.GreyedBright);
+            return;
+        }
+
+        float padIn = 10f * s, rowGap = 6f * s, sectionGap = 10f * s;
+        float barReserve = 12f * s;
+        float innerW = wellR.Width - padIn * 2f - barReserve;
+        float controlW = RuleControlWidth * s, textW = MathF.Max(160f * s, innerW - controlW - 28f * s);
+        float captionPx = 12.5f * s, hintPx = 11f * s;
+        float captionH = canvas.Renderer.LineHeight(captionPx), hintLineH = canvas.Renderer.LineHeight(hintPx) + 1.5f * s;
+
+        var layout = new List<(ServerRuleCategory? Header, int RuleIndex, float Height)>(entries.Count + 6);
+        ServerRuleCategory? lastCat = null;
+        float contentH = padIn;
+        foreach (int idx in entries)
+        {
+            var rule = ServerRules.All[idx];
+            if (showHeaders && rule.Category != lastCat)
+            {
+                if (lastCat is not null) contentH += sectionGap;
+                lastCat = rule.Category;
+                float hh = RuleSectionHeaderH * s;
+                layout.Add((rule.Category, -1, hh));
+                contentH += hh + 4f * s;
+            }
+
+            var hintLines = canvas.Renderer.WrapText(Loc.Tr(rule.Hint), textW, hintPx);
+            float textBlockH = captionH + 4f * s + Math.Max(1, hintLines.Count) * hintLineH;
+            float rowH = MathF.Max(54f * s, textBlockH + 16f * s);
+            layout.Add((null, idx, rowH));
+            contentH += rowH + rowGap;
+        }
+        contentH += padIn;
+
+        float scroll = canvas.Input.Scroll(IdRules, wellR, contentH, 54f * s, barPadY: 4f * s, barHitW: 14f * s);
+        canvas.Renderer.PushClip(wellR);
+
+        float y = wellR.Y + padIn - scroll;
+        bool seenHeader = false;
+        foreach (var (header, ruleIndex, h) in layout)
+        {
+            if (header is { } cat)
+            {
+                if (seenHeader) y += sectionGap;
+                seenHeader = true;
+                if (y + h >= wellR.Y && y <= wellR.Y + wellR.Height)
+                    DrawRuleSectionHeader(canvas, cat, new UiRect(wellR.X + padIn, y, innerW, h), s);
+                y += h + 4f * s;
+                continue;
+            }
+
+            var rowR = new UiRect(wellR.X + padIn, y, innerW, h);
+            if (rowR.Y + rowR.Height >= wellR.Y && rowR.Y <= wellR.Y + wellR.Height)
+                DrawRuleCard(canvas, dialog, rules, ruleIndex, rowR, controlW, textW, captionPx, hintPx, hintLineH, s);
+            y += h + rowGap;
+        }
+
+        canvas.Renderer.PopClip();
+        MeitouDialogWidgets.DrawScrollbar(canvas, IdRules, wellR, contentH);
+    }
+
+    /// <summary>
+    /// Applicable rules matching the active category and search query, ordered by category when showing section headers.
+    /// </summary>
+    List<int> FilteredRules(MultiplayerDialog dialog, ServerRulesPage rules, out bool showHeaders)
+    {
+        var categories = dialog.HostedMode == "clans" ? ClansCategories : CoopCategories;
+        ServerRuleCategory? filterCat = _ruleCategory > 0 && _ruleCategory <= categories.Length ? categories[_ruleCategory - 1] : null;
+        string query = _ruleSearch.Trim();
+        showHeaders = filterCat is null && query.Length == 0;
+
+        var result = new List<int>(ServerRules.All.Count);
+        var order = filterCat is { } single ? [single] : categories;
+        foreach (var cat in order)
+        {
+            for (int i = 0; i < ServerRules.All.Count; i++)
+            {
+                var rule = ServerRules.All[i];
+                if (!rules.Live(rule) || rule.Category != cat) continue;
+                if (query.Length > 0 && !MatchesQuery(rule, query)) continue;
+
+                result.Add(i);
+            }
+        }
+
+        return result;
+    }
+
+    /// <summary>
+    /// Whether <paramref name="rule"/> matches <paramref name="query"/> in its translated caption or hint.
+    /// </summary>
+    static bool MatchesQuery(ServerRule rule, string query) =>
+        Loc.Tr(rule.Caption).Contains(query, StringComparison.OrdinalIgnoreCase)
+        || Loc.Tr(rule.Hint).Contains(query, StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// Section heading separating rule categories inside the scrollable well.
+    /// </summary>
+    static void DrawRuleSectionHeader(KitCanvas canvas, ServerRuleCategory category, UiRect r, float s)
+    {
+        float px = 11.5f * s;
+        string title = Loc.Tr(ServerRules.CategoryCaption(category));
+        float textY = r.Y + (r.Height - canvas.Renderer.LineHeight(px)) * 0.5f;
+        canvas.Renderer.DrawText(title, r.X + 2f * s, textY, px, canvas.Tokens.BrassLight, 0.9f * s, uppercase: true);
+        canvas.Rule(r.X, r.Y + r.Height - 1f, r.Width, soft: true);
+    }
+
+    /// <summary>
+    /// A full-width settings row for one rule: caption and wrapped hint on the left, direct inline control on the right.
+    /// </summary>
+    static void DrawRuleCard(KitCanvas canvas, MultiplayerDialog dialog, ServerRulesPage rules, int ruleIndex, UiRect rowR,
+        float controlW, float textW, float captionPx, float hintPx, float hintLineH, float s)
+    {
+        var rule = ServerRules.All[ruleIndex];
         var t = canvas.Tokens;
-        bool live = rules.Live(rule);
-        float px = 11.5f * s, valueW = 120f * s, y = rowR.Y + (rowR.Height - canvas.Renderer.LineHeight(px)) * 0.5f;
-        var nameColour = !live ? t.GreyedBright : selected ? t.PaperLight : t.Main;
-        string name = canvas.Renderer.FitText(Loc.Tr(rule.Caption), rowR.Width - valueW - 22f * s, px);
-        canvas.Renderer.DrawText(name, rowR.X + 9f * s, y, px, nameColour);
+        bool customized = rules.IsSet(rule);
 
-        var valueColour = !live ? t.GreyedBright with { W = 0.6f } : rules.IsSet(rule) ? t.BrassLight : t.GreyedBright;
-        var valueR = new UiRect(rowR.X + rowR.Width - valueW - 9f * s, y, valueW, canvas.Renderer.LineHeight(px));
-        canvas.DrawRightText(canvas.Renderer.FitText(rules.Shown(rule), valueW, px), valueR, px, valueColour);
-    }
+        var fill = customized ? UiTokens.Rgba(42, 34, 24, 0.72f) : UiTokens.Rgba(20, 16, 13, 0.56f);
+        var rim = customized ? t.BrassLight with { W = 0.55f } : t.PlateRimSoft;
+        canvas.Renderer.Rect(rowR, fill, 5f * s, rim, 1f * s);
 
-    /// <summary>
-    /// The selected rule under the list: its name over its Off / On switch, segmented choice or box (the server's own number where the box is
-    /// empty), with what the rule does beside it. A rule the chosen mode has no use for has its switch greyed and no box.
-    /// </summary>
-    static void DrawRuleEditor(KitCanvas canvas, ServerRulesPage rules, UiRect r, float s)
-    {
-        var rule = rules.Selected;
-        float fieldW = (rule.Kind == ServerRuleKind.Choice ? 220f : rule.Kind == ServerRuleKind.Text ? 190f : 140f) * s, gap = 12f * s;
-        var fieldR = DrawLabel(canvas, Loc.Tr(rule.Caption), r with { Width = fieldW }, s) with { Height = FieldHeight * s };
-        if (rule.Kind == ServerRuleKind.Switch) DrawRuleSwitch(canvas, rules, rule, fieldR);
-        else if (rule.Kind == ServerRuleKind.Choice) DrawRuleChoice(canvas, rules, rule, fieldR);
-        else if (rules.Live(rule)) DrawRuleBox(canvas, rules, rule, fieldR, s);
+        float textX = rowR.X + 12f * s;
+        float captionY = rowR.Y + 8f * s;
+        var captionColour = customized ? t.BrassLight : t.PaperLight;
+        canvas.Renderer.DrawText(canvas.Renderer.FitText(Loc.Tr(rule.Caption), textW, captionPx), textX, captionY, captionPx, captionColour);
 
-        var hintR = new UiRect(r.X + fieldW + gap, r.Y + LabelHeight * s, r.Width - fieldW - gap, r.Height - LabelHeight * s);
-        DrawWrapped(canvas, rules.Hint(rule), hintR, 11f * s, canvas.Tokens.GreyedBright);
-    }
+        var hintLines = canvas.Renderer.WrapText(Loc.Tr(rule.Hint), textW, hintPx);
+        float hintY = captionY + canvas.Renderer.LineHeight(captionPx) + 4f * s;
+        for (int i = 0; i < hintLines.Count; i++)
+            canvas.Renderer.DrawText(hintLines[i], textX, hintY + i * hintLineH, hintPx, t.GreyedBright);
 
-    /// <summary>
-    /// The selected switch: Off or On, greyed for a rule the chosen mode has no use for.
-    /// </summary>
-    static void DrawRuleSwitch(KitCanvas canvas, ServerRulesPage rules, ServerRule rule, UiRect fieldR)
-    {
-        bool live = rules.Live(rule);
-        int current = live && rules.IsOn(rule) ? 1 : 0;
-        int chosen = canvas.SegmentedSwitch(IdRuleSwitch, fieldR, [Loc.Tr("Off"), Loc.Tr("On")], current, _ => !live);
-        if (chosen != current) rules.SetOn(chosen == 1);
-    }
-
-    /// <summary>
-    /// The selected choice rule: one segment per option, greyed for a rule the chosen mode has no use for.
-    /// </summary>
-    static void DrawRuleChoice(KitCanvas canvas, ServerRulesPage rules, ServerRule rule, UiRect fieldR)
-    {
-        if (rule.Choices is not { Count: > 0 } choices) return;
-
-        bool live = rules.Live(rule);
-        int current = rules.ChoiceIndex(rule);
-        string[] labels = [.. choices.Select(c => Loc.Tr(c.Label))];
-        int chosen = canvas.SegmentedSwitch(IdRuleSwitch, fieldR, labels, current, _ => !live);
-        if (chosen != current) rules.SetChoice(chosen);
-    }
-
-    /// <summary>
-    /// The selected number's or text's box, kept as it is typed.
-    /// </summary>
-    static void DrawRuleBox(KitCanvas canvas, ServerRulesPage rules, ServerRule rule, UiRect fieldR, float s)
-    {
-        string before = ServerRules.Value(rules.Settings, rule);
-        string typed = MeitouDialogWidgets.DrawTextInput(canvas, IdRuleValue, fieldR, before, rule.Default, s);
-        if (typed != before) rules.Typed(typed);
+        float ctrlH = FieldHeight * s;
+        var ctrlR = new UiRect(rowR.X + rowR.Width - controlW - 12f * s, rowR.Y + (rowR.Height - ctrlH) * 0.5f, controlW, ctrlH);
+        ulong ctrlId = KitMotion.Id(RuleControlScope, ruleIndex);
+        if (rule.Kind == ServerRuleKind.Switch)
+        {
+            int current = rules.IsOn(rule) ? 1 : 0;
+            int chosen = canvas.SegmentedSwitch(ctrlId, ctrlR, [Loc.Tr("Off"), Loc.Tr("On")], current);
+            if (chosen != current) rules.SetOn(rule, chosen == 1);
+        }
+        else if (rule.Kind == ServerRuleKind.Choice && rule.Choices is { Count: > 0 } choices)
+        {
+            int current = rules.ChoiceIndex(rule);
+            string[] labels = [.. choices.Select(c => Loc.Tr(c.Label))];
+            int chosen = canvas.SegmentedSwitch(ctrlId, ctrlR, labels, current);
+            if (chosen != current) rules.SetChoice(rule, chosen);
+        }
+        else
+        {
+            string before = ServerRules.Value(rules.Settings, rule);
+            string placeholder = rule.DefaultFor(dialog.HostedMode);
+            string typed = MeitouDialogWidgets.DrawTextInput(canvas, ctrlId, ctrlR, before, placeholder, s);
+            if (typed != before) rules.SetTyped(rule, typed);
+        }
     }
 
     #endregion

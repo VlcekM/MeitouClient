@@ -15812,3 +15812,72 @@ msgstr "{1} caractères envoyés."
 
 msgid "How to set it up"
 msgstr "Comment le configurer"
+
+msgid "No matching rules."
+msgstr "Aucune règle correspondante."
+
+msgid "World"
+msgstr "Monde"
+
+msgid "Economy"
+msgstr "Économie"
+
+msgid "Town guard respawn"
+msgstr "Réapparition des gardes"
+
+msgid "Missing town guards are replaced after this many game hours (0: never)."
+msgstr "Les gardes de ville manquants sont remplacés après ce nombre d'heures de jeu (0 : jamais)."
+
+msgid "Police respawn"
+msgstr "Réapparition de la police"
+
+msgid "Missing police chiefs and bounty collectors are replaced after this many game hours (0: never)."
+msgstr "Les chefs de police et chasseurs de primes manquants sont remplacés après ce nombre d'heures de jeu (0 : jamais)."
+
+msgid "Civilian respawn"
+msgstr "Réapparition des civils"
+
+msgid "Missing civilian town residents are replenished after this many game hours (0: never)."
+msgstr "Les habitants civils manquants sont remplacés après ce nombre d'heures de jeu (0 : jamais)."
+
+msgid "NPC gate repair"
+msgstr "Réparation des portails PNJ"
+
+msgid "Broken NPC town gates are repaired after this many game hours (0: never)."
+msgstr "Les portails de ville PNJ détruits sont réparés après ce nombre d'heures de jeu (0 : jamais)."
+
+msgid "NPC door repair"
+msgstr "Réparation des portes PNJ"
+
+msgid "Repair destroyed or damaged NPC doors overnight."
+msgstr "Répare pendant la nuit les portes PNJ détruites ou endommagées."
+
+msgid "NPC building repair"
+msgstr "Réparation des bâtiments PNJ"
+
+msgid "Damaged NPC buildings gradually repair out of combat over this many game hours (0: never)."
+msgstr "Les bâtiments PNJ endommagés se réparent hors combat en ce nombre d'heures de jeu (0 : jamais)."
+
+msgid "NPC turret repair"
+msgstr "Réparation des tourelles PNJ"
+
+msgid "Broken NPC turret sites are repaired after this many game hours (0: never)."
+msgstr "Les emplacements de tourelles PNJ détruits sont réparés après ce nombre d'heures de jeu (0 : jamais)."
+
+msgid "Town property upkeep (%)"
+msgstr "Entretien des maisons en ville (%)"
+
+msgid "Daily percentage upkeep charged on player-owned NPC-town houses (0: none)."
+msgstr "Pourcentage quotidien d'entretien prélevé sur les maisons de joueurs en ville PNJ (0 : aucun)."
+
+msgid "Abandoned house reclaim (days)"
+msgstr "Reprise des maisons abandonnées (jours)"
+
+msgid "Reclaim player-owned city houses after this many real days of inactivity (0: never)."
+msgstr "Reprend les maisons en ville des joueurs après ce nombre de jours réels d'inactivité (0 : jamais)."
+
+msgid "Abandoned building dismantle (days)"
+msgstr "Démontage des bâtiments abandonnés (jours)"
+
+msgid "Dismantle buildings of inactive solo unallied factions after this many real days (0: never)."
+msgstr "Démonte les bâtiments des factions solo non alliées inactives après ce nombre de jours réels (0 : jamais)."

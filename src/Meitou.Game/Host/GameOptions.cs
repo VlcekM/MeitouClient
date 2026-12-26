@@ -177,9 +177,9 @@ sealed class GameOptions
 
     /// <summary>
     /// Daily percentage upkeep charged per in-game day on player-owned NPC-town real estate (<c>--town-property-upkeep</c>, with <c>--server</c>;
-    /// default 2, 0 disables).
+    /// null follows the server mode: 2 in Clans, 0 in Co-op; 0 disables).
     /// </summary>
-    public float TownPropertyUpkeep { get; set; } = Simulation.ServerScaling.Default.TownPropertyUpkeepPercent;
+    public float? TownPropertyUpkeep { get; set; }
 
     /// <summary>
     /// Daily cats per tier, or null to follow the server mode.
@@ -229,9 +229,9 @@ sealed class GameOptions
     public float BossRespawn { get; set; }
 
     /// <summary>
-    /// Server pursuit radius in metres for bosses and guards at home. Zero disables the limit.
+    /// Server pursuit radius in metres for bosses and guards at home, or null to follow the server mode (500 in Clans, 0 in Co-op). Zero disables.
     /// </summary>
-    public float BossLeash { get; set; } = Simulation.ServerScaling.Default.BossLeash;
+    public float? BossLeash { get; set; }
 
     /// <summary>
     /// What a living boss's guards at home are multiplied by (<c>--boss-guards</c>, with <c>--server</c>;
@@ -270,42 +270,42 @@ sealed class GameOptions
 
     /// <summary>
     /// A living non-player town's depleted generic bar recruit squads are replenished after this many game hours
-    /// (<c>--bar-recruit-respawn</c>, with <c>--server</c>; <see cref="Simulation.ServerScaling.BarRecruitRespawnHours"/>); 0: never.
+    /// (<c>--bar-recruit-respawn</c>, with <c>--server</c>; <see cref="Simulation.ServerScaling.BarRecruitRespawnHours"/>); null follows mode, 0: never.
     /// </summary>
-    public float BarRecruitRespawn { get; set; } = Simulation.ServerScaling.Default.BarRecruitRespawnHours;
+    public float? BarRecruitRespawn { get; set; }
 
     /// <summary>
     /// Unhired generic bar recruits in living non-player towns despawn after this many game hours to free their slot
-    /// (<c>--bar-recruit-despawn</c>, with <c>--server</c>; <see cref="Simulation.ServerScaling.BarRecruitDespawnHours"/>); 0: never.
+    /// (<c>--bar-recruit-despawn</c>, with <c>--server</c>; <see cref="Simulation.ServerScaling.BarRecruitDespawnHours"/>); null follows mode, 0: never.
     /// </summary>
-    public float BarRecruitDespawn { get; set; } = Simulation.ServerScaling.Default.BarRecruitDespawnHours;
+    public float? BarRecruitDespawn { get; set; }
 
     /// <summary>
     /// An NPC whose worn gear a player took gets new gear in the emptied slots after this many game hours
-    /// (<c>--npc-redress</c>, with <c>--server</c>; <see cref="Simulation.ServerScaling.NpcRedressHours"/>); 0: never.
+    /// (<c>--npc-redress</c>, with <c>--server</c>; <see cref="Simulation.ServerScaling.NpcRedressHours"/>); null follows mode, 0: never.
     /// </summary>
-    public float NpcRedress { get; set; } = Simulation.ServerScaling.Default.NpcRedressHours;
+    public float? NpcRedress { get; set; }
 
     /// <summary>
     /// A unique boss whose worn gear a player took (all or part of it) gets new gear in the emptied slots after this many game hours unless
-    /// kidnapped (<c>--boss-regear</c>, with <c>--server</c>; <see cref="Simulation.ServerScaling.BossRegearHours"/>); 0: never.
+    /// kidnapped (<c>--boss-regear</c>, with <c>--server</c>; <see cref="Simulation.ServerScaling.BossRegearHours"/>); null follows mode, 0: never.
     /// </summary>
-    public float BossRegear { get; set; } = Simulation.ServerScaling.Default.BossRegearHours;
+    public float? BossRegear { get; set; }
 
     /// <summary>
-    /// Replace missing town guards after this many game hours (0 disables).
+    /// Replace missing town guards after this many game hours (null follows mode, 0 disables).
     /// </summary>
-    public float TownGuardRespawn { get; set; } = Simulation.ServerScaling.Default.TownGuardRespawnHours;
+    public float? TownGuardRespawn { get; set; }
 
     /// <summary>
-    /// Replace police chiefs and bounty collectors after this many game hours (0 disables).
+    /// Replace police chiefs and bounty collectors after this many game hours (null follows mode, 0 disables).
     /// </summary>
-    public float PoliceRespawn { get; set; } = Simulation.ServerScaling.Default.PoliceRespawnHours;
+    public float? PoliceRespawn { get; set; }
 
     /// <summary>
-    /// Replenish missing civilian residents after this many game hours (0 disables).
+    /// Replenish missing civilian residents after this many game hours (null follows mode, 0 disables).
     /// </summary>
-    public float CivilianRespawn { get; set; } = Simulation.ServerScaling.Default.CivilianRespawnHours;
+    public float? CivilianRespawn { get; set; }
 
     /// <summary>
     /// Fit prosthetics to NPCs with missing limbs after this many game hours (0 disables).
@@ -328,35 +328,36 @@ sealed class GameOptions
     public bool FreeOrphanedSlaves { get; set; } = Simulation.ServerScaling.Default.FreeOrphanedSlaves;
 
     /// <summary>
-    /// Repair broken NPC town gates after this many game hours (<c>--npc-gate-repair</c>; 0 disables).
+    /// Repair broken NPC town gates after this many game hours (<c>--npc-gate-repair</c>; null follows mode, 0 disables).
     /// </summary>
-    public float NpcGateRepair { get; set; } = Simulation.ServerScaling.Default.NpcGateRepairHours;
+    public float? NpcGateRepair { get; set; }
 
     /// <summary>
-    /// Repair destroyed or damaged NPC doors overnight (<c>--npc-door-repair</c>).
+    /// Repair destroyed or damaged NPC doors overnight (<c>--npc-door-repair</c>; null follows mode).
     /// </summary>
-    public bool NpcDoorRepair { get; set; } = Simulation.ServerScaling.Default.NpcDoorRepair;
+    public bool? NpcDoorRepair { get; set; }
 
     /// <summary>
-    /// Gradually repair damaged NPC buildings while out of combat (<c>--npc-building-repair</c>; 0 disables).
+    /// Gradually repair damaged NPC buildings while out of combat (<c>--npc-building-repair</c>; null follows mode, 0 disables).
     /// </summary>
-    public float NpcBuildingRepair { get; set; } = Simulation.ServerScaling.Default.NpcBuildingRepairHours;
+    public float? NpcBuildingRepair { get; set; }
 
     /// <summary>
-    /// Repair broken NPC turret sites after this many game hours (<c>--npc-turret-repair</c>; 0 disables).
+    /// Repair broken NPC turret sites after this many game hours (<c>--npc-turret-repair</c>; null follows mode, 0 disables).
     /// </summary>
-    public float NpcTurretRepair { get; set; } = Simulation.ServerScaling.Default.NpcTurretRepairHours;
+    public float? NpcTurretRepair { get; set; }
 
     /// <summary>
-    /// Reclaim abandoned player-owned city houses after this many real days of clan inactivity (<c>--abandoned-house-reclaim</c>; 0 disables).
+    /// Reclaim abandoned player-owned city houses after this many real days of clan inactivity (<c>--abandoned-house-reclaim</c>; null follows mode,
+    /// 0 disables).
     /// </summary>
-    public float AbandonedHouseReclaim { get; set; } = Simulation.ServerScaling.Default.AbandonedHouseReclaimDays;
+    public float? AbandonedHouseReclaim { get; set; }
 
     /// <summary>
     /// Automatically dismantle player-built buildings of solo, unallied factions after this many real days of inactivity
-    /// (<c>--abandoned-building-dismantle</c>; default 7, 0 disables). Ingredients go into the faction's claimable stash.
+    /// (<c>--abandoned-building-dismantle</c>; null follows mode, 0 disables). Ingredients go into the faction's claimable stash.
     /// </summary>
-    public float AbandonedBuildingDismantle { get; set; } = Simulation.ServerScaling.Default.AbandonedBuildingDismantleDays;
+    public float? AbandonedBuildingDismantle { get; set; }
 
     /// <summary>
     /// Remove player outposts once no meaningful structures remain (<c>--remove-empty-outposts</c>).
@@ -2134,7 +2135,7 @@ sealed class GameOptions
             MarketOrderExpiryDays = MarketOrderExpiry,
             HideUnfundedBuyOrders = HideUnfundedBuyOrders,
             SuspendAbandonedShops = SuspendAbandonedShops,
-            TownPropertyUpkeepPercent = TownPropertyUpkeep,
+            TownPropertyUpkeepOverride = TownPropertyUpkeep,
             OutpostUpkeep = OutpostUpkeep,
             OfflineUpkeep = OfflineUpkeep,
             NoOfflineRent = NoOfflineRent,
@@ -2148,30 +2149,30 @@ sealed class GameOptions
             RelocateNests = RelocateNests,
             LootRespawnHours = LootRespawn,
             UniqueRespawnHours = UniqueRespawn,
-            BarRecruitRespawnHours = BarRecruitRespawn,
-            BarRecruitDespawnHours = BarRecruitDespawn,
-            NpcRedressHours = NpcRedress,
-            BossRegearHours = BossRegear,
-            TownGuardRespawnHours = TownGuardRespawn,
-            PoliceRespawnHours = PoliceRespawn,
-            CivilianRespawnHours = CivilianRespawn,
+            BarRecruitRespawnOverride = BarRecruitRespawn,
+            BarRecruitDespawnOverride = BarRecruitDespawn,
+            NpcRedressOverride = NpcRedress,
+            BossRegearOverride = BossRegear,
+            TownGuardRespawnOverride = TownGuardRespawn,
+            PoliceRespawnOverride = PoliceRespawn,
+            CivilianRespawnOverride = CivilianRespawn,
             NpcProstheticsHours = NpcProsthetics,
             NpcReturnHomeHours = NpcReturnHome,
             PrisonerDecayHours = PrisonerDecay,
             FreeOrphanedSlaves = FreeOrphanedSlaves,
-            NpcGateRepairHours = NpcGateRepair,
-            NpcDoorRepair = NpcDoorRepair,
-            NpcBuildingRepairHours = NpcBuildingRepair,
-            NpcTurretRepairHours = NpcTurretRepair,
-            AbandonedHouseReclaimDays = AbandonedHouseReclaim,
-            AbandonedBuildingDismantleDays = AbandonedBuildingDismantle,
+            NpcGateRepairOverride = NpcGateRepair,
+            NpcDoorRepairOverride = NpcDoorRepair,
+            NpcBuildingRepairOverride = NpcBuildingRepair,
+            NpcTurretRepairOverride = NpcTurretRepair,
+            AbandonedHouseReclaimOverride = AbandonedHouseReclaim,
+            AbandonedBuildingDismantleOverride = AbandonedBuildingDismantle,
             RemoveEmptyOutposts = RemoveEmptyOutposts,
             ReclaimNoticeHours = ReclaimNotice ?? defaults.ReclaimNoticeHours,
             BlueprintRecoveryDays = BlueprintRecovery,
             NoTakeovers = NoTakeovers,
             NpcRelationsChange = NpcRelationsChange,
             NoBossAssassination = NoBossAssassination,
-            BossLeash = BossLeash,
+            BossLeashOverride = BossLeash,
             BossGuardFactor = BossGuards,
             BossGuardRespawnHours = BossGuardRespawn,
             NoFeedbackSaves = NoFeedbackSaves,

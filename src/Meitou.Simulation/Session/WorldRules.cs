@@ -397,7 +397,7 @@ public sealed record WorldRules
         LearnInPlace = world.LearnInPlace,
         GroundItemLimit = world.GroundItems.Limit,
         Landlords = world.Landlords,
-        TownPropertyUpkeepPercent = world.Settings.Server?.TownPropertyUpkeepPercent ?? 0,
+        TownPropertyUpkeepPercent = world.Settings.Server?.TownPropertyUpkeepFor(world.Players.Mode) ?? 0,
         OutpostUpkeep = OutpostPrices.For(world),
         TownHouseBuybackPercent = world.Settings.Server?.TownHouseBuybackPercent ?? 0,
         RaidScaling = Population.RaidStrength.Rule(world),

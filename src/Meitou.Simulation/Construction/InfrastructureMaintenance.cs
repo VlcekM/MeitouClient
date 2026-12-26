@@ -94,11 +94,14 @@ sealed class InfrastructureMaintenance
     {
         if (world.Settings.Server is not { } rules) return;
 
-        if (rules.AbandonedHouseReclaimDays > 0 && world.SystemOf<PopulationSystem>()?.Data is { } data)
-            ReclaimAbandonedHouses(world, data, now, rules.AbandonedHouseReclaimDays);
+        var mode = world.Players.Mode;
+        float houseReclaimDays = rules.AbandonedHouseReclaimFor(mode);
+        if (houseReclaimDays > 0 && world.SystemOf<PopulationSystem>()?.Data is { } data)
+            ReclaimAbandonedHouses(world, data, now, houseReclaimDays);
 
-        if (rules.AbandonedBuildingDismantleDays > 0)
-            DismantleAbandonedBuildings(world, now, rules.AbandonedBuildingDismantleDays);
+        float dismantleDays = rules.AbandonedBuildingDismantleFor(mode);
+        if (dismantleDays > 0)
+            DismantleAbandonedBuildings(world, now, dismantleDays);
 
         if (rules.RemoveEmptyOutposts)
             RemoveEmptyOutposts(world, now);
@@ -112,10 +115,14 @@ sealed class InfrastructureMaintenance
     {
         if (world.Settings.Server is not { } rules) return;
 
-        bool gates = rules.NpcGateRepairHours > 0;
-        bool doors = rules.NpcDoorRepair;
-        bool buildings = rules.NpcBuildingRepairHours > 0;
-        bool turrets = rules.NpcTurretRepairHours > 0;
+        var mode = world.Players.Mode;
+        float gateHours = rules.NpcGateRepairFor(mode);
+        bool doors = rules.NpcDoorRepairFor(mode);
+        float buildingHours = rules.NpcBuildingRepairFor(mode);
+        float turretHours = rules.NpcTurretRepairFor(mode);
+        bool gates = gateHours > 0;
+        bool buildings = buildingHours > 0;
+        bool turrets = turretHours > 0;
         if (!gates && !doors && !buildings && !turrets) return;
 
         double now = world.GameHours;
@@ -129,10 +136,10 @@ sealed class InfrastructureMaintenance
         double dtHours = Math.Max(0, now - _lastGameHours);
         _lastGameHours = now;
 
-        if (gates) RepairNpcGates(world, now, rules.NpcGateRepairHours);
+        if (gates) RepairNpcGates(world, now, gateHours);
         if (doors) RepairNpcDoorsOvernight(world, now);
-        if (buildings && dtHours > 0) RepairNpcBuildings(world, dtHours, rules.NpcBuildingRepairHours, turrets);
-        if (turrets) RepairNpcTurrets(world, now, rules.NpcTurretRepairHours);
+        if (buildings && dtHours > 0) RepairNpcBuildings(world, dtHours, buildingHours, turrets);
+        if (turrets) RepairNpcTurrets(world, now, turretHours);
     }
 
     #endregion

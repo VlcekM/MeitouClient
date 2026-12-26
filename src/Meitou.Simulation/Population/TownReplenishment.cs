@@ -47,7 +47,9 @@ internal sealed class TownReplenishment(PopulationSystem population, PopulationD
     internal void Step(World world)
     {
         if (world.Settings.Server is not { } rules) return;
-        if (rules.PoliceRespawnHours <= 0 && rules.TownGuardRespawnHours <= 0 && rules.CivilianRespawnHours <= 0) return;
+
+        var mode = world.Players.Mode;
+        if (rules.PoliceRespawnFor(mode) <= 0 && rules.TownGuardRespawnFor(mode) <= 0 && rules.CivilianRespawnFor(mode) <= 0) return;
 
         for (int n = 0; n < data.Sites.Count; n++)
         {
@@ -84,9 +86,10 @@ internal sealed class TownReplenishment(PopulationSystem population, PopulationD
             else if (kind == FundamentalType.Civilian) civilians.Add(vacancy);
         }
 
-        pools.PoliceSince = Fill(world, site, police, pools.PoliceSince, rules.PoliceRespawnHours);
-        pools.GuardSince = Fill(world, site, guards, pools.GuardSince, rules.TownGuardRespawnHours);
-        pools.CivilianSince = Fill(world, site, civilians, pools.CivilianSince, rules.CivilianRespawnHours, gradual: true);
+        var mode = world.Players.Mode;
+        pools.PoliceSince = Fill(world, site, police, pools.PoliceSince, rules.PoliceRespawnFor(mode));
+        pools.GuardSince = Fill(world, site, guards, pools.GuardSince, rules.TownGuardRespawnFor(mode));
+        pools.CivilianSince = Fill(world, site, civilians, pools.CivilianSince, rules.CivilianRespawnFor(mode), gradual: true);
     }
 
     /// <summary>

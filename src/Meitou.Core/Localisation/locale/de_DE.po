@@ -15813,3 +15813,72 @@ msgstr "{1} Zeichen gesendet."
 
 msgid "How to set it up"
 msgstr "So richtest du es ein"
+
+msgid "No matching rules."
+msgstr "Keine passenden Regeln."
+
+msgid "World"
+msgstr "Welt"
+
+msgid "Economy"
+msgstr "Wirtschaft"
+
+msgid "Town guard respawn"
+msgstr "Respawn von Stadtwachen"
+
+msgid "Missing town guards are replaced after this many game hours (0: never)."
+msgstr "Fehlende Stadtwachen werden nach dieser Anzahl Spielstunden ersetzt (0: nie)."
+
+msgid "Police respawn"
+msgstr "Respawn der Polizei"
+
+msgid "Missing police chiefs and bounty collectors are replaced after this many game hours (0: never)."
+msgstr "Fehlende Polizeichefs und Kopfgeldeintreiber werden nach dieser Anzahl Spielstunden ersetzt (0: nie)."
+
+msgid "Civilian respawn"
+msgstr "Respawn von Zivilisten"
+
+msgid "Missing civilian town residents are replenished after this many game hours (0: never)."
+msgstr "Fehlende zivile Stadtbewohner werden nach dieser Anzahl Spielstunden nachgefüllt (0: nie)."
+
+msgid "NPC gate repair"
+msgstr "Reparatur von NPC-Toren"
+
+msgid "Broken NPC town gates are repaired after this many game hours (0: never)."
+msgstr "Zerstörte NPC-Stadttore werden nach dieser Anzahl Spielstunden repariert (0: nie)."
+
+msgid "NPC door repair"
+msgstr "Reparatur von NPC-Türen"
+
+msgid "Repair destroyed or damaged NPC doors overnight."
+msgstr "Zerstörte oder beschädigte NPC-Türen über Nacht reparieren."
+
+msgid "NPC building repair"
+msgstr "Reparatur von NPC-Gebäuden"
+
+msgid "Damaged NPC buildings gradually repair out of combat over this many game hours (0: never)."
+msgstr "Beschädigte NPC-Gebäude reparieren sich außerhalb des Kampfes über diese Anzahl Spielstunden (0: nie)."
+
+msgid "NPC turret repair"
+msgstr "Reparatur von NPC-Geschützen"
+
+msgid "Broken NPC turret sites are repaired after this many game hours (0: never)."
+msgstr "Zerstörte NPC-Geschützstellungen werden nach dieser Anzahl Spielstunden repariert (0: nie)."
+
+msgid "Town property upkeep (%)"
+msgstr "Unterhalt für Stadthäuser (%)"
+
+msgid "Daily percentage upkeep charged on player-owned NPC-town houses (0: none)."
+msgstr "Täglicher prozentualer Unterhalt auf spielereigene Häuser in NPC-Städten (0: keiner)."
+
+msgid "Abandoned house reclaim (days)"
+msgstr "Rückforderung verlassener Häuser (Tage)"
+
+msgid "Reclaim player-owned city houses after this many real days of inactivity (0: never)."
+msgstr "Spielereigene Stadthäuser nach dieser Anzahl echter Tage Inaktivität zurückfordern (0: nie)."
+
+msgid "Abandoned building dismantle (days)"
+msgstr "Abbau verlassener Gebäude (Tage)"
+
+msgid "Dismantle buildings of inactive solo unallied factions after this many real days (0: never)."
+msgstr "Gebäude inaktiver, unverbündeter Solo-Fraktionen nach dieser Anzahl echter Tage abbauen (0: nie)."

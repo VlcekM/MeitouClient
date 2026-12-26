@@ -15804,3 +15804,72 @@ msgstr "{1}자를 보냈습니다."
 
 msgid "How to set it up"
 msgstr "설정 방법"
+
+msgid "No matching rules."
+msgstr "일치하는 규칙이 없습니다."
+
+msgid "World"
+msgstr "월드"
+
+msgid "Economy"
+msgstr "경제"
+
+msgid "Town guard respawn"
+msgstr "마을 경비병 리스폰"
+
+msgid "Missing town guards are replaced after this many game hours (0: never)."
+msgstr "사라진 마을 경비병이 이 게임 시간 후에 보충됩니다(0: 안 함)."
+
+msgid "Police respawn"
+msgstr "경찰 리스폰"
+
+msgid "Missing police chiefs and bounty collectors are replaced after this many game hours (0: never)."
+msgstr "사라진 경찰서장과 현상금 관리자가 이 게임 시간 후에 보충됩니다(0: 안 함)."
+
+msgid "Civilian respawn"
+msgstr "민간인 리스폰"
+
+msgid "Missing civilian town residents are replenished after this many game hours (0: never)."
+msgstr "사라진 마을 민간인 주민이 이 게임 시간 후에 보충됩니다(0: 안 함)."
+
+msgid "NPC gate repair"
+msgstr "NPC 성문 수리"
+
+msgid "Broken NPC town gates are repaired after this many game hours (0: never)."
+msgstr "부서진 NPC 마을 성문이 이 게임 시간 후에 수리됩니다(0: 안 함)."
+
+msgid "NPC door repair"
+msgstr "NPC 문 수리"
+
+msgid "Repair destroyed or damaged NPC doors overnight."
+msgstr "파괴되거나 손상된 NPC 문을 밤사이에 수리합니다."
+
+msgid "NPC building repair"
+msgstr "NPC 건물 수리"
+
+msgid "Damaged NPC buildings gradually repair out of combat over this many game hours (0: never)."
+msgstr "손상된 NPC 건물이 비전투 시 이 게임 시간에 걸쳐 서서히 수리됩니다(0: 안 함)."
+
+msgid "NPC turret repair"
+msgstr "NPC 포탑 수리"
+
+msgid "Broken NPC turret sites are repaired after this many game hours (0: never)."
+msgstr "부서진 NPC 포탑이 이 게임 시간 후에 수리됩니다(0: 안 함)."
+
+msgid "Town property upkeep (%)"
+msgstr "마을 부동산 유지비 (%)"
+
+msgid "Daily percentage upkeep charged on player-owned NPC-town houses (0: none)."
+msgstr "NPC 마을의 플레이어 소유 집에 부과되는 일일 유지비 비율(0: 없음)."
+
+msgid "Abandoned house reclaim (days)"
+msgstr "방치된 집 회수 (일)"
+
+msgid "Reclaim player-owned city houses after this many real days of inactivity (0: never)."
+msgstr "이 실제 일수 동안 활동이 없는 플레이어 소유 마을 집을 회수합니다(0: 안 함)."
+
+msgid "Abandoned building dismantle (days)"
+msgstr "방치된 건물 해체 (일)"
+
+msgid "Dismantle buildings of inactive solo unallied factions after this many real days (0: never)."
+msgstr "이 실제 일수 동안 활동이 없는 비동맹 솔로 세력의 건물을 해체합니다(0: 안 함)."

@@ -179,10 +179,25 @@ public sealed record ServerScaling
     public const float MaxTaxPercent = 100;
 
     /// <summary>
-    /// Daily percentage upkeep charged per in-game day on player-owned NPC-town real estate from its reference value
-    /// (<c>--town-property-upkeep</c>; default 2, 0 disables).
+    /// Explicit daily upkeep rate in percent on player-owned NPC-town real estate, or null to follow the server mode.
     /// </summary>
-    public float TownPropertyUpkeepPercent { get; init; } = DefaultTownPropertyUpkeepPercent;
+    internal float? TownPropertyUpkeepOverride { get; init; }
+
+    /// <summary>
+    /// Daily percentage upkeep charged per in-game day on player-owned NPC-town real estate from its reference value
+    /// (<c>--town-property-upkeep</c>; default 2 in Clans, 0 in Co-op, 0 disables).
+    /// </summary>
+    public float TownPropertyUpkeepPercent
+    {
+        get => TownPropertyUpkeepOverride ?? DefaultTownPropertyUpkeepPercent;
+        init => TownPropertyUpkeepOverride = value;
+    }
+
+    /// <summary>
+    /// Daily town property upkeep percentage for <paramref name="mode"/> (0 by default in Co-op, <see cref="DefaultTownPropertyUpkeepPercent"/> in Clans).
+    /// </summary>
+    public float TownPropertyUpkeepFor(Player.PlayerMode mode) =>
+        TownPropertyUpkeepOverride ?? (mode == Player.PlayerMode.FreeClans ? DefaultTownPropertyUpkeepPercent : 0);
 
     /// <summary>
     /// Optional daily cats per outpost tier. Null selects the mode default.
@@ -258,9 +273,24 @@ public sealed record ServerScaling
     public const float MaxBossLeash = 500;
 
     /// <summary>
+    /// Explicit pursuit radius in metres for resident bosses and their guards, or null to follow the server mode.
+    /// </summary>
+    internal float? BossLeashOverride { get; init; }
+
+    /// <summary>
     /// Pursuit radius in metres for resident bosses and their guards. Zero allows unrestricted pursuit.
     /// </summary>
-    public float BossLeash { get; init; } = MaxBossLeash;
+    public float BossLeash
+    {
+        get => BossLeashOverride ?? MaxBossLeash;
+        init => BossLeashOverride = value;
+    }
+
+    /// <summary>
+    /// Pursuit radius in metres for <paramref name="mode"/> (0 by default in Co-op, <see cref="MaxBossLeash"/> in Clans).
+    /// </summary>
+    public float BossLeashFor(Player.PlayerMode mode) =>
+        BossLeashOverride ?? (mode == Player.PlayerMode.FreeClans ? MaxBossLeash : 0);
 
     /// <summary>
     /// What the guards of a living boss at home are multiplied by (<c>--boss-guards</c>; docs/simulation.md "Boss guards"): each guard squad is
@@ -305,46 +335,151 @@ public sealed record ServerScaling
     public float UniqueRespawnHours { get; init; }
 
     /// <summary>
+    /// Explicit bar recruit respawn interval in game hours, or null to follow the server mode.
+    /// </summary>
+    internal float? BarRecruitRespawnOverride { get; init; }
+
+    /// <summary>
     /// A living non-player town's depleted non-unique bar recruit squads are replenished after this many game hours
     /// (<c>--bar-recruit-respawn</c>; docs/simulation.md "Bar recruit respawn"). Set to 0 to disable. From 0 to
     /// <see cref="MaxRespawnHours"/>.
     /// </summary>
-    public float BarRecruitRespawnHours { get; init; } = 24;
+    public float BarRecruitRespawnHours
+    {
+        get => BarRecruitRespawnOverride ?? 24;
+        init => BarRecruitRespawnOverride = value;
+    }
+
+    /// <summary>
+    /// Bar recruit respawn interval in game hours for <paramref name="mode"/> (0 by default in Co-op, 24 in Clans).
+    /// </summary>
+    public float BarRecruitRespawnFor(Player.PlayerMode mode) =>
+        BarRecruitRespawnOverride ?? (mode == Player.PlayerMode.FreeClans ? 24 : 0);
+
+    /// <summary>
+    /// Explicit bar recruit despawn interval in game hours, or null to follow the server mode.
+    /// </summary>
+    internal float? BarRecruitDespawnOverride { get; init; }
 
     /// <summary>
     /// Unhired non-unique bar recruits in living non-player towns despawn after this many game hours to free their slot for replenishment
     /// (<c>--bar-recruit-despawn</c>; docs/simulation.md "Bar recruit respawn"). Set to 0 to disable. From 0 to
     /// <see cref="MaxRespawnHours"/>.
     /// </summary>
-    public float BarRecruitDespawnHours { get; init; } = 48;
+    public float BarRecruitDespawnHours
+    {
+        get => BarRecruitDespawnOverride ?? 48;
+        init => BarRecruitDespawnOverride = value;
+    }
+
+    /// <summary>
+    /// Bar recruit despawn interval in game hours for <paramref name="mode"/> (0 by default in Co-op, 48 in Clans).
+    /// </summary>
+    public float BarRecruitDespawnFor(Player.PlayerMode mode) =>
+        BarRecruitDespawnOverride ?? (mode == Player.PlayerMode.FreeClans ? 48 : 0);
+
+    /// <summary>
+    /// Explicit NPC redress interval in game hours, or null to follow the server mode.
+    /// </summary>
+    internal float? NpcRedressOverride { get; init; }
 
     /// <summary>
     /// An NPC whose worn gear a player took gets its record's clothes, armour and weapons again in the emptied slots after this many game hours
     /// (<c>--npc-redress</c>; docs/simulation.md "NPC redress"). Set to 0 to disable. From 0 to <see cref="MaxRespawnHours"/>.
     /// </summary>
-    public float NpcRedressHours { get; init; } = 24;
+    public float NpcRedressHours
+    {
+        get => NpcRedressOverride ?? 24;
+        init => NpcRedressOverride = value;
+    }
+
+    /// <summary>
+    /// NPC redress interval in game hours for <paramref name="mode"/> (0 by default in Co-op, 24 in Clans).
+    /// </summary>
+    public float NpcRedressFor(Player.PlayerMode mode) =>
+        NpcRedressOverride ?? (mode == Player.PlayerMode.FreeClans ? 24 : 0);
+
+    /// <summary>
+    /// Explicit boss re-gear interval in game hours, or null to follow the server mode.
+    /// </summary>
+    internal float? BossRegearOverride { get; init; }
 
     /// <summary>
     /// A unique boss whose worn gear a player took (all or part of it) gets its record's clothes, armour and weapons again in the emptied slots
     /// after this many game hours unless kidnapped (<c>--boss-regear</c>; docs/simulation.md "NPC redress"). Set to 0 to disable. From 0 to
     /// <see cref="MaxRespawnHours"/>.
     /// </summary>
-    public float BossRegearHours { get; init; } = 72;
+    public float BossRegearHours
+    {
+        get => BossRegearOverride ?? 72;
+        init => BossRegearOverride = value;
+    }
+
+    /// <summary>
+    /// Boss re-gear interval in game hours for <paramref name="mode"/> (0 by default in Co-op, 72 in Clans).
+    /// </summary>
+    public float BossRegearFor(Player.PlayerMode mode) =>
+        BossRegearOverride ?? (mode == Player.PlayerMode.FreeClans ? 72 : 0);
+
+    /// <summary>
+    /// Explicit town guard respawn interval in game hours, or null to follow the server mode.
+    /// </summary>
+    internal float? TownGuardRespawnOverride { get; init; }
 
     /// <summary>
     /// Replace missing town guards after this many game hours (0 disables).
     /// </summary>
-    public float TownGuardRespawnHours { get; init; } = 72;
+    public float TownGuardRespawnHours
+    {
+        get => TownGuardRespawnOverride ?? 72;
+        init => TownGuardRespawnOverride = value;
+    }
+
+    /// <summary>
+    /// Town guard respawn interval in game hours for <paramref name="mode"/> (0 by default in Co-op, 72 in Clans).
+    /// </summary>
+    public float TownGuardRespawnFor(Player.PlayerMode mode) =>
+        TownGuardRespawnOverride ?? (mode == Player.PlayerMode.FreeClans ? 72 : 0);
+
+    /// <summary>
+    /// Explicit police respawn interval in game hours, or null to follow the server mode.
+    /// </summary>
+    internal float? PoliceRespawnOverride { get; init; }
 
     /// <summary>
     /// Replace police chiefs and bounty collectors after this many game hours (0 disables).
     /// </summary>
-    public float PoliceRespawnHours { get; init; } = 48;
+    public float PoliceRespawnHours
+    {
+        get => PoliceRespawnOverride ?? 48;
+        init => PoliceRespawnOverride = value;
+    }
+
+    /// <summary>
+    /// Police respawn interval in game hours for <paramref name="mode"/> (0 by default in Co-op, 48 in Clans).
+    /// </summary>
+    public float PoliceRespawnFor(Player.PlayerMode mode) =>
+        PoliceRespawnOverride ?? (mode == Player.PlayerMode.FreeClans ? 48 : 0);
+
+    /// <summary>
+    /// Explicit civilian respawn interval in game hours, or null to follow the server mode.
+    /// </summary>
+    internal float? CivilianRespawnOverride { get; init; }
 
     /// <summary>
     /// Replenish missing civilian residents after this many game hours (0 disables).
     /// </summary>
-    public float CivilianRespawnHours { get; init; } = 8;
+    public float CivilianRespawnHours
+    {
+        get => CivilianRespawnOverride ?? 8;
+        init => CivilianRespawnOverride = value;
+    }
+
+    /// <summary>
+    /// Civilian respawn interval in game hours for <paramref name="mode"/> (0 by default in Co-op, 8 in Clans).
+    /// </summary>
+    public float CivilianRespawnFor(Player.PlayerMode mode) =>
+        CivilianRespawnOverride ?? (mode == Player.PlayerMode.FreeClans ? 8 : 0);
 
     /// <summary>
     /// Fit prosthetics to NPCs with missing limbs after this many game hours (0 disables).
@@ -367,36 +502,126 @@ public sealed record ServerScaling
     public bool FreeOrphanedSlaves { get; init; } = true;
 
     /// <summary>
+    /// Explicit NPC gate repair interval in game hours, or null to follow the server mode.
+    /// </summary>
+    internal float? NpcGateRepairOverride { get; init; }
+
+    /// <summary>
     /// Repair broken NPC town gates after this many game hours (<c>--npc-gate-repair</c>; 0 disables).
     /// </summary>
-    public float NpcGateRepairHours { get; init; } = 24;
+    public float NpcGateRepairHours
+    {
+        get => NpcGateRepairOverride ?? 24;
+        init => NpcGateRepairOverride = value;
+    }
+
+    /// <summary>
+    /// NPC gate repair interval in game hours for <paramref name="mode"/> (0 by default in Co-op, 24 in Clans).
+    /// </summary>
+    public float NpcGateRepairFor(Player.PlayerMode mode) =>
+        NpcGateRepairOverride ?? (mode == Player.PlayerMode.FreeClans ? 24 : 0);
+
+    /// <summary>
+    /// Explicit overnight NPC door repair toggle, or null to follow the server mode.
+    /// </summary>
+    internal bool? NpcDoorRepairOverride { get; init; }
 
     /// <summary>
     /// Repair destroyed or damaged NPC doors overnight (<c>--npc-door-repair</c>).
     /// </summary>
-    public bool NpcDoorRepair { get; init; } = true;
+    public bool NpcDoorRepair
+    {
+        get => NpcDoorRepairOverride ?? true;
+        init => NpcDoorRepairOverride = value;
+    }
+
+    /// <summary>
+    /// Whether overnight NPC door repair is active for <paramref name="mode"/> (false by default in Co-op, true in Clans).
+    /// </summary>
+    public bool NpcDoorRepairFor(Player.PlayerMode mode) =>
+        NpcDoorRepairOverride ?? mode == Player.PlayerMode.FreeClans;
+
+    /// <summary>
+    /// Explicit NPC building repair interval in game hours, or null to follow the server mode.
+    /// </summary>
+    internal float? NpcBuildingRepairOverride { get; init; }
 
     /// <summary>
     /// Gradually repair damaged NPC buildings while out of combat, in game hours from empty to full (<c>--npc-building-repair</c>; 0 disables).
     /// </summary>
-    public float NpcBuildingRepairHours { get; init; } = 24;
+    public float NpcBuildingRepairHours
+    {
+        get => NpcBuildingRepairOverride ?? 24;
+        init => NpcBuildingRepairOverride = value;
+    }
+
+    /// <summary>
+    /// NPC building repair interval in game hours for <paramref name="mode"/> (0 by default in Co-op, 24 in Clans).
+    /// </summary>
+    public float NpcBuildingRepairFor(Player.PlayerMode mode) =>
+        NpcBuildingRepairOverride ?? (mode == Player.PlayerMode.FreeClans ? 24 : 0);
+
+    /// <summary>
+    /// Explicit NPC turret repair interval in game hours, or null to follow the server mode.
+    /// </summary>
+    internal float? NpcTurretRepairOverride { get; init; }
 
     /// <summary>
     /// Repair broken NPC turret sites after this many game hours (<c>--npc-turret-repair</c>; 0 disables).
     /// </summary>
-    public float NpcTurretRepairHours { get; init; } = 48;
+    public float NpcTurretRepairHours
+    {
+        get => NpcTurretRepairOverride ?? 48;
+        init => NpcTurretRepairOverride = value;
+    }
+
+    /// <summary>
+    /// NPC turret repair interval in game hours for <paramref name="mode"/> (0 by default in Co-op, 48 in Clans).
+    /// </summary>
+    public float NpcTurretRepairFor(Player.PlayerMode mode) =>
+        NpcTurretRepairOverride ?? (mode == Player.PlayerMode.FreeClans ? 48 : 0);
+
+    /// <summary>
+    /// Explicit abandoned house reclaim threshold in real days, or null to follow the server mode.
+    /// </summary>
+    internal float? AbandonedHouseReclaimOverride { get; init; }
 
     /// <summary>
     /// Reclaim abandoned player-owned city houses after this many real days of clan inactivity (<c>--abandoned-house-reclaim</c>; 0 disables).
     /// </summary>
-    public float AbandonedHouseReclaimDays { get; init; } = 14;
+    public float AbandonedHouseReclaimDays
+    {
+        get => AbandonedHouseReclaimOverride ?? 14;
+        init => AbandonedHouseReclaimOverride = value;
+    }
+
+    /// <summary>
+    /// Abandoned house reclaim threshold in real days for <paramref name="mode"/> (0 by default in Co-op, 14 in Clans).
+    /// </summary>
+    public float AbandonedHouseReclaimFor(Player.PlayerMode mode) =>
+        AbandonedHouseReclaimOverride ?? (mode == Player.PlayerMode.FreeClans ? 14 : 0);
+
+    /// <summary>
+    /// Explicit abandoned building dismantle threshold in real days, or null to follow the server mode.
+    /// </summary>
+    internal float? AbandonedBuildingDismantleOverride { get; init; }
 
     /// <summary>
     /// Automatically dismantle player-built buildings of solo, unallied factions after this many real days of inactivity
-    /// (<c>--abandoned-building-dismantle</c>; default 7, 0 disables). Refunded ingredients move to the faction's claimable
+    /// (<c>--abandoned-building-dismantle</c>; default 7 in Clans, 0 in Co-op, 0 disables). Refunded ingredients move to the faction's claimable
     /// <see cref="Construction.DismantleStash"/>.
     /// </summary>
-    public float AbandonedBuildingDismantleDays { get; init; } = 7;
+    public float AbandonedBuildingDismantleDays
+    {
+        get => AbandonedBuildingDismantleOverride ?? 7;
+        init => AbandonedBuildingDismantleOverride = value;
+    }
+
+    /// <summary>
+    /// Abandoned building dismantle threshold in real days for <paramref name="mode"/> (0 by default in Co-op, 7 in Clans).
+    /// </summary>
+    public float AbandonedBuildingDismantleFor(Player.PlayerMode mode) =>
+        AbandonedBuildingDismantleOverride ?? (mode == Player.PlayerMode.FreeClans ? 7 : 0);
 
     /// <summary>
     /// The most <see cref="AbandonedHouseReclaimDays"/> may be (engine choice: 10 real years).

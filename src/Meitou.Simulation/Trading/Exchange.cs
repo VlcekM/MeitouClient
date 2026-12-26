@@ -289,7 +289,8 @@ internal sealed class Exchange
         if (world.Settings.Server is not { SuspendAbandonedShops: true } rules) return false;
         if (!owner.Exists || owner.Dissolved) return true;
 
-        return world.Players.IsInactive(owner, now, rules.AbandonedHouseReclaimDays);
+        float days = rules.AbandonedHouseReclaimFor(world.Players.Mode);
+        return days > 0 && world.Players.IsInactive(owner, now, days);
     }
 
     /// <summary>

@@ -16611,3 +16611,69 @@ msgstr "已发送 {1} 个字符。"
 
 msgid "How to set it up"
 msgstr "设置方法"
+
+msgid "No matching rules."
+msgstr "没有匹配的规则。"
+
+msgid "Economy"
+msgstr "经济"
+
+msgid "Town guard respawn"
+msgstr "城镇卫兵重生"
+
+msgid "Missing town guards are replaced after this many game hours (0: never)."
+msgstr "缺失的城镇卫兵将在这么多游戏小时后补充（0：从不）。"
+
+msgid "Police respawn"
+msgstr "警察重生"
+
+msgid "Missing police chiefs and bounty collectors are replaced after this many game hours (0: never)."
+msgstr "缺失的警察局长和赏金收集官将在这么多游戏小时后补充（0：从不）。"
+
+msgid "Civilian respawn"
+msgstr "平民重生"
+
+msgid "Missing civilian town residents are replenished after this many game hours (0: never)."
+msgstr "缺失的城镇平民将在这么多游戏小时后补充（0：从不）。"
+
+msgid "NPC gate repair"
+msgstr "NPC 城门修复"
+
+msgid "Broken NPC town gates are repaired after this many game hours (0: never)."
+msgstr "被毁的 NPC 城门将在这么多游戏小时后修复（0：从不）。"
+
+msgid "NPC door repair"
+msgstr "NPC 门修复"
+
+msgid "Repair destroyed or damaged NPC doors overnight."
+msgstr "在夜间修复被毁或受损的 NPC 门。"
+
+msgid "NPC building repair"
+msgstr "NPC 建筑修复"
+
+msgid "Damaged NPC buildings gradually repair out of combat over this many game hours (0: never)."
+msgstr "受损的 NPC 建筑会在脱战后于这么多游戏小时内逐步修复（0：从不）。"
+
+msgid "NPC turret repair"
+msgstr "NPC 炮塔修复"
+
+msgid "Broken NPC turret sites are repaired after this many game hours (0: never)."
+msgstr "被毁的 NPC 炮塔将在这么多游戏小时后修复（0：从不）。"
+
+msgid "Town property upkeep (%)"
+msgstr "城镇房产维护费（%）"
+
+msgid "Daily percentage upkeep charged on player-owned NPC-town houses (0: none)."
+msgstr "NPC 城镇中玩家房产的每日维护费百分比（0：无）。"
+
+msgid "Abandoned house reclaim (days)"
+msgstr "废弃房屋回收（天）"
+
+msgid "Reclaim player-owned city houses after this many real days of inactivity (0: never)."
+msgstr "在这么多现实天无活动后回收玩家拥有的城镇房屋（0：从不）。"
+
+msgid "Abandoned building dismantle (days)"
+msgstr "废弃建筑拆除（天）"
+
+msgid "Dismantle buildings of inactive solo unallied factions after this many real days (0: never)."
+msgstr "在这么多现实天无活动后拆除无盟友单人势力的建筑（0：从不）。"

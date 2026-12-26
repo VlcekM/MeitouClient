@@ -22,11 +22,12 @@ static class PlayerNames
     }
 
     /// <summary>
-    /// Servers restrict new names by default. A null building name restores the original.
+    /// Clans servers restrict new names by default. Single player and Co-op allow any script. A null building name restores the original.
     /// </summary>
     internal static string? ScriptError(World world, string? name)
     {
-        if (world.Settings.Server is not { AllowNonLatinNames: false } || name is null) return null;
+        if (world.Settings.Server is not { AllowNonLatinNames: false } || world.Players.Mode != Player.PlayerMode.FreeClans || name is null)
+            return null;
 
         // Reject malformed UTF-16 before normalizing decomposed accents.
         if (!name.EnumerateRunes().Contains(Rune.ReplacementChar) && name.Normalize().EnumerateRunes().All(Allowed)) return null;

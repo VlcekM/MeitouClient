@@ -848,26 +848,26 @@ public sealed partial class World : IDisposable
     /// non-player town's depleted generic bar squads are replenished this many game hours after first found short
     /// (<see cref="Population.BarRecruitRespawn"/>); 0: never, as in the game.
     /// </summary>
-    public float BarRecruitRespawnHours => Settings.Server?.BarRecruitRespawnHours ?? 0;
+    public float BarRecruitRespawnHours => Settings.Server?.BarRecruitRespawnFor(Players.Mode) ?? 0;
 
     /// <summary>
     /// The server's bar recruit despawn (<c>--bar-recruit-despawn</c>, Meitou; docs/simulation.md "Bar recruit respawn"): unhired generic bar
     /// recruits in living non-player towns despawn after this many game hours to free their slot (<see cref="Population.BarRecruitRespawn"/>);
     /// 0: never, as in the game.
     /// </summary>
-    public float BarRecruitDespawnHours => Settings.Server?.BarRecruitDespawnHours ?? 0;
+    public float BarRecruitDespawnHours => Settings.Server?.BarRecruitDespawnFor(Players.Mode) ?? 0;
     /// <summary>
     /// The server's NPC redress (<c>--npc-redress</c>, Meitou; docs/simulation.md "NPC redress"): an NPC whose worn gear a player took gets new
     /// gear of its record in the emptied slots this many game hours after a player last took from it or gave to it
     /// (<see cref="Population.NpcRedress"/>); 0: never, as in the game.
     /// </summary>
-    public float NpcRedressHours => Settings.Server?.NpcRedressHours ?? 0;
+    public float NpcRedressHours => Settings.Server?.NpcRedressFor(Players.Mode) ?? 0;
     /// <summary>
     /// The server's boss re-gear (<c>--boss-regear</c>, Meitou; docs/simulation.md "NPC redress"): a unique boss whose worn gear a player took
     /// (all or part of it) gets new gear of its record in the emptied slots this many game hours later unless kidnapped
     /// (<see cref="Population.NpcRedress"/>); 0: never, as in the game.
     /// </summary>
-    public float BossRegearHours => Settings.Server?.BossRegearHours ?? 0;
+    public float BossRegearHours => Settings.Server?.BossRegearFor(Players.Mode) ?? 0;
     /// <summary>
     /// The notice a reclaim by eminent domain gives a house's holder, in game hours (<c>--reclaim-notice</c>, Meitou; docs/simulation.md "Eminent
     /// domain"): the server's, else <see cref="Construction.HouseReclaims.DefaultNoticeHours"/>.
@@ -886,11 +886,11 @@ public sealed partial class World : IDisposable
     public bool NoTakeovers => Settings.Server?.NoTakeovers == true;
 
     /// <summary>
-    /// The server's fixed NPC relations (Meitou, on by default on a server, <c>--npc-relations-change</c> turns it off; docs/simulation.md "Fixed
-    /// NPC relations"): no deed, witnessed crime or dialogue line changes the relation or the war of two factions no human plays
-    /// (<see cref="Factions.PlayerRelations"/>). Never in a single player's world.
+    /// The server's fixed NPC relations (Meitou, on by default on a Clans server, <c>--npc-relations-change</c> turns it off; docs/simulation.md
+    /// "Fixed NPC relations"): no deed, witnessed crime or dialogue line changes the relation or the war of two factions no human plays
+    /// (<see cref="Factions.PlayerRelations"/>). Never in a single player's world or Co-op.
     /// </summary>
-    public bool FixedNpcRelations => Settings.Server is { NpcRelationsChange: false };
+    public bool FixedNpcRelations => Settings.Server is { NpcRelationsChange: false } && Players.Mode == PlayerMode.FreeClans;
 
     /// <summary>
     /// Whether this character is a registered boss outside player control.
@@ -945,10 +945,10 @@ public sealed partial class World : IDisposable
     internal Trading.ICopyRegister[]? CopyRegisters { get; set; }
 
     /// <summary>
-    /// The server's house cap (Meitou, <c>--max-houses-per-town</c>; docs/simulation.md "House cap"): the most houses one human faction may own or
-    /// rent in one town (<see cref="Construction.HouseCap"/>); 0 without a server or a cap.
+    /// The server's house cap (Meitou, <c>--max-houses-per-town</c>, Clans only; docs/simulation.md "House cap"): the most houses one human faction
+    /// may own or rent in one town (<see cref="Construction.HouseCap"/>); 0 in single player, Co-op, or without a cap.
     /// </summary>
-    public int MaxHousesPerTown => Settings.Server?.MaxHousesPerTown ?? 0;
+    public int MaxHousesPerTown => Settings.Server is { } server && Players.Mode == PlayerMode.FreeClans ? server.MaxHousesPerTown : 0;
 
     /// <summary>
     /// The server's <see cref="ServerScaling.InteractionTime"/> (Meitou, <c>--interaction-time</c>): picking and cutting take this multiple of the

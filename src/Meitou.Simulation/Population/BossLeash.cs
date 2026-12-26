@@ -56,10 +56,10 @@ internal sealed class BossLeash
     /// <summary>
     /// Begins a population look. A town can unload while a pursuing squad remains active.
     /// </summary>
-    internal void Refresh(ServerScaling? server)
+    internal void Refresh(World world)
     {
         _posts.Clear();
-        float radius = (server?.BossLeash ?? 0) * 10;
+        float radius = (world.Settings.Server?.BossLeashFor(world.Players.Mode) ?? 0) * 10;
         _radiusSquared = radius * radius;
     }
 

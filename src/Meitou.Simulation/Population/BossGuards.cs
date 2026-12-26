@@ -49,7 +49,7 @@ internal sealed class BossGuards(PopulationSystem population, PopulationData dat
     internal void Step(World world)
     {
         float factor = world.BossGuardFactor;
-        world.BossLeash.Refresh(world.Settings.Server);
+        world.BossLeash.Refresh(world);
         if (factor <= 1 && !world.BossLeash.Enabled) return;
 
         int budget = PerLook;

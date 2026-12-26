@@ -15820,3 +15820,72 @@ msgstr "Отправлено символов: {1}."
 
 msgid "How to set it up"
 msgstr "Как настроить"
+
+msgid "No matching rules."
+msgstr "Нет подходящих правил."
+
+msgid "World"
+msgstr "Мир"
+
+msgid "Economy"
+msgstr "Экономика"
+
+msgid "Town guard respawn"
+msgstr "Возрождение стражи"
+
+msgid "Missing town guards are replaced after this many game hours (0: never)."
+msgstr "Недостающая городская стража восполняется через столько игровых часов (0: никогда)."
+
+msgid "Police respawn"
+msgstr "Возрождение полиции"
+
+msgid "Missing police chiefs and bounty collectors are replaced after this many game hours (0: never)."
+msgstr "Недостающие начальники полиции и сборщики наград восполняются через столько игровых часов (0: никогда)."
+
+msgid "Civilian respawn"
+msgstr "Возрождение жителей"
+
+msgid "Missing civilian town residents are replenished after this many game hours (0: never)."
+msgstr "Недостающие мирные жители городов восполняются через столько игровых часов (0: никогда)."
+
+msgid "NPC gate repair"
+msgstr "Ремонт ворот НИП"
+
+msgid "Broken NPC town gates are repaired after this many game hours (0: never)."
+msgstr "Сломанные городские ворота НИП чинятся через столько игровых часов (0: никогда)."
+
+msgid "NPC door repair"
+msgstr "Ремонт дверей НИП"
+
+msgid "Repair destroyed or damaged NPC doors overnight."
+msgstr "Чинить сломанные или повреждённые двери НИП за ночь."
+
+msgid "NPC building repair"
+msgstr "Ремонт зданий НИП"
+
+msgid "Damaged NPC buildings gradually repair out of combat over this many game hours (0: never)."
+msgstr "Повреждённые здания НИП постепенно чинятся вне боя за столько игровых часов (0: никогда)."
+
+msgid "NPC turret repair"
+msgstr "Ремонт турелей НИП"
+
+msgid "Broken NPC turret sites are repaired after this many game hours (0: never)."
+msgstr "Сломанные турели НИП чинятся через столько игровых часов (0: никогда)."
+
+msgid "Town property upkeep (%)"
+msgstr "Содержание домов в городе (%)"
+
+msgid "Daily percentage upkeep charged on player-owned NPC-town houses (0: none)."
+msgstr "Ежедневный процент содержания за дома игроков в городах НИП (0: нет)."
+
+msgid "Abandoned house reclaim (days)"
+msgstr "Возврат заброшенных домов (дни)"
+
+msgid "Reclaim player-owned city houses after this many real days of inactivity (0: never)."
+msgstr "Изъятие городских домов игроков после стольких реальных дней неактивности (0: никогда)."
+
+msgid "Abandoned building dismantle (days)"
+msgstr "Разбор заброшенных построек (дни)"
+
+msgid "Dismantle buildings of inactive solo unallied factions after this many real days (0: never)."
+msgstr "Разбор построек неактивных одиночных фракций без союзников после стольких реальных дней (0: никогда)."

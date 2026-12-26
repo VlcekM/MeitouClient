@@ -15804,3 +15804,72 @@ msgstr "{1}文字を送信しました。"
 
 msgid "How to set it up"
 msgstr "設定方法"
+
+msgid "No matching rules."
+msgstr "一致するルールがありません。"
+
+msgid "World"
+msgstr "ワールド"
+
+msgid "Economy"
+msgstr "経済"
+
+msgid "Town guard respawn"
+msgstr "町の衛兵のリスポーン"
+
+msgid "Missing town guards are replaced after this many game hours (0: never)."
+msgstr "欠員した町の衛兵がこのゲーム内時間後に補充されます（0：なし）。"
+
+msgid "Police respawn"
+msgstr "警察のリスポーン"
+
+msgid "Missing police chiefs and bounty collectors are replaced after this many game hours (0: never)."
+msgstr "欠員した警察署長や賞金管理官がこのゲーム内時間後に補充されます（0：なし）。"
+
+msgid "Civilian respawn"
+msgstr "民間人のリスポーン"
+
+msgid "Missing civilian town residents are replenished after this many game hours (0: never)."
+msgstr "欠員した町の民間住民がこのゲーム内時間後に補充されます（0：なし）。"
+
+msgid "NPC gate repair"
+msgstr "NPC門の修復"
+
+msgid "Broken NPC town gates are repaired after this many game hours (0: never)."
+msgstr "破壊されたNPCの町の門がこのゲーム内時間後に修復されます（0：なし）。"
+
+msgid "NPC door repair"
+msgstr "NPCドアの修復"
+
+msgid "Repair destroyed or damaged NPC doors overnight."
+msgstr "破壊または損傷したNPCのドアを夜間に修復します。"
+
+msgid "NPC building repair"
+msgstr "NPC建物の修復"
+
+msgid "Damaged NPC buildings gradually repair out of combat over this many game hours (0: never)."
+msgstr "損傷したNPCの建物が非戦闘時にこのゲーム内時間かけて徐々に修復されます（0：なし）。"
+
+msgid "NPC turret repair"
+msgstr "NPC砲塔の修復"
+
+msgid "Broken NPC turret sites are repaired after this many game hours (0: never)."
+msgstr "破壊されたNPCの砲塔がこのゲーム内時間後に修復されます（0：なし）。"
+
+msgid "Town property upkeep (%)"
+msgstr "町の物件維持費（%）"
+
+msgid "Daily percentage upkeep charged on player-owned NPC-town houses (0: none)."
+msgstr "NPCの町にあるプレイヤー所有の家に対する1日あたりの維持費率（0：なし）。"
+
+msgid "Abandoned house reclaim (days)"
+msgstr "放置された家の回収（日）"
+
+msgid "Reclaim player-owned city houses after this many real days of inactivity (0: never)."
+msgstr "この実日数以上活動がないプレイヤー所有の町の家を回収します（0：なし）。"
+
+msgid "Abandoned building dismantle (days)"
+msgstr "放置された建物の解体（日）"
+
+msgid "Dismantle buildings of inactive solo unallied factions after this many real days (0: never)."
+msgstr "この実日数以上活動がない同盟なしのソロ派閥の建物を自動解体します（0：なし）。"
