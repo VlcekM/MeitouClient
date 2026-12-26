@@ -227,11 +227,15 @@ public sealed partial class ShownTranslationTests : IDisposable
     {
         var shouter = new Shouter { Refuses = true };
         var running = Start(shouter);
+        List<(int, string)> failed = [];
+        running.Failed += (failures, error) => failed.Add((failures, error));
         ShownText.Record("item1", "A rusty blade", "description");
 
         await Assert.ThrowsAsync<MachineTranslationException>(() => running.TranslateQueuedAsync(TestContext.Current.CancellationToken));
         Assert.Equal(1, running.Failures);
         Assert.Equal("refused", running.LastError);
+        Assert.Equal([(1, "refused")], failed);
+        Assert.False(running.Stopped);
 
         shouter.Refuses = false;
         Assert.Equal(1, await running.TranslateQueuedAsync(TestContext.Current.CancellationToken));

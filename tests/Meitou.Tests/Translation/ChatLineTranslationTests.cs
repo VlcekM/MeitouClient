@@ -138,4 +138,31 @@ public sealed class ChatLineTranslationTests
         disposed.Dispose();
         Assert.False(disposed.Working);
     }
+
+    /// <summary>
+    /// Each failed request is told with the failures in a row and the error; after <see cref="MachineTranslators.MaxFailures"/> it has stopped and
+    /// sends nothing more.
+    /// </summary>
+    [Fact]
+    public async Task Each_failure_is_told_and_it_stops_at_the_limit()
+    {
+        var echo = new Echo { Refuses = true };
+        using var chat = new ChatLineTranslation(echo, "de_DE", null);
+        List<(int, string)> failed = [];
+        chat.Failed += (failures, error) => failed.Add((failures, error));
+
+        for (int i = 0; i < MachineTranslators.MaxFailures; i++)
+        {
+            Assert.False(chat.Stopped);
+            await chat.Offer(i, "line " + i);
+        }
+
+        Assert.Equal([.. Enumerable.Range(1, MachineTranslators.MaxFailures).Select(n => (n, "refused"))], failed);
+        Assert.True(chat.Stopped);
+
+        echo.Refuses = false;
+        await chat.Offer(99, "one more");
+        Assert.Equal(0, echo.Sent);
+        Assert.Equal(MachineTranslators.MaxFailures, failed.Count);
+    }
 }

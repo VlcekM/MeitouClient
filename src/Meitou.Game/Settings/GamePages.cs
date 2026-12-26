@@ -1846,6 +1846,9 @@ sealed class GamePages(SettingsMenu menu)
                 i => SetMachineTranslation(() => config.MachineTranslation = TranslatorSettings.NameOf(MachineTranslationSetup.Kinds[i])))));
         if (kind == TranslatorKind.Off) return;
 
+        if (MachineTranslationSetup.StoppedNote() is { Length: > 0 } stopped)
+            result.Add(new("Translation stopped", stopped, Depth: 1, Danger: true));
+
         result.Add(new("Also translate game text", "Translates the interface's untranslated texts, item names and descriptions and dialogue "
             + "too, for mods not translated into your language and for testing. A text shows as it is until its translation arrives. This sends "
             + "far more text than chat.",
@@ -1919,7 +1922,6 @@ sealed class GamePages(SettingsMenu menu)
             + "translate chat. If the server does, yours replaces it for what you read. Google and Azure need a key and may charge for each "
             + "character sent; LibreTranslate is free on your own computer. Click How to set it up for a guide.");
         if (kind == TranslatorKind.Google) hint += " " + Loc.Tr("Translations by Google Translate.");
-        if (MachineTranslationSetup.Problem.Length > 0) return hint + " " + MachineTranslationSetup.Problem;
         if (MachineTranslationSetup.Chat is null) return hint;
 
         hint += " " + Loc.Tr("{1} characters sent.", MachineTranslationSetup.CharactersSent);

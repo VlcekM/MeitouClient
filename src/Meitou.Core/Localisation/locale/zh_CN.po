@@ -16698,3 +16698,24 @@ msgstr "请输入 {1} 的密码。"
 
 msgid "[Password] {1}"
 msgstr "[密码] {1}"
+
+msgid "Translation stopped"
+msgstr "翻译已停止"
+
+msgid "Chat translation failed ({1} of {2}): {3}"
+msgstr "聊天翻译失败（{1}/{2}）：{3}"
+
+msgid "Game text translation failed ({1} of {2}): {3}"
+msgstr "游戏文本翻译失败（{1}/{2}）：{3}"
+
+msgid "Chat and game text translation stopped after {1} failures in a row."
+msgstr "聊天和游戏文本翻译连续失败 {1} 次，已停止。"
+
+msgid "Chat translation stopped after {1} failures in a row."
+msgstr "聊天翻译连续失败 {1} 次，已停止。"
+
+msgid "Game text translation stopped after {1} failures in a row."
+msgstr "游戏文本翻译连续失败 {1} 次，已停止。"
+
+msgid "It won't try again until you change a translation setting or restart the game."
+msgstr "在你更改翻译设置或重启游戏之前，不会再次尝试。"

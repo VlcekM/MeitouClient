@@ -13,11 +13,6 @@ public sealed class ChatLineTranslation : IDisposable
     #region State
 
     /// <summary>
-    /// The failures in a row after which it stops asking (a wrong key or address).
-    /// </summary>
-    const int MaxFailures = 6;
-
-    /// <summary>
     /// The most translations remembered; past it the memory starts again.
     /// </summary>
     const int MaxRemembered = 2000;
@@ -96,7 +91,22 @@ public sealed class ChatLineTranslation : IDisposable
     /// Whether it still translates: not stopped, not given up after failures in a row, and with room left in the day's allowance. While it does
     /// not, the server's translations stand in for it (docs/replication.md "Chat translation").
     /// </summary>
-    public bool Working => !_stop.IsCancellationRequested && _failures < MaxFailures && (Allowance is null || Allowance.Left() > 0);
+    public bool Working => !_stop.IsCancellationRequested && !Stopped && (Allowance is null || Allowance.Left() > 0);
+
+    /// <summary>
+    /// The failed requests in a row.
+    /// </summary>
+    public int Failures => Volatile.Read(ref _failures);
+
+    /// <summary>
+    /// Whether it gave up after <see cref="MachineTranslators.MaxFailures"/> failed requests in a row; it asks again only once it is made anew.
+    /// </summary>
+    public bool Stopped => Failures >= MachineTranslators.MaxFailures;
+
+    /// <summary>
+    /// Raised on a worker thread at each failed request: the failures in a row and the service's error.
+    /// </summary>
+    public event Action<int, string>? Failed;
 
     /// <inheritdoc/>
     public void Dispose()
@@ -114,7 +124,7 @@ public sealed class ChatLineTranslation : IDisposable
     /// </summary>
     public Task Offer(long key, string text)
     {
-        if (_stop.IsCancellationRequested || _failures >= MaxFailures || string.IsNullOrWhiteSpace(text)) return Task.CompletedTask;
+        if (_stop.IsCancellationRequested || Stopped || string.IsNullOrWhiteSpace(text)) return Task.CompletedTask;
 
         if (_remembered.TryGetValue(text, out string? known))
         {
@@ -165,9 +175,10 @@ public sealed class ChatLineTranslation : IDisposable
         {
             if (stop.IsCancellationRequested) return;
 
-            _failures++;
+            int failures = Interlocked.Increment(ref _failures);
             LastError = e.Message;
-            Console.WriteLine($"chat translation: {_translator.Kind} failed ({_failures}): {e.Message}");
+            Console.WriteLine($"chat translation: {_translator.Kind} failed ({failures}): {e.Message}");
+            Failed?.Invoke(failures, e.Message);
         }
         finally
         {
@@ -188,7 +199,7 @@ public sealed class ChatLineTranslation : IDisposable
         try
         {
             var answers = await _translator.TranslateAsync([shield.Html], _language, null, stop).ConfigureAwait(false);
-            _failures = 0;
+            Volatile.Write(ref _failures, 0);
             LastError = null;
             return (shield, answers.Count > 0 ? answers[0] : null);
         }

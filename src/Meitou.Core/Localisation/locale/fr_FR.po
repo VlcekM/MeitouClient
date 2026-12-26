@@ -15902,3 +15902,24 @@ msgstr "Entrez le mot de passe pour {1}."
 
 msgid "[Password] {1}"
 msgstr "[Mot de passe] {1}"
+
+msgid "Translation stopped"
+msgstr "Traduction arrêtée"
+
+msgid "Chat translation failed ({1} of {2}): {3}"
+msgstr "Échec de la traduction du chat ({1} sur {2}) : {3}"
+
+msgid "Game text translation failed ({1} of {2}): {3}"
+msgstr "Échec de la traduction du texte du jeu ({1} sur {2}) : {3}"
+
+msgid "Chat and game text translation stopped after {1} failures in a row."
+msgstr "La traduction du chat et du texte du jeu s'est arrêtée après {1} échecs d'affilée."
+
+msgid "Chat translation stopped after {1} failures in a row."
+msgstr "La traduction du chat s'est arrêtée après {1} échecs d'affilée."
+
+msgid "Game text translation stopped after {1} failures in a row."
+msgstr "La traduction du texte du jeu s'est arrêtée après {1} échecs d'affilée."
+
+msgid "It won't try again until you change a translation setting or restart the game."
+msgstr "Elle ne réessaiera pas tant que vous ne modifierez pas un réglage de traduction ou ne redémarrerez pas le jeu."

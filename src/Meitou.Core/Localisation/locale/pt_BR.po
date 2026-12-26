@@ -16315,3 +16315,24 @@ msgstr "Digite a senha para {1}."
 
 msgid "[Password] {1}"
 msgstr "[Senha] {1}"
+
+msgid "Translation stopped"
+msgstr "Tradução parada"
+
+msgid "Chat translation failed ({1} of {2}): {3}"
+msgstr "A tradução do chat falhou ({1} de {2}): {3}"
+
+msgid "Game text translation failed ({1} of {2}): {3}"
+msgstr "A tradução do texto do jogo falhou ({1} de {2}): {3}"
+
+msgid "Chat and game text translation stopped after {1} failures in a row."
+msgstr "A tradução do chat e do texto do jogo parou após {1} falhas seguidas."
+
+msgid "Chat translation stopped after {1} failures in a row."
+msgstr "A tradução do chat parou após {1} falhas seguidas."
+
+msgid "Game text translation stopped after {1} failures in a row."
+msgstr "A tradução do texto do jogo parou após {1} falhas seguidas."
+
+msgid "It won't try again until you change a translation setting or restart the game."
+msgstr "Ela não tentará de novo até você mudar uma configuração de tradução ou reiniciar o jogo."

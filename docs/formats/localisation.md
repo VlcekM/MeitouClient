@@ -118,14 +118,13 @@ Addresses are `kenshi_x64.exe` (1.0.68).
 - **New-game option help**: `NewGameHelpCatalog` reads the installed English `main.pot` source references and passes the exact msgid through `Loc.Tr`; no paraphrases or translated paragraphs are embedded. Missing translations fall back to the original English; a missing template leaves help empty. Font resources use the active locale overlay.
 - All text files are read and written as UTF-8, except `settings.cfg`: without a byte order mark it is edited as Latin-1, so its bytes are kept.
 
-<<<<<<< HEAD
 ## Server dashboard
 
 The [web admin page](../dedicated-server.md#web-administration) uses the built-in catalogs with `msgctxt "admin"`.
 Mark static captions with `data-tr`. The page also translates `aria-label`, `placeholder`, `alt` and `title` at startup.
 Use `tr("English text {1}", value)` for dynamic captions and keep command values separate from labels.
 The authenticated `/api/languages` route returns the built-in language tags and only the selected dashboard messages.
-=======
+
 ## Machine translation
 
 Meitou's own, not in the original; display only, like every shown text.
@@ -148,9 +147,10 @@ Meitou's own, not in the original; display only, like every shown text.
   number (a counter, a timer, the row's own hint) is a new text at each change, and was sent again each time. Google and Azure bill by the
   character, so they send no more a day (UTC) than `MachineTranslationDailyChars` (50,000 by default, 0 no limit; `TranslationAllowance`,
   counted per service in `<data folder>/translations/<service>.usage.json`, a refused request not counted); past it texts show as they are until
-  the next day. The row's hint shows the characters sent, today's count against the limit and the last error; six failed requests in a row stop
-  it until a setting changes. The key is kept only in the user's settings file.
->>>>>>> pr-3903
+  the next day. The row's hint shows the characters sent, today's count against the limit and the last error. Each failed request (chat's
+  or the game text's) shows an error notice on screen with its count against `MachineTranslators.MaxFailures` (6) and the error; the sixth in a
+  row stops that translation, says so, and a red *Translation stopped* row under the service says it until a translation setting changes or the
+  game restarts (the count is not kept); a service missing its key shows there too. The key is kept only in the user's settings file.
 
 ## Code mods' catalogues
 

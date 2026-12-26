@@ -1027,7 +1027,8 @@ sealed partial class PlayerInterface(ClientSession session, Func<float, float, f
 
     /// <summary>
     /// The interface's frame before anything is drawn: its size, then what it follows each frame (sounds, the stat hover, the biome banner, the
-    /// notices, the chat, prospecting, the tutorials and the stealth arrows). A <c>--no-gpu</c> run calls it alone, then arranges the controls.
+    /// notices, the translation service's failures, the chat, prospecting, the tutorials and the stealth arrows). A <c>--no-gpu</c> run calls it
+    /// alone, then arranges the controls.
     /// </summary>
     public void PollFrame(int width, int height)
     {
@@ -1038,6 +1039,7 @@ sealed partial class PlayerInterface(ClientSession session, Func<float, float, f
         BiomeBanner.PollBiome();
         PvpZoneBanner.Poll();
         TownShops.Poll();
+        foreach (string failure in MachineTranslationSetup.TakeFailureNotices()) Notice(failure, error: true);
         MessageRoller.PollNotice();
         Chat.Poll();
         Frontend.Poll();

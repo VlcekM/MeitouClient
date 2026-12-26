@@ -34,11 +34,6 @@ public sealed partial class ShownTranslation : IDisposable
     const int MaxChars = ShownText.MaxText;
 
     /// <summary>
-    /// The failures in a row after which it stops asking (a wrong key or address).
-    /// </summary>
-    const int MaxFailures = 6;
-
-    /// <summary>
     /// The most translations read from the file.
     /// </summary>
     const int MaxKept = 500_000;
@@ -165,6 +160,16 @@ public sealed partial class ShownTranslation : IDisposable
     /// The failed requests in a row.
     /// </summary>
     public int Failures { get; private set; }
+
+    /// <summary>
+    /// Whether it gave up after <see cref="MachineTranslators.MaxFailures"/> failed requests in a row; it asks again only once it is made anew.
+    /// </summary>
+    public bool Stopped => Failures >= MachineTranslators.MaxFailures;
+
+    /// <summary>
+    /// Raised on the worker's thread at each failed request: the failures in a row and the service's error.
+    /// </summary>
+    public event Action<int, string>? Failed;
 
     /// <summary>
     /// How many translations are known.
@@ -295,13 +300,13 @@ public sealed partial class ShownTranslation : IDisposable
 
     /// <summary>
     /// The worker: waits for texts, gathers a moment's worth, sends them and shows the translations; after a failure waits longer each time
-    /// (5 s doubling to 5 minutes) and stops after <see cref="MaxFailures"/> in a row.
+    /// (5 s doubling to 5 minutes) and stops after <see cref="MachineTranslators.MaxFailures"/> in a row.
     /// </summary>
     async Task RunAsync(CancellationToken stop)
     {
         try
         {
-            while (Failures < MaxFailures)
+            while (Failures < MachineTranslators.MaxFailures)
             {
                 if (LimitReached) await _signal.WaitAsync(HeldWait, stop).ConfigureAwait(false);
                 else await _signal.WaitAsync(stop).ConfigureAwait(false);
@@ -327,7 +332,7 @@ public sealed partial class ShownTranslation : IDisposable
         }
 
         int translated = 0;
-        while (!_queue.IsEmpty && Failures < MaxFailures)
+        while (!_queue.IsEmpty && Failures < MachineTranslators.MaxFailures)
         {
             try
             {
@@ -372,6 +377,7 @@ public sealed partial class ShownTranslation : IDisposable
             Failures++;
             LastError = e.Message;
             Console.WriteLine($"machine translation: {_translator.Kind} failed ({Failures}): {e.Message}");
+            if (!cancel.IsCancellationRequested) Failed?.Invoke(Failures, e.Message);
             throw;
         }
     }
