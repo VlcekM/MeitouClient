@@ -53,11 +53,17 @@ public sealed class WorldLevelData
     public bool ResidentRuinsApplied { get; internal set; }
 
     /// <summary>
-    /// The factions' building swaps and each placement's owner faction by key, once <see cref="BuildingSwapPass.ApplyBuildingSwaps"/> has run: every
+    /// The factions' building swaps and the faction whose swaps each placement's furniture takes by key (its town's, a home's its residents' own once
+    /// <see cref="ResidentRuins.Apply"/> has housed them), once <see cref="BuildingSwapPass.ApplyBuildingSwaps"/> has run: every
     /// <see cref="BuildingLayouts"/> read from these levels swaps its furniture with them (<see cref="BuildingLayouts.UseSwaps(WorldLevelData)"/>),
     /// so the drawn world, the town buildings and the navmesh have the same pieces. Null: not applied, or the data has no swaps.
     /// </summary>
     public (Gameplay.BuildingSwaps Swaps, IReadOnlyDictionary<string, string> Owners)? FurnitureSwaps { get; internal set; }
+
+    /// <summary>
+    /// The owners of <see cref="FurnitureSwaps"/>, open to <see cref="ResidentRuins.Apply"/>.
+    /// </summary>
+    internal Dictionary<string, string>? FurnitureOwners { get; set; }
 
     /// <summary>
     /// The keys of the buildings <see cref="ResidentRuins.Apply"/> ruined by their residents.

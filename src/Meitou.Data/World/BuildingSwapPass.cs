@@ -5,8 +5,9 @@ namespace Meitou.Data.World;
 
 /// <summary>
 /// The factions' building swaps applied to the level's placed buildings (docs/game/factions-squads-towns.md "Building swaps"):
-/// <c>RootObjectFactory::createBuilding</c> (<c>FUN_14057cc70</c>) asks the owner's faction (the placement's own <c>owner faction ID</c>, else the
-/// faction of the town it stands in) whether a building is replaced, skipped or randomly swapped before it makes it, in a zone that is made fresh.
+/// <c>RootObjectFactory::createBuilding</c> (<c>FUN_14057cc70</c>) asks the faction of the town a building stands in, whatever <c>owner faction
+/// ID</c> its placement names (only the player's faction keeps its own), whether it is replaced, skipped or randomly swapped before it makes it, in
+/// a zone that is made fresh.
 /// Meitou resolves it once for the level data, which every consumer of the placements shares (the drawn world, the town buildings, the fixtures, the
 /// navmesh): a replaced placement takes the new building's id, a skipped one is cleared. The original's weighted pick is unseeded and its result
 /// lives in the zone's saved building list; here the roll is fixed by the placement, so a game and its reloads agree (engine choice). The layouts'
@@ -38,7 +39,7 @@ public static class BuildingSwapPass
             {
                 if (instance.IsCleared || zoneDb.Find(instance.Target) is not null) continue;
                 string? state = instance.States.Count > 0 ? instance.States[0] : null;
-                string? owner = StateOwner(zoneDb, state) ?? TownFaction(towns, instance.Position);
+                string? owner = SwapOwner(StateOwner(zoneDb, state), towns, instance.Position);
                 if (owner is null) continue;
                 owners[BuildingKey.Of(zone, instance.Id)] = owner;
                 if (swaps.Replacement(owner, instance.Target, Roll($"{zone.X}.{zone.Y}:{instance.Id}")) is not { } answer) continue;
@@ -47,9 +48,17 @@ public static class BuildingSwapPass
             }
         }
         levels.FurnitureSwaps = (swaps, owners);
+        levels.FurnitureOwners = owners;
         layouts?.UseSwaps(levels);
         return changed;
     }
+
+    /// <summary>
+    /// The faction whose swaps a placement at <paramref name="at"/> takes: the player's when its state names it, else its town's whatever the state
+    /// names. Outside every town the state's own.
+    /// </summary>
+    static string? SwapOwner(string? stateOwner, List<(Vector3 At, float Radius, string Faction)> towns, Vector3 at) =>
+        stateOwner == FactionData.PlayerId ? stateOwner : TownFaction(towns, at) ?? stateOwner;
 
     /// <summary>
     /// The <c>owner faction ID</c> of a placement's state record in <paramref name="zoneDb"/>; null when it has no state or the state no owner.
