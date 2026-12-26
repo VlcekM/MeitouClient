@@ -700,7 +700,7 @@ public class FirstAidTests
     }
 
     [Fact]
-    public void Caged_prisoners_pass_does_not_swarm_one_prisoner_with_multiple_guards()
+    public void Caged_prisoners_pass_lets_multiple_guards_treat_one_prisoner()
     {
         var (world, guards, _) = HomeBuildingCagedEnemy(3);
         using var _ = world;
@@ -713,7 +713,7 @@ public class FirstAidTests
             if (treating > maxTreating) maxTreating = treating;
         }
 
-        Assert.Equal(1, maxTreating);
+        Assert.True(maxTreating > 1);
     }
 
     /// <summary>
