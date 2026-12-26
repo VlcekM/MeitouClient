@@ -16,6 +16,17 @@ static class ChatTranslationChoices
     internal static ChatTranslationChoice Choice { get; private set; } = ChatTranslationChoice.Both;
 
     /// <summary>
+    /// Whether the player translates chat with their own service (<see cref="UserConfig.MachineTranslation"/>), which replaces the server's.
+    /// </summary>
+    internal static bool OwnService { get; private set; }
+
+    /// <summary>
+    /// What the server is told: <see cref="Choice"/>, without showing translations while the player's own service makes them, so the server
+    /// spends nothing on this player's reading.
+    /// </summary>
+    internal static ChatTranslationChoice Sent => OwnService ? Choice & ~ChatTranslationChoice.ShowTranslations : Choice;
+
+    /// <summary>
     /// The language the player reads chat in.
     /// </summary>
     internal static string Language => Loc.Language.Code;
@@ -23,7 +34,10 @@ static class ChatTranslationChoices
     /// <summary>
     /// Takes the choices from <paramref name="config"/>; the chat sends them to the server at its next poll.
     /// </summary>
-    internal static void Use(UserConfig config) =>
+    internal static void Use(UserConfig config)
+    {
         Choice = (config.ChatTranslateMine ? ChatTranslationChoice.TranslateMine : 0)
             | (config.ChatShowTranslations ? ChatTranslationChoice.ShowTranslations : 0);
+        OwnService = Meitou.Translation.TranslatorSettings.KindOf(config.MachineTranslation) != Meitou.Translation.TranslatorKind.Off;
+    }
 }

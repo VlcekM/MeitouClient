@@ -77,6 +77,7 @@ sealed class HubChat(HubSettings settings, HubModeration moderation, HubStats st
             CustomChannelId = custom?.Id ?? 0,
             CustomChannelName = custom?.Name ?? "",
             Id = Translation.NextId(),
+            MayTranslate = client.ChatTranslation.HasFlag(ChatTranslationChoice.TranslateMine),
         };
         Send(message, audience);
         stats.CountChat(line);

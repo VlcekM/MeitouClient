@@ -118,6 +118,79 @@ public sealed class ChatTranslationTests
         Assert.Empty(party.Answers("Bob").Translations);
     }
 
+    /// <summary>
+    /// Every line carries whether its sender allows translation, on the wire and from the hub, whether or not the server translates: a reader's
+    /// own service goes by it.
+    /// </summary>
+    [Fact]
+    public void Each_line_says_whether_its_sender_allows_translation()
+    {
+        using var writer = new WireWriter();
+        var reader = new WireReader();
+        HubProtocol.WriteChatLine(writer, new ChatLine(ChatChannel.Global, "Alice", "0123456789abcdef", "hello") { MayTranslate = true, IsAdmin = true });
+        reader.Reset(writer.Written.ToArray());
+        reader.ReadByte();
+        var read = HubProtocol.ReadChatLine(reader);
+        Assert.True(read.MayTranslate);
+        Assert.True(read.IsAdmin);
+
+        using var party = Party.Start(new HubSettings(), ("Alice", "en_GB", ChatTranslationChoice.Both),
+            ("Bob", "de_DE", ChatTranslationChoice.ShowTranslations), ("Carol", "fr_FR", ChatTranslationChoice.Both));
+        HubJoin.SendChat(party.Connection("Alice"), ChatChannel.Global, "hello");
+        HubJoin.SendChat(party.Connection("Bob"), ChatChannel.Global, "hallo");
+        party.PumpUntil(() => party.Answers("Carol").Chats.Count >= 2);
+
+        Assert.True(party.Answers("Carol").Chats.Single(l => l.Sender == "Alice").MayTranslate);
+        Assert.False(party.Answers("Carol").Chats.Single(l => l.Sender == "Bob").MayTranslate);
+    }
+
+    /// <summary>
+    /// A player's own service translates only other players' lines whose senders allow it, while the player shows translations; and the server is
+    /// then told not to translate for them, so it spends nothing on their reading.
+    /// </summary>
+    [Fact]
+    public void A_players_own_service_goes_by_the_senders_choice_and_relieves_the_server()
+    {
+        var line = new ChatLine(ChatChannel.Global, "Alice", "0123456789abcdef", "hello") { MayTranslate = true };
+        var other = ChatLog.Delivered(line, []);
+        var own = ChatLog.Delivered(line, [], "Alice", own: true);
+        var server = ChatLog.Delivered(new ChatLine(ChatChannel.Global, "srv", "", "restart soon") { MayTranslate = true }, []);
+        var config = new UserConfig { ChatShowTranslations = true, ChatTranslateMine = true, MachineTranslation = "libretranslate" };
+        try
+        {
+            ChatTranslationChoices.Use(config);
+            Assert.True(ChatLog.OwnTranslates(other, line));
+            Assert.False(ChatLog.OwnTranslates(other, line with { MayTranslate = false }));
+            Assert.False(ChatLog.OwnTranslates(own, line));
+            Assert.False(ChatLog.OwnTranslates(server, line));
+            Assert.Equal(ChatTranslationChoice.TranslateMine, ChatTranslationChoices.Sent);
+
+            config.ChatShowTranslations = false;
+            ChatTranslationChoices.Use(config);
+            Assert.False(ChatLog.OwnTranslates(other, line));
+
+            config.ChatShowTranslations = true;
+            config.MachineTranslation = "off";
+            ChatTranslationChoices.Use(config);
+            Assert.Equal(ChatTranslationChoice.Both, ChatTranslationChoices.Sent);
+        }
+        finally
+        {
+            ChatTranslationChoices.Use(new UserConfig());
+        }
+    }
+
+    /// <summary>
+    /// The setup guide opens the wiki's page in the player's language where the wiki has one, else the English page.
+    /// </summary>
+    [Theory]
+    [InlineData("ru_RU", "https://kenshiwiki.com/ru/meitouclient/translation")]
+    [InlineData("zh_CN", "https://kenshiwiki.com/zh/meitouclient/translation")]
+    [InlineData("de_DE", "https://kenshiwiki.com/meitouclient/translation")]
+    [InlineData("", "https://kenshiwiki.com/meitouclient/translation")]
+    public void The_setup_guide_opens_the_wiki_page_in_the_players_language(string code, string url) =>
+        Assert.Equal(url, MachineTranslationSetup.GuideUrl(code));
+
     [Theory]
     [InlineData(5, ChatChannel.Global, "hi", 1)]
     [InlineData(5, ChatChannel.Global, "hello world", 0)]

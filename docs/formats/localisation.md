@@ -129,9 +129,8 @@ Meitou's own, not in the original; display only, like every shown text.
   codes, the written `\n` and `%s`/`%d` into empty marker tags the services keep, line breaks into `<br>`, and restores them; an answer that lost
   or doubled a marker, or holds a tag of its own, is dropped. A text the service detects as already in the target language stays as it is.
   Google's terms ask that its results say they are Google's.
-- **Shown text** (a debug tool: Advanced settings, Debug: translate game text, shown and working only while the Debug menu row is on;
-  `UserConfig.MachineTranslation*`; players' everyday translation is the multiplayer chat's, [replication](../replication.md) "Chat
-  translation"): `ShownTranslation` is `ShownText.Machine`, the
+- **Shown text** (Interface settings, *My translation service* with *Also translate game text*; `UserConfig.MachineTranslation*`, the same
+  service the player's own chat translation uses, [replication](../replication.md) "Chat translation"): `ShownTranslation` is `ShownText.Machine`, the
   engine's pass after every mod's source ([modding](../modding.md) "Shown text"). It translates a `Message` still its English `msgid` (no
   catalog or source translated it), a `Record` text and a `DialogueLine` no source changed (`ShownTextContext.Original`), never a `Name`, into
   the chosen language (the game's by default). A text shows as it is until its translation comes back (batched, off the asking thread), then

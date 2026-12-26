@@ -704,6 +704,7 @@ sealed class GamePages(SettingsMenu menu)
                 menu.Config.ChatShowTranslations = v;
                 Multiplayer.ChatTranslationChoices.Use(menu.Config);
             }, OnOff: true)));
+        AddMachineTranslationRows(result);
         result.Add(new("Low video memory warning",
             "The warning at the top left when video memory runs low. Off, the game still lowers the draw distances to fit, without telling you.",
             Toggle: new("Low video memory warning", () => menu.Config.MemoryWarning,
@@ -1823,49 +1824,52 @@ sealed class GamePages(SettingsMenu menu)
             {
                 menu.Config.DebugMenuEnabled = v;
                 menu.DebugMenuChanged?.Invoke(v);
-                MachineTranslationSetup.Apply(menu.Config);
             }, OnOff: true)));
-        if (menu.Config.DebugMenuEnabled) AddMachineTranslationRows(result);
     }
 
     /// <summary>
-    /// The machine translation rows (docs/formats/localisation.md "Machine translation"), a debug tool shown under the Debug menu row while it is
-    /// on: the service and, while one is chosen, the language, its address and key, the daily limit for a billed service, and for Azure its
-    /// region. Each change starts the translation again. Players' everyday translation is the multiplayer chat's (Interface page).
+    /// The player's own translation service rows (docs/replication.md "Chat translation", docs/formats/localisation.md "Machine translation"):
+    /// the service, with a link to its setup guide, and while one is chosen the game text switch, the language, its address and key, the daily
+    /// limit for a billed service, and for Azure its region. Each change starts the translation again.
     /// </summary>
     void AddMachineTranslationRows(List<SettingsMenu.Entry> result)
     {
         var config = menu.Config;
         var kind = TranslatorSettings.KindOf(config.MachineTranslation);
-        result.Add(new("Debug: translate game text", MachineTranslationHint(kind), Depth: 1,
+        result.Add(new("My translation service", MachineTranslationHint(kind), Help: MachineTranslationSetup.GuideUrl(Loc.Language.Code),
             Choice: new(() => ["Off", "LibreTranslate", "Google", "Azure"], () => Math.Max(0, Array.IndexOf(MachineTranslationSetup.Kinds, kind)),
                 i => SetMachineTranslation(() => config.MachineTranslation = TranslatorSettings.NameOf(MachineTranslationSetup.Kinds[i])))));
         if (kind == TranslatorKind.Off) return;
 
+        result.Add(new("Also translate game text", "Translates the interface's untranslated texts, item names and descriptions and dialogue "
+            + "too, for mods not translated into your language and for testing. A text shows as it is until its translation arrives. This sends "
+            + "far more text than chat.",
+            Toggle: new("Also translate game text", () => config.MachineTranslationGameText,
+                v => SetMachineTranslation(() => config.MachineTranslationGameText = v), OnOff: true), Depth: 1));
         result.Add(new("Translate into", "The language texts are translated into. A text already in it stays as it is.",
             Choice: new(MachineTranslationSetup.LanguageNames,
                 () => Math.Max(0, Array.IndexOf(MachineTranslationSetup.Languages, config.MachineTranslationLanguage)),
-                i => SetMachineTranslation(() => config.MachineTranslationLanguage = MachineTranslationSetup.Languages[i])), Depth: 2));
+                i => SetMachineTranslation(() => config.MachineTranslationLanguage = MachineTranslationSetup.Languages[i])), Depth: 1));
         result.Add(new("Translation service address", MachineTranslationAddressHint(kind),
             Text: new("machine-translation-url", () => config.MachineTranslationUrl,
-                v => SetMachineTranslation(() => config.MachineTranslationUrl = v.Trim()), 200), Depth: 2));
+                v => SetMachineTranslation(() => config.MachineTranslationUrl = v.Trim()), 200), Depth: 1));
         result.Add(new("Translation service key", "The service's key. Google and Azure need one; a LibreTranslate server may. Kept only in Meitou's settings file.",
             Text: new("machine-translation-key", () => config.MachineTranslationKey,
-                v => SetMachineTranslation(() => config.MachineTranslationKey = v.Trim()), 200, Secret: true), Depth: 2));
+                v => SetMachineTranslation(() => config.MachineTranslationKey = v.Trim()), 200, Secret: true), Depth: 1));
         if (MachineTranslationSetup.Billed(kind))
         {
             result.Add(new("Daily character limit", "The most characters sent to the service in a day (UTC), for every language together. "
                 + "Once it is reached, texts show as they are until the next day. Google and Azure bill by the character; Google's free tier is "
                 + "500,000 characters a month.",
                 Choice: new(DailyLimitNames, () => DailyLimitIndex(config.MachineTranslationDailyChars),
-                    i => SetMachineTranslation(() => config.MachineTranslationDailyChars = MachineTranslationSetup.DailyLimits[i])), Depth: 2));
+                    i => SetMachineTranslation(() => config.MachineTranslationDailyChars = MachineTranslationSetup.DailyLimits[i])), Depth: 1));
         }
 
         if (kind != TranslatorKind.Azure) return;
 
         result.Add(new("Azure region", "The region of the Azure Translator resource, such as westeurope. Empty for a global resource.",
             Text: new("machine-translation-region", () => config.MachineTranslationRegion,
-                v => SetMachineTranslation(() => config.MachineTranslationRegion = v.Trim()), 40), Depth: 2));
+                v => SetMachineTranslation(() => config.MachineTranslationRegion = v.Trim()), 40), Depth: 1));
     }
 
     /// <summary>
@@ -1905,19 +1909,19 @@ sealed class GamePages(SettingsMenu menu)
     /// </summary>
     static string MachineTranslationHint(TranslatorKind kind)
     {
-        string hint = Loc.Tr("A debug tool for testing translations. For everyday play, chat translation is on the Interface page: the server "
-            + "chooses the service, and you choose Translate my chat messages and Show chat translations.") + " " + Loc.Tr("Translates the interface's untranslated texts, item names and descriptions and dialogue into a chosen language "
-            + "through a translation service: for testing, and for mods not translated into your language. A text shows as it is until its "
-            + "translation arrives, and a dialogue line already said stays as it was. Services may charge for each character sent.");
+        string hint = Loc.Tr("Translates other players' chat messages with a translation service of your own, for a server that does not "
+            + "translate chat. If the server does, yours replaces it for what you read. Google and Azure need a key and may charge for each "
+            + "character sent; LibreTranslate is free on your own computer. Click How to set it up for a guide.");
         if (kind == TranslatorKind.Google) hint += " " + Loc.Tr("Translations by Google Translate.");
         if (MachineTranslationSetup.Problem.Length > 0) return hint + " " + MachineTranslationSetup.Problem;
-        if (MachineTranslationSetup.Running is not { } running) return hint;
+        if (MachineTranslationSetup.Chat is null) return hint;
 
-        hint += " " + Loc.Tr("{1} characters sent, {2} translations kept.", running.CharactersSent, running.Known);
-        if (running.Allowance is { PerDay: > 0 } allowance)
+        hint += " " + Loc.Tr("{1} characters sent.", MachineTranslationSetup.CharactersSent);
+        if (MachineTranslationSetup.Allowance is { PerDay: > 0 } allowance)
             hint += " " + Loc.Tr("{1} of {2} characters sent today.", allowance.UsedToday, allowance.PerDay);
-        if (running.LimitReached) hint += " " + Loc.Tr("The daily limit is reached: texts show as they are until the next day (UTC).");
-        return running.LastError is { } error ? hint + " " + Loc.Tr("Last error: {1}", error) : hint;
+        if (MachineTranslationSetup.Running is { LimitReached: true })
+            hint += " " + Loc.Tr("The daily limit is reached: texts show as they are until the next day (UTC).");
+        return MachineTranslationSetup.LastError is { } error ? hint + " " + Loc.Tr("Last error: {1}", error) : hint;
     }
 
     /// <summary>

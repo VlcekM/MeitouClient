@@ -13465,8 +13465,6 @@ msgstr "このサービスにはキーが必要です。"
 msgid "The game's language"
 msgstr "ゲームの言語"
 
-msgid "Debug: translate game text"
-msgstr "デバッグ: ゲームのテキストを翻訳"
 
 msgid "Translate into"
 msgstr "翻訳先の言語"
@@ -13489,14 +13487,10 @@ msgstr "Azure のリージョン"
 msgid "The region of the Azure Translator resource, such as westeurope. Empty for a global resource."
 msgstr "Azure Translator リソースのリージョン（例: westeurope）。グローバルなリソースでは空のままにします。"
 
-msgid "Translates the interface's untranslated texts, item names and descriptions and dialogue into a chosen language through a translation service: for testing, and for mods not translated into your language. A text shows as it is until its translation arrives, and a dialogue line already said stays as it was. Services may charge for each character sent."
-msgstr "インターフェースの未翻訳のテキスト、アイテムの名前と説明、会話を、翻訳サービスを通して選んだ言語に翻訳します。テスト用、そしてあなたの言語に翻訳されていないMOD用です。翻訳が届くまでテキストはそのまま表示され、すでに話された会話の行は元のままです。サービスは送信した文字ごとに料金がかかる場合があります。"
 
 msgid "Translations by Google Translate."
 msgstr "翻訳: Google 翻訳。"
 
-msgid "{1} characters sent, {2} translations kept."
-msgstr "{1} 文字を送信、{2} 件の翻訳を保存。"
 
 msgid "Last error: {1}"
 msgstr "最後のエラー: {1}"
@@ -13543,5 +13537,21 @@ msgstr "今日は{2}文字中{1}文字を送信しました。"
 msgid "The daily limit is reached: texts show as they are until the next day (UTC)."
 msgstr "1日の上限に達しました。翌日(UTC)までテキストは元のまま表示されます。"
 
-msgid "A debug tool for testing translations. For everyday play, chat translation is on the Interface page: the server chooses the service, and you choose Translate my chat messages and Show chat translations."
-msgstr "翻訳をテストするためのデバッグ用ツールです。普段のプレイでは、チャットの翻訳はインターフェースのページにあります。サービスはサーバーが選び、あなたは「自分のチャットメッセージを翻訳」と「チャットの翻訳を表示」を選びます。"
+
+msgid "My translation service"
+msgstr "自分の翻訳サービス"
+
+msgid "Also translate game text"
+msgstr "ゲームのテキストも翻訳"
+
+msgid "Translates the interface's untranslated texts, item names and descriptions and dialogue too, for mods not translated into your language and for testing. A text shows as it is until its translation arrives. This sends far more text than chat."
+msgstr "インターフェースの未翻訳のテキスト、アイテム名と説明、会話も翻訳します。自分の言語に翻訳されていないMODやテスト用です。翻訳が届くまでテキストは元のまま表示されます。チャットよりはるかに多くのテキストを送ります。"
+
+msgid "Translates other players' chat messages with a translation service of your own, for a server that does not translate chat. If the server does, yours replaces it for what you read. Google and Azure need a key and may charge for each character sent; LibreTranslate is free on your own computer. Click How to set it up for a guide."
+msgstr "チャットを翻訳しないサーバーのために、他のプレイヤーのチャットメッセージを自分の翻訳サービスで翻訳します。サーバーが翻訳する場合は、あなたが読む内容についてこちらが置き換えます。GoogleとAzureにはキーが必要で、送信した文字ごとに料金がかかることがあります。LibreTranslateは自分のコンピューターなら無料です。手順は「設定方法」をクリックしてください。"
+
+msgid "{1} characters sent."
+msgstr "{1}文字を送信しました。"
+
+msgid "How to set it up"
+msgstr "設定方法"

@@ -624,10 +624,36 @@ sealed class SettingsCanvas(SettingsMenu menu)
         Text(entry.Label, C(CardPadX + indent, y + 3, Math.Max(80, LabelColumnWidth - indent), entry.Hint.Length > 0 ? labelHeight + 1 : row - 6),
             labelSize, nameInk, clip: menu.Viewport, wrap: labelWrap);
 
-        // The restart tag at the column's right end, the impact left of it.
+        // The restart tag at the column's right end, a guide's link and the impact left of it.
         float tagRoom = DrawTag(entry, y);
+        tagRoom += DrawHelpLink(entry, y, tagRoom);
         if (entry.Impact is { } impact)
             Text(impact, C(CardPadX, y + 3, LabelColumnWidth - tagRoom, 16), 12, ImpactInk(impact), "Right VCenter", menu.Viewport);
+    }
+
+    /// <summary>
+    /// The text of a row's guide link (<see cref="SettingsMenu.Entry.Help"/>).
+    /// </summary>
+    internal const string HelpLinkText = "How to set it up";
+
+    /// <summary>
+    /// A row's guide link at the name column's right end, <paramref name="right"/> left of it, underlined; a click opens the guide in the
+    /// browser. The width it takes, 0 without one.
+    /// </summary>
+    float DrawHelpLink(SettingsMenu.Entry entry, float y, float right)
+    {
+        if (entry.Help is not { } help) return 0;
+
+        float width = MathF.Ceiling(TextWidth(Loc.Tr(HelpLinkText), 12)) + 4;
+        var link = C(CardPadX + LabelColumnWidth - right - width, y + 3, width, 16);
+        bool over = link.Contains(menu.Pointer.X, menu.Pointer.Y) && menu.Viewport.Contains(menu.Pointer.X, menu.Pointer.Y);
+        var ink = over ? LightInk : Brass;
+        Text(HelpLinkText, link, 12, ink, "Right VCenter", menu.Viewport);
+        Rect(new(link.X, link.Y + link.Height - menu.Scale, link.Width, menu.Scale), ink with { W = 0.6f }, menu.Viewport);
+        if (link.Intersect(menu.Viewport).Height >= link.Height - 1)
+            menu.Hits.Add(new(link, () => BrowserLink.Open(help), Label: HelpLinkText + " " + entry.Label));
+
+        return width + 6;
     }
 
     /// <summary>

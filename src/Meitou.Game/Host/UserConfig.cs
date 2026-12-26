@@ -1413,7 +1413,8 @@ sealed class UserConfig
     [BenchmarkNeutral]
     public bool DebugMenuEnabled { get; set; } = true;
     /// <summary>
-    /// The machine translation service for shown text (Advanced settings, docs/formats/localisation.md "Machine translation"): <c>off</c>,
+    /// The player's own translation service (Interface settings): for the chat they read, replacing the server's, and with
+    /// <see cref="MachineTranslationGameText"/> the game's text (docs/formats/localisation.md "Machine translation"): <c>off</c>,
     /// <c>libretranslate</c>, <c>google</c> or <c>azure</c>.
     /// </summary>
     [BenchmarkNeutral]
@@ -1443,6 +1444,11 @@ sealed class UserConfig
     /// </summary>
     [BenchmarkNeutral]
     public int MachineTranslationDailyChars { get; set; } = MachineTranslationSetup.DefaultDailyChars;
+    /// <summary>
+    /// Whether the player's translation service also translates the game's own text (interface, items, dialogue), not only the chat.
+    /// </summary>
+    [BenchmarkNeutral]
+    public bool MachineTranslationGameText { get; set; }
     /// <summary>
     /// The original's `invert X` (default off) and `invert Y` (default on); Controls settings. Null until first used, then taken from the install's
     /// settings.cfg.

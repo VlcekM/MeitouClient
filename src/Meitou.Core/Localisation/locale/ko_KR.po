@@ -13465,8 +13465,6 @@ msgstr "이 서비스에는 키가 필요합니다."
 msgid "The game's language"
 msgstr "게임 언어"
 
-msgid "Debug: translate game text"
-msgstr "디버그: 게임 텍스트 번역"
 
 msgid "Translate into"
 msgstr "번역할 언어"
@@ -13489,14 +13487,10 @@ msgstr "Azure 지역"
 msgid "The region of the Azure Translator resource, such as westeurope. Empty for a global resource."
 msgstr "Azure Translator 리소스의 지역입니다(예: westeurope). 전역 리소스라면 비워 둡니다."
 
-msgid "Translates the interface's untranslated texts, item names and descriptions and dialogue into a chosen language through a translation service: for testing, and for mods not translated into your language. A text shows as it is until its translation arrives, and a dialogue line already said stays as it was. Services may charge for each character sent."
-msgstr "인터페이스의 번역되지 않은 텍스트, 아이템 이름과 설명, 대화를 번역 서비스를 통해 선택한 언어로 번역합니다. 테스트용이며, 당신의 언어로 번역되지 않은 모드에도 쓸 수 있습니다. 번역이 도착할 때까지 텍스트는 그대로 표시되고, 이미 말한 대사는 원래대로 남습니다. 서비스는 보낸 글자마다 요금을 받을 수 있습니다."
 
 msgid "Translations by Google Translate."
 msgstr "번역: Google 번역."
 
-msgid "{1} characters sent, {2} translations kept."
-msgstr "{1}자 전송, 번역 {2}개 저장."
 
 msgid "Last error: {1}"
 msgstr "마지막 오류: {1}"
@@ -13543,5 +13537,21 @@ msgstr "오늘 {2}자 중 {1}자를 보냈습니다."
 msgid "The daily limit is reached: texts show as they are until the next day (UTC)."
 msgstr "하루 한도에 이르렀습니다. 다음 날(UTC)까지 텍스트가 원래대로 표시됩니다."
 
-msgid "A debug tool for testing translations. For everyday play, chat translation is on the Interface page: the server chooses the service, and you choose Translate my chat messages and Show chat translations."
-msgstr "번역을 시험하기 위한 디버그 도구입니다. 평소 플레이에서 채팅 번역은 인터페이스 페이지에 있습니다. 서비스는 서버가 고르고, 여러분은 내 채팅 메시지 번역과 채팅 번역 표시를 고릅니다."
+
+msgid "My translation service"
+msgstr "내 번역 서비스"
+
+msgid "Also translate game text"
+msgstr "게임 텍스트도 번역"
+
+msgid "Translates the interface's untranslated texts, item names and descriptions and dialogue too, for mods not translated into your language and for testing. A text shows as it is until its translation arrives. This sends far more text than chat."
+msgstr "인터페이스의 번역되지 않은 텍스트, 아이템 이름과 설명, 대화도 번역합니다. 내 언어로 번역되지 않은 모드나 시험용입니다. 번역이 도착할 때까지 텍스트는 원래대로 표시됩니다. 채팅보다 훨씬 많은 텍스트를 보냅니다."
+
+msgid "Translates other players' chat messages with a translation service of your own, for a server that does not translate chat. If the server does, yours replaces it for what you read. Google and Azure need a key and may charge for each character sent; LibreTranslate is free on your own computer. Click How to set it up for a guide."
+msgstr "채팅을 번역하지 않는 서버를 위해 다른 플레이어의 채팅 메시지를 내 번역 서비스로 번역합니다. 서버가 번역하는 경우 내가 읽는 내용은 내 서비스가 대신합니다. Google과 Azure는 키가 필요하고 보낸 글자마다 요금이 들 수 있습니다. LibreTranslate는 내 컴퓨터에서 무료입니다. 안내는 설정 방법을 클릭하세요."
+
+msgid "{1} characters sent."
+msgstr "{1}자를 보냈습니다."
+
+msgid "How to set it up"
+msgstr "설정 방법"

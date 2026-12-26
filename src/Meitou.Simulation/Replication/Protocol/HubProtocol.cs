@@ -741,6 +741,12 @@ public sealed record ChatLine(ChatChannel Channel, string Sender, string SenderT
     /// The server's number of the line, which a later <see cref="ServerMessage.ChatTranslated"/> names; 0 for a line no translation can follow.
     /// </summary>
     public uint Id { get; init; }
+
+    /// <summary>
+    /// Whether the sender allows their line to be machine translated (their Translate my chat messages): a reader's own translation service
+    /// (docs/replication.md "Chat translation") translates only such lines. False for the server's own lines.
+    /// </summary>
+    public bool MayTranslate { get; init; }
 }
 
 /// <summary>
@@ -953,7 +959,7 @@ public static class HubProtocol
     /// Version 135 adds chat translation: <see cref="ChatLine.Id"/>, <see cref="ClientMessage.ChatTranslation"/>,
     /// <see cref="ServerMessage.ChatTranslated"/> and <see cref="ChatServerFlags.Translation"/>.
     /// </summary>
-    public const int Version = 135;
+    public const int Version = 136;
 
     /// <summary>
     /// The first <see cref="Version"/> whose servers answer a <see cref="ClientMessage.ModList"/>.
@@ -1334,7 +1340,7 @@ public static class HubProtocol
         writer.WriteString(line.Sender);
         writer.WriteString(line.SenderTag);
         writer.WriteString(line.Text);
-        writer.WriteByte((byte)((line.IsAdmin ? 1 : 0) | (line.HasMeitou ? 2 : 0) | (line.IsAnnouncement ? 4 : 0)));
+        writer.WriteByte((byte)((line.IsAdmin ? 1 : 0) | (line.HasMeitou ? 2 : 0) | (line.IsAnnouncement ? 4 : 0) | (line.MayTranslate ? 8 : 0)));
         writer.WriteCharacterId(line.Speaker);
         if (line.Channel == ChatChannel.Custom)
         {
@@ -1353,7 +1359,13 @@ public static class HubProtocol
         var channel = (ChatChannel)reader.ReadByte();
         var line = new ChatLine(channel, reader.ReadString() ?? "", reader.ReadString() ?? "", reader.ReadString() ?? "");
         byte flags = reader.ReadByte();
-        line = line with { IsAdmin = (flags & 1) != 0, HasMeitou = (flags & 2) != 0, IsAnnouncement = (flags & 4) != 0 };
+        line = line with
+        {
+            IsAdmin = (flags & 1) != 0,
+            HasMeitou = (flags & 2) != 0,
+            IsAnnouncement = (flags & 4) != 0,
+            MayTranslate = (flags & 8) != 0,
+        };
         line = line with { Speaker = reader.ReadCharacterId() };
         if (channel == ChatChannel.Custom)
         {

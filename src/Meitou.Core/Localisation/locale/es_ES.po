@@ -13473,8 +13473,6 @@ msgstr "Este servicio necesita una clave."
 msgid "The game's language"
 msgstr "Idioma del juego"
 
-msgid "Debug: translate game text"
-msgstr "Depuración: traducir el texto del juego"
 
 msgid "Translate into"
 msgstr "Traducir al"
@@ -13497,14 +13495,10 @@ msgstr "Región de Azure"
 msgid "The region of the Azure Translator resource, such as westeurope. Empty for a global resource."
 msgstr "La región del recurso de Azure Translator, como westeurope. Vacío para un recurso global."
 
-msgid "Translates the interface's untranslated texts, item names and descriptions and dialogue into a chosen language through a translation service: for testing, and for mods not translated into your language. A text shows as it is until its translation arrives, and a dialogue line already said stays as it was. Services may charge for each character sent."
-msgstr "Traduce los textos sin traducir de la interfaz, los nombres y descripciones de objetos y los diálogos a un idioma elegido mediante un servicio de traducción: para pruebas y para mods que no están traducidos a tu idioma. Un texto se muestra tal cual hasta que llega su traducción, y una línea de diálogo ya dicha se queda como estaba. Los servicios pueden cobrar por cada carácter enviado."
 
 msgid "Translations by Google Translate."
 msgstr "Traducciones de Google Translate."
 
-msgid "{1} characters sent, {2} translations kept."
-msgstr "{1} caracteres enviados, {2} traducciones guardadas."
 
 msgid "Last error: {1}"
 msgstr "Último error: {1}"
@@ -13551,5 +13545,21 @@ msgstr "{1} de {2} caracteres enviados hoy."
 msgid "The daily limit is reached: texts show as they are until the next day (UTC)."
 msgstr "Se ha alcanzado el límite diario: los textos se muestran tal cual hasta el día siguiente (UTC)."
 
-msgid "A debug tool for testing translations. For everyday play, chat translation is on the Interface page: the server chooses the service, and you choose Translate my chat messages and Show chat translations."
-msgstr "Una herramienta de depuración para probar traducciones. Para jugar a diario, la traducción del chat está en la página Interfaz: el servidor elige el servicio y tú eliges Traducir mis mensajes del chat y Mostrar traducciones del chat."
+
+msgid "My translation service"
+msgstr "Mi servicio de traducción"
+
+msgid "Also translate game text"
+msgstr "Traducir también el texto del juego"
+
+msgid "Translates the interface's untranslated texts, item names and descriptions and dialogue too, for mods not translated into your language and for testing. A text shows as it is until its translation arrives. This sends far more text than chat."
+msgstr "Traduce también los textos sin traducir de la interfaz, los nombres y descripciones de objetos y los diálogos, para mods sin traducción a tu idioma y para hacer pruebas. Un texto se muestra tal cual hasta que llega su traducción. Esto envía mucho más texto que el chat."
+
+msgid "Translates other players' chat messages with a translation service of your own, for a server that does not translate chat. If the server does, yours replaces it for what you read. Google and Azure need a key and may charge for each character sent; LibreTranslate is free on your own computer. Click How to set it up for a guide."
+msgstr "Traduce los mensajes de chat de otros jugadores con un servicio de traducción propio, para servidores que no traducen el chat. Si el servidor lo hace, el tuyo lo sustituye en lo que lees. Google y Azure necesitan una clave y pueden cobrar por cada carácter enviado; LibreTranslate es gratis en tu propio ordenador. Haz clic en Cómo configurarlo para ver una guía."
+
+msgid "{1} characters sent."
+msgstr "{1} caracteres enviados."
+
+msgid "How to set it up"
+msgstr "Cómo configurarlo"

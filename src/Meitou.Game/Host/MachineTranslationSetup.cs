@@ -5,9 +5,10 @@ using Meitou.Translation;
 namespace Meitou.Game.Host;
 
 /// <summary>
-/// Starts and stops the machine translation of shown text (<see cref="ShownTranslation"/>, docs/formats/localisation.md "Machine translation")
-/// as the player's settings say (<see cref="UserConfig.MachineTranslation"/> and the rows after it, a debug tool on the Advanced page shown and
-/// working only while <see cref="UserConfig.DebugMenuEnabled"/> is on).
+/// Starts and stops the player's own translation service as their settings say (<see cref="UserConfig.MachineTranslation"/> and the rows after
+/// it on the Interface page): the chat they read (<see cref="Chat"/>, replacing the server's translation, docs/replication.md "Chat
+/// translation") and, when they also ask for it, the game's own text (<see cref="Running"/>, docs/formats/localisation.md "Machine
+/// translation"). Both share one daily allowance.
 /// </summary>
 static class MachineTranslationSetup
 {
@@ -47,9 +48,19 @@ static class MachineTranslationSetup
     static readonly HttpClient Http = new() { Timeout = TimeSpan.FromSeconds(30) };
 
     /// <summary>
-    /// The translation running; null while off.
+    /// The translation of the game's text running; null while off.
     /// </summary>
     internal static ShownTranslation? Running { get; private set; }
+
+    /// <summary>
+    /// The translation of the chat the player reads; null while the player has no service of their own.
+    /// </summary>
+    internal static ChatLineTranslation? Chat { get; private set; }
+
+    /// <summary>
+    /// The day's allowance both translations share; null with no limit or no service.
+    /// </summary>
+    internal static TranslationAllowance? Allowance { get; private set; }
 
     /// <summary>
     /// What stopped the settings from starting a translation ("" nothing): a service that needs a key without one.
@@ -61,12 +72,11 @@ static class MachineTranslationSetup
     /// </summary>
     internal static void Apply(UserConfig config)
     {
-        Running?.Dispose();
-        Running = null;
-        Problem = "";
+        Stop();
+        Multiplayer.ChatTranslationChoices.Use(config);
 
         var kind = TranslatorSettings.KindOf(config.MachineTranslation);
-        if (kind == TranslatorKind.Off || !config.DebugMenuEnabled) return;
+        if (kind == TranslatorKind.Off) return;
 
         var settings = new TranslatorSettings(kind, config.MachineTranslationUrl, config.MachineTranslationKey, config.MachineTranslationRegion);
         if (MachineTranslators.Create(settings, Http) is not { } translator)
@@ -76,10 +86,38 @@ static class MachineTranslationSetup
         }
 
         string language = LanguageOf(config);
-        Running = new ShownTranslation(translator, language, KeptFile(kind, language), AllowanceOf(kind, config));
+        Allowance = AllowanceOf(kind, config);
+        Chat = new ChatLineTranslation(translator, language, Allowance);
+        Console.WriteLine($"machine translation: chat through {TranslatorSettings.NameOf(kind)} into {language}");
+        if (!config.MachineTranslationGameText) return;
+
+        Running = new ShownTranslation(translator, language, KeptFile(kind, language), Allowance);
         Running.Start();
-        Console.WriteLine($"machine translation: {TranslatorSettings.NameOf(kind)} into {language}, {Running.Known} translations kept");
+        Console.WriteLine($"machine translation: game text into {language}, {Running.Known} translations kept");
     }
+
+    /// <summary>
+    /// Stops both translations.
+    /// </summary>
+    static void Stop()
+    {
+        Running?.Dispose();
+        Running = null;
+        Chat?.Dispose();
+        Chat = null;
+        Allowance = null;
+        Problem = "";
+    }
+
+    /// <summary>
+    /// The characters sent since the service started, by both translations.
+    /// </summary>
+    internal static long CharactersSent => (Running?.CharactersSent ?? 0) + (Chat?.CharactersSent ?? 0);
+
+    /// <summary>
+    /// The service's last error, either translation's; null for none.
+    /// </summary>
+    internal static string? LastError => Running?.LastError ?? Chat?.LastError;
 
     /// <summary>
     /// The day's allowance for <paramref name="kind"/>: Google and Azure bill by the character, so they get <paramref name="config"/>'s limit,
@@ -94,6 +132,22 @@ static class MachineTranslationSetup
     /// Whether <paramref name="kind"/> bills by the character sent.
     /// </summary>
     internal static bool Billed(TranslatorKind kind) => kind is TranslatorKind.Google or TranslatorKind.Azure;
+
+    /// <summary>
+    /// The wiki's guide to setting a translation service up: its page in the language of <paramref name="code"/> (a locale code) where the wiki
+    /// has one, else the English page.
+    /// </summary>
+    internal static string GuideUrl(string code)
+    {
+        string language = code.Length >= 2 ? code[..2].ToLowerInvariant() : "";
+        string prefix = language is "ja" or "ru" or "uk" or "zh" ? "/" + language : "";
+        return Ui.BrowserLink.KenshiWiki(prefix + GuidePath);
+    }
+
+    /// <summary>
+    /// The guide's path on the wiki.
+    /// </summary>
+    const string GuidePath = "/meitouclient/translation";
 
     /// <summary>
     /// The language <paramref name="config"/> translates into: its choice, or the game's language.

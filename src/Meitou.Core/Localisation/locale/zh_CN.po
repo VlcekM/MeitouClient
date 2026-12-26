@@ -14272,8 +14272,6 @@ msgstr "此服务需要密钥。"
 msgid "The game's language"
 msgstr "游戏语言"
 
-msgid "Debug: translate game text"
-msgstr "调试：翻译游戏文本"
 
 msgid "Translate into"
 msgstr "翻译为"
@@ -14296,14 +14294,10 @@ msgstr "Azure 区域"
 msgid "The region of the Azure Translator resource, such as westeurope. Empty for a global resource."
 msgstr "Azure Translator 资源的区域，例如 westeurope。全局资源留空。"
 
-msgid "Translates the interface's untranslated texts, item names and descriptions and dialogue into a chosen language through a translation service: for testing, and for mods not translated into your language. A text shows as it is until its translation arrives, and a dialogue line already said stays as it was. Services may charge for each character sent."
-msgstr "通过翻译服务，把界面中未翻译的文本、物品名称和描述以及对话翻译成所选语言：用于测试，也用于没有翻译成你的语言的模组。文本在译文到达前按原样显示，已经说出的对话行保持原样。服务可能按发送的每个字符收费。"
 
 msgid "Translations by Google Translate."
 msgstr "翻译由 Google 翻译提供。"
 
-msgid "{1} characters sent, {2} translations kept."
-msgstr "已发送 {1} 个字符，已保存 {2} 条译文。"
 
 msgid "Last error: {1}"
 msgstr "上次错误：{1}"
@@ -14350,5 +14344,21 @@ msgstr "今天已发送 {1}/{2} 个字符。"
 msgid "The daily limit is reached: texts show as they are until the next day (UTC)."
 msgstr "已达到每日上限：文本将按原样显示，直到第二天(UTC)。"
 
-msgid "A debug tool for testing translations. For everyday play, chat translation is on the Interface page: the server chooses the service, and you choose Translate my chat messages and Show chat translations."
-msgstr "用于测试翻译的调试工具。日常游戏中，聊天翻译位于“界面”页面：服务由服务器选择，你可以选择“翻译我的聊天消息”和“显示聊天翻译”。"
+
+msgid "My translation service"
+msgstr "我的翻译服务"
+
+msgid "Also translate game text"
+msgstr "同时翻译游戏文本"
+
+msgid "Translates the interface's untranslated texts, item names and descriptions and dialogue too, for mods not translated into your language and for testing. A text shows as it is until its translation arrives. This sends far more text than chat."
+msgstr "同时翻译界面中未翻译的文本、物品名称和描述以及对话，适用于未翻译成你的语言的模组和测试。文本在译文到达前按原样显示。这会比聊天发送多得多的文本。"
+
+msgid "Translates other players' chat messages with a translation service of your own, for a server that does not translate chat. If the server does, yours replaces it for what you read. Google and Azure need a key and may charge for each character sent; LibreTranslate is free on your own computer. Click How to set it up for a guide."
+msgstr "用你自己的翻译服务翻译其他玩家的聊天消息，适用于不翻译聊天的服务器。如果服务器会翻译，你看到的内容将由你的服务取代。Google 和 Azure 需要密钥，并可能按发送的每个字符收费；LibreTranslate 在你自己的电脑上免费。点击“设置方法”查看指南。"
+
+msgid "{1} characters sent."
+msgstr "已发送 {1} 个字符。"
+
+msgid "How to set it up"
+msgstr "设置方法"

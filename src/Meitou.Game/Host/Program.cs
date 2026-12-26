@@ -114,8 +114,7 @@ static class Program
         var config = game.Benchmark is null ? UserConfig.Load(readOnly: game.PlayBench is not null) : UserConfig.ForBenchmark();
         if (PrepareJoin(game, world, config) is { } joinExit) return joinExit;
         Loc.Use(install);   // the language of settings.cfg: texts from locale/<code>/LC_MESSAGES/main.mo (docs/formats/localisation.md)
-        MachineTranslationSetup.Apply(config);
-        Multiplayer.ChatTranslationChoices.Use(config);   // the player's machine translation of shown text, if any (Advanced settings)
+        MachineTranslationSetup.Apply(config);   // the player's own translation service and chat translation choices (Interface settings)
         if (CheckSteamTransport(game, world) is { } steamExit) return steamExit;
 
         PlaceDefaultView(game, world);
