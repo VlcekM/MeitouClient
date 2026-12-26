@@ -1528,6 +1528,7 @@ above the mesh, over the finished picture and fainter where the scene hides it. 
 yellow; roads amber ribbons with gold centrelines (plus red clearance strips when `noRoadBuilding` is active). Original: polygons magenta, ends orange, edges joined to the next tile violet. Rebuilt on a worker when the world or view changes.
 **Observed** (Hub, zone 20.32): the original's polygons are large and simplified, building footprints are holes (interiors separate), and rock and cliff
 cuts follow the blocky 36-unit terrain grid (generator inputs, terrain). The original has no such view (`rebuild_navmesh` Ctrl+Shift+F11 only rebuilds).
+Each step is named on screen. Meitou has no rebuild key and takes Ctrl+Shift+F11 without doing anything, so that the habit does not open the view (on macOS it still does).
 
 F11's `[ ] paths` checkbox (`DebugOverlays`) draws, over everything and still with F11 closed, the path of each selected or inspected character
 (`CharacterSnapshot.Path`, from its feet): navmesh legs green, the provisional long-range part (`PathExact`) orange, the next waypoint white, the end red.

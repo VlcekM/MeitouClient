@@ -1372,7 +1372,8 @@ sealed class GameLoop(GameHost host)
         { skin.IsMeitou = !skin.IsMeitou; Console.WriteLine($"skin      {skin.State}"); return true; }
         if (key == EngineKey.F11)
         {
-            host.DebugOverlays.ToggleNavOverlay();
+            // Ctrl+Shift+F11 is the original's navmesh rebuild, which players press by habit: not the view.
+            if (!ctrl) host.DebugOverlays.ToggleNavOverlay();
             return true;
         }
         if (ctrl && key == EngineKey.F12)

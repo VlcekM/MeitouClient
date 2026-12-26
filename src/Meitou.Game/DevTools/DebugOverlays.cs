@@ -213,8 +213,8 @@ sealed class DebugOverlays(GameHost host)
     readonly ConcurrentDictionary<ZoneCoordinate, OriginalNavMesh?> _originalTiles = new();
 
     /// <summary>
-    /// Steps the navmesh view (off, Meitou's + roads, the original's, both + roads, roads alone) and says which on the console; nothing without a
-    /// navmesh.
+    /// Steps the navmesh view (off, Meitou's + roads, the original's, both + roads, roads alone) and says which on screen and on the console;
+    /// nothing without a navmesh.
     /// </summary>
     internal void ToggleNavOverlay()
     {
@@ -232,14 +232,16 @@ sealed class DebugOverlays(GameHost host)
             NavOverlayShown = null;
         }
 
-        Console.WriteLine(NavViewMode switch
+        string shown = NavViewMode switch
         {
-            NavView.Meitou => "navmesh   Meitou's + roads (Shift+F11: the original's)",
-            NavView.Original => "navmesh   the original's cached tiles (Shift+F11: both)",
-            NavView.Both => "navmesh   both + roads: Meitou's cyan, original magenta, roads amber (Shift+F11: roads only)",
-            NavView.Roads => "navmesh   roads only (Shift+F11 hides them)",
-            _ => "navmesh   hidden",
-        });
+            NavView.Meitou => "Meitou's + roads (Shift+F11: the original's)",
+            NavView.Original => "the original's cached tiles (Shift+F11: both)",
+            NavView.Both => "both + roads: Meitou's cyan, original magenta, roads amber (Shift+F11: roads only)",
+            NavView.Roads => "roads only (Shift+F11 hides them)",
+            _ => "hidden",
+        };
+        Console.WriteLine($"navmesh   {shown}");
+        host.Player.Notice($"Navmesh view: {shown}");
     }
 
     /// <summary>
