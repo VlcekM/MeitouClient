@@ -156,7 +156,7 @@ one level and the minimum is 256 texels. Pressure permits up to 16 coarsenings i
 Under `VramGuard` pressure a texture used in a draw may still load *lean*: top side at most 256
 (`WorldTextureCache.LeanSize`), when it fits into the free slots our blocks have for images of that size, or while the driver's figure less the
 room in those slots stays under 94.5% of the budget (`AllowsLean`; the room in the blocks of buffers and render targets does not count, no
-streamed texture goes there). It is refined once the pressure ends. Without it a building's part never counts as loaded, so the whole
+streamed texture goes there). It is refined once the pressure ends (when that is: [engine](engine.md)). Without it a building's part never counts as loaded, so the whole
 building stays out of the picture ([Arriving buildings](#arriving-buildings)), and gear is drawn white. Before lean loading, a 6 GB laptop
 (3.5 GB budget, never back under 80%) drew characters with no texture at all (**Observed**, issue #135 log).
 Zones within 3000 of the camera (`VramGuard.NearReach`) are still laid out and their object meshes decoded under pressure, also while the held use (less
