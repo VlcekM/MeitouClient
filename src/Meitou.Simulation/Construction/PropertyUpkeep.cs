@@ -91,10 +91,10 @@ public sealed class PropertyUpkeep
         int days = today - _lastDay;
         _lastDay = today;
 
-        if (rules.TownPropertyUpkeepPercent <= 0 || !float.IsFinite(rules.TownPropertyUpkeepPercent)) return;
+        decimal rate = Rate(rules.TownPropertyUpkeepPercent);
+        if (rate == 0) return;
 
         CollectCharges(world, data);
-        decimal rate = (decimal)Math.Min(rules.TownPropertyUpkeepPercent, ServerScaling.MaxTaxPercent) / 100m;
         foreach (var faction in world.Players.Factions)
         {
             if (!faction.Exists || faction.Dissolved) continue;
@@ -117,8 +117,7 @@ public sealed class PropertyUpkeep
 
         foreach (var site in world.Buildings.All)
         {
-            if (!site.TownBuilt || site.LevelPlacement is not null || site.Hibernated) continue;
-            if (site.Container is not null || site.WallParent is not null) continue;
+            if (!TownHouse(site)) continue;
 
             CollectHouse(world, data, site.TownSiteIndex, site.Id, site.Owner, site.Record);
         }
@@ -129,12 +128,49 @@ public sealed class PropertyUpkeep
     /// </summary>
     void CollectHouse(World world, PopulationData data, int town, string key, int owner, string record)
     {
-        if (town < 0 || world.Players.IsPlayed(data.FactionOfSite(town))) return;
-
-        int title = TitleHolder(world, key, owner);
-        if (ActiveFaction(world, title) is null || !_seenProperties.Add(key)) return;
+        int title = Payer(world, data, town, key, owner);
+        if (title < 0 || !_seenProperties.Add(key)) return;
 
         AddPropertyValue(title, key, HouseReclaims.ValueOf(data, record));
+    }
+
+    /// <summary>
+    /// Daily share of the reference value, used for both settlement and the ledger estimate.
+    /// </summary>
+    internal static decimal Rate(float percent) =>
+        float.IsFinite(percent) ? (decimal)Math.Clamp(percent, 0, ServerScaling.MaxTaxPercent) / 100m : 0;
+
+    /// <summary>
+    /// Reference value billed to the viewing faction. Match the static registry first, as in the midnight pass.
+    /// </summary>
+    internal static long Assessment(World world, PopulationData data, int faction, string key)
+    {
+        if (world.Fixtures.UpkeepHouse(world, key) is { } house)
+        {
+            int payer = Payer(world, data, house.Site, key, house.Owner);
+            if (payer >= 0) return payer == faction ? HouseReclaims.ValueOf(data, house.Record) : 0;
+        }
+
+        if (world.Buildings.Find(key) is not { } site || !TownHouse(site)) return 0;
+        if (Payer(world, data, site.TownSiteIndex, key, site.Owner) != faction) return 0;
+
+        return HouseReclaims.ValueOf(data, site.Record);
+    }
+
+    /// <summary>
+    /// Only live, top-level admin houses supplement the static registry.
+    /// </summary>
+    static bool TownHouse(BuildSite site) => site is { TownBuilt: true, LevelPlacement: null, Hibernated: false, Container: null, WallParent: null };
+
+    /// <summary>
+    /// The active title holder in an NPC town, including a landlord who leased the house to another faction.
+    /// </summary>
+    static int Payer(World world, PopulationData data, int town, string key, int owner)
+    {
+        if (town < 0 || world.Players.IsPlayed(data.FactionOfSite(town))) return -1;
+
+        int title = TitleHolder(world, key, owner);
+        return ActiveFaction(world, title) is null ? -1 : title;
     }
 
     /// <summary>

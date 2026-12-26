@@ -1033,6 +1033,7 @@ Version 127 adds the server's [world settings](#world-settings) (`ServerMessage.
 Version 128 drops `SeatView.CharactersStayOnLeave` (protocol 96) and adds `WorldRules.LogoutSeconds`: the client works out
 [the leave warning](simulation.md#server-scaling) itself.
 Version 129 adds the [Clans raid size rule](#server-rules) to `WorldRules`.
+Version 130 adds `FactionPropertyEntry.UpkeepValue` for the [daily upkeep breakdown](simulation.md#property-upkeep).
 The version is the hello's first field after the magic, so a hub reads it from a hello of any version and rejects another with which side is older ("the game is older than the server's
 (protocol 11, the server's 12): update the game to the server's version"). A hello of another schema, or with no valid name, or (where the hub checks mods) with another mod hash, or with
 no key, is rejected. The frame header's flags byte (`FrameFlags`) has one bit, `Reset`: the frame is made of

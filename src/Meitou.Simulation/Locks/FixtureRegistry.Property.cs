@@ -275,11 +275,20 @@ public sealed partial class FixtureRegistry
     {
         foreach (var (key, p) in _properties)
         {
-            if (!p.Taken || p.Owner < 0 || world.Players.Of(p.Owner) is null) continue;
-
-            into.Add((key, p.Site, p.Owner, p.Building.BuildingId));
+            if (Billable(world, p)) into.Add((key, p.Site, p.Owner, p.Building.BuildingId));
         }
     }
+
+    /// <summary>
+    /// The same static property assessment inputs for a single house in Plots.
+    /// </summary>
+    internal (int Site, int Owner, string Record)? UpkeepHouse(World world, string key) =>
+        _properties.TryGetValue(key, out var p) && Billable(world, p) ? (p.Site, p.Owner, p.Building.BuildingId) : null;
+
+    /// <summary>
+    /// A registered house with a player owner.
+    /// </summary>
+    static bool Billable(World world, Property p) => p.Taken && p.Owner >= 0 && world.Players.Of(p.Owner) is not null;
 
     /// <summary>
     /// Gives house <paramref name="building"/> to <paramref name="faction"/> as it stands (docs/simulation.md "Property transfer"): its owner, its

@@ -13931,6 +13931,24 @@ msgstr "平均价格"
 msgid "Finances today"
 msgstr "今日收支"
 
+msgid "Assessed value"
+msgstr "评估价值"
+
+msgid "Est. daily upkeep"
+msgstr "预计每日维护费"
+
+msgid "Outposts are exempt. Landlords pay for rented houses."
+msgstr "前哨站免收维护费。出租房屋的维护费由房东支付。"
+
+msgid "No taxable houses"
+msgstr "没有应税房屋"
+
+msgid "Transactions"
+msgstr "交易记录"
+
+msgid "Total"
+msgstr "合计"
+
 msgid "Property upkeep"
 msgstr "房产维护费"
 

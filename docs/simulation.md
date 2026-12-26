@@ -3760,7 +3760,9 @@ Outposts carry no upkeep. Sellers receive the full price for counter sales and f
   in [the house market save](formats/save.md#house-market).
 - **Properties** shows today's actual payments and shop receipts. Faction payments are divided by house value. The admin map groups
   the same figures per faction at each marker. The daily report survives saves and resets at game midnight.
-- **Fee ledger** shows the last 64 settlements per faction across saves, including rent, refunds and house market transfers.
+- **Plots → Fee ledger** estimates daily upkeep at the current server rate for each taxable house, including rented-out houses.
+  It shows the reference values and total before fractional carry and the cash cap, separately from actual settlements.
+  The history shows the last 64 settlements per faction across saves, including rent, refunds and house market transfers.
   Income, expenses and net cover the retained rows. Older receipts retain their original deductions.
 - **Payment notices** combine upkeep and recurring rent by payment type between deliveries and report amounts actually paid or received.
 - **Telemetry** records `property_upkeep` outflows and gross sales under `npc_shop_sale` or `player_shop_counter`.

@@ -165,30 +165,62 @@ sealed class PlotsTab(PlayerInterface player)
 
         var rows = snapshot.PropertyLedger;
         int perPage = Math.Max(1, ((int)(host.Bounds.Height * 0.96f / row) - 6) / 3);
-        int pages = Math.Max(1, (rows.Count + perPage - 1) / perPage);
+        var estimate = new UpkeepEstimate(snapshot);
+        int assessments = Math.Max(1, (estimate.Houses.Length + perPage - 1) / perPage);
+        int pages = assessments + Math.Max(1, (rows.Count + perPage - 1) / perPage);
         _ledgerPage = Math.Clamp(_ledgerPage, 0, pages - 1);
         var lines = new List<PlayerInterface.HudLine>
         {
             new(Loc.Tr("Fee ledger"), string.Create(CultureInfo.InvariantCulture, $"{_ledgerPage + 1}/{pages}")),
         };
 
-        if (rows.Count == 0) lines.Add(new(Loc.Tr("No transactions yet"), ""));
-        else
-        {
-            foreach (var (label, cats) in PropertyReceipts.Totals(rows)) lines.Add(CashLine(label, cats));
-        }
-
         if (_ledgerPage > 0) lines.Add(new("", Loc.Tr("Previous"), Action: NewerAction, ButtonWidth: 0.95f));
         if (_ledgerPage + 1 < pages) lines.Add(new("", Loc.Tr("Next"), Action: OlderAction, ButtonWidth: 0.95f));
 
-        foreach (var item in rows.Skip(_ledgerPage * perPage).Take(perPage))
+        if (_ledgerPage < assessments) AddAssessments(lines, estimate, _ledgerPage * perPage, perPage);
+        else AddTransactions(lines, rows, (_ledgerPage - assessments) * perPage, perPage);
+
+        AddLines(controls, DetailPanel, lines, row);
+    }
+
+    /// <summary>
+    /// Keep a house's name, location and both figures together across page breaks.
+    /// </summary>
+    static void AddAssessments(List<PlayerInterface.HudLine> lines, UpkeepEstimate estimate, int start, int count)
+    {
+        lines.Add(new(Loc.Tr("Property upkeep"), estimate.Rate, Tooltip: estimate.Rule));
+        lines.Add(new(Loc.Tr("Assessed value"), Loc.Tr("c.{1,num}", estimate.Total)));
+        lines.Add(new(Loc.Tr("Est. daily upkeep"), estimate.Daily(estimate.Total)));
+
+        if (estimate.Houses.Length == 0) lines.Add(new(Loc.Tr("No taxable houses"), ""));
+
+        foreach (var house in estimate.Houses.Skip(start).Take(count))
+        {
+            lines.Add(new(house.Name, house.LocationName, PlayerInterface.GreyColour));
+            lines.Add(new(Loc.Tr("Assessed value"), Loc.Tr("c.{1,num}", house.UpkeepValue)));
+            lines.Add(new(Loc.Tr("Est. daily upkeep"), estimate.Daily(house.UpkeepValue)));
+        }
+    }
+
+    /// <summary>
+    /// Past settlements follow the current estimate.
+    /// </summary>
+    static void AddTransactions(List<PlayerInterface.HudLine> lines, IReadOnlyList<Data.Save.PropertyTransaction> rows, int start, int count)
+    {
+        if (rows.Count == 0)
+        {
+            lines.Add(new(Loc.Tr("No transactions yet"), ""));
+            return;
+        }
+
+        foreach (var (label, cats) in PropertyReceipts.Totals(rows)) lines.Add(CashLine(label, cats));
+
+        foreach (var item in rows.Skip(start).Take(count))
         {
             lines.Add(new(PropertyReceipts.Time(item), item.Name, PlayerInterface.GreyColour));
             lines.Add(CashLine(PropertyReceipts.Label(item), item.Amount));
             if (item.Withheld > 0) lines.Add(CashLine(PropertyReceipts.Charge(item), -item.Withheld));
         }
-
-        AddLines(controls, DetailPanel, lines, row);
     }
 
     /// <summary>

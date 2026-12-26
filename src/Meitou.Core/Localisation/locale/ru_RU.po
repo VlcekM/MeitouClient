@@ -13132,6 +13132,24 @@ msgstr "Средняя цена"
 msgid "Finances today"
 msgstr "Финансы за сегодня"
 
+msgid "Assessed value"
+msgstr "Оценочная стоимость"
+
+msgid "Est. daily upkeep"
+msgstr "Расходы в день (оценка)"
+
+msgid "Outposts are exempt. Landlords pay for rented houses."
+msgstr "Аванпосты освобождены от платы. За сданные дома платит владелец."
+
+msgid "No taxable houses"
+msgstr "Нет облагаемых налогом домов"
+
+msgid "Transactions"
+msgstr "Операции"
+
+msgid "Total"
+msgstr "Итого"
+
 msgid "Property upkeep"
 msgstr "Содержание владений"
 

@@ -13128,6 +13128,24 @@ msgstr "Prezzo medio"
 msgid "Finances today"
 msgstr "Finanze di oggi"
 
+msgid "Assessed value"
+msgstr "Valore stimato"
+
+msgid "Est. daily upkeep"
+msgstr "Spesa stimata al giorno"
+
+msgid "Outposts are exempt. Landlords pay for rented houses."
+msgstr "Gli avamposti sono esenti. Per le case in affitto paga il proprietario."
+
+msgid "No taxable houses"
+msgstr "Nessuna casa tassabile"
+
+msgid "Transactions"
+msgstr "Transazioni"
+
+msgid "Total"
+msgstr "Totale"
+
 msgid "Property upkeep"
 msgstr "Spese immobiliari"
 

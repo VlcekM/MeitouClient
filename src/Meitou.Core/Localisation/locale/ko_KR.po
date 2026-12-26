@@ -13124,6 +13124,24 @@ msgstr "평균 가격"
 msgid "Finances today"
 msgstr "오늘의 수지"
 
+msgid "Assessed value"
+msgstr "평가액"
+
+msgid "Est. daily upkeep"
+msgstr "예상 일일 유지비"
+
+msgid "Outposts are exempt. Landlords pay for rented houses."
+msgstr "전초기지는 면제됩니다. 임대 주택은 집주인이 부담합니다."
+
+msgid "No taxable houses"
+msgstr "과세 대상 주택 없음"
+
+msgid "Transactions"
+msgstr "거래 내역"
+
+msgid "Total"
+msgstr "합계"
+
 msgid "Property upkeep"
 msgstr "부동산 유지비"
 

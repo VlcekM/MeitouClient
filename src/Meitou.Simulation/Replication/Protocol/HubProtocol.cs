@@ -889,8 +889,9 @@ public static class HubProtocol
     /// Version 128 drops <c>SeatView.CharactersStayOnLeave</c>: the client works the disconnect warning out itself, with the server's logout timer in
     /// the world rules (<see cref="WorldRules.LogoutSeconds"/>).
     /// Version 129 sends the Clans raid size rule (<see cref="WorldRules.RaidScaling"/>) for Plots.
+    /// Version 130 adds the reference value subject to upkeep to each faction property in Plots.
     /// </summary>
-    public const int Version = 129;
+    public const int Version = 130;
 
     /// <summary>
     /// The first <see cref="Version"/> whose servers answer a <see cref="ClientMessage.ModList"/>.

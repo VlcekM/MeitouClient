@@ -85,12 +85,6 @@ internal sealed class OverviewPlotsTab
     static void DrawLedger(KitCanvas canvas, WorldSnapshot snapshot, UiRect r, float s)
     {
         var rows = snapshot.PropertyLedger;
-        if (rows.Count == 0)
-        {
-            canvas.KeyValueRow(new UiRect(r.X, r.Y, r.Width, 32f * s), Loc.Tr("No transactions yet"), "");
-            return;
-        }
-
         float column = r.Width / 3;
         float x = r.X;
         foreach (var (label, cats) in PropertyReceipts.Totals(rows))
@@ -100,7 +94,97 @@ internal sealed class OverviewPlotsTab
             x += column;
         }
 
-        var body = new UiRect(r.X, r.Y + 64f * s, r.Width, MathF.Max(1, r.Height - 64f * s));
+        float left = r.Width * 0.54f;
+        float gap = 12f * s;
+        var panel = new UiRect(r.X, r.Y + 64f * s, left, r.Height - 64f * s);
+        DrawAssessment(canvas, new UpkeepEstimate(snapshot), panel, s);
+
+        var history = panel with { X = r.X + left + gap, Width = r.Width - left - gap };
+        DrawTransactions(canvas, snapshot, history, s);
+    }
+
+    /// <summary>
+    /// Keep the rate and totals visible while scrolling the list of houses.
+    /// </summary>
+    static void DrawAssessment(KitCanvas canvas, UpkeepEstimate estimate, UiRect r, float s)
+    {
+        MeitouPanelHelpers.DrawWarmWell(canvas, r, 4f);
+        var row = new UiRect(r.X + 14 * s, r.Y + 8 * s, r.Width - 32 * s, 26 * s);
+        canvas.KeyValueRow(row, Loc.Tr("Property upkeep"), estimate.Daily(estimate.Total), canvas.Tokens.BrassLight, 15f);
+        row = row with { Y = row.Y + row.Height };
+        string rule = estimate.Rule;
+        canvas.KeyValueRow(row with { Height = 18 * s }, rule, "", fontSize: 11f, tooltip: rule);
+
+        row = row with { Y = row.Y + 18 * s };
+        string exemptions = Loc.Tr("Outposts are exempt. Landlords pay for rented houses.");
+        canvas.KeyValueRow(row with { Height = 18 * s }, exemptions, "", fontSize: 11f, tooltip: exemptions);
+
+        row = row with { Y = row.Y + row.Height + 10 * s };
+        DrawAssessmentRow(canvas, row, Loc.Tr("Property"), Loc.Tr("Assessed value"), Loc.Tr("Est. daily upkeep"), 11f);
+        canvas.Rule(row.X, row.Y + row.Height, row.Width, soft: true);
+
+        float bottom = r.Y + r.Height - 44 * s;
+        float top = row.Y + row.Height + 5 * s;
+        DrawHouses(canvas, estimate, row with { Y = top, Height = bottom - top }, s);
+
+        canvas.Rule(row.X, bottom, row.Width, soft: true);
+        string total = Loc.Tr("c.{1,num}", estimate.Total);
+        DrawAssessmentRow(canvas, row with { Y = bottom + 6 * s }, Loc.Tr("Total"), total, estimate.Daily(estimate.Total), 13f);
+    }
+
+    /// <summary>
+    /// Aligned columns shared by the headings, individual assessments and totals.
+    /// </summary>
+    static void DrawAssessmentRow(KitCanvas canvas, UiRect row, string label, string value, string cost, float size)
+    {
+        float split = row.Width * 0.66f;
+        canvas.KeyValueRow(row with { Width = split }, label, value, fontSize: size);
+        canvas.KeyValueRow(row with { X = row.X + split, Width = row.Width - split }, "", cost, canvas.Tokens.BrassLight, size);
+    }
+
+    /// <summary>
+    /// Property names and locations alongside the assessment and daily share.
+    /// </summary>
+    static void DrawHouses(KitCanvas canvas, UpkeepEstimate estimate, UiRect body, float s)
+    {
+        float height = 50 * s;
+        float content = estimate.Houses.Length * height;
+        var area = body with { Width = body.Width + 14 * s };
+        ulong id = KitMotion.Id(BaseId + 0x401u);
+        float offset = canvas.Input.Scroll(id, area, content, stepPx: height, viewHeight: body.Height, barPadY: 4f * s, barHitW: 14f * s);
+        canvas.Renderer.PushClip(body);
+        if (estimate.Houses.Length == 0) canvas.KeyValueRow(body with { Height = height }, Loc.Tr("No taxable houses"), "");
+
+        for (int i = Math.Max(0, (int)(offset / height)); i < estimate.Houses.Length; i++)
+        {
+            float y = body.Y + i * height - offset;
+            if (y >= body.Y + body.Height) break;
+
+            var house = estimate.Houses[i];
+            var line = body with { Y = y, Height = 23 * s };
+            DrawAssessmentRow(canvas, line, house.Name, Loc.Tr("c.{1,num}", house.UpkeepValue), estimate.Daily(house.UpkeepValue), 12f);
+            canvas.KeyValueRow(line with { Y = y + line.Height }, house.LocationName, "", fontSize: 11f);
+            canvas.Rule(body.X, y + height - 2 * s, body.Width, soft: true);
+        }
+
+        canvas.Renderer.PopClip();
+        canvas.Scrollbar(id, area, content, body.Height, insetRight: 4f, padY: 4f);
+    }
+
+    /// <summary>
+    /// Actual payments and income scroll independently of current assessments.
+    /// </summary>
+    static void DrawTransactions(KitCanvas canvas, WorldSnapshot snapshot, UiRect r, float s)
+    {
+        MeitouPanelHelpers.DrawWarmWell(canvas, r, 4f);
+        var rows = snapshot.PropertyLedger;
+        var title = new UiRect(r.X + 14 * s, r.Y + 8 * s, r.Width - 28 * s, 26 * s);
+        canvas.KeyValueRow(title, Loc.Tr("Transactions"), "", fontSize: 15f);
+        canvas.Rule(title.X, title.Y + title.Height + 5 * s, title.Width, soft: true);
+
+        var body = new UiRect(title.X, r.Y + 48f * s, title.Width, MathF.Max(1, r.Height - 56f * s));
+        if (rows.Count == 0) canvas.KeyValueRow(body with { Height = 32 * s }, Loc.Tr("No transactions yet"), "");
+
         float height = 50f * s;
         float content = rows.Count * height;
         ulong id = KitMotion.Id(BaseId + 0x400u);

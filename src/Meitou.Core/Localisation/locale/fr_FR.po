@@ -13128,6 +13128,24 @@ msgstr "Prix moyen"
 msgid "Finances today"
 msgstr "Finances du jour"
 
+msgid "Assessed value"
+msgstr "Valeur estimée"
+
+msgid "Est. daily upkeep"
+msgstr "Entretien estimé / jour"
+
+msgid "Outposts are exempt. Landlords pay for rented houses."
+msgstr "Les avant-postes sont exonérés. Le propriétaire paie pour les maisons louées."
+
+msgid "No taxable houses"
+msgstr "Aucune maison imposable"
+
+msgid "Transactions"
+msgstr "Transactions"
+
+msgid "Total"
+msgstr "Total"
+
 msgid "Property upkeep"
 msgstr "Entretien foncier"
 
