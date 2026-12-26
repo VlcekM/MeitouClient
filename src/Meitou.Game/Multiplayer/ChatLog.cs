@@ -412,7 +412,7 @@ sealed class ChatLog(Action<string> announce)
     {
         if (arrival.Translated is { } translated)
         {
-            if (MachineTranslationSetup.Chat is null) Translate(translated, connection);
+            if (!ChatTranslationChoices.OwnService) Translate(translated, connection);
             return;
         }
 
@@ -578,7 +578,7 @@ sealed class ChatLog(Action<string> announce)
     /// </summary>
     ChatEntry OfferOwn(ChatEntry entry, ChatLine line)
     {
-        if (MachineTranslationSetup.Chat is not { } own || !OwnTranslates(entry, line)) return entry;
+        if (MachineTranslationSetup.Chat is not { Working: true } own || !OwnTranslates(entry, line)) return entry;
 
         var keyed = entry with { OwnKey = ++_ownKeys };
         own.Offer(keyed.OwnKey, entry.IsShout ? line.Text[1..].TrimStart() : line.Text);

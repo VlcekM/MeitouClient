@@ -95,4 +95,47 @@ public sealed class ChatLineTranslationTests
         Assert.Equal(11, allowance.UsedToday);
         Assert.Equal("refused", refused.LastError);
     }
+
+    /// <summary>
+    /// The same text said twice before the first answer came is sent once: the second waits its turn and is answered from memory.
+    /// </summary>
+    [Fact]
+    public async Task A_burst_of_the_same_text_is_sent_once()
+    {
+        var echo = new Echo();
+        using var chat = new ChatLineTranslation(echo, "de_DE", null);
+
+        await Task.WhenAll(chat.Offer(1, "gg"), chat.Offer(2, "gg"), chat.Offer(3, "gg"));
+
+        Assert.Equal(1, echo.Sent);
+        int taken = 0;
+        while (chat.TryTake(out _, out string text))
+        {
+            Assert.Equal("de: gg", text);
+            taken++;
+        }
+
+        Assert.Equal(3, taken);
+    }
+
+    /// <summary>
+    /// It stops counting as working once the day's allowance is used up, or after failures in a row, so the server's translations stand in.
+    /// </summary>
+    [Fact]
+    public async Task It_stops_working_when_the_limit_is_used_up_or_it_keeps_failing()
+    {
+        var allowance = new TranslationAllowance(11, null);
+        using var limited = new ChatLineTranslation(new Echo(), "de_DE", allowance);
+        Assert.True(limited.Working);
+        await limited.Offer(1, "hello there");
+        Assert.False(limited.Working);
+
+        using var failing = new ChatLineTranslation(new Echo { Refuses = true }, "de_DE", null);
+        for (int i = 0; i < 6; i++) await failing.Offer(i, "line " + i);
+        Assert.False(failing.Working);
+
+        var disposed = new ChatLineTranslation(new Echo(), "de_DE", null);
+        disposed.Dispose();
+        Assert.False(disposed.Working);
+    }
 }

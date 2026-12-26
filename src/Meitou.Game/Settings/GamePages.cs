@@ -1919,7 +1919,7 @@ sealed class GamePages(SettingsMenu menu)
         hint += " " + Loc.Tr("{1} characters sent.", MachineTranslationSetup.CharactersSent);
         if (MachineTranslationSetup.Allowance is { PerDay: > 0 } allowance)
             hint += " " + Loc.Tr("{1} of {2} characters sent today.", allowance.UsedToday, allowance.PerDay);
-        if (MachineTranslationSetup.Running is { LimitReached: true })
+        if (MachineTranslationSetup.LimitReached)
             hint += " " + Loc.Tr("The daily limit is reached: texts show as they are until the next day (UTC).");
         return MachineTranslationSetup.LastError is { } error ? hint + " " + Loc.Tr("Last error: {1}", error) : hint;
     }

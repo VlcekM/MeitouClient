@@ -27,7 +27,7 @@ static class MachineTranslationSetup
             "Українська", "Polski", "Čeština", "Türkçe", "Nederlands", "Svenska", "Magyar", "Română", "ไทย", "Tiếng Việt", "Bahasa Indonesia"];
 
     /// <summary>
-    /// The services, by the Advanced page's choice.
+    /// The services, by the Interface page's choice.
     /// </summary>
     internal static readonly TranslatorKind[] Kinds =
         [TranslatorKind.Off, TranslatorKind.LibreTranslate, TranslatorKind.Google, TranslatorKind.Azure];
@@ -38,7 +38,7 @@ static class MachineTranslationSetup
     internal const int DefaultDailyChars = 50_000;
 
     /// <summary>
-    /// The daily limits the Advanced page offers, in characters; 0 for no limit.
+    /// The daily limits the Interface page offers, in characters; 0 for no limit.
     /// </summary>
     internal static readonly int[] DailyLimits = [10_000, DefaultDailyChars, 100_000, 250_000, 500_000, 0];
 
@@ -113,6 +113,11 @@ static class MachineTranslationSetup
     /// The characters sent since the service started, by both translations.
     /// </summary>
     internal static long CharactersSent => (Running?.CharactersSent ?? 0) + (Chat?.CharactersSent ?? 0);
+
+    /// <summary>
+    /// Whether the day's limit is reached: the game text's translation holds texts back, or the shared allowance has nothing left (chat alone).
+    /// </summary>
+    internal static bool LimitReached => Running is { LimitReached: true } || Allowance is { PerDay: > 0 } day && day.Left() == 0;
 
     /// <summary>
     /// The service's last error, either translation's; null for none.

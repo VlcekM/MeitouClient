@@ -16,9 +16,10 @@ static class ChatTranslationChoices
     internal static ChatTranslationChoice Choice { get; private set; } = ChatTranslationChoice.Both;
 
     /// <summary>
-    /// Whether the player translates chat with their own service (<see cref="UserConfig.MachineTranslation"/>), which replaces the server's.
+    /// Whether the player's own service (<see cref="MachineTranslationSetup.Chat"/>) translates chat now, in place of the server's: not when it
+    /// could not start (a key missing), gave up after failures or used up the day's limit, so the server's translations stand in for it.
     /// </summary>
-    internal static bool OwnService { get; private set; }
+    internal static bool OwnService => MachineTranslationSetup.Chat is { Working: true };
 
     /// <summary>
     /// What the server is told: <see cref="Choice"/>, without showing translations while the player's own service makes them, so the server
@@ -32,12 +33,10 @@ static class ChatTranslationChoices
     internal static string Language => Loc.Language.Code;
 
     /// <summary>
-    /// Takes the choices from <paramref name="config"/>; the chat sends them to the server at its next poll.
+    /// Takes the choices from <paramref name="config"/>; the chat sends them to the server at its next poll, and again whenever
+    /// <see cref="Sent"/> changes (the player's own service stopping or starting).
     /// </summary>
-    internal static void Use(UserConfig config)
-    {
+    internal static void Use(UserConfig config) =>
         Choice = (config.ChatTranslateMine ? ChatTranslationChoice.TranslateMine : 0)
             | (config.ChatShowTranslations ? ChatTranslationChoice.ShowTranslations : 0);
-        OwnService = Meitou.Translation.TranslatorSettings.KindOf(config.MachineTranslation) != Meitou.Translation.TranslatorKind.Off;
-    }
 }

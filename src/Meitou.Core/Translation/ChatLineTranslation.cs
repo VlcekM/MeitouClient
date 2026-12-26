@@ -92,6 +92,12 @@ public sealed class ChatLineTranslation : IDisposable
     /// </summary>
     public long CharactersSent => Interlocked.Read(ref _sent);
 
+    /// <summary>
+    /// Whether it still translates: not stopped, not given up after failures in a row, and with room left in the day's allowance. While it does
+    /// not, the server's translations stand in for it (docs/replication.md "Chat translation").
+    /// </summary>
+    public bool Working => !_stop.IsCancellationRequested && _failures < MaxFailures && (Allowance is null || Allowance.Left() > 0);
+
     /// <inheritdoc/>
     public void Dispose()
     {
@@ -131,7 +137,8 @@ public sealed class ChatLineTranslation : IDisposable
     }
 
     /// <summary>
-    /// Sends <paramref name="text"/> and queues its translation; a refusal is counted and said, and the line stays as it is.
+    /// Sends <paramref name="text"/> and queues its translation; a refusal is counted and said, and the line stays as it is. A text the request
+    /// before it translated (the same line said twice in a burst) is answered from memory once its turn comes.
     /// </summary>
     async Task TranslateAsync(long key, string text, CancellationToken stop)
     {
@@ -146,6 +153,12 @@ public sealed class ChatLineTranslation : IDisposable
 
         try
         {
+            if (_remembered.TryGetValue(text, out string? known))
+            {
+                if (known.Length > 0) _done.Enqueue((key, known));
+                return;
+            }
+
             if (Answer(await AskAsync(text, stop).ConfigureAwait(false), text) is { Length: > 0 } translated) _done.Enqueue((key, translated));
         }
         catch (Exception e) when (e is HttpRequestException or MachineTranslationException or TaskCanceledException)

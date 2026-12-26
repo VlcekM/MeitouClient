@@ -1962,7 +1962,9 @@ Meitou's own, off by default; the server's admin picks a service and pays for it
   place of one that does. `ChatLineTranslation` translates each other player's line whose sender allows it (`ChatLine.MayTranslate`, set by the
   hub from the sender's *Translate my chat messages* whatever the server's service) into the player's language, one request at a time, a text
   said again answered from memory, within the shared daily limit. The server's `ChatTranslated` lines are then ignored, and the server is told
-  the player does not show translations, so it spends nothing on them.
+  the player does not show translations, so it spends nothing on them. While the player's service does not translate (it needs a key it was
+  not given, gave up after six failures in a row, or used up the day's limit: `ChatLineTranslation.Working`), the server is told again and
+  its translations stand in.
 
 ## Proximity voice chat
 
