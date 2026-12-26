@@ -10,7 +10,7 @@ public sealed record OutpostPrices(int Tier0, int Tier1, int Tier2, int Tier3)
     /// <summary>
     /// Defaults for a Clans server without an explicit schedule.
     /// </summary>
-    internal static readonly OutpostPrices Clans = new(100, 200, 400, 800);
+    internal static readonly OutpostPrices Clans = new(250, 500, 1000, 2000);
 
     /// <summary>
     /// Explicit schedules override the game mode. Null means no outpost charges.

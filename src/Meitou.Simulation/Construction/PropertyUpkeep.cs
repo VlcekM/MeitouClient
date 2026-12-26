@@ -12,8 +12,9 @@ namespace Meitou.Simulation.Construction;
 /// <item>Charges <see cref="ServerScaling.TownPropertyUpkeepPercent"/> (default 1%) per in-game day on player-owned NPC-town real estate from its
 /// reference value (<see cref="HouseReclaims.ValueOf"/>), tracking fractional remainders in <c>[0, 1)</c> per faction so rounding never drifts.</item>
 /// <item>Charges the configured daily price for each active outpost at its current tier.</item>
-/// <item>Prevents duplicate charges per building per rule, avoids double taxation across save reloads via <see cref="SavedPropertyUpkeep"/>, and
-/// caps deductions at available balance (no negative balances or destructive penalties).</item>
+/// <item>Charges only factions with at least one online member at midnight, prevents duplicate charges per building per rule, avoids double taxation
+/// across save reloads via <see cref="SavedPropertyUpkeep"/>, and caps deductions at available balance (no negative balances or destructive
+/// penalties).</item>
 /// </list>
 /// Inactive in single-player worlds (<see cref="WorldSettings.Server"/> is null).
 /// </summary>
@@ -74,7 +75,7 @@ public sealed class PropertyUpkeep
 
     /// <summary>
     /// Advances upkeep billing for <paramref name="world"/> when running as a server. First observation seeds <see cref="_lastDay"/> without charging
-    /// retroactively; subsequent in-game day rollovers charge each elapsed day once.
+    /// retroactively; subsequent in-game day rollovers charge each elapsed day once for factions with an online member.
     /// </summary>
     internal void Step(World world, PopulationData data, PopulationSystem population)
     {
@@ -94,7 +95,7 @@ public sealed class PropertyUpkeep
 
         decimal rate = Rate(rules.TownPropertyUpkeepPercent);
         var prices = OutpostPrices.For(world);
-        if (rate == 0 && prices is null) return;
+        if (rate == 0 && prices is null || !world.Players.AnyPresent()) return;
 
         _charges.Clear();
         if (rate > 0) CollectHouses(world, data, rate);
@@ -102,7 +103,7 @@ public sealed class PropertyUpkeep
 
         foreach (var faction in world.Players.Factions)
         {
-            if (!faction.Exists || faction.Dissolved) continue;
+            if (!faction.Exists || faction.Dissolved || !world.Players.HasOnlineMember(faction)) continue;
 
             ApplyPropertyUpkeep(world, faction, HouseReclaims.IdOf(data, faction.Index), days);
         }
