@@ -613,7 +613,10 @@ A node's advanced settings ([node base](formats/wwise-bnk.md#node-base) item 8) 
 or has no parent, sets neither bit 1 nor bit 2, and each play sounds one voice at a time (a sound; a step or uncrossfaded continuous random or sequence
 container; a step switch container with at most one child per value), so counting plays and counting voices are the same. A new play of the node or of
 anything under it (not a child of a play already inside it) on a full object is turned away when bit 0 is set, else the oldest plays are stopped at once.
-Plays that are fading out do not count. Not applied (left unlimited): bit 2 (15 containers of `SFX_General_Bank`; it is set only together with bit 3),
+Plays that are fading out do not count.
+A sound that ends while it is heard (stopped by a full limit, by a stop without a fade, or with its object or bank) leaves the mix over one block, as one
+the [voice cap](#voice-cap) silences: cut between two samples it clicked (issue #3822; engine choice, how Wwise ends such a voice is not read).
+Not applied (left unlimited): bit 2 (15 containers of `SFX_General_Bank`; it is set only together with bit 3),
 layer containers and other nodes that sound several voices at once.
 
 **Observed** (`meitou-tools audio` on the install's banks): of the 24 banks only `SFX_General_Bank` limits, 47 nodes (the footsteps switch
@@ -632,8 +635,11 @@ distance. More reach means more objects and sounds at once, which the [voice cap
 
 The Audio page's Output device row (`UserConfig.AudioDevice`, `audioDevice` in `meitou.user.json`; not in the launcher): Automatic, the system default, or
 one output by OpenAL Soft's name for it, shown without the `OpenAL Soft on ` prefix. A change moves the sound at once. Automatic follows the default when
-it changes; a chosen output that disappears plays on the default until it is listed again, then moves back. The list is read every 0.5 s on the
-audio thread (`AudioOutput.Devices`).
+it changes; a chosen output that disappears plays on the default until it is listed again, then moves back. A worker
+thread reads the list, the default and the microphones every 0.5 s (`AudioOutput.List`), and the audio thread acts on them when they are there. Read on
+the audio thread itself they broke the sound (**Observed**, issue #3822, OpenAL Soft on Windows, one output and two microphones, processor busy: 39 ms
+median and up to 105 ms for all three, against 85 to 93 ms of queued blocks; with the microphones alone a
+steady tone broke off 14 times in 150 s, and never with the worker).
 
 - **Names** (Verified, OpenAL Soft 1.23.1 on Windows, `alcGetString` printed for each enum): only `ALC_ALL_DEVICES_SPECIFIER` (0x1013, the list with
   no device, the output it plays on with the open one) and `ALC_DEFAULT_ALL_DEVICES_SPECIFIER` (0x1012) carry real names (`OpenAL Soft on
