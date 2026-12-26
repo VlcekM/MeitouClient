@@ -48,8 +48,9 @@ sealed class RconWorldEdits(Func<(World World, PopulationData Data)?> scope, Fun
             "buildings <place> [--radius <m>] [--children] [--filter <text>] | buildings --player <player|clan> [--children] [--filter <text>]",
             "list up to 50 buildings in a town/outpost, within --radius (default 50 m) of a place, or owned by a player/clan"),
         ("property", "property <outpost number|name|building id> <player>", "give an outpost, house or building to a player's faction"),
-        ("reclaim", "reclaim <house id> | --player <player|clan> [town] [--list]",
-            "reclaim town houses for their towns by eminent domain: the town pays the holder after the server's notice; --list only lists them"),
+        ("reclaim", "reclaim <house id> | --player <player|clan> [town] [--list | --now]",
+            "reclaim town houses for their towns by eminent domain: the town pays the holder after the server's notice, or at once with --now "
+            + "(also finishes pending town reclaims); --list only lists them"),
         ("ruin", "ruin <house id>", "make a town house no player holds a ruin again (reclaim it first)"),
         ("respawnvendor", "respawnvendor <town>|--all [--squads]",
             "town shops without their vendor get the new one now instead of after a day (vendorRespawn); a wiped shop at the town's next load; "
@@ -703,20 +704,25 @@ sealed class RconWorldEdits(Func<(World World, PopulationData Data)?> scope, Fun
         if (!RconTargets.TakeOption(args, "--player", out string? player, out string error)) return $"error: {error}";
 
         bool list = RconTargets.TakeFlag(args, "--list");
-        if (player is null) return args.Count == 1 && !list ? ReclaimOne(world, data, args[0]) : Usage("reclaim");
+        bool now = RconTargets.TakeFlag(args, "--now");
+        if (list && now) return Usage("reclaim");
+        if (player is null) return args.Count == 1 && !list ? ReclaimOne(world, data, args[0], now) : Usage("reclaim");
         if (!RconTargets.Faction(world, data, player, out var faction, out error)) return $"error: {error}";
-        if (!HousesIn(world, data, faction, args, out var houses, out error)) return $"error: {error}";
+        if (!HousesIn(world, data, faction, args, now, out var houses, out error)) return $"error: {error}";
         if (houses.Count == 0) return "no houses to reclaim";
 
-        return list ? HouseLines(houses) : ReclaimAll(world, data, houses);
+        return list ? HouseLines(houses) : ReclaimAll(world, data, houses, now);
     }
 
     /// <summary>
-    /// Reclaims the one house <paramref name="building"/>.
+    /// Reclaims the one house <paramref name="building"/>, immediately when <paramref name="now"/> is set.
     /// </summary>
-    static string ReclaimOne(World world, PopulationData data, string building)
+    static string ReclaimOne(World world, PopulationData data, string building, bool now)
     {
-        if (world.Players.Reclaims.OperatorReclaim(world, data, building, out string error) is not var (name, cost)) return $"error: {error}";
+        if (world.Players.Reclaims.OperatorReclaim(world, data, building, out string error, now) is not var (name, cost))
+            return $"error: {error}";
+
+        if (now) return string.Create(CultureInfo.InvariantCulture, $"reclaimed {name} now, paying c.{cost}");
 
         return string.Create(CultureInfo.InvariantCulture, $"reclaiming {name} in {world.ReclaimNoticeHours:0.#} game hours, paying c.{cost}");
     }
@@ -725,10 +731,10 @@ sealed class RconWorldEdits(Func<(World World, PopulationData Data)?> scope, Fun
     /// The houses of <paramref name="faction"/> an operator may reclaim, only those of the town the rest of <paramref name="args"/> names when it
     /// names one.
     /// </summary>
-    static bool HousesIn(World world, PopulationData data, PlayerFaction faction, List<string> args,
+    static bool HousesIn(World world, PopulationData data, PlayerFaction faction, List<string> args, bool includePending,
         out List<(string Building, string Name, long Cost)> houses, out string error)
     {
-        houses = world.Players.Reclaims.OperatorReclaimable(world, data, faction.Index);
+        houses = world.Players.Reclaims.OperatorReclaimable(world, data, faction.Index, includePending);
         error = "";
         if (args.Count == 0) return true;
 
@@ -751,12 +757,12 @@ sealed class RconWorldEdits(Func<(World World, PopulationData Data)?> scope, Fun
     }
 
     /// <summary>
-    /// Reclaims every house of <paramref name="houses"/>, one line each.
+    /// Reclaims every house of <paramref name="houses"/>, one line each, immediately when <paramref name="now"/> is set.
     /// </summary>
-    static string ReclaimAll(World world, PopulationData data, List<(string Building, string Name, long Cost)> houses)
+    static string ReclaimAll(World world, PopulationData data, List<(string Building, string Name, long Cost)> houses, bool now)
     {
         var sb = new StringBuilder();
-        foreach (var (building, _, _) in houses) sb.AppendLine(ReclaimOne(world, data, building));
+        foreach (var (building, _, _) in houses) sb.AppendLine(ReclaimOne(world, data, building, now));
 
         return sb.ToString().TrimEnd();
     }

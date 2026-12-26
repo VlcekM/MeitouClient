@@ -357,10 +357,11 @@ Seats are not saved: after a load a player is found only once they have joined a
   puts it back to 1x for the votes to set; not saved
 - `towns [text]`: numbers, names, owners and positions (no nest markers); `property <building id|town number|outpost name> <player>`: gives a
   house, outpost building or outpost to the player's faction, as an accepted offer does (refused while an offer, sale or reclaim holds it)
-- `reclaim <house id> | --player <player|clan> [town] [--list]`: reclaims town houses for their towns by
+- `reclaim <house id> | --player <player|clan> [town] [--list | --now]`: reclaims town houses for their towns by
   [eminent domain](simulation.md#eminent-domain), as an admin's Reclaim on the house panel: one house, or every house the player's faction (or a
   clan by id or name, for a player not seated since the load) holds in towns no human faction owns, in one town when named; the town pays the
-  holder the compensation after the server's `reclaimNotice`. `--list` lists them with ids and compensations instead
+  holder the compensation after the server's `reclaimNotice`. `--now` skips the notice and also completes already pending town reclaims at once;
+  `--list` lists them with ids and compensations instead
 - `ruin <house id>`: makes a town house no player holds a ruin again (a reclaimed one: a clan's rebuild site goes, as
   a code mod's `SetRuined` ruins one: fixtures, item slots and their contents with it); refused while a player holds it
 - `respawnvendor <town>|--all [--squads]` (`vendorRespawn` on): every shop of the town (`--all`: of every town) without its vendor skips the rest of its day
