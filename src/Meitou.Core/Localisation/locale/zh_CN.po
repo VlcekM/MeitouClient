@@ -14298,3 +14298,9 @@ msgstr "将所有镜头设置、鼠标选项和按键绑定恢复为默认值？
 
 msgid "Controls restored to defaults."
 msgstr "控制已恢复为默认值。"
+
+msgid "Active player outposts pay daily upkeep by tier at midnight (no debt; check Plots -> Fee ledger). Standalone camp items, standalone furniture outside buildings or outposts, and empty build plans expire after 72 in-game hours once vacant, including containers and their contents. Dissolved clan ruins expire after 72 real hours if unclaimed, empty outposts are removed, and servers can auto-dismantle inactive solo factions' buildings into a claimable stash."
+msgstr "活跃的玩家前哨会在每日午夜按等级缴纳维护费（不会产生负债，可在地块 -> 费用账本查看）。位于建筑或前哨外的独立营地设施、独立家具和空置蓝图在无人使用 72 游戏小时后会过期消失，容器及其内物品也会一并移除。解散氏族的废墟无人认领 72 现实小时后会清除，空置前哨会被移除，服务器也可自动拆解长期不活跃单人阵营的建筑并将返还材料存入可领取的暂存库。"
+
+msgid "You restarted less than five minutes ago. You can restart again in {1,num} seconds."
+msgstr "距离上次重新开始不到五分钟。{1,num} 秒后可以再次重新开始。"
