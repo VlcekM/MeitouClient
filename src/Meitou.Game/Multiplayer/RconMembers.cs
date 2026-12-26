@@ -196,16 +196,19 @@ sealed class RconMembers(Func<ReplicationHub?> runningHub, Func<(World World, Po
     {
         var players = world.Players;
         bool hostPlays = ClanMembership.IsPlayed(world, players.Seats[0]);
+
+        // One pass over the characters for all clans: counting each clan alone walks every player character per clan.
+        var censuses = FactionCensus.Of(world, players.Factions.Where(static f => f is { Exists: true, Dissolved: false }));
+
         foreach (var faction in players.Factions)
         {
-            if (faction is not { Exists: true, Dissolved: false }) continue;
+            if (!censuses.TryGetValue(faction, out var census)) continue;
 
             var members = players.MembersOf(faction, hostPlays);
             if (faction.Ordinal == 0 && members.Count == 0) continue;
 
             string id = data.FactionRecord(faction.Index).Id;
-            int characters = SquadManagement.CappedHeads(world, faction);
-            yield return new ClanRow(faction, id, ClanMembership.FactionLabel(data, faction), members, characters);
+            yield return new ClanRow(faction, id, ClanMembership.FactionLabel(data, faction), members, census.Capped);
         }
     }
 
