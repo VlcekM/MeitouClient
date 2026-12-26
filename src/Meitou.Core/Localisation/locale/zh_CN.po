@@ -16719,3 +16719,46 @@ msgstr "游戏文本翻译连续失败 {1} 次，已停止。"
 
 msgid "It won't try again until you change a translation setting or restart the game."
 msgstr "在你更改翻译设置或重启游戏之前，不会再次尝试。"
+
+msgid "Target {1,num}"
+msgstr "目标 {1,num}"
+
+msgid "Bill name"
+msgstr "制作指令名称"
+
+msgid "Added by"
+msgstr "添加来源"
+
+msgid "Base game"
+msgstr "基础游戏"
+
+msgid "In stock: {1,num}"
+msgstr "库存：{1,num}"
+
+msgid "Required tech level"
+msgstr "所需科技等级"
+
+msgid "Item research"
+msgstr "物品研究"
+
+msgid "Model research"
+msgstr "型号研究"
+
+msgid "Craft a fixed amount"
+msgstr "制作固定数量"
+
+msgid "Craft until in stock"
+msgstr "制作至目标库存"
+
+msgid "Unpause at"
+msgstr "恢复时的库存量"
+
+msgid "Bill total ({1,num})"
+msgstr "制作指令合计（{1,num}）"
+
+
+msgid "Other stations"
+msgstr "其他工作台"
+
+msgid "Queue: {1,num}"
+msgstr "队列：{1,num}"

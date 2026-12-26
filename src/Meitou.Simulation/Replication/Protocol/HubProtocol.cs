@@ -998,8 +998,11 @@ public static class HubProtocol
     /// Version 138 adds chat translation: <see cref="ChatLine.Id"/>, <see cref="ClientMessage.ChatTranslation"/>,
     /// <see cref="ServerMessage.ChatTranslated"/> and <see cref="ChatServerFlags.Translation"/>.
     /// Version 139 replaces the allowlist with an optional server join password (<see cref="ClientMessage.PasswordAuth"/>).
+    /// Version 140 adds crafting bills: <see cref="Production.AdjustCraftBill"/>, <see cref="Production.EditCraftBill"/>, a bill's id and settings
+    /// on <see cref="Production.QueueCraft"/>, grouped <see cref="Production.MoveCraft"/> and <see cref="Production.CancelCraft"/>, and the bills and
+    /// settlement stock in each bench's craft view.
     /// </summary>
-    public const int Version = 139;
+    public const int Version = 140;
 
     /// <summary>
     /// Refusal reason when a server requires a join password and the client sent none.

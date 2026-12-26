@@ -590,7 +590,7 @@ static partial class WorldFrame
         StageClock.Part(StageClock.PartHover);
 
         gpu.Characters?.DrawIcons();   // the item icons being made, from the same update
-        gpu.Objects?.DrawBuildingIcons();   // the build window's pictures being made
+        gpu.Objects?.DrawBuildingIcons();   // building icons and dropped-item previews
         StageClock.Part(StageClock.PartIcons);
     }
 

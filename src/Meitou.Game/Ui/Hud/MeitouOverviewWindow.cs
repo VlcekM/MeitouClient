@@ -115,6 +115,7 @@ internal sealed class MeitouOverviewWindow
     {
         if (HudComposer.HardHidden(player))
         {
+            _craftTab.Deactivate(canvas, player);
             _dragging = false;
             _openProgress = 0f;
             _marketTab.CloseDialog();
@@ -128,6 +129,7 @@ internal sealed class MeitouOverviewWindow
             _dragging = false;
             _marketTab.CloseDialog();
             _techTab.CancelEdit(canvas.Input);
+            _craftTab.Deactivate(canvas, player);
         }
 
         _openProgress = canvas.Motion.Advance(_openProgress, isOpen ? OpenDuration : -CloseDuration);
@@ -189,6 +191,7 @@ internal sealed class MeitouOverviewWindow
         }
 
         var contentR = new UiRect(bodyR.X + padX, contentY, bodyR.Width - padX * 2f, bodyR.Y + bodyR.Height - padY - contentY);
+        if (activeTab != ProductionWindows.CraftTab) _craftTab.Deactivate(canvas, player);
         DrawActiveTab(canvas, player, activeTab, contentR, s, portraitAtlas, portraitAtlasW, portraitAtlasH);
 
         if (marketModal)

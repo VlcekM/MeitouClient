@@ -82,11 +82,32 @@ public static class BuildingIconStyle
             half = (max - min) * 0.5f;
         }
 
-        // FUN_140845bf0: from the centre, back along the view axis by the largest distance at which a corner's ray meets a frustum plane (the far
-        // plane left out): the front face's corners land on the side planes, or on the near plane.
+        return Frame(model, min, max, margin: 1f);
+    }
+
+    /// <summary>
+    /// Frames a dropped item's world pose from the front, slightly above its base.
+    /// </summary>
+    public static (Matrix4x4 Model, Matrix4x4 View, Matrix4x4 Projection)? ItemFront(
+        IReadOnlyList<(Vector3 Min, Vector3 Max, Matrix4x4 Transform)> parts)
+    {
+        if (parts.Count == 0) return null;
+
+        var model = Matrix4x4.CreateRotationX(12f * MathF.PI / 180f);
+        var (min, max) = Bounds(parts, model);
+        return Frame(model, min, max, margin: 1.15f);
+    }
+
+    /// <summary>
+    /// Fits the front corners of the view-space bounds inside the perspective frustum.
+    /// </summary>
+    static (Matrix4x4 Model, Matrix4x4 View, Matrix4x4 Projection) Frame(Matrix4x4 model, Vector3 min, Vector3 max, float margin)
+    {
+        float rad = MathF.PI / 180;
+        var half = (max - min) * 0.5f;
         var centre = (min + max) * 0.5f;
         float tan = MathF.Tan(FieldOfView * rad / 2);
-        float back = half.Z + MathF.Max(MathF.Max(half.X / tan, half.Y / tan), Near);
+        float back = half.Z + MathF.Max(MathF.Max(half.X / tan, half.Y / tan) * margin, Near);
         var eye = centre + new Vector3(0, 0, back);
         var view = Matrix4x4.CreateLookAt(eye, eye - Vector3.UnitZ, Vector3.UnitY);
         var projection = Matrix4x4.CreatePerspectiveFieldOfView(FieldOfView * rad, 1, Near, Far);

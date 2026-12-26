@@ -15923,3 +15923,46 @@ msgstr "La traducción del texto del juego se detuvo tras {1} fallos seguidos."
 
 msgid "It won't try again until you change a translation setting or restart the game."
 msgstr "No volverá a intentarlo hasta que cambies un ajuste de traducción o reinicies el juego."
+
+msgid "Target {1,num}"
+msgstr "Objetivo: {1,num}"
+
+msgid "Bill name"
+msgstr "Nombre del encargo"
+
+msgid "Added by"
+msgstr "Añadido por"
+
+msgid "Base game"
+msgstr "Juego base"
+
+msgid "In stock: {1,num}"
+msgstr "En existencias: {1,num}"
+
+msgid "Required tech level"
+msgstr "Nivel tecnológico requerido"
+
+msgid "Item research"
+msgstr "Investigación del objeto"
+
+msgid "Model research"
+msgstr "Investigación del modelo"
+
+msgid "Craft a fixed amount"
+msgstr "Fabricar una cantidad fija"
+
+msgid "Craft until in stock"
+msgstr "Fabricar hasta alcanzar las existencias objetivo"
+
+msgid "Unpause at"
+msgstr "Reanudar con"
+
+msgid "Bill total ({1,num})"
+msgstr "Total del encargo ({1,num})"
+
+
+msgid "Other stations"
+msgstr "Otras estaciones"
+
+msgid "Queue: {1,num}"
+msgstr "Cola: {1,num}"

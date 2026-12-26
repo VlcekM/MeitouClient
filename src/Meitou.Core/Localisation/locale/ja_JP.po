@@ -15915,3 +15915,46 @@ msgstr "ゲームのテキストの翻訳は、{1}回続けて失敗したため
 
 msgid "It won't try again until you change a translation setting or restart the game."
 msgstr "翻訳の設定を変えるかゲームを再起動するまで、再試行しません。"
+
+msgid "Target {1,num}"
+msgstr "目標 {1,num}"
+
+msgid "Bill name"
+msgstr "製作指示名"
+
+msgid "Added by"
+msgstr "追加元"
+
+msgid "Base game"
+msgstr "基本ゲーム"
+
+msgid "In stock: {1,num}"
+msgstr "在庫：{1,num}"
+
+msgid "Required tech level"
+msgstr "必要技術レベル"
+
+msgid "Item research"
+msgstr "アイテムの研究"
+
+msgid "Model research"
+msgstr "モデルの研究"
+
+msgid "Craft a fixed amount"
+msgstr "指定数を製作"
+
+msgid "Craft until in stock"
+msgstr "目標在庫まで製作"
+
+msgid "Unpause at"
+msgstr "再開する在庫数"
+
+msgid "Bill total ({1,num})"
+msgstr "製作指示の合計（{1,num}）"
+
+
+msgid "Other stations"
+msgstr "その他の作業台"
+
+msgid "Queue: {1,num}"
+msgstr "キュー: {1,num}"

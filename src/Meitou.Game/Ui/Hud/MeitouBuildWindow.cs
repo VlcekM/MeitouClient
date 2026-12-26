@@ -2135,15 +2135,7 @@ internal sealed class MeitouBuildWindow
     /// </summary>
     static void DrawTinyMaterialIcon(KitCanvas canvas, PlayerInterface player, string itemId, UiRect r)
     {
-        if (player.UiTextures is not { } textures || player.ItemCells.ItemIcons?.Choose(itemId, "") is not { } choice) return;
-
-        string? file = choice.Source == ItemIconSource.File ? choice.File : null;
-        string? rendered = choice.Source == ItemIconSource.Render ? UiPainter.RenderedIconTexture(itemId, "", choice.Colour) : null;
-        if (textures.TryGetIconSampled(file, rendered) is { } tex)
-        {
-            var fit = FitAspect(r, tex.Width, tex.Height);
-            canvas.Renderer.Texture(tex.Sampled, fit, new Vector4(0f, 0f, 1f, 1f), Vector4.One, radius: 0f, flipV: tex.FlipV);
-        }
+        MeitouPanelHelpers.TryDrawItemIcon(canvas, player, itemId, "", "", r);
     }
 
     /// <summary>

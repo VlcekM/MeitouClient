@@ -600,6 +600,11 @@ public sealed class UiTextureStore : IDisposable
     readonly ConcurrentDictionary<string, bool> _failedIcons = new(StringComparer.Ordinal);
 
     /// <summary>
+    /// The drawn part of each decoded file icon (texels with any opacity) as <c>(u0, v0, u1, v1)</c>, by texture name.
+    /// </summary>
+    readonly ConcurrentDictionary<string, Vector4> _iconContent = new(StringComparer.Ordinal);
+
+    /// <summary>
     /// Host callback resolving rendered mesh/building icon textures.
     /// </summary>
     public Func<string, (GpuTexture Texture, SampledTexture Sampled)?>? RenderedIcons { get; set; }
@@ -629,7 +634,9 @@ public sealed class UiTextureStore : IDisposable
             {
                 try
                 {
-                    _decodedIcons.Enqueue((name, TextureLoader.LoadFile(path, allMips: false).Levels[0]));
+                    var image = TextureLoader.LoadFile(path, allMips: false).Levels[0];
+                    _iconContent[name] = ContentBounds(image);
+                    _decodedIcons.Enqueue((name, image));
                 }
                 catch (Exception)
                 {
@@ -639,6 +646,36 @@ public sealed class UiTextureStore : IDisposable
         }
 
         return false;
+    }
+
+    /// <summary>
+    /// The drawn part of file icon <paramref name="path"/> as <c>(u0, v0, u1, v1)</c>; the whole texture until it is decoded.
+    /// </summary>
+    public Vector4 IconContent(string path) =>
+        _iconContent.TryGetValue(UiPainter.IconTexture(path), out var content) ? content : new Vector4(0f, 0f, 1f, 1f);
+
+    /// <summary>
+    /// The smallest rectangle holding every texel of <paramref name="image"/> with any opacity, in texture coordinates; the whole image when
+    /// none has.
+    /// </summary>
+    internal static Vector4 ContentBounds(RgbaImage image)
+    {
+        int x0 = image.Width, y0 = image.Height, x1 = -1, y1 = -1;
+        for (int y = 0; y < image.Height; y++)
+        {
+            for (int x = 0; x < image.Width; x++)
+            {
+                if (image.Pixels[(y * image.Width + x) * 4 + 3] == 0) continue;
+
+                x0 = Math.Min(x0, x);
+                x1 = Math.Max(x1, x);
+                y0 = Math.Min(y0, y);
+                y1 = Math.Max(y1, y);
+            }
+        }
+
+        if (x1 < 0) return new Vector4(0f, 0f, 1f, 1f);
+        return new Vector4((float)x0 / image.Width, (float)y0 / image.Height, (x1 + 1f) / image.Width, (y1 + 1f) / image.Height);
     }
 
     /// <summary>
@@ -654,6 +691,7 @@ public sealed class UiTextureStore : IDisposable
         string name = UiPainter.IconTexture(path);
         _requestedIcons.Remove(name);
         _failedIcons.TryRemove(name, out _);
+        _iconContent.TryRemove(name, out _);
         Forget(name);
     }
 

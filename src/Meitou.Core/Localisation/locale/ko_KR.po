@@ -15915,3 +15915,46 @@ msgstr "게임 텍스트 번역이 {1}번 연속 실패하여 중지되었습니
 
 msgid "It won't try again until you change a translation setting or restart the game."
 msgstr "번역 설정을 바꾸거나 게임을 다시 시작하기 전까지는 다시 시도하지 않습니다."
+
+msgid "Target {1,num}"
+msgstr "목표 {1,num}"
+
+msgid "Bill name"
+msgstr "제작 지시 이름"
+
+msgid "Added by"
+msgstr "추가 출처"
+
+msgid "Base game"
+msgstr "기본 게임"
+
+msgid "In stock: {1,num}"
+msgstr "재고: {1,num}"
+
+msgid "Required tech level"
+msgstr "필요 기술 레벨"
+
+msgid "Item research"
+msgstr "아이템 연구"
+
+msgid "Model research"
+msgstr "모델 연구"
+
+msgid "Craft a fixed amount"
+msgstr "지정 수량 제작"
+
+msgid "Craft until in stock"
+msgstr "목표 재고까지 제작"
+
+msgid "Unpause at"
+msgstr "재개할 재고 수량"
+
+msgid "Bill total ({1,num})"
+msgstr "제작 지시 합계 ({1,num})"
+
+
+msgid "Other stations"
+msgstr "기타 작업대"
+
+msgid "Queue: {1,num}"
+msgstr "대기열: {1,num}"

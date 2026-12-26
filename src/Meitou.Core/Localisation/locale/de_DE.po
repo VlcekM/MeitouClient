@@ -15924,3 +15924,46 @@ msgstr "Übersetzung des Spieltexts nach {1} Fehlschlägen in Folge angehalten."
 
 msgid "It won't try again until you change a translation setting or restart the game."
 msgstr "Es wird erst wieder versucht, wenn du eine Übersetzungseinstellung änderst oder das Spiel neu startest."
+
+msgid "Target {1,num}"
+msgstr "Ziel {1,num}"
+
+msgid "Bill name"
+msgstr "Auftragsname"
+
+msgid "Added by"
+msgstr "Hinzugefügt von"
+
+msgid "Base game"
+msgstr "Grundspiel"
+
+msgid "In stock: {1,num}"
+msgstr "Auf Lager: {1,num}"
+
+msgid "Required tech level"
+msgstr "Erforderliche Technologiestufe"
+
+msgid "Item research"
+msgstr "Gegenstandsforschung"
+
+msgid "Model research"
+msgstr "Modellforschung"
+
+msgid "Craft a fixed amount"
+msgstr "Feste Menge herstellen"
+
+msgid "Craft until in stock"
+msgstr "Bis zum Zielbestand herstellen"
+
+msgid "Unpause at"
+msgstr "Fortsetzen bei"
+
+msgid "Bill total ({1,num})"
+msgstr "Auftrag gesamt ({1,num})"
+
+
+msgid "Other stations"
+msgstr "Andere Stationen"
+
+msgid "Queue: {1,num}"
+msgstr "Warteschlange: {1,num}"

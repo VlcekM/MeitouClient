@@ -151,6 +151,21 @@ public sealed record CraftView(IReadOnlyList<(string Key, string Name, float Pro
     public long QueueRevision { get; init; }
 
     /// <summary>
+    /// Remaining quantities indexed by queue position. Null entries are legacy crafts.
+    /// </summary>
+    public IReadOnlyList<CraftBill?> Bills { get; init; } = [];
+
+    /// <summary>
+    /// Quantities of each item stored in this bench's settlement.
+    /// </summary>
+    public IReadOnlyDictionary<string, int> BaseStock { get; init; } = new Dictionary<string, int>();
+
+    /// <summary>
+    /// The bill at the queue index, if this row represents a bill.
+    /// </summary>
+    public CraftBill? BillAt(int index) => (uint)index < (uint)Bills.Count ? Bills[index] : null;
+
+    /// <summary>
     /// The output section's width in cells (<c>CraftBench.OutputWidth</c>).
     /// </summary>
     public int OutputWidth { get; init; } = 1;
@@ -175,7 +190,13 @@ public sealed record CraftView(IReadOnlyList<(string Key, string Name, float Pro
 /// <summary>
 /// A station of the overview's Craft tab (<see cref="ProductionSystem.CraftStationsView"/>): its machine's site and the name it shows.
 /// </summary>
-public readonly record struct CraftStationView(string Site, string Name);
+public readonly record struct CraftStationView(string Site, string Name)
+{
+    /// <summary>
+    /// The <see cref="Construction.PlayerTown.Number"/> of the player town its building belongs to (<see cref="OutpostSnapshot.Number"/>); 0 for none.
+    /// </summary>
+    public int Town { get; init; }
+}
 
 /// <summary>
 /// Something a bench can craft, with its hours and inputs per item, and whether research and the bench level allow it now.
@@ -183,6 +204,14 @@ public readonly record struct CraftStationView(string Site, string Name);
 public sealed record CraftOptionView(string Key, string Name, CraftKind Kind, int Level, float Hours,
     IReadOnlyList<(string Name, float PerItem)> Inputs, bool Unlocked)
 {
+    public IReadOnlyList<string> IngredientRecords { get; init; } = [];
+
+    public IReadOnlyList<(string Name, int Level)> ItemResearch { get; init; } = [];
+
+    public IReadOnlyList<(string Name, int Level)> ModelResearch { get; init; } = [];
+
+    public string? AddedBy { get; init; }
+
     /// <summary>
     /// The item a hovered ITEMS row describes (<c>FUN_1402b79b0</c>, <b>Verified</b>, decompile): made by the item factory as the craft would make
     /// it, armour at the quality of level 40 (Standard), a weapon of the option's model; null when the record is missing.
@@ -213,7 +242,11 @@ public sealed record CraftOptionView(string Key, string Name, CraftKind Kind, in
 /// <paramref name="ModelChanged"/> when it differs from the queued one and <paramref name="MaterialCost"/> the weapon's <c>material cost</c>;
 /// <paramref name="Critical"/> the shown critical chance in percent (-1: no row).
 /// </summary>
-public readonly record struct CraftPrediction(int Quality, string? Model, bool ModelChanged, int MaterialCost, int Critical);
+public readonly record struct CraftPrediction(int Quality, string? Model, bool ModelChanged, int MaterialCost, int Critical)
+{
+    public string? ModelId { get; init; }
+    public int ModelLevel { get; init; }
+}
 
 /// <summary>
 /// A crafting bench's current smith (<see cref="Machine.Smith"/>): his name, his effective level of the bench's stat, the stat multiplier's penalty
@@ -619,11 +652,13 @@ public sealed record MachineSnapshot(string Site, string Record, IReadOnlyList<M
             c.Repeat, [.. c.Done.Select((item, index) => InventoryItemView.Of(index, item) with { Section = "out", X = 0, Y = 0 })])
         {
             QueueRevision = c.QueueRevision,
+            Bills = [.. c.Queue.Select(job => job.Bill)],
+            BaseStock = c.BillStock,
             OutputWidth = m.Data.Craft?.OutputWidth ?? 1,
             OutputHeight = m.Data.Craft?.OutputHeight ?? 1,
-            FrontWidth = c.Queue is [var front, ..] ? items.Info(front.Option.Item)?.Width ?? 1 : 1,
-            FrontHeight = c.Queue is [var first, ..] ? items.Info(first.Option.Item)?.Height ?? 1 : 1,
-            FrontName = c.Queue is [var made, ..] ? made.Recipe.ItemName(items.Db) : null,
+            FrontWidth = c.NextCraft is { } front ? items.Info(front.Option.Item)?.Width ?? 1 : 1,
+            FrontHeight = c.NextCraft is { } first ? items.Info(first.Option.Item)?.Height ?? 1 : 1,
+            FrontName = c.NextCraft is { } made ? made.Recipe.ItemName(items.Db) : null,
         }
         : null;
 }

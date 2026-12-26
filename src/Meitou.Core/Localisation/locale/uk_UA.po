@@ -15920,3 +15920,45 @@ msgstr "Переклад тексту гри зупинено після {1} п�
 
 msgid "It won't try again until you change a translation setting or restart the game."
 msgstr "Нових спроб не буде, доки ви не зміните налаштування перекладу або не перезапустите гру."
+
+msgid "Target {1,num}"
+msgstr "Ціль: {1,num}"
+
+msgid "Bill name"
+msgstr "Назва замовлення"
+
+msgid "Added by"
+msgstr "Додано"
+
+msgid "Base game"
+msgstr "Основна гра"
+
+msgid "In stock: {1,num}"
+msgstr "У запасі: {1,num}"
+
+msgid "Required tech level"
+msgstr "Потрібний технологічний рівень"
+
+msgid "Item research"
+msgstr "Дослідження предмета"
+
+msgid "Model research"
+msgstr "Дослідження моделі"
+
+msgid "Craft a fixed amount"
+msgstr "Виготовити певну кількість"
+
+msgid "Craft until in stock"
+msgstr "Виготовляти, доки не буде в запасі"
+
+msgid "Unpause at"
+msgstr "Відновити при"
+
+msgid "Bill total ({1,num})"
+msgstr "Разом за замовленням ({1,num})"
+
+msgid "Other stations"
+msgstr "Інші верстати"
+
+msgid "Queue: {1,num}"
+msgstr "Черга: {1,num}"
