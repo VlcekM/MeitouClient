@@ -833,12 +833,17 @@ public sealed partial class World
         _ = ArrivalResultOf();
         (_seatGrid ??= new SpatialGrid(SeatGridCell)).BuildPrevious(Characters);
         SeatGrid = _seatGrid;
+        if (Departures.Any && Players.Mode == PlayerMode.FreeClans) Departures.KeepJoined(this);
     }
 
     /// <summary>
     /// Ends the batch of <see cref="PrepareSeatViewBatch"/>: the world may change again.
     /// </summary>
-    internal void EndSeatViewBatch() => SeatGrid = null;
+    internal void EndSeatViewBatch()
+    {
+        SeatGrid = null;
+        Departures.ForgetJoined();
+    }
 
     /// <summary>
     /// The edge of a cell of <see cref="SeatGrid"/>: a quarter of the circle a seat's talkable characters are looked for in.

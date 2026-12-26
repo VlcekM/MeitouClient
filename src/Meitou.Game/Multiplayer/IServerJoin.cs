@@ -30,6 +30,12 @@ interface IServerJoin
     bool HostsServer { get; }
 
     /// <summary>
+    /// Whether any of the player's characters would stay in the server's world if the player left now (<see cref="LeaveCheck"/>). Worked out at each
+    /// call: for the dialogs that ask before leaving, not for a frame.
+    /// </summary>
+    bool CharactersStayOnLeave { get; }
+
+    /// <summary>
     /// Gives up the attempt that is connecting; a connection it still makes is closed.
     /// </summary>
     void Cancel();

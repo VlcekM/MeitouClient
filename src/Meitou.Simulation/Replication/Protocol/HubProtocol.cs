@@ -843,7 +843,7 @@ public static class HubProtocol
     /// Version 94 adds per-outpost ally build access (<see cref="Production.OutpostSnapshot.AllyBuildAccess"/>,
     /// <see cref="Construction.BuildingSnapshot.Town"/>, <see cref="Construction.SetTownAllyBuildAccess"/>).
     /// Version 95 adds Christmas rules and commands.
-    /// Version 96 adds <see cref="Player.SeatView.CharactersStayOnLeave"/> for the disconnect warning when characters cannot leave the world yet.
+    /// Version 96 adds <c>SeatView.CharactersStayOnLeave</c> for the disconnect warning when characters cannot leave the world yet.
     /// Version 97 adds <see cref="Meitou.Data.World.MapKind.Clear"/> patches, virtual zone origin / atomic camera shift fields on
     /// <see cref="WorldSnapshot"/>, and <see cref="Construction.BuildingSnapshot.Hibernated"/>.
     /// Version 98 adds sleigh controls and Santa calls to the Christmas state and debug command.
@@ -886,8 +886,10 @@ public static class HubProtocol
     /// Version 126 publishes the NPC town upkeep and buyback percentages in the world rules.
     /// Version 127 sends the server's world settings (<see cref="ServerMessage.WorldSettings"/>) and lets the host change them while it runs
     /// (<see cref="HostRequestKind.WorldSettings"/>).
+    /// Version 128 drops <c>SeatView.CharactersStayOnLeave</c>: the client works the disconnect warning out itself, with the server's logout timer in
+    /// the world rules (<see cref="WorldRules.LogoutSeconds"/>).
     /// </summary>
-    public const int Version = 127;
+    public const int Version = 128;
 
     /// <summary>
     /// The first <see cref="Version"/> whose servers answer a <see cref="ClientMessage.ModList"/>.

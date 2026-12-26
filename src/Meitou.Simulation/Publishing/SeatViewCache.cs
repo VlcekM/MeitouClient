@@ -23,13 +23,11 @@ internal sealed class SeatViewCache(World world)
         var seat = viewer.Seat;
         string factionId = population?.Relations.FactionOf(seat.Faction.Index)?.Id ?? "";
         int departedJoined = world.Departures.Any && world.Players.Mode == PlayerMode.FreeClans
-            ? world.Departures.JoinedCount(world.Characters, seat)
+            ? world.Departures.JoinedCount(world, seat)
             : 0;
-        bool stayOnLeave = world.Settings.Server is { } server && population is not null
-            && world.Departures.WillStayOnLeave(world, population, server, seat);
 
         _views.TryGetValue(seat.Id, out var kept);
-        var resolved = SeatView.OfOrKeep(seat, factionId, world.Players, world.Tick, departedJoined, stayOnLeave, kept);
+        var resolved = SeatView.OfOrKeep(seat, factionId, world.Players, world.Tick, departedJoined, kept);
         if (ReferenceEquals(resolved, kept)) return kept!;
 
         return _views[seat.Id] = resolved;

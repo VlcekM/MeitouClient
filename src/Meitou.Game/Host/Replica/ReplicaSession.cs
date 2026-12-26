@@ -872,6 +872,11 @@ public sealed class ReplicaSession : ClientSession
     }
 
     /// <summary>
+    /// The tick the character <paramref name="id"/> was last shown fighting at; <see cref="long.MinValue"/> for never.
+    /// </summary>
+    internal long FoughtTick(CharacterId id) => _derived?.FoughtTick(id) ?? long.MinValue;
+
+    /// <summary>
     /// Verification: the server sends the derived kinds too and the derived events are only logged, to be paired with them.
     /// </summary>
     public bool ComparingEvents

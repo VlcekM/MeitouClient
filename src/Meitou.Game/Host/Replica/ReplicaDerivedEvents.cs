@@ -121,6 +121,11 @@ public sealed class ReplicaDerivedEvents
     }
 
     /// <summary>
+    /// The tick the character <paramref name="id"/> was last seen fighting at; <see cref="long.MinValue"/> for never.
+    /// </summary>
+    internal long FoughtTick(CharacterId id) => _frame.Seen.TryGetValue(id, out var seen) ? seen.FoughtTick : long.MinValue;
+
+    /// <summary>
     /// The rules, or null while the game data or the animation library is not loaded.
     /// </summary>
     DerivedRules? MakeRules() => _database() is { } db && _library() is { } library ? new DerivedRules(db, library, _emit, _saw) : null;
@@ -189,6 +194,7 @@ public sealed class ReplicaDerivedEvents
         seen.Down = c.Body is { Unconscious: true } or { Dead: true };
         seen.Dead = c.Body is { Dead: true };
         seen.Threatened = c.Threatened;
+        if (c.InCombat) seen.FoughtTick = step.Tick;
         seen.CrossbowShots = c.CrossbowShots;
         RememberLayers(rules, c, seen);
         if (known && step.Ticks > 0) rules.Blood.Trail(c, seen, in step, CarrierVelocity(c), !c.CarriedBy.IsNone);

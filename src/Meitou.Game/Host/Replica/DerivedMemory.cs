@@ -69,6 +69,11 @@ sealed class SeenCharacter
     public bool Threatened;
 
     /// <summary>
+    /// The tick of the last frame it was in a fight in (<see cref="CharacterSnapshot.InCombat"/>).
+    /// </summary>
+    public long FoughtTick = long.MinValue;
+
+    /// <summary>
     /// How many bolts were loaded in its crossbow (<see cref="CharacterSnapshot.CrossbowShots"/>).
     /// </summary>
     public int CrossbowShots;

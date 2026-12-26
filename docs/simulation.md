@@ -303,8 +303,9 @@ combat state or nearby enemies, so offline players' squads never wake zones or f
 `World.DepartOffline`) and at each population check, an unattended character leaves immediately once it is not carried, imprisoned or in a fight (`CharacterCold.InCombat`),
 its combat logout timer (`ServerScaling.LogoutSeconds`, 60 game seconds from leaving combat or being directly fought/targeted) has expired, no awake character of another
 faction fights it, and none that regards it as an enemy aims its task at it or stands within 1500 (the outdoor sight range; an unattended character threatens only whom it
-fights, so logged-off clans do not hold each other). While any of a connected seat's characters would stay in the world on disconnect (`SeatView.CharactersStayOnLeave`,
-protocol 96), the client's leave and exit dialogs warn the player and require confirmation before leaving. Leaving, a character gets out of bed and drops a carried player. A carried NPC
+fights, so logged-off clans do not hold each other). A client's leave and exit dialogs warn, and ask for confirmation, when any of its characters would stay: worked out
+once as the dialog opens (`LeaveCheck`, `IServerJoin.CharactersStayOnLeave`) from what the client shows, with the timer from `WorldRules.LogoutSeconds`, so an enemy
+it was not sent (away from the camera) or a fight before it connected is not counted. Leaving, a character gets out of bed and drops a carried player. A carried NPC
 leaves and returns on its shoulder. A reciprocal NPC carry also follows the carrier's offline freeze. The suspended NPC keeps its squad loaded
 so storage cannot discard its membership. No seat selects a departed character.
 A departed character (`CharacterCold.Departed`) stays in the table and its squad, is suspended every tick as a held clan's

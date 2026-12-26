@@ -882,6 +882,12 @@ sealed partial class PlayerInterface(ClientSession session, Func<float, float, f
     internal bool HostsServer => MultiplayerDialog.Joins?.HostsServer == true;
 
     /// <summary>
+    /// Whether any of the player's characters would stay in the server's world if the player left now (<see cref="IServerJoin.CharactersStayOnLeave"/>);
+    /// asked when a leave or exit dialog opens.
+    /// </summary>
+    internal bool CharactersStayOnLeave => MultiplayerDialog.Joins?.CharactersStayOnLeave == true;
+
+    /// <summary>
     /// A confirmation box: <paramref name="action"/> on <paramref name="yes"/>, an optional middle button, and <paramref name="cancel"/>;
     /// <paramref name="large"/>: drawn bigger (<see cref="FrontendScreens.Confirmation.Large"/>).
     /// </summary>

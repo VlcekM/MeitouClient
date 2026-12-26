@@ -44,12 +44,6 @@ public sealed record SeatView
     public int DepartedJoined { get; init; }
 
     /// <summary>
-    /// Whether any of the viewer's characters would stay in the world on disconnect (in combat, on the combat logout timer, near enemies, carried
-    /// or imprisoned, with no other connected teammate covering their squad).
-    /// </summary>
-    public bool CharactersStayOnLeave { get; init; }
-
-    /// <summary>
     /// The pending invitations the seat gave or was given (<see cref="ClanInvites.Involving"/>), oldest first; made again only when they change.
     /// </summary>
     public IReadOnlyList<ClanInvite> Invites { get; init; } = [];
@@ -285,7 +279,7 @@ public sealed record SeatView
     /// <see cref="SeatView"/> record allocations and <c>with</c> copies.
     /// </summary>
     internal static SeatView OfOrKeep(PlayerSeat seat, string factionId, PlayerRoster roster, long tick, int departedJoined,
-        bool charactersStayOnLeave, SeatView? kept)
+        SeatView? kept)
     {
         var faction = seat.Faction;
         var invites = roster.Invites.Involving(seat.Id);
@@ -319,7 +313,6 @@ public sealed record SeatView
                 && kept.FactionName == faction.FactionName
                 && kept.Mode == roster.Mode
                 && kept.DepartedJoined == departedJoined
-                && kept.CharactersStayOnLeave == charactersStayOnLeave
                 && invitesEq
                 && kept.NoPlayerShops == roster.Exchange.Disabled
                 && EqualityComparer<Trading.ExchangeView?>.Default.Equals(kept.Exchange, exchange)
@@ -377,7 +370,6 @@ public sealed record SeatView
             FactionName = faction.FactionName,
             Mode = roster.Mode,
             DepartedJoined = departedJoined,
-            CharactersStayOnLeave = charactersStayOnLeave,
             Invites = invites,
             NoPlayerShops = roster.Exchange.Disabled,
             Exchange = exchange,

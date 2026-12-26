@@ -60,6 +60,11 @@ sealed class OfflineDepartures
     HashSet<int> _unattended = [];
 
     /// <summary>
+    /// The characters out of the world by faction and the member who brought them, while <see cref="KeepJoined"/> holds; null otherwise.
+    /// </summary>
+    Dictionary<(int Faction, string Member), int>? _joined;
+
+    /// <summary>
     /// Whether any character is out of the world.
     /// </summary>
     public bool Any => _gone.Count > 0;
@@ -140,19 +145,23 @@ sealed class OfflineDepartures
     }
 
     /// <summary>
-    /// Members missing from the picker who will nevertheless return with the player on leaving a clan.
+    /// Members missing from the picker who will nevertheless return with the player on leaving a clan. Any thread.
     /// </summary>
-    internal int JoinedCount(CharacterTable table, PlayerSeat seat)
+    internal int JoinedCount(World world, PlayerSeat seat)
     {
-        int count = 0;
-        foreach (var id in _gone)
-        {
-            if (!table.TryResolveKept(id, out int slot) || table.Cold(slot) is not { Departed: true, DiedTick: < 0 } cold) continue;
-            if (cold.Faction == seat.Faction.Index && cold.JoinedWith == seat.MemberKey) count++;
-        }
-
-        return count;
+        var joined = Volatile.Read(ref _joined) ?? CountJoined(world);
+        return joined.GetValueOrDefault((seat.Faction.Index, seat.MemberKey));
     }
+
+    /// <summary>
+    /// Counts for every seat at once what <see cref="JoinedCount"/> answers until <see cref="ForgetJoined"/>; nothing may leave or return between.
+    /// </summary>
+    internal void KeepJoined(World world) => Volatile.Write(ref _joined, CountJoined(world));
+
+    /// <summary>
+    /// Ends <see cref="KeepJoined"/>: the world may change again.
+    /// </summary>
+    internal void ForgetJoined() => Volatile.Write(ref _joined, null);
 
     /// <summary>
     /// Puts back each departed character a present player commands again, and forgets the ones that are gone from the table or dead; returns true
@@ -182,33 +191,6 @@ sealed class OfflineDepartures
         }
 
         return returned;
-    }
-
-    /// <summary>
-    /// Whether any living, non-departed character of <paramref name="seat"/>'s faction would stay in the world if <paramref name="seat"/>
-    /// disconnected right now: disconnecting would leave its squad unattended, and the character is in combat, on the combat logout timer,
-    /// threatened by an enemy, carried or imprisoned. Thread-safe for concurrent seat capture.
-    /// </summary>
-    internal bool WillStayOnLeave(World world, PopulationData data, ServerScaling server, PlayerSeat seat)
-    {
-        if (!seat.Faction.Exists || seat.Id <= 0 || seat.Away) return false;
-
-        var table = world.Characters;
-        var prev = table.Previous;
-        var aggro = world.SystemOf<AggroSystem>();
-        foreach (int slot in table.Slots(ColdColumn.Player))
-        {
-            if (!prev[slot].Alive || table.Cold(slot) is not { IsPlayer: true, DiedTick: < 0, Departed: false } cold) continue;
-            if (!seat.Faction.Includes(cold)) continue;
-            if (!ClanMembership.Commands(world, seat, cold.SquadId)) continue;
-            if (ClanMembership.Attended(world, cold, excluding: seat)) continue;
-
-            if (!MayLeave(cold) || InCombatTimer(world, server, cold)) return true;
-            if (aggro?.SensesOf(slot) is { ThreatToMe: > 0 } or { Enemies: > 0, NearestEnemy: <= DangerRadius }) return true;
-            if (cold.Medical is { Incapacitated: true } && HasNearbyEnemy(world, data, slot, cold)) return true;
-        }
-
-        return false;
     }
 
     /// <summary>
@@ -355,88 +337,22 @@ sealed class OfflineDepartures
     }
 
     /// <summary>
-    /// Spatial-grid enemy check for an incapacitated character whose own senses have faded: true when any awake enemy stands within
-    /// <see cref="DangerRadius"/> or fights it.
+    /// How many living characters out of the world each member brought into its faction (<see cref="CharacterCold.JoinedWith"/>).
     /// </summary>
-    bool HasNearbyEnemy(World world, PopulationData data, int slot, CharacterCold cold)
+    Dictionary<(int Faction, string Member), int> CountJoined(World world)
     {
         var table = world.Characters;
-        var prev = table.Previous;
-        var pos = prev[slot].Position;
-        var state = new NearbyEnemyState(this, world, data, slot, cold, world.SystemOf<CombatSystem>(), world.SystemOf<DialogueSystem>()?.Memory);
-        world.Grid.QueryWithin(pos.X, pos.Z, DangerRadius, ref state, CheckNearbyEnemy);
-        return state.Found;
-    }
-
-    /// <summary>
-    /// Visitor callback for <see cref="HasNearbyEnemy"/>.
-    /// </summary>
-    static void CheckNearbyEnemy(int otherSlot, ref NearbyEnemyState state)
-    {
-        if (state.Found || otherSlot == state.Slot) return;
-
-        var table = state.World.Characters;
-        var prev = table.Previous;
-        if (!prev[otherSlot].Alive || table.Cold(otherSlot) is not { Medical: not { Incapacitated: true } } other) return;
-        if (other.Faction == state.Cold.Faction) return;
-
-        int fights = state.Combat?.TargetOf(otherSlot, prev[otherSlot].Generation).Slot ?? -1;
-        if (fights == state.Slot)
+        var joined = new Dictionary<(int Faction, string Member), int>();
+        foreach (var id in _gone)
         {
-            state.Found = true;
-            return;
+            if (!table.TryResolveKept(id, out int slot) || table.Cold(slot) is not { Departed: true, DiedTick: < 0 } cold) continue;
+            if (cold.JoinedWith is not { } member) continue;
+
+            var key = (cold.Faction, member);
+            joined[key] = joined.GetValueOrDefault(key) + 1;
         }
 
-        if (other.IsPlayer && state.Departures.Unattended(other)) return;
-        if (CharacterFacts.RegardsEnemy(state.World, state.Memory, state.Data.Relations, otherSlot, other, state.Slot, state.Cold, true))
-            state.Found = true;
-    }
-
-    /// <summary>
-    /// Stack state for <see cref="CheckNearbyEnemy"/>.
-    /// </summary>
-    struct NearbyEnemyState(OfflineDepartures departures, World world, PopulationData data, int slot, CharacterCold cold, CombatSystem? combat,
-        SquadMemory? memory)
-    {
-        /// <summary>
-        /// Owning departures tracker for unattended checks.
-        /// </summary>
-        public readonly OfflineDepartures Departures = departures;
-
-        /// <summary>
-        /// World being queried.
-        /// </summary>
-        public readonly World World = world;
-
-        /// <summary>
-        /// Population data providing faction relations.
-        /// </summary>
-        public readonly PopulationData Data = data;
-
-        /// <summary>
-        /// Target character slot.
-        /// </summary>
-        public readonly int Slot = slot;
-
-        /// <summary>
-        /// Target character cold data.
-        /// </summary>
-        public readonly CharacterCold Cold = cold;
-
-        /// <summary>
-        /// Combat system for active fight target lookup.
-        /// </summary>
-        public readonly CombatSystem? Combat = combat;
-
-        /// <summary>
-        /// Squad memory for enemy checks.
-        /// </summary>
-        public readonly SquadMemory? Memory = memory;
-
-        /// <summary>
-        /// Whether any threatening enemy was found.
-        /// </summary>
-        public bool Found;
+        return joined;
     }
 
     /// <summary>
