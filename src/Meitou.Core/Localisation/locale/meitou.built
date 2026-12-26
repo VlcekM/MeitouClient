@@ -143,7 +143,7 @@ world grid {coarseSize}² every {CoarseStep * WorldLayout.SampleSpacing} units;
 {Loc.Tr(locked ? "Locked" : "Unlocked")} ({Loc.Tr("lvl {1,num}", door.Level)})
 {PlayerCharacters().Count} members | {Selected().Count} selected
 {Prefix}problem {problem.ReplaceLineEndings(" ")}
-{Prefix}result {result.Total} {result.Installed} {result.Refused}
+{Prefix}result {result.Total} {result.Installed} {result.Refused} {stopped}
 {Preset}: aa {aa}, heat haze {heatHaze}, ssao {ssao}, contact {contact}, reflections {reflections}, 
 {TooltipRuntime.MainTag}{Loc.Tr("{1,num}", (int)total)}%
 {by} replaces the ground, so its map is used as it is and this fix does nothing.

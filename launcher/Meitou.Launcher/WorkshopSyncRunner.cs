@@ -27,8 +27,9 @@ sealed class WorkshopSyncRunner
     {
         var start = new ProcessStartInfo(Environment.ProcessPath ?? "")
         {
-            RedirectStandardOutput = true, UseShellExecute = false, CreateNoWindow = true,
+            RedirectStandardInput = true, RedirectStandardOutput = true, UseShellExecute = false, CreateNoWindow = true,
         };
+        start.Environment[WorkshopSyncChild.WatchParentVariable] = "1";
         start.ArgumentList.Add(WorkshopSyncChild.Argument);
         if (installRoot is not null) start.ArgumentList.Add(installRoot);
 
@@ -78,7 +79,7 @@ sealed class WorkshopSyncRunner
             if (!line.StartsWith(WorkshopSyncChild.Prefix, StringComparison.Ordinal)) continue;
 
             string body = line[WorkshopSyncChild.Prefix.Length..];
-            string[] parts = body.Split(' ', 4);
+            string[] parts = body.Split(' ', 5);
             if (parts is ["unsubscribed", ..])
             {
                 unsubscribed = Ids(body);
@@ -109,10 +110,11 @@ sealed class WorkshopSyncRunner
     static WorkshopSyncResult? Final(string[] parts)
     {
         if (parts is ["problem", ..] && parts.Length > 1) return Failed(string.Join(' ', parts[1..]));
-        if (parts is ["result", var total, var installed, var refused] && int.TryParse(total, out int t) && int.TryParse(installed, out int i)
-            && int.TryParse(refused, out int r))
+        if (parts is ["result", var total, var installed, var refused, ..] && int.TryParse(total, out int t)
+            && int.TryParse(installed, out int i) && int.TryParse(refused, out int r))
         {
-            return new WorkshopSyncResult(null, t, i, r, false, []);
+            bool stopped = parts.Length > 4 && parts[4] == "1";
+            return new WorkshopSyncResult(null, t, i, r, stopped, []);
         }
 
         return null;

@@ -23,6 +23,23 @@ sealed class WorkshopSyncWatch(SteamUgc ugc, GameInstall? install)
     const double SettleSeconds = 5;
 
     /// <summary>
+    /// The seconds without a change before giving up when incomplete items remain and none is downloading or pending (e.g. a deleted, hidden
+    /// or broken Workshop item that Steam accepted but never starts downloading).
+    /// </summary>
+    const double IdleTimeoutSeconds = 30;
+
+    /// <summary>
+    /// The seconds without a change before giving up when incomplete items remain and at least one is only queued (<see cref="WorkshopItemState.DownloadPending"/>).
+    /// </summary>
+    const double PendingTimeoutSeconds = 180;
+
+    /// <summary>
+    /// The seconds without a change before giving up when at least one item stays <see cref="WorkshopItemState.Downloading"/> without any state
+    /// or count change.
+    /// </summary>
+    const double StallTimeoutSeconds = 300;
+
+    /// <summary>
     /// The items asked for while not current; one is asked again once it was current and then is not.
     /// </summary>
     readonly HashSet<ulong> _requested = [];
@@ -48,8 +65,9 @@ sealed class WorkshopSyncWatch(SteamUgc ugc, GameInstall? install)
     ulong[] _subscribed = [];
 
     /// <summary>
-    /// Polls until every wanted item is current and the subscriptions have settled, or <paramref name="stop"/> is cancelled, calling
-    /// <paramref name="report"/> with the installed and the total count whenever either changes.
+    /// Polls until every wanted item is current and the subscriptions have settled, nothing changes past the stall timeout for the remaining
+    /// items' state, or <paramref name="stop"/> is cancelled, calling <paramref name="report"/> with the installed and the total count whenever
+    /// either changes.
     /// </summary>
     public WorkshopSyncResult Run(Action<int, int> report, CancellationToken stop)
     {
@@ -61,6 +79,7 @@ sealed class WorkshopSyncWatch(SteamUgc ugc, GameInstall? install)
             if (counts != reported) report((reported = counts).Installed, counts.Total);
 
             if (Settled(counts)) return Result(stopped: false);
+            if (Stalled(counts)) return Result(stopped: true);
             if (stop.WaitHandle.WaitOne(PollMilliseconds)) return Result(stopped: true);
         }
     }
@@ -69,6 +88,32 @@ sealed class WorkshopSyncWatch(SteamUgc ugc, GameInstall? install)
     /// Whether every wanted item is current and nothing has changed for <see cref="SettleSeconds"/>.
     /// </summary>
     bool Settled((int Installed, int Total) counts) => counts.Installed == counts.Total && _quiet.Elapsed.TotalSeconds >= SettleSeconds;
+
+    /// <summary>
+    /// Whether incomplete items remain and nothing has changed past the timeout for their state.
+    /// </summary>
+    bool Stalled((int Installed, int Total) counts)
+    {
+        if (counts.Installed >= counts.Total) return false;
+
+        return _quiet.Elapsed.TotalSeconds >= StallLimitSeconds();
+    }
+
+    /// <summary>
+    /// The idle limit for the incomplete wanted items: longer while Steam reports them queued or downloading.
+    /// </summary>
+    double StallLimitSeconds()
+    {
+        bool pending = false;
+        foreach (ulong id in _subscribed)
+        {
+            if (_refused.Contains(id) || !_states.TryGetValue(id, out var state) || WorkshopSync.IsCurrent(state)) continue;
+            if (state.HasFlag(WorkshopItemState.Downloading)) return StallTimeoutSeconds;
+            if (state.HasFlag(WorkshopItemState.DownloadPending)) pending = true;
+        }
+
+        return pending ? PendingTimeoutSeconds : IdleTimeoutSeconds;
+    }
 
     /// <summary>
     /// Reads the subscriptions and the states after the client's callbacks, and asks for the items that are not current.

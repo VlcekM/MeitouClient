@@ -509,7 +509,9 @@ launcher reloads the mod list on completion. Unsubscribing stays in Steam (clien
   `SteamAPI_Init`. Every 0.5 s `WorkshopSyncWatch` runs the callbacks, reads `GetSubscribedItems` and each item's
   `GetItemState` (current = Installed without NeedsUpdate, Downloading or DownloadPending), calls `DownloadItem` for an item that is not current,
   and prints `installed of total` when either changes. It ends once every item is current and neither the subscriptions nor a state has
-  changed for 5 s (an engine choice); then `SteamAPI_Shutdown` and it exits. The mod list is read again at the end. A process that has just
+  changed for 5 s (an engine choice), or stops early when incomplete items remain with no change for 30 s (none pending or downloading), 180 s
+  (queued) or 300 s (downloading); then `SteamAPI_Shutdown` and it exits. The runner redirects standard input (`MEITOU_SYNC_WATCH_PARENT=1`) so
+  the child also stops on EOF if the launcher crashes or is killed. The mod list is read again at the end. A process that has just
   started as Kenshi gets the client's cached answers: **Observed** (Steam restarted, 3 items subscribed on the Workshop since): the first
   `GetSubscribedItems` listed the 10 old items, the next poll 0.5 s later 13, the new ones `Subscribed|NeedsUpdate`, and the client began
   downloading them without a `DownloadItem` (installed after 3.5, 14.6 and 16.2 s). **Observed** (the owner, with updates pending): a sync
