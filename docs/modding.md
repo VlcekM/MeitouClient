@@ -2216,8 +2216,9 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
   is as before. Engine API, not in the original.
 - **Shown text:** in `Register`, `registration.AddText(context => text)` changes text the game shows, without changing the game's data:
   `ShownTextContext` (namespace `Meitou.Localisation`) gives its `Kind`, its `Key`, the `Text` so far (the game's, or an earlier mod's), a
-  `Tag` and a `Field`; return the text to show, or null or blank to keep it. Several mods chain in load order, each getting the last one's text, so a
-  translation and a mod that tweaks a few words stack. The kinds:
+  `Tag` and a `Field`, and the game's own text before any source (`Original`); return the text to show, or null or blank to keep it. Several mods chain in load order, each getting the last one's text, so a
+  translation and a mod that tweaks a few words stack. The player's machine translation, when on, comes after every mod and leaves a text a
+  mod changed alone ([localisation](formats/localisation.md) "Machine translation"). The kinds:
   - `Message`: a text the code asks the translation catalog for ([localisation](formats/localisation.md) "UI strings": captions, HUD lines,
     menu verbs, notices, tooltips' rows, the simulation's messages). `Key` is the English source text (`msgid`; a plural message's English form for its
     number, a layout caption as the layout writes it), placeholders such as `{1}` still in it, and `Text` that text in the player's language; `Tag` is the

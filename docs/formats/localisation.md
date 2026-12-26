@@ -118,6 +118,26 @@ Addresses are `kenshi_x64.exe` (1.0.68).
 - **New-game option help**: `NewGameHelpCatalog` reads the installed English `main.pot` source references and passes the exact msgid through `Loc.Tr`; no paraphrases or translated paragraphs are embedded. Missing translations fall back to the original English; a missing template leaves help empty. Font resources use the active locale overlay.
 - All text files are read and written as UTF-8, except `settings.cfg`: without a byte order mark it is edited as Latin-1, so its bytes are kept.
 
+## Machine translation
+
+Meitou's own, not in the original; display only, like every shown text.
+
+- **Services** (`src/Meitou.Core/Translation`): one contract, `IMachineTranslator`, with LibreTranslate (`POST /translate`, the server's
+  address, an optional key; a language's code is the first of `pt-BR`, `zh-Hans`/`zh-Hant`, `pt` its `GET /languages` lists), Google Cloud
+  Translation Basic v2 (key in the `X-goog-api-key` header, Chinese `zh-CN`/`zh-TW`) and Azure AI Translator v3 (key and region headers,
+  Chinese `zh-Hans`/`zh-Hant`). Texts go as HTML: `TranslationShield` turns placeholders (`{1}`), dialogue tokens (`/YOURNAME/`), colour
+  codes, the written `\n` and `%s`/`%d` into empty marker tags the services keep, line breaks into `<br>`, and restores them; an answer that lost
+  or doubled a marker, or holds a tag of its own, is dropped. A text the service detects as already in the target language stays as it is.
+  Google's terms ask that its results say they are Google's.
+- **Shown text** (Advanced settings, Machine translation; `UserConfig.MachineTranslation*`): `ShownTranslation` is `ShownText.Machine`, the
+  engine's pass after every mod's source ([modding](../modding.md) "Shown text"). It translates a `Message` still its English `msgid` (no
+  catalog or source translated it), a `Record` text and a `DialogueLine` no source changed (`ShownTextContext.Original`), never a `Name`, into
+  the chosen language (the game's by default). A text shows as it is until its translation comes back (batched, off the asking thread), then
+  `ShownText.Refresh` shows it; a dialogue line already said keeps its text. Translations are kept per service and language in
+  `<data folder>/translations/<service>.<code>.jsonl` (one `{"s", "t"}` object a line, "" for a text kept as it is), so each text is sent once.
+  The row's hint shows the characters sent and the last error; six failed requests in a row stop it until a setting changes. The key is kept
+  only in the user's settings file.
+
 ## Code mods' catalogues
 
 - **Observed** (installed KenshiLib plugin mods BetterLooting, BuildingSearchBar, JobManagement, MapMarkers, SquadAutonomy, read with a
