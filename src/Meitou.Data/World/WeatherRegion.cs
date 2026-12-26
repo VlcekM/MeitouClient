@@ -192,7 +192,7 @@ public sealed class WeatherRegion
             StartWeather(now, first: false, FogAt(t));
         else if (t >= NextWindUpdateMinute)
         {
-            RetargetWind(t, Weather, Strength);
+            TurnWind(t, Weather, Strength, Weather.WindUpdateLimit / 360f);
             NextWindUpdateMinute = t + Weather.WindUpdateMinutes;
         }
         SyncWind(t);
@@ -282,7 +282,7 @@ public sealed class WeatherRegion
         }
         else
         {
-            RetargetWind(t, chosen.Weather, s);
+            TurnWind(t, chosen.Weather, s, 1);
             _fogFrom = previousFog;
             _fogFadeMinutes = FogFadeShare * (end - t);
         }
@@ -362,17 +362,17 @@ public sealed class WeatherRegion
     #region Wind
 
     /// <summary>
-    /// A wind update (also what a new weather does): the target speed moves <c>limit / 360</c> of the way from the current speed to the weather's, the
-    /// target heading turns by a random angle in ±π · limit / 360 from the current heading, read back unsigned (0..π) as the game does; both are then
+    /// Sends the wind to a new speed and heading, <paramref name="share"/> of the way: all of it for a new weather (Verified (decompiled),
+    /// FUN_1409dcf60: the new weather's own speed and any heading), <c>wind update limit / 360</c> for the updates while a weather lasts
+    /// (FUN_1409dc0e0). The heading turns by a random angle in ±π · share from the current one, read back unsigned (0..π) as the game does; both are
     /// interpolated over <c>round(0.05 × wind update time)</c> minutes.
     /// </summary>
-    void RetargetWind(double t, WeatherDef w, float strength)
+    void TurnWind(double t, WeatherDef w, float strength, float share)
     {
         var (speed, direction) = _wind.At(t);
         float heading = MathF.Acos(Math.Clamp(direction.X, -1f, 1f));
-        float k = w.WindUpdateLimit / 360f;
-        float targetSpeed = speed + (w.WindSpeedAt(strength) - speed) * k;
-        float targetHeading = WrapPi(heading + (_random.NextSingle() * 2 - 1) * MathF.PI * k);
+        float targetSpeed = speed + (w.WindSpeedAt(strength) - speed) * share;
+        float targetHeading = WrapPi(heading + (_random.NextSingle() * 2 - 1) * MathF.PI * share);
         double duration = Math.Round(WindInterpolationShare * w.WindUpdateMinutes, MidpointRounding.AwayFromZero);
         _wind = new WindInterpolation(t, duration, speed, heading, targetSpeed, targetHeading);
     }

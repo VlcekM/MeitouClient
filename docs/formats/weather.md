@@ -32,7 +32,9 @@ The spawn-spot finder also reads single pixels (a black one refuses the spot; `W
 ## Wind and camera transitions
 
 **Verified (decompiled):** initial speed lerp(min,max,strength); normalized random ground direction.
-Every wind-update-time minutes, target speed moves limit/360 toward weather speed; heading adds
+A later weather (`FUN_1409dcf60`) targets its full speed and a heading of random[-pi,pi] at once, whatever the limit: a storm after calm
+weather blows at its own speed within the interpolation (an original save an hour into one: 30 to 100).
+Then every wind-update-time minutes (`FUN_1409dc0e0`), target speed moves limit/360 toward weather speed; heading adds
 random[-pi,pi]*limit/360. Interpolate over rounded 5% of update time. Unsigned angleBetween
 folds headings (**Observed** consequence). Foliage sway uses object wind factors, not weather.
 **Verified** (`FUN_1409dc0e0`, six saves' BIOMES): the game's wind angle `a` gives direction `(cos a, 0, −sin a)` (rotation of +X about Y)
