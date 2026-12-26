@@ -2428,20 +2428,16 @@ public sealed class TownDutySystem(PopulationData data, PopulationSystem populat
     }
 
     /// <summary>
-    /// Whether the inventory holds an item stolen from <paramref name="faction"/>.
+    /// Whether <paramref name="guard"/> has room to confiscate at least one stolen item from <paramref name="prisoner"/> (#3771).
     /// </summary>
-    internal bool CarriesStolen(Inventory inventory, int faction)
-    {
-        foreach (var item in inventory.Items)
-            if (item.IsStolenFor(faction, data)) return true;
-        return false;
-    }
+    internal bool CanConfiscate(World world, CharacterCold guard, CharacterCold prisoner) =>
+        carry.CanConfiscate(guard, prisoner, world.BagSearchFix);
 
     /// <summary>
     /// <c>AI::findPrisonerWithContraband</c> (<c>FUN_1408cf6a0</c>, goal 212): the first cage of the town, in list order (no distance weighting),
-    /// whose occupant carries a stolen item and is not another errand's. Engine choice: the original's room test for the item is left to the take.
+    /// whose occupant carries a stolen item that <paramref name="guard"/> has room to take and is not another errand's (#3771).
     /// </summary>
-    internal (Fixture? Cage, CharacterId Prisoner) Contraband(World world, CampaignTown town)
+    internal (Fixture? Cage, CharacterId Prisoner) Contraband(World world, CampaignTown town, CharacterCold guard)
     {
         var table = world.Characters;
         if (town.Site >= 0) world.Fixtures.RegisterSite(world, data, town.Site);
@@ -2451,7 +2447,7 @@ public sealed class TownDutySystem(PopulationData data, PopulationSystem populat
                     || HasDutyOn(f.Occupant))
                 continue;
 
-            if (table.Cold(s) is not { Inventory: { } inv } c || !CarriesStolen(inv, c.Faction) || world.Fixtures.TownOfFixture(world, f) != town)
+            if (table.Cold(s) is not { Inventory: not null } c || !CanConfiscate(world, guard, c) || world.Fixtures.TownOfFixture(world, f) != town)
                 continue;
 
             return (f, f.Occupant);
@@ -2480,8 +2476,8 @@ public sealed class TownDutySystem(PopulationData data, PopulationSystem populat
         {
             TaskStart.Stand(table, g);
             if ((d.Next += world.TickSeconds) <= CarrySystem.ConfiscateSeconds) return true;
-            carry.Confiscate(gc, table.Cold(p)!, world.BagSearchFix);
-            return End(world, d);
+            int moved = carry.Confiscate(gc, table.Cold(p)!, world.BagSearchFix);
+            return moved > 0 ? End(world, d) : Lost(world, d, g, DutyGoals.KeyOf(d.Planned));
         }
 
         return walking || Lost(world, d, g, DutyGoals.KeyOf(d.Planned));

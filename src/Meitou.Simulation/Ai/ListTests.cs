@@ -150,7 +150,8 @@ public static class ListTests
         /// </summary>
         public bool Provided(TaskCondition need, List<TaskType> chain)
         {
-            foreach (var provider in TaskDataTable.Providers(Repertoire, need))
+            int repertoire = World.Characters.Cold(Slot) is { } cold ? Ai.Repertoire.ProvidersOf(World, cold, Repertoire, need) : Repertoire;
+            foreach (var provider in TaskDataTable.Providers(repertoire, need))
                 if (Offered(provider) && Leads(provider, chain)) return true;
 
             return false;

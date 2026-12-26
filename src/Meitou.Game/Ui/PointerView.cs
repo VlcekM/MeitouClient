@@ -156,11 +156,13 @@ sealed class PointerView(PlayerInterface player)
     }
 
     /// <summary>
-    /// The outline colour for character <paramref name="c"/> under <paramref name="pointer"/>: orange/amber for another faction's multi-member squad
+    /// The outline colour for character <paramref name="c"/> under <paramref name="pointer"/>: orange/amber for a hostile multi-member squad
     /// leader under an attack or knockout pointer, else <see cref="PointerColour"/>.
     /// </summary>
     Vector4 CharacterOutline(CharacterSnapshot c, string pointer) =>
-        pointer is "attk" or "knockout" && !player.IsViewers(c) && c.IsSquadLeader ? LeaderOutline : PointerColour(pointer);
+        (pointer == "attk" || pointer == "knockout" && Hostile(c)) && !player.IsViewers(c) && c.IsSquadLeader
+            ? LeaderOutline
+            : PointerColour(pointer);
 
     /// <summary>
     /// The outline colour for the order a pointer shows: attack red, treat green, talk gold, carry or loot blue, else white.
@@ -339,39 +341,34 @@ sealed class PointerView(PlayerInterface player)
 
     /// <summary>
     /// The characters the held Highlight key (Alt) outlines (docs/game/ui-input.md "Hover outline"): every character, the squad's, people and
-    /// animals (except non-player skimmers asleep in the sand), within <paramref name="radius"/> of <paramref name="centre"/>, each in the colour
-    /// hovering it would give (the quick order's rules applied to it alone), and the hovered one as <see cref="HoverTarget"/>.
+    /// animals (except non-player skimmers asleep in the sand), within <paramref name="radius"/> of <paramref name="centre"/>, plus the hovered one
+    /// up to <see cref="OutlineReach"/>, each coloured by its non-sneak standing/interaction so neutrals do not turn hostile red while sneaking.
     /// </summary>
     public List<(CharacterId Id, Vector4 Colour)> HighlightTargets(Vector3 centre, float radius)
     {
         var characters = player.Session.CurrentSnapshot.Characters;
-        var hover = HoverTarget;
-        var list = new List<(CharacterId Id, Vector4 Colour)>();
-        if (hover is { } h && !IsHidingSkimmer(characters, h.Id)) list.Add(h);
-
         var selection = player.SelectedIds();
+        var hoverId = HoverTarget?.Id;
+        var list = new List<(CharacterId Id, Vector4 Colour)>();
+        if (hoverId is { } id && CharacterWithinOutlineReach(id) is { } hovered && !IsHidingSkimmer(hovered))
+            list.Add((id, HighlightOutline(hovered, selection)));
+
         float reach = radius * radius;
         foreach (var c in characters)
         {
-            if (c.Id == hover?.Id || IsHidingSkimmer(c)) continue;
+            if (c.Id == hoverId || IsHidingSkimmer(c)) continue;
             if (Vector3.DistanceSquared(c.Position, centre) <= reach)
-                list.Add((c.Id, CharacterOutline(c, player.QuickOrderFor(c, selection)?.Pointer ?? "arrow")));
+                list.Add((c.Id, HighlightOutline(c, selection)));
         }
 
         return list;
     }
 
     /// <summary>
-    /// Whether the character with <paramref name="id"/> in <paramref name="characters"/> is a hiding skimmer
-    /// (<see cref="IsHidingSkimmer(CharacterSnapshot)"/>).
+    /// Highlight outline colour for <paramref name="c"/>, ignoring sneaking so neutral characters keep their talk/neutral/loot colours.
     /// </summary>
-    static bool IsHidingSkimmer(IReadOnlyList<CharacterSnapshot> characters, CharacterId id)
-    {
-        foreach (var c in characters)
-            if (c.Id == id) return IsHidingSkimmer(c);
-
-        return false;
-    }
+    Vector4 HighlightOutline(CharacterSnapshot c, IReadOnlyList<CharacterId> selection) =>
+        CharacterOutline(c, player.QuickOrderFor(c, selection, sneak: false)?.Pointer ?? "arrow");
 
     /// <summary>
     /// Whether <paramref name="c"/> is a non-player skimmer asleep in the sand (its <c>sleep</c> clip buries it to ambush passers-by,

@@ -67,7 +67,7 @@ public sealed partial class CarrySystem
         {
             if (s == i || !next[s].Alive || taken.Contains(s) || table.Cold(s) is not { } animal) continue;
             if (!(animal.Fighter?.IsAnimal ?? animal.Appearance?.Animal is not null) || !CanBeLooted(animal) || !animal.CarriedBy.IsNone
-                || !animal.Inventory!.All().Any() || !Forageable(world, memory, i, cold, s, animal))
+                || animal.InSomething != Locks.HeldState.None || !animal.Inventory!.All().Any() || !Forageable(world, memory, i, cold, s, animal))
             {
                 continue;
             }
@@ -94,7 +94,7 @@ public sealed partial class CarrySystem
         {
             if (!next[s].Alive || taken.Contains(s) || table.Cold(s) is not { } animal) continue;
             if (!(animal.Fighter?.IsAnimal ?? animal.Appearance?.Animal is not null) || !CanBeLooted(animal) || !animal.CarriedBy.IsNone
-                || !animal.Inventory!.All().Any())
+                || animal.InSomething != Locks.HeldState.None || !animal.Inventory!.All().Any())
                 continue;
 
             bodies.Add(s);
@@ -118,6 +118,11 @@ public sealed partial class CarrySystem
     {
         var cold = table.Cold(i)!;
         var victim = table.Cold(t)!;
+        if (victim.InSomething != Locks.HeldState.None)
+        {
+            End(world, i);
+            return;
+        }
         if (cold.LiftTime < 0) cold.LiftTime = 0;
         cold.LiftTime += dt;
         if (cold.LiftTime <= ForageSeconds) return;

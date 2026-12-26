@@ -75,10 +75,10 @@ public sealed partial class ProductionSystem
     readonly List<(TownBuilding Building, TownLayoutBuilding? Piece, int Owner)> _townWaiting = [];
 
     /// <summary>
-    /// The ruins, the towns' building lists and the bought houses the layout objects' machines were last checked against
+    /// The ruins, the towns' building lists, the bought houses and the standing camps the layout and camp machines were last checked against
     /// (<see cref="DropGonePieces"/>).
     /// </summary>
-    (long Ruins, int Buildings, long Bought) _piecesChecked = (-1, -1, -1);
+    (long Ruins, int Buildings, long Bought, long Camps) _piecesChecked = (-1, -1, -1, -1);
 
     /// <summary>
     /// The layout objects whose machine went with a ruin or a new layout: one made again is new, not the save's (<see cref="RestorePiece"/>).
@@ -140,7 +140,8 @@ public sealed partial class ProductionSystem
         if (TownWorkSite(id) is { } known) return known;
 
         string key = id[TownWorkPrefix.Length..];
-        if (TownBuildingOf(key) is { } found ? world.Fixtures.IsDestroyed(found.Building) : !IsUsedPiece(world, key)) return null;
+        if (TownBuildingOf(key) is { } found ? world.Fixtures.IsDestroyed(found.Building) : !IsUsedPiece(world, key) && !IsUsedCamp(world, key))
+            return null;
 
         TownWork(world, key);
         return TownWorkSite(id);
@@ -153,6 +154,13 @@ public sealed partial class ProductionSystem
     bool IsUsedPiece(World world, string key) =>
         TownPieceOf(key) is { } found && Data(found.Piece.RecordId) is { OperableInTown: true }
         && !world.Fixtures.IsDestroyed(found.House) && !world.Fixtures.IsEmptied(found.House.Key);
+
+    /// <summary>
+    /// Whether <paramref name="key"/> names a standing camp building (a nest's campfire or other operable machine, <see cref="NestBuildings"/>)
+    /// that a player's order works at.
+    /// </summary>
+    bool IsUsedCamp(World world, string key) =>
+        world.NestBuildings.Find(key) is { } camp && Data(camp.Piece.Record) is { OperableInTown: true };
 
     /// <summary>
     /// The complete site of the machine the loot order (26) names (<see cref="MachineSite"/>), a town's made on the first order
@@ -285,16 +293,16 @@ public sealed partial class ProductionSystem
     }
 
     /// <summary>
-    /// The machine of a town building or of a layout object of one by its key (<see cref="TownLayoutBuilding.Id"/>), made on the first call
-    /// (<see cref="TownWork"/>, <see cref="PieceWork"/>); null for a key naming neither, one that is no machine, or an object of a ruin (which holds
-    /// none, <see cref="DropGonePieces"/>). Serial phases only.
+    /// The machine of a town building, of a layout object of one (<see cref="TownLayoutBuilding.Id"/>), or of a standing camp building
+    /// (<see cref="NestPiece.Id"/>), made on the first call (<see cref="TownWork"/>, <see cref="PieceWork"/>, <see cref="CampWork"/>); null for a
+    /// key naming none, one that is no machine, or an object of a ruin (which holds none, <see cref="DropGonePieces"/>). Serial phases only.
     /// </summary>
     public Machine? TownWork(World world, string key)
     {
         if (TownBuildingOf(key) is { } found) return TownWork(world, found.Building, found.Owner);
-        if (TownPieceOf(key) is not { } piece || world.Fixtures.IsDestroyed(piece.House)) return null;
+        if (TownPieceOf(key) is { } piece) return world.Fixtures.IsDestroyed(piece.House) ? null : PieceWork(world, piece.House, piece.Piece, piece.Owner);
 
-        return PieceWork(world, piece.House, piece.Piece, piece.Owner);
+        return world.NestBuildings.Find(key) is { } camp ? CampWork(world, camp.Piece, camp.Owner) : null;
     }
 
     /// <summary>
@@ -353,6 +361,35 @@ public sealed partial class ProductionSystem
         }
 
         return Made(world, site, m => RestorePiece(piece, m));
+    }
+
+    /// <summary>
+    /// The machine of a standing camp building (a nest's campfire or other machine, <see cref="NestBuildings"/>), as <see cref="PieceWork"/> makes a
+    /// layout object's: complete, owned by the camp's faction, id <c>townwork:&lt;piece id&gt;</c>. Serial phases only.
+    /// </summary>
+    Machine? CampWork(World world, NestPiece piece, int owner)
+    {
+        string id = TownWorkPrefix + piece.Id;
+        if (world.Machines.Find(id) is { } known) return known;
+        if (!_townWorkSites.TryGetValue(id, out var site))
+        {
+            _townWorkSites[id] = site = new BuildSite
+            {
+                Id = id,
+                Record = piece.Record,
+                Name = _db.Find(piece.Record)?.Name ?? "",
+                Position = piece.Position,
+                Owner = owner,
+                Materials = [],
+                Complete = true,
+                Rotation = piece.Rotation,
+                Parent = piece.OnHome ? piece.Home : null,
+                Outside = piece.Outside,
+            };
+            SiteSourcesChanged();
+        }
+
+        return Made(world, site, static _ => { });
     }
 
     /// <summary>
@@ -450,7 +487,7 @@ public sealed partial class ProductionSystem
     /// </summary>
     void DropGonePieces(World world, PopulationData data)
     {
-        var seen = (world.Fixtures.RuinsRevision, data.BuildingsRevision, world.Fixtures.EmptiedRevision);
+        var seen = (world.Fixtures.RuinsRevision, data.BuildingsRevision, world.Fixtures.EmptiedRevision, world.NestBuildings.Revision);
         if (seen == _piecesChecked) return;
         _piecesChecked = seen;
 
@@ -493,17 +530,20 @@ public sealed partial class ProductionSystem
     }
 
     /// <summary>
-    /// Whether a town machine site is a layout object's that is gone: no longer in its house's layouts (another record or place under its id) or
-    /// its house is a ruin.
+    /// Whether a town machine site is a layout object's or camp building's that is gone: no longer in its house's layouts or standing camps
+    /// (another record or place under its id), or its house is a ruin or bought.
     /// </summary>
     bool IsPieceGone(World world, string id, BuildSite site)
     {
         string key = id[TownWorkPrefix.Length..];
-        if (!key.Contains('/')) return false;
-        if (TownPieceOf(key) is not { } found) return true;
+        if (TownBuildingOf(key) is not null) return false;
+        if (TownPieceOf(key) is { } found)
+            return found.Piece.RecordId != site.Record || found.Piece.Position != site.Position || world.Fixtures.IsDestroyed(found.House)
+                || world.Fixtures.IsEmptied(found.House.Key);
+        if (world.NestBuildings.Find(key) is { } camp)
+            return camp.Piece.Record != site.Record || camp.Piece.Position != site.Position;
 
-        return found.Piece.RecordId != site.Record || found.Piece.Position != site.Position || world.Fixtures.IsDestroyed(found.House)
-            || world.Fixtures.IsEmptied(found.House.Key);
+        return true;
     }
 
     /// <summary>

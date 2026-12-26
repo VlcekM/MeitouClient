@@ -203,18 +203,23 @@ public sealed class Inventory(int width, int height)
     /// <summary>
     /// Whether <paramref name="section"/> takes one unit of <paramref name="item"/> (a dry run): a stack of it with room left, or a free cell.
     /// </summary>
-    public bool HasRoomIn(string section, ItemInstance item) => Room(this, section, item);
+    public bool HasRoomIn(string section, ItemInstance item) => Room(this, section, item, ignoreDeath: false);
+
+    /// <summary>
+    /// <see cref="HasRoomIn(string, ItemInstance)"/> treating <paramref name="item"/> as non-death without mutating it (thread-safe for parallel AI).
+    /// </summary>
+    internal bool HasRoomIn(string section, ItemInstance item, bool ignoreDeath) => Room(this, section, item, ignoreDeath);
 
     /// <summary>
     /// Whether <paramref name="inv"/>'s <paramref name="section"/> takes one unit of <paramref name="item"/>: a stack of it with room left, or a
     /// free cell.
     /// </summary>
-    static bool Room(Inventory inv, string section, ItemInstance item)
+    static bool Room(Inventory inv, string section, ItemInstance item, bool ignoreDeath = false)
     {
         int limit = inv.LimitOf(item);
         if (limit > 1)
             foreach (var other in inv.Items)
-                if (other.Section == section && SameStack(other, item) && other.Contents is null && other.Quantity < limit)
+                if (other.Section == section && SameStack(other, item, ignoreDeath) && other.Contents is null && other.Quantity < limit)
                     return true;
         return inv.FindCell(section, item.Width, item.Height, out _, out _);
     }
@@ -225,9 +230,9 @@ public sealed class Inventory(int width, int height)
     /// death flag, mod tag. The material keeps blueprints of different researches apart: they share their look record (#354). The unique flag is
     /// not compared (<c>FUN_14075d510</c> does not read <c>+0x12a</c>, <b>Verified</b> by decompile): a stack keeps its own flag, whatever joins it.
     /// </summary>
-    internal static bool SameStack(ItemInstance a, ItemInstance b) => a.Record == b.Record && a.MaterialId == b.MaterialId
+    internal static bool SameStack(ItemInstance a, ItemInstance b, bool ignoreDeath = false) => a.Record == b.Record && a.MaterialId == b.MaterialId
             && a.CompanyId == b.CompanyId && a.Tags == b.Tags && a.Mark == b.Mark
-        && a.Death == b.Death;
+        && (ignoreDeath ? !a.Death : a.Death == b.Death);
 
     /// <summary>
     /// The original's auto-add into one section (<c>FUN_14074c8b0</c>): tops up the stacks of <paramref name="section"/> first, then takes the first

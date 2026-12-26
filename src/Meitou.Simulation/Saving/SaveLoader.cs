@@ -1193,8 +1193,10 @@ public static class SaveLoader
             return true;   // nothing to make: it stays in the save as it is
 
         var kind = nest is null ? WildKind.Sector : WildKind.Nest;
-        var sp = new SavedPlatoon { Source = platoon, Pinned = false, Wild = kind, Nest = nest,
-            Anchor = new Vector2(platoon.Position.X, platoon.Position.Z) };
+        var anchor = new Vector2(platoon.Position.X, platoon.Position.Z);
+        if (context.MeitouWritten && hasCharacters && DivergedWildAnchor(platoon, anchor) is { } repaired) anchor = repaired;
+
+        var sp = new SavedPlatoon { Source = platoon, Pinned = false, Wild = kind, Nest = nest, Anchor = anchor };
         foreach (var sc in platoon.Characters) sp.Members.Add(new SavedMember { Source = sc });
 
         string? saved = platoon.Record.Strings.TryGetValue("currentPackage", out var current) && current.Length > 0 ? current : null;
@@ -1208,7 +1210,7 @@ public static class SaveLoader
             Faction = faction,
             Key = KeyOf(platoon),
             Size = Math.Max(platoon.CharCount, platoon.Characters.Count),
-            Position = new Vector2(platoon.Position.X, platoon.Position.Z),
+            Position = anchor,
             State = PlatoonState.Unloaded,
             Package = package?.Id,
             Job = job,
@@ -1288,6 +1290,25 @@ public static class SaveLoader
         }
 
         return -1;
+    }
+
+    /// <summary>
+    /// Repairs a Meitou-written wild platoon whose saved PLATOON anchor diverged far from all of its living members (e.g. an escaped slave saved
+    /// while unloaded before #3790): returns the first living member's XZ when every living member stands more than 100 units from
+    /// <paramref name="anchor"/>, else null.
+    /// </summary>
+    static Vector2? DivergedWildAnchor(SavePlatoon platoon, Vector2 anchor)
+    {
+        Vector2? firstLiving = null;
+        foreach (var sc in platoon.Characters)
+        {
+            if (sc.Medical?.Bools.GetValueOrDefault("dead") == true) continue;
+            var xz = new Vector2(sc.Position.X, sc.Position.Z);
+            if (Vector2.DistanceSquared(xz, anchor) <= 100f * 100f) return null;
+            firstLiving ??= xz;
+        }
+
+        return firstLiving;
     }
 
     /// <summary>

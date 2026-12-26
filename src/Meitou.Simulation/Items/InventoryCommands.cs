@@ -343,14 +343,10 @@ public static class InventoryCommands
     {
         int w = item.Rotated ? item.Height : item.Width;
         int h = item.Rotated ? item.Width : item.Height;
-        bool death = item.Death;
-        item.Death = false;
-        bool room = bagFirst && FitsInBag(item) && into.Backpack?.Contents is { } bag && bag.HasRoomIn("backpack_content", item)
+        return bagFirst && FitsInBag(item) && into.Backpack?.Contents is { } bag && bag.HasRoomIn("backpack_content", item, ignoreDeath: true)
             || EquipCell(into, item, w, h, wearer) is not null
             || CanWearBag(into, item, wearer)
-            || !MainClosed(wearer) && into.HasRoomIn("main", item);
-        item.Death = death;
-        return room;
+            || !MainClosed(wearer) && into.HasRoomIn("main", item, ignoreDeath: true);
     }
 
     /// <summary>

@@ -13331,3 +13331,24 @@ msgstr "플레이 중 표시되는 FEEDBACK 버튼입니다 (HUD 레이아웃 �
 
 msgid "Faithful shows only the game's loading screen pictures and replaces tips with the last mod's tips.txt. Meitou also shows mod pictures and merges tips from every enabled mod's tips.txt."
 msgstr "원작 충실 모드는 게임 기본 로딩 이미지만 표시하고 마지막 모드의 tips.txt로 팁을 대체합니다. Meitou 모드는 모드 이미지도 표시하며 활성화된 모든 모드의 tips.txt 팁을 합칩니다."
+
+msgid "Storage size:"
+msgstr "보관 크기:"
+
+msgid "Max capacity:"
+msgstr "최대 용량:"
+
+msgid "{1,num} x {2,num}"
+msgstr "{1,num} x {2,num}"
+
+msgid "Ignore"
+msgstr "무시"
+
+msgid "Unignore"
+msgstr "무시 해제"
+
+msgid "ignored"
+msgstr "무시됨"
+
+msgid "{1} · ignored"
+msgstr "{1} · 무시됨"

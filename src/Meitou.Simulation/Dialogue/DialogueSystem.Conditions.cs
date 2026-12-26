@@ -353,9 +353,7 @@ public sealed partial class DialogueSystem
         {
             case 11: return Bool(dc, HouseLocked(world, mc));   // the speaker's squad, whatever `who` says
             case 16: return Bool(dc, InTalkingRange(world, subjectId, me));
-            case 17: return Bool(dc,
-                mc.SquadId >= 0 && world.Squads.Find(mc.SquadId)?.HomeBuilding is { } home && Position(world, subjectId) is { } inside
-                && InBuilding(home, inside));
+            case 17: return Bool(dc, InMyBuilding(world, me, mc, subjectId));
             case 31: return Bool(dc, InNonPlayerTown(world, mc, subjectId));
             // TOWN_HAS_FORTIFICATIONS_WALLS: S's current town has a gate building (Town slot 97 FUN_140929910 finds one); S in no town reads false.
             case 49: return Bool(dc, HasGates(world, StatusTownOf(world, subjectId)));
@@ -683,15 +681,20 @@ public sealed partial class DialogueSystem
     }
 
     /// <summary>
-    /// DC_IN_MY_BUILDING, engine reading (as the lock rounds'): within the building's farthest node or bed + 10 (at least 30) of its origin, on the
-    /// ground.
+    /// DC 17 <c>IN_MY_BUILDING</c> (<c>FUN_140676950</c> case <c>0x11</c>, <b>Verified</b> disassembly): the building is the speaker's squad's home
+    /// building (<c>Ownerships::_homeBuilding</c>, falling back to the building the speaker currently stands inside, <c>Character::isIndoors</c>,
+    /// when the squad has no home building — e.g. bar squads); true when that building is set and the subject currently stands inside it.
     /// </summary>
-    static bool InBuilding(Meitou.Data.World.TownBuilding b, Vector3 at)
+    static bool InMyBuilding(World world, CharacterId me, CharacterCold mc, CharacterId subjectId)
     {
-        float r = 0;
-        foreach (var s in b.Spots) r = MathF.Max(r, Vector2.Distance(new(s.Position.X, s.Position.Z), new(b.Position.X, b.Position.Z)));
-        r = MathF.Max(30, r + 10);
-        return Vector2.DistanceSquared(new(at.X, at.Z), new(b.Position.X, b.Position.Z)) <= r * r;
+        string? building = mc.SquadId >= 0 && world.Squads.Find(mc.SquadId) is { } squad
+            ? (squad.Ai?.OwnHome ?? squad.HomeBuilding)?.Key
+            : null;
+        if (building is null && world.Characters.TryResolveNext(me, out int meSlot))
+            building = world.Sight.BuildingOf(meSlot);
+
+        return building is not null && world.Characters.TryResolveNext(subjectId, out int subjectSlot)
+            && world.Sight.BuildingOf(subjectSlot) == building;
     }
 
     /// <summary>

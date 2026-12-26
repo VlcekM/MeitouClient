@@ -1966,7 +1966,8 @@ sealed partial class PlayerInterface(ClientSession session, Func<float, float, f
     /// stealth KO; else talk when it has something to say (a trader with no Trade line trades), otherwise nothing (<c>green</c> pointer when allied
     /// to the lead). With only animals selected only the hostile rows apply (<see cref="HostileQuickOrder"/>).
     /// </summary>
-    internal (string Pointer, CharacterId Target, Action? Do)? QuickOrderFor(CharacterSnapshot c, IReadOnlyList<CharacterId> selection)
+    internal (string Pointer, CharacterId Target, Action? Do)? QuickOrderFor(CharacterSnapshot c, IReadOnlyList<CharacterId> selection,
+        bool sneak = true)
     {
         var characters = Session.CurrentSnapshot.Characters;
         if (NearestTo(c, characters, o => selection.Count > 0 ? selection.Contains(o.Id) : IsViewers(o)) is not { } lead) return null;
@@ -1994,7 +1995,7 @@ sealed partial class PlayerInterface(ClientSession session, Func<float, float, f
             return ("attk", id, AttackClick(c, selection, lead, tick));
         }
 
-        if (!IsViewers(c) && PointerPanel.Hostile(c)) return HostileQuickOrder(c, selection, lead, doer, loot, animalsOnly);
+        if (!IsViewers(c) && PointerPanel.Hostile(c)) return HostileQuickOrder(c, selection, lead, doer, loot, animalsOnly, sneak);
         if (animalsOnly) return null;
         if (IsViewers(c))
         {
@@ -2013,7 +2014,7 @@ sealed partial class PlayerInterface(ClientSession session, Func<float, float, f
             if (!carried) return lead.Id == id ? null : ("lift", id, One(() => Say(new Simulation.Carrying.PickUpOrder([], id) { Tick = tick })));
             return lead.Carrying == id ? ("lift", id, One(() => Say(new Simulation.Carrying.PutDownOrder([doer]) { Tick = tick }))) : null;
         }
-        bool sneaking = c.CanStealthKo;
+        bool sneaking = sneak && c.CanStealthKo;
         if (down) return (c.NoLootGuilt ? "search" : "scavenge", id, loot);
         if (sneaking)
         {
@@ -2040,14 +2041,14 @@ sealed partial class PlayerInterface(ClientSession session, Func<float, float, f
     /// (<paramref name="animalsOnly"/>) a downed or imprisoned one gives nothing and a standing one is attacked even when it would talk.
     /// </summary>
     (string Pointer, CharacterId Target, Action? Do)? HostileQuickOrder(CharacterSnapshot c, IReadOnlyList<CharacterId> selection,
-        CharacterSnapshot lead, CharacterId doer, Action? loot, bool animalsOnly)
+        CharacterSnapshot lead, CharacterId doer, Action? loot, bool animalsOnly, bool sneak)
     {
         var id = c.Id;
         long tick = Session.CommandTick;
         Action? One(Action a) => doer.IsNone ? null : a;
 
         if (c.Down) return animalsOnly ? null : ("search", id, loot);
-        if (c.CanStealthKo) return SneakOrder(c, loot, One(() => Say(new Simulation.Carrying.StealthKoOrder([doer], id) { Tick = tick })));
+        if (sneak && c.CanStealthKo) return SneakOrder(c, loot, One(() => Say(new Simulation.Carrying.StealthKoOrder([doer], id) { Tick = tick })));
         if (c.Prison is not null) return animalsOnly ? null : ("search", id, loot);
         if (animalsOnly || c.InCombat || !(c.IsDiplomat || c.Slave is { State: 1 }) || !c.CanTalk)
             return ("attk", id, selection.Count == 0 ? null : AttackClick(c, selection, lead, tick));

@@ -53,8 +53,7 @@ static class SquadIntact
         if (c.Race is not { } race) return 0;
 
         float capacity = MathF.Max(MedicalState.BloodCapacity(race, c.Stats?.Strength ?? 50, med.HasStatsObject, med.ScaleK, med.ScaleZ), 1);
-        float extraLoss = world.SystemOf<BodySystem>()?.Constants.ExtraBloodLossFromBodyparts ?? 1;
-        return med.FirstAidNeeds(race, capacity, extraLoss).Organic;
+        return med.FirstAidNeeds(race, capacity, med.ExtraBloodLoss).Organic;
     }
 
     /// <summary>

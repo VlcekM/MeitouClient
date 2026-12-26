@@ -321,7 +321,7 @@ sealed class BuildingSelection(PlayerInterface player)
     {
         if (player.Ray(pixel) is not { } ray || player.Build.Services is not { } host) return null;
 
-        float limit = player.Picking.PickReach(ray.Origin, ray.Direction).Reach;
+        var (limit, terrain) = player.Picking.PickReach(ray.Origin, ray.Direction);
         (Data.World.TownPiece Piece, Data.World.BuildingPlacement House, float T)? best = null;
         foreach (var candidate in host.Placement.StaticAlong(ray.Origin, ray.Direction, limit))
         {
@@ -330,7 +330,7 @@ sealed class BuildingSelection(PlayerInterface player)
 
             foreach (var piece in host.WorldInfo(house).Pieces ?? [])
             {
-                if (PieceRayT(ray, house.Key, piece, best?.T ?? limit) is { } t)
+                if (PieceRayT(ray, house.Key, piece, best?.T ?? limit, terrain) is { } t)
                     best = (piece, house, t);
             }
         }
@@ -369,9 +369,18 @@ sealed class BuildingSelection(PlayerInterface player)
 
         if (best is not { } hit) return null;
 
-        var c = hit.Camp;
-        var name = c.Name.Length > 0 ? c.Name : host.ShownName(c.Record);
-        return (new SelectedBuilding(name, null, OwnerOf(c.Owner, c.CampTown), null, null, c.Id, c.Position, null, Record: c.Record), hit.T);
+        return (CampBuilding(host, hit.Camp), hit.T);
+    }
+
+    /// <summary>
+    /// The camp building <paramref name="camp"/> as the selected building: named by its snapshot or record, with its camp's owner;
+    /// <paramref name="site"/> its machine's site when an order on it selects it (null: a click).
+    /// </summary>
+    internal SelectedBuilding CampBuilding(BuildServices host, Simulation.Construction.BuildingSnapshot camp, string? site = null)
+    {
+        var name = camp.Name.Length > 0 ? camp.Name : host.ShownName(camp.Record);
+        return new SelectedBuilding(name, null, OwnerOf(camp.Owner, camp.CampTown), null, site, camp.Id, camp.Position, null,
+            Record: camp.Record);
     }
 
     /// <summary>
@@ -384,7 +393,7 @@ sealed class BuildingSelection(PlayerInterface player)
     /// Where the ray meets the camp building <paramref name="camp"/> before <paramref name="ground"/>; null when it misses, it is a bed, or a
     /// building seen from outside stands before it.
     /// </summary>
-    float? CampRayT((Vector3 Origin, Vector3 Direction) ray, Simulation.Construction.BuildingSnapshot camp, float ground)
+    internal float? CampRayT((Vector3 Origin, Vector3 Direction) ray, Simulation.Construction.BuildingSnapshot camp, float ground)
     {
         if (player.Build.Services is not { } host) return null;
 
@@ -401,18 +410,33 @@ sealed class BuildingSelection(PlayerInterface player)
     }
 
     /// <summary>
-    /// Where the ray meets <paramref name="piece"/>'s own collision before <paramref name="before"/> (the ground, or a nearer piece), as a building
-    /// is picked; null when it misses, the piece has no collision (or it is still being read), it is not drawn
-    /// (<see cref="FurnitureUse.FloorHidden"/> of its <paramref name="house"/>) or a wall stands before it.
+    /// Where the ray meets <paramref name="piece"/>'s own collision (or, for a piece with none such as a campfire, its visual plot) before
+    /// <paramref name="before"/> (the ground, or a nearer piece), as a building is picked; null when it misses, the piece has neither collision nor
+    /// plot (or it is still being read), it is not drawn (<see cref="FurnitureUse.FloorHidden"/> of its <paramref name="house"/>) or a wall stands
+    /// before it.
     /// </summary>
-    internal float? PieceRayT((Vector3 Origin, Vector3 Direction) ray, string house, Data.World.TownPiece piece, float before)
+    internal float? PieceRayT((Vector3 Origin, Vector3 Direction) ray, string house, Data.World.TownPiece piece, float before,
+        float? terrain = null)
     {
         if (player.Furniture.FloorHidden?.Invoke(house, piece.Floor, piece.Outside) == true) return null;
-        if (player.Build.Services?.Placement.Footprint(piece.RecordId) is not { } footprint) return null;
+        if (player.Build.Services is not { } host) return null;
 
-        var placed = footprint.Place(piece.Position, piece.Rotation);
-        var rayT = player.Picking.BuildingRayT(ray, placed, footprint.YMin, footprint.YMax, piece.RecordId, piece.Position, piece.Position.Y,
-            piece.Rotation);
+        float? rayT;
+        if (host.Placement.Footprint(piece.RecordId) is { } footprint)
+        {
+            var placed = footprint.Place(piece.Position, piece.Rotation);
+            rayT = player.Picking.BuildingRayT(ray, placed, footprint.YMin, footprint.YMax, piece.RecordId, piece.Position, piece.Position.Y,
+                piece.Rotation);
+        }
+        else if (host.Placement.Plot(piece.RecordId) is { } plot)
+        {
+            rayT = WorldPicking.PlotT(ray, plot.Place(piece.Position, piece.Rotation), terrain, piece.Outside ? null : piece.Position.Y);
+        }
+        else
+        {
+            return null;
+        }
+
         return rayT is { } t && t < before && !player.Obscured(ray, t) ? t : null;
     }
 

@@ -501,7 +501,7 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
     /// The blackboard a mind chooses under: a player-faction mind's its squad's while that squad is autonomous and has one
     /// (<see cref="PlayerSideBoard"/>), any other its squad's (null before it has one).
     /// </summary>
-    static Blackboard? BoardOf(AiMind mind, Squad squad) => mind.PlayerSide ? PlayerSideBoard(squad) : squad.Ai;
+    internal static Blackboard? BoardOf(AiMind mind, Squad squad) => mind.PlayerSide ? PlayerSideBoard(squad) : squad.Ai;
 
     /// <summary>
     /// The blackboard a player-faction mind chooses under: an autonomous squad's own (its package, home and town; Meitou only,

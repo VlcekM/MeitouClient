@@ -227,7 +227,7 @@ public sealed class PlayerSystem(PopulationData? data = null) : ITickSystem, ITa
         string newEffective = next ?? fallback;
         faction.FactionColour = next;
 
-        RedyeFactionMembers(world, faction, oldEffective, newEffective);
+        RedyeFactionMembers(world, faction, oldEffective, newEffective, reset: next is null);
     }
 
     /// <summary>
@@ -249,15 +249,19 @@ public sealed class PlayerSystem(PopulationData? data = null) : ITickSystem, ITa
 
         item.DyeEnabled = dye.Enabled;
         if (dye.Enabled && seat.Faction.FactionColour is { Length: > 0 } colour) item.ColourId = colour;
+        else if (!dye.Enabled && !Meitou.Data.Gameplay.ItemColours.HasDontColorise(record)
+            && Meitou.Data.Gameplay.ItemColours.Of(data.Db, record)?.StringId is { Length: > 0 } ownColour)
+            item.ColourId = ownColour;
 
         _assembly?.RefreshLook(target);
     }
 
     /// <summary>
     /// Re-dyes worn items of every non-animal member of <paramref name="faction"/> whose colour is empty or matches <paramref name="oldColour"/>,
-    /// then refreshes each changed character's look.
+    /// then refreshes each changed character's look. When <paramref name="reset"/> is true, items whose own record defines a <c>color</c> (such as
+    /// the Thieves' Backpack) revert to that record colour rather than clearing to undyed.
     /// </summary>
-    void RedyeFactionMembers(World world, PlayerFaction faction, string oldColour, string newColour)
+    void RedyeFactionMembers(World world, PlayerFaction faction, string oldColour, string newColour, bool reset)
     {
         if (_assembly is null) return;
 
@@ -272,9 +276,14 @@ public sealed class PlayerSystem(PopulationData? data = null) : ITickSystem, ITa
                 if (item.Section == "main") continue;
                 if (item.ColourId.Length != 0 && (oldColour.Length == 0 || !string.Equals(item.ColourId, oldColour, StringComparison.Ordinal)))
                     continue;
-                if (string.Equals(item.ColourId, newColour, StringComparison.Ordinal)) continue;
 
-                item.ColourId = newColour;
+                string target = newColour;
+                if (reset && data is not null
+                    && Meitou.Data.Gameplay.ItemColours.Of(data.Db, data.Db.Find(item.Record))?.StringId is { Length: > 0 } recordColour)
+                    target = recordColour;
+                if (string.Equals(item.ColourId, target, StringComparison.Ordinal)) continue;
+
+                item.ColourId = target;
                 changed = true;
             }
 

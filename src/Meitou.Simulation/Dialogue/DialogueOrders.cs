@@ -51,7 +51,8 @@ sealed class DialogueOrders(PlayerTalks talks, ApproachQueue approaches, TalkFol
     void IOrderOwner.Start(World world, int slot, OrderEntry order)
     {
         var cold = world.Characters.Cold(slot)!;
-        if (order.Row == TaskType.PlayerTalkTo && cold.InSomething == Locks.HeldState.Bed) world.Fixtures.LeaveBed(world, world.Characters.IdOf(slot));
+        if (order.Row == TaskType.PlayerTalkTo && cold.InSomething == Locks.HeldState.Bed && Locks.BedSystem.CanLeave(world, cold))
+            world.Fixtures.LeaveBed(world, world.Characters.IdOf(slot));
 
         if (order.Row != TaskType.FollowWhileTalking)
         {

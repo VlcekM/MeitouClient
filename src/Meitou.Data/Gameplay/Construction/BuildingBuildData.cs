@@ -200,6 +200,27 @@ public sealed record BuildingBuildData
     public bool SnapsToFoliage { get; init; }
 
     /// <summary>
+    /// Whether the building has an inventory (<c>has inventory</c>).
+    /// </summary>
+    public bool HasInventory { get; init; }
+
+    /// <summary>
+    /// Inventory grid width in cells (from <see cref="MachineData.StorageGrid"/> when loaded with a database, else <c>storage size width</c>).
+    /// </summary>
+    public int StorageWidth { get; init; }
+
+    /// <summary>
+    /// Inventory grid height in cells (from <see cref="MachineData.StorageGrid"/> when loaded with a database, else <c>storage size height</c>).
+    /// </summary>
+    public int StorageHeight { get; init; }
+
+    /// <summary>
+    /// Item capacity (<c>stackable bonus mult</c>) for single-item resource storages (<see cref="MachineData.Limits"/> count == 1); 0 for multi-slot
+    /// or general containers.
+    /// </summary>
+    public int StorageCapacity { get; init; }
+
+    /// <summary>
     /// The site's target: the sum of the required amounts (0 completes at once).
     /// </summary>
     public float Target
@@ -271,19 +292,34 @@ public sealed record BuildingBuildData
             SnapsTo = [.. r.GetReferences("snaps to").Select(s => s.TargetStringId)],
             HasGunTurret = r.GetReferences("gun turret").Count > 0,
             SnapSockets = SnapSocket.Read(r.GetString("meitou snap sockets"), r.GetString("meitou snap kit")),
+            HasInventory = RecordReading.Bool(r, "has inventory", false),
+            StorageWidth = Math.Max(1, RecordReading.Int(r, "storage size width", 18)),
+            StorageHeight = Math.Max(1, RecordReading.Int(r, "storage size height", 18)),
         };
     }
 
     /// <summary>
-    /// <see cref="From(GameRecord)"/> plus the fields that follow the record's references into <paramref name="db"/> (its functionality and
-    /// <c>snaps to</c> target).
+    /// <see cref="From(GameRecord)"/> plus the fields that follow the record's references into <paramref name="db"/> (its functionality,
+    /// <c>snaps to</c> target and storage grid/capacity).
     /// </summary>
     public static BuildingBuildData From(GameRecord r, GameDatabase db)
     {
+        var baseData = From(r);
         var function = r.GetReferences("functionality") is [var link, ..] ? db.Find(link.TargetStringId) : null;
         bool rain = function?.GetInt("function", -1) == MachineData.RainCollectorFunction;
         bool resource = r.GetReferences("snaps to") is [var snap, ..] && db.Find(snap.TargetStringId)?.GetBool("is foliage") == true;
-        return From(r) with { IsRainCollector = rain, SnapsToFoliage = resource };
+        var (storageW, storageH) = baseData.HasInventory ? MachineData.StorageGrid(db, r) : (0, 0);
+        int capacity = baseData.HasInventory && MachineData.Limits(db, r).Count == 1
+            ? Math.Max(1, (int)RecordReading.Float(r, "stackable bonus mult", 1))
+            : 0;
+        return baseData with
+        {
+            IsRainCollector = rain,
+            SnapsToFoliage = resource,
+            StorageWidth = storageW,
+            StorageHeight = storageH,
+            StorageCapacity = capacity,
+        };
     }
 
     /// <summary>

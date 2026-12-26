@@ -587,7 +587,7 @@ workers in 64-slot chunks, so a few hundred characters still spread over them (e
 Engine choice, to keep the publish small with ~1,400 characters: the context menu's figures (kidnap and stealth KO chances, shackles) and the AI goal text
 go only to the selected, inspected and pointed character (`PlayerState.Pointed`, set by the host as the mouse moves; while paused, a move onto another
 character publishes again) and the player's (goal text);
-`CanStealthKo` tells the quick order and highlight for everyone. A body's part figures (aggregates, worst part, blood shown) are kept until a part's
+`CanStealthKo` tells the quick order (not the Alt highlight, which ignores sneak state) for everyone. A body's part figures (aggregates, worst part, blood shown) are kept until a part's
 `HealthPart.Version` moves. The research view refreshes at once when the finished, queued or paid lists, the queue's order, the bench level, the
 benches' stock (`BenchStockKey`) or the focus zone change, else at most once a second (progress, the other machines' changes), and at once while paused. It is not
 built again at all while every value it reads is the same (`RecordResearchInputs`, compared value by value as a machine's view is: the research state's version, bench level,
@@ -2302,8 +2302,9 @@ not down; Trade on an own animal too) ends above the grid ([animals](game/animal
   `[1, 68, goal]` (68 Lifting is 48's only provider). On the `AutoEveryTicks` beat a serial look keeps each one's finder pick for the think (hashed):
   148's the body the rescue finder (`CarrySystem.FindRescue`) finds while it is not on Hold, carries nothing, goal 106 would lay that body in a bed
   (`BedSystem.WouldPutIn`: no grudge tag, no bounty owed to a police-like rescuer, regarded as friendly) and the carrier's bed search finds a bed
-  (`BedSystem.FindForCarrier`: it leaves out beds other carriers are on their way to, and a squad with no town takes only its own or an ally's beds
-  within `BedSearchRange`, none of the player's; engine choice); 142's the squad leader `CarrySystem.LeaderToRescue` finds down. Engine choices: the
+  (`BedSystem.FindForCarrier`: it leaves out beds other carriers are on their way to, refuses beds rented by another faction, and refuses
+  human-owned beds unless the sleeper belongs to that human faction — for town-bound/hired NPCs as well as townless squads, which also keep
+  their `BedSearchRange` own/ally limit; engine choice); 142's the squad leader `CarrySystem.LeaderToRescue` finds down. Engine choices: the
   picks wait for the beat (up to 15 ticks), the finder runs only while anyone is down, and one not able to lift at all (`CarrySystem.CouldLift`: no
   usable left arm, or the row not in its repertoire) has no pick, while a fight, a crouch or lying down do not change the pick: a resident asleep
   in its bed wants 148 too, as the original's desire tests only Hold and carrying, and once 148 outscores its sleep goal (239 scores 1.25 against

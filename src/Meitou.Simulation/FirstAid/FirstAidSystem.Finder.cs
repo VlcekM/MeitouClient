@@ -309,7 +309,7 @@ public sealed partial class FirstAidSystem
         c.Medical is { } med && c.Race is { } race
             ? med.FirstAidNeeds(race,
                     MathF.Max(MedicalState.BloodCapacity(race, c.Stats?.Strength ?? 50, med.HasStatsObject, med.ScaleK, med.ScaleZ), 1),
-                            Constants.ExtraBloodLossFromBodyparts)
+                            med.ExtraBloodLoss)
             : (0, 0);
 
     /// <summary>
@@ -319,7 +319,7 @@ public sealed partial class FirstAidSystem
         c.Medical is { } med && c.Race is { } race
             ? med.FirstAidNeed(race, robotKit,
                     MathF.Max(MedicalState.BloodCapacity(race, c.Stats?.Strength ?? 50, med.HasStatsObject, med.ScaleK, med.ScaleZ), 1),
-                            Constants.ExtraBloodLossFromBodyparts)
+                            med.ExtraBloodLoss)
             : 0;
 
     /// <summary>
@@ -1054,8 +1054,7 @@ public sealed partial class FirstAidSystem
         if (c is not { Race: { IsRobot: false } race, Medical: { } med }) return 0;
 
         float capacity = MathF.Max(MedicalState.BloodCapacity(race, c.Stats?.Strength ?? 50, med.HasStatsObject, med.ScaleK, med.ScaleZ), 1);
-        float extraLoss = world.SystemOf<BodySystem>()?.Constants.ExtraBloodLossFromBodyparts ?? 1;
-        return med.FirstAidNeed(race, false, capacity, extraLoss);
+        return med.FirstAidNeed(race, false, capacity, med.ExtraBloodLoss);
     }
 
     /// <summary>

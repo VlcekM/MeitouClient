@@ -134,12 +134,17 @@ public sealed class ItemIcons(GameDatabase database, Func<string, string?> resol
         ColourOf(db, item, material, colourId, playerFaction, null);
 
     /// <summary>
-    /// Resolves a mapped icon colour with any explicit choice made on the item.
+    /// Resolves a mapped icon colour with any explicit choice made on the item. Turning faction dye off on a normally colourable item falls back to
+    /// its own record <c>color</c> (e.g. Thieves' Backpack black) instead of stripping it to undyed.
     /// </summary>
-    static GameRecord? ColourOf(GameDatabase db, GameRecord item, GameRecord? material, string colourId, bool playerFaction, bool? dyeEnabled) =>
-        material?.GetPath("color map") is { Length: > 0 } && (dyeEnabled ?? !ItemColours.IsExempt(item, playerFaction))
-            ? colourId.Length > 0 ? ItemColours.Find(db, colourId) : ItemColours.Of(db, item)
-            : null;
+    static GameRecord? ColourOf(GameDatabase db, GameRecord item, GameRecord? material, string colourId, bool playerFaction, bool? dyeEnabled)
+    {
+        if (material?.GetPath("color map") is not { Length: > 0 }) return null;
+        if (dyeEnabled == false) return ItemColours.HasDontColorise(item) ? null : ItemColours.Of(db, item);
+        if (!(dyeEnabled ?? !ItemColours.IsExempt(item, playerFaction))) return null;
+
+        return colourId.Length > 0 ? ItemColours.Find(db, colourId) : ItemColours.Of(db, item);
+    }
 }
 
 /// <summary>

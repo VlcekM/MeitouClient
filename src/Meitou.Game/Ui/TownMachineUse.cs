@@ -55,21 +55,32 @@ sealed class TownMachineUse(PlayerInterface player)
         float bestT = limit;
         (BuildingPlacement Building, WorldBuildingInfo Info, Vector2[] Hull, float Y)? alone = null;
         (TownPiece Piece, BuildingPlacement House)? inside = null;
+        Simulation.Construction.BuildingSnapshot? campHit = null;
         foreach (var candidate in host.Placement.StaticAlong(ray.Origin, ray.Direction, limit))
         {
             var b = candidate.Placement;
             if (player.LevelEditorPanel.Services?.IsCleared(b.Key) == true) continue;
 
             if (AloneAt(host, ray, candidate, terrain, bestT) is { } hit)
-                (alone, inside, bestT) = ((b, hit.Info, hit.Hull, hit.Y), null, hit.T);
+                (alone, inside, campHit, bestT) = ((b, hit.Info, hit.Hull, hit.Y), null, null, hit.T);
 
             foreach (var piece in host.MachinePieces(b))
             {
-                if (player.BuildingSelection.PieceRayT(ray, b.Key, piece, bestT) is { } t)
-                    (alone, inside, bestT) = (null, (piece, b), t);
+                if (player.BuildingSelection.PieceRayT(ray, b.Key, piece, bestT, terrain) is { } t)
+                    (alone, inside, campHit, bestT) = (null, (piece, b), null, t);
             }
         }
 
+        foreach (var camp in player.Session.CurrentSnapshot.NestBuildings)
+        {
+            var data = player.BuildingSelection.Useable.DataOf(camp.Record);
+            if (data is not { OperableInTown: true } and not { Function: TownBuildings.CorpseDisposalFunction }) continue;
+
+            if (player.BuildingSelection.CampRayT(ray, camp, bestT) is { } t)
+                (alone, inside, campHit, bestT) = (null, null, camp, t);
+        }
+
+        if (campHit is { } campFound) return CampHit(host, campFound, bestT);
         if (inside is { } found) return PieceHit(host, found.Piece, found.House, bestT);
 
         return alone is { } a ? AloneHit(a.Building, a.Info, a.Hull, a.Y, bestT) : null;
@@ -112,6 +123,16 @@ sealed class TownMachineUse(PlayerInterface player)
         var data = player.BuildingSelection.Useable.DataOf(piece.RecordId);
         var shown = BuildingSelection.PieceBuilding(host, piece, house, ProductionSystem.TownWorkPrefix + piece.Id);
         return new Hit(piece.Id, data, data is { Function: TownBuildings.CorpseDisposalFunction }, shown, t);
+    }
+
+    /// <summary>
+    /// The hit on the standing camp building <paramref name="camp"/> (e.g. a nest's or town's public campfire).
+    /// </summary>
+    Hit CampHit(BuildServices host, Simulation.Construction.BuildingSnapshot camp, float t)
+    {
+        var data = player.BuildingSelection.Useable.DataOf(camp.Record);
+        var shown = player.BuildingSelection.CampBuilding(host, camp, ProductionSystem.TownWorkPrefix + camp.Id);
+        return new Hit(camp.Id, data, data is { Function: TownBuildings.CorpseDisposalFunction }, shown, t);
     }
 
     #endregion

@@ -1141,6 +1141,7 @@ public sealed partial class PopulationSystem
         // a made never-made one keeps its squad in Stored
         if (p.Saved is { } saved && p.Stored is null)
         {
+            p.Position = PlatoonPosition(world, squad, p.Position);
             Saving.SavedCharacters.Store(world, saved, p.Position);
             WithheldResidents.Store(squad, null);
         }

@@ -13331,3 +13331,24 @@ msgstr "プレイ中の FEEDBACK ボタン（HUDレイアウト編集で移動�
 
 msgid "Faithful shows only the game's loading screen pictures and replaces tips with the last mod's tips.txt. Meitou also shows mod pictures and merges tips from every enabled mod's tips.txt."
 msgstr "原作準拠ではゲームのロード画像のみ表示し、ヒントは最後の MOD の tips.txt で上書きされます。Meitou では MOD の画像も表示し、有効な全 MOD の tips.txt のヒントを統合します。"
+
+msgid "Storage size:"
+msgstr "保管サイズ:"
+
+msgid "Max capacity:"
+msgstr "最大容量:"
+
+msgid "{1,num} x {2,num}"
+msgstr "{1,num} x {2,num}"
+
+msgid "Ignore"
+msgstr "無視"
+
+msgid "Unignore"
+msgstr "無視を解除"
+
+msgid "ignored"
+msgstr "無視中"
+
+msgid "{1} · ignored"
+msgstr "{1} · 無視中"
