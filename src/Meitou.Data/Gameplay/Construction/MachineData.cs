@@ -402,6 +402,11 @@ public sealed record MachineData
                 or NaturalMineFunction);
 
     /// <summary>
+    /// Only a single-item store fits exactly one stack (<see cref="StorageGrid"/>). Other stores have a grid and no single item capacity.
+    /// </summary>
+    public static int StorageCapacity(int limitCount, float stackBonusMult) => limitCount == 1 ? Math.Max(1, (int)stackBonusMult) : 0;
+
+    /// <summary>
     /// The cells of a building's own inventory. A resource storage whose <c>limit inventory</c> names exactly one item is as big as that item's
     /// <c>inventory footprint</c> (the <c>StorageBuilding</c> constructor <c>FUN_1402a30d0</c>, <c>cmp count, 1</c>; two or more items, or none,
     /// take <c>storage size</c>; Observed), so a storage for steel bars is 6 x 1.

@@ -309,8 +309,8 @@ public sealed record BuildingBuildData
         bool rain = function?.GetInt("function", -1) == MachineData.RainCollectorFunction;
         bool resource = r.GetReferences("snaps to") is [var snap, ..] && db.Find(snap.TargetStringId)?.GetBool("is foliage") == true;
         var (storageW, storageH) = baseData.HasInventory ? MachineData.StorageGrid(db, r) : (0, 0);
-        int capacity = baseData.HasInventory && MachineData.Limits(db, r).Count == 1
-            ? Math.Max(1, (int)RecordReading.Float(r, "stackable bonus mult", 1))
+        int capacity = baseData.HasInventory
+            ? MachineData.StorageCapacity(MachineData.Limits(db, r).Count, RecordReading.Float(r, "stackable bonus mult", 1))
             : 0;
         return baseData with
         {
