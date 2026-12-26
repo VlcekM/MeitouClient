@@ -13277,6 +13277,12 @@ msgstr "Blendet Spieler-Antworten auf reine Roboter-Zeilen aus, wenn der Spreche
 msgid "{1} is offline."
 msgstr "{1} ist offline."
 
+msgid "No NPC break-ins when offline"
+msgstr "Keine NSC-Einbrüche offline"
+
+msgid "NPCs do not bash doors, gates or walls, or pick locks, to enter an offline clan's base."
+msgstr "NSCs schlagen keine Türen, Tore oder Mauern ein und knacken keine Schlösser, um in die Basis eines Offline-Clans einzudringen."
+
 msgid "No war on offline clans"
 msgstr "Kein Krieg gegen Offline-Clans"
 

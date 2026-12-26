@@ -24,6 +24,12 @@ sealed class GameOptions
     public bool NoOfflineRaids { get; set; }
 
     /// <summary>
+    /// Prevent NPCs from breaking into offline factions' buildings, gates or walls (<c>--no-offline-break-ins</c>, default on;
+    /// <see cref="Simulation.ServerScaling.NoOfflineBreakIns"/>).
+    /// </summary>
+    public bool NoOfflineBreakIns { get; set; } = Simulation.ServerScaling.Default.NoOfflineBreakIns;
+
+    /// <summary>
     /// Spawn hostile raids outside the target player outpost after the countdown. Null uses the mode of the running world.
     /// </summary>
     public bool? LocalRaidSpawns { get; set; }
@@ -981,6 +987,7 @@ sealed class GameOptions
           --local-raid-spawns [on|off]  Spawn raids outside player outposts after the countdown (default on in clans only).
           --raid-scaling <outposts|tier|off>  Clans: scale raid size by outpost count (default), by target tier or leave it unchanged.
           --no-offline-raids         Prevent hostile campaigns against offline factions.
+          --no-offline-break-ins [on|off]  Clans: stop NPCs breaking into offline clans' bases (default on).
           --no-offline-war           with --server: prevent declaring war on offline human factions
           --offline-cages-open       with --server: an offline clan's locked cages, poles and peelers do not hold other clans' player characters
           --no-camera-leash          Let clients' cameras leave their squads (by default only admins' may).
@@ -1400,6 +1407,9 @@ sealed class GameOptions
                 break;
             case "--no-offline-raids":
                 g.NoOfflineRaids = true;
+                break;
+            case "--no-offline-break-ins":
+                g.NoOfflineBreakIns = !HasOptionalValue(args, i) || ParseOnOff(Next(), a);
                 break;
             case "--no-offline-war":
                 g.NoOfflineWar = true;
@@ -1952,6 +1962,7 @@ sealed class GameOptions
         {
             FreezeOffline = FreezeOffline,
             NoOfflineRaids = NoOfflineRaids,
+            NoOfflineBreakIns = NoOfflineBreakIns,
             LocalRaidSpawnsOverride = LocalRaidSpawns,
             RaidScaling = RaidScaling,
             NoOfflineWar = NoOfflineWar,

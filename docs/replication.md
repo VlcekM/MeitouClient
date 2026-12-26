@@ -1640,6 +1640,7 @@ Whatever the rules, the characters of players who are not there leave the world 
   door damage, machine work, farm growth and power consumption pause even with another player nearby. Natural deposits outside a player town remain
   mineable when the last miner's faction goes offline.
 - `noOfflineRaids` independently prevents hostile campaigns from targeting offline factions. Active raids retreat on their next manager update.
+- `noOfflineBreakIns` (`--no-offline-break-ins [on|off]`, default on) stops NPCs from bashing doors, gates or walls, or picking or cutting locks, to enter an offline faction's buildings or outposts. It also stops goal `270` from targeting an offline outpost's fortifications. Players are not blocked by this rule; `freezeOffline` still blocks both.
 - `localRaidSpawns` (default Clans only, overridable in both modes) places hostile raids just outside the targeted player outpost when the countdown ends.
   Upcoming Events names the target outpost. Scheduled delays stand.
   Territorial rolls and immediate requests count down the straight-line trip from home at the campaign leader's unloaded speed.
@@ -1792,7 +1793,7 @@ default). The keys older builds kept directly under `multiplayer` (`freezeOfflin
 - **Both modes**: [`spawnTowns`](dedicated-server.md#server-config), `motd`, `noCameraLeash` ("Free camera"), `interactionTime`, `vendorRespawn`, `dailyRestock`,
   `bossRespawn`, `bossLeash`, `bossGuards`, `bossGuardRespawn`, `nestRespawn`, `lootRespawn`, `uniqueRespawn`, `barRecruitRespawn`, `barRecruitDespawn`, `npcRedress`, `blueprintRecovery`, `noTakeovers`, `npcRelationsChange`, `noBossAssassination`, `noRoadBuilding`, `releaseNormalSpeed`, `noVoice`, `voiceRadius`,
   `noMeitouChatHighlight`, `noFeedbackSaves`, `localRaidSpawns`.
-- **Clans only** (they act between factions of different players, of which co-op has one): `freezeOffline`, `noOfflineRaids`, `raidScaling`, `noOfflineWar`, `offlineCagesOpen`,
+- **Clans only** (they act between factions of different players, of which co-op has one): `freezeOffline`, `noOfflineRaids`, `noOfflineBreakIns`, `raidScaling`, `noOfflineWar`, `offlineCagesOpen`,
   `mutualWar`, `pvpZone`, `noSparring`, `sparringXp`, `warOpenReinforcements`, `maxCoalitionFactions`, `bossLootClaimSeconds`, `perPlayerVendorCats`, `noLandlords`,
   `reclaimNotice`, `maxHousesPerTown`, `noPlayerShops`, `localHiddenSlots`, `sharedHiddenSlots`, `chatLocalRadius`, `learnInPlace`. While the Host page's mode is
   Co-op these are greyed, read "Clans only", keep their values and are not passed to the server. With a clans game's save selected (its clans

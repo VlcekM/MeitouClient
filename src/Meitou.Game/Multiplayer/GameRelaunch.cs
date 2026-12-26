@@ -122,7 +122,7 @@ static class GameRelaunch
         {
             string arg = args[i];
             if (DroppedWithValue.Contains(arg)) i++;
-            else if (arg is "--new-game" or "--local-raid-spawns")
+            else if (arg is "--new-game" or "--local-raid-spawns" or "--no-offline-break-ins")
             {
                 if (Host.GameOptions.HasOptionalValue(args, i)) i++;
             }

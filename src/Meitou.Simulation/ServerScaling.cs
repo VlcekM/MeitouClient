@@ -41,6 +41,12 @@ public sealed record ServerScaling
     public bool NoOfflineRaids { get; init; }
 
     /// <summary>
+    /// Prevent NPCs from bashing doors, gates or walls, or picking/cutting locks, to break into an offline faction's buildings or outposts
+    /// (<c>--no-offline-break-ins</c>, default on; docs/replication.md "Server rules").
+    /// </summary>
+    public bool NoOfflineBreakIns { get; init; } = true;
+
+    /// <summary>
     /// Prevent declaring war on (or provoking war against) offline human factions (<c>--no-offline-war</c>; docs/simulation.md "War and peace").
     /// </summary>
     public bool NoOfflineWar { get; init; }

@@ -137,7 +137,7 @@ public sealed partial class LockSystem
 
         // The task itself ends on a broken door or one open or opening and reads no lock (FUN_140348c10); a planner NPC's plan is dropped once
         // its door is unlocked and the planner would open it (72) instead (see PlanDropped).
-        if (door is null || world.Offline.Frozen(door.Owner) || door.DoorBroken
+        if (door is null || world.Offline.StructureProtected(door.Owner, c) || door.DoorBroken
             || door.Motion is DoorMotion.Open or DoorMotion.Opening || PlanDropped(world, door, c)
                 || c.Medical is { Incapacitated: true } || (!c.BashOrdered && !c.BashErrand && next[s].Task != (byte)CharacterTask.Attack)
                         || world.Fixtures.DoorSpotOf(door) is not { } spot)
@@ -371,6 +371,7 @@ public sealed partial class LockSystem
             foreach (var (building, origin, radius, door, spot) in shut)
             {
                 if (Vector2.Distance(target, origin) > radius || Vector2.Distance(me, origin) <= radius) continue;
+                if (world.Offline.StructureProtected(door.Owner, c)) break;
                 if (_doorPlan.PlansBash(world, Combat, s, t, building, door, spot, this))
                 {
                     c.Bashing = door.Id;
@@ -485,6 +486,7 @@ public sealed partial class LockSystem
     DoorWayKind WayIn(World world, CharacterCold c, string building, Vector3 at, Fixture? door, bool order)
     {
         if (IsMine(world, c, building)) return DoorWayKind.Unlock;
+        if (!c.IsPlayer && world.Offline.BreakInBlocked(world.Fixtures.OwnerOf(building))) return DoorWayKind.None;
         if (Factions.ClanShield.ShieldsProperty(world, c, world.Fixtures.OwnerOf(building), at)) return DoorWayKind.None;
         if (Bashes(world, c, building, at)) return DoorWayKind.Bash;
         if (!Restricted(c, order) || door is not { IsGate: false, Lock: { } l }) return DoorWayKind.None;

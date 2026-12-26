@@ -279,7 +279,9 @@ public sealed partial class CombatSystem
     internal static bool StrikeWall(World world, Construction.BuildSite wall, float f, int attacker)
     {
         var line = wall.WallParent is { } parent && world.Buildings.Find(parent) is { } p ? p : wall;
-        if (line.Destroyed || world.Offline.Frozen(line.Owner)) return line.Destroyed;
+        if (line.Destroyed || world.Offline.Frozen(line.Owner)
+                || attacker >= 0 && world.Characters.Cold(attacker) is { IsPlayer: false } && world.Offline.BreakInBlocked(line.Owner))
+            return line.Destroyed;
 
         line.Progress -= Math.Clamp(f * 0.5f, 10, 60) * 0.003f;
         if (line.Progress <= 0)

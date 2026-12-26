@@ -31,6 +31,7 @@ public sealed partial class LockSystem
         foreach (var site in world.Buildings.All)
         {
             if (site.Destroyed || site.WallParent is not null || site.Progress <= 0 || world.Offline.Frozen(site.Owner)
+                    || ignoreFor is { IsPlayer: false } && world.Offline.BreakInBlocked(site.Owner)
                     || construction.Data(site.Record) is not { LinksTogether: true, IsWallGate: false, LinkType: 0 or 3 })
                 continue;
             if (town > 0 && TownLookup.PlayerTownOf(world, site)?.Number != town) continue;
@@ -87,7 +88,7 @@ public sealed partial class LockSystem
     {
         var table = world.Characters;
         ref var n = ref table.Next[s];
-        if (LineOf(world, wallId) is not { Destroyed: false } line || world.Offline.Frozen(line.Owner)
+        if (LineOf(world, wallId) is not { Destroyed: false } line || world.Offline.StructureProtected(line.Owner, c)
                 || world.Buildings.Find(wallId) is not { } wall || c.Medical is { Incapacitated: true }
                 || (!c.BashOrdered && !c.BashErrand && n.Task != (byte)CharacterTask.Attack))
         {

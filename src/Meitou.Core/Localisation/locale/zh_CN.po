@@ -14079,6 +14079,12 @@ msgstr "当说话者既不是机器人也没有安装机械肢体时，隐藏针
 msgid "{1} is offline."
 msgstr "{1}当前离线。"
 
+msgid "No NPC break-ins when offline"
+msgstr "离线时禁止NPC破门而入"
+
+msgid "NPCs do not bash doors, gates or walls, or pick locks, to enter an offline clan's base."
+msgstr "NPC不会破坏门、大门或墙体，也不会撬锁进入离线部族的基地。"
+
 msgid "No war on offline clans"
 msgstr "禁止向离线部族宣战"
 

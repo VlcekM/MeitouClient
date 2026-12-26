@@ -393,6 +393,7 @@ public sealed partial class LockSystem
         // No gate leads there: 270 falls back to a wall of the attacker's region (FUN_1405a3f60), planned through 272 Smashing.
         if (gate is null) return FindWallBasher(world, s, t, c, a);
         if (gate is not { } g || MainGateDoor(world, g.Building) is not { } main) return false;
+        if (world.Offline.StructureProtected(main.Door.Owner, c)) return false;
         if (state == 2 && !c.BashErrand && DoorPlan.AggressiveTowards(world, Combat, c, g.Building, main.Door.Position) <= 1) return false;
 
         // Its own faction's locked gate is unlocked at the leaf, not bashed (see UnlocksOwn).
@@ -427,6 +428,8 @@ public sealed partial class LockSystem
             return (DoorPlan.Entry.Walk, null);
 
         if (gate is not { } g || MainGateDoor(world, g.Building) is not { } main) return (DoorPlan.Entry.Blocked, null);
+        if (world.Characters.Cold(s) is { } actor && world.Offline.StructureProtected(main.Door.Owner, actor))
+            return (DoorPlan.Entry.Blocked, null);
         var entry = ThreadGatePlan().PlansEntry(world, Combat, this, s, to, g.Building, main.Door, main.Spot);
         return (entry, entry == DoorPlan.Entry.Bash ? main.Door.Id : null);
     }

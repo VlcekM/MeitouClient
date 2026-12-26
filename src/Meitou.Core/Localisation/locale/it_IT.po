@@ -13276,6 +13276,12 @@ msgstr "Nasconde le risposte del giocatore alle battute riservate ai robot quand
 msgid "{1} is offline."
 msgstr "{1} è offline."
 
+msgid "No NPC break-ins when offline"
+msgstr "Nessuna effrazione dei PNG offline"
+
+msgid "NPCs do not bash doors, gates or walls, or pick locks, to enter an offline clan's base."
+msgstr "I PNG non sfondano porte, cancelli o mura e non scassinano serrature per entrare nella base di un clan offline."
+
 msgid "No war on offline clans"
 msgstr "Nessuna guerra ai clan offline"
 

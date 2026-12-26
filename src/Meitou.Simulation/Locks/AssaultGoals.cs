@@ -221,6 +221,7 @@ internal sealed class AssaultGoals(LockSystem locks)
         int owner = town.Owner(world, data);
         int player = data.PlayerFactionOf(world);
         if (owner < 0 || owner != player && !world.Players.IsHuman(owner)) return false;
+        if (!cold.IsPlayer && world.Offline.BreakInBlocked(owner)) return false;
 
         return !(cold.Faction >= 0 && data.Relations.Knows(cold.Faction) && data.Relations.IsAlly(cold.Faction, owner));
     }

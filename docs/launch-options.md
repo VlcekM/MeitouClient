@@ -49,6 +49,7 @@ Parsed in `src/Meitou.Game/Host/GameOptions.cs` and `Program.cs`. Any flags not 
 | `--local-raid-spawns [on\|off]` | `on`, `off` | on in clans, off in co-op | [Spawn hostile raids outside player outposts after the countdown](replication.md#server-rules). |
 | `--raid-scaling <mode>` | `outposts`, `tier`, `off` | `outposts` | Clans only. [Scale raid size by the clan's outpost count or the target's tier](replication.md#server-rules). |
 | `--no-offline-raids` | | off | Block hostile campaigns against offline factions and recall active raids. |
+| `--no-offline-break-ins [on\|off]` | `on`, `off` | on | Stop NPCs from bashing doors, gates or walls, or picking/cutting locks, to enter an offline faction's base ([server rules](replication.md#server-rules)). |
 | `--no-offline-war` | | off | With `--server`: block war declarations and unprovoked attacks against offline human factions ([war and peace](simulation.md#war-and-peace)). |
 | `--offline-cages-open` | | off | With `--server`: an offline clan's locked cages, poles and peelers do not hold other clans' player characters ([offline cages](simulation.md#server-scaling)). |
 | `--no-camera-leash` | | off | Let clients' cameras leave their own faction; without it only admins' may ([server rules](replication.md#server-rules)). |

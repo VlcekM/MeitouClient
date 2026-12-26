@@ -13272,6 +13272,12 @@ msgstr "화자가 로봇이 아니고 로봇 사지도 장착하지 않은 경�
 msgid "{1} is offline."
 msgstr "{1}은(는) 오프라인 상태입니다."
 
+msgid "No NPC break-ins when offline"
+msgstr "오프라인 시 NPC 침입 금지"
+
+msgid "NPCs do not bash doors, gates or walls, or pick locks, to enter an offline clan's base."
+msgstr "NPC가 오프라인 클랜의 기지에 들어가기 위해 문, 성문, 성벽을 부수거나 자물쇠를 따지 않습니다."
+
 msgid "No war on offline clans"
 msgstr "오프라인 클랜 선전포고 금지"
 

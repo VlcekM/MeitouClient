@@ -13272,6 +13272,12 @@ msgstr "話者がロボットでも義肢装着者でもない場合、ロボッ
 msgid "{1} is offline."
 msgstr "{1}はオフラインです。"
 
+msgid "No NPC break-ins when offline"
+msgstr "オフライン時のNPC侵入禁止"
+
+msgid "NPCs do not bash doors, gates or walls, or pick locks, to enter an offline clan's base."
+msgstr "NPCはオフラインクランの拠点に入るために扉や門、壁を破壊したり、ピッキングを行ったりしません。"
+
 msgid "No war on offline clans"
 msgstr "オフラインクランへの宣戦布告禁止"
 

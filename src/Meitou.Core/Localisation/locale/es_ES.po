@@ -13276,6 +13276,12 @@ msgstr "Oculta las respuestas del jugador a líneas exclusivas de robots cuando 
 msgid "{1} is offline."
 msgstr "{1} está desconectado."
 
+msgid "No NPC break-ins when offline"
+msgstr "Sin allanamientos de PNJ desconectados"
+
+msgid "NPCs do not bash doors, gates or walls, or pick locks, to enter an offline clan's base."
+msgstr "Los PNJ no golpean puertas, portones ni muros, ni fuerzan cerraduras, para entrar en la base de un clan desconectado."
+
 msgid "No war on offline clans"
 msgstr "Sin guerra contra clanes desconectados"
 

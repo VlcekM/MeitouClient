@@ -13269,6 +13269,12 @@ msgstr "Приховує варіанти відповіді гравця на �
 msgid "{1} is offline."
 msgstr "{1} не в мережі."
 
+msgid "No NPC break-ins when offline"
+msgstr "Заборона зламів НІП поза мережею"
+
+msgid "NPCs do not bash doors, gates or walls, or pick locks, to enter an offline clan's base."
+msgstr "НІП не ламають двері, ворота й стіни та не зламують замки, щоб проникнути на базу клану не в мережі."
+
 msgid "No war on offline clans"
 msgstr "Заборона війн проти кланів не в мережі"
 

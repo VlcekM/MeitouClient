@@ -13276,6 +13276,12 @@ msgstr "Masque les réponses du joueur aux répliques réservées aux robots lor
 msgid "{1} is offline."
 msgstr "{1} est hors ligne."
 
+msgid "No NPC break-ins when offline"
+msgstr "Pas d'effractions de PNJ hors ligne"
+
+msgid "NPCs do not bash doors, gates or walls, or pick locks, to enter an offline clan's base."
+msgstr "Les PNJ ne défoncent pas les portes, portails ou murs et ne crochètent pas les serrures pour entrer dans la base d'un clan hors ligne."
+
 msgid "No war on offline clans"
 msgstr "Pas de guerre contre les clans hors ligne"
 

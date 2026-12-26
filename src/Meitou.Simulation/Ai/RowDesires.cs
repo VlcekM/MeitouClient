@@ -447,6 +447,7 @@ internal sealed class RowDesires(AiSystem ai)
 
         int owner = town.Owner(world, _ai.Data);
         if (owner < 0 || !_ai.Data.IsPlayerFaction(world, owner)) return 0;
+        if (!ask.Cold.IsPlayer && world.Offline.BreakInBlocked(owner)) return 0;
 
         var relations = _ai.Data.Relations;
         bool ally = ask.Cold.Faction >= 0 && relations.Knows(ask.Cold.Faction) && relations.IsAlly(ask.Cold.Faction, owner);

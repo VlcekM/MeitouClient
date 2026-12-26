@@ -13692,6 +13692,12 @@ msgstr "Oculta as respostas do jogador a falas exclusivas de robôs quando quem 
 msgid "{1} is offline."
 msgstr "{1} está offline."
 
+msgid "No NPC break-ins when offline"
+msgstr "Sem invasões de NPCs offline"
+
+msgid "NPCs do not bash doors, gates or walls, or pick locks, to enter an offline clan's base."
+msgstr "NPCs não arrombam portas, portões ou muros nem forçam fechaduras para entrar na base de um clã offline."
+
 msgid "No war on offline clans"
 msgstr "Sem guerra contra clãs offline"
 

@@ -13280,6 +13280,12 @@ msgstr "Скрывает варианты ответа игрока на реп�
 msgid "{1} is offline."
 msgstr "{1} не в сети."
 
+msgid "No NPC break-ins when offline"
+msgstr "Запрет взломов НПС вне сети"
+
+msgid "NPCs do not bash doors, gates or walls, or pick locks, to enter an offline clan's base."
+msgstr "НПС не ломают двери, ворота и стены и не взламывают замки, чтобы проникнуть на базу клана не в сети."
+
 msgid "No war on offline clans"
 msgstr "Запрет войн против кланов не в сети"
 
