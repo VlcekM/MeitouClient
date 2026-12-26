@@ -64,6 +64,7 @@ public static class ResidentRuins
                     }
 
                     LayOut(levels, b, t);
+                    OwnFurniture(db, levels, b, t);
                     homes.Add(b);
                 }
 
@@ -115,6 +116,15 @@ public static class ResidentRuins
         levels.ResidentRestored.Remove(b.Key);
         levels.ResidentRuined.Add(b.Key);
         return true;
+    }
+
+    /// <summary>
+    /// Housing hands a home to the faction its residents' template names (<c>FUN_140552140</c>) before its interior is made, so its furniture takes
+    /// that faction's building swaps instead of the town's (docs/game/factions-squads-towns.md "Building swaps").
+    /// </summary>
+    static void OwnFurniture(GameDatabase db, WorldLevelData levels, TownBuilding b, SquadTemplate t)
+    {
+        if (levels.FurnitureOwners is { } owners && t.Faction is { } id && db.Find(id) is { Type: Fcs.FcsRecordType.Faction }) owners[b.Key] = id;
     }
 
     /// <summary>

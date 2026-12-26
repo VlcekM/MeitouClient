@@ -161,7 +161,7 @@ public static class ScriptCommandRules
                 GiveItems(items, cold, give);
                 break;
             case ScriptRemoveItems remove:
-                RemoveItems(items, cold, remove);
+                RemoveItems(data, items, cold, remove);
                 break;
             case ScriptAmputate amputate:
                 if (data is not null) LimbSurgery.Amputate(world, data, amputate.Character, amputate.Limb);
@@ -213,21 +213,25 @@ public static class ScriptCommandRules
     }
 
     /// <summary>
-    /// Removes the asked items from the character's inventory, one at a time, while any matches.
+    /// Removes the asked items from the character's inventory, one at a time, while any matches, and re-dresses it when a worn one went.
     /// </summary>
-    static void RemoveItems(ItemFactory? items, CharacterCold cold, ScriptRemoveItems remove)
+    static void RemoveItems(PopulationData? data, ItemFactory? items, CharacterCold cold, ScriptRemoveItems remove)
     {
         if (cold.Inventory is not { } inventory) return;
         if (string.IsNullOrEmpty(remove.Item)) return;
 
         int left = Math.Clamp(remove.Count, 1, MaxRemoveCount);
+        bool worn = false;
         while (left > 0)
         {
             ItemInstance? match = FindItem(items, inventory, remove.Item);
             if (match is null || !inventory.RemoveOne(match)) break;
 
+            worn |= InventoryCommands.IsEquipmentSection(match.Section);
             left--;
         }
+
+        if (worn && data is not null) new CharacterAssembly(data).RefreshEquipment(cold);
     }
 
     /// <summary>

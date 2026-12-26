@@ -10,7 +10,8 @@ namespace Meitou.Simulation.Saving;
 /// original's Blackboard <c>+0x138</c> and <c>+0x140</c>), on its PLATOON record as the handle <c>currenttown</c> (the null handle for none; a
 /// nest's type-85 handle in one) and the float <c>towntime</c>: written by <c>FUN_14026c2d0</c> and read by <c>FUN_140272c20</c> (<b>Verified</b>,
 /// docs/formats/save.md "Platoon blackboard"). A clan's outpost, which has no handle, is written as the null handle with its instance id beside it
-/// (<see cref="ClanOutpostKeys"/>).
+/// (<see cref="ClanOutpostKeys"/>). Beside them the running bar package's <c>mission town</c> (<c>FUN_140269640</c> / <c>FUN_140269790</c>,
+/// <b>Verified</b>), so a homeless caravan saved on its way goes on to its town (<see cref="Blackboard.HeldMission"/>).
 /// </summary>
 public sealed record CurrentTownSave(Hand Town, double Since)
 {
@@ -25,6 +26,17 @@ public sealed record CurrentTownSave(Hand Town, double Since)
     internal string? Outpost { get; init; }
 
     /// <summary>
+    /// The running package's <c>mission town</c> as the save names it (the null handle for none); null while a contract runs, whose own it is
+    /// (<see cref="AiSave"/>).
+    /// </summary>
+    internal Hand? Mission { get; init; }
+
+    /// <summary>
+    /// The package that ran (<c>currentPackage</c>), whose <see cref="Mission"/> it is; null for none.
+    /// </summary>
+    internal string? Package { get; init; }
+
+    /// <summary>
     /// What the record holds; null when it holds neither key.
     /// </summary>
     public static CurrentTownSave? Read(FcsRecord platoon)
@@ -34,6 +46,8 @@ public sealed record CurrentTownSave(Hand Town, double Since)
         return new CurrentTownSave(Hand.Read(platoon, TownKey), platoon.Floats.GetValueOrDefault(SinceKey))
         {
             Outpost = ClanOutpostKeys.Read(platoon, TownKey),
+            Mission = platoon.Strings.GetValueOrDefault(AiSave.ContractKey) is { Length: > 0 } ? null : Hand.Read(platoon, AiSave.MissionTownKey),
+            Package = platoon.Strings.GetValueOrDefault("currentPackage") is { Length: > 0 } package ? package : null,
         };
     }
 
@@ -110,6 +124,11 @@ public sealed record CurrentTownSave(Hand Town, double Since)
         h.Add(Town.Cs);
         h.Add(Since);
         if (Outpost is not null) h.Add(Rng.StableHash(Outpost));
+        if (Mission is { IsNull: false } mission)
+        {
+            h.Add(mission.C);
+            h.Add(mission.Cs);
+        }
     }
 
     /// <summary>

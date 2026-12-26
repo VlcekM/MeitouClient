@@ -5454,18 +5454,28 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
             (squad.StayTown, squad.StaySince) = (CampaignTown.None, 0);
         }
 
+        if (squad.StayMission is { } mission) squad.Ai.HeldMission = CampaignTown.OfSite(mission);
+        squad.StayMission = null;
+
         // The town and arrival hour its platoon's save record held, for the first squad in it since the load, made from the save's characters or
         // from its template (FUN_140272c20 reads currenttown and towntime into the platoon's blackboard).
         if (squad.PlatoonId >= 0 && world.Platoons.Find(squad.PlatoonId) is { SavedTown: { } stay } platoon)
         {
-            if (world.Saved is { } placed) stay.Apply(squad.Ai, h => Saving.CurrentTownSave.TownOf(world, placed, h), world);
+            if (world.Saved is { } placed)
+            {
+                stay.Apply(squad.Ai, h => Saving.CurrentTownSave.TownOf(world, placed, h), world);
+                if (stay.Mission is { } hand && stay.Package is { } ran && data.Ai.Package(ran) is { } bar && PackageClasses.IsBar(PackageClasses.Of(bar.Signal)))
+                    squad.Ai.HeldMission = Saving.CurrentTownSave.TownOf(world, placed, hand);
+            }
+
             platoon.SavedTown = null;
         }
 
         // Likewise the stay a wild or travelling platoon left the world with.
         if (squad.PlatoonId >= 0 && world.Platoons.Find(squad.PlatoonId) is { Stay: { } kept } away)
         {
-            (squad.Ai.InTown, squad.Ai.InTownSince) = kept;
+            if (!kept.Town.IsNone) (squad.Ai.InTown, squad.Ai.InTownSince) = kept;
+            if (kept.Mission is { } site) squad.Ai.HeldMission = CampaignTown.OfSite(site);
             away.Stay = null;
         }
 
@@ -5932,6 +5942,7 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
                 case PackageClass.BarOutdoors:
                 case PackageClass.CannibalsAtHome:
                     if (TownPosition(_world, _squad) is { } at) board.MissionTown = SquadTown.StartBarTown(_world, _system.Data, _squad, board, at);
+                    board.HeldMission = null;
                     if (kind == PackageClass.CannibalsAtHome || !AsksForTable(package)) break;
 
                     // A squad away from its town whose bar town is not loaded takes no table yet: the original's start needs the town's zone

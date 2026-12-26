@@ -436,7 +436,7 @@ internal sealed class AssaultGoals(LockSystem locks)
     static void WalkThere(World world, int slot, CharacterCold c, string id, bool isWall)
     {
         var from = Flat(world.Characters.Next[slot].Position);
-        var goal = isWall ? WallGoal(world, id, from) : GateGoal(world, id, from);
+        var goal = isWall ? WallGoal(world, id, from) : GateGoal(world, id, world.Characters.Next[slot].Position);
         var walk = new TaskRequest(CharacterTask.GoTo, TaskType.SmashBuilding, TaskSource.Goal)
         {
             Goal = goal,
@@ -451,10 +451,12 @@ internal sealed class AssaultGoals(LockSystem locks)
     /// The stand spot <see cref="LockSystem.BashStandOff"/> out from gate door <paramref name="id"/>'s leaf on the side of
     /// <paramref name="from"/>, as the bash loop walks to; the door's position without a leaf.
     /// </summary>
-    static Vector2 GateGoal(World world, string id, Vector2 from)
+    static Vector2 GateGoal(World world, string id, Vector3 from)
     {
         var door = world.Fixtures.Find(id)!;
-        return world.Fixtures.DoorSpotOf(door) is { } spot ? LockSystem.GateStandSpot(spot, from) : Flat(door.Position);
+        return world.Fixtures.DoorSpotOf(door) is { } spot
+            ? LockSystem.GateStandSpot(world.SystemOf<LockSystem>()?.Regions, door.Building, spot, from)
+            : Flat(door.Position);
     }
 
     /// <summary>

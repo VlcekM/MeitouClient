@@ -1799,20 +1799,25 @@ public sealed unsafe class WaterRenderer : IDisposable
             vec2 nDx = dFdx(n.xz), nDy = dFdy(n.xz);
             // Biome floating algae and scum (flowmap.b * scumNormal.a, scumAlbedo.a = gloss, per-biome texture array layer in uScumIndex.r).
             // Footprints from the plane's own derivatives: inside these branches implicit ones are undefined along a patch's edge.
-            if (fScum && pb.w > 0.0)
+            // The repeats per world unit are one biome's own (the index map's), never blended over biomes: times the world position (some 1e5 units)
+            // a scale that changes across a border squeezes tens of tiles into it, drawn as stripes along the border.
+            if (fScum)
             {
                 vec2 mapDx = dpx / (2.0 * uHalfWorld), mapDy = dpy / (2.0 * uHalfWorld);
                 float flowB = textureGrad(uFlowMap, map, mapDx, mapDy).b;
                 vec4 scIdx = textureGrad(uScumIndex, map, mapDx, mapDy);
-                float slot = floor(scIdx.r * 255.0 + 0.5);
-                if (flowB > 0.01 && slot >= 1.0 && scIdx.g > 0.01)
+                float slot = floor(scIdx.r * 255.0 + 0.5), repeats = scIdx.a * 255.0 / (4.0 * 5000.0);
+                if (flowB > 0.01 && slot >= 1.0 && repeats > 0.0)
                 {
+                    // The biome's weight fades between the map's texels (288 units), as the blend map's own does; the layer is the nearest texel's.
+                    vec4 cell = exactCell(vec2(textureSize(uScumIndex, 0)), map);
+                    float scumWeight = exactBlend(textureGather(uScumIndex, cell.xy, 1), cell.zw);
                     float layer = slot - 1.0;
-                    vec2 scumUv = p * pb.w + n.xz * (scIdx.b * 0.12);
-                    vec2 scumDx = dpx * pb.w + nDx * (scIdx.b * 0.12), scumDy = dpy * pb.w + nDy * (scIdx.b * 0.12);
+                    vec2 scumUv = p * repeats + n.xz * (scIdx.b * 0.12);
+                    vec2 scumDx = dpx * repeats + nDx * (scIdx.b * 0.12), scumDy = dpy * repeats + nDy * (scIdx.b * 0.12);
                     vec4 sc = textureGrad(uScumMap, vec3(scumUv, layer), scumDx, scumDy);
                     vec4 snTex = textureGrad(uScumNormal, vec3(scumUv, layer), scumDx, scumDy);
-                    HALF float scumMask = clamp(flowB * snTex.a * scIdx.g, 0.0, 1.0) * (1.0 - smoothstep(2500.0, 5000.0, dist));
+                    HALF float scumMask = clamp(flowB * snTex.a * scumWeight * (1.0 - sea), 0.0, 1.0) * (1.0 - smoothstep(2500.0, 5000.0, dist));
                     if (scumMask > 0.004)
                     {
                         // Kenshi's scum diffuse textures are stored as dark linear values (water.material reads them without sRGB decode).
@@ -3373,7 +3378,7 @@ public sealed unsafe class WaterRenderer : IDisposable
         internal List<byte[]> ScumDiffuseLayers = [], ScumNormalLayers = [];
 
         /// <summary>
-        /// Per-blend-pixel RGBA8 scum lookup: R = 1-based layer (0 none), G = active scum biome weight, B = scum distortion.
+        /// Per-blend-pixel RGBA8 scum lookup: R = 1-based layer (0 none), G = active scum biome weight, B = scum distortion, A = scale × 4.
         /// </summary>
         internal byte[]? ScumIndex;
 
@@ -3424,9 +3429,9 @@ public sealed unsafe class WaterRenderer : IDisposable
     static Vector4 ParamsAOf(BiomeWater w) => new(w.Scale.X, w.Scale.Y, w.InvStrength, w.InvOpacity);
 
     /// <summary>
-    /// The second water parameter vector (gloss, glow, distortion, scum repeats per world unit when the biome declares a scum texture).
+    /// The second water parameter vector (gloss, glow, distortion, 0). The scum's scale is in the scum index map: it cannot be blended.
     /// </summary>
-    static Vector4 ParamsBOf(BiomeWater w) => new(w.Gloss, w.Glow, w.Distortion.X, w.ScumMap is not null ? (w.Scale.Z + w.Scale.W) * 0.5f : 0f);
+    static Vector4 ParamsBOf(BiomeWater w) => new(w.Gloss, w.Glow, w.Distortion.X, 0);
 
     /// <summary>
     /// The CPU part of <see cref="Create"/>, on any thread (it makes no GPU resource).
@@ -3634,17 +3639,19 @@ public sealed unsafe class WaterRenderer : IDisposable
 
     /// <summary>
     /// Bakes a per-blend-pixel RGBA8 scum lookup (R = dominant 1-based scum layer or 0, G = total weight of active scum biomes, B = wave
-    /// distortion scaled into 0..1) so every biome renders its own scum map without seams across biome borders.
+    /// distortion scaled into 0..1, A = the dominant biome's mean scum scale in quarters, 0.25 to 63.75) so every biome renders its own scum map
+    /// without seams across biome borders. A pixel without scum beside one with it takes its layer at weight 0, so the weight can fade out over it.
     /// </summary>
     static byte[] BakeScumIndex(BlendInfoFile info, int width, int height, byte[] blend, Dictionary<uint, BiomeWater> water,
         Dictionary<uint, byte> scumSlots)
     {
-        var result = new byte[width * height * 4];
+        var baked = new byte[width * height * 4];
         int ppx = width / info.Cells, ppz = height / info.Cells;
         Parallel.For(0, height, y =>
         {
             Span<byte> cellSlot = stackalloc byte[BlendInfoFile.SlotsPerCell];
             Span<float> cellDist = stackalloc float[BlendInfoFile.SlotsPerCell];
+            Span<byte> cellScale = stackalloc byte[BlendInfoFile.SlotsPerCell];
             int cz = y / ppz, cell = -1;
             for (int x = 0; x < width; x++)
             {
@@ -3655,7 +3662,9 @@ public sealed unsafe class WaterRenderer : IDisposable
                     {
                         uint biome = info.Slot(cell, cz, k);
                         cellSlot[k] = biome != 0 && scumSlots.TryGetValue(biome, out byte s) ? s : (byte)0;
-                        cellDist[k] = cellSlot[k] > 0 && water.TryGetValue(biome, out var bw) ? bw.Distortion.Y : 0f;
+                        var bw = cellSlot[k] > 0 ? water.GetValueOrDefault(biome) : null;
+                        cellDist[k] = bw?.Distortion.Y ?? 0f;
+                        cellScale[k] = bw is null ? (byte)0 : ScumScale(bw);
                     }
                 }
 
@@ -3663,23 +3672,47 @@ public sealed unsafe class WaterRenderer : IDisposable
                 int w0 = blend[o], w1 = blend[o + 1], w2 = blend[o + 2], w3 = blend[o + 3], w4 = Math.Max(0, 255 - (w0 + w1 + w2 + w3));
                 ReadOnlySpan<int> ws = [w0, w1, w2, w3, w4];
                 int bestW = 0, scumSum = 0;
-                byte bestSlot = 0;
+                byte bestSlot = 0, bestScale = 0;
                 float bestDist = 0f;
                 for (int k = 0; k < BlendInfoFile.SlotsPerCell; k++)
                 {
                     if (cellSlot[k] == 0 || ws[k] <= 0) continue;
                     scumSum += ws[k];
-                    if (ws[k] > bestW) (bestW, bestSlot, bestDist) = (ws[k], cellSlot[k], cellDist[k]);
+                    if (ws[k] > bestW) (bestW, bestSlot, bestDist, bestScale) = (ws[k], cellSlot[k], cellDist[k], cellScale[k]);
                 }
 
-                result[o] = bestSlot;
-                result[o + 1] = (byte)Math.Min(scumSum, 255);
-                result[o + 2] = (byte)Math.Clamp((int)(bestDist * 255f + 0.5f), 0, 255);
-                result[o + 3] = 255;
+                baked[o] = bestSlot;
+                baked[o + 1] = (byte)Math.Min(scumSum, 255);
+                baked[o + 2] = (byte)Math.Clamp((int)(bestDist * 255f + 0.5f), 0, 255);
+                baked[o + 3] = bestScale;
+            }
+        });
+
+        var result = (byte[])baked.Clone();
+        Parallel.For(0, height, y =>
+        {
+            for (int x = 0; x < width; x++)
+            {
+                int o = (y * width + x) * 4, best = -1;
+                if (baked[o] != 0) continue;
+
+                for (int v = Math.Max(y - 1, 0); v <= Math.Min(y + 1, height - 1); v++)
+                    for (int u = Math.Max(x - 1, 0); u <= Math.Min(x + 1, width - 1); u++)
+                    {
+                        int q = (v * width + u) * 4;
+                        if (baked[q] != 0 && (best < 0 || baked[q + 1] > baked[best + 1])) best = q;
+                    }
+                if (best >= 0) (result[o], result[o + 2], result[o + 3]) = (baked[best], baked[best + 2], baked[best + 3]);
             }
         });
         return result;
     }
+
+    /// <summary>
+    /// The mean scum scale of <paramref name="w"/> (tiles per <see cref="BiomeWater.ScaleUnit"/>) in quarters, as the scum index map holds it.
+    /// </summary>
+    static byte ScumScale(BiomeWater w) =>
+        (byte)Math.Clamp((int)MathF.Round((w.Scale.Z + w.Scale.W) * 0.5f * BiomeWater.ScaleUnit * 4), 1, 255);
 
     #endregion
 

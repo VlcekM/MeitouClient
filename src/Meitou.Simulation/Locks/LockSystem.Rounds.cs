@@ -383,8 +383,9 @@ public sealed partial class LockSystem : IStateHashed, Player.IDutyRelease, IDut
     /// LOCATION_IS_ACCESSIBLE (<c>FUN_1405a2710</c>: false in a building with no open door when the destination is elsewhere), whose provider 84
     /// walks to the door here (83) and opens it through 74, which needs it unlocked (!55); only 80 Unlocking door here (list B 70
     /// <c>isObjectMine</c>) or 287 Bashing door gives that. A walker inside whose walk leads out (the paths stop at the shut doors) takes the
-    /// building's door its way (<see cref="StartDoorWay"/>); one without a way is not walked out (<see cref="CanLeave"/>). Looks at every
-    /// <paramref name="step"/>th slot from <paramref name="first"/>.
+    /// building's door its way (<see cref="StartDoorWay"/>); one without a way is not walked out (<see cref="CanLeave"/>). One whose walk found no
+    /// path because a gate on the way is shut takes that gate (<see cref="GateOnTheWay"/>). Looks at every <paramref name="step"/>th slot from
+    /// <paramref name="first"/>.
     /// </summary>
     void LeaveSweep(World world, int first, int step)
     {
@@ -403,7 +404,7 @@ public sealed partial class LockSystem : IStateHashed, Player.IDutyRelease, IDut
                 continue;
             }
 
-            if (ShutIn(world, s) is not { } door) continue;
+            if ((ShutIn(world, s) ?? GateOnTheWay(world, s)) is not { } door) continue;
 
             ref var n = ref table.Next[s];
             StartDoorWay(world, s, door, n.Goal, n.Mode);

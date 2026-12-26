@@ -118,12 +118,17 @@ internal static class SquadTown
     /// The mission town a homeless squad's bar package keeps from its start (<c>FUN_1402932d0</c> writes the town of <c>FUN_1402916b0</c>,
     /// <b>Verified</b>): the placed town it stands in, else the nearest TOWN (type 2) of a faction not hostile to the squad's, else the nearest
     /// type 0. -1: none of them, a squad in an outpost or a nest (which no site names), or one with a home (<see cref="BarTown"/> reads that
-    /// itself).
+    /// itself). For a squad that comes back the town its platoon held (<see cref="Blackboard.HeldMission"/>) goes over that, as the original's load
+    /// puts the saved hand over the start's (<c>FUN_140272c20</c>, <c>FUN_140269790</c>, <b>Verified</b>). A save from before Meitou wrote it names
+    /// none: the squad then does not stay in a nest it may only have been passing (engine choice).
     /// </summary>
     internal static int StartBarTown(World world, PopulationData data, Squad squad, Blackboard board, Vector3 at)
     {
         if (!Home(world, squad, board).IsNone) return -1;
-        if (!board.InTown.IsNone) return board.InTown.Site;
+        if (board.HeldMission is { Site: >= 0 } held) return held.Site;
+
+        bool passing = board.HeldMission is { IsNone: true } && board.InTown.Nest > 0;
+        if (!board.InTown.IsNone && !passing) return board.InTown.Site;
 
         var here = new Vector2(at.X, at.Z);
         int town = SlaveShipping.NearestTown(data, here, squad.Faction, TownType.Town);

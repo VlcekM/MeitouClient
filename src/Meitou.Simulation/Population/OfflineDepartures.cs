@@ -291,8 +291,9 @@ sealed class OfflineDepartures
     /// <summary>
     /// Fills <see cref="_threatened"/>: the waiting characters an awake character of another faction fights (<see cref="CombatSystem.TargetOf"/>),
     /// or regards as an enemy while it aims its task at them or stands within <see cref="DangerRadius"/>. A character that itself has no present
-    /// player threatens only whom it fights: two logged-off clans beside each other do not keep each other in the world. An active fighter or hostile
-    /// task target refreshes <see cref="CharacterCold.CombatEndedTick"/> so the combat logout timer runs after the threat breaks off.
+    /// player threatens only whom it fights: two logged-off clans beside each other do not keep each other in the world; nor does a prisoner, which
+    /// can neither move nor fight. An active fighter or hostile task target refreshes <see cref="CharacterCold.CombatEndedTick"/> so the combat logout
+    /// timer runs after the threat breaks off.
     /// </summary>
     void FindThreatened(World world, PopulationData data)
     {
@@ -312,14 +313,14 @@ sealed class OfflineDepartures
 
             int fights = combat?.TargetOf(x, prev[x].Generation).Slot ?? -1;
             int aims = other.Running is { Target.IsNone: false } running ? running.Target.Slot : -1;
-            bool away = other.IsPlayer && Unattended(other);
+            bool harmless = other.IsImprisoned || other.IsPlayer && Unattended(other);
             foreach (int slot in _waiting)
             {
                 var cold = table.Cold(slot)!;
                 if (cold.Faction == other.Faction) continue;
 
                 bool directFight = slot == fights;
-                bool hostileAim = !away && slot == aims && CharacterFacts.RegardsEnemy(world, memory, data.Relations, x, other, slot, cold, true);
+                bool hostileAim = !harmless && slot == aims && CharacterFacts.RegardsEnemy(world, memory, data.Relations, x, other, slot, cold, true);
                 if (directFight || hostileAim)
                 {
                     cold.CombatEndedTick = world.Tick;
@@ -330,7 +331,7 @@ sealed class OfflineDepartures
                 if (_threatened.Contains(slot)) continue;
 
                 bool near = Vector3.DistanceSquared(prev[x].Position, prev[slot].Position) <= DangerRadius * DangerRadius;
-                if (!away && near && CharacterFacts.RegardsEnemy(world, memory, data.Relations, x, other, slot, cold, true))
+                if (!harmless && near && CharacterFacts.RegardsEnemy(world, memory, data.Relations, x, other, slot, cold, true))
                     _threatened.Add(slot);
             }
         }

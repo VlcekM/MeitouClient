@@ -1,6 +1,9 @@
 using System.Numerics;
 using Meitou.Data;
+using Meitou.Data.Gameplay.Ai;
+using Meitou.Simulation.Ai;
 using Meitou.Simulation.Factions;
+using Meitou.Simulation.Movement;
 using Meitou.Simulation.Population;
 
 namespace Meitou.Simulation.Locks;
@@ -245,6 +248,32 @@ public sealed partial class LockSystem
     }
 
     /// <summary>
+    /// The door of the shut gate an NPC's walk has to go through: every walk row's list B has 90, whose provider 122 Open gate finds the first gate
+    /// on the route that is not open and needs it unlocked (!54), which 78 Unlocking door gives at a gate of its own (70 <c>isObjectMine</c>;
+    /// <b>Verified</b>, row table). Null when its walk did find a path, for a patroller (<see cref="Patrols"/>), at a locked gate of another
+    /// faction (bashing one is the fights' and the raids'), while someone already works the gate, or while its owner is frozen offline. A goal up on
+    /// the walls counts as inside its town (<see cref="AssaultGoals.TownCodeAt"/>), as the fights take a gunner there.
+    /// </summary>
+    Fixture? GateOnTheWay(World world, int s)
+    {
+        ref var n = ref world.Characters.Next[s];
+        if (Regions is null || n.Task != (byte)CharacterTask.GoTo) return null;
+        if (world.Characters.Cold(s) is not { PathFailed: true, IsPlayer: false } c) return null;
+        if (c.InCombat || Patrols(c) || Busy(world.Characters.IdOf(s)) || !TaskStart.Eligible(world, c, TaskType.OpenDoor)) return null;
+
+        bool onFloor = c.GoalHeightAt == n.Goal && !float.IsNaN(c.GoalHeight);
+        var to = new Vector3(n.Goal.X, onFloor ? c.GoalHeight : n.Position.Y, n.Goal.Y);
+        int a = AssaultGoals.CodeOrNear(Regions, n.Position), b = Regions.CodeAt(to);
+        if (b < 0) b = AssaultGoals.TownCodeAt(world, Regions, to);
+        if (RouteState(world, a, b, Flat(n.Position), out var gate) is not (2 or 3) || gate is not { } shut) return null;
+        if (MainGateDoor(world, shut.Building) is not { } main || Targeted(shut.Building) || Worked(world, main.Door.Id)) return null;
+        if (world.Offline.Frozen(main.Door.Owner)) return null;
+
+        bool locked = main.Door.Lock is { EffectivelyLocked: true };
+        return locked && WayThrough(world, s, shut.Building, main.Door) != DoorWayKind.Unlock ? null : main.Door;
+    }
+
+    /// <summary>
     /// Whether an attacker in <paramref name="s"/> reaches target <paramref name="t"/> only by bashing a gate or wall: locked route (state 3),
     /// closed unlocked gate for a bandit-level attacker (state 2, aggression above 1), or a turret gunner on a wall behind closed fortifications
     /// after the walk failed.
@@ -473,15 +502,24 @@ public sealed partial class LockSystem
     internal static bool DrawWeaponForBash(CharacterCold c) => DrawForBash(c);
 
     /// <summary>
-    /// The spot <see cref="BashStandOff"/> out from a gate's leaf on the walker's side (a gate has no inside to be away from).
+    /// The spot <see cref="BashStandOff"/> out from the leaf of gate <paramref name="building"/> on the walker's side (a gate has no inside to be
+    /// away from): the side whose ground has the walker's gate code, since one outside the wall can stand past the plane of the gate; without
+    /// codes that tell the sides apart, the side of that plane it stands on.
     /// </summary>
-    internal static Vector2 GateStandSpot(DoorSpot spot, Vector2 walker)
+    internal static Vector2 GateStandSpot(IGateRegions? regions, string building, DoorSpot spot, Vector3 walker)
     {
+        var from = Flat(walker);
+        if (regions?.SidesOf(building) is { } sides && regions.CodeAt(walker) is >= 0 and var code)
+        {
+            bool first = regions.CodeAt(sides.First) == code, second = regions.CodeAt(sides.Second) == code;
+            if (first != second) from = Flat(first ? sides.First : sides.Second);
+        }
+
         var n = new Vector2(spot.Normal.X, spot.Normal.Z);
         if (n.LengthSquared() < 1e-6f) n = Vector2.UnitY;
         n = Vector2.Normalize(n);
         var centre = Flat(spot.Centre);
-        if (Vector2.Dot(walker - centre, n) < 0) n = -n;
+        if (Vector2.Dot(from - centre, n) < 0) n = -n;
         return centre + n * BashStandOff;
     }
 }

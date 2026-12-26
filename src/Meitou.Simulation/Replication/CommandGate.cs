@@ -38,6 +38,11 @@ public sealed class CommandGate(CommandWire wire)
     readonly Queue<(string Player, long At)> _restarts = new();
 
     /// <summary>
+    /// The real milliseconds between two restarts of one player.
+    /// </summary>
+    const long RestartInterval = 300_000;
+
+    /// <summary>
     /// The most ticks ahead of the world's a remote command may be timed (10 ticks, a third of a second at 30 ticks a second): enough for the jitter
     /// a client's send time has, too few to hoard commands.
     /// </summary>
@@ -63,27 +68,32 @@ public sealed class CommandGate(CommandWire wire)
         var guarded = Allowed(world, seat, command, admin, out var verdict);
         if (guarded is null) return verdict;
 
-        if (guarded is RestartClanCommand && !AllowRestart(seat.MemberKey)) return CommandVerdict.Refused;
+        if (guarded is RestartClanCommand && RestartWait(seat.MemberKey) is > 0 and var wait)
+        {
+            world.Post(command, Loc.Tr("You restarted less than five minutes ago. You can restart again in {1,num} seconds.", wait));
+            return CommandVerdict.Refused;
+        }
 
         admitted = Clamped(world, guarded);
         return CommandVerdict.Accepted;
     }
 
     /// <summary>
-    /// Rate-limits remote restarts before enqueueing, independent of pausing, game speed and client timestamps.
+    /// Rate-limits remote restarts before enqueueing, independent of pausing, game speed and client timestamps: the real seconds
+    /// <paramref name="player"/> has yet to wait, or 0 when it may restart now (which counts as its restart).
     /// </summary>
-    bool AllowRestart(string player)
+    int RestartWait(string player)
     {
         long now = Environment.TickCount64;
-        while (_restarts.TryPeek(out var oldest) && now - oldest.At >= 300_000) _restarts.Dequeue();
+        while (_restarts.TryPeek(out var oldest) && now - oldest.At >= RestartInterval) _restarts.Dequeue();
 
         foreach (var request in _restarts)
         {
-            if (request.Player == player) return false;
+            if (request.Player == player) return (int)((RestartInterval - (now - request.At) + 999) / 1000);
         }
 
         _restarts.Enqueue((player, now));
-        return true;
+        return 0;
     }
 
     /// <summary>
