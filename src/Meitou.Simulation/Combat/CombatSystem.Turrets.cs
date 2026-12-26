@@ -633,7 +633,7 @@ public sealed partial class CombatSystem
 
                 bool hostile = relations.Knows(oc.Faction) && relations.Record(oc.Faction).DefaultRelation < FactionRelations.HostileThreshold;
                 int their = read[o].TargetSlot;
-                bool attacksFriend = their >= 0 && their < prev.Length && prev[their].Alive
+                bool attacksFriend = their >= 0 && their < prev.Length && prev[their].Alive && prev[their].Generation == read[o].TargetGeneration
                     && table.Cold(their) is { } victim && victim.Faction == gc.Faction;
                 if (!hostile && !attacksFriend || !senses.Holds(table, o, SenseTag.Neutral, out float seen)) continue;
                 if (!senses.Threatens(world, g, gc, oc, o)) continue;

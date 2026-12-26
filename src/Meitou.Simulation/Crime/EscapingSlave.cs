@@ -101,7 +101,11 @@ public static class EscapingSlave
         if (world.SystemOf<CombatSystem>() is not { } combat) return false;
 
         var fight = combat.StateOf(world.Characters.IdOf(slave));
-        if (!fight.Fighting || world.Characters.Cold(fight.TargetSlot) is not { } target) return false;
+        if (!fight.Fighting || !world.Characters.IsAlive(new CharacterId(fight.TargetSlot, fight.TargetGeneration))
+            || world.Characters.Cold(fight.TargetSlot) is not { } target)
+        {
+            return false;
+        }
 
         return crimes.Friendly(faction, target.Faction);
     }
