@@ -722,7 +722,7 @@ sealed class Debris(GameHost host)
     /// <summary>
     /// Adds the resting limbs not hidden (picked up) whose meshes are loaded to this frame's debris.
     /// </summary>
-    void AddRestingLimbs()
+    internal void AddRestingLimbs()
     {
         foreach (var (id, r) in RestLimbs)
             if (!host.GroundItemSync.HiddenGround.Contains(id) && host.Gpu.Debris?.Extent(r.Mesh, null, r.Look) is not null)

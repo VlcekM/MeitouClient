@@ -95,9 +95,11 @@ sealed class DevConsoleHost(GameHost host)
     internal bool ConsoleOpen => DevConsole.Open;
 
     /// <summary>
-    /// Insert, or Ctrl plus the backquote key (which the game binds to select all, so it stays free only with Ctrl).
+    /// Whether <paramref name="binding"/> with <paramref name="held"/> matches the developer console shortcut
+    /// (<see cref="InputAction.ToggleConsole"/>, default Insert or Ctrl+`).
     /// </summary>
-    internal static bool IsConsoleToggle(SilkKey key, bool ctrl) => key == SilkKey.Insert || (ctrl && key == SilkKey.GraveAccent);
+    internal bool IsConsoleToggle(Host.Input.Binding binding, Host.Input.KeyModifiers held) =>
+        host.Session.Bindings.Matches(Host.Input.InputAction.ToggleConsole, binding, held);
 
     /// <summary>
     /// Opens or closes the console (registering its commands on first use); opening it closes the debug menu.

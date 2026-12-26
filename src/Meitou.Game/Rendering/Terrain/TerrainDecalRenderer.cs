@@ -159,10 +159,22 @@ public sealed unsafe partial class TerrainDecalRenderer : IDisposable
     DecalInstance[] _instances = new DecalInstance[256];
 
     /// <summary>
-    /// How long a layer shows its pools at an old size before it is drawn whole for their growth (milliseconds; an engine choice: a pool grows by a
-    /// few centimetres in that time, and in a big fight one of a cell's thousands of decals grows every tick).
+    /// Maximum hold time before a dense cell is redrawn whole for pool growth (milliseconds). Light cells redraw every simulation tick for smooth
+    /// pooling; dense battle cells throttle linearly up to this cap between <see cref="GrowthImmediateCount"/> and <see cref="GrowthFullHoldCount"/>.
     /// </summary>
     const long GrowthHoldMs = 250;
+
+    /// <summary>
+    /// Cell decal count up to which growing pools redraw with zero hold, count at which full <see cref="GrowthHoldMs"/> applies, and per-frame
+    /// decal budget for multi-cell growth redraws.
+    /// </summary>
+    const int GrowthImmediateCount = 256, GrowthFullHoldCount = 2048, GrowthFrameBudget = 1024;
+
+    /// <summary>
+    /// Scratch buffers for selecting which visible grown cells redraw this frame (<see cref="SelectGrownCells"/>).
+    /// </summary>
+    readonly List<(int Index, long Whole, int Count)> _grownDue = [];
+    readonly HashSet<int> _grownNow = [];
 
     /// <summary>
     /// What a layer shows: its cell, the cell's version (0: nothing yet), the rewrite and growth it was drawn whole at
@@ -452,7 +464,7 @@ public sealed unsafe partial class TerrainDecalRenderer : IDisposable
     void DrawChangedLayers(TerrainDecalStore store, Span<int> layerOf)
     {
         IGpuCommandList? cmd = null;
-        int grown = GrownCell(store, layerOf);
+        SelectGrownCells(store, layerOf);
         _count = 0;
         for (int i = 0; i < _near.Count; i++)
         {
@@ -461,7 +473,8 @@ public sealed unsafe partial class TerrainDecalRenderer : IDisposable
             _drawn.Add(key);
             var (column, row) = TerrainDecalCells.Cell(key);
             _cells[_count++] = new Vector4(column, row, layer, 0);
-            if (_slots[layer].Version != store.CellVersion(key) || i == grown) UpdateLayer(ref cmd, layer, store, key, i == grown);
+            bool grown = _grownNow.Contains(i);
+            if (_slots[layer].Version != store.CellVersion(key) || grown) UpdateLayer(ref cmd, layer, store, key, grown);
         }
 
         if (cmd is not null)
@@ -474,21 +487,50 @@ public sealed unsafe partial class TerrainDecalRenderer : IDisposable
     }
 
     /// <summary>
-    /// The near cell whose layer is drawn whole this frame because its pools grew: of those in view, the one drawn whole the longest ago, at least
-    /// <see cref="GrowthHoldMs"/>; -1 for none. One a frame: a cell of a big fight holds thousands of decals.
+    /// Hold time (ms) before redrawing a cell of <paramref name="count"/> decals for pool growth: 0 for light cells (smooth 30 Hz pooling), ramping
+    /// linearly to <see cref="GrowthHoldMs"/> in dense battle cells.
     /// </summary>
-    int GrownCell(TerrainDecalStore store, ReadOnlySpan<int> layerOf)
+    static long GrowthHoldFor(int count)
     {
-        int due = -1;
-        long oldest = Environment.TickCount64 - GrowthHoldMs;
+        if (count <= GrowthImmediateCount) return 0;
+        if (count >= GrowthFullHoldCount) return GrowthHoldMs;
+
+        return GrowthHoldMs * (count - GrowthImmediateCount) / (GrowthFullHoldCount - GrowthImmediateCount);
+    }
+
+    /// <summary>
+    /// Picks visible grown cells whose adaptive hold has elapsed, oldest first, within <see cref="GrowthFrameBudget"/> decals per frame (always
+    /// admitting at least one due cell so a very dense cell still updates).
+    /// </summary>
+    void SelectGrownCells(TerrainDecalStore store, ReadOnlySpan<int> layerOf)
+    {
+        _grownDue.Clear();
+        _grownNow.Clear();
+        long now = Environment.TickCount64;
         for (int i = 0; i < _near.Count; i++)
         {
+            uint key = _near[i].Key;
             ref readonly var slot = ref _slots[layerOf[i]];
-            if (!_near[i].Visible || slot.Version == 0 || slot.Whole > oldest || slot.Growth == store.CellGrowth(_near[i].Key)) continue;
-            (due, oldest) = (i, slot.Whole);
+            if (!_near[i].Visible || slot.Version == 0 || slot.Growth == store.CellGrowth(key)) continue;
+
+            int count = store.In(key).Length;
+            if (now - slot.Whole < GrowthHoldFor(count)) continue;
+
+            _grownDue.Add((i, slot.Whole, count));
         }
 
-        return due;
+        if (_grownDue.Count == 0) return;
+
+        _grownDue.Sort(static (a, b) => a.Whole.CompareTo(b.Whole));
+        int budget = 0;
+        for (int i = 0; i < _grownDue.Count; i++)
+        {
+            var entry = _grownDue[i];
+            if (i > 0 && budget + entry.Count > GrowthFrameBudget) break;
+
+            _grownNow.Add(entry.Index);
+            budget += entry.Count;
+        }
     }
 
     /// <summary>

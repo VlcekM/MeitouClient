@@ -301,29 +301,61 @@ sealed class FeedbackPanel(PlayerInterface player)
     #region Button
 
     /// <summary>
-    /// The button at the top right, over everything; left out of the feedback screenshot and while the form is open, and during play when
-    /// <see cref="PlayerInterface.FeedbackButtonInPlay"/> is off unless the title or the game menu is open.
+    /// Default logical size of the in-play Meitou HUD feedback button (matches 150x36 at 1080p baseScale 1.11).
+    /// </summary>
+    internal const float LogicalWidth = 135f, LogicalHeight = 32f;
+
+    /// <summary>
+    /// Current screen-space bounds of the feedback button (used by HUD layout edit mode).
+    /// </summary>
+    internal UiRect ButtonBounds => _feedbackButtonBounds;
+
+    /// <summary>
+    /// Whether the feedback button currently uses the movable Meitou HUD layout dock placement (in play, outside title/menu/character editor).
+    /// </summary>
+    internal bool UsesHudLayout =>
+        player.NativeMeitouHud && !player.TitleOpen && !player.FaithfulScreens.IsOpen("menu") && !player.CharacterEditor.EditorOpen;
+
+    /// <summary>
+    /// The button at the top right (or its Meitou HUD layout placement during play), over everything; left out of the feedback screenshot and while
+    /// the form is open, and during play when <see cref="PlayerInterface.FeedbackButtonInPlay"/> is off unless the title, game menu, or HUD layout
+    /// editor is open.
     /// </summary>
     internal void AddFeedbackButton(List<UiControl> controls)
     {
         _feedbackButtonBounds = default;
         if (ButtonLayout is null || ShotWithoutMenus || player.FaithfulScreens.IsOpen(FeedbackScreen)) return;
-        if (!player.FeedbackButtonInPlay && !player.TitleOpen && !player.FaithfulScreens.IsOpen("menu")) return;
 
-        float scale = player.UiScale;
-        float w = 150 * scale;
-        float h = 36 * scale;
-        float right = player.Width;
-        if (player.CharacterEditor.EditorOpen)
+        bool editingHud = player.NativeMeitouHud && player.HudComposer!.EditOverlay.Active && !player.HudComposer.EditOverlay.EditBuildMode;
+        if (UsesHudLayout)
         {
-            float tabsLeft = player.NativeMeitouHud && player.HudComposer!.CharacterEditorRightPanelLeft > 0f
-                ? player.HudComposer.CharacterEditorRightPanelLeft
-                : controls.FirstOrDefault(c => c.Name == "TabsPanel")?.Bounds.X ?? 0f;
-            if (tabsLeft > w + 16 * scale) right = tabsLeft;
+            var placement = player.HudComposer!.Layout.GetOrCreate(Hud.HudLayoutConfig.FeedbackButtonId);
+            if (!editingHud && (!player.FeedbackButtonInPlay || !placement.Visible)) return;
+
+            float baseScale = Hud.HudComposer.ComputeBaseScale(player.Width, player.Height, player.InterfaceScale);
+            _feedbackButtonBounds = placement.ResolveRect(player.Width, player.Height, LogicalWidth, LogicalHeight, baseScale);
+        }
+        else
+        {
+            if (!player.FeedbackButtonInPlay && !player.TitleOpen && !player.FaithfulScreens.IsOpen("menu")) return;
+
+            float scale = player.UiScale;
+            float w = 150 * scale;
+            float h = 36 * scale;
+            float right = player.Width;
+            if (player.CharacterEditor.EditorOpen)
+            {
+                float tabsLeft = player.NativeMeitouHud && player.HudComposer!.CharacterEditorRightPanelLeft > 0f
+                    ? player.HudComposer.CharacterEditorRightPanelLeft
+                    : controls.FirstOrDefault(c => c.Name == "TabsPanel")?.Bounds.X ?? 0f;
+                if (tabsLeft > w + 16 * scale) right = tabsLeft;
+            }
+
+            _feedbackButtonBounds = new(right - w - 8 * scale, 8 * scale, w, h);
         }
 
         var b = new UiBindings();
-        b.Positions[FeedbackButton] = _feedbackButtonBounds = new(right - w - 8 * scale, 8 * scale, w, h);
+        b.Positions[FeedbackButton] = _feedbackButtonBounds;
         b.Text[FeedbackButton] = FrontendScreens.UpperCaption("Feedback");
         b.Actions[FeedbackButton] = "feedback-open";
         controls.AddRange(MyGuiPresentation.Arrange(ButtonLayout, player.Width, player.Height, b, player.UiResources.Layers));
@@ -331,10 +363,12 @@ sealed class FeedbackPanel(PlayerInterface player)
 
     /// <summary>
     /// A press on the feedback button, before anything else (it is over every screen): taken, the release over it opens the form
-    /// (<see cref="FeedbackButtonUp"/>).
+    /// (<see cref="FeedbackButtonUp"/>). Ignored while HUD layout edit mode is active so dragging the dock works normally.
     /// </summary>
     internal bool FeedbackButtonDown(System.Numerics.Vector2 p)
     {
+        if (player.NativeMeitouHud && player.HudComposer!.EditOverlay.Active) return false;
+
         _feedbackButtonPressed = OverFeedbackButton(p);
         return _feedbackButtonPressed;
     }

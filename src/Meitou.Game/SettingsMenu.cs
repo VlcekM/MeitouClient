@@ -706,6 +706,11 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
     public Action? ResetTutorials { get; set; }
 
     /// <summary>
+    /// The Debug menu option changed (Advanced settings; off closes the menu if open).
+    /// </summary>
+    internal Action<bool>? DebugMenuChanged { get; set; }
+
+    /// <summary>
     /// The fast speeds changed (<see cref="UserConfig.FastSpeed"/>, <see cref="UserConfig.FastestSpeed"/>).
     /// </summary>
     public Action? TimeSpeedsChanged { get; set; }
@@ -2411,6 +2416,11 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
         Player.ShowFactionTag = Config.ShowFactionTag = true;
         Player.PortraitBar.HighlightIdlePortraits = Config.HighlightIdlePortraits = false;
         Player.FeedbackButtonInPlay = Config.FeedbackButton = true;
+        if (Config.HudLayout?.Docks.TryGetValue(Ui.Hud.HudLayoutConfig.FeedbackButtonId, out var fbDock) == true)
+            fbDock.Visible = true;
+        if (Player.HudComposer?.Layout.Docks.TryGetValue(Ui.Hud.HudLayoutConfig.FeedbackButtonId, out var liveFbDock) == true)
+            liveFbDock.Visible = true;
+        Config.Blood = true;
         Player.FeedbackCheckActivity = Config.FeedbackCheckActivity = true;
         Player.MemoryWarning.Enabled = Config.MemoryWarning = true;
         Player.Chat.Pings.Enabled = Config.ChatPings = true;

@@ -366,6 +366,10 @@ public enum InputAction
     /// Meitou's own: collapses or expands the multiplayer chat panel on a server (unbound by default; docs/replication.md "Chat").
     /// </summary>
     ToggleChat,
+    /// <summary>
+    /// Meitou's own: opens or closes the developer console (default Insert, Ctrl+`; rebindable or unbindable in Controls).
+    /// </summary>
+    ToggleConsole,
 }
 
 /// <summary>
@@ -560,12 +564,12 @@ public sealed class InputBindings
                 or Key.RightShift;
 
     /// <summary>
-    /// Whether the game takes <paramref name="binding"/> before the bindings see it, or the Controls page keeps it: Insert opens the console, Delete
-    /// and Backspace unbind a row there (Backspace also restarts a duel or battle). A code mod's action never gets one by default or from a saved
-    /// entry. The squad tour yields to bindings on numpad divide.
+    /// Whether the game takes <paramref name="binding"/> before the bindings see it, or the Controls page keeps it: Delete and Backspace unbind a
+    /// row there (Backspace also restarts a duel or battle). A code mod's action never gets one by default or from a saved entry. The squad tour
+    /// yields to bindings on numpad divide.
     /// </summary>
     public static bool HostKey(Binding binding) =>
-        !binding.IsMouse && (binding.Key is Key.Insert or Key.Delete or Key.Backspace || (binding.IsChord && HostChord(binding)));
+        !binding.IsMouse && (binding.Key is Key.Delete or Key.Backspace || (binding.IsChord && HostChord(binding)));
 
     /// <summary>
     /// Whether a host takes the chord <paramref name="binding"/> before the bindings: Alt+Enter (full screen), Alt+F4, Shift+F9 and Ctrl+F9 (the fps counter),
@@ -589,8 +593,8 @@ public sealed class InputBindings
     /// sets, or its chord is taken for the tick and its handler never sees it.
     /// </summary>
     static bool IsKeyDownAction(InputAction action) => GameHotkeys.Handles(action) || IsBuildMap(action) || action is
-        InputAction.Select or InputAction.Command or InputAction.ToggleSettings or InputAction.ToggleDebugMenu or InputAction.ToggleInterface
-        or InputAction.TogglePhotoMode or InputAction.RotateItem or InputAction.OpenChat or InputAction.TogglePlayers;
+        InputAction.Select or InputAction.Command or InputAction.ToggleSettings or InputAction.ToggleDebugMenu or InputAction.ToggleConsole
+        or InputAction.ToggleInterface or InputAction.TogglePhotoMode or InputAction.RotateItem or InputAction.OpenChat or InputAction.TogglePlayers;
 
     /// <summary>
     /// A key going down with <paramref name="held"/> in the game view (docs/modding.md "Key actions"): when a tick-resolved action (built-in or
@@ -900,6 +904,7 @@ public sealed class InputBindings
         Set(InputAction.PushToTalk, Key.V);   // only on a server while not typing in chat or a text box
         Set(InputAction.ToggleVoiceMute);   // unbound by default; rebindable in Controls
         Set(InputAction.ToggleChat);   // unbound by default; rebindable in Controls
+        Set(InputAction.ToggleConsole, Key.Insert, Binding.Of(Key.Grave).With(KeyModifiers.Ctrl));   // rebindable or unbindable in Controls
     }
 
     /// <summary>

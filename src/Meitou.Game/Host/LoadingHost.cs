@@ -122,7 +122,8 @@ sealed class LoadingHost(GameHost host)
         Overlay = DebugOverlay.TryCreate(display.Context, host.Assets.Find);
         if (Overlay is not null)
             Screen = LoadingScreen.Create(Overlay, host.Assets.Find, host.Install.DataDirectory,
-                (host.GameOptions.UiMode ?? host.Config.UiMode) == UiMode.Faithful, Pictures, host.Config.ShowsLoadingPicture);
+                (host.GameOptions.UiMode ?? host.Config.UiMode) == UiMode.Faithful, Pictures, host.Config.ShowsLoadingPicture,
+                LoadOrder.FromInstall(host.Install).Entries, host.Assets.Configured, () => host.Config.ModLoadingScreens);
         if (display.Window is { } window && Overlay is not null)
             _canvas = new VulkanLoadingCanvas(display, window, Overlay);
         Steps = StartSteps;

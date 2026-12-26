@@ -188,9 +188,9 @@ public sealed unsafe partial class TerrainDecalRenderer
             bool laid = vShape.w < 0.5;   // a pool, drip or smear: on a floor at the mark's height
             vec2 plane = rel.xz;
             float fade = 1.0;
-            float height = abs(rel.y);
+            float below = -rel.y;
             // What is laid from above ends here for most of its sphere's pixels, before any other texel is read: off its height, or off its square.
-            if (laid && height > 0.4) discard;
+            if (laid && (below < -0.8 || below > 2.5)) discard;
             if ((laid || footprint) && offSquare(uvOf(plane))) discard;
             float terrainDepth = texelFetch(textures2D[pc.terrainDepth], t, 0).r;
             if (footprint)
@@ -217,9 +217,9 @@ public sealed unsafe partial class TerrainDecalRenderer
 
                 if (laid)
                 {
-                    // A pool, drip or smear: only on a floor (at the mark's height, above).
+                    // A pool, drip or smear: only on a floor near the mark's height (covering navmesh/collision offsets and settling ragdolls).
                     if (n.y < 0.8) discard;
-                    fade = 1.0 - smoothstep(0.2, 0.4, height);
+                    fade = (1.0 - smoothstep(1.5, 2.5, below)) * (1.0 - smoothstep(0.4, 0.8, -below));
                 }
                 else if (n.y > 0.8)
                 {
@@ -858,9 +858,16 @@ public sealed unsafe partial class TerrainDecalRenderer
     }
 
     /// <summary>
+    /// Optional walkable-floor projection for floor surface marks (pools, drips, smears), returning the floor height at or below a mark position so
+    /// ragdoll pelvis height does not float pools above interior floors, platforms, or gate platforms.
+    /// </summary>
+    public Func<Vector3, float>? FloorHeightOf { get; set; }
+
+    /// <summary>
     /// A bleeding character that stands still, as <see cref="TerrainDecalStore.Bleed"/> (the same growth rule, kept apart so a pool on an upper floor
     /// grows too):
-    /// <paramref name="bleeding"/> × <paramref name="dt"/> × 0.2 grows the pool at its feet, within √10 units of where it started, else a new pool.
+    /// <paramref name="bleeding"/> × <paramref name="dt"/> × 0.2 grows the pool at its feet, within √10 units of where it started on the same floor,
+    /// else a new pool.
     /// </summary>
     public void BleedSurface(long who, Vector3 at, float bleeding, float dt, uint abgr, Random random)
     {
@@ -868,8 +875,17 @@ public sealed unsafe partial class TerrainDecalRenderer
         int variants = _sprites[(int)TerrainDecalType.Pool].Length;
         if (variants == 0) return;
         float grow = bleeding * dt * 0.2f;
-        if (_surfacePools.TryGetValue(who, out var pool) && Vector2.DistanceSquared(pool.At, new Vector2(at.X, at.Z)) <= 10)
+        float y = FloorHeightOf?.Invoke(at) ?? at.Y;
+        if (_surfacePools.TryGetValue(who, out var pool)
+            && Vector2.DistanceSquared(pool.At, new Vector2(at.X, at.Z)) <= 10
+            && MathF.Abs(pool.Centre.Y - y) <= 4)
         {
+            if (y < pool.Centre.Y)
+            {
+                Uncount(pool);
+                pool.Centre = pool.Centre with { Y = y };
+                Count(pool);
+            }
             Sized(pool, MathF.Min(pool.Size + grow / MathF.Max(1, pool.Size * 10), TerrainDecalStore.PoolMax));
             pool.Bled = _surfaceClock;
             if (MathF.Abs(ReachOf(pool) - pool.Reach) >= CoverCell * 0.5f)
@@ -941,8 +957,8 @@ public sealed unsafe partial class TerrainDecalRenderer
         float ground = GroundHeight?.Invoke(at.X, at.Z) ?? at.Y;
         bool floor = type != TerrainDecalType.Splash;
         // A splash on the ground is centred above the ground at its place (the mark carries the victim's height, which a slope or a flight of up to
-        // 20 units may leave behind).
-        float y = floor ? at.Y : (at.Y - ground > FloorHeight ? at.Y : ground) + SplashLift;
+        // 20 units may leave behind); a floor mark snaps down to the walkable floor beneath it.
+        float y = floor ? (FloorHeightOf?.Invoke(at) ?? at.Y) : (at.Y - ground > FloorHeight ? at.Y : ground) + SplashLift;
         return Sized(new SurfaceDecal
         {
             Type = type,
@@ -1220,9 +1236,17 @@ public sealed unsafe partial class TerrainDecalRenderer
     }
 
     /// <summary>
-    /// The radius of the sphere a mark is drawn in: round its square; a splash's also holds the surfaces up to its half size off its plane.
+    /// Vertical sphere headroom for floor marks (matches the shader's 2.5-unit downward floor cutoff so small starting pools still cover floors
+    /// slightly below their centre).
     /// </summary>
-    static float SphereOf(SurfaceDecal d, float hw, float hh) => d.Floor ? MathF.Sqrt(hw * hw + hh * hh) : 1.55f * MathF.Max(hw, hh);
+    const float FloorHeadroom = 2.5f;
+
+    /// <summary>
+    /// The radius of the sphere a mark is drawn in: round its square plus floor headroom; a splash's also holds the surfaces up to its half size
+    /// off its plane.
+    /// </summary>
+    static float SphereOf(SurfaceDecal d, float hw, float hh) =>
+        d.Floor ? MathF.Sqrt(hw * hw + hh * hh + FloorHeadroom * FloorHeadroom) : 1.55f * MathF.Max(hw, hh);
 
     /// <summary>
     /// A sole's bounding sphere includes room for the terrain's slope.

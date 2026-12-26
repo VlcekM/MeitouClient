@@ -14114,3 +14114,27 @@ msgstr "玩家标签样式"
 
 msgid "Faction tag shows the 3-letter faction tag in front of player names in multiplayer. Classic shows only the player name, or the full faction name for clans of two or more."
 msgstr "派系标签在多人游戏中会在玩家名称前显示3字母派系标签。经典模式仅显示玩家名称，或在两人及以上氏族时显示完整派系名称。"
+
+msgid "Blood"
+msgstr "血液效果"
+
+msgid "Shows blood pools, smears, splashes and weapon/clothing blood (seeded from settings.cfg; the game: on)."
+msgstr "显示血泊、血迹、血溅以及武器与衣物上的血污（初始取自 settings.cfg；原版默认：开）。"
+
+msgid "Debug menu"
+msgstr "调试菜单"
+
+msgid "Enable the F10 (Ctrl+F10 on macOS) debug menu shortcut for developer tools and world repair. Off by default."
+msgstr "启用用于开发工具和世界修复的 F10（macOS 为 Ctrl+F10）调试菜单快捷键。默认关闭。"
+
+msgid "Toggle Console"
+msgstr "切换控制台"
+
+msgid "Open or close the developer console (Delete or Backspace unbinds it)."
+msgstr "打开或关闭开发者控制台（按 Delete 或 Backspace 可取消绑定）。"
+
+msgid "The FEEDBACK button during play (movable in HUD layout edit). Off, it still shows on the title screen and in the Esc menu."
+msgstr "游玩时显示的 FEEDBACK 按钮（可在 HUD 布局编辑中移动）。关闭后仍会在标题界面和 Esc 菜单中显示。"
+
+msgid "Faithful shows only the game's loading screen pictures and replaces tips with the last mod's tips.txt. Meitou also shows mod pictures and merges tips from every enabled mod's tips.txt."
+msgstr "原版模式仅显示游戏自带的加载界面图片，并由最后一个模组的 tips.txt 替换提示。Meitou 模式还会显示模组图片，并合并所有已启用模组 tips.txt 中的提示。"

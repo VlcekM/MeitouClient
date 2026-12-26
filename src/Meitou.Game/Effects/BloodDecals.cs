@@ -64,6 +64,21 @@ sealed partial class BloodDecals(GameHost host)
     const uint DefaultBloodColour = 0x800000;
 
     /// <summary>
+    /// GPU context retained from <see cref="SetUpBlood"/> so blood decals can initialize immediately if the Blood setting is enabled at runtime.
+    /// </summary>
+    IGpuContext? _context;
+
+    /// <summary>
+    /// Reusable buffer for querying walkable floor heights under a surface blood mark (<see cref="FloorHeightAt"/>).
+    /// </summary>
+    readonly List<float> _floorHeights = [];
+
+    /// <summary>
+    /// Whether blood decals were active on the previous frame (cleared once when disabled at runtime).
+    /// </summary>
+    bool _bloodWasOn;
+
+    /// <summary>
     /// Whether the blood prints want footfalls this frame: the switch is on and there is blood on the terrain to step in.
     /// </summary>
     internal bool WantsFootfalls => _footprints.Wanted(DecalStore);
@@ -74,18 +89,24 @@ sealed partial class BloodDecals(GameHost host)
     internal bool WantsFootfallsOf(CharacterSnapshot c) => DecalStore is { } store && _footprints.Wants(store, c);
 
     /// <summary>
+    /// Whether blood decals are enabled (Meitou setting, seeded from Kenshi's <c>settings.cfg</c> <c>Blood</c>, default on).
+    /// </summary>
+    bool BloodEnabled => host.Config.Blood ?? AudioSystem.Setting(host.Install, "Blood", 1) != 0;
+
+    /// <summary>
     /// A human footfall found from the posed body by the ground trails: the blood prints wet that foot or leave a print there.
     /// </summary>
     internal void Footfall(in Footfall step)
     {
-        if (DecalStore is { } store) _footprints.Footfall(store, step);
+        if (BloodEnabled && DecalStore is { } store) _footprints.Footfall(store, step);
     }
 
     /// <summary>
-    /// Makes the store and the renderer when the install's <c>Blood</c> setting is on (missing: on).
+    /// Makes the debris renderer, and makes the blood decal store and renderer when the Blood setting is on (missing: on).
     /// </summary>
     internal void SetUpBlood(IGpuContext context)
     {
+        _context = context;
         // Made now: its shaders compile here, not at the first burst. A world with no object renderer (the flat sandbox) still textures its debris:
         // without a resolver every bolt and piece would be drawn in the untextured colour.
         var resolver = host.Gpu.Objects?.Resolver ?? new MaterialResolver(host.Scene.Database, host.Assets.Materials, host.Assets);
@@ -94,18 +115,48 @@ sealed partial class BloodDecals(GameHost host)
             SharedTextures = () => host.Gpu.Characters?.Textures,
         };
         host.Gpu.Particles?.PrepareBursts(Debris.BurstSplash, Debris.BurstSpray, SparksSystem);
-        if (host.Gpu.Decals is not null || AudioSystem.Setting(host.Install, "Blood", 1) == 0) return;
+        if (BloodEnabled) EnsureDecals(context);
+    }
+
+    /// <summary>
+    /// Creates the blood decal store and renderer if not yet created.
+    /// </summary>
+    void EnsureDecals(IGpuContext context)
+    {
+        if (host.Gpu.Decals is not null) return;
+
         var files = BloodTextureFiles(host.Assets.Configured);
         DecalStore = new TerrainDecalStore([.. files.Select(list => (IReadOnlyList<(int, int)>)[.. list.Select(DdsSize)])]);
         host.Gpu.Decals = TerrainDecalRenderer.Create(context, files);
         host.Gpu.Decals.Meitou = host.WorldOptions.MeitouBlood;
         host.Gpu.Decals.GroundHeight = (x, z) => host.Gpu.Terrain.HeightAt(x, z);
+        host.Gpu.Decals.FloorHeightOf = FloorHeightAt;
         host.Gpu.Decals.Surfaces = host.WorldOptions.MeitouBloodSurfaces;
         host.Gpu.Decals.Resolution = (int)AudioSystem.Setting(host.Install, "Decal Resolution", 1024, 512, 2048);
         // The game never uses its Decal Range (docs/game/blood-decals.md), so a small one must not cut the blood here: it only widens the range.
         const float least = TerrainDecalRenderer.DefaultRange;
         host.Gpu.Decals.Range = AudioSystem.Setting(host.Install, "Decal Range", least, least, 5000);
         host.Gpu.DecalStore = DecalStore;
+    }
+
+    /// <summary>
+    /// Projects a floor blood mark's height down to the highest walkable navmesh surface at or below <paramref name="at"/> (within 15 units, never
+    /// snapping up to an upper storey), so ragdoll pelvis height does not float pools above interior floors, platforms, or gate platforms.
+    /// </summary>
+    float FloorHeightAt(Vector3 at)
+    {
+        if (host.Nav?.Walkability.World is not { } nav) return at.Y;
+
+        _floorHeights.Clear();
+        nav.HeightsAt(at.X, at.Z, _floorHeights);
+        float best = float.NegativeInfinity;
+        for (int i = 0; i < _floorHeights.Count; i++)
+        {
+            float h = _floorHeights[i];
+            if (h <= at.Y + 1f && at.Y - h <= 15f && h > best) best = h;
+        }
+
+        return best > float.NegativeInfinity ? best : at.Y;
     }
 
     /// <summary>
@@ -116,27 +167,38 @@ sealed partial class BloodDecals(GameHost host)
     {
         float tick = (float)host.Session.Simulation.TickSeconds;
         UpdateBlockSparks();
-        if (DecalStore is null && !host.Session.Luckyren && host.Debris.Pieces.Count == 0)
+        bool bloodOn = BloodEnabled;
+        if (bloodOn && DecalStore is null && _context is not null) EnsureDecals(_context);
+        if (!bloodOn && _bloodWasOn)
+        {
+            DecalStore?.Clear();
+            host.Gpu.Decals?.ClearSurfaces();
+            host.Gpu.Decals?.ClearFootprints();
+        }
+        _bloodWasOn = bloodOn;
+
+        if ((!bloodOn || DecalStore is null) && !host.Session.Luckyren && host.Debris.Pieces.Count == 0)
         {
             host.Session.Events.Want(EventStreams.Blood, false);
             host.Gpu.DebrisPieces.Clear();
             host.Debris.AddBolts();   // the bolts are drawn whatever the Blood setting
             host.Debris.AddTracers(tick);   // with their tracers
             host.Debris.UpdateFalls(tick);   // and the severed limbs falling
+            host.Debris.AddRestingLimbs();   // and the severed limbs resting on the ground
             return;
         }
         if (_bloodFor != host.Session.Epoch) BloodForNewWorld(null);
         host.Session.Events.Want(EventStreams.Blood, true);
         while (host.Session.Events.TryTakeBloodMark(out var m))
         {
-            if (m.Kind == BloodMarkKind.Splash && m.Attacker is { } attacker && host.Gpu.Characters is { } crowd)
+            if (bloodOn && m.Kind == BloodMarkKind.Splash && m.Attacker is { } attacker && host.Gpu.Characters is { } crowd)
                 crowd.WeaponHit(host.Characters.DrawKey(attacker), m.Colour, m.Amount);
             if (m.Kind == BloodMarkKind.Explosion)
             {
                 host.Debris.Burst(m);
                 continue;
             }
-            if (DecalStore is not { } store) continue;
+            if (!bloodOn || DecalStore is not { } store) continue;
             uint opaque = 0xFF000000 | Abgr(m.Colour);
             long who = (long)(uint)m.Who.Slot << 32 | (uint)m.Who.Generation;
             if (host.Gpu.Decals is { Surfaces: true } surfaces)

@@ -13307,3 +13307,27 @@ msgstr "플레이어 태그 스타일"
 
 msgid "Faction tag shows the 3-letter faction tag in front of player names in multiplayer. Classic shows only the player name, or the full faction name for clans of two or more."
 msgstr "세력 태그는 멀티플레이어에서 플레이어 이름 앞에 3글자 세력 태그를 표시합니다. 클래식은 플레이어 이름만 표시하며, 2명 이상의 클랜은 전체 세력 이름을 표시합니다."
+
+msgid "Blood"
+msgstr "혈흔"
+
+msgid "Shows blood pools, smears, splashes and weapon/clothing blood (seeded from settings.cfg; the game: on)."
+msgstr "피 웅덩이, 자국, 튀김 및 무기·의복의 피를 표시합니다 (settings.cfg에서 가져옴, 게임 기본값: 켜짐)."
+
+msgid "Debug menu"
+msgstr "디버그 메뉴"
+
+msgid "Enable the F10 (Ctrl+F10 on macOS) debug menu shortcut for developer tools and world repair. Off by default."
+msgstr "개발자 도구 및 월드 복구용 F10(macOS는 Ctrl+F10) 디버그 메뉴 단축키를 활성화합니다. 기본값은 꺼짐입니다."
+
+msgid "Toggle Console"
+msgstr "콘솔 전환"
+
+msgid "Open or close the developer console (Delete or Backspace unbinds it)."
+msgstr "개발자 콘솔을 열거나 닫습니다 (Delete 또는 Backspace로 해제)."
+
+msgid "The FEEDBACK button during play (movable in HUD layout edit). Off, it still shows on the title screen and in the Esc menu."
+msgstr "플레이 중 표시되는 FEEDBACK 버튼입니다 (HUD 레이아웃 편집에서 이동 가능). 꺼도 타이틀 화면과 Esc 메뉴에는 표시됩니다."
+
+msgid "Faithful shows only the game's loading screen pictures and replaces tips with the last mod's tips.txt. Meitou also shows mod pictures and merges tips from every enabled mod's tips.txt."
+msgstr "원작 충실 모드는 게임 기본 로딩 이미지만 표시하고 마지막 모드의 tips.txt로 팁을 대체합니다. Meitou 모드는 모드 이미지도 표시하며 활성화된 모든 모드의 tips.txt 팁을 합칩니다."

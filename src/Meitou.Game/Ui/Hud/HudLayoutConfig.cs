@@ -220,6 +220,11 @@ public sealed class HudLayoutConfig
     public const string ChatId = "chat";
 
     /// <summary>
+    /// In-play Feedback button dock ID.
+    /// </summary>
+    public const string FeedbackButtonId = "feedback-button";
+
+    /// <summary>
     /// Share code prefix (<c>MH1:</c> + deflated JSON base64).
     /// </summary>
     public const string SharePrefix = "MH1:";
@@ -340,6 +345,7 @@ public sealed class HudLayoutConfig
             Docks[BuildDetailsId] = new() { Anchor = HudAnchor.BottomLeft, OffsetX = 498f, OffsetY = -12f, Scale = 0.90f };
             Docks[BuildActionsId] = new() { Anchor = HudAnchor.BottomRight, OffsetX = -12f, OffsetY = -12f, Scale = 0.90f };
             Docks[ChatId] = new() { Anchor = HudAnchor.TopLeft, OffsetX = 12f, OffsetY = 12f, Scale = 0.88f };
+            Docks[FeedbackButtonId] = new() { Anchor = HudAnchor.TopRight, OffsetX = -8f, OffsetY = 8f, Scale = 0.90f };
             return;
         }
 
@@ -355,6 +361,7 @@ public sealed class HudLayoutConfig
             Docks[BuildDetailsId] = new() { Anchor = HudAnchor.BottomLeft, OffsetX = 780f, OffsetY = -14f, Scale = 1f };
             Docks[BuildActionsId] = new() { Anchor = HudAnchor.BottomRight, OffsetX = -240f, OffsetY = -14f, Scale = 1f };
             Docks[ChatId] = new() { Anchor = HudAnchor.TopLeft, OffsetX = 240f, OffsetY = 16f, Scale = 1f };
+            Docks[FeedbackButtonId] = new() { Anchor = HudAnchor.TopRight, OffsetX = -240f, OffsetY = 8f, Scale = 1f };
             return;
         }
 
@@ -369,6 +376,7 @@ public sealed class HudLayoutConfig
         Docks[BuildDetailsId] = DefaultPlacementFor(BuildDetailsId);
         Docks[BuildActionsId] = DefaultPlacementFor(BuildActionsId);
         Docks[ChatId] = DefaultPlacementFor(ChatId);
+        Docks[FeedbackButtonId] = DefaultPlacementFor(FeedbackButtonId);
     }
 
     /// <summary>
@@ -386,6 +394,7 @@ public sealed class HudLayoutConfig
         BuildDetailsId => new() { Anchor = HudAnchor.BottomLeft, OffsetX = 554f, OffsetY = -14f, Scale = 1f },
         BuildActionsId => new() { Anchor = HudAnchor.BottomRight, OffsetX = -14f, OffsetY = -14f, Scale = 1f },
         ChatId => new() { Anchor = HudAnchor.TopLeft, OffsetX = 16f, OffsetY = 16f, Scale = 1f },
+        FeedbackButtonId => new() { Anchor = HudAnchor.TopRight, OffsetX = -8f, OffsetY = 8f, Scale = 1f },
         _ => new() { Anchor = HudAnchor.TopRight, OffsetX = -16f, OffsetY = 64f, Scale = 1f },
     };
 

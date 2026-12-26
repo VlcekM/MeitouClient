@@ -184,10 +184,13 @@ internal sealed class MeitouMyGuiScreens
             var c = controls[i];
             if (c.Name != FeedbackPanel.FeedbackButton || MeitouPanelHelpers.TooSmall(c)) continue;
 
+            float drawScale = player.FeedbackPanel.UsesHudLayout
+                ? baseScale * player.HudComposer!.Layout.GetOrCreate(HudLayoutConfig.FeedbackButtonId).Scale
+                : baseScale;
             float prevScale = canvas.Scale;
-            canvas.Scale = baseScale;
+            canvas.Scale = drawScale;
             canvas.Input.CoverWith(c);
-            DrawForgedButton(canvas, c, player.Mouse, canvas.Input.LeftDown, primary: false, danger: false, baseScale);
+            DrawForgedButton(canvas, c, player.Mouse, canvas.Input.LeftDown, primary: false, danger: false, drawScale);
             canvas.Scale = prevScale;
             return true;
         }

@@ -13304,3 +13304,27 @@ msgstr "Стиль тегу гравця"
 
 msgid "Faction tag shows the 3-letter faction tag in front of player names in multiplayer. Classic shows only the player name, or the full faction name for clans of two or more."
 msgstr "Тег фракції показує 3-літерний тег фракції перед іменами гравців у мультиплеєрі. Класичний показує лише ім'я гравця або повну назву фракції для кланів із двох і більше гравців."
+
+msgid "Blood"
+msgstr "Кров"
+
+msgid "Shows blood pools, smears, splashes and weapon/clothing blood (seeded from settings.cfg; the game: on)."
+msgstr "Показує калюжі, сліди й бризки крові, а також кров на зброї та одязі (береться з settings.cfg; у грі: увімк.)."
+
+msgid "Debug menu"
+msgstr "Меню налагодження"
+
+msgid "Enable the F10 (Ctrl+F10 on macOS) debug menu shortcut for developer tools and world repair. Off by default."
+msgstr "Умикає гарячу клавішу F10 (Ctrl+F10 на macOS) меню налагодження для інструментів розробника та лагодження світу. Типово вимк."
+
+msgid "Toggle Console"
+msgstr "Відкрити/закрити консоль"
+
+msgid "Open or close the developer console (Delete or Backspace unbinds it)."
+msgstr "Відкриває або закриває консоль розробника (Delete або Backspace знімає призначення)."
+
+msgid "The FEEDBACK button during play (movable in HUD layout edit). Off, it still shows on the title screen and in the Esc menu."
+msgstr "Кнопка FEEDBACK під час гри (пересувається в редакторі HUD). Коли вимкнено, вона все одно лишається на титульному екрані та в меню Esc."
+
+msgid "Faithful shows only the game's loading screen pictures and replaces tips with the last mod's tips.txt. Meitou also shows mod pictures and merges tips from every enabled mod's tips.txt."
+msgstr "Оригінальний режим показує лише екрани завантаження гри й замінює поради файлом tips.txt останнього мода. Meitou також показує зображення модів і об'єднує поради з tips.txt усіх увімкнених модів."

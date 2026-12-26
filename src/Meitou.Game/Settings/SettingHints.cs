@@ -309,6 +309,7 @@ static class SettingHints
         InputAction.AttackMove => "Hold and right click the ground: the selected characters walk there and attack the nearest enemy to that spot.",
         InputAction.PushToTalk => "On a server: hold to talk on proximity voice chat (Push to talk mode).",
         InputAction.ToggleVoiceMute => "On a server: mute or unmute your microphone for proximity voice chat.",
+        InputAction.ToggleConsole => "Open or close the developer console (Delete or Backspace unbinds it).",
         _ => $"Choose the control for {SettingsMenu.ActionLabel(action).ToLowerInvariant()}.",
     };
 }
