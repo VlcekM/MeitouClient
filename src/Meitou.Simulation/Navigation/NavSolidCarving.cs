@@ -224,7 +224,7 @@ internal static class NavSolidCarving
                     // Obstacle meshes (zero slope) are admitted only when closed, so seeing the back already proves enclosure. Walkable
                     // meshes can be open: under a single-sided top (a trestle bridge's deck) the ground stays unless the mesh walls it in.
                     var rayFrom = new Vector3(chf.bmin.X + (x + 0.5f) * cs, floor + EncloseRayHeight, chf.bmin.Z + (z + 0.5f) * cs);
-                    if (solid.WalkableSlope == 0 || Enclosed(solid.Triangles, rayFrom)) chf.areas[i] = NavArea.Null;
+                    if (solid.WalkableSlope == 0 || Enclosed(solid.AtHeight(rayFrom.Y), rayFrom)) chf.areas[i] = NavArea.Null;
                 }
             }
         }

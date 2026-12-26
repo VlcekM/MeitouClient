@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Numerics;
 using Meitou.Data.World;
 
@@ -164,6 +165,21 @@ internal sealed class NavSolid(Vector4[] planes, Vector2 min, Vector2 max)
 internal sealed class NavMeshSolid(Vector3[] triangles, Vector2 min, Vector2 max, float walkableSlope)
 {
     /// <summary>
+    /// Vertical size of a band of horizontal enclosure rays. The wreck in zone 50.57 spans thousands of units in height.
+    /// </summary>
+    const int BandHeight = 16;
+
+    /// <summary>
+    /// Meshes below this many triangles are cheap enough to scan directly.
+    /// </summary>
+    const int MinBandTriangles = 64;
+
+    /// <summary>
+    /// Only the bands reached by enclosure rays, shared by every tile touching this solid. Most solids never need one.
+    /// </summary>
+    ConcurrentDictionary<int, Vector3[]>? _bands;
+
+    /// <summary>
     /// The steepest of its upward faces a span can stand on, in degrees (the shape's walkable slope).
     /// </summary>
     public float WalkableSlope { get; } = walkableSlope;
@@ -187,6 +203,44 @@ internal sealed class NavMeshSolid(Vector3[] triangles, Vector2 min, Vector2 max
     /// The mesh's box's largest X and Z.
     /// </summary>
     public Vector2 Max { get; } = max;
+
+    /// <summary>
+    /// The triangles a horizontal ray at <paramref name="height"/> can hit, in mesh order.
+    /// </summary>
+    public Vector3[] AtHeight(float height)
+    {
+        if (Triangles.Length < 3 * MinBandTriangles) return Triangles;
+
+        var bands = LazyInitializer.EnsureInitialized(ref _bands);
+        int band = (int)MathF.Floor(height / BandHeight);
+
+        return bands.GetOrAdd(band, static (index, solid) => solid.Slice(index), this);
+    }
+
+    /// <summary>
+    /// Keeps triangles whose height interval overlaps the band, allowing one unit on either side for rounding at the boundary.
+    /// </summary>
+    Vector3[] Slice(int band)
+    {
+        float bottom = band * BandHeight;
+        float lo = bottom - 1;
+        float hi = bottom + BandHeight + 1;
+        var slice = new List<Vector3>();
+        for (int i = 0; i < Triangles.Length; i += 3)
+        {
+            var a = Triangles[i];
+            var b = Triangles[i + 1];
+            var c = Triangles[i + 2];
+            if (a.Y < lo && b.Y < lo && c.Y < lo) continue;
+            if (a.Y > hi && b.Y > hi && c.Y > hi) continue;
+
+            slice.Add(a);
+            slice.Add(b);
+            slice.Add(c);
+        }
+
+        return [.. slice];
+    }
 }
 
 /// <summary>

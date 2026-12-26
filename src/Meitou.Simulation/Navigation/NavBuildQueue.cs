@@ -46,14 +46,14 @@ internal sealed class NavBuildQueue
     const double ServerRankSeconds = 0.1;
 
     /// <summary>
-    /// The queued zones in request order (a zone may be in it twice; the worker skips one no longer pending). Guarded by itself.
+    /// Queued zones in request order. Also guards the active builds and the workers' wait condition.
     /// </summary>
     readonly List<ZoneCoordinate> _zones = [];
 
     /// <summary>
-    /// Counts the queued zones, plus one once closed, for the worker to wait on.
+    /// Zones claimed by either worker until completion, including a cancelled build still writing its cache file.
     /// </summary>
-    readonly SemaphoreSlim _count = new(0);
+    readonly Dictionary<ZoneCoordinate, NavBuildStep> _active = [];
 
     /// <summary>
     /// What the zones are ranked by, replaced whole by <see cref="Favour"/>.
@@ -68,7 +68,7 @@ internal sealed class NavBuildQueue
     /// <summary>
     /// Set by <see cref="Close"/>: <see cref="Take"/> returns null.
     /// </summary>
-    volatile bool _closed;
+    bool _closed;
 
     /// <summary>
     /// The zones the player's characters' paths enter with the distance along the path to the first point in each (<see cref="Reach"/>), where
@@ -89,8 +89,14 @@ internal sealed class NavBuildQueue
     /// </summary>
     public void Add(ZoneCoordinate zone)
     {
-        lock (_zones) _zones.Add(zone);
-        _count.Release();
+        lock (_zones)
+        {
+            // Unloading and requesting again can leave a stale entry. One turn will pick up the newest pending task.
+            if (_zones.Contains(zone)) return;
+
+            _zones.Add(zone);
+            Monitor.PulseAll(_zones);
+        }
     }
 
     /// <summary>
@@ -125,42 +131,95 @@ internal sealed class NavBuildQueue
             AddRoute(ranking, n.Position, cold.Path, n.PathCursor, soon);
         }
 
-        _ranking = ranking;
-    }
-
-    /// <summary>
-    /// Waits for a queued zone and takes the first in the ranking; null once closed. When the queue is empty before blocking, invokes
-    /// <paramref name="onIdle"/> so transient tile-build scratch can be released.
-    /// </summary>
-    public ZoneCoordinate? Take(NavmeshWalkability walkability, Action? onIdle = null)
-    {
-        if (onIdle is not null && !_count.Wait(0))
-        {
-            onIdle();
-            _count.Wait();
-        }
-        else if (onIdle is null)
-        {
-            _count.Wait();
-        }
-        if (_closed) return null;
-
         lock (_zones)
         {
-            int index = First(_zones, _ranking, walkability.World);
-            var zone = _zones[index];
-            _zones.RemoveAt(index);
-            return zone;
+            _ranking = ranking;
+
+            // A character may have entered a queued zone since the server's second worker last looked.
+            if (_zones.Count > 0) Monitor.PulseAll(_zones);
         }
     }
 
     /// <summary>
-    /// Wakes the worker for good: <see cref="Take"/> returns null.
+    /// Claims the next zone until <see cref="Finish"/>, or returns null on shutdown. The server's second worker only takes missing
+    /// meshes under players while the regular worker is busy.
+    /// </summary>
+    public ZoneCoordinate? Take(NavmeshWalkability walkability, bool occupiedOnly)
+    {
+        lock (_zones)
+        {
+            while (!_closed)
+            {
+                if (TryClaim(walkability.World, occupiedOnly) is { } zone) return zone;
+
+                Monitor.Wait(_zones);
+            }
+
+            return null;
+        }
+    }
+
+    /// <summary>
+    /// Claims the highest ranked eligible zone under the queue lock. The regular worker taking a zone lets the other take one too.
+    /// </summary>
+    ZoneCoordinate? TryClaim(NavWorld live, bool occupiedOnly)
+    {
+        if (_zones.Count == 0 || (occupiedOnly && _active.Count == 0)) return null;
+
+        int index = First(_ranking, live, occupiedOnly);
+        if (index < 0) return null;
+
+        var zone = _zones[index];
+        _zones.RemoveAt(index);
+        _active.Add(zone, NavBuildStep.Reading);
+        if (!occupiedOnly && _zones.Count > 0) Monitor.PulseAll(_zones);
+
+        return zone;
+    }
+
+    /// <summary>
+    /// Records the current step for the stalled-zone log.
+    /// </summary>
+    public void Enter(ZoneCoordinate zone, NavBuildStep step)
+    {
+        lock (_zones) _active[zone] = step;
+    }
+
+    /// <summary>
+    /// The step of either worker on this zone, or none when neither has it.
+    /// </summary>
+    public NavBuildStep StepOf(ZoneCoordinate zone)
+    {
+        lock (_zones) return _active.GetValueOrDefault(zone);
+    }
+
+    /// <summary>
+    /// Releases the claim, waking any worker waiting to build the same zone again. Drops idle tile scratch when all work ends.
+    /// </summary>
+    public void Finish(ZoneCoordinate zone)
+    {
+        bool idle;
+        lock (_zones)
+        {
+            _active.Remove(zone);
+            idle = _zones.Count == 0 && _active.Count == 0;
+            if (_zones.Count > 0) Monitor.PulseAll(_zones);
+        }
+
+        if (idle) NavTilePool.Clear();
+    }
+
+    /// <summary>
+    /// Stops both workers at their next take.
     /// </summary>
     public void Close()
     {
-        _closed = true;
-        _count.Release();
+        lock (_zones)
+        {
+            _closed = true;
+            _zones.Clear();
+            Monitor.PulseAll(_zones);
+        }
     }
 
     /// <summary>
@@ -200,26 +259,41 @@ internal sealed class NavBuildQueue
     /// The oldest missing mesh under a player character, then the oldest rebuild of a live mesh under a player character, then the shortest distance
     /// along a path, then the nearest zone. Ties keep request order.
     /// </summary>
-    static int First(List<ZoneCoordinate> zones, Ranking ranking, NavWorld live)
+    int First(Ranking ranking, NavWorld live, bool occupiedOnly)
     {
-        // A fighter drops its path to steer and cannot take another turn until its zone loads. A rebuild still has a usable mesh, so missing
-        // occupied meshes go first; occupied rebuilds go next so newly built buildings do not wait behind distant route lookaheads (#3919).
+        // A fighter drops its path to steer and cannot take another turn until its zone loads. A rebuild still has a usable mesh.
         int occupiedRebuild = -1;
-        for (int i = 0; i < zones.Count; i++)
+        for (int i = 0; i < _zones.Count; i++)
         {
-            if (!ranking.Occupied.Contains(zones[i])) continue;
-            if (!live.Contains(zones[i])) return i;
+            var zone = _zones[i];
+            if (!ranking.Occupied.Contains(zone) || _active.ContainsKey(zone)) continue;
+            if (!live.Contains(zone)) return i;
             if (occupiedRebuild < 0) occupiedRebuild = i;
         }
 
+        if (occupiedOnly) return -1;
+
+        // Occupied rebuilds go next so newly built buildings do not wait behind distant route lookaheads (#3919).
         if (occupiedRebuild >= 0) return occupiedRebuild;
 
-        int best = 0;
+        return Nearest(ranking);
+    }
+
+    /// <summary>
+    /// First along a path, then nearest to any player. Without players take the oldest available request.
+    /// </summary>
+    int Nearest(Ranking ranking)
+    {
+        int best = -1;
         float bestScore = float.MaxValue;
-        for (int i = 0; i < zones.Count && ranking.Places.Count > 0; i++)
+        for (int i = 0; i < _zones.Count; i++)
         {
-            float score = ranking.Reach.TryGetValue(zones[i], out float along) ? along : OffRoute + DistanceTo(zones[i], ranking.Places);
-            if (score >= bestScore) continue;
+            var zone = _zones[i];
+            if (_active.ContainsKey(zone)) continue;
+            if (ranking.Places.Count == 0) return i;
+
+            float score = ranking.Reach.TryGetValue(zone, out float along) ? along : OffRoute + DistanceTo(zone, ranking.Places);
+            if (best >= 0 && score >= bestScore) continue;
 
             best = i;
             bestScore = score;
