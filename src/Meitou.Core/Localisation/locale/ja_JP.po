@@ -13030,9 +13030,6 @@ msgstr "有効: {1}"
 msgid "{1} unavailable (see the log), using {2}"
 msgstr "{1} は利用不可 (ログ参照)、{2} を使用中"
 
-msgid "FPS: {1} rendered / {2} presented"
-msgstr "FPS: 描画 {1} / 表示 {2}"
-
 msgid "{1} ({2})"
 msgstr "{1} ({2})"
 msgid "Voice"

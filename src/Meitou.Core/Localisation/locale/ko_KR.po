@@ -13030,9 +13030,6 @@ msgstr "활성: {1}"
 msgid "{1} unavailable (see the log), using {2}"
 msgstr "{1} 사용 불가 (로그 참조), {2} 사용 중"
 
-msgid "FPS: {1} rendered / {2} presented"
-msgstr "FPS: 렌더링 {1} / 표시 {2}"
-
 msgid "{1} ({2})"
 msgstr "{1} ({2})"
 msgid "Voice"

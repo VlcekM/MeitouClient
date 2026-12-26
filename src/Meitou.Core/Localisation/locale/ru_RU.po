@@ -13038,9 +13038,6 @@ msgstr "активно: {1}"
 msgid "{1} unavailable (see the log), using {2}"
 msgstr "{1} недоступно (см. журнал), используется {2}"
 
-msgid "FPS: {1} rendered / {2} presented"
-msgstr "FPS: {1} отрисовано / {2} показано"
-
 msgid "{1} ({2})"
 msgstr "{1} ({2})"
 msgid "Voice"

@@ -13837,9 +13837,6 @@ msgstr "已启用：{1}"
 msgid "{1} unavailable (see the log), using {2}"
 msgstr "{1} 不可用（参见日志），正在使用 {2}"
 
-msgid "FPS: {1} rendered / {2} presented"
-msgstr "FPS：渲染 {1} / 显示 {2}"
-
 msgid "{1} ({2})"
 msgstr "{1} ({2})"
 msgid "Voice"

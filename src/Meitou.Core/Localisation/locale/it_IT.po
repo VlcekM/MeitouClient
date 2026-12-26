@@ -13034,9 +13034,6 @@ msgstr "attivo: {1}"
 msgid "{1} unavailable (see the log), using {2}"
 msgstr "{1} non disponibile (vedi registro), in uso {2}"
 
-msgid "FPS: {1} rendered / {2} presented"
-msgstr "FPS: {1} renderizzati / {2} presentati"
-
 msgid "{1} ({2})"
 msgstr "{1} ({2})"
 msgid "Voice"

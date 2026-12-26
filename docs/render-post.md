@@ -240,9 +240,9 @@ swapchain code needs Vulkan headers 1.3.237+, so the script uses Khronos' 1.3.29
 - Windows releases include AMD's signed SDK 2.4.0 `amd_fidelityfx_loader_vk.dll` and `amd_fidelityfx_framegeneration_vk.dll`. The SDK 2.4
   replacement swapchain can use driver-assisted pacing on RX 9000 and later with Adrenalin 26.10.1 or later
   ([AMD swapchain manual](https://gpuopen.com/manuals/fsr_sdk/techniques/frame-interpolation-swap-chain/)).
-- Rendered and presented rates are reported separately. AMD's replacement swapchain supplies the cumulative presentation count
-  (including generated frames) through `pOutGetLastPresentCountFFXAPI`; the play bench records its per-frame delta in
-  `presented_frames`. These are presentations to the window system; the display refresh rate limits scanout.
+- Shift+F9 shows the presented rate as `FPS: <n>` while frame generation is enabled. AMD's replacement swapchain supplies the
+  cumulative presentation count (including generated frames) through `pOutGetLastPresentCountFFXAPI`; the play bench records its
+  per-frame delta in `presented_frames`. These are presentations to the window system; the display refresh rate limits scanout.
 - **Observed** (same RX 9070 XT, three 60-frame timed samples of the native harness with 0.67 render scale): median prepare +
   generate GPU time was 0.889 ms at 1080p and 1.354 ms at 1440p. Windowed Hub spin and Hub-to-Bad-Teeth play benches
   (seed 0, TAA 0.67, Potato graphics, no VSync) counted 1.99–2.00 presentations per rendered frame for FSR 4 at both resolutions.
