@@ -444,9 +444,9 @@ public sealed partial class PopulationSystem
     }
 
     /// <summary>
-    /// Whether a platoon is persistent: set by the engine or its saved record, unless cleared since.
+    /// Whether a platoon is persistent: set by the engine or its saved record, unless cleared since (a sale of its house clears it too).
     /// </summary>
-    bool PersistentPlatoon(Platoon p) => !p.PersistentCleared && Saving.PackageSave.OwnPersistent(p);
+    bool PersistentPlatoon(Platoon p) => !p.PersistentCleared && !p.MovedOut && Saving.PackageSave.OwnPersistent(p);
 
     /// <summary>
     /// The id of the AI_PACKAGE the original looks up by name (<c>FUN_1406bfe60</c>); null when the data has none.

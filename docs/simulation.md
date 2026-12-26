@@ -4656,7 +4656,11 @@ the camp's debris round it go too, the camp's pieces beside it when the town unl
 housed them) is left without a home and its members leave on a patrol at once: the original looks for another building of the town for sale,
 but its finder never holds a house ([what it does](game/ui-screens.md#selected-building)). Only the code mods' takeover and ruin
 ([modding](modding.md)) give the squad another house of its town for sale. Their town never houses residents in a building the player owns (`ResidentHomes.Assign`, `AiSystem.AssignHome`), so nobody
-lives there to call the buyer a trespasser. Saved as `owner faction ID` with
+lives there to call the buyer a trespasser. A squad that moved out (`Squad.MovedOut`, `Platoon.MovedOut`) takes no other building of the town, after a load
+or an unload either: the original looks for a home only at the purchase, and `AI::findHome` (`FUN_14099f370`, **Verified** read) names a homeless platoon's
+home town, no building. The purchase also clears the platoon's persistent flag (`FUN_1407ad6c0`, **Verified** read), so the squad no longer comes and goes
+with its town and is gone for good once it is outside the loaded zones ([keep test](game/factions-squads-towns.md#1-object-model)); the Meitou switch
+that keeps roaming squads does not hold it. Saved as `owner faction ID` with
 `sell home` false; a loaded player owner that is not the level's counts as bought (saved again; not with `meitou taken over`, a code mod's
 furnished takeover, [modding](modding.md) "Taking over buildings"), is applied before the fixtures are made and empties the house again
 (a container's contents from an older save are dropped at its place); a squad of an older save living

@@ -848,7 +848,8 @@ PLATOON keys (**Verified**):
   `owned stuff count` 1 and `persistent` true in a new Rebirth game, and in the same game once it is bought, a null `homebuilding`, `owned stuff count`
   0 and no `owned0`, `persistent` false, `is resident` true, `sqt` 1 and the same `hometown`). Meitou writes a save's platoon so when its saved home
   is a house bought since (`SaveCapture.WriteMovedOut`; it moves out again at each load, `AiSystem.Evict`), and a platoon it made itself with the
-  home `Evict` gave it and not persistent when it got none (`Squad.MovedOut`). That an old `homebuilding` kept in the save made the original's
+  home `Evict` gave it and not persistent when it got none (`Squad.MovedOut`). A town platoon with `sqt` 1, `persistent` false, a null `homebuilding` and
+  no `dead` loads as moved out (`Platoon.MovedOut`, [purchases](../simulation.md#town-house-purchases)). That an old `homebuilding` kept in the save made the original's
   former residents shoo the player out of a house bought in MeitouClient is an inference from the saves and the shoo goal's rules, not tested.
 - `inventory refresh time` (float) is a trader platoon's next restock in absolute game hours (day x 24 + hour) (**Observed**: one game's 107 and its next save's 117
   trader platoons; the largest is 200.3 at clock 177.4 and 207.7 at 186.6, about the clock + a 24 h `vendors refresh time`; three or four are 0). Meitou writes it for every

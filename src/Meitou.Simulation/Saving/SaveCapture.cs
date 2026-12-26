@@ -2421,7 +2421,7 @@ public static partial class SaveCapture
         SavePlatoon WriteWorldSquad(Squad squad, Platoon? roamer, List<FreshMember> members, SavePlatoon? into, bool declared)
         {
             var written = WritePlatoon(
-                HomeOf(squad, roamer), squad.Faction, squad.TemplateId, squad.Purse, roamer is { Pinned: false }, squad.HomeBuilding,
+                HomeOf(squad, roamer), squad.Faction, squad.TemplateId, squad.Purse, roamer is { Pinned: false, MovedOut: false }, squad.HomeBuilding,
                 squad.Ai?.Current?.Id ?? roamer?.Package,
                 members, squad.Shop, ai: AiSave.OfSquad(squad), memory: SnapshotOf(_world, squad.Id),
                 imprisoned: roamer?.Imprisoned ?? false, dead: roamer?.Dead ?? declared, intact: roamer?.IntactFlag ?? squad.Ai?.Intact ?? true,
@@ -2434,7 +2434,7 @@ public static partial class SaveCapture
 
             // Moved out of a house the player bought with no other home: not persistent, as the original's purchase leaves it (WriteMovedOut).
             if (squad.MovedOut && squad.HomeBuilding is null) written.Record.Bools["persistent"] = false;
-            PackageSave.Write(written.Record, squad.Ai, _data, roamer is { Pinned: false } && !PackageSave.OwnPersistent(roamer));
+            PackageSave.Write(written.Record, squad.Ai, _data, roamer is { Pinned: false, MovedOut: false } && !PackageSave.OwnPersistent(roamer));
             WriteCurrentTown(written.Record, squad.Ai);
             HomeLockSave.Write(written.Record, _world, squad);
             if (roamer is not null && into is null) WriteBaseTown(written.Record, roamer);
@@ -2468,6 +2468,7 @@ public static partial class SaveCapture
                     imprisoned: p.Imprisoned, dead: p.Dead, intact: p.IntactFlag,
                     into: into, missionTown: p.Target, slaveCreated: p.SlaveCreated, canRegenerate: p.CanRegenerate);
                 if (p.Persistent) _written[p.Id].Record.Bools["persistent"] = true;   // a split-off prisoner's platoon
+                if (p.MovedOut) _written[p.Id].Record.Bools["persistent"] = false;   // its house was bought (WriteMovedOut)
                 NoteSlaves(_written[p.Id].Record, stored.SquadId);
                 if (p.Stay is { } stay) WriteCurrentTown(_written[p.Id].Record, stay);
                 WriteBaseTown(_written[p.Id].Record, p);

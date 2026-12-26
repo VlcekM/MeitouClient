@@ -5674,8 +5674,12 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
         if (squad.HomeBuilding is { } given)
         {
             if (players || !KeepsResidentsOut(world, squad.Town, given.Key)) return given;
-            return squad.HomeBuilding = null;   // a save from before a bought house's squads moved out (Evict)
+            SetHome(world, squad, null);   // a save from before a bought house's squads moved out (Evict)
+            return null;
         }
+
+        // The original looks for a home only at the purchase and finds none (AI::findHome, FUN_14099f370, then names its home town, no building).
+        if (squad.MovedOut) return null;
 
         if (squad.Town < 0 || data.Sites[squad.Town].Buildings is not { Count: > 0 } buildings) return null;
         var taken = new HashSet<TownBuilding>(ReferenceEqualityComparer.Instance);
@@ -5719,7 +5723,8 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
 
     /// <summary>
     /// Moves the squads living in <paramref name="building"/> out, to another house of their town for sale when <paramref name="rehouse"/> says so.
-    /// A platoon away from the world (<see cref="StoredSquad"/>) only loses its home.
+    /// A platoon away from the world (<see cref="StoredSquad"/>) loses its home; when not rehoused it is no longer
+    /// kept (<see cref="Platoon.MovedOut"/>), else it gets a home when it comes back (<see cref="AssignHome"/>).
     /// </summary>
     void Evict(World world, string building, bool rehouse)
     {
@@ -5727,7 +5732,11 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
             if (!squad.Autonomous && (squad.HomeBuilding?.Key == building || squad.Ai?.OwnHome?.Key == building))
                 Rehome(world, squad, rehouse ? HouseForSale(world, squad, building) : null);
         foreach (var platoon in world.Platoons.All)
-            if (platoon.Stored is { } stored && stored.HomeBuilding?.Key == building) stored.HomeBuilding = null;
+        {
+            if (platoon.Stored is not { } stored || stored.HomeBuilding?.Key != building) continue;
+            stored.HomeBuilding = null;
+            if (!rehouse) platoon.MovedOut = true;
+        }
     }
 
     /// <summary>
@@ -5736,17 +5745,19 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
     /// </summary>
     void Rehome(World world, Squad squad, TownBuilding? home)
     {
-        SetHome(squad, home);
+        SetHome(world, squad, home);
         OrderMovedOut(world, squad, home);
     }
 
     /// <summary>
-    /// Updates the NPC squad's home and the AI board that may already be using it.
+    /// Updates the NPC squad's home and the AI board that may already be using it. A squad whose given home is taken away moved out
+    /// (<see cref="Squad.MovedOut"/>), its platoon too; one that only stayed in the building (<see cref="AssignHome"/>'s choice) did not.
     /// </summary>
-    internal static void SetHome(Squad squad, TownBuilding? home)
+    internal static void SetHome(World world, Squad squad, TownBuilding? home)
     {
+        squad.MovedOut = home is null && (squad.MovedOut || squad.HomeBuilding is not null);
         squad.HomeBuilding = home;
-        squad.MovedOut = home is null;
+        if (world.Platoons.Find(squad.PlatoonId) is { } platoon) platoon.MovedOut = squad.MovedOut;
         if (squad.Ai is { } board)
         {
             var old = board.OwnHome;

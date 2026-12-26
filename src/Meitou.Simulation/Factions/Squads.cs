@@ -222,7 +222,8 @@ public sealed class Squad
     public bool HomeFilled { get; set; }
     /// <summary>
     /// The squad moved out of a house the player bought and was given no other (<see cref="Ai.AiSystem.Evict"/>): a save writes its platoon not
-    /// persistent, as the original's purchase leaves one (docs/formats/save.md "NPC platoons"). Not saved or hashed: only the save writer reads it.
+    /// persistent, as the original's purchase leaves one (docs/formats/save.md "NPC platoons"), and it never takes another building of the town
+    /// (<see cref="Platoon.MovedOut"/> keeps it while the squad is away). Not hashed here: the platoon's is.
     /// </summary>
     public bool MovedOut { get; set; }
     /// <summary>

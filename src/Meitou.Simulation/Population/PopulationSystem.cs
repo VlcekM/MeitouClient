@@ -2252,7 +2252,8 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
         var at = PlatoonPosition(world, squad, new Vector2(squad.Position.X, squad.Position.Z));
         if (remade && !Regenerates(squad.TemplateId, site) && !KeepsPlace(world, squad, at)) SplitBodies(world, squad);
 
-        bool keep = KeepLoaded(world, squad, site, at);
+        // One that moved out of a bought house is not kept with the town: it goes on by its own place, as a roaming squad does.
+        bool keep = squad.MovedOut || KeepLoaded(world, squad, site, at);
         if (!keep && squad.Shop is { } openShop) Trading.TradeSystem.Settle(world, squad, openShop);
 
         var stored = TownSquadState(squad);
@@ -2350,6 +2351,7 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
         State = loaded ? PlatoonState.Loaded : PlatoonState.Unloaded,
         SquadId = loaded ? squad.Id : -1,
         BaseTown = TownIdOf(_data.Sites[site]),
+        MovedOut = squad.MovedOut,
     };
 
     /// <summary>
@@ -2409,7 +2411,7 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
     /// Whether a platoon is one of the save's squads of its <see cref="Platoon.Origin"/> town (<see cref="HoldsSquads"/>): pinned, neither a
     /// never-made stand-in nor a mod's guest.
     /// </summary>
-    static bool HeldSquad(Platoon p) => p.Pinned && !p.Unmade && !p.Guest;
+    static bool HeldSquad(Platoon p) => (p.Pinned || p.MovedOut) && !p.Unmade && !p.Guest;
 
     /// <summary>
     /// A town that makes its own residents at its load (not held: its pool not <c>started</c> and no other squad of the save's) drops its never-made
