@@ -683,6 +683,11 @@ sealed class BuildMode(PlayerInterface player)
     internal string? BuildMessage => _buildMessage;
 
     /// <summary>
+    /// The active decay warning for the held ghost when placed standalone outside any building or outpost on a server, or null.
+    /// </summary>
+    internal string? DecayWarning => Ghost is { } g ? SiteExpiry.GhostWarning(player, g.Building, g.Position, GhostParent) : null;
+
+    /// <summary>
     /// The index of the selected group within <see cref="BuildGroups"/>, or -1 when discarded or empty.
     /// </summary>
     internal int CurrentGroupIndex => CurrentGroup() is null ? -1 : Math.Clamp(_buildGroup, 0, Math.Max(0, BuildGroups().Count - 1));
@@ -2530,6 +2535,12 @@ sealed class BuildMode(PlayerInterface player)
         if (CurrentBuilding() is { } building)
         {
             var lines = BuildMenu.Stats(building, host.ShownName).Select(l => new PlayerInterface.HudLine(l.Label, l.Value)).ToList();
+            if (SiteExpiry.ShowsBuildWarning(player, building))
+            {
+                lines.Add(new(Loc.Tr("Decay:"), Loc.Tr("{1,num} game hrs", SiteExpiry.DecayHours),
+                    ValueColour: PlayerInterface.BadBrightColour, Tooltip: SiteExpiry.BuildTooltip()));
+            }
+
             if (controls.FirstOrDefault(c => c.Name == "StatsPanel") is { } panel)
                 player.AddLines(controls, "StatsPanel", lines, MathF.Max(14, panel.Bounds.Height / 11));
         }
@@ -2542,6 +2553,15 @@ sealed class BuildMode(PlayerInterface player)
             };
             controls.Add(new("MessageText", "TextBox", messagePanel.Bounds, Loc.Tr(message), "", "Kenshi_TextboxStandardText", true,
                 messageStyle, Vector4.Zero, Pickable: false, Clip: messagePanel.Clip));
+        }
+        else if (DecayWarning is { } decay && controls.FirstOrDefault(c => c.Name == "MessagePanel") is { } warnPanel)
+        {
+            var warnStyle = new Dictionary<string, string>
+            {
+                ["FontName"] = "Kenshi_PaintedTextFont_Medium", ["TextAlign"] = "Left VCenter", ["TextColour"] = "1 0.78 0.34",
+            };
+            controls.Add(new("MessageText", "TextBox", warnPanel.Bounds, decay, "", "Kenshi_TextboxStandardText", true,
+                warnStyle, Vector4.Zero, Pickable: false, Clip: warnPanel.Clip));
         }
 
         if (BuildQueue.Count > 0 && controls.FirstOrDefault(c => c.Name == "ButtonPanel") is { } buttons)

@@ -13395,3 +13395,33 @@ msgstr[0] "管理者によってあなたの建物{1,num}件が撤去されま�
 msgid "{1,num} of your buildings was removed by an admin."
 msgid_plural "{1,num} of your buildings were removed by an admin."
 msgstr[0] "管理者によってあなたの建物{1,num}件が撤去されました。"
+
+msgid "Decay:"
+msgstr "劣化:"
+
+msgid "{1,num} game hrs"
+msgstr "ゲーム内 {1,num} 時間"
+
+msgid "Decays after {1,num} in-game hours if placed outside a building or outpost."
+msgstr "建物や拠点の外に設置するとゲーム内 {1,num} 時間で劣化・消滅します。"
+
+msgid "Will decay in {1,num} game hrs (outside building/outpost)"
+msgstr "ゲーム内 {1,num} 時間で消滅 (建物・拠点外)"
+
+msgid "Decays in {1} of in-game time unless inside a building or outpost."
+msgstr "建物や拠点の中でない場合、ゲーム内時間で残り {1} で消滅します。"
+
+msgid "Empty build plan expires in {1} of in-game time unless materials are delivered or building starts."
+msgstr "資材の搬入または建築が始まらない場合、空の計画はゲーム内時間で残り {1} で期限切れになります。"
+
+msgid "This container will decay in {1} of in-game time, along with anything inside."
+msgstr "この保管庫は中身ごとゲーム内時間で残り {1} で消滅します。"
+
+msgid "Decay warning: {1} left (in-game)"
+msgstr "劣化警告: 残り {1} (ゲーム内)"
+
+msgid "Decay warning: {1} left"
+msgstr "劣化警告: 残り {1}"
+
+msgid "Removed when the timer reaches zero."
+msgstr "タイマーがゼロになると撤去されます。"

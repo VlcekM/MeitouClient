@@ -894,8 +894,10 @@ public static class HubProtocol
     /// <see cref="Player.SeatView.FactionTag"/>).
     /// Version 132 adds the admin bulk dismantle stash (<see cref="Construction.DismantleStashCommand"/>, <see cref="Player.SeatView.DismantleStash"/>).
     /// Version 133 sends the effective daily outpost prices for tiers 0 through 3 in the world rules.
+    /// Version 134 adds <see cref="Construction.BuildingSnapshot.ExpiryGameHours"/> for in-game hour decay of standalone camp items, one-off
+    /// furniture and empty build plans.
     /// </summary>
-    public const int Version = 133;
+    public const int Version = 134;
 
     /// <summary>
     /// The first <see cref="Version"/> whose servers answer a <see cref="ClientMessage.ModList"/>.

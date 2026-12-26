@@ -182,6 +182,10 @@ internal sealed class MeitouInventoryWindows
             {
                 DrawForgedControlButton(canvas, c, ptr, mouseDown, s);
             }
+            else if (c.Name == Building.SiteExpiry.ContainerBannerName)
+            {
+                DrawDecayBanner(canvas, c, s);
+            }
             else if (c.Type is "TextBox" or "EditBox")
             {
                 if (c.Background.W > 0.01f)
@@ -206,6 +210,22 @@ internal sealed class MeitouInventoryWindows
         }
 
         if (incompatibleLimbSlots is not null) DrawIncompatibleLimbOverlays(canvas, incompatibleLimbSlots, s);
+    }
+
+    /// <summary>
+    /// Draws an amber decay warning banner attached beneath a decaying container or machine window, showing its tooltip on hover.
+    /// </summary>
+    static void DrawDecayBanner(KitCanvas canvas, UiControl c, float s)
+    {
+        var amber = UiTokens.Hex(0xe8b04b);
+        var r = c.Bounds;
+        canvas.Plate(r, 4f, dropShadow: true);
+        canvas.Renderer.Rect(r, amber with { W = 0.14f }, 4f * s, amber with { W = 0.72f }, MathF.Max(1f, 1.2f * s));
+        float px = 11.5f * s;
+        string fitted = canvas.Renderer.FitText(c.Caption, MathF.Max(10f, r.Width - 14f * s), px);
+        canvas.DrawCenteredText(fitted, r, px, UiTokens.Hex(0xf5cf7d));
+        if (c.Properties.TryGetValue(UiTooltips.Text, out string? tip) && tip.Length > 0 && canvas.Input.Hovers(r))
+            canvas.Input.SetTooltip(r, tip);
     }
 
     /// <summary>

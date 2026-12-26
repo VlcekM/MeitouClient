@@ -13403,3 +13403,33 @@ msgid "{1,num} of your buildings was removed by an admin."
 msgid_plural "{1,num} of your buildings were removed by an admin."
 msgstr[0] "{1,num} dei tuoi edifici è stato rimosso da un admin."
 msgstr[1] "{1,num} dei tuoi edifici sono stati rimossi da un admin."
+
+msgid "Decay:"
+msgstr "Degrado:"
+
+msgid "{1,num} game hrs"
+msgstr "{1,num} h di gioco"
+
+msgid "Decays after {1,num} in-game hours if placed outside a building or outpost."
+msgstr "Si degrada dopo {1,num} ore di gioco se piazzato fuori da un edificio o avamposto."
+
+msgid "Will decay in {1,num} game hrs (outside building/outpost)"
+msgstr "Si degraderà tra {1,num} h di gioco (fuori da edificio/avamposto)"
+
+msgid "Decays in {1} of in-game time unless inside a building or outpost."
+msgstr "Si degrada tra {1} di tempo di gioco se non è in un edificio o avamposto."
+
+msgid "Empty build plan expires in {1} of in-game time unless materials are delivered or building starts."
+msgstr "Il progetto vuoto scade tra {1} di tempo di gioco se non vengono consegnati materiali o non inizia la costruzione."
+
+msgid "This container will decay in {1} of in-game time, along with anything inside."
+msgstr "Questo contenitore si degraderà tra {1} di tempo di gioco insieme al suo contenuto."
+
+msgid "Decay warning: {1} left (in-game)"
+msgstr "Avviso degrado: {1} rimasti (gioco)"
+
+msgid "Decay warning: {1} left"
+msgstr "Avviso degrado: {1} rimasti"
+
+msgid "Removed when the timer reaches zero."
+msgstr "Rimosso quando il timer raggiunge zero."

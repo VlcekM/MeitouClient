@@ -377,19 +377,24 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
     /// </summary>
     internal void CheckExpiry(World world, long now)
     {
+        double gameHours = world.GameHours;
         List<BuildSite>? expired = null;
         HashSet<string>? parents = null;
         bool ruinSelected = false;
         foreach (var site in world.Buildings.All)
         {
-            long deadline = SiteLifetime.Deadline(world, site, now, out bool abandoned);
-            if (deadline != site.ExpiryUnixSeconds)
+            var deadline = SiteLifetime.Evaluate(world, site, Data(site.Record), now, gameHours);
+            if (deadline.UnixSeconds != site.ExpiryUnixSeconds || deadline.GameHours != site.ExpiryGameHours)
             {
-                site.ExpiryUnixSeconds = deadline;
+                site.ExpiryUnixSeconds = deadline.UnixSeconds;
+                site.ExpiryGameHours = deadline.GameHours;
                 world.Buildings.Touch();
             }
 
-            if (deadline <= 0 || deadline > now || abandoned && ruinSelected) continue;
+            bool dueUnix = deadline.UnixSeconds > 0 && deadline.UnixSeconds <= now;
+            bool dueHours = deadline.GameHours > 0 && deadline.GameHours <= gameHours;
+            if ((!dueUnix && !dueHours) || deadline.Abandoned && ruinSelected) continue;
+            if (site.Carried is not null || site.Hibernated) continue;
             if (Occupied(world, site) || RentalRefusal(world, site.Id) is not null) continue;
             parents ??= world.Buildings.All
                 .Select(child => child.Container)
@@ -398,7 +403,7 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
             if (parents.Contains(site.Id)) continue;
 
             (expired ??= []).Add(site);
-            ruinSelected |= abandoned;
+            ruinSelected |= deadline.Abandoned;
         }
 
         if (expired is null) return;

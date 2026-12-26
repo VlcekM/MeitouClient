@@ -288,9 +288,15 @@ public sealed class BuildSite
     internal string? ShopOrderTimes { get; set; }
 
     /// <summary>
-    /// Server deadline for temporary player buildings, ruins and unfinished construction, in Unix seconds. Zero for permanent sites.
+    /// Server real-time deadline for dissolved clan ruins, in Unix seconds. Zero when none.
     /// </summary>
     public long ExpiryUnixSeconds { get; internal set; }
+
+    /// <summary>
+    /// Server in-game deadline for standalone camp items, one-off furniture and unstarted build plans, in <see cref="World.GameHours"/>. Zero when
+    /// none.
+    /// </summary>
+    public double ExpiryGameHours { get; internal set; }
     /// <summary>
     /// Open to the public (the original's Building+0xc8, saved as <c>is public day</c>; the stats panel's toggle). Kept in sync with
     /// <see cref="EntryAccess"/>.

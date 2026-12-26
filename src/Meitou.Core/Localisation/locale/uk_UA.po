@@ -13400,3 +13400,33 @@ msgid_plural "{1,num} of your buildings were removed by an admin."
 msgstr[0] "Адміністратор видалив {1,num} вашу споруду."
 msgstr[1] "Адміністратор видалив {1,num} ваші споруди."
 msgstr[2] "Адміністратор видалив {1,num} ваших споруд."
+
+msgid "Decay:"
+msgstr "Руйнування:"
+
+msgid "{1,num} game hrs"
+msgstr "{1,num} ігр. год."
+
+msgid "Decays after {1,num} in-game hours if placed outside a building or outpost."
+msgstr "Зникне через {1,num} ігрових годин, якщо розмістити поза будівлею чи аванпостом."
+
+msgid "Will decay in {1,num} game hrs (outside building/outpost)"
+msgstr "Зникне через {1,num} ігр. год. (поза будівлею/аванпостом)"
+
+msgid "Decays in {1} of in-game time unless inside a building or outpost."
+msgstr "Зникне через {1} ігрового часу, якщо не стоїть усередині будівлі чи аванпоста."
+
+msgid "Empty build plan expires in {1} of in-game time unless materials are delivered or building starts."
+msgstr "Порожній план будівництва зникне через {1} ігрового часу, якщо не доставити матеріали або не почати будівництво."
+
+msgid "This container will decay in {1} of in-game time, along with anything inside."
+msgstr "Цей контейнер зникне через {1} ігрового часу разом з усім вмістом."
+
+msgid "Decay warning: {1} left (in-game)"
+msgstr "Попередження про зникнення: лишилось {1} (ігр.)"
+
+msgid "Decay warning: {1} left"
+msgstr "Попередження про зникнення: лишилось {1}"
+
+msgid "Removed when the timer reaches zero."
+msgstr "Буде видалено, коли таймер дійде до нуля."

@@ -390,11 +390,12 @@ sealed class InfrastructureMaintenance
     /// </summary>
     static HashSet<int> TownsInUse(World world, long now)
     {
+        double gameHours = world.GameHours;
         var used = new HashSet<int>();
         foreach (var site in world.Buildings.All)
         {
             if (site.Town == 0 || used.Contains(site.Town)) continue;
-            if (SiteLifetime.IsMeaningful(site, now) || Occupied(world, site)) used.Add(site.Town);
+            if (SiteLifetime.IsMeaningful(site, now, gameHours) || Occupied(world, site)) used.Add(site.Town);
         }
 
         return used;

@@ -14202,3 +14202,33 @@ msgstr[0] "管理员移除了你的 {1,num} 座建筑。点击顶部横幅以领
 msgid "{1,num} of your buildings was removed by an admin."
 msgid_plural "{1,num} of your buildings were removed by an admin."
 msgstr[0] "管理员移除了你的 {1,num} 座建筑。"
+
+msgid "Decay:"
+msgstr "衰变:"
+
+msgid "{1,num} game hrs"
+msgstr "游戏内 {1,num} 小时"
+
+msgid "Decays after {1,num} in-game hours if placed outside a building or outpost."
+msgstr "若放置在建筑或前哨站外，将在游戏内 {1,num} 小时后消失。"
+
+msgid "Will decay in {1,num} game hrs (outside building/outpost)"
+msgstr "将在游戏内 {1,num} 小时后消失 (建筑/前哨站外)"
+
+msgid "Decays in {1} of in-game time unless inside a building or outpost."
+msgstr "除非位于建筑或前哨站内，否则将在游戏内时间 {1} 后消失。"
+
+msgid "Empty build plan expires in {1} of in-game time unless materials are delivered or building starts."
+msgstr "除非运入材料或开始建造，否则空蓝图将在游戏内时间 {1} 后过期。"
+
+msgid "This container will decay in {1} of in-game time, along with anything inside."
+msgstr "该容器及其中所有物品将在游戏内时间 {1} 后消失。"
+
+msgid "Decay warning: {1} left (in-game)"
+msgstr "消失警告: 剩余 {1} (游戏内)"
+
+msgid "Decay warning: {1} left"
+msgstr "消失警告: 剩余 {1}"
+
+msgid "Removed when the timer reaches zero."
+msgstr "计时归零后将被移除。"

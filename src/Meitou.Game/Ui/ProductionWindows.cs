@@ -753,6 +753,7 @@ sealed class ProductionWindows(PlayerInterface player)
         if (MachineKind(id) is "bench" or "storage")
         {
             AddStorageGrid(id, controls, m);
+            AddDecayWarning(controls, m.Site);
             return;
         }
 
@@ -765,6 +766,30 @@ sealed class ProductionWindows(PlayerInterface player)
         }
 
         AddOutputSlot(controls, m);
+        AddDecayWarning(controls, m.Site);
+    }
+
+    /// <summary>
+    /// Adds a decay warning strip beneath a container or machine window when its site has an active server expiry deadline.
+    /// </summary>
+    void AddDecayWarning(List<UiControl> controls, string siteId)
+    {
+        if (Building.SiteExpiry.ContainerWarning(player, siteId) is not { } warning) return;
+        if (controls.FirstOrDefault(c => c.Type == "Window") is not { } win) return;
+
+        float h = 24f * player.UiScale;
+        var bounds = new UiRect(win.Bounds.X, win.Bounds.Y + win.Bounds.Height + 2f * player.UiScale, win.Bounds.Width, h);
+        var props = new Dictionary<string, string>
+        {
+            ["FontName"] = "Kenshi_StandardFont_Medium",
+            ["FontPixels"] = Math.Max(8, (int)MathF.Round(12f * player.UiScale)).ToString(CultureInfo.InvariantCulture),
+            ["TextAlign"] = "Center",
+            ["TextColour"] = "1 0.80 0.42",
+            [UiTooltips.Type] = "0",
+            [UiTooltips.Text] = warning.Tooltip,
+        };
+        controls.Add(new(Building.SiteExpiry.ContainerBannerName, "TextBox", bounds, warning.Text, "", "", true, props,
+            new Vector4(0.18f, 0.11f, 0.05f, 0.94f), Pickable: true, Clip: null));
     }
 
     /// <summary>

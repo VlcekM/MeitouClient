@@ -468,7 +468,11 @@ static class PropertyTransfers
 
         foreach (var site in scope.Sites)
         {
-            if (claimed) site.ExpiryUnixSeconds = 0;
+            if (claimed)
+            {
+                site.ExpiryUnixSeconds = 0;
+                site.ExpiryGameHours = 0;
+            }
 
             site.Owner = to;
             world.Players.Reclaims.ForgetDeed(site.Id);
