@@ -422,6 +422,7 @@ public sealed class RoadNetwork
         points.Add((entry.Point, er.Width));
         AppendRoutePoints(points, entry, exit, scratch.Back, scratch.CostStamp, stamp, bestJunction, scratch.Chain);
         points.Add((exit.Point, xr.Width));
+        RemoveRetracing(points);
         points.Add((to, 0));
         return points;
     }
@@ -432,17 +433,42 @@ public sealed class RoadNetwork
     /// </summary>
     public List<Vector2>? Route(Vector2 from, Vector2 to, float roadPreference, float minTrip)
     {
-        if (!TryFindRoute(from, to, roadPreference, minTrip, out var entry, out var exit, out int bestJunction, out int stamp, out var scratch))
-            return null;
+        var route = RouteWithWidths(from, to, roadPreference, minTrip);
+        if (route is null) return null;
 
-        var inner = scratch.ScratchPoints;
-        inner.Clear();
-        AppendRoutePoints(inner, entry, exit, scratch.Back, scratch.CostStamp, stamp, bestJunction, scratch.Chain);
-        var points = new List<Vector2>(inner.Count + 3) { entry.Point };
-        for (int i = 0; i < inner.Count; i++) points.Add(inner[i].Point);
-        points.Add(exit.Point);
-        points.Add(to);
+        var points = new List<Vector2>(route.Count);
+        foreach (var waypoint in route) points.Add(waypoint.Point);
+
         return points;
+    }
+
+    /// <summary>
+    /// Two roads can share a stretch before their named junction (791 and 814 at 3818). Fold the walk out and back over that stretch in place,
+    /// including when the entry or exit lies partway along it. Keep the entry and the final off-road leg separate.
+    /// </summary>
+    static void RemoveRetracing(List<(Vector2 Point, float Width)> points)
+    {
+        int kept = 1;
+        for (int i = 1; i < points.Count; i++)
+        {
+            var next = points[i];
+            while (kept >= 2 && Retraces(points[kept - 2].Point, points[kept - 1].Point, next.Point)) kept--;
+
+            if (next.Point != points[kept - 1].Point) points[kept++] = next;
+        }
+
+        points.RemoveRange(kept, points.Count - kept);
+    }
+
+    /// <summary>
+    /// The shorter leg lies on the longer one, allowing for rounding a projected point at world coordinates.
+    /// </summary>
+    static bool Retraces(Vector2 a, Vector2 turn, Vector2 b)
+    {
+        if (Vector2.Dot(a - turn, b - turn) <= 0) return false;
+        if (Vector2.DistanceSquared(a, turn) > Vector2.DistanceSquared(b, turn)) (a, b) = (b, a);
+
+        return Navigation.NavGeometry.SegmentDistanceXz(a.X, a.Y, turn.X, turn.Y, b.X, b.Y) <= 0.02f;
     }
 
     /// <summary>

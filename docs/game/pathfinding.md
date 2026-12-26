@@ -1222,6 +1222,10 @@ Roads meet at a junction only where their ends touch ([junctions](factions-squad
 save, the squad on the road through Rot bound north-east across the map): the route took junction 5 by Rot as the one far south, so it went to
 the junction, then south for the far road; each new navmesh part (`RoadHandover`) asked from the way back joined the road to junction 5 again,
 and the squad walked to and fro through Rot for game hours. Now it walks the road north-east (`RoadJunctionTests`).
+**Observed** (base level ROAD instances): `791-Newwworld-INGAME` and `814-Newwworld-INGAME` share the stretch from junction 3818
+(3642, 36027) to (5138, 35936) in opposite orders. A route joining one at (4200, 36010) and leaving on the other toward (15500, 36000)
+went back to 3818 first. `RoadNetwork.RemoveRetracing` folds adjoining legs that double back over the same ground before applying road widths.
+
 Ours: loaded trips over `RoadNetwork.LoadedMinTrip` (1000, 3D distance, matching `0x140661270`) try zero-allocating `RoadNetwork.RouteWithWidths`
 for non-animals and player-owned animals (`NavAgent.RoadPreference`, `CharacterCold.EffectiveRoadPreference`, kept on recruit/dismiss, 0 for NPC
 animals); client corridor proposals (`ClientCorridor`) defer to the server when roads apply (`Validate` passes the single road route through so
