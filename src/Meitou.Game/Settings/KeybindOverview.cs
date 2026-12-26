@@ -402,9 +402,9 @@ sealed class KeybindOverview(SettingsMenu menu)
         canvas.Surface(canvas.C(0, top, width, 31), "button");
         if (Filter.Active)
         {
-            canvas.Text("Search results", canvas.C(12, top, (statusX - 24) / 2, 31), 16, SettingsCanvas.LightInk);
-            canvas.Text(selected.DisplayName(), canvas.C(statusX / 2, top, statusX / 2 - 12, 31), 16, SettingsCanvas.LightInk,
-                "Right VCenter", translate: false);
+            float keyX = 12 + canvas.TextWidth(Loc.Tr("Search results"), 16) + 16;
+            canvas.Text("Search results", canvas.C(12, top, keyX - 20, 31), 16, SettingsCanvas.LightInk);
+            canvas.Text(selected.DisplayName(), canvas.C(keyX, top, statusX - keyX - 12, 31), 16, SettingsCanvas.LightInk, translate: false);
         }
         else canvas.Text(selected.DisplayName(), canvas.C(12, top, statusX - 24, 31), 16, SettingsCanvas.LightInk, translate: false);
         canvas.Text(UsageLabel(usage), canvas.C(statusX, top, right - statusX - 12, 31), 13, UsageInk(usage), "Right VCenter",
@@ -412,7 +412,7 @@ sealed class KeybindOverview(SettingsMenu menu)
         if (assignable)
         {
             var button = canvas.C(right + 8, top + 3, 194, 25);
-            var anchor = canvas.C(width - 474, top + 3, 466, 25);
+            var anchor = canvas.C(width - 348, top + 3, 340, 25);
             canvas.Button("Assign a control", button, () => ChooseAction(selected, anchor));
             if (occupied)
                 canvas.Button("Share", canvas.C(width - 100, top + 3, 92, 25), () => ChooseAction(selected, anchor, share: true));
@@ -431,7 +431,7 @@ sealed class KeybindOverview(SettingsMenu menu)
 
         var labels = actions.Select(a => menu.Bindings.ModAction(a) is { } mod
             ? $"{mod.OwnerName}: {mod.ShownLabel}" : Loc.Tr(SettingsMenu.ActionLabel(a))).ToArray();
-        menu.OpenChoice(new(() => labels, () => 0, i => menu.SetBinding(actions[i], binding, add: true, share: share)), anchor);
+        menu.OpenChoice(SettingsMenu.Choice.Searchable(labels, i => menu.SetBinding(actions[i], binding, add: true, share: share)), anchor);
     }
 
     /// <summary>

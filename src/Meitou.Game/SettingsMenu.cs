@@ -378,12 +378,38 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
     /// <summary>
     /// A drop-down: its options, the chosen one, what choosing does, and which options are shown greyed out and cannot be chosen (none when null).
     /// </summary>
-    internal sealed record Choice(Func<IReadOnlyList<string>> Options, Func<int> Current, Action<int> Choose, Func<int, bool>? Disabled = null)
+    internal sealed record Choice(Func<IReadOnlyList<string>> Options, Func<int> Current, Action<int> Choose, Func<int, bool>? Disabled = null,
+        TextField? Filter = null)
     {
         /// <summary>
         /// Whether option <paramref name="index"/> can be chosen.
         /// </summary>
         public bool Allows(int index) => Disabled?.Invoke(index) != true;
+
+        /// <summary>
+        /// A choice over fixed labels with a local text filter; filtered rows retain their original option indices.
+        /// </summary>
+        internal static Choice Searchable(IReadOnlyList<string> labels, Action<int> choose)
+        {
+            var filter = new TextField(64);
+            string previous = "";
+            int[] indices = [.. Enumerable.Range(0, labels.Count)];
+            IReadOnlyList<string> shown = labels;
+
+            IReadOnlyList<string> Options()
+            {
+                if (previous == filter.Text) return shown;
+
+                previous = filter.Text;
+                var query = previous.Trim();
+                indices = [.. Enumerable.Range(0, labels.Count)
+                    .Where(i => labels[i].Contains(query, StringComparison.CurrentCultureIgnoreCase))];
+                shown = [.. indices.Select(i => labels[i])];
+                return shown;
+            }
+
+            return new(Options, () => 0, i => choose(indices[i]), Filter: filter);
+        }
     }
 
     /// <summary>
@@ -1755,6 +1781,16 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
             if (Page == ControlsPageIndex && KeybindOverview.Open && !Search.Active && KeybindOverview.Filter.PressIfHit(at)) return true;
         }
 
+        if (ActiveChoice is { Filter: { } filter } choice)
+        {
+            var box = Canvas.ChoiceFilterBounds(choice.Options().Count);
+            if (box.Contains(at.X, at.Y))
+            {
+                PressTextField(filter, box, at);
+                return true;
+            }
+        }
+
         if (GrabScrollBar(at)) return true;
 
         var hit = Hits.LastOrDefault(h => h.Bounds.Contains(at.X, at.Y));
@@ -1907,7 +1943,7 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
         if (ActiveChoice is { } choice)
         {
             int count = choice.Options().Count;
-            track = Canvas.ChoiceScrollTrack(count);
+            track = Canvas.ChoiceScrollTrack(count, choice.Filter is not null);
             float row = SettingsCanvas.ChoiceRowHeight * Scale;
             max = Math.Max(0, count - SettingsCanvas.ChoiceVisibleRows) * row;
             offset = ChoiceScroll * row;
@@ -1978,7 +2014,7 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
                 ChoiceScroll = Math.Clamp(ChoiceSelection - 3, 0, Math.Max(0, choice.Options().Count - SettingsCanvas.ChoiceVisibleRows));
             }
 
-            if (key == Key.Enter && choice.Allows(ChoiceSelection))
+            if (key == Key.Enter && ChoiceSelection < choice.Options().Count && choice.Allows(ChoiceSelection))
             {
                 choice.Choose(ChoiceSelection);
                 ActiveChoice = null;
@@ -2022,6 +2058,7 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
         if (!Modal) return false;
         _heldModifiers = InputBindings.Modifiers(ctrl, shift, alt);
         if (PresetNaming.Open) return PresetNaming.OnKey(key, shift, ctrl);
+        if (ActiveChoice?.Filter is { } filter) return ChoiceFilterKey(filter, key, shift, ctrl);
         if (Search.Focused) return Search.OnKey(key, shift, ctrl);
         if (ModsPage.FilterFocused) return ModsPage.OnFilterKey(key, shift, ctrl);
         if (Page == ControlsPageIndex && KeybindOverview.Filter.Focused)
@@ -2056,7 +2093,21 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
     }
 
     /// <summary>
-    /// A typed character: to the preset name dialog, else to the search box, else to a typed value (digits and the number's signs).
+    /// The open choice's filter edits text; its navigation keys still act on the list.
+    /// </summary>
+    bool ChoiceFilterKey(TextField filter, Key key, bool shift, bool ctrl)
+    {
+        if (key is Key.Escape or Key.Enter or Key.Up or Key.Down) return KeyDown(key, shift);
+        if (key is Key.PageUp or Key.PageDown) return Scroll(key == Key.PageUp ? 5 : -5);
+
+        string before = filter.Text;
+        filter.OnKey(key, shift, ctrl, Player.ClipboardRead, Player.ClipboardWrite);
+        if (filter.Text != before) ChoiceSelection = ChoiceScroll = 0;
+        return true;
+    }
+
+    /// <summary>
+    /// A typed character: to the preset name dialog, drop-down filter, search box or a typed value (digits and the number's signs).
     /// </summary>
     public void TextInput(char value)
     {
@@ -2065,6 +2116,12 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
         if (PresetNaming.Open)
         {
             PresetNaming.OnText(value);
+            return;
+        }
+
+        if (ActiveChoice?.Filter is { } filter)
+        {
+            if (!char.IsControl(value) && filter.Insert(value.ToString())) ChoiceSelection = ChoiceScroll = 0;
             return;
         }
 
