@@ -499,24 +499,14 @@ sealed class ProductionWindows(PlayerInterface player)
     }
 
     /// <summary>
-    /// The original's generic container window, sized to the storage grid.
+    /// The original's generic container window: caption STORAGE, the limited item as heading, and Max Capacity (red "(Full)" once the stack is
+    /// full).
     /// </summary>
     void BindStorageScreen(string id, MachineSnapshot? m, UiBindings b)
     {
-        BindStorageLabels(m, b);
-        if (m?.StorageSize is { } size)
-            player.InventoryLayout.BindContainerGeometry(id, b, size.Width, size.Height);
-
-        b.TemplateScale = player.UiScale;
-    }
-
-    /// <summary>
-    /// Limited stores list the accepted items. Only a single-item store can be full just because its first stack is full.
-    /// </summary>
-    internal static void BindStorageLabels(MachineSnapshot? m, UiBindings b)
-    {
         b.Text["Root"] = "STORAGE";
         b.Text["TypeText"] = m?.StorageLimitName ?? "";
+        if (string.IsNullOrEmpty(m?.StorageLimitName)) b.Hidden.Add("TypeText");
 
         if (m is { StorageCapacity: > 0 } cap)
         {
@@ -531,12 +521,19 @@ sealed class ProductionWindows(PlayerInterface player)
         else b.Hidden.Add("CapacityText");
 
         b.Disabled.Remove("ArrangeButton");
-        if (!string.IsNullOrEmpty(m?.StorageLimitName)) b.Hidden.Add("ArrangeButton");
+        if (m is { StorageCapacity: > 0 }) b.Hidden.Add("ArrangeButton");
         else
         {
             b.Actions["ArrangeButton"] = "ArrangeButton";
             b.Hidden.Add("TypeText");
         }
+
+        if (m?.StorageSize is { } size)
+        {
+            player.InventoryLayout.BindContainerGeometry(id, b, size.Width, size.Height);
+        }
+
+        b.TemplateScale = player.UiScale;
     }
 
     /// <summary>
