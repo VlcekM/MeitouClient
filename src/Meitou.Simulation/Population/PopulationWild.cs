@@ -1273,7 +1273,7 @@ public sealed partial class PopulationSystem
             squad.Purse = k.Purse;
             squad.SlaveCreated = k.SlaveCreated;
             squad.PatrolGroup = k.PatrolGroup;
-            if (k.Stay is { } stay) (squad.StayTown, squad.StaySince) = stay;
+            if (k.Stay is { } stay) (squad.StayTown, squad.StaySince, squad.StayMission) = (stay.Town, stay.Since, stay.Mission);
             state.Squads.Add(squad.Id);
             if (_wildSites![site].Kind == WildKind.Nest) BindNest(squad, _wildSites[site].Nest, site);
             setup.Complete();

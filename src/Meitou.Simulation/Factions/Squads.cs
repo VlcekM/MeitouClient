@@ -281,6 +281,11 @@ public sealed class Squad
     /// </summary>
     public double StaySince { get; set; }
     /// <summary>
+    /// The town (site index) a wild squad's bar package was taking it to when it left the world (<see cref="Ai.TownStay.Mission"/>), from its return
+    /// to its board; hashed while set.
+    /// </summary>
+    internal int? StayMission { get; set; }
+    /// <summary>
     /// The town and arrival hour a player platoon's save record held (<see cref="Saving.CurrentTownSave"/>), until the AI first looks at the squad
     /// and applies them (then null); hashed while held.
     /// </summary>
@@ -929,6 +934,7 @@ public sealed class SquadRegistry
             hasher.Add(s.StaySince);
         }
 
+        if (s.StayMission is { } mission) hasher.Add(mission + 0x4D69);
         s.SavedTown?.Hash(ref hasher);
     }
 

@@ -434,7 +434,7 @@ public static partial class SaveCapture
             WriteMapArea(record, data, at, patrolGroup);
             if (package is not null) record.Strings["currentPackage"] = package;
             WriteAi(record, ai);
-            if (stay is { } held) WriteCurrentTown(record, held.Town, held.Since);
+            if (stay is { } held) WriteCurrentTown(record, held);
             NoteMemory(record, memory);
             NoteSlaves(record, squadId);
 

@@ -592,7 +592,17 @@ public static partial class SaveCapture
     /// </summary>
     static void WriteCurrentTown(FcsRecord record, Ai.Blackboard? board)
     {
-        if (board is not null) WriteCurrentTown(record, board.InTown, board.InTownSince);
+        if (board is not null) WriteCurrentTown(record, Ai.TownStay.Of(board));
+    }
+
+    /// <summary>
+    /// Writes a stay's town and arrival hour, and the town its squad's bar package goes to under <see cref="AiSave.MissionTownKey"/> (a record of a
+    /// squad without one keeps what it holds).
+    /// </summary>
+    static void WriteCurrentTown(FcsRecord record, Ai.TownStay stay)
+    {
+        WriteCurrentTown(record, stay.Town, stay.Since);
+        if (stay.Mission is { } site && s_memoryPass?.TownHands is { } hands) hands(CampaignTown.OfSite(site)).Write(record, AiSave.MissionTownKey);
     }
 
     /// <summary>
@@ -1819,7 +1829,7 @@ public static partial class SaveCapture
         bool made = sp.Wild is not null && !(p is not null && PackageSave.OwnPersistent(p));
         if (squad is not null) PackageSave.Write(platoon.Record, squad.Ai, data, made);
         if (squad?.Ai is { } board) WriteCurrentTown(platoon.Record, board);
-        else if (p?.Stay is { } stay) WriteCurrentTown(platoon.Record, stay.Town, stay.Since);
+        else if (p?.Stay is { } stay) WriteCurrentTown(platoon.Record, stay);
         if (squad is not null) HomeLockSave.Write(platoon.Record, world, squad);
         else if (p is not null) HomeLockSave.Write(platoon.Record, world, data, sp, p);
 
@@ -2459,7 +2469,7 @@ public static partial class SaveCapture
                     into: into, missionTown: p.Target, slaveCreated: p.SlaveCreated, canRegenerate: p.CanRegenerate);
                 if (p.Persistent) _written[p.Id].Record.Bools["persistent"] = true;   // a split-off prisoner's platoon
                 NoteSlaves(_written[p.Id].Record, stored.SquadId);
-                if (p.Stay is { } stay) WriteCurrentTown(_written[p.Id].Record, stay.Town, stay.Since);
+                if (p.Stay is { } stay) WriteCurrentTown(_written[p.Id].Record, stay);
                 WriteBaseTown(_written[p.Id].Record, p);
                 if (p.Guest) WriteGuestAnchor(_written[p.Id].Record, stored.Anchor);
                 if (p.Guest || Vector2.DistanceSquared(p.Position, stored.Anchor) > 1) _written[p.Id].Position = Ground(_world, p.Position);

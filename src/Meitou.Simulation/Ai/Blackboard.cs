@@ -113,6 +113,11 @@ public enum PackageClass : byte
 public static class PackageClasses
 {
     /// <summary>
+    /// Whether <paramref name="kind"/> is a <c>Package_HangAroundBar</c> or the at-home package on its base, which share its mission town.
+    /// </summary>
+    internal static bool IsBar(PackageClass kind) => kind is PackageClass.Bar or PackageClass.BarOutdoors or PackageClass.CannibalsAtHome;
+
+    /// <summary>
     /// The class of package signal <paramref name="signal"/>.
     /// </summary>
     public static PackageClass Of(int signal) => signal switch
@@ -538,6 +543,18 @@ public sealed class Blackboard
     /// (<see cref="SquadTown.StartBarTown"/>), set when it starts; -1: none.
     /// </summary>
     public int MissionTown { get; set; } = -1;
+
+    /// <summary>
+    /// The <see cref="MissionTown"/> of the running bar package, which its platoon keeps while the squad is out of the world and in a save
+    /// (<see cref="TownStay"/>); null: another package or a contract runs, or it has none.
+    /// </summary>
+    internal int? BarMission => Contract is null && MissionTown >= 0 && Current is not null && PackageClasses.IsBar(CurrentClass) ? MissionTown : null;
+
+    /// <summary>
+    /// The mission town its platoon held for the bar package the board starts first (<see cref="CampaignTown.None"/>: a save that names none), put
+    /// over what the start finds (<see cref="SquadTown.StartBarTown"/>); null: no such platoon. Cleared by the first start; hashed while held.
+    /// </summary>
+    internal CampaignTown? HeldMission { get; set; }
 
     /// <summary>
     /// The town the squad is in (the original's Blackboard +0x138, docs/game/ai.md "Package classes": its leader's status town, a nest included,
@@ -1055,6 +1072,7 @@ public sealed class Blackboard
         hasher.Add(Home?.Position ?? default);
         if (BarTable >= 0) hasher.Add(BarTable);
         if (MissionTown >= 0) hasher.Add(MissionTown + 0x4D69);
+        if (HeldMission is { } held) hasher.Add(held.Site + 0x48654C64);
 
         // The package classes' own state, only once one has run (worlds without them hash as before).
         if (BarWaits) hasher.Add(0x62617277);

@@ -349,7 +349,7 @@ public sealed partial class PopulationSystem
         // One that has not moved has not left, wherever in the town it stood: at a gate or in a house past the reach, which a stand-in cannot test
         // with the town out of the world. Slaves are moved in the serial pass (FollowMasters).
         bool moved = p.Position != from || p.MasterPlatoon >= 0;
-        if (moved && p.Stay is { } stay && !p.Wild && LeftTown(world, stay.Town, p.Position)) p.Stay = null;
+        if (moved && p.Stay is { } stay && !p.Wild && LeftTown(world, stay.Town, p.Position)) p.Stay = stay.OnTheRoad;
     }
 
     /// <summary>
@@ -1153,8 +1153,9 @@ public sealed partial class PopulationSystem
 
         p.Purse = squad.Purse;
 
-        // One on the road takes the town it is in when it comes back as already entered, like a squad just made (AiSystem.Attach).
-        if (!p.Pinned && squad.Ai is not null) p.Stay = Ai.TownStay.Of(squad) is { Town.IsNone: false } stay ? stay : null;
+        // One on the road takes the town it is in when it comes back as already entered, like a squad just made (AiSystem.Attach), and goes on to
+        // the town its package was taking it to.
+        if (!p.Pinned && squad.Ai is not null) p.Stay = Ai.TownStay.Of(squad) is { } stay && (!stay.Town.IsNone || stay.Mission is not null) ? stay : null;
 
         // Meitou: a roaming squad the population made keeps its characters from now on.
         if (p.Stored is null && p.Saved is null && !p.Pinned) p.Stored = new StoredSquad { Name = squad.Name, Pinned = false };
