@@ -768,24 +768,38 @@ sealed partial class InteriorView(GameHost host)
     }
 
     /// <summary>
-    /// While the camera follows a character: a new follow sets the viewed floor to the character's floor, and so does a change of that floor later; a
-    /// PageUp / PageDown in between stays until then (game: FUN_1407f5400 and the per-frame FUN_140801630). Outside a building a character is on
-    /// floor 0; in a bed or cage that stores its floor, on that one (as <see cref="CharacterAboveViewed"/>).
+    /// Focusing a character (<see cref="PlayerInterface.CentreOn"/>) sets the viewed floor to the character's floor, one the camera follows already
+    /// too. While the camera follows a character, a change of that floor later sets it as well; a PageUp / PageDown in between stays until then
+    /// (game: FUN_1407f5400 and the per-frame FUN_140801630).
     /// </summary>
     void FollowFloor(Rendering.Objects.IObjectSpace objects)
     {
+        if (host.Player is { FloorFocus: { } focused } player)
+        {
+            player.FloorFocus = null;
+            if (host.Session.CurrentSnapshot.Characters.FirstOrDefault(c => c.Id == focused) is { } shown) ViewedFloor = FloorOf(objects, shown);
+        }
+
         var follow = host.Player?.Follow;
         if (follow is not { } id || host.Session.CurrentSnapshot.Characters.FirstOrDefault(c => c.Id == id) is not { } c)
         {
             (_floorFollow, _followedFloor) = (null, NoFloor);
             return;
         }
-        var at = host.Characters.DrawnPosition(c);
-        int floor = c.HeldFloor is { } held
-            ? held.Floor
-            : objects.InteriorAt(at, InsideMargin) is { } building ? building.FloorAt(at) : 0;
+        int floor = FloorOf(objects, c);
         if (_floorFollow != id || floor != _followedFloor) ViewedFloor = floor;
         (_floorFollow, _followedFloor) = (id, floor);
+    }
+
+    /// <summary>
+    /// The floor a character is on: 0 outside a building; in a bed or cage that stores its floor, that one (as <see cref="CharacterAboveViewed"/>).
+    /// </summary>
+    int FloorOf(Rendering.Objects.IObjectSpace objects, CharacterSnapshot c)
+    {
+        if (c.HeldFloor is { } held) return held.Floor;
+
+        var at = host.Characters.DrawnPosition(c);
+        return objects.InteriorAt(at, InsideMargin) is { } building ? building.FloorAt(at) : 0;
     }
 
     /// <summary>

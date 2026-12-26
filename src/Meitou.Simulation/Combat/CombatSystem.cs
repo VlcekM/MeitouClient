@@ -1023,8 +1023,12 @@ public sealed partial class CombatSystem : ITickSystem, IStateHashed, ITaskOwner
         int count = Math.Min(_read.Length, table.HighWater);
         for (int slot = 0; slot < count; slot++)
         {
-            int target = _read[slot].TargetSlot;
-            if (target < 0 || !table.Next[slot].Alive || SideOf(world, slot) is not { } side || SideOf(world, target) is not { } other) continue;
+            var fought = new CharacterId(_read[slot].TargetSlot, _read[slot].TargetGeneration);
+            if (!table.TryResolveKept(fought, out int target) || !table.Next[slot].Alive || SideOf(world, slot) is not { } side
+                || SideOf(world, target) is not { } other)
+            {
+                continue;
+            }
 
             if (side == a && other == b || side == b && other == a) Disengage(world, slot);
         }
