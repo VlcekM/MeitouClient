@@ -132,9 +132,9 @@ public sealed class NavSystem : IDisposable
     internal NavBuildStep BuildStep(ZoneCoordinate zone) => _service.StepOf(zone);
 
     /// <summary>
-    /// Ranks missing meshes under player characters in <paramref name="world"/> first, then zones along their paths, then the rest by
-    /// distance (<see cref="NavBuildQueue"/>). Call between ticks, with
-    /// <see cref="NavmeshWalkability.GameSpeed"/> set.
+    /// Ranks missing meshes under player characters in <paramref name="world"/> first, then rebuilds of live meshes under them, then zones along
+    /// their paths, then the rest by distance (<see cref="NavBuildQueue"/>). Call between ticks, with <see cref="NavmeshWalkability.GameSpeed"/>
+    /// set.
     /// </summary>
     public void Favour(World world) => _service.Favour(world, Walkability.GameSpeed);
 

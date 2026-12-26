@@ -5,9 +5,9 @@ using Meitou.Simulation.Movement;
 namespace Meitou.Simulation.Navigation;
 
 /// <summary>
-/// The navmesh worker serves missing meshes under player characters first, then zones along their paths, then the rest by proximity.
-/// In request order a zone a fast walker was about to enter waited behind zones asked for earlier (the camera's block, other walkers'
-/// routes), and the walker stood frozen at the border meanwhile (#824, docs/game/pathfinding.md "Long routes").
+/// The navmesh worker serves missing meshes under player characters first, then rebuilds of live meshes under them, then zones along their paths,
+/// then the rest by proximity. In request order a zone a fast walker was about to enter waited behind zones asked for earlier (the camera's block,
+/// other walkers' routes), and the walker stood frozen at the border meanwhile (#824, docs/game/pathfinding.md "Long routes").
 /// </summary>
 internal sealed class NavBuildQueue
 {
@@ -197,15 +197,22 @@ internal sealed class NavBuildQueue
     }
 
     /// <summary>
-    /// The oldest missing mesh under a player character, then the shortest distance along a path, then the nearest zone. Ties keep request order.
+    /// The oldest missing mesh under a player character, then the oldest rebuild of a live mesh under a player character, then the shortest distance
+    /// along a path, then the nearest zone. Ties keep request order.
     /// </summary>
     static int First(List<ZoneCoordinate> zones, Ranking ranking, NavWorld live)
     {
-        // A fighter drops its path to steer and cannot take another turn until its zone loads. A rebuild still has a usable mesh.
+        // A fighter drops its path to steer and cannot take another turn until its zone loads. A rebuild still has a usable mesh, so missing
+        // occupied meshes go first; occupied rebuilds go next so newly built buildings do not wait behind distant route lookaheads (#3919).
+        int occupiedRebuild = -1;
         for (int i = 0; i < zones.Count; i++)
         {
-            if (ranking.Occupied.Contains(zones[i]) && !live.Contains(zones[i])) return i;
+            if (!ranking.Occupied.Contains(zones[i])) continue;
+            if (!live.Contains(zones[i])) return i;
+            if (occupiedRebuild < 0) occupiedRebuild = i;
         }
+
+        if (occupiedRebuild >= 0) return occupiedRebuild;
 
         int best = 0;
         float bestScore = float.MaxValue;
