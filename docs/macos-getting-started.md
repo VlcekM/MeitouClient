@@ -12,7 +12,7 @@ A runbook for playing and developing Meitou on a Mac.
 
 ```bash
 brew install --cask dotnet-sdk
-brew install --cask powershell
+brew install powershell
 brew install git
 dotnet --version   # must print 11.x
 ```
