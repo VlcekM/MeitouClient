@@ -837,6 +837,11 @@ public sealed partial class DialogueSystem
     {
         foreach (var child in line.Children)
         {
+            if (child.Interjection)
+            {
+                if (FindInterjector(world, c, child) is not null) return true;
+                continue;
+            }
             if (!SpeakerOf(world, c, child, out var speaker)) continue;
             if (!Check(world, c, child, IsNpcSide(child.Speaker) ? speaker : c.Npc, c.Player, retarget: false)) continue;
             if (child.Speaker == Talker.Me || child.Texts.Any(t => t.Length > 0) || MoneySuffix(child).Length > 0) return true;

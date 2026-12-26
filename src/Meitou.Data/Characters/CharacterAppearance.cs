@@ -1479,10 +1479,15 @@ public sealed class CharacterAppearance
             }
 
             // Only the shirt slot's vest texture reaches the body (FUN_140533b50); mods put one on body armour and collars too (#533).
+            // Fall back to the base (male) vest paths when female-specific fields are empty so modded shirts still render on female characters (#3707).
             string vest = female ? " female" : "";
-            if (recordNotes && slot == AttachSlot.Shirt && item.GetPath("vest texture" + vest) is { Length: > 0 } diffuse)
+            string diffuse = item.GetPath("vest texture" + vest);
+            if (diffuse.Length == 0 && female) diffuse = item.GetPath("vest texture");
+            if (recordNotes && slot == AttachSlot.Shirt && diffuse.Length > 0)
             {
-                var layer = new BodyLayer(item, diffuse, FilePath(item, "vest normalmap" + vest), FilePath(item, "vest colormap" + vest), colour);
+                string? normal = FilePath(item, "vest normalmap" + vest) ?? (female ? FilePath(item, "vest normalmap") : null);
+                string? colourMap = FilePath(item, "vest colormap" + vest) ?? (female ? FilePath(item, "vest colormap") : null);
+                var layer = new BodyLayer(item, diffuse, normal, colourMap, colour);
                 BodyLayers.Add(layer with { ForceDye = dyeEnabled == true });
             }
         }

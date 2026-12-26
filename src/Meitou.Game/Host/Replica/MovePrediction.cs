@@ -65,6 +65,8 @@ sealed class MovePrediction
             if (!own.TryGetValue(who[i], out var c) || c.Down || prediction.Routes.ContainsKey(c.Id)) continue;
 
             var from = StartOf(c, order.Queued);
+            if (order is PickUpItemOrder && Simulation.Items.PickUps.InReach(from, goal)) continue;
+
             var route = ClientCorridor.Plan(nav, from, goal, deadline, out var path);
             if (route is null || route.Length > remaining) continue;
 

@@ -352,8 +352,8 @@ sealed class SandboxScenario(GameHost host)
         }
 
         var tracked = host.Characters.Tracked(followed);
-        var drawn = host.Characters.DrawnPosition(tracked);
-        host.Session.Camera.MovePivot(new Vector2(drawn.X, drawn.Z));
+        var drawn = host.Characters.TrackedPosition(tracked);
+        host.Session.Camera.MovePivot(new Vector2(drawn.X, drawn.Z), drawn.Y);
         var target = drawn + new Vector3(0, KenshiCamera.TrackHeight, 0);
         host.Camera.Target = host.Config.FollowCameraOffset ? Offset(target, tracked.Id) : target;
     }

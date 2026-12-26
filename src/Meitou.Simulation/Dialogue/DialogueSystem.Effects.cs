@@ -524,7 +524,7 @@ public sealed partial class DialogueSystem
         if (world.Squads.Find(mc.SquadId) is not { Leader: { IsNone: false } leader }) return;
 
         string who = $"{EventLog.Who(world, leader)} to {EventLog.Who(world, target)}";
-        if (OpenWithNpc(leader) is not null)
+        if (OpenWithNpc(leader) is { Ended: false })
         {
             world.DialogueLines.Line(world, "walkup", $"{who}: DA 2 ignored, already talking");
             return;

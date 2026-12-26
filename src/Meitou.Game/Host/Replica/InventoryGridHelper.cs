@@ -902,7 +902,7 @@ static class InventoryGridHelper
 
             if (siteRec is not null)
             {
-                int baseLimit = siteRec.GetInt("storage limit") > 0 ? 1 : start;
+                int baseLimit = Data.Gameplay.Construction.MachineData.Limits(db!, siteRec).Count > 0 ? 1 : start;
                 float mult = siteRec.GetFloat("stackable bonus mult", 1);
                 int min = siteRec.GetInt("stackable bonus minimum", 1);
                 if (mult != 1 || min != 1) return ItemInfo.StackLimitIn(baseLimit, min, mult);

@@ -762,12 +762,12 @@ public sealed partial class DialogueSystem : ITickSystem, IStateHashed, IDialogu
     }
 
     /// <summary>
-    /// Whether <paramref name="who"/> is either side of an open player conversation, in any seat's window.
+    /// Whether <paramref name="who"/> is either side of an active (non-ended) open player conversation, in any seat's window.
     /// </summary>
     bool InOpenTalk(CharacterId who)
     {
         foreach (var o in _openList)
-            if (o.Npc == who || o.Player == who) return true;
+            if (!o.Ended && (o.Npc == who || o.Player == who)) return true;
 
         return false;
     }
@@ -1194,6 +1194,14 @@ public sealed partial class DialogueSystem : ITickSystem, IStateHashed, IDialogu
         c.Choices.Clear();
         foreach (var child in line.Children)
         {
+            if (child.Interjection)
+            {
+                if (FindInterjector(world, c, child) is null) continue;
+
+                c.Choices.Clear();
+                c.Choices.Add((null, "[...]", null));
+                return;
+            }
             if (!SpeakerOf(world, c, child, out var speaker)) continue;
             var me = IsNpcSide(child.Speaker) ? speaker : c.Npc;
             if (!Check(world, c, child, me, c.Player)) continue;

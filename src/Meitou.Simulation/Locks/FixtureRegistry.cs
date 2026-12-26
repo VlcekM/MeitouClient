@@ -1964,7 +1964,11 @@ public sealed partial class FixtureRegistry
             UseRange = functionality is null ? 25 : FloatOf(functionality, "use range", 25),
             Function = functionality?.GetInt("function") ?? -1,
             Contents = kind == FixtureKind.Container && storageWidth > 0 && storageHeight > 0
-                    ? new Items.Inventory(storageWidth, storageHeight) { StackBonusMult = record.GetFloat("stackable bonus mult", 1) } : null,
+                    ? new Items.Inventory(storageWidth, storageHeight)
+                    {
+                        StackBonusMult = record.GetFloat("stackable bonus mult", 1),
+                        Limited = Data.Gameplay.Construction.MachineData.Limits(db, record).Count > 0,
+                    } : null,
             Lock = !locked ? null
                     : new LockState { Level = RollLevel(world.Seed, id, faction, IntOf(record, "lock level bonus"), door: false),
                             Hardness = FloatOf(record, "hardness") },

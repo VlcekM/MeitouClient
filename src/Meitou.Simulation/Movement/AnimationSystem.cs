@@ -972,7 +972,8 @@ public sealed class AnimationSystem(
     /// <c>relocates</c> leaves the sitter there. Moved, it left the seat for the ground under the floor, the seat standing in the hole it cuts in
     /// the floor's mesh (#2024).
     /// </summary>
-    static bool OnSeat(CharacterTask task, CharacterCold cold) => task == CharacterTask.Rest && cold.Ai?.SitClip is not null;
+    static bool OnSeat(CharacterTask task, CharacterCold cold) =>
+        task == CharacterTask.Rest && cold.Ai?.SitClip is not null || cold.InSomething == Locks.HeldState.Bed;
 
     /// <summary>
     /// Whether the ground at (x, z) is within a step of <paramref name="y"/>, so that a root-motion step ending off the mesh is not over a drop or
@@ -1455,6 +1456,10 @@ public sealed class AnimationSystem(
         }
         else if (technique < 0 && remote is null && HeldClip(task, cold, tick) is >= 0 and var held)
         {
+            if (task == CharacterTask.Sleep && cold.InSomething == Locks.HeldState.Bed && !Plays(a, cold, held)
+                && LyingClip >= 0 && Plays(a, cold, LyingClip))
+                held = LyingClip;
+
             a.HeldIndex = held;
             a.HeldRate = HeldRateOf(task, cold, held, tick);
             if (held == DismantlingClip && Swinging(cold, tick)) a.HeldTime = SwingTime(cold, Library.Definitions[held].PlaySpeed);
@@ -1663,7 +1668,7 @@ public sealed class AnimationSystem(
         float length = lengths.Of(def.Clip);
         if (length <= 0) return 0;
 
-        double baseSpeed = def.PlaySpeed > 0 ? def.PlaySpeed : def.Technique ? 1 : 0;
+        double baseSpeed = def.PlaySpeed > 0 ? def.PlaySpeed : def.Technique || def.IsAction ? 1 : 0;
         double effectiveRate = flat ? rate : baseSpeed * rate;
         if (!double.IsFinite(effectiveRate) || effectiveRate <= 0) return 0;
 
@@ -1685,6 +1690,7 @@ public sealed class AnimationSystem(
     /// </summary>
     float HeldRateOf(CharacterTask task, CharacterCold cold, int held, long tick)
     {
+        if (cold.LeavingBed && task == CharacterTask.Sleep) return -1;
         if (cold.StandingUp && held == SquatClip) return -1;
         if (held == SquatClip && CrouchGoal(cold) != 0) return CrouchGoal(cold);
         if (Picking(cold, tick)) return cold.PickWork.Rate;
@@ -2005,7 +2011,7 @@ public sealed class AnimationSystem(
             else if (synched) layer.Time = (a.Phase + d.SynchOffset - MathF.Floor(a.Phase + d.SynchOffset)) * length;
             else if (d.MoveSpeed != 0) layer.Time += dt * a.Rate * d.PlaySpeed * speed;
             else if (layer.Definition == BreathClip) layer.Time += dt * RateOf(BreathClip, d.PlaySpeed);
-            else layer.Time += dt * (d.PlaySpeed > 0 ? d.PlaySpeed : d.Technique ? 1 : 0) * (layer.Definition == a.HeldIndex ? a.HeldRate : 1);
+            else layer.Time += dt * (d.PlaySpeed > 0 ? d.PlaySpeed : d.Technique || d.IsAction ? 1 : 0) * (layer.Definition == a.HeldIndex ? a.HeldRate : 1);
 
             // a one-shot clip (or a held clip played backwards to exit a posture) holds its end
             bool backwardsHeld = layer.Definition == a.HeldIndex && a.HeldRate < 0;

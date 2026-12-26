@@ -571,8 +571,13 @@ public sealed record MachineSnapshot(string Site, string Record, IReadOnlyList<M
             TakePriority = m.TakePriority,
             ShopStock = m.ShopStock,
             Function = m.Data.Function,
-            StorageLimitName = m.Data.StorageLimit is [var only] ? Name(only) : null,
-            StorageCapacity = m.Data.StorageLimit is [_] ? (int)m.Data.StackBonusMult : 0,
+            StorageLimitName = m.Data.StorageLimit.Count switch
+            {
+                0 => null,
+                1 => Name(m.Data.StorageLimit[0]),
+                _ => string.Join(", ", m.Data.StorageLimit.Select(Name)),
+            },
+            StorageCapacity = m.Data.StorageLimit.Count > 0 ? (int)m.Data.StackBonusMult : 0,
             StorageSize = m.Storage is { } grid ? (grid.Width, grid.Height) : null,
             StorageEmpty = m.Storage is { Items.Count: 0 },
             Craft = Crafting(m, items),

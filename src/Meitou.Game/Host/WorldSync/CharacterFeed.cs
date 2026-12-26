@@ -88,6 +88,22 @@ sealed class CharacterFeed(GameHost host)
         c.Carry is null && c.DrawnPose is { } pose ? pose.Position : c.Position;
 
     /// <summary>
+    /// Position of the nearest bed within 30 units of <paramref name="at"/> (the bed a sleeping character occupies); null when none is nearby.
+    /// </summary>
+    internal static Vector3? BedPositionNear(IReadOnlyList<Simulation.Locks.BedSpot> beds, Vector3 at)
+    {
+        Vector3? best = null;
+        float bestD2 = 30f * 30f;
+        for (int i = 0; i < beds.Count; i++)
+        {
+            float d2 = Vector3.DistanceSquared(beds[i].Position, at);
+            if (d2 < bestD2) (best, bestD2) = (beds[i].Position, d2);
+        }
+
+        return best;
+    }
+
+    /// <summary>
     /// Where a character is drawn: between the last two snapshots, by the simulation's alpha (a carried body on its carrier's left shoulder, or at
     /// its display-only <see cref="CharacterSnapshot.DrawnPose"/> when active).
     /// </summary>
@@ -238,10 +254,17 @@ sealed class CharacterFeed(GameHost host)
     }
 
     /// <summary>
-    /// Where the camera looks for <paramref name="c"/>: <see cref="Tracked"/>'s drawn position, with no carry offset (a carried body is looked at
+    /// Where the camera looks for <paramref name="c"/>: <see cref="Tracked"/>'s bed position while lying in a bed (matching the original's
+    /// <c>FUN_1405ce680</c> instead of the side use-node position, #3731), else its drawn position with no carry offset (a carried body is looked at
     /// where its carrier stands).
     /// </summary>
-    internal Vector3 TrackedPosition(CharacterSnapshot c) => DrawnPosition(Tracked(c));
+    internal Vector3 TrackedPosition(CharacterSnapshot c)
+    {
+        var tracked = Tracked(c);
+        if (tracked.InBed && BedPositionNear(host.Session.CurrentSnapshot.Beds, tracked.Position) is { } bedPos) return bedPos;
+
+        return DrawnPosition(tracked);
+    }
 
     /// <summary>
     /// Resolve world cosmetics before tool variants so loading readiness and the draw list request the same appearance.

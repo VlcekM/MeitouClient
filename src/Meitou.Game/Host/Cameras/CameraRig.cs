@@ -195,6 +195,11 @@ public sealed class CameraRig
     public void MovePivot(Vector2 pivotXz) => Strategy.Place(pivotXz, Strategy.Yaw, Strategy.Pitch, Strategy.Distance, Strategy.Pivot.Y);
 
     /// <summary>
+    /// Moves the strategy pivot (including its floor height <paramref name="pivotY"/>) without a cut.
+    /// </summary>
+    public void MovePivot(Vector2 pivotXz, float pivotY) => Strategy.Place(pivotXz, Strategy.Yaw, Strategy.Pitch, Strategy.Distance, pivotY);
+
+    /// <summary>
     /// Keeps the active camera near the player's characters (set up and switched by the host).
     /// </summary>
     public CameraLeash Leash { get; } = new();
