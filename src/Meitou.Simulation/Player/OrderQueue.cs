@@ -299,11 +299,16 @@ public sealed class OrderEntry(TaskType row, IOrderOwner owner)
 public sealed class OrderQueue : IReadOnlyList<OrderEntry>
 {
     /// <summary>
-    /// The most orders a character holds on a server, the one in hand included (engine choice: far more than a planned route needs; the original
-    /// has no limit, and single player keeps none). The queue is saved in full, so without it one player holding Shift under an automatic clicker
-    /// makes every save of the server longer and larger.
+    /// Where a server's characters stop taking queued orders (<see cref="Most"/>; engine choice: far more than a planned route needs).
     /// </summary>
-    internal const int MaxOnServer = 100;
+    const int MaxOnServer = 100;
+
+    /// <summary>
+    /// The one way to ask how many orders a character's queue takes with Shift, the one in hand included, and how many a load takes into the second
+    /// list: 100 on a server, no limit in single player, as in the original. A save writes the whole queue and the chooser ranks the whole second
+    /// list, so without a limit one player holding Shift under an automatic clicker stops a server at its saves, and for good after a restart.
+    /// </summary>
+    internal static int Most(World world) => world.Settings.Server is null ? int.MaxValue : MaxOnServer;
 
     /// <summary>
     /// The orders, the front first.
@@ -438,7 +443,7 @@ public static class PlayerOrders
     /// Gives a character an order (serial phases only): without <paramref name="queued"/> the queue is cleared first; the order is queued and, at the
     /// front, started when it can run, else its failure text is shown (<paramref name="show"/>). The character's task is left alone while the order
     /// cannot run. Any character takes orders; an NPC's front starts only while its chooser runs (<see cref="DecisionSystem.TakesOrders"/>), else it
-    /// waits queued. On a server a queued order past <see cref="OrderQueue.MaxOnServer"/> is refused. Returns the check of the front.
+    /// waits queued. A queued order past <see cref="OrderQueue.Most"/> is refused: nothing is queued. Returns the check of the front.
     /// </summary>
     public static OrderCheck Give(World world, int slot, OrderEntry order, bool queued, bool show = true)
     {
@@ -454,7 +459,7 @@ public static class PlayerOrders
         else
         {
             Settle(world, slot);
-            if (world.Settings.Server is not null && q.Count >= OrderQueue.MaxOnServer) return OrderCheck.Blocked();
+            if (Full(world, cold)) return OrderCheck.Blocked();
         }
 
         if (order.MoveRoute is null && world.SystemOf<MovementSystem>() is { } movement
@@ -470,6 +475,11 @@ public static class PlayerOrders
 
         return check;
     }
+
+    /// <summary>
+    /// Whether the character's queue takes no more orders given with Shift (<see cref="OrderQueue.Most"/>).
+    /// </summary>
+    internal static bool Full(World world, CharacterCold cold) => cold.OrderQueue.Count >= OrderQueue.Most(world);
 
     /// <summary>
     /// Pushes an order to the front of the character's queue (serial phases; <c>AI::forceOrderInsert</c> <c>FUN_140507cd0</c> → <c>FUN_14050b6a0</c>,

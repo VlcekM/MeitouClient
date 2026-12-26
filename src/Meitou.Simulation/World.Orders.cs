@@ -46,7 +46,8 @@ public sealed partial class World
     /// with and its owner's readying (<see cref="IOrderOwner.LoadDetail"/>, <see cref="IOrderOwner.Restored"/>). Serial phases only (between ticks, or
     /// a system's serial step). Returns the check of the order's start when it is alone in the queue and the character takes orders now, else
     /// <see cref="OrderCheck.Run"/> (it waits queued); <see cref="OrderCheck.Gone"/> for an actor not in the world or a row no system owns as an
-    /// order (nothing is queued then).
+    /// order (nothing is queued then). On a server a <paramref name="queued"/> order for a character with 100 orders is not queued either
+    /// (<see cref="OrderQueue.Most"/>): <see cref="OrderVerdict.Blocked"/>.
     /// </summary>
     public OrderCheck GiveOrder(CharacterId actor, TaskType row, CharacterId? target = null, string? site = null, Vector3 point = default,
         bool queued = false) =>
@@ -84,7 +85,8 @@ public sealed partial class World
     /// </summary>
     OrderCheck Give(CharacterId actor, TaskType row, OrderOptions o)
     {
-        if (!Characters.TryResolveNext(actor, out int slot) || Characters.Cold(slot) is null) return OrderCheck.Gone;
+        if (!Characters.TryResolveNext(actor, out int slot) || Characters.Cold(slot) is not { } cold) return OrderCheck.Gone;
+        if (o.Queued && PlayerOrders.Full(this, cold)) return OrderCheck.Blocked();
         if (row == TaskType.MoveCusOrdered && SystemOf<MovementSystem>() is { } movement)
             return movement.GiveMove(this, slot, o.Point, o.Queued);
         if (EntryOf(row, actor, o.Target ?? CharacterId.None, o.Site, o.Point, o.Reach) is not { } entry)
