@@ -4032,7 +4032,8 @@ Dedicated server rules in [server config](dedicated-server.md#server-config). Ti
   Each eligible town restores one missing civilian every `civilianRespawn` hours (8 by default, up to three per game day).
   Each group times its first observed shortage independently.
 - Each missing or permanently crushed NPC limb gets the cheapest compatible prosthetic by base price after `npcProsthetics` (72).
-  No regrowth. Combat, captivity and being carried delay fitting. Existing prosthetics stay equipped.
+  No regrowth. Combat, captivity and being carried delay fitting. Existing prosthetics stay equipped. The Holy Nation is skipped (its guards
+  respawn through town recovery instead).
 - Free, conscious town residents beyond twice their home radius who stay within five metres while idle, wandering or trying to walk
   return to town after `npcReturnHome` (24). Combat, orders and other tasks interrupt the wait.
 - `prisonerDecay` (12) expires dead NPC prisoners in their cages through normal corpse removal, including removal vetoes.

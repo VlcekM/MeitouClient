@@ -34,6 +34,11 @@ internal sealed class NpcRecoveryState
 internal sealed class NpcRecovery(PopulationSystem population, PopulationData data)
 {
     /// <summary>
+    /// Base name of The Holy Nation faction, which rejects robotic limbs.
+    /// </summary>
+    const string HolyNationName = "The Holy Nation";
+
+    /// <summary>
     /// Lowest base price replacement for each slot in the active content.
     /// </summary>
     Dictionary<int, string>? _limbs;
@@ -64,6 +69,11 @@ internal sealed class NpcRecovery(PopulationSystem population, PopulationData da
     bool Prosthetics(World world, CharacterCold cold, float hours)
     {
         if (hours <= 0) return false;
+        if (IsHolyNation(cold.Faction))
+        {
+            if (cold.Recovery is { } previous) Array.Fill(previous.Missing, -1);
+            return false;
+        }
 
         bool pending = false;
         for (int limb = 0; limb < 4; limb++)
@@ -83,6 +93,12 @@ internal sealed class NpcRecovery(PopulationSystem population, PopulationData da
 
         return pending;
     }
+
+    /// <summary>
+    /// Whether <paramref name="faction"/> is The Holy Nation (matched by untranslated base name).
+    /// </summary>
+    bool IsHolyNation(int faction) =>
+        (uint)faction < (uint)data.Factions.Count && data.Factions[faction].BaseName == HolyNationName;
 
     /// <summary>
     /// Fit through the normal inventory and limb change path, leaving occupied slots alone.
