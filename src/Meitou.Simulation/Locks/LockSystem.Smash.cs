@@ -124,6 +124,12 @@ public sealed partial class LockSystem
             c.PathRequest = 0;
         }
 
+        if (ThreatStops(world, s, c))
+        {
+            StopBashing(table, s, c);
+            return;
+        }
+
         if (c.BashErrand && c.DoorWay is null && n.Task == (byte)CharacterTask.GoTo) TaskStart.Stand(table, s);
 
         var face = new Vector2(wall.Position.X, wall.Position.Z) - Flat(n.Position);

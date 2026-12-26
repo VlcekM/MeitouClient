@@ -1752,12 +1752,21 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
     {
         if (n.Task is not ((byte)CharacterTask.Talk or (byte)CharacterTask.PickUp)) return false;
 
+        FailPath(ref n, cold);
+        return true;
+    }
+
+    /// <summary>
+    /// The path is dropped and noted as failed (<see cref="CharacterCold.PathFailed"/>), the next request <see cref="FailedPathWait"/> away; the
+    /// character keeps its task, whose owner reads the failure (a fight's chase: <see cref="Combat.PursuitSystem"/> gives the target up).
+    /// </summary>
+    internal static void FailPath(ref CharacterHot n, CharacterCold cold)
+    {
         n.Flags = (ushort)(n.Flags & ~(ushort)MoveFlags.HasPath);
         cold.OperateWalkSent = false;
         n.TaskTime = FailedPathWait;
         cold.PathFailed = true;
         ClearRoad(cold);
-        return true;
     }
 
     /// <summary>

@@ -4,6 +4,7 @@ using Meitou.Data.Gameplay.Bodies;
 using Meitou.Data.Gameplay.Ai;
 using Meitou.Data.Gameplay.Combat;
 using Meitou.Simulation.Ai;
+using Meitou.Simulation.Bodies;
 using Meitou.Simulation.Combat;
 using Meitou.Simulation.Movement;
 
@@ -180,7 +181,7 @@ public sealed partial class LockSystem
         }
 
         // Someone in the way: the task is impossible (the plan fails; an NPC looks again at the next check).
-        if (InTheWay(world, s, face))
+        if (InTheWay(world, s, face) || door.IsGate && ThreatStops(world, s, c))
         {
             StopBashing(table, s, c);
             return;
@@ -275,6 +276,14 @@ public sealed partial class LockSystem
         && DoorPlan.AggressiveTowards(world, Combat, c, door.Building, door.Position) <= 1;
 
     /// <summary>
+    /// Whether a fight's basher at a gate or wall is attacked: rows 123, 290 and 272 need no melee threat in reach (list B's
+    /// <c>!iAmBeingMeleeAttacked immediate</c>), and the plan step tests a running task's list B too (<c>FUN_14050d970</c>, <b>Verified</b>), so the
+    /// bash ends and the next check plans none (<see cref="GatePlan"/>). An order's or an errand's bash is left to its owner.
+    /// </summary>
+    bool ThreatStops(World world, int s, CharacterCold c) =>
+        !c.BashOrdered && !c.BashErrand && Combat is { } combat && CharacterFacts.ImmediateThreat(combat, world, s);
+
+    /// <summary>
     /// The door construction progress (material units) one point of <see cref="BlowDamage"/> takes off (<c>DoorStuff::vfunc_62</c>).
     /// </summary>
     public const float ProgressPerDamage = 0.015f;
@@ -351,14 +360,13 @@ public sealed partial class LockSystem
     }
 
     /// <summary>
-    /// Gives the free attackers whose target is shut in another building, while they are outside it, its main door to bash when the planner says so
-    /// (<see cref="DoorPlan"/>).
+    /// Gives the free attackers whose way to their target is shut the gate (<see cref="FindGateBasher"/>) or the house door
+    /// (<see cref="FindDoorBasher"/>) to bash, when the planner says so.
     /// </summary>
     void FindBashers(World world)
     {
         var table = world.Characters;
         var next = table.Next;
-        List<(string Building, Vector2 Origin, float Radius, Fixture Door, DoorSpot Spot)>? shut = null;
         for (int s = 0; s < table.HighWater; s++)
         {
             if (!next[s].Alive || next[s].Task != (byte)CharacterTask.Attack) continue;
@@ -371,23 +379,26 @@ public sealed partial class LockSystem
             if (t < 0 || t >= table.HighWater || !next[t].Alive || next[t].Generation != st.TargetGeneration) continue;
             if (FindGateBasher(world, s, t, c)) continue;
             if (PlanFails(world, s, t, c, st)) continue;
-            shut ??= ShutBuildings(world);
-            if (shut.Count == 0) continue;
-            var target = Flat(next[t].Position);
-            var me = Flat(next[s].Position);
-            foreach (var (building, origin, radius, door, spot) in shut)
-            {
-                if (Vector2.Distance(target, origin) > radius || Vector2.Distance(me, origin) <= radius) continue;
-                if (world.Offline.StructureProtected(door.Owner, c)) break;
-                if (_doorPlan.PlansBash(world, Combat, s, t, building, door, spot, this))
-                {
-                    c.Bashing = door.Id;
-                    c.BashTime = 0;
-                }
 
-                break;
-            }
+            FindDoorBasher(world, s, t, c);
         }
+    }
+
+    /// <summary>
+    /// Gives the attacker in <paramref name="s"/> the main door (<see cref="MainGateDoor"/>) of the building its target <paramref name="t"/> is in
+    /// to bash, when the building is another than its own, no door of it is open and the plan bashes it (<see cref="DoorPlan"/>). Row 4's 59 looks
+    /// at the building the target is in and at no other (<c>FUN_140597030</c>, <b>Verified</b>): a target outdoors is shut in by no door, however
+    /// near one or a closed gate it stands.
+    /// </summary>
+    void FindDoorBasher(World world, int s, int t, CharacterCold c)
+    {
+        if (world.Sight.LocationBuildingOf(t) is not { } building || building == world.Sight.LocationBuildingOf(s)) return;
+        if (world.Fixtures.HasOpenDoor(building) || MainGateDoor(world, building) is not { } main) return;
+        if (world.Offline.StructureProtected(main.Door.Owner, c)) return;
+        if (!_doorPlan.PlansBash(world, Combat, s, t, building, main.Door, main.Spot, this)) return;
+
+        c.Bashing = main.Door.Id;
+        c.BashTime = 0;
     }
 
     /// <summary>
@@ -837,12 +848,20 @@ public sealed partial class LockSystem
     }
 
     /// <summary>
-    /// The way through the door fails: the walker stands, its walk failed (as one stopped at a locked door).
+    /// The way through the door fails: the walker stands, its walk failed, or its fight's chase failed (as one stopped at a locked door,
+    /// <see cref="AtLockedDoor"/>).
     /// </summary>
     static void FailDoorWay(CharacterTable table, int s, CharacterCold c)
     {
         DropDoorWay(c);
         StopBashing(table, s, c);
+        ref var n = ref table.Next[s];
+        if (n.Task == (byte)CharacterTask.Attack)
+        {
+            MovementSystem.FailPath(ref n, c);
+            return;
+        }
+
         TaskStart.Stand(table, s);
         c.WalkEnd = WalkEnd.Failed;
     }
@@ -867,34 +886,6 @@ public sealed partial class LockSystem
 
         (c.DoorWay, c.Bashing, c.BashErrand, c.BashTime) = (null, null, false, 0);
         c.DoorWayHold = default;
-    }
-
-    /// <summary>
-    /// The shut buildings with their main door (<c>Building::getDoor</c>, one per building; engine reading: the one of lowest door index with a known
-    /// leaf).
-    /// </summary>
-    List<(string, Vector2, float, Fixture, DoorSpot)> ShutBuildings(World world)
-    {
-        var list = new List<(string, Vector2, float, Fixture, DoorSpot)>();
-        foreach (var b in world.Fixtures.Buildings)
-        {
-            if (world.Fixtures.HasOpenDoor(b)) continue;
-            (Fixture Door, DoorSpot Spot)? main = null;
-            Vector2 origin = default;
-            float radius = 0;
-            foreach (var f in world.Fixtures.OfBuilding(b))
-            {
-                if (f.Kind != FixtureKind.Door || world.Fixtures.DoorSpotOf(f) is not { } spot) continue;
-                origin = Flat(f.Position);
-                radius = MathF.Max(radius, Vector2.Distance(origin, new Vector2(spot.Centre.X, spot.Centre.Z)));
-                if (main is null || f.DoorIndex < main.Value.Door.DoorIndex) main = (f, spot);
-            }
-
-            // Inside: nearer the origin than its farthest door (engine reading; the building's hull is not consulted).
-            if (main is { } m) list.Add((b, origin, radius, m.Door, m.Spot));
-        }
-
-        return list;
     }
 
     /// <summary>

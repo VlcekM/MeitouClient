@@ -720,9 +720,9 @@ public sealed partial class LockSystem
     /// unlocking its own or 287 bashing; in, 81 bashing, 78 / 140 unlocking its own, or where the restricted rows are offered 285 cutting or 76
     /// picking), then 72 / 74 opening it, so the first with a way goes through (<see cref="StartDoorWay"/>) unless someone already works the door;
     /// the others stop there, a player's character saying "It's locked." (a lift's or a talk's own walk that no order runs fails instead, its owner
-    /// taking it as a lost walk, <see cref="MovementSystem.FailOwnWalk"/>). A patroller has no way through a gate and no way in
-    /// (<see cref="PatrolsPast"/>), nor has a member of an AI-run squad living in an outpost through a door of the player's on a walk of the
-    /// AI's (<see cref="WayThrough"/>): it stops there, saying nothing.
+    /// taking it as a lost walk, <see cref="MovementSystem.FailOwnWalk"/>, as a fight's chase does, <see cref="MovementSystem.FailPath"/>). A patroller has
+    /// no way through a gate and no way in (<see cref="PatrolsPast"/>), nor has a member of an AI-run squad living in an outpost through a door of
+    /// the player's on a walk of the AI's (<see cref="WayThrough"/>): it stops there, saying nothing.
     /// </summary>
     void AtLockedDoor(World world, Fixture door, List<int> stopped)
     {
@@ -742,8 +742,12 @@ public sealed partial class LockSystem
                 continue;
             }
 
+            // A fight's chase has no way through: its path failed, the target is given up and the fight goes on with another. Standing it here took
+            // it off its attack while still in the fight, which nothing took up again (#3830).
+            if (n.Task == (byte)CharacterTask.Attack) MovementSystem.FailPath(ref n, c);
+
             // An order's lift or talk ends at the door as before (the order queue reads no failed path); any other one fails as a walk.
-            if (c.Running is { Source: TaskSource.Order } || !MovementSystem.FailOwnWalk(ref n, c))
+            else if (c.Running is { Source: TaskSource.Order } || !MovementSystem.FailOwnWalk(ref n, c))
             {
                 TaskStart.Stand(table, slot);
                 c.WalkEnd = WalkEnd.Failed;
