@@ -659,6 +659,9 @@ public sealed class BedSystem(PopulationData data, BedSettings? settings = null)
             }
         }
 
+        if (templateId is not null && bed.Site >= 0)
+            templateId = world.Fixtures.HostResidentOf(data, bed.Site, bed.Building, templateId);
+
         if (templateId is null || data.Db.Find(templateId) is not { } template || !template.GetBool("public beds")
                 && (record?.Designation ?? template.GetInt("building designation")) != BarDesignation)
             return -1;

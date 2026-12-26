@@ -2786,8 +2786,8 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
         var squad = NewSquad(world, built, site, radius, platoonId, pinned, wild);
 
         // A squad made or remade is only assigned to its home (FUN_140553210): the designation was the housing's (Spawn), so a bar's patrons made
-        // again leave it a bar.
-        if (built.Home is { } residence0) world.Fixtures.NoteAssigned(residence0.Key, built.Plan.Template);
+        // again leave it a bar. A housemate squad leaves its owning resident's template on the record too (bed costs and shops read it).
+        if (built.Home is { } residence0) NoteHomeAssigned(world, residence0.Key, site, built.Plan.Template);
 
         var builtMembers = idle || player && gated is null ? built.Members : GateUniques(world, built, squad.Id, site?.Index ?? -1, gated);
         var leaderPlan = builtMembers.FirstOrDefault(m => m.Plan.Role == SquadRole.Leader)?.Plan;
@@ -2813,6 +2813,25 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
         if (SpawnTrace is { } trace && !player && !idle) TraceSpawn(world, trace, squad, built, site, builtMembers, leaderPlan);
 
         return squad;
+    }
+
+    /// <summary>
+    /// Notes <paramref name="template"/> on <paramref name="buildingKey"/>, keeping an owning resident's template and designation when a housemate
+    /// squad is spawned or remade into its host's home.
+    /// </summary>
+    void NoteHomeAssigned(World world, string buildingKey, TownSite? site, SquadTemplate template)
+    {
+        if (site is not null
+            && world.Fixtures.RecordOf(buildingKey) is { Template: { } current }
+            && _data.Db.Find(current) is { } currentRec
+            && ResidentHomes.IsTemplate(currentRec)
+            && world.Fixtures.IsHousemateOf(_data, site.Index, buildingKey, template.Id, SquadTemplate.From(currentRec)))
+        {
+            world.Fixtures.NoteHoused(buildingKey, template);
+            return;
+        }
+
+        world.Fixtures.NoteAssigned(buildingKey, template);
     }
 
     /// <summary>

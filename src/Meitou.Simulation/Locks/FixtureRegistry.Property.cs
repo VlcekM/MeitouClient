@@ -572,25 +572,67 @@ public sealed partial class FixtureRegistry
     public string HomeTemplate(PopulationData data, int site, TownBuilding b)
     {
         string carried = ResidentsTemplate(b);
-        if (carried.Length == 0) return carried;
+        return carried.Length == 0 ? carried : HostResidentOf(data, site, b, carried);
+    }
 
-        int faction = data.FactionOfSite(site);
-        var (town, owner) = (data.Sites[site].Town, faction >= 0 ? data.FactionRecord(faction) : null);
-        var residents = ResidentHomes.Entries(town, owner);
-        if (residents.Exists(e => e.Id == carried) || b.Naming?.SquadTemplate == carried
-            || ResidentHomes.DefaultResident(town, owner)?.Id == carried) return carried;
+    /// <summary>
+    /// Resolves <paramref name="templateId"/> on building <paramref name="buildingKey"/> in town <paramref name="site"/> to the town resident
+    /// template that lists it in <c>housemates</c>, or returns <paramref name="templateId"/> unchanged when it is already a direct resident, the
+    /// naming template, the default resident, or has no owning resident template in that town.
+    /// </summary>
+    internal string HostResidentOf(PopulationData data, int site, string buildingKey, string templateId)
+    {
+        if (templateId.Length == 0 || site < 0 || site >= data.Sites.Count) return templateId;
 
-        string? assigned = RecordOf(b.Key)?.Template, first = null;
+        var b = data.Sites[site].Buildings.FirstOrDefault(x => x.Key == buildingKey);
+        return HostResidentOf(data, site, b, templateId);
+    }
+
+    /// <summary>
+    /// <see cref="HostResidentOf(PopulationData, int, string, string)"/> for a known building <paramref name="b"/>.
+    /// </summary>
+    string HostResidentOf(PopulationData data, int site, TownBuilding? b, string templateId)
+    {
+        if (IsDirectResident(data, site, b, templateId, out var residents)) return templateId;
+
+        string? assigned = b is not null ? RecordOf(b.Key)?.Template : null, first = null;
         foreach (var entry in residents)
         {
             if (data.Db.Find(entry.Id) is not { } r || !ResidentHomes.IsTemplate(r)) continue;
-            if (!r.GetReferences("housemates").Any(m => m.TargetStringId == carried)) continue;
-            if (entry.Id == assigned || entry.Id == b.ResidentsTemplate) return entry.Id;
+            if (!r.GetReferences("housemates").Any(m => m.TargetStringId == templateId)) continue;
+            if (entry.Id == assigned || entry.Id == b?.ResidentsTemplate) return entry.Id;
 
             first ??= entry.Id;
         }
 
-        return first ?? carried;
+        return first ?? templateId;
+    }
+
+    /// <summary>
+    /// Whether <paramref name="candidateId"/> is a housemate template (not a direct resident, naming template, or default resident of town
+    /// <paramref name="site"/>) listed in <paramref name="host"/>'s <c>housemates</c>.
+    /// </summary>
+    internal bool IsHousemateOf(PopulationData data, int site, string buildingKey, string candidateId, SquadTemplate host)
+    {
+        if (candidateId.Length == 0 || candidateId == host.Id || site < 0 || site >= data.Sites.Count) return false;
+        if (!host.Housemates.Any(m => m.Id == candidateId)) return false;
+
+        var b = data.Sites[site].Buildings.FirstOrDefault(x => x.Key == buildingKey);
+        return !IsDirectResident(data, site, b, candidateId, out _);
+    }
+
+    /// <summary>
+    /// Whether <paramref name="templateId"/> is listed in town <paramref name="site"/>'s residents, is its default resident, or matches
+    /// <paramref name="b"/>'s naming template.
+    /// </summary>
+    static bool IsDirectResident(PopulationData data, int site, TownBuilding? b, string templateId, out List<RecordLink> residents)
+    {
+        int faction = data.FactionOfSite(site);
+        var (town, owner) = (data.Sites[site].Town, faction >= 0 ? data.FactionRecord(faction) : null);
+        residents = ResidentHomes.Entries(town, owner);
+        return residents.Exists(e => e.Id == templateId)
+            || b?.Naming?.SquadTemplate == templateId
+            || ResidentHomes.DefaultResident(town, owner)?.Id == templateId;
     }
 
     /// <summary>

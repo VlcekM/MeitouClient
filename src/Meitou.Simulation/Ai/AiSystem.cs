@@ -5417,7 +5417,14 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
         // keeps its residents' record (#1567: a Mercenary guild squad's template on Blister Hill's bar refused its beds).
         if (given && home is not null && template is not null)
         {
-            if (NeedsNote(world, home.Key, template)) world.Fixtures.NoteAssigned(home.Key, template);
+            if (world.Fixtures.RecordOf(home.Key) is { Template: { } stamped } && squad.Town >= 0
+                && world.Fixtures.IsHousemateOf(data, squad.Town, home.Key, stamped, template))
+            {
+                // Repair saves written before 2963fbb90 where a housemate squad overwrote its host resident's designation and template (#3447).
+                world.Fixtures.NoteMade(home.Key, template);
+                world.Fixtures.NoteAssigned(home.Key, template);
+            }
+            else if (NeedsNote(world, home.Key, template)) world.Fixtures.NoteAssigned(home.Key, template);
             else world.Fixtures.NoteHoused(home.Key, template);
         }
 
