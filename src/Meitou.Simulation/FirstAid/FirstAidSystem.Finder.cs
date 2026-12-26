@@ -786,7 +786,7 @@ public sealed partial class FirstAidSystem
             }
             else
             {
-                var (cage, owned) = CageOwnedBy(world, s, cold.Faction, HomeKey(world, cold));
+                var (cage, owned) = CageOwnedBy(world, s, other, cold.Faction, HomeKey(world, cold));
                 ok = (other.SlaveState != 1 || !LockSystem.Chained(other)) && !(cage is not null && MarkedForDeath(world, cold.SquadId, cage))
                     && (cage is null || owned);
             }
@@ -937,17 +937,30 @@ public sealed partial class FirstAidSystem
     /// (<c>FUN_14099f690</c>, <b>Verified</b>: the cage's building against the squad's home hand). An outdoor cage (no building) or a squad without
     /// a home falls back to the cage's owner being <paramref name="faction"/>.
     /// </summary>
-    static (string? Cage, bool Owned) CageOwnedBy(World world, int patient, int faction, string? homeKey)
+    static (string? Cage, bool Owned) CageOwnedBy(World world, int patient, CharacterCold patientCold, int faction, string? homeKey)
     {
         var id = world.Characters.IdOf(patient);
+        if (patientCold.InWhat is { } cageId)
+        {
+            return world.Fixtures.Find(cageId) is { Kind: FixtureKind.Cage } found && found.Occupant == id
+                ? (found.Id, CageMatches(found, faction, homeKey))
+                : (null, false);
+        }
+
         foreach (var f in world.Fixtures.Cages)
         {
-            if (f.Occupant == id)
-                return (f.Id, f.Building is not null && homeKey is not null ? f.Building == homeKey : f.Owner == faction);
+            if (f.Occupant == id) return (f.Id, CageMatches(f, faction, homeKey));
         }
 
         return (null, false);
     }
+
+    /// <summary>
+    /// Whether <paramref name="cage"/> belongs to <paramref name="homeKey"/> (for an indoor cage when the squad has a home), else to
+    /// <paramref name="faction"/>.
+    /// </summary>
+    static bool CageMatches(Fixture cage, int faction, string? homeKey) =>
+        cage.Building is not null && homeKey is not null ? cage.Building == homeKey : cage.Owner == faction;
 
     /// <summary>
     /// The key of the medic squad's home building (the one it was given, else its squad's); null without one.
