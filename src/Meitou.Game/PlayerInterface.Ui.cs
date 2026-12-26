@@ -1252,6 +1252,12 @@ sealed partial class PlayerInterface
     int _topControlsStart;
 
     /// <summary>
+    /// With the native Meitou HUD, the end index in <see cref="_uiBase"/> of the mod overlay controls (every layer), which lead it, under the
+    /// screens, and are drawn over the HUD's docks and under its windows (<see cref="DrawGameUi"/>); 0 otherwise.
+    /// </summary>
+    int _modOverlayOverHudEnd;
+
+    /// <summary>
     /// Pooled frame control list filled by <see cref="ArrangeUi"/> so steady-state frames avoid allocating a fresh list each frame.
     /// </summary>
     readonly List<UiControl> _frameControls = [];
@@ -1361,6 +1367,7 @@ sealed partial class PlayerInterface
         var b = faithfulHud ? BindUi() : new UiBindings();
         var controls = faithfulHud ? ArrangeHud(b) : [];
         ILookup<UiOverlayLayer, UiControl>? layers = null;
+        _modOverlayOverHudEnd = 0;
 
         // Arranged on every HUD frame, mods or not: the arrangement makes the frame the HUD's actions run with (UiHost.Run does nothing
         // before one), the built-in ones such as a squad bar portrait's click included.
@@ -1377,6 +1384,11 @@ sealed partial class PlayerInterface
             layers = _uiHost.Arrange(UiMode, Width, Height, b, slots).ToList().ToLookup(UiHost.LayerOf);
             controls.InsertRange(0, layers[UiOverlayLayer.Back]);
             controls.AddRange(layers[UiOverlayLayer.Hud]);
+
+            // The native Meitou HUD draws the game's windows over every overlay layer (DrawGameUi), so its popup overlays go under the
+            // screens here too: the window drawn on top takes the press.
+            if (NativeMeitouHud) controls.AddRange(layers[UiOverlayLayer.Popup]);
+            if (NativeMeitouHud) _modOverlayOverHudEnd = controls.Count;
         }
 
         PortraitBar.SquadBarRow = 0;
@@ -1393,7 +1405,7 @@ sealed partial class PlayerInterface
         if (faithfulHud) OrdersPanel.ModButtons.AddContent(controls);
         if (faithfulHud) AddModScreenControls(UiScreens.Hud, controls);
         AddScreens(controls, hud);
-        if (layers is not null) controls.AddRange(layers[UiOverlayLayer.Popup]);
+        if (layers is not null && !NativeMeitouHud) controls.AddRange(layers[UiOverlayLayer.Popup]);
 
         if (controls.Count == 0) return controls;
 
@@ -1641,7 +1653,8 @@ sealed partial class PlayerInterface
 
     /// <summary>
     /// The topmost <see cref="UiOverlayLayer.Popup"/> mod overlay control at <paramref name="p"/> in <paramref name="controls"/>, or null.
-    /// Popup overlays draw over <see cref="FaithfulScreens"/> and the native Meitou HUD, so their input is tested before either.
+    /// Popup overlays draw over the native Meitou HUD's docks, and in the Faithful style over <see cref="FaithfulScreens"/>, so their input is
+    /// tested before either; the native HUD's windows draw over them and lie after them in <paramref name="controls"/>, so they win there.
     /// </summary>
     UiControl? PopupOverlayAt(IReadOnlyList<UiControl> controls, Vector2 p) =>
         _uiHost.HasOverlayNodes && MyGuiPresentation.HitTest(controls, p.X, p.Y) is { } c && UiHost.LayerOf(c) == UiOverlayLayer.Popup ? c : null;
@@ -1652,6 +1665,28 @@ sealed partial class PlayerInterface
     internal bool OverPopupOverlay(Vector2 p) => UiVisible && PopupOverlayAt(ArrangeUi(), p) is not null;
 
     /// <summary>
+    /// Whether a mod overlay control the native Meitou HUD draws over its docks is the topmost control at <paramref name="p"/>: the press is that
+    /// control's then, not the HUD's under it.
+    /// </summary>
+    internal bool ModOverlayOverHud(Vector2 p)
+    {
+        if (!UiVisible || !NativeMeitouHud) return false;
+
+        var controls = ArrangeUi();
+        return TopIsModOverlay(controls, _modOverlayOverHudEnd, p);
+    }
+
+    /// <summary>
+    /// Whether the topmost control at <paramref name="p"/> in <paramref name="controls"/> lies before <paramref name="overlayEnd"/>, where the mod
+    /// overlay controls drawn over the native Meitou HUD end: a control after them (a screen, a popup overlay) covering <paramref name="p"/> wins.
+    /// </summary>
+    internal static bool TopIsModOverlay(IReadOnlyList<UiControl> controls, int overlayEnd, Vector2 p)
+    {
+        int top = MyGuiPresentation.HitIndex(controls, p.X, p.Y);
+        return top >= 0 && top < overlayEnd;
+    }
+
+    /// <summary>
     /// The tutorial tip or tutorial popup control under <paramref name="p"/> when no modal dialog is open; null otherwise.
     /// </summary>
     internal UiControl? TutorialOverlayAt(IReadOnlyList<UiControl> controls, Vector2 p) =>
@@ -1660,12 +1695,13 @@ sealed partial class PlayerInterface
 
     /// <summary>
     /// Whether the native Meitou HUD composer may take pointer or wheel input at <paramref name="p"/>: always over an active native frontend modal
-    /// dialog or floating overlay layer, otherwise only when neither a faithful screen nor a popup mod overlay covers <paramref name="p"/>.
+    /// dialog or floating overlay layer, otherwise only when no faithful screen, popup mod overlay or mod overlay drawn over the HUD
+    /// (<see cref="ModOverlayOverHud"/>) covers <paramref name="p"/>: input follows what is drawn on top.
     /// </summary>
     internal bool HudComposerTakesPointer(Vector2 p, bool overPopup) =>
         NativeFrontendDialogActive
         || (CharacterEditor.EditorOpen && HudComposer!.ContainsOverlay(p))
-        || !ModalOpen && (HudComposer!.ContainsOverlay(p) || !FaithfulScreens.Contains(p) && !overPopup);
+        || !ModalOpen && (HudComposer!.ContainsOverlay(p) || !FaithfulScreens.Contains(p) && !overPopup && !ModOverlayOverHud(p));
 
     /// <summary>
     /// A left press on interface control <paramref name="c"/>: an overlay edit box takes it, else any focused edit box is blurred. A squad portrait
@@ -2252,7 +2288,7 @@ sealed partial class PlayerInterface
             return true;
         }
         if (!ModalOpen && !UiEditing && Build.BuildShortcutKey(key, ctrl, shift)) return true;
-        if (ModKeyInput(key, ctrl, shift)) return true;
+        if (!EscapeForWindowsOnTop(key) && ModKeyInput(key, ctrl, shift)) return true;
         if (key == Key.Escape && (InventoryWindows.CancelInventoryDrag() || ItemsWindow.CancelDrag())) return true;
 
         // toggle_camera_grid (Shift+; fixed: a binding carries no modifier, and ; alone is the free camera's).
@@ -2364,6 +2400,21 @@ sealed partial class PlayerInterface
         UpdateMenuPause();
         return true;
     }
+
+    /// <summary>
+    /// Whether <paramref name="key"/> is an Esc for the game's windows rather than the mods': Esc would close windows (<see cref="EscapeClosesAll"/>)
+    /// and they are drawn over every mod overlay control, so they are the windows on top.
+    /// </summary>
+    bool EscapeForWindowsOnTop(Key key) =>
+        key == Key.Escape && !FaithfulScreens.HasKeyboardFocus && EscapeClosesAll() && WindowsOverModOverlays(NativeMeitouHud, _uiBase);
+
+    /// <summary>
+    /// Whether the game's windows are drawn over every mod overlay control in <paramref name="controls"/>: always with the native Meitou HUD
+    /// (<paramref name="nativeHud"/>, <see cref="DrawGameUi"/>), else while no <see cref="UiOverlayLayer.Popup"/> overlay, which the Faithful style
+    /// draws over its screens, is arranged.
+    /// </summary>
+    internal static bool WindowsOverModOverlays(bool nativeHud, IReadOnlyList<UiControl> controls) =>
+        nativeHud || !controls.Any(c => UiHost.LayerOf(c) == UiOverlayLayer.Popup);
 
     /// <summary>
     /// Whether Esc runs the original's close-all (<see cref="EscapeCloseAll"/>): an inventory, prospecting, overview or stats window is shown and no

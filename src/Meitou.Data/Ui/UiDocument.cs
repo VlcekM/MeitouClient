@@ -498,10 +498,20 @@ public static partial class MyGuiPresentation
     /// </summary>
     public static UiControl? HitTest(IReadOnlyList<UiControl> controls, float x, float y)
     {
-        for (int i = controls.Count - 1; i >= 0; i--)
-            if (Hits(controls[i], x, y)) return controls[i];
+        int i = HitIndex(controls, x, y);
+        return i >= 0 ? controls[i] : null;
+    }
 
-        return null;
+    /// <summary>
+    /// The index in <paramref name="controls"/> of the control <see cref="HitTest"/> finds at (<paramref name="x"/>, <paramref name="y"/>): the last,
+    /// so the topmost drawn, that <see cref="Hits"/>; -1 when none does.
+    /// </summary>
+    public static int HitIndex(IReadOnlyList<UiControl> controls, float x, float y)
+    {
+        for (int i = controls.Count - 1; i >= 0; i--)
+            if (Hits(controls[i], x, y)) return i;
+
+        return -1;
     }
 
     /// <summary>
