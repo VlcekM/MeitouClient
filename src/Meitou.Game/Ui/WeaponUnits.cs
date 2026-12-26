@@ -13,7 +13,7 @@ static class WeaponUnits
     /// <summary>
     /// Metres per world unit: the original's range rows multiply by 0.1 for metres, as km/h is units per second x 0.36.
     /// </summary>
-    const float MetresPerUnit = 0.1f;
+    internal const float MetresPerUnit = 0.1f;
 
     /// <summary>
     /// Yards per world unit (a yard is 0.9144 m).

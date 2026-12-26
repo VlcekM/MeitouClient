@@ -193,7 +193,7 @@ internal sealed class MarketBrowserCatalog
     /// Horizontal world distance in meters between <paramref name="from"/> and <paramref name="to"/>.
     /// </summary>
     public static float HorizontalDistance(Vector3 from, Vector3 to) =>
-        Vector2.Distance(new(from.X, from.Z), new(to.X, to.Z));
+        Vector2.Distance(new(from.X, from.Z), new(to.X, to.Z)) * WeaponUnits.MetresPerUnit;
 
     /// <summary>
     /// Formats a horizontal distance in meters as <c>420 m</c> or <c>1.4 km</c>.
