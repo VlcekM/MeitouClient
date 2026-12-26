@@ -2103,7 +2103,7 @@ limb: the sever's third argument gates the item, 1 from a blow, the medical tick
 fitted and removed by holding them onto or off the limbs window's slots (a `*_replace` section takes a LIMB_REPLACEMENT of its side on a stump; lifting a fitted one leaves a
 stump; [held item](#items-and-eating), rules in [character-stats.md](game/character-stats.md)) or by a right click (`QuickMoveItem`).
 
-**Engine**. Multiplayer drops carry a real-time deadline (`meitou drop expiry` on the loose ITEM, Unix seconds as text). Severed limbs
+**Engine**. Multiplayer drops carry a real-time deadline (`meitou drop expiry` on the loose ITEM, Unix seconds as text; disabled in co-op). Severed limbs
 last at most one hour. Weapons, crossbows, armour and prosthetics explicitly discarded from inventory or loot last at most 24 hours.
 The timer ends on pickup. Bags, camp and slot loot, older unmarked drops and other placements have no such timer.
 
@@ -3172,7 +3172,7 @@ abandoned holdings according to `ServerScaling`:
 
 **Engine**. Multiplayer servers expire standalone camping structures (`building category` `CAMPING`), standalone furniture (`is interior furniture` or
 `is exterior furniture` with no parent building, wall parent or outpost, and not `creates player town` or `links together`) and empty build plans
-after 72 in-game hours, once vacant (containers expire regardless of contents). Furniture or camp items inside a building or outpost do not expire.
+after 72 in-game hours, once vacant (containers expire regardless of contents; disabled in co-op). Furniture or camp items inside a building or outpost do not expire.
 Any progress or material delivery protects a non-furniture partial build indefinitely; upgrades and dismantling are excluded.
 A dissolved clan's player-built ruins remain claimable for 72 real hours before removal starts, one root site per real second, children first.
 Claiming cancels ruin removal. Leased, carried, hibernated and occupied sites wait. Wall pieces follow their root. No refund. Deadlines start on

@@ -3,8 +3,8 @@ using Meitou.Data.Gameplay.Construction;
 namespace Meitou.Simulation.Construction;
 
 /// <summary>
-/// Deadlines for expiring player sites on multiplayer servers. Claims, work and material deliveries are evaluated against the current owner and
-/// site before removal.
+/// Deadlines for expiring player sites on multiplayer servers (disabled in co-op). Claims, work and material deliveries are evaluated against the
+/// current owner and site before removal.
 /// </summary>
 static class SiteLifetime
 {
@@ -83,6 +83,7 @@ static class SiteLifetime
     /// </summary>
     internal static Deadlines Evaluate(World world, BuildSite site, BuildingBuildData? data, long now, double gameHours)
     {
+        if (world.Players.Mode == Player.PlayerMode.SharedCoop) return default;
         if (site.LevelPlacement is not null || site.TownBuilt || site.WallParent is not null) return default;
         if (site.Carried is not null || site.Hibernated) return new(site.ExpiryUnixSeconds, site.ExpiryGameHours, false);
 

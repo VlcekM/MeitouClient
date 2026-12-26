@@ -239,7 +239,7 @@ public sealed class GroundItems
     /// </summary>
     long DropDeadline(ItemInstance item, bool discarded)
     {
-        if (_world?.Settings.Server is null || item.Contents is not null) return 0;
+        if (_world?.Settings.Server is null || _world.Players.Mode == Player.PlayerMode.SharedCoop || item.Contents is not null) return 0;
 
         if (item.ItemFunction == FeedSystem.LimbFunction) return DateTimeOffset.UtcNow.ToUnixTimeSeconds() + TimeSpan.SecondsPerHour;
         if (!discarded) return 0;
@@ -251,10 +251,14 @@ public sealed class GroundItems
     }
 
     /// <summary>
-    /// A slot or camp claiming a saved item takes precedence over its old deadline.
+    /// A slot or camp claiming a saved item takes precedence over its old deadline. Disabled in co-op.
     /// </summary>
-    internal void Expire(long now) =>
+    internal void Expire(long now)
+    {
+        if (_world?.Players.Mode == Player.PlayerMode.SharedCoop) return;
+
         RemoveAll(g => g.ExpiryUtc > 0 && g.ExpiryUtc <= now && g.Slot is null && g.Camp is null && g.Item.Contents is null);
+    }
 
     /// <summary>
     /// How many items lie on the ground.

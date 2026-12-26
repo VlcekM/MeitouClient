@@ -3,6 +3,7 @@ using System.Numerics;
 using Meitou.Data.Gameplay.Construction;
 using Meitou.Simulation;
 using Meitou.Simulation.Construction;
+using Meitou.Simulation.Player;
 
 namespace Meitou.Game.Building;
 
@@ -28,11 +29,17 @@ static class SiteExpiry
     #region Queries
 
     /// <summary>
+    /// Whether expiry applies in this session (multiplayer server outside co-op).
+    /// </summary>
+    static bool Active(PlayerInterface player) =>
+        player.Chat.OnServer && player.Session.CurrentSnapshot.Viewer.Mode != PlayerMode.SharedCoop;
+
+    /// <summary>
     /// Whether <paramref name="building"/> is the kind of blueprint that decays after <see cref="DecayHours"/> in-game hours when placed
     /// standalone outside any building and outside any outpost on a multiplayer server.
     /// </summary>
     internal static bool ShowsBuildWarning(PlayerInterface player, BuildingBuildData building) =>
-        player.Chat.OnServer && SiteLifetime.IsExpiringKind(building, building.Id);
+        Active(player) && SiteLifetime.IsExpiringKind(building, building.Id);
 
     /// <summary>
     /// The warning text shown above the build actions plate while holding a ghost that will decay standalone at <paramref name="position"/>,
@@ -57,7 +64,7 @@ static class SiteExpiry
     /// </summary>
     internal static PlayerInterface.HudLine? InspectorLine(PlayerInterface player, BuildingSnapshot? site)
     {
-        if (!player.Chat.OnServer || site is null) return null;
+        if (!Active(player) || site is null) return null;
 
         var snapshot = player.Session.CurrentSnapshot;
         if (site.ExpiryGameHours > 0)
@@ -86,7 +93,7 @@ static class SiteExpiry
     /// </summary>
     internal static (string Text, string Tooltip)? ContainerWarning(PlayerInterface player, string? siteId)
     {
-        if (!player.Chat.OnServer || string.IsNullOrEmpty(siteId)) return null;
+        if (!Active(player) || string.IsNullOrEmpty(siteId)) return null;
 
         var snapshot = player.Session.CurrentSnapshot;
         var site = snapshot.Buildings.FirstOrDefault(s => s.Id == siteId);
