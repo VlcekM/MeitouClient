@@ -296,7 +296,7 @@ static partial class WikiExport
             {
                 foreach (var group in bench.Options.GroupBy(o => o.Item))
                 {
-                    var recipe = bench.Recipe(db, constants, group.First(), machine.Inputs);
+                    var recipe = bench.Recipe(db, constants, group.First(), machine.CraftConsumes);
                     var models = group.Where(o => o.Model is not null)
                         .Select(o => (db.Find(o.Model!)?.Name ?? o.Model!, o.Level))
                         .OrderBy(m => m.Level)
