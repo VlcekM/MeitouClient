@@ -25,7 +25,7 @@ internal sealed class PropertyAccounts
     /// Returns only current activity without changing the simulation during publication.
     /// </summary>
     internal PropertyFinances? For(World world, int faction, string building, int town) =>
-        world.Settings.Server is not null && _day == ShoppingList.DayOf(world.GameHours)
+        world.Settings.Server is not null && _day == PropertyUpkeep.CurrentDay(world)
             ? _entries.GetValueOrDefault((faction, building, town))
             : null;
 
@@ -79,7 +79,7 @@ internal sealed class PropertyAccounts
     /// </summary>
     void Add(World world, int faction, string building, int town, PropertyFinances amount)
     {
-        int day = ShoppingList.DayOf(world.GameHours);
+        int day = PropertyUpkeep.CurrentDay(world);
         if (day != _day)
         {
             _entries.Clear();

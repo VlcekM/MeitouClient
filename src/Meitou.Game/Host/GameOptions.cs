@@ -195,6 +195,11 @@ sealed class GameOptions
     public float? RentGraceHours { get; set; }
 
     /// <summary>
+    /// Bill property upkeep, outpost upkeep, house leases and inn rentals per real UTC day instead of per in-game day (<c>--real-day-billing</c>).
+    /// </summary>
+    public bool RealDayBilling { get; set; }
+
+    /// <summary>
     /// Share of the NPC town's house price paid to sellers, in percent.
     /// </summary>
     public float TownHouseBuyback { get; set; } = Simulation.ServerScaling.Default.TownHouseBuybackPercent;
@@ -1000,6 +1005,7 @@ sealed class GameOptions
           --offline-upkeep           with --server: charge property and outpost upkeep even when the faction is offline
           --no-offline-rent          with --server: skip recurring house and inn rent while the tenant is offline
           --rent-grace-hours <hours> with --server: game hours an overdue rent is retried before ending, 0-2400 (default 24, 0 immediate)
+          --real-day-billing         with --server: bill property upkeep, outpost upkeep and player rent per real UTC day instead of per game day
           --town-house-buyback <pct> with --server: NPC town buyback percentage of house price, 0-100 (default 75, 0 disables)
           --per-player-vendor-cats   with --server: each player faction trades with its own share of a trader's purse (docs/simulation.md)
           --boss-attack-slots <n>   with --server: simultaneous melee attackers per NPC boss, 1-5 (default 1)
@@ -1482,6 +1488,9 @@ sealed class GameOptions
             case "--rent-grace-hours":
                 g.RentGraceHours = ParseRespawnHours(Next(), a);
                 break;
+            case "--real-day-billing":
+                g.RealDayBilling = true;
+                break;
             case "--town-house-buyback":
                 g.TownHouseBuyback = ParseTaxPercent(Next(), a);
                 break;
@@ -1959,6 +1968,7 @@ sealed class GameOptions
             OfflineUpkeep = OfflineUpkeep,
             NoOfflineRent = NoOfflineRent,
             RentGraceHours = RentGraceHours ?? defaults.RentGraceHours,
+            RealDayBilling = RealDayBilling,
             TownHouseBuybackPercent = TownHouseBuyback,
             PerPlayerVendorCats = PerPlayerVendorCats,
             BossAttackSlots = BossAttackSlots,

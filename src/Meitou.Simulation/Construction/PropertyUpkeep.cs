@@ -38,6 +38,18 @@ public sealed class PropertyUpkeep
     const int UnsetDay = int.MinValue;
 
     /// <summary>
+    /// Lower bound for Unix day indices (year 2011) used to detect switching between real-day and game-day billing across reloads.
+    /// </summary>
+    const int MinUnixDay = 15_000;
+
+    /// <summary>
+    /// Current billing day index: UTC real day when <see cref="ServerScaling.RealDayBilling"/> is set, else in-game day (<see cref="ShoppingList.DayOf"/>).
+    /// </summary>
+    internal static int CurrentDay(World world) => world.Settings.Server?.RealDayBilling == true
+        ? (int)(DateTimeOffset.UtcNow.ToUnixTimeSeconds() / TimeSpan.SecondsPerDay)
+        : ShoppingList.DayOf(world.GameHours);
+
+    /// <summary>
     /// Highest fractional remainder persisted in <see cref="_carries"/> so values always remain strictly below 1.
     /// </summary>
     const decimal MaxCarry = 0.999999999m;
@@ -81,8 +93,9 @@ public sealed class PropertyUpkeep
     {
         if (world.Settings.Server is not { } rules) return;
 
-        int today = ShoppingList.DayOf(world.GameHours);
-        if (_lastDay == UnsetDay)
+        int today = CurrentDay(world);
+        bool realDay = rules.RealDayBilling;
+        if (_lastDay == UnsetDay || realDay != (_lastDay >= MinUnixDay))
         {
             _lastDay = today;
             return;

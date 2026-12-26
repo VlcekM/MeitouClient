@@ -3769,6 +3769,7 @@ once per game day. This includes registered purchases, takeovers and admin-place
 Separately, `outpostUpkeep` charges a fixed daily price per active player-built outpost at its current tier. Clans defaults to
 250, 500, 1000 and 2000 cats for tiers 0 through 3. Other modes default to zero. Hibernated outposts and placed towns are excluded.
 Both fees apply only to factions with at least one online member at midnight, unless `offlineUpkeep` is enabled.
+With `realDayBilling` (`--real-day-billing`), property upkeep, outpost upkeep, house leases and inn rentals bill per real UTC day (24 real hours) instead of per in-game day.
 Sellers receive the full price for counter sales and filled purchase orders, including in player towns.
 
 - `Construction/PropertyUpkeep` initializes without charging, then bills elapsed days at midnight. Fractional cats carry per faction.

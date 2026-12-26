@@ -199,6 +199,12 @@ public sealed record ServerScaling
     public float RentGraceHours { get; init; } = (float)Construction.HouseLeases.GraceHours;
 
     /// <summary>
+    /// Bill NPC-town property upkeep, outpost upkeep, house leases and inn rentals per real UTC day (24 real hours) instead of per in-game day
+    /// (<c>--real-day-billing</c>; default off).
+    /// </summary>
+    public bool RealDayBilling { get; init; }
+
+    /// <summary>
     /// Former trader time limit switch retained for mods built against 0.39.1. Shared traders ignore it.
     /// </summary>
     public bool TraderTimeLimit { get; init; }
