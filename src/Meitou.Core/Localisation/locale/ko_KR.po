@@ -13295,3 +13295,15 @@ msgstr "로그아웃 시 도시나 본인 기지에서는 즉시, 그 외에서�
 
 msgid "Type /unstuck in chat to move selected characters out of terrain or another player's outpost to the nearest safe spot. If wiped out or starting over, use Restart Clan in the pause menu to found a fresh faction."
 msgstr "채팅에 /unstuck을 입력하면 선택한 캐릭터를 지형이나 타인의 전초기지에서 가장 가까운 안전 지점으로 이동합니다. 전멸했거나 새로 시작하려면 일시정지 메뉴의 클랜 재시작을 사용하세요."
+
+msgid "Faction tag"
+msgstr "세력 태그"
+
+msgid "Classic"
+msgstr "클래식"
+
+msgid "Player tag style"
+msgstr "플레이어 태그 스타일"
+
+msgid "Faction tag shows the 3-letter faction tag in front of player names in multiplayer. Classic shows only the player name, or the full faction name for clans of two or more."
+msgstr "세력 태그는 멀티플레이어에서 플레이어 이름 앞에 3글자 세력 태그를 표시합니다. 클래식은 플레이어 이름만 표시하며, 2명 이상의 클랜은 전체 세력 이름을 표시합니다."

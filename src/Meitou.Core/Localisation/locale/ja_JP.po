@@ -13295,3 +13295,15 @@ msgstr "ログアウト時、町や自拠点では即座に、それ以外では
 
 msgid "Type /unstuck in chat to move selected characters out of terrain or another player's outpost to the nearest safe spot. If wiped out or starting over, use Restart Clan in the pause menu to found a fresh faction."
 msgstr "チャットに /unstuck と入力すると、選択中のキャラを地形や他プレイヤーの拠点から最寄りの安全な場所へ移動できます。全滅したときややり直したいときは、ポーズメニューの「クランを再スタート」から新しい派閥を始められます。"
+
+msgid "Faction tag"
+msgstr "勢力タグ"
+
+msgid "Classic"
+msgstr "クラシック"
+
+msgid "Player tag style"
+msgstr "プレイヤータグ表示"
+
+msgid "Faction tag shows the 3-letter faction tag in front of player names in multiplayer. Classic shows only the player name, or the full faction name for clans of two or more."
+msgstr "勢力タグはマルチプレイでプレイヤー名の前に3文字の勢力タグを表示します。クラシックはプレイヤー名のみ、2人以上のクランでは正式な勢力名を表示します。"

@@ -98,6 +98,15 @@ public sealed class PlayerState
     }
 
     /// <summary>
+    /// The faction's <see cref="PlayerFaction.FactionTag"/>.
+    /// </summary>
+    public string? FactionTag
+    {
+        get => Seat.Faction.FactionTag;
+        set => Seat.Faction.FactionTag = value;
+    }
+
+    /// <summary>
     /// The faction's <see cref="PlayerFaction.FactionColour"/>.
     /// </summary>
     public string? FactionColour

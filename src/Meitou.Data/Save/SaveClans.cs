@@ -272,6 +272,7 @@ public sealed class SaveClans
         w.WriteString("id", clan.Id);
         w.WriteString("name", clan.Name);
         if (clan.FactionName is { } renamed) w.WriteString("factionName", renamed);
+        if (clan.FactionTag is { Length: > 0 } tag) w.WriteString("factionTag", tag);
         if (clan.FactionColour is { Length: > 0 } colour) w.WriteString("factionColour", colour);
         w.WriteNumber("money", clan.Money);
         w.WriteNumber("squadAi", clan.SquadAi);
@@ -384,6 +385,7 @@ public sealed class SaveClans
             Id = id,
             Name = name,
             FactionName = Text(item, "factionName"),
+            FactionTag = Text(item, "factionTag"),
             FactionColour = Text(item, "factionColour"),
             Money = Long(item, "money"),
             LastOnlineUtc = Long(item, "lastOnlineUtc"),
@@ -491,6 +493,11 @@ public sealed class SaveClan
     /// The name the faction tab shows once renamed; null: <see cref="Name"/>.
     /// </summary>
     public string? FactionName { get; init; }
+
+    /// <summary>
+    /// The custom 3-letter tag shown before player names in multiplayer; null: derived from the faction name.
+    /// </summary>
+    public string? FactionTag { get; init; }
 
     /// <summary>
     /// The custom COLOR_DATA id chosen for the clan's faction dye (Meitou UI); null: the faction record's own scheme.

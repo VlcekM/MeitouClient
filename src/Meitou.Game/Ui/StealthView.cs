@@ -434,11 +434,16 @@ sealed class StealthView(PlayerInterface player)
             return lines;
         }
 
-        // The faction leads the line only for a clan of two or more players; a lone player's line is its name.
+        // By default, multiplayer tags lead with the faction's 3-letter tag; in Classic mode, a lone player shows only their name and a clan of
+        // two or more leads with its full faction name.
         var (names, count, connected) = FactionPlayers(c.Faction);
-        string faction = player.ShownFactionName(c.Faction) ?? "";
-        if (count >= 2) lines.Add((Loc.Tr("[{1}] {2}", faction, names), SelectorsColour, null));
-        else if (count == 1) lines.Add((names, SelectorsColour, null));
+        if (count >= 1)
+        {
+            string tag = player.ShowFactionTag ? player.ShownFactionTag(c.Faction) : "";
+            if (tag.Length > 0) lines.Add((Loc.Tr("[{1}] {2}", tag, names), SelectorsColour, null));
+            else if (count >= 2) lines.Add((Loc.Tr("[{1}] {2}", player.ShownFactionName(c.Faction) ?? "", names), SelectorsColour, null));
+            else lines.Add((names, SelectorsColour, null));
+        }
         if (!connected && c.Id == player.Session.Pointed) lines.Add(("[" + Loc.Tr("disconnected") + "]", DisconnectedColour, null));
 
         return lines;

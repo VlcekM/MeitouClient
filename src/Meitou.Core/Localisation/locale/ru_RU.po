@@ -13303,3 +13303,15 @@ msgstr "При выходе персонажи исчезают сразу в г
 
 msgid "Type /unstuck in chat to move selected characters out of terrain or another player's outpost to the nearest safe spot. If wiped out or starting over, use Restart Clan in the pause menu to found a fresh faction."
 msgstr "Введите /unstuck в чате, чтобы переместить выбранных персонажей из рельефа или чужого форпоста в ближайшую безопасную точку. При гибели клана или для нового старта выберите «Перезапустить клан» в меню паузы."
+
+msgid "Faction tag"
+msgstr "Тег фракции"
+
+msgid "Classic"
+msgstr "Классический"
+
+msgid "Player tag style"
+msgstr "Стиль тега игрока"
+
+msgid "Faction tag shows the 3-letter faction tag in front of player names in multiplayer. Classic shows only the player name, or the full faction name for clans of two or more."
+msgstr "Тег фракции показывает 3-буквенный тег фракции перед именами игроков в мультиплеере. Классический показывает только имя игрока или полное название фракции для кланов из двух и более человек."

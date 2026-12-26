@@ -24,6 +24,11 @@ public readonly record struct HumanFactionView(int Index, string Id, string? Nam
     /// Led player squads of this faction in use, what a joining player must find room beside (<see cref="SquadManagement.SquadsInUse"/>).
     /// </summary>
     public int SquadCount { get; init; }
+
+    /// <summary>
+    /// The custom 3-letter tag its players gave the faction (<see cref="Player.PlayerFaction.FactionTag"/>); null uses the default derived from its name.
+    /// </summary>
+    public string? Tag { get; init; }
 }
 
 /// <summary>

@@ -423,9 +423,19 @@ sealed class FactionWindow(PlayerInterface player)
     internal const string FactionNameBox = "FactionNameText";
 
     /// <summary>
+    /// The 3-letter faction tag edit box added beside <see cref="FactionNameBox"/> in the faithful overview layout.
+    /// </summary>
+    internal const string FactionTagBox = "FactionTagText";
+
+    /// <summary>
     /// What was typed in the name box and is not yet accepted (null: nothing).
     /// </summary>
     string? _factionDraft;
+
+    /// <summary>
+    /// What was typed in the tag box and is not yet accepted (null: nothing).
+    /// </summary>
+    string? _factionTagDraft;
 
     /// <summary>
     /// Whether another faction already has a name (the host's data); null: the simulation alone decides.
@@ -433,24 +443,80 @@ sealed class FactionWindow(PlayerInterface player)
     public Func<string, bool>? FactionNameTaken { get; set; }
 
     /// <summary>
-    /// The player faction's name in the tab's name box (the original's text is the player interface's faction name). The box takes typing; accepting
-    /// it or losing the key focus renames (<see cref="UpdateFactionName"/>, <c>FUN_1404923d0</c>), and a box not being typed in shows the faction's
-    /// current name.
+    /// The player faction's name in the tab's name box (the original's text is the player interface's faction name) and its 3-letter tag in the
+    /// box beside it. Both boxes take typing; accepting or losing key focus submits (<see cref="UpdateFactionName"/>, <c>FUN_1404923d0</c>), and
+    /// an unfocused box shows the faction's current value.
     /// </summary>
     internal void BindFactionTab(UiBindings b)
     {
+        EnsureFactionTagWidget();
         string name = player.FactionName?.Invoke(player.Viewer.Faction) ?? "Nameless";
         if (player.FaithfulScreens.Focus is not { Screen: "overview", Widget: FactionNameBox })
             player.FaithfulScreens.SetText("overview", FactionNameBox, name);
         b.Text[FactionNameBox] = name;
+
+        string tag = player.ShownFactionTag(player.Viewer.Faction);
+        if (player.FaithfulScreens.Focus is not { Screen: "overview", Widget: FactionTagBox })
+            player.FaithfulScreens.SetText("overview", FactionTagBox, tag);
+        b.Text[FactionTagBox] = tag;
     }
 
     /// <summary>
-    /// A text change in the name box is kept as the draft; the box losing the focus (or the tab closing) sends the rename of the last one.
+    /// Adds <see cref="FactionTagBox"/> beside <see cref="FactionNameBox"/> in the faithful overview layout when not yet present.
+    /// </summary>
+    void EnsureFactionTagWidget()
+    {
+        var layout = player.FaithfulScreens.Layout("overview");
+        if (layout.Find(FactionTagBox) is not null || layout.Find(FactionNameBox) is null) return;
+
+        static MyGuiWidget Insert(MyGuiWidget w)
+        {
+            if (w.Children.Count == 0) return w;
+
+            List<MyGuiWidget>? updated = null;
+            for (int i = 0; i < w.Children.Count; i++)
+            {
+                var child = w.Children[i];
+                if (child.Name == FactionNameBox)
+                {
+                    updated ??= [.. w.Children.Take(i)];
+                    var p = child.Position;
+                    float gap = p.Width * 0.02f;
+                    float tagW = p.Width * 0.22f;
+                    float nameW = p.Width - tagW - gap;
+                    var tagProps = new Dictionary<string, string>(child.Properties, StringComparer.Ordinal)
+                    {
+                        ["Caption"] = "",
+                    };
+                    updated.Add(child with { Position = p with { Width = nameW } });
+                    updated.Add(child with
+                    {
+                        Name = FactionTagBox,
+                        Position = new UiRect(p.X + nameW + gap, p.Y, tagW, p.Height),
+                        Properties = tagProps,
+                        Children = [],
+                    });
+                    continue;
+                }
+
+                var next = Insert(child);
+                if (!ReferenceEquals(next, child) && updated is null) updated = [.. w.Children.Take(i)];
+                updated?.Add(next);
+            }
+
+            return updated is null ? w : w with { Children = updated };
+        }
+
+        player.FaithfulScreens.Replace("overview", layout with { Roots = [.. layout.Roots.Select(Insert)] });
+    }
+
+    /// <summary>
+    /// A text change in the name or tag box is kept as its draft; losing focus (or closing the tab) sends the command for the last draft.
     /// </summary>
     internal void FactionAction(MyGuiEvent e)
     {
         if (e.Widget == FactionNameBox && e.Action == "text") _factionDraft = e.Text;
+        else if (e.Widget == FactionTagBox && e.Action == "text") _factionTagDraft = e.Text;
         else if (!Select(e) && !Diplomacy.Press(e.Action) && !MarketTab.Action(e) && !PlotsTab.Action(e)) Clans.Action(e);
     }
 
@@ -469,16 +535,28 @@ sealed class FactionWindow(PlayerInterface player)
     }
 
     /// <summary>
-    /// Once a frame: a draft whose box no longer has the key focus is sent as <see cref="RenameFactionCommand"/>; a name another faction has opens
-    /// the original's Ok box "Faction Name" / "This faction name already exists" instead (<c>FUN_1404923d0</c>, button mask 1), and the box shows the
-    /// old name again.
+    /// Submits a 3-letter faction tag draft (blank clears the custom tag back to the first three letters of the faction's name).
+    /// </summary>
+    internal void SubmitFactionTag(string? draft) =>
+        player.Say(new SetFactionTagCommand(PlayerSystem.NormalizeFactionTag(draft)) { Tick = player.Session.CommandTick });
+
+    /// <summary>
+    /// Once a frame: a name or tag draft whose box no longer has key focus is submitted; a taken name opens the original's Ok box "Faction Name" /
+    /// "This faction name already exists" instead (<c>FUN_1404923d0</c>, button mask 1), and the box shows the old name again.
     /// </summary>
     internal void UpdateFactionName()
     {
-        if (_factionDraft is not { } draft || player.FaithfulScreens.Focus is { Screen: "overview", Widget: FactionNameBox }) return;
+        if (_factionDraft is { } draft && player.FaithfulScreens.Focus is not { Screen: "overview", Widget: FactionNameBox })
+        {
+            _factionDraft = null;
+            SubmitFactionName(draft);
+        }
 
-        _factionDraft = null;
-        SubmitFactionName(draft);
+        if (_factionTagDraft is { } tagDraft && player.FaithfulScreens.Focus is not { Screen: "overview", Widget: FactionTagBox })
+        {
+            _factionTagDraft = null;
+            SubmitFactionTag(tagDraft);
+        }
     }
 
     #endregion

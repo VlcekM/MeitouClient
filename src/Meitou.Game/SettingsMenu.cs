@@ -2408,6 +2408,7 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
         Player.ShowTownLimits = Config.ShowTownLimits = true;
         Player.WorldMap.SingleplayerMapPins = Config.SingleplayerMapPins = false;
         Player.PlayerTagRange = Config.PlayerTagRange = UserConfig.DefaultPlayerTagRange;
+        Player.ShowFactionTag = Config.ShowFactionTag = true;
         Player.PortraitBar.HighlightIdlePortraits = Config.HighlightIdlePortraits = false;
         Player.FeedbackButtonInPlay = Config.FeedbackButton = true;
         Player.FeedbackCheckActivity = Config.FeedbackCheckActivity = true;

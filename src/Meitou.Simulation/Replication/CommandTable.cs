@@ -130,6 +130,7 @@ public static class CommandTable
         new(62, typeof(Player.SquadAiCommand), CommandAccess.Seat),
         new(63, typeof(Player.SquadFormationCommand), CommandAccess.Seat),
         new(64, typeof(Player.RenameFactionCommand), CommandAccess.Seat),
+        new(299, typeof(Player.SetFactionTagCommand), CommandAccess.Seat),
         new(216, typeof(Player.SetFactionColourCommand), CommandAccess.Seat),
 
         // Items, inventories, trade and conversations

@@ -225,7 +225,7 @@ public sealed partial class World
     static bool IsInterfaceCommand(SimCommand c) =>
         c is OrderCommand or StopCommand or UnstuckCommand or SelectCommand or SetTimeScale or OrdersCommand or RunSpeedCommand
             or StandUpCommand or ManoeuvreCommand or SquadCommand or SquadAiCommand
-            or SquadFormationCommand or HaulReachCommand or RenameFactionCommand or SetFactionColourCommand or ChristmasCostume
+            or SquadFormationCommand or HaulReachCommand or RenameFactionCommand or SetFactionTagCommand or SetFactionColourCommand or ChristmasCostume
             or SeenDiscoveriesCommand or AddMapPinCommand or RemoveMapPinCommand or UpdateMapPinCommand
             or Production.AddJob or Production.AddOrderJob or Production.RemoveJob or Production.MoveJob or Production.SetJobHaulReach
             or Production.QueueCraft or Production.CancelCraft or Production.MoveCraft or Production.RepeatCrafts or Production.QueueResearch or Production.CancelResearch

@@ -551,6 +551,24 @@ sealed partial class PlayerInterface
     }
 
     /// <summary>
+    /// Faction <paramref name="faction"/>'s 3-letter multiplayer tag: its custom tag (<see cref="HumanFactionView.Tag"/> or
+    /// <see cref="SeatView.FactionTag"/>), else the first three letters of its shown name (<see cref="PlayerSystem.DefaultFactionTag"/>).
+    /// </summary>
+    internal string ShownFactionTag(int faction)
+    {
+        var snap = Session.CurrentSnapshot;
+        if (faction == snap.Viewer.Faction && snap.Viewer.FactionTag is { Length: > 0 } ownTag) return ownTag;
+
+        for (int i = 0; i < snap.HumanFactions.Count; i++)
+        {
+            var human = snap.HumanFactions[i];
+            if (human.Index == faction && human.Tag is { Length: > 0 } tag) return tag;
+        }
+
+        return PlayerSystem.DefaultFactionTag(ShownFactionName(faction) ?? FactionName?.Invoke(faction));
+    }
+
+    /// <summary>
     /// A faction name kept as text (a bounty's, frozen when it was raised) as shown: asked with the record of the data's faction of that name, if
     /// any.
     /// </summary>
@@ -2572,8 +2590,9 @@ sealed partial class PlayerInterface
         if (key == EngineKey.Enter)
         {
             FaithfulScreens.EditEnter(ctrl);
-            // Enter accepts the faction name
-            if (FaithfulScreens.Focus is { Screen: "overview", Widget: FactionWindow.FactionNameBox }) FaithfulScreens.Blur();
+            // Enter accepts the faction name or tag
+            if (FaithfulScreens.Focus is { Screen: "overview", Widget: FactionWindow.FactionNameBox or FactionWindow.FactionTagBox })
+                FaithfulScreens.Blur();
             // and the outpost name (FUN_140722d60)
             if (FaithfulScreens.Focus is { Screen: TownPanel.TownScreen, Widget: TownPanel.TownNameBox }) FaithfulScreens.Blur();
         }

@@ -240,6 +240,7 @@ internal sealed class FactionViewCache(World world)
             HumanMembers = _members.GetValueOrDefault(faction),
             CappedHeads = entry.Heads,
             SquadCount = entry.Squads,
+            Tag = faction.FactionTag,
         };
     }
 
@@ -260,7 +261,8 @@ internal sealed class FactionViewCache(World world)
             if (cur.Index != faction.Index || cur.Id != id || cur.Name != faction.FactionName
                 || cur.Clan != roster.IsOtherHuman(faction.Index)
                 || cur.HumanMembers != _members.GetValueOrDefault(faction)
-                || cur.CappedHeads != entry.Heads || cur.SquadCount != entry.Squads)
+                || cur.CappedHeads != entry.Heads || cur.SquadCount != entry.Squads
+                || cur.Tag != faction.FactionTag)
             {
                 return false;
             }

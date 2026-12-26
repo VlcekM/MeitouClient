@@ -16,6 +16,12 @@ namespace Meitou.Simulation.Player;
 public sealed record RenameFactionCommand(string Name) : SimCommand;
 
 /// <summary>
+/// Sets or clears the player faction's custom 3-letter tag shown before player names in multiplayer: <paramref name="Tag"/> is trimmed and cut to
+/// <see cref="PlayerSystem.FactionTagLength"/> letters or digits, or null/empty to revert to the first three letters of the faction's name.
+/// </summary>
+public sealed record SetFactionTagCommand(string? Tag) : SimCommand;
+
+/// <summary>
 /// Sets or clears the player faction's custom uniform dye colour (Meitou UI faction colour picker): <paramref name="ColourId"/> is a
 /// <c>COLOR_DATA</c> id (including synthetic <see cref="Meitou.Data.Gameplay.ItemColours.CustomPrefix"/> ids), or null/empty to clear.
 /// </summary>
@@ -115,6 +121,37 @@ public sealed class PlayerSystem(PopulationData? data = null) : ITickSystem, ITa
     public const int FactionNameLength = 64;
 
     /// <summary>
+    /// The maximum number of letters or digits in a faction's multiplayer tag (<see cref="PlayerFaction.FactionTag"/>).
+    /// </summary>
+    public const int FactionTagLength = 3;
+
+    /// <summary>
+    /// The default 3-letter faction tag derived from <paramref name="factionName"/>: up to <see cref="FactionTagLength"/> leading letters or
+    /// digits in uppercase, skipping spaces and punctuation (empty when none exist).
+    /// </summary>
+    public static string DefaultFactionTag(string? factionName) => NormalizeFactionTag(factionName) ?? "";
+
+    /// <summary>
+    /// Extracts up to <see cref="FactionTagLength"/> letters or digits from <paramref name="text"/> in uppercase; null when none remain.
+    /// </summary>
+    public static string? NormalizeFactionTag(string? text)
+    {
+        if (string.IsNullOrWhiteSpace(text)) return null;
+
+        var sb = new System.Text.StringBuilder(FactionTagLength);
+        int count = 0;
+        foreach (var rune in text.EnumerateRunes())
+        {
+            if (!System.Text.Rune.IsLetterOrDigit(rune)) continue;
+
+            sb.Append(System.Text.Rune.ToUpperInvariant(rune));
+            if (++count >= FactionTagLength) break;
+        }
+
+        return count == 0 ? null : sb.ToString();
+    }
+
+    /// <summary>
     /// The name the first player's faction goes by: the rename, else the data's.
     /// </summary>
     public string? PlayerFactionName(World world) => PlayerFactionName(world.Players.Factions[0]);
@@ -149,6 +186,23 @@ public sealed class PlayerSystem(PopulationData? data = null) : ITickSystem, ITa
             return;
         }
         faction.FactionName = name == data?.FactionRecord(faction.Index).Name ? null : name;
+    }
+
+    /// <summary>
+    /// Sets or clears <paramref name="faction"/>'s 3-letter multiplayer tag (<see cref="SetFactionTagCommand"/>).
+    /// </summary>
+    internal void SetFactionTag(World world, PlayerFaction faction, string? text)
+    {
+        if (!faction.Exists) return;
+
+        string? normalized = NormalizeFactionTag(text);
+        if (normalized is not null && PlayerNames.ScriptError(world, normalized) is { } error)
+        {
+            world.Post(faction, error);
+            return;
+        }
+
+        faction.FactionTag = normalized;
     }
 
     /// <summary>
@@ -386,6 +440,9 @@ public sealed class PlayerSystem(PopulationData? data = null) : ITickSystem, ITa
                 break;
             case RenameFactionCommand rename:
                 RenameFaction(world, seat.Faction, rename.Name);
+                break;
+            case SetFactionTagCommand tag:
+                SetFactionTag(world, seat.Faction, tag.Tag);
                 break;
             case ChristmasCostume costume:
                 costume.Apply(world, seat);

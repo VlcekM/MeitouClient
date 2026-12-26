@@ -14102,3 +14102,15 @@ msgstr "下线时，城镇或自家基地内的角色会立即离场，其他地
 
 msgid "Type /unstuck in chat to move selected characters out of terrain or another player's outpost to the nearest safe spot. If wiped out or starting over, use Restart Clan in the pause menu to found a fresh faction."
 msgstr "在聊天栏输入 /unstuck 可将选中角色从地形或他人前哨移至最近的安全位置。若全灭或想重开，可在暂停菜单选择重启氏族以建立新阵营。"
+
+msgid "Faction tag"
+msgstr "派系标签"
+
+msgid "Classic"
+msgstr "经典"
+
+msgid "Player tag style"
+msgstr "玩家标签样式"
+
+msgid "Faction tag shows the 3-letter faction tag in front of player names in multiplayer. Classic shows only the player name, or the full faction name for clans of two or more."
+msgstr "派系标签在多人游戏中会在玩家名称前显示3字母派系标签。经典模式仅显示玩家名称，或在两人及以上氏族时显示完整派系名称。"

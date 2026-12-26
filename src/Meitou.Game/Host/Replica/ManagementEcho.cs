@@ -36,6 +36,11 @@ sealed class ManagementEcho
     sealed record FactionNameOverride(string Name, uint Ping, long SentAt);
 
     /// <summary>
+    /// Predicted faction 3-letter tag override.
+    /// </summary>
+    sealed record FactionTagOverride(string? Tag, uint Ping, long SentAt);
+
+    /// <summary>
     /// Pending local edits to one building site.
     /// </summary>
     sealed class BuildingPatch
@@ -178,6 +183,11 @@ sealed class ManagementEcho
     FactionNameOverride? _factionName;
 
     /// <summary>
+    /// Pending faction tag override, if any.
+    /// </summary>
+    FactionTagOverride? _factionTag;
+
+    /// <summary>
     /// Pending building edits by site id.
     /// </summary>
     readonly Dictionary<string, BuildingPatch> _buildings = new(StringComparer.Ordinal);
@@ -195,7 +205,7 @@ sealed class ManagementEcho
     /// <summary>
     /// Whether any management override is active.
     /// </summary>
-    public bool Active => _squads is not null || _characters.Count > 0 || _factionName is not null
+    public bool Active => _squads is not null || _characters.Count > 0 || _factionName is not null || _factionTag is not null
         || _buildings.Count > 0 || _outposts.Count > 0 || _mapPins is not null;
 
     /// <summary>
@@ -209,6 +219,7 @@ sealed class ManagementEcho
         or ReorderSquadCommand
         or DismissCommand
         or RenameFactionCommand
+        or SetFactionTagCommand
         or PauseSite
         or RenameSite
         or SetBuildingPublic
@@ -254,6 +265,7 @@ sealed class ManagementEcho
             ReorderSquadCommand reorder => ApplyReorderSquad(reorder, ping, now, shown),
             DismissCommand dismiss => ApplyDismiss(dismiss, ping, now, shown),
             RenameFactionCommand rename => ApplyRenameFaction(rename, ping, now, shown),
+            SetFactionTagCommand tag => ApplySetFactionTag(tag, ping, now, shown),
             PauseSite pause => ApplyPauseSite(pause, ping, now, shown),
             RenameSite rename => ApplyRenameSite(rename, ping, now, shown),
             SetBuildingPublic open => ApplyBuildingPublic(open, ping, now, shown),
@@ -291,6 +303,12 @@ sealed class ManagementEcho
             changed = true;
         }
 
+        if (_factionTag is { } ft && SeatEcho.Applied(ft.Ping, ft.SentAt, fastTick, pings, timeoutSeconds))
+        {
+            _factionTag = null;
+            changed = true;
+        }
+
         changed |= EchoMap.Settle(_buildings, o => SeatEcho.Applied(o.Ping, o.SentAt, shownTick, pings, timeoutSeconds));
         changed |= EchoMap.Settle(_outposts, o => SeatEcho.Applied(o.Ping, o.SentAt, fastTick, pings, timeoutSeconds));
 
@@ -311,6 +329,7 @@ sealed class ManagementEcho
         _squads = null;
         _characters.Clear();
         _factionName = null;
+        _factionTag = null;
         _buildings.Clear();
         _outposts.Clear();
         _mapPins = null;
@@ -408,21 +427,29 @@ sealed class ManagementEcho
     }
 
     /// <summary>
-    /// Applies a pending faction name override onto <see cref="WorldSnapshot.Viewer"/> and <see cref="WorldSnapshot.HumanFactions"/>.
+    /// Applies pending faction name and tag overrides onto <see cref="WorldSnapshot.Viewer"/> and <see cref="WorldSnapshot.HumanFactions"/>.
     /// </summary>
     (SeatView Viewer, HumanFactionView[]? HumanFactions) PatchFactionName(WorldSnapshot snapshot)
     {
-        if (_factionName is not { } fn) return (snapshot.Viewer, null);
+        if (_factionName is null && _factionTag is null) return (snapshot.Viewer, null);
 
-        var viewer = snapshot.Viewer.FactionName == fn.Name ? snapshot.Viewer : snapshot.Viewer with { FactionName = fn.Name };
+        var viewer = snapshot.Viewer;
+        if (_factionName is { } fn && viewer.FactionName != fn.Name) viewer = viewer with { FactionName = fn.Name };
+        if (_factionTag is { } ft && viewer.FactionTag != ft.Tag) viewer = viewer with { FactionTag = ft.Tag };
+
         HumanFactionView[]? factions = null;
         for (int i = 0; i < snapshot.HumanFactions.Count; i++)
         {
             var f = snapshot.HumanFactions[i];
-            if (f.Index != snapshot.Viewer.Faction || f.Name == fn.Name) continue;
+            if (f.Index != snapshot.Viewer.Faction) continue;
+
+            var updated = f;
+            if (_factionName is { } n && updated.Name != n.Name) updated = updated with { Name = n.Name };
+            if (_factionTag is { } t && updated.Tag != t.Tag) updated = updated with { Tag = t.Tag };
+            if (updated == f) continue;
 
             factions ??= [.. snapshot.HumanFactions];
-            factions[i] = f with { Name = fn.Name };
+            factions[i] = updated;
         }
 
         return (viewer, factions);
@@ -749,6 +776,20 @@ sealed class ManagementEcho
         if (name == shown.Viewer.FactionName) return false;
 
         _factionName = new FactionNameOverride(name, ping, now);
+        return true;
+    }
+
+    /// <summary>
+    /// Echoes <see cref="SetFactionTagCommand"/> onto the viewer and human faction list.
+    /// </summary>
+    bool ApplySetFactionTag(SetFactionTagCommand command, uint ping, long now, WorldSnapshot shown)
+    {
+        if (!shown.Viewer.Exists) return false;
+
+        string? tag = PlayerSystem.NormalizeFactionTag(command.Tag);
+        if (tag == shown.Viewer.FactionTag) return false;
+
+        _factionTag = new FactionTagOverride(tag, ping, now);
         return true;
     }
 

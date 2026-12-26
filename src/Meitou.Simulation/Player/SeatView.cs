@@ -33,6 +33,11 @@ public sealed record SeatView
     public string? FactionName { get; init; }
 
     /// <summary>
+    /// The custom 3-letter tag its players gave the faction (<see cref="PlayerFaction.FactionTag"/>); null uses the default derived from its name.
+    /// </summary>
+    public string? FactionTag { get; init; }
+
+    /// <summary>
     /// How the session's seats share the world (<see cref="PlayerRoster.Mode"/>): the overview's Clan tab works in
     /// <see cref="PlayerMode.FreeClans"/>.
     /// </summary>
@@ -235,6 +240,7 @@ public sealed record SeatView
             Faction = faction.Index,
             FactionId = factionId,
             FactionName = faction.FactionName,
+            FactionTag = faction.FactionTag,
             Mode = roster.Mode,
             Invites = roster.Invites.Involving(seat.Id),
             NoPlayerShops = roster.Exchange.Disabled,
@@ -311,6 +317,7 @@ public sealed record SeatView
                 && kept.Faction == faction.Index
                 && kept.FactionId == factionId
                 && kept.FactionName == faction.FactionName
+                && kept.FactionTag == faction.FactionTag
                 && kept.Mode == roster.Mode
                 && kept.DepartedJoined == departedJoined
                 && invitesEq
@@ -368,6 +375,7 @@ public sealed record SeatView
             Faction = faction.Index,
             FactionId = factionId,
             FactionName = faction.FactionName,
+            FactionTag = faction.FactionTag,
             Mode = roster.Mode,
             DepartedJoined = departedJoined,
             Invites = invites,

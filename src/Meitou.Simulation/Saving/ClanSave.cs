@@ -380,6 +380,7 @@ static class ClanSave
             Id = record.Id,
             Name = record.Name,
             FactionName = faction.FactionName,
+            FactionTag = faction.FactionTag,
             FactionColour = faction.FactionColour,
             Dissolved = faction.Dissolved,
             LastOnlineUtc = faction.LastOnlineUtc,
@@ -554,6 +555,7 @@ static class ClanSave
     static void RestoreOptions(SaveClan clan, PlayerFaction faction)
     {
         faction.FactionName = clan.FactionName;
+        faction.FactionTag = clan.FactionTag;
         faction.FactionColour = clan.FactionColour;
         faction.Dissolved = clan.Dissolved;
         faction.LastOnlineUtc = clan.LastOnlineUtc;

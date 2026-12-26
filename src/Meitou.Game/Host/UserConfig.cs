@@ -568,6 +568,12 @@ sealed class UserConfig
     [BenchmarkNeutral]
     public float PlayerTagRange { get; set; } = DefaultPlayerTagRange;
     /// <summary>
+    /// Shows the 3-letter faction tag in front of player names on multiplayer overhead tags (Interface settings, on by default; off keeps the
+    /// classic format).
+    /// </summary>
+    [BenchmarkNeutral]
+    public bool ShowFactionTag { get; set; } = true;
+    /// <summary>
     /// Highlights a squad member's portrait while the character is idle (Interface settings, off by default).
     /// </summary>
     [BenchmarkNeutral]

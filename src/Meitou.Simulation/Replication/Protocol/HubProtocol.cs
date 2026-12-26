@@ -890,8 +890,10 @@ public static class HubProtocol
     /// the world rules (<see cref="WorldRules.LogoutSeconds"/>).
     /// Version 129 sends the Clans raid size rule (<see cref="WorldRules.RaidScaling"/>) for Plots.
     /// Version 130 adds the reference value subject to upkeep to each faction property in Plots.
+    /// Version 131 adds settable 3-letter faction tags (<see cref="Player.SetFactionTagCommand"/>, <see cref="Factions.HumanFactionView.Tag"/>,
+    /// <see cref="Player.SeatView.FactionTag"/>).
     /// </summary>
-    public const int Version = 130;
+    public const int Version = 131;
 
     /// <summary>
     /// The first <see cref="Version"/> whose servers answer a <see cref="ClientMessage.ModList"/>.

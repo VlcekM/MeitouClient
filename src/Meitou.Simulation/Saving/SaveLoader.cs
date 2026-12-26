@@ -76,6 +76,11 @@ public static class SaveLoader
     public const string FactionColourKey = "meitou faction color";
 
     /// <summary>
+    /// Meitou-only CAMERA string: the player faction's custom 3-letter multiplayer tag (<see cref="Player.PlayerFaction.FactionTag"/>).
+    /// </summary>
+    public const string FactionTagKey = "meitou faction tag";
+
+    /// <summary>
     /// Meitou-only CAMERA string, written only when not empty: the MAP_ITEM ids the player faction read under Learn in place, joined by <c>|</c>
     /// (<see cref="Player.PlayerFaction.MapsRead"/>). The original ignores it.
     /// </summary>
@@ -261,6 +266,10 @@ public static class SaveLoader
         world.Player.FactionName =
             camera.PlayerFactionName is { Length: > 0 } savedName && playerIndex >= 0 && savedName != data.FactionRecord(playerIndex).Name
                 ? savedName
+                : null;
+        world.Player.FactionTag =
+            camera.Record.Strings.TryGetValue(FactionTagKey, out var savedTag) && savedTag.Length > 0
+                ? PlayerSystem.NormalizeFactionTag(savedTag)
                 : null;
         world.Player.FactionColour =
             camera.Record.Strings.TryGetValue(FactionColourKey, out var savedColour) && savedColour.Length > 0

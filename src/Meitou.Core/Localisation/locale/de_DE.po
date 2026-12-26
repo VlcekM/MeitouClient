@@ -13300,3 +13300,15 @@ msgstr "Beim Ausloggen verlassen Charaktere die Welt sofort in Städten oder dei
 
 msgid "Type /unstuck in chat to move selected characters out of terrain or another player's outpost to the nearest safe spot. If wiped out or starting over, use Restart Clan in the pause menu to found a fresh faction."
 msgstr "Gib /unstuck im Chat ein, um ausgewählte Charaktere aus Gelände oder dem Außenposten eines anderen Spielers an den nächsten sicheren Ort zu versetzen. Nach einer Auslöschung oder für einen Neuanfang nutze Clan neu starten im Pausenmenü."
+
+msgid "Faction tag"
+msgstr "Fraktionskürzel"
+
+msgid "Classic"
+msgstr "Klassisch"
+
+msgid "Player tag style"
+msgstr "Spieler-Namensstil"
+
+msgid "Faction tag shows the 3-letter faction tag in front of player names in multiplayer. Classic shows only the player name, or the full faction name for clans of two or more."
+msgstr "Fraktionskürzel zeigt das 3-Buchstaben-Kürzel der Fraktion vor Spielernamen im Mehrspielermodus. Klassisch zeigt nur den Spielernamen oder den vollen Fraktionsnamen bei Clans ab zwei Spielern."

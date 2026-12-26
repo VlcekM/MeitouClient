@@ -478,6 +478,7 @@ sealed class GameBoot(GameHost host, NewGameStart? start) : IDisposable
         host.Player.ShowTownLimits = host.Config.ShowTownLimits;
         host.Player.WorldMap.SingleplayerMapPins = host.Config.SingleplayerMapPins;
         host.Player.PlayerTagRange = host.Config.PlayerTagRange;
+        host.Player.ShowFactionTag = host.Config.ShowFactionTag;
         host.Player.PortraitBar.HighlightIdlePortraits = host.Config.HighlightIdlePortraits;
         host.Player.Floaters = host.Config.Floaters;
         host.Player.GreyUnavailableVerbs = host.Config.GreyUnavailableVerbs;

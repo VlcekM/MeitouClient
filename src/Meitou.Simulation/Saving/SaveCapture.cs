@@ -251,6 +251,10 @@ public static partial class SaveCapture
         camera.Version = SaveGame.GameVersion;
         camera.SetMods(options.DataFiles);
         if (data.PlayerFaction >= 0) camera.PlayerFactionName = world.Player.FactionName ?? data.FactionRecord(data.PlayerFaction).Name;
+        if (world.Player.FactionTag is { Length: > 0 } factionTag)
+            camera.Record.Strings[SaveLoader.FactionTagKey] = factionTag;
+        else
+            camera.Record.Strings.Remove(SaveLoader.FactionTagKey);
         if (world.Player.FactionColour is { Length: > 0 } factionColour)
             camera.Record.Strings[SaveLoader.FactionColourKey] = factionColour;
         else

@@ -13299,3 +13299,15 @@ msgstr "Alla disconnessione i personaggi lasciano subito il mondo in città o ne
 
 msgid "Type /unstuck in chat to move selected characters out of terrain or another player's outpost to the nearest safe spot. If wiped out or starting over, use Restart Clan in the pause menu to found a fresh faction."
 msgstr "Scrivi /unstuck in chat per spostare i personaggi selezionati fuori dal terreno o da un avamposto altrui nel punto sicuro più vicino. Se vieni annientato o vuoi ricominciare, usa Riavvia clan nel menu di pausa."
+
+msgid "Faction tag"
+msgstr "Tag fazione"
+
+msgid "Classic"
+msgstr "Classico"
+
+msgid "Player tag style"
+msgstr "Stile etichetta giocatore"
+
+msgid "Faction tag shows the 3-letter faction tag in front of player names in multiplayer. Classic shows only the player name, or the full faction name for clans of two or more."
+msgstr "Tag fazione mostra il tag di 3 lettere della fazione davanti ai nomi dei giocatori in multigiocatore. Classico mostra solo il nome del giocatore, oppure il nome completo della fazione per i clan di due o più giocatori."

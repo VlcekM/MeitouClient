@@ -100,6 +100,13 @@ public sealed class PlayerFaction
     public string? FactionName { get; set; }
 
     /// <summary>
+    /// The custom 3-letter tag shown before player names in multiplayer (<see cref="SetFactionTagCommand"/>); null uses the first three letters of
+    /// the faction's name (<see cref="PlayerSystem.DefaultFactionTag"/>). Saved as CAMERA string <c>meitou faction tag</c> and in the clans sidecar.
+    /// Hashed only while set.
+    /// </summary>
+    public string? FactionTag { get; set; }
+
+    /// <summary>
     /// The custom COLOR_DATA id chosen for the player faction's uniform dye (Meitou UI faction colour picker, <see cref="SetFactionColourCommand"/>);
     /// null: the faction's own <c>color</c> reference from game data. Saved as CAMERA string <c>meitou faction color</c> and in the clans sidecar.
     /// </summary>
@@ -393,6 +400,11 @@ public sealed class PlayerFaction
         {
             h.Add(0x464E616D);
             h.Add(Rng.StableHash(renamed));
+        }
+        if (FactionTag is { } tag)
+        {
+            h.Add(0x46546167);
+            h.Add(Rng.StableHash(tag));
         }
         if (Home is { } home)
         {

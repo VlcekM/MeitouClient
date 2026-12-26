@@ -690,15 +690,19 @@ internal sealed class OverviewFactionTab
     }
 
     /// <summary>
-    /// Draws the Faction Name header and its editable card at the top of <paramref name="r"/>; returns the card's bottom.
+    /// Draws the Faction Name and 3-letter Faction Tag headers with their editable cards at the top of <paramref name="r"/>; returns the row's bottom.
     /// </summary>
     static float DrawNameCard(KitCanvas canvas, PlayerInterface player, UiRect r, float s)
     {
         float headH = 18f * s;
-        MeitouPanelHelpers.DrawSectionHeader(canvas, Loc.Tr("Faction name"), new UiRect(r.X, r.Y, r.Width, headH), s);
-
+        float gap = 8f * s;
+        float tagW = MathF.Round(86f * s);
+        float nameW = MathF.Max(80f * s, r.Width - tagW - gap);
         float nameH = 34f * s;
-        var nameCardR = new UiRect(r.X, r.Y + headH + 4f * s, r.Width, nameH);
+        float cardY = r.Y + headH + 4f * s;
+
+        MeitouPanelHelpers.DrawSectionHeader(canvas, Loc.Tr("Faction name"), new UiRect(r.X, r.Y, nameW, headH), s);
+        var nameCardR = new UiRect(r.X, cardY, nameW, nameH);
         canvas.PaperCard(nameCardR, 4f, dropShadow: false);
 
         string factionName = player.FactionName?.Invoke(player.Viewer.Faction) ?? "Nameless";
@@ -706,6 +710,17 @@ internal sealed class OverviewFactionTab
         ulong nameId = KitMotion.Id(0x7310u);
         if (canvas.EditableLabel(nameId, editR, factionName, canEdit: true, fontSize: 15f, colour: canvas.Tokens.Secondary) is { } renamed)
             player.FactionWindow.SubmitFactionName(renamed);
+
+        float tagX = r.X + nameW + gap;
+        MeitouPanelHelpers.DrawSectionHeader(canvas, Loc.Tr("Faction tag"), new UiRect(tagX, r.Y, tagW, headH), s);
+        var tagCardR = new UiRect(tagX, cardY, tagW, nameH);
+        canvas.PaperCard(tagCardR, 4f, dropShadow: false);
+
+        string factionTag = player.ShownFactionTag(player.Viewer.Faction);
+        var tagEditR = new UiRect(tagCardR.X + 8f * s, tagCardR.Y + 4f * s, tagCardR.Width - 16f * s, tagCardR.Height - 8f * s);
+        ulong tagId = KitMotion.Id(0x7311u);
+        if (canvas.EditableLabel(tagId, tagEditR, factionTag, canEdit: true, fontSize: 15f, colour: canvas.Tokens.Secondary) is { } retagged)
+            player.FactionWindow.SubmitFactionTag(retagged);
 
         return nameCardR.Y + nameCardR.Height;
     }
