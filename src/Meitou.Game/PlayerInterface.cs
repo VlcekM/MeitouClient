@@ -777,9 +777,10 @@ sealed partial class PlayerInterface(ClientSession session, Func<float, float, f
     public float PlayerTagRange { get; set; } = UserConfig.DefaultPlayerTagRange;
 
     /// <summary>
-    /// When overlapping multiplayer overhead player name tags collapse to small faction dots (<see cref="UserConfig.PlayerTagDots"/>).
+    /// On-screen player character threshold above which overlapping multiplayer overhead name tags collapse to small faction dots
+    /// (<see cref="UserConfig.PlayerTagDots"/>).
     /// </summary>
-    public PlayerTagDotsMode PlayerTagDots { get; set; } = PlayerTagDotsMode.Crowds;
+    public int PlayerTagDots { get; set; } = UserConfig.DefaultPlayerTagDots;
 
     /// <summary>
     /// The <c>font size2</c> option: points added to every GUI font's default height (applied to the painter once it exists).

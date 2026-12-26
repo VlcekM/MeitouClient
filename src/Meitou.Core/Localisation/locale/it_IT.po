@@ -13324,14 +13324,14 @@ msgstr "Scrivi /unstuck in chat per spostare i personaggi selezionati fuori dal 
 msgid "Faction tag"
 msgstr "Tag fazione"
 
-msgid "Over 30 characters"
-msgstr "Oltre 30 personaggi"
+msgid "Always"
+msgstr "Sempre"
 
 msgid "Player tag dots"
 msgstr "Punti etichetta giocatore"
 
-msgid "Replace overlapping overhead player name tags with small faction dots in multiplayer. Over 30 characters uses dots only when more than 30 player characters are on screen."
-msgstr "Sostituisce le etichette dei nomi dei giocatori sovrapposte con piccoli punti di fazione in multigiocatore. Oltre 30 personaggi usa i punti solo con più di 30 personaggi giocatore sullo schermo."
+msgid "Replace overlapping overhead player name tags with small faction dots in multiplayer when more than this many player characters are on screen. Always uses dots at any count; Off never uses dots."
+msgstr "Sostituisce le etichette dei nomi dei giocatori sovrapposte con piccoli punti di fazione in multigiocatore quando ci sono più di questo numero di personaggi giocatore sullo schermo. Sempre usa i punti a qualsiasi numero; No non usa mai i punti."
 
 msgid "Blood"
 msgstr "Sangue"

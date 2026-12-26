@@ -5,36 +5,10 @@ using Meitou.Simulation;
 namespace Meitou.Game.Ui;
 
 /// <summary>
-/// When overlapping multiplayer overhead player name tags collapse to small faction dots (Interface settings).
-/// </summary>
-enum PlayerTagDotsMode
-{
-    /// <summary>
-    /// 0: never collapse overlapping player name tags to dots.
-    /// </summary>
-    Off,
-
-    /// <summary>
-    /// 1: collapse overlapping player name tags to dots only when more than 30 player characters are on screen (default).
-    /// </summary>
-    Crowds,
-
-    /// <summary>
-    /// 2: collapse overlapping player name tags to dots whenever they do not fit.
-    /// </summary>
-    On,
-}
-
-/// <summary>
 /// Reserves multiplayer nameplates in screen space, starting with the character under the pointer. Ties use stable character slots.
 /// </summary>
 sealed class MultiplayerNameTags
 {
-    /// <summary>
-    /// On-screen player character count above which <see cref="PlayerTagDotsMode.Crowds"/> collapses overlapping tags to dots.
-    /// </summary>
-    internal const int CrowdDotThreshold = 30;
-
     /// <summary>
     /// A visible tag before placement. The head includes the normal gap above the character.
     /// </summary>

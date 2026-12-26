@@ -13325,14 +13325,14 @@ msgstr "Gib /unstuck im Chat ein, um ausgewählte Charaktere aus Gelände oder d
 msgid "Faction tag"
 msgstr "Fraktionskürzel"
 
-msgid "Over 30 characters"
-msgstr "Über 30 Charaktere"
+msgid "Always"
+msgstr "Immer"
 
 msgid "Player tag dots"
 msgstr "Spieler-Namenspunkte"
 
-msgid "Replace overlapping overhead player name tags with small faction dots in multiplayer. Over 30 characters uses dots only when more than 30 player characters are on screen."
-msgstr "Ersetzt überlappende Spielernamen im Mehrspielermodus durch kleine Fraktionspunkte. Über 30 Charaktere nutzt Punkte nur bei mehr als 30 Spielercharakteren im Bild."
+msgid "Replace overlapping overhead player name tags with small faction dots in multiplayer when more than this many player characters are on screen. Always uses dots at any count; Off never uses dots."
+msgstr "Ersetzt überlappende Spielernamen im Mehrspielermodus durch kleine Fraktionspunkte, sobald mehr als diese Anzahl Spielercharaktere im Bild sind. Immer nutzt Punkte bei jeder Anzahl; Aus nutzt nie Punkte."
 
 msgid "Blood"
 msgstr "Blut"

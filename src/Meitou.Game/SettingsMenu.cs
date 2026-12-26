@@ -2413,7 +2413,7 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
         Player.ShowTownLimits = Config.ShowTownLimits = true;
         Player.WorldMap.SingleplayerMapPins = Config.SingleplayerMapPins = false;
         Player.PlayerTagRange = Config.PlayerTagRange = UserConfig.DefaultPlayerTagRange;
-        Player.PlayerTagDots = Config.PlayerTagDots = PlayerTagDotsMode.Crowds;
+        Player.PlayerTagDots = Config.PlayerTagDots = UserConfig.DefaultPlayerTagDots;
         Player.PortraitBar.HighlightIdlePortraits = Config.HighlightIdlePortraits = false;
         Player.FeedbackButtonInPlay = Config.FeedbackButton = true;
         if (Config.HudLayout?.Docks.TryGetValue(Ui.Hud.HudLayoutConfig.FeedbackButtonId, out var fbDock) == true)

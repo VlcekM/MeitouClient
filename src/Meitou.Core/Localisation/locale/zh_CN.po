@@ -14127,14 +14127,14 @@ msgstr "在聊天栏输入 /unstuck 可将选中角色从地形或他人前哨�
 msgid "Faction tag"
 msgstr "派系标签"
 
-msgid "Over 30 characters"
-msgstr "超过30名角色时"
+msgid "Always"
+msgstr "始终"
 
 msgid "Player tag dots"
 msgstr "玩家标签圆点"
 
-msgid "Replace overlapping overhead player name tags with small faction dots in multiplayer. Over 30 characters uses dots only when more than 30 player characters are on screen."
-msgstr "在多人游戏中将重叠的头顶玩家名称标签替换为小派系圆点。选择「超过30名角色时」仅在同屏超过30名玩家角色时启用圆点。"
+msgid "Replace overlapping overhead player name tags with small faction dots in multiplayer when more than this many player characters are on screen. Always uses dots at any count; Off never uses dots."
+msgstr "在多人游戏中，当同屏玩家角色超过此数量时，将重叠的头顶玩家名称标签替换为小派系圆点。始终表示任意数量均启用；关表示永不启用。"
 
 msgid "Blood"
 msgstr "血液效果"

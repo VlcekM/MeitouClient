@@ -152,6 +152,11 @@ sealed class GamePages(SettingsMenu menu)
     Slider? _playerTagRangeSlider;
 
     /// <summary>
+    /// The multiplayer player tag dots threshold slider, made on first use.
+    /// </summary>
+    Slider? _playerTagDotsSlider;
+
+    /// <summary>
     /// The follow camera offset's height and side sliders, made on first use.
     /// </summary>
     Slider? _followRaiseSlider, _followSideSlider;
@@ -551,6 +556,20 @@ sealed class GamePages(SettingsMenu menu)
         menu.Player.PlayerTagRange = menu.Config.PlayerTagRange = UserConfig.ClampPlayerTagRange(MathF.Round(v / 100) * 100);
 
     /// <summary>
+    /// The multiplayer player tag dots threshold slider in steps of 5, marked at Meitou's default.
+    /// </summary>
+    Slider PlayerTagDotsSlider => _playerTagDotsSlider ??= new("Player tag dots", UserConfig.MinPlayerTagDots, UserConfig.MaxPlayerTagDots,
+        () => menu.Config.PlayerTagDots, SetPlayerTagDots, "0",
+        Text: v => v <= UserConfig.MinPlayerTagDots ? Loc.Tr("Always") : v >= UserConfig.MaxPlayerTagDots ? Loc.Tr("Off") : $"{v:0}",
+        Meitou: UserConfig.DefaultPlayerTagDots, Step: 5);
+
+    /// <summary>
+    /// Sets the multiplayer player tag dots threshold in steps of 5 within its bounds and applies it to the interface.
+    /// </summary>
+    void SetPlayerTagDots(float v) =>
+        menu.Player.PlayerTagDots = menu.Config.PlayerTagDots = UserConfig.ClampPlayerTagDots((int)MathF.Round(v / 5) * 5);
+
+    /// <summary>
     /// The Interface page: UI style, units, floaters, font size, interface scale, animations, names, markers and the mouse.
     /// </summary>
     internal void InterfaceRows(List<SettingsMenu.Entry> result)
@@ -607,11 +626,10 @@ sealed class GamePages(SettingsMenu menu)
             result.Add(new(PlayerTagRangeSlider.Label,
                 "How far horizontally from your characters other players' overhead name tags show in multiplayer. Off hides them.",
                 Slider: PlayerTagRangeSlider, Depth: 1));
-            result.Add(new("Player tag dots",
-                "Replace overlapping overhead player name tags with small faction dots in multiplayer. Over 30 characters uses dots only when "
-                + "more than 30 player characters are on screen.",
-                Choice: new(() => ["Off", "Over 30 characters", "On"], () => (int)menu.Config.PlayerTagDots,
-                    i => menu.Player.PlayerTagDots = menu.Config.PlayerTagDots = (Ui.PlayerTagDotsMode)i), Depth: 1));
+            result.Add(new(PlayerTagDotsSlider.Label,
+                "Replace overlapping overhead player name tags with small faction dots in multiplayer when more than this many player characters "
+                + "are on screen. Always uses dots at any count; Off never uses dots.",
+                Slider: PlayerTagDotsSlider, Depth: 1));
         }
         result.Add(new("Show mod information",
             "The mods an item or building comes from, shown at the bottom of the item tooltip and the building description.",

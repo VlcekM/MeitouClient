@@ -13320,14 +13320,14 @@ msgstr "채팅에 /unstuck을 입력하면 선택한 캐릭터를 지형이나 �
 msgid "Faction tag"
 msgstr "세력 태그"
 
-msgid "Over 30 characters"
-msgstr "캐릭터 30명 초과 시"
+msgid "Always"
+msgstr "항상"
 
 msgid "Player tag dots"
 msgstr "플레이어 태그 점 표시"
 
-msgid "Replace overlapping overhead player name tags with small faction dots in multiplayer. Over 30 characters uses dots only when more than 30 player characters are on screen."
-msgstr "멀티플레이어에서 겹치는 머리 위 플레이어 이름 태그를 작은 세력 점으로 대체합니다. 캐릭터 30명 초과 시는 화면에 플레이어 캐릭터가 30명을 넘을 때만 점을 사용합니다."
+msgid "Replace overlapping overhead player name tags with small faction dots in multiplayer when more than this many player characters are on screen. Always uses dots at any count; Off never uses dots."
+msgstr "멀티플레이어에서 화면의 플레이어 캐릭터가 이 수를 넘을 때 겹치는 머리 위 플레이어 이름 태그를 작은 세력 점으로 대체합니다. 항상은 인원수와 무관하게 사용하고, 끔은 사용하지 않습니다."
 
 msgid "Blood"
 msgstr "혈흔"

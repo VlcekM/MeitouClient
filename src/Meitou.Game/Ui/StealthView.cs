@@ -228,8 +228,7 @@ sealed class StealthView(PlayerInterface player)
         int onScreenPlayers = GatherTags(controls);
         if (_multiplayer is null) return;
 
-        bool useDots = player.PlayerTagDots == PlayerTagDotsMode.On
-            || player.PlayerTagDots == PlayerTagDotsMode.Crowds && onScreenPlayers > MultiplayerNameTags.CrowdDotThreshold;
+        bool useDots = player.PlayerTagDots < Host.UserConfig.MaxPlayerTagDots && onScreenPlayers > player.PlayerTagDots;
 
         // Reserve the pointed tag first but paint it last, above even a fixed carrier stack.
         Tag? pointed = null;
