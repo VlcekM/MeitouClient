@@ -219,10 +219,15 @@ public sealed class WeatherWorld
     /// </summary>
     public void Snap() => _snapRequested = true;
 
+    /// <summary>
+    /// Puts the camera at <paramref name="camera"/> without a teleport: the next update's move starts from there, and what differs fades in.
+    /// </summary>
+    public void CarryCamera(Vector3 camera) => _lastCamera = new Vector2(camera.X, camera.Z);
+
     #region Frame
 
     /// <summary>
-    /// One frame. <paramref name="camera"/> is the camera position (X and Z are the ground plane), <paramref name="time"/> the game day and time of
+    /// One frame. <paramref name="camera"/> is the camera's centre (X and Z are the ground plane), <paramref name="time"/> the game day and time of
     /// day, <paramref name="dt"/> the frame times (see <see cref="FrameTimes"/>; paused is expressed there), <paramref name="sunHeight"/> the Y of
     /// the sun direction.
     /// </summary>

@@ -515,12 +515,17 @@ public sealed partial class PopulationSystem : IStateHashed
     /// Whether the town is of the player's faction: an outpost of it, or a placed town whose faction it is (the original's "player town" tests read
     /// the town's faction, Faction +0x250, not its kind).
     /// </summary>
-    internal bool OfPlayerFaction(World world, CampaignTown t)
-    {
-        if (_data.PlayerFactionOf(world) < 0 || t.Nest > 0) return false;
-        if (t.Site >= 0) return _data.IsPlayerFaction(world, _data.FactionOfSite(t.Site));
+    internal bool OfPlayerFaction(World world, CampaignTown t) => PlayerFactionAt(world, t) >= 0;
 
-        return world.Buildings.FindTown(t.PlayerTown) is { } outpost && _data.IsPlayerFaction(world, outpost.Owner);
+    /// <summary>
+    /// The player faction whose town it is, as <see cref="OfPlayerFaction"/> tells; -1 for any other town.
+    /// </summary>
+    int PlayerFactionAt(World world, CampaignTown t)
+    {
+        if (_data.PlayerFactionOf(world) < 0 || t.Nest > 0) return -1;
+
+        int owner = t.Site >= 0 ? _data.FactionOfSite(t.Site) : world.Buildings.FindTown(t.PlayerTown)?.Owner ?? -1;
+        return owner >= 0 && _data.IsPlayerFaction(world, owner) ? owner : -1;
     }
 
     /// <summary>
@@ -748,7 +753,7 @@ public sealed partial class PopulationSystem : IStateHashed
         if (living < c.TargetPopulationMin) return 0;
         if (OfPlayerFaction(world, target) && LevelOf(world, target) < c.TargetTechLevel) return 0;
         if (known.LastStart > 0 && now <= known.LastStart + c.RepeatLimitHours) return 0;
-        if (!WorldStatesPass(world, c)) return 0;
+        if (!WorldStatesPass(world, c, target)) return 0;
 
         var at = CentreOf(world, target);
         var nearest = NearestOwnTown(m.Faction, at);
@@ -759,12 +764,14 @@ public sealed partial class PopulationSystem : IStateHashed
 
     /// <summary>
     /// The world-state gate (<c>vfunc_2</c>): every <c>world state</c> has its value, and there is no <c>special leader</c> or one of them is alive
-    /// (an untracked one counts as alive).
+    /// (an untracked one counts as alive). A state's <c>player ally</c> and <c>player enemy</c> are asked of the player faction whose town
+    /// <paramref name="target"/> is (Meitou, a world of several players), else of the first player's.
     /// </summary>
-    bool WorldStatesPass(World world, CampaignData c)
+    bool WorldStatesPass(World world, CampaignData c, CampaignTown target)
     {
+        int player = PlayerFactionAt(world, target);
         foreach (var (state, value) in c.WorldStates)
-            if (!IWorldStates.Passes(States, _data.Db, state, value ? 1 : 0)) return false;
+            if (!IWorldStates.Passes(States, _data.Db, state, value ? 1 : 0, player)) return false;
 
         if (c.SpecialLeaders.Count == 0) return true;
 
@@ -1702,7 +1709,7 @@ public sealed partial class PopulationSystem : IStateHashed
                 continue;
             }
 
-            if (!WorldStatesPass(world, c))
+            if (!WorldStatesPass(world, c, r.Target))
             {
                 m.Requests.RemoveAt(i);
                 break;

@@ -377,7 +377,8 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
     /// <summary>
     /// The serial schedule step: drops the blackboards' lapsed requests (<see cref="BoardRequests"/>), stamps every character's <c>followMe</c>
     /// and every squad's relaxing leader (<see cref="RelaxWithLeader"/>) before the parallel think, gives every member of a player's squad that lacks one its player-faction mind (<see cref="PlayerSideMinds"/>) and
-    /// every new member of a squad with a board its mind (<see cref="NewMinds"/>).
+    /// every new member of a squad with a board its mind (<see cref="NewMinds"/>), and stamps the work towns of the players' squads
+    /// (<see cref="StampWorkTowns"/>).
     /// </summary>
     public void Schedule(World world)
     {
@@ -411,11 +412,15 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
         {
             bool isPlayers = IsPlayers(world, squad);
             var stamp = (squadVersion, squad.Members.Count, squad.Ai is not null, isPlayers);
-            if (squad.MindAttachStamp == stamp) continue;
+            if (squad.MindAttachStamp != stamp)
+            {
+                if (isPlayers) PlayerSideMinds(world, squad);
+                NewMinds(world, squad);
+                squad.MindAttachStamp = stamp;
+            }
 
-            if (isPlayers) PlayerSideMinds(world, squad);
-            NewMinds(world, squad);
-            squad.MindAttachStamp = stamp;
+            // Not under the stamp: a member's slave state and the town it stands in change with the squad as it was.
+            if (isPlayers) StampWorkTowns(world, squad);
         }
     }
 
@@ -4887,18 +4892,14 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
 
     /// <summary>
     /// Every member of a player's squad (<see cref="IsPlayers"/>) gets a player-faction mind (<see cref="AiMind.PlayerSide"/>) when it has none of
-    /// that squad, an autonomous squad's members too (their roles are its package's, <see cref="PlayerSideRoles"/>); its work town is stamped
-    /// (<see cref="StampWorkTown"/>); the squad's fallback board is made and stepped (<see cref="StepFallbackBoard"/>). Serial, before the look and
-    /// the think, so every player-faction character with a squad runs the chooser.
+    /// that squad, an autonomous squad's members too (their roles are its package's, <see cref="PlayerSideRoles"/>); the squad's fallback board is
+    /// made and stepped (<see cref="StepFallbackBoard"/>). Serial, before the look and the think, so every player-faction character with a squad
+    /// runs the chooser.
     /// </summary>
     void PlayerSideMinds(World world, Squad squad)
     {
         StepFallbackBoard(squad);
-        for (int k = 0; k < squad.Members.Count; k++)
-        {
-            GivePlayerSideMind(world, squad, k);
-            StampWorkTown(world, squad, k);
-        }
+        for (int k = 0; k < squad.Members.Count; k++) GivePlayerSideMind(world, squad, k);
     }
 
     /// <summary>

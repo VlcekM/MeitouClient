@@ -34,6 +34,15 @@ public sealed partial class AiSystem
         WorkAllowed(world, self.Slot, town) && (HoldsWork(world, mind, town, type) || PickWork(world, self, town, mind.WorkEpoch, type) is not null);
 
     /// <summary>
+    /// Stamps the work town of every member of a player's squad (<see cref="StampWorkTown"/>), at every turn of the squad (each tick, on a
+    /// server one in <see cref="ServerSquadTurns"/>): a member enslaved, freed or walked into another town works by the town it is in now.
+    /// </summary>
+    void StampWorkTowns(World world, Squad squad)
+    {
+        for (int k = 0; k < squad.Members.Count; k++) StampWorkTown(world, squad, k);
+    }
+
+    /// <summary>
     /// Stamps member <paramref name="k"/>'s work town (<see cref="WorkTownAt"/>) when it has a player-faction mind that may evaluate AI worker goals
     /// (obeying slave, autonomous squad, fallback package, or active work post). Serial.
     /// </summary>

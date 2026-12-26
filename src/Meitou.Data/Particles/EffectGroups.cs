@@ -5,7 +5,13 @@ namespace Meitou.Data.Particles;
 /// <summary>
 /// The camera as the groups see it each frame: where the eye is and which way it looks.
 /// </summary>
-public readonly record struct EffectCamera(Vector3 Eye, Vector3 Forward);
+public readonly record struct EffectCamera(Vector3 Eye, Vector3 Forward)
+{
+    /// <summary>
+    /// The camera's centre: the point it orbits (the eye unless given). The global effects stand here, not under the eye.
+    /// </summary>
+    public Vector3 Centre { get; init; } = Eye;
+}
 
 /// <summary>
 /// One entry of the weather's effect list at work (docs/formats/weather.md "Spawning"): the group class is keyed by the EFFECT <c>type</c>;
@@ -468,10 +474,10 @@ public sealed class RespawningEffectGroup : EffectGroup
 }
 
 /// <summary>
-/// GLOBAL (4): one handler per unit of <c>count</c>, all made at once (Verified (decompiled), FUN_140102040: while fewer than <c>count</c> exist they
-/// are made, whatever the respawn times; <c>count</c> 0 makes none, so <c>fog islands</c> never appears in the base game). Each follows the camera:
-/// its node is at the camera's x and z, the ground there + 100 limited to <c>min/max altitude</c> when either is non-zero (FUN_140101dc0); its
-/// particles are kept within <c>d</c> of the node, moved ahead of a moving camera first (<see cref="ParticleSimulation.WrapSphere"/>).
+/// GLOBAL (4): exactly one handler, whatever the entry's count and respawn times (Verified (decompiled): the group's constructor FUN_1401030c0 is not
+/// given them and sets the count to 1; FUN_140102040 makes the handler). It follows the camera: its node is at the x and z of the camera's centre
+/// (<see cref="EffectCamera.Centre"/>), the ground there + 100 limited to <c>min/max altitude</c> when either is non-zero (FUN_140101dc0); its
+/// particles are kept within <c>d</c> of the node, moved ahead of a moving centre first (<see cref="ParticleSimulation.WrapSphere"/>).
 /// </summary>
 public sealed class GlobalEffectGroup : EffectGroup
 {
@@ -480,9 +486,9 @@ public sealed class GlobalEffectGroup : EffectGroup
     /// </summary>
     readonly float _size;
     /// <summary>
-    /// The camera's position last frame, for its direction of movement; null before the first.
+    /// The camera's centre last frame, for its direction of movement; null before the first.
     /// </summary>
-    Vector3? _lastEye;
+    Vector3? _lastCentre;
 
     /// <summary>
     /// The group of <paramref name="entry"/>.
@@ -495,17 +501,17 @@ public sealed class GlobalEffectGroup : EffectGroup
     }
 
     /// <summary>
-    /// Where the units sit: at the camera's x and z, the ground there + 100, limited to the effect's altitudes when either is set.
+    /// Where the units sit: at the x and z of the camera's centre, the ground there + 100, limited to the effect's altitudes when either is set.
     /// </summary>
     Vector3 Node(in EffectCamera camera)
     {
-        float y = _world.GroundHeight(camera.Eye.X, camera.Eye.Z) + 100;
+        float y = _world.GroundHeight(camera.Centre.X, camera.Centre.Z) + 100;
         if (Effect.MinAltitude != 0 || Effect.MaxAltitude != 0)
         {
             if (y >= Effect.MaxAltitude) y = Effect.MaxAltitude;
             if (y <= Effect.MinAltitude) y = Effect.MinAltitude;
         }
-        return new Vector3(camera.Eye.X, y, camera.Eye.Z);
+        return new Vector3(camera.Centre.X, y, camera.Centre.Z);
     }
 
     public override void Update(float dt, in EffectCamera camera, WeatherEffectInput weather)
@@ -513,7 +519,7 @@ public sealed class GlobalEffectGroup : EffectGroup
         var node = Node(camera);
         if (!Retiring)
         {
-            while (_units.Count < Entry!.Count)
+            if (_units.Count == 0)
             {
                 var u = NewUnit(node);
                 u.Life = float.PositiveInfinity;   // Verified (decompiled), FUN_140103f50: the global handler is made immortal whatever its time to live
@@ -522,9 +528,9 @@ public sealed class GlobalEffectGroup : EffectGroup
                 u.Radius = _size;
             }
         }
-        // The camera's direction of movement since the last frame (the game's FUN_1401014f0), for the wrap.
-        var moved = _lastEye is { } last ? camera.Eye - last : Vector3.Zero;
-        _lastEye = camera.Eye;
+        // The direction the camera's centre moved in since the last frame (the game's FUN_1401014f0), for the wrap.
+        var moved = _lastCentre is { } last ? camera.Centre - last : Vector3.Zero;
+        _lastCentre = camera.Centre;
         var ahead = moved.LengthSquared() > 1e-8f ? Vector3.Normalize(moved) : Vector3.Zero;
         var env = Environment(weather);
         foreach (var u in _units)
@@ -546,10 +552,10 @@ public sealed class GlobalEffectGroup : EffectGroup
 }
 
 /// <summary>
-/// GLOBAL_POINT (10): points round the camera (Verified (decompiled), FUN_140103160 / FUN_1401048b0 / FUN_140104610). <c>R</c> is the effect's
-/// <c>maximum view distance</c> (1000 when 0); the group keeps <c>count</c> units within R of the camera and <c>count</c> between R and 2R (3 ×
-/// <c>count</c> at most), each at a sqrt-uniform random distance in its ring on the ground, and stops the ones farther than 4R. Respawn times are not
-/// used. A unit lives <c>min..max time to live</c>.
+/// GLOBAL_POINT (10): points round the camera's centre (Verified (decompiled), FUN_140103160 / FUN_1401048b0 / FUN_140104610). <c>R</c> is the
+/// effect's <c>maximum view distance</c> (1000 when 0); the group keeps <c>count</c> units within R of the centre and <c>count</c> between R and 2R
+/// (3 × <c>count</c> at most), each at a sqrt-uniform random distance in its ring on the ground, and stops the ones farther than 4R. Respawn times
+/// are not used. A unit lives <c>min..max time to live</c>.
 /// </summary>
 public sealed class GlobalPointEffectGroup : EffectGroup
 {
@@ -568,8 +574,8 @@ public sealed class GlobalPointEffectGroup : EffectGroup
     }
 
     /// <summary>
-    /// Makes a unit on the ground at a random distance from the camera between <paramref name="inner"/> and <paramref name="outer"/>, trying up to 10
-    /// places for one within the effect's altitudes and slopes.
+    /// Makes a unit on the ground at a random distance from the camera's centre between <paramref name="inner"/> and <paramref name="outer"/>, trying
+    /// up to 10 places for one within the effect's altitudes and slopes.
     /// </summary>
     void Spawn(in EffectCamera camera, float inner, float outer)
     {
@@ -578,7 +584,7 @@ public sealed class GlobalPointEffectGroup : EffectGroup
         for (int tries = 10; tries > 0; tries--)
         {
             float a = _random.NextSingle() * MathF.Tau, r = MathF.Sqrt(_random.NextSingle()) * (outer - inner) + inner;
-            p = new Vector3(camera.Eye.X + MathF.Cos(a) * r, 0, camera.Eye.Z + MathF.Sin(a) * r);
+            p = new Vector3(camera.Centre.X + MathF.Cos(a) * r, 0, camera.Centre.Z + MathF.Sin(a) * r);
             p.Y = _world.GroundHeight(p.X, p.Z);
             float ny = _world.NormalY(p.X, p.Z);
             if ((e.MaxAltitude == 0 || (p.Y >= e.MinAltitude && p.Y <= e.MaxAltitude)) && ny >= e.MinSlope && ny <= e.MaxSlope)
@@ -595,9 +601,9 @@ public sealed class GlobalPointEffectGroup : EffectGroup
         foreach (var u in _units)
         {
             Tick(u, dt, camera, env, alwaysActive: true);
-            // Horizontal distance (Observed choice): the unit sits on the ground and the eye may be hundreds of units up, which a 50-unit ring would
-            // never reach.
-            float dx = u.Position.X - camera.Eye.X, dz = u.Position.Z - camera.Eye.Z, d2 = dx * dx + dz * dz;
+            // Horizontal distance (Observed choice): the unit sits on the ground, and a free camera's centre is its eye, which may be hundreds of
+            // units up, where a 50-unit ring would never reach.
+            float dx = u.Position.X - camera.Centre.X, dz = u.Position.Z - camera.Centre.Z, d2 = dx * dx + dz * dz;
             if (d2 >= far2) u.Stopped = true;
             else if (d2 <= r2) inner++;
             else if (d2 <= 4 * r2) middle++;
@@ -669,7 +675,7 @@ public sealed class PlacerEffectGroup : EffectGroup
 /// </summary>
 public sealed class BurstEffectGroup(PuSystemDef system, int seed, EffectWorld world)
     : EffectGroup(
-        new EffectRecord(system.Name, EffectType.Point, system.Name, false, false, 1, 0, 0, Vector3.One, 1, false, 0, 0, 0, 0, 0),
+        new EffectRecord(system.Name, EffectType.Point, system.Name, false, false, 1, 0, 0, Vector3.One, 0, false, 0, 0, 0, 0, 0),
         null, system, seed, world)
 {
     /// <summary>

@@ -182,6 +182,14 @@ public sealed record EffectRecord(
     internal static Vector3 UnpackRgb(int rgb) => new(((rgb >> 16) & 255) / 255f, ((rgb >> 8) & 255) / 255f, (rgb & 255) / 255f);
 
     /// <summary>
+    /// The factor the sky puts on the particles' rgb (Verified (decompiled), FUN_1404085b0, the affector FUN_1404079c0 adds to every technique when
+    /// <c>sky colour multiplier</c> is above 0): white towards <paramref name="skyColour"/> (<see cref="World.KenshiLighting.SunColour"/>, the colour
+    /// the light passes read as <c>sunColour</c>) by the multiplier. The game cuts the coloured particle at 1, here the factor is cut.
+    /// </summary>
+    public Vector3 SkyTint(Vector3 skyColour) => SkyColourMultiplier > 0
+        ? Vector3.Clamp(Vector3.Lerp(Vector3.One, skyColour, SkyColourMultiplier), Vector3.Zero, Vector3.One) : Vector3.One;
+
+    /// <summary>
     /// Whether the group is a camera group (CAMERA, CAMERA_RAIN, CAMERA_ACID_RAIN).
     /// </summary>
     public bool IsCameraGroup => Type is EffectType.Camera or EffectType.CameraRain or EffectType.CameraAcidRain;

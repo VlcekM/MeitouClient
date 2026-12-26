@@ -286,6 +286,10 @@ texture or part mesh; `items` resolves each worn ARMOUR/CONTAINER's material (7,
 animals (animals.md). Samurai Clothpants' `color samurai armour nopaint faction painted` has `dont colorise` false, so a worn pair takes the wearer's faction scheme (a
 white second colour for Bounty Hunters), which paints the colour map's second region white over the light texture. **Verified** (decompile `FUN_140536210`): the original reads `paint factor 1/2` from the item's record (`+0x78`, 0 for every item) and the colour map from the material (`+0xb0`); the colours come from the colour record at `+0xb8`, so the inputs are ours. **Observed** (controlled scene at 13:00, four people side by side in Bloodraiders): the pants draw textured and tinted red, so the white pair of Trak is his stored white scheme, not a render fault.
 
+A worn or carried item whose mesh file is not found is left out of the look, though its `hide parts` still hide the body under it, so the wearer seems
+to have a hole there; the log names it once per item and mesh field with the mods that define or change it (`warning   '...' is not drawn: its mesh
+female file ... is not found (from, in load order: ...)`). The usual cause is a mod with an old copy of another mod's items, which has renamed its files since.
+
 ### Characters that cannot be drawn
 
 **Verified** (decompile of kenshi_x64.exe):

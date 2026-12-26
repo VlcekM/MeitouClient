@@ -409,6 +409,8 @@ public sealed partial class WwisePlayer : IDisposable
         for (int i = _sounds.Count - 1; i >= 0; i--)
             if (_sounds[i].Done)
             {
+                // Cut off between two samples, a sound still heard would click: it leaves the mix as one the cap silences does.
+                if (_sounds[i].Heard) _sounds[i].FadeOut(mix, frames);
                 _sounds[i].Dispose();
                 _sounds.RemoveAt(i);
             }
@@ -1280,7 +1282,7 @@ public sealed partial class WwisePlayer : IDisposable
         /// </summary>
         public void Mix(float[] mix, int frames)
         {
-            if (_voice is null || Done || !Start(frames, out int first)) return;
+            if (_voice is null || !Start(frames, out int first)) return;
             for (int i = 0; i < _sends.Length; i++)
                 _targets[i] = new VoiceSend(_sends[i].Prepare(frames), _level * _send * _panLeft, _level * _send * _panRight);
             float left = _level * _dry * _panLeft;
@@ -1294,7 +1296,8 @@ public sealed partial class WwisePlayer : IDisposable
         public bool Heard;
 
         /// <summary>
-        /// Mixes the block ramping from the last gains to silence: a sound the cap silences fades out over one block instead of cutting.
+        /// Mixes the block ramping from the last gains to silence: a sound the cap silences, or that ends while it is heard (a stop, a full playback
+        /// limit), fades out over one block instead of cutting.
         /// </summary>
         public void FadeOut(float[] mix, int frames)
         {

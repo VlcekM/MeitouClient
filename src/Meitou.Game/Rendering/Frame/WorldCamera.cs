@@ -118,6 +118,13 @@ public sealed class WorldCamera
     public Vector3 Eye => EyePrecise(out _);
 
     /// <summary>
+    /// Where the camera is on the map, for what stands round it (the weather and its global effects, as the game takes them at
+    /// <c>getCameraCenter</c>): the point it orbits. A camera placed by its eye (<see cref="PreciseEye"/>) has no such point, the game has no such
+    /// camera, and the eye stands in (engine choice).
+    /// </summary>
+    public Vector3 Centre => PreciseEye is null ? Target : Eye;
+
+    /// <summary>
     /// The double-precision eye less <see cref="Eye"/>: under half a float step, exact in float. The eye-relative views take it in their
     /// translation.
     /// </summary>

@@ -365,6 +365,10 @@ public sealed unsafe class ParticleRenderer : IEffectGroups, IDisposable
     /// </summary>
     public float? AmbientFactor { get; set; }
     /// <summary>
+    /// The sky's colour, which tints the effects that have a <c>sky colour multiplier</c> (<see cref="EffectRecord.SkyTint"/>).
+    /// </summary>
+    public Vector3 SkyColour { get; set; } = Vector3.One;
+    /// <summary>
     /// Meitou (the <c>fog</c> switch): alpha sprites lit as the scene is, darker where the sun is shadowed (by <see cref="SunShade"/>), brighter seen
     /// towards the sun, and seen through the haze in front of them; additive ones dimmed by the haze. The game's are flat and not fogged, so a dust
     /// cloud had one brightness everywhere, in sun and in shade, near and far (docs/render-post.md "Fog").
@@ -939,7 +943,7 @@ public sealed unsafe class ParticleRenderer : IEffectGroups, IDisposable
             _lastSeconds = seconds;
             return;
         }
-        var view = new EffectCamera(camera.Eye, camera.Forward);
+        var view = new EffectCamera(camera.Eye, camera.Forward) { Centre = camera.Centre };
 
         // A weather change: the groups made on the side are swapped in once warmed (with the frame's simulation finished, so nothing runs on the old
         // ones).
@@ -1177,6 +1181,7 @@ public sealed unsafe class ParticleRenderer : IEffectGroups, IDisposable
             float shown = (RangeFade ? u.RangeFade : 1) * u.Alpha;
             if (shown <= 0) continue;
             _drawnUnits++;
+            var tint = u.Tint * u.Effect.SkyTint(SkyColour);
             for (int t = 0; t < sim.Techniques.Count; t++)
             {
                 int n = sim.TechniqueParticleCount(t);
@@ -1192,7 +1197,7 @@ public sealed unsafe class ParticleRenderer : IEffectGroups, IDisposable
 
                 // A unit stepped at a lower rate (StartSimulation) is drawn ahead by the time it has queued since its last step, so it moves every
                 // frame.
-                int written = sim.Collect(t, _scratch.AsSpan(0, n), material.Blend == ParticleBlend.Add ? u.Tint * shown : u.Tint,
+                int written = sim.Collect(t, _scratch.AsSpan(0, n), material.Blend == ParticleBlend.Add ? tint * shown : tint,
                     EffectOpacity(u.Effect.Name) * shown, offset, Math.Min(u.Pending, MaxDrawAhead));
                 if (written == 0) continue;
                 int close = PartitionByDepth(_scratch.AsSpan(0, written), forward, nearPlane);

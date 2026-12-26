@@ -26,13 +26,15 @@ the minimum key twice, hence always minimum. Weather can follow itself.
 into top-to-bottom rows; cell `(floor(x/4608)+32,floor(z/4608)+32)` reads `(4cx+2,4cz+2)` and
 RGB packed `R<<16|G<<8|B`. All 71 colours match BIOME_GROUP indices; no offset/flip. Match by
 StringId/colour, never name (two NONE records). **Observed:** whether original sampling chooses
-exactly the centre on mixed border blocks. The camera's region lookup (`FUN_1408f56b0`, `FUN_1409e8f70`:64,72; **Verified**, constants read from the exe) uses cell `(int)((coord + 147465) / 4608)` truncated toward zero and clamped to 0..63 per axis (off-map positions take the edge cell); 147465 = 32 x 4608 + 9, so its boundaries sit 9 units from the `floor(x/4608)+32` cells above. Meitou applies it to the camera lookup only (`WeatherAreas.CameraCellOf`); other lookups keep the town-verified cells. Seasonless regions use Default.
+exactly the centre on mixed border blocks. The camera's region lookup (`FUN_1408f56b0`, `FUN_1409e8f70`:64,72; **Verified**, constants read from the exe) reads the camera's centre, the point it looks at (`getCameraCenter`), so turning the camera never changes the weather; Meitou reads the same point (`WorldCamera.Centre`; the free camera's is its eye, and taking or leaving it is no teleport). It uses cell `(int)((coord + 147465) / 4608)` truncated toward zero and clamped to 0..63 per axis (off-map positions take the edge cell); 147465 = 32 x 4608 + 9, so its boundaries sit 9 units from the `floor(x/4608)+32` cells above. Meitou applies it to the camera lookup only (`WeatherAreas.CameraCellOf`); other lookups keep the town-verified cells. Seasonless regions use Default.
 The spawn-spot finder also reads single pixels (a black one refuses the spot; `WeatherAreas.IsPainted`, [spot finder](../game/factions-squads-towns.md#off-screen-world)).
 
 ## Wind and camera transitions
 
 **Verified (decompiled):** initial speed lerp(min,max,strength); normalized random ground direction.
-Every wind-update-time minutes, target speed moves limit/360 toward weather speed; heading adds
+A later weather (`FUN_1409dcf60`) targets its full speed and a heading of random[-pi,pi] at once, whatever the limit: a storm after calm
+weather blows at its own speed within the interpolation (an original save an hour into one: 30 to 100).
+Then every wind-update-time minutes (`FUN_1409dc0e0`), target speed moves limit/360 toward weather speed; heading adds
 random[-pi,pi]*limit/360. Interpolate over rounded 5% of update time. Unsigned angleBetween
 folds headings (**Observed** consequence). Foliage sway uses object wind factors, not weather.
 **Verified** (`FUN_1409dc0e0`, six saves' BIOMES): the game's wind angle `a` gives direction `(cos a, 0, −sin a)` (rotation of +X about Y)
@@ -75,14 +77,18 @@ Weather audio events: Rain_Start/End, Wind_Start/Stop; Rain_Intensity and Intens
 **Verified (decompiled):** replace region effect groups on weather change. Place units in random
 same-region cells' central 80%, ground height, up to ten altitude/slope tries (normal step12).
 Life is min/max; max0 immortal. POINT/lightning/wandering respawn while below count (count0 unlimited).
-GLOBAL count0 creates none; all units follow camera xz at ground+100, sphere wrap radius from
+GLOBAL creates one unit whatever the list's count says, as CAMERA does (**Verified (decompiled)**: the caller `FUN_1409dcaf0` hands the count to
+`FUN_140103210`, whose GLOBAL branch calls the constructor `FUN_1401030c0` without it; that one starts its base with count 1). The unit follows the
+camera's centre (the point it looks at, CameraClass `+0x58`; `FUN_140101dc0`) in xz at ground+100, sphere wrap radius from
 emitter size (restored units use1000). Out-of-radius particles move 1.5d toward camera travel,
 then random-reset if still >=sqrt(1.5)d. CAMERA groups create one unit regardless of count.
-GLOBAL_POINT R defaults1000: ground rings within R and R..2R, bounded at3*count, stop beyond4R.
+GLOBAL_POINT R defaults1000, around the same centre (`FUN_1401014f0`, `FUN_140104610`): ground rings within R and R..2R, bounded at3*count, stop beyond4R.
 Emitter wind factor=clamp((speed-min)/(max-min),0,1) when `max wind span rate` is above 0 and the effect is wind-affected; otherwise the rate is unchanged ([Wind on effects](#wind-on-effects)).
 Particle fade comes from affectors, fog volumes from effect fade/lifecycle.
+`sky colour multiplier` m above 0 (**Verified (decompiled)**, `FUN_1404079c0`, affector `FUN_1404085b0`): every particle's colour is multiplied by
+lerp(white, the sun colour, m), limited to 0..1; alpha stays. The sun colour is the sky's own, `sunColour` in [lighting](lighting.md).
 
-**Observed Meitou choices:** warm groups off-thread; camera-centric effects (`CAMERA*`, `GLOBAL`, `GLOBAL_POINT`, `POINT_LIGHTING`) follow the camera region with a 2 s region-change debounce and a 2.5 s alpha cross-fade on swaps, while spatial effects (`POINT`, `WANDERING*`) run per nearby region (entered within 9216 units, kept out to 12000) in each region's own cells; weather changes within a region immediate; static map-feature units immortal. Missing particle images/materials
+**Observed Meitou choices:** warm groups off-thread; camera-centric effects (`CAMERA*`, `GLOBAL`, `GLOBAL_POINT`, `POINT_LIGHTING`) follow the camera region with a 2 s region-change debounce and a 2.5 s alpha cross-fade on swaps, while spatial effects (`POINT`, `WANDERING*`) run per nearby region (entered within 9216 units, kept out to 12000) in each region's own cells; weather changes within a region immediate; static map-feature units immortal. The free camera, which looks at no point, gives its eye as the centre. Missing particle images/materials
 fall back to white. Fog-volume ground movement and effect lights are not fully implemented.
 **Verified** plugin constructor default quota500; ash techniques total1550. Denser original ash
 remains unexplained. Gameplay effects: [Effects on characters](#effects-on-characters); a rain collector's rain strength and a farm's rain water are the weather's `wetness`
