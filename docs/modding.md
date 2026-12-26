@@ -1093,6 +1093,13 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
   `world.Player.Money`). Filters run in system order, each seeing the earlier answer, on any thread (the think searches too): quick, thread-safe,
   a pure read. A throw keeps the answer; the filter is still asked for the rest of that tick, not from the next, and the fault enters the state
   hash. Without a filter nothing is asked. Engine API.
+- **Bed rest:** a registered system implementing `IBedRestFilter` (`Meitou.Simulation.Locks`) is asked `Keeps(World, in BedRestAsk)` whether a
+  player's animal lying in a bed stays there: the tick, the animal, its bed fixture id and `Keeps`, the game's verdict (still wounded, #3844).
+  Asked only where the animal would get up by itself (the Fixes setting "Animals get out of bed to fight" on, no order in its queue, nobody
+  attacking it): an order or an attack gets it up whatever a filter says, and an animal the game holds anyway (the setting off, an NPC's) is not
+  asked. So a mod keeps a tired animal lying until it has rested and then gets it up with an order. Asked by the planners (`Repertoire.CanLeaveBed`),
+  on any thread: quick, thread-safe, a pure read. Filters run in system order, each seeing the earlier answer; a throw keeps the answer, the filter
+  is still asked for the rest of that tick, not from the next, and the fault enters the state hash. Without a filter nothing is asked. Engine API.
 - **Sleep clock:** `CharacterCold.BedUsedHours` is the game hours of the last update of a bed the character lay in (status `+0xc0`, stamped by
   `Task_UseBed`'s update, which row 98's desire reads; **Observed** as the original's last-slept time): hours since it slept are
   `world.GameHours - BedUsedHours`. Derived, not saved (0 after a load until it sleeps).

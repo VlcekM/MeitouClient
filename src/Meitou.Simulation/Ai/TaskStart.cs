@@ -59,11 +59,17 @@ public static class Repertoire
 
     /// <summary>
     /// With <see cref="World.AnimalBedFix"/>: whether a player's animal gets out of a bed for what it is told to do: it has an order in its
-    /// queue (one just starting too, which <see cref="PlayerOrders.Holds"/> does not count until its task runs), or it is no longer
-    /// <see cref="Wounded"/>. A pure read.
+    /// queue (one just starting too, which <see cref="PlayerOrders.Holds"/> does not count until its task runs), or nothing keeps it there: it is
+    /// no longer <see cref="Wounded"/> and no bed rest filter keeps it (<see cref="Locks.IBedRestFilter"/>, a mod's own reason such as tiredness).
+    /// A pure read.
     /// </summary>
-    static bool MayGetUp(World world, CharacterCold cold) =>
-        DecisionSystem.Decides(cold) && (cold.OrderQueue.Front is not null || !Wounded(world, cold));
+    static bool MayGetUp(World world, CharacterCold cold)
+    {
+        if (!DecisionSystem.Decides(cold)) return false;
+        if (cold.OrderQueue.Front is not null) return true;
+
+        return !world.BedRestFilters.Keeps(world, cold, Wounded(world, cold));
+    }
 
     /// <summary>
     /// Whether a part the body can heal in its bed is at <see cref="RowStates.RestedPast"/> of its maximum or less. <b>Engine choice</b>: the share

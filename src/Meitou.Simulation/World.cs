@@ -320,7 +320,7 @@ public sealed partial class World : IDisposable
             RaidObservers, RelationObservers, DeathObservers, PlatoonObservers, OffscreenFightRules, ExperienceFilters,
             CrimeObservers, BountyPaymentObservers, NeedRateFilters, HealthObservers, StateObservers, DialogueChoiceObservers,
             RemovalVetoes, ItemCreatedObservers, CombatEngageFilters, BlowReactionFilters, CombatDefenceFilters, ArrangeFilters,
-            TargetScoreFilters, DitchItemFilters, BedFilters, InventoryAccessFilters, JobScoreFilters, PartMaxFilters,
+            TargetScoreFilters, DitchItemFilters, BedFilters, BedRestFilters, InventoryAccessFilters, JobScoreFilters, PartMaxFilters,
             GroundItemMoveObservers, ContainerSectionRules, ProductionHolds, TownBuildingObservers, SpawnCustomizers, SpawnObservers, IdleSeats,
             CoalitionObservers, WarObservers, Furniture, Shelters, GoalSources,
         ];
@@ -1246,6 +1246,10 @@ public sealed partial class World : IDisposable
     /// The systems asked about the beds the bed search weighs (<see cref="Locks.IBedFilter"/>).
     /// </summary>
     internal Locks.BedFilters BedFilters { get; } = new();
+    /// <summary>
+    /// The systems asked whether a player's animal stays in its bed (<see cref="Locks.IBedRestFilter"/>).
+    /// </summary>
+    internal Locks.BedRestFilters BedRestFilters { get; } = new();
     /// <summary>
     /// The systems asked how the player's characters may handle another character's inventory (<see cref="Carrying.IInventoryAccessFilter"/>).
     /// </summary>
