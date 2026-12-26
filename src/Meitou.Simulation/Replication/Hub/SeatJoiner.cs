@@ -236,6 +236,8 @@ sealed class SeatJoiner(HubSettings settings, HubReplies replies, HubModeration 
         world.SystemOf<Population.PopulationSystem>()?.WakeSleepers(world, seat.Faction);
         world.ReturnDeparted();
         Population.SessionCommands.EnsureCoopCreator(world);
+        if ((announce || holdLoading) && seat.Faction.DismantleStash is { RemovedCount: > 0 } stash)
+            world.Post(seat.Faction, stash.LoginNotice());
 
         // A server-side load re-seats existing clients without a new client loading screen.
         if (holdLoading && !OfflineProtection.Held(world, seat)) seat.LoadingView ??= new JoinHold(world, seat);

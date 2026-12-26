@@ -370,5 +370,8 @@ Seats are not saved: after a load a player is found only once they have joined a
 - `build "<building>" <x> <z> --player <p> [--yaw <deg>]`: a finished building owned by the player's faction, as the level editor places one;
   `dismantle <building id>`: confirmed dismantle of a player-built building at once with material refund (follows a wall piece to its root,
   destroys interior furniture, refuses level buildings, town-built sites, active leases and non-furniture mounted children);
+  `dismantle --all [--player <player|clan>]` or `dismantle <place> --radius <m> [--player <player|clan>]`: dismantles matching player-built
+  buildings (children before parents, skipping leased and ineligible mounted sites), puts refunded ingredients into each owner faction's
+  persistent claimable stash (accessible anywhere from the top HUD banner), and notifies players immediately and on login;
   `unbuild <building id>`: removes a player-built one and what is mounted in it, without refund
 - `restartclan <player>` (free clans): restarts the player in a new clan, as the title menu's restart does; a clan they were alone in dies and is dissolved

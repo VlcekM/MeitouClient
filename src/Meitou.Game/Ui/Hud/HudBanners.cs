@@ -188,6 +188,10 @@ internal sealed class HudBanners
         // 3. Active multiplayer trade deal banner with live status and Open/Hide button
         if (player.Exchange.ActiveDeal is { } deal) cursorY = DrawTradeOffer(canvas, player, deal, centerX, cursorY, viewportW, s, pausedBounds);
 
+        // 3b. Admin-dismantled buildings notice and claimable ingredients banner (click anywhere on the banner to open)
+        if (player.DismantleStash.View is { } stash)
+            cursorY = DrawDismantleStash(canvas, player, stash, centerX, cursorY, viewportW, s, pausedBounds);
+
         // 4. Incoming faction invitations (closeable without declining)
         cursorY = DrawFactionInvites(canvas, player, centerX, cursorY, viewportW, s, pausedBounds);
 
@@ -697,6 +701,53 @@ internal sealed class HudBanners
                 canvas.Renderer.DrawText(detail, sumX, statusY, statusPx, canvas.Tokens.GreyedBright);
             }
         }
+
+        return cursorY + h + 8f * s;
+    }
+
+    /// <summary>
+    /// Draws the clickable Meitou rust-plate banner for admin-dismantled buildings and their claimable ingredients; returns the stack's next top.
+    /// </summary>
+    static float DrawDismantleStash(KitCanvas canvas, PlayerInterface player, Simulation.Construction.DismantleStashView stash, float centerX,
+        float cursorY, float viewportW, float s, UiRect avoid)
+    {
+        float w = MathF.Min(viewportW * 0.72f, 390f * s);
+        float h = 46f * s;
+        cursorY = ClearOf(cursorY, w, h, centerX, avoid, 8f * s);
+        var r = new UiRect(centerX - w * 0.5f, cursorY, w, h);
+        canvas.Input.RegisterHitArea(r);
+
+        bool hovered = r.Contains(canvas.Input.Pointer.X, canvas.Input.Pointer.Y);
+        canvas.Plate(r, 4f, tileOffset: new Vector2(-18f, 12f));
+        var rimR = new UiRect(r.X + 3f * s, r.Y + 3f * s, r.Width - 6f * s, r.Height - 6f * s);
+        canvas.Renderer.Rect(rimR, Vector4.Zero, 3f * s, canvas.Tokens.BrassLight with { W = hovered ? 0.52f : 0.28f }, 1f);
+
+        float padX = 12f * s;
+        float btnW = 82f * s;
+        float btnH = 28f * s;
+        var btnR = new UiRect(r.X + r.Width - padX - btnW, r.Y + (r.Height - btnH) * 0.5f, btnW, btnH);
+        bool empty = stash.Items.Count == 0;
+        string btnText = empty ? Loc.Tr("Dismiss") : player.DismantleStash.IsOpen ? Loc.Tr("Hide") : Loc.Tr("Open");
+        bool btnClicked = player.DismantleStash.IsOpen || empty
+            ? canvas.ForgedButton(KitMotion.Id(0xC5A0u), btnR, btnText, fontSize: 11.5f, uppercase: false)
+            : canvas.PaperButton(KitMotion.Id(0xC5A0u), btnR, btnText, fontSize: 11.5f, uppercase: false);
+        bool bodyClicked = !btnClicked && canvas.Input.Interact(KitMotion.Id(0xC5A1u), r).Clicked;
+        if (btnClicked || bodyClicked) player.DismantleStash.ToggleWindow();
+
+        float textX = r.X + padX;
+        float textMaxW = MathF.Max(40f, btnR.X - textX - 10f * s);
+        float titlePx = 12.5f * s;
+        float detailPx = 11f * s;
+        float titleH = canvas.Renderer.LineHeight(titlePx);
+        float detailH = canvas.Renderer.LineHeight(detailPx);
+        float lineGap = 2f * s;
+        float blockTop = r.Y + (r.Height - (titleH + lineGap + detailH)) * 0.5f;
+
+        string titleText = canvas.Renderer.FitText(Loc.Tr("Removed buildings"), textMaxW, titlePx);
+        canvas.Renderer.DrawText(titleText, textX, blockTop, titlePx, canvas.Tokens.PaperLight);
+
+        string detailText = canvas.Renderer.FitText(DismantleStashWindow.SummaryText(stash), textMaxW, detailPx);
+        canvas.Renderer.DrawText(detailText, textX, blockTop + titleH + lineGap, detailPx, canvas.Tokens.BrassLight);
 
         return cursorY + h + 8f * s;
     }

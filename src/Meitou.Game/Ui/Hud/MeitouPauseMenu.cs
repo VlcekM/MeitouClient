@@ -95,6 +95,7 @@ internal sealed class MeitouPauseMenu
                 || player.FaithfulScreens.IsOpen("stats")
                 || player.FaithfulScreens.IsOpen("prospect")
                 || player.FaithfulScreens.IsOpen(ExchangeWindow.ScreenId)
+                || player.FaithfulScreens.IsOpen(DismantleStashWindow.ScreenId)
                 || player.NativeFrontendDialogActive;
             if (hidden)
             {

@@ -292,6 +292,7 @@ public sealed class SaveClans
         if (clan.DissolvedUtc > 0) w.WriteNumber("dissolvedUtc", clan.DissolvedUtc);
         WriteIds(w, "known", clan.Known);
         if (clan.MapsRead.Count > 0) WriteIds(w, "mapsRead", clan.MapsRead);
+        if (clan.DismantleStash is { Length: > 0 } stash) w.WriteString("dismantleStash", stash);
         w.WriteStartArray("towns");
         foreach (var town in clan.Towns) WriteTown(w, town);
         w.WriteEndArray();
@@ -403,6 +404,7 @@ public sealed class SaveClans
             SquadAi = Int(item, "squadAi") ?? 0,
             BanditsLoot = !item.TryGetProperty("banditsLoot", out var loot) || loot.ValueKind != JsonValueKind.False,
             Dissolved = item.TryGetProperty("dissolved", out var dissolved) && dissolved.ValueKind == JsonValueKind.True,
+            DismantleStash = Text(item, "dismantleStash"),
         };
         clan.Known.AddRange(Strings(item, "known"));
         clan.MapsRead.AddRange(Strings(item, "mapsRead"));
@@ -553,6 +555,11 @@ public sealed class SaveClan
     /// The MAP_ITEM ids the clan read under Learn in place (written only when not empty).
     /// </summary>
     public List<string> MapsRead { get; } = [];
+
+    /// <summary>
+    /// JSON-encoded <c>DismantleStash</c> holding admin-dismantled building refunds and removed count (written only when non-empty).
+    /// </summary>
+    public string? DismantleStash { get; init; }
 
     /// <summary>
     /// What the clan knows of the placed towns, by instance id.

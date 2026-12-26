@@ -13356,3 +13356,44 @@ msgstr "ignoré"
 
 msgid "{1} · ignored"
 msgstr "{1} · ignoré"
+
+msgid "Removed buildings"
+msgstr "Bâtiments retirés"
+
+msgid "Take all"
+msgstr "Tout prendre"
+
+msgid "Take 1"
+msgstr "Prendre 1"
+
+msgid "Dismiss"
+msgstr "Fermer"
+
+msgid "No items left to claim."
+msgstr "Aucun objet à récupérer."
+
+msgid "Select a character first."
+msgstr "Sélectionnez d'abord un personnage."
+
+msgid "No room in inventory."
+msgstr "Plus de place dans l'inventaire."
+
+msgid "{1,num} building removed"
+msgid_plural "{1,num} buildings removed"
+msgstr[0] "{1,num} bâtiment retiré"
+msgstr[1] "{1,num} bâtiments retirés"
+
+msgid "{1,num} item to claim"
+msgid_plural "{1,num} items to claim"
+msgstr[0] "{1,num} objet à récupérer"
+msgstr[1] "{1,num} objets à récupérer"
+
+msgid "{1,num} of your buildings was removed by an admin. Click the banner at the top to claim the ingredients."
+msgid_plural "{1,num} of your buildings were removed by an admin. Click the banner at the top to claim the ingredients."
+msgstr[0] "{1,num} de vos bâtiments a été retiré par un admin. Cliquez sur la bannière en haut pour récupérer les matériaux."
+msgstr[1] "{1,num} de vos bâtiments ont été retirés par un admin. Cliquez sur la bannière en haut pour récupérer les matériaux."
+
+msgid "{1,num} of your buildings was removed by an admin."
+msgid_plural "{1,num} of your buildings were removed by an admin."
+msgstr[0] "{1,num} de vos bâtiments a été retiré par un admin."
+msgstr[1] "{1,num} de vos bâtiments ont été retirés par un admin."

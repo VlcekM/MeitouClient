@@ -14159,3 +14159,40 @@ msgstr "已屏蔽"
 
 msgid "{1} · ignored"
 msgstr "{1} · 已屏蔽"
+
+msgid "Removed buildings"
+msgstr "已移除的建筑"
+
+msgid "Take all"
+msgstr "全部领取"
+
+msgid "Take 1"
+msgstr "领取1个"
+
+msgid "Dismiss"
+msgstr "关闭"
+
+msgid "No items left to claim."
+msgstr "没有剩余可领取的物品。"
+
+msgid "Select a character first."
+msgstr "请先选择一个角色。"
+
+msgid "No room in inventory."
+msgstr "物品栏空间不足。"
+
+msgid "{1,num} building removed"
+msgid_plural "{1,num} buildings removed"
+msgstr[0] "已移除 {1,num} 座建筑"
+
+msgid "{1,num} item to claim"
+msgid_plural "{1,num} items to claim"
+msgstr[0] "{1,num} 件物品待领取"
+
+msgid "{1,num} of your buildings was removed by an admin. Click the banner at the top to claim the ingredients."
+msgid_plural "{1,num} of your buildings were removed by an admin. Click the banner at the top to claim the ingredients."
+msgstr[0] "管理员移除了你的 {1,num} 座建筑。点击顶部横幅以领取返还的材料。"
+
+msgid "{1,num} of your buildings was removed by an admin."
+msgid_plural "{1,num} of your buildings were removed by an admin."
+msgstr[0] "管理员移除了你的 {1,num} 座建筑。"

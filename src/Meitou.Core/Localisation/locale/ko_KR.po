@@ -13352,3 +13352,40 @@ msgstr "무시됨"
 
 msgid "{1} · ignored"
 msgstr "{1} · 무시됨"
+
+msgid "Removed buildings"
+msgstr "철거된 건물"
+
+msgid "Take all"
+msgstr "모두 받기"
+
+msgid "Take 1"
+msgstr "1개 받기"
+
+msgid "Dismiss"
+msgstr "닫기"
+
+msgid "No items left to claim."
+msgstr "받을 아이템이 없습니다."
+
+msgid "Select a character first."
+msgstr "먼저 캐릭터를 선택하세요."
+
+msgid "No room in inventory."
+msgstr "인벤토리에 공간이 없습니다."
+
+msgid "{1,num} building removed"
+msgid_plural "{1,num} buildings removed"
+msgstr[0] "건물 {1,num}채 철거됨"
+
+msgid "{1,num} item to claim"
+msgid_plural "{1,num} items to claim"
+msgstr[0] "받을 아이템 {1,num}개"
+
+msgid "{1,num} of your buildings was removed by an admin. Click the banner at the top to claim the ingredients."
+msgid_plural "{1,num} of your buildings were removed by an admin. Click the banner at the top to claim the ingredients."
+msgstr[0] "관리자가 건물 {1,num}채를 철거했습니다. 상단 배너를 클릭하여 재료를 받으세요."
+
+msgid "{1,num} of your buildings was removed by an admin."
+msgid_plural "{1,num} of your buildings were removed by an admin."
+msgstr[0] "관리자가 건물 {1,num}채를 철거했습니다."

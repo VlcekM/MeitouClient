@@ -384,6 +384,44 @@ static class MultiplayerLayouts
         """);
 
     /// <summary>
+    /// The Faithful HUD banner shown when admin-dismantled buildings or unclaimed ingredients are waiting (<see cref="Ui.DismantleStashWindow"/>).
+    /// </summary>
+    public static MyGuiLayout DismantleStashBanner() => MyGuiReader.ParseLayout($"""
+        <MyGUI type="Layout">
+          <Widget type="Widget" skin="Kenshi_FloatingPanelSkin" position_real="0.33 0.012 0.34 0.068" layer="Middle" name="DismantleStashBanner">
+            <Widget type="TextBox" skin="Kenshi_TextboxStandardText" position_real="0.03 0.08 0.68 0.42" name="DismantleStashTitle">
+              <Property key="TextAlign" value="Left VCenter"/>
+              <Property key="TextColour" value="{MyGuiColours.PanelInk}"/>
+            </Widget>
+            <Widget type="TextBox" skin="Kenshi_TextboxStandardText" position_real="0.03 0.50 0.68 0.42" name="DismantleStashDetail">
+              <Property key="TextAlign" value="Left VCenter"/>
+              <Property key="TextColour" value="{MyGuiColours.PanelInk}"/>
+            </Widget>
+            <Widget type="Button" skin="Kenshi_Button1" position_real="0.74 0.16 0.23 0.68" name="DismantleStashOpenButton"/>
+          </Widget>
+        </MyGUI>
+        """);
+
+    /// <summary>
+    /// The standalone Faithful window for claiming ingredients from admin-dismantled buildings (<see cref="Ui.DismantleStashWindow"/>).
+    /// </summary>
+    public static MyGuiLayout DismantleStash() => MyGuiReader.ParseLayout("""
+        <MyGUI type="Layout">
+          <Widget type="Widget" skin="Kenshi_FloatingPanelSkin" position_real="0.30 0.18 0.40 0.60" layer="Window" name="Root">
+            <Property key="Depth" value="1"/>
+            <Widget type="TextBox" skin="Kenshi_TextboxPaintedText" position_real="0.03 0.018 0.78 0.07" align="HStretch Top" name="lbTitle">
+              <Property key="TextAlign" value="Left VCenter"/>
+              <Property key="FontName" value="Kenshi_PaintedTextFont_Large"/>
+            </Widget>
+            <Widget type="Button" skin="Kenshi_Button1" position_real="0.83 0.022 0.14 0.06" align="Right Top" name="CloseButton"/>
+            <Widget type="Widget" skin="Kenshi_GenericTextBoxSkin" position_real="0.03 0.11 0.94 0.86" align="Stretch" name="DismantleStashFrame">
+              <Widget type="Widget" skin="PanelEmpty" position_real="0.02 0.02 0.96 0.96" align="Stretch" name="DismantleStashPanel"/>
+            </Widget>
+          </Widget>
+        </MyGUI>
+        """);
+
+    /// <summary>
     /// The Faithful HUD trade deal notification widget (<see cref="Ui.ExchangeWindow"/>) at top-center.
     /// </summary>
     public static MyGuiLayout TradeOfferBanner() => MyGuiReader.ParseLayout($"""

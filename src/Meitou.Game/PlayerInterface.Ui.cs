@@ -297,6 +297,7 @@ sealed partial class PlayerInterface
         FaithfulScreens.Register(Multiplayer.MultiplayerLayouts.WarningScreen, Multiplayer.MultiplayerLayouts.Warning(), modal: true);
         FaithfulScreens.Register(Multiplayer.MultiplayerLayouts.RulesScreen, Multiplayer.MultiplayerLayouts.ServerRules(), modal: true);
         FaithfulScreens.Register(ExchangeWindow.ScreenId, ExchangeWindow.Layout(), modal: false);
+        FaithfulScreens.Register(DismantleStashWindow.ScreenId, DismantleStashWindow.Layout(), modal: false);
         FaithfulScreens.Register(Building.ShopSignPicker.ScreenId, Multiplayer.MultiplayerLayouts.ShopSignPicker(), modal: false);
         FeedbackPanel.ButtonLayout = MyGuiTemplates.Expand(FeedbackPanel.FeedbackButtonLayout(), UiResources);
         FaithfulScreens.Follow("bag", "inventory");   // the bag window is married to the inventory, opened and closed by OPEN BAG only
@@ -1333,6 +1334,7 @@ sealed partial class PlayerInterface
         DialogueWindow.SyncDialogueScreen();
         TradeWindows.SyncCharacterTradeScreen();
         Exchange.Sync();
+        DismantleStash.Sync();
         InventoryWindows.ValidateInventoryDrag();
         CharactersWindow.Sync();
         ItemsWindow.Sync();
@@ -1403,7 +1405,8 @@ sealed partial class PlayerInterface
     {
         FaithfulScreens.WindowScale = InterfaceScale;
         FaithfulScreens.SkipScreen = NativeMeitouHud
-            ? static id => id is "stats" or "build" or "overview" or "prospect" or ExchangeWindow.ScreenId or "menu" or "new-game" or "load" or "import" or "save"
+            ? static id => id is "stats" or "build" or "overview" or "prospect" or ExchangeWindow.ScreenId or DismantleStashWindow.ScreenId
+                or "menu" or "new-game" or "load" or "import" or "save"
                 or "dialogue" or "message" or "editor" or "file" or Multiplayer.MultiplayerLayouts.DialogScreen
                 or Multiplayer.MultiplayerLayouts.HostScreen or Multiplayer.MultiplayerLayouts.PlayersScreen
                 or Multiplayer.MultiplayerLayouts.MotdScreen or Multiplayer.MultiplayerLayouts.WarningScreen
@@ -1474,6 +1477,7 @@ sealed partial class PlayerInterface
                 ChristmasNotice?.AddBanner(this, controls, ref nextY);
                 PvpZoneBanner.AddBanner(controls, ref nextY);
                 Exchange.AddBanner(controls, ref nextY);
+                DismantleStash.AddBanner(controls, ref nextY);
                 TownShops.AddBanner(controls, ref nextY);
                 CarryOffers.AddBanner(controls, ref nextY);
             }
@@ -1686,7 +1690,7 @@ sealed partial class PlayerInterface
         if (SquadWindows.SquadTabClick(c)) return;
         if (!NativeMeitouHud && ChatPanel.TryClick(c)) return;
         if (!NativeMeitouHud && ChristmasNotice?.TryClick(this, c) == true) return;
-        if (!NativeMeitouHud && (Exchange.TryClickBanner(c) || TownShops.TryClickBanner(c))) return;
+        if (!NativeMeitouHud && (Exchange.TryClickBanner(c) || DismantleStash.TryClickBanner(c) || TownShops.TryClickBanner(c))) return;
         if (!NativeMeitouHud && CarryOffers.TryClickBanner(c)) return;
         if (c.Action.StartsWith("faithful:", StringComparison.Ordinal))
         {
@@ -2360,7 +2364,7 @@ sealed partial class PlayerInterface
     bool EscapeClosesAll()
     {
         bool shown = InventoryWindows.AnyInventoryWindowOpen()
-            || new[] { "prospect", "overview", "stats", ExchangeWindow.ScreenId }.Any(FaithfulScreens.IsOpen);
+            || new[] { "prospect", "overview", "stats", ExchangeWindow.ScreenId, DismantleStashWindow.ScreenId }.Any(FaithfulScreens.IsOpen);
         bool held = FaithfulScreens.OpenScreens.Any(id => FaithfulScreens.IsModal(id) && id is not ("menu" or "new-game"));
         return shown && !held;
     }

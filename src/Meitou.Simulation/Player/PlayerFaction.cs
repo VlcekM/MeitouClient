@@ -164,6 +164,11 @@ public sealed class PlayerFaction
     internal FactionMessages Messages { get; } = new();
 
     /// <summary>
+    /// Ingredients refunded from admin bulk dismantles and pending removed-buildings notice (<see cref="Construction.DismantleStash"/>).
+    /// </summary>
+    public DismantleStash DismantleStash { get; } = new();
+
+    /// <summary>
     /// The formation of a clan's squads (<c>SquadFormation</c>); null: not set (random). The game data's factions' formations are
     /// <see cref="World.FactionFormations"/>', which has no entry for a clan; saved in the clans' sidecar.
     /// </summary>
@@ -417,6 +422,8 @@ public sealed class PlayerFaction
             h.Add(0x4D617073 + MapsRead.Count);
             foreach (string map in MapsRead) h.Add(Rng.StableHash(map));
         }
+
+        DismantleStash.Hash(ref h);
     }
 
     #endregion

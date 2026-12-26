@@ -87,6 +87,12 @@ public static class SaveLoader
     public const string MapsReadKey = "meitou maps read";
 
     /// <summary>
+    /// Meitou-only CAMERA string, written only when non-empty: JSON-encoded admin-dismantled building stash for the first player faction
+    /// (<see cref="Construction.DismantleStash"/>). The original ignores it.
+    /// </summary>
+    public const string DismantleStashKey = "meitou dismantle stash";
+
+    /// <summary>
     /// Loads <paramref name="save"/> into <paramref name="world"/> (see the class summary); returns what the load kept and noted.
     /// </summary>
     public static LoadedSave Load(World world, SaveGame save, PopulationData data, SaveLoadOptions? options = null)
@@ -286,6 +292,8 @@ public static class SaveLoader
         LineUseSave.Read(camera.Record, world, data.Dialogue);
         if (camera.Record.Strings.GetValueOrDefault(MapsReadKey) is { Length: > 0 } mapsRead)
             world.Player.Seat.Faction.SetMapsRead(mapsRead.Split('|', StringSplitOptions.RemoveEmptyEntries));
+        if (camera.Record.Strings.GetValueOrDefault(DismantleStashKey) is { Length: > 0 } dismantleStash)
+            world.Player.Seat.Faction.DismantleStash.DecodeJson(dismantleStash);
         LoadTownKnowledge(save, data, world.Player);
         world.Player.KnownFactions = KnownFactions(playerFaction, data, world.Player, options);
         LoadUniques(camera.Record, data, world.Uniques);

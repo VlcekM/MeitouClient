@@ -13352,3 +13352,40 @@ msgstr "無視中"
 
 msgid "{1} · ignored"
 msgstr "{1} · 無視中"
+
+msgid "Removed buildings"
+msgstr "撤去された建物"
+
+msgid "Take all"
+msgstr "すべて取る"
+
+msgid "Take 1"
+msgstr "1つ取る"
+
+msgid "Dismiss"
+msgstr "閉じる"
+
+msgid "No items left to claim."
+msgstr "受け取れるアイテムはありません。"
+
+msgid "Select a character first."
+msgstr "先にキャラクターを選択してください。"
+
+msgid "No room in inventory."
+msgstr "インベントリに空きがありません。"
+
+msgid "{1,num} building removed"
+msgid_plural "{1,num} buildings removed"
+msgstr[0] "建物{1,num}件が撤去されました"
+
+msgid "{1,num} item to claim"
+msgid_plural "{1,num} items to claim"
+msgstr[0] "未受取アイテム {1,num}個"
+
+msgid "{1,num} of your buildings was removed by an admin. Click the banner at the top to claim the ingredients."
+msgid_plural "{1,num} of your buildings were removed by an admin. Click the banner at the top to claim the ingredients."
+msgstr[0] "管理者によってあなたの建物{1,num}件が撤去されました。上部のバナーをクリックして資材を受け取ってください。"
+
+msgid "{1,num} of your buildings was removed by an admin."
+msgid_plural "{1,num} of your buildings were removed by an admin."
+msgstr[0] "管理者によってあなたの建物{1,num}件が撤去されました。"

@@ -424,6 +424,10 @@ sealed partial class PlayerInterface(ClientSession session, Func<float, float, f
     /// </summary>
     internal Ui.ExchangeWindow Exchange => field ??= new(this);
     /// <summary>
+    /// The claimable temporary inventory for admin-dismantled building ingredients and its top banner.
+    /// </summary>
+    internal Ui.DismantleStashWindow DismantleStash => field ??= new(this);
+    /// <summary>
     /// The level editor (docs/game/level-editor.md).
     /// </summary>
     internal LevelEditorPanel LevelEditorPanel => field ??= new(this);

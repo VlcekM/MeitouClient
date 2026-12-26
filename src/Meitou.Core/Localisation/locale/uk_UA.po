@@ -13349,3 +13349,48 @@ msgstr "ігнорований"
 
 msgid "{1} · ignored"
 msgstr "{1} · ігнорований"
+
+msgid "Removed buildings"
+msgstr "Видалені споруди"
+
+msgid "Take all"
+msgstr "Забрати все"
+
+msgid "Take 1"
+msgstr "Забрати 1"
+
+msgid "Dismiss"
+msgstr "Приховати"
+
+msgid "No items left to claim."
+msgstr "Немає предметів для отримання."
+
+msgid "Select a character first."
+msgstr "Спочатку виберіть персонажа."
+
+msgid "No room in inventory."
+msgstr "Немає місця в інвентарі."
+
+msgid "{1,num} building removed"
+msgid_plural "{1,num} buildings removed"
+msgstr[0] "Видалено {1,num} споруду"
+msgstr[1] "Видалено {1,num} споруди"
+msgstr[2] "Видалено {1,num} споруд"
+
+msgid "{1,num} item to claim"
+msgid_plural "{1,num} items to claim"
+msgstr[0] "{1,num} предмет до отримання"
+msgstr[1] "{1,num} предмети до отримання"
+msgstr[2] "{1,num} предметів до отримання"
+
+msgid "{1,num} of your buildings was removed by an admin. Click the banner at the top to claim the ingredients."
+msgid_plural "{1,num} of your buildings were removed by an admin. Click the banner at the top to claim the ingredients."
+msgstr[0] "Адміністратор видалив {1,num} вашу споруду. Натисніть на банер угорі, щоб забрати матеріали."
+msgstr[1] "Адміністратор видалив {1,num} ваші споруди. Натисніть на банер угорі, щоб забрати матеріали."
+msgstr[2] "Адміністратор видалив {1,num} ваших споруд. Натисніть на банер угорі, щоб забрати матеріали."
+
+msgid "{1,num} of your buildings was removed by an admin."
+msgid_plural "{1,num} of your buildings were removed by an admin."
+msgstr[0] "Адміністратор видалив {1,num} вашу споруду."
+msgstr[1] "Адміністратор видалив {1,num} ваші споруди."
+msgstr[2] "Адміністратор видалив {1,num} ваших споруд."

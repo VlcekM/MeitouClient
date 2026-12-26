@@ -892,8 +892,9 @@ public static class HubProtocol
     /// Version 130 adds the reference value subject to upkeep to each faction property in Plots.
     /// Version 131 adds settable 3-letter faction tags (<see cref="Player.SetFactionTagCommand"/>, <see cref="Factions.HumanFactionView.Tag"/>,
     /// <see cref="Player.SeatView.FactionTag"/>).
+    /// Version 132 adds the admin bulk dismantle stash (<see cref="Construction.DismantleStashCommand"/>, <see cref="Player.SeatView.DismantleStash"/>).
     /// </summary>
-    public const int Version = 131;
+    public const int Version = 132;
 
     /// <summary>
     /// The first <see cref="Version"/> whose servers answer a <see cref="ClientMessage.ModList"/>.

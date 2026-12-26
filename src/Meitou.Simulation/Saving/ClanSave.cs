@@ -388,6 +388,7 @@ static class ClanSave
             Money = faction.Money,
             SquadAi = (int)faction.SquadAi,
             BanditsLoot = faction.BanditsLoot,
+            DismantleStash = faction.DismantleStash.HasNotice ? faction.DismantleStash.EncodeJson() : null,
         };
 
         clan.Formation = faction.Formation;
@@ -565,6 +566,7 @@ static class ClanSave
         faction.BanditsLoot = clan.BanditsLoot;
         faction.Formation = clan.Formation;
         faction.SetMapsRead(clan.MapsRead);
+        faction.DismantleStash.DecodeJson(clan.DismantleStash);
     }
 
     /// <summary>

@@ -228,9 +228,15 @@ public sealed record SeatView
     public IReadOnlyList<Factions.WarJoinRequestView> WarJoinRequests { get; init; } = [];
 
     /// <summary>
+    /// Pending removed-buildings notice and claimable ingredients from admin bulk dismantles (<see cref="Construction.DismantleStash"/>); null while
+    /// nothing is waiting.
+    /// </summary>
+    public Construction.DismantleStashView? DismantleStash { get; init; }
+
+    /// <summary>
     /// The view of <paramref name="seat"/> and its faction in <paramref name="roster"/>; <paramref name="factionId"/> is the faction's string id.
     /// </summary>
-    internal static SeatView Of(PlayerSeat seat, string factionId, PlayerRoster roster, long tick = 0)
+    internal static SeatView Of(PlayerSeat seat, string factionId, PlayerRoster roster, long tick = 0, Meitou.Data.GameDatabase? db = null)
     {
         var faction = seat.Faction;
 
@@ -254,6 +260,7 @@ public sealed record SeatView
             WarProposals = roster.Wars.ProposalsForReadOnly(faction.Index, tick),
             WarPeaceOffers = roster.Wars.PeaceOffersForReadOnly(faction.Index, tick),
             WarJoinRequests = roster.Wars.JoinRequestsForReadOnly(faction.Index, tick),
+            DismantleStash = faction.DismantleStash.View(db),
             Exists = faction.Exists,
             Money = faction.Money,
             InCreation = faction.InCreation,
@@ -285,7 +292,7 @@ public sealed record SeatView
     /// <see cref="SeatView"/> record allocations and <c>with</c> copies.
     /// </summary>
     internal static SeatView OfOrKeep(PlayerSeat seat, string factionId, PlayerRoster roster, long tick, int departedJoined,
-        SeatView? kept)
+        SeatView? kept, Meitou.Data.GameDatabase? db = null)
     {
         var faction = seat.Faction;
         var invites = roster.Invites.Involving(seat.Id);
@@ -298,6 +305,7 @@ public sealed record SeatView
         var warProposals = roster.Wars.ProposalsForReadOnly(faction.Index, tick);
         var warPeaceOffers = roster.Wars.PeaceOffersForReadOnly(faction.Index, tick);
         var warJoinRequests = roster.Wars.JoinRequestsForReadOnly(faction.Index, tick);
+        var dismantleStash = faction.DismantleStash.View(db);
         IReadOnlyList<CharacterId> creationMembers = seat.CreationMembers ?? [];
 
         if (kept is not null)
@@ -332,6 +340,7 @@ public sealed record SeatView
                 && warPropEq
                 && warPeaceEq
                 && warJoinEq
+                && ReferenceEquals(kept.DismantleStash, dismantleStash)
                 && kept.Exists == faction.Exists
                 && kept.Money == faction.Money
                 && kept.InCreation == faction.InCreation
@@ -390,6 +399,7 @@ public sealed record SeatView
             WarProposals = warProposals,
             WarPeaceOffers = warPeaceOffers,
             WarJoinRequests = warJoinRequests,
+            DismantleStash = dismantleStash,
             Exists = faction.Exists,
             Money = faction.Money,
             InCreation = faction.InCreation,

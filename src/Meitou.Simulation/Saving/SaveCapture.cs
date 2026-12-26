@@ -266,6 +266,10 @@ public static partial class SaveCapture
             camera.Record.Strings[SaveLoader.MapsReadKey] = string.Join('|', mapsRead);
         else
             camera.Record.Strings.Remove(SaveLoader.MapsReadKey);
+        if (world.Player.Seat.Faction.DismantleStash.HasNotice)
+            camera.Record.Strings[SaveLoader.DismantleStashKey] = world.Player.Seat.Faction.DismantleStash.EncodeJson();
+        else
+            camera.Record.Strings.Remove(SaveLoader.DismantleStashKey);
         BedSave.Write(camera.Record, world);
         LineUseSave.Write(camera.Record, world, data.Dialogue);
         camera.Record.Strings[SaveLoader.SeedKey] = world.Seed.ToString(System.Globalization.CultureInfo.InvariantCulture);

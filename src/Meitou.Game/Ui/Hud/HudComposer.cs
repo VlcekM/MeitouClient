@@ -101,6 +101,11 @@ internal sealed class HudComposer : IDisposable
     readonly MeitouExchangeWindow _exchangeWindow = new();
 
     /// <summary>
+    /// Native Meitou standalone floating window for claiming refunded ingredients from admin-dismantled buildings.
+    /// </summary>
+    readonly MeitouDismantleStashWindow _dismantleStashWindow = new();
+
+    /// <summary>
     /// Native Meitou floating Faction Relations debug editor (<c>debug-relations</c>) with virtualized scrolling.
     /// </summary>
     readonly DevTools.MeitouRelationsWindow _relationsWindow = new();
@@ -687,6 +692,7 @@ internal sealed class HudComposer : IDisposable
             ModHost, ctx);
         bool drewProspect = _prospectWindow.Draw(_canvas, player, width, height, baseScale);
         bool drewExchange = _exchangeWindow.Draw(_canvas, player, width, height, baseScale);
+        drewExchange |= _dismantleStashWindow.Draw(_canvas, player, width, height, baseScale);
         drewExchange |= _shopSignPicker.Draw(_canvas, player, width, height);
         bool drewRelations = _relationsWindow.Draw(_canvas, player, width, height, baseScale);
         bool drewMyGuiScreens = _myGuiScreens.DrawScreens(_canvas, player, modalPass: false, baseScale);
