@@ -1526,7 +1526,9 @@ static partial class TerrainShaders
 
         vec4 P(int biome, int k) { return texelFetch(uParams, ivec2(k, biome), 0); }
 
-        struct Surface { vec4 albedo; vec4 normal; float absorb; float shade; float cliff; };
+        // The layers' colours, weights and shade are HALF here, in biome() and in main(): at full precision Metal's compiler gives up on the
+        // meshes' marching program (docs/metal-backend.md "Half precision"). The normals feed the specular and stay 32-bit.
+        struct Surface { HALF vec4 albedo; vec4 normal; HALF float absorb; HALF float shade; HALF float cliff; };
 
         // The ground layers' tangent-space normal of the pixel (main, the layers' path): the material cache's bake writes it.
         vec3 bakeTangent = vec3(0.0, 0.0, 1.0);
@@ -1607,7 +1609,7 @@ static partial class TerrainShaders
         }
         // Samples a layer's diffuse and (when TERRAIN_NORMAL_MAPS) BC5 normal in one pass, decoding useNear, tier and slice once for both lookups
         // through dynamically uniform per-tier sampler branches (no nonuniformEXT on sampler2DArray).
-        void sampleLayerPair(GradCoord c, float near, float far, float mirrors, int k, out vec4 alb, out vec4 nrm)
+        void sampleLayerPair(GradCoord c, float near, float far, float mirrors, int k, out HALF vec4 alb, out vec4 nrm)
         {
             #ifdef TERRAIN_FEEDBACK
             recordPairFeedback(c.lod, far);
@@ -2107,19 +2109,21 @@ static partial class TerrainShaders
 
         // Biome b's cliff layer: its two projections blended by the facing, tinted (omult.x), moved by the march (relief.cliffX, cliffZ), its normal turned
         // into the surface frame; biome() mixes it over the ground by the cliff weight. Projections with zero facing weight are skipped.
-        void cliffLayer(int b, vec3 n, vec4 colour, ReliefOut relief, out vec4 albedo, out vec4 normal)
+        void cliffLayer(int b, vec3 n, HALF vec4 colour, ReliefOut relief, out HALF vec4 albedo, out vec4 normal)
         {
             vec4 layersA = P(b, 0), nearA = P(b, 13), sA = P(b, 2), omult = P(b, 8);
             vec2 vd;
             float vert = cliffVert(b, vd);
             vec2 cb = cliffBlend(n);
             float mirrors = TERRAIN_NORMAL_MAPS ? P(b, 12).z : 0.0;
-            vec4 aSum = vec4(0.0), nSum = vec4(0.0);
+            HALF vec4 aSum = vec4(0.0);
+            vec4 nSum = vec4(0.0);
             if (cb.x != 0.0)
             {
                 GradCoord cliffX = cliffCoordX(vert, vd, sA.zw);
                 cliffX.p += relief.cliffX * sA.zw;
-                vec4 ax, nx;
+                HALF vec4 ax;
+                vec4 nx;
                 sampleLayerPair(cliffX, nearA.z, layersA.z, mirrors, 2, ax, nx);
                 aSum += ax * cb.x;
                 if (TERRAIN_NORMAL_MAPS)
@@ -2134,7 +2138,8 @@ static partial class TerrainShaders
             {
                 GradCoord cliffZ = cliffCoordZ(vert, vd, sA.zw);
                 cliffZ.p += relief.cliffZ * sA.zw;
-                vec4 az, nz;
+                HALF vec4 az;
+                vec4 nz;
                 sampleLayerPair(cliffZ, nearA.z, layersA.z, mirrors, 2, az, nz);
                 aSum += az * cb.y;
                 if (TERRAIN_NORMAL_MAPS)
@@ -2148,14 +2153,14 @@ static partial class TerrainShaders
         }
 
         // One biome's surface (the layer model of docs/formats/terrain.md), its coordinates moved by the march's result (pixelRelief).
-        Surface biome(int b, vec3 n, float slope, vec4 map, vec4 colour, float distance, ReliefOut relief)
+        Surface biome(int b, vec3 n, float slope, HALF vec4 map, HALF vec4 colour, float distance, ReliefOut relief)
         {
             vec4 layersA = P(b, 0), layersB = P(b, 1), nearA = P(b, 13), nearB = P(b, 14);
             vec4 sA = P(b, 2), sB = P(b, 3), sC = P(b, 4);
             vec4 omult = P(b, 8), fade = P(b, 9);
 
             vec4 w = layerWeights(b, slope, map);
-            vec4 white = vec4(1.0);
+            HALF vec4 white = vec4(1.0);
             bool cliff = w.y != 0.0;
             float far = clamp(distance * fade.a - 0.3, 0.0, 1.0);
             float mirrors = TERRAIN_NORMAL_MAPS ? P(b, 12).z : 0.0;
@@ -2171,7 +2176,8 @@ static partial class TerrainShaders
             {
                 GradCoord g = groundCoord(sB.zw);
                 g.p += relief.ground * sB.zw;
-                vec4 ga, gn;
+                HALF vec4 ga;
+                vec4 gn;
                 sampleLayerPair(g, nearA.w, layersA.w, mirrors, 3, ga, gn);
                 s.albedo = mix(s.albedo, ga * mix(white, colour, omult.y), map.r);
                 if (TERRAIN_NORMAL_MAPS) s.normal = mix(s.normal, gn, map.r);
@@ -2180,7 +2186,8 @@ static partial class TerrainShaders
             {
                 GradCoord sc = groundCoord(sA.xy);
                 sc.p += relief.ground * sA.xy;
-                vec4 sa, sn;
+                HALF vec4 sa;
+                vec4 sn;
                 sampleLayerPair(sc, nearA.y, layersA.y, mirrors, 1, sa, sn);
                 s.albedo = mix(s.albedo, sa * colour, w.x);
                 if (TERRAIN_NORMAL_MAPS) s.normal = mix(s.normal, sn, w.x);
@@ -2189,7 +2196,8 @@ static partial class TerrainShaders
             {
                 GradCoord d = groundCoord(sC.xy);
                 d.p += relief.ground * sC.xy;
-                vec4 da, dn;
+                HALF vec4 da;
+                vec4 dn;
                 sampleLayerPair(d, nearB.x, layersB.x, mirrors, 4, da, dn);
                 s.albedo = mix(s.albedo, da * mix(white, colour, omult.z), map.b);
                 if (TERRAIN_NORMAL_MAPS) s.normal = mix(s.normal, dn, map.b);
@@ -2200,14 +2208,16 @@ static partial class TerrainShaders
             {
                 GradCoord r = groundCoord(sC.zw);
                 r.p += relief.ground * sC.zw;
-                vec4 ra, rn;
+                HALF vec4 ra;
+                vec4 rn;
                 sampleLayerPair(r, nearB.y, layersB.y, mirrors, 5, ra, rn);
                 s.albedo.rgb = mix(s.albedo.rgb, (ra * mix(white, colour, omult.w)).rgb, map.a);
                 if (TERRAIN_NORMAL_MAPS) s.normal = mix(s.normal, rn, map.a);
             }
             if (cliff)
             {
-                vec4 cliffAlbedo, cliffNormal;
+                HALF vec4 cliffAlbedo;
+                vec4 cliffNormal;
                 cliffLayer(b, n, colour, relief, cliffAlbedo, cliffNormal);
                 s.albedo = mix(s.albedo, cliffAlbedo, w.y);
                 if (TERRAIN_NORMAL_MAPS) s.normal = mix(s.normal, cliffNormal, w.y);
@@ -2406,8 +2416,8 @@ static partial class TerrainShaders
             }
             nearWeight *= 1.0 - smoothstep(uFarStart, uFarEnd, distance);
 
-            vec4 albedo = vec4(0.0);
-            float absorbance = 0.5;   // the layers' rain absorbance; the ground colour (far, untextured) takes the old fixed 0.5
+            HALF vec4 albedo = vec4(0.0);
+            HALF float absorbance = 0.5;   // the layers' rain absorbance; the ground colour (far, untextured) takes the old fixed 0.5
             float reliefShade = 1.0;   // the relief's own shadow on the sun (GroundRelief), given to the lighting
             float cliffWeight = 0.0;   // the blended biome cliff-layer weight (w.y), gating procedural cliff strata away from sand dunes
             vec3 shadingNormal = n;
@@ -2560,8 +2570,8 @@ static partial class TerrainShaders
             #endif
             if (!baked && nearWeight > 0.0)
             {
-                vec4 map = vec4(0.0);
-                vec4 colour = vec4(1.0);
+                HALF vec4 map = vec4(0.0);
+                HALF vec4 colour = vec4(1.0);
                 if (uHasMaps)
                 {
                     map = texture(uOverlay, fract((texWorld.xz + uHalfWorld) * uRegion.zw));
@@ -2576,11 +2586,12 @@ static partial class TerrainShaders
                     uint slot4 = texelFetch(uCells, ivec2(cell.x * 2 + 1, cell.y), 0).r;
                     vec4 weights = texture(uBlendMap, world01);
                     float rest = max(0.0, 1.0 - dot(weights, vec4(1.0)));
-                    vec4 sumA = vec4(0.0), sumN = vec4(0.0);
-                    float sumAbsorb = 0.0;
-                    float sumShade = 0.0;
-                    float sumCliff = 0.0;
-                    float total = 0.0, pending = 0.0;
+                    HALF vec4 sumA = vec4(0.0);
+                    vec4 sumN = vec4(0.0);
+                    HALF float sumAbsorb = 0.0;
+                    HALF float sumShade = 0.0;
+                    HALF float sumCliff = 0.0;
+                    HALF float total = 0.0, pending = 0.0;
                     float fieldInside;
                     ivec2 field = uFeature ? ivec2(-1) : fieldTile(texWorld.xz, fieldInside);
                     fieldLayer = field.y;
@@ -2654,12 +2665,13 @@ static partial class TerrainShaders
                             vec2 besideDy = tobGroundFootprint(savedDy, rockView, rockGroundSmooth).xz;
                             float gSlope = 1.0 - rockGroundDispN.y;
                             ReliefOut gRelief = ReliefOut(vec2(0.0), vec2(0.0), vec2(0.0), 1.0);
-                            vec4 gA = vec4(0.0), gN = vec4(0.0);
-                            float gAbs = 0.0, gSh = 0.0, gTot = 0.0;
+                            HALF vec4 gA = vec4(0.0);
+                            vec4 gN = vec4(0.0);
+                            HALF float gAbs = 0.0, gSh = 0.0, gTot = 0.0;
 
                             // The soil and its tint at the pixel's own place, not under the rock (Shaders.MeshFragment groundSampleMaterial).
                             vec2 gWorld01 = (vWorld.xz + uHalfWorld) / (2.0 * uHalfWorld);
-                            vec4 gMap = vec4(0.0), gColour = vec4(1.0);
+                            HALF vec4 gMap = vec4(0.0), gColour = vec4(1.0);
                             if (uHasMaps)
                             {
                                 vec2 gUv = fract((vWorld.xz + uHalfWorld) * uRegion.zw);
