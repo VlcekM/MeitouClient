@@ -355,7 +355,7 @@ public sealed class CharacterDraft
     /// <summary>
     /// The controls of a tab in the original's order (<c>FUN_1405ebd50</c>): BODY the Idle stance slider, <c>Skin Tone</c> (with more than one
     /// colour), the body sliders and the other body colours; FACE the head picker, the face sliders and colours; HAIR the hair and beard pickers (no
-    /// beard for women or races without beards) and the hair colour sliders.
+    /// beard for women or races without beards) and the hair colour sliders, nothing for a race with neither.
     /// </summary>
     public IReadOnlyList<EditorControl> Controls(EditorTab tab)
     {
@@ -364,6 +364,18 @@ public sealed class CharacterDraft
 
         return list;
     }
+
+    /// <summary>
+    /// Whether the editor's button of a tab can be pressed (<c>FUN_1405ee0c0</c>): not HAIR's for a race without hair (a Skeleton, a hive's people),
+    /// unless a code mod has rows there.
+    /// </summary>
+    public bool HasTab(EditorTab tab) => tab != EditorTab.Hair || Controls(tab).Count > 0;
+
+    /// <summary>
+    /// The tab the editor shows when <paramref name="tab"/> was chosen: BODY when this look has no such tab (<see cref="HasTab"/>), as the original
+    /// goes back to it on a change of race.
+    /// </summary>
+    public EditorTab ShownTab(EditorTab tab) => HasTab(tab) ? tab : EditorTab.Body;
 
     /// <summary>
     /// The game's own controls of a tab (see <see cref="Controls"/>).
@@ -381,10 +393,12 @@ public sealed class CharacterDraft
         {
             // "Hair style", "Hair saturation" and "Hair brightness" are Meitou's texts (the game's catalog has none of them): the Meitou editor
             // shows them through Loc.Tr, so every built-in .po carries them.
-            if (Options(EditorControlKind.HairStyle).Count > 1)
-                list.Add(new("Hair style", EditorControlKind.HairStyle, 0, 0, 0));
-            if (!Female && Options(EditorControlKind.Beard).Count > 1)
-                list.Add(new("Beard", EditorControlKind.Beard, 0, 0, 0));
+            // Both rows as the Face list's: made with any choice, enabled only with more than one; with neither row no colours (FUN_1405ebd50).
+            int hairs = Options(EditorControlKind.HairStyle).Count, beards = Female ? 0 : Options(EditorControlKind.Beard).Count;
+            if (hairs > 0) list.Add(new("Hair style", EditorControlKind.HairStyle, 0, 0, 0) { Enabled = hairs > 1 });
+            if (beards > 0) list.Add(new("Beard", EditorControlKind.Beard, 0, 0, 0) { Enabled = beards > 1 });
+            if (list.Count == 0) return list;
+
             list.Add(new("Hair colour", EditorControlKind.HairHue, 0, 100, 0));
             list.Add(new("Hair saturation", EditorControlKind.HairSaturation, 0, 100, 0));
             list.Add(new("Hair brightness", EditorControlKind.HairBrightness, 0, 100, 100));
@@ -629,23 +643,25 @@ public sealed class CharacterDraft
     #region Pickers
 
     /// <summary>
-    /// A picker's choices: the race's <c>playable</c> heads of the gender (<c>FUN_140079bb0</c>) with a texture map, its hairs of the slot; hair and
-    /// beard start with "none". A head worn that is not <c>playable</c> is listed while it is worn (engine choice: <see cref="Sanitize"/> keeps it,
-    /// so the row names it and can leave it).
+    /// A picker's choices: the race's <c>playable</c> heads of the gender with a texture map, or its <c>playable</c> hairs of the slot
+    /// (<c>FUN_140079bb0</c>; the game's own "Bald" and "No beard" are among them). What the look wears that is not one of them, no hair or beard at
+    /// all (null) included, is listed while it is worn (engine choice: <see cref="Sanitize"/> keeps it, so the row names it and can leave it).
     /// </summary>
     public IReadOnlyList<GameRecord?> Options(EditorControlKind kind)
     {
         var all = OptionsFor(_db, Race, Female, kind);
-        if (kind != EditorControlKind.Head) return all;
+        var listed = all.Where(o => o?.GetBool("playable") == true).ToList();
 
-        // The worn one last, so the others keep their places when it is left.
-        string worn = Record.Strings.GetValueOrDefault("head") ?? "";
-        return [.. all.Where(h => h!.GetBool("playable")), .. all.Where(h => !h!.GetBool("playable") && h.StringId == worn)];
+        // The worn one last, so the others keep their places when it is left. A race with nothing of the kind to wear has no choice at all.
+        string worn = Record.Strings.GetValueOrDefault(KeyOf(kind)) ?? "";
+        if (all.Any(o => o is not null)) listed.AddRange(all.Where(o => o?.GetBool("playable") != true && (o?.StringId ?? "") == worn));
+
+        return listed;
     }
 
     /// <summary>
-    /// What a look of <paramref name="race"/> and the gender may have for a picker of <paramref name="kind"/>: its choices and the heads that are not
-    /// <c>playable</c>, which a character may already wear (<see cref="Sanitize"/> keeps them).
+    /// What a look of <paramref name="race"/> and the gender may have for a picker of <paramref name="kind"/>: its choices, the heads and hairs that
+    /// are not <c>playable</c>, and no hair or beard (null), all of which a character may already wear (<see cref="Sanitize"/> keeps them).
     /// </summary>
     static IReadOnlyList<GameRecord?> OptionsFor(GameDatabase db, GameRecord race, bool female, EditorControlKind kind)
     {
@@ -849,10 +865,11 @@ public sealed class CharacterDraft
     }
 
     /// <summary>
-    /// RESET ALL: the appearance template's defaults (<c>FUN_14007a490</c>, <b>Verified</b>: first head, hair, beard, colours, <c>Posture</c>,
-    /// <c>idle stance</c> "idle_stand_normal"). The template's slider values are not traced: Meitou puts each body/face slider at its editor-limits
-    /// mid, each face pose at 0, <c>Posture</c> at 20, the skin tone at its mid colour, first head, no hair or beard, hair colour (0, 0, 100). Race
-    /// and gender stay, and the code mods' values that are the character's own (<see cref="LookRowScope.Character"/>).
+    /// RESET: the appearance template's defaults (<c>FUN_14007a490</c>, <b>Verified</b>: first head, colours, <c>Posture</c>, <c>idle stance</c>
+    /// "idle_stand_normal"). The template's slider values are not traced: Meitou puts each body/face slider at its editor-limits mid, each face pose
+    /// at 0, <c>Posture</c> at 20, the skin tone at its mid colour. The hair, the beard and the hair's colour stay, whatever the tab
+    /// (<b>Observed</b>, 1.0.68), as do the race and gender and the code mods' values that are the character's own
+    /// (<see cref="LookRowScope.Character"/>).
     /// </summary>
     public void Reset()
     {
@@ -908,11 +925,6 @@ public sealed class CharacterDraft
             foreach (var c in limits.Colours) record.Vector3S[c.Name] = c.ColourAt(c.Mid);
         }
         record.Floats["Posture"] = 20;
-        record.Floats["Hair Colour"] = 0;
-        record.Floats["Hair Saturation"] = 0;
-        record.Floats["Hair Brightness"] = 100;
-        record.Strings["hair style"] = "";
-        record.Strings["beard"] = "";
         record.Strings["idle stance"] = "idle_stand_normal";
 
         // Meitou's metal shine back at its default: a look without the key.
@@ -1040,6 +1052,7 @@ public sealed class CharacterDraft
             next.Floats.Clear();
             ClearGameColours(next);
             Defaults(next, LimitsFor(race, female));
+            next.Floats["Hair Colour"] = 0;
             if (ModLooks.HasRows) ModDefaults(next);
             if (Record.Strings.TryGetValue("idle stance", out var own)) next.Strings["idle stance"] = own;
             next.Strings["head"] = CharacterGenerator.HeadOptions(_db, race, next).FirstOrDefault().Item?.StringId ?? "";
