@@ -124,6 +124,8 @@ dialog input{width:100%;flex:auto}
 #mapPanel.large #viewport{max-height:80vh}
 #saveMenu{max-width:100%;flex:1;min-width:160px}
 #saveTools{margin-bottom:10px}
+#uploadTools input[type=file]{min-width:140px}
+#uploadName{max-width:220px}
 #saveStatus{display:block;margin-top:10px}
 #confirmText{margin:12px 0;overflow-wrap:anywhere}
 #importDialog p{margin:8px 0 0;padding:0;border:none;color:#afa68b;font-size:14px}
@@ -482,6 +484,13 @@ select{font:inherit;background:#0b0908;color:inherit;padding:9px;border:1px soli
         <button type="button" id="reloadSaves">Refresh</button>
         <button type="submit" id="loadButton" disabled>Load</button>
         <button type="button" id="importButton" disabled>Import...</button>
+        <button type="button" id="downloadButton" disabled>Download</button>
+    </form>
+    <label for="uploadFile">Upload save (.zip)</label>
+    <form id="uploadTools">
+        <input id="uploadFile" type="file" accept=".zip,application/zip" aria-label="Save archive (.zip)" required>
+        <input id="uploadName" aria-label="Uploaded save name" placeholder="Save name" required>
+        <button type="submit" id="uploadButton">Upload</button>
     </form>
     <small id="saveStatus" role="status"></small>
 </section>
@@ -588,17 +597,21 @@ const saveStatus = find("#saveStatus");
 const confirmation = find("#confirmation");
 const importDialog = find("#importDialog");
 const quoteArg = value => '"' + value.replace(/\\/g, "\\\\").replace(/"/g, '\\"') + '"';
+let knownSaves = new Set();
+let lastAutoUploadName = "";
 let saving = false;
 
 async function listSaves(preferred = menu.value) {
     try {
         const saves = JSON.parse(await rcon("saves --json"));
+        knownSaves = new Set(saves.map(save => save.name));
         const options = saves.map(save => new Option(save.name + " / " + new Date(save.modifiedUtc).toLocaleString(), save.name));
         menu.replaceChildren(...options);
         if (saves.some(save => save.name === preferred)) menu.value = preferred;
         if (!saves.length) menu.add(new Option("No saved worlds", ""));
         find("#loadButton").disabled = !saves.length;
         find("#importButton").disabled = !saves.length;
+        find("#downloadButton").disabled = !saves.length;
     } catch {
         saveStatus.textContent = "Could not retrieve saves. Try Refresh.";
     }
@@ -669,6 +682,81 @@ function openImportDialog(name) {
     importDialog.showModal();
 }
 
+function downloadSave(name) {
+    if (!name) return;
+    const link = document.createElement("a");
+    link.href = "/api/saves/download?name=" + encodeURIComponent(name);
+    link.download = name.replace(/\//g, "_") + ".zip";
+    document.body.append(link);
+    link.click();
+    link.remove();
+}
+
+function confirmUpload(file, name) {
+    if (saving || confirmation.open || importDialog.open) return;
+    find("#confirmText").textContent = 'Replace "' + name + '" with "' + file.name + '"? The existing save will be overwritten.';
+    find("#confirmAction").textContent = "Replace";
+    confirmation.returnValue = "";
+    confirmation.onclose = () => {
+        if (confirmation.returnValue !== "yes") return;
+
+        uploadSave(file, name, true);
+    };
+    confirmation.showModal();
+}
+
+function uploadSave(file, name, overwrite) {
+    if (saving || confirmation.open || importDialog.open) return;
+    saving = true;
+    find("#uploadButton").disabled = true;
+    saveStatus.textContent = "Uploading...";
+
+    const xhr = new XMLHttpRequest();
+    const url = "/api/saves/upload?name=" + encodeURIComponent(name) + (overwrite ? "&overwrite=1" : "");
+    xhr.open("POST", url);
+    xhr.setRequestHeader("Content-Type", "application/zip");
+    xhr.setRequestHeader("X-Meitou", "admin");
+
+    xhr.upload.onprogress = event => {
+        if (event.lengthComputable) {
+            const pct = Math.min(100, Math.round(event.loaded * 100 / Math.max(1, event.total)));
+            saveStatus.textContent = "Uploading... " + pct + "%";
+        } else {
+            saveStatus.textContent = "Uploading... " + (event.loaded / 1048576).toFixed(1) + " MB";
+        }
+    };
+
+    const finish = () => {
+        saving = false;
+        find("#uploadButton").disabled = false;
+    };
+
+    xhr.onload = async () => {
+        const reply = xhr.responseText || ("Upload failed (" + xhr.status + ").");
+        finish();
+        if (xhr.status >= 200 && xhr.status < 300) {
+            saveStatus.textContent = result.textContent = reply;
+            find("#uploadTools").reset();
+            lastAutoUploadName = "";
+            await listSaves(name);
+            return;
+        }
+        if (xhr.status === 409 && !overwrite && reply.includes("A save with that name already exists")) {
+            saveStatus.textContent = "";
+            confirmUpload(file, name);
+            return;
+        }
+        saveStatus.textContent = result.textContent = reply;
+    };
+
+    xhr.onerror = () => {
+        finish();
+        saveStatus.textContent = "Upload failed. Check connection and try again.";
+    };
+
+    xhr.send(file);
+}
+
 find("#saveTools").onsubmit = event => {
     event.preventDefault();
     const name = find("#saveName").value.trim();
@@ -680,6 +768,25 @@ find("#loadTools").onsubmit = event => {
 };
 find("#importButton").onclick = () => {
     if (menu.value) openImportDialog(menu.value);
+};
+find("#downloadButton").onclick = () => downloadSave(menu.value);
+find("#uploadFile").onchange = event => {
+    const file = event.target.files?.[0];
+    if (!file) return;
+    const input = find("#uploadName");
+    if (!input.value.trim() || input.value === lastAutoUploadName) {
+        const suggested = file.name.replace(/\.zip$/i, "").trim();
+        input.value = suggested;
+        lastAutoUploadName = suggested;
+    }
+};
+find("#uploadTools").onsubmit = event => {
+    event.preventDefault();
+    const file = find("#uploadFile").files?.[0];
+    const name = find("#uploadName").value.trim();
+    if (!file || !name) return;
+    if (knownSaves.has(name)) confirmUpload(file, name);
+    else uploadSave(file, name, false);
 };
 find("#importCancel").onclick = () => importDialog.close();
 find("#reloadSaves").onclick = () => listSaves();

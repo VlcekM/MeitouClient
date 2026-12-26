@@ -143,7 +143,8 @@ Keep the default loopback binding and use an SSH tunnel for remote access. In Do
 with `-p 127.0.0.1:8080:8080` on a trusted container network. Framework-dependent builds require the ASP.NET Core 11 runtime.
 
 The dashboard has seven tabs (Overview, Economy, Map, Chat, Players, History and Server). Use the arrow keys on a tab to switch views.
-Server holds saves and the console. The address remembers the active tab.
+Server holds saves and the console. Save archives can be downloaded (`GET /api/saves/download?name=<slot>`) or uploaded as `.zip` files
+(`POST /api/saves/upload?name=<slot>[&overwrite=1]` with `X-Meitou: admin`, up to 512 MiB compressed and 2 GiB extracted). The address remembers the active tab.
 
 The property filters apply to both map markers and list entries, per owner within each town. Abandoned means a dissolved clan.
 The list includes [today's property finances](simulation.md#property-upkeep) for each visible faction at that marker.
