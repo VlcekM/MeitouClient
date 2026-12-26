@@ -90,7 +90,7 @@ sealed unsafe class GroundSidePass : IDisposable
         var parameters = new Params
         {
             Inverse = inverse,
-            Eye = new Vector4(eye - scene.Origin, TracedSunShaders.Objects),
+            Eye = new Vector4(eye - scene.Origin, TracedSunShaders.Objects | TracedSunShaders.Foliage),
             Size = new Vector4(width, height, GroundBandShaders.GroundReach, GroundBandShaders.GroundLift * GroundBandShaders.Height),
             FullSize = new Vector4(fullWidth, fullHeight, far * far, 0f),
         };

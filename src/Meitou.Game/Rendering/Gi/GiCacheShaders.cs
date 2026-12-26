@@ -129,12 +129,15 @@ static class GiCacheShaders
         }
         // The surface's flat normal from the depth, on the side with the smaller step. Where it turns more than 45 degrees from the lit fragment's own normal (an edge
         // the step rule got wrong: a silhouette, a crest, a pixel-thin part), the plane through one neighbour along each axis nearest that normal; none near it, the
-        // fragment's normal itself. So no texel takes the light of a plane it is not on.
+        // fragment's normal itself. On a sand fillet (where shading turns upward from the wall) reject planes built across a silhouette depth jump so
+        // thin poles and corners never hand back a grazing background plane.
         vec3 flatNormal(ivec2 px, vec3 p, vec3 shading, bool fillet)
         {
-            vec3 g = planeNormal(sideStep(px, p, ivec2(1, 0)), sideStep(px, p, ivec2(0, 1)), p);
-            if (fillet && dot(g, g) > 0.5) return g;
-            if (dot(g, shading) >= 0.7071) return g;
+            vec3 dx = sideStep(px, p, ivec2(1, 0)), dy = sideStep(px, p, ivec2(0, 1));
+            vec3 g = planeNormal(dx, dy, p);
+            float maxStep = max(16.0 * (2.0 * vPlanes.w * distance(p, vEye.xyz) / max(vSize.w, 1.0)), 2.0);
+            if (fillet && dot(g, g) > 0.5 && max(length(dx), length(dy)) <= maxStep) return g;
+            if (!fillet && dot(g, shading) >= 0.7071) return g;
             ivec2 last = ivec2(vSize.zw) - 1;
             vec3 best = shading;
             float fit = fillet ? -1.0 : 0.7071;
@@ -144,7 +147,9 @@ static class GiCacheShaders
                 ivec2 a = clamp(px + ox, ivec2(0), last), b = clamp(px + oy, ivec2(0), last);
                 float za = depthAt(a), zb = depthAt(b);
                 if (za <= 0.0 || zb <= 0.0 || a == px || b == px) continue;
-                vec3 c = planeNormal(positionAt(a, za) - p, positionAt(b, zb) - p, p);
+                vec3 ea = positionAt(a, za) - p, eb = positionAt(b, zb) - p;
+                if (fillet && max(length(ea), length(eb)) > maxStep) continue;
+                vec3 c = planeNormal(ea, eb, p);
                 if (dot(c, c) > 0.5 && dot(c, shading) > fit) { best = c; fit = dot(c, shading); }
             }
             return best;
@@ -152,13 +157,21 @@ static class GiCacheShaders
         // A fillet's ground normal out of its shading normal m = normalize(mix(face, ground, s)) (AtmosphereShaders atmoFilletShare): the unit
         // vector g with m * k = (1 - s) face + s g. Gathered at m by the axis nearest it the light stepped from the face's to the ground's as
         // m passed 45 degrees, a light or a dark band across the sand's fade on a shaded wall (**Observed**, a placed Concrete Wall at 17:30).
+        // Where flatN diverges from the mesh's smooth normal (bevels, curved walls, rocks, thin poles) and s is small, (1 - s)/s amplifies the
+        // error and tips g sideways or downward: guard the discriminant and blend smoothly to +Y when g loses upward alignment or s is low.
         vec3 filletGround(vec3 m, vec3 face, float s)
         {
-            if (s < 0.02) return m;
+            const vec3 up = vec3(0.0, 1.0, 0.0);
+            if (s < 0.02) return up;
             float r = 1.0 - s, c = dot(m, face);
-            float k = r * c + sqrt(max(r * r * c * c - r * r + s * s, 0.0));
-            vec3 g = k * m - r * face;
-            return dot(g, g) > 1e-8 ? normalize(g) : m;
+            float disc = r * r * c * c - r * r + s * s;
+            if (disc < 0.0) return up;
+            vec3 g = (r * c + sqrt(disc)) * m - r * face;
+            float g2 = dot(g, g);
+            if (g2 <= 1e-8) return up;
+            g *= inversesqrt(g2);
+            float trust = smoothstep(0.15, 0.45, s) * smoothstep(0.45, 0.70, g.y);
+            return normalize(mix(up, g, trust));
         }
         // False: nothing in the block takes the probes, or it is past the cache's end. A fillet texel is two: the ground's part at p along n,
         // and the face's (faceShare of its light) at pFace along nFace.
@@ -196,7 +209,7 @@ static class GiCacheShaders
                 // a placed Concrete Wall in its shadow at 17:30).
                 float pixelWorld = 2.0 * vPlanes.w * z / max(vSize.w, 1.0);
                 float stepOff = min(max(2.0 * pixelWorld, 0.15), 0.40);
-                float drop = float((surface.z >> 16) & 255u) / 32.0;
+                float drop = float((surface.z >> 16) & 255u) / 8.0;
                 float side = length(flatN.xz);
                 pFace = p;
                 nFace = flatN;
@@ -204,7 +217,11 @@ static class GiCacheShaders
                 n = filletGround(shading, flatN, 1.0 - faceShare);
                 if (side > 0.5)
                 {
-                    vec2 away = flatN.xz / side * max(drop, stepOff);
+                    // Vertical walls, poles and overhangs drop straight down at stepOff off the face (staying inside local shade/overhangs);
+                    // flared faces (flatN.y > 0) step out along their slope so p stays outside the base.
+                    float slopeOut = clamp(flatN.y / side, 0.0, 1.0);
+                    float outDist = min(stepOff + drop * slopeOut, 4.0);
+                    vec2 away = flatN.xz / side * outDist;
                     p += vec3(away.x, -drop, away.y);
                 }
                 else p += flatN * stepOff;
@@ -381,10 +398,12 @@ static class GiCacheShaders
             bool interior, fillet;
             float faceShare;
             if (!texelSurface(low, p, n, interior, fillet, pFace, nFace, faceShare)) return;
-            // Upright terrain-blend fillets project p downward and outward toward the ground: let real ground pixels populate the +Y cells
-            // instead of dragging cell centres into flared foundations or below displaced terrain, while Gather still interpolates from them.
+            // Upright terrain-blend fillets project p downward toward the ground: let real ground pixels populate the +Y cells instead of
+            // dragging cell centres into flared foundations or below displaced terrain, while Gather still interpolates from them. Always
+            // populate the real face cell (pFace, nFace) on fillets so Gather can fall back to local traced face light when no +Y ground cell
+            // exists at p (e.g. ground hidden under grass, props or overhangs) instead of leaking coarse probes.
             if (faceShare < 0.98 && (!fillet || length(nFace.xz) <= 0.5)) touchTexel(p, n, interior, fillet);
-            if (faceShare > 0.02) touchTexel(pFace, nFace, interior, false);
+            if (fillet || faceShare > 0.02) touchTexel(pFace, nFace, interior, false);
         }
         """;
 
@@ -839,12 +858,34 @@ static class GiCacheShaders
                 return;
             }
             float d = distance(p, vEye.xyz);
-            vec3 light = vec3(0.0);
-            float sure = 0.0, match = 0.0;
-            if (faceShare < 0.98) gatherTexel(p, n, interior, 1.0 - faceShare, light, sure, match);
-            if (faceShare > 0.02) gatherTexel(pFace, nFace, interior, faceShare, light, sure, match);
             float fade = 1.0 - smoothstep(0.75 * vCells.z, vCells.z, d);
-            vec4 result = sure > 1e-6 ? vec4(light / sure, fade * match * clamp(sure * {{F((float)GiCache.Ring / GiCache.FirstSubsets)}}, 0.0, 1.0)) : vec4(0.0);
+            vec4 result = vec4(0.0);
+            if (!fillet)
+            {
+                vec3 light = vec3(0.0);
+                float sure = 0.0, match = 0.0;
+                gatherTexel(p, n, interior, 1.0, light, sure, match);
+                if (sure > 1e-6)
+                    result = vec4(light / sure, fade * match * clamp(sure * {{F((float)GiCache.Ring / GiCache.FirstSubsets)}}, 0.0, 1.0));
+            }
+            else
+            {
+                // Gather ground and face cells separately so warming differences never skew the mix, and let whichever side has local cache
+                // coverage carry the other's missing confidence instead of dropping alpha and leaking coarse probes onto the blend band.
+                vec3 gLight = vec3(0.0), fLight = vec3(0.0);
+                float gSure = 0.0, gMatch = 0.0, fSure = 0.0, fMatch = 0.0;
+                if (faceShare < 0.98) gatherTexel(p, n, interior, 1.0, gLight, gSure, gMatch);
+                float gConf = gSure > 1e-6 ? gMatch * clamp(gSure * {{F((float)GiCache.Ring / GiCache.FirstSubsets)}}, 0.0, 1.0) : 0.0;
+                if (faceShare > 0.02 || gConf < 0.99) gatherTexel(pFace, nFace, interior, 1.0, fLight, fSure, fMatch);
+                float fConf = fSure > 1e-6 ? fMatch * clamp(fSure * {{F((float)GiCache.Ring / GiCache.FirstSubsets)}}, 0.0, 1.0) : 0.0;
+                vec3 gRgb = gSure > 1e-6 ? gLight / gSure : vec3(0.0);
+                vec3 fRgb = fSure > 1e-6 ? fLight / fSure : vec3(0.0);
+                float wG = (1.0 - faceShare) * gConf + faceShare * (1.0 - fConf) * gConf;
+                float wF = faceShare * fConf + (1.0 - faceShare) * (1.0 - gConf) * fConf;
+                float wTot = wG + wF;
+                if (wTot > 1e-6)
+                    result = vec4((gRgb * wG + fRgb * wF) / wTot, fade * clamp(wTot, 0.0, 1.0));
+            }
             imageStore(uOut, low, result);
         }
         """;

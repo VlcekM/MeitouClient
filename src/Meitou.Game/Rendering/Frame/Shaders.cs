@@ -558,16 +558,18 @@ static class Shaders
             // under it as well it counted every ripple twice (dark troughs and upright streaks up the face, **Observed**).
             vec3 gGeomN = nGround;
             float turn = groundFilletTurn(geomN, gGeomN, toSun, haveSun) * tobRise(above, bandNoise, bandH);
-            if (wShape > 0.0)
+            if (w > 0.01)
             {
+                atmoFillet = true;
                 atmoFilletDrop = tobDrop(above, bandNoise, bandH, foldN, nGround);
-                atmoShadowLift = max(atmoShadowLift, (max(baseH - vWorld.y, 0.0) + 0.6) * wShape);
             }
+            if (wShape > 0.0)
+                atmoShadowLift = max(atmoShadowLift, (max(baseH - vWorld.y, 0.0) + 0.6) * wShape);
 
             vec4 gAlb;
             vec3 gNorm;
             float gAbsorb;
-            groundUnderFace(foldN, gGeomN, roughAbove, dist, normalize(-eyeDelta), dWorldDx, dWorldDy, gAlb, gNorm, gAbsorb);
+            groundUnderFace(foldN, gGeomN, max(roughAbove, 0.0), dist, normalize(-eyeDelta), dWorldDx, dWorldDy, gAlb, gNorm, gAbsorb);
             wetGroundBand(gAlb, gGeomN, gAbsorb, tobRise(above, bandNoise, bandH), dist);
 
             float indirectShare = tobIndirectShare(w, albedo, gAlb.rgb);
@@ -580,7 +582,6 @@ static class Shaders
             // direct
             // normal early on wShape let the upper sand coat take the vertical wall's stronger low-sun N.L and form a bright band above a darker foot,
             // **Observed**, Sho Battai's walls at 17:30). Ground ripple detail fades out over wShape so shaded upper tails catch no stray bump glints.
-            if (w > 0.01) atmoFillet = true;
             atmoFilletShare = indirectShare;
 
             vec3 blendGroundN = normalize(mix(gGeomN, gNorm, wShape));

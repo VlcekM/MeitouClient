@@ -712,9 +712,10 @@ static class AtmosphereShaders
         // A terrain-object sand/ground fillet pixel (bit 31 of giAlbedoOut.w on non-characters): GTAO's blur guide, GiCache and traced sun treat its
         // normal and ray origin as a smooth fillet rather than a 90-degree wall corner.
         bool atmoFillet = false;
-        // How far a fillet pixel's indirect light is taken down and out from the face, world units: its height over the ground at the contact, none
-        // at the band's top, so the radiance cache lights the band as the ground it meets there and as the face at its top (GiCacheShaders
-        // texelSurface). In bits 16-23 of the surface target's z in 32nds: a fillet pixel keeps no metal's specular there, the band is sand.
+        // How far a fillet pixel's indirect light is taken down to the ground, world units: its height over the ground near the contact and to
+        // within 0.4 of the ground up the drift, so the radiance cache lights the band's ground share from the ground cells beside it
+        // (GiCacheShaders texelSurface). In bits 16-23 of the surface target's z in eighths (0..31.875 units): a fillet pixel keeps no metal's
+        // specular there, the band is sand.
         float atmoFilletDrop = 0.0;
         // How much of a fillet pixel's indirect light is the ground's, the rest the face's (tobIndirectShare): the radiance cache takes the
         // two apart and mixes them by it (GiCacheShaders texelSurface). In bits 24-31 of the surface target's z.
@@ -896,7 +897,7 @@ static class AtmosphereShaders
                 uint stored = c.b | (giInterior ? 512u : 0u) | ((uint(gloss * 62.0 + 0.5) + 1u) << 10);
                 uint specular = 0u;
                 if (atmoFillet && atmoReceiver != 3)
-                    specular = (uint(clamp(atmoFilletDrop, 0.0, 7.96) * 32.0) << 16) | (uint(clamp(atmoFilletShare, 0.0, 1.0) * 255.0 + 0.5) << 24);
+                    specular = (uint(clamp(atmoFilletDrop, 0.0, 31.875) * 8.0 + 0.5) << 16) | (uint(clamp(atmoFilletShare, 0.0, 1.0) * 255.0 + 0.5) << 24);
                 else if (atmoMetalness > 0.0)
                 {
                     uvec3 s = uvec3(sqrt(clamp(specColour, 0.0, 1.0)) * 255.0 + 0.5);
@@ -931,7 +932,7 @@ static class AtmosphereShaders
                 // of the sky in a shut room.
                 uint specular = 0u;
                 if (atmoFillet && atmoReceiver != 3)
-                    specular = (uint(clamp(atmoFilletDrop, 0.0, 7.96) * 32.0) << 16) | (uint(clamp(atmoFilletShare, 0.0, 1.0) * 255.0 + 0.5) << 24);
+                    specular = (uint(clamp(atmoFilletDrop, 0.0, 31.875) * 8.0 + 0.5) << 16) | (uint(clamp(atmoFilletShare, 0.0, 1.0) * 255.0 + 0.5) << 24);
                 else if (glossStored && atmoMetalness > 0.0)
                 {
                     uvec3 s = uvec3(sqrt(clamp(specColour, 0.0, 1.0)) * 255.0 + 0.5);

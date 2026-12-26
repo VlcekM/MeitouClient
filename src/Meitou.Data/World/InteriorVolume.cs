@@ -74,6 +74,46 @@ public sealed record InteriorVolume(string PlacementId, Vector2[] Footprint, flo
     public bool ShellHoldsRooms { get; init; }
 
     /// <summary>
+    /// Bitmask of building floors (0..31) on which the building's <c>interior</c> list draws at least one render mesh: floors with a 0 bit hold
+    /// their room slabs in the exterior <c>parts</c> list (such as the Ancient Lab's upper floors 1 and 2).
+    /// </summary>
+    public uint InteriorMeshFloors { get; init; }
+
+    /// <summary>
+    /// Whether an exterior-shell part on <paramref name="floor"/> with local bounds [<paramref name="localMin"/>, <paramref name="localMax"/>]
+    /// placed by <paramref name="transform"/> holds a covered indoor room floor (either <see cref="ShellHoldsRooms"/> is true, or <c>interior</c>
+    /// draws no mesh on <paramref name="floor"/> while the part's horizontal extent stays inside this volume's footprint and a higher floor or roof
+    /// covers its centre, keeping exterior walls, ledges and walkable roofs outside). Non-blocking on the render thread: warms floor collision in
+    /// the background.
+    /// </summary>
+    public bool ShellHoldsFloor(int floor, in Matrix4x4 transform, Vector3 localMin, Vector3 localMax)
+    {
+        if (ShellHoldsRooms) return true;
+        if (floor < 0 || (InteriorMeshFloors & (1u << Math.Min(floor, 31))) != 0) return false;
+        if (_floors is null) return false;
+
+        var mid = (localMin + localMax) * 0.5f;
+        var half = (localMax - localMin) * 0.49f;
+        var c = Vector3.Transform(mid, transform);
+        var px = Vector3.Transform(new Vector3(mid.X + half.X, mid.Y, mid.Z), transform);
+        var nx = Vector3.Transform(new Vector3(mid.X - half.X, mid.Y, mid.Z), transform);
+        var pz = Vector3.Transform(new Vector3(mid.X, mid.Y, mid.Z + half.Z), transform);
+        var nz = Vector3.Transform(new Vector3(mid.X, mid.Y, mid.Z - half.Z), transform);
+        if (!ContainsGround(c.X, c.Z) || !ContainsGround(px.X, px.Z) || !ContainsGround(nx.X, nx.Z)
+            || !ContainsGround(pz.X, pz.Z) || !ContainsGround(nz.X, nz.Z))
+            return false;
+
+        if (!_floors.IsValueCreated)
+        {
+            if (Interlocked.Exchange(ref _warmingCover, 1) == 0)
+                ThreadPool.UnsafeQueueUserWorkItem(static s => Warm((Lazy<FloorSurfaces>)s!), _floors);
+            return false;
+        }
+
+        return _floors.Value.LowestAboveFloor(c.X, c.Z, c.Y + CoverClearance, floor) is not null;
+    }
+
+    /// <summary>
     /// A building whose <c>interior</c> list is empty or starts with a part that has neither a <c>phs or mesh</c> nor <c>parts</c>: the game gives
     /// it no real interior (<c>FUN_140551660</c>, <b>Verified</b>; docs/game/pathfinding.md "Interior object and class"), and a body in it meets
     /// the terrain (docs/game/ragdolls.md "Collision groups"). The Ash Dome Ruin, the Ancient Factory and the Metal Warehouse, whose floor the
@@ -624,6 +664,7 @@ public sealed record InteriorVolume(string PlacementId, Vector2[] Footprint, flo
         bool interiorTerrain = building.GetBool("interior terrain");
         bool holdsGround = ground is { } level && interiorTerrain && meshes.Any(m => ReachesUnder(collision, m, node, level));
 
+        uint interiorMeshFloors = InteriorMeshFloorsOf(db, building);
         return new InteriorVolume(placementId, hull, yMin, yMax)
         {
             Ambience = building.GetInt("interior ambience"),
@@ -635,7 +676,8 @@ public sealed record InteriorVolume(string PlacementId, Vector2[] Footprint, flo
             InteriorTerrain = interiorTerrain,
             MaskHoldsGround = holdsGround,
             BlankInterior = !HasRealInterior(db, building),
-            ShellHoldsRooms = !building.GetReferences("interior").Any(r => DrawsMesh(db, r.TargetStringId, 0)),
+            ShellHoldsRooms = interiorMeshFloors == 0,
+            InteriorMeshFloors = interiorMeshFloors,
             Node = node,
             _maskCorners = [.. corners],
             _pieces = [.. pieces],
@@ -676,13 +718,25 @@ public sealed record InteriorVolume(string PlacementId, Vector2[] Footprint, flo
     }
 
     /// <summary>
-    /// Whether the part <paramref name="partId"/> or one of its <c>parts</c> (a few levels down) names a render mesh.
+    /// Bitmask of building floors (0..31) on which <paramref name="building"/>'s <c>interior</c> list draws at least one render mesh.
     /// </summary>
-    static bool DrawsMesh(GameDatabase db, string partId, int depth)
+    static uint InteriorMeshFloorsOf(GameDatabase db, GameRecord building)
     {
-        if (db.Find(partId) is not { } part) return false;
-        if (part.GetPath("phs or mesh").Contains(".mesh", StringComparison.OrdinalIgnoreCase)) return true;
-        return depth < 3 && part.GetReferences("parts").Any(r => DrawsMesh(db, r.TargetStringId, depth + 1));
+        uint mask = 0;
+        foreach (var r in building.GetReferences("interior")) CollectMeshFloors(db, r.TargetStringId, 0, ref mask);
+        return mask;
+    }
+
+    /// <summary>
+    /// Walks <paramref name="partId"/> and its <c>parts</c> (a few levels down), setting the floor bit of each part that names a render mesh.
+    /// </summary>
+    static void CollectMeshFloors(GameDatabase db, string partId, int depth, ref uint mask)
+    {
+        if (db.Find(partId) is not { } part) return;
+        if (part.GetPath("phs or mesh").Contains(".mesh", StringComparison.OrdinalIgnoreCase))
+            mask |= 1u << Math.Clamp(part.GetInt("building floor"), 0, 31);
+        if (depth < 3)
+            foreach (var r in part.GetReferences("parts")) CollectMeshFloors(db, r.TargetStringId, depth + 1, ref mask);
     }
 
     /// <summary>

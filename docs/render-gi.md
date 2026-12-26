@@ -133,8 +133,13 @@ The floor is capped at luminance 0.6 (`InteriorFloorCap`), its hue fading to gre
 that does not face the upright through the building's origin (an outer wall) and every face turned up (a plinth, a ledge, the top of a wall the
 view cuts) are the street's, lit as the outside (no bit 9, surface bit 30: the traced sun's rays pass what the view hides, `TracedSunShaders`).
 A building whose rooms are its shell (`InteriorVolume.ShellHoldsRooms`: an interior mask and an `interior` list that draws nothing, the list in
-its doc, **Verified** by a scan of the merged records) keeps its faces turned up in the room (the instance's three quarters): **Observed** (issue
-#1027, the Ash Dome at floor 0) as the street's, its floor took the dark dome's outdoor probes in full and was black at any hour.
+its doc, **Verified** by a scan of the merged records), or a floor missing from `InteriorVolume.InteriorMeshFloors` whose shell part stays within
+the interior footprint and has a higher floor or roof above its centre (`InteriorVolume.ShellHoldsFloor`, skipping `is unwalkable roof`,
+`FloorSurfaces.LowestAboveFloor`: e.g. Ancient Lab `5312-TwoStorey.mod`, where `LIST interior` draws floor 0 only and floors 1 and 2 sit in
+`LIST parts` while exterior wall rings and ledges extend outside the trigger footprint, **Verified** against the game's records and mesh bounds),
+keeps its faces turned up in the room (the instance's three quarters): **Observed** (issue #1027, the Ash Dome at floor 0; Mourn's Ancient Lab
+`34.46:103564-Newwworld-INGAME` at 15:00, floors 1 and 2, hybrid and probe GI) as the street's, floor 1 bypassed the hidden upper floors' sun
+shadows and took outdoor probes, and floor 2 leaked outdoor sky in hybrid GI and had a black centre with a bright outdoor-probe rim in probe GI.
 - **Interior hits** (`GeometryRecord.Interior` bit 0, set from `WorldObjectRenderer.RayInterior` = `IndoorFurniture`; bit 1 marks what the floor view hides, which the radiance cache's and the traced sun's rays may pass; traced characters carry their `Live.Interior`; `HIT_INTERIOR` in `HitShadeAt`): a ray's hit on such an object takes its probes' light in full, none of the sky's ambient. The probe trace also treats every hit of the room grid's probes (`GI_ROOM`) as interior; the characters' gather every hit of a ray leaving an indoor character.
 **Observed** (character editor's bar at night, 4 lamps, a hooded character; against a path-traced reference of the same scene, Blender Cycles fed the engine's own geometry, lights and per-pixel materials, local tooling not in the repo; this scene only): before, indoor characters took about 70 % of their ambient from the game's raw sky ambient (the in-shader probe lookup weighed 0.27-0.32 there) and the 4x floor reached them unoccluded. Engine / reference luminance on the room after the weight, the floor and the interior hits: wall 1.0, table 0.9 (2.2 and 1.3 before). Characters: [Characters](#characters). Corners/upper walls read under a quarter of the ambient under the former 4x gain (dark probe-cell blotches).
 
@@ -182,7 +187,7 @@ six passes (`GeometryRecord.Interior` bit 1), preventing cut-away exterior shell
 shadows or flickering wall cells. When an interior cell's ray skips a hidden part and misses all drawn geometry (escaping out a cut-away roof),
 it reads the room probes at the cell's origin (`cachedRoom`, no sky fallback) instead of sampling outdoor sky/probes. **Observed** (the Bughouse's interior, cache toggled): the hidden wall's floor band shrank from
 54,000 pixels to 22,400. Upright terrain-blend fillets (`atmoFillet`, `|nFace.xz| > 0.5`) gather from the surrounding `+Y` ground cells without
-touching them, so dropped fillet points do not pull ground cell centres into flared foundations or below displaced terrain.
+touching them (so dropped fillet points do not pull ground cell centres into flared foundations or below displaced terrain), always populate their own face cell (`pFace`, `nFace`), and let whichever side has cache coverage carry the other's missing confidence instead of leaking coarse probes.
 Size `FinestCell` 4 units, doubled per level so a cell keeps about 1/`CellsPerHeight` (96) of the view's height at its eye distance (the whole view's angle, so screenshot
 tiles agree); the next coarser level blends in over the top 40 % of each level's distances, the second-nearest axis within 0.2 of the diagonal. Out to `Range` 14000, about where the traced coarse terrain may end; the cells keep their size on the screen, so the distance adds only the part of the picture it covers.
 Per frame (`gi cache`): **evict** slots no texel touched for 600 frames (120 past half full, 30 past 5/8); **touch**: each low texel of the resolve (same pixel; the flat
