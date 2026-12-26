@@ -3423,17 +3423,18 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
 
     /// <summary>
     /// A walker's step that would cross a wall (<see cref="CrossesWall"/>), made to keep to its side as the original's agent, which slides along the
-    /// wall it meets (docs/game/pathfinding.md "Walls"): pushed through it, the walker takes its own step alone; its own step crossing a wall that its
-    /// path's leg beside it does not (shoved off its path onto a floor beside it), it slides along the wall. False when that slide gains nothing
-    /// toward its next point: it stands and asks for the path again from where it is, as the original's agent off its path's faces does. A step
-    /// whose leg crosses the wall too is made as before, and so is a fighter's footwork (engine choices: the walls within <c>SnapRange</c> of the
-    /// walker's height take in the ground beside a stair, which the path walks over; footwork keeps #923's edge band).
+    /// wall it meets (docs/game/pathfinding.md "Walls"): a steering fighter keeps a step over a connected surface (a stair over a lower ground edge)
+    /// and otherwise slides along the wall (<see cref="SteerOffTheWall"/>); a path walker pushed through a wall takes its own step alone, and when
+    /// that crosses a wall its path's leg beside it does not (shoved off its path onto a floor beside it), it slides along the wall. False when that
+    /// slide gains nothing toward its next point (or nothing at all while steering): it stands and, on a path, asks for the path again from where it
+    /// is, as the original's agent off its path's faces does. A path step whose leg crosses the wall too is made as before (engine choice: the walls
+    /// within <c>SnapRange</c> of the walker's height take in the ground beside a stair, which the path walks over).
     /// </summary>
     static bool OffTheWall(IWalkability walk, Vector3 from, in CharacterHot n, CharacterCold cold, ref StepState s, ref Vector2 step, float dt)
     {
-        if (s.Steering) return true;
-
         var own = s.Dir * s.Speed * dt;
+        if (s.Steering) return SteerOffTheWall(walk, from, own, ref step);
+
         if (step != own && !CrossesWall(walk, from, own))
         {
             step = own;
@@ -3444,6 +3445,26 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
 
         var slid = walk.Slide(from, own, CutClearance);
         if (Vector2.Dot(slid, new Vector2(next.X - from.X, next.Z - from.Z)) <= 0) return false;
+
+        step = slid;
+        return true;
+    }
+
+    /// <summary>
+    /// A steering fighter's step that crosses a wall (<see cref="CrossesWall"/>): allowed when it walks across a connected surface (e.g. a stair over
+    /// a lower ground edge within <c>SnapRange</c>); otherwise slid along the wall with <see cref="CutClearance"/> (falling back to the unpushed step
+    /// <paramref name="own"/> when the push pins it dead-on), so combat footwork and separation cannot push fighters through thin walls or into the
+    /// edge band behind them.
+    /// </summary>
+    static bool SteerOffTheWall(IWalkability walk, Vector3 from, Vector2 own, ref Vector2 step)
+    {
+        float tx = from.X + step.X, tz = from.Z + step.Y;
+        if (walk.TryStand(tx, tz, from.Y, out float ty) && walk.IsOnSurface(tx, tz, ty) && walk.LineOfSight(from, new Vector3(tx, ty, tz)))
+            return true;
+
+        var slid = walk.Slide(from, step, CutClearance);
+        if (slid.LengthSquared() <= 1e-8f && step != own) slid = walk.Slide(from, own, CutClearance);
+        if (slid.LengthSquared() <= 1e-8f) return false;
 
         step = slid;
         return true;
