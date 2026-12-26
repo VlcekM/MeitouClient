@@ -62,6 +62,27 @@ internal enum MarketCategory
 }
 
 /// <summary>
+/// Filters items in <see cref="OverviewMarketTab"/>'s left-hand browser by active order side.
+/// </summary>
+internal enum MarketListingFilter
+{
+    /// <summary>
+    /// Show items regardless of whether they have sell or buy orders.
+    /// </summary>
+    All,
+
+    /// <summary>
+    /// Show only items with at least one active sell order.
+    /// </summary>
+    Selling,
+
+    /// <summary>
+    /// Show only items with at least one active buy order.
+    /// </summary>
+    Buying,
+}
+
+/// <summary>
 /// One item entry in the Market tab's left-hand browser with live sell and buy order counts.
 /// </summary>
 internal readonly record struct MarketBrowserItem(string Record, string Name, MarketCategory Category, int SellOrders, int BuyOrders,
@@ -206,7 +227,8 @@ internal sealed class MarketBrowserCatalog
     /// Builds categorized browser items and per-item order rows from <paramref name="snapshot"/> and <paramref name="db"/>.
     /// </summary>
     public (List<MarketCategoryGroup> Groups, Dictionary<string, List<MarketOrderRow>> OrdersByItem, Dictionary<string, MarketBrowserItem> ItemsById)
-        Build(GameDatabase? db, WorldSnapshot snapshot, Vector3 cameraTarget, string search, bool onlyListed)
+        Build(GameDatabase? db, WorldSnapshot snapshot, Vector3 cameraTarget, string search, bool onlyListed,
+            MarketListingFilter listingFilter = MarketListingFilter.All)
     {
         EnsureBaseCatalog(db);
 
@@ -215,7 +237,7 @@ internal sealed class MarketBrowserCatalog
         IndexListings(snapshot.MarketListings, snapshot.PlayerShops, cameraTarget, ordersByItem, tallies);
 
         var itemsById = BuildItemIndex(db, tallies);
-        var groups = GroupItems(itemsById.Values, search.Trim(), onlyListed);
+        var groups = GroupItems(itemsById.Values, search.Trim(), onlyListed, listingFilter);
         return (groups, ordersByItem, itemsById);
     }
 
@@ -346,14 +368,16 @@ internal sealed class MarketBrowserCatalog
     }
 
     /// <summary>
-    /// Filters <paramref name="allItems"/> by <paramref name="onlyListed"/> and <paramref name="needle"/>, then groups them into ordered categories.
+    /// Filters <paramref name="allItems"/> by <paramref name="onlyListed"/>, <paramref name="listingFilter"/>, and <paramref name="needle"/>,
+    /// then groups them into ordered categories.
     /// </summary>
-    static List<MarketCategoryGroup> GroupItems(IEnumerable<MarketBrowserItem> allItems, string needle, bool onlyListed)
+    static List<MarketCategoryGroup> GroupItems(IEnumerable<MarketBrowserItem> allItems, string needle, bool onlyListed,
+        MarketListingFilter listingFilter)
     {
         var buckets = new Dictionary<MarketCategory, List<MarketBrowserItem>>();
         foreach (var item in allItems)
         {
-            if (onlyListed && !item.HasOrders) continue;
+            if (!MatchesListingFilter(item, onlyListed, listingFilter)) continue;
             if (needle.Length > 0 && !MatchesItem(item, needle)) continue;
 
             if (!buckets.TryGetValue(item.Category, out var list))
@@ -383,6 +407,16 @@ internal sealed class MarketBrowserCatalog
 
         return groups;
     }
+
+    /// <summary>
+    /// Returns whether <paramref name="item"/> passes the browser's listed-only and order-side filters.
+    /// </summary>
+    static bool MatchesListingFilter(MarketBrowserItem item, bool onlyListed, MarketListingFilter listingFilter) => listingFilter switch
+    {
+        MarketListingFilter.Selling => item.SellOrders > 0,
+        MarketListingFilter.Buying => item.BuyOrders > 0,
+        _ => !onlyListed || item.HasOrders,
+    };
 
     /// <summary>
     /// Returns whether <paramref name="item"/> matches <paramref name="needle"/> on its name or category label.

@@ -60,6 +60,11 @@ internal sealed class OverviewMarketTab
     bool _onlyListed = true;
 
     /// <summary>
+    /// Left-pane item browser order-side filter (All by default, Selling, or Buying).
+    /// </summary>
+    MarketListingFilter _listingFilter = MarketListingFilter.All;
+
+    /// <summary>
     /// Selected item record id in the left browser, or empty when none is selected.
     /// </summary>
     string _selectedItem = "";
@@ -191,7 +196,8 @@ internal sealed class OverviewMarketTab
         if (!MarketTab.Available(snapshot)) return;
 
         var camTarget = player.Session.Camera.Current.Target;
-        var (groups, ordersByItem, itemsById) = _catalog.Build(player.GameDb?.Invoke(), snapshot, camTarget, _itemSearch, _onlyListed);
+        var (groups, ordersByItem, itemsById) = _catalog.Build(player.GameDb?.Invoke(), snapshot, camTarget, _itemSearch, _onlyListed,
+            _listingFilter);
         ResolveSelection(groups, itemsById, snapshot.HouseListings);
 
         float gap = 12f * s;
@@ -215,7 +221,7 @@ internal sealed class OverviewMarketTab
 
     /// <summary>
     /// Draws the left-hand item browser: search bar, special Houses category at the top, collapsible item categories with icon previews and
-    /// sell/buy counts, and the "Show only listed" footer checkbox.
+    /// sell/buy counts, and the footer with the order-side toggle and "Show only listed" checkbox.
     /// </summary>
     void DrawBrowserPane(KitCanvas canvas, PlayerInterface player, IReadOnlyList<HouseMarketListing> houses, List<MarketCategoryGroup> groups,
         UiRect paneR, float s)
@@ -228,7 +234,7 @@ internal sealed class OverviewMarketTab
         _itemSearch = MeitouPanelHelpers.DrawSearchBox(canvas, KitMotion.Id(BaseId + 1u), KitMotion.Id(BaseId + 2u), searchR, _itemSearch,
             Loc.Tr("Search items..."), s);
 
-        float footerH = 34f * s;
+        float footerH = 62f * s;
         float footerY = paneR.Y + paneR.Height - footerH;
         canvas.Rule(paneR.X + pad, footerY, paneR.Width - pad * 2f, soft: true);
         DrawBrowserFooter(canvas, new UiRect(paneR.X + pad, footerY + 2f * s, paneR.Width - pad * 2f, footerH - 4f * s), s);
@@ -291,7 +297,9 @@ internal sealed class OverviewMarketTab
         else if (rows.Count == 0)
         {
             float px = 11.5f * s;
-            string empty = needle.Length > 0 ? Loc.Tr("No matching items.") : Loc.Tr("Nothing for sale.");
+            string empty = needle.Length > 0 || _listingFilter == MarketListingFilter.Buying
+                ? Loc.Tr("No matching items.")
+                : Loc.Tr("Nothing for sale.");
             canvas.Renderer.DrawText(canvas.Renderer.FitText(empty, innerR.Width, px), innerR.X + 4f * s, y + 6f * s, px,
                 canvas.Tokens.GreyedBright);
         }
@@ -454,26 +462,78 @@ internal sealed class OverviewMarketTab
     }
 
     /// <summary>
-    /// Draws the bottom footer with the "Show only listed" checkbox.
+    /// Draws the bottom footer with the three-state order-side toggle (All / For sale / Buy orders) and the "Show only listed" checkbox.
     /// </summary>
     void DrawBrowserFooter(KitCanvas canvas, UiRect r, float s)
     {
+        float toggleH = 24f * s;
+        float rowGap = 5f * s;
+        var toggleR = new UiRect(r.X, r.Y + 4f * s, r.Width, toggleH);
+        DrawListingFilterToggle(canvas, toggleR, s);
+
+        float checkY = toggleR.Y + toggleH + rowGap;
+        float checkH = MathF.Max(18f * s, r.Y + r.Height - checkY);
         float boxSz = 16f * s;
-        var boxR = new UiRect(r.X + 2f * s, r.Y + (r.Height - boxSz) * 0.5f, boxSz, boxSz);
+        var boxR = new UiRect(r.X + 2f * s, checkY + (checkH - boxSz) * 0.5f, boxSz, boxSz);
         bool toggled = canvas.TickBox(KitMotion.Id(BaseId + 0x05u), boxR, _onlyListed);
 
         string label = Loc.Tr("Show only listed");
         float px = 11.5f * s;
         float lblX = boxR.X + boxSz + 8f * s;
         float lblW = MathF.Max(20f, r.X + r.Width - lblX);
-        var lblR = new UiRect(lblX, r.Y, lblW, r.Height);
+        var lblR = new UiRect(lblX, checkY, lblW, checkH);
         var (hov, _, lblClicked, _, _) = canvas.Input.Interact(KitMotion.Id(BaseId + 0x06u), lblR, focusable: false);
 
-        float ty = r.Y + (r.Height - canvas.Renderer.LineHeight(px)) * 0.5f;
+        float ty = checkY + (checkH - canvas.Renderer.LineHeight(px)) * 0.5f;
         var ink = hov ? canvas.Tokens.PaperLight : canvas.Tokens.Main;
         canvas.Renderer.DrawText(canvas.Renderer.FitText(label, lblW, px), lblX, ty, px, ink);
 
         if (toggled || lblClicked) _onlyListed = !_onlyListed;
+    }
+
+    /// <summary>
+    /// Draws the three-state All / For sale / Buy orders toggle inside <paramref name="r"/>, sizing segments proportionally to fit longer
+    /// translations.
+    /// </summary>
+    void DrawListingFilterToggle(KitCanvas canvas, UiRect r, float s)
+    {
+        float gap = 4f * s;
+        float fontPx = 10.5f * s;
+        float padX = 12f * s;
+
+        ReadOnlySpan<(MarketListingFilter Filter, string Label)> options =
+        [
+            (MarketListingFilter.All, Loc.Tr("All")),
+            (MarketListingFilter.Selling, Loc.Tr("For sale")),
+            (MarketListingFilter.Buying, Loc.Tr("Buy orders")),
+        ];
+
+        Span<float> widths = stackalloc float[options.Length];
+        float naturalSum = 0f;
+        for (int i = 0; i < options.Length; i++)
+        {
+            widths[i] = canvas.Renderer.MeasureText(options[i].Label, fontPx) + padX;
+            naturalSum += widths[i];
+        }
+
+        float availW = MathF.Max(30f, r.Width - gap * (options.Length - 1));
+        float extra = availW - naturalSum;
+        float x = r.X;
+        for (int i = 0; i < options.Length; i++)
+        {
+            float w = extra >= 0f
+                ? widths[i] + extra / options.Length
+                : widths[i] * (availW / naturalSum);
+            var btnR = new UiRect(x, r.Y, w, r.Height);
+            bool selected = _listingFilter == options[i].Filter;
+            var (clicked, _, _, drawR, textCol) = canvas.ForgedButtonFrame(KitMotion.Id(BaseId + 0x08u, i), btnR, selected: selected);
+            string fitted = canvas.Renderer.FitText(options[i].Label, MathF.Max(8f, drawR.Width - 6f * s), fontPx);
+            canvas.DrawCenteredText(fitted, drawR, fontPx, textCol);
+
+            if (clicked) _listingFilter = options[i].Filter;
+
+            x += w + gap;
+        }
     }
 
     #endregion
