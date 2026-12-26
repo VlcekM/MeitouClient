@@ -13506,3 +13506,27 @@ msgstr "LibreTranslate 서버 주소입니다. 이 컴퓨터의 서버라면 비
 
 msgid "The service's address. Empty for its own."
 msgstr "서비스 주소입니다. 기본 주소라면 비워 둡니다."
+
+msgid "{1} (translated): "
+msgstr "{1} (번역됨): "
+
+msgid "Translated by Google Translate. Original: {1}"
+msgstr "Google 번역으로 번역됨. 원문: {1}"
+
+msgid "Machine translated. Original: {1}"
+msgstr "기계 번역. 원문: {1}"
+
+msgid "This server machine-translates chat between languages. To keep your messages from being sent to its translation service, turn off Translate my chat messages in the Interface settings."
+msgstr "이 서버는 언어 간에 채팅을 기계 번역합니다. 내 메시지가 번역 서비스로 보내지지 않게 하려면 인터페이스 설정에서 내 채팅 메시지 번역을 끄세요."
+
+msgid "Translate my chat messages"
+msgstr "내 채팅 메시지 번역"
+
+msgid "On a server that translates chat, your messages may be sent to its translation service so players of other languages can read them. Off, they are never sent and others read them as you wrote them."
+msgstr "채팅을 번역하는 서버에서는 다른 언어의 플레이어가 읽을 수 있도록 내 메시지가 그 번역 서비스로 보내질 수 있습니다. 끄면 절대 보내지지 않고, 다른 사람은 내가 쓴 그대로 읽습니다."
+
+msgid "Show chat translations"
+msgstr "채팅 번역 표시"
+
+msgid "On a server that translates chat, other players' messages in another language are shown translated into the game's language. Point at the sender's name to read the original."
+msgstr "채팅을 번역하는 서버에서는 다른 언어로 된 다른 플레이어의 메시지가 게임 언어로 번역되어 표시됩니다. 보낸 사람 이름을 가리키면 원문을 읽을 수 있습니다."

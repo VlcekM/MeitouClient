@@ -265,7 +265,7 @@ internal static class ChatRows
             return;
         }
 
-        string tag = ChatInk.Letter(topic, entry.CustomChannelName), name = entry.Sender + ": ";
+        string tag = ChatInk.Letter(topic, entry.CustomChannelName), name = ChatInk.NameLabel(entry);
         string head = tag + time + name;
         string full = head + entry.Text;
         var mentions = entry.Mentions.Select(m => m with { Start = head.Length + m.Start }).ToList();
@@ -293,7 +293,7 @@ internal static class ChatRows
     static void AddShout(MeitouUiRenderer renderer, List<ChatRow> rows, ChatEntry entry, ChatTopic topic, string time, int index, float width,
         float px)
     {
-        string tag = ChatInk.Letter(topic, entry.CustomChannelName), name = entry.Sender + ": ";
+        string tag = ChatInk.Letter(topic, entry.CustomChannelName), name = ChatInk.NameLabel(entry);
         float textPx = px * ShoutScale;
         float bold = BoldOffset(textPx);
         float headW = renderer.MeasureMonoText(tag + time, px) + renderer.MeasureText(name, px);

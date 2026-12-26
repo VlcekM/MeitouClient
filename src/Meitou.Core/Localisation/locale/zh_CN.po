@@ -14313,3 +14313,27 @@ msgstr "LibreTranslate 服务器的地址。本机上的服务器留空（{1}）
 
 msgid "The service's address. Empty for its own."
 msgstr "服务的地址。使用其默认地址则留空。"
+
+msgid "{1} (translated): "
+msgstr "{1}（译）： "
+
+msgid "Translated by Google Translate. Original: {1}"
+msgstr "由 Google 翻译翻译。原文：{1}"
+
+msgid "Machine translated. Original: {1}"
+msgstr "机器翻译。原文：{1}"
+
+msgid "This server machine-translates chat between languages. To keep your messages from being sent to its translation service, turn off Translate my chat messages in the Interface settings."
+msgstr "此服务器会在不同语言之间机器翻译聊天。若不想让你的消息发送到它的翻译服务，请在界面设置中关闭“翻译我的聊天消息”。"
+
+msgid "Translate my chat messages"
+msgstr "翻译我的聊天消息"
+
+msgid "On a server that translates chat, your messages may be sent to its translation service so players of other languages can read them. Off, they are never sent and others read them as you wrote them."
+msgstr "在会翻译聊天的服务器上，你的消息可能会发送到它的翻译服务，让其他语言的玩家能读懂。关闭后，消息绝不会被发送，其他人看到的就是你写的原文。"
+
+msgid "Show chat translations"
+msgstr "显示聊天翻译"
+
+msgid "On a server that translates chat, other players' messages in another language are shown translated into the game's language. Point at the sender's name to read the original."
+msgstr "在会翻译聊天的服务器上，其他玩家用别的语言写的消息会翻译成游戏语言显示。把指针移到发送者的名字上即可查看原文。"

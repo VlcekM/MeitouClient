@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using Meitou.Simulation.Player;
+using Meitou.Simulation.Replication.Protocol;
 using Meitou.Simulation.Replication.Transport;
 
 namespace Meitou.Simulation.Replication.Hub;
@@ -200,6 +201,16 @@ sealed class HubClient(IConnection connection)
     /// connection, not the seat, as <see cref="IsHost"/>.
     /// </summary>
     public bool IsAdmin { get; set; }
+
+    /// <summary>
+    /// The language the client reads chat in (a locale code such as <c>de_DE</c>; "" not told), for chat translation (tick thread).
+    /// </summary>
+    public string ChatLanguage { get; set; } = "";
+
+    /// <summary>
+    /// The player's chat translation choices (tick thread); both until told otherwise, so a player opts out.
+    /// </summary>
+    public ChatTranslationChoice ChatTranslation { get; set; } = ChatTranslationChoice.Both;
 
     /// <summary>
     /// The round trip to the client in milliseconds, as the client measured it with its pings (smoothed); -1 until it reports one.

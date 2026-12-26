@@ -258,6 +258,9 @@ sealed class HubInbound(HubSettings settings, HubStats stats, CommandWire wire, 
             case ClientMessage.ChatChannelAction:
                 ChatChannelAction(client);
                 break;
+            case ClientMessage.ChatTranslation:
+                (client.ChatLanguage, client.ChatTranslation) = HubProtocol.ReadChatTranslation(_reader);
+                break;
             case ClientMessage.Voice:
                 Voice(world, client);
                 break;

@@ -687,6 +687,22 @@ sealed class GamePages(SettingsMenu menu)
         result.Add(new("Chat pings",
             "A multiplayer chat message with @ and your name plays a sound and flashes the chat. Off, only an admin's still does.",
             Toggle: new("Chat pings", () => menu.Config.ChatPings, v => menu.Player.Chat.Pings.Enabled = menu.Config.ChatPings = v, OnOff: true)));
+        result.Add(new("Translate my chat messages",
+            "On a server that translates chat, your messages may be sent to its translation service so players of other languages can read them. "
+            + "Off, they are never sent and others read them as you wrote them.",
+            Toggle: new("Translate my chat messages", () => menu.Config.ChatTranslateMine, v =>
+            {
+                menu.Config.ChatTranslateMine = v;
+                Multiplayer.ChatTranslationChoices.Use(menu.Config);
+            }, OnOff: true)));
+        result.Add(new("Show chat translations",
+            "On a server that translates chat, other players' messages in another language are shown translated into the game's language. "
+            + "Point at the sender's name to read the original.",
+            Toggle: new("Show chat translations", () => menu.Config.ChatShowTranslations, v =>
+            {
+                menu.Config.ChatShowTranslations = v;
+                Multiplayer.ChatTranslationChoices.Use(menu.Config);
+            }, OnOff: true)));
         result.Add(new("Low video memory warning",
             "The warning at the top left when video memory runs low. Off, the game still lowers the draw distances to fit, without telling you.",
             Toggle: new("Low video memory warning", () => menu.Config.MemoryWarning,

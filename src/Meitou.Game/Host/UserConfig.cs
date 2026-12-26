@@ -629,6 +629,16 @@ sealed class UserConfig
     /// </summary>
     public bool ChatPings { get; set; } = true;
     /// <summary>
+    /// Whether this player's chat lines may be sent to a server's translation service for players of other languages (Interface settings, default
+    /// on; docs/replication.md "Chat translation").
+    /// </summary>
+    public bool ChatTranslateMine { get; set; } = true;
+    /// <summary>
+    /// Whether a server that translates chat sends this player translations of others' lines into the game's language (Interface settings,
+    /// default on).
+    /// </summary>
+    public bool ChatShowTranslations { get; set; } = true;
+    /// <summary>
     /// Whether the multiplayer chat panel is collapsed to its compact toggle button (both UIs; default expanded).
     /// </summary>
     public bool ChatCollapsed { get; set; }

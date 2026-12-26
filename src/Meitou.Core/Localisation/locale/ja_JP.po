@@ -13506,3 +13506,27 @@ msgstr "LibreTranslate サーバーのアドレス。このコンピューター
 
 msgid "The service's address. Empty for its own."
 msgstr "サービスのアドレス。既定のアドレスなら空のままにします。"
+
+msgid "{1} (translated): "
+msgstr "{1}（翻訳）: "
+
+msgid "Translated by Google Translate. Original: {1}"
+msgstr "Google 翻訳による翻訳。原文: {1}"
+
+msgid "Machine translated. Original: {1}"
+msgstr "機械翻訳。原文: {1}"
+
+msgid "This server machine-translates chat between languages. To keep your messages from being sent to its translation service, turn off Translate my chat messages in the Interface settings."
+msgstr "このサーバーはチャットを言語間で機械翻訳します。自分のメッセージを翻訳サービスに送らないようにするには、インターフェース設定で「自分のチャットメッセージを翻訳」をオフにしてください。"
+
+msgid "Translate my chat messages"
+msgstr "自分のチャットメッセージを翻訳"
+
+msgid "On a server that translates chat, your messages may be sent to its translation service so players of other languages can read them. Off, they are never sent and others read them as you wrote them."
+msgstr "チャットを翻訳するサーバーでは、他の言語のプレイヤーが読めるように、あなたのメッセージがその翻訳サービスに送られることがあります。オフにすると送られず、他の人はあなたが書いたとおりに読みます。"
+
+msgid "Show chat translations"
+msgstr "チャットの翻訳を表示"
+
+msgid "On a server that translates chat, other players' messages in another language are shown translated into the game's language. Point at the sender's name to read the original."
+msgstr "チャットを翻訳するサーバーでは、他の言語で書かれた他のプレイヤーのメッセージがゲームの言語に翻訳されて表示されます。送信者の名前にポインターを合わせると原文を読めます。"

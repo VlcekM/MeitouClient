@@ -190,6 +190,12 @@ public sealed class ReplicaLink : IDisposable
     public event Action<ChatLine>? ChatReceived;
 
     /// <summary>
+    /// Raised on the pumping thread for each translation of a chat line the server sent (docs/replication.md "Chat translation"): the line's
+    /// <see cref="ChatLine.Id"/>, the text and the service that made it.
+    /// </summary>
+    public event Action<(uint Id, string Text, Meitou.Translation.TranslatorKind By)>? ChatTranslatedReceived;
+
+    /// <summary>
     /// Raised on the pumping thread when the server refused a chat message of this connection.
     /// </summary>
     public event Action<ChatRefusal>? ChatRefused;
@@ -398,6 +404,9 @@ public sealed class ReplicaLink : IDisposable
                 case ServerMessage.Chat:
                     ChatReceived?.Invoke(HubProtocol.ReadChatLine(_reader));
                     return false;
+                case ServerMessage.ChatTranslated:
+                    ChatTranslatedReceived?.Invoke(HubProtocol.ReadChatTranslated(_reader));
+                    return false;
                 case ServerMessage.ChatRefused:
                     ChatRefused?.Invoke((ChatRefusal)_reader.ReadByte());
                     return false;
@@ -594,6 +603,19 @@ public sealed class ReplicaLink : IDisposable
         {
             _writer.Reset();
             HubProtocol.WriteChat(_writer, channel, text, customChannelId);
+            return _connection.TrySend(_writer.Written);
+        }
+    }
+
+    /// <summary>
+    /// Sends the player's chat translation choices (<see cref="ClientMessage.ChatTranslation"/>): the language they read and what they allow.
+    /// </summary>
+    public bool SendChatTranslation(string language, ChatTranslationChoice choice)
+    {
+        lock (_sendGate)
+        {
+            _writer.Reset();
+            HubProtocol.WriteChatTranslation(_writer, language, choice);
             return _connection.TrySend(_writer.Written);
         }
     }

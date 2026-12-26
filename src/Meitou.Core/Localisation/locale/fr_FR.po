@@ -13514,3 +13514,27 @@ msgstr "L'adresse du serveur LibreTranslate. Vide pour un serveur sur cet ordina
 
 msgid "The service's address. Empty for its own."
 msgstr "L'adresse du service. Vide pour la sienne."
+
+msgid "{1} (translated): "
+msgstr "{1} (traduit) : "
+
+msgid "Translated by Google Translate. Original: {1}"
+msgstr "Traduit par Google Traduction. Original : {1}"
+
+msgid "Machine translated. Original: {1}"
+msgstr "Traduction automatique. Original : {1}"
+
+msgid "This server machine-translates chat between languages. To keep your messages from being sent to its translation service, turn off Translate my chat messages in the Interface settings."
+msgstr "Ce serveur traduit automatiquement le chat entre les langues. Pour que tes messages ne soient pas envoyés à son service de traduction, désactive Traduire mes messages de chat dans les réglages de l'interface."
+
+msgid "Translate my chat messages"
+msgstr "Traduire mes messages de chat"
+
+msgid "On a server that translates chat, your messages may be sent to its translation service so players of other languages can read them. Off, they are never sent and others read them as you wrote them."
+msgstr "Sur un serveur qui traduit le chat, tes messages peuvent être envoyés à son service de traduction pour que les joueurs d'autres langues puissent les lire. Désactivé, ils ne sont jamais envoyés et les autres les lisent tels que tu les as écrits."
+
+msgid "Show chat translations"
+msgstr "Afficher les traductions du chat"
+
+msgid "On a server that translates chat, other players' messages in another language are shown translated into the game's language. Point at the sender's name to read the original."
+msgstr "Sur un serveur qui traduit le chat, les messages des autres joueurs dans une autre langue s'affichent traduits dans la langue du jeu. Survole le nom de l'expéditeur pour lire l'original."

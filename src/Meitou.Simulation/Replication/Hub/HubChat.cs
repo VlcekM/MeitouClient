@@ -23,6 +23,11 @@ sealed class HubChat(HubSettings settings, HubModeration moderation, HubStats st
     readonly WireWriter _writer = new(512);
 
     /// <summary>
+    /// The machine translation of players' lines (off unless the server has a translator).
+    /// </summary>
+    internal HubChatTranslation Translation { get; } = new(settings, stats);
+
+    /// <summary>
     /// Optional dedicated operator feed of accepted messages on the tick thread.
     /// </summary>
     internal Action<ChatLine>? Published { get; set; }
@@ -71,9 +76,11 @@ sealed class HubChat(HubSettings settings, HubModeration moderation, HubStats st
             HasMeitou = hasMeitou,
             CustomChannelId = custom?.Id ?? 0,
             CustomChannelName = custom?.Name ?? "",
+            Id = Translation.NextId(),
         };
         Send(message, audience);
         stats.CountChat(line);
+        Translation.Offer(message, client, audience, DateTime.UtcNow);
         string chLabel = custom is not null ? $"Custom({custom.Name})" : channel.ToString();
         Console.WriteLine($"chat      {chLabel} {client.LogName} to {audience.Count}: {line}");
     }
@@ -246,7 +253,11 @@ sealed class HubChat(HubSettings settings, HubModeration moderation, HubStats st
     /// <summary>
     /// Gives the writer's buffer back.
     /// </summary>
-    public void Dispose() => _writer.Dispose();
+    public void Dispose()
+    {
+        _writer.Dispose();
+        Translation.Dispose();
+    }
 
     #endregion
 

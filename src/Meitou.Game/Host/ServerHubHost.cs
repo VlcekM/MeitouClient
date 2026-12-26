@@ -23,6 +23,16 @@ sealed class ServerHubHost : IDisposable
     public const string HostTokenVariable = "MEITOU_HOST_TOKEN";
 
     /// <summary>
+    /// The environment variable holding the chat translation service's key (overrides <c>chatTranslationKey</c> in <c>meitou.server.json</c>).
+    /// </summary>
+    public const string ChatTranslationKeyVariable = "MEITOU_CHAT_TRANSLATION_KEY";
+
+    /// <summary>
+    /// The connection the chat translator sends its requests over, shared for the life of the process.
+    /// </summary>
+    static readonly HttpClient TranslationHttp = new() { Timeout = TimeSpan.FromSeconds(20) };
+
+    /// <summary>
     /// The environment variable holding the admin password a player logs in with to use the cheats (not a command line argument, which log.txt
     /// records).
     /// </summary>
@@ -123,6 +133,9 @@ sealed class ServerHubHost : IDisposable
             MeitouChatHighlight = !options.NoMeitouChatHighlight,
             VoiceEnabled = !options.NoVoice,
             VoiceRadius = options.EffectiveVoiceRadius,
+            ChatTranslator = ChatTranslator(options),
+            ChatTranslationDailyChars = options.ChatTranslationDailyChars,
+            ChatTranslationChannels = options.ChatTranslationChannels,
         };
         _hub = new ReplicationHub(listener, settings, commands) { SoundAssets = new ModSoundAssets(mods), HostActions = hostActions };
         if (options.StopWithHost && settings.HostToken is { Length: > 0 }) _watchdog = new HostWatchdog();
@@ -190,6 +203,25 @@ sealed class ServerHubHost : IDisposable
     /// </summary>
     public static string? ResolveAdminPassword(GameOptions options) =>
         ServerConfigFile.ResolveSecret(AdminPasswordVariable, options.AdminPassword);
+
+    /// <summary>
+    /// The translator of <c>--chat-translation</c> with its key (<see cref="ChatTranslationKeyVariable"/>, else <c>chatTranslationKey</c>); null when
+    /// off, or when Google or Azure has no key (said in the log).
+    /// </summary>
+    static Meitou.Translation.IMachineTranslator? ChatTranslator(GameOptions options)
+    {
+        if (options.ChatTranslation == Meitou.Translation.TranslatorKind.Off) return null;
+
+        string key = ServerConfigFile.ResolveSecret(ChatTranslationKeyVariable, options.ChatTranslationKey) ?? "";
+        var settings = new Meitou.Translation.TranslatorSettings(options.ChatTranslation, options.ChatTranslationUrl, key,
+            options.ChatTranslationRegion);
+        var translator = Meitou.Translation.MachineTranslators.Create(settings, TranslationHttp);
+        string name = Meitou.Translation.TranslatorSettings.NameOf(options.ChatTranslation);
+        Console.WriteLine(translator is null
+            ? $"chat      translation off: {name} needs a key ({ChatTranslationKeyVariable} or chatTranslationKey in meitou.server.json)"
+            : $"chat      translation by {name}, at most {options.ChatTranslationDailyChars} characters a day");
+        return translator;
+    }
 
     /// <summary>
     /// The server's host token: <see cref="HostTokenVariable"/> when set and non-empty, else <see cref="GameOptions.HostToken"/> from

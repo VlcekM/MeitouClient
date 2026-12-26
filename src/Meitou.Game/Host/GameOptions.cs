@@ -420,6 +420,33 @@ sealed class GameOptions
     public float ChatLocalRadius { get; set; } = Data.World.KenshiCamera.LeashRadius;
 
     /// <summary>
+    /// The service that machine-translates chat between the players' languages (<c>--chat-translation</c>, with <c>--listen</c>): off (the
+    /// default), libretranslate, google or azure (docs/replication.md "Chat translation").
+    /// </summary>
+    public Meitou.Translation.TranslatorKind ChatTranslation { get; set; }
+
+    /// <summary>
+    /// The LibreTranslate server (<c>--chat-translation-url</c>; empty: http://localhost:5000) or the Azure endpoint (empty: the global one).
+    /// </summary>
+    public string ChatTranslationUrl { get; set; } = "";
+
+    /// <summary>
+    /// The Azure Translator resource's region (<c>--chat-translation-region</c>); empty for a global resource.
+    /// </summary>
+    public string ChatTranslationRegion { get; set; } = "";
+
+    /// <summary>
+    /// The most characters sent to the translation service a day (<c>--chat-translation-daily-chars</c>; 0: no limit).
+    /// </summary>
+    public long ChatTranslationDailyChars { get; set; } = Simulation.Replication.Hub.HubSettings.DefaultChatTranslationDailyChars;
+
+    /// <summary>
+    /// The chat channels whose lines are translated (<c>--chat-translation-channels</c>; Global and Local by default).
+    /// </summary>
+    public IReadOnlySet<Simulation.Replication.Protocol.ChatChannel> ChatTranslationChannels { get; set; } =
+        ParseChatTranslationChannels("global,local");
+
+    /// <summary>
     /// Disables proximity voice chat on this server (<c>--no-voice</c>, with <c>--listen</c>;
     /// <see cref="Simulation.ServerScaling.VoiceChat"/>).
     /// </summary>
@@ -680,6 +707,12 @@ sealed class GameOptions
     /// <see cref="ServerHubHost.HostTokenVariable"/> overrides it.
     /// </summary>
     public string? HostToken;
+
+    /// <summary>
+    /// The chat translation service's key from <c>meitou.server.json</c> (<c>chatTranslationKey</c>), never from the command line; null when unset.
+    /// <see cref="ServerHubHost.ChatTranslationKeyVariable"/> overrides it.
+    /// </summary>
+    public string? ChatTranslationKey;
     /// <summary>
     /// <c>--title-notice</c>: a text the title shows in a message box when it opens (a connection that failed explains itself there).
     /// </summary>
@@ -1009,6 +1042,13 @@ sealed class GameOptions
           --coop-squad-size <n>      with --server: maximum members in one squad in Co-op mode, 1-2048 (default 20)
           --coop-max-squads <n>      with --server: maximum squads in Co-op mode, 1-2048 (default 10)
           --chat-local-radius <units> with --listen: how far Local chat carries from the speaker, 1-100000 world units (default 2250, the camera leash)
+          --chat-translation <service> with --listen: machine-translate chat between players' languages: off, libretranslate, google or azure
+                                     (default off; the key goes in meitou.server.json chatTranslationKey or MEITOU_CHAT_TRANSLATION_KEY)
+          --chat-translation-url <url> with --listen: the LibreTranslate server (default http://localhost:5000) or the Azure endpoint
+          --chat-translation-region <r> with --listen: the Azure Translator resource's region (default: none, a global resource)
+          --chat-translation-daily-chars <n> with --listen: the most characters sent to the service a day, 0 no limit (default 16000)
+          --chat-translation-channels <names> with --listen: channels translated, comma-separated: global, local, faction, coalition, custom
+                                     (default global,local)
           --no-voice                 with --listen: disable proximity voice chat on this server (default: on)
           --voice-radius <units>     with --listen: how far proximity voice chat carries from the speaker, 1-100000 world units (default: same as --chat-local-radius, 2250)
           --pvp-zone <names>         with --listen: biome groups (comma-separated names or ids) where factions fight without a war (default Bast; off: none)
@@ -1597,6 +1637,21 @@ sealed class GameOptions
             case "--chat-local-radius":
                 g.ChatLocalRadius = ParseChatLocalRadius(Next());
                 break;
+            case "--chat-translation":
+                g.ChatTranslation = ParseChatTranslation(Next());
+                break;
+            case "--chat-translation-url":
+                g.ChatTranslationUrl = ParseChatTranslationUrl(Next());
+                break;
+            case "--chat-translation-region":
+                g.ChatTranslationRegion = Next().Trim();
+                break;
+            case "--chat-translation-daily-chars":
+                g.ChatTranslationDailyChars = ParseChatTranslationDailyChars(Next());
+                break;
+            case "--chat-translation-channels":
+                g.ChatTranslationChannels = ParseChatTranslationChannels(Next());
+                break;
             case "--no-voice":
                 g.NoVoice = true;
                 break;
@@ -1853,6 +1908,56 @@ sealed class GameOptions
     /// <summary>
     /// The radius of <c>--chat-local-radius</c> <paramref name="value"/>: from 1 to <see cref="Simulation.Replication.Hub.HubSettings.MostChatLocalRadius"/>.
     /// </summary>
+    /// <summary>
+    /// <c>--chat-translation</c>: off, libretranslate, google or azure.
+    /// </summary>
+    internal static Meitou.Translation.TranslatorKind ParseChatTranslation(string value)
+    {
+        var kind = Meitou.Translation.TranslatorSettings.KindOf(value.Trim());
+        if (kind != Meitou.Translation.TranslatorKind.Off || value.Trim().Equals("off", StringComparison.OrdinalIgnoreCase)) return kind;
+
+        throw new ArgumentException("--chat-translation must be off, libretranslate, google or azure");
+    }
+
+    /// <summary>
+    /// <c>--chat-translation-url</c>: an http or https address, or empty for the service's default.
+    /// </summary>
+    internal static string ParseChatTranslationUrl(string value)
+    {
+        string url = value.Trim();
+        if (url.Length == 0) return url;
+        if (Uri.TryCreate(url, UriKind.Absolute, out var uri) && uri.Scheme is "http" or "https") return url;
+
+        throw new ArgumentException("--chat-translation-url must be an http or https address");
+    }
+
+    /// <summary>
+    /// <c>--chat-translation-daily-chars</c>: 0 (no limit) up to 100 million.
+    /// </summary>
+    internal static long ParseChatTranslationDailyChars(string value)
+    {
+        long chars = long.Parse(value, CultureInfo.InvariantCulture);
+        if (chars is >= 0 and <= 100_000_000) return chars;
+
+        throw new ArgumentException("--chat-translation-daily-chars must be from 0 to 100000000");
+    }
+
+    /// <summary>
+    /// <c>--chat-translation-channels</c>: comma-separated channel names (global, local, faction, coalition, custom).
+    /// </summary>
+    internal static IReadOnlySet<Simulation.Replication.Protocol.ChatChannel> ParseChatTranslationChannels(string value)
+    {
+        var channels = new HashSet<Simulation.Replication.Protocol.ChatChannel>();
+        foreach (string name in value.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        {
+            if (!Enum.TryParse(name, ignoreCase: true, out Simulation.Replication.Protocol.ChatChannel channel) || !Enum.IsDefined(channel)
+                || int.TryParse(name, out _))
+                throw new ArgumentException($"--chat-translation-channels: unknown channel {name}");
+            channels.Add(channel);
+        }
+        return channels;
+    }
+
     static float ParseChatLocalRadius(string value)
     {
         float radius = float.Parse(value, CultureInfo.InvariantCulture);

@@ -643,7 +643,7 @@ sealed class HubChatChannels(HubSettings settings, HubModeration moderation) : I
     public ChatChannelRoster RosterFor(HubClient client, IReadOnlyList<HubClient> clients)
     {
         string identity = client.PlayerId ?? "";
-        var serverFlags = ChatServerFlags.None;
+        var serverFlags = HubChatTranslation.FlagsOf(settings);
         if (AllowPlayerChannels) serverFlags |= ChatServerFlags.AllowPlayerChannels;
         if (AllowGlobalOptOut) serverFlags |= ChatServerFlags.AllowGlobalOptOut;
         if (IsGlobalMember(identity)) serverFlags |= ChatServerFlags.GlobalJoined;

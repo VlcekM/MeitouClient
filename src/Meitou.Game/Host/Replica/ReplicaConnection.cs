@@ -59,7 +59,18 @@ public readonly record struct ChatArrival(ChatLine? Line, ChatRefusal Refusal)
     /// The world the line arrived in. A message queued across a load belongs in chat history only.
     /// </summary>
     internal long Epoch { get; init; }
+
+    /// <summary>
+    /// A translation of an earlier line (docs/replication.md "Chat translation"); null for a line or a refusal.
+    /// </summary>
+    public ChatTranslatedLine? Translated { get; init; }
 }
+
+/// <summary>
+/// The server's machine translation of chat line <paramref name="Id"/> (<see cref="ChatLine.Id"/>): its <paramref name="Text"/>, made by
+/// <paramref name="By"/>.
+/// </summary>
+public sealed record ChatTranslatedLine(uint Id, string Text, Meitou.Translation.TranslatorKind By);
 
 /// <summary>
 /// A replica's connection to a server (docs/replication.md "Replica session"): the link (UDP or TCP), the receive thread that applies each frame to the
@@ -166,6 +177,7 @@ public sealed class ReplicaConnection : IDisposable
         _link.AdminAnswered += OnAdminAnswered;
         _link.ChatReceived += line => _chat.Enqueue(new ChatArrival(line, default) { Epoch = Latest?.Epoch ?? 0 });
         _link.ChatRefused += refusal => _chat.Enqueue(new ChatArrival(null, refusal));
+        _link.ChatTranslatedReceived += t => _chat.Enqueue(new ChatArrival(null, default) { Translated = new(t.Id, t.Text, t.By) });
         _link.ChatChannelsReceived += _channelRosters.Enqueue;
         _link.ChatChannelNoticeReceived += _channelNotices.Enqueue;
         _link.VoiceReceived += packet => Volatile.Read(ref _onVoice)?.Invoke(packet);
@@ -638,6 +650,11 @@ public sealed class ReplicaConnection : IDisposable
     /// Sends a chat message on custom channel <paramref name="channelId"/>.
     /// </summary>
     public bool SendCustomChat(ushort channelId, string text) => _link.SendCustomChat(channelId, text);
+
+    /// <summary>
+    /// Sends the player's chat translation choices: the language they read chat in and what they allow (docs/replication.md "Chat translation").
+    /// </summary>
+    public bool SendChatTranslation(string language, ChatTranslationChoice choice) => _link.SendChatTranslation(language, choice);
 
     /// <summary>
     /// Sends a custom chat channel action to the server.

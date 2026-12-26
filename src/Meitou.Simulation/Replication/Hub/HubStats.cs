@@ -170,6 +170,11 @@ public sealed class HubStats
     long _chatCharacters;
 
     /// <summary>
+    /// The characters sent to the chat translation service.
+    /// </summary>
+    long _chatTranslatedCharacters;
+
+    /// <summary>
     /// The time the capture of a send took on the tick thread (<see cref="ReplicationCapture.Take"/>).
     /// </summary>
     public Timing Capture { get; } = new();
@@ -256,6 +261,11 @@ public sealed class HubStats
     public long ChatCharacters => Interlocked.Read(ref _chatCharacters);
 
     /// <summary>
+    /// The characters sent to the chat translation service, each target language counting a line again.
+    /// </summary>
+    public long ChatTranslatedCharacters => Interlocked.Read(ref _chatTranslatedCharacters);
+
+    /// <summary>
     /// Clients connected (in any phase).
     /// </summary>
     public int Clients { get; internal set; }
@@ -301,6 +311,11 @@ public sealed class HubStats
     /// Counts the bytes of an events segment queued.
     /// </summary>
     internal void CountEventBytes(int bytes) => Interlocked.Add(ref _eventBytes, bytes);
+
+    /// <summary>
+    /// Counts characters sent to the chat translation service.
+    /// </summary>
+    internal void CountTranslated(long characters) => Interlocked.Add(ref _chatTranslatedCharacters, characters);
 
     /// <summary>
     /// Counts a player's chat line delivered: one line and its code points.
@@ -356,7 +371,7 @@ public sealed class HubStats
             + $"{Sends} sends, {SkippedBusy} skipped, {Abandoned} abandoned, "
             + $"{FramesSent} frames, {FramesHeld} held, {FramesDropped} dropped, strides {Strides()}, commands {CommandsAccepted} taken {CommandsRefused} refused, "
             + $"events {EventBytes / 1024.0:0.0} KB, largest frame {TakeLargestFrame() / 1024.0:0.0} KB, "
-            + $"chat {ChatLines} lines {ChatCharacters} characters{SeatSummary()}");
+            + $"chat {ChatLines} lines {ChatCharacters} characters, {ChatTranslatedCharacters} translated{SeatSummary()}");
     }
 
     /// <summary>

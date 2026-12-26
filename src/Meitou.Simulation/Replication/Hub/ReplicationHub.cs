@@ -209,6 +209,7 @@ public sealed class ReplicationHub : IDisposable
         _voice.Refresh(world, _clients);
         _inbound.Cull(world, _clients);
         foreach (string line in world.TakeAnnouncements()) _chat.AnnounceWorld(_clients, line);
+        _chat.Translation.Deliver();
         Stats.Pump.Add(HubStats.MsSince(start));
 
         _sender.Publish(world, _clients, sendRate);

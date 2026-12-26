@@ -1,6 +1,7 @@
 using Meitou.Data.Parity;
 using Meitou.Data.World;
 using Meitou.Simulation.Player;
+using Meitou.Simulation.Replication.Protocol;
 
 namespace Meitou.Simulation.Replication.Hub;
 
@@ -177,6 +178,26 @@ public sealed record HubSettings
     /// explanatory tooltip (docs/replication.md "Chat"; on by default, off with <c>--no-meitou-chat-highlight</c>).
     /// </summary>
     public bool MeitouChatHighlight { get; init; } = true;
+
+    /// <summary>
+    /// The machine translation service chat lines are translated through (docs/replication.md "Chat translation"); null: no translation.
+    /// </summary>
+    public Meitou.Translation.IMachineTranslator? ChatTranslator { get; init; }
+
+    /// <summary>
+    /// The most characters sent to <see cref="ChatTranslator"/> a day (UTC), each target language counting the line again; 0 no limit.
+    /// </summary>
+    public long ChatTranslationDailyChars { get; init; } = DefaultChatTranslationDailyChars;
+
+    /// <summary>
+    /// <see cref="ChatTranslationDailyChars"/> by default: a month of it stays within Google's free 500,000 characters.
+    /// </summary>
+    public const long DefaultChatTranslationDailyChars = 16_000;
+
+    /// <summary>
+    /// The channels whose lines are translated (Global and Local by default).
+    /// </summary>
+    public IReadOnlySet<ChatChannel> ChatTranslationChannels { get; init; } = new HashSet<ChatChannel> { ChatChannel.Global, ChatChannel.Local };
 
     /// <summary>
     /// The most chat messages a player may send at once before the rate holds them back (<see cref="ChatRefill"/> gives one back).

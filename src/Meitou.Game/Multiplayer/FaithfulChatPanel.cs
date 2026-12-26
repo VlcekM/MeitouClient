@@ -761,7 +761,7 @@ sealed class FaithfulChatPanel(PlayerInterface player)
         if (entry.Topic is not { } topic) return time + text;
 
         string tag = PlayerInterface.Tag(ChatInk.Tag(topic)) + MyGuiColours.Literal(ChatInk.Letter(topic, entry.CustomChannelName));
-        return tag + time + PlayerInterface.Tag(ChatInk.NameOf(entry)) + MyGuiColours.Literal(entry.Sender) + ": " + text;
+        return tag + time + PlayerInterface.Tag(ChatInk.NameOf(entry)) + MyGuiColours.Literal(ChatInk.NameLabel(entry)) + text;
     }
 
     static string TypingCaption(ChatBox chat)
