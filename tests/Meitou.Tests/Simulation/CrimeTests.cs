@@ -1,5 +1,6 @@
 using System.Numerics;
 using CoreMathSharp;
+using Meitou.Data;
 using Meitou.Data.Fcs;
 using Meitou.Data.Gameplay;
 using Meitou.Data.Save;
@@ -257,6 +258,75 @@ public class CrimeTests
         t.World.RunTicks(40);
 
         Assert.Single(t.Events(CrimeEventKind.Booked));
+    }
+
+    /// <summary>
+    /// Goods of a shop picked up into the backpack one after the other stack there, and the stack is marked stolen from the shopkeeper.
+    /// </summary>
+    [Fact]
+    public void Picking_up_stolen_items_into_backpack_stacks_without_losing_stolen_mark()
+    {
+        using var t = new Town();
+        t.World.TakeIntoBackpack = true;
+        var hero = t.PlayerCharacter(O);
+        var resident = t.Npc(City, O + new Vector2(40, 0), name: "shopkeeper");
+        var house = new Meitou.Data.World.TownBuilding("shop", "b", "Shop", new(O.X, 150, O.Y), 0, false, false, [])
+        {
+            Zone = new Meitou.Data.World.ZoneCoordinate(20, 32),
+        };
+        var residentSquad = t.World.Squads.Find(t.Cold(resident).SquadId)!;
+        residentSquad.HomeBuilding = house;
+        t.World.Fixtures.NoteAssigned(house.Key, new SquadTemplate { Id = residentSquad.TemplateId, Name = "Shop" });
+
+        var bag = new ItemInstance
+        {
+            Record = "bag", Name = "Wooden Backpack", Type = FcsRecordType.Container,
+            AttachSlot = (int)Meitou.Data.Characters.AttachSlot.Backpack, Section = "backpack_attach",
+            Contents = new Inventory(8, 5) { StackBonusMinimum = 1, StackBonusMult = 9 },
+        };
+        t.Cold(hero).Inventory!.Items.Add(bag);
+
+        int id1 = t.World.GroundItems.Place(new ItemInstance { Record = "jug", Name = "Water Jug", Type = FcsRecordType.Item, StackLimit = 1 },
+            new(O.X + 2, 150, O.Y), 0, $"{house.Key}/item0", City);
+        int id2 = t.World.GroundItems.Place(new ItemInstance { Record = "jug", Name = "Water Jug", Type = FcsRecordType.Item, StackLimit = 1 },
+            new(O.X + 3, 150, O.Y), 0, $"{house.Key}/item1", City);
+
+        t.Say(new PickUpItemOrder([hero], id1) { Tick = t.World.Tick, Alt = true });
+        t.World.RunTicks(10);
+        t.Say(new PickUpItemOrder([hero], id2) { Tick = t.World.Tick, Alt = true });
+        t.World.RunTicks(10);
+
+        var stacked = Assert.Single(bag.Contents.Items);
+        Assert.Equal("jug", stacked.Record);
+        Assert.Equal(2, stacked.Quantity);
+        Assert.Equal(City, stacked.StolenFrom);
+        Assert.Equal(resident, stacked.Owner);
+    }
+
+    /// <summary>
+    /// Goods in a building are stolen from its resident squad's leader; one whose residents never came belongs to nobody, even with another squad at
+    /// home in it.
+    /// </summary>
+    [Fact]
+    public void Only_a_building_with_its_residents_gives_a_stolen_mark()
+    {
+        using var t = new Town();
+        var occupied = new Meitou.Data.World.TownBuilding("bar", "b", "Bar", new(O.X, 150, O.Y), 0, false, true, [])
+        {
+            Zone = new Meitou.Data.World.ZoneCoordinate(20, 32), ResidentsTemplate = "t",
+        };
+        var empty = new Meitou.Data.World.TownBuilding("hideout", "b", "Hideout", new(O.X + 50, 150, O.Y), 0, false, false, [])
+        {
+            Zone = new Meitou.Data.World.ZoneCoordinate(20, 32), ResidentsTemplate = "empty_hideout",
+        };
+        var resident = t.Npc(City, O, name: "barman");
+        t.World.Squads.Find(t.Cold(resident).SquadId)!.HomeBuilding = occupied;
+        var guest = t.Npc(City, O + new Vector2(50, 0), name: "guest");
+        t.World.Squads.Find(t.Cold(guest).SquadId)!.HomeBuilding = empty;
+
+        var mark = CrimeSystem.ResidentMark(t.World, occupied.Key);
+        Assert.Equal((City, resident), (mark.Faction, mark.Owner));
+        Assert.Equal(StolenMark.None, CrimeSystem.ResidentMark(t.World, empty.Key));
     }
 
     // ------------------------------------------------------------------ determinism

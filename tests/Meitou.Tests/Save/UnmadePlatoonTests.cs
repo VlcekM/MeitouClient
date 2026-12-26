@@ -43,37 +43,6 @@ public class UnmadePlatoonTests
     // ------------------------------------------------------------------ through a save of the synthetic town
 
     /// <summary>
-    /// A synthetic town's world with population, player, movement and bodies.
-    /// </summary>
-    static SimWorld NewWorld(PopulationData data)
-    {
-        var walk = new OpenGroundWalkability(SyntheticTown.Ground);
-        var systems = SyntheticTown.Standard(data, walk,
-                StandardParts.Population | StandardParts.Player | StandardParts.Movement | StandardParts.Body,
-            new PopulationSettings { CheckEveryTicks = 1 });
-        return new SimWorld(new WorldSettings { Seed = 11, Threads = 1, PublishSnapshots = false }, walk, systems.Systems);
-    }
-
-    /// <summary>
-    /// Disposes the world and then each disposable system.
-    /// </summary>
-    static void Dispose(SimWorld world)
-    {
-        world.Dispose();
-        foreach (var s in world.Systems) (s as IDisposable)?.Dispose();
-    }
-
-    /// <summary>
-    /// Writes the save into a fresh folder under the root and reads it back.
-    /// </summary>
-    static SaveGame RoundTrip(SaveGame save, string root)
-    {
-        string folder = Path.Combine(root, Guid.NewGuid().ToString("N")[..8], QuickSave.Name);
-        save.Write(folder);
-        return SaveGame.Load(folder);
-    }
-
-    /// <summary>
     /// The save's platoons of the town faction (20-t) by name.
     /// </summary>
     static Dictionary<string, SavePlatoon> NpcPlatoons(SaveGame save) =>

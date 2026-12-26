@@ -105,4 +105,20 @@ public class VramGuardTests
         Assert.Equal(1f, r.Guard.RangeScale);
         Assert.False(r.Guard.Active);
     }
+
+    /// <summary>
+    /// A sharper image refused because it would pass the mark for sharper images is no pressure: the use itself is under it, and a first image still
+    /// loads (#3785).
+    /// </summary>
+    [Fact]
+    public void A_refused_sharper_image_begins_no_pressure()
+    {
+        var r = new Rig();
+        r.Run(2, 0.87);
+
+        Assert.False(r.Guard.AllowsSharper(200UL << 20, 0));   // 87% and 2% more
+        Assert.False(r.Guard.Pressure);
+        Assert.Equal(0, r.Guard.Refusals);
+        Assert.True(r.Guard.Allows(200UL << 20));
+    }
 }

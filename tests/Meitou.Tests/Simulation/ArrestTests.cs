@@ -298,4 +298,36 @@ public class ArrestTests
 
         Assert.True(arrest.PerceivedBounty(world, g, guard, t, target));
     }
+
+    /// <summary>
+    /// An enemy put in a cage is sensed as neutral, as in the original: a base's prisoner is not an enemy near it for ever, which kept its turret
+    /// guards from their meals (#3838). Once let out it is an enemy again.
+    /// </summary>
+    [Fact]
+    public void An_enemy_in_a_cage_does_not_count_as_a_sensed_enemy_until_it_is_let_out()
+    {
+        var data = Town();
+        var relations = data.Relations;
+        int city = data.FactionIndex("50-a");
+        relations.Set(city, relations.PlayerFaction, -100);
+        relations.Set(relations.PlayerFaction, city, -100);
+        using var world = ScriptedWorld(data, relations, 1, out _);
+        var playerSquad = new Squad { Id = 1000, TemplateId = "p", Faction = relations.PlayerFaction };
+        world.Squads.Add(playerSquad);
+        var guard = Hero(world, relations, city, playerSquad, new Vector2(-200, 60), "guard", 0, new Combatant());
+        var prisoner = Police(world, city, new Vector2(-200, 0));
+
+        Assert.True(world.Fixtures.Imprison(world, prisoner, world.Fixtures.Find("0.0:cageB")!));
+
+        world.RunTicks(60);
+        var senses = world.SystemOf<AggroSystem>()!.SensesOf(guard.Slot)!;
+
+        Assert.True(senses.Knows(prisoner));
+        Assert.Equal((0, 1), (senses.Enemies, senses.Neutrals));
+
+        world.Fixtures.ReleaseHeld(world, prisoner);
+        world.RunTicks(60);
+
+        Assert.True(senses.Enemies > 0);
+    }
 }

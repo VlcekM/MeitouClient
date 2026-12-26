@@ -18,36 +18,6 @@ namespace Meitou.Tests.Save;
 public class RecruitedSquadSaveTests
 {
     /// <summary>
-    /// A synthetic town's world with population, player, movement and bodies.
-    /// </summary>
-    static SimWorld NewWorld(PopulationData data)
-    {
-        var walk = new OpenGroundWalkability(SyntheticTown.Ground);
-        var parts = StandardParts.Population | StandardParts.Player | StandardParts.Movement | StandardParts.Body;
-        var systems = SyntheticTown.Standard(data, walk, parts, new PopulationSettings { CheckEveryTicks = 1 });
-        return new SimWorld(new WorldSettings { Seed = 11, Threads = 1, PublishSnapshots = false }, walk, systems.Systems);
-    }
-
-    /// <summary>
-    /// Disposes the world and then each disposable system.
-    /// </summary>
-    static void Dispose(SimWorld world)
-    {
-        world.Dispose();
-        foreach (var s in world.Systems) (s as IDisposable)?.Dispose();
-    }
-
-    /// <summary>
-    /// Writes the save into a fresh folder under the root and reads it back.
-    /// </summary>
-    static SaveGame RoundTrip(SaveGame save, string root)
-    {
-        string folder = Path.Combine(root, Guid.NewGuid().ToString("N")[..8], QuickSave.Name);
-        save.Write(folder);
-        return SaveGame.Load(folder);
-    }
-
-    /// <summary>
     /// Loads the save into the world and brings the town's platoons in round its centre.
     /// </summary>
     static LoadedSave LoadAtTown(SimWorld world, SaveGame save, PopulationData data)

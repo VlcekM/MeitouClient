@@ -23,37 +23,6 @@ public class HeldDeadPlatoonLoadTests
     const int LoadingTries = 200;
 
     /// <summary>
-    /// A synthetic town's world with population, player, movement and bodies; <paramref name="background"/> builds the population on its thread.
-    /// </summary>
-    static SimWorld NewWorld(PopulationData data, bool background)
-    {
-        var walk = new OpenGroundWalkability(SyntheticTown.Ground);
-        var parts = StandardParts.Population | StandardParts.Player | StandardParts.Movement | StandardParts.Body;
-        var settings = new PopulationSettings { CheckEveryTicks = 1, Background = background };
-        var systems = SyntheticTown.Standard(data, walk, parts, settings);
-        return new SimWorld(new WorldSettings { Seed = 11, Threads = 1, PublishSnapshots = false }, walk, systems.Systems);
-    }
-
-    /// <summary>
-    /// Disposes the world and then each disposable system.
-    /// </summary>
-    static void Dispose(SimWorld world)
-    {
-        world.Dispose();
-        foreach (var s in world.Systems) (s as IDisposable)?.Dispose();
-    }
-
-    /// <summary>
-    /// Writes the save into a fresh folder under the root and reads it back.
-    /// </summary>
-    static SaveGame RoundTrip(SaveGame save, string root)
-    {
-        string folder = Path.Combine(root, Guid.NewGuid().ToString("N")[..8], QuickSave.Name);
-        save.Write(folder);
-        return SaveGame.Load(folder);
-    }
-
-    /// <summary>
     /// Loads the save into the world and brings the town's platoons in round its centre, as the synchronous tests do.
     /// </summary>
     static LoadedSave LoadAtTown(SimWorld world, SaveGame save, PopulationData data)
@@ -131,9 +100,9 @@ public class HeldDeadPlatoonLoadTests
     {
         var data = RegeneratingPatrolData();
         string root = Temp("held-dead-platoon");
-        var a = NewWorld(data, background: false);
-        var b = NewWorld(data, background: false);
-        var c = NewWorld(data, background: true);
+        var a = NewWorld(data);
+        var b = NewWorld(data);
+        var c = NewWorld(data, new PopulationSettings { CheckEveryTicks = 1, Background = true });
         try
         {
             var (save, name) = SaveWithDeadPatrol(data, a, b, root);
