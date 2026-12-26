@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Numerics;
 using Meitou.Simulation;
+using Meitou.Simulation.Dialogue;
 using Meitou.Simulation.Items;
 using Meitou.Simulation.Locks;
 using Meitou.Simulation.Movement;
@@ -8,6 +9,7 @@ using Meitou.Simulation.Navigation;
 using Meitou.Simulation.Player;
 using Meitou.Simulation.Production;
 using Meitou.Simulation.Replication.Protocol;
+using Meitou.Simulation.Trading;
 
 namespace Meitou.Game.Host.Replica;
 
@@ -66,6 +68,7 @@ sealed class MovePrediction
 
             var from = StartOf(c, order.Queued);
             if (order is PickUpItemOrder && Simulation.Items.PickUps.InReach(from, goal)) continue;
+            if (order is TalkOrder or OpenTrade && InteractionEcho.InTalkRange(from, c.Path.Count == 0, goal)) continue;
 
             var route = ClientCorridor.Plan(nav, from, goal, deadline, out var path);
             if (route is null || route.Length > remaining) continue;
@@ -191,8 +194,21 @@ sealed class MovePrediction
             UseTurretOrder o when Site(snapshot, o.Site) is { } p => (o.Characters, p, true),
             OperateOrder o when Site(snapshot, o.Site) is { } p => (o.Characters, p, false),
             DisposeCorpseOrder o when Site(snapshot, o.Site) is { } p => (o.Characters, p, false),
+            TalkOrder o when CharacterPosition(snapshot, o.Target) is { } p => ([o.Talker], p, false),
+            OpenTrade o when CharacterPosition(snapshot, o.Trader) is { } p => ([o.Customer], p, false),
             _ => null,
         };
+
+    /// <summary>
+    /// World position of character <paramref name="id"/> in <paramref name="snapshot"/>; null when absent.
+    /// </summary>
+    static Vector3? CharacterPosition(WorldSnapshot snapshot, CharacterId id)
+    {
+        for (int i = 0; i < snapshot.Characters.Count; i++)
+            if (snapshot.Characters[i].Id == id) return snapshot.Characters[i].Position;
+
+        return null;
+    }
 
     /// <summary>
     /// World position of a container fixture or machine site <paramref name="id"/> in <paramref name="snapshot"/>; null when absent.

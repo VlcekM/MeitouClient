@@ -202,7 +202,7 @@ sealed class DialogueWindow(PlayerInterface player)
     /// </summary>
     IReadOnlyList<UiDialogueReply> ModReplies(ConversationView talk)
     {
-        if (!player.HasModDialogueReplies) return [];
+        if (!player.HasModDialogueReplies || (talk.Text.Length == 0 && talk.Choices.Count == 0)) return [];
         if (_modReplies.For is { } asked && SameLine(asked, talk)) return _modReplies.Replies;
 
         _modReplies = (talk, player.ModDialogueReplies(talk));

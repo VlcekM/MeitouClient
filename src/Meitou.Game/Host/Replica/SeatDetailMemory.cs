@@ -1,5 +1,6 @@
 using Meitou.Simulation;
 using Meitou.Simulation.Replication;
+using Meitou.Simulation.Trading;
 
 namespace Meitou.Game.Host.Replica;
 
@@ -51,6 +52,11 @@ sealed class SeatDetailMemory
     readonly Dictionary<string, InventoryView> _storages = new(StringComparer.Ordinal);
 
     /// <summary>
+    /// The newest server <see cref="TradeView"/> seen for each trader, used to size predicted trade openings before the server's stock arrives.
+    /// </summary>
+    readonly Dictionary<CharacterId, TradeView> _trades = [];
+
+    /// <summary>
     /// Keeps the copies of characters that <paramref name="snapshot"/> (a server frame) selects or inspects with panels, own characters' latest
     /// inventory grids, and the storage grids of shown machines.
     /// </summary>
@@ -76,6 +82,8 @@ sealed class SeatDetailMemory
             if (m.Storage is { } storage) _storages[m.Site] = storage;
             else if (m.StorageEmpty) _storages.Remove(m.Site);
         }
+
+        if (snapshot.Trade is { } trade) _trades[trade.Trader] = trade;
     }
 
     /// <summary>
@@ -104,6 +112,7 @@ sealed class SeatDetailMemory
         _foreignOrder.Clear();
         _grids.Clear();
         _storages.Clear();
+        _trades.Clear();
     }
 
     /// <summary>
@@ -115,6 +124,11 @@ sealed class SeatDetailMemory
     /// The last known non-empty storage grid for site <paramref name="site"/>, or null.
     /// </summary>
     public InventoryView? StorageOf(string site) => _storages.GetValueOrDefault(site);
+
+    /// <summary>
+    /// The last known server <see cref="TradeView"/> for trader <paramref name="trader"/>, or null.
+    /// </summary>
+    public TradeView? TradeOf(CharacterId trader) => _trades.GetValueOrDefault(trader);
 
     /// <summary>
     /// Copies every panel detail member (HUD, health parts, skills, bounties, status, effects, disguise, meters, bed recovery) from

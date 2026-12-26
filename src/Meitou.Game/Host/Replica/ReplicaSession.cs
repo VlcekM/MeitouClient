@@ -2,11 +2,13 @@ using System.Diagnostics;
 using System.Numerics;
 using Meitou.Game.Host.Input;
 using Meitou.Simulation;
+using Meitou.Simulation.Dialogue;
 using Meitou.Simulation.Player;
 using Meitou.Simulation.Production;
 using Meitou.Simulation.Replication;
 using Meitou.Simulation.Replication.Protocol;
 using Meitou.Simulation.Session;
+using Meitou.Simulation.Trading;
 
 namespace Meitou.Game.Host.Replica;
 
@@ -186,6 +188,11 @@ public sealed class ReplicaSession : ClientSession
     readonly ManagementEcho _managementEcho = new();
 
     /// <summary>
+    /// Local echo of dialogue and trade opening and closing on this replica (<see cref="InteractionEcho"/>).
+    /// </summary>
+    readonly InteractionEcho _interactionEcho = new();
+
+    /// <summary>
     /// The panels the seat's own characters last came with, which the echo shows on one it selects ahead of the server (<see cref="SeatDetailMemory"/>).
     /// </summary>
     readonly SeatDetailMemory _details = new();
@@ -246,6 +253,9 @@ public sealed class ReplicaSession : ClientSession
         var produced = _productionEcho.Apply(frame.Current);
         if (!ReferenceEquals(produced, frame.Current)) frame = frame with { Current = produced };
 
+        var interacted = _interactionEcho.Apply(frame.Current);
+        if (!ReferenceEquals(interacted, frame.Current)) frame = frame with { Current = interacted };
+
         var inv = _inventoryEcho.Apply(frame.Current);
         if (!ReferenceEquals(inv, frame.Current)) frame = frame with { Current = inv };
 
@@ -276,6 +286,13 @@ public sealed class ReplicaSession : ClientSession
         bool canPromoteTrade = fresh.Trade is null || HasCharacter(cur.Characters, fresh.Trade.Trader);
         var trade = canPromoteTrade ? fresh.Trade : cur.Trade;
 
+        bool canPromoteConversation = fresh.Conversation is null
+            || (HasCharacter(cur.Characters, fresh.Conversation.Npc) && HasCharacter(cur.Characters, fresh.Conversation.Player));
+        var conversation = canPromoteConversation ? fresh.Conversation : cur.Conversation;
+
+        bool canPromoteCharacterTrade = fresh.CharacterTrade is null || HasCharacter(cur.Characters, fresh.CharacterTrade.Slaver);
+        var characterTrade = canPromoteCharacterTrade ? fresh.CharacterTrade : cur.CharacterTrade;
+
         bool canPromoteViewer = fresh.Viewer.Faction == cur.Viewer.Faction
             && fresh.Viewer.Exists == cur.Viewer.Exists
             && fresh.Viewer.InCreation == cur.Viewer.InCreation;
@@ -287,6 +304,9 @@ public sealed class ReplicaSession : ClientSession
             || fresh.OpenContainer != cur.OpenContainer
             || fresh.ContainerOpener != cur.ContainerOpener
             || !ReferenceEquals(trade, cur.Trade)
+            || !ReferenceEquals(conversation, cur.Conversation)
+            || !ReferenceEquals(characterTrade, cur.CharacterTrade)
+            || !ReferenceEquals(fresh.DialogueRequest, cur.DialogueRequest)
             || !Equals(fresh.Held, cur.Held)
             || fresh.HeldSerial != cur.HeldSerial
             || fresh.InventoriesClosed != cur.InventoriesClosed
@@ -333,6 +353,9 @@ public sealed class ReplicaSession : ClientSession
                 OpenContainer = fresh.OpenContainer,
                 ContainerOpener = fresh.ContainerOpener,
                 Trade = trade,
+                Conversation = conversation,
+                CharacterTrade = characterTrade,
+                DialogueRequest = fresh.DialogueRequest,
                 Held = fresh.Held,
                 HeldSerial = fresh.HeldSerial,
                 InventoriesClosed = fresh.InventoriesClosed,
@@ -652,6 +675,7 @@ public sealed class ReplicaSession : ClientSession
         if (_managementEcho.Settle(fastTick, _frame.Tick, _connection.Pings, WaitSeconds)) _shown = null;
         if (_echo.Settle(fastTick, _connection.Pings, WaitSeconds)) _shown = null;
         if (_productionEcho.Settle(fastTick, _connection.Pings, WaitSeconds)) _shown = null;
+        if (_interactionEcho.Settle(fastTick, newest.Current, _connection.Pings, WaitSeconds)) _shown = null;
         if (_inventoryEcho.Settle(fastTick, newest.Current.HeldSerial, _connection.Pings, WaitSeconds)) _shown = null;
     }
 
@@ -747,6 +771,7 @@ public sealed class ReplicaSession : ClientSession
         _echo.Clear();
         _managementEcho.Clear();
         _productionEcho.Clear();
+        _interactionEcho.Clear();
         _inventoryEcho.Clear();
         _details.Clear();
         _pinnedCharacters = [];
@@ -866,6 +891,7 @@ public sealed class ReplicaSession : ClientSession
     public void Derive(Func<Meitou.Data.GameDatabase?> database, Func<Meitou.Data.Gameplay.AnimationLibrary?> library)
     {
         _inventoryEcho.Database = database;
+        _interactionEcho.Database = database;
         _derived = new ReplicaDerivedEvents(database, library, _events.FeedDerived, _events.Stats.Saw);
         _events.Derives = true;
         _events.WantedChangedByMode();
@@ -960,7 +986,8 @@ public sealed class ReplicaSession : ClientSession
             if (command is OrderCommand order)
             {
                 prediction = MovePrediction.PlanOrder(order, ServerSnapshot, _frame.Current, _echo, _walkability);
-                if (prediction is not null) command = order with { Routes = prediction.Routes };
+                if (prediction is not null && order is not (TalkOrder or OpenTrade))
+                    command = order with { Routes = prediction.Routes };
             }
 
             _echoedLastInventory = false;
@@ -974,6 +1001,7 @@ public sealed class ReplicaSession : ClientSession
             if (SeatEcho.Echoes(command)) Echo(command);
             if (ManagementEcho.Echoes(command)) EchoManagement(command);
             if (ProductionEcho.Echoes(command)) EchoProduction(command);
+            if (InteractionEcho.Echoes(command)) EchoInteraction(command);
             if (InventoryEcho.Echoes(command)) EchoInventory(command);
             if (command is StopCommand stop)
             {
@@ -1040,6 +1068,14 @@ public sealed class ReplicaSession : ClientSession
     void EchoProduction(SimCommand command)
     {
         if (_productionEcho.Add(command, _connection.SendPing(), CurrentSnapshot)) _shown = null;
+    }
+
+    /// <summary>
+    /// Shows the effect of a dialogue or trade open/close <paramref name="command"/> on the next render frame until the server's snapshot catches up.
+    /// </summary>
+    void EchoInteraction(SimCommand command)
+    {
+        if (_interactionEcho.Add(command, _connection.SendPing(), CurrentSnapshot, _details)) _shown = null;
     }
 
     /// <summary>
