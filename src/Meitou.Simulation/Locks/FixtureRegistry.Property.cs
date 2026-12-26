@@ -1363,6 +1363,8 @@ public sealed partial class FixtureRegistry
             Paused = Bool("pause", false),
             CustomName = CustomNameOf(b.Key),
             Public = _publicFlags.GetValueOrDefault(b.Key, Bool("is public day", true)),
+            EntryAccess = AccessOf(b.Key)
+                ?? (Bool("is public day", true) ? Data.Gameplay.AccessTier.Public : Data.Gameplay.AccessTier.Private),
             Materials = data.Materials.Select((m, i) => new MaterialSlot(m.Item, m.Required)
             { Delivered = Math.Clamp(Float($"{i}construction mats", complete ? m.Required : 0), 0, m.Required) }).ToArray(),
         };

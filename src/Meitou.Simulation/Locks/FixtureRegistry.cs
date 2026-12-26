@@ -1109,6 +1109,7 @@ public sealed partial class FixtureRegistry
         _resetBuildings.Remove(building);
         _rebuilt.Remove(building);
         _publicFlags.Remove(building);
+        _accessTiers.Remove(building);
         _levelPublic.Remove(building);
         _nested.Remove(building);
         DropOwnedLists();
@@ -1282,8 +1283,15 @@ public sealed partial class FixtureRegistry
         {
             Restore(StateKeys.Of(state), b.Key, list, level: false);
             ReadRecord(b.Key, state);
-            if (world.Players.IsHuman(owner) && state.Bools.TryGetValue("is public day", out bool open))
-                _publicFlags[b.Key] = open;
+            if (world.Players.IsHuman(owner))
+            {
+                if (state.Bools.TryGetValue("is public day", out bool open)) _publicFlags[b.Key] = open;
+                if (state.Ints.TryGetValue("meitou entry access", out int accessRaw)
+                    && Enum.IsDefined((Data.Gameplay.AccessTier)accessRaw))
+                {
+                    _accessTiers[b.Key] = (Data.Gameplay.AccessTier)accessRaw;
+                }
+            }
         }
         else if (b.LevelState is { } levelState)
         {
@@ -3882,12 +3890,6 @@ public sealed partial class FixtureRegistry
     /// </summary>
     void Restore(StateKeys state, string building, List<Fixture> list, bool level)
     {
-        if (!level && state.Ints.TryGetValue("meitou entry access", out int accessRaw)
-            && Enum.IsDefined((Data.Gameplay.AccessTier)accessRaw))
-        {
-            _accessTiers[building] = (Data.Gameplay.AccessTier)accessRaw;
-        }
-
         foreach (var f in list)
         {
             // A rebuilt home's layout objects are new: its saved state is the old ones'.
@@ -4032,10 +4034,18 @@ public sealed partial class FixtureRegistry
         DropObjectState(buildingInstance, state);
         WriteProperty(buildingInstance, state);
         if (_publicFlags.TryGetValue(buildingInstance, out bool open)) state.Bools["is public day"] = open;
-        if (_accessTiers.TryGetValue(buildingInstance, out var tier) && tier is Data.Gameplay.AccessTier.Ally or Data.Gameplay.AccessTier.Coalition)
-            state.Ints["meitou entry access"] = (int)tier;
-        else
-            state.Ints.Remove("meitou entry access");
+        if (_publicFlags.ContainsKey(buildingInstance) || _accessTiers.ContainsKey(buildingInstance))
+        {
+            if (_accessTiers.TryGetValue(buildingInstance, out var tier)
+                && tier is Data.Gameplay.AccessTier.Ally or Data.Gameplay.AccessTier.Coalition)
+            {
+                state.Ints["meitou entry access"] = (int)tier;
+            }
+            else
+            {
+                state.Ints.Remove("meitou entry access");
+            }
+        }
         WriteRecord(buildingInstance, state);
         foreach (var f in list)
         {
