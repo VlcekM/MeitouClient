@@ -1043,14 +1043,17 @@ public static partial class SaveCapture
         // Every platoon added or removed from here on goes through the sides' writers, which keep the name index in step.
         var names = new PlatoonNames(game);
         var jobs = new List<PlayerPlatoonJob>();
-        PrepareSide(builder, world, data, player, names, trackWritten: true, jobs);
+        var squads = new SideSquads(world);
+        PrepareSide(builder, world, data, player, names, squads, trackWritten: true, jobs);
         game.Camera.Squads = SquadManagement.LedSquads(world).Count;
         game.Camera.Members = SquadManagement.FactionHeads(world);
 
-        foreach (var clan in world.Players.Factions.Where(f => data.Relations.IsClan(f.Index)))
+        var clans = world.Players.Factions.Where(f => data.Relations.IsClan(f.Index)).ToList();
+        var parts = new ClanParts(world, loaded, clans);
+        foreach (var clan in clans)
         {
-            var side = ClanSide(world, data, loaded, clan, clanIds);
-            PrepareSide(builder, world, data, side, names, trackWritten: false, jobs);
+            var side = ClanSide(data, parts, clan, clanIds);
+            PrepareSide(builder, world, data, side, names, squads, trackWritten: false, jobs);
         }
 
         RunPlatoonJobs(world, data, options, races, jobs, (job, workerRaces) =>
@@ -1090,26 +1093,55 @@ public static partial class SaveCapture
     /// loaded platoons and spawned slots (passing every clan's would copy other clans' squads into this one and drop their original slots).
     /// <paramref name="clanIds"/> is <see cref="ClanSave.ClanIds"/>.
     /// </summary>
-    static SidePlatoons ClanSide(World world, PopulationData data, LoadedSave? loaded, PlayerFaction clan, HashSet<string> clanIds)
+    static SidePlatoons ClanSide(PopulationData data, ClanParts parts, PlayerFaction clan, HashSet<string> clanIds)
     {
         var record = data.Relations.Record(clan.Index);
-        List<LoadedPlatoon> clanLoaded = loaded is null
-            ? []
-            : [.. loaded.ClanPlatoons.Where(lp => lp.Platoon.FactionId == record.Id)];
-        var names = new HashSet<string>(clanLoaded.Select(lp => lp.Platoon.Name), StringComparer.Ordinal);
-        HashSet<(string Platoon, int Slot)> spawned = loaded is null || names.Count == 0
-            ? []
-            : [.. loaded.ClanSpawnedSlots.Where(s => names.Contains(s.Platoon))];
-        return new SidePlatoons(clan.Index, record.Id, clan.FactionName ?? record.Name, null, true, spawned,
-            clanLoaded, SquadManagement.PlayerSquads(world, clan), clanIds);
+        var platoons = parts.Platoons[record.Id].ToList();
+        var spawned = platoons
+            .Select(lp => lp.Platoon.Name)
+            .Distinct(StringComparer.Ordinal)
+            .SelectMany(name => parts.Spawned[name])
+            .ToHashSet();
+        return new SidePlatoons(clan.Index, record.Id, clan.FactionName ?? record.Name, null, true, spawned, platoons,
+            parts.Squads.GetValueOrDefault(clan.Index) ?? [], clanIds);
+    }
+
+    /// <summary>
+    /// What the clans' sides are made of (<see cref="ClanSide"/>), each list sorted out by clan once for all of them.
+    /// </summary>
+    sealed class ClanParts
+    {
+        /// <summary>
+        /// The loaded clan platoons by faction id.
+        /// </summary>
+        internal ILookup<string, LoadedPlatoon> Platoons { get; }
+        /// <summary>
+        /// The platoon name and slot of every character made from a loaded clan platoon, by platoon name.
+        /// </summary>
+        internal ILookup<string, (string Platoon, int Slot)> Spawned { get; }
+        /// <summary>
+        /// The squads of each clan still there, in order (<see cref="SquadManagement.PlayerSquads(World, PlayerFaction)"/>), by faction number.
+        /// </summary>
+        internal Dictionary<int, List<Squad>> Squads { get; }
+
+        /// <summary>
+        /// Sorts out the parts of <paramref name="clans"/>.
+        /// </summary>
+        internal ClanParts(World world, LoadedSave? loaded, List<PlayerFaction> clans)
+        {
+            Platoons = (loaded?.ClanPlatoons ?? []).ToLookup(lp => lp.Platoon.FactionId, StringComparer.Ordinal);
+            Spawned = (loaded?.ClanSpawnedSlots ?? []).ToLookup(s => s.Platoon, StringComparer.Ordinal);
+            Squads = clans.Where(c => c.Exists).ToDictionary(c => c.Index, _ => new List<Squad>());
+            SquadManagement.SortOut(world, Squads);
+        }
     }
 
     /// <summary>
     /// Prepares the platoons of one human faction (<paramref name="side"/>) serially on the tick thread: creates/removes platoons in
     /// <c>quick.save</c>, removes gone characters, pre-assigns serials for new characters, and appends one <see cref="PlayerPlatoonJob"/> per platoon.
     /// </summary>
-    static void PrepareSide(SaveBuilder builder, World world, PopulationData data, SidePlatoons side, PlatoonNames names, bool trackWritten,
-        List<PlayerPlatoonJob> jobs)
+    static void PrepareSide(SaveBuilder builder, World world, PopulationData data, SidePlatoons side, PlatoonNames names, SideSquads squads,
+        bool trackWritten, List<PlayerPlatoonJob> jobs)
     {
         var table = world.Characters;
         var seen = new HashSet<(string Platoon, int Slot)>();
@@ -1118,7 +1150,8 @@ public static partial class SaveCapture
         // in it).
         var order = side.Order;
         var kept = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var squad in order.Concat(world.Squads.All.Where(s => s.PlatoonId < 0 && !order.Contains(s))))
+        var others = side.IsClan ? squads.Of(side.Faction, side.Loaded.Select(lp => lp.Platoon.Name)) : squads.All;
+        foreach (var squad in order.Concat(others.Where(s => !order.Contains(s))))
         {
             // A member of a loaded player platoon is written whoever owns it (a prisoner or slave kept in the squad is not the player's but is in the
             // file). An NPC of a saved NPC platoon now in a squad of its own (a slave handed over or bought free) stays in that platoon's file

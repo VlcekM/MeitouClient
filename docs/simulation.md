@@ -336,6 +336,9 @@ again when the platoon list is not the length it was made at), so a name costs a
 writer call it instead of their own copies, and the state records of a character and the platoon record are sized when made, so filling them does not resize their key tables
 (allocation down 20 %). After: ~2,200 characters 326-490 ms and 134 MiB; about 12,200 characters 860-2,000 ms and 403 MiB (two runs of five rounds; the second ran with the machine
 about twice as slow, as its base copy shows). **Verified**: the single player and clan probes' state hashes, part hashes and re-saved files are unchanged.
+What belongs to each clan is sorted out once for all of them (`SideSquads`, `ClanParts`, `DialogueSystem.ClanLastUses`): each clan walking every squad, loaded platoon
+and line use for its own was most of the pause with many clans. **Observed** (a public server's save, 2,863 clans, 10,511 files, first capture after the load): 3.8-5.0 s
+before, 1.2 s after, the files differing only as two runs of one build do.
 
 A server's capture is split (`SaveCapture.BeginState`, `PendingCapture.Finish`; stages are counted from the end of the write order, because record numbers and
 handle serials follow it, so only a tail can move). Stage 1, the tail, is converted: the squads' memories, carry links, slaves' owners, order and job targets,

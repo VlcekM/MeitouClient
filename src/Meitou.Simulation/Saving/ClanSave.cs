@@ -110,7 +110,7 @@ static class ClanSave
         if (clanFactions.Count > 0)
         {
             var index = new ClanBuildingSave.CaptureIndex(world, data);
-            var talk = world.Systems.OfType<DialogueSystem>().FirstOrDefault();
+            var lineUses = world.Systems.OfType<DialogueSystem>().FirstOrDefault()?.ClanLastUses();
             Dictionary<string, SaveClan>? loadedById = null;
             if (loaded is { Clans.Count: > 0 })
             {
@@ -125,14 +125,14 @@ static class ClanSave
                 {
                     var faction = clanFactions[i];
                     var loadedClan = loadedById is not null ? loadedById.GetValueOrDefault(relations.Record(faction.Index).Id) : null;
-                    captured[i] = ClanOf(faction, data, world, loadedClan, index, talk);
+                    captured[i] = ClanOf(faction, data, world, loadedClan, index, lineUses);
                 });
             }
             else
             {
                 var faction = clanFactions[0];
                 var loadedClan = loadedById is not null ? loadedById.GetValueOrDefault(relations.Record(faction.Index).Id) : null;
-                captured[0] = ClanOf(faction, data, world, loadedClan, index, talk);
+                captured[0] = ClanOf(faction, data, world, loadedClan, index, lineUses);
             }
 
             var characterFactions = CharacterFactions(world.Characters);
@@ -368,10 +368,10 @@ static class ClanSave
     /// <summary>
     /// One clan: what the capture keeps of the player faction (its money, rename, squad AI options, "Bandits loot the player" option, the factions
     /// met, the maps read and the town knowledge; its home is found again at every load) and its row for each game data faction, its research,
-    /// formation and camps.
+    /// formation and camps. <paramref name="lineUses"/> is <see cref="DialogueSystem.ClanLastUses"/>, null in a world without dialogue.
     /// </summary>
     static SaveClan ClanOf(PlayerFaction faction, PopulationData data, World world, SaveClan? loadedClan,
-        ClanBuildingSave.CaptureIndex index, DialogueSystem? talk)
+        ClanBuildingSave.CaptureIndex index, ILookup<int, (string Id, double Hours)>? lineUses)
     {
         var relations = data.Relations;
         var record = relations.Record(faction.Index);
@@ -409,9 +409,9 @@ static class ClanSave
             if (!relations.IsHuman(other)) clan.Rows.Add(RowOf(data, faction.Index, other));
         }
 
-        if (talk is not null)
+        if (lineUses is not null)
         {
-            foreach (var (id, hours) in talk.ClanLastUses(faction.Ordinal))
+            foreach (var (id, hours) in lineUses[faction.Ordinal])
             {
                 if (hours > -1 && data.Dialogue.Node(id) is { CooldownHours: > 0 }) clan.LineUses[id] = (float)hours;
             }

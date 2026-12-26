@@ -1373,15 +1373,10 @@ public sealed partial class DialogueSystem : ITickSystem, IStateHashed, IDialogu
     internal void SetLastUse(string id, double hours) => _lastUse[id] = hours;
 
     /// <summary>
-    /// The game hour each line, root and word swap was last used for clan <paramref name="ordinal"/> (&gt; 0; saved in the clans' sidecar).
+    /// The game hour each line, root and word swap was last used for a clan, by the clan's ordinal (&gt; 0; saved in the clans' sidecar).
     /// </summary>
-    internal IEnumerable<(string Id, double Hours)> ClanLastUses(int ordinal)
-    {
-        foreach (var ((faction, line), hours) in _clanLastUse)
-        {
-            if (faction == ordinal) yield return (line, hours);
-        }
-    }
+    internal ILookup<int, (string Id, double Hours)> ClanLastUses() =>
+        _clanLastUse.ToLookup(use => use.Key.Faction, use => (use.Key.Line, use.Value));
 
     /// <summary>
     /// Sets the game hour <paramref name="id"/> was last used for clan <paramref name="ordinal"/> (a clans sidecar load).
