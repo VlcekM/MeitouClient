@@ -196,6 +196,29 @@ public sealed partial class World
     }
 
     /// <summary>
+    /// Lets go of whoever the mods held whose systems stopped (<see cref="Carriers.StoppedModHolds"/>): at the tick boundary, while offline
+    /// players' characters are not suspended.
+    /// </summary>
+    void LetGoOfStoppedMods()
+    {
+        ModFaults.Settle();
+        if (!ModFaults.TakeStopped(out string mod)) return;
+
+        Characters.BeginTick();
+        Characters.Phase = TablePhase.Inputs;
+        try
+        {
+            do Carriers.StoppedModHolds.LetGo(this, mod);
+            while (ModFaults.TakeStopped(out mod));
+        }
+        finally
+        {
+            Characters.Phase = TablePhase.Outside;
+            Characters.EndTick();
+        }
+    }
+
+    /// <summary>
     /// Whether <paramref name="c"/> is a character edit, creation confirmation or restart of a held seat (<see cref="ApplyHeldCommands"/>).
     /// </summary>
     bool IsHeldCommand(SimCommand c) =>

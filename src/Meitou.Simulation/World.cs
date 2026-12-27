@@ -1986,6 +1986,7 @@ public sealed partial class World : IDisposable
 
         _pool.Warm = Settings.Server is not null && _pool.ThreadCount >= WarmFromThreads;
         ApplyHeldCommands();
+        LetGoOfStoppedMods();
         try
         {
             Offline.Begin(this);
@@ -2012,7 +2013,6 @@ public sealed partial class World : IDisposable
     void AdvanceSystems(CharacterTable table, TickProfile? prof)
     {
         table.BeginTick();
-        ModFaults.Settle();
         Walkability.TickStarts(Tick, TickSeconds);
 
         // 1. Inputs (serial), then the code mods' modifiers caught up for characters made or changed since the last tick.

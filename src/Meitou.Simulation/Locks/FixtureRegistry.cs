@@ -4042,7 +4042,7 @@ public sealed partial class FixtureRegistry
     /// get-out (<c>FUN_1403554b0</c>) and its release (<c>FUN_1403570a0</c>) never write it, so its deadline keeps running out of the cage
     /// (economy.md 11.5, <b>Verified</b>).
     /// </summary>
-    static void Clear(CharacterCold c)
+    internal static void Clear(CharacterCold c)
     {
         c.InSomething = HeldState.None;
         c.InWhat = null;
