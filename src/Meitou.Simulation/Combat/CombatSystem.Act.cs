@@ -1589,10 +1589,14 @@ public sealed partial class CombatSystem
     int TimedSlots(World world, int target) => BossSlots(world, target) ?? Math.Clamp(AttackSlots, 1, MaxAttackSlots);
 
     /// <summary>
-    /// The attack slots the server gives <paramref name="target"/> as a boss; null for anyone else.
+    /// The attack slots the server gives <paramref name="target"/> as a boss; null for anyone else or when boss slots follow the game's normal
+    /// count (<c>0</c>).
     /// </summary>
     static int? BossSlots(World world, int target) =>
-        world.Settings.Server is { } server && world.IsNpcBoss(target) ? Math.Clamp(server.BossAttackSlots, 1, MaxAttackSlots) : null;
+        world.Settings.Server is { } server && world.IsNpcBoss(target)
+        && server.BossAttackSlotsFor(world.Players.Mode) is > 0 and int slots
+            ? Math.Clamp(slots, 1, MaxAttackSlots)
+            : null;
 
     /// <summary>
     /// Whether <paramref name="i"/> gets, or already holds, one of its target's attack slots (docs/game/combat.md "Attack slots and circling",

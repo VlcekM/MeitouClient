@@ -99,9 +99,10 @@ sealed class ClanSection(PlayerInterface player)
     internal void Shop(string site) => player.Exchange.Open(-1, site);
 
     /// <summary>
-    /// Whether the section shows: the session has more than one player.
+    /// Whether the section shows: Clans mode with more than one player.
     /// </summary>
-    internal static bool Shown(WorldSnapshot snapshot) => snapshot.Players.Count >= 2;
+    internal static bool Shown(WorldSnapshot snapshot) =>
+        snapshot.Viewer.Mode == PlayerMode.FreeClans && snapshot.Players.Count >= 2;
 
     /// <summary>
     /// Whether the Leave faction picker is currently shown in place of the regular Clan tab.

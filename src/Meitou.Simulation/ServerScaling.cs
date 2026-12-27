@@ -58,9 +58,25 @@ public sealed record ServerScaling
     public bool OfflineCagesOpen { get; init; }
 
     /// <summary>
-    /// Keep each client camera but an admin's near its own squads (on unless <c>--no-camera-leash</c>; docs/replication.md "Server rules").
+    /// Explicit camera leash policy, or null to follow the server mode.
     /// </summary>
-    public bool ForceCameraLeash { get; init; }
+    internal bool? ForceCameraLeashOverride { get; init; }
+
+    /// <summary>
+    /// Keep each client camera but an admin's near its own squads (on in Clans unless <c>--no-camera-leash</c>, off in Co-op unless
+    /// <c>--force-camera-leash</c>; docs/replication.md "Server rules").
+    /// </summary>
+    public bool ForceCameraLeash
+    {
+        get => ForceCameraLeashOverride ?? false;
+        init => ForceCameraLeashOverride = value;
+    }
+
+    /// <summary>
+    /// Whether the server holds non-admin cameras near their own squads for <paramref name="mode"/> (false by default in Co-op, true in Clans).
+    /// </summary>
+    public bool ForceCameraLeashFor(Player.PlayerMode mode) =>
+        ForceCameraLeashOverride ?? mode == Player.PlayerMode.FreeClans;
 
     /// <summary>
     /// Allow admins to toggle pause with the pause binding (<c>--admin-pause-key</c>).
@@ -85,10 +101,26 @@ public sealed record ServerScaling
     public bool SharedHiddenSlots { get; init; }
 
     /// <summary>
-    /// How player faction gear marked <c>dont colorise</c> handles dyes on this server (<c>--dye-all-gear</c>):
-    /// <see cref="GearDyeMode.PerItem"/> by default (all colourable gear can be dyed when enabled per item).
+    /// Explicit equipment dye mode, or null to follow the server mode.
     /// </summary>
-    public GearDyeMode DyeAllGear { get; init; } = GearDyeMode.PerItem;
+    internal GearDyeMode? DyeAllGearOverride { get; init; }
+
+    /// <summary>
+    /// How player faction gear marked <c>dont colorise</c> handles dyes on this server (<c>--dye-all-gear</c>):
+    /// <see cref="GearDyeMode.PerItem"/> by default in Clans, <see cref="GearDyeMode.Off"/> in Co-op.
+    /// </summary>
+    public GearDyeMode DyeAllGear
+    {
+        get => DyeAllGearOverride ?? GearDyeMode.PerItem;
+        init => DyeAllGearOverride = value;
+    }
+
+    /// <summary>
+    /// Equipment dye mode for <paramref name="mode"/> (<see cref="GearDyeMode.Off"/> by default in Co-op,
+    /// <see cref="GearDyeMode.PerItem"/> in Clans).
+    /// </summary>
+    public GearDyeMode DyeAllGearFor(Player.PlayerMode mode) =>
+        DyeAllGearOverride ?? (mode == Player.PlayerMode.FreeClans ? GearDyeMode.PerItem : GearDyeMode.Off);
 
     /// <summary>
     /// Blueprints and map items are read in place for the reader's faction and never move (docs/game/loot-recovery.md "Learn in place").
@@ -113,9 +145,24 @@ public sealed record ServerScaling
     public bool DailyNpcWages { get; init; }
 
     /// <summary>
+    /// Explicit daily shopping budget in cats for unwaged NPC customer squads, or null to follow the server mode.
+    /// </summary>
+    internal int? NpcShoppingAllowanceOverride { get; init; }
+
+    /// <summary>
     /// Daily shopping budget in cats for NPC customer squads without wages. Zero disables it.
     /// </summary>
-    public int NpcShoppingAllowance { get; init; } = 2000;
+    public int NpcShoppingAllowance
+    {
+        get => NpcShoppingAllowanceOverride ?? 2000;
+        init => NpcShoppingAllowanceOverride = value;
+    }
+
+    /// <summary>
+    /// Daily shopping allowance in cats for <paramref name="mode"/> (0 by default in Co-op, 2000 in Clans).
+    /// </summary>
+    public int NpcShoppingAllowanceFor(Player.PlayerMode mode) =>
+        NpcShoppingAllowanceOverride ?? (mode == Player.PlayerMode.FreeClans ? 2000 : 0);
 
     /// <summary>
     /// NPC shoppers consume purchases at the counter without occupying inventory space.
@@ -169,9 +216,24 @@ public sealed record ServerScaling
     public const float DefaultTownPropertyUpkeepPercent = 2;
 
     /// <summary>
+    /// Explicit city town-house buyback percentage, or null to follow the server mode.
+    /// </summary>
+    internal float? TownHouseBuybackOverride { get; init; }
+
+    /// <summary>
     /// Percentage of a town house's current city price refunded when the owner sells it back. Zero disables city purchases.
     /// </summary>
-    public float TownHouseBuybackPercent { get; init; } = 75;
+    public float TownHouseBuybackPercent
+    {
+        get => TownHouseBuybackOverride ?? 75;
+        init => TownHouseBuybackOverride = value;
+    }
+
+    /// <summary>
+    /// Town house city buyback percentage for <paramref name="mode"/> (0 by default in Co-op, 75 in Clans).
+    /// </summary>
+    public float TownHouseBuybackFor(Player.PlayerMode mode) =>
+        TownHouseBuybackOverride ?? (mode == Player.PlayerMode.FreeClans ? 75 : 0);
 
     /// <summary>
     /// Maximum percentage of the city price for house returns or the assessed value for daily upkeep.
@@ -252,9 +314,24 @@ public sealed record ServerScaling
     public bool PerPlayerVendorCats { get; init; }
 
     /// <summary>
-    /// Maximum simultaneous melee attackers per NPC boss, independent of race and ordinary attack slots.
+    /// Explicit simultaneous melee attackers per NPC boss, or null to follow the server mode. Zero uses the game's normal attack slots.
     /// </summary>
-    public int BossAttackSlots { get; init; } = 1;
+    internal int? BossAttackSlotsOverride { get; init; }
+
+    /// <summary>
+    /// Maximum simultaneous melee attackers per NPC boss, independent of race and ordinary attack slots (0: use the game's normal slots).
+    /// </summary>
+    public int BossAttackSlots
+    {
+        get => BossAttackSlotsOverride ?? 1;
+        init => BossAttackSlotsOverride = value;
+    }
+
+    /// <summary>
+    /// Simultaneous melee attackers per NPC boss for <paramref name="mode"/> (0 by default in Co-op to use normal game slots, 1 in Clans).
+    /// </summary>
+    public int BossAttackSlotsFor(Player.PlayerMode mode) =>
+        BossAttackSlotsOverride ?? (mode == Player.PlayerMode.FreeClans ? 1 : 0);
 
     /// <summary>
     /// A unique character dead, imprisoned or unconscious for this many game hours is made again, and its old body is a unique no more (<c>--boss-respawn</c>;
@@ -482,24 +559,84 @@ public sealed record ServerScaling
         CivilianRespawnOverride ?? (mode == Player.PlayerMode.FreeClans ? 8 : 0);
 
     /// <summary>
+    /// Explicit NPC prosthetics interval in game hours, or null to follow the server mode.
+    /// </summary>
+    internal float? NpcProstheticsOverride { get; init; }
+
+    /// <summary>
     /// Fit prosthetics to NPCs with missing limbs after this many game hours (0 disables).
     /// </summary>
-    public float NpcProstheticsHours { get; init; } = 72;
+    public float NpcProstheticsHours
+    {
+        get => NpcProstheticsOverride ?? 72;
+        init => NpcProstheticsOverride = value;
+    }
+
+    /// <summary>
+    /// NPC prosthetics interval in game hours for <paramref name="mode"/> (0 by default in Co-op, 72 in Clans).
+    /// </summary>
+    public float NpcProstheticsFor(Player.PlayerMode mode) =>
+        NpcProstheticsOverride ?? (mode == Player.PlayerMode.FreeClans ? 72 : 0);
+
+    /// <summary>
+    /// Explicit stranded NPC return-home interval in game hours, or null to follow the server mode.
+    /// </summary>
+    internal float? NpcReturnHomeOverride { get; init; }
 
     /// <summary>
     /// Return stranded town residents after inactivity after this many game hours (0 disables).
     /// </summary>
-    public float NpcReturnHomeHours { get; init; } = 24;
+    public float NpcReturnHomeHours
+    {
+        get => NpcReturnHomeOverride ?? 24;
+        init => NpcReturnHomeOverride = value;
+    }
+
+    /// <summary>
+    /// Stranded NPC return-home interval in game hours for <paramref name="mode"/> (0 by default in Co-op, 24 in Clans).
+    /// </summary>
+    public float NpcReturnHomeFor(Player.PlayerMode mode) =>
+        NpcReturnHomeOverride ?? (mode == Player.PlayerMode.FreeClans ? 24 : 0);
+
+    /// <summary>
+    /// Explicit dead NPC prisoner decay interval in game hours, or null to follow the server mode.
+    /// </summary>
+    internal float? PrisonerDecayOverride { get; init; }
 
     /// <summary>
     /// Remove dead NPC prisoners from cages after this many game hours (0 disables).
     /// </summary>
-    public float PrisonerDecayHours { get; init; } = 12;
+    public float PrisonerDecayHours
+    {
+        get => PrisonerDecayOverride ?? 12;
+        init => PrisonerDecayOverride = value;
+    }
+
+    /// <summary>
+    /// Dead NPC prisoner decay interval in game hours for <paramref name="mode"/> (0 by default in Co-op, 12 in Clans).
+    /// </summary>
+    public float PrisonerDecayFor(Player.PlayerMode mode) =>
+        PrisonerDecayOverride ?? (mode == Player.PlayerMode.FreeClans ? 12 : 0);
+
+    /// <summary>
+    /// Explicit orphaned NPC slave release toggle, or null to follow the server mode.
+    /// </summary>
+    internal bool? FreeOrphanedSlavesOverride { get; init; }
 
     /// <summary>
     /// Free NPC slaves when their entire captor squad dies.
     /// </summary>
-    public bool FreeOrphanedSlaves { get; init; } = true;
+    public bool FreeOrphanedSlaves
+    {
+        get => FreeOrphanedSlavesOverride ?? true;
+        init => FreeOrphanedSlavesOverride = value;
+    }
+
+    /// <summary>
+    /// Whether orphaned NPC slaves are automatically freed for <paramref name="mode"/> (false by default in Co-op, true in Clans).
+    /// </summary>
+    public bool FreeOrphanedSlavesFor(Player.PlayerMode mode) =>
+        FreeOrphanedSlavesOverride ?? mode == Player.PlayerMode.FreeClans;
 
     /// <summary>
     /// Explicit NPC gate repair interval in game hours, or null to follow the server mode.
@@ -629,9 +766,24 @@ public sealed record ServerScaling
     public const float MaxAbandonedHouseReclaimDays = 3650;
 
     /// <summary>
+    /// Explicit empty player outpost removal toggle, or null to follow the server mode.
+    /// </summary>
+    internal bool? RemoveEmptyOutpostsOverride { get; init; }
+
+    /// <summary>
     /// Remove player outposts once no meaningful structures remain (<c>--remove-empty-outposts</c>).
     /// </summary>
-    public bool RemoveEmptyOutposts { get; init; } = true;
+    public bool RemoveEmptyOutposts
+    {
+        get => RemoveEmptyOutpostsOverride ?? true;
+        init => RemoveEmptyOutpostsOverride = value;
+    }
+
+    /// <summary>
+    /// Whether empty player outposts are removed automatically for <paramref name="mode"/> (false by default in Co-op, true in Clans).
+    /// </summary>
+    public bool RemoveEmptyOutpostsFor(Player.PlayerMode mode) =>
+        RemoveEmptyOutpostsOverride ?? mode == Player.PlayerMode.FreeClans;
 
     /// <summary>
     /// The notice a reclaim by eminent domain gives the house's holder, in game hours (<c>--reclaim-notice</c>; docs/simulation.md "Eminent

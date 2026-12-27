@@ -2341,7 +2341,7 @@ not down; Trade on an own animal too) ends above the grid ([animals](game/animal
   148's the body the rescue finder (`CarrySystem.FindRescue`) finds while it is not on Hold, carries nothing, goal 106 would lay that body in a bed
   (`BedSystem.WouldPutIn`: no grudge tag, no bounty owed to a police-like rescuer, regarded as friendly) and the carrier's bed search finds a bed
   (`BedSystem.FindForCarrier`: it leaves out beds other carriers are on their way to, refuses beds rented by another faction, and refuses
-  human-owned beds unless the sleeper belongs to that human faction — for town-bound/hired NPCs as well as townless squads, which also keep
+  human-owned beds unless the sleeper belongs to that human faction - for town-bound/hired NPCs as well as townless squads, which also keep
   their `BedSearchRange` own/ally limit; engine choice); 142's the squad leader `CarrySystem.LeaderToRescue` finds down. Engine choices: the
   picks wait for the beat (up to 15 ticks), the finder runs only while anyone is down, and one not able to lift at all (`CarrySystem.CouldLift`: no
   usable left arm, or the row not in its repertoire) has no pick, while a fight, a crouch or lying down do not change the pick: a resident asleep
@@ -4062,7 +4062,8 @@ A dedicated server's rule, 24 game hours by default, 0 to disable (`--bar-recrui
 `ServerScaling.BarRecruitRespawnHours`). In the original, bar squads spawn once when a town is built and are not tracked in the resident pool, so on
 a multi-clan server bars empty out permanently. Engine rules (`Population/BarRecruitRespawn`, on the roam check, serial):
 
-- Only living, started, loaded non-player towns are checked, and only bar squad entries whose template names no `unique` character or animal (unique
+- Only living, started, loaded non-player towns are checked, and only bar squad entries whose template includes characters (skipping animal-only
+  squads such as Lost Town's Megacrab or farm animals) and names no `unique` character or animal across `leader`, `squad` or `animals` (unique
   recruits stay governed by `BossRespawn`).
 - When a town has fewer living squads of a generic bar entry than `PopulationSystem.BarCount` rolled for it, `SitePools.BarRecruitsSince` starts
   (saved as `meitou bar recruits since`). Once `BarRecruitRespawnHours` game hours elapse, missing squads spawn at the town's guard nodes or centre

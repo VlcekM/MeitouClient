@@ -16434,3 +16434,15 @@ msgstr "/g (/a), /t, /l, /f, /c mudam para Global, Comércio, Local, Facção ou
 
 msgid "/w player message whispers a player privately; /r message replies to the last whisper."
 msgstr "/w jogador mensagem sussurra em privado para um jogador; /r mensagem responde ao último sussurro."
+
+msgid "Base game: {1}"
+msgstr "Jogo base: {1}"
+
+msgid "Blank"
+msgstr "Em branco"
+
+msgid "Maximum number of melee attackers who can attack a boss at once (0: as in the game)."
+msgstr "Número máximo de atacantes corpo a corpo que podem atacar um chefe ao mesmo tempo (0: como no jogo)."
+
+msgid "Toggle map layers and pin categories (own, custom pins, pings, roads)."
+msgstr "Alternar camadas do mapa e categorias de marcadores (próprios, marcadores personalizados, pings, estradas)."

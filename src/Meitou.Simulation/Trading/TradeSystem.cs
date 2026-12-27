@@ -381,7 +381,7 @@ public sealed class TradeSystem : ITickSystem, ITradeSource
     /// </summary>
     internal void TopUpShopper(World world, Squad squad, ServerScaling server)
     {
-        if (!server.DailyNpcWages && server.NpcShoppingAllowance <= 0) return;
+        if (!server.DailyNpcWages && server.NpcShoppingAllowanceFor(world.Players.Mode) <= 0) return;
         if (PlayersSquad(world, squad) || squad.Shop is not null || TemplateOf(squad.TemplateId) is not null) return;
 
         _wages.TopUp(world, squad, server);

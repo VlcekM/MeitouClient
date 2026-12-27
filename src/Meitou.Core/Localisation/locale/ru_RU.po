@@ -16029,3 +16029,15 @@ msgstr "/g (/a), /t, /l, /f, /c переключают на Общий, Торг
 
 msgid "/w player message whispers a player privately; /r message replies to the last whisper."
 msgstr "/w игрок сообщение отправляет личное сообщение игроку; /r сообщение отвечает на последний шёпот."
+
+msgid "Base game: {1}"
+msgstr "Базовая игра: {1}"
+
+msgid "Blank"
+msgstr "Пусто"
+
+msgid "Maximum number of melee attackers who can attack a boss at once (0: as in the game)."
+msgstr "Максимальное число бойцов ближнего боя, атакующих босса одновременно (0: как в игре)."
+
+msgid "Toggle map layers and pin categories (own, custom pins, pings, roads)."
+msgstr "Переключить слои карты и категории меток (свои, пользовательские метки, пинги, дороги)."

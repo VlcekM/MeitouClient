@@ -1594,11 +1594,12 @@ sealed class WorldMap(PlayerInterface player)
     void AddFaithfulFilterCheckboxes(List<UiControl> controls, WorldSnapshot snapshot, float ui)
     {
         bool mp = IsMultiplayer(snapshot);
+        bool clans = IsClans(snapshot);
         var items = new List<(string Name, string Label, bool Checked, string? IconGroup)>();
         if (FaithfulPinsEnabled(mp))
         {
             items.Add(("MapFilterOwn", Loc.Tr("Own pins"), ShowOwnPins, null));
-            if (mp)
+            if (clans)
             {
                 items.Add(("MapFilterCoalition", Loc.Tr("Coalition"), ShowCoalitionPins, null));
                 items.Add(("MapFilterAlly", Loc.Tr("Allies"), ShowAllyPins, null));
@@ -1881,6 +1882,12 @@ sealed class WorldMap(PlayerInterface player)
     /// </summary>
     internal bool IsMultiplayer(WorldSnapshot snapshot) =>
         player.Chat.OnServer || snapshot.Players.Count >= 2 || snapshot.HumanFactions.Count >= 2;
+
+    /// <summary>
+    /// Whether the session is running in Clans multiplayer mode (shows coalition, ally and other-player map filters, legend and pin scopes).
+    /// </summary>
+    internal bool IsClans(WorldSnapshot snapshot) =>
+        IsMultiplayer(snapshot) && snapshot.Viewer.Mode == Simulation.Player.PlayerMode.FreeClans;
 
     /// <summary>
     /// Palette of 5 distinct tints for custom user map pins (<see cref="MapPin.ColourIndex"/>).

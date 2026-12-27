@@ -992,8 +992,9 @@ public sealed class BodySystem(GameConstants constants, BodyOptions? options = n
     /// </summary>
     static long CorpseLifetime(World world, CharacterCold cold)
     {
-        if (cold.IsImprisoned && world.Settings.Server is { PrisonerDecayHours: > 0 } server && Population.NpcRedress.IsNpc(world, cold))
-            return (long)(server.PrisonerDecayHours * World.SecondsPerGameHour / world.TickSeconds);
+        if (cold.IsImprisoned && world.Settings.Server is { } server && server.PrisonerDecayFor(world.Players.Mode) is > 0 and float decayHours
+            && Population.NpcRedress.IsNpc(world, cold))
+            return (long)(decayHours * World.SecondsPerGameHour / world.TickSeconds);
 
         if (!cold.CarriedBy.IsNone || cold.InSomething != Locks.HeldState.None)
             cold.KeepDeadAtMost(world.Tick, (long)(HeldCorpseHours * World.SecondsPerGameHour / world.TickSeconds));

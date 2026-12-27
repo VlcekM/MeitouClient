@@ -16013,3 +16013,15 @@ msgstr "/g (/a), /t, /l, /f, /c로 전체, 거래, 지역, 세력, 연합 채팅
 
 msgid "/w player message whispers a player privately; /r message replies to the last whisper."
 msgstr "/w 플레이어 메시지 로 귓속말을 보냅니다. /r 메시지 로 마지막 귓속말에 답장합니다."
+
+msgid "Base game: {1}"
+msgstr "기본 게임: {1}"
+
+msgid "Blank"
+msgstr "비어 있음"
+
+msgid "Maximum number of melee attackers who can attack a boss at once (0: as in the game)."
+msgstr "보스 한 명을 동시에 근접 공격할 수 있는 최대 인원 (0: 기본 게임과 동일)."
+
+msgid "Toggle map layers and pin categories (own, custom pins, pings, roads)."
+msgstr "지도 레이어 및 핀 분류를 전환합니다(내 캐릭터, 사용자 핀, 핑, 도로)."

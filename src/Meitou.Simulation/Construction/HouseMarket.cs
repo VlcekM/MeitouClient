@@ -165,7 +165,7 @@ public sealed class HouseMarket
     /// </summary>
     void List(World world, PopulationData data, PlayerSeat seat, SimCommand cmd, string building, long price, bool rent)
     {
-        if (string.IsNullOrEmpty(building)) return;
+        if (string.IsNullOrEmpty(building) || world.Players.Mode != PlayerMode.FreeClans) return;
 
         if (price <= 0)
         {
@@ -217,6 +217,7 @@ public sealed class HouseMarket
     /// </summary>
     void Buy(World world, PopulationData data, PlayerSeat seat, BuyListedHouseCommand cmd)
     {
+        if (world.Players.Mode != PlayerMode.FreeClans) return;
         var taken = Take(world, data, seat, cmd, cmd.Building, cmd.ExpectedPrice, rent: false);
         if (taken is not (var entry, var scope, var seller, var buyer)) return;
 
@@ -331,6 +332,8 @@ public sealed class HouseMarket
     /// </summary>
     internal IReadOnlyList<HouseMarketListing> Published(World world, PopulationData? data)
     {
+        if (world.Players.Mode != PlayerMode.FreeClans) return [];
+
         long relations = data?.Relations.Changes ?? 0;
         if (_publishedRevision == Revision && _publishedRelations == relations) return _published;
 

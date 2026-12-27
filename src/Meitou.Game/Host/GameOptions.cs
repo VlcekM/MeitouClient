@@ -53,10 +53,10 @@ sealed class GameOptions
     public bool OfflineCagesOpen { get; set; }
 
     /// <summary>
-    /// Keep each client camera but an admin's near its own squads: on unless <c>--no-camera-leash</c> (<c>--force-camera-leash</c> after it turns it
-    /// back on); <see cref="Simulation.ServerScaling.ForceCameraLeash"/>.
+    /// Keep each client camera but an admin's near its own squads: null follows the server mode (on in Clans, off in Co-op);
+    /// <c>--no-camera-leash</c> turns it off, <c>--force-camera-leash</c> turns it on (<see cref="Simulation.ServerScaling.ForceCameraLeash"/>).
     /// </summary>
-    public bool ForceCameraLeash { get; set; } = true;
+    public bool? ForceCameraLeash { get; set; }
 
     /// <summary>
     /// A dedicated server leaves its clients' build gizmos to their own Limit building move distance setting (<c>--free-building-moves</c>); without
@@ -76,9 +76,9 @@ sealed class GameOptions
 
     /// <summary>
     /// How player faction gear marked <c>dont colorise</c> handles dyes on this server (<c>--dye-all-gear</c>, with <c>--server</c>;
-    /// <see cref="Simulation.ServerScaling.DyeAllGear"/>): <c>per-item</c> by default.
+    /// <see cref="Simulation.ServerScaling.DyeAllGear"/>): null follows the server mode (<c>per-item</c> in Clans, <c>off</c> in Co-op).
     /// </summary>
-    public Data.Gameplay.GearDyeMode DyeAllGear { get; set; } = Simulation.ServerScaling.Default.DyeAllGear;
+    public Data.Gameplay.GearDyeMode? DyeAllGear { get; set; }
 
     /// <summary>
     /// Human factions harm each other only at a war both declared (<c>--mutual-war</c>, with --listen; docs/simulation.md "Mutual war").
@@ -143,9 +143,9 @@ sealed class GameOptions
     public bool DailyNpcWages { get; set; }
 
     /// <summary>
-    /// Daily shopping budget in cats for NPC customer squads without wages. Zero disables it.
+    /// Daily shopping budget in cats for NPC customer squads without wages (null follows mode: 2000 in Clans, 0 in Co-op; 0 disables).
     /// </summary>
-    public int NpcShoppingAllowance { get; set; } = Simulation.ServerScaling.Default.NpcShoppingAllowance;
+    public int? NpcShoppingAllowance { get; set; }
 
     /// <summary>
     /// NPC shoppers consume purchases at the counter without occupying inventory space.
@@ -207,9 +207,9 @@ sealed class GameOptions
     public bool RealDayBilling { get; set; }
 
     /// <summary>
-    /// Share of the NPC town's house price paid to sellers, in percent.
+    /// Share of the NPC town's house price paid to sellers, in percent (null follows mode: 75 in Clans, 0 in Co-op; 0 disables).
     /// </summary>
-    public float TownHouseBuyback { get; set; } = Simulation.ServerScaling.Default.TownHouseBuybackPercent;
+    public float? TownHouseBuyback { get; set; }
 
     /// <summary>
     /// Each player faction trades with its own share of an NPC trader's purse (<c>--per-player-vendor-cats</c>, with <c>--server</c>;
@@ -218,9 +218,9 @@ sealed class GameOptions
     public bool PerPlayerVendorCats { get; set; }
 
     /// <summary>
-    /// Maximum simultaneous melee attackers per NPC boss, independent of race and ordinary attack slots.
+    /// Maximum simultaneous melee attackers per NPC boss (null follows mode: 1 in Clans, 0 in Co-op; 0 uses normal game attack slots).
     /// </summary>
-    public int BossAttackSlots { get; set; } = Simulation.ServerScaling.Default.BossAttackSlots;
+    public int? BossAttackSlots { get; set; }
 
     /// <summary>
     /// A unique character dead, imprisoned or unconscious for this many game hours is made again (<c>--boss-respawn</c>, with <c>--server</c>;
@@ -308,24 +308,24 @@ sealed class GameOptions
     public float? CivilianRespawn { get; set; }
 
     /// <summary>
-    /// Fit prosthetics to NPCs with missing limbs after this many game hours (0 disables).
+    /// Fit prosthetics to NPCs with missing limbs after this many game hours (null follows mode: 72 in Clans, 0 in Co-op; 0 disables).
     /// </summary>
-    public float NpcProsthetics { get; set; } = Simulation.ServerScaling.Default.NpcProstheticsHours;
+    public float? NpcProsthetics { get; set; }
 
     /// <summary>
-    /// Return stranded town residents after inactivity after this many game hours (0 disables).
+    /// Return stranded town residents after inactivity after this many game hours (null follows mode: 24 in Clans, 0 in Co-op; 0 disables).
     /// </summary>
-    public float NpcReturnHome { get; set; } = Simulation.ServerScaling.Default.NpcReturnHomeHours;
+    public float? NpcReturnHome { get; set; }
 
     /// <summary>
-    /// Remove dead NPC prisoners from cages after this many game hours (0 disables).
+    /// Remove dead NPC prisoners from cages after this many game hours (null follows mode: 12 in Clans, 0 in Co-op; 0 disables).
     /// </summary>
-    public float PrisonerDecay { get; set; } = Simulation.ServerScaling.Default.PrisonerDecayHours;
+    public float? PrisonerDecay { get; set; }
 
     /// <summary>
-    /// Free NPC slaves when their entire captor squad dies.
+    /// Free NPC slaves when their entire captor squad dies (null follows mode: on in Clans, off in Co-op).
     /// </summary>
-    public bool FreeOrphanedSlaves { get; set; } = Simulation.ServerScaling.Default.FreeOrphanedSlaves;
+    public bool? FreeOrphanedSlaves { get; set; }
 
     /// <summary>
     /// Repair broken NPC town gates after this many game hours (<c>--npc-gate-repair</c>; null follows mode, 0 disables).
@@ -360,9 +360,9 @@ sealed class GameOptions
     public float? AbandonedBuildingDismantle { get; set; }
 
     /// <summary>
-    /// Remove player outposts once no meaningful structures remain (<c>--remove-empty-outposts</c>).
+    /// Remove player outposts once no meaningful structures remain (<c>--remove-empty-outposts</c>; null follows mode: on in Clans, off in Co-op).
     /// </summary>
-    public bool RemoveEmptyOutposts { get; set; } = Simulation.ServerScaling.Default.RemoveEmptyOutposts;
+    public bool? RemoveEmptyOutposts { get; set; }
 
     /// <summary>
     /// The notice a reclaim by eminent domain gives a house's holder, in game hours (<c>--reclaim-notice</c>, with <c>--server</c>;
@@ -1595,9 +1595,9 @@ sealed class GameOptions
                 break;
             case "--boss-attack-slots":
                 g.BossAttackSlots = int.Parse(Next(), CultureInfo.InvariantCulture);
-                if (g.BossAttackSlots is >= 1 and <= Simulation.Combat.CombatSystem.MaxAttackSlots) break;
+                if (g.BossAttackSlots is >= 0 and <= Simulation.Combat.CombatSystem.MaxAttackSlots) break;
 
-                throw new ArgumentException("--boss-attack-slots must be from 1 to 5");
+                throw new ArgumentException("--boss-attack-slots must be from 0 to 5");
             case "--boss-respawn":
                 g.BossRespawn = ParseBossRespawn(Next());
                 break;
@@ -2130,17 +2130,17 @@ sealed class GameOptions
             RaidScaling = RaidScaling,
             NoOfflineWar = NoOfflineWar,
             OfflineCagesOpen = OfflineCagesOpen,
-            ForceCameraLeash = ForceCameraLeash,
+            ForceCameraLeashOverride = ForceCameraLeash,
             AdminPauseKey = AdminPauseKey ?? StopWithHost,
             LimitBuildingMoves = !FreeBuildingMoves && !StopWithHost,
             LocalHiddenSlots = LocalHiddenSlots,
             SharedHiddenSlots = SharedHiddenSlots,
-            DyeAllGear = DyeAllGear,
+            DyeAllGearOverride = DyeAllGear,
             LearnInPlace = LearnInPlace,
             VendorRespawn = VendorRespawn,
             DailyRestock = DailyRestock,
             DailyNpcWages = DailyNpcWages,
-            NpcShoppingAllowance = NpcShoppingAllowance,
+            NpcShoppingAllowanceOverride = NpcShoppingAllowance,
             NpcConsumePurchases = NpcConsumePurchases,
             NpcPriceCeilingPercent = NpcPriceCeiling,
             MarketOrderExpiryDays = MarketOrderExpiry,
@@ -2152,9 +2152,9 @@ sealed class GameOptions
             NoOfflineRent = NoOfflineRent,
             RentGraceHours = RentGraceHours ?? defaults.RentGraceHours,
             RealDayBilling = RealDayBilling,
-            TownHouseBuybackPercent = TownHouseBuyback,
+            TownHouseBuybackOverride = TownHouseBuyback,
             PerPlayerVendorCats = PerPlayerVendorCats,
-            BossAttackSlots = BossAttackSlots,
+            BossAttackSlotsOverride = BossAttackSlots,
             BossRespawnHours = BossRespawn,
             NestRespawnHours = NestRespawn,
             RelocateNests = RelocateNests,
@@ -2167,17 +2167,17 @@ sealed class GameOptions
             TownGuardRespawnOverride = TownGuardRespawn,
             PoliceRespawnOverride = PoliceRespawn,
             CivilianRespawnOverride = CivilianRespawn,
-            NpcProstheticsHours = NpcProsthetics,
-            NpcReturnHomeHours = NpcReturnHome,
-            PrisonerDecayHours = PrisonerDecay,
-            FreeOrphanedSlaves = FreeOrphanedSlaves,
+            NpcProstheticsOverride = NpcProsthetics,
+            NpcReturnHomeOverride = NpcReturnHome,
+            PrisonerDecayOverride = PrisonerDecay,
+            FreeOrphanedSlavesOverride = FreeOrphanedSlaves,
             NpcGateRepairOverride = NpcGateRepair,
             NpcDoorRepairOverride = NpcDoorRepair,
             NpcBuildingRepairOverride = NpcBuildingRepair,
             NpcTurretRepairOverride = NpcTurretRepair,
             AbandonedHouseReclaimOverride = AbandonedHouseReclaim,
             AbandonedBuildingDismantleOverride = AbandonedBuildingDismantle,
-            RemoveEmptyOutposts = RemoveEmptyOutposts,
+            RemoveEmptyOutpostsOverride = RemoveEmptyOutposts,
             ReclaimNoticeHours = ReclaimNotice ?? defaults.ReclaimNoticeHours,
             BlueprintRecoveryDays = BlueprintRecovery,
             NoTakeovers = NoTakeovers,
