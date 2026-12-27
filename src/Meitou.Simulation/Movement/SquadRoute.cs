@@ -1,5 +1,6 @@
 using System.Numerics;
 using Meitou.Simulation.Combat;
+using Meitou.Simulation.Movement.GroupTravel;
 using Meitou.Simulation.Navigation;
 using Meitou.Simulation.Player;
 
@@ -51,6 +52,17 @@ internal sealed class SquadRoute
     internal int RunGroup { get; }
 
     /// <summary>
+    /// The groups that share a route for the whole trip, made as the walkers ask for their paths (<see cref="GroupRoutes"/>); null: only the first
+    /// path is shared.
+    /// </summary>
+    internal List<RouteGroup>? Groups { get; private init; }
+
+    /// <summary>
+    /// The work of one request of such a group, which this only carries to its path thread; null: this is a click's own route.
+    /// </summary>
+    RoutePlan? Plan { get; init; }
+
+    /// <summary>
     /// A route for one selection.
     /// </summary>
     SquadRoute(NavmeshWalkability nav, NavAgent agent, int runGroup)
@@ -79,8 +91,13 @@ internal sealed class SquadRoute
             cost = new(MathF.Max(cost.Shallow, water.Shallow), MathF.Max(cost.Waist, water.Waist), MathF.Max(cost.Deep, water.Deep));
         }
 
-        return new SquadRoute(nav, NavAdapter.AgentFor(radius, cost, 0), owner.TakeSpeedGroup());
+        return new SquadRoute(nav, NavAdapter.AgentFor(radius, cost, 0), owner.TakeSpeedGroup()) { Groups = GroupRoutes.Shares(world) ? [] : null };
     }
+
+    /// <summary>
+    /// Carries <paramref name="plan"/> to the path thread that takes its request.
+    /// </summary>
+    internal static SquadRoute Carrying(RoutePlan plan) => new(plan.Nav, NavAgent.Human, -1) { Plan = plan };
 
     /// <summary>
     /// Establish the common endpoints before a worker can take the request.
@@ -106,6 +123,7 @@ internal sealed class SquadRoute
     /// </summary>
     internal PathResult? PathFor(PathRequest request)
     {
+        if (Plan is { } plan) return plan.Run(request);
         if (_world != _nav.World || _doors != _nav.Doors.Version || request.Radius > _agent.Radius) return null;
 
         var path = _path!.Value;

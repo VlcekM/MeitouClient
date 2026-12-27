@@ -16148,3 +16148,69 @@ msgstr "Affiche les débris, épaves et détails lointains en billboards précal
 
 msgid "Draw distant mineable resource nodes as baked billboards. Off: keep full 3D resource meshes."
 msgstr "Affiche les gisements de ressources lointains en billboards précalculés. Désactivé : conserve les maillages 3D complets des ressources."
+
+msgid "Groups keep to one route"
+msgstr "Les groupes gardent un seul itinéraire"
+
+msgid "Characters who start near each other on the same order share one route all the way, and change it together. In the game each soon finds a route of its own, so a group can split up around an obstacle."
+msgstr "Les personnages qui partent proches les uns des autres sur le même ordre partagent un itinéraire jusqu'au bout et en changent ensemble. Dans le jeu, chacun trouve vite le sien, et un groupe peut se séparer devant un obstacle."
+
+msgid "Groups wait for slow members"
+msgstr "Les groupes attendent les plus lents"
+
+msgid "In Group speed, characters ahead slow down while someone falls behind. In the game a slow starter, such as a Garru, is left behind. Only works while Groups keep to one route is on."
+msgstr "À la vitesse du groupe, les personnages de tête ralentissent tant que quelqu'un prend du retard. Dans le jeu, celui qui démarre lentement, comme un garru, est laissé derrière. Ne fonctionne que si \"Les groupes gardent un seul itinéraire\" est activé."
+
+msgid "Everyone starts and turns alike"
+msgstr "Tous démarrent et tournent pareil"
+
+msgid "Everyone, animals and other factions included, speeds up and turns as quickly as a human does. In the game large animals take far longer to get going and swing wide around corners."
+msgstr "Tous, animaux et autres factions compris, accélèrent et tournent aussi vite qu'un humain. Dans le jeu, les grands animaux mettent bien plus de temps à s'élancer et prennent les virages très larges."
+
+msgid "Check the way ahead"
+msgstr "Vérifier le chemin à l'avance"
+
+msgid "The way ahead is tested for the group's largest member, so a gap too narrow for it is found before the group gets there."
+msgstr "Le chemin à venir est testé pour le plus grand membre du groupe, afin de repérer un passage trop étroit avant d'y arriver."
+
+msgid "Distance checked ahead"
+msgstr "Distance vérifiée à l'avance"
+
+msgid "How far ahead of the group's front its way is tested."
+msgstr "Jusqu'où le chemin est testé devant la tête du groupe."
+
+msgid "Places checked at once"
+msgstr "Points vérifiés à la fois"
+
+msgid "How many places along that distance are tested at the same time. More find a block sooner."
+msgstr "Combien de points de cette distance sont testés en même temps. Avec davantage, un blocage est trouvé plus tôt."
+
+msgid "Remember dead ends"
+msgstr "Retenir les impasses"
+
+msgid "Dead ends a group has found are avoided on later trips too, and kept in your saves."
+msgstr "Les impasses qu'un groupe a trouvées sont aussi évitées lors des trajets suivants et gardées dans vos sauvegardes."
+
+msgid "Slow down from a gap of"
+msgstr "Ralentir à partir d'un écart de"
+
+msgid "The gap to the next character behind at which one starts to slow down."
+msgstr "L'écart avec le personnage suivant, derrière, à partir duquel on commence à ralentir."
+
+msgid "Full speed again at a gap of"
+msgstr "Pleine vitesse à un écart de"
+
+msgid "The gap to the next character behind at which one stops slowing down."
+msgstr "L'écart avec le personnage suivant, derrière, auquel on cesse de ralentir."
+
+msgid "Largest slowdown"
+msgstr "Ralentissement maximal"
+
+msgid "How far below the slowest member's top speed a character ahead may go. At 100% it stops and waits."
+msgstr "De combien un personnage de tête peut descendre sous la vitesse maximale du membre le plus lent. À 100%, il s'arrête et attend."
+
+msgid "Largest slowdown at a gap of"
+msgstr "Ralentissement maximal à un écart de"
+
+msgid "The gap to the next character behind at which the slowdown is largest."
+msgstr "L'écart avec le personnage suivant, derrière, auquel le ralentissement est maximal."

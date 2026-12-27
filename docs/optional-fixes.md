@@ -352,3 +352,10 @@ original's behaviour), or is to get one.
 - **Fix** (Fixes setting "Workers skip leftovers that don't fit", `World.LeftoverSkipFix`, on by default): `ProductionSystem.TakeWanted`
   passes over a wanted item the worker has no room for and, with none left it can take, takes the finished item before another leftover, so the
   bench gets room. Off keeps the original's choice.
+
+## Groups split up and leave slow members behind
+
+- **Original** (**Observed** in play): each character of a move order searches for itself, so a group can take different ways round an obstacle.
+  In Group speed all are given the slowest one's top speed, but a race with a low acceleration (Garru) reaches it much later and stays behind.
+- **Fix** (Fixes settings "Groups keep to one route", "Groups wait for slow members" and "Everyone starts and turns alike",
+  `UserConfig.GroupTravel`, on by default, not on servers): [group travel](game/group-travel.md).

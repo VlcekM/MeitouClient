@@ -111,6 +111,7 @@ public static class SaveLoader
         RestoreLastingIds(world, save, loaded);
         RestoreLootRecovery(world, save, loaded);
         RestoreTerrain(world, save, loaded);
+        RestoreDeadEnds(world, save, loaded);
 
         // The world's clock is the save's from the start: the first tick (run before the host sets it) makes the zones' saved platoons, whose
         // absolute hours (a shop's next restock) are read against it.
@@ -228,6 +229,15 @@ public static class SaveLoader
             loaded.Notes.Add($"{SaveFolder.TerrainPatchesName} could not be read; the ground is as the world was made.");
         if (!world.Maps.Load(save.MapPatches))
             loaded.Notes.Add($"{SaveFolder.MapPatchesName} could not be read; the maps are as the world was made.");
+    }
+
+    /// <summary>
+    /// The dead ends the player's groups have found (docs/game/group-travel.md). An unreadable file gives none, with a note.
+    /// </summary>
+    static void RestoreDeadEnds(World world, SaveGame save, LoadedSave loaded)
+    {
+        if (!world.DeadEnds.Load(save.DeadEnds))
+            loaded.Notes.Add($"{SaveFolder.DeadEndsName} could not be read; groups find their dead ends anew.");
     }
 
     /// <summary>

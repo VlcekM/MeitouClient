@@ -16144,3 +16144,69 @@ msgstr "Малювати далекі уламки, рештки й дрібни
 
 msgid "Draw distant mineable resource nodes as baked billboards. Off: keep full 3D resource meshes."
 msgstr "Малювати далекі поклади ресурсів як запечені білборди. Вимк.: залишати повні 3D-моделі ресурсів."
+
+msgid "Groups keep to one route"
+msgstr "Групи йдуть одним маршрутом"
+
+msgid "Characters who start near each other on the same order share one route all the way, and change it together. In the game each soon finds a route of its own, so a group can split up around an obstacle."
+msgstr "Персонажі, які отримали один наказ і стоять поруч, увесь шлях ідуть спільним маршрутом і змінюють його разом. У грі кожен невдовзі знаходить свій, і група може розділитися біля перешкоди."
+
+msgid "Groups wait for slow members"
+msgstr "Групи чекають повільних"
+
+msgid "In Group speed, characters ahead slow down while someone falls behind. In the game a slow starter, such as a Garru, is left behind. Only works while Groups keep to one route is on."
+msgstr "За швидкості групи ті, хто попереду, сповільнюються, поки хтось відстає. У грі того, хто повільно розганяється, наприклад гарру, лишають позаду. Працює, лише якщо ввімкнено \"Групи йдуть одним маршрутом\"."
+
+msgid "Everyone starts and turns alike"
+msgstr "Усі розганяються й повертають однаково"
+
+msgid "Everyone, animals and other factions included, speeds up and turns as quickly as a human does. In the game large animals take far longer to get going and swing wide around corners."
+msgstr "Усі, разом із тваринами та іншими фракціями, розганяються й повертають так само швидко, як людина. У грі великі тварини розганяються значно довше й широко заходять у повороти."
+
+msgid "Check the way ahead"
+msgstr "Перевіряти шлях попереду"
+
+msgid "The way ahead is tested for the group's largest member, so a gap too narrow for it is found before the group gets there."
+msgstr "Шлях попереду перевіряється для найбільшого члена групи, тож завузький прохід виявляється раніше, ніж група до нього дійде."
+
+msgid "Distance checked ahead"
+msgstr "Відстань перевірки попереду"
+
+msgid "How far ahead of the group's front its way is tested."
+msgstr "Як далеко попереду голови групи перевіряється її шлях."
+
+msgid "Places checked at once"
+msgstr "Місць перевіряється одразу"
+
+msgid "How many places along that distance are tested at the same time. More find a block sooner."
+msgstr "Скільки місць на цій відстані перевіряється одночасно. Що їх більше, то раніше виявляється перешкода."
+
+msgid "Remember dead ends"
+msgstr "Запам'ятовувати глухі кути"
+
+msgid "Dead ends a group has found are avoided on later trips too, and kept in your saves."
+msgstr "Знайдені групою глухі кути оминаються і в наступних походах та зберігаються у ваших збереженнях."
+
+msgid "Slow down from a gap of"
+msgstr "Сповільнюватися за розриву від"
+
+msgid "The gap to the next character behind at which one starts to slow down."
+msgstr "Розрив із наступним персонажем позаду, за якого той, хто попереду, починає сповільнюватися."
+
+msgid "Full speed again at a gap of"
+msgstr "Знову повна швидкість за розриву"
+
+msgid "The gap to the next character behind at which one stops slowing down."
+msgstr "Розрив із наступним персонажем позаду, за якого той, хто попереду, перестає сповільнюватися."
+
+msgid "Largest slowdown"
+msgstr "Найбільше сповільнення"
+
+msgid "How far below the slowest member's top speed a character ahead may go. At 100% it stops and waits."
+msgstr "Наскільки той, хто попереду, може бути повільнішим за найвищу швидкість найповільнішого члена групи. За 100% він зупиняється й чекає."
+
+msgid "Largest slowdown at a gap of"
+msgstr "Найбільше сповільнення за розриву"
+
+msgid "The gap to the next character behind at which the slowdown is largest."
+msgstr "Розрив із наступним персонажем позаду, за якого сповільнення найбільше."

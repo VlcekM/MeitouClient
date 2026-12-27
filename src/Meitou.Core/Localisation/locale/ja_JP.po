@@ -16140,3 +16140,69 @@ msgstr "遠くの瓦礫や残骸、背景小物をベイク済みビルボード
 
 msgid "Draw distant mineable resource nodes as baked billboards. Off: keep full 3D resource meshes."
 msgstr "遠くの採掘可能な資源ノードをベイク済みビルボードで描画します。オフ：資源の完全な3Dメッシュを維持します。"
+
+msgid "Groups keep to one route"
+msgstr "グループは同じ道を進む"
+
+msgid "Characters who start near each other on the same order share one route all the way, and change it together. In the game each soon finds a route of its own, so a group can split up around an obstacle."
+msgstr "同じ命令で近くから出発したキャラクターは、最後まで一つの道を共有し、道を変えるときも一緒に変えます。ゲームではすぐに各自が別の道を探すため、障害物の前でグループが分かれることがあります。"
+
+msgid "Groups wait for slow members"
+msgstr "グループは遅い仲間を待つ"
+
+msgid "In Group speed, characters ahead slow down while someone falls behind. In the game a slow starter, such as a Garru, is left behind. Only works while Groups keep to one route is on."
+msgstr "グループ速度では、誰かが遅れている間、前のキャラクターが速度を落とします。ゲームではガルのように動き出しの遅い者は置いていかれます。「グループは同じ道を進む」がオンのときだけ働きます。"
+
+msgid "Everyone starts and turns alike"
+msgstr "全員が同じように加速し曲がる"
+
+msgid "Everyone, animals and other factions included, speeds up and turns as quickly as a human does. In the game large animals take far longer to get going and swing wide around corners."
+msgstr "動物や他の勢力も含め、全員が人間と同じ速さで加速し、向きを変えます。ゲームでは大型の動物は走り出すまでにずっと時間がかかり、角を大きく膨らんで曲がります。"
+
+msgid "Check the way ahead"
+msgstr "進む先を確認する"
+
+msgid "The way ahead is tested for the group's largest member, so a gap too narrow for it is found before the group gets there."
+msgstr "グループで最も大きい仲間が通れるかを先に試すため、狭すぎる隙間は着く前に見つかります。"
+
+msgid "Distance checked ahead"
+msgstr "先を確認する距離"
+
+msgid "How far ahead of the group's front its way is tested."
+msgstr "グループの先頭からどこまで先の道を試すかです。"
+
+msgid "Places checked at once"
+msgstr "同時に確認する地点の数"
+
+msgid "How many places along that distance are tested at the same time. More find a block sooner."
+msgstr "その距離のうち何か所を同時に試すかです。多いほど行き止まりが早く見つかります。"
+
+msgid "Remember dead ends"
+msgstr "行き止まりを覚える"
+
+msgid "Dead ends a group has found are avoided on later trips too, and kept in your saves."
+msgstr "グループが見つけた行き止まりは、その後の移動でも避け、セーブにも残ります。"
+
+msgid "Slow down from a gap of"
+msgstr "減速を始める間隔"
+
+msgid "The gap to the next character behind at which one starts to slow down."
+msgstr "すぐ後ろのキャラクターとの間隔がこの距離になると減速を始めます。"
+
+msgid "Full speed again at a gap of"
+msgstr "元の速度に戻る間隔"
+
+msgid "The gap to the next character behind at which one stops slowing down."
+msgstr "すぐ後ろのキャラクターとの間隔がこの距離になると減速をやめます。"
+
+msgid "Largest slowdown"
+msgstr "最大の減速"
+
+msgid "How far below the slowest member's top speed a character ahead may go. At 100% it stops and waits."
+msgstr "前のキャラクターが、最も遅い仲間の最高速度よりどれだけ遅くなれるかです。100%では止まって待ちます。"
+
+msgid "Largest slowdown at a gap of"
+msgstr "減速が最大になる間隔"
+
+msgid "The gap to the next character behind at which the slowdown is largest."
+msgstr "すぐ後ろのキャラクターとの間隔がこの距離になると、減速が最大になります。"

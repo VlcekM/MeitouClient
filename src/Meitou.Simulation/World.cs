@@ -1016,6 +1016,16 @@ public sealed partial class World : IDisposable
     public bool KeepGroupSpeedInCombat { get; set; } = true;
 
     /// <summary>
+    /// How the player's characters travel together (Fixes settings; docs/game/group-travel.md).
+    /// </summary>
+    public Movement.GroupTravel.GroupTravelRules GroupTravel { get; set; } = new();
+
+    /// <summary>
+    /// The dead ends the player's groups have found (<see cref="Movement.GroupTravel.GroupTravelRules.RemembersDeadEnds"/>), kept in the save.
+    /// </summary>
+    internal Movement.GroupTravel.DeadEnds DeadEnds { get; } = new();
+
+    /// <summary>
     /// The player's pick-ups and right-click takes out of loot, containers and storage go into the character's backpack first, then its slots and
     /// grid (Controls settings, off by default as in the game, where only an open bag window does that).
     /// </summary>

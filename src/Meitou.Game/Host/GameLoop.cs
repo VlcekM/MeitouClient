@@ -2365,6 +2365,10 @@ sealed class GameLoop(GameHost host)
         if (characterBoxes && _overlay is not null && !host.GameOptions.NoPopulation)
             host.Characters.DrawMarkers(_overlay, size.X, size.Y);
 
+        // Before the interface, so windows and the map cover the rings.
+        if (worldDebug && _overlay is not null && host.DebugOverlays.RouteChecks && host.LocalWorld is { } world)
+            DebugOverlays.DrawRouteChecks(_overlay, world, host.Camera, size.X, size.Y);
+
         StageClock.UiPart(StageClock.UiMarkers);
         DrawHud(size, ui, covered, take);
         // The debug overlays are left out of saved pictures: the statistics at the top left, the key list below them, the profiler.

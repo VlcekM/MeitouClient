@@ -70,7 +70,7 @@ public sealed class CoarseRoute
     /// The eight step directions, k = 0..7 (the first four forward, the next four their reverses). Direction k: (dx, dz). Bits 0..7 of a cell: the
     /// step in direction k is barred. Bit 8: under the water; bits 9..10: then its wet state 1..3 (Speed.WetStateOfDepth).
     /// </summary>
-    static readonly (int Dx, int Dz)[] Directions = [(1, 0), (1, 1), (0, 1), (-1, 1), (-1, 0), (-1, -1), (0, -1), (1, -1)];
+    internal static readonly (int Dx, int Dz)[] Directions = [(1, 0), (1, 1), (0, 1), (-1, 1), (-1, 0), (-1, -1), (0, -1), (1, -1)];
     /// <summary>
     /// The rise over <see cref="SlopeStep"/> of the steepest walkable slope.
     /// </summary>
@@ -219,11 +219,11 @@ public sealed class CoarseRoute
     /// <summary>
     /// The cell column or row of world coordinate <paramref name="v"/>, clamped into the grid.
     /// </summary>
-    static int CellOf(float v) => Math.Clamp((int)MathF.Floor((v - Origin) / Cell), 0, Side - 1);
+    internal static int CellOf(float v) => Math.Clamp((int)MathF.Floor((v - Origin) / Cell), 0, Side - 1);
     /// <summary>
     /// The world X/Z centre of cell (<paramref name="x"/>, <paramref name="z"/>).
     /// </summary>
-    static Vector2 Centre(int x, int z) => new(Origin + (x + 0.5f) * Cell, Origin + (z + 0.5f) * Cell);
+    internal static Vector2 Centre(int x, int z) => new(Origin + (x + 0.5f) * Cell, Origin + (z + 0.5f) * Cell);
 
     /// <summary>
     /// Builds the grid from the slope terrain (barred steps, the border, water depth bits, slope-walkable components) and, from the obstacles,
@@ -486,11 +486,19 @@ public sealed class CoarseRoute
     /// As <see cref="Find(Vector3, Vector3, WaterCost)"/>, round the cells whose centre <paramref name="shut"/> says the walker cannot reach
     /// (<see cref="ShutCost"/>; null: none).
     /// </summary>
-    internal List<Vector3> Find(Vector3 from, Vector3 to, WaterCost water, Func<Vector3, bool>? shut)
+    internal List<Vector3> Find(Vector3 from, Vector3 to, WaterCost water, Func<Vector3, bool>? shut) =>
+        Find(CellOf(from.Z) * Side + CellOf(from.X), CellOf(to.Z) * Side + CellOf(to.X), from, to, water, shut, barred: null);
+
+    /// <summary>
+    /// As <see cref="Find(Vector3, Vector3, WaterCost, Func{Vector3, bool})"/>, from the cell <paramref name="start"/> to <paramref name="goal"/> on
+    /// the cells <paramref name="barred"/> makes of the grid's, with more steps closed (null: the grid as it is).
+    /// </summary>
+    internal List<Vector3> Find(int start, int goal, Vector3 from, Vector3 to, WaterCost water, Func<Vector3, bool>? shut,
+        Func<ushort[], ushort[]>? barred)
     {
         var grid = CurrentGrid;
-        int sx = CellOf(from.X), sz = CellOf(from.Z), gx = CellOf(to.X), gz = CellOf(to.Z);
-        int start = sz * Side + sx, goal = gz * Side + gx;
+        var cells = barred is null ? grid.Cells : barred(grid.Cells);
+        int gx = goal % Side, gz = goal / Side;
 
         var shutCells = shut is null ? null : new ShutCells(shut, _terrain);
 
@@ -499,11 +507,11 @@ public sealed class CoarseRoute
         // exists.
         if (grid.Components[start] == grid.Components[goal])
         {
-            var route = Find(grid.Cells, start, goal, gx, gz, from, to, water, slopes: true, shutCells);
+            var route = Find(cells, start, goal, gx, gz, from, to, water, slopes: true, shutCells);
             if (route.Count > 0) return route;
         }
 
-        return Find(grid.Cells, start, goal, gx, gz, from, to, water, slopes: false, shutCells);
+        return Find(cells, start, goal, gx, gz, from, to, water, slopes: false, shutCells);
     }
 
     /// <summary>

@@ -8,6 +8,7 @@ using Meitou.Game.Effects;
 using Meitou.Game.Settings;
 using Meitou.Game.Ui;
 using Meitou.Modding;
+using Meitou.Simulation.Movement.GroupTravel;
 
 namespace Meitou.Game.Host;
 
@@ -1703,6 +1704,11 @@ sealed class UserConfig
     [WorldSetting]
     public int GroundItemLimit { get; set; } = Simulation.Items.GroundItems.DefaultLimit;
     /// <summary>
+    /// How the player's characters travel together (Fixes settings; <see cref="World.GroupTravel"/>, docs/game/group-travel.md).
+    /// </summary>
+    [WorldSetting]
+    public GroupTravelRules GroupTravel { get; set; } = new();
+    /// <summary>
     /// The <c>--sandbox</c> debug panel at the top right is folded to its button (a down arrow); a click on the button toggles it.
     /// </summary>
     public bool SandboxPanelCollapsed { get; set; }
@@ -2512,6 +2518,7 @@ sealed class UserConfig
         ModSettings ??= [];
         ModSettingPresets ??= [];
         AdoptedMods ??= [];
+        GroupTravel = (GroupTravel ?? new()).Bounded();
         AttackSlots = Math.Clamp(AttackSlots, FaithfulAttackSlots, Simulation.Combat.CombatSystem.MaxAttackSlots);
         SquadXp = float.IsFinite(SquadXp) ? Math.Clamp(SquadXp, MinXpRate, MaxXpRate) : 1;
         OthersXp = float.IsFinite(OthersXp) ? Math.Clamp(OthersXp, MinXpRate, MaxXpRate) : 1;

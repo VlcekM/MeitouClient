@@ -1132,6 +1132,7 @@ sealed class GamePages(SettingsMenu menu)
         WorldFixes(result);
         BedAndJobFixes(result);
         CharacterFixes(result);
+        new GroupTravelRows(menu).Add(result);
         DisplayFixes(result);
         result.Add(GroundRow());
         HostRuledRows.Apply(result, menu.Player);

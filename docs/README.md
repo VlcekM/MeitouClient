@@ -111,6 +111,7 @@ Not built, by design: the original's developer key tools listed in [UI input](ga
 - [dialogue](game/dialogue.md): packages, line choice, conditions, effects, conversation window
 - [economy](game/economy.md)
 - [factions-squads-towns](game/factions-squads-towns.md)
+- [group-travel](game/group-travel.md): how the player's characters on one order share a route and wait for each other (Meitou's)
 - [formations](game/formations.md): Meitou's formation drag and per-squad shapes (Advanced settings)
 - [game-loop](game/game-loop.md)
 - [character-stats](game/character-stats.md)
