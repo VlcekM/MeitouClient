@@ -4,16 +4,36 @@ using Meitou.Game.Rendering.Gpu;
 namespace Meitou.Game.Rendering.Foliage;
 
 /// <summary>
+/// Surface specialization of a foliage mesh colour shader (<see cref="FoliageShaders.MeshFragmentNative"/>).
+/// </summary>
+internal enum FoliageSurfaceMode
+{
+    /// <summary>
+    /// Solid opaque non-leaf foliage with terrain-object ground blending and deferred resolved GI (<c>atmoReceiver = 0</c>).
+    /// </summary>
+    GroundBlend = 0,
+    /// <summary>
+    /// Solid opaque non-leaf foliage without terrain-object ground blending (<c>NO_GROUND_BLEND</c>), preserving deferred resolved GI,
+    /// probe visibility, SSR and solid receiver rules (<c>atmoReceiver = 0</c>).
+    /// </summary>
+    NoBlend = 1,
+    /// <summary>
+    /// Leaf cards and water reflections: <c>NO_GROUND_BLEND</c>, in-shader probe GI (<c>GI_NO_VISIBILITY</c>), and <c>atmoReceiver = 2</c>.
+    /// </summary>
+    LeafCard = 2,
+}
+
+/// <summary>
 /// The foliage meshes' colour programs (<see cref="FoliageShaders.MeshFragmentNative"/>): with or without the discards (EarlyDepth), the
-/// terrain-object blend and the texture feedback writes, each in full and lit lean (<see cref="LeanLighting"/>). The full ones are made at once,
-/// a lean one the first frame that draws with it.
+/// surface mode (<see cref="FoliageSurfaceMode"/>) and the texture feedback writes, each in full and lit lean (<see cref="LeanLighting"/>).
+/// The full ones are made at once, a specialized lighting mode on the first frame that draws with it.
 /// </summary>
 sealed class FoliageColourPrograms : IDisposable
 {
     /// <summary>
-    /// The bits of a base variant without the lighting mode.
+    /// The bits of a base variant without the lighting mode: bit 0 = solid, bit 1 = feedback, bits 2..3 = surface mode (0..2).
     /// </summary>
-    const int SolidBit = 1, NoBlendBit = 2, FeedbackBit = 4, BaseCount = 8;
+    const int SolidBit = 1, FeedbackBit = 2, SurfaceShift = 2, BaseCount = 12;
 
     /// <summary>
     /// The device the programs are made on.
@@ -58,12 +78,12 @@ sealed class FoliageColourPrograms : IDisposable
 
     /// <summary>
     /// The program for this frame's lighting (<see cref="LeanLighting.Mode"/>, or lean after a driver fault): <paramref name="solid"/> without
-    /// the discards, <paramref name="groundBlend"/> with the terrain-object blend, <paramref name="feedback"/> with the texture feedback writes
-    /// (only on a renderer that has the feedback).
+    /// the discards, <paramref name="surface"/> selecting ground-blend / resolved no-blend / leaf-card shading, <paramref name="feedback"/> with
+    /// the texture feedback writes (only on a renderer that has the feedback).
     /// </summary>
-    public ReflectedProgram Get(bool solid, bool groundBlend, bool feedback)
+    public ReflectedProgram Get(bool solid, FoliageSurfaceMode surface, bool feedback)
     {
-        int bits = (solid ? SolidBit : 0) | (groundBlend ? 0 : NoBlendBit) | (feedback ? FeedbackBit : 0);
+        int bits = (solid ? SolidBit : 0) | (feedback ? FeedbackBit : 0) | ((int)surface << SurfaceShift);
         LightingMode lighting = _faulted[bits] ? LightingMode.Lean : LeanLighting.Mode;
         if (!_programs.TryGetValue((bits, lighting), out var program)) _programs[(bits, lighting)] = program = Make(bits, lighting);
 
@@ -73,19 +93,26 @@ sealed class FoliageColourPrograms : IDisposable
     /// <summary>
     /// The program name shared by the pipeline guard and shader compilation.
     /// </summary>
-    static string Name(int bits, LightingMode lighting) => "foliage meshes"
-        + ((bits & SolidBit) != 0 ? " solid" : "")
-        + LeanLighting.Suffix(lighting)
-        + ((bits & NoBlendBit) != 0 ? " no-blend" : "")
-        + ((bits & FeedbackBit) != 0 ? " feedback" : "");
+    static string Name(int bits, LightingMode lighting)
+    {
+        var surface = (FoliageSurfaceMode)(bits >> SurfaceShift);
+        return "foliage meshes"
+            + ((bits & SolidBit) != 0 ? " solid" : "")
+            + LeanLighting.Suffix(lighting)
+            + (surface == FoliageSurfaceMode.LeafCard ? " leaf" : surface == FoliageSurfaceMode.NoBlend ? " no-blend" : "")
+            + ((bits & FeedbackBit) != 0 ? " feedback" : "");
+    }
 
     /// <summary>
     /// Compiles the program of <paramref name="bits"/> and <paramref name="lighting"/>.
     /// </summary>
     ReflectedProgram Make(int bits, LightingMode lighting)
     {
-        bool solid = (bits & SolidBit) != 0, groundBlend = (bits & NoBlendBit) == 0, feedback = (bits & FeedbackBit) != 0;
-        string fragment = FoliageShaders.MeshFragmentNative(solid, feedback, groundBlend, lighting);
+        bool solid = (bits & SolidBit) != 0, feedback = (bits & FeedbackBit) != 0;
+        var surface = (FoliageSurfaceMode)(bits >> SurfaceShift);
+        bool groundBlend = surface == FoliageSurfaceMode.GroundBlend;
+        bool leafCard = surface == FoliageSurfaceMode.LeafCard;
+        string fragment = FoliageShaders.MeshFragmentNative(solid, feedback, groundBlend, lighting, leafCard);
         GpuSetLayout[] own = feedback ? [_feedback!.SetLayout] : [];
 
         return new ReflectedProgram(_gpu, _frame, FoliageShaders.MeshVertexNative(), fragment, Name(bits, lighting), FoliageShaders.InstanceLocation,

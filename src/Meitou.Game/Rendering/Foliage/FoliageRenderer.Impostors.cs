@@ -1801,7 +1801,6 @@ public sealed partial class FoliageRenderer
         // terrain's maps in the push).
         GpuPipeline? rockPipeline = null;
         (Vector4 Region, uint Ground, uint WorldColour, uint Colour, float HalfWorld, float FarStart, float FarEnd, uint Flags) far = default;
-        bool firstDraw = true;
         for (int k = 0; k < _impostorDraws.Count; k++)
         {
             var d = _impostorDraws[k];
@@ -1825,7 +1824,6 @@ public sealed partial class FoliageRenderer
             else System.Runtime.CompilerServices.Unsafe.As<MeshPush, ImpostorPush>(ref bytes) = push;
             job.Add(new MeshJob.Draw
             {
-                SetRaster = firstDraw,
                 Cull = drawState.Cull,
                 Pipeline = drawPipeline,
                 Vertices = none,
@@ -1838,7 +1836,6 @@ public sealed partial class FoliageRenderer
                 Instances = d.Instances,
                 FirstInstance = d.FirstInstance,
             });
-            firstDraw = false;
         }
     }
 
