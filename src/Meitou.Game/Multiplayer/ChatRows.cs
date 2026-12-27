@@ -128,7 +128,7 @@ internal static class ChatRows
 
             if (span.Item is { } item && canvas.Input.Hovers(view) && canvas.Input.Hovers(link))
             {
-                canvas.Input.SetItemTooltip(link, item.Name, item.ToInventoryItemView());
+                canvas.Input.SetItemTooltip(link, item.Name, item.ToInventoryItemView(), showIcon: true);
                 hoveringItem = true;
             }
         }

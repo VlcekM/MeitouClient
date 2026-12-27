@@ -48,6 +48,26 @@ sealed class ItemCells(PlayerInterface player)
     }
 
     /// <summary>
+    /// Resolves an item's icon to its <c>ImageBox</c> properties and texture pixel size once loaded or rendered; null while pending or unavailable.
+    /// </summary>
+    internal (Dictionary<string, string> Image, int Width, int Height)? TryResolveIcon(string record, string material, string colour = "",
+        bool playerFaction = false, bool? dyeEnabled = null)
+    {
+        if (ItemIcons?.Choose(record, material, colour, playerFaction, dyeEnabled) is not { } choice || player.UiTextures is not { } textures)
+            return null;
+
+        if (choice is { Source: ItemIconSource.File, File: { } file } && textures.TryGetIconSampled(file, null) is { } fileTex)
+            return (new() { ["ImageTexture"] = UiPainter.IconTexture(file) }, fileTex.Width, fileTex.Height);
+
+        if (choice.Source == ItemIconSource.Render
+            && UiPainter.RenderedIconTexture(record, material, choice.Colour) is { } rendered
+            && textures.TryGetIconSampled(null, rendered) is { } renderedTex)
+            return (new() { ["ImageTexture"] = rendered, ["ImageFlipV"] = "true" }, renderedTex.Width, renderedTex.Height);
+
+        return null;
+    }
+
+    /// <summary>
     /// An item icon filling <paramref name="area"/> with its quantity in the corner, or a name while the icon loads. <paramref name="tip"/> is what
     /// its hover tooltip lists (the name only when null). The transparent text control handles picking and carries <paramref name="property"/>;
     /// <paramref name="colour"/> is the item's <c>color sid</c>. <paramref name="rotated"/>: the item lies turned a quarter, <paramref name="area"/>
@@ -60,16 +80,7 @@ sealed class ItemCells(PlayerInterface player)
     {
         player.TooltipRuntime.ItemTips[name] = tip ?? TooltipRuntime.ItemTip.NameOnly(record, material, itemName, quantity) with { Tags = tags };
         string count = quantity > 1 ? quantity.ToString(CultureInfo.InvariantCulture) : "";
-        Dictionary<string, string>? image = null;
-        if (ItemIcons?.Choose(record, material, colour, playerFaction, dyeEnabled) is { } choice && player.UiTextures is { } textures)
-        {
-            if (choice is { Source: ItemIconSource.File, File: { } file } && textures.IconReady(file))
-                image = new() { ["ImageTexture"] = UiPainter.IconTexture(file) };
-            else if (choice.Source == ItemIconSource.Render
-                && UiPainter.RenderedIconTexture(record, material, choice.Colour) is { } rendered
-                && textures.RenderedIconReady(rendered))
-                image = new() { ["ImageTexture"] = rendered, ["ImageFlipV"] = "true" };
-        }
+        var image = TryResolveIcon(record, material, colour, playerFaction, dyeEnabled)?.Image;
 
         bool shown = image is not null;
         controls.Add(new($"{name}-background", "Widget", Background(area), "", "", "", true,

@@ -322,6 +322,11 @@ internal sealed class HudComposer : IDisposable
     public Meitou.Simulation.InventoryItemView? HoveredItem => EditOverlay.Active ? null : _input.FrameItem;
 
     /// <summary>
+    /// Whether <see cref="HoveredItem"/>'s tooltip also shows the item's icon (<see cref="KitInput.FrameItemIcon"/>).
+    /// </summary>
+    public bool HoveredItemIcon => !EditOverlay.Active && _input.FrameItemIcon;
+
+    /// <summary>
     /// The screen bounds of the visible native chat plate or collapsed pill last frame, for item drag-and-drop linking.
     /// </summary>
     internal UiRect ChatDropBounds => _chat.LastDropBounds;
