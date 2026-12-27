@@ -97,23 +97,6 @@ public static class StockBuildings
     const string DefensiveWalls = "2915-gamedata.base";
 
     /// <summary>
-    /// Defensive Wall V (<c>gamedata.base</c>): <c>link length</c> 300 and mesh length 300 match tiers III/IV (scale 0.85), but <c>scale</c> is left
-    /// at 1 in the unused stock record.
-    /// </summary>
-    const string DefensiveWallV = "2940-Walls2.mod";
-
-    /// <summary>
-    /// Defensive Gate V (<c>gamedata.base</c>): <c>link length</c> 255 matches tiers III/IV (scale 0.85), but <c>scale</c> is left at 1 in the
-    /// unused stock record.
-    /// </summary>
-    const string DefensiveGateV = "2935-Walls2.mod";
-
-    /// <summary>
-    /// The scale shared by Defensive Wall/Gate III, IV and Ramp III-V.
-    /// </summary>
-    const float TierFiveWallScale = 0.85f;
-
-    /// <summary>
     /// Strong Defensive Walls (gamedata.base): Defensive Wall, Gate and Ramp IV, the game's last wall research.
     /// </summary>
     const string StrongWalls = "2996-gamedata.base";
@@ -327,6 +310,23 @@ public static class StockBuildings
     #endregion
 
     #region Adding
+
+    /// <summary>
+    /// Defensive Wall V (<c>gamedata.base</c>): <c>link length</c> 300 and mesh length 300 match tiers III/IV (scale 0.85), but <c>scale</c> is left
+    /// at 1 in the unused stock record.
+    /// </summary>
+    const string DefensiveWallV = "2940-Walls2.mod";
+
+    /// <summary>
+    /// Defensive Gate V (<c>gamedata.base</c>): <c>link length</c> 255 matches tiers III/IV (scale 0.85), but <c>scale</c> is left at 1 in the
+    /// unused stock record.
+    /// </summary>
+    const string DefensiveGateV = "2935-Walls2.mod";
+
+    /// <summary>
+    /// The scale shared by Defensive Wall/Gate III, IV and Ramp III-V.
+    /// </summary>
+    const float TierFiveWallScale = 0.85f;
 
     /// <summary>
     /// Adds a copy of each copied table building to <paramref name="db"/> and lists each table building, copy or town record, in its research's

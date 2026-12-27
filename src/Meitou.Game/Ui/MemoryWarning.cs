@@ -47,7 +47,7 @@ sealed class MemoryWarning(PlayerInterface player)
         float width = Math.Min(player.Width * 0.45f, 520 * scale);
         float textWidth = width - 20 * scale;
         float height = TextHeight(textWidth) + 12 * scale;
-        var box = PlaceBox(new(margin, margin, width, height), VisibleChatBounds(), margin, player.Width, player.Height, scale);
+        var box = PlaceBox(new(margin, margin, width, height), player.Chat.VisiblePanelBounds(), margin, player.Width, player.Height, scale);
         if (box.Width != width)
         {
             textWidth = box.Width - 20 * scale;
@@ -87,18 +87,6 @@ sealed class MemoryWarning(PlayerInterface player)
             return new(box.X, belowY, box.Width, box.Height);
 
         return box;
-    }
-
-    /// <summary>
-    /// The visible chat panel's screen-space bounds from the last frame, or empty when chat is hidden.
-    /// </summary>
-    UiRect VisibleChatBounds()
-    {
-        if (!player.Chat.Shown) return default;
-
-        return player.NativeMeitouHud && player.HudComposer is { } hud
-            ? hud.ChatDropBounds
-            : player.ChatPanel.LastBounds;
     }
 
     /// <summary>

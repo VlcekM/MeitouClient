@@ -144,12 +144,10 @@ public sealed partial class ProductionSystem
         if (m.Inputs.Length == 0 || m.Craft is { NextCraft: null } || Array.Exists(m.Inputs, i => i.Invalid) || IsOutputFull(m)) return false;
         if (m.Farm is { } farm && (farm.Growth >= 1 || farm.Death >= m.Data.Farm!.DeathThreshold)) return false;
 
-        bool haulsTo = HaulsTo(cold);
+        bool unstocked = !HaulsTo(cold) || m.HasUnstockedInput;
         foreach (var input in m.Inputs)
         {
-            if (input.Rate <= 0) continue;
-            bool needed = haulsTo ? input.FillRoom > 0 : input.Level + input.Count <= 0;
-            if (needed && CarriesLoose(inv, input.Item)) return false;
+            if (Refills(input, unstocked) && CarriesLoose(inv, input.Item)) return false;
         }
 
         return FetchInput(world, cold, inv, at, site, m, unloaded: false, RunningJobReach(cold));
