@@ -1063,7 +1063,7 @@ sealed class TooltipRuntime(PlayerInterface player)
         public string CrafterPlayers { get; init; } = "";
 
         /// <summary>
-        /// The item's <c>unique</c> flag: the [Unique] marker row.
+        /// The item's <c>unique</c> flag: the [Unique] marker row of a general item.
         /// </summary>
         public bool Unique { get; init; }
 
@@ -1459,7 +1459,11 @@ sealed class TooltipRuntime(PlayerInterface player)
             : t.Quantity > 0 ? t.Weight / t.Quantity
             : t.Weight;
 
-        AddKindMarkers(lines, t, record, function);
+        // The original prints Unique in the general item class's function alone (FUN_1407ae130, its one use); the classes with a function of their
+        // own (weapon, armour, crossbow, prosthetic, bag, blueprint) never say it, though their items can hold the flag.
+        bool ownTooltip = research is not null || type is Data.Fcs.FcsRecordType.Weapon or Data.Fcs.FcsRecordType.Armour
+            or Data.Fcs.FcsRecordType.Crossbow or Data.Fcs.FcsRecordType.LimbReplacement or Data.Fcs.FcsRecordType.Container;
+        AddKindMarkers(lines, t, record, function, showUnique: t.Unique && !ownTooltip);
         AddStolenRows(lines, t);
         AddAmmunitionRows(lines, t, function);
 
@@ -1584,13 +1588,13 @@ sealed class TooltipRuntime(PlayerInterface player)
     /// <summary>
     /// The kind markers, and a food's nutrition and ingredients.
     /// </summary>
-    void AddKindMarkers(List<TooltipLine> lines, ItemTip t, GameRecord? record, int function)
+    void AddKindMarkers(List<TooltipLine> lines, ItemTip t, GameRecord? record, int function, bool showUnique)
     {
         // The kind markers in the original's order (FUN_1407ae130): Ammunition, Research Artifact (the record's artifact flag), Unique (the item's
         // flag; both Special, #14ffdc), Book, Food.
         if (function == 16) lines.Add(new("[Ammunition]", "", TooltipTone.Main));
         if (record?.GetBool("artifact") == true) lines.Add(new("[Research Artifact]", "", TooltipTone.Cyan));
-        if (t.Unique) lines.Add(new("[Unique]", "", TooltipTone.Cyan));
+        if (showUnique) lines.Add(new("[Unique]", "", TooltipTone.Cyan));
         if (function == 13) lines.Add(new("[Book]", "", TooltipTone.Main));
 
         if (function is 3 or 15)

@@ -225,6 +225,20 @@ internal sealed class PropertyScope
     }
 
     /// <summary>
+    /// The placed sites standing in or on the building <paramref name="key"/>, whoever owns them, without the building's own site.
+    /// </summary>
+    internal static List<BuildSite> ContentsOf(World world, string key)
+    {
+        var contents = new List<BuildSite>();
+        foreach (var site in world.Buildings.All)
+        {
+            if (site.Id != key && site.LevelPlacement is null && InBuilding(world, world.Buildings.TownRoot(site), key)) contents.Add(site);
+        }
+
+        return contents;
+    }
+
+    /// <summary>
     /// Whether root site <paramref name="root"/> is, or stands in or on, building <paramref name="key"/> (directly by site id or full key, or by a
     /// bare level instance id that resolves to <paramref name="key"/>).
     /// </summary>

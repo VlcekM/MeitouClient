@@ -122,6 +122,12 @@ public static class BuildingSave
     const string TownSiteKey = "meitou town site";
 
     /// <summary>
+    /// Meitou's key on a GAMESTATE_BUILDING naming the faction no player plays that owns the site (what stands in a house sold back to its city),
+    /// whose <c>owner faction ID</c> is the player's as every site's is.
+    /// </summary>
+    const string SiteOwnerKey = "meitou site owner";
+
+    /// <summary>
     /// Whether a building instance is a saved non-level site: a registry id, a state that is not a town's construction and either owned by the
     /// player faction or marked as an admin town-expansion site (<see cref="TownBuiltKey"/>).
     /// </summary>
@@ -224,12 +230,16 @@ public static class BuildingSave
     internal readonly record struct SiteLinks(string? Parent, string? MountedOn, int Town, Hand? ForeignTown, bool InNoTown);
 
     /// <summary>
-    /// Resolves the live owner faction index for a loaded site: <paramref name="playerIndex"/> for normal player sites, or the saved
-    /// <c>owner faction ID</c> resolved through <paramref name="population"/> (-1 when unknown) for <see cref="BuildSite.TownBuilt"/> sites.
+    /// Resolves the live owner faction index for a loaded site: <paramref name="playerIndex"/> for normal player sites (the faction of
+    /// <see cref="SiteOwnerKey"/> when it names one), or the saved <c>owner faction ID</c> resolved through <paramref name="population"/> (-1 when
+    /// unknown) for <see cref="BuildSite.TownBuilt"/> sites.
     /// </summary>
     static int ResolveOwner(FcsRecord state, string playerFactionId, int playerIndex, PopulationData? population, bool townBuilt)
     {
-        if (!townBuilt) return playerIndex;
+        if (!townBuilt)
+            return state.Strings.GetValueOrDefault(SiteOwnerKey) is { Length: > 0 } npc && population?.FactionIndex(npc) is >= 0 and var index
+                ? index
+                : playerIndex;
 
         string ownerId = state.Strings.GetValueOrDefault("owner faction ID", "");
         if (ownerId.Length == 0) return -1;
@@ -861,6 +871,7 @@ public static class BuildingSave
         string ownerId = OwnerFactionId(world, site, playerFactionId);
         WriteSiteKeys(state, site, ownerId, hand, town, db);
         WriteTownSiteKey(world, site, state);
+        WriteSiteOwnerKey(world, site, state);
         WriteDoors(state, site, world.Fixtures, db);
     }
 
@@ -889,6 +900,16 @@ public static class BuildingSave
 
         var townSite = data.Sites[site.TownSiteIndex];
         state.Strings[TownSiteKey] = townSite.InstanceId is { Length: > 0 } inst ? inst : townSite.Record.Id;
+    }
+
+    /// <summary>
+    /// Writes <see cref="SiteOwnerKey"/> for a normal site of a faction no player plays; the record is patched, so another's loses it.
+    /// </summary>
+    static void WriteSiteOwnerKey(World world, BuildSite site, FcsRecord state)
+    {
+        state.Strings.Remove(SiteOwnerKey);
+        if (site.TownBuilt || site.Owner < 0 || world.Players.Of(site.Owner) is not null) return;
+        if (world.SystemOf<PopulationSystem>()?.Data.FactionId(site.Owner) is { Length: > 0 } id) state.Strings[SiteOwnerKey] = id;
     }
 
     /// <summary>

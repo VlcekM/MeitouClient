@@ -2237,11 +2237,50 @@ static partial class TerrainShaders
         }
 
         #ifdef TERRAIN_SIMPLE
-        // The simple material (TerrainSimpleShading): biome b's surface for weak GPUs: the base layer and the strongest of grass, slope and dirt
-        // (with those close to it), the road, the cliff's stronger projection (both where they are close); no normal maps.
         // Engine choice: how far below the strongest a layer (or a cliff projection) still shows; a wider margin nears
         // the full material and its cost.
         const float SIMPLE_MARGIN = 0.25;
+
+        // The same for a biome, as wide as the border between two of them, which few pixels lie on: a narrower strip still reads as a line.
+        const float SIMPLE_BIOME_MARGIN = 1.0;
+
+        // What is left of a layer's or a biome's weight beside the strongest one's: all of the strongest, fading out over the margin below
+        // it. With the strongest alone the ground jumped to another look along a hard line where two of them are equally strong.
+        float simpleWeight(float weight, float strongest, float margin)
+        {
+            return weight * clamp((weight - strongest) / margin + 1.0, 0.0, 1.0);
+        }
+
+        // The two biomes a pixel shows (next: 255 none, share: its part of the two), and the resident and still loading biomes' shares together.
+        struct SimpleBlend { uint best; uint next; float share; float resident; float loading; };
+
+        // The pixel's strongest biome (its blend slots, blendSlot; best 255 when none is resident) and the second beside it (simpleWeight).
+        // Two are enough (engine choice): the material is the cost, and a third counts only at a corner where three biomes meet.
+        SimpleBlend simpleBlend(uvec4 slots, uint slot4, vec4 weights, float rest)
+        {
+            SimpleBlend g = SimpleBlend(255u, 255u, 0.0, 0.0, 0.0);
+            float bestW = 0.0, nextW = 0.0;
+            for (int k = 0; k < 5; k++)
+            {
+                uint b; float wk;
+                blendSlot(k, slots, slot4, weights, rest, b, wk);
+                if (b == 254u && wk > 0.0) g.loading += wk;
+                if (b >= 254u || wk <= 0.0) continue;
+                g.resident += wk;
+                if (wk > bestW)
+                {
+                    g.next = g.best; nextW = bestW;
+                    g.best = b; bestW = wk;
+                }
+                else if (wk > nextW) { g.next = b; nextW = wk; }
+            }
+            nextW = simpleWeight(nextW, bestW, SIMPLE_BIOME_MARGIN);
+            g.share = nextW > 0.0 ? nextW / (bestW + nextW) : 0.0;
+            return g;
+        }
+
+        // The simple material (TerrainSimpleShading): biome b's surface for weak GPUs: the base layer and the strongest of grass, slope and dirt
+        // (with those close to it), the road, the cliff's stronger projection (both where they are close); no normal maps.
         Surface biomeSimple(int b, vec3 n, float slope, vec4 map, vec4 colour, float distance, ReliefOut relief)
         {
             vec4 layersA = P(b, 0), layersB = P(b, 1), nearA = P(b, 13), nearB = P(b, 14);
@@ -2256,14 +2295,13 @@ static partial class TerrainShaders
             base.p += relief.ground * sB.xy;
             s.albedo = layerDiffuse(base, nearA.x, layersA.x) * colour;
 
-            // The strongest of the three overlay-or-slope layers, at its own weight, and those close to it, each fading out over SIMPLE_MARGIN:
-            // with the strongest alone the ground jumped to another layer along a hard line where two of them are equally strong.
+            // The strongest of the three overlay-or-slope layers, at its own weight, and those close to it (simpleWeight).
             float strongest = max(map.r, max(w.x, map.b));
             if (far < 1.0 && strongest > 0.0)
             {
-                float wg = map.r * clamp((map.r - strongest) / SIMPLE_MARGIN + 1.0, 0.0, 1.0);
-                float ws = w.x * clamp((w.x - strongest) / SIMPLE_MARGIN + 1.0, 0.0, 1.0);
-                float wd = map.b * clamp((map.b - strongest) / SIMPLE_MARGIN + 1.0, 0.0, 1.0);
+                float wg = simpleWeight(map.r, strongest, SIMPLE_MARGIN);
+                float ws = simpleWeight(w.x, strongest, SIMPLE_MARGIN);
+                float wd = simpleWeight(map.b, strongest, SIMPLE_MARGIN);
                 if (wg > 0.0)
                 {
                     GradCoord c = groundCoord(sB.zw); c.p += relief.ground * sB.zw;
@@ -2309,6 +2347,22 @@ static partial class TerrainShaders
             absorb = mix(absorb, ab1.y, map.a);
             s.absorb = w.y != 0.0 ? mix(absorb, ab0.z, w.y) : absorb;
             s.cliff = w.y;
+            return s;
+        }
+
+        // The simple material of a pixel's two biomes (simpleBlend), the second worked out only where it shows.
+        Surface groundSimple(SimpleBlend g, vec3 n, float slope, vec4 map, vec4 colour, float distance, ReliefOut relief)
+        {
+            Surface s = biomeSimple(int(g.best), n, slope, map, colour, distance, relief);
+            if (g.share > 0.0)
+            {
+                Surface t = biomeSimple(int(g.next), n, slope, map, colour, distance, relief);
+                s.albedo = mix(s.albedo, t.albedo, g.share);
+                s.normal = mix(s.normal, t.normal, g.share);
+                s.absorb = mix(s.absorb, t.absorb, g.share);
+                s.shade = mix(s.shade, t.shade, g.share);
+                s.cliff = mix(s.cliff, t.cliff, g.share);
+            }
             return s;
         }
         #endif
@@ -2688,6 +2742,9 @@ static partial class TerrainShaders
                             uint gSlot4 = texelFetch(uCells, ivec2(gCell.x * 2 + 1, gCell.y), 0).r;
                             vec4 gWeights = textureLod(uBlendMap, gWorld01, 0.0);
                             float gRest = max(0.0, 1.0 - dot(gWeights, vec4(1.0)));
+                            #ifdef TERRAIN_SIMPLE
+                            SimpleBlend gBlend = simpleBlend(gSlots, gSlot4, gWeights, gRest);
+                            #endif
 
                             for (int read = 0; read < 3; read++)
                             {
@@ -2702,17 +2759,9 @@ static partial class TerrainShaders
                                 texDx.xz *= widen;
                                 texDy.xz *= widen;
                                 #ifdef TERRAIN_SIMPLE
-                                uint gBest = 255u;
-                                float gBestW = 0.0;
-                                for (int gk = 0; gk < 5; gk++)
+                                if (gBlend.best < 254u)
                                 {
-                                    uint gb; float gwk;
-                                    blendSlot(gk, gSlots, gSlot4, gWeights, gRest, gb, gwk);
-                                    if (gb < 254u && gwk > gBestW) { gBest = gb; gBestW = gwk; }
-                                }
-                                if (gBest < 254u)
-                                {
-                                    Surface gs = biomeSimple(int(gBest), rockGroundDispN, gSlope, gMap, gColour, distance, gRelief);
+                                    Surface gs = groundSimple(gBlend, rockGroundDispN, gSlope, gMap, gColour, distance, gRelief);
                                     gA += gs.albedo * share; gN += gs.normal * share; gAbs += gs.absorb * share; gSh += gs.shade * share; gTot += share;
                                 }
                                 #else
@@ -2749,28 +2798,19 @@ static partial class TerrainShaders
                     #ifdef TERRAIN_SIMPLE
                     else
                     {
-                        // The simple material (TerrainSimpleShading): only the pixel's dominant biome is shaded.
-                        // It stands for every resident biome's share, so the loading ones' share (pending) is weighed as in the full blend.
-                        uint best = 255u;
-                        float bestW = 0.0, resident = 0.0;
-                        for (int k = 0; k < 5; k++)
+                        // The simple material (TerrainSimpleShading): the pixel's strongest biome and the next one close to it.
+                        // They stand for every resident biome's share, so the loading ones' (pending) weighs as in the full blend.
+                        SimpleBlend g = simpleBlend(slots, slot4, weights, rest);
+                        pending = g.loading;
+                        if (g.best < 254u)
                         {
-                            uint b; float wk;
-                            blendSlot(k, slots, slot4, weights, rest, b, wk);
-                            if (b == 254u && wk > 0.0) pending += wk;
-                            if (b >= 254u || wk <= 0.0) continue;
-                            resident += wk;
-                            if (wk > bestW) { best = b; bestW = wk; }
-                        }
-                        if (best < 254u)
-                        {
-                            Surface s = biomeSimple(int(best), n, slope, map, colour, distance, relief);
-                            sumA = s.albedo * resident;
-                            sumN = s.normal * resident;
-                            sumAbsorb = s.absorb * resident;
-                            sumShade = s.shade * resident;
-                            sumCliff = s.cliff * resident;
-                            total = resident;
+                            Surface s = groundSimple(g, n, slope, map, colour, distance, relief);
+                            sumA = s.albedo * g.resident;
+                            sumN = s.normal * g.resident;
+                            sumAbsorb = s.absorb * g.resident;
+                            sumShade = s.shade * g.resident;
+                            sumCliff = s.cliff * g.resident;
+                            total = g.resident;
                         }
                     }
                     #else

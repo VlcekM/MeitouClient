@@ -1141,12 +1141,15 @@ public sealed partial class PopulationSystem : IStateHashed
 
     /// <summary>
     /// The <c>special leader</c>'s platoon, joined whatever it is doing; or the first template naming one leader, made near the faction's town
-    /// nearest the target.
+    /// nearest the target. With <see cref="World.CaptiveLeaderFix"/> (Meitou) a leader who is a prisoner is passed over; without, he leads from his
+    /// cage and the new squads are made round it, as in the original, which reads no state here (<c>FUN_1409c5040</c>, <b>Observed</b>).
     /// </summary>
     void GatherLeader(World world, WarManager m, CampaignData c, CampaignInstance inst, Vector2 targetAt)
     {
         foreach (var leader in c.SpecialLeaders)
         {
+            if (world.CaptiveLeaderFix && world.Uniques.Find(leader) is { State: UniqueState.Imprisoned }) continue;
+
             if (FindUniquePlatoon(world, leader) is { } p)
             {
                 // No eligibility test (FUN_1409c4720 only returns when it is already in this campaign): the old campaign drops it at its next update.

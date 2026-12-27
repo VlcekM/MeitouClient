@@ -20,6 +20,11 @@ sealed record ModParityRefusal(
     IReadOnlyList<string> Join, string PlayerId, GameInstall Install)
 {
     /// <summary>
+    /// The server password typed for this attempt, which the game started again to join gives too; null for none.
+    /// </summary>
+    public string? Password { get; init; }
+
+    /// <summary>
     /// The refusal for the manifest bytes <paramref name="serverManifest"/> a server sent to the join <paramref name="join"/>
     /// (<see cref="Relaunch.JoinOptions"/>); null, with the reason logged, when they are not a manifest or equal the client's (nothing differs).
     /// </summary>

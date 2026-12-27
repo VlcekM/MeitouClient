@@ -2916,7 +2916,7 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
   with `PlayerTown.ModTags`).
 - **Taking over buildings** (engine API, not in the original; serial phases and `IWorldReady`): `world.Fixtures.TakeOverBuilding(world,
   building)` gives a town building (its key) to the player without emptying it, at no cost: the purchase's ownership change ([simulation](simulation.md)
-  "Town house purchases": owner, doors and fixtures the player's, doors opened, private), the loose items inside pass to the player (picking them up
+  "Town house purchases": owner, doors and fixtures the player's, doors opened, private), what an earlier owner built in it and the loose items inside pass to the player (picking them up
   is no theft), the residents' camp on it goes, the squads living in it move out as from a bought house, and a shop squad trading from its
   containers moves its shop to its new home's containers, else to a squad stock (the old containers keep the goods; fill count and restock time
   carry over). A ruined house has nothing to keep and is taken as a purchase is (emptied, a construction site). It returns false, changing

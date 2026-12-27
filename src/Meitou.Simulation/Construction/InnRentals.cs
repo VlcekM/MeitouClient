@@ -253,25 +253,6 @@ public sealed class InnRentals
     }
 
     /// <summary>
-    /// Whether <paramref name="door"/> serves at least one online (unfrozen) inn tenant, so offline protection must not freeze the door.
-    /// </summary>
-    internal bool DoorHasOnlineTenant(World world, Fixture door)
-    {
-        if (_leases.Count == 0) return false;
-
-        var gateTown = GateOutpostOf(world, door.Building);
-        foreach (var (primary, lease) in _leases)
-        {
-            if (world.Offline.Frozen(lease.Tenant)) continue;
-            if (world.Buildings.Find(primary) is not { } site) continue;
-            if (HostBuildingOf(world, site) == door.Building) return true;
-            if (gateTown is not null && TownLookup.MemberKey(world.Buildings, site) == gateTown.Number) return true;
-        }
-
-        return false;
-    }
-
-    /// <summary>
     /// The outpost whose gate <paramref name="building"/> is (owned by the outpost's owner), or null when <paramref name="building"/> is no gate.
     /// </summary>
     static PlayerTown? GateOutpostOf(World world, string building)

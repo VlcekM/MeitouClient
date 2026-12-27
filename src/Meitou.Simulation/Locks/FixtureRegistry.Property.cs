@@ -803,7 +803,8 @@ public sealed partial class FixtureRegistry
     }
 
     /// <summary>
-    /// Buys a town house at its quoted price (docs/simulation.md "Town house purchases"): it becomes the player's and private, its furniture and
+    /// Buys a town house at its quoted price (docs/simulation.md "Town house purchases"): it becomes the player's and private, with what an earlier
+    /// owner built in it (<see cref="Construction.PropertyTransfers.GiveContents"/>), its own furniture and
     /// loose items go (<see cref="EmptyInterior"/>, <see cref="Meitou.Simulation.Items.ItemSlots.EmptyBuilding"/>), so does its residents' camp
     /// (<see cref="ClearCamp"/>), and the squads living in it move out (<see cref="Meitou.Simulation.Ai.AiSystem.Evict"/>). Also handles buying
     /// admin-placed town-owned house sites (<see cref="BuildSite.TownBuilt"/>).
@@ -856,6 +857,7 @@ public sealed partial class FixtureRegistry
         site.Owner = buyer.Index;
         site.Public = false;
         GiveFixtures(site.Id, buyer.Index);
+        PropertyTransfers.GiveContents(world, site.Id, buyer.Index);
         foreach (var f in OfBuilding(site.Id).ToList()) OpenDoor(f);
 
         world.Buildings.Changed();
@@ -875,6 +877,7 @@ public sealed partial class FixtureRegistry
         _resetBuildings.Remove(key);
         _rebuilt.Remove(key);
         TakeOver(world, p, faction);
+        PropertyTransfers.GiveContents(world, key, faction);
 
         world.ItemSlots.EmptyBuilding(world, p.Building);
         EmptyInterior(world, key, spill: false);
@@ -900,6 +903,7 @@ public sealed partial class FixtureRegistry
 
         p.TakenOver = true;
         TakeOver(world, p, faction);
+        PropertyTransfers.GiveContents(world, building, faction);
 
         world.ItemSlots.TransferBuilding(world, p.Building, p.Owner);
         ClearCamp(world, p, ruin: false);
@@ -978,6 +982,7 @@ public sealed partial class FixtureRegistry
             OwnersRevision++;
         }
 
+        if (p.Construction is { } rebuild) rebuild.Owner = faction;   // a house sold back to its city keeps its rebuild site
         bool ruin = IsDestroyed(p.Building);
         GiveFixtures(key, p.Owner);
 

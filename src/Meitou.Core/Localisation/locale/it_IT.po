@@ -4840,6 +4840,12 @@ msgstr "Le incursioni mantengono i progressi"
 msgid "A raid under way when you save goes on where it was when that save is loaded. The game starts its current stage over at every load, so its waits and time limits begin again."
 msgstr "Un'incursione in corso al salvataggio riprende da dove era quando quel salvataggio viene caricato. Il gioco ricomincia la fase attuale a ogni caricamento, così le sue attese e i suoi limiti di tempo ripartono da capo."
 
+msgid "Prisoners don't lead raids"
+msgstr "I prigionieri non guidano incursioni"
+
+msgid "When a faction gathers a raid, a leader who is held prisoner is passed over and the next one who is free leads it. In the game the prisoner leads it from the cage, so the raid appears around that cage, even inside your walls."
+msgstr "Quando una fazione raduna un'incursione, un capo tenuto prigioniero viene saltato e la guida il prossimo che è libero. Nel gioco il prigioniero la guida dalla gabbia, quindi l'incursione appare intorno a quella gabbia, anche dentro le tue mura."
+
 msgid "Guards stop passing bodies"
 msgstr "Le guardie smettono di passarsi i corpi"
 

@@ -183,6 +183,18 @@ original's behaviour), or is to get one.
 - **Fix** (Fixes setting "Freed prisoners always thank you", `World.FreedThanksFix`, on by default): event 13 goes through the cut-in
   (`DialogueSystem.ThanksCutIn`, `CutIn`), which ends the freed character's own conversation still running and then fires the event.
 
+## A raid led by a prisoner (#4000)
+
+- **Original** (**Observed**, read in the decompile of 1.0.68 `kenshi_x64.exe`, not played): a campaign starts when one of its `special leader`s is
+  alive and free (`FUN_1409c4ed0`), but the gathering takes the first one in the list who is in the world (`FUN_1409c5040`), without asking whether
+  he is a prisoner, and makes the new squads at his place (`FUN_1409c4150`). `HN Assault (Phoenix kidnap) valtena alive` lists Seta before
+  Valtena, so with Seta in the player's cage and Valtena free the raid appears round the cage, inside closed walls, and follows whoever carries
+  Seta ([campaigns](game/factions-squads-towns.md#campaigns)).
+- **Fix** (Fixes setting "Prisoners don't lead raids", `World.CaptiveLeaderFix`, on by default): `PopulationSystem.GatherLeader` passes over a
+  leader whose unique state is 2 (imprisoned), the state the world states read, and the next one leads. With nobody left the squads gather as for
+  a campaign without a special leader. A raid already gathered keeps its leader, also when he is captured on the way. Off keeps the
+  original's choice.
+
 ## Slave hunger flickers at the floor (#756, #1931)
 
 - **Original** (**Verified**, decompile of `FUN_14088a8f0` and `FUN_14064da70`, and in-game harness on 1.0.65,

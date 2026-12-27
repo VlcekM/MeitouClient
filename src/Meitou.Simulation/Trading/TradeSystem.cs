@@ -2702,7 +2702,7 @@ public sealed class TradeSystem : ITickSystem, ITradeSource
     /// trader of the player's faction (a code mod's faction shop). With the robbed character known (<see cref="StolenMark.KnowsOwner"/>): 1 when it is
     /// gone or out of the world, or of the seller's own squad, and its faction now is the one tested. Of another faction than the shop's: 1 for a
     /// shop that buys stolen goods (<see cref="Fences"/>) and for a bandit or adventurer faction;
-    /// 1.1 (never caught) when the shop's faction is not allied to it and the owner's squad's home town is not the town the trader stands in (an item
+    /// 1.1 (never caught) when the shop's faction is not allied to it and the owner's squad's home town is not the trader's status town (an item
     /// with no known owner has no home town). Else <see cref="FenceChance"/>, halved for the shop's faction and again for the shop's own squad.
     /// </summary>
     float FenceOdds(World world, float thievery, ItemInstance item, int seller, int trader, Squad shopSquad, Trader terms)
@@ -2719,7 +2719,7 @@ public sealed class TradeSystem : ITickSystem, ITradeSource
             if (item.OwnerSquad == table.Cold(seller)!.SquadId) return 1;
 
             from = owner.Faction;
-            home = world.Squads.Find(owner.SquadId) is { Town: >= 0 } squad ? CampaignTown.OfSite(squad.Town) : CampaignTown.None;
+            home = OwnersHome(world, owner.SquadId);
         }
 
         int shopFaction = shopSquad.Faction;
@@ -2729,11 +2729,23 @@ public sealed class TradeSystem : ITickSystem, ITradeSource
             if (!Fences(item, shopSquad, terms)
                 || _data.Relations.Record(from).FundamentalType is FundamentalType.Bandit or FundamentalType.Adventurer)
                 return 1;
-            if (!Allied(shopFaction, from) && home != AiSystem.TownAt(_data, world, table.Next[trader].Position))
+            if (!Allied(shopFaction, from) && home != AiSystem.HeldStatusTown(_data, world, trader))
                 return NeverCaught;
         }
 
         return FenceChance(thievery, from == shopFaction, item.OwnerSquad >= 0 && item.OwnerSquad == shopSquad.Id);
+    }
+
+    /// <summary>
+    /// The home town of a robbed character's squad (<c>Ownerships::_homeTown</c>): its town, else what the population knows of a homeless squad's
+    /// (<see cref="PopulationSystem.KeptHomeTown"/>); null for a place that is no trader's town.
+    /// </summary>
+    static CampaignTown? OwnersHome(World world, int squadId)
+    {
+        if (world.Squads.Find(squadId) is not { } squad) return CampaignTown.None;
+        if (squad.Town >= 0) return CampaignTown.OfSite(squad.Town);
+
+        return world.SystemOf<PopulationSystem>() is { } population ? population.KeptHomeTown(squad.Id) : CampaignTown.None;
     }
 
     /// <summary>

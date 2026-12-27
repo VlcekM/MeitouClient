@@ -1153,6 +1153,11 @@ sealed class GamePages(SettingsMenu menu)
             + "The game starts its current stage over at every load, so its waits and time limits begin again.",
             Toggle: new("Raids keep their progress", () => menu.WorldConfig.FixRaidClocks,
                 v => menu.SetWorldSetting(nameof(UserConfig.FixRaidClocks), c => c.FixRaidClocks = v), Remaster: true, OnOff: true)));
+        result.Add(new("Prisoners don't lead raids",
+            "When a faction gathers a raid, a leader who is held prisoner is passed over and the next one who is free leads it. "
+            + "In the game the prisoner leads it from the cage, so the raid appears around that cage, even inside your walls.",
+            Toggle: new("Prisoners don't lead raids", () => menu.WorldConfig.FixCaptiveLeader,
+                v => menu.SetWorldSwitch(WorldSwitch.CaptiveLeader, v), Remaster: true, OnOff: true)));
         result.Add(new("Guards stop passing bodies",
             "A guard picks up a knocked-out prisoner only when a cage is free for them, and never takes one from a guard of his own faction. "
             + "The game lets guards lift and grab prisoners anyway, so at a full prison they hand the same body round without end.",

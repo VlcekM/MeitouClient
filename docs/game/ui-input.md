@@ -415,7 +415,18 @@ focus gained / lost only recolour (`FUN_140162a20` / `FUN_140162a90`); a **left*
 label whose item is of a pickable kind (hand type 2, 3, 4, 0x2e, 0x56, 0x66, 0x6b or 0x6f) gives the pick-up order 3 through `FUN_1407fb3a0` -> `FUN_1407fae70`, the same call as the world
 right click on the item (`FUN_1407fc440`). A stolen item (label flag +0xc0) without Alt held (`DAT_142133462`) shows "Hold down the ALT key to steal items" and gives no order (the world
 right click gives that hint and a move, order 29/0x1d). Meitou: a left release over a label, pressed on it, picks the item up
-for the selection (`PlayerInterface.LabelPickUp`); the label exists only while Highlight is held, so the steal hint cannot arise; the right click on a label stays as on the item (an extra).
+for the selection (`GroundItemPicks.LabelPickUp`), a stolen one without Alt as the right click does, hint and walk (the walk is an engine choice).
+**Verified** (decompile) the world is picked, hovered and clicked only while the mouse is on no widget: the main window's focus handlers (`0x1404927d0`, `0x1404a7500`) keep the flag
+`0x142133440`, and `FUN_140801630` calls the pick (`FUN_140800f10`) only with it. So a right click on a label does nothing, to the item or to what lies behind it. Meitou (engine choices): a
+right click on a label Highlight shows is the item's; one on the hovered item's name goes to what lies behind it, a character or another item, and is that item's when nothing is there.
+
+**Verified** (decompile) the item under the mouse shows its label without Highlight: the pick (`FUN_1407fc440`) gives every item it ends on to the label manager, with or
+without a selection (`FUN_1401637f0` stores its handle at +0x40 and clears the hide flag +0x60, which `FUN_140800f10` sets again each frame through `FUN_140162340`). The manager's
+update (`0x140165470`) shows all near labels while Highlight is held (`FUN_140163ec0`), else only that item's, which stays while the mouse is on the label itself
+and is hidden after that (`FUN_140163500`). `FUN_140162680` puts a label centred on the item's box 4 units up, the hovered one a label's height higher. Meitou: the same, picked with the
+pointer (`PointerView.PointedItem`, `GroundItemPicks.AddItemLabels`), with the label at its own place just above the item, held labels and hovered one alike (engine choice).
+The original drops the name as soon as the mouse is on neither, and leaves a gap between a small item and its name (4 units over its middle). In it another item under the mouse takes over. Meitou keeps the
+name there too, over the item's width down to its middle, unless a character is met (`GroundItemPicks.KeptNameAt`, engine choice). Saved pictures show no label; on the Metal build one still shows the hovered item's.
 
 **Observed** ([#1505](https://github.com/VlcekM/MeitouClient/issues/1505)): Cinnamon's Alt-drag shortcut intercepts the click.
 **Verified** (Meitou on Xvfb with a Cinnamon-style XInput2 button grab): while Alt and Highlight are held, Meitou temporarily grabs the pointer
@@ -460,7 +471,7 @@ per-texel search when all are 0 (the same result: alpha is never negative). **Ob
 outline encoder 0.34 -> 0.16 ms.
 
 The selected building ([selection](#building-picking-and-selection)) gets the same outline and tint in white (Advanced → Building outline, `BuildingOutline`, default
-on; Meitou only), under the same conditions, but none while the interior view shows it (occupied or held open). The building under the cursor (no character there, picked as
+on; Meitou only), under the same conditions, but none while the interior view shows it (occupied or held open). The building under the cursor (no character or ground item there, picked as
 a left click picks, `HoverBuilding`) is outlined too, in its pointer's colour as a hovered character, Alt held or not, except a town's wall, gate or plain building (function key 18, 20 or 21, [classes](buildings-production.md#classes-and-functions)) a right click on gives no order (`BuildingSelection.HoverOutlines`; the Flats Lagoon platform, `Lagoon Platform`, lit up whole; engine choice). A hovered character or building is outlined only within 2000 units
 of the eye (`OutlineReach`; a building by its hit along the ray); the pointer and the click reach farther. A building's mask is what the main view's colour pass drew of its
 parts and the layout objects that go with it (signs), at the levels and fades drawn, redrawn alone after the post chain (`WorldObjectRenderer.Selection.cs`),
@@ -475,6 +486,10 @@ vanilla `Newwworld.mod`). A house's placement height is its ground floor (**Obse
 ### Building picking and selection
 
 The original's mouse code, kenshi_x64.exe 1.0.68. The panels a selected building fills: [ui-screens](ui-screens.md#selected-building).
+
+**Verified** (decompile, `FUN_140800250`): the walk over the ray's hits, nearest first, ends on a ground item, so the shelf, table or house an item lies on or in gets neither the hover nor the
+click there. A character (`FUN_1407fb410`) ends it as well, so the nearer of the two takes both, and the item's handler (`FUN_1407fc440`) knows the right button only: a left click on an
+item selects nothing and clears neither the selection nor the inspected object. Meitou: the same (`WorldPicking.ClickedItem`); the name label takes the pick-up ([labels](#ground-item-labels)).
 
 **Buttons** (**Verified**: Controls `DAT_142133370`, actions registered in `FUN_1403636c0`): held flags `mouse_select` +0xf3,
 `mouse_command` +0xf4, `highlight` (Left Alt) +0xf2 (`DAT_142133462`, the flag the steal and pick-lock tests read, so they follow the highlight binding, not Alt). Each frame `FUN_140801630` stores edges on PlayerInterface (**Observed**): +0x2f1 select

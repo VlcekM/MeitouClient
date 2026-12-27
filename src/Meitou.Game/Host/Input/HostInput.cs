@@ -76,7 +76,11 @@ sealed class HostInput(GameHost host)
         else if (e.Action.StartsWith("feedback-", StringComparison.Ordinal)) host.FeedbackCapture.FeedbackAction(e);
         else if (e.Action == "main-menu") host.NewGame.MainMenuRequested = true;
         else if (e.Widget is "OptionsButton" or "ExtrasButton") return ScreenActionRest.Options;
-        else if (e.Widget == "ExitGameButton" || e.Action == "exit") return ScreenActionRest.Exit;
+        else if (e.Widget == "ExitGameButton" || e.Action == "exit")
+        {
+            host.GameOptions.TitleOnServerMods = false;   // the run ends here: no title after it
+            return ScreenActionRest.Exit;
+        }
         return ScreenActionRest.None;
     }
 

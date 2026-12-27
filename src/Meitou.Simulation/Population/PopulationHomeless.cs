@@ -948,6 +948,19 @@ public sealed partial class PopulationSystem
     }
 
     /// <summary>
+    /// The home town of a squad with no town of its own, as already known (it works nothing out, so a window may ask): the nest it was made for,
+    /// else its home as first worked out (<see cref="HomeFor"/>); null when that home is a nest, none without one or before the squad first
+    /// asked for it.
+    /// </summary>
+    internal CampaignTown? KeptHomeTown(int squad)
+    {
+        if (NestSiteOf(squad) is >= 0 and var nest) return CampaignTown.OfNest(nest);
+        if (!_homelessHomes.TryGetValue(squad, out var home) || home.Site == -1) return CampaignTown.None;
+
+        return home.Site >= 0 ? CampaignTown.OfSite(home.Site) : null;
+    }
+
+    /// <summary>
     /// The site of a homeless squad's home town for a campaign's draft (<see cref="HomeFor"/> from its leader's place): -1 for none, -2 for a nest.
     /// </summary>
     int HomeSite(World world, Squad squad, ZoneCoordinate zone) =>

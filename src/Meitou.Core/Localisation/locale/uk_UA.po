@@ -4822,6 +4822,12 @@ msgstr "Набіги зберігають поступ"
 msgid "A raid under way when you save goes on where it was when that save is loaded. The game starts its current stage over at every load, so its waits and time limits begin again."
 msgstr "Набіг, що триває під час збереження, продовжується з того самого місця, коли це збереження завантажують. Гра починає його поточний етап заново при кожному завантаженні, тож очікування й обмеження часу починаються знову."
 
+msgid "Prisoners don't lead raids"
+msgstr "В'язні не очолюють набіги"
+
+msgid "When a faction gathers a raid, a leader who is held prisoner is passed over and the next one who is free leads it. In the game the prisoner leads it from the cage, so the raid appears around that cage, even inside your walls."
+msgstr "Коли фракція збирає набіг, ватажка, який перебуває в полоні, пропускають, і набіг веде наступний, хто на волі. У грі в'язень веде його просто з клітки, тож набіг з'являється навколо цієї клітки, навіть усередині ваших стін."
+
 msgid "Guards stop passing bodies"
 msgstr "Охоронці не передають тіла"
 

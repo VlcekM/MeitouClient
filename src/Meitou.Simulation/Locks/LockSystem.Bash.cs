@@ -535,10 +535,12 @@ public sealed partial class LockSystem
     /// Bashing door (<see cref="Bashes"/>); else none (lockpicking and cutting give !54, which only the way in asks for). 80's desire is 0 for the
     /// player's faction (<c>FUN_140599100</c>, <b>Verified</b>; <see cref="RowDesires"/>), so a house the player has locked keeps the player's people
     /// inside it ("I can't get out of here.") until its door is unlocked; the way in through the same door is theirs (78, 1.0). A gate has
-    /// no inside: 78 serves it from either side.
+    /// no inside: 78 serves it from either side. A house frozen for its owner's absence lets anyone inside unlock it (engine choice): its door can
+    /// be neither bashed nor picked.
     /// </summary>
     DoorWayKind WayOut(World world, CharacterCold c, string building, Vector3 at)
     {
+        if (world.Offline.Frozen(world.Fixtures.DoorOwner(building))) return DoorWayKind.Unlock;
         if (IsMine(world, c, building))
             return world.Players.Includes(c) && MainDoor(world, building) is not { IsGate: true } ? DoorWayKind.None : DoorWayKind.Unlock;
 
@@ -759,6 +761,7 @@ public sealed partial class LockSystem
 
         if (!locked)
         {
+            if (world.Offline.Frozen(door.Owner)) world.Fixtures.LetPass(door);
             OpenBy(world, door, c.Faction);
             WalkOn(table, s, c);
         }
@@ -890,7 +893,7 @@ public sealed partial class LockSystem
 
     /// <summary>
     /// Its own door's lock worked on the way (Task_UnlockDoor, 0.3 per game second): cleared with the unlock sound, the door opened
-    /// (<see cref="UnlockAndOpen"/>), and the walk goes on.
+    /// (<see cref="UnlockAndOpen"/>), and the walk goes on. A frozen house's door shuts and locks again behind the walker.
     /// </summary>
     void UnlockOnTheWay(World world, int s, CharacterCold c, Fixture door)
     {
@@ -899,6 +902,12 @@ public sealed partial class LockSystem
         if (c.BashTime < LockWorkSeconds) return;
 
         UnlockAndOpen(world, s, c, door);
+        if (world.Offline.Frozen(door.Owner))
+        {
+            door.ShutBehind = ShutBehind.Lock;
+            if (world.Fixtures.DoorSpotOf(door) is { } spot) _closeBehind.NotePassing(world, door, spot, s);
+        }
+
         WalkOn(world.Characters, s, c);
     }
 

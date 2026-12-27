@@ -4838,6 +4838,12 @@ msgstr "襲撃が進行状況を保つ"
 msgid "A raid under way when you save goes on where it was when that save is loaded. The game starts its current stage over at every load, so its waits and time limits begin again."
 msgstr "セーブ時に進行中の襲撃は、そのセーブを読み込むと元の場所から続きます。ゲームは読み込むたびに現在の段階をやり直すため、待ち時間と制限時間が最初から始まります。"
 
+msgid "Prisoners don't lead raids"
+msgstr "囚人は襲撃を率いない"
+
+msgid "When a faction gathers a raid, a leader who is held prisoner is passed over and the next one who is free leads it. In the game the prisoner leads it from the cage, so the raid appears around that cage, even inside your walls."
+msgstr "派閥が襲撃の部隊を集めるとき、囚われているリーダーは飛ばされ、次の自由なリーダーが率います。ゲームでは囚人が檻の中から率いるため、壁の内側であっても、襲撃はその檻の周りに現れます。"
+
 msgid "Guards stop passing bodies"
 msgstr "看守が体を回し合わなくなる"
 

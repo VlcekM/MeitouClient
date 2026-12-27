@@ -16,7 +16,13 @@ static class Relaunch
     /// The options a relaunch replaces, each followed by its value (an invite link, which has none, is replaced too).
     /// </summary>
     static readonly string[] Replaced =
-        ["--mods-cfg", "--connect", "--transport", JoinParser.ConnectSwitch, JoinParser.ConnectLobbySwitch, "--player-id"];
+        ["--mods-cfg", "--connect", "--transport", JoinParser.ConnectSwitch, JoinParser.ConnectLobbySwitch, "--player-id", "--title-notice"];
+
+    /// <summary>
+    /// The environment variable that carries the server password the player typed over the restart of a mod switch (not a command line argument, which
+    /// <c>log.txt</c> records and other processes can read).
+    /// </summary>
+    internal const string JoinPasswordVariable = "MEITOU_JOIN_PASSWORD";
 
     /// <summary>
     /// This process's command-line arguments.
@@ -89,6 +95,23 @@ static class Relaunch
     /// </summary>
     public static string[] ArgumentsForJoin(string modsCfg, IReadOnlyList<string> join, string playerId) =>
         [.. WithoutReplaced(s_arguments), "--mods-cfg", modsCfg, .. join, "--player-id", playerId];
+
+    /// <summary>
+    /// Leaves <paramref name="password"/>, the password typed for the server the next process joins, to that process; null for none.
+    /// </summary>
+    public static void LeaveJoinPassword(string? password) => Environment.SetEnvironmentVariable(JoinPasswordVariable, password);
+
+    /// <summary>
+    /// The password the process before this one left for the server this run joins (<see cref="LeaveJoinPassword"/>), taken out of the environment, so
+    /// no process this one starts has it (a run that ends before it joins leaves it out of its title's environment,
+    /// <see cref="Multiplayer.GameRelaunch.StartTitle"/>); null for none.
+    /// </summary>
+    public static string? TakeJoinPassword()
+    {
+        string? password = Environment.GetEnvironmentVariable(JoinPasswordVariable);
+        LeaveJoinPassword(null);
+        return password is { Length: > 0 } ? password : null;
+    }
 
     /// <summary>
     /// Asks for <paramref name="arguments"/> to be started once this run has ended.

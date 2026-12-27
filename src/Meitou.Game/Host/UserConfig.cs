@@ -1218,6 +1218,13 @@ sealed class UserConfig
     [WorldSetting]
     public bool FixFreedThanks { get; set; } = true;
     /// <summary>
+    /// A leader who is held prisoner is passed over when his faction gathers a raid (Fixes settings,
+    /// <see cref="Simulation.World.CaptiveLeaderFix"/>; off: he leads it from his cage and it appears round him, as in the game;
+    /// docs/optional-fixes.md "A raid led by a prisoner").
+    /// </summary>
+    [WorldSetting]
+    public bool FixCaptiveLeader { get; set; } = true;
+    /// <summary>
     /// Characters kept fed by the game stop draining at their hunger floor instead of dipping below it and bouncing back every tick (Fixes settings,
     /// <see cref="Simulation.World.HungerFloorFix"/>; off: a slave at 100 hunger flickers between Starving and Hungry or Wounded, as in the game;
     /// docs/optional-fixes.md "Slave hunger flickers at the floor").

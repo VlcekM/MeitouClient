@@ -1778,8 +1778,8 @@ sealed partial class PlayerInterface(ClientSession session, Func<float, float, f
     }
 
     /// <summary>
-    /// A left press past the HUD's own handlers: the interface, the debug world click, a ground item's label, the build mode, else the start of
-    /// a selection drag; always taken.
+    /// A left press past the HUD's own handlers: the interface, the debug world click, the level editor, a ground item's label, the build mode, else
+    /// the start of a selection drag; always taken.
     /// </summary>
     bool LeftDown(Vector2 p, bool alt, bool ctrl, bool shift)
     {
@@ -1793,14 +1793,15 @@ sealed partial class PlayerInterface(ClientSession session, Func<float, float, f
                 && worldClick(Ray(p) is { } wr ? Picking.MoveHit(wr.Origin, wr.Direction) : null))
             return true;
 
-        // A ground item's name label (shown while Highlight is held) takes the left press; its release over it is the item's pick-up
+        if (LevelEditorPanel.LevelEditor && LevelEditorPanel.WorldPress(p, ctrl, shift)) return true;
+
+        // A ground item's name label takes the left press; its release over it is the item's pick-up
         // (FUN_1401638f0).
         if (GroundItemPicks.LabelAt(p) is { } label)
         {
             GroundItemPicks.LabelPress = label;
             return true;
         }
-        if (LevelEditorPanel.LevelEditor && LevelEditorPanel.WorldPress(p, ctrl, shift)) return true;
         if (Build.BuildClick()) return true;
 
         // Alt + Left-click drag in the 3D world opens the radial tactical ping menu in multiplayer.
@@ -1843,9 +1844,9 @@ sealed partial class PlayerInterface(ClientSession session, Func<float, float, f
 
         // Alt + right click on a downed or dead character, not a living one of the player's (TakesAll): the nearest selected loots it (take all).
         // Ctrl + right click: picks it up, or puts it down when a selected character carries it. A plain right click on one of your own downed
-        // characters that needs no first aid picks it up too (the original's quick right click). A ground item's name label (shown while Alt is
-        // held) is drawn over everything: a click on it is the item's, never the body lying beside it.
-        var downed = (alt || ctrl) && GroundItemPicks.LabelAt(p) is null ? Picking.PickDowned(p) : null;
+        // characters that needs no first aid picks it up too (the original's quick right click). A name label Highlight shows is drawn over
+        // everything: a click on it is the item's, never the body lying beside it.
+        var downed = (alt || ctrl) && GroundItemPicks.HighlightLabelAt(p) is null ? Picking.PickDowned(p) : null;
         if (alt && downed is { } loot && TakesAll(loot) && SelectedIds() is { Count: > 0 })
             Say(new Simulation.Carrying.LootOrder([], loot) { Tick = Session.CommandTick });
         else if (ctrl && downed is { } body && OrderTakers().Where(c => c.Carrying == body).Select(c => c.Id).ToArray() is { Length: > 0 } carriers)
@@ -2197,6 +2198,9 @@ sealed partial class PlayerInterface(ClientSession session, Func<float, float, f
         }
         else
         {
+            // An item nearer than any character ends the click: nothing is selected and nothing cleared.
+            if (Picking.ClickedItem(p) is not null) return;
+
             // A click on another faction's character shows it in the information and medical panels and keeps the squad's selection
             // (docs/game/ui-screens.md section 4). Shift keeps the selection, a click on your own or on the ground clears the inspection.
             // Without Shift the nearest character under the cursor takes the click, the player's or another's, as the original's one ray does

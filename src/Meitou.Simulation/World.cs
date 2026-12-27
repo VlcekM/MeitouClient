@@ -763,6 +763,12 @@ public sealed partial class World : IDisposable
     /// </summary>
     public bool FreedThanksFix { get; set; } = true;
     /// <summary>
+    /// A campaign that gathers its squads passes over a <c>special leader</c> who is a prisoner, and the next one who is free leads
+    /// (<see cref="Population.PopulationSystem"/>; Fixes settings, Meitou, #4000); off, the first one in the world leads, a prisoner too, as in the
+    /// game, so the raid is made round his cage (docs/optional-fixes.md "A raid led by a prisoner").
+    /// </summary>
+    public bool CaptiveLeaderFix { get; set; } = true;
+    /// <summary>
     /// Hunger drain stops at a character's free-food floor (<see cref="Bodies.MedicalContext.HoldHungerFloor"/>; Fixes settings, Meitou, #756,
     /// #1931) instead of dipping below it on one tick and bouncing back on the next, so a slave at 100 hunger does not flicker between Starving and
     /// Hungry or Wounded (docs/optional-fixes.md "Slave hunger flickers at the floor").
