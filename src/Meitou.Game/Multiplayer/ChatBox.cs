@@ -566,6 +566,7 @@ sealed class ChatBox(PlayerInterface player)
     {
         tabs.Add(null);
         if (IsTopicAvailable(ChatTopic.Global)) tabs.Add(ChatTopic.Global);
+        tabs.Add(ChatTopic.Trade);
         tabs.Add(ChatTopic.Local);
         if (IsTopicAvailable(ChatTopic.Faction)) tabs.Add(ChatTopic.Faction);
         if (IsTopicAvailable(ChatTopic.Coalition)) tabs.Add(ChatTopic.Coalition);

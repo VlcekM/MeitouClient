@@ -13700,6 +13700,10 @@ msgid "Global"
 msgstr "Общий"
 
 msgctxt "admin"
+msgid "Trade"
+msgstr "Торговля"
+
+msgctxt "admin"
 msgid "Faction"
 msgstr "Фракция"
 

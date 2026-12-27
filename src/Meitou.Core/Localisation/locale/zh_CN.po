@@ -14491,6 +14491,10 @@ msgid "Global"
 msgstr "全局"
 
 msgctxt "admin"
+msgid "Trade"
+msgstr "交易"
+
+msgctxt "admin"
 msgid "Faction"
 msgstr "派系"
 

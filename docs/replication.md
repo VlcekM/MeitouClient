@@ -1821,7 +1821,7 @@ default). The keys older builds kept directly under `multiplayer` (`freezeOfflin
 `ReplicaLink.SendChat`, `src/Meitou.Game/Multiplayer/ChatBox.cs`, `ChatLog.cs`, `ChatPings.cs`, `ChatLocation.cs`, `ChatHelp.cs`, `FaithfulChatPanel.cs`,
 `MeitouChatPanel.cs`.
 
-- **Wire.** `ClientMessage.Chat` (11): a `ChatChannel` byte (0 Global, 1 Local, 2 Faction, 3 Coalition; protocol 64) and the text. The hub sends `ServerMessage.Chat` (7: channel,
+- **Wire.** `ClientMessage.Chat` (11): a `ChatChannel` byte (0 Global, 1 Local, 2 Faction, 3 Coalition, 4 Custom, 5 Trade; protocol 64, Trade in 141) and the text. The hub sends `ServerMessage.Chat` (7: channel,
   sender's name, sender's tag, text, a flags byte with bit 0 admin, bit 1 Meitou carrier, bit 2 HUD announcement and bit 3 the sender allows translation (protocol 138), then the speaker's `CharacterId`, none when the sender has no character selected, item links (protocol 137), last the line's number, protocol 138,
   [chat translation](#chat-translation)) to the audience, or `ServerMessage.ChatRefused` (8: a `ChatRefusal`, 1 muted, 2 no speaker, 3 too fast, 4 bad text, 5 no coalition) to
   the sender alone. Read and answered in the hub's message pump, apart from the frames and the world events and not a command (no `CommandTable` key), so it
@@ -1837,7 +1837,7 @@ default). The keys older builds kept directly under `multiplayer` (`freezeOfflin
   refill it. A refused message spends no rate.
 - **Count.** Each delivered line adds one to `HubStats.ChatLines` and its Unicode code points to `ChatCharacters` (the dashboard's Server load
   and the `hub` log line, [dedicated server](dedicated-server.md#web-administration)); a refused line and the server's own lines add nothing.
-- **Audience**: the seated clients (`ClientPhase.Active`), the sender among them on every channel. Global: all. Faction: those whose seat plays the sender's
+- **Audience**: the seated clients (`ClientPhase.Active`), the sender among them on every channel. Global and Trade: all (Global respects opt-out when allowed). Faction: those whose seat plays the sender's
   faction (`PlayerFaction.Index`, at send time). Coalition: seated clients whose faction is in the sender's active coalition (refused with `NoCoalition` if not in one). Local: the speaker is the first character of the sender's `PlayerSeat.Selection` that lives
   (`CharacterTable.IsAlive` and not `MedicalState.Dead`) and is of the seat's faction; each client whose seat's faction has a living player character within `HubSettings.ChatLocalRadius`
   (`--chat-local-radius`, default 2250 world units, the camera leash's `KenshiCamera.LeashRadius`; X/Z distance, from the last publish) of the speaker gets the line once. The camera (`ViewPosition`) never counts; a client out of range
@@ -1969,7 +1969,7 @@ Meitou's own, off by default; the server's admin picks a service and pays for it
 - **Server** (`HubChatTranslation`): `--chat-translation libretranslate|google|azure` with `--chat-translation-url` (LibreTranslate's server,
   or Azure's endpoint), `--chat-translation-region` (Azure) and the key in `chatTranslationKey` (file-only) or `MEITOU_CHAT_TRANSLATION_KEY`;
   without a key Google and Azure stay off. A line goes out at once as it was said, numbered (`ChatLine.Id`, 0 when the server does not
-  translate). If its channel is one of `--chat-translation-channels` (default `global,local`) and its sender allows it, it is translated off the
+  translate). If its channel is one of `--chat-translation-channels` (default `global,trade,local`) and its sender allows it, it is translated off the
   tick once into each language its readers told (not the sender's) and sent to each of them who shows translations and still reads that
   language (`ChatTranslated`: the line's number, the text, the service). Mentions (`@name`), links and a shout's `#` stay as they are. A text
   said again is not sent again (the last 2,000 kept); at most 32 lines are under way. `--chat-translation-daily-chars` (default 16,000, a month

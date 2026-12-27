@@ -136,7 +136,7 @@ Parsed in `src/Meitou.Game/Host/GameOptions.cs` and `Program.cs`. Any flags not 
 | `--chat-translation-url <url>` | http(s) address | LibreTranslate `http://localhost:5000`, Azure's global endpoint | With `--listen`: the LibreTranslate server or the Azure endpoint. |
 | `--chat-translation-region <region>` | text | none | With `--listen`: the Azure Translator resource's region. |
 | `--chat-translation-daily-chars <n>` | 0-100000000 | `16000` | With `--listen`: the most characters sent to the service a UTC day; 0 no limit. |
-| `--chat-translation-channels <names>` | `global`, `local`, `faction`, `coalition`, `custom` | `global,local` | With `--listen`: the channels whose lines are translated, comma-separated. |
+| `--chat-translation-channels <names>` | `global`, `trade`, `local`, `faction`, `coalition`, `custom` | `global,trade,local` | With `--listen`: the channels whose lines are translated, comma-separated. |
 | `--spawn-towns` | list | none | With `--server`, offer additional [starting towns](dedicated-server.md#server-config) at character creation, e.g. `--spawn-towns "Heft,Shark"`. |
 | `--no-landlords` | | off | With `--server`: no landlords: houses of outposts are not sold, given or traded on their own and nobody reclaims a house by [eminent domain](simulation.md#eminent-domain) (pending reclaims are called off), and nothing is [rented out](simulation.md#renting) (leases end). Town-house sales stay. |
 | `--no-road-building` | | off | With `--server`: blocks placing or moving exterior buildings within 25 m (250 world units) beyond any road's half-width ([server rules](replication.md#server-rules)); interior furniture and non-obstacle camp items stay allowed. |

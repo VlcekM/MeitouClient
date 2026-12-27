@@ -13684,6 +13684,10 @@ msgid "Global"
 msgstr "전체"
 
 msgctxt "admin"
+msgid "Trade"
+msgstr "거래"
+
+msgctxt "admin"
 msgid "Faction"
 msgstr "세력"
 

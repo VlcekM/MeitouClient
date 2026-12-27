@@ -13693,6 +13693,10 @@ msgid "Global"
 msgstr "Global"
 
 msgctxt "admin"
+msgid "Trade"
+msgstr "Handel"
+
+msgctxt "admin"
 msgid "Faction"
 msgstr "Fraktion"
 

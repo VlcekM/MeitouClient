@@ -526,6 +526,11 @@ public enum ChatChannel : byte
     /// A persistent administrator-created or player-created custom channel (<see cref="ChatLine.CustomChannelId"/>).
     /// </summary>
     Custom = 4,
+
+    /// <summary>
+    /// Every seated player, for trading.
+    /// </summary>
+    Trade = 5,
 }
 
 /// <summary>
@@ -1001,8 +1006,9 @@ public static class HubProtocol
     /// Version 140 adds crafting bills: <see cref="Production.AdjustCraftBill"/>, <see cref="Production.EditCraftBill"/>, a bill's id and settings
     /// on <see cref="Production.QueueCraft"/>, grouped <see cref="Production.MoveCraft"/> and <see cref="Production.CancelCraft"/>, and the bills and
     /// settlement stock in each bench's craft view.
+    /// Version 141 adds the global trading chat channel (<see cref="ChatChannel.Trade"/>).
     /// </summary>
-    public const int Version = 140;
+    public const int Version = 141;
 
     /// <summary>
     /// Refusal reason when a server requires a join password and the client sent none.

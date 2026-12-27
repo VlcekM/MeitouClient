@@ -13689,6 +13689,10 @@ msgid "Global"
 msgstr "Загальний"
 
 msgctxt "admin"
+msgid "Trade"
+msgstr "Торгівля"
+
+msgctxt "admin"
 msgid "Faction"
 msgstr "Фракція"
 

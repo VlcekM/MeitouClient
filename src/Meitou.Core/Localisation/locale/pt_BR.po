@@ -14108,6 +14108,10 @@ msgid "Global"
 msgstr "Global"
 
 msgctxt "admin"
+msgid "Trade"
+msgstr "Comércio"
+
+msgctxt "admin"
 msgid "Faction"
 msgstr "Facção"
 
