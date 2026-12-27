@@ -47,7 +47,8 @@ static class WorldShaderPrecompile
     static void PrimeLighting(WorldGpu world)
     {
         bool probesOn = world.Probes is { Enabled: true, Shade: true } || world.ProbeGi is { Enabled: true, Shade: true };
-        bool traced = world.PostChain is { Options.TracedSun: true } && world.Shadow is { Enabled: true, Meitou: true } && world.Gi is not null;
+        bool traced = world.PostChain is { Options.TracedSun: true } && world.Shadow is { Enabled: true, Meitou: true }
+                      && (world.Gi is not null || world.ProbeGi is not null);
         bool probesIdle = !probesOn && !traced;
         LeanLighting.ProbesIdle = LeanLighting.Enabled && probesIdle;
         LeanLighting.Active = LeanLighting.Enabled && probesIdle && world.Shadow is not { Enabled: true };
@@ -98,17 +99,19 @@ static class WorldShaderPrecompile
         if (world.Foliage is not null)
         {
             string fvs = FoliageShaders.MeshVertexNative();
-            native.Add((fvs, FoliageShaders.MeshFragmentNative(false, false, groundBlend: false, lighting)));
-            native.Add((fvs, FoliageShaders.MeshFragmentNative(true, false, groundBlend: true, lighting)));
-            native.Add((fvs, FoliageShaders.MeshFragmentNative(true, false, groundBlend: false, lighting)));
-            native.Add((FoliageShaders.MeshPrepassVertexNative(false), FoliageShaders.MeshPrepassNative(false)));
+            native.Add((fvs, FoliageShaders.MeshFragmentNative(false, false, groundBlend: false, lighting, leafCard: true)));
+            native.Add((fvs, FoliageShaders.MeshFragmentNative(true, false, groundBlend: true, lighting, leafCard: false)));
+            native.Add((fvs, FoliageShaders.MeshFragmentNative(true, false, groundBlend: false, lighting, leafCard: false)));
+            native.Add((fvs, FoliageShaders.MeshFragmentNative(true, false, groundBlend: false, lighting, leafCard: true)));
+            native.Add((FoliageShaders.MeshPrepassVertexNative(false), FoliageShaders.MeshPrepassNative()));
             native.Add((FoliageShaders.MeshPrepassVertexNative(true), FoliageShaders.MeshPrepassLeafNative()));
             native.Add((FoliageShaders.MeshDepthVertexNative(), FoliageShaders.MeshDepthNative()));
             if (fb)
             {
-                native.Add((fvs, FoliageShaders.MeshFragmentNative(false, true, groundBlend: false, lighting)));
-                native.Add((fvs, FoliageShaders.MeshFragmentNative(true, true, groundBlend: true, lighting)));
-                native.Add((fvs, FoliageShaders.MeshFragmentNative(true, true, groundBlend: false, lighting)));
+                native.Add((fvs, FoliageShaders.MeshFragmentNative(false, true, groundBlend: false, lighting, leafCard: true)));
+                native.Add((fvs, FoliageShaders.MeshFragmentNative(true, true, groundBlend: true, lighting, leafCard: false)));
+                native.Add((fvs, FoliageShaders.MeshFragmentNative(true, true, groundBlend: false, lighting, leafCard: false)));
+                native.Add((fvs, FoliageShaders.MeshFragmentNative(true, true, groundBlend: false, lighting, leafCard: true)));
             }
 
             if (LeanLighting.FilterMode is var filter && filter != LightingMode.Full)

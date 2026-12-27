@@ -51,9 +51,9 @@ public sealed class FoliageLodSet
 public static class FoliageLodBuilder
 {
     /// <summary>
-    /// Bumped when the simplifier, the fractions, the error measure or the decoded vertex order change: it is part of the disk cache's key.
+    /// Bumped when the simplifier, the fractions or the error measure change: it is part of the disk cache's key.
     /// </summary>
-    public const int Version = 5;
+    public const int Version = 4;
     /// <summary>
     /// The share of the triangles each level keeps: 50 %, 25 % and 10 %.
     /// </summary>

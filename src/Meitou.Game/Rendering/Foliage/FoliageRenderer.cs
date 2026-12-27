@@ -3004,24 +3004,34 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
     bool FeedbackView => _feedback is { ActiveThisFrame: true } && !_depthPass;
 
     /// <summary>
-    /// The colour program with the discards for this view (<see cref="FeedbackView"/>).
+    /// The colour program with the discards and terrain-object ground blend for this view (<see cref="FeedbackView"/>).
     /// </summary>
-    ReflectedProgram ColourMesh => _colour.Get(solid: false, groundBlend: true, FeedbackView);
+    ReflectedProgram ColourMesh => _colour.Get(solid: false, FoliageSurfaceMode.GroundBlend, FeedbackView);
 
     /// <summary>
-    /// The colour program without the discards for this view (<see cref="FeedbackView"/>).
+    /// The colour program without the discards and with terrain-object ground blend for this view (<see cref="FeedbackView"/>).
     /// </summary>
-    ReflectedProgram ColourSolidMesh => _colour.Get(solid: true, groundBlend: true, FeedbackView);
+    ReflectedProgram ColourSolidMesh => _colour.Get(solid: true, FoliageSurfaceMode.GroundBlend, FeedbackView);
 
     /// <summary>
-    /// <see cref="ColourMesh"/> without the terrain-object blend.
+    /// <see cref="ColourMesh"/> without terrain-object ground blending, keeping deferred resolved GI and solid receiver rules.
     /// </summary>
-    ReflectedProgram ColourMeshNoBlend => _colour.Get(solid: false, groundBlend: false, FeedbackView);
+    ReflectedProgram ColourMeshNoBlend => _colour.Get(solid: false, FoliageSurfaceMode.NoBlend, FeedbackView);
 
     /// <summary>
-    /// <see cref="ColourSolidMesh"/> without the terrain-object blend.
+    /// <see cref="ColourSolidMesh"/> without terrain-object ground blending, keeping deferred resolved GI and solid receiver rules.
     /// </summary>
-    ReflectedProgram ColourSolidMeshNoBlend => _colour.Get(solid: true, groundBlend: false, FeedbackView);
+    ReflectedProgram ColourSolidMeshNoBlend => _colour.Get(solid: true, FoliageSurfaceMode.NoBlend, FeedbackView);
+
+    /// <summary>
+    /// Leaf-card and reflection colour program with discards: no ground blend, in-shader probe GI (<c>GI_NO_VISIBILITY</c>) and <c>atmoReceiver = 2</c>.
+    /// </summary>
+    ReflectedProgram ColourMeshLeaf => _colour.Get(solid: false, FoliageSurfaceMode.LeafCard, FeedbackView);
+
+    /// <summary>
+    /// Leaf-card and reflection colour program without discards (for <c>Equal</c> / solid non-cutout foliage-mode draws).
+    /// </summary>
+    ReflectedProgram ColourSolidMeshLeaf => _colour.Get(solid: true, FoliageSurfaceMode.LeafCard, FeedbackView);
 
     /// <summary>
     /// <see cref="Draw"/> step 5: TERRAIN-mode rocks through the terrain's own mesh path: the GPU's placements and arguments, or the CPU's
@@ -3403,20 +3413,31 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
     /// </summary>
     const float GroundBlendMaxDistance = 3600f;
     /// <summary>
-    /// Minimum projected height (rendered pixels) of <see cref="Frame.GroundBandShaders.FoliageHeight"/> required to keep terrain-object ground
-    /// blending on a foliage mesh batch; below this the root blend band is sub-pixel and batches use the leaner no-blend shader.
+    /// Minimum projected height (rendered pixels) of the full foliage ground-blend band (<see cref="Frame.GroundBandShaders.FoliageHeight"/> ×
+    /// <c>1 + Spread + Softness</c>) required to keep terrain-object ground blending on a solid foliage batch; below this the band is sub-pixel
+    /// and batches use the leaner resolved-GI <c>NO_GROUND_BLEND</c> shader.
     /// </summary>
     const float GroundBlendMinPixels = 0.75f;
     /// <summary>
-    /// Maximum 3D AABB distance (world units) for cut-out/fading mesh batches to use the two-pass <see cref="FoliagePrepass"/>. Past this distance
-    /// triangles are small and PrimS-bound, so single-pass colour beats paying vertex/primitive setup twice.
+    /// Reference <see cref="LodPixelsPerRadian"/> at 1080p with the game's default lens, used to scale <see cref="PrepassMaxDistance"/> and
+    /// <see cref="CardTrimMaxDistance"/> proportionally with resolution and FOV.
+    /// </summary>
+    static readonly float ReferencePixelsPerRadian = Data.World.TerrainLod.ProjectionScale(1080, MeshLod.GameLens);
+    /// <summary>
+    /// Maximum 3D AABB distance (world units at 1080p default FOV, scaled by <see cref="DistanceScale"/>) for cut-out/fading mesh batches to use
+    /// the two-pass <see cref="FoliagePrepass"/>. Past this distance triangles are small and PrimS-bound, so single-pass colour beats paying
+    /// vertex/primitive setup twice.
     /// </summary>
     const float PrepassMaxDistance = 3000f;
     /// <summary>
-    /// Maximum 3D AABB distance (world units) for <see cref="CardTrim"/> trimmed leaf outlines. Past this distance cards are small enough that the
-    /// extra trimmed triangles cost more in PrimS than they save in fragment invocations.
+    /// Maximum 3D AABB distance (world units at 1080p default FOV, scaled by <see cref="DistanceScale"/>) for <see cref="CardTrim"/> trimmed leaf
+    /// outlines. Past this distance cards are small enough that the extra trimmed triangles cost more in PrimS than they save in fragment invocations.
     /// </summary>
     const float CardTrimMaxDistance = 2000f;
+    /// <summary>
+    /// Resolution and FOV distance multiplier relative to 1080p default FOV (1 when <see cref="LodPixelsPerRadian"/> is unset).
+    /// </summary>
+    float DistanceScale => LodPixelsPerRadian > 0 ? LodPixelsPerRadian / ReferencePixelsPerRadian : 1f;
 
     /// <summary>
     /// Per mesh batch of the work list: minimum 3D AABB distance from the eye across frustum-intersecting groups in the batch (<see cref="ShowBatches"/>),
@@ -3953,7 +3974,8 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
     /// the terrain-object blend.
     /// </summary>
     const int ColourKind = 0, DepthKind = 1, GrassKind = 2, MotionKind = 3, SolidKind = 4, PrepassKind = 5, PrepassLeafKind = 6, EqualKind = 7,
-        GrassDepthKind = 8, GrassEqualKind = 9, ColourNoBlendKind = 10, SolidNoBlendKind = 11, EqualNoBlendKind = 12;
+        GrassDepthKind = 8, GrassEqualKind = 9, ColourNoBlendKind = 10, SolidNoBlendKind = 11, EqualNoBlendKind = 12,
+        ColourLeafKind = 13, SolidLeafKind = 14, EqualLeafKind = 15, SegmentKindCount = 16;
 
     /// <summary>
     /// The first location the per-instance rows (the batch matrices) take; the mesh's own inputs are below it.
@@ -3978,11 +4000,11 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
     /// <summary>
     /// The last pipeline state of each kind (with <see cref="_segmentIds"/>, so a repeat costs one compare).
     /// </summary>
-    readonly SegmentPipeline[] _lastSegment = new SegmentPipeline[13];
+    readonly SegmentPipeline[] _lastSegment = new SegmentPipeline[SegmentKindCount];
     /// <summary>
     /// The id of each kind's last state (0: none yet).
     /// </summary>
-    readonly int[] _segmentIds = new int[13];
+    readonly int[] _segmentIds = new int[SegmentKindCount];
     /// <summary>
     /// The ids handed out so far.
     /// </summary>
@@ -4104,6 +4126,11 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
         /// Drawn without back-face culling.
         /// </summary>
         public bool DoubleSided;
+        /// <summary>
+        /// Leaf card or water reflection draw: uses in-shader probe GI (<c>GI_NO_VISIBILITY</c>) and <c>atmoReceiver = 2</c> instead of deferred
+        /// resolved GI (<see cref="FoliageSurfaceMode.LeafCard"/>).
+        /// </summary>
+        public bool LeafCard;
     }
 
     /// <summary>
@@ -4123,15 +4150,16 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
 
     /// <summary>
     /// Reusable per-(program, cull) index buckets for <see cref="AddMeshDraws"/>'s solid split pass:
-    /// 0 = (NoBlend, Back), 1 = (NoBlend, None), 2 = (Blend, Back), 3 = (Blend, None).
+    /// 0..1 = (LeafCard, Back/None), 2..3 = (NoBlend resolved, Back/None), 4..5 = (GroundBlend, Back/None).
     /// Preserves original <see cref="_meshDraws"/> indices for indirect <c>ArgsOffset</c>.
     /// </summary>
-    readonly List<int>[] _solidBuckets = [[], [], [], []];
+    readonly List<int>[] _solidBuckets = [[], [], [], [], [], []];
 
     /// <summary>
-    /// Reusable per-(program, cull) index buckets for <see cref="AddMeshDraws"/>'s main pass (same bucket order as <see cref="_solidBuckets"/>).
+    /// Reusable per-(program, cull) index buckets for <see cref="AddMeshDraws"/>'s main pass (same bucket order as <see cref="_solidBuckets"/>;
+    /// Prepass uses 0..1 = PrepassLeaf, 2..3 = Prepass; Depth uses 4..5).
     /// </summary>
-    readonly List<int>[] _mainBuckets = [[], [], [], []];
+    readonly List<int>[] _mainBuckets = [[], [], [], [], [], []];
 
     /// <summary>
     /// The mesh segments' recording jobs, reused.
@@ -4191,12 +4219,14 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
         bool cut = normal && m.AlphaThreshold > 0;
         bool emissive = textured && normal && m.Emissive;
         uint surface = m.Surface;
+        bool leafCard = (surface & MeshSurface.Foliage) != 0u || cut || InReflection;
+        float maxBandHeight = Frame.GroundBandShaders.FoliageHeight * (1f + Frame.GroundBandShaders.Spread + Frame.GroundBandShaders.Softness);
         float groundBlendMax = LodPixelsPerRadian > 0
-            ? Frame.GroundBandShaders.FoliageHeight * LodPixelsPerRadian / GroundBlendMinPixels
+            ? maxBandHeight * LodPixelsPerRadian / GroundBlendMinPixels
             : GroundBlendMaxDistance;
-        if (cut || InReflection || !Frame.GroundBandShaders.Enabled || (gpu && _gpuBatchNearDist[b.Index] > groundBlendMax))
+        if (leafCard || !Frame.GroundBandShaders.Enabled || (gpu && _gpuBatchNearDist[b.Index] > groundBlendMax))
             surface |= MeshSurface.NoGroundBlend;
-        else if ((surface & MeshSurface.Foliage) == 0u && b.Asset.HasBounds)
+        else if (b.Asset.HasBounds)
         {
             int code = FoliageBandCode(b.Asset);
             if (code > 0) surface |= (uint)code << 24;
@@ -4220,6 +4250,7 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
                 Material = key,
                 PartBits = bits,
                 DoubleSided = m.DoubleSided,
+                LeafCard = leafCard,
             });
             DrawCalls++;
         }
@@ -4299,10 +4330,10 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
         var state = prepass ? sceneState with { ColourMask = 0 }
             : equal ? sceneState with { Compare = DepthFunction.Equal, DepthWrite = false }
             : sceneState;
-        int segment = SegmentId(depth ? DepthKind : prepass ? PrepassKind : equal ? EqualKind : directSolid ? SolidKind : ColourKind, p, targets, state);
+        int segment = directSolid ? 0 : SegmentId(depth ? DepthKind : prepass ? PrepassKind : equal ? EqualKind : ColourKind, p, targets, state);
         var job = _meshJobs.Rent();
         (job.Owner, job.Targets, job.State, job.Program, job.Count) = (this, targets, state, p, 0);
-        job.PerProgramFrameBind = Gpu is not GpuContext;
+        job.PerProgramFrameBind = _nativeFrame.NeedsPerProgramBind;
         if (!depth && !prepass && FeedbackView)
             (job.FeedbackSet, job.FeedbackProgA, job.FeedbackProgB) = (_feedback!.Set, ColourMesh.P.Index, ColourSolidMesh.P.Index);
         else
@@ -4353,39 +4384,48 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
         var solidMesh = ColourSolidMesh;
         int solidSegment = splitColour ? SegmentId(SolidKind, solidMesh.P, targets, state) : 0;
 
-        // Leaves, cut-out cards and the water reflection's draws take no terrain-object band: the programs without it, which bind the feedback
-        // set themselves on a view that writes it. In Prepass, non-triplanar/non-dual draws use the lean _prepassLeafMesh in buckets 0..1.
+        // Colour passes distinguish three surface modes:
+        //   0 (buckets 0..1): LeafCard — leaf cards & reflections (NO_GROUND_BLEND, GI_IN_SHADER, GI_NO_VISIBILITY, atmoReceiver = 2)
+        //   1 (buckets 2..3): NoBlend  — distant/short solid non-leaf foliage (NO_GROUND_BLEND, resolved GI, atmoReceiver = 0)
+        //   2 (buckets 4..5): GroundBlend — near solid non-leaf foliage (ground blend + resolved GI, atmoReceiver = 0)
+        // In Prepass, non-triplanar/non-dual draws use the lean _prepassLeafMesh in buckets 0..1 and _prepassMesh in buckets 4..5.
         bool colourPass = !depth && !prepass;
-        var altMesh = colourPass ? (equal ? ColourSolidMeshNoBlend : ColourMeshNoBlend) : prepass ? _prepassLeafMesh : null;
-        int altSegment = colourPass ? SegmentId(equal ? EqualNoBlendKind : ColourNoBlendKind, altMesh!.P, targets, state)
-            : prepass ? SegmentId(PrepassLeafKind, altMesh!.P, targets, state) : 0;
+        var leafMesh = colourPass ? (equal ? ColourSolidMeshLeaf : ColourMeshLeaf) : prepass ? _prepassLeafMesh : null;
+        int leafSegment = colourPass ? SegmentId(equal ? EqualLeafKind : ColourLeafKind, leafMesh!.P, targets, state)
+            : prepass ? SegmentId(PrepassLeafKind, leafMesh!.P, targets, state) : 0;
+        var noBlendMesh = colourPass ? (equal ? ColourSolidMeshNoBlend : ColourMeshNoBlend) : null;
+        int noBlendSegment = colourPass ? SegmentId(equal ? EqualNoBlendKind : ColourNoBlendKind, noBlendMesh!.P, targets, state) : 0;
+        var solidLeaf = ColourSolidMeshLeaf;
+        int solidLeafSegment = splitColour ? SegmentId(SolidLeafKind, solidLeaf.P, targets, state) : 0;
         var solidNoBlend = ColourSolidMeshNoBlend;
         int solidNoBlendSegment = splitColour ? SegmentId(SolidNoBlendKind, solidNoBlend.P, targets, state) : 0;
         bool bindFeedback = !job.FeedbackSet.IsNull;
+        float prepassMaxDist = PrepassMaxDistance * DistanceScale;
 
         if (splitColour)
         {
-            for (int b = 0; b < 4; b++) _solidBuckets[b].Clear();
+            for (int b = 0; b < 6; b++) _solidBuckets[b].Clear();
         }
         if (!directSolid)
         {
-            for (int b = 0; b < 4; b++) _mainBuckets[b].Clear();
+            for (int b = 0; b < 6; b++) _mainBuckets[b].Clear();
         }
 
         var draws = CollectionsMarshal.AsSpan(_meshDraws);
         for (int i = 0; i < draws.Length; i++)
         {
             ref readonly var d = ref draws[i];
-            bool useAlt = colourPass ? (d.Material.Surface & (MeshSurface.Foliage | MeshSurface.NoGroundBlend)) != 0u
-                : prepass && !d.Material.Triplanar && (d.PartBits & 2) == 0;
-            int bucket = (useAlt ? 0 : 2) | (d.DoubleSided ? 1 : 0);
+            int group = colourPass
+                ? (d.LeafCard ? 0 : (d.Material.Surface & MeshSurface.NoGroundBlend) != 0u ? 1 : 2)
+                : prepass && !d.Material.Triplanar && (d.PartBits & 2) == 0 ? 0 : 2;
+            int bucket = (group << 1) | (d.DoubleSided ? 1 : 0);
             if (directSolid)
             {
                 if (d.Material.AlphaThreshold == 0f) _solidBuckets[bucket].Add(i);
                 continue;
             }
-            if ((prepass || equal) && indirect && _gpuBatchNearDist[d.Batch] > PrepassMaxDistance) continue;
-            if (directDistant && (!indirect || _gpuBatchNearDist[d.Batch] <= PrepassMaxDistance)) continue;
+            if ((prepass || equal) && indirect && _gpuBatchNearDist[d.Batch] > prepassMaxDist) continue;
+            if (directDistant && (!indirect || _gpuBatchNearDist[d.Batch] <= prepassMaxDist)) continue;
             if (splitColour && d.Material.AlphaThreshold == 0f) _solidBuckets[bucket].Add(i);
             _mainBuckets[bucket].Add(i);
         }
@@ -4393,17 +4433,20 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
         // Pass 1 (splitColour only — DirectSolid & Colour): emit solid early-Z draws grouped by (program, cull) before fading/cut-out draws.
         if (splitColour)
         {
-            for (int b = 0; b < 4; b++)
+            for (int b = 0; b < 6; b++)
             {
                 if (_solidBuckets[b].Count == 0) continue;
-                bool noBlend = b < 2;
+                var surfaceMode = b < 2 ? FoliageSurfaceMode.LeafCard : b < 4 ? FoliageSurfaceMode.NoBlend : FoliageSurfaceMode.GroundBlend;
                 var want = (b & 1) != 0 ? CullMode.None : state.Cull;
-                var split2 = noBlend ? (solidNoBlend, solidNoBlendSegment) : (solidMesh, solidSegment);
+                var split2 = surfaceMode == FoliageSurfaceMode.LeafCard ? (solidLeaf, solidLeafSegment)
+                    : surfaceMode == FoliageSurfaceMode.NoBlend ? (solidNoBlend, solidNoBlendSegment)
+                    : (solidMesh, solidSegment);
+                bool altFeedback = surfaceMode != FoliageSurfaceMode.GroundBlend && bindFeedback;
                 foreach (int i in CollectionsMarshal.AsSpan(_solidBuckets[b]))
                 {
                     ref readonly var d = ref draws[i];
                     SetDrawPush(ref pc, in d);
-                    AddSolidDraw(job, in d, in pc, want, split2, (state, targets), (false, noBlend, noBlend && bindFeedback), i);
+                    AddSolidDraw(job, in d, in pc, want, split2, (state, targets), (surfaceMode, altFeedback), i);
                 }
             }
         }
@@ -4411,22 +4454,23 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
         if (directSolid) return;
 
         // Pass 2 (all other passes): emit main/fading/cut-out draws grouped by (program, cull), preserving original _meshDraws indices for ArgsOffset.
-        for (int b = 0; b < 4; b++)
+        for (int b = 0; b < 6; b++)
         {
             if (_mainBuckets[b].Count == 0) continue;
-            bool useAlt = b < 2;
+            int group = b >> 1;
             var want = (b & 1) != 0 ? CullMode.None : state.Cull;
-            var drawMesh = useAlt ? altMesh! : mp;
-            int drawSegment = useAlt ? altSegment : segment;
+            var drawMesh = group == 0 ? leafMesh! : group == 1 ? noBlendMesh! : mp;
+            int drawSegment = group == 0 ? leafSegment : group == 1 ? noBlendSegment : segment;
             foreach (int i in CollectionsMarshal.AsSpan(_mainBuckets[b]))
             {
                 ref readonly var d = ref draws[i];
                 SetDrawPush(ref pc, in d);
                 var part = d.Part;
                 ref var n = ref (depth ? ref part.DepthNative
-                    : ref (prepass ? ref (useAlt ? ref part.PrepassLeafNative : ref part.PrepassNative)
-                        : ref (useAlt ? ref (equal ? ref part.ColourSolidNoBlendNative : ref part.ColourNoBlendNative)
-                            : ref (equal ? ref part.ColourSolidNative : ref part.ColourNative))));
+                    : ref (prepass ? ref (group == 0 ? ref part.PrepassLeafNative : ref part.PrepassNative)
+                        : ref (group == 0 ? ref (equal ? ref part.ColourSolidLeafNative : ref part.ColourLeafNative)
+                            : ref (group == 1 ? ref (equal ? ref part.ColourSolidNoBlendNative : ref part.ColourNoBlendNative)
+                                : ref (equal ? ref part.ColourSolidNative : ref part.ColourNative)))));
                 Current(ref n, part, drawMesh);
 
                 // A part without a cut-out is split: its solid instances went to DirectSolid/Pass 1 (DrawCount + i), so here we draw only its
@@ -4437,7 +4481,7 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
                 {
                     Cull = want,
                     Pipeline = n.SegA == drawSegment ? n.PipeA!.Value : PipelineFor(ref n, drawMesh, drawSegment, state, targets.Formats, label),
-                    BindFeedback = colourPass && useAlt && bindFeedback,
+                    BindFeedback = colourPass && group != 2 && bindFeedback,
                     Vertices = n.Vertices,
                     Elements = n.Elements,
                     Push = pc,
@@ -4496,17 +4540,18 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
 
     /// <summary>
     /// The split's first draw of a part without a cut-out: its fully visible instances with the solid program (<paramref name="want"/>: the side
-    /// culled; <paramref name="solid"/>: the solid program and its segment; <paramref name="kind"/>: the prepass, the program without the
-    /// terrain-object blend, and whether that one binds the feedback set).
+    /// culled; <paramref name="solid"/>: the solid program and its segment; <paramref name="kind"/>: the surface specialization and whether it binds
+    /// the feedback set).
     /// </summary>
     void AddSolidDraw(MeshJob job, in MeshDraw d, in MeshPush pc, CullMode want, (ReflectedProgram Mesh, int Segment) solid,
-        (DrawState State, PassTargets Targets) at, (bool Prepass, bool NoBlend, bool BindFeedback) kind, int drawIndex)
+        (DrawState State, PassTargets Targets) at, (FoliageSurfaceMode Surface, bool BindFeedback) kind, int drawIndex)
     {
         var (solidMesh, solidSegment) = solid;
         var (state, targets) = at;
-        var (prepass, noBlend, bindFeedback) = kind;
+        var (surface, bindFeedback) = kind;
         var part = d.Part;
-        ref var sn = ref (noBlend ? ref part.ColourSolidNoBlendNative : ref part.ColourSolidNative);
+        ref var sn = ref (surface == FoliageSurfaceMode.LeafCard ? ref part.ColourSolidLeafNative
+            : ref (surface == FoliageSurfaceMode.NoBlend ? ref part.ColourSolidNoBlendNative : ref part.ColourSolidNative));
         Current(ref sn, part, solidMesh);
         job.Add(new MeshJob.Draw
         {
@@ -4555,7 +4600,7 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
             // the scene's depth test and write.
             var billboards = _meshJobs.Rent();
             (billboards.Owner, billboards.Targets, billboards.State, billboards.Program, billboards.Count) = (this, targets, sceneState, p, 0);
-            billboards.PerProgramFrameBind = Gpu is not GpuContext;
+            billboards.PerProgramFrameBind = _nativeFrame.NeedsPerProgramBind;
             (billboards.FeedbackSet, billboards.FeedbackProgA, billboards.FeedbackProgB) = (default, -1, -1);
             billboards.Frame = job.Frame;
             for (int a = 0; a < 4; a++) billboards.Rows[a] = job.Rows[a];
@@ -4703,6 +4748,15 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
                     NativeFrame.Record(cmd, drawProgram, in Frame);
                     feedbackBound = false;
                     pushed = false;
+                }
+                else if (programChanged)
+                {
+                    System.Diagnostics.Debug.Assert(
+                        drawProgram.Info.PushConstantBytes == boundProgram.Info.PushConstantBytes
+                        && drawProgram.Info.NeutralSets.Length >= 2 && boundProgram.Info.NeutralSets.Length >= 2
+                        && drawProgram.Info.NeutralSets[0] == boundProgram.Info.NeutralSets[0]
+                        && drawProgram.Info.NeutralSets[1] == boundProgram.Info.NeutralSets[1],
+                        "Skipping per-program NativeFrame.Record requires compatible set 0, set 1, and push-constant layouts");
                 }
                 if (programChanged)
                 {

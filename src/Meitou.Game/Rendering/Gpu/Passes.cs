@@ -292,6 +292,9 @@ public sealed unsafe partial class GpuContext
     /// <inheritdoc/>
     public bool RecordsSecondaries => Recording.Secondaries;
 
+    /// <inheritdoc/>
+    public bool SharedNativeFrameLayout => true;
+
     /// <summary>
     /// The viewport and scissor (null: the whole viewport) the guests draw with from now on (a cascade's tile).
     /// </summary>

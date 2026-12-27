@@ -26,9 +26,9 @@ public sealed unsafe partial class FoliageRenderer
 
     /// <summary>
     /// Whether batch <paramref name="batch"/> should use card-trimmed outlines: near batches keep trimmed outlines to save close-up fill-rate;
-    /// distant batches past <see cref="CardTrimMaxDistance"/> keep untrimmed 2-triangle quads to reduce PrimS vertex/primitive volume.
+    /// distant batches past the resolution-scaled <see cref="CardTrimMaxDistance"/> keep untrimmed 2-triangle quads to reduce PrimS vertex/primitive volume.
     /// </summary>
-    bool UseCardTrim(int batch, bool gpu) => CardTrim && (!gpu || _gpuBatchNearDist[batch] <= CardTrimMaxDistance);
+    bool UseCardTrim(int batch, bool gpu) => CardTrim && (!gpu || _gpuBatchNearDist[batch] <= CardTrimMaxDistance * DistanceScale);
 
     /// <summary>
     /// The first index and the index count a draw of <paramref name="part"/> uses.

@@ -73,13 +73,14 @@ static class VertexCacheOptimizer
         int triCount = indices.Length / 3;
         if (triCount < 3 || vertexCount <= 0) return;
 
+        // Validate indices up front so malformed mod meshes never throw out of Decode's catch filter.
+        int indexCount = triCount * 3;
+        for (int i = 0; i < indexCount; i++)
+            if (indices[i] >= (uint)vertexCount) return;
+
         // 1. Count incident triangles per vertex and build CSR adjacency.
         var valence = new int[vertexCount];
-        for (int i = 0; i < triCount * 3; i++)
-        {
-            uint v = indices[i];
-            if (v < (uint)vertexCount) valence[v]++;
-        }
+        for (int i = 0; i < indexCount; i++) valence[indices[i]]++;
 
         var offset = new int[vertexCount + 1];
         for (int v = 0; v < vertexCount; v++) offset[v + 1] = offset[v] + valence[v];
@@ -90,10 +91,9 @@ static class VertexCacheOptimizer
         for (int t = 0; t < triCount; t++)
         {
             int b = t * 3;
-            uint a = indices[b], c = indices[b + 1], d = indices[b + 2];
-            if (a < (uint)vertexCount) adj[cursor[a]++] = t;
-            if (c < (uint)vertexCount) adj[cursor[c]++] = t;
-            if (d < (uint)vertexCount) adj[cursor[d]++] = t;
+            adj[cursor[indices[b]]++] = t;
+            adj[cursor[indices[b + 1]]++] = t;
+            adj[cursor[indices[b + 2]]++] = t;
         }
 
         // 2. Initial vertex and triangle scores.
@@ -138,6 +138,8 @@ static class VertexCacheOptimizer
             output[outPos++] = i2;
 
             // Decrement valence of the 3 vertices and move them to the front of the LRU cache.
+            // Keep cachePos accurate for all 0..cacheCount-1 (including slots CacheSize..cacheCount-1 evicted earlier in this triangle)
+            // so a vertex pushed past CacheSize on k=0 and reused on k=1/k=2 is pulled back cleanly without duplicating it in cache[].
             Span<int> triVerts = [(int)i0, (int)i1, (int)i2];
             for (int k = 0; k < 3; k++)
             {
@@ -146,19 +148,27 @@ static class VertexCacheOptimizer
                 int pos = cachePos[v];
                 if (pos >= 0)
                 {
-                    // Shift earlier entries down by 1.
-                    for (int j = pos; j > 0; j--) cache[j] = cache[j - 1];
+                    for (int j = pos; j > 0; j--)
+                    {
+                        cache[j] = cache[j - 1];
+                        cachePos[cache[j]] = (sbyte)j;
+                    }
                     cache[0] = v;
+                    cachePos[v] = 0;
                 }
                 else
                 {
-                    int limit = Math.Min(cacheCount, CacheSize + 2);
-                    for (int j = limit; j > 0; j--) cache[j] = cache[j - 1];
+                    for (int j = cacheCount; j > 0; j--)
+                    {
+                        cache[j] = cache[j - 1];
+                        cachePos[cache[j]] = (sbyte)j;
+                    }
                     cache[0] = v;
-                    if (cacheCount < CacheSize + 3) cacheCount++;
+                    cachePos[v] = 0;
+                    cacheCount++;
                 }
-                for (int j = 0; j < cacheCount; j++) cachePos[cache[j]] = j < CacheSize ? (sbyte)j : (sbyte)-1;
             }
+            for (int j = CacheSize; j < cacheCount; j++) cachePos[cache[j]] = -1;
 
             // Recompute scores for all vertices in the cache (including evicted ones in slots CacheSize..cacheCount-1)
             // and pick the highest-scoring adjacent triangle.
@@ -190,9 +200,11 @@ static class VertexCacheOptimizer
     /// <summary>
     /// Remaps <paramref name="vertices"/> and <paramref name="indices"/> in-place into first-use sequential order for L0/L1 vertex-fetch locality.
     /// </summary>
-    static void OptimizeFetch(Vertex[] vertices, uint[] indices)
+    internal static void OptimizeFetch(Vertex[] vertices, uint[] indices)
     {
         int n = vertices.Length;
+        for (int i = 0; i < indices.Length; i++)
+            if (indices[i] >= (uint)n) return;
         var remap = new int[n];
         Array.Fill(remap, -1);
         var reordered = new Vertex[n];
