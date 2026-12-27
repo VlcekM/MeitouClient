@@ -16057,3 +16057,10 @@ msgstr "Перевірка наявності вільного місця..."
 
 msgid "Time in queue: {1}"
 msgstr "Час у черзі: {1}"
+
+
+msgid "Are you really sure?"
+msgstr "Ви точно впевнені?"
+
+msgid "Are you really sure you want to restart your clan? This cannot be undone."
+msgstr "Ви точно впевнені, що хочете почати клан заново? Цю дію неможливо скасувати."

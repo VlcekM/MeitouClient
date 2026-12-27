@@ -129,7 +129,7 @@ internal sealed class MeitouMessageBox
         // Bottom buttons row.
         var btnRowR = new UiRect(winR.X + pad, wellR.Y + bodyH + 12f * s, innerW, btnH);
         var btnWidths = ResolveButtonWidths(minBtnWidths, btnRowR.Width, btnGap);
-        DrawButtonsRow(canvas, player, buttons, btnWidths, btnRowR, btnGap, s);
+        DrawButtonsRow(canvas, player, buttons, btnWidths, btnRowR, btnGap, s, primaryDisabled: confirm.RemainingConfirmSeconds() > 0);
 
         canvas.Renderer.PopOpacity();
         canvas.Input.BlockedByWindow = prevBlocked;
@@ -286,7 +286,7 @@ internal sealed class MeitouMessageBox
     {
         var list = new List<(string, string, bool)>(3)
         {
-            ("ButtonA", confirm.Yes, true),
+            ("ButtonA", confirm.ConfirmCaption(), true),
         };
         if (confirm.OkOnly) return list;
 
@@ -375,7 +375,7 @@ internal sealed class MeitouMessageBox
     /// Draws the bottom button row (<c>ButtonA</c> as worn parchment primary action; secondary choices as forged buttons).
     /// </summary>
     static void DrawButtonsRow(KitCanvas canvas, PlayerInterface player, List<(string Widget, string Label, bool Primary)> buttons,
-        float[] widths, UiRect rowR, float gap, float s)
+        float[] widths, UiRect rowR, float gap, float s, bool primaryDisabled)
     {
         float x = rowR.X;
         float fontPx = 13f * s;
@@ -389,7 +389,13 @@ internal sealed class MeitouMessageBox
             float tracking = (primary ? 0.7f : 0.6f) * s;
             string fitted = canvas.Renderer.FitText(label, MathF.Max(12f * s, btnW - 12f * s), fontPx, tracking, uppercase: true);
             bool clicked;
-            if (primary)
+            if (primary && primaryDisabled)
+            {
+                canvas.PaperCard(btnR, 4f, brightness: 0.62f, dropShadow: false);
+                canvas.DrawCenteredText(fitted, btnR, fontPx, canvas.Tokens.GreyedBright, tracking, uppercase: true);
+                clicked = false;
+            }
+            else if (primary)
             {
                 var (hov, pressed, c, _, _) = canvas.Input.Interact(KitMotion.Id(0x7D30u, i), btnR, focusable: true);
                 var drawR = pressed ? btnR with { Y = btnR.Y + 1f } : btnR;

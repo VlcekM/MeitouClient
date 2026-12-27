@@ -16474,3 +16474,10 @@ msgstr "Verificando se há vaga disponível..."
 
 msgid "Time in queue: {1}"
 msgstr "Tempo na fila: {1}"
+
+
+msgid "Are you really sure?"
+msgstr "Tem certeza mesmo?"
+
+msgid "Are you really sure you want to restart your clan? This cannot be undone."
+msgstr "Tem certeza mesmo de que deseja reiniciar seu clã? Isso não pode ser desfeito."

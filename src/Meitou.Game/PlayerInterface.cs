@@ -899,13 +899,18 @@ sealed partial class PlayerInterface(ClientSession session, Func<float, float, f
 
     /// <summary>
     /// A confirmation box: <paramref name="action"/> on <paramref name="yes"/>, an optional middle button, and <paramref name="cancel"/>;
-    /// <paramref name="large"/>: drawn bigger (<see cref="FrontendScreens.Confirmation.Large"/>).
+    /// <paramref name="large"/>: drawn bigger (<see cref="FrontendScreens.Confirmation.Large"/>); <paramref name="confirmUnlockAt"/>: optional
+    /// <see cref="System.Diagnostics.Stopwatch"/> timestamp before which <paramref name="yes"/> stays disabled with a countdown.
     /// </summary>
     internal void Confirm(string title, string text, Action action, string yes = "YES",
-        (string Caption, Action Act)? middle = null, string cancel = "CANCEL", bool large = false)
+        (string Caption, Action Act)? middle = null, string cancel = "CANCEL", bool large = false, long confirmUnlockAt = 0)
     {
         Frontend.PendingConfirmation = new(TitleMenu.UpperTr(title), Loc.Tr(text), action, TitleMenu.UpperTr(yes),
-            middle is { } m ? (TitleMenu.UpperTr(m.Caption), m.Act) : null, TitleMenu.UpperTr(cancel)) { Large = large };
+            middle is { } m ? (TitleMenu.UpperTr(m.Caption), m.Act) : null, TitleMenu.UpperTr(cancel))
+        {
+            Large = large,
+            ConfirmUnlockAt = confirmUnlockAt,
+        };
         FaithfulScreens.Open("message");
     }
 

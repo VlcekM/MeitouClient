@@ -192,6 +192,31 @@ sealed class FrontendScreens(PlayerInterface player)
         /// A scrollable list of clickable links in place of plain text (<see cref="MessageLinkList"/>).
         /// </summary>
         public MessageLinkList? Links { get; init; }
+
+        /// <summary>
+        /// Optional <see cref="System.Diagnostics.Stopwatch"/> timestamp before which <c>ButtonA</c> cannot be confirmed (0: enabled at once).
+        /// </summary>
+        public long ConfirmUnlockAt { get; init; }
+
+        /// <summary>
+        /// Whole seconds remaining before <c>ButtonA</c> can be confirmed (0 when unlocked).
+        /// </summary>
+        public int RemainingConfirmSeconds()
+        {
+            if (ConfirmUnlockAt <= 0) return 0;
+
+            long remaining = ConfirmUnlockAt - System.Diagnostics.Stopwatch.GetTimestamp();
+            return remaining <= 0 ? 0 : (int)Math.Ceiling(remaining / (double)System.Diagnostics.Stopwatch.Frequency);
+        }
+
+        /// <summary>
+        /// Caption for <c>ButtonA</c>, showing the remaining countdown seconds while locked.
+        /// </summary>
+        public string ConfirmCaption()
+        {
+            int seconds = RemainingConfirmSeconds();
+            return seconds > 0 ? $"{Yes} ({seconds})" : Yes;
+        }
     }
 
     /// <summary>
@@ -537,14 +562,23 @@ sealed class FrontendScreens(PlayerInterface player)
     internal void OfferRestart() => AskRestart("Nobody is left in your faction. Start a new one?");
 
     /// <summary>
-    /// The Restart message box with the question <paramref name="text"/>; Restart sends the command for the faction shown now.
+    /// The Restart message box with the question <paramref name="text"/>; confirming opens a second confirmation with a 5-second countdown before
+    /// sending the command for the faction shown now.
     /// </summary>
     void AskRestart(string text)
     {
         if (!CanRestart) return;
 
         int faction = player.Viewer.Faction;
-        player.Confirm("Restart", text, Restart, "Restart");
+        player.Confirm("Restart", text, AskReallySure, "Restart");
+
+        void AskReallySure()
+        {
+            long unlockAt = System.Diagnostics.Stopwatch.GetTimestamp() + (long)(5.0 * System.Diagnostics.Stopwatch.Frequency);
+            player.Confirm("Are you really sure?",
+                "Are you really sure you want to restart your clan? This cannot be undone.",
+                Restart, "Restart", confirmUnlockAt: unlockAt);
+        }
 
         void Restart()
         {
@@ -745,6 +779,7 @@ sealed class FrontendScreens(PlayerInterface player)
         if (PendingConfirmation is { TextInput: { } input } && input.Action(e)) return;
         if (PendingConfirmation is { Links: { } links } && links.Action(player, e)) return;
         if (e.Widget is not ("ButtonA" or "ButtonB" or "ButtonC")) return;
+        if (e.Widget == "ButtonA" && PendingConfirmation is { } pending && pending.RemainingConfirmSeconds() > 0) return;
 
         var confirm = PendingConfirmation;
         PendingConfirmation = null;
@@ -1227,9 +1262,10 @@ sealed class FrontendScreens(PlayerInterface player)
     /// </summary>
     void BindMessage(UiBindings b)
     {
+        bool confirmLocked = PendingConfirmation is { } pending && pending.RemainingConfirmSeconds() > 0;
         b.Text["Root"] = PendingConfirmation?.Title ?? "";
         b.Text["MessageText"] = PendingConfirmation?.Text ?? "";
-        b.Text["ButtonA"] = PendingConfirmation?.Yes ?? "YES";
+        b.Text["ButtonA"] = PendingConfirmation?.ConfirmCaption() ?? "YES";
 
         if (PendingConfirmation is { OkOnly: true })
         {
@@ -1249,6 +1285,8 @@ sealed class FrontendScreens(PlayerInterface player)
             b.Hidden.Add("ButtonC");
             b.Text["ButtonB"] = PendingConfirmation?.Cancel ?? "CANCEL";
         }
+
+        if (confirmLocked) b.Disabled.Add("ButtonA");
 
         b.Properties["MessageText"] = new Dictionary<string, string> { ["Static"] = "true", ["WordWrap"] = "true" };
         b.Properties["ButtonA"] = new Dictionary<string, string> { ["DefaultAction"] = "true" };

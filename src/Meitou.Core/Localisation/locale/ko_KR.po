@@ -16053,3 +16053,10 @@ msgstr "빈 자리를 확인하는 중..."
 
 msgid "Time in queue: {1}"
 msgstr "대기 시간: {1}"
+
+
+msgid "Are you really sure?"
+msgstr "정말 확실합니까?"
+
+msgid "Are you really sure you want to restart your clan? This cannot be undone."
+msgstr "정말로 클랜을 다시 시작하시겠습니까? 이 작업은 되돌릴 수 없습니다."

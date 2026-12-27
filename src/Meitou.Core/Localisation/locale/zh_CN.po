@@ -16857,3 +16857,10 @@ msgstr "正在检查空位..."
 
 msgid "Time in queue: {1}"
 msgstr "排队时间：{1}"
+
+
+msgid "Are you really sure?"
+msgstr "你真的确定吗？"
+
+msgid "Are you really sure you want to restart your clan? This cannot be undone."
+msgstr "你真的确定要重新开始你的氏族吗？此操作无法撤销。"

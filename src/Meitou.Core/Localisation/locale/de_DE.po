@@ -16062,3 +16062,10 @@ msgstr "Prüfe auf einen freien Platz..."
 
 msgid "Time in queue: {1}"
 msgstr "Zeit in der Warteschlange: {1}"
+
+
+msgid "Are you really sure?"
+msgstr "Bist du dir wirklich sicher?"
+
+msgid "Are you really sure you want to restart your clan? This cannot be undone."
+msgstr "Bist du dir wirklich sicher, dass du deinen Clan neu starten möchtest? Dies kann nicht rückgängig gemacht werden."

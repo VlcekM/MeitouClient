@@ -16061,3 +16061,10 @@ msgstr "Comprobando si hay un espacio libre..."
 
 msgid "Time in queue: {1}"
 msgstr "Tiempo en cola: {1}"
+
+
+msgid "Are you really sure?"
+msgstr "¿Estás realmente seguro?"
+
+msgid "Are you really sure you want to restart your clan? This cannot be undone."
+msgstr "¿Estás realmente seguro de que quieres reiniciar tu clan? Esto no se puede deshacer."

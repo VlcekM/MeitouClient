@@ -16053,3 +16053,10 @@ msgstr "空き枠を確認しています..."
 
 msgid "Time in queue: {1}"
 msgstr "待機時間: {1}"
+
+
+msgid "Are you really sure?"
+msgstr "本当によろしいですか？"
+
+msgid "Are you really sure you want to restart your clan? This cannot be undone."
+msgstr "本当にクランをやり直しますか？この操作は元に戻せません。"
