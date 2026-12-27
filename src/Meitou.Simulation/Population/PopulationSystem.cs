@@ -1616,6 +1616,7 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
         if (world.Player.Exists) GatherPlayers(world);
 
         _layoutZones.Clear();
+        _waitingTowns.Clear();
         var camera = CameraToLoad(world);
         if (_players.Count == 0 && camera is null) return;
 
@@ -1820,6 +1821,7 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
     {
         if (!TownZonesReady(site))
         {
+            _waitingTowns.Add(site);
             AskCoverage(site);
             return;   // retried at the next look
         }
@@ -1999,6 +2001,17 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
 
         return true;
     }
+
+    /// <summary>
+    /// The towns not made yet because the navmesh of one of their zones is not ready (<see cref="TownZonesReady"/>), as of the last look. Their
+    /// people and containers are missing until then, though a player standing there sees the buildings and furniture.
+    /// </summary>
+    internal IReadOnlyList<TownSite> WaitingTowns => _waitingTowns;
+
+    /// <summary>
+    /// The list behind <see cref="WaitingTowns"/>, filled anew at each look.
+    /// </summary>
+    readonly List<TownSite> _waitingTowns = [];
 
     /// <summary>
     /// Zones a nest waits for whose navmesh is not ready (<see cref="LayoutZonesReady"/>), as of the last look. The host loads their navmesh; they
