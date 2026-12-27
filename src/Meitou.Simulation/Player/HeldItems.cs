@@ -989,7 +989,9 @@ sealed class HeldItems(PopulationData? data)
         if (seat.Held is not { } held) return;
         var table = world.Characters;
         if (held.From.Holder == ItemHolder.Stock || held.From == ItemOwner.Of(give.Target) || !table.TryResolveNext(give.Target, out int s)
-                || table.Cold(s) is not { Inventory: { } into } taker || !MayLeave(world, held) || !Reaches(world, seat, held, s))
+                || table.Cold(s) is not { Inventory: { } into } taker
+                || (held.From.Holder != ItemHolder.Nowhere && (!taker.IsPlayer || !seat.Faction.Includes(taker)))
+                || !MayLeave(world, held) || !Reaches(world, seat, held, s))
         {
             ReturnHeldItem(world, seat);
             return;
