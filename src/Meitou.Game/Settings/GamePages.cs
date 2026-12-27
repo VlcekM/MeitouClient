@@ -1406,6 +1406,11 @@ sealed class GamePages(SettingsMenu menu)
             + "In the game the stat is shown on the item tooltip but never applied.",
             Toggle: new("Prosthetic unarmed damage bonus", () => menu.WorldConfig.FixLimbUnarmedDamage,
                 v => menu.SetWorldSwitch(WorldSwitch.LimbUnarmedDamage, v), Remaster: true, OnOff: true)));
+        result.Add(new("Player dogs play near their squad and obey Hold",
+            "Your dogs run in short legs round the nearest squad mate when they play with a severed limb, and on Hold they leave limbs alone. "
+            + "In the game they run off far with a limb, whatever their orders.",
+            Toggle: new("Player dogs play near their squad and obey Hold", () => menu.WorldConfig.FixDogPlayLeash,
+                v => menu.SetWorldSwitch(WorldSwitch.DogPlayLeash, v), Remaster: true, OnOff: true)));
         result.Add(new("Guards spare their own",
             "Slavers and other cage guards leave their own faction's people in their cages alone instead of making them slaves. "
             + "In the game they enslave them too. Arrests that end in slavery are not affected.",

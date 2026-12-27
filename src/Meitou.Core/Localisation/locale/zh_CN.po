@@ -14220,6 +14220,12 @@ msgstr "义肢徒手伤害加成"
 msgid "Fitted prosthetics add their unarmed damage bonus to martial arts attacks. In the game the stat is shown on the item tooltip but never applied."
 msgstr "装配的义肢会将其徒手伤害加成计入武术攻击。原版游戏中该属性会显示在物品提示里，但从未生效。"
 
+msgid "Player dogs play near their squad and obey Hold"
+msgstr "玩家的狗在小队附近玩耍并遵守原地命令"
+
+msgid "Your dogs run in short legs round the nearest squad mate when they play with a severed limb, and on Hold they leave limbs alone. In the game they run off far with a limb, whatever their orders."
+msgstr "你的狗玩断肢时，只在最近的队友周围短距离奔跑；处于“原地”命令时不会去碰断肢。原版游戏中，无论有什么命令，它们都会叼着断肢跑得很远。"
+
 msgid "Reset controls"
 msgstr "重置控制"
 

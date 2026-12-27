@@ -318,3 +318,14 @@ original's behaviour), or is to get one.
   truncated int bonus across all fitted arm and leg prosthetics, and `DamageFormulas.Unarmed` adds it to the fist blow's total before clamping to 1,
   splitting cut and blunt, and applying multipliers (used by combat hits, executions, door bashes and the HUD damage figure). Off leaves the bonus
   unused, as in the game.
+
+## Dogs run off with limbs (#3726, #3935)
+
+- **Original** (**Verified**, decompile of 1.0.68 `kenshi_x64.exe`): a dog with a severed limb in its mouth plays in random legs of 1000 to 1400
+  from where it is (`Task_DogLimbRunningPlay`, update `FUN_140336820`), with nothing that holds it near its squad, and neither the fetching
+  (`FUN_1409993a0`) nor the play's nor the chase's desire (`FUN_140599720`, `FUN_140599800`) reads the Hold order. The Bonedog race lists the three
+  goals as urgent, which the chooser weighs before orders and jobs ([dogs' limb play](simulation.md)). So the player's young dogs (age up to 0.95;
+  grown ones only fetch a limb to eat when hungry) run far off with limbs, on Hold too.
+- **Fix** (Fixes setting "Player dogs play near their squad and obey Hold", `World.DogPlayLeashFix`, on by default): a player's dog plays in legs of
+  80 to 180 round its nearest awake squad mate (`CaptiveSystem.StepPlay`), and on Hold it fetches no limb, does not play and chases no other dog
+  (`HeldFromPlay`). Animals of others always keep the original's rules. Off keeps them for the player's too.

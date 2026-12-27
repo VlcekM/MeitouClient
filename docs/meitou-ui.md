@@ -117,7 +117,7 @@ The project site ([site/](../site/), Astro + nginx container) uses a texture-fre
     steps; kept by `DecisionSystem`'s full job walk) and published as `CharacterSnapshot.JobsStuck` (`JobStuck`, `JobStuckMarks`): building
     unfinished, out of job range, fully staffed, no working arm, no power, broken, empty craft or research queue, an input empty that the
     operator cannot fill, output full (without hauling: state 63's line; with it: no room to carry the item, or no storage takes it), a hauler's
-    item its storage has no room for, bench leftovers nobody hauls, a followed character that left the world. A job with nothing to do (nothing
+    item its storage has no room for, bench leftovers nobody hauls, a followed character that left the world, a building frozen while its clan is offline. A job with nothing to do (nothing
     to haul, no patient, a growing farm, a code mod's production hold), a passing state (getting up, a melee threat, a repertoire narrowed for a
     while, a followed character down) and a site not found (it may lie in an unloaded town) are not marked. Jobs below the one that runs are
     not asked, so not marked; a reordered list shows no marks until the next look. Meitou's (the original's job pass shows no text,

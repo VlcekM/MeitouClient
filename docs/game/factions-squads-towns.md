@@ -1307,6 +1307,9 @@ occupiers while the campaign is not hostile, or it is not active (slot 70); a re
   Meitou, on a server: a campaign whose enemy is a played faction with no player connected does not wait for the announcement (no camera of that
   faction can hear it, and the wait kept its faction's war manager from starting anything against the other clans, #2522); it goes on as one
   whose announcement was delivered (`PopulationSystem.NobodyToHear`).
+  The announcement is for every clan on that faction's side (itself, permanent allies, coalition mates; `PopulationSystem.IsAnnouncedTo`, engine
+  choice): the camera and the character near the leader may be any of theirs. It waited for the owner alone, so a raid stood at the gate of a
+  base whose owner was elsewhere while allies had come to defend it (#3965).
 - **The phase-0 wait** (`FUN_1409c70f0`, **Verified**): with a `dialog announcement` (`FUN_1409c6fc0`) the campaign stays in phase 0 until the lead
   platoon's effective leader (`FUN_14079aea0`) exists and `FUN_140673830(its dialogue, 2)` is true, with no time limit and no "has arrived" line of its
   own; an unloaded leader platoon resolves no leader character (**Observed**), so it waits. So a talk with the leader holds phase 0 until it ends.

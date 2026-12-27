@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Numerics;
 using Meitou.Data.Ui;
 using Meitou.Simulation.Dialogue;
+using Meitou.Simulation.Population;
 
 namespace Meitou.Game.Ui;
 
@@ -125,7 +126,8 @@ sealed class DialogueWindow(PlayerInterface player)
 
     /// <summary>
     /// A new announcement camera cut puts the camera's pivot on the announcer, keeping the view, and stops following (<c>CameraClass::teleport</c>:
-    /// the pivot on the point, then on the ground, and <c>stopTrackCharacter</c>).
+    /// the pivot on the point, then on the ground, and <c>stopTrackCharacter</c>). On a server the cut goes to everyone of the clans it is for, but
+    /// only moves the camera of those who look at that area (within <see cref="PopulationSystem.AnnounceRange"/>, as the announcement itself asks).
     /// </summary>
     void CutToAnnouncer(Simulation.WorldSnapshot snapshot)
     {
@@ -134,7 +136,19 @@ sealed class DialogueWindow(PlayerInterface player)
         _cutHandled = cut;
         _cutSession = player.Session;
         _cutEpoch = player.Session.Epoch;
+        if (snapshot.Characters.FirstOrDefault(c => c.Id == cut.Speaker) is not { } speaker) return;
+        if (player.Session is not Host.WorldSession && !InAnnounceRange(speaker.Position)) return;
+
         player.CentreOn(cut.Speaker, follow: false);
+    }
+
+    /// <summary>
+    /// Whether the camera looks at a place near enough to <paramref name="at"/> for an announcement made there.
+    /// </summary>
+    bool InAnnounceRange(Vector3 at)
+    {
+        var view = player.Session.Camera.Current.Target;
+        return Vector2.DistanceSquared(new(at.X, at.Z), new(view.X, view.Z)) <= PopulationSystem.AnnounceRange * PopulationSystem.AnnounceRange;
     }
 
     /// <summary>

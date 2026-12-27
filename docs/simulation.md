@@ -1686,7 +1686,8 @@ and highest quality first (as are the owner's item list and customer rows). Zero
 (`NpcTrade`) buy from the counter and its linked shop-stock storages and pay the counter's custom quality-specific sale price (falling back to the
 built-in market price when unpriced). Customers in reach buy or sell one unit per click, including at closed outposts: the first selected
 character with an open inventory in [trading range](game/economy.md#trading-range) of the counter (40 of its footprint or 60 of its position, as an
-item moved by hand in or out of another faction's building) that holds the item (selling) or has room for it (buying) trades. A click that
+item moved by hand in or out of another faction's building) that holds the item in its inventory or worn backpack
+(`Counter.CarriedGoods`, selling) or has room for it (buying) trades. A click that
 trades nothing posts the customer's faction a message saying why (`Counter.Terms`, `Counter.Hand`, `Exchange.Apply`): the shop is closed; the
 offer is no longer open (the menu, price or order changed since it was shown, the counter sold out, or no one in reach holds the item); the
 buyer or shopkeeper can't afford it; no character selected; it is too far away; or no room. A click from a menu
@@ -3131,7 +3132,7 @@ gather jobs while walking home under 43, and a job that waited on that walk reac
   plays `bowing` and barks event 53 every 3-14 game s; ends once the cage is empty or the job grows old (the original runs on while the cage stands).
 - **Dogs' limb play** (race goals 277-279): 277 sends an animal with an empty mouth (an adult only when its stomach is empty and hunger at most 2.75) to the nearest limb within
   200, which the pick-up takes into its mouth; 278 (a mouthful, not a player squad's adult over 0.95) sprints in random 1000-1400 legs while it holds it; 279 (any NPC animal, a player
-  squad's only under 0.95) runs after the first allied animal in sight with something in its mouth. Engine: the play's first leg is random too. An NPC's 277 is the pick-up (row 3, `TaskSource.Goal`), done once it ends.
+  squad's only under 0.95) runs after the first allied animal in sight with something in its mouth. Engine: the play's first leg is random too. With Fixes "Player dogs play near their squad and obey Hold" (`World.DogPlayLeashFix`, on by default) a player's dog plays in legs of 80-180 round its nearest squad mate and does none of the three on Hold: [Dogs run off with limbs](optional-fixes.md#dogs-run-off-with-limbs-3726-3935). An NPC's 277 is the pick-up (row 3, `TaskSource.Goal`), done once it ends.
   A player's dog holding a limb so leaves its Bodyguard and Staying close jobs until it eats the limb ([mouth](game/character-stats.md)): the Bonedog race lists 278 urgent at
   weight 1.4 (0.42 for a player dog of 0.4-0.95), the chooser weighs every urgent goal before the job list (`chooseGoal` `FUN_140510ef0`, **Verified**), and Protect allies for a
   charge more than 32 away is near 0 (its distance weighing, [precedence](game/ai-tasks.md#precedence)); only an attack on the dog itself (32 Self preservation, 0.7 to 1) beats it

@@ -1193,6 +1193,7 @@ public sealed partial class ProductionSystem
         if (job.Site is not { } id || Site(world, id) is not { } site) return Nothing;
         if (Vector3.DistanceSquared(at, site.Position) >= JobRangeSq) return Stuck(JobStuckKind.TooFar);
         if (!site.Complete) return Stuck(JobStuckKind.Unbuilt);
+        if (WorkFrozen(world, site)) return Stuck(JobStuckKind.OwnerOffline, AbsentHolder(world, site));
         if (Ensure(world, site) is not { } m) return Nothing;
 
         switch (job.Type)

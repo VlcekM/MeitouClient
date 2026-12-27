@@ -13837,6 +13837,12 @@ msgstr "Bônus de dano desarmado de próteses"
 msgid "Fitted prosthetics add their unarmed damage bonus to martial arts attacks. In the game the stat is shown on the item tooltip but never applied."
 msgstr "Próteses instaladas somam seu bônus de dano desarmado aos ataques de artes marciais. No jogo, o atributo aparece na dica do item, mas nunca é aplicado."
 
+msgid "Player dogs play near their squad and obey Hold"
+msgstr "Seus cães brincam perto do esquadrão e obedecem MANTER"
+
+msgid "Your dogs run in short legs round the nearest squad mate when they play with a severed limb, and on Hold they leave limbs alone. In the game they run off far with a limb, whatever their orders."
+msgstr "Seus cães correm trechos curtos em volta do companheiro mais próximo quando brincam com um membro decepado, e com a ordem MANTER deixam os membros em paz. No jogo eles correm para longe com o membro, quaisquer que sejam suas ordens."
+
 msgid "Reset controls"
 msgstr "Redefinir controles"
 

@@ -1266,6 +1266,13 @@ sealed class UserConfig
     [WorldSetting]
     public bool FixLimbUnarmedDamage { get; set; } = true;
     /// <summary>
+    /// The player's dogs play with severed limbs near their squad and leave them alone on Hold (Fixes settings,
+    /// <see cref="Simulation.World.DogPlayLeashFix"/>; off: they run off far with a limb whatever their orders, as in the game;
+    /// docs/optional-fixes.md "Dogs run off with limbs").
+    /// </summary>
+    [WorldSetting]
+    public bool FixDogPlayLeash { get; set; } = true;
+    /// <summary>
     /// A shopkeeper at its counter is talked to from the counter's front (Gameplay settings, Meitou; off: the game's talk reach, so the customer
     /// walks round behind the counter; <c>World.CounterTalk</c>).
     /// </summary>

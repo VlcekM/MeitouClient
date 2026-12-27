@@ -13413,6 +13413,12 @@ msgstr "義肢の素手ダメージボーナス"
 msgid "Fitted prosthetics add their unarmed damage bonus to martial arts attacks. In the game the stat is shown on the item tooltip but never applied."
 msgstr "装着した義肢の素手ダメージボーナスを武術攻撃に加算します。元のゲームではアイテムのツールチップに表示されるだけで、実際には適用されません。"
 
+msgid "Player dogs play near their squad and obey Hold"
+msgstr "味方の犬は部隊の近くで遊び、待機に従う"
+
+msgid "Your dogs run in short legs round the nearest squad mate when they play with a severed limb, and on Hold they leave limbs alone. In the game they run off far with a limb, whatever their orders."
+msgstr "味方の犬は切断された手足で遊ぶとき、最も近い仲間の周りを短い距離だけ走り、待機の命令中は手足に手を出しません。原作では、どんな命令を受けていても手足をくわえて遠くまで走り去ります。"
+
 msgid "Reset controls"
 msgstr "操作設定をリセット"
 

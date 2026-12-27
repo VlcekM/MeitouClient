@@ -5,9 +5,10 @@ using Meitou.Simulation.Movement;
 namespace Meitou.Simulation.Navigation;
 
 /// <summary>
-/// The navmesh worker serves missing meshes under player characters first, then rebuilds of live meshes under them, then zones along their paths,
-/// then the rest by proximity. In request order a zone a fast walker was about to enter waited behind zones asked for earlier (the camera's block,
-/// other walkers' routes), and the walker stood frozen at the border meanwhile (#824, docs/game/pathfinding.md "Long routes").
+/// The navmesh worker serves missing meshes player characters stand in or wait at the edge of first, then rebuilds of live meshes under them, then
+/// zones along their paths, then the rest by proximity. In request order a zone a fast walker was about to enter waited behind zones asked for
+/// earlier (the camera's block, other walkers' routes), and the walker stood frozen at the border meanwhile (#824, docs/game/pathfinding.md "Long
+/// routes").
 /// </summary>
 internal sealed class NavBuildQueue
 {
@@ -22,6 +23,12 @@ internal sealed class NavBuildQueue
     /// <see cref="RouteReach"/>).
     /// </summary>
     const float LookaheadPace = 100;
+
+    /// <summary>
+    /// How near (units) a zone on its path a walker past its navmesh part waits for it: that part's last stop keeps
+    /// <see cref="NavmeshWalkability.HandoverMargin"/> from the zone, and the stops are <see cref="NavmeshWalkability.HandoverStep"/> apart.
+    /// </summary>
+    const float WaitReach = NavmeshWalkability.HandoverMargin + NavmeshWalkability.HandoverStep;
 
     /// <summary>
     /// The spacing (units) of the points along a path whose zone is looked up.
@@ -58,7 +65,7 @@ internal sealed class NavBuildQueue
     /// <summary>
     /// What the zones are ranked by, replaced whole by <see cref="Favour"/>.
     /// </summary>
-    volatile Ranking _ranking = new([], [], [], []);
+    volatile Ranking _ranking = new([], [], [], [], []);
 
     /// <summary>
     /// When the ranking was last made (a <see cref="System.Diagnostics.Stopwatch"/> timestamp; the caller's thread only).
@@ -72,9 +79,15 @@ internal sealed class NavBuildQueue
 
     /// <summary>
     /// The zones the player's characters' paths enter with the distance along the path to the first point in each (<see cref="Reach"/>), where
-    /// those characters stand (X, Z and zone), and the zones they reach soon (<see cref="Soon"/>).
+    /// those characters stand (X, Z and zone), the zones they wait at the edge of (<see cref="WaitReach"/>), and the zones they reach soon
+    /// (<see cref="Soon"/>).
     /// </summary>
-    sealed record Ranking(Dictionary<ZoneCoordinate, float> Reach, List<Vector2> Places, HashSet<ZoneCoordinate> Occupied, HashSet<ZoneCoordinate> Soon);
+    sealed record Ranking(
+        Dictionary<ZoneCoordinate, float> Reach,
+        List<Vector2> Places,
+        HashSet<ZoneCoordinate> Occupied,
+        HashSet<ZoneCoordinate> Awaited,
+        HashSet<ZoneCoordinate> Soon);
 
     /// <summary>
     /// The zones the player's characters reach soon along the paths they follow: within <see cref="NavmeshWalkability.Lookahead"/> times the game
@@ -115,7 +128,7 @@ internal sealed class NavBuildQueue
 
         _rankedAt = System.Diagnostics.Stopwatch.GetTimestamp();
 
-        var ranking = new Ranking([], [], [], []);
+        var ranking = new Ranking([], [], [], [], []);
         var table = world.Characters;
         foreach (int i in table.Slots(ColdColumn.Player))
         {
@@ -128,7 +141,7 @@ internal sealed class NavBuildQueue
             if (((MoveFlags)n.Flags & MoveFlags.HasPath) == 0) continue;
 
             float soon = NavmeshWalkability.Lookahead * Math.Max(gameSpeed, 1) * Math.Max(n.MaxSpeed / LookaheadPace, 1);
-            AddRoute(ranking, n.Position, cold.Path, n.PathCursor, soon);
+            AddRoute(ranking, n.Position, cold.Path, n.PathCursor, soon, waits: n.PathCursor >= cold.PathExact);
         }
 
         lock (_zones)
@@ -142,7 +155,7 @@ internal sealed class NavBuildQueue
 
     /// <summary>
     /// Claims the next zone until <see cref="Finish"/>, or returns null on shutdown. The server's second worker only takes missing
-    /// meshes under players while the regular worker is busy.
+    /// meshes players stand in or wait for while the regular worker is busy.
     /// </summary>
     public ZoneCoordinate? Take(NavmeshWalkability walkability, bool occupiedOnly)
     {
@@ -256,20 +269,22 @@ internal sealed class NavBuildQueue
     /// <summary>
     /// Records in <paramref name="ranking"/> each zone the way from <paramref name="from"/> along <paramref name="path"/> (from
     /// <paramref name="cursor"/>) enters within <see cref="RouteReach"/>, with the distance to its first point there, the least of every path, and
-    /// as reached soon the ones within <paramref name="soon"/>.
+    /// as reached soon the ones within <paramref name="soon"/>. When the walker <paramref name="waits"/> (it is past its navmesh part), the ones
+    /// within <see cref="WaitReach"/> of it are awaited.
     /// </summary>
-    static void AddRoute(Ranking ranking, Vector3 from, Vector3[] path, int cursor, float soon)
+    static void AddRoute(Ranking ranking, Vector3 from, Vector3[] path, int cursor, float soon, bool waits)
     {
-        var a = new Vector2(from.X, from.Z);
+        var start = new Vector2(from.X, from.Z);
+        var a = start;
         float along = 0;
         for (int i = Math.Max(cursor, 0); i < path.Length && along <= RouteReach; i++)
         {
             var b = new Vector2(path[i].X, path[i].Z);
             float length = Vector2.Distance(a, b);
             for (float d = 0; d < length && along + d <= RouteReach; d += RouteStep)
-                Reached(ranking, Vector2.Lerp(a, b, d / length), along + d, soon);
+                Reached(ranking, Vector2.Lerp(a, b, d / length), along + d, soon, waits ? start : null);
 
-            Reached(ranking, b, along + length, soon);
+            Reached(ranking, b, along + length, soon, waits ? start : null);
             along += length;
             a = b;
         }
@@ -277,29 +292,32 @@ internal sealed class NavBuildQueue
 
     /// <summary>
     /// Keeps <paramref name="along"/> as the zone of <paramref name="at"/>'s distance when it is the least yet, and the zone as reached soon when it
-    /// is within <paramref name="soon"/>.
+    /// is within <paramref name="soon"/>; as awaited when it is within <see cref="WaitReach"/> of <paramref name="waiter"/> (null: nobody waits).
     /// </summary>
-    static void Reached(Ranking ranking, Vector2 at, float along, float soon)
+    static void Reached(Ranking ranking, Vector2 at, float along, float soon, Vector2? waiter)
     {
         var zone = WorldLayout.ZoneOf(at.X, at.Y);
         if (!ranking.Reach.TryGetValue(zone, out float known) || along < known) ranking.Reach[zone] = along;
         if (along <= soon) ranking.Soon.Add(zone);
+        if (waiter is { } p && DistanceTo(zone, p) <= WaitReach) ranking.Awaited.Add(zone);
     }
 
     /// <summary>
-    /// The oldest missing mesh under a player character, then the oldest rebuild of a live mesh under a player character, then the shortest distance
-    /// along a path, then the nearest zone. Ties keep request order.
+    /// The oldest missing mesh a player character stands in or waits at the edge of, then the oldest rebuild of a live mesh under a player character,
+    /// then the shortest distance along a path, then the nearest zone. Ties keep request order.
     /// </summary>
     int First(Ranking ranking, NavWorld live, bool occupiedOnly)
     {
-        // A fighter drops its path to steer and cannot take another turn until its zone loads. A rebuild still has a usable mesh.
+        // A fighter drops its path to steer and cannot take another turn until its zone loads, and a walker at the edge of a missing zone stands
+        // there until it loads: behind the rebuilds it waited as long as players went on building. A rebuild still has a usable mesh.
         int occupiedRebuild = -1;
         for (int i = 0; i < _zones.Count; i++)
         {
             var zone = _zones[i];
-            if (!ranking.Occupied.Contains(zone) || _active.ContainsKey(zone)) continue;
+            bool occupied = ranking.Occupied.Contains(zone);
+            if (!occupied && !ranking.Awaited.Contains(zone) || _active.ContainsKey(zone)) continue;
             if (!live.Contains(zone)) return i;
-            if (occupiedRebuild < 0) occupiedRebuild = i;
+            if (occupied && occupiedRebuild < 0) occupiedRebuild = i;
         }
 
         if (occupiedOnly) return -1;
@@ -338,13 +356,19 @@ internal sealed class NavBuildQueue
     /// </summary>
     static float DistanceTo(ZoneCoordinate zone, List<Vector2> places)
     {
-        var (x, z) = WorldLayout.ZoneOrigin(zone);
-        var min = new Vector2((float)x, (float)z);
-        var max = min + new Vector2(WorldLayout.ZoneSize);
         float best = float.MaxValue;
-        foreach (var p in places)
-            best = MathF.Min(best, Vector2.Distance(p, Vector2.Clamp(p, min, max)));
+        foreach (var p in places) best = MathF.Min(best, DistanceTo(zone, p));
 
         return best;
+    }
+
+    /// <summary>
+    /// The distance from <paramref name="place"/> to the zone's square (0 inside it).
+    /// </summary>
+    static float DistanceTo(ZoneCoordinate zone, Vector2 place)
+    {
+        var (x, z) = WorldLayout.ZoneOrigin(zone);
+        var min = new Vector2((float)x, (float)z);
+        return Vector2.Distance(place, Vector2.Clamp(place, min, min + new Vector2(WorldLayout.ZoneSize)));
     }
 }
