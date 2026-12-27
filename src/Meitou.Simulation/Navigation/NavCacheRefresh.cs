@@ -8,7 +8,7 @@ namespace Meitou.Simulation.Navigation;
 internal sealed class NavCacheRefresh(NavMeshService service, NavBuildQueue queue, Lazy<uint> currentStamp)
 {
     /// <summary>
-    /// Pause between builds, in addition to limiting each build to one tile at a time.
+    /// Pause between builds. While players wait for missing meshes, check once a second for a lull.
     /// </summary>
     const int PauseMilliseconds = 1000;
 
@@ -63,6 +63,8 @@ internal sealed class NavCacheRefresh(NavMeshService service, NavBuildQueue queu
             int refreshed = 0;
             while (remaining.Count > 0 && !_stop.Wait(PauseMilliseconds))
             {
+                if (service.PlayersWaiting) continue;
+
                 var zone = queue.NextRefresh(remaining, service.Walkability.World);
                 if (Refresh(gatherer, zone)) refreshed++;
             }

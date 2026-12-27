@@ -66,7 +66,7 @@ internal sealed class NavBuildQueue
     /// <summary>
     /// What the zones are ranked by, replaced whole by <see cref="Favour"/>.
     /// </summary>
-    volatile Ranking _ranking = new([], [], [], [], [], []);
+    volatile Ranking _ranking = new([], [], [], [], [], [], Server: false);
 
     /// <summary>
     /// When the ranking was last made (a <see cref="System.Diagnostics.Stopwatch"/> timestamp; the caller's thread only).
@@ -89,7 +89,14 @@ internal sealed class NavBuildQueue
         HashSet<ZoneCoordinate> Occupied,
         HashSet<ZoneCoordinate> Awaited,
         HashSet<ZoneCoordinate> Towns,
-        HashSet<ZoneCoordinate> Soon);
+        HashSet<ZoneCoordinate> Soon,
+        bool Server)
+    {
+        /// <summary>
+        /// A player stands in this zone or waits at its edge for a mesh.
+        /// </summary>
+        public bool OccupiedOrAwaited(ZoneCoordinate zone) => Occupied.Contains(zone) || Awaited.Contains(zone);
+    }
 
     /// <summary>
     /// The zones the player's characters reach soon along the paths they follow: within <see cref="NavmeshWalkability.Lookahead"/> times the game
@@ -98,6 +105,40 @@ internal sealed class NavBuildQueue
     /// As of the last <see cref="Favour"/>.
     /// </summary>
     public IReadOnlyCollection<ZoneCoordinate> Soon => _ranking.Soon;
+
+    /// <summary>
+    /// A player on the server needs this mesh to move. A live mesh being rebuilt still serves its players.
+    /// </summary>
+    public bool MissingPlayerMesh(ZoneCoordinate zone, NavWorld live) =>
+        _ranking is { Server: true } ranking && ranking.OccupiedOrAwaited(zone) && !live.Contains(zone);
+
+    /// <summary>
+    /// Whether a missing player mesh is queued or already being loaded. Only requested zones can hold up background work.
+    /// </summary>
+    public bool PlayersWaiting(NavWorld live)
+    {
+        lock (_zones)
+        {
+            foreach (var zone in _active.Keys)
+                if (MissingPlayerMesh(zone, live)) return true;
+
+            foreach (var zone in _zones)
+                if (MissingPlayerMesh(zone, live)) return true;
+
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// Whether both workers are busy or there is work for another worker.
+    /// </summary>
+    public bool HasOtherRequests
+    {
+        get
+        {
+            lock (_zones) return _active.Count > 1 || _zones.Count > 0;
+        }
+    }
 
     /// <summary>
     /// Queues a zone.
@@ -123,14 +164,13 @@ internal sealed class NavBuildQueue
     /// <param name="gameSpeed">The game speed (<see cref="NavmeshWalkability.GameSpeed"/>), for <see cref="Soon"/>.</param>
     public void Favour(World world, float gameSpeed)
     {
-        bool empty;
-        lock (_zones) empty = _zones.Count == 0;
-        double every = empty ? IdleRankSeconds : world.Settings.Server is not null ? ServerRankSeconds : 0;
+        bool server = world.Settings.Server is not null;
+        double every = RankInterval(server);
         if (every > 0 && System.Diagnostics.Stopwatch.GetElapsedTime(_rankedAt).TotalSeconds < every) return;
 
         _rankedAt = System.Diagnostics.Stopwatch.GetTimestamp();
 
-        var ranking = new Ranking([], [], [], [], [], []);
+        var ranking = new Ranking([], [], [], [], [], [], server);
         var table = world.Characters;
         foreach (int i in table.Slots(ColdColumn.Player))
         {
@@ -155,6 +195,19 @@ internal sealed class NavBuildQueue
             // A character may have entered a queued zone since the server's second worker last looked.
             if (_zones.Count > 0) Monitor.PulseAll(_zones);
         }
+    }
+
+    /// <summary>
+    /// Minimum seconds between rankings. Idle queues only need a recent ranking for their next batch.
+    /// </summary>
+    double RankInterval(bool server)
+    {
+        lock (_zones)
+        {
+            if (_zones.Count == 0) return IdleRankSeconds;
+        }
+
+        return server ? ServerRankSeconds : 0;
     }
 
     /// <summary>
@@ -338,14 +391,13 @@ internal sealed class NavBuildQueue
             var zone = _zones[i];
             if (_active.ContainsKey(zone)) continue;
 
-            bool occupied = ranking.Occupied.Contains(zone);
             if (live.Contains(zone))
             {
-                if (occupied && occupiedRebuild < 0) occupiedRebuild = i;
+                if (occupiedRebuild < 0 && ranking.Occupied.Contains(zone)) occupiedRebuild = i;
                 continue;
             }
 
-            if (occupied || ranking.Awaited.Contains(zone)) return i;
+            if (ranking.OccupiedOrAwaited(zone)) return i;
             if (town < 0 && ranking.Towns.Contains(zone)) town = i;
         }
 

@@ -137,6 +137,11 @@ public sealed class NavSystem : IDisposable
     internal NavBuildStep BuildStep(ZoneCoordinate zone) => _service.StepOf(zone);
 
     /// <summary>
+    /// Whether players are waiting for missing meshes under them or at the edges of their paths.
+    /// </summary>
+    internal bool PlayersWaiting => _service.PlayersWaiting;
+
+    /// <summary>
     /// Ranks missing meshes under player characters in <paramref name="world"/> first, then rebuilds of live meshes under them, then zones along
     /// their paths, then the rest by distance (<see cref="NavBuildQueue"/>). Call between ticks, with <see cref="NavmeshWalkability.GameSpeed"/>
     /// set.

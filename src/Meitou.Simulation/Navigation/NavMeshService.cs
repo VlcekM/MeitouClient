@@ -194,23 +194,31 @@ internal sealed class NavMeshService : IDisposable
     public NavBuildSettings Settings { get; }
 
     /// <summary>
-    /// A loading screen covers the game (the host sets it): a zone's tiles are built on every core but one. Uncovered, on a quarter of them: the tile
-    /// builds run on the shared pool at normal priority and allocate gigabytes a zone, and on every core they starved the simulation and the render
-    /// thread for 100-200 ms frames.
+    /// A loading screen covers the game (the host sets it). In play, limit tile builds on the dedicated scheduler: using all cores starved the
+    /// simulation and the render thread for 100-200 ms frames.
     /// </summary>
     public bool Covered { get; set; } = true;
 
     /// <summary>
-    /// <see cref="Settings"/> with a quarter of the cores while not <see cref="Covered"/> and the settings leave the thread count to the build.
+    /// In play a build gets a quarter of the CPUs. A missing player mesh on a server can use a third, leaving room for the second build and
+    /// simulation. Under hybrid pinning only increase the share if the background CPUs have room for it.
     /// </summary>
-    NavBuildSettings BuildSettings
+    NavBuildSettings BuildSettings(ZoneCoordinate zone)
     {
-        get
-        {
-            if (Covered || Settings.Threads > 0) return Settings;
+        if (Covered || Settings.Threads > 0) return Settings;
 
-            return Settings with { Threads = Math.Max(1, Environment.ProcessorCount / 4) };
+        int cores = Environment.ProcessorCount;
+        int threads = Math.Max(1, cores / 4);
+        if (_queue.MissingPlayerMesh(zone, Walkability.World))
+        {
+            int boost = cores / 3;
+            if (Platform.LinuxAffinity.BackgroundCpuCount is { } available)
+                boost = Math.Min(boost, _queue.HasOtherRequests ? available / 2 : available - 1);
+
+            threads = Math.Max(threads, boost);
         }
+
+        return Settings with { Threads = threads };
     }
 
     /// <summary>
@@ -288,6 +296,11 @@ internal sealed class NavMeshService : IDisposable
     /// The zones those characters reach soon (<see cref="NavBuildQueue.Soon"/>).
     /// </summary>
     public IReadOnlyCollection<ZoneCoordinate> ReachedSoon => _queue.Soon;
+
+    /// <summary>
+    /// Whether a player is waiting for a queued or active zone load before they can move.
+    /// </summary>
+    public bool PlayersWaiting => _queue.PlayersWaiting(Walkability.World);
 
     /// <summary>
     /// Builds a zone again although its mesh is loaded (the buildings round it changed, <see cref="NavRuntimeBuildings"/>): the new mesh replaces the
@@ -559,11 +572,12 @@ internal sealed class NavMeshService : IDisposable
     /// </summary>
     ZoneNavMesh BuildMesh(ZoneGeometryGatherer gatherer, ZoneGeometry geometry, ZoneCoordinate zone)
     {
+        var settings = BuildSettings(zone);
         if (_tileStates.Capacity == 0 || !_rebuilds.ContainsKey(zone))
-            return NavMeshPipeline.BuildZone(gatherer, geometry, BuildSettings, out _);
+            return NavMeshPipeline.BuildZone(gatherer, geometry, settings, out _);
 
         var reuse = new NavTileReuse { Previous = _tileStates.Get(zone) };
-        var mesh = NavMeshPipeline.BuildZone(gatherer, geometry, BuildSettings, out _, reuse);
+        var mesh = NavMeshPipeline.BuildZone(gatherer, geometry, settings, out _, reuse);
         if (reuse.Result is { } state) _tileStates.Put(zone, state);
 
         return mesh;
