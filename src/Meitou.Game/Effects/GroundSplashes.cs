@@ -174,6 +174,11 @@ sealed class GroundSplashes(GameHost host)
     }
 
     /// <summary>
+    /// Clears active character splash trackers (e.g. on replay seek/rewind).
+    /// </summary>
+    internal void Reset() => _splashers.Clear();
+
+    /// <summary>
     /// Once a frame, after the wave field's bodies (<see cref="WaterWakes.UpdateWakes"/>): the ground events the characters' dominant clips passed
     /// since the last frame.
     /// </summary>

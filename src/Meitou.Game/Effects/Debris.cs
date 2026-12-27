@@ -108,6 +108,22 @@ sealed class Debris(GameHost host)
     /// The burst pieces flying or lying.
     /// </summary>
     internal readonly List<Piece> Pieces = [];
+
+    /// <summary>
+    /// Clears transient flying debris, falling limbs, resting limb cache, and bolt tracers (e.g. on replay seek/rewind or live rewind exit).
+    /// </summary>
+    internal void ResetTransient()
+    {
+        Pieces.Clear();
+        Falls.Clear();
+        _boltsBefore.Clear();
+        _boltLaunches.Clear();
+        _boltHeads.Clear();
+        _trails.Clear();
+        _trailsGone.Clear();
+        RestLimbs.Clear();
+        host.Gpu?.DebrisPieces.Clear();
+    }
     /// <summary>
     /// Each race's severed limb meshes, by race id, read once.
     /// </summary>

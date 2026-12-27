@@ -308,6 +308,9 @@ static class SettingHints
         InputAction.EditHud => "Open or close the HUD layout editor.",
         InputAction.TogglePhotoMode => "Photo mode: the simulation pauses, the interface hides, and a free camera with a lens, roll, exposure, "
             + "time of day and composition guides takes pictures.",
+        InputAction.ToggleReplayMode => "Enter or leave live-rewind Replay Mode to scrub recent gameplay with the full game HUD (rebindable).",
+        InputAction.ToggleReplayRecord => "Start or stop recording a .mrep replay file (rebindable).",
+        InputAction.SaveInstantReplay => "Save the rolling instant-replay buffer to a .mrep clip file (rebindable).",
         InputAction.OpenChat => "On a server: start typing a chat message (Enter sends it, Tab changes the channel, Esc cancels).",
         InputAction.ToggleChat => "On a server: show or hide the chat panel.",
         InputAction.TogglePlayers => "On a server: open or close the players window.",

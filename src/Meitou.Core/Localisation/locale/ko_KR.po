@@ -16206,3 +16206,237 @@ msgstr "감속이 최대가 되는 간격"
 
 msgid "The gap to the next character behind at which the slowdown is largest."
 msgstr "바로 뒤 캐릭터와의 간격이 이만큼 되면 감속이 최대가 됩니다."
+
+msgid "{1} saved replay(s)"
+msgstr "저장된 리플레이 {1}개"
+
+msgid "Back to live"
+msgstr "실시간으로"
+
+msgid "Cannot open replays folder: {1}"
+msgstr "리플레이 폴더를 열 수 없습니다: {1}"
+
+msgid "Cannot record a replay here."
+msgstr "여기서는 리플레이를 녹화할 수 없습니다."
+
+msgid "Confirm delete"
+msgstr "삭제 확인"
+
+msgid "Could not delete replay: {1}"
+msgstr "리플레이를 삭제할 수 없습니다: {1}"
+
+msgid "Could not open replay: {1}"
+msgstr "리플레이를 열 수 없습니다: {1}"
+
+msgid "Free cam"
+msgstr "자유 카메라"
+
+msgid "Game seconds kept in the rolling instant-replay buffer."
+msgstr "즉시 리플레이 버퍼에 보관할 게임 내 시간(초)입니다."
+
+msgid "Instant replay"
+msgstr "즉시 리플레이"
+
+msgid "Instant replay (live)"
+msgstr "즉시 리플레이 (실시간)"
+
+msgid "Instant replay buffer is empty."
+msgstr "즉시 리플레이 버퍼가 비어 있습니다."
+
+msgid "Instant replay buffer: {1} s"
+msgstr "즉시 리플레이 버퍼: {1}초"
+
+msgid "Instant replay length"
+msgstr "즉시 리플레이 길이"
+
+msgid "Keeps a rolling replay buffer in memory while playing so Photo mode can scrub back and save clips at any moment."
+msgstr "플레이 중 메모리에 리플레이 버퍼를 유지하여 포토 모드에서 언제든 되감기 및 클립 저장을 할 수 있습니다."
+
+msgid "Loop"
+msgstr "반복"
+
+msgid "Loop cleared"
+msgstr "반복 해제됨"
+
+msgid "Loop end set"
+msgstr "반복 끝 설정됨"
+
+msgid "Loop start set"
+msgstr "반복 시작 설정됨"
+
+msgid "No saved replays yet. Record during gameplay or save an instant replay clip."
+msgstr "저장된 리플레이가 없습니다. 플레이 중 녹화하거나 즉시 리플레이 클립을 저장하세요."
+
+msgid "Pause"
+msgstr "일시정지"
+
+msgid "Play"
+msgstr "재생"
+
+msgid "Record replay"
+msgstr "녹화 시작"
+
+msgid "Recording replay..."
+msgstr "리플레이 녹화 중..."
+
+msgid "Renamed replay to {1}"
+msgstr "리플레이 이름을 {1}(으)로 변경했습니다"
+
+msgid "Replay"
+msgstr "리플레이"
+
+msgid "Replay deleted."
+msgstr "리플레이가 삭제되었습니다."
+
+msgid "Replay file has no frames."
+msgstr "리플레이 파일에 프레임이 없습니다."
+
+msgid "Replay file not found."
+msgstr "리플레이 파일을 찾을 수 없습니다."
+
+msgid "Replay timeline"
+msgstr "리플레이 타임라인"
+
+msgid "Replays"
+msgstr "리플레이"
+
+msgid "REPLAYS"
+msgstr "리플레이"
+
+msgid "Save clip"
+msgstr "클립 저장"
+
+msgid "Save Instant Replay"
+msgstr "즉시 리플레이 저장"
+
+msgid "Save the rolling instant-replay buffer to a .mrep clip file (rebindable)."
+msgstr "즉시 리플레이 버퍼를 .mrep 클립 파일로 저장합니다 (키 변경 가능)."
+
+msgid "Saved clip: {1}"
+msgstr "클립 저장됨: {1}"
+
+msgid "Saved replay: {1}"
+msgstr "리플레이 저장됨: {1}"
+
+msgid "Start or stop recording a .mrep replay file (rebindable)."
+msgstr ".mrep 리플레이 파일 녹화를 시작하거나 중지합니다 (키 변경 가능)."
+
+msgid "Stop recording"
+msgstr "녹화 중지"
+
+msgid "Strategy"
+msgstr "전략"
+
+msgid "Toggle Replay Record"
+msgstr "리플레이 녹화 전환"
+
+msgid "Watch replay"
+msgstr "리플레이 보기"
+
+msgid "Watching a replay"
+msgstr "리플레이 시청 중"
+
+msgid "Live rewind"
+msgstr "실시간 되감기"
+
+msgid "Rewind live"
+msgstr "실시간 되감기"
+
+msgid "Search replays..."
+msgstr "리플레이 검색..."
+
+msgid "Newest"
+msgstr "최신순"
+
+msgid "Longest"
+msgstr "긴 순서"
+
+msgid "No preview"
+msgstr "미리보기 없음"
+
+msgid "Recorded"
+msgstr "녹화 일시"
+
+msgid "Duration"
+msgstr "재생 시간"
+
+msgid "In-game"
+msgstr "게임 시간"
+
+msgid "File size"
+msgstr "파일 크기"
+
+msgid "{1} clips"
+msgstr "클립 {1}개"
+
+msgid "No matching replays."
+msgstr "일치하는 리플레이가 없습니다."
+
+msgid "No replays saved yet."
+msgstr "저장된 리플레이가 없습니다."
+
+msgid "No replays saved yet. Start recording or save an instant-replay clip from a live game."
+msgstr "저장된 리플레이가 없습니다. 게임 플레이 중 녹화를 시작하거나 즉시 리플레이 클립을 저장하세요."
+
+msgid "{1} chars"
+msgstr "{1}명"
+
+msgid "Day {1}  {2}"
+msgstr "{1}일차  {2}"
+
+msgid "Single-player"
+msgstr "싱글플레이"
+
+msgid "Enter or leave live-rewind Replay Mode to scrub recent gameplay with the full game HUD (rebindable)."
+msgstr "전체 게임 UI를 유지한 채 최근 플레이를 되감는 리플레이 모드를 켜거나 끕니다 (변경 가능)."
+
+msgid "Set start"
+msgstr "시작 설정"
+
+msgid "Set end"
+msgstr "끝 설정"
+
+msgid "Clip"
+msgstr "클립"
+
+msgid "Position"
+msgstr "위치"
+
+msgid "Visibility"
+msgstr "표시"
+
+msgid "Scene"
+msgstr "장면"
+
+msgid "Active light"
+msgstr "활성 조명"
+
+msgid "Subject & pose"
+msgstr "대상 및 포즈"
+
+msgid "Position & facing"
+msgstr "위치 및 방향"
+
+msgid "Filter & grading"
+msgstr "필터 및 색보정"
+
+msgid "Leave game & watch?"
+msgstr "게임을 나가고 시청?"
+
+msgid "Disconnect & watch?"
+msgstr "연결을 끊고 시청?"
+
+msgid "You will leave the multiplayer server."
+msgstr "멀티플레이 서버에서 나가게 됩니다."
+
+msgid "Close this replay before modifying it."
+msgstr "수정하기 전에 이 리플레이를 닫으세요."
+
+msgid "Exit Replay Mode first to save or load."
+msgstr "저장하거나 불러오려면 먼저 리플레이 모드를 종료하세요."
+
+msgid "Incompatible replay version ({1}, current {2})."
+msgstr "호환되지 않는 리플레이 버전({1}, 현재 {2})입니다."
+
+msgid "Could not decode replay: {1}"
+msgstr "리플레이를 디코딩할 수 없습니다: {1}"

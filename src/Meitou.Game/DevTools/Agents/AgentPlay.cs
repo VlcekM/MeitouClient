@@ -89,6 +89,10 @@ sealed class AgentPlay(GameHost host)
         add("step", "step <n>", "paused game only: run n simulation ticks (1/30 game second each, 1..3000) synchronously and reply with the new "
             + "tick; commands given before it apply in these ticks", ControlStep);
 
+        add("replay", "replay record [name] | stop | clip [name] | play <path> | leave | seek <0..1> | step <n> | speed <v> | pause | resume | "
+            + "rewind [backSec] | live | list | status",
+            "control replay recording, instant-replay buffer, and standalone or live-rewind playback", ControlReplay);
+
         add("hurt", "hurt <damage> [part id] [--id <c:slot.gen>]", "debug: one cut of that much damage to each selected character (or the one given "
             + "by --id; a random body part, or the part with that template id) so first aid, bleeding and knock-outs can be tested", ControlHurt);
 
@@ -301,6 +305,142 @@ sealed class AgentPlay(GameHost host)
         bool ok = host.Player.AgentOrders.ControlCraft(args[0], args.Count > 1 ? args[1] : null, count, out string m, out string json);
         if (json.Length > 0) host.AgentChannel.ControlData = json;
         Result(con, ok, m);
+    }
+
+    /// <summary>
+    /// The <c>replay</c> command (usage and help at its registration in <see cref="RegisterControlPlayCommands"/>).
+    /// </summary>
+    void ControlReplay(IReadOnlyList<string> args, DevConsole con)
+    {
+        string verb = args.Count > 0 ? args[0].ToLowerInvariant() : "status";
+        switch (verb)
+        {
+            case "record":
+            {
+                string? name = args.Count > 1 ? string.Join(' ', args.Skip(1)) : null;
+                string? path = host.Replays.StartRecording(name);
+                if (path is null) con.Error("cannot start replay recording");
+                else con.Print($"recording {path}");
+                return;
+            }
+            case "stop":
+            {
+                string? path = host.Replays.StopRecording();
+                if (path is null) con.Error("not recording");
+                else con.Print($"saved {path}");
+                return;
+            }
+            case "clip":
+            {
+                string? name = args.Count > 1 ? string.Join(' ', args.Skip(1)) : null;
+                string? path = host.Replays.SaveInstantReplay(name);
+                if (path is null) con.Error("no frames to save");
+                else con.Print($"saved {path}");
+                return;
+            }
+            case "play" when args.Count >= 2:
+            {
+                string path = string.Join(' ', args.Skip(1));
+                if (!host.Replays.OpenFile(path)) con.Error($"cannot open replay {path}");
+                else con.Print($"opening {path}");
+                return;
+            }
+            case "leave":
+                if (!host.Replays.InStandaloneReplay) con.Error("not in a standalone replay");
+                else
+                {
+                    host.Replays.Leave();
+                    con.Print("leaving replay");
+                }
+                return;
+            case "rewind":
+            {
+                double? back = args.Count >= 2 && double.TryParse(args[1], CultureInfo.InvariantCulture, out double s) ? s : null;
+                if (!host.Replays.EnterLiveRewind(back)) con.Error("instant replay buffer has no frames");
+                else PrintReplayStatus(con);
+                return;
+            }
+            case "live":
+                host.Replays.ExitLiveRewind();
+                con.Print("returned to live");
+                return;
+            case "seek" when args.Count == 2 && float.TryParse(args[1], CultureInfo.InvariantCulture, out float t):
+                if (host.Replays.ActiveSession is not { } seekSession) con.Error("no active replay");
+                else
+                {
+                    seekSession.SeekToFraction(t);
+                    PrintReplayStatus(con);
+                }
+                return;
+            case "step" when args.Count == 2 && int.TryParse(args[1], out int delta):
+                if (host.Replays.ActiveSession is not { } stepSession) con.Error("no active replay");
+                else
+                {
+                    stepSession.StepFrames(delta);
+                    PrintReplayStatus(con);
+                }
+                return;
+            case "speed" when args.Count == 2 && double.TryParse(args[1], CultureInfo.InvariantCulture, out double speed):
+                if (host.Replays.ActiveSession is not { } speedSession) con.Error("no active replay");
+                else
+                {
+                    speedSession.Speed = speed;
+                    PrintReplayStatus(con);
+                }
+                return;
+            case "pause":
+                if (host.Replays.ActiveSession is not { } pauseSession) con.Error("no active replay");
+                else
+                {
+                    pauseSession.Playing = false;
+                    PrintReplayStatus(con);
+                }
+                return;
+            case "resume":
+                if (host.Replays.ActiveSession is not { } playSession) con.Error("no active replay");
+                else
+                {
+                    playSession.Playing = true;
+                    PrintReplayStatus(con);
+                }
+                return;
+            case "list":
+            {
+                var list = Host.Replays.ReplayHost.ListReplays();
+                if (list.Count == 0) con.Print("no saved replays");
+                else
+                {
+                    foreach (var entry in list)
+                        con.Print(string.Create(CultureInfo.InvariantCulture,
+                            $"{entry.Metadata.Name} | {entry.Metadata.FrameCount}f | {entry.Metadata.DurationSeconds:0.0}s | {entry.Path}"));
+                }
+                return;
+            }
+            case "status":
+                PrintReplayStatus(con);
+                return;
+            default:
+                con.Error("usage: replay record [name] | stop | clip [name] | play <path> | leave | seek <0..1> | step <n> | speed <v> | pause | resume | rewind [backSec] | live | list | status");
+                return;
+        }
+    }
+
+    /// <summary>
+    /// Prints the current replay recorder, rolling buffer, and playback session status.
+    /// </summary>
+    void PrintReplayStatus(DevConsole con)
+    {
+        if (host.Replays.ActiveSession is { } active)
+        {
+            string kind = active.IsLiveRewind ? "live-rewind" : "standalone";
+            con.Print(string.Create(CultureInfo.InvariantCulture,
+                $"replay active ({kind}), frame {active.CurrentFrame}/{active.FrameCount}, time {active.PlayheadSeconds:0.00}/{active.DurationSeconds:0.00}s, speed x{active.Speed:0.##}, playing={active.Playing}, chars={active.CurrentSnapshot.Characters.Count}"));
+        }
+        else
+        {
+            con.Print(string.Create(CultureInfo.InvariantCulture,
+                $"live, recording={host.Replays.IsRecording} ({host.Replays.RecordingDurationSeconds:0.0}s), buffer={host.Replays.BufferedFrameCount}f ({host.Replays.BufferedDurationSeconds:0.0}s, {host.Replays.BufferedBytes}B)"));
+        }
     }
 
     /// <summary>

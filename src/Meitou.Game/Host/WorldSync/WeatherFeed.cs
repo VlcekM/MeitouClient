@@ -85,7 +85,7 @@ sealed class WeatherFeed(GameHost host)
     /// </summary>
     void TakeServerWeather()
     {
-        if (host.Replica is null || host.ActiveWeather is not { } weather) return;
+        if (host.Session.HasWorld || host.ActiveWeather is not { } weather) return;
 
         var snapshot = host.Session.CurrentSnapshot;
         bool newWorld = _replicaWeatherEpoch != host.Session.Epoch;

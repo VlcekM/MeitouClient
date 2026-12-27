@@ -58,17 +58,42 @@ sealed class PhotoPanel(PhotoMode mode)
     /// <summary>
     /// The bar's widest width, in the settings window's units (pixels at a 900-line picture).
     /// </summary>
-    const float BarWidth = 1200;
+    const float BarWidth = 1220;
 
     /// <summary>
-    /// The bar's height.
+    /// The bar's height for single-row tabs (<c>Camera</c>, <c>Focus</c>, <c>Composition</c>, <c>Time</c>, <c>Presets</c>).
     /// </summary>
     const float BarHeight = 138;
 
     /// <summary>
+    /// The bar's height for multi-card grouped tabs (<c>Pose</c>, <c>Light</c>, <c>Look</c>).
+    /// </summary>
+    const float CardBarHeight = 224;
+
+    /// <summary>
+    /// Height of each recessed visual group card inside multi-card tabs, and horizontal spacing between cards.
+    /// </summary>
+    const float CardHeight = 140, CardGap = 12;
+
+    /// <summary>
+    /// Subtle darkened neutral recess filling each visual group card.
+    /// </summary>
+    static readonly Vector4 CardFill = new(10 / 255f, 9 / 255f, 8 / 255f, 0.36f);
+
+    /// <summary>
+    /// Quiet hairline border around each visual group card.
+    /// </summary>
+    static readonly Vector4 CardRim = SettingsCanvas.MainInk with { W = 0.11f };
+
+    /// <summary>
+    /// Neutral understated ink for group card headings (matching the settings window's section titles).
+    /// </summary>
+    static readonly Vector4 CardTitleInk = Vector4.Lerp(SettingsCanvas.MutedInk, SettingsCanvas.MainInk, 0.45f);
+
+    /// <summary>
     /// The gap under the bar, above the picture's bottom.
     /// </summary>
-    const float BarBottom = 26;
+    const float BarBottom = 22;
 
     /// <summary>
     /// The bar's inner margin left and right.
@@ -427,15 +452,16 @@ sealed class PhotoPanel(PhotoMode mode)
         new(MathF.Round(x * _scale), MathF.Round(y * _scale), MathF.Round(w * _scale), MathF.Round(h * _scale));
 
     /// <summary>
-    /// The bar: the tabs at the left of its top row, Gallery, Reset and Take picture at the right, the shown tab's settings under them in rows of
-    /// <see cref="Columns"/> (the bar grows a row for each further one), the keys on its last line.
+    /// The bar: the tabs at the left of its top row, Gallery, Reset and Take picture at the right, the shown tab's settings under them (either
+    /// single-row controls or grouped visual cards on <c>Pose</c>, <c>Light</c>, and <c>Look</c>), and the keys on its last line.
     /// </summary>
     void DrawPanel(int width, int height)
     {
         string group = PhotoMode.Groups[Math.Clamp(_tab, 0, PhotoMode.Groups.Length - 1)];
-        var cells = Placed(Cells(group));
-        int rows = cells.Count == 0 ? 1 : cells[^1].Row + 1;
-        float barHeight = BarHeight + (rows - 1) * RowStep;
+        bool cardLayout = group is PhotoMode.PoseGroup or PhotoMode.LightGroup or PhotoMode.LookGroup;
+        var cells = cardLayout ? null : Placed(Cells(group));
+        int rows = cells is null || cells.Count == 0 ? 1 : cells[^1].Row + 1;
+        float barHeight = cardLayout ? CardBarHeight : BarHeight + (rows - 1) * RowStep;
         float barWidth = Math.Min(BarWidth, width / _scale - 48);
         float left = (width / _scale - barWidth) / 2;
         float top = height / _scale - barHeight - BarBottom;
@@ -459,64 +485,294 @@ sealed class PhotoPanel(PhotoMode mode)
         Button("Gallery", R(x + inner - 160 - 8 - 90 - 8 - 90, y, 90, 28), mode.OpenGallery);
         Fill(R(x, y + 36, inner, 1), SettingsCanvas.MainInk with { W = 0.14f });
 
-        y += 46;
-        float cell = (inner - (Columns - 1) * CellGap) / Columns;
-        foreach (var (draw, column, row) in cells) draw(x + column * (cell + CellGap), y + row * RowStep, cell);
+        y += 44;
+        if (group == PhotoMode.PoseGroup) DrawPoseCards(x, y, inner, top);
+        else if (group == PhotoMode.LightGroup) DrawLightCards(x, y, inner);
+        else if (group == PhotoMode.LookGroup) DrawLookCards(x, y, inner);
+        else
+        {
+            float cell = (inner - (Columns - 1) * CellGap) / Columns;
+            foreach (var (draw, column, row) in cells!) draw(x + column * (cell + CellGap), y + 2 + row * RowStep, cell);
+            if (group == PhotoMode.PresetGroup) DrawPresets(x, y + 2, x + inner);
+        }
 
-        if (group == PhotoMode.PresetGroup) DrawPresets(x, y, x + inner);
         string hints = mode.Typing is not null ? EntryHints : group switch
         {
             PhotoMode.PresetGroup => PresetHints,
             PhotoMode.PoseGroup => PoseHints,
             _ => KeyHints(),
         };
-        Text(hints, R(x, top + barHeight - 28, inner, 16), 11, SettingsCanvas.MutedInk, "Center",
+        Text(hints, R(x, top + barHeight - 25, inner, 16), 11, SettingsCanvas.MutedInk, "Center",
             translate: mode.Typing is not null || group is PhotoMode.PresetGroup or PhotoMode.PoseGroup);
-        if (group == PhotoMode.PoseGroup && mode.Poses.ListOpen) DrawPoseList(x + cell + CellGap, top);
     }
 
     /// <summary>
-    /// The shown tab's cells in order, each drawn at (x, y) with a width (null: the next cell starts a row): its settings, then its buttons. The
-    /// Light tab has the exposure, the hour and Game time, then on a row of their own the chosen light, Place here and that light's settings; the
-    /// Pose tab starts with the character and its pose and ends with Reset character.
+    /// Looks up a Photo Mode parameter by its <see cref="PhotoMode.Param.Name"/>.
+    /// </summary>
+    PhotoMode.Param? ParamNamed(string name) => mode.Params.FirstOrDefault(p => p.Name == name);
+
+    /// <summary>
+    /// Draws a subtle recessed group card with a 1 px hairline rim and a muted brass title at its top-left.
+    /// </summary>
+    void DrawCard(float x, float y, float w, float h, string title)
+    {
+        var rect = R(x, y, w, h);
+        Fill(rect, CardFill);
+        float border = MathF.Max(1, MathF.Round(_scale));
+        Fill(new UiRect(rect.X, rect.Y, rect.Width, border), CardRim);
+        Fill(new UiRect(rect.X, rect.Y + rect.Height - border, rect.Width, border), CardRim);
+        Fill(new UiRect(rect.X, rect.Y, border, rect.Height), CardRim);
+        Fill(new UiRect(rect.X + rect.Width - border, rect.Y, border, rect.Height), CardRim);
+        Text(title, R(x + 12, y + 7, w - 24, 16), 11, CardTitleInk);
+    }
+
+    /// <summary>
+    /// Draws the Pose tab as three side-by-side visual group cards: <c>Subject &amp; pose</c>, <c>Position &amp; facing</c>, and <c>Visibility</c>.
+    /// </summary>
+    void DrawPoseCards(float x, float y, float inner, float barTop)
+    {
+        float w1 = MathF.Round(inner * 0.40f);
+        float w2 = MathF.Round(inner * 0.37f);
+        float w3 = inner - w1 - w2 - 2 * CardGap;
+
+        // Card 1: Subject & pose
+        DrawCard(x, y, w1, CardHeight, "Subject & pose");
+        float px = x + 12, pw = w1 - 24;
+        float charW = MathF.Round((pw - 10) * 0.47f);
+        float poseX = px + charW + 10;
+        float poseW = pw - 10 - charW;
+        DrawCharacterCompact(px, y + 27, charW);
+        DrawPoseCompact(poseX, y + 27, poseW);
+
+        float momW = MathF.Round((pw - 24) * 0.40f);
+        float pbW = MathF.Round((pw - 24) * 0.24f);
+        float spdW = pw - 24 - momW - pbW;
+        if (ParamNamed("posetime") is { } poseTime) DrawSlider(poseTime, px, momW, y + 72, compact: true);
+        if (ParamNamed("playback") is { } playback) DrawCardChoiceStacked(playback, px + momW + 12, y + 72, pbW);
+        if (ParamNamed("posespeed") is { } poseSpeed) DrawSlider(poseSpeed, px + momW + pbW + 24, spdW, y + 72, compact: true);
+
+        // Card 2: Position & facing (2x2 slider grid + Look at camera pill in the card header)
+        float x2 = x + w1 + CardGap;
+        DrawCard(x2, y, w2, CardHeight, "Position & facing");
+        px = x2 + 12;
+        pw = w2 - 24;
+        if (ParamNamed("look") is { } look) DrawCardHeaderChoice(look, px + pw - 180, y + 5, 180, 62);
+
+        float sw = (pw - 18) * 0.5f;
+        if (ParamNamed("forward") is { } fwd) DrawSlider(fwd, px, sw, y + 32, compact: true);
+        if (ParamNamed("side") is { } side) DrawSlider(side, px + sw + 18, sw, y + 32, compact: true);
+        if (ParamNamed("height") is { } hgt) DrawSlider(hgt, px, sw, y + 84, compact: true);
+        if (ParamNamed("turn") is { } turn) DrawSlider(turn, px + sw + 18, sw, y + 84, compact: true);
+
+        // Card 3: Visibility & Reset character
+        float x3 = x2 + w2 + CardGap;
+        DrawCard(x3, y, w3, CardHeight, "Visibility");
+        px = x3 + 12;
+        pw = w3 - 24;
+        float vy = y + 27;
+        foreach (string name in new[] { "weapon", "hidden", "others" })
+        {
+            if (ParamNamed(name) is { } p) DrawCardChoiceRow(p, px, vy, pw, 86, height: 22, fontSize: 12);
+            vy += 26;
+        }
+
+        DrawResetCharacterCompact(px, y + CardHeight - 29, pw);
+        if (mode.Poses.ListOpen) DrawPoseList(poseX, barTop);
+    }
+
+    /// <summary>
+    /// Draws the Light tab as two side-by-side visual group cards: <c>Scene</c> (exposure, time of day, game time) and <c>Active light</c>
+    /// (slot picker, placement, mode switches, and beam sliders).
+    /// </summary>
+    void DrawLightCards(float x, float y, float inner)
+    {
+        float w1 = MathF.Round(inner * 0.31f);
+        float w2 = inner - w1 - CardGap;
+
+        // Card 1: Scene lighting
+        DrawCard(x, y, w1, CardHeight, "Scene");
+        float px = x + 12, pw = w1 - 24;
+        if (ParamNamed("exposure") is { } exposure) DrawSlider(exposure, px, pw, y + 28, compact: true);
+        if (ParamNamed("hour") is { } hour) DrawSlider(hour, px, pw, y + 70, compact: true);
+        Button("Game time", R(px, y + CardHeight - 29, pw, 22), mode.UseGameTime, fontSize: 12);
+
+        // Card 2: Active light
+        float x2 = x + w1 + CardGap;
+        DrawCard(x2, y, w2, CardHeight, "Active light");
+        px = x2 + 12;
+        pw = w2 - 24;
+
+        float ry = y + 27;
+        float pickerW = 148, placeW = 98;
+        DrawLightChoiceCompact(px, ry, pickerW);
+        Button("Place here", R(px + pickerW + 10, ry, placeW, 24), mode.PlaceLight, fontSize: 12);
+
+        float cx = px + pickerW + 10 + placeW + 16;
+        float rem = px + pw - cx;
+        float lightW = MathF.Round(rem * 0.25f);
+        float staysW = MathF.Round(rem * 0.45f);
+        float kindW = rem - lightW - staysW - 24;
+        if (ParamNamed("lighton") is { } lightOn) DrawCardChoiceRow(lightOn, cx, ry, lightW, 56, height: 24, fontSize: 12);
+        if (ParamNamed("lightmode") is { } lightMode) DrawCardChoiceRow(lightMode, cx + lightW + 12, ry, staysW, 114, height: 24, fontSize: 12);
+        if (ParamNamed("lighttype") is { } lightType) DrawCardChoiceRow(lightType, cx + lightW + staysW + 24, ry, kindW, 66, height: 24, fontSize: 12);
+
+        float sw = (pw - 3 * 16) / 4f;
+        string[] beam = ["lightcolour", "lightpower", "lightreach", "lightcone"];
+        for (int i = 0; i < beam.Length; i++)
+        {
+            if (ParamNamed(beam[i]) is { } p) DrawSlider(p, px + i * (sw + 16), sw, y + 74, compact: true);
+        }
+    }
+
+    /// <summary>
+    /// Draws the Look tab as two side-by-side visual group cards: <c>Filter &amp; grading</c> and <c>Post FX</c>.
+    /// </summary>
+    void DrawLookCards(float x, float y, float inner)
+    {
+        float w1 = MathF.Round(inner * 0.62f);
+        float w2 = inner - w1 - CardGap;
+
+        // Card 1: Filter & grading
+        DrawCard(x, y, w1, CardHeight, "Filter & grading");
+        float px = x + 12, pw = w1 - 24;
+        float filterW = MathF.Round((pw - 20) * 0.44f);
+        if (ParamNamed("filter") is { } filter) DrawCardChoiceRow(filter, px, y + 32, filterW, Math.Min(156, filterW - 56), height: 24, fontSize: 12);
+        if (ParamNamed("filterstrength") is { } strength) DrawSlider(strength, px + filterW + 20, pw - filterW - 20, y + 28, compact: true);
+
+        float sw = (pw - 3 * 16) / 4f;
+        string[] grade = ["saturation", "contrast", "temperature", "tint"];
+        for (int i = 0; i < grade.Length; i++)
+        {
+            if (ParamNamed(grade[i]) is { } p) DrawSlider(p, px + i * (sw + 16), sw, y + 78, compact: true);
+        }
+
+        // Card 2: Post FX
+        float x2 = x + w1 + CardGap;
+        DrawCard(x2, y, w2, CardHeight, "Post FX");
+        px = x2 + 12;
+        pw = w2 - 24;
+        float toggleW = MathF.Round((pw - 16) * 0.44f);
+        float sliderW = pw - 16 - toggleW;
+        if (ParamNamed("vignette") is { } vig) DrawCardChoiceRow(vig, px, y + 34, toggleW, 56, height: 24, fontSize: 12);
+        if (ParamNamed("vignettestrength") is { } vigStr) DrawSlider(vigStr, px + toggleW + 16, sliderW, y + 30, compact: true);
+        if (ParamNamed("grain") is { } grain) DrawCardChoiceRow(grain, px, y + 84, toggleW, 56, height: 24, fontSize: 12);
+        if (ParamNamed("grainstrength") is { } grainStr) DrawSlider(grainStr, px + toggleW + 16, sliderW, y + 80, compact: true);
+    }
+
+    /// <summary>
+    /// Compact character picker inside the Pose tab's <c>Subject &amp; pose</c> card.
+    /// </summary>
+    void DrawCharacterCompact(float x, float y, float width)
+    {
+        Button("<", R(x, y, 24, 26), () => mode.Poses.Step(-1), step: d => mode.Poses.Step(-d), translate: false, fontSize: 12);
+        string name = mode.Poses.Selected is null ? "Choose a character" : mode.Poses.SelectedName;
+        Button(name, R(x + 26, y, width - 52, 26), () => mode.Poses.Step(1), step: d => mode.Poses.Step(-d),
+            translate: mode.Poses.Selected is null, selected: mode.Poses.Selected is not null, fontSize: 12);
+        Button(">", R(x + width - 24, y, 24, 26), () => mode.Poses.Step(1), step: d => mode.Poses.Step(-d), translate: false, fontSize: 12);
+    }
+
+    /// <summary>
+    /// Compact pose dropdown button inside the Pose tab's <c>Subject &amp; pose</c> card.
+    /// </summary>
+    void DrawPoseCompact(float x, float y, float width)
+    {
+        string pose = mode.Poses.Pose ?? Loc.Tr(PhotoPoses.OwnAnimation);
+        Button(pose + "   v", R(x, y, width, 26), mode.TogglePoseList, translate: false, selected: mode.Poses.ListOpen, fontSize: 12);
+    }
+
+    /// <summary>
+    /// Compact <c>Reset character</c> button at the bottom of the <c>Visibility</c> card (dimmed when no character is selected).
+    /// </summary>
+    void DrawResetCharacterCompact(float x, float y, float width)
+    {
+        var at = R(x, y, width, 22);
+        if (mode.Poses.Selected is null)
+        {
+            Surface(at, "button");
+            Text("Reset character", new(at.X + 6 * _scale, at.Y, at.Width - 12 * _scale, at.Height), 12, SettingsCanvas.MutedInk, "Center");
+            return;
+        }
+
+        Button("Reset character", at, mode.Poses.ResetSelected, fontSize: 12);
+    }
+
+    /// <summary>
+    /// Compact light slot stepper inside the Light tab's <c>Active light</c> card.
+    /// </summary>
+    void DrawLightChoiceCompact(float x, float y, float width)
+    {
+        Button("<", R(x, y, 24, 24), () => mode.Lights.Step(-1), step: d => mode.Lights.Step(-d), translate: false, fontSize: 12);
+        Button(mode.Lights.ChosenName, R(x + 26, y, width - 52, 24), () => mode.Lights.Step(1), step: d => mode.Lights.Step(-d),
+            translate: false, selected: mode.Lights.On, fontSize: 12);
+        Button(">", R(x + width - 24, y, 24, 24), () => mode.Lights.Step(1), step: d => mode.Lights.Step(-d), translate: false, fontSize: 12);
+    }
+
+    /// <summary>
+    /// Draws a compact inline label + cycle button row inside a visual group card.
+    /// </summary>
+    void DrawCardChoiceRow(PhotoMode.Param p, float x, float y, float width, float buttonWidth, float height = 22, float fontSize = 12)
+    {
+        bool enabled = p.Enabled?.Invoke() ?? true;
+        Text(p.Label, R(x, y, Math.Max(0, width - buttonWidth - 6), height), fontSize, enabled ? SettingsCanvas.MainInk : SettingsCanvas.MutedInk);
+        var at = R(x + width - buttonWidth, y, buttonWidth, height);
+        DrawChoiceButton(p, at, enabled, fontSize);
+    }
+
+    /// <summary>
+    /// Draws a compact top-labeled choice button aligned with adjacent compact sliders inside a card.
+    /// </summary>
+    void DrawCardChoiceStacked(PhotoMode.Param p, float x, float y, float width)
+    {
+        bool enabled = p.Enabled?.Invoke() ?? true;
+        Text(p.Label, R(x, y, width, 16), 12, enabled ? SettingsCanvas.MainInk : SettingsCanvas.MutedInk);
+        DrawChoiceButton(p, R(x, y + 19, width, 24), enabled, fontSize: 12);
+    }
+
+    /// <summary>
+    /// Draws a compact right-aligned header toggle pill (e.g. <c>Look at camera</c> in the <c>Position &amp; facing</c> card header).
+    /// </summary>
+    void DrawCardHeaderChoice(PhotoMode.Param p, float x, float y, float width, float buttonWidth)
+    {
+        bool enabled = p.Enabled?.Invoke() ?? true;
+        Text(p.Label, R(x, y, Math.Max(0, width - buttonWidth - 6), 20), 11, enabled ? SettingsCanvas.MainInk : SettingsCanvas.MutedInk,
+            "Right VCenter");
+        DrawChoiceButton(p, R(x + width - buttonWidth, y, buttonWidth, 20), enabled, fontSize: 11, highlightNonZero: true);
+    }
+
+    /// <summary>
+    /// Draws the clickable (or disabled) cycle button for a <see cref="PhotoMode.Param"/> with choices.
+    /// </summary>
+    void DrawChoiceButton(PhotoMode.Param p, UiRect at, bool enabled, float fontSize, bool highlightNonZero = false)
+    {
+        if (p.Choices is not { } choices) return;
+
+        if (!enabled)
+        {
+            Surface(at, "button");
+            Text(PhotoMode.ValueText(p), new(at.X + 6 * _scale, at.Y, at.Width - 12 * _scale, at.Height), fontSize, SettingsCanvas.MutedInk, "Center");
+            return;
+        }
+
+        int count = choices.Length;
+        bool selected = highlightNonZero && p.Get() >= 0.5f;
+        Button(PhotoMode.ValueText(p), at, () => p.Set((MathF.Round(p.Get()) + 1) % count), selected: selected,
+            step: d => p.Set(((MathF.Round(p.Get()) + d) % count + count) % count), fontSize: fontSize);
+    }
+
+    /// <summary>
+    /// The shown single-row tab's cells in order, each drawn at (x, y) with a width.
     /// </summary>
     List<Action<float, float, float>?> Cells(string group)
     {
         var cells = new List<Action<float, float, float>?>();
-        void Setting(PhotoMode.Param p)
+        foreach (var p in mode.Params.Where(p => p.Group == group))
         {
             if (p.Choices is { } choices) cells.Add((x, y, w) => DrawChoice(p, choices, x, w, y));
             else cells.Add((x, y, w) => DrawSlider(p, x, w, y));
         }
 
-        var settings = mode.Params.Where(p => p.Group == group).ToList();
-        if (group == PhotoMode.LightGroup)
-        {
-            foreach (var p in settings.Where(p => !IsLight(p))) Setting(p);
-            cells.Add((x, y, _) => Button("Game time", R(x, y + 6, ChoiceWidth, 26), mode.UseGameTime));
-            cells.Add(null);
-            cells.Add(DrawLightChoice);
-            cells.Add((x, y, w) => Button("Place here", R(x, y + 6, w, 26), mode.PlaceLight));
-            foreach (var p in settings.Where(IsLight)) Setting(p);
-            return cells;
-        }
-
-        if (group == PhotoMode.PoseGroup)
-        {
-            cells.Add(DrawCharacter);
-            cells.Add(DrawPose);
-        }
-
-        foreach (var p in settings) Setting(p);
-        if (group == PhotoMode.PoseGroup)
-            cells.Add((x, y, w) => Button("Reset character", R(x, y + 6, w, 26), mode.Poses.ResetSelected));
         return cells;
     }
-
-    /// <summary>
-    /// A setting of the chosen light (the Light tab's second row).
-    /// </summary>
-    static bool IsLight(PhotoMode.Param p) => p.Name.StartsWith("light", StringComparison.Ordinal);
 
     /// <summary>
     /// Where each cell stands: <see cref="Columns"/> to a row, a null cell starting the next row.
@@ -541,17 +797,6 @@ sealed class PhotoPanel(PhotoMode mode)
     }
 
     /// <summary>
-    /// The Light tab's chosen light: the arrows step through the lights, its name between them.
-    /// </summary>
-    void DrawLightChoice(float x, float y, float width)
-    {
-        Button("<", R(x, y + 6, 26, 26), () => mode.Lights.Step(-1), step: d => mode.Lights.Step(-d), translate: false);
-        Button(mode.Lights.ChosenName, R(x + 30, y + 6, width - 60, 26), () => mode.Lights.Step(1), step: d => mode.Lights.Step(-d),
-            translate: false, selected: mode.Lights.On);
-        Button(">", R(x + width - 26, y + 6, 26, 26), () => mode.Lights.Step(1), step: d => mode.Lights.Step(-d), translate: false);
-    }
-
-    /// <summary>
     /// The keys, on the bar's last line: photo mode's own, and the game's bindings where it follows them (pause, the interface key, the screenshot
     /// key, the photo mode key).
     /// </summary>
@@ -569,29 +814,6 @@ sealed class PhotoPanel(PhotoMode mode)
             + (pause.Length > 0 ? $"{pause} pause    " : "")
             + $"{Keys("Tab / H", InputAction.ToggleInterface)} hide    {Keys("Enter", InputAction.Screenshot)} picture    "
             + $"{Keys("", InputAction.TogglePhotoMode)} / Esc leave";
-    }
-
-    /// <summary>
-    /// The Pose tab's character: the arrows step through the characters in view (nearest first), the name between them (the wheel steps too).
-    /// </summary>
-    void DrawCharacter(float x, float y, float width)
-    {
-        Button("<", R(x, y + 6, 26, 26), () => mode.Poses.Step(-1), step: d => mode.Poses.Step(-d), translate: false);
-        string name = mode.Poses.Selected is null ? "Choose a character" : mode.Poses.SelectedName;
-        Button(name, R(x + 30, y + 6, width - 60, 26), () => mode.Poses.Step(1), step: d => mode.Poses.Step(-d),
-            translate: mode.Poses.Selected is null, selected: mode.Poses.Selected is not null);
-        Button(">", R(x + width - 26, y + 6, 26, 26), () => mode.Poses.Step(1), step: d => mode.Poses.Step(-d), translate: false);
-    }
-
-    /// <summary>
-    /// The Pose tab's pose: the name and a button with the chosen character's pose, which opens the list of the poses it can take.
-    /// </summary>
-    void DrawPose(float x, float y, float width)
-    {
-        bool chosen = mode.Poses.Selected is not null;
-        Text("Pose", R(x, y + 6, 44, 26), 13, chosen ? SettingsCanvas.MainInk : SettingsCanvas.MutedInk);
-        string pose = mode.Poses.Pose ?? Loc.Tr(PhotoPoses.OwnAnimation);
-        Button(pose + "  v", R(x + 48, y + 6, width - 48, 26), mode.TogglePoseList, translate: false, selected: mode.Poses.ListOpen);
     }
 
     /// <summary>
@@ -699,20 +921,24 @@ sealed class PhotoPanel(PhotoMode mode)
     }
 
     /// <summary>
-    /// A slider as the settings window's: the name, the value at its right, the bar under them.
+    /// A slider as the settings window's: the name, the value at its right, the bar under them (<paramref name="compact"/>: tighter vertical rhythm
+    /// for grouped cards).
     /// </summary>
-    void DrawSlider(PhotoMode.Param p, float x, float width, float y)
+    void DrawSlider(PhotoMode.Param p, float x, float width, float y, bool compact = false)
     {
         bool enabled = p.Enabled?.Invoke() ?? true;
-        Text(p.Label, R(x, y, width * 0.62f, 20), 13, enabled ? SettingsCanvas.MainInk : SettingsCanvas.MutedInk);
+        float fontSize = compact ? 12 : 13;
+        float labelH = compact ? 16 : 20;
+        Text(p.Label, R(x, y, width * 0.65f, labelH), fontSize, enabled ? SettingsCanvas.MainInk : SettingsCanvas.MutedInk);
         if (mode.Typing == p) DrawEntry(x + width * 0.45f, y - 2, width * 0.55f);
-        else if (enabled) DrawValue(p, x + width * 0.5f, y, width * 0.5f);
+        else if (enabled) DrawValue(p, x + width * 0.5f, y, width * 0.5f, labelH, fontSize);
         else
-            Text(PhotoMode.ValueText(p), R(x + width * 0.5f, y, width * 0.5f, 20), 13, SettingsCanvas.MutedInk, "Right VCenter", translate: false);
+            Text(PhotoMode.ValueText(p), R(x + width * 0.5f, y, width * 0.5f, labelH), fontSize, SettingsCanvas.MutedInk, "Right VCenter",
+                translate: false);
 
-        var track = R(x, y + 25.5f, width, SliderLook.GrooveHeight);
+        var track = R(x, y + (compact ? 21f : 25.5f), width, SliderLook.GrooveHeight);
         float t = Fraction(p);
-        var hit = R(x, y + 18, width, 22);
+        var hit = R(x, y + (compact ? 14f : 18f), width, 22);
         bool hovered = enabled && hit.Contains(_pointer.X, _pointer.Y);
         SliderControls.Groove(_controls, track, t, !enabled, _scale);
         SliderControls.Knob(_controls, track, t, !enabled, hovered, _meitou, _scale);
@@ -723,9 +949,9 @@ sealed class PhotoPanel(PhotoMode mode)
     /// <summary>
     /// A slider's value text, which a double click turns into a field: on hover a light box and an underline show it is editable.
     /// </summary>
-    void DrawValue(PhotoMode.Param p, float x, float y, float width)
+    void DrawValue(PhotoMode.Param p, float x, float y, float width, float height = 20, float fontSize = 13)
     {
-        var area = R(x, y, width, 20);
+        var area = R(x, y, width, height);
         string text = PhotoMode.ValueText(p);
         if (area.Contains(_pointer.X, _pointer.Y) && mode.Typing is null)
         {
@@ -737,7 +963,7 @@ sealed class PhotoPanel(PhotoMode mode)
                 SettingsCanvas.Brass with { W = 0.85f });
         }
 
-        Text(text, area with { Width = area.Width - 6 * _scale }, 13, SettingsCanvas.LightInk, "Right VCenter", translate: false);
+        Text(text, area with { Width = area.Width - 6 * _scale }, fontSize, SettingsCanvas.LightInk, "Right VCenter", translate: false);
         _hits.Add(new Hit(area, () => { }, null, 0, 0, Value: p));
     }
 
@@ -797,7 +1023,7 @@ sealed class PhotoPanel(PhotoMode mode)
     /// and the right button (<paramref name="back"/>) do.
     /// </summary>
     void Button(string label, UiRect at, Action action, bool primary = false, bool selected = false, Action<int>? step = null, bool translate = true,
-        Action? back = null)
+        Action? back = null, float? fontSize = null)
     {
         bool hovered = at.Contains(_pointer.X, _pointer.Y);
         bool pressed = hovered && _down;
@@ -807,7 +1033,8 @@ sealed class PhotoPanel(PhotoMode mode)
         var ink = primary && _meitou ? OnPaperInk
             : hovered || selected ? SettingsCanvas.LightInk
             : SettingsCanvas.MainInk;
-        Text(label, new(drawn.X + 8 * _scale, drawn.Y, drawn.Width - 16 * _scale, drawn.Height), primary ? 15 : 13, ink, "Center", translate);
+        float size = fontSize ?? (primary ? 15 : 13);
+        Text(label, new(drawn.X + 6 * _scale, drawn.Y, drawn.Width - 12 * _scale, drawn.Height), size, ink, "Center", translate);
         _hits.Add(new Hit(at, action, null, 0, 0, step, back));
     }
 

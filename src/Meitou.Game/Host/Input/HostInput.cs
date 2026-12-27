@@ -38,7 +38,7 @@ sealed class HostInput(GameHost host)
     /// <summary>
     /// Only a single-player session can use the local save browser and local save slots.
     /// </summary>
-    internal bool CanUseLocalSaves() => host.Replica is null && !host.GameOptions.Server;
+    internal bool CanUseLocalSaves() => host.Session.HasWorld && host.Replica is null && !host.GameOptions.Server;
 
     /// <summary>
     /// What a game screen's action leaves to the loop (<see cref="TakeScreenAction"/>).

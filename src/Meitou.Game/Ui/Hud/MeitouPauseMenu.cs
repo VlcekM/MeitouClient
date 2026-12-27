@@ -30,6 +30,7 @@ internal sealed class MeitouPauseMenu
     [
         ("SaveGameButton", "Save game", false, false),
         ("LoadGameButton", "Load game", false, false),
+        ("ReplaysButton", "Replays", false, false),
         ("NewGameButton", "New game", false, false),
         ("OptionsButton", "Options", false, false),
         ("ExitGameButton", "Exit", true, true),
@@ -40,17 +41,17 @@ internal sealed class MeitouPauseMenu
     /// </summary>
     static readonly (string Widget, string Label, bool Danger, bool DividerBefore)[] ServerItems =
     [
-        .. Items[..2],
+        .. Items[..3],
         (Multiplayer.MultiplayerLayouts.MenuButton, "", false, false),
         (Multiplayer.MultiplayerLayouts.UnstuckButton, "Unstuck", false, false),
-        .. Items[2..],
+        .. Items[3..],
     ];
 
     /// <summary>
     /// Clan players can restart even with no living characters.
     /// </summary>
     static readonly (string Widget, string Label, bool Danger, bool DividerBefore)[] RestartItems =
-        [.. ServerItems[..5], ("RestartButton", "Restart", true, false), .. ServerItems[5..]];
+        [.. ServerItems[..6], ("RestartButton", "Restart", true, false), .. ServerItems[6..]];
 
     /// <summary>
     /// Current open/close animation progress (<c>0..1</c>) for the Escape menu.

@@ -761,6 +761,16 @@ public sealed class ReplicaSession : ClientSession
     }
 
     /// <summary>
+    /// Re-publishes the replica's current terrain and map patches to <see cref="Data.World.TerrainEditLayer.Shared"/> after returning from live
+    /// replay rewind.
+    /// </summary>
+    internal void RepublishGround()
+    {
+        _ground.ForceRepublish();
+        if (_frame is { } f) _ground.Take(f.Current, f.Epoch);
+    }
+
+    /// <summary>
     /// The server's world changed: the camera goes to the leader of the seat's active squad, keeping its heading, pitch and distance (as a load of
     /// the host's does), once one of the faction's characters is in the frame.
     /// </summary>
