@@ -101,6 +101,8 @@ sealed class TownPanel(PlayerInterface player)
             return;
         }
 
+        if (player.InterfaceScale != 1 && player.FaithfulScreens.Layout(TownScreen).Roots is [var root, ..]) b.Positions[root.Name] = PanelRect(root);
+
         bool own = town.Number > 0 && town.Owner == player.Viewer.Faction;
         if (own)
         {
@@ -125,6 +127,20 @@ sealed class TownPanel(PlayerInterface player)
         b.Text["BatteryProgressBarCaption"] = p.Charging > 0 ? battery + " >>" : p.Draining > 0 ? "<< " + battery : battery;
         b.Progress["BatteryProgressBar"] = p.Capacity > 0 ? Percent(p.Charge / p.Capacity) : 0;
         _modLines.Bind(b, town, own);
+    }
+
+    /// <summary>
+    /// Where the panel <paramref name="root"/> lies at the interface scale: beside the HUD's own panels (<see cref="PlayerInterface.HudPanelRect"/>),
+    /// and over 100%, where those stay as they are, larger from its bottom right corner (engine choice).
+    /// </summary>
+    internal UiRect PanelRect(MyGuiWidget root)
+    {
+        var at = player.HudPanelRect(root);
+        float grown = player.InterfaceScale / player.HudScale;
+        if (grown == 1) return at;
+
+        float width = at.Width * grown, height = at.Height * grown;
+        return PlayerInterface.WholePixels(new(at.X + at.Width - width, at.Y + at.Height - height, width, height));
     }
 
     /// <summary>

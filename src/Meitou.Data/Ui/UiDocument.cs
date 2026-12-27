@@ -17,7 +17,13 @@ public sealed record UiListItem(string Id, string Caption, IReadOnlyList<string>
 public sealed record UiControl(string Name, string Type, UiRect Bounds, string Caption, string Action,
     string Skin, bool Enabled, IReadOnlyDictionary<string, string> Properties, Vector4 Background,
     Vector4? TextColour = null, Vector4? HoverColour = null, Vector4? ActiveColour = null, Vector4? DisabledColour = null,
-    bool? Pickable = null, string Argument = "", float? TextScale = null, UiRect? Clip = null);
+    bool? Pickable = null, string Argument = "", float? TextScale = null, UiRect? Clip = null)
+{
+    /// <summary>
+    /// The interface scale its skin and text are painted at (1 = 100%); null: the setting's.
+    /// </summary>
+    public float? InterfaceScale { get; init; }
+}
 
 /// <summary>
 /// A frame shared by both frontends; bindings supply data and visibility without changing source documents.

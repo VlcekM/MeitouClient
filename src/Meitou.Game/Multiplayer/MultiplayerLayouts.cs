@@ -84,9 +84,19 @@ static class MultiplayerLayouts
     public const string MenuButton = "HostMenuButton";
 
     /// <summary>
+    /// The game menu's panel in its layout file (Kenshi_MainMenuPopupPanel.layout).
+    /// </summary>
+    const string MenuPanel = "MainMenuPopupPanel";
+
+    /// <summary>
     /// The game menu's button that triggers multiplayer character unstuck for the selected characters.
     /// </summary>
     public const string UnstuckButton = "UnstuckButton";
+
+    /// <summary>
+    /// The game menu's button that restarts a multiplayer game (<see cref="WithMenuButton"/>).
+    /// </summary>
+    public const string RestartButton = "RestartButton";
 
     /// <summary>
     /// A number as layout text.
@@ -543,11 +553,11 @@ static class MultiplayerLayouts
     public static MyGuiLayout WithMenuButton(MyGuiLayout menu)
     {
         var root = menu.Roots[0];
-        var panel = root.Children.First(w => w.Name == "MainMenuPopupPanel");
+        var panel = root.Children.First(w => w.Name == MenuPanel);
         var load = panel.Children.First(w => w.Name == "LoadGameButton");
         var host = load with { Name = MenuButton, Properties = new Dictionary<string, string>(load.Properties) { ["Caption"] = "HOST MENU" } };
         var unstuck = load with { Name = UnstuckButton, Properties = new Dictionary<string, string>(load.Properties) { ["Caption"] = "UNSTUCK" } };
-        var restart = load with { Name = "RestartButton", Properties = new Dictionary<string, string>(load.Properties) { ["Caption"] = "RESTART" } };
+        var restart = load with { Name = RestartButton, Properties = new Dictionary<string, string>(load.Properties) { ["Caption"] = "RESTART" } };
         var ordered = panel.Children
             .TakeWhile(w => w.Name != "OptionsButton")
             .Append(host)
@@ -555,25 +565,43 @@ static class MultiplayerLayouts
             .Append(restart)
             .Concat(panel.Children.SkipWhile(w => w.Name != "OptionsButton"))
             .ToList();
+        var filled = panel with { Children = ordered };
 
-        // Keep Resume set apart below the other buttons.
-        double growth = ordered.Count / 6.0;
-        const double gap = 0.02, apart = 0.05, margin = 0.04;
-        double unit = (1 - 2 * margin - apart - (ordered.Count - 1) * gap) / ordered.Count;
-        double y = margin;
-        var spaced = new List<MyGuiWidget>();
-        for (int i = 0; i < ordered.Count; i++)
+        return menu with { Roots = [root with { Children = [.. root.Children.Select(w => w.Name == panel.Name ? filled : w)] }, .. menu.Roots.Skip(1)] };
+    }
+
+    /// <summary>
+    /// The distance from one ESC menu button to the next, in button heights, when the layout file does not have its buttons one under the other (the
+    /// game's own file: 0.145 of the panel for a height of 0.131).
+    /// </summary>
+    const float DefaultMenuPitch = 1.11f;
+
+    /// <summary>
+    /// Lays the ESC menu's shown buttons (those not in <paramref name="b"/>'s hidden ones) one under the other at the layout file's own button size,
+    /// distance, margins and gap above the last (RESUME), and grows or shrinks the panel around its middle to hold them, <paramref name="scale"/>
+    /// times its size.
+    /// </summary>
+    public static void PlaceMenuButtons(MyGuiLayout menu, UiBindings b, float scale)
+    {
+        var panel = menu.Roots[0].Children.First(w => w.Name == MenuPanel);
+        var buttons = panel.Children.Where(w => w.Type == "Button").OrderBy(w => w.Position.Y).ToList();
+        var file = buttons.Where(w => w.Name is not (MenuButton or UnstuckButton or RestartButton)).Select(w => w.Position).ToList();
+        var shown = buttons.Where(w => !b.Hidden.Contains(w.Name)).ToList();
+        if (file.Count == 0 || shown.Count == 0) return;
+
+        float margin = Math.Max(0, file[0].Y), unit = file[0].Height, pitch = file.Count > 1 ? file[1].Y - file[0].Y : 0;
+        if (pitch < unit) pitch = unit * DefaultMenuPitch;
+        float apart = file.Count > 2 ? Math.Max(0, file[^1].Y - file[^2].Y - pitch) : 0, below = Math.Max(0, 1 - file[^1].Y - file[^1].Height);
+        float height = margin + (shown.Count - 1) * pitch + apart + unit + below;
+        for (int i = 0; i < shown.Count; i++)
         {
-            y += i == ordered.Count - 1 ? apart : 0;
-            var at = ordered[i].Position;
-            spaced.Add(ordered[i] with { Position = new(at.X, (float)y, at.Width, (float)unit) });
-            y += unit + gap;
+            float y = margin + i * pitch + (i == shown.Count - 1 ? apart : 0);
+            b.RelativePositions[shown[i]] = shown[i].Position with { Y = y / height, Height = unit / height };
         }
 
         var outer = panel.Position;
-        double height = outer.Height * growth;
-        var resized = panel with { Position = new(outer.X, (float)(outer.Y - (height - outer.Height) / 2), outer.Width, (float)height), Children = spaced };
-        return menu with { Roots = [root with { Children = [.. root.Children.Select(w => w.Name == panel.Name ? resized : w)] }, .. menu.Roots.Skip(1)] };
+        float w = outer.Width * scale, h = outer.Height * height * scale;
+        b.RelativePositions[panel] = new(outer.X - (w - outer.Width) / 2, outer.Y - (h - outer.Height) / 2, w, h);
     }
 
     #endregion
