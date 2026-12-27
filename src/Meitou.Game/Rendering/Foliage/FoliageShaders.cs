@@ -779,6 +779,15 @@ static class FoliageShaders
         layout(std430, set = 0, binding = 3) writeonly buffer Fades { float fades[]; };
         layout(std430, set = 0, binding = 4) writeonly buffer Counts { uint counts[]; };
         layout(std430, set = 0, binding = 9) readonly buffer Hiz { vec2 hiz[]; };
+        // Deterministic per-instance transition offset in [-0.12, +0.12] hashed from ground XZ (matches FoliageCull.TransitionJitter).
+        float TransitionJitter(vec2 ground)
+        {
+            uint h = floatBitsToUint(ground.x) * 0x9E3779B1u ^ floatBitsToUint(ground.y) * 0x85EBCA77u;
+            h ^= h >> 16u;
+            h *= 0x7FEB352Du;
+            h ^= h >> 15u;
+            return (float(h & 0xFFFFu) * (1.0 / 32767.5) - 1.0) * 0.12;
+        }
         // Whether the sphere's X/Z square overlaps one of the interior masks' boxes (mode.w of them).
         bool InInterior(vec4 sphere)
         {
@@ -893,7 +902,9 @@ static class FoliageShaders
                     if (visible) packed = w >= pc.fullThreshold ? 2.0 : w;
                     if (visible && (k.flags & 12u) != 0u)
                     {
-                        precise float m = clamp((k.transition - d) * k.inverseTransitionBand, 0.0, 1.0);
+                        precise float jt = k.transition * (1.0 + TransitionJitter(ground.xy));
+                        precise float m = clamp((jt - d) * k.inverseTransitionBand, 0.0, 1.0);
+                        m = m * m * (3.0 - 2.0 * m);
                         if ((k.flags & 8u) != 0u) packed = m < 1.0 ? (m > 0.0 ? -m : packed) : -2.0;
                         else if ((k.flags & 1u) != 0u) packed = m > 0.0 ? (m < 1.0 ? m : 2.0) : -2.0;   // a rock: no range dither, the fade is the transition band's alone
                         else packed = m > 0.0 ? (m < 1.0 ? m : packed) : -2.0;

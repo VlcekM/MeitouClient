@@ -16914,3 +16914,33 @@ msgstr "切换高亮"
 
 msgid "A press of the Highlight key lights the signs, outlines the characters and labels the ground items until the next press, instead of while it is held. Stealing, looting and picking locks still need the key held."
 msgstr "按一次高亮键即可点亮招牌、描边角色并标出地上的物品，直到再次按下，而不必一直按住。偷窃、搜刮和撬锁仍需按住该键。"
+
+msgid "Impostor vegetation"
+msgstr "远景替身：植被"
+
+msgid "Impostor rocks"
+msgstr "远景替身：岩石"
+
+msgid "Impostor ruins"
+msgstr "远景替身：遗迹"
+
+msgid "Impostor debris"
+msgstr "远景替身：残骸"
+
+msgid "Impostor resources"
+msgstr "远景替身：资源"
+
+msgid "Draw distant trees, plants and bushes as baked billboards. Off: keep full 3D vegetation meshes."
+msgstr "将远处的树木、植物和灌木绘制为预烘焙公告板。关闭：保留完整的 3D 植被网格。"
+
+msgid "Draw distant rocks and natural formations as baked billboards. Off: keep full 3D rock meshes."
+msgstr "将远处的岩石和自然地貌绘制为预烘焙公告板。关闭：保留完整的 3D 岩石网格。"
+
+msgid "Draw distant ruined building meshes as baked billboards. Off: keep full 3D ruin meshes."
+msgstr "将远处的废墟建筑网格绘制为预烘焙公告板。关闭：保留完整的 3D 遗迹网格。"
+
+msgid "Draw distant debris, wrecks and scenery clutter as baked billboards. Off: keep full 3D debris meshes."
+msgstr "将远处的残骸、碎片和场景杂物绘制为预烘焙公告板。关闭：保留完整的 3D 残骸网格。"
+
+msgid "Draw distant mineable resource nodes as baked billboards. Off: keep full 3D resource meshes."
+msgstr "将远处可开采的资源节点绘制为预烘焙公告板。关闭：保留完整的 3D 资源网格。"

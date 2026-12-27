@@ -16110,3 +16110,33 @@ msgstr "ハイライトを切り替え"
 
 msgid "A press of the Highlight key lights the signs, outlines the characters and labels the ground items until the next press, instead of while it is held. Stealing, looting and picking locks still need the key held."
 msgstr "ハイライトキーを押し続ける代わりに、一度押すと次に押すまで看板を照らし、キャラクターを縁取り、地面のアイテムに名前を表示します。盗み、略奪、鍵開けには引き続きキーを押し続ける必要があります。"
+
+msgid "Impostor vegetation"
+msgstr "インポスター：植生"
+
+msgid "Impostor rocks"
+msgstr "インポスター：岩"
+
+msgid "Impostor ruins"
+msgstr "インポスター：遺跡"
+
+msgid "Impostor debris"
+msgstr "インポスター：瓦礫"
+
+msgid "Impostor resources"
+msgstr "インポスター：資源"
+
+msgid "Draw distant trees, plants and bushes as baked billboards. Off: keep full 3D vegetation meshes."
+msgstr "遠くの木や植物、茂みをベイク済みビルボードで描画します。オフ：植生の完全な3Dメッシュを維持します。"
+
+msgid "Draw distant rocks and natural formations as baked billboards. Off: keep full 3D rock meshes."
+msgstr "遠くの岩や地形構造をベイク済みビルボードで描画します。オフ：岩の完全な3Dメッシュを維持します。"
+
+msgid "Draw distant ruined building meshes as baked billboards. Off: keep full 3D ruin meshes."
+msgstr "遠くの廃墟建物をベイク済みビルボードで描画します。オフ：遺跡の完全な3Dメッシュを維持します。"
+
+msgid "Draw distant debris, wrecks and scenery clutter as baked billboards. Off: keep full 3D debris meshes."
+msgstr "遠くの瓦礫や残骸、背景小物をベイク済みビルボードで描画します。オフ：瓦礫の完全な3Dメッシュを維持します。"
+
+msgid "Draw distant mineable resource nodes as baked billboards. Off: keep full 3D resource meshes."
+msgstr "遠くの採掘可能な資源ノードをベイク済みビルボードで描画します。オフ：資源の完全な3Dメッシュを維持します。"

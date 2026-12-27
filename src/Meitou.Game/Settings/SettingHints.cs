@@ -207,6 +207,11 @@ static class SettingHints
         "Interactive grass" => "Grass parts and bends away under nearby characters and animals, then springs back.",
         WorldFrame.NearTreeFadeSwitch => "Trees within the fade distance of the camera fade out round the middle of the view (off by default in "
             + "photo mode). Off: as the original.",
+        WorldFrame.ImpostorVegetationSwitch => "Draw distant trees, plants and bushes as baked billboards. Off: keep full 3D vegetation meshes.",
+        WorldFrame.ImpostorRocksSwitch => "Draw distant rocks and natural formations as baked billboards. Off: keep full 3D rock meshes.",
+        WorldFrame.ImpostorRuinsSwitch => "Draw distant ruined building meshes as baked billboards. Off: keep full 3D ruin meshes.",
+        WorldFrame.ImpostorDebrisSwitch => "Draw distant debris, wrecks and scenery clutter as baked billboards. Off: keep full 3D debris meshes.",
+        WorldFrame.ImpostorResourcesSwitch => "Draw distant mineable resource nodes as baked billboards. Off: keep full 3D resource meshes.",
         "Metal on buildings" => "Plate, tanks and machinery read as metal; rust and paint stay matte.",
         "Glass bottles" => "Sake and rum bottles look like glass: they bend and tint what is behind them, catch reflections and show the drink inside.",
         "Blood on weapons and gear" => "Blades keep the blood of what they wound and dry dark; armour and clothing show the wounds under them.",

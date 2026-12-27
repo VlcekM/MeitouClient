@@ -16114,3 +16114,33 @@ msgstr "Підсвічування перемиканням"
 
 msgid "A press of the Highlight key lights the signs, outlines the characters and labels the ground items until the next press, instead of while it is held. Stealing, looting and picking locks still need the key held."
 msgstr "Одне натискання клавіші підсвічування освітлює вивіски, обводить персонажів і підписує предмети на землі до наступного натискання, а не лише поки її утримують. Для крадіжки, грабунку і зламування замків клавішу й далі треба утримувати."
+
+msgid "Impostor vegetation"
+msgstr "Імпостори: рослинність"
+
+msgid "Impostor rocks"
+msgstr "Імпостори: скелі"
+
+msgid "Impostor ruins"
+msgstr "Імпостори: руїни"
+
+msgid "Impostor debris"
+msgstr "Імпостори: уламки"
+
+msgid "Impostor resources"
+msgstr "Імпостори: ресурси"
+
+msgid "Draw distant trees, plants and bushes as baked billboards. Off: keep full 3D vegetation meshes."
+msgstr "Малювати далекі дерева, рослини й кущі як запечені білборди. Вимк.: залишати повні 3D-моделі рослинності."
+
+msgid "Draw distant rocks and natural formations as baked billboards. Off: keep full 3D rock meshes."
+msgstr "Малювати далекі камені та скельні утворення як запечені білборди. Вимк.: залишати повні 3D-моделі скель."
+
+msgid "Draw distant ruined building meshes as baked billboards. Off: keep full 3D ruin meshes."
+msgstr "Малювати далекі зруйновані будівлі як запечені білборди. Вимк.: залишати повні 3D-моделі руїн."
+
+msgid "Draw distant debris, wrecks and scenery clutter as baked billboards. Off: keep full 3D debris meshes."
+msgstr "Малювати далекі уламки, рештки й дрібний декор як запечені білборди. Вимк.: залишати повні 3D-моделі уламків."
+
+msgid "Draw distant mineable resource nodes as baked billboards. Off: keep full 3D resource meshes."
+msgstr "Малювати далекі поклади ресурсів як запечені білборди. Вимк.: залишати повні 3D-моделі ресурсів."

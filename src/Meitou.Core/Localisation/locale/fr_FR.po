@@ -16118,3 +16118,33 @@ msgstr "Surbrillance à bascule"
 
 msgid "A press of the Highlight key lights the signs, outlines the characters and labels the ground items until the next press, instead of while it is held. Stealing, looting and picking locks still need the key held."
 msgstr "Un appui sur la touche de surbrillance éclaire les panneaux, entoure les personnages et étiquette les objets au sol jusqu'à l'appui suivant, au lieu de tant qu'elle est maintenue. Voler, piller et crocheter les serrures demandent toujours la touche maintenue."
+
+msgid "Impostor vegetation"
+msgstr "Impostors : végétation"
+
+msgid "Impostor rocks"
+msgstr "Impostors : rochers"
+
+msgid "Impostor ruins"
+msgstr "Impostors : ruines"
+
+msgid "Impostor debris"
+msgstr "Impostors : débris"
+
+msgid "Impostor resources"
+msgstr "Impostors : ressources"
+
+msgid "Draw distant trees, plants and bushes as baked billboards. Off: keep full 3D vegetation meshes."
+msgstr "Affiche les arbres, plantes et buissons lointains en billboards précalculés. Désactivé : conserve les maillages 3D complets de la végétation."
+
+msgid "Draw distant rocks and natural formations as baked billboards. Off: keep full 3D rock meshes."
+msgstr "Affiche les rochers et formations naturelles lointains en billboards précalculés. Désactivé : conserve les maillages 3D complets des rochers."
+
+msgid "Draw distant ruined building meshes as baked billboards. Off: keep full 3D ruin meshes."
+msgstr "Affiche les bâtiments en ruines lointains en billboards précalculés. Désactivé : conserve les maillages 3D complets des ruines."
+
+msgid "Draw distant debris, wrecks and scenery clutter as baked billboards. Off: keep full 3D debris meshes."
+msgstr "Affiche les débris, épaves et détails lointains en billboards précalculés. Désactivé : conserve les maillages 3D complets des débris."
+
+msgid "Draw distant mineable resource nodes as baked billboards. Off: keep full 3D resource meshes."
+msgstr "Affiche les gisements de ressources lointains en billboards précalculés. Désactivé : conserve les maillages 3D complets des ressources."

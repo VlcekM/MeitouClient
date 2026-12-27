@@ -14,7 +14,20 @@ sealed class FoliageMeshAsset
     /// <summary>
     /// The mesh record.
     /// </summary>
-    public required FoliageMesh Mesh;
+    public required FoliageMesh Mesh
+    {
+        get;
+        init
+        {
+            field = value;
+            ImpostorGroup = ImpostorGroupSettings.Classify(value);
+        }
+    }
+
+    /// <summary>
+    /// The impostor group (<see cref="ImpostorGroupSettings.Classify"/>), cached from <see cref="Mesh"/>.
+    /// </summary>
+    public ImpostorGroup ImpostorGroup { get; private init; }
 
     /// <summary>
     /// Its meshes are welded (<see cref="MeshWeld"/>, as it was when the decode began): its LOD levels must be made from the same vertices.

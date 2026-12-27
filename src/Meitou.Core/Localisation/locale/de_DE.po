@@ -16119,3 +16119,33 @@ msgstr "Hervorhebung umschalten"
 
 msgid "A press of the Highlight key lights the signs, outlines the characters and labels the ground items until the next press, instead of while it is held. Stealing, looting and picking locks still need the key held."
 msgstr "Ein Druck auf die Hervorhebungstaste beleuchtet die Schilder, umrandet die Figuren und beschriftet die Gegenstände am Boden bis zum nächsten Druck, statt nur solange sie gehalten wird. Stehlen, Plündern und Schlossknacken brauchen weiterhin die gehaltene Taste."
+
+msgid "Impostor vegetation"
+msgstr "Impostor-Vegetation"
+
+msgid "Impostor rocks"
+msgstr "Impostor-Felsen"
+
+msgid "Impostor ruins"
+msgstr "Impostor-Ruinen"
+
+msgid "Impostor debris"
+msgstr "Impostor-Trümmer"
+
+msgid "Impostor resources"
+msgstr "Impostor-Ressourcen"
+
+msgid "Draw distant trees, plants and bushes as baked billboards. Off: keep full 3D vegetation meshes."
+msgstr "Entfernte Bäume, Pflanzen und Büsche als vorgebackene Billboards zeichnen. Aus: vollständige 3D-Vegetationsmodelle beibehalten."
+
+msgid "Draw distant rocks and natural formations as baked billboards. Off: keep full 3D rock meshes."
+msgstr "Entfernte Felsen und natürliche Formationen als vorgebackene Billboards zeichnen. Aus: vollständige 3D-Felsmodelle beibehalten."
+
+msgid "Draw distant ruined building meshes as baked billboards. Off: keep full 3D ruin meshes."
+msgstr "Entfernte Ruinengebäude als vorgebackene Billboards zeichnen. Aus: vollständige 3D-Ruinenmodelle beibehalten."
+
+msgid "Draw distant debris, wrecks and scenery clutter as baked billboards. Off: keep full 3D debris meshes."
+msgstr "Entfernte Trümmer, Wracks und Kleindetails als vorgebackene Billboards zeichnen. Aus: vollständige 3D-Trümmermodelle beibehalten."
+
+msgid "Draw distant mineable resource nodes as baked billboards. Off: keep full 3D resource meshes."
+msgstr "Entfernte abbaubare Rohstoffvorkommen als vorgebackene Billboards zeichnen. Aus: vollständige 3D-Rohstoffmodelle beibehalten."
