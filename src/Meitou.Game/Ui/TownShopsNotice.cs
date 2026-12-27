@@ -91,7 +91,7 @@ sealed class TownShopsNotice(PlayerInterface player)
     public void Poll()
     {
         var snapshot = player.Session.CurrentSnapshot;
-        int town = TownOfViewer(snapshot);
+        int town = snapshot.Viewer.Mode == Simulation.Player.PlayerMode.FreeClans ? TownOfViewer(snapshot) : 0;
         if (town != _town)
         {
             _town = town;

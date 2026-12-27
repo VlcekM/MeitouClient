@@ -15970,3 +15970,15 @@ msgstr "Altre postazioni"
 
 msgid "Queue: {1,num}"
 msgstr "Coda: {1,num}"
+
+msgid "Base game: {1}"
+msgstr "Gioco base: {1}"
+
+msgid "Blank"
+msgstr "Vuoto"
+
+msgid "Maximum number of melee attackers who can attack a boss at once (0: as in the game)."
+msgstr "Numero massimo di attaccanti in mischia che possono attaccare un boss contemporaneamente (0: come nel gioco)."
+
+msgid "Toggle map layers and pin categories (own, custom pins, pings, roads)."
+msgstr "Attiva o disattiva i livelli della mappa e le categorie di segnaposto (propri, segnaposto personalizzati, ping, strade)."

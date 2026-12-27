@@ -15,8 +15,8 @@ namespace Meitou.Simulation.Population;
 /// short of generic bar squads and clears once all counts are full or replenished.</item>
 /// <item>A squad whose template picks its recruit from a <c>choosefrom list</c> (a recruit and the bar patrons with it, as the Empire's) is short
 /// once that pick is gone: the patrons left behind cannot be hired, so the squad gets a new recruit instead of counting as full.</item>
-/// <item>Templates naming any unique character (<c>unique</c> flag on a leader or squad member) are skipped so unique recruits remain governed by
-/// <see cref="BossRespawn"/>.</item>
+/// <item>Animal-only templates (such as Lost Town's Megacrab or farm animals) and templates naming any unique character or animal (<c>unique</c>
+/// flag across leader, squad, squad2, animals or animals2) are skipped so unique recruits remain governed by <see cref="BossRespawn"/>.</item>
 /// </list>
 /// Runs on the population's roam check, serial.
 /// </summary>
@@ -96,7 +96,7 @@ internal sealed class BarRecruitRespawn(PopulationSystem population, PopulationD
         Dictionary<string, SquadTemplate>? generic = null;
         foreach (var entry in barEntries)
         {
-            if (data.Db.Find(entry.Id) is not { } record || !SquadFactory.IsTemplate(record) || HasUnique(record)) continue;
+            if (data.Db.Find(entry.Id) is not { } record || !IsGenericBarTemplate(record)) continue;
 
             (generic ??= new(StringComparer.Ordinal))[record.StringId] = TemplateOf(record);
         }
@@ -189,7 +189,7 @@ internal sealed class BarRecruitRespawn(PopulationSystem population, PopulationD
 
         for (int e = 0; e < barEntries.Count; e++)
         {
-            if (data.Db.Find(barEntries[e].Id) is not { } record || !SquadFactory.IsTemplate(record) || HasUnique(record)) continue;
+            if (data.Db.Find(barEntries[e].Id) is not { } record || !IsGenericBarTemplate(record)) continue;
 
             int target = PopulationSystem.BarCount(barEntries[e].V0, barEntries[e].V1, world.Seed,
                 Rng.Mix(SeedSalts.BarSquad ^ (ulong)site.Index << 40 ^ (ulong)e << 20 ^ 0xFFFFF));
@@ -348,13 +348,34 @@ internal sealed class BarRecruitRespawn(PopulationSystem population, PopulationD
     }
 
     /// <summary>
-    /// Whether squad template <paramref name="record"/> names any unique character or animal in its leader or squad lists.
+    /// Whether <paramref name="record"/> is a generic non-unique bar squad template with character entries eligible for bar recruit management.
+    /// </summary>
+    bool IsGenericBarTemplate(GameRecord record) => SquadFactory.IsTemplate(record) && !HasUnique(record) && HasCharacters(record);
+
+    /// <summary>
+    /// Whether squad template <paramref name="record"/> spawns any non-animal characters (leader, squad, squad2, or choosefrom list). Animal-only
+    /// bar squads (such as Lost Town's Megacrab or farm animals) are not bar recruits and must never replenish here.
+    /// </summary>
+    bool HasCharacters(GameRecord record)
+    {
+        var template = TemplateOf(record);
+        return template.Leader is not null || template.Squad.Count > 0 || template.Squad2.Count > 0
+            || template.NumRandomChars > 0 && template.ChooseFrom.Count > 0;
+    }
+
+    /// <summary>
+    /// Whether squad template <paramref name="record"/> names any unique character or animal in its leader, squad, squad2, animals or animals2
+    /// lists.
     /// </summary>
     bool HasUnique(GameRecord record)
     {
         if (_hasUnique.TryGetValue(record.StringId, out bool cached)) return cached;
 
-        bool unique = AnyUnique(record.GetReferences("leader")) || AnyUnique(record.GetReferences("squad"));
+        bool unique = AnyUnique(record.GetReferences("leader"))
+            || AnyUnique(record.GetReferences("squad"))
+            || AnyUnique(record.GetReferences("squad2"))
+            || AnyUnique(record.GetReferences("animals"))
+            || AnyUnique(record.GetReferences("animals2"));
         _hasUnique[record.StringId] = unique;
         return unique;
     }

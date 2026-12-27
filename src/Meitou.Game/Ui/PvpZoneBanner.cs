@@ -89,7 +89,8 @@ sealed class PvpZoneBanner(PlayerInterface player)
             return;
         }
 
-        string spec = player.Session.CurrentSnapshot.Rules.PvpZone;
+        var snapshot = player.Session.CurrentSnapshot;
+        string spec = snapshot.Viewer.Mode == Simulation.Player.PlayerMode.FreeClans ? snapshot.Rules.PvpZone : "";
         if (string.IsNullOrWhiteSpace(spec))
         {
             Reset();

@@ -34,7 +34,7 @@ static class SlaveEscape
         foreach (int s in table.AnyBitSlots(ColdColumn.SlaveState, 3))
         {
             if (!table.Next[s].Alive || table.Cold(s) is not { SlaveMaster: >= 0 } c) continue;
-            if (world.Settings.Server?.FreeOrphanedSlaves == true && Orphaned(world, c))
+            if (world.Settings.Server?.FreeOrphanedSlavesFor(world.Players.Mode) == true && Orphaned(world, c))
             {
                 FixtureRegistry.FreeSlave(world, s, c);
                 continue;

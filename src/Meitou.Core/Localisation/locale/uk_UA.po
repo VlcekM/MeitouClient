@@ -15966,3 +15966,15 @@ msgstr "Інші верстати"
 
 msgid "Queue: {1,num}"
 msgstr "Черга: {1,num}"
+
+msgid "Base game: {1}"
+msgstr "Базова гра: {1}"
+
+msgid "Blank"
+msgstr "Порожньо"
+
+msgid "Maximum number of melee attackers who can attack a boss at once (0: as in the game)."
+msgstr "Максимальна кількість бійців ближнього бою, які можуть атакувати боса одночасно (0: як у грі)."
+
+msgid "Toggle map layers and pin categories (own, custom pins, pings, roads)."
+msgstr "Перемикати шари карти й категорії міток (власні, власні мітки, сигнали, дороги)."

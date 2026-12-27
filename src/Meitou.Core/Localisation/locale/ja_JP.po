@@ -15962,3 +15962,15 @@ msgstr "その他の作業台"
 
 msgid "Queue: {1,num}"
 msgstr "キュー: {1,num}"
+
+msgid "Base game: {1}"
+msgstr "ベースゲーム: {1}"
+
+msgid "Blank"
+msgstr "空白"
+
+msgid "Maximum number of melee attackers who can attack a boss at once (0: as in the game)."
+msgstr "1体のボスを同時に近接攻撃できる最大人数（0: 通常と同じ）。"
+
+msgid "Toggle map layers and pin categories (own, custom pins, pings, roads)."
+msgstr "マップのレイヤーとピン表示を切り替えます（自勢力、カスタムピン、ピン通知、道路）。"

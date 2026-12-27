@@ -222,7 +222,8 @@ internal static class FactionProperties
                 terms = HouseReturns.Quote(world, data, faction, entry.Id);
 
             long value = 0;
-            if (world.Settings.Server is not null && data is not null && entry.Kind == FactionPropertyKind.TownHouse)
+            if (world.Settings.Server?.TownPropertyUpkeepFor(world.Players.Mode) > 0 && data is not null
+                && entry.Kind == FactionPropertyKind.TownHouse)
                 value = PropertyUpkeep.Assessment(world, data, faction, entry.Id);
 
             if (terms is not null || amounts is not null || value > 0)

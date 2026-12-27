@@ -282,6 +282,10 @@ public sealed partial class World : IDisposable
     /// The ragdoll system (null: none).
     /// </summary>
     Ragdolls.IRagdollSource? _ragdolls;
+    /// <summary>
+    /// Resolved PvP zone configured for Clans servers; null outside a server or when disabled.
+    /// </summary>
+    readonly Factions.PvpZone? _pvpZone;
 
     /// <summary>
     /// A world of <paramref name="settings"/> over <paramref name="walkability"/> running <paramref name="systems"/> in order, on
@@ -310,7 +314,7 @@ public sealed partial class World : IDisposable
         _production = this._systems.OfType<Production.ProductionSystem>().FirstOrDefault();
         if (_production is not null) Furniture.Configure(_production.Database, _production.Furniture);
         Maps.Biomes = this._systems.OfType<Population.PopulationSystem>().FirstOrDefault()?.Data.Biomes;
-        PvpZone = settings.Server is { } server ? Factions.PvpZone.Resolve(server.PvpZone, Maps.Biomes) : null;
+        _pvpZone = settings.Server is { } server ? Factions.PvpZone.Resolve(server.PvpZone, Maps.Biomes) : null;
         _dialogues = this._systems.OfType<Dialogue.IDialogueSource>().FirstOrDefault();
         _ragdolls = this._systems.OfType<Ragdolls.IRagdollSource>().FirstOrDefault();
         _hookHolders =
@@ -918,11 +922,11 @@ public sealed partial class World : IDisposable
     /// </summary>
     public float BossGuardRespawnHours => Settings.Server?.BossGuardRespawnHours ?? 0;
     /// <summary>
-    /// Whether the landlord system is on (Meitou, on unless the server's <c>--no-landlords</c>; docs/simulation.md "Eminent domain"): houses of
-    /// outposts held apart from their outpost (<see cref="Construction.PropertyScope.PlotRefOf"/>), eminent domain
+    /// Whether the landlord system is on (Meitou, Clans only, on unless the server's <c>--no-landlords</c>; docs/simulation.md "Eminent domain"):
+    /// houses of outposts held apart from their outpost (<see cref="Construction.PropertyScope.PlotRefOf"/>), eminent domain
     /// (<see cref="Construction.HouseReclaims"/>) and renting (<see cref="Construction.HouseLeases"/>).
     /// </summary>
-    public bool Landlords => Settings.Server?.NoLandlords != true;
+    public bool Landlords => Players.Mode == PlayerMode.FreeClans && Settings.Server?.NoLandlords != true;
 
     /// <summary>
     /// Whether hidden equipment slots only hide gear for the owning faction's own view (<see cref="ServerScaling.LocalHiddenSlots"/>).
@@ -935,9 +939,9 @@ public sealed partial class World : IDisposable
     public bool PvpHiddenSlots => Settings.Server is { LocalHiddenSlots: false, SharedHiddenSlots: false };
 
     /// <summary>
-    /// The server's equipment dye mode (<see cref="ServerScaling.DyeAllGear"/>); null outside a server.
+    /// The server's equipment dye mode (<see cref="ServerScaling.DyeAllGearFor"/>); null outside a server.
     /// </summary>
-    public Data.Gameplay.GearDyeMode? ServerDyeAllGear => Settings.Server?.DyeAllGear;
+    public Data.Gameplay.GearDyeMode? ServerDyeAllGear => Settings.Server?.DyeAllGearFor(Players.Mode);
 
     /// <summary>
     /// The registers of tracked item copies items leaving the world are told to (<see cref="Trading.ItemsGone"/>), made at the first.
@@ -965,9 +969,10 @@ public sealed partial class World : IDisposable
         SystemOf<Bodies.BodySystem>()?.Options is { } bodies ? (bedroll ? bodies.BedrollHealRate : bodies.BedHealRate) : 1;
 
     /// <summary>
-    /// The server's PvP zone (<see cref="ServerScaling.PvpZone"/>, Meitou, <c>--pvp-zone</c>; docs/simulation.md "PvP zone"); null without one.
+    /// The server's PvP zone (<see cref="ServerScaling.PvpZone"/>, Meitou, <c>--pvp-zone</c>, Clans only; docs/simulation.md "PvP zone"); null
+    /// without one or outside Clans mode.
     /// </summary>
-    public Factions.PvpZone? PvpZone { get; }
+    public Factions.PvpZone? PvpZone => Players.Mode == PlayerMode.FreeClans ? _pvpZone : null;
     /// <summary>
     /// Meitou's lost blueprint recovery: the copies and sites it tracks, restored under the server's <see cref="BlueprintRecoveryDays"/>
     /// (docs/game/loot-recovery.md).

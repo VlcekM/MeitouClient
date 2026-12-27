@@ -122,9 +122,13 @@ internal sealed class MeitouHostMenuWindow
     {
         float modeH = (MeitouServerPlate.LabelHeight + FieldHeight + 40f) * s;
         DrawMode(canvas, menu, r with { Height = modeH }, s);
-        DrawMutualWar(canvas, menu, r with { Y = r.Y + modeH + 12f * s, Height = modeH }, s);
+        float playersY = r.Y + modeH + 12f * s;
+        if (menu.MutualWarOffered)
+        {
+            DrawMutualWar(canvas, menu, r with { Y = playersY, Height = modeH }, s);
+            playersY += modeH + 12f * s;
+        }
 
-        float playersY = r.Y + 2 * (modeH + 12f * s);
         var playersR = MeitouServerPlate.DrawLabel(canvas, Loc.Tr("Players"), r with { Y = playersY }, s) with { Height = FieldHeight * s };
         if (canvas.ForgedButton(IdPlayers, playersR, Loc.Tr("Players"), fontSize: 12f)) menu.OpenPlayers();
 
@@ -158,18 +162,16 @@ internal sealed class MeitouHostMenuWindow
     static PlayerMode ModeAt(int index) => index == 1 ? PlayerMode.FreeClans : PlayerMode.SharedCoop;
 
     /// <summary>
-    /// The mutual war switch, with what it means under it; greyed in co-op, whose one faction has nobody to be at war with.
+    /// The mutual war switch (Clans mode only), with what it means under it.
     /// </summary>
     static void DrawMutualWar(KitCanvas canvas, HostMenuWindow menu, UiRect r, float s)
     {
         var fieldR = MeitouServerPlate.DrawLabel(canvas, Loc.Tr("Mutual war"), r, s) with { Height = FieldHeight * s };
         int current = menu.MutualWar ? 1 : 0;
-        int chosen = canvas.SegmentedSwitch(IdMutualWar, fieldR, [Loc.Tr("Off"), Loc.Tr("On")], current, _ => !menu.MutualWarOffered);
+        int chosen = canvas.SegmentedSwitch(IdMutualWar, fieldR, [Loc.Tr("Off"), Loc.Tr("On")], current);
         if (chosen != current) menu.SetMutualWar(chosen == 1);
 
-        string meaning = menu.MutualWarOffered
-            ? Loc.Tr("A war needs both factions to declare it; factions not at war cannot attack or rob each other.")
-            : Loc.Tr(ServerRules.ClansOnlyText);
+        string meaning = Loc.Tr("A war needs both factions to declare it; factions not at war cannot attack or rob each other.");
         var meaningR = new UiRect(r.X, fieldR.Y + fieldR.Height + 6f * s, r.Width, 32f * s);
         MeitouServerPlate.DrawWrapped(canvas, meaning, meaningR, 11f * s, canvas.Tokens.GreyedBright);
     }

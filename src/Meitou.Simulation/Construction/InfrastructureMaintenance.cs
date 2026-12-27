@@ -103,7 +103,7 @@ sealed class InfrastructureMaintenance
         if (dismantleDays > 0)
             DismantleAbandonedBuildings(world, now, dismantleDays);
 
-        if (rules.RemoveEmptyOutposts)
+        if (rules.RemoveEmptyOutpostsFor(mode))
             RemoveEmptyOutposts(world, now);
     }
 

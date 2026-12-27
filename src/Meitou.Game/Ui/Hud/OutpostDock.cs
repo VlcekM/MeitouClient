@@ -147,7 +147,8 @@ internal sealed class OutpostDock
 
         var snapshot = player.Session.CurrentSnapshot;
         bool own = town.Number > 0 && town.Owner == player.Viewer.Faction;
-        bool showTradeVis = town.Number > 0 && player.Chat.OnServer && !snapshot.Viewer.NoPlayerShops;
+        bool showTradeVis = town.Number > 0 && player.Chat.OnServer
+            && snapshot.Viewer.Mode == Simulation.Player.PlayerMode.FreeClans && !snapshot.Viewer.NoPlayerShops;
         bool showAllyBuild = ShowAllyBuild(player, snapshot, town);
         var modLines = player.HasModTownLines ? player.ModTownLines(town, own, snapshot) : [];
         if (!placement.Collapsed) RefreshEvents(player);

@@ -15962,3 +15962,15 @@ msgstr "기타 작업대"
 
 msgid "Queue: {1,num}"
 msgstr "대기열: {1,num}"
+
+msgid "Base game: {1}"
+msgstr "기본 게임: {1}"
+
+msgid "Blank"
+msgstr "비어 있음"
+
+msgid "Maximum number of melee attackers who can attack a boss at once (0: as in the game)."
+msgstr "보스 한 명을 동시에 근접 공격할 수 있는 최대 인원 (0: 기본 게임과 동일)."
+
+msgid "Toggle map layers and pin categories (own, custom pins, pings, roads)."
+msgstr "지도 레이어 및 핀 분류를 전환합니다(내 캐릭터, 사용자 핀, 핑, 도로)."

@@ -16766,3 +16766,15 @@ msgstr "其他工作台"
 
 msgid "Queue: {1,num}"
 msgstr "队列：{1,num}"
+
+msgid "Base game: {1}"
+msgstr "原版游戏：{1}"
+
+msgid "Blank"
+msgstr "留空"
+
+msgid "Maximum number of melee attackers who can attack a boss at once (0: as in the game)."
+msgstr "可同时近战攻击一名首领的最大人数（0：与原版相同）。"
+
+msgid "Toggle map layers and pin categories (own, custom pins, pings, roads)."
+msgstr "切换地图图层和标记类别（己方、自定义标记、战术信号、道路）。"

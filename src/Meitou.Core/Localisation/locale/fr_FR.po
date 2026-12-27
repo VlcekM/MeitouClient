@@ -15970,3 +15970,15 @@ msgstr "Autres postes"
 
 msgid "Queue: {1,num}"
 msgstr "File : {1,num}"
+
+msgid "Base game: {1}"
+msgstr "Jeu de base : {1}"
+
+msgid "Blank"
+msgstr "Vide"
+
+msgid "Maximum number of melee attackers who can attack a boss at once (0: as in the game)."
+msgstr "Nombre maximal d'attaquants en mêlée pouvant attaquer un boss à la fois (0 : comme dans le jeu)."
+
+msgid "Toggle map layers and pin categories (own, custom pins, pings, roads)."
+msgstr "Afficher ou masquer les calques de la carte et les catégories de repères (personnages, repères personnalisés, pings, routes)."
