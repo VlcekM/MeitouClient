@@ -311,7 +311,7 @@ its combat logout timer (`ServerScaling.LogoutSeconds`, 60 game seconds from lea
 faction fights it, and none that regards it as an enemy aims its task at it or shares its place (`SightMap.SharePlace`: same building, both outdoors, or either on a roof) within 500 (`SightMap.IndoorSight`; an unattended character threatens only whom it
 fights, so logged-off clans do not hold each other, and a prisoner or carried character threatens nobody, so captives and bounties do not hold players). A client's leave and exit dialogs warn, and ask for confirmation, when any of its characters would stay: worked out
 once as the dialog opens (`LeaveCheck`, `IServerJoin.CharactersStayOnLeave`) from what the client shows, with the timer from `WorldRules.LogoutSeconds`, so an enemy
-it was not sent (away from the camera) or a fight before it connected is not counted. Leaving, a character gets out of bed and drops a carried player. A carried NPC
+it was not sent (away from the camera) or a fight before it connected is not counted. Leaving, a character gets out of bed and drops a carried player from another faction or squad. A carried NPC or same-squad player character
 leaves and returns on its shoulder. A reciprocal NPC carry also follows the carrier's offline freeze. The suspended NPC keeps its squad loaded
 so storage cannot discard its membership. No seat selects a departed character.
 A departed character (`CharacterCold.Departed`) stays in the table and its squad, is suspended every tick as a held clan's
