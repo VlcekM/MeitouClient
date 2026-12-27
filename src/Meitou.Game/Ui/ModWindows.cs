@@ -49,6 +49,7 @@ sealed class ModWindows(PlayerInterface player)
 
         try
         {
+            b.ShownTabNumbers = true;
             var bind = new UiWindowBind(b, new Vector2(player.Width, player.Height), player.UiScale, v => HudPanels.SpeedText(v, player.SpeedUnit))
             {
                 ItemCell = player.InventoryCell / player.UiScale,

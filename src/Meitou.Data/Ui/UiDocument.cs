@@ -91,9 +91,14 @@ public sealed partial class UiBindings
     /// </summary>
     public Dictionary<string, UiRect> LocalPositions { get; } = new(StringComparer.Ordinal);
     /// <summary>
-    /// The selected tab of each TabControl, by widget name; 0 when unset.
+    /// The selected tab of each TabControl, by widget name; 0 when unset. A tab's number is its page's place in the layout, hidden pages counted, or
+    /// its place among those shown (<see cref="ShownTabNumbers"/>).
     /// </summary>
     public Dictionary<string, int> SelectedTabs { get; } = new(StringComparer.Ordinal);
+    /// <summary>
+    /// Whether tabs are numbered among those shown, as code mods' windows are promised (docs/modding.md "Mod windows").
+    /// </summary>
+    public bool ShownTabNumbers { get; set; }
     /// <summary>
     /// A TabControl whose buttons are made at run time (one per player squad): their captions; the selected button shows the first page (MyGUI adds
     /// TabItems so).
@@ -179,14 +184,15 @@ public static partial class MyGuiPresentation
             var childClip = props.GetValueOrDefault("Clipped") == "false" ? clip : bounds.Intersect(clip);
             if (w.Type == "TabControl")
             {
-                var pages = w.Children.Where(c => c.Type == "TabItem" && !bindings.Hidden.Contains(c.Name) && !bindings.HiddenWidgets.Contains(c))
-                    .ToArray();
+                var pages = ShownPages(w, bindings);
                 var captions = bindings.TabCaptions.GetValueOrDefault(w.Name);
                 int buttons = captions?.Count ?? pages.Length;
-                int selected = Math.Clamp(bindings.SelectedTabs.GetValueOrDefault(w.Name), 0, Math.Max(0, buttons - 1));
+                int chosen = bindings.SelectedTabs.GetValueOrDefault(w.Name);
+                if (captions is null) chosen = Math.Max(Array.FindLastIndex(pages, p => p.Tab <= chosen), 0);
+                int selected = Math.Clamp(chosen, 0, Math.Max(0, buttons - 1));
                 foreach (var child in w.Children.Where(c => c.Type != "TabItem")) Visit(child, self, childClip, enabled, alpha);
                 AddTabButtons(result, bindings, w, props, bounds, clip, pages, captions, buttons, selected, enabled);
-                if (pages.Length > 0) Visit(pages[captions is null ? selected : 0], bounds, childClip, enabled, alpha);
+                if (pages.Length > 0) Visit(pages[captions is null ? selected : 0].Page, bounds, childClip, enabled, alpha);
             }
             // An ItemBox scrolls like a ScrollView (MyGUI 3.2 ItemBox derives ScrollViewBase): its bars show only when a bound canvas overflows the
             // client.
@@ -428,12 +434,23 @@ public static partial class MyGuiPresentation
         c.Properties.GetValueOrDefault("TemplateOwner") == owner && c.Properties.GetValueOrDefault("TemplatePart") == part;
 
     /// <summary>
-    /// A TabControl's buttons: in the skin's HeaderPlace (MyGUI's TabControl part), ButtonWidth (at the template scale) wide unless
-    /// ButtonAutoWidth. The selected tab is Checked, not a fixed State, so the painter shows the skin's hover and pushed states (amber caption
-    /// under the mouse).
+    /// The pages of a TabControl that are not hidden, each with its tab's number: the one in the layout, so that a hidden tab leaves the numbers of
+    /// those after it alone, or the one among those shown (<see cref="UiBindings.ShownTabNumbers"/>).
+    /// </summary>
+    static (int Tab, MyGuiWidget Page)[] ShownPages(MyGuiWidget w, UiBindings bindings) =>
+    [
+        .. w.Children.Where(c => c.Type == "TabItem").Select((page, tab) => (tab, page))
+            .Where(p => !bindings.Hidden.Contains(p.page.Name) && !bindings.HiddenWidgets.Contains(p.page))
+            .Select((p, shown) => (bindings.ShownTabNumbers ? shown : p.tab, p.page))
+    ];
+
+    /// <summary>
+    /// A TabControl's buttons, named and numbered by the tab's number (<see cref="ShownPages"/>) or, with captions of its own, by the
+    /// caption's: in the skin's HeaderPlace (MyGUI's TabControl part), ButtonWidth (at the template scale) wide unless ButtonAutoWidth. The selected
+    /// tab is Checked, not a fixed State, so the painter shows the skin's hover and pushed states (amber caption under the mouse).
     /// </summary>
     static void AddTabButtons(List<UiControl> result, UiBindings bindings, MyGuiWidget w, Dictionary<string, string> props, UiRect bounds,
-        UiRect clip, MyGuiWidget[] pages, IReadOnlyList<string>? captions, int buttons, int selected, bool enabled)
+        UiRect clip, (int Tab, MyGuiWidget Page)[] pages, IReadOnlyList<string>? captions, int buttons, int selected, bool enabled)
     {
         var header = result.LastOrDefault(c => IsTemplatePart(c, w.Name, "HeaderPlace"))?.Bounds
             ?? new UiRect(bounds.X, bounds.Y, bounds.Width, 30 * bindings.TemplateScale);
@@ -444,10 +461,11 @@ public static partial class MyGuiPresentation
 
         for (int i = 0; i < buttons; i++)
         {
-            result.Add(new(w.Name + "@tab" + i, "Button", new(header.X + i * tabWidth, header.Y, tabWidth, header.Height),
-                captions?[i] ?? bindings.Coded(w.Name + "@tab" + i)
-                    ?? (pages[i].Properties.GetValueOrDefault("Caption") is { Length: > 0 } tabText ? Loc.TrCaption(tabText) : null)
-                    ?? pages[i].Name, $"mygui:tab:{w.Name}:{i}", "Kenshi_SquadTabButton1Skin", enabled,
+            int tab = captions is null ? pages[i].Tab : i;
+            result.Add(new(w.Name + "@tab" + tab, "Button", new(header.X + i * tabWidth, header.Y, tabWidth, header.Height),
+                captions?[i] ?? bindings.Coded(w.Name + "@tab" + tab)
+                    ?? (pages[i].Page.Properties.GetValueOrDefault("Caption") is { Length: > 0 } tabText ? Loc.TrCaption(tabText) : null)
+                    ?? pages[i].Page.Name, $"mygui:tab:{w.Name}:{tab}", "Kenshi_SquadTabButton1Skin", enabled,
                 TabButtonProperties(props, i == selected),
                 default, Clip: clip));
         }
