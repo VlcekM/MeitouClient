@@ -75,9 +75,10 @@ public sealed unsafe class VulkanPresenter : IDisposable
     /// </summary>
     bool _vsync, _stale = true;
     /// <summary>
-    /// Whether the driver may take the monitor for the window (<see cref="ExclusiveAllowed"/>).
+    /// Whether the driver may take the monitor for the window (<see cref="ExclusiveAllowed"/>), and whether an HDR10 swapchain is asked for
+    /// (<see cref="WantHdr"/>).
     /// </summary>
-    bool _exclusiveAllowed;
+    bool _exclusiveAllowed, _wantHdr;
 
     #endregion
 
@@ -136,9 +137,24 @@ public sealed unsafe class VulkanPresenter : IDisposable
     public GpuTexture? Backbuffer { get; private set; }
 
     /// <summary>
-    /// Asks for an HDR10 swapchain (read at each swapchain creation; needs VK_EXT_swapchain_colorspace, not with <see cref="FrameGeneration"/>).
+    /// Asks for an HDR10 swapchain (read at each swapchain creation; needs VK_EXT_swapchain_colorspace). Kept <c>init</c>-only for API compatibility;
+    /// live toggles go through <see cref="SetWantHdr"/>.
     /// </summary>
-    public bool WantHdr { get; init; }
+    public bool WantHdr
+    {
+        get => _wantHdr;
+        init => _wantHdr = value;
+    }
+
+    /// <summary>
+    /// Updates <see cref="WantHdr"/> at run time and marks the swapchain stale so the next frame recreates it.
+    /// </summary>
+    internal void SetWantHdr(bool value)
+    {
+        if (_wantHdr == value) return;
+        _wantHdr = value;
+        _stale = true;
+    }
 
     /// <summary>
     /// The swapchain is HDR10: the backbuffer is RGBA16F and the host presents PQ pictures (<see cref="UiLayer.CompositeHdr"/>).
@@ -472,12 +488,17 @@ public sealed unsafe class VulkanPresenter : IDisposable
         var formats = new SurfaceFormatKHR[n];
         fixed (SurfaceFormatKHR* pf = formats) surfaceExt.GetPhysicalDeviceSurfaceFormats(pd, surface, ref n, pf);
 
-        // A UNORM format: the backbuffer holds display-ready values already (no sRGB encoding, as GL's default framebuffer did not).
-        var chosen = formats.FirstOrDefault(f => f.Format is Format.B8G8R8A8Unorm or Format.R8G8B8A8Unorm, formats[0]);
+        // A UNORM format in sRGB colour space: the backbuffer holds display-ready values already (no sRGB encoding, as GL's default framebuffer did
+        // not). Filter by sRGB first because VK_EXT_swapchain_colorspace also exposes wide-gamut SDR spaces on the same 8-bit formats.
+        var chosen = formats.FirstOrDefault(f => f.ColorSpace == ColorSpaceKHR.SpaceSrgbNonlinearKhr
+            && f.Format is Format.B8G8R8A8Unorm or Format.R8G8B8A8Unorm);
+        if (chosen.Format == Format.Undefined)
+            chosen = formats.FirstOrDefault(f => f.Format is Format.B8G8R8A8Unorm or Format.R8G8B8A8Unorm, formats[0]);
 
-        // HDR10 where the display offers it (Windows: HDR turned on for that monitor); the SDR format otherwise.
-        var hdr = formats.FirstOrDefault(IsHdr10Format);
-        HdrActive = WantHdr && FrameGeneration is null && hdr.ColorSpace == ColorSpaceKHR.SpaceHdr10ST2084Ext;
+        // HDR10 where the display offers it (Windows: HDR turned on for that monitor); prefer A2B10G10R10 (matches Rgb10A2, FFX and DLSS-G).
+        var hdr = formats.FirstOrDefault(f => f.ColorSpace == ColorSpaceKHR.SpaceHdr10ST2084Ext && f.Format == Format.A2B10G10R10UnormPack32);
+        if (hdr.Format == Format.Undefined) hdr = formats.FirstOrDefault(IsHdr10Format);
+        HdrActive = _wantHdr && hdr.ColorSpace == ColorSpaceKHR.SpaceHdr10ST2084Ext;
         return HdrActive ? hdr : chosen;
     }
 

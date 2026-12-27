@@ -35,29 +35,95 @@ public sealed class UiLayer : IDisposable
         """;
 
     /// <summary>
+    /// Shared Rec.709 gamma-2.2 to BT.2020 ST.2084 PQ helper for HDR10 output (docs/render-post.md "HDR output").
+    /// </summary>
+    const string HdrEncodeGlsl = """
+        vec3 toHdr10Pq(vec3 gamma709, float paperNits)
+        {
+            const float M1 = 0.1593017578125, M2 = 78.84375, C1 = 0.8359375, C2 = 18.8515625, C3 = 18.6875;
+            const mat3 TO_2020 = mat3(0.6274, 0.0691, 0.0164, 0.3293, 0.9195, 0.0880, 0.0433, 0.0114, 0.8956);
+            vec3 linear709 = pow(max(gamma709, 0.0), vec3(2.2));
+            vec3 y = pow(clamp(TO_2020 * linear709 * paperNits / 10000.0, 0.0, 1.0), vec3(M1));
+            return pow((C1 + C2 * y) / (1.0 + C3 * y), vec3(M2));
+        }
+        """;
+
+    /// <summary>
     /// The same composite for HDR output (docs/render-post.md "HDR output"): the picture's gamma undone, paper white placed, BT.2020 primaries, PQ.
     /// </summary>
-    const string HdrFragment = """
+    const string HdrFragment =
+        """
         #version 330 core
         in vec2 vUv;
         out vec4 fragColour;
         uniform sampler2D uUi;
         uniform sampler2D uBack;
         uniform float uPaperNits;
-        vec3 pq(vec3 nits)
-        {
-            const float M1 = 0.1593017578125, M2 = 78.84375, C1 = 0.8359375, C2 = 18.8515625, C3 = 18.6875;
-            vec3 y = pow(clamp(nits / 10000.0, 0.0, 1.0), vec3(M1));
-            return pow((C1 + C2 * y) / (1.0 + C3 * y), vec3(M2));
-        }
+        """ + "\n" + HdrEncodeGlsl + "\n" + """
         void main()
         {
             vec2 uv = vec2(vUv.x, 1.0 - vUv.y);
             vec4 ui = texture(uUi, uv);
             vec3 c = ui.rgb + max(texture(uBack, uv).rgb, 0.0) * (1.0 - ui.a);
-            vec3 linear709 = pow(max(c, 0.0), vec3(2.2));
-            const mat3 TO_2020 = mat3(0.6274, 0.0691, 0.0164, 0.3293, 0.9195, 0.0880, 0.0433, 0.0114, 0.8956);
-            fragColour = vec4(pq(TO_2020 * linear709 * uPaperNits), 1.0);
+            fragColour = vec4(toHdr10Pq(c, uPaperNits), 1.0);
+        }
+        """;
+
+    /// <summary>
+    /// Encodes the bottom-up world backbuffer alone into a top-down BT.2020 PQ picture, for HDR10 frame generation (AMD swapchain and DLSS-G
+    /// HUD-less colour).
+    /// </summary>
+    const string HdrWorldFragment =
+        """
+        #version 330 core
+        in vec2 vUv;
+        out vec4 fragColour;
+        uniform sampler2D uBack;
+        uniform float uPaperNits;
+        """ + "\n" + HdrEncodeGlsl + "\n" + """
+        void main()
+        {
+            vec2 uv = vec2(vUv.x, 1.0 - vUv.y);
+            fragColour = vec4(toHdr10Pq(texture(uBack, uv).rgb, uPaperNits), 1.0);
+        }
+        """;
+
+    /// <summary>
+    /// Encodes the bottom-up premultiplied SDR interface layer into a top-down premultiplied BT.2020 PQ picture (RGBA16F, keeping full alpha
+    /// precision for AMD's UI composition and DLSS-G's UI recomposition).
+    /// </summary>
+    const string HdrUiFragment =
+        """
+        #version 330 core
+        in vec2 vUv;
+        out vec4 fragColour;
+        uniform sampler2D uUi;
+        uniform float uPaperNits;
+        """ + "\n" + HdrEncodeGlsl + "\n" + """
+        void main()
+        {
+            vec2 uv = vec2(vUv.x, 1.0 - vUv.y);
+            vec4 ui = texture(uUi, uv);
+            vec3 straight = ui.a > 1e-5 ? clamp(ui.rgb / ui.a, 0.0, 1.0) : vec3(0.0);
+            vec3 pqRgb = toHdr10Pq(straight, uPaperNits);
+            fragColour = vec4(pqRgb * ui.a, ui.a);
+        }
+        """;
+
+    /// <summary>
+    /// Composites an already top-down premultiplied UI texture over an already top-down world texture (<c>ui + back * (1 - ui.a)</c>), matching
+    /// DLSS-G's UI recomposition and AMD's UI composition shader identically.
+    /// </summary>
+    const string TopDownCompositeFragment = """
+        #version 330 core
+        in vec2 vUv;
+        out vec4 fragColour;
+        uniform sampler2D uUi;
+        uniform sampler2D uBack;
+        void main()
+        {
+            vec4 ui = texture(uUi, vUv);
+            fragColour = vec4(ui.rgb + texture(uBack, vUv).rgb * (1.0 - ui.a), 1.0);
         }
         """;
 
@@ -72,9 +138,9 @@ public sealed class UiLayer : IDisposable
     readonly LegacyProgram _program;
 
     /// <summary>
-    /// The HDR composite program (<see cref="HdrFragment"/>), made at the first HDR frame.
+    /// The HDR composite and split-encoding programs, made on first HDR use.
     /// </summary>
-    LegacyProgram? _hdrProgram;
+    LegacyProgram? _hdrProgram, _hdrWorldProgram, _hdrUiProgram, _topDownCompositeProgram;
 
     /// <summary>
     /// The composite's samplers: the interface (<c>uUi</c>) and the world picture (<c>uBack</c>).
@@ -87,10 +153,10 @@ public sealed class UiLayer : IDisposable
     readonly SampledTexture _pointSampler;
 
     /// <summary>
-    /// The interface picture (<see cref="Texture"/>), the composite's output (<see cref="Final"/>) and the HDR composite's; null until first made,
-    /// remade at a new size.
+    /// The interface picture (<see cref="Texture"/>), the composite's output (<see cref="Final"/>), and the HDR composite and split world/UI outputs;
+    /// null until first made, remade at a new size.
     /// </summary>
-    GpuTexture? _texture, _final, _hdrFinal;
+    GpuTexture? _texture, _final, _hdrFinal, _hdrWorld, _hdrUi;
 
     /// <summary>
     /// Builds the composite program and its point sampler on <paramref name="gpu"/>.
@@ -142,7 +208,7 @@ public sealed class UiLayer : IDisposable
         if (_texture is null) return null;
 
         _final = Sized(_final, InternalFormat.Rgba8, world, "final");
-        Draw(_program, _samplerUi, _samplerBack, _final, world);
+        Draw(_program, _samplerUi, _texture, _samplerBack, world, _final, "ui composite");
         return _final;
     }
 
@@ -156,16 +222,66 @@ public sealed class UiLayer : IDisposable
         var p = _hdrProgram ??= LegacyProgram.Create(_gpu, PostProcessShaders.Vertex, HdrFragment, "ui composite hdr");
         p.Set(p.Uniform("uPaperNits"), paperNits);
         _hdrFinal = Sized(_hdrFinal, InternalFormat.Rgb10A2, world, "final hdr");
-        Draw(p, p.Sampler("uUi"), p.Sampler("uBack"), _hdrFinal, world);
+        Draw(p, p.Sampler("uUi"), _texture, p.Sampler("uBack"), world, _hdrFinal, "ui composite hdr");
         return _hdrFinal;
     }
 
     /// <summary>
-    /// The texture, made again when its size is not the world's.
+    /// Encodes the bottom-up HDR <paramref name="world"/> backbuffer alone into a top-down 10-bit BT.2020 PQ picture, for HDR10 frame generation.
     /// </summary>
-    GpuTexture Sized(GpuTexture? current, InternalFormat format, GpuTexture world, string name)
+    public GpuTexture EncodeHdrWorld(GpuTexture world, float paperNits)
     {
-        int width = world.Desc.Width, height = world.Desc.Height;
+        var p = _hdrWorldProgram ??= LegacyProgram.Create(_gpu, PostProcessShaders.Vertex, HdrWorldFragment, "hdr world encode");
+        p.Set(p.Uniform("uPaperNits"), paperNits);
+        _hdrWorld = Sized(_hdrWorld, InternalFormat.Rgb10A2, world, "hdr world");
+        DrawSingle(p, p.Sampler("uBack"), world, _hdrWorld, "hdr world encode");
+        return _hdrWorld;
+    }
+
+    /// <summary>
+    /// Encodes the bottom-up interface layer into a top-down premultiplied RGBA16F BT.2020 PQ picture, keeping full alpha precision for HDR10 frame
+    /// generation UI composition.
+    /// </summary>
+    public GpuTexture? EncodeHdrUi(float paperNits)
+    {
+        if (_texture is null) return null;
+
+        var p = _hdrUiProgram ??= LegacyProgram.Create(_gpu, PostProcessShaders.Vertex, HdrUiFragment, "hdr ui encode");
+        p.Set(p.Uniform("uPaperNits"), paperNits);
+        _hdrUi = Sized(_hdrUi, InternalFormat.Rgba16F, _texture, "hdr ui");
+        DrawSingle(p, p.Sampler("uUi"), _texture, _hdrUi, "hdr ui encode");
+        return _hdrUi;
+    }
+
+    /// <summary>
+    /// Composites an already top-down premultiplied PQ <paramref name="hdrUi"/> over a top-down PQ <paramref name="hdrWorld"/> into a 10-bit PQ
+    /// picture, matching frame generation's UI recomposition identically.
+    /// </summary>
+    public GpuTexture CompositeHdrPreencoded(GpuTexture hdrWorld, GpuTexture hdrUi)
+    {
+        var p = _topDownCompositeProgram ??= LegacyProgram.Create(_gpu, PostProcessShaders.Vertex, TopDownCompositeFragment, "ui composite pq");
+        _hdrFinal = Sized(_hdrFinal, InternalFormat.Rgb10A2, hdrWorld, "final hdr");
+        Draw(p, p.Sampler("uUi"), hdrUi, p.Sampler("uBack"), hdrWorld, _hdrFinal, "ui composite pq");
+        return _hdrFinal;
+    }
+
+    /// <summary>
+    /// Releases the HDR-only intermediate textures when HDR output is turned off.
+    /// </summary>
+    public void ReleaseHdr()
+    {
+        _hdrFinal?.Dispose();
+        _hdrWorld?.Dispose();
+        _hdrUi?.Dispose();
+        _hdrFinal = _hdrWorld = _hdrUi = null;
+    }
+
+    /// <summary>
+    /// The texture, made again when its size is not <paramref name="reference"/>'s.
+    /// </summary>
+    GpuTexture Sized(GpuTexture? current, InternalFormat format, GpuTexture reference, string name)
+    {
+        int width = reference.Desc.Width, height = reference.Desc.Height;
         if (current is not null && current.Desc.Width == width && current.Desc.Height == height) return current;
 
         current?.Dispose();   // released after the frames in flight
@@ -174,21 +290,20 @@ public sealed class UiLayer : IDisposable
     }
 
     /// <summary>
-    /// The composite with <paramref name="shader"/> (its samplers <paramref name="ui"/> and <paramref name="back"/>) over <paramref name="world"/>
-    /// into <paramref name="target"/>.
+    /// Draws a two-input full-screen pass (<paramref name="ui"/> and <paramref name="back"/>) into <paramref name="target"/>.
     /// </summary>
-    void Draw(LegacyProgram shader, SamplerSlot ui, SamplerSlot back, GpuTexture target, GpuTexture world)
+    void Draw(LegacyProgram shader, SamplerSlot uiSlot, GpuTexture ui, SamplerSlot backSlot, GpuTexture back, GpuTexture target, string passName)
     {
-        int width = world.Desc.Width, height = world.Desc.Height;
+        int width = target.Desc.Width, height = target.Desc.Height;
         var t = PassTargets.Of(target, null).At(new PixelViewport(0, 0, width, height, 0, 1));
-        var cmd = _gpu.BeginNative("ui composite");
+        var cmd = _gpu.BeginNative(passName);
         cmd.BeginRendering(t.Rendering);
         var state = DrawState.For(t.Formats, _gpu.DepthClamp);
         state.Record(cmd, t);
-        var pipeline = state.Pipeline(shader.Program, shader.VertexLayout([]), PrimitiveType.Triangles, t.Formats, "ui composite");
+        var pipeline = state.Pipeline(shader.Program, shader.VertexLayout([]), PrimitiveType.Triangles, t.Formats, passName);
         cmd.BindPipeline(_gpu.Pipelines.Get(pipeline));
-        shader.Bind(ui, _pointSampler with { View = _texture!.View() });
-        shader.Bind(back, _pointSampler with { View = world.View() });
+        shader.Bind(uiSlot, _pointSampler with { View = ui.View() });
+        shader.Bind(backSlot, _pointSampler with { View = back.View() });
         shader.Flush(cmd);
         cmd.Draw(3);
         cmd.EndRendering();
@@ -196,13 +311,36 @@ public sealed class UiLayer : IDisposable
     }
 
     /// <summary>
-    /// Releases the two textures (after the frames in flight).
+    /// Draws a single-input full-screen pass (<paramref name="source"/>) into <paramref name="target"/>.
+    /// </summary>
+    void DrawSingle(LegacyProgram shader, SamplerSlot slot, GpuTexture source, GpuTexture target, string passName)
+    {
+        int width = target.Desc.Width, height = target.Desc.Height;
+        var t = PassTargets.Of(target, null).At(new PixelViewport(0, 0, width, height, 0, 1));
+        var cmd = _gpu.BeginNative(passName);
+        cmd.BeginRendering(t.Rendering);
+        var state = DrawState.For(t.Formats, _gpu.DepthClamp);
+        state.Record(cmd, t);
+        var pipeline = state.Pipeline(shader.Program, shader.VertexLayout([]), PrimitiveType.Triangles, t.Formats, passName);
+        cmd.BindPipeline(_gpu.Pipelines.Get(pipeline));
+        shader.Bind(slot, _pointSampler with { View = source.View() });
+        shader.Flush(cmd);
+        cmd.Draw(3);
+        cmd.EndRendering();
+        _gpu.EndNative(cmd);
+    }
+
+    /// <summary>
+    /// Releases the textures and programs (after the frames in flight).
     /// </summary>
     public void Dispose()
     {
         _texture?.Dispose();
         _final?.Dispose();
-        _hdrFinal?.Dispose();
+        ReleaseHdr();
         _hdrProgram?.Dispose();
+        _hdrWorldProgram?.Dispose();
+        _hdrUiProgram?.Dispose();
+        _topDownCompositeProgram?.Dispose();
     }
 }

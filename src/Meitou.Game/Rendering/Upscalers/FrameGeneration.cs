@@ -83,6 +83,11 @@ public interface IFrameGenerator : IDisposable
     /// interface layer. True when frame generation runs on this frame's present.
     /// </summary>
     bool Finish(GpuTexture world, GpuTexture? ui);
+    /// <summary>
+    /// As <see cref="Finish(GpuTexture, GpuTexture?)"/>, with <paramref name="topDown"/> true when <paramref name="world"/> and <paramref name="ui"/>
+    /// are already top-down in the swapchain's colour space (HDR10 PQ), avoiding extra flip copies.
+    /// </summary>
+    bool Finish(GpuTexture world, GpuTexture? ui, bool topDown) => Finish(world, ui);
 }
 
 /// <summary>
@@ -110,9 +115,9 @@ public sealed unsafe class FrameGeneration : IFrameGenerator
     const ulong CreateType = 0x00020001, ConfigureType = 0x00020002, PrepareType = 0x00020004, CameraInfoType = 0x0002000a;
 
     /// <summary>
-    /// <c>FFX_FRAMEGENERATION_ENABLE_DEBUG_CHECKING</c>: the library checks its inputs.
+    /// <c>FFX_FRAMEGENERATION_ENABLE_HIGH_DYNAMIC_RANGE</c> and <c>FFX_FRAMEGENERATION_ENABLE_DEBUG_CHECKING</c> (ffx_framegeneration.h).
     /// </summary>
-    const uint EnableDebugChecking = 1 << 6;
+    const uint EnableHighDynamicRange = 1 << 5, EnableDebugChecking = 1 << 6;
 
     /// <summary>
     /// SDK 2.4 frame generation version and PrepareV2 descriptor types.
@@ -426,9 +431,9 @@ public sealed unsafe class FrameGeneration : IFrameGenerator
     readonly nint* _contextSlot;
 
     /// <summary>
-    /// The display size and back buffer format the context was made for.
+    /// The display size, back buffer format and HDR state the context was made for.
     /// </summary>
-    (int, int, uint) _contextSize;
+    (int, int, uint, bool) _contextSize;
 
     /// <summary>
     /// The depth, motion and interface pictures flipped top-down for the layer.
@@ -609,7 +614,7 @@ public sealed unsafe class FrameGeneration : IFrameGenerator
     /// </summary>
     bool EnsureContext(int displayW, int displayH)
     {
-        var size = (displayW, displayH, _layer.SurfaceFormat);
+        var size = (displayW, displayH, _layer.SurfaceFormat, _layer.IsHdr);
         if (*_contextSlot != 0 && _contextSize == size) return true;
         DestroyContext();
         *_backendDesc = BackendVk(_device, _ml ? BackendVkType : BackendVkDeprecatedType);
@@ -617,8 +622,8 @@ public sealed unsafe class FrameGeneration : IFrameGenerator
         *_createDesc = new CreateDesc
         {
             Header = new Header { Type = CreateType, Next = (nint)_backendDesc },
-            // Depth 0..1 not inverted with finite planes, motion in render pixels without the jitter, LDR colour: the defaults.
-            Flags = _debug ? EnableDebugChecking : 0,
+            // Depth 0..1 not inverted with finite planes, motion in render pixels without the jitter; HDR flag follows the swapchain.
+            Flags = (_layer.IsHdr ? EnableHighDynamicRange : 0) | (_debug ? EnableDebugChecking : 0),
             DisplaySize = new Dimensions { Width = (uint)displayW, Height = (uint)displayH },
             MaxRenderSize = new Dimensions { Width = (uint)displayW, Height = (uint)displayH },
             BackBufferFormat = _layer.SurfaceFormat,
@@ -637,7 +642,8 @@ public sealed unsafe class FrameGeneration : IFrameGenerator
 
         _contextSize = size;
         _resetNext = true;
-        Console.WriteLine($"frame generation  FSR {(_ml ? 4 : 3)} {ProviderName} context made for {displayW}x{displayH}");
+        Console.WriteLine($"frame generation  FSR {(_ml ? 4 : 3)} {ProviderName} context made for {displayW}x{displayH}"
+            + (_layer.IsHdr ? " (HDR10)" : ""));
         return true;
     }
 
@@ -855,11 +861,16 @@ public sealed unsafe class FrameGeneration : IFrameGenerator
     }
 
     /// <summary>
-    /// Before the present: hands the interface picture (<paramref name="ui"/>, the bottom-up premultiplied RGBA8 layer; flipped here) to the layer
-    /// and configures the context for this frame. Frame generation runs on this frame's present only when it was wanted and prepared. True when it
-    /// does.
+    /// Before the present: hands the bottom-up interface picture to the layer (flipped here) and configures the context for this frame.
     /// </summary>
-    public bool Finish(GpuTexture world, GpuTexture? ui)
+    public bool Finish(GpuTexture world, GpuTexture? ui) => Finish(world, ui, topDown: false);
+
+    /// <summary>
+    /// Before the present: hands the interface picture (<paramref name="ui"/>, flipped here unless <paramref name="topDown"/> is already true, as for
+    /// HDR10 PQ UI) to the layer and configures the context for this frame. Frame generation runs on this frame's present only when it was wanted and
+    /// prepared. True when it does.
+    /// </summary>
+    public bool Finish(GpuTexture world, GpuTexture? ui, bool topDown)
     {
         Enabled = Wanted && Prepared && ui is not null;
         if (Wanted && !Prepared && !_loggedUnprepared)
@@ -879,11 +890,18 @@ public sealed unsafe class FrameGeneration : IFrameGenerator
         Resource? registered = null;
         if (Enabled)
         {
-            var flipped = Target(ref _uiFlipped, InternalFormat.Rgba8, _displayWidth, _displayHeight, "fg ui top-down");
-            var list = (CommandList)_ctx.BeginNative("fg flip ui");
-            Flip(_device.Vk, list.Handle, _device.NativeImage(ui!), _device.NativeImage(flipped), _displayWidth, _displayHeight);
-            _ctx.EndNative(list);
-            registered = Input(_ctx, flipped);
+            if (topDown)
+            {
+                registered = Input(_ctx, ui!);
+            }
+            else
+            {
+                var flipped = Target(ref _uiFlipped, InternalFormat.Rgba8, _displayWidth, _displayHeight, "fg ui top-down");
+                var list = (CommandList)_ctx.BeginNative("fg flip ui");
+                Flip(_device.Vk, list.Handle, _device.NativeImage(ui!), _device.NativeImage(flipped), _displayWidth, _displayHeight);
+                _ctx.EndNative(list);
+                registered = Input(_ctx, flipped);
+            }
         }
         else _resetNext = true;   // the next frame after frames without it starts afresh
         if ((!_ml || !Enabled) && !ConfigureFrame(Enabled, id))

@@ -350,8 +350,8 @@ msgstr "Technique d'occlusion ambiante"
 msgid "Ambient occlusion type"
 msgstr "Type d'occlusion ambiante"
 
-msgid "An HDR10 picture for an HDR display (turn HDR on in Windows first). Not with frame generation."
-msgstr "Une image HDR10 pour un écran HDR (activez d'abord le HDR dans Windows). Pas avec la génération d'images."
+msgid "An HDR10 picture for an HDR display (turn HDR on in Windows first)."
+msgstr "Une image HDR10 pour un écran HDR (activez d'abord le HDR dans Windows)."
 
 msgid "An animal in a cage or on a pole breathes, looks around and lies down when knocked out. In the game it stands frozen there, since the cage's poses are for people only."
 msgstr "Un animal dans une cage ou sur un poteau respire, regarde autour de lui et se couche quand il est assommé. Dans le jeu, il reste figé, car les poses de la cage ne sont prévues que pour les humains."

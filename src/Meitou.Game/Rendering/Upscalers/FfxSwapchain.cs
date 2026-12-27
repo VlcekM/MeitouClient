@@ -311,6 +311,16 @@ public sealed unsafe class FfxSwapchain : IDisposable
     delegate* unmanaged<SwapchainKHR, ulong> _getLastPresentCount;
 
     /// <summary>
+    /// The swapchain's replacement <c>vkSetHdrMetadataEXT</c> (null when VK_EXT_hdr_metadata is not enabled on the device).
+    /// </summary>
+    delegate* unmanaged<Device, uint, SwapchainKHR*, HdrMetadataEXT*, void> _setHdrMetadata;
+
+    /// <summary>
+    /// The swapchain handle and luminance values last sent via <see cref="_setHdrMetadata"/>, to avoid redundant calls.
+    /// </summary>
+    (ulong Swapchain, float PeakNits, float PaperNits) _sentHdrMetadata;
+
+    /// <summary>
     /// The create descriptor: it and the swapchain handle it points to stay valid as long as the context (ffx_api.h).
     /// </summary>
     readonly CreateDesc* _desc;
@@ -367,9 +377,14 @@ public sealed unsafe class FfxSwapchain : IDisposable
     public SwapchainKHR Swapchain { get; private set; }
 
     /// <summary>
-    /// The swapchain's colour format as FfxApiSurfaceFormat (B8G8R8A8 or R8G8B8A8 UNORM).
+    /// The swapchain's colour format as FfxApiSurfaceFormat (B8G8R8A8, R8G8B8A8, or R10G10B10A2 UNORM).
     /// </summary>
     public uint SurfaceFormat { get; private set; }
+
+    /// <summary>
+    /// Whether the swapchain uses HDR10 PQ (<see cref="ColorSpaceKHR.SpaceHdr10ST2084Ext"/>).
+    /// </summary>
+    public bool IsHdr { get; private set; }
 
     /// <summary>
     /// One line on the queues handed over, for the log.
@@ -518,7 +533,14 @@ public sealed unsafe class FfxSwapchain : IDisposable
     public bool Create(SwapchainCreateInfoKHR info, SwapchainKHR old, out SwapchainKHR swapchain, out string? why)
     {
         info.OldSwapchain = default;
-        SurfaceFormat = info.ImageFormat == Format.R8G8B8A8Unorm ? FfxApi.FormatR8G8B8A8Unorm : FfxApi.FormatB8G8R8A8Unorm;
+        IsHdr = info.ImageColorSpace == ColorSpaceKHR.SpaceHdr10ST2084Ext;
+        SurfaceFormat = info.ImageFormat switch
+        {
+            Format.A2B10G10R10UnormPack32 or Format.A2R10G10B10UnormPack32 => FfxApi.FormatR10G10B10A2Unorm,
+            Format.R8G8B8A8Unorm => FfxApi.FormatR8G8B8A8Unorm,
+            _ => FfxApi.FormatB8G8R8A8Unorm,
+        };
+        _sentHdrMetadata = default;
         bool ok = _context == 0 ? CreateInitial(info, old, out why) : Recreate(info, old, out why);
         swapchain = ok ? Swapchain : default;
         return ok;
@@ -585,6 +607,7 @@ public sealed unsafe class FfxSwapchain : IDisposable
         _getImages = (delegate* unmanaged<Device, SwapchainKHR, uint*, Image*, Result>)q.GetImages;
         _acquire = (delegate* unmanaged<Device, SwapchainKHR, ulong, Semaphore, Fence, uint*, Result>)q.Acquire;
         _present = (delegate* unmanaged<Queue, PresentInfoKHR*, Result>)q.Present;
+        _setHdrMetadata = (delegate* unmanaged<Device, uint, SwapchainKHR*, HdrMetadataEXT*, void>)q.SetHdrMetadata;
         _getLastPresentCount = (delegate* unmanaged<SwapchainKHR, ulong>)q.GetLastPresentCount;
         if (Sdk2)
         {
@@ -637,6 +660,33 @@ public sealed unsafe class FfxSwapchain : IDisposable
     /// The total number of real and interpolated images presented by the layer.
     /// </summary>
     internal ulong? PresentedCount => _getLastPresentCount != null && Swapchain.Handle != 0 ? _getLastPresentCount(Swapchain) : null;
+
+    /// <summary>
+    /// Updates the layer's HDR10 mastering metadata (BT.2020 primaries and luminance bounds) when the swapchain or brightness settings change.
+    /// </summary>
+    internal void SetHdrMetadata(float peakNits, float paperNits)
+    {
+        if (!IsHdr || _setHdrMetadata == null || Swapchain.Handle == 0) return;
+
+        var key = (Swapchain.Handle, peakNits, paperNits);
+        if (_sentHdrMetadata == key) return;
+
+        var sc = Swapchain;
+        var metadata = new HdrMetadataEXT
+        {
+            SType = StructureType.HdrMetadataExt,
+            DisplayPrimaryRed = new XYColorEXT(0.708f, 0.292f),
+            DisplayPrimaryGreen = new XYColorEXT(0.170f, 0.797f),
+            DisplayPrimaryBlue = new XYColorEXT(0.131f, 0.046f),
+            WhitePoint = new XYColorEXT(0.3127f, 0.3290f),
+            MaxLuminance = peakNits,
+            MinLuminance = 0.001f,
+            MaxContentLightLevel = peakNits,
+            MaxFrameAverageLightLevel = paperNits,
+        };
+        _setHdrMetadata(_device.Device, 1, &sc, &metadata);
+        _sentHdrMetadata = key;
+    }
 
     /// <summary>
     /// Drains the layer's outstanding presentation work before destroying a generator.

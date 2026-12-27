@@ -31,15 +31,16 @@ static class GameProbe
     }
 
     /// <summary>
-    /// The preset, the summary line and whether the card runs DLSS frame generation, from a <c>--recommend-preset</c> report in
-    /// <paramref name="file"/>; the preset is null when it names none, and an older game's report never has the frame generation.
+    /// The preset, the summary line and whether the card runs DLSS or FSR 4 frame generation, from a <c>--recommend-preset</c> report in
+    /// <paramref name="file"/>; the preset is null when it names none, and an older game's report never has the frame generation flags.
     /// </summary>
-    public static async Task<(string? Preset, string Summary, bool DlssFrameGeneration)> ReadPresetAsync(string file)
+    public static async Task<(string? Preset, string Summary, bool DlssFrameGeneration, bool Fsr4FrameGeneration)> ReadPresetAsync(string file)
     {
         var report = JsonNode.Parse(await File.ReadAllTextAsync(file)) as JsonObject;
         string? preset = report?["preset"] is JsonValue pv && pv.TryGetValue(out string? name) ? name : null;
         string summary = report?["summary"] is JsonValue sv && sv.TryGetValue(out string? line) ? line : preset ?? "";
-        bool frameGeneration = report?["dlssFrameGeneration"] is JsonValue fv && fv.TryGetValue(out bool runs) && runs;
-        return (preset, summary, frameGeneration);
+        bool dlss = report?["dlssFrameGeneration"] is JsonValue fv && fv.TryGetValue(out bool runs) && runs;
+        bool fsr4 = report?["fsr4FrameGeneration"] is JsonValue fv4 && fv4.TryGetValue(out bool runs4) && runs4;
+        return (preset, summary, dlss, fsr4);
     }
 }

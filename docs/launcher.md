@@ -323,8 +323,9 @@ Rows a computer lacks (tessellation, the Meitou shadows' filter) are listed anyw
   the technique choices among them: each stands for tier switches) saves Custom, so the game keeps that change. No saved preset shows High without saved graphics, else Custom.
 - Detect (when `presets.detect` names the game's option, `--recommend-preset <file>`) runs the played version's game, which makes a
   headless Vulkan device (the GPU it would pick), reads the memory and the cores, and writes `{ preset, summary, gpu, integrated,
-  videoMemoryMb, memoryMb, cores, problem, software, dlssFrameGeneration }`; the launcher saves `preset` as above and shows `summary`.
-  `dlssFrameGeneration` (by name: a GeForce RTX 40 or later, on Windows and not Wine) turns DLSS frame generation on when no `frameGeneration` is
+  videoMemoryMb, memoryMb, cores, problem, software, dlssFrameGeneration, fsr4FrameGeneration }`; the launcher saves `preset` as above and shows `summary`.
+  `dlssFrameGeneration` (by name: a GeForce RTX 40 or later, on Windows and not Wine) turns DLSS frame generation on, and `fsr4FrameGeneration`
+  (an AMD GPU with FSR 4 ML frame-generation features and a 4.x provider) turns FSR 4 frame generation on when no `frameGeneration` is
   saved yet; a saved on or off is kept. The Vulkan frame-generation provider slider offers FSR 3 (0), DLSS (1) and FSR 4 (2),
   with its independent on/off switch, as in the game's Display settings ([optional ML runtime](render-post.md#fsr-4-frame-generation)).
   Without Vulkan (a Metal-only

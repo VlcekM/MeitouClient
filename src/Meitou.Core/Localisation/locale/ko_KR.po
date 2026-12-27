@@ -350,8 +350,8 @@ msgstr "앰비언트 오클루전 기법"
 msgid "Ambient occlusion type"
 msgstr "앰비언트 오클루전 종류"
 
-msgid "An HDR10 picture for an HDR display (turn HDR on in Windows first). Not with frame generation."
-msgstr "HDR 디스플레이용 HDR10 화면(먼저 Windows에서 HDR을 켜세요). 프레임 생성과 함께 쓸 수 없습니다."
+msgid "An HDR10 picture for an HDR display (turn HDR on in Windows first)."
+msgstr "HDR 디스플레이용 HDR10 화면(먼저 Windows에서 HDR을 켜세요)."
 
 msgid "An animal in a cage or on a pole breathes, looks around and lies down when knocked out. In the game it stands frozen there, since the cage's poses are for people only."
 msgstr "우리 안이나 기둥의 동물은 숨 쉬고 주위를 둘러보며 기절하면 눕습니다. 게임에서는 우리 자세가 사람 전용이라 거기서 굳은 채 서 있습니다."

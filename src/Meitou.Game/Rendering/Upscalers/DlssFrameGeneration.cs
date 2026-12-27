@@ -164,9 +164,15 @@ public sealed unsafe class DlssFrameGeneration : IFrameGenerator
     }
 
     /// <summary>
-    /// Copies the world and the interface flipped and tags them, then sets the mode for this frame's present.
+    /// Copies the bottom-up world and interface flipped and tags them, then sets the mode for this frame's present.
     /// </summary>
-    public bool Finish(GpuTexture world, GpuTexture? ui)
+    public bool Finish(GpuTexture world, GpuTexture? ui) => Finish(world, ui, topDown: false);
+
+    /// <summary>
+    /// Tags the world and the interface (copying them flipped unless <paramref name="topDown"/> is already true, as for HDR10 PQ buffers), then sets
+    /// the mode for this frame's present.
+    /// </summary>
+    public bool Finish(GpuTexture world, GpuTexture? ui, bool topDown)
     {
         Enabled = Wanted && Prepared && ui is not null;
         if (Wanted && !Prepared && !_loggedUnprepared)
@@ -175,7 +181,7 @@ public sealed unsafe class DlssFrameGeneration : IFrameGenerator
             Console.WriteLine("frame generation  the post chain gave no depth and motion this frame (anti-aliasing / upscaling not temporal?): "
                 + "no frame is generated while that holds");
         }
-        if (Enabled && !TagPicture(world, ui!)) Enabled = false;
+        if (Enabled && !TagPicture(world, ui!, topDown)) Enabled = false;
         SetMode(Enabled);
         if (Enabled && !_loggedActive)
         {
@@ -187,22 +193,27 @@ public sealed unsafe class DlssFrameGeneration : IFrameGenerator
     }
 
     /// <summary>
-    /// Copies the world and the interface flipped, then tags them as the HUD-less colour and the UI colour and alpha, valid until the present.
+    /// Tags <paramref name="world"/> and <paramref name="ui"/> as the HUD-less colour and the UI colour and alpha, valid until the present (flipping
+    /// bottom-up inputs first when <paramref name="topDown"/> is false).
     /// </summary>
-    bool TagPicture(GpuTexture world, GpuTexture ui)
+    bool TagPicture(GpuTexture world, GpuTexture ui, bool topDown)
     {
         nint token = _sl.FrameToken();
         if (token == 0) return Fail("slGetNewFrameToken failed");
-        var picture = FrameGeneration.Target(_ctx, ref _hudless, world.Desc.Format, _displayWidth, _displayHeight, "dlss-g hudless top-down");
-        var overlay = FrameGeneration.Target(_ctx, ref _uiFlipped, ui.Desc.Format, _displayWidth, _displayHeight, "dlss-g ui top-down");
+        var picture = topDown ? world : FrameGeneration.Target(_ctx, ref _hudless, world.Desc.Format, _displayWidth, _displayHeight, "dlss-g hudless top-down");
+        var overlay = topDown ? ui : FrameGeneration.Target(_ctx, ref _uiFlipped, ui.Desc.Format, _displayWidth, _displayHeight, "dlss-g ui top-down");
         var list = (CommandList)_ctx.BeginNative("dlss-g world and interface");
         int rc;
         try
         {
-            var vk = _ctx.Device.Vk;
-            FrameGeneration.Flip(vk, list.Handle, _ctx.Device.NativeImage(world), _ctx.Device.NativeImage(picture), _displayWidth, _displayHeight);
-            FrameGeneration.Flip(vk, list.Handle, _ctx.Device.NativeImage(ui), _ctx.Device.NativeImage(overlay), _displayWidth, _displayHeight);
-            Barrier(list);
+            if (!topDown)
+            {
+                var vk = _ctx.Device.Vk;
+                FrameGeneration.Flip(vk, list.Handle, _ctx.Device.NativeImage(world), _ctx.Device.NativeImage(picture), _displayWidth, _displayHeight);
+                FrameGeneration.Flip(vk, list.Handle, _ctx.Device.NativeImage(ui), _ctx.Device.NativeImage(overlay), _displayWidth, _displayHeight);
+            }
+
+            Barrier(list, fromColourAttachment: topDown);
             rc = TagPair(token, list.Handle.Handle, picture, BufferHudlessColor, overlay, BufferUiColorAndAlpha);
         }
         finally
@@ -213,15 +224,15 @@ public sealed unsafe class DlssFrameGeneration : IFrameGenerator
     }
 
     /// <summary>
-    /// The copies done before anything reads them (Streamline's work is recorded later in the frame or at the present).
+    /// The writes done before anything reads them (Streamline's work is recorded later in the frame or at the present).
     /// </summary>
-    void Barrier(CommandList list)
+    void Barrier(CommandList list, bool fromColourAttachment = false)
     {
         var b = new Silk.NET.Vulkan.MemoryBarrier2
         {
             SType = Silk.NET.Vulkan.StructureType.MemoryBarrier2,
-            SrcStageMask = Silk.NET.Vulkan.PipelineStageFlags2.BlitBit,
-            SrcAccessMask = Silk.NET.Vulkan.AccessFlags2.TransferWriteBit,
+            SrcStageMask = fromColourAttachment ? Silk.NET.Vulkan.PipelineStageFlags2.ColorAttachmentOutputBit : Silk.NET.Vulkan.PipelineStageFlags2.BlitBit,
+            SrcAccessMask = fromColourAttachment ? Silk.NET.Vulkan.AccessFlags2.ColorAttachmentWriteBit : Silk.NET.Vulkan.AccessFlags2.TransferWriteBit,
             DstStageMask = Silk.NET.Vulkan.PipelineStageFlags2.AllCommandsBit,
             DstAccessMask = Silk.NET.Vulkan.AccessFlags2.ShaderReadBit | Silk.NET.Vulkan.AccessFlags2.TransferReadBit,
         };

@@ -350,8 +350,8 @@ msgstr "Técnica de oclusión ambiental"
 msgid "Ambient occlusion type"
 msgstr "Tipo de oclusión ambiental"
 
-msgid "An HDR10 picture for an HDR display (turn HDR on in Windows first). Not with frame generation."
-msgstr "Una imagen HDR10 para una pantalla HDR (activa antes el HDR en Windows). No con generación de fotogramas."
+msgid "An HDR10 picture for an HDR display (turn HDR on in Windows first)."
+msgstr "Una imagen HDR10 para una pantalla HDR (activa antes el HDR en Windows)."
 
 msgid "An animal in a cage or on a pole breathes, looks around and lies down when knocked out. In the game it stands frozen there, since the cage's poses are for people only."
 msgstr "Un animal en una jaula o en un poste respira, mira alrededor y se tumba cuando queda inconsciente. En el juego se queda congelado, porque las poses de la jaula son solo para personas."

@@ -4479,8 +4479,8 @@ msgstr "Brilho do branco"
 msgid "Peak brightness"
 msgstr "Brilho máximo"
 
-msgid "An HDR10 picture for an HDR display (turn HDR on in Windows first). Not with frame generation."
-msgstr "Uma imagem HDR10 para uma tela HDR (ative o HDR no Windows primeiro). Não com geração de quadros."
+msgid "An HDR10 picture for an HDR display (turn HDR on in Windows first)."
+msgstr "Uma imagem HDR10 para uma tela HDR (ative o HDR no Windows primeiro)."
 
 msgid "Brightness of white, in nits. Automatic matches the Windows desktop."
 msgstr "Brilho do branco, em nits. Automático acompanha a área de trabalho do Windows."

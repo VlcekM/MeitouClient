@@ -68,7 +68,7 @@ sealed class GameLoop(GameHost host)
 
     /// <summary>
     /// The frame generation the setting last asked for, and the one the display is set up for (that one, or off where it cannot be had):
-    /// <see cref="FollowFrameGeneration"/>.
+    /// <see cref="FollowDisplayMode"/>.
     /// </summary>
     FrameGenerationMethod _frameGenerationAsked, _frameGenerationLoaded;
     /// <summary>
@@ -77,9 +77,10 @@ sealed class GameLoop(GameHost host)
     /// </summary>
     bool _frameGenerationOverBudget;
     /// <summary>
-    /// Whether the run draws in HDR (read at start-up only).
+    /// Live HDR output tracking: what the run wants (CLI override until the user toggles <see cref="UserConfig.Hdr"/>), the last config value seen,
+    /// the last request applied to the display, and whether HDR was active when <see cref="_frameGen"/> was created.
     /// </summary>
-    bool _hdrAtStart;
+    bool _hdrWanted, _hdrConfigSeen, _hdrAsked, _hdrActiveForGen;
 
     // The debug overlay the interface draws through, the Faithful / Meitou switches and the settings panel (null without an overlay).
     /// <summary>
@@ -416,9 +417,10 @@ sealed class GameLoop(GameHost host)
         // The title's character comes from the save Continue loads: read on a worker from the start too, it was 1 to 3 s of the title's boot.
         if (host.GameOptions.BootsToTitle && host.StartSave is null) Title.TitleScreen.PrefetchTitleSave(host.Install);
         host.Sound.BeginAudio();
-        _hdrAtStart = host.GameOptions.Hdr ?? host.Config.Hdr;   // read at start-up only
-        // HDR output keeps the plain swapchain.
-        _frameGenerationAsked = _hdrAtStart || _headless ? FrameGenerationMethod.Off : host.Config.FrameGenerationMethod;
+        _hdrConfigSeen = host.Config.Hdr;
+        _hdrWanted = !_headless && (host.GameOptions.Hdr ?? host.Config.Hdr);
+        _hdrAsked = _hdrWanted;
+        _frameGenerationAsked = _headless ? FrameGenerationMethod.Off : host.Config.FrameGenerationMethod;
 
         // Load before the device so the settings panel can switch to DLSS without restarting.
         _display = new VulkanDisplay(_headless ? null : WindowOptions.Default with
@@ -429,7 +431,7 @@ sealed class GameLoop(GameHost host)
             IsVisible = false,
             FramesPerSecond = 0,
             UpdatesPerSecond = 0,
-        }, _vsync, dlss: true, frameGeneration: _frameGenerationAsked, hdr: _hdrAtStart, monitor: host.WorldOptions.Monitor);
+        }, _vsync, dlss: true, frameGeneration: _frameGenerationAsked, hdr: _hdrAsked, monitor: host.WorldOptions.Monitor);
         _frameGenerationLoaded = _display.ActiveFrameGeneration;
         host.Streamline = _display.Streamline;
         host.Ngx = _display.Ngx;
@@ -724,7 +726,7 @@ sealed class GameLoop(GameHost host)
             GpuCards = _headless ? null : GpuCards,
             // The loaded frame generation's state; a change it cannot follow shows as pending until the restart.
             FrameGenerationStatus = () => FrameGenerationSetup.FrameGenerationState(_display, _frameGen,
-                host.Config.FrameGenerationMethod, _hdrAtStart),
+                host.Config.FrameGenerationMethod),
         };
         SettingsLink.Connect(_panel, host);
     }
@@ -1756,7 +1758,7 @@ sealed class GameLoop(GameHost host)
         if (host.Gpu.Reflection is { } reflection) reflection.Warm = warmPasses;
         host.Gpu.Sky.Clouds.Warm = warmPasses;
         host.CameraSync.UpdateView(size.X, size.Y);
-        FollowFrameGeneration();
+        FollowDisplayMode();
         var pointer = PreparePointer(takeFile);
         host.PlayBench.BenchLap(5);
         if (_display.BeginFrame(size.X, size.Y)) DrawFrame(size, pointer, takeFile);
@@ -2176,37 +2178,52 @@ sealed class GameLoop(GameHost host)
     }
 
     /// <summary>
-    /// Follows the Frame generation setting between two frames, without a restart: when it changes, the generator goes (before the swapchain
-    /// it configures), the display sets its swapchain up for the method asked (<see cref="VulkanDisplay.ApplyFrameGeneration"/>: AMD's layer,
-    /// DLSS's feature, or neither), and the next frame makes the generator for it. Where the method cannot be had the plain swapchain stays.
+    /// Follows the Frame generation and HDR output settings between two frames, without a restart: when either changes, the generator goes (before
+    /// the swapchain it configures), the display sets its swapchain up for the method and HDR mode asked (<see cref="VulkanDisplay.ApplyDisplayMode"/>:
+    /// AMD's layer, DLSS's feature, or neither, in HDR10 or SDR), and the next frame makes the generator for it. Where the frame-generation method
+    /// cannot be had the plain swapchain stays.
     /// </summary>
-    void FollowFrameGeneration()
+    void FollowDisplayMode()
     {
         HoldFrameGenerationOverBudget();
-        var wanted = _hdrAtStart || _headless || _frameGenerationOverBudget ? FrameGenerationMethod.Off : host.Config.FrameGenerationMethod;
+        if (host.Config.Hdr != _hdrConfigSeen)
+        {
+            _hdrConfigSeen = host.Config.Hdr;
+            _hdrWanted = !_headless && host.Config.Hdr;
+        }
+
+        var wantedFg = _headless || _frameGenerationOverBudget ? FrameGenerationMethod.Off : host.Config.FrameGenerationMethod;
+        bool wantedHdr = _hdrWanted;
+        bool fgChanged = wantedFg != _frameGenerationAsked, hdrChanged = wantedHdr != _hdrAsked;
         bool failed = _frameGenerationLoaded != FrameGenerationMethod.Off
             && (_display.ActiveFrameGeneration != _frameGenerationLoaded || _frameGen is FrameGeneration { Failed: true }
                 || (_frameGenTried && _frameGen is null));
         bool mlFailed = failed && _frameGenerationLoaded == FrameGenerationMethod.Fsr4;
-        if (wanted == _frameGenerationAsked && !failed) return;
+        if (!fgChanged && !hdrChanged && !failed) return;
 
-        bool changed = wanted != _frameGenerationAsked;
         if (failed)
         {
             string failure = (_frameGen as FrameGeneration)?.FailureReason ?? "the context or the swapchain could not be made";
             Console.WriteLine($"frame generation  {FrameGenerationSetup.FrameGenerationName(_frameGenerationLoaded)} stopped: {failure}");
         }
 
-        _frameGenerationAsked = wanted;
+        _frameGenerationAsked = wantedFg;
+        _hdrAsked = wantedHdr;
         _frameGen?.Dispose();
         (_frameGen, _frameGenTried) = (null, false);
         if (host.Gpu.Post is { } post) post.FrameGen = null;
+        if (!wantedHdr) _uiLayer?.ReleaseHdr();
+
         var fallback = mlFailed ? FrameGenerationMethod.Fsr : FrameGenerationMethod.Off;
-        var attempt = changed ? wanted : fallback;
-        _display.ApplyFrameGeneration(attempt);
+        var attempt = fgChanged || hdrChanged ? wantedFg : fallback;
+        _display.ApplyDisplayMode(attempt, wantedHdr);
         _frameGenerationLoaded = _display.ActiveFrameGeneration;
-        Console.WriteLine($"frame generation  setting {FrameGenerationSetup.FrameGenerationName(wanted)}: "
-            + (_frameGenerationLoaded == wanted ? "set up" : $"using {FrameGenerationSetup.FrameGenerationName(_frameGenerationLoaded)}"));
+        if (hdrChanged) Console.WriteLine($"display   HDR output {(wantedHdr ? "on" : "off")}");
+        if (fgChanged || failed)
+        {
+            Console.WriteLine($"frame generation  setting {FrameGenerationSetup.FrameGenerationName(wantedFg)}: "
+                + (_frameGenerationLoaded == wantedFg ? "set up" : $"using {FrameGenerationSetup.FrameGenerationName(_frameGenerationLoaded)}"));
+        }
     }
 
     /// <summary>
@@ -2235,17 +2252,23 @@ sealed class GameLoop(GameHost host)
             Use: TextureUse.ColourTarget | TextureUse.TransferSrc | TextureUse.Sampled, Name: "headless backbuffer")));
         host.Gpu.Post!.Target = backbuffer;
         host.Gpu.Post.Options.HdrPeak = _display.HdrActive ? PostOptions.HdrPeakFor(host.Config.HdrPeakNits, host.Config.HdrPaperNitsNow) : 0;
-        // Frame generation (the one the display is set up for, FollowFrameGeneration): made on its first frame; wanted except under the loading
-        // screen and for saved pictures.
+        // Frame generation (the one the display is set up for, FollowDisplayMode): made on its first frame; wanted except under the loading
+        // screen and for saved pictures. Recreate if the layer fell back or the swapchain's HDR state changed out-of-band (monitor / OS HDR change).
         if (_frameGen is FrameGeneration && _display.FrameGenerationLayer is null)
-                {
-                    // the layer fell back to the plain swapchain
-                    _frameGen.Dispose();
-                    _frameGen = null;
-                }
+        {
+            _frameGen.Dispose();
+            _frameGen = null;
+        }
+        else if (_frameGen is not null && _hdrActiveForGen != _display.HdrActive)
+        {
+            _frameGen.Dispose();
+            (_frameGen, _frameGenTried) = (null, false);
+            if (!_display.HdrActive) _uiLayer?.ReleaseHdr();
+        }
         if (!_frameGenTried)
         {
             _frameGenTried = true;
+            _hdrActiveForGen = _display.HdrActive;
             _frameGen = FrameGenerationSetup.CreateFrameGenerator(_display);
         }
         bool frameGenWanted = _frameGenerationLoaded != FrameGenerationMethod.Off
@@ -2525,6 +2548,7 @@ sealed class GameLoop(GameHost host)
     {
         if (ReferenceEquals(uiTarget, backbuffer))
         {
+            _frameGen?.Finish(backbuffer, null, topDown: false);
             StageClock.UiPart(StageClock.UiComposite);
             if (GpuContext.DiagSubmit) _display.Context.SubmitAndWait();
             _display.Present(null);
@@ -2536,16 +2560,26 @@ sealed class GameLoop(GameHost host)
             return null;
         }
 
-        bool generating = _frameGen is not null && _frameGen.Finish(backbuffer, uiTarget);
-        bool worldAlone = generating && _frameGen!.PresentsWorldAlone, hdrShown = _display.HdrActive && !worldAlone;
+        bool hdr = _display.HdrActive;
+        float paperNits = host.Config.HdrPaperNitsNow;
+        if (hdr) _display.FrameGenerationLayer?.SetHdrMetadata(host.Config.HdrPeakNits, paperNits);
 
-        // Pictures saved from an HDR frame are the SDR composite, the shown one the PQ composite.
+        bool hdrSplit = hdr && _frameGen is { Wanted: true };
+        GpuTexture? hdrWorld = hdrSplit ? _uiLayer!.EncodeHdrWorld(backbuffer, paperNits) : null;
+        GpuTexture? hdrUi = hdrSplit ? _uiLayer!.EncodeHdrUi(paperNits) : null;
+        bool generating = _frameGen is not null
+            && (hdrSplit ? _frameGen.Finish(hdrWorld!, hdrUi, topDown: true) : _frameGen.Finish(backbuffer, uiTarget, topDown: false));
+        bool worldAlone = generating && _frameGen!.PresentsWorldAlone;
+
+        // Pictures saved from an HDR frame are the SDR composite; the shown one is PQ (split world for AMD FG, pre-encoded composite for DLSS-G).
         var finalPicture = worldAlone
             ? null
-            : !hdrShown || capturing
+            : !hdr || capturing
                 ? _uiLayer!.Composite(backbuffer)
                 : null;
-        var shownPicture = hdrShown ? _uiLayer!.CompositeHdr(backbuffer, host.Config.HdrPaperNitsNow) : finalPicture;
+        var shownPicture = !hdr ? finalPicture
+            : hdrSplit ? (worldAlone || hdrUi is null ? hdrWorld : _uiLayer!.CompositeHdrPreencoded(hdrWorld!, hdrUi))
+            : _uiLayer!.CompositeHdr(backbuffer, paperNits);
         StageClock.UiPart(StageClock.UiComposite);
         if (GpuContext.DiagSubmit) _display.Context.SubmitAndWait();
         _display.Present(shownPicture);
