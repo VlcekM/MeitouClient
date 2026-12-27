@@ -22,8 +22,36 @@ ICE01 blocks; CVHLv5 hasversion,vertex-count,five count ints, then hull floatXYZ
 remaining collision tree/material indices not needed for navigation. Unknown blocks must not
 be interpreted as another layout.
 
-862 bin files startNXUSTREAM; converted XML cache (scale suffix/baked shape scale), prefer existing
-bin in original loader. XML is source of truth. Nonuniform Ogre scale maps(sx,sz,sy) to exporter.
+862 bin files startNXUSTREAM; converted XML cache (scale suffix/baked shape scale), which the original's loader prefers to the XML
+([file lookup](#file-lookup)). Nonuniform Ogre scale maps(sx,sz,sy) to exporter.
+
+### Cooked files
+
+Layout of a `.bin` (**Observed**, from the bytes of the base game's 867 and the 278 of Project Kathun, Workshop 2840444811): `NXUSTREAM\0`, then
+nested blocks, little-endian: u32 type, u32 size (from the type on), u32 mark `0x01234567`, the block's own fields and its child blocks. A text is a
+u32 length, then unless that is 0 its bytes and a zero byte. A pose is twelve floats, each rotation row followed by the translation's number of that axis.
+
+| Block | Holds |
+|---|---|
+| 0 > 106 | the file and its collection, whose children are the meshes and the scene |
+| 5, 9 | convex and triangle mesh: text id, plain lists, then the cooked mesh (`NXS 01 ...`) with its u32 size before it, missing where the cooking failed |
+| 102 > 42 | scene and actor: text id, text user properties, u32 has a body, text name, global pose, then a block per shape (25 is the body) |
+| 33, 34, 35, 36 | box (half extents), plane (four floats), sphere (radius), capsule (radius, height) |
+| 38, 39 | convex and triangle mesh shape: text id of the mesh |
+| 32, in each shape | text user properties, text name, local pose |
+
+**Verified** (every pair of `.bin` and XML of the base game compared): of 867, 851 hold the XML's shapes, each number within 0.01 (a scaled file's,
+against the XML's times its scale, within 0.05); 13 hold a mesh without data
+(the `destroyed boundary` files of the storm buildings and two tech towers); `RuinBlock01_COL.bin` has no XML; `chest1.bin` and `chest1_1.1.bin` hold another box
+than `chest1.xml` (half extents 7.209, 5.136, 3.715 against 5.067, 3.496, 3.293) and a ground plane. A mod's pair can differ more: Project Kathun's
+`SmallHouse1InteriorTrigger.bin` holds a box half the size of its XML's, and with the XML's the interior mask cuts the ground round the house and
+nobody gets in (#4004).
+
+Meitou (`CollisionFile.ReadFile`, `CookedCollisionReader`): the cooked file beside the XML gives the shapes where they differ from the XML's by more than
+0.01 (engine choice: within it the XML's decimals are kept). The XML is read where the cooked file has a mesh without data (engine choice: what the
+original does with one was not read) or cannot be read (said once in the log): a block that runs past the one it stands in, or no file, collection or
+scene block, as in a file cut short. A file with all of them and no shape is an honest empty one (`Ghostown_House05_COL.bin`, like its XML). The closing
+block of every file (type 108) is not read: its size runs 4 bytes past the file's end.
 
 ### File lookup
 
@@ -35,9 +63,12 @@ without one does it open the XML by bare name through Ogre (`openResource`, ever
 file of the same name replaces the base game's, the last enabled mod holding it winning ([overview](overview.md#resource-lookup-and-mod-overrides)),
 except where a cooked file of the name exists: the base game ships cooked files beside many XMLs, and those win over a mod's XML unless the
 mod ships its own cooked file. Meitou (`CollisionPaths.ResolveCollision`, for every file the collision cache reads and for door frames) reads
-the XML beside the unscaled cooked file of the name, else the XML found by bare name (General first, then the other groups; an enabled mod's
-`RE_Kenshi.json` rebind of that file applies, [rekenshi](rekenshi-data.md)), else the path as written. It checks the unscaled cooked name for every part: a scaled part whose own cooked file is missing, where the base game has the
-unscaled one and a mod replaces the XML, keeps the base XML in Meitou but uses the mod's in the original. A mod may ship only scaled cooked files:
+the XML beside the unscaled cooked file of the name (and that [cooked file](#cooked-files)), else the XML found by bare name (General first, then
+the other groups; an enabled mod's `RE_Kenshi.json` rebind of that file applies, [rekenshi](rekenshi-data.md)), else the path as written. It checks the unscaled cooked name for every part: a scaled part whose own cooked file is missing, where the base game has the
+unscaled one and a mod replaces the XML, keeps the base files in Meitou but uses the mod's XML in the original. **Verified** (every BUILDING record of
+the base game and of Project Kathun laid out, intact and ruined): each scaled part whose cooked file differs from its XML has a cooked file of its own
+scale too, holding the unscaled one's shapes times the scale, so the unscaled one gives them the original's shapes. A cooked file with no XML
+beside it is passed over. A mod may ship only scaled cooked files:
 sideways wall ramp (Workshop 2861093986) has `Wall2 Side Staircase L_col_0.6.bin` / `_1.1` / `_1.7` / `_2.2` and no `_col.bin` beside its XML, so its
 scale-1.1 ramps use `_1.1.bin` in the original and the XML in Meitou; that file's convex hull is the XML's cooked hull times 1.1 (**Verified**,
 bytes compared: its first vertex -53.24, -107.64, 48.07 is the XML's -48.4, -97.85, 43.70 × 1.1), so both give the same shape. Its XML's

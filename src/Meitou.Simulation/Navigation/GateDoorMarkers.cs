@@ -61,8 +61,7 @@ internal static class GateDoorMarkers
     /// </summary>
     static (Vector3 Inner, Vector3 Outer) Markers(GameRecord door, DoorFrame frame, Matrix4x4 node, GroundRay floor0, GroundRay ground)
     {
-        int axis = Math.Clamp(door.GetInt("door navmesh axis"), 0, 2);
-        var along = Vector3.Normalize(Vector3.TransformNormal(frame.Axis(axis), node));
+        var along = Along(door, frame, node);
         var centre = Vector3.Transform(frame.Centre, node);
 
         // The markers start either side of the shape's centre, across the door's axis seen from above, and drop onto the ground.
@@ -71,7 +70,7 @@ internal static class GateDoorMarkers
         var outer = Drop(centre + across * MarkerOffset, ground);
 
         // Then each is pushed out along the door's normal under its own up axis when it lies too near the centre on its side.
-        var normal = Vector3.Cross(along, Vector3.Normalize(Vector3.TransformNormal(Vector3.UnitY, node)));
+        var normal = Outward(door, frame, node);
         float innerDepth = Vector3.Dot(inner - centre, normal);
         if (innerDepth > -MarkerMinDepth) inner -= normal * (innerDepth + MarkerDepth);
 
@@ -80,6 +79,18 @@ internal static class GateDoorMarkers
 
         return (inner, outer);
     }
+
+    /// <summary>
+    /// The door's axis (<c>door navmesh axis</c>) in the world.
+    /// </summary>
+    static Vector3 Along(GameRecord door, DoorFrame frame, Matrix4x4 node) =>
+        Vector3.Normalize(Vector3.TransformNormal(frame.Axis(Math.Clamp(door.GetInt("door navmesh axis"), 0, 2)), node));
+
+    /// <summary>
+    /// The door's normal, from its inner side out, under its own up axis (which a building lying on its side or its roof tilts with it).
+    /// </summary>
+    public static Vector3 Outward(GameRecord door, DoorFrame frame, Matrix4x4 node) =>
+        Vector3.Cross(Along(door, frame, node), Vector3.Normalize(Vector3.TransformNormal(Vector3.UnitY, node)));
 
     /// <summary>
     /// <paramref name="at"/> moved down onto the ray's hit, or unchanged when it hits nothing.

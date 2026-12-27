@@ -555,6 +555,20 @@ internal sealed partial class ZoneGeometryGatherer
     }
 
     /// <summary>
+    /// Records which way a door leads (<see cref="ZoneGeometry.DoorSides"/>), by the original's rule for its markers whatever the interior mask
+    /// holds (<see cref="GateDoorMarkers.Outward"/>); nothing for a door without a box or one that leads straight up or down.
+    /// </summary>
+    static void AddDoorSide(ZoneGeometry g, GameRecord door, DoorFrame frame, Matrix4x4 node, string instanceId)
+    {
+        if (frame.HalfExtents == Vector3.Zero) return;
+
+        var outward = GateDoorMarkers.Outward(door, frame, node);
+        var centre = Vector3.Transform(frame.Centre, node);
+        Vector2 way = new(outward.X, outward.Z);
+        if (way.LengthSquared() > 1e-6f) g.DoorSides[instanceId] = new DoorSide(new Vector2(centre.X, centre.Z), Vector2.Normalize(way));
+    }
+
+    /// <summary>
     /// The door's inner marker: the one of the two points either side of the door that lies inside the interior mask (height resolved later).
     /// </summary>
     void AddInnerDoorSeed(ZoneGeometry g, GameRecord door, PreparedShape shape, Matrix4x4 node)

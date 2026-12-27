@@ -102,8 +102,9 @@ internal static class NavMeshPipeline
         var nonEmpty = new List<InteriorMesh>();
         for (int i = 0; i < built.Length; i++)
         {
+            var g = geometries[i];
             if (built[i].PolygonCount > 0)
-                nonEmpty.Add(new InteriorMesh(built[i], geometries[i].InteriorOf, geometries[i].InteriorDoorless, geometries[i].InteriorDestroyed));
+                nonEmpty.Add(new InteriorMesh(built[i], g.InteriorOf, g.InteriorDoorless, g.InteriorDestroyed, g.DoorSides));
         }
 
         return nonEmpty;

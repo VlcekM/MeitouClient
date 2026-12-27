@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Numerics;
+using System.Xml;
 using System.Xml.Linq;
 
 namespace Meitou.Data.Physics;
@@ -166,19 +167,63 @@ public sealed partial class CollisionFile
     /// <summary>
     /// How many convex mesh descriptions (<c>NxConvexMeshDesc</c>) the file has.
     /// </summary>
-    public int ConvexMeshCount { get; private set; }
+    public int ConvexMeshCount { get; internal set; }
     /// <summary>
     /// How many triangle mesh descriptions (<c>NxTriangleMeshDesc</c>) the file has.
     /// </summary>
-    public int TriangleMeshCount { get; private set; }
+    public int TriangleMeshCount { get; internal set; }
 
     /// <summary>
-    /// <see cref="Read"/> of the file at <paramref name="path"/>.
+    /// The collision the game takes from the XML at <paramref name="path"/>: its cooked file beside it (<see cref="CollisionPaths.CookedBeside"/>)
+    /// where the two differ, else the XML (docs/formats/collision.md, "File lookup"). The XML also when the cooked file holds a mesh with no data or
+    /// a block <see cref="CookedCollisionReader"/> does not know.
     /// </summary>
     public static CollisionFile ReadFile(string path)
     {
-        using var s = File.OpenRead(path);
-        return Read(s);
+        var cooked = CollisionPaths.CookedBeside(path) is { } bin ? CookedCollisionReader.TryReadFile(bin) : null;
+        CollisionFile text;
+        try
+        {
+            using var s = File.OpenRead(path);
+            text = Read(s);
+        }
+        catch (Exception e) when (cooked is not null && e is InvalidDataException or IOException or XmlException or FormatException)
+        {
+            return cooked;
+        }
+        return cooked is null || text.SameAs(cooked) ? text : cooked;
+    }
+
+    /// <summary>
+    /// How far apart two numbers of a file's XML and cooked form may lie and still be the same number (engine choice: the XML's are decimals, up to
+    /// 0.00005 off the cooked ones in the base game). Within it the XML is read.
+    /// </summary>
+    const float SameWithin = 0.01f;
+
+    /// <summary>
+    /// Whether <paramref name="other"/> holds the same shapes in the same order, each number within <see cref="SameWithin"/>.
+    /// </summary>
+    bool SameAs(CollisionFile other)
+    {
+        if (Shapes.Count != other.Shapes.Count) return false;
+
+        for (int i = 0; i < Shapes.Count; i++)
+        {
+            var (a, b) = (Shapes[i], other.Shapes[i]);
+            if (a.Kind != b.Kind || !Near(a.Pose.Row0, b.Pose.Row0) || !Near(a.Pose.Row1, b.Pose.Row1) || !Near(a.Pose.Row2, b.Pose.Row2)
+                || !Near(a.Pose.Translation, b.Pose.Translation) || !Near(a.HalfExtents, b.HalfExtents)
+                || !(MathF.Abs(a.Radius - b.Radius) <= SameWithin) || !(MathF.Abs(a.Height - b.Height) <= SameWithin))
+                return false;
+            if (a.Mesh is not { } mine || b.Mesh is not { } its) continue;
+            if (mine.Vertices.Length != its.Vertices.Length || !mine.Indices.AsSpan().SequenceEqual(its.Indices)) return false;
+
+            for (int v = 0; v < mine.Vertices.Length; v++)
+                if (!Near(mine.Vertices[v], its.Vertices[v])) return false;
+        }
+        return true;
+
+        static bool Near(Vector3 a, Vector3 b) =>
+            MathF.Abs(a.X - b.X) <= SameWithin && MathF.Abs(a.Y - b.Y) <= SameWithin && MathF.Abs(a.Z - b.Z) <= SameWithin;
     }
 
     /// <summary>

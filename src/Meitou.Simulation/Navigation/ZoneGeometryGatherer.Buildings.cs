@@ -421,6 +421,8 @@ internal sealed partial class ZoneGeometryGatherer
         var mode = (PathMode)owner.GetInt("path mode", (int)PathMode.Obstacle);
         int group = isDoor ? 5 : interiorMask ? 13 : CollisionGroup(owner, part, mode, floorOverride ?? 0);
 
+        if (isDoor && interior is { Own: true }) AddDoorSide(g, owner, prepared.Door, node, instanceId);
+
         int firstTriangle = g.TriangleCount, firstSolid = g.Solids.Count, firstMeshSolid = g.MeshSolids.Count;
         foreach (var shape in prepared.Shapes)
         {

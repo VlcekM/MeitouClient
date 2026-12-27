@@ -165,8 +165,18 @@ public static class CollisionPaths
     }
 
     /// <summary>
+    /// The unscaled cooked file (the XML's stem + <c>.bin</c>) beside the collision XML at <paramref name="xml"/>; null when there is none.
+    /// </summary>
+    public static string? CookedBeside(string xml)
+    {
+        var bin = GameFiles.Resolve(Path.ChangeExtension(xml, ".bin"));
+        return File.Exists(bin) ? bin : null;
+    }
+
+    /// <summary>
     /// The XML that the cooked file the game prefers for <paramref name="name"/> (its stem + <c>.bin</c>, found by bare name) was made from: the
-    /// file of that name beside it; null when there is no cooked file or no XML beside it. Meitou reads the XML, not the cooked file.
+    /// file of that name beside it; null when there is no cooked file or no XML beside it. <see cref="CollisionFile.ReadFile"/> then takes the cooked
+    /// file's shapes where they differ from the XML's.
     /// </summary>
     static string? CookedSource(OgreScriptResources resources, string name)
     {
