@@ -95,7 +95,7 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
     /// <summary>
     /// The mesh programs besides the colour ones (depth, prepass with and without discards) and the CPU path's grass programs.
     /// </summary>
-    readonly ReflectedProgram _depthMesh, _prepassMesh, _prepassSolidMesh, _grassProgram, _grassMotionProgram;
+    readonly ReflectedProgram _depthMesh, _prepassMesh, _prepassLeafMesh, _grassProgram, _grassMotionProgram;
 
     /// <summary>
     /// <see cref="_grassProgram"/> with the simple shadow filter (<see cref="LeanLighting.FilterMode"/>), made on first use.
@@ -378,10 +378,10 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
         _colour = new FoliageColourPrograms(gpu, _nativeFrame, _feedback);
         _depthMesh = new ReflectedProgram(gpu, _nativeFrame, FoliageShaders.MeshDepthVertexNative(), FoliageShaders.MeshDepthNative(),
             "foliage mesh depth", FoliageShaders.InstanceLocation);
-        _prepassMesh = new ReflectedProgram(gpu, _nativeFrame, FoliageShaders.MeshVertexNative(), FoliageShaders.MeshPrepassNative(),
+        _prepassMesh = new ReflectedProgram(gpu, _nativeFrame, FoliageShaders.MeshPrepassVertexNative(lean: false), FoliageShaders.MeshPrepassNative(),
             "foliage mesh prepass", FoliageShaders.InstanceLocation);
-        _prepassSolidMesh = new ReflectedProgram(gpu, _nativeFrame, FoliageShaders.MeshVertexNative(), FoliageShaders.MeshPrepassNative(solid: true),
-            "foliage mesh prepass solid", FoliageShaders.InstanceLocation);
+        _prepassLeafMesh = new ReflectedProgram(gpu, _nativeFrame, FoliageShaders.MeshPrepassVertexNative(lean: true),
+            FoliageShaders.MeshPrepassLeafNative(), "foliage mesh prepass leaf", FoliageShaders.InstanceLocation);
         _grassProgram = new ReflectedProgram(gpu, _nativeFrame, FoliageShaders.GrassVertexNative(), FoliageShaders.GrassFragmentNative(),
             "foliage grass", FoliageShaders.InstanceLocation);
         _grassMotionProgram = new ReflectedProgram(gpu, _nativeFrame, FoliageShaders.GrassMotionVertexNative(),
@@ -3947,7 +3947,7 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
     /// and EQUAL passes, the grass's depth-first pair (its depth, then its colour EQUAL), and the colour, solid and EQUAL passes' programs without
     /// the terrain-object blend.
     /// </summary>
-    const int ColourKind = 0, DepthKind = 1, GrassKind = 2, MotionKind = 3, SolidKind = 4, PrepassKind = 5, PrepassSolidKind = 6, EqualKind = 7,
+    const int ColourKind = 0, DepthKind = 1, GrassKind = 2, MotionKind = 3, SolidKind = 4, PrepassKind = 5, PrepassLeafKind = 6, EqualKind = 7,
         GrassDepthKind = 8, GrassEqualKind = 9, ColourNoBlendKind = 10, SolidNoBlendKind = 11, EqualNoBlendKind = 12;
 
     /// <summary>
@@ -4346,10 +4346,11 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
         int solidSegment = splitColour ? SegmentId(SolidKind, solidMesh.P, targets, state) : 0;
 
         // Leaves, cut-out cards and the water reflection's draws take no terrain-object band: the programs without it, which bind the feedback
-        // set themselves on a view that writes it.
+        // set themselves on a view that writes it. In Prepass, non-triplanar/non-dual draws use the lean _prepassLeafMesh in buckets 0..1.
         bool colourPass = !depth && !prepass;
-        var noBlendMesh = colourPass ? (equal ? ColourSolidMeshNoBlend : ColourMeshNoBlend) : null;
-        int noBlendSegment = colourPass ? SegmentId(equal ? EqualNoBlendKind : ColourNoBlendKind, noBlendMesh!.P, targets, state) : 0;
+        var altMesh = colourPass ? (equal ? ColourSolidMeshNoBlend : ColourMeshNoBlend) : prepass ? _prepassLeafMesh : null;
+        int altSegment = colourPass ? SegmentId(equal ? EqualNoBlendKind : ColourNoBlendKind, altMesh!.P, targets, state)
+            : prepass ? SegmentId(PrepassLeafKind, altMesh!.P, targets, state) : 0;
         var solidNoBlend = ColourSolidMeshNoBlend;
         int solidNoBlendSegment = splitColour ? SegmentId(SolidNoBlendKind, solidNoBlend.P, targets, state) : 0;
         bool bindFeedback = !job.FeedbackSet.IsNull;
@@ -4367,8 +4368,9 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
         for (int i = 0; i < draws.Length; i++)
         {
             ref readonly var d = ref draws[i];
-            bool noBlend = colourPass && (d.Material.Surface & (MeshSurface.Foliage | MeshSurface.NoGroundBlend)) != 0u;
-            int bucket = (noBlend ? 0 : 2) | (d.DoubleSided ? 1 : 0);
+            bool useAlt = colourPass ? (d.Material.Surface & (MeshSurface.Foliage | MeshSurface.NoGroundBlend)) != 0u
+                : prepass && !d.Material.Triplanar && (d.PartBits & 2) == 0;
+            int bucket = (useAlt ? 0 : 2) | (d.DoubleSided ? 1 : 0);
             if (directSolid)
             {
                 if (d.Material.AlphaThreshold == 0f) _solidBuckets[bucket].Add(i);
@@ -4404,18 +4406,18 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
         for (int b = 0; b < 4; b++)
         {
             if (_mainBuckets[b].Count == 0) continue;
-            bool noBlend = b < 2;
+            bool useAlt = b < 2;
             var want = (b & 1) != 0 ? CullMode.None : state.Cull;
-            var drawMesh = noBlend ? noBlendMesh! : mp;
-            int drawSegment = noBlend ? noBlendSegment : segment;
+            var drawMesh = useAlt ? altMesh! : mp;
+            int drawSegment = useAlt ? altSegment : segment;
             foreach (int i in CollectionsMarshal.AsSpan(_mainBuckets[b]))
             {
                 ref readonly var d = ref draws[i];
                 SetDrawPush(ref pc, in d);
                 var part = d.Part;
                 ref var n = ref (depth ? ref part.DepthNative
-                    : ref (prepass ? ref part.PrepassNative
-                        : ref (noBlend ? ref (equal ? ref part.ColourSolidNoBlendNative : ref part.ColourNoBlendNative)
+                    : ref (prepass ? ref (useAlt ? ref part.PrepassLeafNative : ref part.PrepassNative)
+                        : ref (useAlt ? ref (equal ? ref part.ColourSolidNoBlendNative : ref part.ColourNoBlendNative)
                             : ref (equal ? ref part.ColourSolidNative : ref part.ColourNative))));
                 Current(ref n, part, drawMesh);
 
@@ -4427,7 +4429,7 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
                 {
                     Cull = want,
                     Pipeline = n.SegA == drawSegment ? n.PipeA!.Value : PipelineFor(ref n, drawMesh, drawSegment, state, targets.Formats, label),
-                    BindFeedback = noBlend && bindFeedback,
+                    BindFeedback = colourPass && useAlt && bindFeedback,
                     Vertices = n.Vertices,
                     Elements = n.Elements,
                     Push = pc,
@@ -4496,13 +4498,13 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
         var (state, targets) = at;
         var (prepass, noBlend, bindFeedback) = kind;
         var part = d.Part;
-        ref var sn = ref (prepass ? ref part.PrepassSolidNative : ref (noBlend ? ref part.ColourSolidNoBlendNative : ref part.ColourSolidNative));
+        ref var sn = ref (noBlend ? ref part.ColourSolidNoBlendNative : ref part.ColourSolidNative);
         Current(ref sn, part, solidMesh);
         job.Add(new MeshJob.Draw
         {
             Cull = want,
             Pipeline = sn.SegA == solidSegment ? sn.PipeA!.Value : PipelineFor(ref sn, solidMesh, solidSegment, state, targets.Formats,
-                    prepass ? "foliage mesh prepass solid" : "foliage mesh colour solid"),
+                    "foliage mesh colour solid"),
             BindFeedback = bindFeedback,
             Vertices = sn.Vertices,
             Elements = sn.Elements,
@@ -5809,7 +5811,7 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
         _colour.Dispose();
         _depthMesh.Dispose();
         _prepassMesh.Dispose();
-        _prepassSolidMesh.Dispose();
+        _prepassLeafMesh.Dispose();
         _grassProgram.Dispose();
         _grassSimpleProgram?.Dispose();
         _grassMotionProgram.Dispose();

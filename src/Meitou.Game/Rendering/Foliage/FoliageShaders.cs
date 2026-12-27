@@ -103,6 +103,100 @@ static class FoliageShaders
         """;
 
     /// <summary>
+    /// Lean instanced foliage prepass vertex stage: drops <c>aTangent</c> and <c>vWetPos</c>, and with <paramref name="lean"/> (non-triplanar,
+    /// non-dual cut-out cards) also drops <c>aNormal</c> and <c>aColour</c> so only <c>aPosition</c>, <c>aUv</c> and the instance rows are fetched.
+    /// Uses the exact same <c>invariant gl_Position</c> expression as <see cref="MeshVertex"/> for bit-exact <c>DepthFunction.Equal</c> parity.
+    /// </summary>
+    public static string MeshPrepassVertex(bool lean = false) => lean ? """
+        #version 330 core
+        layout(location = 0) in vec3 aPosition;
+        layout(location = 2) in vec2 aUv;
+        layout(location = 7) in vec4 aInstance0;
+        layout(location = 8) in vec4 aInstance1;
+        layout(location = 9) in vec4 aInstance2;
+        layout(location = 10) in vec4 aInstance3;
+
+        uniform mat4 uViewProjection;
+        uniform vec3 uEye;
+
+        out vec3 vWorld;
+        out vec2 vUv;
+        out float vFade;
+
+        invariant gl_Position;
+        void main()
+        {
+            mat4 uModel = mat4(vec4(aInstance0.xyz, 0.0), vec4(aInstance1.xyz, 0.0), vec4(aInstance2.xyz, 0.0), vec4(aInstance3.xyz, 1.0));
+            vec3 rotated = mat3(uModel) * aPosition;
+            vWorld = rotated + aInstance3.xyz;
+            vUv = aUv;
+            vFade = aInstance0.w;
+            gl_Position = uViewProjection * vec4(mat3(uModel) * aPosition + (aInstance3.xyz - uEye), 1.0);
+        }
+        """ : """
+        #version 330 core
+        layout(location = 0) in vec3 aPosition;
+        layout(location = 1) in vec3 aNormal;
+        layout(location = 2) in vec2 aUv;
+        layout(location = 4) in vec4 aColour;
+        layout(location = 7) in vec4 aInstance0;
+        layout(location = 8) in vec4 aInstance1;
+        layout(location = 9) in vec4 aInstance2;
+        layout(location = 10) in vec4 aInstance3;
+
+        uniform mat4 uViewProjection;
+        uniform vec3 uEye;
+
+        out vec3 vWorld;
+        out vec3 vNormal;
+        out vec2 vUv;
+        out vec4 vColour;
+        out float vFade;
+
+        invariant gl_Position;
+        void main()
+        {
+            mat4 uModel = mat4(vec4(aInstance0.xyz, 0.0), vec4(aInstance1.xyz, 0.0), vec4(aInstance2.xyz, 0.0), vec4(aInstance3.xyz, 1.0));
+            mat3 n = mat3(uModel);
+            vec3 rotated = n * aPosition;
+            vWorld = rotated + aInstance3.xyz;
+            vNormal = n * aNormal;
+            vUv = aUv;
+            vColour = aColour;
+            vFade = aInstance0.w;
+            gl_Position = uViewProjection * vec4(mat3(uModel) * aPosition + (aInstance3.xyz - uEye), 1.0);
+        }
+        """;
+
+    /// <summary>
+    /// Lean depth prepass fragment stage for non-triplanar, non-dual cut-out leaves: omits <c>vNormal</c>, <c>vColour</c>, triplanar projection
+    /// and dual-map blending so <see cref="MeshPrepassVertex"/> (<c>lean: true</c>) only fetches position and UV.
+    /// </summary>
+    public static string MeshPrepassLeafFragment() => """
+        #version 330 core
+        in vec3 vWorld;
+        in vec2 vUv;
+        in float vFade;
+        uniform sampler2D uNormal;
+        uniform bool uHasNormal;
+        uniform vec2 uTile;
+        uniform int uAlphaSource;
+        uniform float uAlphaThreshold;
+        uniform vec3 uEye;
+        uniform vec4 uFoliageNear;
+        float foliageDither() { return fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))); }
+        void main()
+        {
+            if (vFade < 1.0 && foliageDither() >= vFade) discard;
+        """ + NearFadeTest + """
+            if (uAlphaThreshold > 0.0 && uAlphaSource == 2 && uHasNormal)
+            {
+                if (texture(uNormal, vUv * uTile).a < uAlphaThreshold) discard;
+            }
+        }
+        """;
+
+    /// <summary>
     /// The depth prepass's fragment stage (<see cref="FoliagePrepass"/>): only what decides whether a fragment is seen, no lighting. The fade dither
     /// and the cut-out's hard alpha test are those of <see cref="MeshFragment"/>, on the same interpolants and samples (the colour pass has neither
     /// and tests depth EQUAL, so this is the one visibility test). <paramref name="solid"/>: nothing at all (an empty program keeps the early depth
@@ -569,7 +663,18 @@ static class FoliageShaders
     public static string MeshDepthNative() => NativeShaders.MeshDepthFragment();
 
     /// <summary>
-    /// <see cref="MeshPrepassFragment"/> in the native model, for <see cref="MeshVertexNative"/>; the full one also has the interior cut.
+    /// <see cref="MeshPrepassVertex"/> in the native model, for <see cref="MeshPrepassNative"/> and <see cref="MeshPrepassLeafNative"/>.
+    /// </summary>
+    public static string MeshPrepassVertexNative(bool lean = false) => NativeShaders.Port(MeshPrepassVertex(lean));
+
+    /// <summary>
+    /// <see cref="MeshPrepassLeafFragment"/> in the native model (with interior cut), for <see cref="MeshPrepassVertexNative"/> (<c>lean: true</c>).
+    /// </summary>
+    public static string MeshPrepassLeafNative() =>
+        NativeShaders.Port(InteriorMaskRenderer.WithCut(MeshPrepassLeafFragment()));
+
+    /// <summary>
+    /// <see cref="MeshPrepassFragment"/> in the native model, for <see cref="MeshPrepassVertexNative"/>; the full one also has the interior cut.
     /// </summary>
     public static string MeshPrepassNative(bool solid = false) =>
         NativeShaders.Port(solid ? MeshPrepassFragment(true) : InteriorMaskRenderer.WithCut(MeshPrepassFragment()));

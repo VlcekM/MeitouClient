@@ -44,7 +44,7 @@ sealed class FoliageGpuPart
     /// What a native draw needs, per program (<see cref="FoliageNativeMesh"/>).
     /// </summary>
     public FoliageNativeMesh ColourNative, DepthNative, ColourSolidNative, ColourNoBlendNative, ColourSolidNoBlendNative, PrepassNative,
-        PrepassSolidNative;
+        PrepassLeafNative;
 
     /// <summary>
     /// The original indices.
