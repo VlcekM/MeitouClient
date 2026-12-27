@@ -12,9 +12,14 @@ public sealed class MessageQueue(int maxBytes)
     #region Queue
 
     /// <summary>
-    /// The messages, in order.
+    /// A count limit as well as a byte budget so empty and tiny messages cannot grow the queue indefinitely.
     /// </summary>
-    readonly Channel<PooledMessage> _channel = Channel.CreateUnbounded<PooledMessage>(new() { SingleReader = false });
+    const int MaxMessages = 8192;
+
+    /// <summary>
+    /// The messages in order. Writers use TryWrite so a full channel refuses the next message.
+    /// </summary>
+    readonly Channel<PooledMessage> _channel = Channel.CreateBounded<PooledMessage>(MaxMessages);
 
     /// <summary>
     /// The bytes of the messages in the queue, and how long they have waited.

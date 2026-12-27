@@ -16,6 +16,11 @@ namespace Meitou.Services;
 sealed class Feedback(Store store, Config config, GithubAuth github, IHttpClientFactory http, ILogger<Feedback> log)
 {
     /// <summary>
+    /// Shared space for submitted and draft attachments.
+    /// </summary>
+    readonly FeedbackFiles _files = new(config.FeedbackDir);
+
+    /// <summary>
     /// The attachment kinds a form can ask for and upload, in their upload order.
     /// </summary>
     public static readonly string[] Kinds = ["screenshot", "navmesh", "save", "log", "settings"];
@@ -141,32 +146,12 @@ sealed class Feedback(Store store, Config config, GithubAuth github, IHttpClient
         if (request.ContentLength > max) return (413, $"over {max / 1_000_000} MB");
         if (request.HttpContext.Features.Get<IHttpMaxRequestBodySizeFeature>() is { IsReadOnly: false } limit)
             limit.MaxRequestBodySize = max + 1;
-        string folder = Directory.CreateDirectory(Path.Combine(config.FeedbackDir, token)).FullName;
-        string path = Path.Combine(folder, FileName(kind)), part = path + ".part";
-        long size = 0;
-        await using (var file = File.Create(part))
-        {
-            var buffer = new byte[81920];
-            int read;
-            while ((read = await request.Body.ReadAsync(buffer)) > 0)
-            {
-                size += read;
-                if (size > max)
-                {
-                    file.Close();
-                    File.Delete(part);
-                    return (413, $"over {max / 1_000_000} MB");
-                }
-                await file.WriteAsync(buffer.AsMemory(0, read));
-            }
-        }
-        if (size == 0)
-        {
-            File.Delete(part);
-            return (400, "empty upload");
-        }
-        File.Move(part, path, overwrite: true);
-        await store.SetFeedbackUpload(token, kind, size);
+
+        var result = await _files.Upload(token, FileName(kind), request, max);
+        if (result.Error is { } error) return error;
+
+        await store.SetFeedbackUpload(token, kind, result.Size);
+
         return null;
     }
 
@@ -270,8 +255,7 @@ sealed class Feedback(Store store, Config config, GithubAuth github, IHttpClient
     public void DeleteFiles(string token)
     {
         if (!ValidToken(token)) return;
-        string folder = Path.Combine(config.FeedbackDir, token);
-        if (Directory.Exists(folder)) Directory.Delete(folder, recursive: true);
+        _files.Delete(token);
     }
 
     /// <summary>
@@ -483,7 +467,7 @@ sealed class Feedback(Store store, Config config, GithubAuth github, IHttpClient
     /// <summary>
     /// Whether <paramref name="token"/> has the form of a form token: 32 lower-case hexadecimal digits.
     /// </summary>
-    static bool ValidToken(string token) => token.Length == 32 && token.All(c => c is >= '0' and <= '9' or >= 'a' and <= 'f');
+    internal static bool ValidToken(string token) => token.Length == 32 && token.All(c => c is >= '0' and <= '9' or >= 'a' and <= 'f');
 }
 
 /// <summary>

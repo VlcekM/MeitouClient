@@ -11,6 +11,7 @@ AddServices(builder, config);
 var app = builder.Build();
 await app.Services.GetRequiredService<Store>().Migrate();
 await app.Services.GetRequiredService<Servers>().LoadBlocked();
+ClientAddress.Configure(app);
 app.UseRateLimiter();
 
 MapPublic(app);
@@ -41,13 +42,13 @@ static void AddServices(WebApplicationBuilder builder, Config config)
         o.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
 
         // A feedback report is up to five requests (start, three files, send); the 20 a day per person is counted on the forms.
-        o.AddPolicy("feedback", ctx => RateLimitPartition.GetFixedWindowLimiter(ClientIp(ctx), _ => TenMinuteWindow(60)));
+        o.AddPolicy("feedback", ctx => RateLimitPartition.GetFixedWindowLimiter(ClientAddress.Of(ctx), _ => TenMinuteWindow(60)));
 
         // A benchmark session is one request; the launcher submits one per tier, five at most.
-        o.AddPolicy("bench", ctx => RateLimitPartition.GetFixedWindowLimiter(ClientIp(ctx), _ => TenMinuteWindow(20)));
+        o.AddPolicy("bench", ctx => RateLimitPartition.GetFixedWindowLimiter(ClientAddress.Of(ctx), _ => TenMinuteWindow(20)));
 
         // A listed server asks once a minute; one address may hold several servers, each with a stop and a start now and then.
-        o.AddPolicy("servers", ctx => RateLimitPartition.GetFixedWindowLimiter(ClientIp(ctx), _ => TenMinuteWindow(120)));
+        o.AddPolicy("servers", ctx => RateLimitPartition.GetFixedWindowLimiter(ClientAddress.Of(ctx), _ => TenMinuteWindow(120)));
     });
 }
 
@@ -80,7 +81,7 @@ static void MapFeedback(WebApplication app)
 {
     app.MapPost("/feedback", async (HttpContext ctx, FeedbackBody body, Feedback feedback, Reporters reporters) =>
     {
-        var (token, error) = await feedback.Create(body, reporters.Hash($"ip:{ClientIp(ctx)}"));
+        var (token, error) = await feedback.Create(body, reporters.Hash($"ip:{ClientAddress.Of(ctx)}"));
         return error is null ? Results.Ok(new FeedbackCreated(token!)) : Results.BadRequest(new Refused(error));
     }).RequireRateLimiting("feedback");
     app.MapPut("/feedback/{token}/{kind}", async (HttpRequest request, string token, string kind, Feedback feedback) =>
@@ -132,11 +133,11 @@ static void MapBench(WebApplication app)
             ? Results.Json(new BenchCreated(created), ServicesJson.Default.BenchCreated, statusCode: StatusCodes.Status201Created)
             : Results.BadRequest(new Refused(error!));
     }).RequireRateLimiting("bench");
-    app.MapGet("/bench/data", async (HttpContext ctx, Bench bench) =>
+    app.MapGet("/bench/data", async (HttpContext ctx, Bench bench, long? before) =>
     {
         AllowSite(ctx);
         ctx.Response.Headers.CacheControl = "public, max-age=60";
-        return Results.Bytes(await bench.Data(), "application/json; charset=utf-8");
+        return Results.Bytes(await bench.Data(before, ctx.RequestAborted), "application/json; charset=utf-8");
     });
     app.MapGet("/bench/session/{id:long}", async (long id, HttpContext ctx, Bench bench) =>
     {
@@ -164,12 +165,12 @@ static void MapServers(WebApplication app)
     app.MapPost("/servers", async (HttpContext ctx, ServerAnnounce body, Servers servers) =>
     {
         return body.Port is > 0 and < 65536
-            ? Results.Ok(await servers.Announce(ClientIp(ctx), body.Port, ctx.RequestAborted))
+            ? Results.Ok(await servers.Announce(ClientAddress.Of(ctx), body.Port, ctx.RequestAborted))
             : Results.BadRequest(new Refused("port must be 1-65535"));
     }).RequireRateLimiting("servers");
     app.MapDelete("/servers/{port:int}", (HttpContext ctx, int port, Servers servers) =>
     {
-        servers.Withdraw(ClientIp(ctx), port);
+        servers.Withdraw(ClientAddress.Of(ctx), port);
         return Results.NoContent();
     }).RequireRateLimiting("servers");
     app.MapGet("/servers", (HttpContext ctx, Servers servers) =>
@@ -219,15 +220,6 @@ static void MapAdmin(WebApplication app, Config config)
     {
         return await servers.Unblock(ip) ? Results.NoContent() : Results.NotFound();
     });
-}
-
-// Behind Cloudflare and the Cloudovna edge: Cloudflare's header, else the address the edge appended last, else the socket.
-static string ClientIp(HttpContext ctx)
-{
-    var h = ctx.Request.Headers;
-    if (h["CF-Connecting-IP"].ToString() is { Length: > 0 } cf) return cf;
-    if (h["X-Forwarded-For"].ToString() is { Length: > 0 } xff) return xff.Split(',')[^1].Trim();
-    return ctx.Connection.RemoteIpAddress?.ToString() ?? "unknown";
 }
 
 /// <summary>

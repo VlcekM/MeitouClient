@@ -21,7 +21,7 @@ sealed unsafe class SteamP2PConnection : IConnection
     /// <summary>
     /// The received bytes that wait to be taken before the connection is closed as too slow a reader.
     /// </summary>
-    const int MaxInboundBytes = 64 * 1024 * 1024;
+    const int MaxInboundBytes = 2 * IConnection.MaxMessageBytes;
 
     /// <summary>
     /// The numbers handed out to connections (<see cref="Id"/>).
@@ -56,7 +56,7 @@ sealed unsafe class SteamP2PConnection : IConnection
     /// <summary>
     /// The received messages, whole.
     /// </summary>
-    readonly MessageQueue _inbound = new(int.MaxValue);
+    readonly MessageQueue _inbound = new(MaxInboundBytes);
 
     /// <summary>
     /// Puts the received chunks together.
@@ -290,14 +290,10 @@ sealed unsafe class SteamP2PConnection : IConnection
             if (!_assembler.TryAdd(chunk, out var message)) return;
 
             Interlocked.Add(ref _bytesReceived, message.Length);
-            if (_inbound.Bytes > MaxInboundBytes)
+            if (!_inbound.TryAdopt(message))
             {
                 message.Dispose();
                 Close("the reader is too slow");
-            }
-            else if (!_inbound.TryAdopt(message))
-            {
-                message.Dispose();
             }
         }
         catch (InvalidDataException e)
@@ -357,7 +353,11 @@ sealed unsafe class SteamP2PConnection : IConnection
     /// <summary>
     /// Closes the link.
     /// </summary>
-    public void Dispose() => Close("disposed");
+    public void Dispose()
+    {
+        Close("disposed");
+        _inbound.Discard();
+    }
 
     #endregion
 }

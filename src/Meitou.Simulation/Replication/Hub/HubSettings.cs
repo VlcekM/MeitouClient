@@ -33,7 +33,17 @@ public sealed record HubSettings
     /// <summary>
     /// The most clients connected at once; 0 or less: no limit. A connection beyond it is closed at once.
     /// </summary>
-    public int MaxClients { get; init; }
+    public int MaxClients { get; init; } = ConnectionLimit;
+
+    /// <summary>
+    /// Transport ceiling for the largest supported roster, login queue and clients still proving their identity.
+    /// </summary>
+    internal const int ConnectionLimit = MostPlayers + MostQueue + HandshakeSlots;
+
+    /// <summary>
+    /// Extra connections available for handshakes and reconnects even when the login queue is full.
+    /// </summary>
+    internal const int HandshakeSlots = 16;
 
     /// <summary>
     /// The most players seated at once, the host's own connection among them; 0 or less: no limit. A player beyond it is refused with "the server is

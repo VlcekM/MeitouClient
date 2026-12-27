@@ -46,10 +46,16 @@ sealed class HubInbound(HubSettings settings, HubStats stats, CommandWire wire, 
     /// </summary>
     public void Accept(IListener listener, List<HubClient> clients)
     {
-        while (listener.TryAccept(out var connection))
+        for (int i = 0; i < IListener.MaxPending && listener.TryAccept(out var connection); i++)
         {
-            if (settings.MaxClients > 0 && clients.Count >= settings.MaxClients) connection.Close(HubProtocol.ServerFullRefusal);
-            else clients.Add(new HubClient(connection));
+            if (settings.MaxClients > 0 && clients.Count >= settings.MaxClients)
+            {
+                connection.Close(HubProtocol.ServerFullRefusal);
+                connection.Dispose();
+                continue;
+            }
+
+            clients.Add(new HubClient(connection));
         }
     }
 
@@ -364,6 +370,7 @@ sealed class HubInbound(HubSettings settings, HubStats stats, CommandWire wire, 
             return;
         }
 
+        host.PlayerProven(client);
         client.KeyId = JoinProof.IdentityOf(client.PublicKey);
         string identity = client.Connection.PeerIdentity ?? (client.IsHost && settings.LocalSteamId != 0
             ? JoinProof.SteamIdentity(settings.LocalSteamId)
@@ -483,7 +490,7 @@ sealed class HubInbound(HubSettings settings, HubStats stats, CommandWire wire, 
     void HostAuth(HubClient client)
     {
         byte[] answer = HubProtocol.ReadAnswer(_reader);
-        if (client.Nonce is not { } nonce) client.BadMessages++;
+        if (client.Phase != ClientPhase.AwaitProof || client.Nonce is not { } nonce) client.BadMessages++;
         else host.Authenticate(client, nonce, answer);
     }
 
@@ -502,6 +509,12 @@ sealed class HubInbound(HubSettings settings, HubStats stats, CommandWire wire, 
     /// </summary>
     void HostRequest(World world, HubClient client)
     {
+        if (client.PlayerId is null)
+        {
+            client.BadMessages++;
+            return;
+        }
+
         var kind = (HostRequestKind)_reader.ReadByte();
         string text = _reader.ReadString() ?? "";
         host.Request(world, client, _clients, kind, text);
@@ -598,6 +611,8 @@ sealed class HubInbound(HubSettings settings, HubStats stats, CommandWire wire, 
     /// </summary>
     void Chat(World world, HubClient client)
     {
+        if (client.Seat is not { AwaitingRules: false }) return;
+
         var (channel, text, customId, items, recipient) = HubProtocol.ReadChatPacket(_reader);
         if (world.Settings.Server?.PlayerQuicksaves == true && HubChat.IsQuickCommand(text, out var kind))
         {

@@ -36,6 +36,11 @@ sealed class SteamP2PListener : IListener
     public string Endpoint { get; }
 
     /// <summary>
+    /// Whether a new connection can wait for the hub to take it.
+    /// </summary>
+    internal bool Full => _waiting.Count >= IListener.MaxPending;
+
+    /// <summary>
     /// Queues a connection that was accepted (the Steam thread).
     /// </summary>
     internal void Enqueue(SteamP2PConnection connection) => _waiting.Enqueue(connection);

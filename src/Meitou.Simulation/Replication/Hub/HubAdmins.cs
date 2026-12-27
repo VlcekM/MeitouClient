@@ -35,7 +35,7 @@ sealed class HubAdmins(HubSettings settings, HubReplies replies)
     /// </summary>
     public void Authenticate(HubClient client, byte[] nonce, byte[] proof, IReadOnlyList<HubClient> clients)
     {
-        var answer = Check(client, nonce, proof);
+        var answer = _lockout.Check(client, settings.AdminPassword, host: false, nonce, proof);
         if (answer == AdminAnswer.Granted) client.IsAdmin = true;
 
         if (answer is AdminAnswer.Granted or AdminAnswer.Wrong) Console.WriteLine($"hub       admin login by {client.LogName}: {answer}");
@@ -90,27 +90,6 @@ sealed class HubAdmins(HubSettings settings, HubReplies replies)
 
         bool clansPause = request.Paused && world.Players.Mode == PlayerMode.FreeClans;
         if (request.Forced || clansPause) seat.TimeRequest = null;
-    }
-
-    /// <summary>
-    /// Whether <paramref name="proof"/> proves the password for the challenge <paramref name="nonce"/>, counting a wrong one against the client's
-    /// address.
-    /// </summary>
-    AdminAnswer Check(HubClient client, byte[] nonce, byte[] proof)
-    {
-        if (settings.AdminPassword is not { Length: > 0 } expected) return AdminAnswer.NoPassword;
-
-        string address = AddressOf(client.Connection.Remote);
-        if (_lockout.IsLockedOut(address)) return AdminAnswer.LockedOut;
-
-        if (JoinProof.Proves(expected, host: false, nonce, proof))
-        {
-            _lockout.Forget(address);
-            return AdminAnswer.Granted;
-        }
-
-        _lockout.CountFailure(address);
-        return AdminAnswer.Wrong;
     }
 
     /// <summary>

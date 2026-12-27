@@ -141,6 +141,11 @@ sealed class HubClient(IConnection connection)
     public byte[]? Nonce { get; set; }
 
     /// <summary>
+    /// Whether the token matched. Host privileges begin only once the player key is also proven.
+    /// </summary>
+    public bool HostTokenProven { get; set; }
+
+    /// <summary>
     /// Whether this connection proved the server's join password before <see cref="ClientMessage.Proof"/>.
     /// </summary>
     public PasswordCheck PasswordState { get; set; }

@@ -14,7 +14,9 @@ GitHub's releases (`v*` tags, every page up to 1000, with the GitHub App's or `G
 
 Environment: `DATABASE_URL` (postgresql URL) or `ConnectionStrings__Reports` (ADO.NET), `REPORTS_SALT` (required; reporters are
 stored as HMAC-SHA256 of it and the IP, 24 hex), `REPORTS_ADMIN_TOKEN` (`Authorization: Bearer` for the admin endpoints),
-`GITHUB_REPO`, and the feedback variables below. Client IP: `CF-Connecting-IP`, else the last `X-Forwarded-For` entry. Port 8080.
+`GITHUB_REPO`, and the feedback variables below. Port 8080. Client IP defaults to the socket peer.
+Set `REPORTS_TUNNEL_PROXY` only to the exact IP of a dedicated Cloudflare Tunnel ingress that overwrites `CF-Connecting-IP`.
+Only that peer can forward the client IP, one hop, before rate limiting. Keep the origin private. `X-Forwarded-For` is ignored.
 
 Benchmarks (`Bench.cs`, table `bench_session`: sender, handle, machine jsonb, platform, scenario, target, tier, version, fingerprint,
 legacy, data jsonb, summary). A session is one scenario at one tier benchmarked twice on one machine and build:
@@ -26,8 +28,10 @@ legacy, data jsonb, summary). A session is one scenario at one tier benchmarked 
   game version in both, and `game.version` equal to `target`, which must be a benchmark target. The runs are stored as they came (`data` = `{runs: [...]}`; jsonb reorders keys), the
   machine with its texts cut. The sender is the salted HMAC of `install:<installId>`, never served; it keeps at most 2 sessions per
   target, scenario, tier, version and platform (a third deletes its oldest). 20 posts per IP per 10 minutes.
-- `GET /bench/data` → `{sessions: [{id, at, handle, machine, platform, scenario, target, tier, version, legacy, data}]}`, newest
-  first, cached 60 s (a write clears it; one request rebuilds it, the rest wait). Cut to what the page draws (`BenchFeed`, row by row): a
+- `GET /bench/data[?before=<id>]` → `{sessions: [{id, at, handle, machine, platform, scenario, target, tier, version, legacy, data}]}`, newest
+  first. Pages end after 1,000 sessions or the row reaching 4 MiB. When present, `next` is the last included id as a string.
+  Pass it as `before` to continue. The first page is cached 60 s, cleared on write. One page is built at a time.
+  Cut to what the page draws (`BenchFeed`, row by row): a
   run keeps `scenario`, `startedAt`, `resolution`, `game`, `hardware` and each group's own values; a legacy row drops its `cpu_*_ms` and
   `gpu_*_ms` stage columns: served whole, the 36 MB answer ran the 512 MB service out of memory.
 - `GET /bench/session/{id}` → `{id, data}`, one session's stored `data` whole (stage timings included), `404` when there is none; cached
@@ -120,7 +124,9 @@ Service side (`Feedback.cs`, table `feedback`): `POST /feedback` (JSON form, whi
 attachment is `PUT /feedback/{token}/{screenshot|navmesh|save|log|settings}` with the raw body (save at most 95,000,000 bytes, settings 1 MiB, others 16 MiB: Cloudflare
 takes 100 MB a request); `POST /feedback/{token}/send` opens the issue on `GITHUB_REPO`, labelled `creator difficult to contact` when neither a Discord name nor a GitHub account was sent, with the issue type of the form's `kind` (`bug` Bug, `feature` Feature, `other` Task; none for an older game's form, and when GitHub refuses the type the issue is opened again without it) (the session mode, Discord name and GitHub account, when sent, in its details table; the account links its profile when it has the form of a GitHub user name, never as an @mention) (@ in the player's text gets a zero-width space) and returns `{number, url}`, again on a repeat. Files live in
 `FEEDBACK_DIR/{token}/` and are public at `GET /feedback/{token}/{screenshot.png|navmesh.png|save.zip|log.txt|meitou.user.json}` (the log stored gzipped, served with
-`Content-Encoding: gzip`), kept forever; admin `DELETE /feedback/{token}` removes one. Limits: 20 forms per reporter (the salted IP hash)
+`Content-Encoding: gzip`). The single service process reserves space for concurrent uploads against a 32 GiB attachment quota,
+including drafts. Uploads that would exceed it return 507. Submitted files stay until admin `DELETE /feedback/{token}`.
+Limits: 20 forms per reporter (the salted IP hash)
 per day, 60 requests per IP per 10 minutes; forms never sent are deleted after a day. Env: `GITHUB_APP_ID` and
 `GITHUB_APP_PRIVATE_KEY` (PEM; `\n` escapes allowed) of the GitHub App "Sane Cat-Lon" (Issues read/write, installed on the repo), so issues are
 authored by its bot (`GithubAuth.cs`: JWT → installation token, cached for its hour); else `GITHUB_TOKEN` (fine-grained, Issues read/write;

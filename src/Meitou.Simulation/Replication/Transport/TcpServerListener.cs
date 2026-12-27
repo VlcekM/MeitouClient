@@ -1,12 +1,12 @@
-using System.Collections.Concurrent;
+using System.Threading.Channels;
 using System.Net;
 using System.Net.Sockets;
 
 namespace Meitou.Simulation.Replication.Transport;
 
 /// <summary>
-/// Accepts TCP clients on a port (both IPv4 and IPv6 where the system has IPv6; one address when bound to it): each is a <see cref="TcpConnection"/>
-/// that waits for <see cref="TryAccept"/>.
+/// Accepts TCP clients on a port (both IPv4 and IPv6 where the system has IPv6; one address when bound to it): starts a <see cref="TcpConnection"/>
+/// only when the hub takes the socket.
 /// </summary>
 public sealed class TcpServerListener : IListener
 {
@@ -30,7 +30,7 @@ public sealed class TcpServerListener : IListener
     /// <summary>
     /// The accepted connections not yet taken.
     /// </summary>
-    readonly ConcurrentQueue<TcpConnection> _waiting = new();
+    readonly Channel<Socket> _waiting = Channel.CreateBounded<Socket>(IListener.MaxPending);
 
     /// <summary>
     /// Ends the accept loop.
@@ -83,7 +83,7 @@ public sealed class TcpServerListener : IListener
         {
             if (bind is null && address.AddressFamily == AddressFamily.InterNetworkV6) socket.DualMode = true;
             socket.Bind(new IPEndPoint(address, port));
-            socket.Listen(128);
+            socket.Listen(IListener.MaxPending);
             return socket;
         }
         catch
@@ -98,9 +98,21 @@ public sealed class TcpServerListener : IListener
     /// </summary>
     public bool TryAccept(out IConnection connection)
     {
-        bool taken = _waiting.TryDequeue(out var accepted);
-        connection = accepted!;
-        return taken;
+        while (_waiting.Reader.TryRead(out var socket))
+        {
+            try
+            {
+                connection = TcpConnection.Adopt(socket, _options);
+                return true;
+            }
+            catch (SocketException)
+            {
+                socket.Dispose();
+            }
+        }
+
+        connection = null!;
+        return false;
     }
 
     /// <summary>
@@ -108,9 +120,10 @@ public sealed class TcpServerListener : IListener
     /// </summary>
     public void Dispose()
     {
+        _waiting.Writer.TryComplete();
         _stop.Cancel();
         _socket.Dispose();
-        while (_waiting.TryDequeue(out var accepted)) accepted.Dispose();
+        while (_waiting.Reader.TryRead(out var accepted)) accepted.Dispose();
     }
 
     #endregion
@@ -127,7 +140,7 @@ public sealed class TcpServerListener : IListener
             try
             {
                 var client = await _socket.AcceptAsync(_stop.Token).ConfigureAwait(false);
-                _waiting.Enqueue(TcpConnection.Adopt(client, _options));
+                if (!_waiting.Writer.TryWrite(client)) client.Dispose();
             }
             catch (OperationCanceledException)
             {

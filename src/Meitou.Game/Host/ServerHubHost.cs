@@ -141,7 +141,8 @@ sealed class ServerHubHost : IDisposable
 
         double joinRate = options.JoinRate ?? (dedicated ? HubSettings.DefaultJoinRate : 0);
         int maxQueue = options.MaxQueue ?? (dedicated || options.MaxPlayers > 0 ? HubSettings.DefaultMaxQueue : 0);
-        int maxClients = options.MaxPlayers > 0 ? options.MaxPlayers + Math.Max(0, maxQueue) + 16 : 0;
+        int seats = options.MaxPlayers > 0 ? options.MaxPlayers : HubSettings.MostPlayers;
+        int maxClients = seats + Math.Max(0, maxQueue) + HubSettings.HandshakeSlots;
         string? password = ResolveServerPassword(options);
         _identity = new ServerIdentity(options, parity, password is { Length: > 0 });
         if (dedicated) _alerts = DiscordAlerts.Start(options, _identity.Info.Name);
