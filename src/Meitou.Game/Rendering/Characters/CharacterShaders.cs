@@ -659,7 +659,7 @@ static class CharacterShaders
             if (surfaceOn)
             {
                 vec3 gx = DFDX(geometric, vbGeometricDx), gy = DFDY(geometric, vbGeometricDy);
-                eyeWiden = min(0.5 * (dot(gx, gx) + dot(gy, gy)), 0.18);
+                eyeWiden = min(0.12 * (dot(gx, gx) + dot(gy, gy)), 0.015);
             }
             CharMaterial m = materials.items[vMaterial];
             uint f = m.flags;
@@ -974,12 +974,11 @@ static class CharacterShaders
                 albedo = mix(albedo, vGlow.rgb, (abs(vGlow.a) - 100.0) * tintMask);
             }
             if (flag(f, {{Wound}}u)) { metal = woundMetal; gloss = woundGloss; }   // not what the metal estimate made of it: a pale bone is no bare metal
-            if ((surfaceParts & 8u) != 0u)
-            {
-                eyeShare = eyeOf(uv.y, headTone, headGloss, curvature, skin);
-                skin *= 1.0 - eyeShare;
-            }
-            bodyBare *= 1.0 - eyeShare;
+            float eyeMask = m.shading == 1u && !flag(f, {{Mechanical}}u) && !flag(f, {{Animal}}u)
+                ? eyeOf(uv.y, headTone, headGloss, curvature, 1.0) : 0.0;
+            skin *= 1.0 - eyeMask;
+            if ((surfaceParts & 8u) != 0u) eyeShare = eyeMask;
+            bodyBare *= 1.0 - eyeMask;
             float dryGloss = gloss;
             // Below 0 on a body whose gloss map passes 0.5 (a skin texture without an alpha channel, a robot's bare metal): makeWet then takes the gloss towards 0.5,
             // dry too (character.hlsl, creature.hlsl). An item's (skin.hlsl on glossMult 0, objects.hlsl) is never below 0.
@@ -1023,7 +1022,7 @@ static class CharacterShaders
                 if (m.shading == 2u) giAlbedoOut.w = (giAlbedoOut.w & ~524288u) | 2097152u;
                 else if ((giAlbedoOut.w & 524288u) != 0u && skinBits == 0u)
                 {
-                    uint g = uint(clamp(gloss, 0.0, 1.0) * 30.0 + 0.5) + 1u;
+                    uint g = uint(clamp(mix(gloss, 0.95, eyeShare), 0.0, 1.0) * 30.0 + 0.5) + 1u;
                     giAlbedoOut.z |= (g & 15u) << 28;
                     giAlbedoOut.w |= (flag(f, 16384u) ? 1048576u : 0u) | ((g >> 4) << 27);
                     if (metal > 0.0)
@@ -1049,7 +1048,7 @@ static class CharacterShaders
                 // The sky above (cool) and the sunlit sand below (warm bounce), by the normal's height.
                 vec3 h = normalize(l + v);
                 float diff = max(dot(n, l), 0.0);
-                float spec = pow(max(dot(n, h), 0.0), 8.0 + 56.0 * gloss) * gloss * 0.6;
+                float spec = pow(max(dot(n, h), 0.0), 8.0 + 56.0 * gloss) * gloss * 0.6 * (1.0 - eyeShare);
                 // The sky's light where the character leaves it open (the large shapes: a hood over the face), the screen's occlusion for the folds.
                 float skyOpen = studioSky(vWorld, n) * mix(1.0, studioOcclusion(), 0.6);
                 colour = albedo * (studioAmbient(n, skyOpen) + diffSkin * studioSun * shade) + spec * diff * studioSun * shade;
@@ -1062,7 +1061,7 @@ static class CharacterShaders
                 vec3 l = normalize(view.lightDir);
                 bool hdr = view.fogDistance < -2.5;
                 float key = view.fogDistance == {{F(CharacterRenderer.PortraitKeyView)}} ? 0.7 : 0.6;
-                colour = rttLight(albedo, n, v, l, gloss, hdr, skinDiffuse(n, smoothNormal, l, curvature, hdr ? skin : 0.0, albedo), key);
+                colour = rttLight(albedo, n, v, l, gloss, hdr, skinDiffuse(n, smoothNormal, l, curvature, hdr ? skin : 0.0, albedo), key, 1.0 - eyeShare);
                 if (surfaceOn) colour += surfaceSpecular(l) * key * 0.5;
             }
             else if (view.fogDistance < 0.0)
@@ -1096,7 +1095,7 @@ static class CharacterShaders
                 vec3 diffSkin = skinDiffuse(n, smoothNormal, l, curvature, skin, albedo);
                 vec3 ambient = mix(vec3(0.22, 0.20, 0.18), vec3(0.42, 0.45, 0.50), 0.5 + 0.5 * n.y);
                 vec3 h = normalize(l + v);
-                float spec = pow(max(dot(n, h), 0.0), 8.0 + 56.0 * gloss) * gloss * 0.5;
+                float spec = pow(max(dot(n, h), 0.0), 8.0 + 56.0 * gloss) * gloss * 0.5 * (1.0 - eyeShare);
                 vec3 sunLight = vec3(1.0, 0.97, 0.92);
                 colour = albedo * (ambient + diffSkin * sunLight) + spec * diff * sunLight;
                 if (surfaceOn) colour += surfaceSpecular(l) * sunLight;
