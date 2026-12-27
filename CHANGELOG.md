@@ -10,6 +10,7 @@ than inline `Category:` prefixes.
 ### Multiplayer
 
 - Added a separate global Trade chat channel alongside Global, Local, Faction and Coalition.
+- Added a red PvP zone overlay and filter to the Meitou UI map.
 - Added machine translation for multiplayer chat via LibreTranslate, Google or Azure, with personal service support, daily limits and server fallback (#3903, #3927).
 - Added drag-and-drop item links to multiplayer chat with hover tooltips and scroll pause.
 - Replaced the server allowlist with an optional join password.
