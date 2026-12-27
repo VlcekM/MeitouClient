@@ -413,22 +413,45 @@ public sealed partial class CarrySystem(GameConstants constants, BodyOptions opt
     public static bool Openable(CharacterTable table, int slot) => CanBeOpened(table.Cold(slot)!) || CanBePickpocketed(table, slot);
 
     /// <summary>
+    /// Whether <paramref name="opener"/> and <paramref name="target"/> belong to the same human faction.
+    /// </summary>
+    static bool SameHumanFaction(World world, CharacterCold? opener, CharacterCold? target) =>
+        opener is { IsPlayer: true } && target is { IsPlayer: true }
+        && world.Players.OfCharacter(opener) is { } a && a == world.Players.OfCharacter(target);
+
+    /// <summary>
+    /// Whether <paramref name="opener"/> may open slot <paramref name="slot"/>'s inventory and whether it counts as the opener's own.
+    /// </summary>
+    static bool OpenableBy(World world, CharacterId opener, int slot, out bool own)
+    {
+        var table = world.Characters;
+        var target = table.Cold(slot)!;
+        if (!opener.IsNone && table.TryResolveNext(opener, out int o) && table.Cold(o) is { } openerCold)
+        {
+            own = SameHumanFaction(world, openerCold, target);
+            return CanBeLooted(target) || own || CanBePickpocketed(table, slot);
+        }
+
+        own = target.IsPlayer;
+        return Openable(table, slot);
+    }
+
+    /// <summary>
     /// How <paramref name="opener"/> (<see cref="CharacterId.None"/>: whichever of the player's characters, the menu's ask) may handle slot
     /// <paramref name="slot"/>'s inventory: the game's verdict (<see cref="Openable(CharacterTable, int)"/>, the player's own) after the inventory
     /// access filters (<see cref="IInventoryAccessFilter"/>). Any thread.
     /// </summary>
     public static InventoryAccess AccessOf(World world, CharacterId opener, int slot)
     {
-        var table = world.Characters;
-        var game = new InventoryAccess(Openable(table, slot), table.Cold(slot)!.IsPlayer);
-        return world.InventoryAccessFilters.Pass(world, opener, table.IdOf(slot), game);
+        bool open = OpenableBy(world, opener, slot, out bool own);
+        return world.InventoryAccessFilters.Pass(world, opener, world.Characters.IdOf(slot), new InventoryAccess(open, own));
     }
 
     /// <summary>
     /// <see cref="Openable(CharacterTable, int)"/> after the inventory access filters, for <paramref name="opener"/> (<see cref="AccessOf"/>).
     /// </summary>
     public static bool Openable(World world, int slot, CharacterId opener) =>
-        AsksFilters(world, opener) ? AccessOf(world, opener, slot).Open : Openable(world.Characters, slot);
+        AsksFilters(world, opener) ? AccessOf(world, opener, slot).Open : OpenableBy(world, opener, slot, out _);
 
     /// <summary>
     /// Whether the inventory access filters are asked for <paramref name="opener"/>: some are registered and it is one of the player's characters
@@ -450,7 +473,7 @@ public sealed partial class CarrySystem(GameConstants constants, BodyOptions opt
     internal static bool OwnInventory(World world, int opener, int target) =>
         world.InventoryAccessFilters.Active && world.Characters.Cold(opener) is { IsPlayer: true }
             ? AccessOf(world, world.Characters.IdOf(opener), target).Own
-            : world.Characters.Cold(target)!.IsPlayer;
+            : SameHumanFaction(world, world.Characters.Cold(opener), world.Characters.Cold(target));
 
     /// <summary>
     /// Whether a take-all loot of slot <paramref name="target"/> by <paramref name="looter"/> may go ahead: a lootable body
