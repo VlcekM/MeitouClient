@@ -672,10 +672,6 @@ sealed class GamePages(SettingsMenu menu)
         result.Add(new("Show rotation marker", "The green marker on the camera's pivot while you turn it (the game: on).",
             Toggle: new("Show rotation marker", () => menu.Config.RotationMarker != false,
                 v => menu.Player.RotationMarker = (menu.Config.RotationMarker = v) == true, OnOff: true)));
-        result.Add(new("Show world roads",
-            "Draws the world's roads over the terrain in normal view (with no-build boundaries when the server restricts road building).",
-            Toggle: new("Show world roads", () => menu.Config.ShowWorldRoads,
-                v => menu.Player.ShowWorldRoads = menu.Config.ShowWorldRoads = v, OnOff: true)));
         result.Add(new("Show town limits",
             "Draws town limits as a white circle with a fading wall in build mode and when hovering the town panel.",
             Toggle: new("Show town limits", () => menu.Config.ShowTownLimits,
