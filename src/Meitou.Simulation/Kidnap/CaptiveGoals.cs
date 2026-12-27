@@ -1,6 +1,7 @@
 using System.Numerics;
 using Meitou.Data.Gameplay;
 using Meitou.Data.Gameplay.Ai;
+using Meitou.Simulation.Aggro;
 using Meitou.Simulation.Ai;
 using Meitou.Simulation.Bodies;
 using Meitou.Simulation.Carrying;
@@ -47,6 +48,8 @@ internal sealed class CaptiveGoals(CaptiveSystem captives, PopulationData data)
     /// </summary>
     static int[] BuildIndex()
     {
+        if (Types.Length > 32) throw new InvalidOperationException("The captive goal mask holds 32 types.");
+
         var index = Enumerable.Repeat(-1, TaskBehaviours.TypeCount).ToArray();
         for (int k = 0; k < Types.Length; k++) index[(int)Types[k]] = k;
         return index;
@@ -112,14 +115,15 @@ internal sealed class CaptiveGoals(CaptiveSystem captives, PopulationData data)
     readonly SortedDictionary<int, Pick>[] _picks = Types.Select(_ => new SortedDictionary<int, Pick>()).ToArray();
 
     /// <summary>
-    /// Scratch of <see cref="LookAt"/>: which goals the member's lists hold now (serial only).
+    /// Goals with picks at each slot's last look, one bit per entry of <see cref="Types"/> (up to 32). Pruning may already have dropped
+    /// a stale pick when the slot next comes up.
     /// </summary>
-    readonly bool[] _listed = new bool[Types.Length];
+    uint[] _pickMasks = [];
 
     /// <summary>
-    /// Slots that currently hold at least one entry in <see cref="_picks"/>, so forgetting or skipping a slot without picks avoids 24 tree lookups.
+    /// The table's lifecycle at the last prune. Suspending a character also makes its id stop resolving.
     /// </summary>
-    bool[] _hasPicks = [];
+    long _prunedLifecycle = -1;
 
     /// <summary>
     /// Per-partition mailbox of slots whose <see cref="Ai.AiMind.CommitEnded"/> was set during this tick's parallel think.
@@ -190,9 +194,13 @@ internal sealed class CaptiveGoals(CaptiveSystem captives, PopulationData data)
             _looking = false;
             _bodies = null;
             _mouthfuls = null;
+            _farmsReady = false;
         }
 
+        if (_prunedLifecycle == table.LifecycleVersion) return;
+
         foreach (var picks in _picks) GoalPicks.Prune(table, picks, static p => p.Id);
+        _prunedLifecycle = table.LifecycleVersion;
     }
 
     /// <summary>
@@ -204,43 +212,35 @@ internal sealed class CaptiveGoals(CaptiveSystem captives, PopulationData data)
     internal void LookAt(World world, int s)
     {
         if (s < 0) return;
+
         var table = world.Characters;
         var cold = table.Next[s].Alive ? table.Cold(s) : null;
-        if (cold is null || ListsOf(world, s, cold) is not var (squad, board, roles, own, obeyed))
-        {
-            if (s < _hasPicks.Length && _hasPicks[s])
-            {
-                _hasPicks[s] = false;
-                foreach (var picks in _picks) picks.Remove(s);
-            }
+        uint previous = s < _pickMasks.Length ? _pickMasks[s] : 0;
+        uint kept = 0;
 
-            return;
-        }
-
-        MarkListed(world, roles, own, rungsOnly: cold.Ai!.PlayerSide, obeyed, TierRungs.CommittedTo(world, cold.Ai, world.Hour));
-        bool hadAny = s < _hasPicks.Length && _hasPicks[s];
-        bool any = false;
-        for (int k = 0; k < Types.Length; k++)
+        if (cold is not null && ListsOf(world, s, cold) is { } lists)
         {
-            if (_listed[k])
+            var mind = cold.Ai!;
+            var committed = TierRungs.CommittedTo(world, mind, world.Hour);
+            uint listed = MarkListed(world, lists.Roles, lists.Own, mind.PlayerSide, lists.Obeyed, committed);
+
+            // A finder can announce its choice. Run it once in Types order even when both lists name the same goal.
+            for (uint bits = listed; bits != 0; bits &= bits - 1)
             {
-                if (LookFor(world, k, s, cold, squad, board)) any = true;
-            }
-            else if (hadAny)
-            {
-                _picks[k].Remove(s);
+                int k = BitOperations.TrailingZeroCount(bits);
+                if (LookFor(world, k, s, cold, lists.Squad, lists.Board)) kept |= 1u << k;
             }
         }
 
-        if (any)
+        if (kept == previous) return;
+
+        for (uint lost = previous & ~kept; lost != 0; lost &= lost - 1)
         {
-            if (s >= _hasPicks.Length) Array.Resize(ref _hasPicks, Math.Max(s + 1, _hasPicks.Length * 2));
-            _hasPicks[s] = true;
+            _picks[BitOperations.TrailingZeroCount(lost)].Remove(s);
         }
-        else if (hadAny)
-        {
-            _hasPicks[s] = false;
-        }
+
+        if (s >= _pickMasks.Length) Array.Resize(ref _pickMasks, Math.Max(s + 1, _pickMasks.Length * 2));
+        _pickMasks[s] = kept;
     }
 
     /// <summary>
@@ -267,34 +267,40 @@ internal sealed class CaptiveGoals(CaptiveSystem captives, PopulationData data)
     }
 
     /// <summary>
-    /// Marks in <see cref="_listed"/> the captive goals of the member's role and own lists (<see cref="ListsOf"/>) that hold in the hour; with
+    /// Marks the captive goals of the member's role and own lists (<see cref="ListsOf"/>) that hold in the hour, one bit per type. With
     /// <paramref name="rungsOnly"/> (a player-faction mind) only the own lists' types on the chooser's rungs (<see cref="Ladder.OnRungs"/>).
     /// While the member is <paramref name="committed"/> to a goal, only the goals committed mode scores (<c>FUN_140510ef0</c>, <b>Verified</b>;
     /// <see cref="TierRungs.CommittedTo"/>): that goal, those of a tier above its priority, and, of the master's Slave list
     /// (<paramref name="obeyed"/>), all of them unless it is committed above priority 2, as the urgent job pass scores them before the tiers. No
     /// other goal's desire or finder is asked, so a seated eater's finder picks and announces no victim.
     /// </summary>
-    void MarkListed(World world, IReadOnlyList<AiGoal> roles, IReadOnlyList<AiGoal> own, bool rungsOnly, bool obeyed, AiGoal? committed)
+    static uint MarkListed(World world, IReadOnlyList<AiGoal> roles, IReadOnlyList<AiGoal> own, bool rungsOnly, bool obeyed, AiGoal? committed)
     {
-        Array.Clear(_listed);
         var rolesFloor = obeyed && committed is { Task.Priority: <= TaskPriority.NonUrgent } ? null : committed;
-        Mark(roles, world.Hour, rungsOnly: false, rolesFloor);
-        Mark(own, world.Hour, rungsOnly, committed);
+
+        return Mark(roles, world.Hour, rungsOnly: false, rolesFloor) | Mark(own, world.Hour, rungsOnly, committed);
     }
 
     /// <summary>
     /// Marks the captive goals of one list that hold in <paramref name="hour"/>, while <paramref name="committed"/> only it and those of a priority
     /// above it (<see cref="MarkListed"/>).
     /// </summary>
-    void Mark(IReadOnlyList<AiGoal> list, int hour, bool rungsOnly, AiGoal? committed)
+    static uint Mark(IReadOnlyList<AiGoal> list, int hour, bool rungsOnly, AiGoal? committed)
     {
+        uint mask = 0;
         for (int g = 0; g < list.Count; g++)
         {
-            var type = list[g].Task.Type;
-            if ((uint)type >= (uint)IndexOfType.Length || IndexOfType[(int)type] is not (>= 0 and var k) || !list[g].InWindow(hour)) continue;
-            if (committed is not null && type != committed.Task.Type && list[g].Task.Priority <= committed.Task.Priority) continue;
-            if (!rungsOnly || Ladder.OnRungs.Contains(type)) _listed[k] = true;
+            var goal = list[g];
+            var type = goal.Task.Type;
+            if ((uint)type >= (uint)IndexOfType.Length || IndexOfType[(int)type] is not (>= 0 and var k)) continue;
+            if (!goal.InWindow(hour)) continue;
+            if (committed is not null && type != committed.Task.Type && goal.Task.Priority <= committed.Task.Priority)
+                continue;
+
+            if (!rungsOnly || Ladder.OnRungs.Contains(type)) mask |= 1u << k;
         }
+
+        return mask;
     }
 
     /// <summary>
@@ -307,23 +313,16 @@ internal sealed class CaptiveGoals(CaptiveSystem captives, PopulationData data)
         var type = Types[k];
         var id = world.Characters.IdOf(s);
         float desire = DesireOf(world, s, cold, squad, board, type, out var town);
-        if (!(desire > 0) || type == TaskType.PlayBecauseIHaveALimbInMouth)
-        {
-            _picks[k].Remove(s);
-            return false;
-        }
+        if (!(desire > 0) || type == TaskType.PlayBecauseIHaveALimbInMouth) return false;
 
         var found = captives.JobOf(id, type) is { } job
             ? new Found(job.Target, job.Cage, job.Item, job.Town)
             : FindFor(world, s, cold, squad, board, type, town);
-        if (found is { } f)
-        {
-            _picks[k][s] = new Pick(id, desire, f);
-            return true;
-        }
+        if (found is not { } f) return false;
 
-        _picks[k].Remove(s);
-        return false;
+        _picks[k][s] = new Pick(id, desire, f);
+
+        return true;
     }
 
     /// <summary>
@@ -485,6 +484,21 @@ internal sealed class CaptiveGoals(CaptiveSystem captives, PopulationData data)
     readonly Items.GroundItemView _limbs = new(Items.FeedSystem.FreeLimb);
 
     /// <summary>
+    /// The loose food for 259, in registry order. Each eater still tests its own diet, place, access and ownership.
+    /// </summary>
+    readonly Items.GroundItemView _food = new(static g => g.Slot is null && Items.FeedSystem.IsFood(g.Item));
+
+    /// <summary>
+    /// Farms with food and no eater, in machine order within each player town.
+    /// </summary>
+    readonly Dictionary<int, List<string>> _farms = [];
+
+    /// <summary>
+    /// Whether this pass has collected the farms. Neither stock nor jobs change while the finders look.
+    /// </summary>
+    bool _farmsReady;
+
+    /// <summary>
     /// Whether a pass of looks is in progress. A standalone <see cref="LookAt"/> uses live slots.
     /// </summary>
     bool _looking;
@@ -493,6 +507,21 @@ internal sealed class CaptiveGoals(CaptiveSystem captives, PopulationData data)
     /// Gathers loose bodies in slot order when the first eater asks.
     /// </summary>
     readonly SlotFinder _bodyFinder = new();
+
+    /// <summary>
+    /// Below this many loose bodies, search the short list directly.
+    /// </summary>
+    const int IndexBodiesFrom = 64;
+
+    /// <summary>
+    /// The loose bodies at their post-movement positions for this pass.
+    /// </summary>
+    readonly SpatialGrid _bodyGrid = new(AggroSystem.OutdoorSight);
+
+    /// <summary>
+    /// The bodies in cells intersecting one eater's sight, restored to slot order before scoring.
+    /// </summary>
+    readonly List<int> _nearBodies = [];
 
     /// <summary>
     /// Gathers awake animals carrying something in their mouths in slot order when the first chaser asks.
@@ -517,11 +546,11 @@ internal sealed class CaptiveGoals(CaptiveSystem captives, PopulationData data)
         TaskType.KillARandomCageOccupant or TaskType.EatARandomCageOccupantMeasuredRate or TaskType.EatARandomCageOccupant =>
             FateCage(world, s, cold, board, town),
         TaskType.EatARandomDeadBody or TaskType.EatARandomKoBody =>
-            OfCharacter(world, captives.BodyToEat(world, s, cold, dead: type == TaskType.EatARandomDeadBody, Bodies(world))),
+            OfCharacter(world, captives.BodyToEat(world, s, cold, dead: type == TaskType.EatARandomDeadBody)),
         TaskType.FindCropsToEat => Farm(world, s, cold, board),
         TaskType.FogmanWorshipVictim => captives.WorshipTarget(world, s) is { } shrine ? OfCage(shrine) : null,
         TaskType.AnimalFetchALimb => CaptiveSystem.LimbFor(world, s, cold, _limbs) is { } limb ? OfItem(limb) : null,
-        TaskType.EatFoodOnGround => Items.FeedSystem.GroundFood(world, data, s, cold) is { } food ? OfItem(food)
+        TaskType.EatFoodOnGround => Items.FeedSystem.GroundFood(world, data, s, cold, _food, _limbs) is { } food ? OfItem(food)
             : OfCharacter(world, Items.FeedSystem.FoodBody(world, s, cold)),
         TaskType.ChaseAllyDogsWithMouthLimbs => OfCharacter(world, captives.MouthfulAlly(world, s, cold, Mouthfuls(world))),
         TaskType.NewSlaveProcessing or TaskType.SlaveWatching => ToProcess(world, s, cold, board, type),
@@ -540,10 +569,51 @@ internal sealed class CaptiveGoals(CaptiveSystem captives, PopulationData data)
     };
 
     /// <summary>
-    /// The slots a meal search tests, null (every slot) outside a look.
+    /// The slots a meal search tests, null (every slot) outside a look. A very large sight multiplier makes a grid search costlier than the list.
     /// </summary>
-    IReadOnlyList<int>? Bodies(World world) =>
-        _looking ? _bodies ??= _bodyFinder.Find(world, new SlotGate(PostureBits.Incapacitated), CaptiveSystem.LooseBody) : null;
+    internal IReadOnlyList<int>? Bodies(World world, Vector3 at, float range)
+    {
+        if (!_looking) return null;
+
+        if (_bodies is null)
+        {
+            _bodies = _bodyFinder.Find(world, new SlotGate(PostureBits.Incapacitated), CaptiveSystem.LooseBody);
+            if (_bodies.Count >= IndexBodiesFrom) _bodyGrid.BuildCurrent(world.Characters, _bodies);
+        }
+
+        float radius = MathF.Abs(range);
+        if (_bodies.Count < IndexBodiesFrom || !(radius < 8 * _bodyGrid.CellSize)) return _bodies;
+
+        // Allow for rounding at a cell edge. BodyToEat checks the exact 3D distance and takes the higher slot on a tie.
+        var nearby = _nearBodies;
+        nearby.Clear();
+        _bodyGrid.Query(at.X, at.Z, radius + 1, ref nearby, static (int slot, ref List<int> list) => list.Add(slot));
+        nearby.Sort();
+
+        return nearby;
+    }
+
+    /// <summary>
+    /// The farms 232 can draw from in the player's town, collected on the first request of a pass or afresh for a standalone look.
+    /// </summary>
+    internal IReadOnlyList<string>? Farms(World world, int town)
+    {
+        if (_farmsReady) return _farms.GetValueOrDefault(town);
+
+        foreach (var list in _farms.Values) list.Clear();
+        foreach (var machine in world.Machines.Steppable)
+        {
+            if (machine.Farm is not { } farm || !Production.ProductionSystem.HasFood(farm)) continue;
+            if (world.Buildings.Find(machine.Site) is not { Complete: true, Town: > 0 } site) continue;
+            if (captives.IsFarmEaten(machine.Site)) continue;
+
+            if (!_farms.TryGetValue(site.Town, out var sites)) _farms.Add(site.Town, sites = []);
+            sites.Add(machine.Site);
+        }
+
+        _farmsReady = _looking;
+        return _farms.GetValueOrDefault(town);
+    }
 
     /// <summary>
     /// The slots a dog's chase finder tests, null (every slot) outside a look.

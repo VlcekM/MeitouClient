@@ -1,4 +1,6 @@
 using Meitou.Data.Gameplay;
+using Meitou.Simulation.Construction;
+using Meitou.Simulation.Production;
 
 namespace Meitou.Simulation.Replication;
 
@@ -22,6 +24,7 @@ internal sealed record MachineOwnership(IReadOnlyDictionary<int, int[]> ByOwner,
 
     /// <summary>
     /// Groups the machines whose owners are <paramref name="owners"/> and whose tiers are <paramref name="tiers"/>, both by place.
+    /// The result keeps both arrays, which must stay unchanged.
     /// </summary>
     public static MachineOwnership Of(int[] owners, AccessTier[] tiers)
     {
@@ -47,5 +50,98 @@ internal sealed record MachineOwnership(IReadOnlyDictionary<int, int[]> ByOwner,
         if (!groups.TryGetValue(key, out var places)) groups[key] = places = [];
 
         places.Add(i);
+    }
+}
+
+/// <summary>
+/// Keeps the published groups and each faction's cached picks when a site revision leaves the same permissions at every place.
+/// </summary>
+sealed class MachineOwnershipCache
+{
+    /// <summary>
+    /// A world without a production system has no friendly machines.
+    /// </summary>
+    static readonly MachineOwnership Empty = MachineOwnership.Of([], []);
+
+    /// <summary>
+    /// The published order (<see cref="FactionPartCache.MachineSites"/>), changes of owner or use tier and sources of the resolved sites.
+    /// </summary>
+    (string[] Order, long Access, long Sites) _stamp;
+
+    /// <summary>
+    /// Machines whose sites may resolve differently without a revision change, including rocks awaiting placement.
+    /// </summary>
+    readonly List<(Machine, BuildSite?)> _pending = [];
+
+    /// <summary>
+    /// Last completed grouping, shared with the factions' picks and the index of changed machines.
+    /// </summary>
+    MachineOwnership _groups = Empty;
+
+    /// <summary>
+    /// Reads the permissions again only on a change of sources. Invalidates the stamp before replacing the pending list so an interrupted
+    /// refresh always retries.
+    /// </summary>
+    internal MachineOwnership Of(World world, string[] order, ProductionSystem? production)
+    {
+        if (production is null) return Empty;
+
+        var stamp = (order, world.Buildings.AccessRevision, production.SiteStamp(world));
+        if (_stamp == stamp && production.PendingSitesUnchanged(world, _pending)) return _groups;
+
+        _stamp = default;
+        _pending.Clear();
+        _groups = Refresh(world, order, production);
+        _stamp = stamp;
+
+        return _groups;
+    }
+
+    /// <summary>
+    /// Compares the permissions in publish order. Each array stays shared with earlier groups until its own first difference.
+    /// </summary>
+    MachineOwnership Refresh(World world, string[] order, ProductionSystem production)
+    {
+        bool sameCount = _groups.Owners.Length == order.Length;
+        var owners = sameCount ? _groups.Owners : new int[order.Length];
+        var tiers = sameCount ? _groups.Tiers : new AccessTier[order.Length];
+        for (int i = 0; i < order.Length; i++)
+        {
+            var (owner, tier) = AccessAt(world, production, i, order[i]);
+            if (owners[i] != owner)
+            {
+                if (ReferenceEquals(owners, _groups.Owners)) owners = (int[])owners.Clone();
+
+                owners[i] = owner;
+            }
+
+            if (tiers[i] != tier)
+            {
+                if (ReferenceEquals(tiers, _groups.Tiers)) tiers = (AccessTier[])tiers.Clone();
+
+                tiers[i] = tier;
+            }
+        }
+
+        if (ReferenceEquals(owners, _groups.Owners) && ReferenceEquals(tiers, _groups.Tiers)) return _groups;
+
+        return MachineOwnership.Of(owners, tiers);
+    }
+
+    /// <summary>
+    /// Both lookups use the machine's resolved site. Only a registered building can grant access. If the registry moved since publication,
+    /// the published site id still determines what the faction may see.
+    /// </summary>
+    (int Owner, AccessTier Tier) AccessAt(World world, ProductionSystem production, int index, string id)
+    {
+        var machines = world.Machines.All;
+        if (index >= machines.Count || machines[index].Site != id)
+            return (production.OwnerOfSite(world, id), world.Buildings.Find(id)?.UseAccess ?? AccessTier.Private);
+
+        var machine = machines[index];
+        var site = production.TrackedSite(world, machine, _pending);
+        var registered = production.RegisteredSite(world, machine);
+
+        return (site?.Owner ?? -1, registered?.UseAccess ?? AccessTier.Private);
     }
 }

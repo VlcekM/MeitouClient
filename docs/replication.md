@@ -71,7 +71,8 @@ pre-publishes talkable NPCs near the seat's view (within 2000, clamped to draw r
 between ticks, never beside a tick.
 **Observed** in `TalkCache` and `InspectedPanels`. A server can reuse nearby talk facts for four ticks and a seat's building panels
 for five. A seat command other than view updates or a repeated publish bypasses those lists. Nearby talkability checks can reuse
-answers for 6?11 ticks across dialogue or money changes. Pointed and inspected NPCs still get fresh checks.
+answers for 6–11 ticks across dialogue or money changes. Seats without a target reuse the sorted view of those nearby facts.
+Pointed and inspected NPCs still get fresh checks.
 
 A send makes the parts of all its seats together (`ReplicationParts.CountFactions`, `PrepareSeats`, `PrepareFactions`, called by `ReplicationCapture.Take`) instead of one
 `FactionOf` and `SeatOf` at a time. **Faction parts**: the squads and the two head counts of every faction come from one pass over the squads and one over
@@ -81,11 +82,14 @@ publish instead of tested for every faction. `FactionViewCache` refreshes hostil
 Each array stays shared until its values change. Relation edits invalidate the source and mirrored human row, treaties both sides,
 coalition changes the affected members, and a reset or faction roster change all rows.
 **Observed** in `ReplicationParts.PrepareFactions`. The tick thread opens a `FactionViewBatch` and prepares craft stations, market settlements,
-research benches and plot outposts. Workers build the faction views, one worker per faction. The tick thread then prepares shared inputs
-for `FinishFaction`, which runs the squad, tutorial and selection scans, character fills and machine selection on workers. Results are
+research benches and plot outposts. Workers build the faction views, one worker per faction. `FactionPropertyCache` keeps a faction's
+property list while its buildings, outposts and shared inputs match. On servers, lease and reclaim timers refresh every 15 ticks or
+sooner on an edit. The tick thread then prepares shared inputs for `FinishFaction`, which runs the squad, tutorial and selection
+scans, character fills and machine selection on workers. Results are
 collected in faction order. Below `World.ParallelFromJobs` the tick thread does the work.
 
-`CraftStationViews` groups stations by owner, use tier and tenant. `FactionPartCache` groups machine positions by owner and tier.
+`CraftStationViews` groups stations by owner, use tier and tenant. `MachineOwnershipCache` keeps the same groups across revisions
+when the owner and use tier at each published position still match. It rechecks unresolved sites even without a revision change.
 A faction reuses its choices until the groups or its relevant standings, treaties or coalitions change. Consecutive `MachinePicks`
 with the same positions tell the encoder which views changed. A skipped list falls back to comparing the whole selection.
 `MarketListingCache` refreshes settlements at most every 15 server ticks. Research reuse follows

@@ -1558,6 +1558,9 @@ flights between them): ~12,000 searches of ~11,000 polygons each, under 1 % at t
 **Observed** (`NavQuery.Relax`, `Portal`): closed destinations skip geometry until reopened. A mesh remembers direct neighbour edges whose
 overlap spans the whole edge. Split and cross-zone links still resolve their own overlaps. Door and clearance checks remain per search.
 
+**Observed** (`NavQuery.FindPathToward`, `PartialCorridor`). A failed exact search on the same thread can supply the nearest reachable point
+while its tree, query, agent, snapped endpoints and door state still match. Only expanded polygons compete. First expansion breaks distance ties.
+
 A polygon keeps one entry point (engine choice). Of two entries the one kept has the lower cost so far plus the straight way on to the goal at
 the polygon's own cost factor, not the lower cost so far: across a large water polygon the cheaper entry can lie much farther from the goal, and
 the heuristic (the lowest factor, 1 with land about) does not show it. **Observed** (#607, zones 24.18/24.19, `meitou-tools navmesh --path`

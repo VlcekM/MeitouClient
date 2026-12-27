@@ -296,23 +296,25 @@ public sealed class FeedSystem(ItemFactory items, FeedSettings? settings = null)
     /// (<see cref="ItemOwnership.MayTake"/>); with none, for an animal that <see cref="EatsLimbs"/> (Meitou), the nearest severed limb by the same
     /// tests; null when none. Pass 2 is <see cref="FoodBody"/>. Serial (the captive look).
     /// </summary>
-    internal static GroundItem? GroundFood(World world, PopulationData data, int slot, CharacterCold cold) =>
-        NearestOnGround(world, data, slot, cold, limbs: false)
-        ?? (EatsLimbs(world, cold) ? NearestOnGround(world, data, slot, cold, limbs: true) : null);
+    internal static GroundItem? GroundFood(World world, PopulationData data, int slot, CharacterCold cold, GroundItemView food,
+        GroundItemView limbs) =>
+        NearestOnGround(world, data, slot, cold, food.Of(world), limbs: false)
+        ?? (EatsLimbs(world, cold) ? NearestOnGround(world, data, slot, cold, limbs.Of(world), limbs: true) : null);
 
     /// <summary>
     /// The nearest loose item within <see cref="FoodOnGroundRange"/> that passes 259's tests (<see cref="GroundFood"/>): food the character may eat,
     /// or with <paramref name="limbs"/> a severed limb (<see cref="FreeLimb"/>).
     /// </summary>
-    static GroundItem? NearestOnGround(World world, PopulationData data, int slot, CharacterCold cold, bool limbs)
+    static GroundItem? NearestOnGround(World world, PopulationData data, int slot, CharacterCold cold, IReadOnlyList<GroundItem> items, bool limbs)
     {
         var at = world.Characters.Next[slot].Position;
         int place = world.Sight.PlaceOf(slot);
         var locks = world.SystemOf<Locks.LockSystem>();
         GroundItem? best = null;
         float d2Best = FoodOnGroundRange * FoodOnGroundRange;
-        foreach (var g in world.GroundItems.All)
+        for (int k = 0; k < items.Count; k++)
         {
+            var g = items[k];
             float d2 = Vector3.DistanceSquared(at, g.Position);
             if (d2 >= d2Best) continue;
 

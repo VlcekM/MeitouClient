@@ -41,9 +41,9 @@ internal sealed class FactionPartCache
     internal sealed record ZoneIndex(Dictionary<string, int> BySite, Dictionary<int, List<int>> Places);
 
     /// <summary>
-    /// The owners of <see cref="MachineRegistry.All"/>, keyed by the machine and building revisions and production presence.
+    /// The owners and access tiers at each place in <see cref="MachineSites"/>.
     /// </summary>
-    (long Machines, long Buildings, int Count, bool HasProduction, MachineOwnership? Ownership) _machineOwners = (-1, -1, -1, false, null);
+    readonly MachineOwnershipCache _machineOwners = new();
 
     /// <summary>
     /// The places of the machines a faction is shown, as of one <see cref="MachineOwnership"/> and one <see cref="ProductionSystem.AlliesStamp"/>,
@@ -127,33 +127,10 @@ internal sealed class FactionPartCache
     }
 
     /// <summary>
-    /// The owners of <paramref name="publicMachines"/> and what they open to others, reused while machines and buildings have not changed; none
-    /// without a production system.
+    /// The owners of <paramref name="publicMachines"/> and what they open to others, reused while the grouping stays the same.
     /// </summary>
-    public MachineOwnership MachineOwners(World world, IReadOnlyList<MachineSnapshot> publicMachines, ProductionSystem? production)
-    {
-        long mRev = world.Machines.Revision, bRev = world.Buildings.AccessRevision;
-        bool hasProd = production is not null;
-        if (_machineOwners.Machines == mRev && _machineOwners.Buildings == bRev && _machineOwners.Count == publicMachines.Count
-            && _machineOwners.HasProduction == hasProd && _machineOwners.Ownership is { } known)
-        {
-            return known;
-        }
-
-        int count = hasProd ? publicMachines.Count : 0;
-        var owners = new int[count];
-        var tiers = new AccessTier[count];
-        for (int i = 0; i < count; i++)
-        {
-            string site = publicMachines[i].Site;
-            owners[i] = production!.OwnerOfSite(world, site);
-            tiers[i] = world.Buildings.Find(site)?.UseAccess ?? AccessTier.Private;
-        }
-
-        var made = MachineOwnership.Of(owners, tiers);
-        _machineOwners = (mRev, bRev, publicMachines.Count, hasProd, made);
-        return made;
-    }
+    public MachineOwnership MachineOwners(World world, IReadOnlyList<MachineSnapshot> publicMachines, ProductionSystem? production) =>
+        _machineOwners.Of(world, MachineSites(world, publicMachines), production);
 
     /// <summary>
     /// The places, ascending, of the machines <paramref name="faction"/> is shown: its own, its allies' (<see cref="ProductionSystem.IsFriendlyOwner"/>)

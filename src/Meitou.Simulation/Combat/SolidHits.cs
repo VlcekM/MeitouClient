@@ -106,6 +106,23 @@ static class SolidHits
     static float Buildings(IRagdollEnvironment env, Vector3 from, Vector3 seg, float limit, bool roofs, ref bool ready, bool features,
         bool foliage = false, bool walkableFoliage = false)
     {
+        RagdollGeometry.RayCells cells = default;
+        try
+        {
+            return ScanPieces(env, from, seg, limit, roofs, ref ready, features, foliage, walkableFoliage, ref cells);
+        }
+        finally
+        {
+            cells.Dispose();
+        }
+    }
+
+    /// <summary>
+    /// Visits the ray in order, sharing each zone's reader across its pieces until a hit ends the scan.
+    /// </summary>
+    static float ScanPieces(IRagdollEnvironment env, Vector3 from, Vector3 seg, float limit, bool roofs, ref bool ready, bool features,
+        bool foliage, bool walkableFoliage, ref RagdollGeometry.RayCells cells)
+    {
         int pieces = Math.Max(1, (int)MathF.Ceiling(seg.Length() * limit / Chunk));
         for (int k = 0; k < pieces; k++)
         {
@@ -115,7 +132,7 @@ static class SolidHits
             var lo = Vector3.Min(a, b) - Vector3.One;
             var hi = Vector3.Max(a, b) + Vector3.One;
             var scan = new PieceScan(from, seg, t0, t1);
-            ready &= Visit(env, lo, hi, roofs, !roofs && features, !roofs && foliage, !roofs && walkableFoliage, ref scan);
+            ready &= Visit(env, lo, hi, roofs, !roofs && features, !roofs && foliage, !roofs && walkableFoliage, ref scan, ref cells);
 
             if (scan.Best <= t1) return scan.Best;
         }
@@ -129,11 +146,12 @@ static class SolidHits
     /// <see cref="RagdollGeometry"/> hands its cells' columns, tested several triangles a step; any other environment hands points.
     /// </summary>
     static bool Visit(IRagdollEnvironment env, Vector3 lo, Vector3 hi, bool roofs, bool features, bool foliage, bool walkableFoliage,
-        ref PieceScan scan)
+        ref PieceScan scan, ref RagdollGeometry.RayCells cells)
     {
-        if (env is RagdollGeometry geometry) return geometry.VisitColumns(lo, hi, roofs, features, foliage, ref scan, walkableFoliage);
+        if (env is RagdollGeometry geometry)
+            return cells.VisitColumns(geometry, lo, hi, roofs, features, foliage, walkableFoliage, ref scan);
 
-        // The kinds and their order of RagdollGeometry.VisitColumns, asked through the environment's interface.
+        // The kinds and their order of RayCells.VisitColumns, asked through the environment's interface.
         bool ready = env.VisitBuildings(lo, hi, roofs, ref scan);
         if (features) ready &= env.VisitFeatures(lo, hi, ref scan);
         if (foliage) ready &= env.VisitFoliage(lo, hi, ref scan);

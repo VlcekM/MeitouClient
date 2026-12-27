@@ -1470,15 +1470,16 @@ public sealed partial class CaptiveSystem(PopulationData data, CombatSystem? com
     /// The meals of 230 and 233 (<c>AI::findCorpse_onGround</c> <c>FUN_1408cfde0</c> / <c>AI::findDeadOrKOBody_onGround</c> <c>FUN_1408ce680</c>,
     /// docs/game/ai-tasks.md), the nearest within the eater's sight (engine reading of its sensed list): 230 a dead body of a <c>carriable</c> race
     /// lying down, for an animal eater not a robot and not of its own race; 233 a dead or downed one not of an allied faction, not a robot and not of
-    /// the eater's race. Not carried, not caged, and no other job's. -1: none. <paramref name="bodies"/>: the slots to test, ascending
-    /// (every slot <see cref="LooseBody"/> passes); null: every slot. The nearer wins, and the higher slot of two as near.
+    /// the eater's race. Not carried, not caged, and no other job's. -1: none. <see cref="CaptiveGoals.Bodies"/> supplies the slots to test in
+    /// ascending order during a look. The nearer wins, and the higher slot of two as near.
     /// </summary>
-    internal int BodyToEat(World world, int slot, CharacterCold cold, bool dead, IReadOnlyList<int>? bodies = null)
+    internal int BodyToEat(World world, int slot, CharacterCold cold, bool dead)
     {
         var table = world.Characters;
         var at = table.Next[slot].Position;
         float range = AggroSystem.RangeOf(cold, AggroSystem.OutdoorSight), best = range * range;
         bool animal = cold.Fighter is { IsAnimal: true } || cold.Appearance?.Animal is not null;
+        var bodies = Goals.Bodies(world, at, range);
         int found = -1;
         int count = bodies?.Count ?? table.HighWater;
         for (int k = 0; k < count; k++)
@@ -1635,24 +1636,16 @@ public sealed partial class CaptiveSystem(PopulationData data, CombatSystem? com
         int owner = world.Players.OfOrFirst(world.Buildings.FindTown(town.PlayerTown)?.Owner ?? -1).Index;
         if (!EatsCropsOf(data.Relations, cold.Faction, owner)) return null;
 
-        List<string>? farms = null;
-        foreach (var m in world.Machines.Steppable)
-        {
-            if (m.Farm is not { } farm || !Production.ProductionSystem.HasFood(farm)) continue;
-            if (world.Buildings.Find(m.Site) is not { Complete: true } site || site.Town != town.PlayerTown || IsFarmEaten(m.Site)) continue;
+        if (Goals.Farms(world, town.PlayerTown) is not { Count: > 0 } farms) return null;
 
-            (farms ??= []).Add(m.Site);
-        }
-
-        if (farms is null) return null;
-        return farms[Rng.Int(Rng.Hash(world.Seed, (ulong)Rng.Key(world.Characters.IdOf(slot)) ^ (ulong)world.Tick, RngPurpose.Slow, CropSalt),
-                farms.Count)];
+        ulong key = (ulong)Rng.Key(world.Characters.IdOf(slot)) ^ (ulong)world.Tick;
+        return farms[Rng.Int(Rng.Hash(world.Seed, key, RngPurpose.Slow, CropSalt), farms.Count)];
     }
 
     /// <summary>
     /// Whether a crop-eating job is at the farm <paramref name="site"/> already.
     /// </summary>
-    bool IsFarmEaten(string site)
+    internal bool IsFarmEaten(string site)
     {
         foreach (var job in _jobs)
         {

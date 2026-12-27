@@ -545,9 +545,11 @@ medical visibility, even with cadence disabled. `RagdollSystem` prepares proxy l
 `TurretCandidatePass` intersects a gunner's ordered sense entries with the grid rectangle. Without senses or with target callbacks it
 shares sorted candidates for identical grid rectangles within one turret step. `AggroSystem.FoeScan` fills the target
 finder's state in place. Only a sensory look or forced sense also gathers hearing, sight and squad inputs.
-`CaptiveGoals.Look` gathers loose bodies and animals carrying items in their mouths on first use per sweep, in slot order.
-The town look gathers occupied destinations once. On servers without storage hooks it also lists machine inventories containing food
-or raw food once per look. Each character checks its own diet and access in registry order.
+`SolidHits` holds collision cells across pieces of one ray and rechecks the gather on each piece.
+`CaptiveGoals.Look` gathers loose bodies, animals carrying items in their mouths and edible farms on first use per sweep.
+Body searches use a grid from 64 candidates and restore slot order before scoring. Farms keep machine order within each town.
+Town proposals share occupied destinations and searchable prisoners. Servers without storage hooks group food stores by town
+once per look. Each character checks its own diet and access in registry order, including stores with no assigned town.
 Cage searches share cages in registration order by the union of the two search discs,
 invalidated by fixture changes. Permissions, ignore lists, occupants and reservations are checked live.
 `SquadMemory.Forget` rechecks overdue played characters separately so they cannot keep the next full expiry scan due.
@@ -568,8 +570,9 @@ count. The looks run so far take nothing in the look (each keeps picks by slot; 
 than a serial one is a write a lower slot's look made on the tick thread in the same pass (a town registered), at its next turn. *Town goals* (`TownGoals.Look`): made
 before the fan-out: the lift finders' census of the tick, the corpse candidates and cage list, the lock system, the shoo finder's senses, the placed nests; serial: a
 carrier's look (the bed search's node borrowing and bed filters, the cage finder's registration), a store finder's while a storage filter or priority system is registered, a look whose corpse or disposal towns, confiscation town or
-stash town are not registered yet, and a disposal look while the disposals are due to be gathered again (`CorpseMachineCache.Fresh`). A raider's look (216) is a round's: the ransack finder's
-record memo is concurrent, its door and gate planners are each thread's own, and the gate graph is made under a lock. *Loot goals* (`LootGoals.Look`):
+stash town are not registered yet, and a disposal look while the disposals are due to be gathered again (`CorpseMachineCache.Fresh`).
+Raiders (216) share standing houses per round for placed towns and per layout revision for outposts. Each thread plans its own
+door and gate entries using the shared gate graph. *Loot goals* (`LootGoals.Look`):
 the sweep collects the sets a turn's finders read (squad goal list, lootable characters, bodies being looted, ground items walked to, free ground weapons) on the tick
 thread at the first turn that needs each, as a single player's look does; a proposal reads a copy of them. Nothing is serial: the finders call no hook, and their only
 writes are the looter's own personality roll on first use (`Personality.Of`, the same value on any thread), which no other proposal reads, and what the reach test

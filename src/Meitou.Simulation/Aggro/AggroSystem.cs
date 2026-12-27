@@ -1215,9 +1215,9 @@ public sealed class AggroSystem(FactionRelations relations, AggroSettings? setti
         s.Gathered = 0;
         s.FarPass = false;
 
-        // The grid passes over those beyond the query's radius from the eye on the ground plane, whom Visit turns away before it changes
-        // anything: the near pass keeps only those within GatherNear, the far pass those within the range or NoiseFar, and the range is
-        // never negative (LookScan's outdoor sight is at least 0), so the larger of the two squared is the far query's radius squared.
+        // The range is on the ground plane (X/Z), as the original's gather over the grid (FUN_1409ff210, Verified). QueryWithinWhile tests
+        // the last tick's positions against the outer radius of each pass. The range is never negative (LookScan's outdoor sight is at
+        // least 0), so the larger of its square and NoiseFar's is the far query's radius squared.
         s.World.Grid.QueryWithinWhile(s.Eye.X, s.Eye.Z, GatherNear, ref s, Visit);
         if (!s.Far || s.Gathered >= GatherCap) return;
 
@@ -1562,13 +1562,13 @@ public sealed class AggroSystem(FactionRelations relations, AggroSettings? setti
         if (s.Gathered >= cap) return false;
         if (slot == s.Self) return true;
 
-        ref readonly var other = ref s.Table.Previous[slot];
-
-        // The range is on the ground plane (X/Z), as the original's gather over the grid (<c>FUN_1409ff210</c>, Verified).
-        float d2 = Vector2.DistanceSquared(new Vector2(other.Position.X, other.Position.Z), new Vector2(s.Eye.X, s.Eye.Z));
-        if (s.FarPass ? d2 <= GatherNear * GatherNear || d2 > s.Range * s.Range && d2 > NoiseFar * NoiseFar
-            : d2 > GatherNear * GatherNear)
-            return true;
+        // Only the far pass has an inner radius. Skip the neighbours the near pass already covered.
+        if (s.FarPass)
+        {
+            var p = s.Table.Previous[slot].Position;
+            float d2 = Vector2.DistanceSquared(new Vector2(p.X, p.Z), new Vector2(s.Eye.X, s.Eye.Z));
+            if (d2 <= GatherNear * GatherNear) return true;
+        }
 
         var list = s.Block.EntryList;
         int at = s.Block.LowerBound(slot);
@@ -1577,7 +1577,7 @@ public sealed class AggroSystem(FactionRelations relations, AggroSettings? setti
         s.Gathered++;
         if (s.Table.Cold(slot) is not { } c || !SenseOne(ref s, slot, c, out bool seen, out bool heard)) return s.Gathered < cap;
 
-        var e = new SenseEntry { Target = slot, Generation = other.Generation };
+        var e = new SenseEntry { Target = slot, Generation = s.Table.Previous[slot].Generation };
         Refresh(ref s, ref e, slot, c, seen, heard);
         Count(ref s, e, c);
         Insert(s.Block, at, e, (long)s.Tick, s.Eye);

@@ -870,7 +870,7 @@ public sealed partial class MedicalState
     /// The part figures, kept while no part changed. A value under a lock: the
     /// publish reads it from several threads, and a new record on every change (a bleeding or healing character's every tick) was garbage.
     /// </summary>
-    readonly record struct PartSummary(int Version, BodyAggregates Aggregates, float Worst, ulong Blood);
+    internal readonly record struct PartSummary(int Version, BodyAggregates Aggregates, float Worst, ulong Blood);
     /// <summary>
     /// The part figures last computed; valid while <see cref="_summaryKnown"/> and its version matches <see cref="PartVersion"/>.
     /// </summary>
@@ -887,7 +887,7 @@ public sealed partial class MedicalState
     /// <summary>
     /// The part figures for the parts as they are now, computed again only when a part's version moved.
     /// </summary>
-    PartSummary Summary
+    internal PartSummary Summary
     {
         get
         {

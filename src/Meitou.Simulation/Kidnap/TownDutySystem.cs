@@ -767,7 +767,8 @@ public sealed class TownDutySystem(PopulationData data, PopulationSystem populat
         }
 
         _intruders.BuildCurrent(world.Characters, _downed);
-        if (!world.StorageHooks.Active) GatherFoodStores(world);
+        _foodPrepared = !world.StorageHooks.Active;
+        if (_foodPrepared) _foodStores.Prepare(world);
     }
 
     /// <summary>
@@ -776,7 +777,7 @@ public sealed class TownDutySystem(PopulationData data, PopulationSystem populat
     internal void EndLook()
     {
         _corpseView = null;
-        _foodStores.Clear();
+        _foodPrepared = false;
     }
 
     /// <summary>
@@ -869,18 +870,42 @@ public sealed class TownDutySystem(PopulationData data, PopulationSystem populat
     #region Look round
 
     /// <summary>
+    /// Unclaimed prisoners with inventories by cage town, in cage order for the workers of this look round.
+    /// </summary>
+    readonly Dictionary<CampaignTown, List<(Fixture Cage, CharacterCold Prisoner)>> _prisoners = [];
+
+    /// <summary>
     /// Readies a server's look round of the town goals (<see cref="TownGoals.Look"/>, docs/simulation.md "Look rounds") on the tick thread, so the
     /// finders its workers call write nothing: the lift finders' census of the tick, the lock system, the shoo finder's senses and the status town's
-    /// placed nests (the cage list is gathered by <see cref="BeginLook"/>).
+    /// placed nests, and the prisoners guards can search.
     /// </summary>
     internal void PrepareRound(World world)
     {
         EnsureCounted(world);
         Locks(world);
-        _watch.Aggro(world);
+        _watch.PrepareRound(world);
         world.Fixtures.PrepareOutlyingContainers(world, data);
         _ = (_disposals ??= new CorpseMachineCache(Settings.LookEveryTicks)).Get(world, data);
         _ = world.SystemOf<PopulationSystem>()?.PlacedNests;
+        GatherPrisoners(world);
+    }
+
+    /// <summary>
+    /// Checks occupancy, claims and town once for the read-only proposals. Each guard still checks the items it can take.
+    /// </summary>
+    void GatherPrisoners(World world)
+    {
+        foreach (var list in _prisoners.Values) list.Clear();
+
+        foreach (var cage in world.Fixtures.Cages)
+        {
+            if (SearchablePrisoner(world.Characters, cage) is not { } prisoner) continue;
+
+            var town = world.Fixtures.TownOfFixture(world, cage);
+            if (!_prisoners.TryGetValue(town, out var list)) _prisoners.Add(town, list = []);
+
+            list.Add((cage, prisoner));
+        }
     }
 
     /// <summary>
@@ -1284,31 +1309,19 @@ public sealed class TownDutySystem(PopulationData data, PopulationSystem populat
     readonly System.Collections.Concurrent.ConcurrentDictionary<string, StorageFacts> _storageRecords = new(StringComparer.Ordinal);
 
     /// <summary>
+    /// Complete player machines holding food at the start of the server's town look, with their resolved site and town key, in registry order.
+    /// </summary>
+    readonly TownFoodStores _foodStores = new();
+
+    /// <summary>
+    /// Whether this pass began with a fresh food list. A failing storage hook can switch itself off mid-pass.
+    /// </summary>
+    bool _foodPrepared;
+
+    /// <summary>
     /// State 149 gotAFoodItem (<c>FUN_140597e20</c>): a limb in the mouth, or live edible food among its items or in its worn bag.
     /// </summary>
     internal static bool HoldsFood(CharacterCold cold) => FeedSystem.HoldsFood(cold);
-
-    /// <summary>
-    /// Complete player machines holding food at the start of the server's town look, with their resolved site and town key, in registry order. The
-    /// look moves no items.
-    /// </summary>
-    readonly List<(Machine Machine, Construction.BuildSite Site, int TownKey)> _foodStores = [];
-
-    /// <summary>
-    /// Scans the inventories once for the whole round. Include raw food for animals and races that can eat it. Each search still checks the
-    /// particular eater, the town, access, reach and priority. A storage hook can change inventories, so its searches use the full list.
-    /// </summary>
-    void GatherFoodStores(World world)
-    {
-        foreach (var m in world.Machines.Inventories)
-        {
-            if (m.Storage is { } inventory && HasFood(inventory, animal: true, race: null)
-                && world.Buildings.Find(m.Site) is { Complete: true } site)
-            {
-                _foodStores.Add((m, site, Construction.TownLookup.MemberKey(world.Buildings, site)));
-            }
-        }
-    }
 
     /// <summary>
     /// The nearest store of the town with food in it (<c>BuildingFinder_LootFoodAndStuff</c>, its filter only partly read: buildings with an
@@ -1330,11 +1343,12 @@ public sealed class TownDutySystem(PopulationData data, PopulationSystem populat
         // A player-faction character's 243 also takes the player's storages in a placed town, standing in a house the player owns there (#762).
         if (town.PlayerTown > 0 || town.IsNone || owner >= 0)
         {
-            if (_corpseView == _dead && !world.StorageHooks.Active)
+            if (_foodPrepared && !world.StorageHooks.Active && _foodStores.Current(world))
             {
-                for (int i = 0; i < _foodStores.Count; i++)
+                var stores = _foodStores.Candidates(town);
+                while (stores.TryTake(out var store))
                 {
-                    var (m, site, townKey) = _foodStores[i];
+                    var (m, site, townKey) = store;
                     if (owner >= 0 && site.Owner != owner || animal && site.Parent is not null) continue;
                     if (!InScope(world, town, at, site.Position, townKey)) continue;
                     if (m.Storage is not { } inventory || !HasFood(inventory, animal, race)) continue;
@@ -1456,13 +1470,15 @@ public sealed class TownDutySystem(PopulationData data, PopulationSystem populat
     static void VisitFoodContainer(Fixture f, int order, ref FoodContainerScan s)
     {
         if (s.Looter >= 0 && f.Owner == s.Looter || s.Owner >= 0 && f.Owner != s.Owner) return;
-        if (!InScope(s.World, s.Town, s.At, f) || f.Lock is { EffectivelyLocked: true } || !HasFood(f.Contents!, s.Animal, s.Race)) return;
-        if (s.Asker?.IsUnreachable(f.Id, s.World.Tick) == true) return;
+        if (f.Lock is { EffectivelyLocked: true }) return;
 
         var spot = Flat(f.Position);
         float d = Vector2.DistanceSquared(s.Here, spot);
         bool beatsDist = d < s.BestD || d == s.BestD && order < s.BestOrder;
         if (!beatsDist && !s.World.StorageMayOutrank(s.BestRank)) return;
+
+        if (!HasFood(f.Contents!, s.Animal, s.Race) || !InScope(s.World, s.Town, s.At, f)) return;
+        if (s.Asker?.IsUnreachable(f.Id, s.World.Tick) == true) return;
 
         var rank = s.Asker is null ? StoragePriority.Normal : s.World.StorageRank(s.Asker, f.Id, StorageUse.Take, null);
         if (rank == StoragePriority.Forbidden) return;
@@ -1474,7 +1490,7 @@ public sealed class TownDutySystem(PopulationData data, PopulationSystem populat
     /// <summary>
     /// Checks the live stacks without allocating a predicate for each inventory.
     /// </summary>
-    static bool HasFood(Inventory inventory, bool animal, RaceData? race)
+    internal static bool HasFood(Inventory inventory, bool animal, RaceData? race)
     {
         foreach (var item in inventory.Items)
             if (Edible(item, animal, race)) return true;
@@ -2481,23 +2497,41 @@ public sealed class TownDutySystem(PopulationData data, PopulationSystem populat
     /// <c>AI::findPrisonerWithContraband</c> (<c>FUN_1408cf6a0</c>, goal 212): the first cage of the town, in list order (no distance weighting),
     /// whose occupant carries a stolen item that <paramref name="guard"/> has room to take and is not another errand's (#3771).
     /// </summary>
-    internal (Fixture? Cage, CharacterId Prisoner) Contraband(World world, CampaignTown town, CharacterCold guard)
+    internal (Fixture? Cage, CharacterId Prisoner) Contraband(World world, CampaignTown town, CharacterCold guard, bool readOnly = false)
     {
-        var table = world.Characters;
+        if (readOnly)
+        {
+            if (!_prisoners.TryGetValue(town, out var list)) return (null, CharacterId.None);
+
+            foreach (var (cage, prisoner) in list)
+                if (CanConfiscate(world, guard, prisoner)) return (cage, cage.Occupant);
+
+            return (null, CharacterId.None);
+        }
+
+        // A serial look can register new cages or follow one that did. Read the live list.
         if (town.Site >= 0) world.Fixtures.RegisterSite(world, data, town.Site);
         foreach (var f in world.Fixtures.Cages)
         {
-            if (FixtureRegistry.IsFree(table, f) || !table.TryResolveNext(f.Occupant, out int s)
-                    || HasDutyOn(f.Occupant))
-                continue;
-
-            if (table.Cold(s) is not { Inventory: not null } c || !CanConfiscate(world, guard, c) || world.Fixtures.TownOfFixture(world, f) != town)
-                continue;
+            if (SearchablePrisoner(world.Characters, f) is not { } c) continue;
+            if (world.Fixtures.TownOfFixture(world, f) != town) continue;
+            if (!CanConfiscate(world, guard, c)) continue;
 
             return (f, f.Occupant);
         }
 
         return (null, CharacterId.None);
+    }
+
+    /// <summary>
+    /// The prisoner a guard could search, before checking the cage town and the guard's own room.
+    /// </summary>
+    CharacterCold? SearchablePrisoner(CharacterTable table, Fixture cage)
+    {
+        if (FixtureRegistry.IsFree(table, cage) || !table.TryResolveNext(cage.Occupant, out int slot)) return null;
+        if (HasDutyOn(cage.Occupant)) return null;
+
+        return table.Cold(slot) is { Inventory: not null } prisoner ? prisoner : null;
     }
 
     /// <summary>
@@ -2601,8 +2635,8 @@ public sealed class TownDutySystem(PopulationData data, PopulationSystem populat
     /// <summary>
     /// The ransack's building (goal 216, <see cref="TownWatchFinders.RansackTarget"/>); null: none.
     /// </summary>
-    internal (string Key, Vector3 At, string? Door)? RansackTarget(World world, Squad squad, int slot) =>
-        _watch.RansackTarget(world, squad, slot, Locks(world));
+    internal (string Key, Vector3 At, string? Door)? RansackTarget(World world, Squad squad, int slot, bool readOnly = false) =>
+        _watch.FindTarget(world, squad, slot, Locks(world), readOnly);
 
     /// <summary>
     /// 216 Ransacking town (156 into the drawn building, then <c>Task_PatrolTownViolent</c>, which only sets running): the member runs into the

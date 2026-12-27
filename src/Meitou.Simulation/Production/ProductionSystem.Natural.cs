@@ -268,7 +268,7 @@ public sealed partial class ProductionSystem
     /// The registry's site of a machine (<c>world.Buildings.Find(m.Site)</c>): the site <see cref="Site(World, Machine)"/> kept while
     /// <see cref="BuildingRegistry.Revision"/> stands, none when a kept non-registered site's <see cref="SiteStamp"/> stands; else the lookup.
     /// </summary>
-    BuildSite? RegisteredSite(World world, Machine m) =>
+    internal BuildSite? RegisteredSite(World world, Machine m) =>
         CurrentSite(world, m) is { } known ? (known.Registered ? known.Site : null) : world.Buildings.Find(m.Site);
 
     /// <summary>
@@ -286,7 +286,7 @@ public sealed partial class ProductionSystem
     /// removed), the fixtures and town seats (<see cref="Locks.FixtureRegistry.IdsRevision"/>) and this system's own (<see cref="_siteSources"/>).
     /// Each counter only grows and is bumped after its change, so the sum differs from any stamp taken before a change.
     /// </summary>
-    long SiteStamp(World world) => world.Buildings.Revision + world.Fixtures.IdsRevision + Volatile.Read(ref _siteSources);
+    internal long SiteStamp(World world) => world.Buildings.Revision + world.Fixtures.IdsRevision + Volatile.Read(ref _siteSources);
 
     /// <summary>
     /// Notes a change of this system's own site sources (<see cref="SiteStamp"/>), after it is made.

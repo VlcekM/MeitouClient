@@ -248,6 +248,11 @@ internal sealed class PartChanges
     internal int Version;
 
     /// <summary>
+    /// The anatomy's eight saved limb bits, or -1 until read after a limb change. Parallel readers compute the same mask.
+    /// </summary>
+    internal int LimbBits = -1;
+
+    /// <summary>
     /// The owning <see cref="MedicalState"/> bound to a table slot, if any; cleared when unbound so a detached part never holds a table alive.
     /// </summary>
     internal MedicalState? BoundOwner;
@@ -264,7 +269,11 @@ internal sealed class PartChanges
     /// <summary>
     /// Records a limb state change for character state observers.
     /// </summary>
-    internal void OnLimbChanged() => BoundOwner?.NotifyLimbChanged();
+    internal void OnLimbChanged()
+    {
+        LimbBits = -1;
+        BoundOwner?.NotifyLimbChanged();
+    }
 
     /// <summary>
     /// An independent body gets constant-time version reads. A second body sharing parts still checks their individual versions.
