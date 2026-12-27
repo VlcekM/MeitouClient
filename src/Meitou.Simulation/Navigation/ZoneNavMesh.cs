@@ -114,6 +114,11 @@ public sealed class ZoneNavMesh
     public Meitou.Data.World.HeightWindow? Terrain { get; internal set; }
 
     /// <summary>
+    /// Polygon indices at unlinked border edges, by side (−X, −Z, +X, +Z). Each side is filled on first use by a path worker.
+    /// </summary>
+    readonly int[]?[] _unlinkedBorders = new int[4][];
+
+    /// <summary>
     /// The number of polygons, kept and pruned.
     /// </summary>
     public int PolygonCount => Polygons.Length;
@@ -767,6 +772,23 @@ public sealed class ZoneNavMesh
             edge = to = -1;
             return false;
         }
+    }
+
+    /// <summary>
+    /// Polygon indices on the side facing the adjacent zone at (<paramref name="dx"/>, <paramref name="dz"/>), one per unlinked border edge.
+    /// Only the geometry belongs to this mesh. The frontier checks the kept set and the loaded neighbours on each query.
+    /// </summary>
+    internal ReadOnlySpan<int> UnlinkedBorderPolygons(int dx, int dz)
+    {
+        int side = dx != 0 ? dx + 1 : dz + 2;
+        ref var entry = ref _unlinkedBorders[side];
+        if (Volatile.Read(ref entry) is { } cached) return cached;
+
+        var edges = BorderEdges(dx, dz, skipLinked: true, all: true);
+        var polygons = new int[edges.Count];
+        for (int i = 0; i < edges.Count; i++) polygons[i] = edges[i].Polygon;
+
+        return Interlocked.CompareExchange(ref entry, polygons, null) ?? polygons;
     }
 
     /// <summary>

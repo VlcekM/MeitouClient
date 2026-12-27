@@ -1748,7 +1748,7 @@ public sealed partial class NavmeshWalkability : IWalkability
     /// </summary>
     static bool ShutInByDoor(NavWorld w, NavKeyRange[] ground, Vector3 from, Vector3 stop, NavAgent agent)
     {
-        if (NavFrontier.OfGround(w, ground).Any(z => z.IsInsideGrid)) return false;
+        if (NavFrontier.BordersUnloadedZone(w, ground)) return false;
 
         return new NavQuery(w).TryCanReach(from, stop, agent) == true;
     }

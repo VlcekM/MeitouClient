@@ -34,13 +34,7 @@ public static class NavFrontier
     public static HashSet<ZoneCoordinate> OfGround(NavWorld w, long[] ground)
     {
         var open = new HashSet<ZoneCoordinate>();
-        foreach (var zone in w.Zones)
-        {
-            if (!w.TryGetSlot(zone, out int slot)) continue;
-
-            long slotKey = (long)slot << 32;
-            AddOpenSides(w, zone, w.Mesh(slot), p => Array.BinarySearch(ground, slotKey | (uint)p) >= 0, open);
-        }
+        VisitGround(w, ground, static key => key, static (keys, p) => Array.BinarySearch(keys, p.Key) >= 0, open);
 
         return open;
     }
@@ -51,15 +45,39 @@ public static class NavFrontier
     internal static HashSet<ZoneCoordinate> OfGround(NavWorld w, NavKeyRange[] ground)
     {
         var open = new HashSet<ZoneCoordinate>();
-        foreach (var zone in w.Zones)
-        {
-            if (!w.TryGetSlot(zone, out int slot)) continue;
-
-            long slotKey = (long)slot << 32;
-            AddOpenSides(w, zone, w.Mesh(slot), p => NavKeyRange.Contains(ground, slotKey | (uint)p), open);
-        }
+        VisitGround(w, ground, open);
 
         return open;
+    }
+
+    /// <summary>
+    /// Whether a polygon in <paramref name="ground"/> borders an unloaded zone inside the world grid.
+    /// </summary>
+    internal static bool BordersUnloadedZone(NavWorld w, NavKeyRange[] ground) => VisitGround(w, ground, open: null);
+
+    /// <summary>
+    /// Visits the frontier of sorted runs. No run spans slots because polygon indices fit in the low 31 bits of a key.
+    /// </summary>
+    static bool VisitGround(NavWorld w, NavKeyRange[] ground, HashSet<ZoneCoordinate>? open) =>
+        VisitGround(w, ground, static run => run.Start, static (runs, p) => NavKeyRange.Contains(runs, p.Key), open);
+
+    /// <summary>
+    /// Visits only the slots in the sorted keys or runs, in the same order as <see cref="NavWorld.Zones"/>. Stops at the first open side
+    /// inside the grid when no set was requested.
+    /// </summary>
+    static bool VisitGround<T>(NavWorld w, T[] ground, Func<T, long> firstKey, Func<T[], NavRef, bool> contains, HashSet<ZoneCoordinate>? open)
+    {
+        int last = -1;
+        foreach (var run in ground)
+        {
+            int slot = (int)(firstKey(run) >> 32);
+            if (slot == last || (uint)slot >= (uint)w.ZoneCount) continue;
+
+            last = slot;
+            if (VisitSides(w, slot, ground, contains, open)) return true;
+        }
+
+        return false;
     }
 
     /// <summary>
@@ -68,14 +86,10 @@ public static class NavFrontier
     public static HashSet<ZoneCoordinate> OfGoal(NavWorld w, NavRef goal)
     {
         var open = new HashSet<ZoneCoordinate>();
-        foreach (var zone in w.Zones)
-        {
-            if (!w.TryGetSlot(zone, out int slot) || slot != goal.Zone) continue;
+        if ((uint)goal.Zone >= (uint)w.ZoneCount) return open;
 
-            var mesh = w.Mesh(slot);
-            var reached = Flood(mesh, goal.Polygon);
-            AddOpenSides(w, zone, mesh, reached.Contains, open);
-        }
+        var reached = Flood(w.Mesh(goal.Zone), goal.Polygon);
+        VisitSides(w, goal.Zone, reached, static (polygons, p) => polygons.Contains(p.Polygon), open);
 
         return open;
     }
@@ -187,23 +201,27 @@ public static class NavFrontier
     }
 
     /// <summary>
-    /// Adds to <paramref name="open"/> each neighbour of <paramref name="zone"/> that is not loaded and that a polygon <paramref name="inGround"/>
-    /// holds has an unlinked edge on the border line to.
+    /// Adds every unloaded neighbour bordering the ground in this slot to <paramref name="open"/>. With no set, returns true at the first
+    /// such neighbour inside the grid.
     /// </summary>
-    static void AddOpenSides(NavWorld w, ZoneCoordinate zone, ZoneNavMesh mesh, Func<int, bool> inGround, HashSet<ZoneCoordinate> open)
+    static bool VisitSides<T>(NavWorld w, int slot, T ground, Func<T, NavRef, bool> contains, HashSet<ZoneCoordinate>? open)
     {
+        var mesh = w.Mesh(slot);
         foreach (var (dx, dz) in Sides)
         {
-            var next = new ZoneCoordinate(zone.X + dx, zone.Y + dz);
-            if (w.Contains(next) || open.Contains(next)) continue;
+            var next = new ZoneCoordinate(mesh.ZoneX + dx, mesh.ZoneZ + dz);
+            if (w.Contains(next) || (open is null ? !next.IsInsideGrid : open.Contains(next))) continue;
 
-            foreach (var (polygon, _) in mesh.BorderEdges(dx, dz, skipLinked: true))
+            foreach (int polygon in mesh.UnlinkedBorderPolygons(dx, dz))
             {
-                if (!inGround(polygon)) continue;
+                if (!mesh.Kept[polygon] || !contains(ground, new NavRef(slot, polygon))) continue;
+                if (open is null) return true;
 
                 open.Add(next);
                 break;
             }
         }
+
+        return false;
     }
 }
