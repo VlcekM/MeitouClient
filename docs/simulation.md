@@ -1684,7 +1684,8 @@ and highest quality first (as are the owner's item list and customer rows). Zero
 (`NpcTrade`) buy from the counter and its linked shop-stock storages and pay the counter's custom quality-specific sale price (falling back to the
 built-in market price when unpriced). Customers in reach buy or sell one unit per click, including at closed outposts: the first selected
 character with an open inventory in [trading range](game/economy.md#trading-range) of the counter (40 of its footprint or 60 of its position, as an
-item moved by hand in or out of another faction's building) that holds the item (selling) or has room for it (buying) trades. A click that
+item moved by hand in or out of another faction's building) that holds the item in its inventory or worn backpack
+(`Counter.CarriedGoods`, selling) or has room for it (buying) trades. A click that
 trades nothing posts the customer's faction a message saying why (`Counter.Terms`, `Counter.Hand`, `Exchange.Apply`): the shop is closed; the
 offer is no longer open (the menu, price or order changed since it was shown, the counter sold out, or no one in reach holds the item); the
 buyer or shopkeeper can't afford it; no character selected; it is too far away; or no room. A click from a menu

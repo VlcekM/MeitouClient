@@ -2109,6 +2109,16 @@ sealed class Counter(PlayerFaction owner)
     internal static IEnumerable<ItemInstance> Goods(Inventory bag) => bag.Items.Where(i => i.Section == "main" && i.Contents is null && i.Quantity > 0);
 
     /// <summary>
+    /// What a character can put on a counter: the <see cref="Goods"/> of its inventory, then those in its worn backpack.
+    /// </summary>
+    internal static IEnumerable<ItemInstance> CarriedGoods(Inventory bag)
+    {
+        var pack = bag.Backpack?.Contents?.Items ?? [];
+
+        return Goods(bag).Concat(pack.Where(i => i.Contents is null && i.Quantity > 0 && !i.LockedOn && !i.Death));
+    }
+
+    /// <summary>
     /// Single unit without a previous merchant's receipt.
     /// </summary>
     internal static ItemInstance Unit(ItemInstance item)
@@ -2175,7 +2185,7 @@ sealed class Counter(PlayerFaction owner)
             var stockGradeCounts = CountByRecordGrade(stocks);
             var localItems = stocks
                 .SelectMany(s => Goods(s.Grid))
-                .Concat(bags.SelectMany(Goods))
+                .Concat(bags.SelectMany(CarriedGoods))
                 .DistinctBy(ItemRecordGrade)
                 .OrderBy(item => item.ShownName(), StringComparer.OrdinalIgnoreCase)
                 .ThenByDescending(item => ShopQuality.GradeOf(item.Type, item.GearLevel))
@@ -2279,7 +2289,7 @@ sealed class Counter(PlayerFaction owner)
         }
 
         var sellable = new List<(ItemInstance Item, BuyOrderKey OrderKey, BuyOrder Bid, int EffectiveCount, sbyte Grade, string Name)>();
-        foreach (var item in bags.SelectMany(Goods))
+        foreach (var item in bags.SelectMany(CarriedGoods))
         {
             if (!TryMatchOrder(item, now, expiryDays, hideUnfunded, out var orderKey, out var bid, out int effectiveCount)) continue;
 
@@ -2459,7 +2469,7 @@ sealed class Counter(PlayerFaction owner)
 
             near = true;
             var source = buy ? stock : bag;
-            if (!Goods(source).Contains(item)) continue;
+            if (!(buy ? Goods(stock) : CarriedGoods(bag)).Contains(item)) continue;
 
             if (buy)
             {
