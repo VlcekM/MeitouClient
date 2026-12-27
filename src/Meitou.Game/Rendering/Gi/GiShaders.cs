@@ -746,8 +746,11 @@ static class GiShaders
             barrier();
             if (id == 0u) positions[stateSlot] = vec4(world, sNear != 0u ? 1.0 : 2.0);
             bool valid = float(sBack) < 0.25 * float(count);
-            // A hidden probe (bit 31) is updated every rayLength.w-th round: the hysteresis of that many updates in one.
-            float hysteresis = sMoved ? 0.0 : ((entry >> 31) != 0u ? pow(uGiParams.w, rayLength.w) : (entry >> 30 & 1u) != 0u ? pow(uGiParams.w, extra.y) : uGiParams.w);
+            // A hidden probe (bit 31) is updated every rayLength.w-th round: the hysteresis of that many updates in one. Guard pow against 0 (undefined in GLSL/MSL).
+            // Distance moments and validity depend on geometry rather than sun/sky light, so keep their temporal smoothing during lighting jumps.
+            float baseH = uGiParams.w;
+            float hysteresis = sMoved || baseH <= 0.0 ? 0.0 : ((entry >> 31) != 0u ? pow(baseH, rayLength.w) : (entry >> 30 & 1u) != 0u ? pow(baseH, extra.y) : baseH);
+            float distHysteresis = sMoved ? 0.0 : max(hysteresis, 0.85);
             ivec2 tileIndex = ivec2(colX, (c * GI_N + colZ) * GI_NY + layer);
             float maxDistance = g1.z;
 
@@ -766,7 +769,7 @@ static class GiShaders
                 }
                 vec3 value = total > 1e-4 ? giEncode(sum / total) : vec3(0.0);
                 vec4 old = imageLoad(uIrradiance, irrOrigin + src);
-                vec4 blended = mix(vec4(value, valid ? 1.0 : 0.0), old, hysteresis);
+                vec4 blended = vec4(mix(value, old.rgb, hysteresis), mix(valid ? 1.0 : 0.0, old.a, distHysteresis));
                 if (!valid && blended.a < 0.001) blended.a = 0.0;
                 sIrradiance[t] = blended;
             }
@@ -791,7 +794,7 @@ static class GiShaders
                 }
                 vec2 value = total > 1e-4 ? sum / total : vec2(1.0);
                 vec2 old = imageLoad(uDistance, distOrigin + src).rg;
-                sDistance[t] = mix(value, old, hysteresis);
+                sDistance[t] = mix(value, old, distHysteresis);
             }
             barrier();
 

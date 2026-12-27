@@ -563,6 +563,8 @@ static class Shaders
                 atmoFillet = true;
                 atmoFilletDrop = tobDrop(above, bandNoise, bandH, foldN, nGround);
             }
+            atmoBandFace = foldN;
+            atmoBandGround = gGeomN;
             if (wShape > 0.0)
                 atmoShadowLift = max(atmoShadowLift, (max(baseH - vWorld.y, 0.0) + 0.6) * wShape);
 
