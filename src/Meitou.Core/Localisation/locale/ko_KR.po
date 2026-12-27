@@ -16087,3 +16087,15 @@ msgstr "호스트한 게임의 서버가 멈출 때 게임을 저장하지 못�
 
 msgid "The hosted game could not be saved when its server stopped. Its last save is {1}."
 msgstr "호스트한 게임의 서버가 멈출 때 게임을 저장하지 못했습니다. 마지막 저장은 {1}입니다."
+
+msgid "Meitou {1} stopped with an error (exit code {2}) before it could write a log"
+msgstr "Meitou {1}이(가) 로그를 쓰기 전에 오류로 중지되었습니다(종료 코드 {2})"
+
+msgid "Meitou could not start"
+msgstr "Meitou를 시작하지 못했습니다"
+
+msgid "Open Windows Update"
+msgstr "Windows 업데이트 열기"
+
+msgid "This version of Meitou needs a Windows update that seems to be missing. Install a newer version of Meitou, or install every update Windows offers and restart the computer."
+msgstr "이 버전의 Meitou에 필요한 Windows 업데이트가 없는 것 같습니다. 더 최신 버전의 Meitou를 설치하거나, Windows에서 제공하는 업데이트를 모두 설치하고 컴퓨터를 다시 시작하세요."

@@ -16095,3 +16095,15 @@ msgstr "Non è stato possibile salvare la partita ospitata all'arresto del suo s
 
 msgid "The hosted game could not be saved when its server stopped. Its last save is {1}."
 msgstr "Non è stato possibile salvare la partita ospitata all'arresto del suo server. Il suo ultimo salvataggio è {1}."
+
+msgid "Meitou {1} stopped with an error (exit code {2}) before it could write a log"
+msgstr "Meitou {1} si è fermato con un errore (codice di uscita {2}) prima di poter scrivere un registro"
+
+msgid "Meitou could not start"
+msgstr "Meitou non è riuscito ad avviarsi"
+
+msgid "Open Windows Update"
+msgstr "Apri Windows Update"
+
+msgid "This version of Meitou needs a Windows update that seems to be missing. Install a newer version of Meitou, or install every update Windows offers and restart the computer."
+msgstr "Questa versione di Meitou ha bisogno di un aggiornamento di Windows che sembra mancare. Installa una versione più recente di Meitou, oppure installa tutti gli aggiornamenti proposti da Windows e riavvia il computer."

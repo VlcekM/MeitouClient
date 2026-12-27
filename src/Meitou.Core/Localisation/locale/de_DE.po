@@ -16096,3 +16096,15 @@ msgstr "Das gehostete Spiel konnte nicht gespeichert werden, als sein Server anh
 
 msgid "The hosted game could not be saved when its server stopped. Its last save is {1}."
 msgstr "Das gehostete Spiel konnte nicht gespeichert werden, als sein Server anhielt. Sein letzter Spielstand ist {1}."
+
+msgid "Meitou {1} stopped with an error (exit code {2}) before it could write a log"
+msgstr "Meitou {1} wurde mit einem Fehler beendet (Exitcode {2}), bevor es ein Protokoll schreiben konnte"
+
+msgid "Meitou could not start"
+msgstr "Meitou konnte nicht starten"
+
+msgid "Open Windows Update"
+msgstr "Windows Update öffnen"
+
+msgid "This version of Meitou needs a Windows update that seems to be missing. Install a newer version of Meitou, or install every update Windows offers and restart the computer."
+msgstr "Diese Version von Meitou braucht ein Windows-Update, das zu fehlen scheint. Installiere eine neuere Version von Meitou oder alle Updates, die Windows anbietet, und starte den Computer danach neu."

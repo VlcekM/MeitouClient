@@ -16891,3 +16891,15 @@ msgstr "主持的游戏在服务器停止时未能保存。"
 
 msgid "The hosted game could not be saved when its server stopped. Its last save is {1}."
 msgstr "主持的游戏在服务器停止时未能保存。它最后的存档是 {1}。"
+
+msgid "Meitou {1} stopped with an error (exit code {2}) before it could write a log"
+msgstr "Meitou {1} 在写入日志之前出错停止（退出码 {2}）"
+
+msgid "Meitou could not start"
+msgstr "Meitou 无法启动"
+
+msgid "Open Windows Update"
+msgstr "打开 Windows 更新"
+
+msgid "This version of Meitou needs a Windows update that seems to be missing. Install a newer version of Meitou, or install every update Windows offers and restart the computer."
+msgstr "此版本的 Meitou 需要一个似乎缺失的 Windows 更新。请安装更新版本的 Meitou，或安装 Windows 提供的所有更新并重启电脑。"

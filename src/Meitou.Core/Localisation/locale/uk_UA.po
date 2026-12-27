@@ -16091,3 +16091,15 @@ msgstr "Не вдалося зберегти проведену гру під ч
 
 msgid "The hosted game could not be saved when its server stopped. Its last save is {1}."
 msgstr "Не вдалося зберегти проведену гру під час зупинки її сервера. Її останнє збереження: {1}."
+
+msgid "Meitou {1} stopped with an error (exit code {2}) before it could write a log"
+msgstr "Meitou {1} зупинився з помилкою (код виходу {2}), не встигнувши записати журнал"
+
+msgid "Meitou could not start"
+msgstr "Не вдалося запустити Meitou"
+
+msgid "Open Windows Update"
+msgstr "Відкрити Windows Update"
+
+msgid "This version of Meitou needs a Windows update that seems to be missing. Install a newer version of Meitou, or install every update Windows offers and restart the computer."
+msgstr "Цій версії Meitou потрібне оновлення Windows, якого, схоже, бракує. Встановіть новішу версію Meitou або всі оновлення, які пропонує Windows, і перезавантажте комп'ютер."
