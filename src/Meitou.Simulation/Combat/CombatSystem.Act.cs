@@ -347,12 +347,21 @@ public sealed partial class CombatSystem
         bool crawling = cold.Medical.Crawling;
         bool atTreatment = FirstAid.FirstAidSystem.AtTreatment(cold, (CharacterTask)next[i].Task);
         bool stood = s.Crawl && !crawling && !atTreatment && !s.Down && !cold.Medical.Incapacitated && !cold.Medical.Prone && cold.CarriedBy.IsNone;
-        if (stood)
+        bool rises = stood && cold.GetUpWait == GetUpWait.None;
+        if (rises)
         {
             cold.BodyEvents |= BodyEvents.StoodUp;
             BodyOrders.NoteEvent();
         }
-        float standClip = stood ? GetUpSeconds(world, i, cold, now) : 0;
+
+        // One a standing order stood has its 65 queued and gets up when that starts, unless an order cleared it since (BodyOrders.StandByOrder). The
+        // tick it stood on only shows the posture, so the animation has seen the wait.
+        if (!stood && cold.GetUpWait == GetUpWait.Due)
+        {
+            cold.GetUpWait = GetUpWait.None;
+            rises = !cold.Medical.Incapacitated && !cold.Medical.Prone && cold.CarriedBy.IsNone && Combat.BodyOrders.QueuesGetUp(cold);
+        }
+        float standClip = rises ? GetUpSeconds(world, i, cold, now) : 0;
         if (standClip > 0)
         {
             cold.GettingUpUntil = now + (int)MathF.Ceiling(standClip / dt);
@@ -365,6 +374,7 @@ public sealed partial class CombatSystem
         s.Down = cold.Medical.Incapacitated;
         if (s.Down)
         {
+            cold.GetUpWait = GetUpWait.None;
             cold.GettingUpUntil = 0;
             cold.StaggeredUntil = 0;
             s.AttackTech = -1;

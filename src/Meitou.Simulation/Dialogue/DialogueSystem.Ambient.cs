@@ -592,8 +592,16 @@ public sealed partial class DialogueSystem
                 continue;
             }
 
+            // One a standing order stood gets up only once its 65 starts; an order that cleared it leaves no start to fire at.
+            bool waits = medical.Standing && c.GetUpWait != Combat.GetUpWait.None;
+            if (waits && !Combat.BodyOrders.QueuesGetUp(c))
+            {
+                ClearDown(i);
+                continue;
+            }
+
             var id = table.IdOf(i);
-            if (!medical.Standing)
+            if (!medical.Standing || waits)
             {
                 _downGen[i] = id.Generation;
                 _downSlots[write++] = i;

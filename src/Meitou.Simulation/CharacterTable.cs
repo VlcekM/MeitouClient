@@ -1921,6 +1921,11 @@ public sealed class CharacterCold
     public long GettingUpUntil { get; set; }
 
     /// <summary>
+    /// A get-up order that has not started yet (<see cref="Combat.BodyOrders.StandByOrder"/>). Not saved; hashed while set.
+    /// </summary>
+    internal Combat.GetUpWait GetUpWait { get; set; }
+
+    /// <summary>
     /// <see cref="RunSpeed"/> once something wrote it; null until then.
     /// </summary>
     byte? _runSpeed;
@@ -3673,6 +3678,7 @@ public sealed class CharacterTable
         hasher.Add(k.Role);
         hasher.Add(k.FollowPathTime);
         if (k.StandingUp) hasher.Add(0x5374556E);
+        if (k.GetUpWait != Combat.GetUpWait.None) hasher.Add(0x47557700 + (int)k.GetUpWait);
         if (k.LeavingBed)
         {
             hasher.Add(0x4C766742);

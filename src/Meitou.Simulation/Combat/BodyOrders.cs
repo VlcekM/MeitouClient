@@ -36,6 +36,25 @@ public enum BodyEvents : byte
 }
 
 /// <summary>
+/// Where a get-up order given by a standing order is (<see cref="BodyOrders.StandByOrder"/>, <see cref="CharacterCold.GetUpWait"/>).
+/// </summary>
+public enum GetUpWait : byte
+{
+    /// <summary>
+    /// None waits.
+    /// </summary>
+    None,
+    /// <summary>
+    /// The order is queued and starts at the character's next periodic turn, whose AI update starts it.
+    /// </summary>
+    Waiting,
+    /// <summary>
+    /// That turn came: the body step gets the character up if the order is still queued.
+    /// </summary>
+    Due,
+}
+
+/// <summary>
 /// The orders the engine gives a character's body, any character's, the player's included (docs/game/ai-tasks.md "Order givers", docs/simulation.md
 /// "Order queue"): getting up 65 and waking low 52 (<c>FUN_1405d00b0</c>, <c>FUN_1405c7e20</c>), stumbling 147 (<c>FUN_1404391f0</c> →
 /// <c>FUN_140507cd0</c>) and getting out of bed 116 (a failed kidnap, <c>FUN_14034ffa0</c>). Their act-out is standing in place (<see cref="CharacterTask.Idle"/>
@@ -125,12 +144,39 @@ public sealed class BodyOrders : IOrderOwner, ITaskHandler
     {
         if (cold.InSomething != Locks.HeldState.None) return;
 
+        if (!QueuesGetUp(cold)) Give(world, slot, TaskType.GetUp);
+    }
+
+    /// <summary>
+    /// A standing order (sneak off, a speed) stands one staying low at once. The posture setter only pushes 65 (<c>FUN_1405caa50</c> →
+    /// <c>FUN_1405c7e20</c>, <b>Verified</b>): the get-up starts at the character's next AI update (<c>FUN_1405d00b0</c>), so an order given before
+    /// that clears it with the queue and the character goes off with no get-up. Serial phases.
+    /// </summary>
+    internal void StandByOrder(World world, int slot, CharacterCold cold)
+    {
+        if (cold.Medical is not { StayingLow: true } medical) return;
+
+        medical.StayingLow = false;
+        if (medical.Crawling || medical.Incapacitated || !cold.CarriedBy.IsNone || cold.InSomething != Locks.HeldState.None
+            || FirstAid.FirstAidSystem.AtTreatment(cold, (CharacterTask)world.Characters.Next[slot].Task)
+            || world.SystemOf<BodySystem>() is null)
+            return;
+
+        cold.GetUpWait = GetUpWait.Waiting;
+        StandUp(world, slot, cold);
+    }
+
+    /// <summary>
+    /// Whether a get-up order (65) is in the character's queue (its own slot).
+    /// </summary>
+    internal static bool QueuesGetUp(CharacterCold cold)
+    {
         foreach (var queued in cold.OrderQueue)
         {
-            if (queued.Row == TaskType.GetUp) return;
+            if (queued.Row == TaskType.GetUp) return true;
         }
 
-        Give(world, slot, TaskType.GetUp);
+        return false;
     }
 
     /// <summary>
@@ -255,7 +301,7 @@ public sealed class BodyOrders : IOrderOwner, ITaskHandler
 
         return cold.Running?.Row switch
         {
-            TaskType.GetUp or TaskType.Aoeu => !CharacterFacts.GettingUp(cold, world.Tick),
+            TaskType.GetUp or TaskType.Aoeu => cold.GetUpWait == GetUpWait.None && !CharacterFacts.GettingUp(cold, world.Tick),
             TaskType.StumbleTaskForced => cold.StaggeredUntil <= world.Tick,
             _ => cold.InSomething != Locks.HeldState.Bed,
         };
