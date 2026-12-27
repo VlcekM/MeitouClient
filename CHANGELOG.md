@@ -5,12 +5,34 @@ notes and refuses to release a version without one: add a `## vX.Y.Z` section be
 `### Category` subheadings (as in `v0.37.0`, e.g. `### Multiplayer`, `### Gameplay and controls`, `### Graphics and loading`) rather
 than inline `Category:` prefixes.
 
+## v0.55.0
+
+### Multiplayer
+
+- Added an Admin help button beside Feedback with its own Interface toggle.
+- Removed the global Trade chat channel.
+- Underlined incoming whisper senders so clicking them starts a `/w` reply.
+- Showed item icons in chat item link tooltips, allowed links while typing and stopped dragged items from dropping to the ground.
+
+### Dedicated servers
+
+- Excluded already-seated players from connection limits on unlimited servers.
+- Allowed server loot respawns while players are inside, without overwriting containers someone currently has open (#4107).
+- Reused compatible cached navmeshes while refreshing stale stamps, gave missing player navmeshes more tile workers and deferred background pre-bake while players wait.
+- Reduced pathfinding and machine-search overhead by caching navmesh border polygons, reusing portal geometry during gate labelling and preserving machine indexes across rock claims and inn billing changes.
+
+### Interface and graphics
+
+- Added a HUD notice when a character is dormant while its zone navmesh rebuilds.
+- Removed the unused Show world roads toggle from Interface settings.
+- Re-enabled Vulkan `RobustBufferAccess` and `RobustImageAccess` for stability.
+
 ## v0.54.0
 
 ### Multiplayer
 
 - Added private in-game admin tickets with optional Discord alerts and a Tinfist moderation relay.
-- Added multiplayer chat channel shortcuts and private whispers, and removed the global Trade chat channel.
+- Added multiplayer chat channel shortcuts and private whispers.
 - Added an optional separate audio output device for proximity voice chat and a slider to muffle proximity voice across building walls.
 - Added a server join queue UI instead of a full-server error, and a 5-second countdown confirmation before restarting a clan.
 - Capped clan outpost build buffers, resolved overlapping limits and showed nearby build restrictions.
@@ -24,7 +46,6 @@ than inline `Category:` prefixes.
 - Asked for the server password after a mod switch and carried over an already-typed password (#3994).
 - Tracked active crafting bills across multiplayer queue edits and stopped idle bench operators (#3960).
 - Let customers fill buy orders from their backpack (#3947) and let counter buys and barter trades equip into free weapon and bag slots (#4045).
-- Fixed items falling to the ground when dragged into chat while typing a message.
 
 ### Dedicated servers
 
