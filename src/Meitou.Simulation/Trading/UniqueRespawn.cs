@@ -19,7 +19,7 @@ namespace Meitou.Simulation.Trading;
 /// when none is. Once the option's hours old the missing units are made and put back, an artifact as the distribution places one
 /// (<see cref="PopulationSystem.PutBackArtifact"/>), a special item into its home's containers; nothing is cleared.</item>
 /// <item>A town is looked at only while it is loaded with every stock container registered and no trade open on one of its shops, and nothing
-/// is put back while a player character is in or on one of its buildings or has one of its containers open.</item>
+/// is put back while a player has one of its containers open.</item>
 /// </list>
 /// One town a trade check, in turn. Serial.
 /// </summary>
@@ -60,7 +60,7 @@ internal sealed class UniqueRespawn(TradeSystem trade, PopulationData data)
 
     /// <summary>
     /// Restores missing town artifacts and <paramref name="home"/>'s missing special items immediately after a boss respawns and its home's
-    /// chests were cleared (skips any building a player is inside or has open).
+    /// chests were cleared (skips buildings with an open container).
     /// </summary>
     internal void RestoreForBoss(World world, int siteIndex, TownBuilding home)
     {
@@ -78,7 +78,7 @@ internal sealed class UniqueRespawn(TradeSystem trade, PopulationData data)
         {
             var lost = missing[i];
             if (lost.Home is null)
-                population.PutBackArtifact(world, site.Index, lost.Artifact, Rng.Mix(key ^ (ulong)i), b => trade.PlayerAt(world, b));
+                population.PutBackArtifact(world, site.Index, lost.Artifact, Rng.Mix(key ^ (ulong)i), b => TradeSystem.ContainerOpenIn(world, b));
             else if (lost.Home.Building.Key == home.Key)
                 PutBackSpecial(world, lost, ref rng);
         }
@@ -167,13 +167,13 @@ internal sealed class UniqueRespawn(TradeSystem trade, PopulationData data)
     }
 
     /// <summary>
-    /// Puts the missing units back; false, nothing done, while a player is at one of the town's buildings. An artifact goes where the
+    /// Puts the missing units back; false, nothing done, while a player has a container open in town. An artifact goes where the
     /// distribution would put one; a special item into its home's containers, a shuffled one first, which are then locked as a fill locks them.
     /// A unit that fits nowhere is not made, and is found missing again at the town's next look.
     /// </summary>
     bool PutBack(World world, PopulationSystem population, TownSite site, List<Home> homes, List<Lost> missing)
     {
-        if (homes.Exists(h => trade.PlayerAt(world, h.Building.Key))) return false;
+        if (homes.Exists(h => TradeSystem.ContainerOpenIn(world, h.Building.Key))) return false;
 
         ulong key = Rng.Mix(Rng.StableHash(site.InstanceId) ^ (ulong)(long)world.GameHours);
         var rng = new RandomStream(world.Seed, key, RngPurpose.Trade);

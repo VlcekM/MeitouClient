@@ -3947,7 +3947,7 @@ after the unique states are refreshed):
 - When a boss returns to a squad with a home building (`MakeAt`, `MakeInTown`, or a regenerating platoon via `BeforeRegenerate`), that building's
   placed loot (`ItemSlots.ResetBuilding`: existing slot items despawned and slots refilled) and stock containers (`TradeSystem.ResetBossHome`:
   every item including uniques cleared, any `HomeRefill` clock ended, regular stock and special items refilled, and missing town artifacts
-  restored via `UniqueRespawn.RestoreForBoss`) are reset, skipping player-owned, emptied, ruined, active shop or player-occupied buildings.
+  restored via `UniqueRespawn.RestoreForBoss`) are reset. This skips shops, player-owned, emptied or ruined buildings and buildings with an open container.
 - World states, campaigns and dialogue count a dead or held unique as alive once it returns or its entry is erased.
   A town replaced meanwhile stays replaced, and a town's load checks its `override town`
   list before its residents come in, so a unique whose absence replaces its own town loses its home unless the server also runs
@@ -4063,8 +4063,7 @@ loose-item slots and trader shops respawn by themselves and are not touched.
     [carries a housemate's](game/factions-squads-towns.md#whose-template-a-home-carries)) rolls its vendor lists and spreads them as a home's first fill does, without its special
     items, for the faction owning the containers; the used containers holding something are locked again. No squad is needed: a home whose
     residents are dead fills too.
-  - It waits while a player character is in or on the building, a player has one of its containers open, or one of its containers is not
-    registered.
+  - It waits while a container is open or a stock container is unregistered. Players can stay inside.
   - Never filled, the clock ending at the next check with nothing done: a building with no stock container, a human faction's, a bought or
     ruined one, a trader's shop (it restocks itself) and a template that stocks nothing.
   - Each container of a building whose clock runs publishes the hour (`ContainerSpot.RefillDue`, protocol 31); the pointer over it shows
@@ -4092,8 +4091,8 @@ and stocks a template's special items on a first fill only. Engine rules (`Tradi
   is not missing, and a kind short of units gets its lesser ones back.
 - A town is looked at only while loaded with every stock container registered and no trade open on one of its building shops.
 - The town's clock (`SitePools.UniquesSince`) starts at the look that first finds a unit missing and ends when none is. Once the option's
-  hours old, and no player character is in or on one of those buildings nor has one of their containers open, each missing unit is made and
-  put back with nothing cleared: an artifact for a building drawn among the first ones worth at least as much, by the template each is
+  hours old, the town waits for players to close all containers in those buildings. Each missing unit is then made and put back without
+  clearing anything: an artifact for a building drawn among the first ones worth at least as much, by the template each is
   the home of now, into its first stock container that takes it, strongest lock first (`PutBackArtifact`); a special item into its home's containers, a
   shuffled one first. The containers holding something are locked. A unit no container takes is not made and is found missing again.
 - A unit a player took and still holds is missing all the same, so uniques multiply under this rule, by one set each period at most.

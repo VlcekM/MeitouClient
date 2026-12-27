@@ -1619,11 +1619,10 @@ public sealed class TradeSystem : ITickSystem, ITradeSource
     /// <summary>
     /// Despawns and respawns a boss home building's stock containers when its boss respawns: clears every item (including uniques), ends any
     /// running home-refill clock, refills regular stock and special items from its template, and restores any missing town artifacts and specials
-    /// for the building. Skips player-owned, emptied, ruined, shop or occupied buildings.
+    /// for the building. The caller checks for shops and open containers.
     /// </summary>
     internal void ResetBossHome(World world, int site, Meitou.Data.World.TownBuilding home)
     {
-        if (PlayerAt(world, home.Key) || world.Squads.All.Any(s => s.Shop?.Building == home.Key)) return;
         if (world.Fixtures.IsEmptied(home.Key) || world.Fixtures.IsDestroyed(home)) return;
 
         var boxes = StockBoxes(world, home, out bool all);
@@ -1649,14 +1648,14 @@ public sealed class TradeSystem : ITickSystem, ITradeSource
     }
 
     /// <summary>
-    /// Fills a due home again; false while it waits: a player character is in or on the building, a player has one of its containers open, or a
+    /// Fills a due home again; false while it waits: a player has one of its containers open or a
     /// squad trades from its containers. Every stock container is emptied of all but its unique items, whatever a player left there, and the
     /// template's vendor lists are rolled and spread again as a home's first fill is (<see cref="StockHome"/>), without its special items, for the
     /// faction owning the containers and with no squad needed: a home whose residents are dead fills too.
     /// </summary>
     bool RefillHome(World world, Meitou.Data.World.TownBuilding home, int site, List<StockBox> boxes, SquadTemplate template)
     {
-        if (PlayerAt(world, home.Key) || world.Squads.All.Any(s => s.Shop?.Building == home.Key)) return false;
+        if (StockInUse(world, home.Key)) return false;
 
         ClearBoxes(world, boxes);
         int faction = boxes[0].Fixture!.Owner;
@@ -1690,15 +1689,15 @@ public sealed class TradeSystem : ITickSystem, ITradeSource
     }
 
     /// <summary>
-    /// Whether a player is at <paramref name="building"/>: a player character stands in or on it, or a player's window is open on one of its
-    /// containers. Nothing is put into its containers meanwhile (<see cref="RefillHome"/>, <see cref="UniqueRespawn"/>).
+    /// Server loot respawns can run with players inside. An open container window or a shop using the building's stock prevents a reset.
     /// </summary>
-    internal bool PlayerAt(World world, string building) => _playerBuildings.Contains(building) || ContainerOpenIn(world, building);
+    internal static bool StockInUse(World world, string building) =>
+        ContainerOpenIn(world, building) || world.Squads.All.Any(s => s.Shop?.Building == building);
 
     /// <summary>
     /// Whether a player's window is open on a container of <paramref name="building"/>.
     /// </summary>
-    static bool ContainerOpenIn(World world, string building)
+    internal static bool ContainerOpenIn(World world, string building)
     {
         foreach (var seat in world.Players.Seats)
         {
