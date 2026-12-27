@@ -1281,7 +1281,7 @@ public sealed partial class CarrySystem(GameConstants constants, BodyOptions opt
     /// involving a player-faction character must be mutual; a one-sided link on a player character is stale and dropped instead of teleporting it
     /// (#1300).
     /// </summary>
-    void RestoreSavedLinks(World world)
+    internal void RestoreSavedLinks(World world)
     {
         var table = world.Characters;
         var arrivals = (table.Spawns, world.Offline.Changes);
