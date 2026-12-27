@@ -60,6 +60,11 @@ internal sealed class OverviewMapTab
     PinDraft? _draft;
 
     /// <summary>
+    /// Cached geometry and renderer for the server's PvP zone map overlay.
+    /// </summary>
+    readonly MapPvpZoneOverlay _pvpZoneOverlay = new();
+
+    /// <summary>
     /// Reusable per-frame icon buffer populated by <see cref="WorldMap.BuildNativeFrame"/>.
     /// </summary>
     readonly List<WorldMap.NativeMapIcon> _nativeIcons = [];
@@ -137,12 +142,13 @@ internal sealed class OverviewMapTab
         var map = player.WorldMap;
         var snapshot = player.Session.CurrentSnapshot;
         bool multiplayer = map.IsMultiplayer(snapshot);
+        bool hasPvpZone = !string.IsNullOrWhiteSpace(snapshot.Rules.PvpZone);
         map.BuildNativeFrame(viewport, out var imageBounds, _nativeIcons, _nativeLabels);
 
         var pinnedMarkets = map.PinnedMarketEntries(snapshot);
         UiRect? drawerR = _pinsDrawerOpen ? ResolveDrawerRect(viewport, s) : null;
         UiRect? editorR = _draft is not null ? ResolveEditorRect(viewport, multiplayer, s) : null;
-        UiRect? filtersR = _filtersOpen ? ResolveFiltersRect(viewport, multiplayer, s) : null;
+        UiRect? filtersR = _filtersOpen ? ResolveFiltersRect(viewport, multiplayer, hasPvpZone, s) : null;
         UiRect? marketsR = !_pinsDrawerOpen && pinnedMarkets.Count > 0
             ? ResolvePinnedMarketsRect(viewport, pinnedMarkets.Count, s)
             : null;
@@ -156,6 +162,8 @@ internal sealed class OverviewMapTab
 
         canvas.Renderer.PushClip(viewport);
         DrawMapSurface(canvas, player, imageBounds);
+        if (hasPvpZone && map.ShowPvpZone)
+            _pvpZoneOverlay.Draw(canvas, map.MapWeather?.Invoke(), snapshot.Rules.PvpZone, imageBounds, viewport, s);
         if (map.ShowRoads) DrawMapRoads(canvas, map, snapshot, imageBounds, viewport, s);
         foreach (var line in map.ModLines())
             DrawPolyline(canvas, line.Points, imageBounds, viewport, line.Width * s, line.Colour);
@@ -166,7 +174,7 @@ internal sealed class OverviewMapTab
         DrawCursorCoordsBadge(canvas, map, viewport, drawerR, editorR, filtersR, marketsR, s);
         if (_placingPin) DrawPlacingBanner(canvas, viewport, s);
         if (showPlacingCursor) MeitouPanelHelpers.DrawCursorHintPill(canvas, Loc.Tr("+ Pin"), ptr, viewport, s);
-        if (filtersR is { } fr) DrawFiltersCard(canvas, player, map, multiplayer, fr, s);
+        if (filtersR is { } fr) DrawFiltersCard(canvas, player, map, multiplayer, hasPvpZone, fr, s);
         if (marketsR is { } mr) DrawPinnedMarketsCard(canvas, map, pinnedMarkets, mr, s);
         if (drawerR is { } dr) DrawPinsDrawer(canvas, player, map, snapshot, pinnedMarkets, multiplayer, dr, s);
         if (editorR is { } er && _draft is not null) DrawPinEditorCard(canvas, player, multiplayer, er, s);
@@ -958,9 +966,9 @@ internal sealed class OverviewMapTab
     /// <summary>
     /// Computes the top-left Map Pin Filters card bounds inside <paramref name="viewport"/>.
     /// </summary>
-    static UiRect ResolveFiltersRect(UiRect viewport, bool multiplayer, float s)
+    static UiRect ResolveFiltersRect(UiRect viewport, bool multiplayer, bool hasPvpZone, float s)
     {
-        int rows = (multiplayer ? 8 : 5) + WorldMap.OutpostTiers.Length;
+        int rows = (multiplayer ? 8 : 5) + (hasPvpZone ? 1 : 0) + WorldMap.OutpostTiers.Length;
         float w = 186f * s;
         float h = 34f * s + 24f * s + rows * 25f * s + 10f * s;
         return new(viewport.X + 10f * s, viewport.Y + 10f * s, w, h);
@@ -969,7 +977,7 @@ internal sealed class OverviewMapTab
     /// <summary>
     /// Draws the collapsible Map Pin Filters checkbox card inside the map viewport.
     /// </summary>
-    void DrawFiltersCard(KitCanvas canvas, PlayerInterface player, WorldMap map, bool multiplayer, UiRect r, float s)
+    void DrawFiltersCard(KitCanvas canvas, PlayerInterface player, WorldMap map, bool multiplayer, bool hasPvpZone, UiRect r, float s)
     {
         canvas.Plate(r, 5f, dropShadow: true);
         float pad = 10f * s;
@@ -1002,6 +1010,9 @@ internal sealed class OverviewMapTab
         map.ShowCustomPins = DrawFilterRow(canvas, player, ref y, x, w, idx++, WorldMap.MarketPinColour, Loc.Tr("Custom pins"), map.ShowCustomPins,
             s);
         map.ShowPings = DrawFilterRow(canvas, player, ref y, x, w, idx++, WorldMap.EnemyColour, Loc.Tr("Tactical pings"), map.ShowPings, s);
+        if (hasPvpZone)
+            map.ShowPvpZone = DrawFilterRow(canvas, player, ref y, x, w, idx++, WorldMap.PvpZoneBorderColour, Loc.Tr("PvP zone"),
+                map.ShowPvpZone, s);
         map.ShowRoads = DrawFilterRow(canvas, player, ref y, x, w, idx++, WorldMap.RoadColour, Loc.Tr("Roads"), map.ShowRoads, s);
         bool worldRoads = DrawFilterRow(canvas, player, ref y, x, w, idx++, WorldMap.RoadColour, Loc.Tr("World roads"), player.ShowWorldRoads, s);
         if (worldRoads != player.ShowWorldRoads)

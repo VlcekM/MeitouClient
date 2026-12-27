@@ -6,6 +6,7 @@ using System.Text;
 using Meitou.Data.Gameplay;
 using Meitou.Data.Gameplay.Construction;
 using Meitou.Data.Ui;
+using Meitou.Data.World;
 using Meitou.Game.Host.Input;
 using Meitou.Game.Multiplayer;
 using Meitou.Game.Rendering.Overlays;
@@ -470,11 +471,22 @@ sealed class WorldMap(PlayerInterface player)
     internal bool ShowRoads { get; set; }
 
     /// <summary>
+    /// Whether the server's PvP zone red overlay shows on the map (on by default when a PvP zone is configured).
+    /// </summary>
+    internal bool ShowPvpZone { get; set; } = true;
+
+    /// <summary>
     /// Road polyline and no-build corridor colours used on the world map.
     /// </summary>
     internal static readonly Vector4 RoadColour = new(0.95f, 0.78f, 0.36f, 0.85f),
         RoadOutlineColour = new(0.14f, 0.1f, 0.06f, 0.55f),
         RoadMarginColour = new(0.95f, 0.25f, 0.18f, 0.2f);
+
+    /// <summary>
+    /// Translucent fill and perimeter outline colours for the PvP zone overlay on the world map.
+    /// </summary>
+    internal static readonly Vector4 PvpZoneFillColour = new(0.86f, 0.16f, 0.14f, 0.28f),
+        PvpZoneBorderColour = new(0.96f, 0.26f, 0.22f, 0.85f);
 
     /// <summary>
     /// Enable pin filters and Shift-click placement on the Faithful singleplayer map.
@@ -678,6 +690,11 @@ sealed class WorldMap(PlayerInterface player)
     /// The road network for the optional Roads map overlay; the host sets it.
     /// </summary>
     public Func<RoadNetwork?>? MapRoads { get; set; }
+
+    /// <summary>
+    /// The active weather world (areas map and biome groups) for the PvP zone map overlay; the host sets it.
+    /// </summary>
+    public Func<WeatherWorld?>? MapWeather { get; set; }
 
     /// <summary>
     /// A faction (by string id) as the map shows it, null when unknown; the host sets it.

@@ -538,6 +538,7 @@ sealed class PlayerInterfaceServices(GameHost host)
     {
         ui.WorldMap.MapTowns = () => host.PopData?.Sites ?? [];
         ui.WorldMap.MapRoads = () => host.PopData?.Roads ?? host.Nav?.Walkability.Roads;
+        ui.WorldMap.MapWeather = () => host.ActiveWeather?.World;
         ui.WorldMap.MapFactionOf = MapFactionOf;
         ui.WorldMap.MapFactionId = MapFactionIdOf;
         ui.WorldMap.MapItemTowns = record =>
