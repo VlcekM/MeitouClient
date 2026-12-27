@@ -251,7 +251,9 @@ sealed class QualityTiers(SettingsMenu menu)
 
         // Save GPU time for the same picture, on at every tier (the look keeps them too, LookPresets.PerformanceSwitches). Observed (Radeon 8060S,
         // 1080p, Ultra, GPU-bound; the cost of turning each off): character levels up to +1.1 ms, foliage levels +6.0, far impostors +8.8.
-        .. SwitchKeys("Character levels", "Foliage levels", "Far impostors"),
+        .. SwitchKeys("Character levels", "Foliage levels", "Far impostors",
+            WorldFrame.ImpostorVegetationSwitch, WorldFrame.ImpostorRocksSwitch, WorldFrame.ImpostorRuinsSwitch,
+            WorldFrame.ImpostorDebrisSwitch, WorldFrame.ImpostorResourcesSwitch),
 
         // No measurable cost (same machine and tier, the noise about 0.3 ms, in close and wide views, the sea's for the water): left at their start
         // values. The water's smallest wave grid, the GI parts (with the hybrid GI on) and the blood detail effects all stayed within the noise.
