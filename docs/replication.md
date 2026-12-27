@@ -1651,7 +1651,9 @@ Whatever the rules, the characters of players who are not there leave the world 
 
 - `freezeOffline` suspends characters except for [knockout timers](simulation.md#server-scaling), restoring them before publication. Construction,
   door damage, machine work, farm growth and power consumption pause even with another player nearby. Natural deposits outside a player town remain
-  mineable when the last miner's faction goes offline.
+  mineable when the last miner's faction goes offline. A player who orders work at a frozen machine or moves items in or out of one is told
+  "{1} is offline." (`ProductionSystem.OwnerOffline`), and a job there is passed over with the same line in the job queue. What an inn tenant
+  rents follows the tenant's presence instead of the landlord's.
 - `noOfflineRaids` independently prevents hostile campaigns from targeting offline factions. Active raids retreat on their next manager update.
 - `noOfflineBreakIns` (`--no-offline-break-ins [on|off]`, default on) stops NPCs from bashing doors, gates or walls, or picking or cutting locks, to enter an offline faction's buildings or outposts. It also stops goal `270` from targeting an offline outpost's fortifications. Players are not blocked by this rule; `freezeOffline` still blocks both.
 - `localRaidSpawns` (default Clans only, overridable in both modes) places hostile raids just outside the targeted player outpost when the countdown ends.
