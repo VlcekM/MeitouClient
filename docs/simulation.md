@@ -300,7 +300,7 @@ human stood in them. Headless `--server --load` of the same save with `seat-join
 and the town's NPCs around it in `world`. ms per tick, 20 seats, 6 threads, before / after: 318 and 175 / 197 and 213 (no cameras), 306 and 273 / 181 and 203 (cameras: 22 % more
 characters).
 
-**Logging off** (**Engine**, a server's world; `OfflineDepartures`, at server load, immediately on client disconnect and on the population's check). A living character of a human faction is unattended while no
+<a id="logging-off"></a>**Logging off** (**Engine**, a server's world; `OfflineDepartures`, at server load, immediately on client disconnect and on the population's check). A living character of a human faction is unattended while no
 present player commands its squad (`ClanMembership.Attended`; seat 0 never counts on a server): a squad delegated to current faction members (a control list with
 names still belonging to the faction, [Ownership and leadership](#ownership-and-leadership)) while none of them is connected, the owner not counting; any other squad
 (including one whose list names only former members) while no connected seat of the faction may control it (every seat for an open squad, the owner alone for one denied
@@ -309,7 +309,10 @@ combat state or nearby enemies, so offline players' squads never wake zones or f
 `World.DepartOffline`) and at each population check, an unattended character leaves immediately once it is not carried, imprisoned or in a fight (`CharacterCold.InCombat`),
 its combat logout timer (`ServerScaling.LogoutSeconds`, 60 game seconds from leaving combat or being directly fought/targeted) has expired, no awake character of another
 faction fights it, and none that regards it as an enemy aims its task at it or shares its place (`SightMap.SharePlace`: same building, both outdoors, or either on a roof) within 500 (`SightMap.IndoorSight`; an unattended character threatens only whom it
-fights, so logged-off clans do not hold each other, and a prisoner or carried character threatens nobody, so captives and bounties do not hold players). A client's leave and exit dialogs warn, and ask for confirmation, when any of its characters would stay: worked out
+fights, so logged-off clans do not hold each other, and a prisoner or carried character threatens nobody, so captives and bounties do not hold players).
+An enemy that only stands near holds it for as long as it is near, or, with `--logout-near-enemies` over 0 (`logoutNearEnemies`,
+`ServerScaling.LogoutNearEnemySeconds`; default 0), for that many game seconds in which the character was free to leave (left by its
+player, not carried or held) and nobody fought or aimed at it; the combat timer runs beside it. A client's leave and exit dialogs warn, and ask for confirmation, when any of its characters would stay: worked out
 once as the dialog opens (`LeaveCheck`, `IServerJoin.CharactersStayOnLeave`) from what the client shows, with the timer from `WorldRules.LogoutSeconds`, so an enemy
 it was not sent (away from the camera) or a fight before it connected is not counted. Leaving, a character gets out of bed and drops a carried player. A carried NPC
 leaves and returns on its shoulder. A reciprocal NPC carry also follows the carrier's offline freeze. The suspended NPC keeps its squad loaded

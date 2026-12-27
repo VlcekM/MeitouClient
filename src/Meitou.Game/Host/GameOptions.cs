@@ -709,6 +709,11 @@ sealed class GameOptions
     /// </summary>
     public float? BossLootClaimSeconds;
     /// <summary>
+    /// <c>--logout-near-enemies</c>: how many game seconds an enemy that only stands near keeps a character in the world after its player left
+    /// (default 0: as long as it is near).
+    /// </summary>
+    public float LogoutNearEnemySeconds;
+    /// <summary>
     /// <c>--war-open-reinforcements</c>: allow factions to join ongoing wars without both war leaders approving under <c>--mutual-war</c>.
     /// </summary>
     public bool WarOpenReinforcements;
@@ -1131,6 +1136,7 @@ sealed class GameOptions
           --no-voice                 with --listen: disable proximity voice chat on this server (default: on)
           --voice-radius <units>     with --listen: how far proximity voice chat carries from the speaker, 1-100000 world units (default: same as --chat-local-radius, 2250)
           --pvp-zone <names>         with --listen: biome groups (comma-separated names or ids) where factions fight without a war (default Bast; off: none)
+          --logout-near-enemies <s>  with --server: how long an enemy that only stands near keeps a character in the world after its player left, 0-3600 game seconds (default 0: as long as it is near)
           --sparring-xp <x>          with --server: multiplier on combat XP gained while sparring, 0-10 (default 0.5; 0: none, 1: normal)
           --interaction-time <x>     with --server: picking a lock and cutting one or shackles with a tool take x times as long (default 1; 0.5: half)
           --motd <text>              The greeting each joining player gets in a message box.
@@ -1722,6 +1728,9 @@ sealed class GameOptions
             case "--boss-loot-claim-seconds":
                 g.BossLootClaimSeconds = Math.Clamp(float.Parse(Next(), CultureInfo.InvariantCulture), 0f, 3600f);
                 break;
+            case "--logout-near-enemies":
+                g.LogoutNearEnemySeconds = ParseLogoutNearEnemies(Next());
+                break;
             case "--allow-non-latin-names":
                 g.AllowNonLatinNames = true;
                 break;
@@ -1893,6 +1902,17 @@ sealed class GameOptions
         if (mult is >= Simulation.ServerScaling.MinSparringXp and <= Simulation.ServerScaling.MaxSparringXp) return mult;
 
         throw new ArgumentException("--sparring-xp must be from 0 to 10");
+    }
+
+    /// <summary>
+    /// The seconds of <c>--logout-near-enemies</c> <paramref name="value"/>, 0 to <see cref="Simulation.ServerScaling.MaxLogoutNearEnemySeconds"/>.
+    /// </summary>
+    static float ParseLogoutNearEnemies(string value)
+    {
+        float seconds = float.Parse(value, CultureInfo.InvariantCulture);
+        if (seconds is >= 0 and <= Simulation.ServerScaling.MaxLogoutNearEnemySeconds) return seconds;
+
+        throw new ArgumentException("--logout-near-enemies must be from 0 to 3600");
     }
 
     /// <summary>
@@ -2205,6 +2225,7 @@ sealed class GameOptions
             CoopMaxSquads = CoopMaxSquads ?? defaults.CoopMaxSquads,
             MaxCoalitionFactions = MaxCoalitionFactions,
             BossLootClaimSeconds = BossLootClaimSeconds ?? defaults.BossLootClaimSeconds,
+            LogoutNearEnemySeconds = LogoutNearEnemySeconds,
             AllowNonLatinNames = AllowNonLatinNames,
             NoSparring = NoSparring,
             SparringXp = SparringXp,

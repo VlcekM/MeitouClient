@@ -16087,3 +16087,9 @@ msgstr "호스트한 게임의 서버가 멈출 때 게임을 저장하지 못�
 
 msgid "The hosted game could not be saved when its server stopped. Its last save is {1}."
 msgstr "호스트한 게임의 서버가 멈출 때 게임을 저장하지 못했습니다. 마지막 저장은 {1}입니다."
+
+msgid "Logout near enemies (seconds)"
+msgstr "적 근처에서 로그아웃(초)"
+
+msgid "How many game seconds an enemy that only stands near keeps a character in the world after its player left (0: as long as it is near)."
+msgstr "플레이어가 나간 뒤, 근처에 서 있기만 하는 적이 캐릭터를 월드에 붙잡아 두는 게임 시간(초)입니다(0: 근처에 있는 동안 계속)."

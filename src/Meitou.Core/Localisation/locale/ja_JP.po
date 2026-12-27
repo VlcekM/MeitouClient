@@ -16087,3 +16087,9 @@ msgstr "ホストしたゲームは、サーバーの停止時にセーブでき
 
 msgid "The hosted game could not be saved when its server stopped. Its last save is {1}."
 msgstr "ホストしたゲームは、サーバーの停止時にセーブできませんでした。最後のセーブは{1}です。"
+
+msgid "Logout near enemies (seconds)"
+msgstr "敵の近くでのログアウト（秒）"
+
+msgid "How many game seconds an enemy that only stands near keeps a character in the world after its player left (0: as long as it is near)."
+msgstr "プレイヤーが抜けた後、近くにいるだけの敵がキャラクターをワールドに留めるゲーム内秒数（0：近くにいる間ずっと）。"
