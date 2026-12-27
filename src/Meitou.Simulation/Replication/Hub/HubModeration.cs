@@ -43,7 +43,7 @@ sealed class HubModeration(HubSettings settings, HubReplies replies)
     /// <summary>
     /// The bans, mutes and warnings.
     /// </summary>
-    readonly ModerationFile _file = new(settings.ModerationFile);
+    readonly ModerationFile _file = new(settings.ModerationFile, settings.Store);
 
     /// <summary>
     /// Identities that were kicked, and the time (UTC) until which each is refused.

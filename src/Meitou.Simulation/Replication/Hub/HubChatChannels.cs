@@ -19,7 +19,7 @@ sealed class HubChatChannels(HubSettings settings, HubModeration moderation) : I
     const int ActionBurst = 20;
     static readonly TimeSpan ActionRefill = TimeSpan.FromSeconds(1);
 
-    readonly ChatChannelsFile _file = new(settings.ChannelsFile);
+    readonly ChatChannelsFile _file = new(settings.ChannelsFile, settings.Store);
     readonly Dictionary<string, (double Left, long At)> _actionRates = [];
     readonly WireWriter _writer = new(512);
 
@@ -724,7 +724,7 @@ sealed class HubChatChannels(HubSettings settings, HubModeration moderation) : I
             case "global-opt-out":
                 return RconSwitch(clients, tokens, allowPlayers: false);
             case "reload":
-                if (!_file.Reload()) return "error: Failed to reload channels.json.";
+                if (!_file.Reload()) return "error: Failed to reload chat channels.";
                 BroadcastRosters(clients);
                 return $"Reloaded {_file.Channels.Count} channel(s).";
             default:
@@ -821,7 +821,7 @@ sealed class HubChatChannels(HubSettings settings, HubModeration moderation) : I
         if (!_file.Save())
         {
             _file.RemoveInMemory(ch);
-            return "error: Failed to save channels.json.";
+            return "error: Failed to save chat channels.";
         }
 
         BroadcastRosters(clients);
@@ -877,7 +877,7 @@ sealed class HubChatChannels(HubSettings settings, HubModeration moderation) : I
             ch.InviteOnly = oldInvite;
             if (clearedOptOuts is not null) foreach (string id in clearedOptOuts) ch.OptedOut.Add(id);
             ch.RestorePassword(oldSalt, oldHash);
-            return "error: Failed to save channels.json.";
+            return "error: Failed to save chat channels.";
         }
 
         BroadcastRosters(clients);
@@ -894,7 +894,7 @@ sealed class HubChatChannels(HubSettings settings, HubModeration moderation) : I
         if (!_file.Save())
         {
             _file.AddInMemory(ch);
-            return "error: Failed to save channels.json.";
+            return "error: Failed to save chat channels.";
         }
 
         BroadcastRosters(clients);
@@ -915,7 +915,7 @@ sealed class HubChatChannels(HubSettings settings, HubModeration moderation) : I
         {
             if (allowPlayers) _file.AllowPlayerChannels = old;
             else _file.AllowGlobalOptOut = old;
-            return "error: Failed to save channels.json.";
+            return "error: Failed to save chat channels.";
         }
 
         BroadcastRosters(clients);

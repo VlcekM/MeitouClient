@@ -57,17 +57,17 @@ sealed record WarningRecord(long Id, string PlayerId, string Name, string Reason
 sealed record RulesAcceptanceRecord(string PlayerId, string Name, string Hash, DateTime At);
 
 /// <summary>
-/// The server's bans, mutes and warnings (docs/replication.md "Moderation"): kept in a JSON file of the server's own, apart from the world's saves, so a
+/// The server's bans, mutes and warnings (docs/replication.md "Moderation"): kept by the server, apart from the world's saves, so a
 /// restart or a load keeps them. The file is read again whenever it changed, so the server's operator can edit it while the server runs. A file that cannot be read
 /// is never written over: <see cref="Readable"/> turns false and every change is refused until it can be read. Without a file (null) the lists live in
 /// memory for the run.
 /// </summary>
-sealed class ModerationFile(string? path)
+sealed class ModerationFile(string? path, IServerStore? store = null)
 {
     /// <summary>
     /// The file's shape.
     /// </summary>
-    sealed class Content
+    internal sealed class Content
     {
         /// <summary>
         /// The bans, expired ones dropped on each write.
@@ -93,7 +93,7 @@ sealed class ModerationFile(string? path)
     /// <summary>
     /// How the file is written: indented, for the operator to read.
     /// </summary>
-    static readonly JsonSerializerOptions Options = new() { WriteIndented = true, PropertyNamingPolicy = JsonNamingPolicy.CamelCase };
+    internal static readonly JsonSerializerOptions Options = new() { WriteIndented = true, PropertyNamingPolicy = JsonNamingPolicy.CamelCase };
 
     /// <summary>
     /// The lists as last read or written.
@@ -277,6 +277,12 @@ sealed class ModerationFile(string? path)
     {
         try
         {
+            if (store is not null)
+            {
+                store.SaveModeration(_content, content);
+                return true;
+            }
+
             Directory.CreateDirectory(System.IO.Path.GetDirectoryName(System.IO.Path.GetFullPath(file))!);
             string written = file + ".new";
             File.WriteAllText(written, JsonSerializer.Serialize(content, Options));
@@ -292,12 +298,35 @@ sealed class ModerationFile(string? path)
     }
 
     /// <summary>
+    /// Keep the last known state on failure but refuse admissions and writes.
+    /// </summary>
+    void RefreshStore(IServerStore database)
+    {
+        try
+        {
+            _content = database.RefreshModeration() ?? _content;
+            _unreadable = false;
+        }
+        catch (IOException)
+        {
+            if (!_unreadable) Console.Error.WriteLine("hub       cannot read moderation database");
+            _unreadable = true;
+        }
+    }
+
+    /// <summary>
     /// Reads the file again when it was written since it was last read; one that cannot be read leaves the lists as they were and
     /// <see cref="_unreadable"/> set.
     /// </summary>
     void Refresh()
     {
         if (path is null) return;
+        if (store is not null)
+        {
+            RefreshStore(store);
+            return;
+        }
+
         if (!File.Exists(path))
         {
             (_content, _readAt, _unreadable) = (new Content(), null, false);

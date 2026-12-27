@@ -133,12 +133,23 @@ New clans inherit the starting faction?s bandit looting setting. Saved clans kee
 hub's port with that limit); `--listen` and `--interaction-time` on the command line replaced the file's keys, an out-of-range file value among them; an unknown key
 and a string for a switch ended the start with exit code 2; with `--stop-with-host` the file was not read.
 
+### Server database
+
+**Verified** on a local hub with legacy files. Dedicated servers store tickets, bans, mutes, warnings, rule acceptances,
+custom channels and Global opt-outs in `multiplayer/server.sqlite3` under the data folder. World loads leave these records intact.
+
+On first start the server imports `tickets.json`, `moderation.json` and `channels.json` from that directory in one transaction.
+Missing files start empty. If import fails, startup stops. Correct the reported problem and restart. The originals stay untouched
+and receive no further updates. Keep them private and archive them after checking the import.
+
+Stop the server before copying or restoring the database. Keep backups private. Restore the database if lost, since starting
+without it can import stale JSON. Server settings, `rules.txt`, the optional bot outbox and the existing history databases stay separate.
+
 ### Admin tickets and Discord
 
 **Verified** on a local hub with three logins and the Faithful UI. On a dedicated server, **Esc → Admin help** opens a private request.
 Log in as an admin with F10 for **Esc → Tickets**. Use Previous and Next to browse open tickets, then **Reply and resolve**. Players
-can read answers after reconnecting. The server keeps the latest ten tickets per login in `multiplayer/tickets.json` under its data
-folder. Protect that file and its backups. [Protocol and access](replication.md#admin-tickets).
+can read answers after reconnecting. The server keeps the latest ten tickets per login in the [server database](#server-database). [Protocol and access](replication.md#admin-tickets).
 
 **Observed** in `DiscordAlerts`. Both destinations are optional and independent. Give each a Discord incoming webhook URL for a
 staff-only text channel in `meitou.server.json`. Treat URLs as secrets. Prefer the file because launch arguments can appear in process lists.
@@ -321,7 +332,7 @@ frame thread. The web console runs the same commands:
   `identity`, `name`, `reason`, `by`, `at` and `seen` (once confirmed)
 - `say <text...>`: announces to every player in chat and on screen (admins in game can also type `/announce <text>` or `/say <text>`)
 - `tell <player|identity> <text...>` (alias `whisper`): sends a private server message to one online player in chat and on screen (not published to the dashboard chat transcript)
-- `channels [--json] | add <name> [--default] [--no-opt-out] [--invite-only] [--password <pw>] | set <name> [--default on|off] [--opt-out on|off] [--invite-only on|off] [--password <pw>|off] | delete <name> | allow-players <on|off> | global-opt-out <on|off> | reload`: lists or manages persistent custom chat channels and Global chat opt-out (`multiplayer/channels.json`)
+- `channels [--json] | add <name> [--default] [--no-opt-out] [--invite-only] [--password <pw>] | set <name> [--default on|off] [--opt-out on|off] [--invite-only on|off] [--password <pw>|off] | delete <name> | allow-players <on|off> | global-opt-out <on|off> | reload`: lists or manages persistent custom chat channels and Global chat opt-out in the [server database](#server-database)
 - `kick <player|identity>`, `ban <player|identity> <minutes|0> [reason...] [--no-ip | --ip <address>]`, `unban <player|identity|ip>`, `mute <player|identity>`, `unmute <player|identity>`, `warn <player|identity> <reason...>`: accepts `key_...`/`steam_...` or an unambiguous player name (quote names with spaces); `ban` bans by both identity and IP by default (`--no-ip` for identity only, `--ip <address>` for an explicit IP) and `unban` also accepts a banned IP; a warning is shown to the player at once, or when they next join, until they type "I understand" ([moderation](replication.md#moderation))
 - `unstuck <player|identity> [character|--all] [--release]`: immediately relocates a player's selected, named or all living characters to the nearest safe walkable spot outside foreign player towns (`--release` also frees imprisoned characters, including orphaned holds whose cage is gone)
 - `save [name]`: saves (default: `quicksave`) and waits until written to disk before replying

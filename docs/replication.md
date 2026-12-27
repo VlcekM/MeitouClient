@@ -1591,7 +1591,7 @@ own login's history, newest first. An admin sees open requests, oldest first. Na
 The join, login and logout refresh that view. No ticket goes through chat, translation or world snapshots.
 
 `TicketStore` allows one open ticket per proven login and 300 characters each for request and reply. Only an admin can resolve it,
-once. Only the owner can mark an answer read. Writes replace the file atomically before notification. See
+once. Only the owner can mark an answer read. Writes commit before notification. See
 [dedicated server](dedicated-server.md#admin-tickets-and-discord) for storage and optional Discord alerts.
 
 ## Moderation
@@ -1639,12 +1639,10 @@ once. Only the owner can mark an answer read. Writes replace the file atomically
   where the player types "I understand" (the catalog's phrase or the English one, any case, a full stop allowed); Close (or Enter) is live only then, Esc does not
   close it. Close sends `ClientMessage.WarningSeen` with the number, and the hub marks the identity's warning seen (`seenAt`) when it is theirs and was not before; a
   warning left unconfirmed (the player left or the window was closed by leaving) is shown again on the next join. Warnings are never dropped.
-- **Moderation file** (`ModerationFile`, `HubSettings.ModerationFile`): `<data folder>/multiplayer/moderation.json` of the server's game, apart from the saves, so
-  a rename, a reconnect, a restart and a load keep it. JSON: `bans[]` (`playerId`, `name`, `reason`, `by` (the actor's identity, `server` for the operator),
-  `byName`, `at`, `until`, UTC, null for good, and optional `ip`), `mutes[]` (`playerId`, `name`, `by`, `byName`, `at`), `warnings[]` (`id`, `playerId`, `name`,
-  `reason`, `by`, `byName`, `at`, `seenAt`, null until confirmed) and `rulesAccepted[]` (`playerId`, `name`, `hash`, `at`). Written through a new file moved over it; read again when it
-  changed, so the operator can edit it while the server runs. A file that cannot be read is never written over: every change is refused and joins other than the
-  host's are refused ("the server's moderation file cannot be read: ask its host") until it can be read.
+- **Moderation storage** (`ModerationFile`). Dedicated servers use the [server database](dedicated-server.md#server-database).
+  A hosted game uses the same database if present, otherwise `multiplayer/moderation.json` and `multiplayer/channels.json`.
+  Moderation survives renames, reconnects and world loads. The hub refreshes its lists when SQLite's `data_version` or the JSON
+  modification time changes. Unreadable moderation blocks changes and non-host joins until it can be read again.
 - **Operator**. Dedicated servers use [web administration](dedicated-server.md#web-administration) or [RCON](dedicated-server.md#rcon).
   The host-game playtest channel (`AgentModeration`) supports `server-status`, `server-players`, `server-bans [search]`, `server-kick`, `server-ban <identity>
   <minutes|0> [reason]`, `server-unban`, `server-mute`, `server-unmute`, carried out as the server (`ModerationActor.Server`, "the server") through the same checks;
@@ -1822,7 +1820,7 @@ When `<data folder>/multiplayer/rules.txt` exists on the server and contains at 
 player's first join (or whenever the file changes its hash), the client opens the rules modal (`"server-rules"`, after any moderator warning and
 before the MOTD): rules appear sequentially with a 5-second reading pause before each next rule releases (and 5 seconds after the final rule),
 each rule must be individually checked, and once all reading intervals finish the player must type "I understand" (in their language or English)
-to enable Accept (or click Leave server to disconnect; Esc does not dismiss). Accepting sends `ClientMessage.RulesAccepted` with the hash, recorded per identity in `moderation.json` (`rulesAccepted[]`). While a joining
+to enable Accept (or click Leave server to disconnect; Esc does not dismiss). Accepting sends `ClientMessage.RulesAccepted` with the hash, recorded per identity alongside moderation. While a joining
 player has not yet accepted the current rules, their seat stays away (`PlayerSeat.AwaitingRules`), departed characters do not return to the world,
 unattended non-departed characters stay held (`JoinHold` without the 2-minute timeout), and gameplay commands are ignored until acceptance; returning
 players see a note that their characters are frozen and safe until they accept. `/rules` in chat reopens the server's rules read-only. Metal runtime
@@ -1972,7 +1970,7 @@ default). The keys older builds kept directly under `multiplayer` (`freezeOfflin
   the game disconnects; `All` never flashes. The player's own lines never ping (their mentions stay teal). Interface settings' Chat pings
   (`UserConfig.ChatPings`, default on) mutes them; an admin's line (`ChatLine.IsAdmin`, so also the server's) pings anyway. Client-side only.
 - **Custom chat channels and Global opt-out** (protocol 103): admins and (when `--player-chat-channels` / `playerChatChannels` is on) players
-  create persistent channels stored in `multiplayer/channels.json` (`ChatChannelsFile`, `HubChatChannels`). The file is loaded once at startup and
+  create persistent channels (`ChatChannelsFile`, `HubChatChannels`). The hub loads the roster at startup and
   on RCON `channels reload`; message delivery never touches disk, and mutations write atomically (refusing to overwrite an unreadable file).
   - **Access and flags**: `ChatChannel.Custom` (4) carries a server-assigned channel id (`VarUInt`) and display name (`String`). Channels support
     public access, optional salted SHA-256 passwords, and invite-only access; admin-created channels may set `defaultJoined` (enrolling players

@@ -10,7 +10,7 @@ sealed class HubTickets(HubSettings settings, HubReplies replies)
     /// <summary>
     /// Absent on hosts without a dedicated inbox.
     /// </summary>
-    readonly TicketStore? _store = settings.TicketFile is { } path ? new(path) : null;
+    readonly TicketStore? _store = settings.TicketFile is { } path ? new(path, settings.Store) : null;
 
     /// <summary>
     /// Rebuilds the visible page at join or after a role change.

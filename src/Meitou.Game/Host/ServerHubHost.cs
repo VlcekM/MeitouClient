@@ -60,6 +60,11 @@ sealed class ServerHubHost : IDisposable
     readonly ReplicationHub _hub;
 
     /// <summary>
+    /// Administration data for this server's data directory.
+    /// </summary>
+    readonly Administration.ServerDatabase? _database;
+
+    /// <summary>
     /// Optional outgoing staff notifications, independent of the tick loop.
     /// </summary>
     readonly DiscordAlerts? _alerts;
@@ -124,6 +129,16 @@ sealed class ServerHubHost : IDisposable
     {
         var listener = OpenListener(options, port);
         bool dedicated = !options.StopWithHost;
+        try
+        {
+            if (dedicated || File.Exists(ServerFiles.Database)) _database = new();
+        }
+        catch (Exception e)
+        {
+            listener.Dispose();
+            throw new ListenFailedException("storage", $"Cannot open {ServerFiles.Database}: {e.Message}", e);
+        }
+
         double joinRate = options.JoinRate ?? (dedicated ? HubSettings.DefaultJoinRate : 0);
         int maxQueue = options.MaxQueue ?? (dedicated || options.MaxPlayers > 0 ? HubSettings.DefaultMaxQueue : 0);
         int maxClients = options.MaxPlayers > 0 ? options.MaxPlayers + Math.Max(0, maxQueue) + 16 : 0;
@@ -142,11 +157,12 @@ sealed class ServerHubHost : IDisposable
             LocalSteamId = options.StopWithHost && SteamTransports.Wanted(options) ? SteamSession.Current?.Online?.LocalSteamId ?? 0 : 0,
             AdminPassword = ResolveAdminPassword(options),
             ServerPassword = password,
-            TicketFile = dedicated ? ServerFiles.Tickets : null,
+            Store = _database,
+            TicketFile = dedicated ? ServerFiles.Database : null,
             Notify = _alerts is null ? null : _alerts.Enqueue,
-            ModerationFile = Multiplayer.ServerFiles.Moderation,
+            ModerationFile = _database is null ? ServerFiles.Moderation : ServerFiles.Database,
             RulesFile = Multiplayer.ServerFiles.Rules,
-            ChannelsFile = Multiplayer.ServerFiles.Channels,
+            ChannelsFile = _database is null ? ServerFiles.Channels : ServerFiles.Database,
             PlayerChatChannels = options.PlayerChatChannels,
             GlobalChatOptOut = options.GlobalChatOptOut,
             MaxClients = maxClients,
@@ -388,6 +404,7 @@ sealed class ServerHubHost : IDisposable
         _listing?.Dispose();
         _hosting?.Dispose();
         _hub.Dispose();
+        _database?.Dispose();
         _alerts?.Dispose();
         _positions?.Dispose();
         _economy?.Dispose();

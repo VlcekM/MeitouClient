@@ -21,6 +21,11 @@ public sealed record HubSettings
     public string? TicketFile { get; init; }
 
     /// <summary>
+    /// Shared persistent store supplied by the dedicated server. Standalone hubs can still use the individual files.
+    /// </summary>
+    internal IServerStore? Store { get; init; }
+
+    /// <summary>
     /// Receives committed events for optional server notifications.
     /// </summary>
     public Action<ServerNotice>? Notify { get; init; }
@@ -183,7 +188,7 @@ public sealed record HubSettings
     public string? ServerPassword { get; init; }
 
     /// <summary>
-    /// The server's moderation file, a JSON file of its bans and mutes (docs/replication.md "Moderation"); null keeps them in memory for the run.
+    /// The server's moderation file, with bans, mutes, warnings and join rule acceptances (docs/replication.md "Moderation"); null keeps them in memory for the run.
     /// </summary>
     public string? ModerationFile { get; init; }
 
@@ -194,7 +199,7 @@ public sealed record HubSettings
     public string? RulesFile { get; init; }
 
     /// <summary>
-    /// The server's persistent custom chat channels JSON file (docs/replication.md "Chat"); null keeps channels in memory for the run.
+    /// The server's persistent custom chat channels file (docs/replication.md "Chat"); null keeps channels in memory for the run.
     /// </summary>
     public string? ChannelsFile { get; init; }
 

@@ -13,7 +13,7 @@ sealed record SupportTicket(int Id, string Owner, string Name, string Request, D
 /// <summary>
 /// The dedicated server's local history, oldest first. Only the tick thread accesses it.
 /// </summary>
-sealed class TicketStore(string path)
+sealed class TicketStore(string path, IServerStore? store = null)
 {
     /// <summary>
     /// Keep a bounded history for each player, including the current request.
@@ -34,7 +34,7 @@ sealed class TicketStore(string path)
 
         try
         {
-            var tickets = JsonSerializer.Deserialize<List<SupportTicket>>(File.ReadAllBytes(path));
+            var tickets = store?.Tickets() ?? JsonSerializer.Deserialize<List<SupportTicket>>(File.ReadAllBytes(path));
             if (tickets is null || !Valid(tickets)) throw new JsonException();
 
             return _tickets = tickets;
@@ -53,7 +53,7 @@ sealed class TicketStore(string path)
     /// <summary>
     /// Rejects invalid or unordered records before using them to authorize updates or build packets.
     /// </summary>
-    static bool Valid(List<SupportTicket> tickets)
+    internal static bool Valid(List<SupportTicket> tickets)
     {
         int last = 0;
         foreach (var ticket in tickets)
@@ -68,7 +68,7 @@ sealed class TicketStore(string path)
     }
 
     /// <summary>
-    /// Adds one request per player or replaces a particular record. Returns the new state only after the rename succeeds.
+    /// Adds one request per player or replaces a particular record. Returns the new state only after the write succeeds.
     /// </summary>
     public SupportTicket? Change(TicketAction action, string owner, string name, bool admin, int id, string text)
     {
@@ -77,15 +77,21 @@ sealed class TicketStore(string path)
 
         var next = new List<SupportTicket>(current);
         string line = HubModeration.OneLine(text, TicketPage.Limit);
+        int? removed = null;
         var changed = action == TicketAction.Submit
-            ? Create(next, owner, name, line)
+            ? Create(next, owner, name, line, out removed)
             : Update(next, owner, admin, id, action, line);
         if (changed is null) return null;
 
         try
         {
-            Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(path))!);
-            AtomicFile.WriteAllBytes(path, JsonSerializer.SerializeToUtf8Bytes(next));
+            if (store is not null) store.SaveTicket(changed, removed);
+            else
+            {
+                Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(path))!);
+                AtomicFile.WriteAllBytes(path, JsonSerializer.SerializeToUtf8Bytes(next));
+            }
+
             _tickets = next;
             return changed;
         }
@@ -99,15 +105,22 @@ sealed class TicketStore(string path)
     /// <summary>
     /// Assigns the next number before trimming old answers.
     /// </summary>
-    static SupportTicket? Create(List<SupportTicket> next, string owner, string name, string text)
+    static SupportTicket? Create(List<SupportTicket> next, string owner, string name, string text, out int? removed)
     {
+        removed = null;
         if (text.Length == 0 || next.Any(t => t.Owner == owner && t.Reply.Length == 0)) return null;
 
         int last = next.Count == 0 ? 0 : next[^1].Id;
         if (last == int.MaxValue) return null;
 
         var ticket = new SupportTicket(last + 1, owner, name, text, DateTime.UtcNow);
-        if (next.Count(t => t.Owner == owner) >= History) next.RemoveAt(next.FindIndex(t => t.Owner == owner));
+        if (next.Count(t => t.Owner == owner) >= History)
+        {
+            int oldest = next.FindIndex(t => t.Owner == owner);
+            removed = next[oldest].Id;
+            next.RemoveAt(oldest);
+        }
+
         next.Add(ticket);
         return ticket;
     }
