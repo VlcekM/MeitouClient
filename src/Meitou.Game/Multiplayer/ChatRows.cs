@@ -287,7 +287,7 @@ internal static class ChatRows
         string full = head + entry.Text;
         var mentions = entry.Mentions.Select(m => m with { Start = head.Length + m.Start }).ToList();
         var lines = renderer.WrapText(full, width - MonoExcess(renderer, tag + time, px), px);
-        var (tagInk, nameInk) = (Ink(ChatInk.Tag(topic)), Ink(ChatInk.NameOf(entry)));
+        var (tagInk, nameInk, textInk) = (Ink(ChatInk.Tag(topic)), Ink(ChatInk.NameOf(entry)), Ink(ChatInk.TextOf(entry)));
         string? nameTooltip = ChatInk.NameTooltip(entry);
         string? chTooltip = topic.IsCustom && entry.CustomChannelName.Length > 0 ? entry.CustomChannelName : null;
         int cursor = 0;
@@ -296,7 +296,7 @@ internal static class ChatRows
             bool spans = i == 0 && lines[0].StartsWith(head, StringComparison.Ordinal);
             int cut = spans ? head.Length : 0;
             var rowMentions = Locate(full, ref cursor, lines[i], mentions, cut);
-            var row = new ChatRow(lines[i][cut..], Ink(ChatInk.Text), "", tagInk, "", nameInk, index, rowMentions);
+            var row = new ChatRow(lines[i][cut..], textInk, "", tagInk, "", nameInk, index, rowMentions);
             rows.Add(spans
                 ? row with { Tag = tag, Name = name, Time = time, Channel = topic, NameTooltip = nameTooltip, ChannelTooltip = chTooltip }
                 : row);

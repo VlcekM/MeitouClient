@@ -15977,3 +15977,39 @@ msgstr "その他の作業台"
 
 msgid "Queue: {1,num}"
 msgstr "キュー: {1,num}"
+
+msgid "Whisper"
+msgstr "ささやき"
+
+msgid "That player is not online."
+msgstr "そのプレイヤーはオンラインではありません。"
+
+msgid "You cannot whisper yourself."
+msgstr "自分自身にささやくことはできません。"
+
+msgid "To {1}: "
+msgstr "{1}へ: "
+
+msgid "From {1}: "
+msgstr "{1}から: "
+
+msgid "From {1} (translated): "
+msgstr "{1}から (翻訳済み): "
+
+msgid "Usage: /w player message"
+msgstr "使い方: /w プレイヤー名 メッセージ"
+
+msgid "No one has whispered you yet."
+msgstr "まだ誰からもささやきを受け取っていません。"
+
+msgid "Usage: /r message"
+msgstr "使い方: /r メッセージ"
+
+msgid "Faction chat requires another player in your faction."
+msgstr "派閥チャットを使うには同じ派閥に他のプレイヤーが必要です。"
+
+msgid "/g (/a), /t, /l, /f, /c switch to Global, Trade, Local, Faction, or Coalition chat (add text to send directly)."
+msgstr "/g (/a)、/t、/l、/f、/c でグローバル・取引・ローカル・派閥・同盟チャットに切り替えます（文章を続けると直接送信）。"
+
+msgid "/w player message whispers a player privately; /r message replies to the last whisper."
+msgstr "/w プレイヤー名 メッセージ で個別にささやきます。/r メッセージ で最後のささやきに返信します。"

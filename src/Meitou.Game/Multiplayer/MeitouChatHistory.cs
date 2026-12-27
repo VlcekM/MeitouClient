@@ -83,10 +83,11 @@ internal sealed class MeitouChatHistory
     }
 
     /// <summary>
-    /// The lines matching <paramref name="view"/> whose sender or text holds <paramref name="query"/> (any case).
+    /// The lines matching <paramref name="view"/> whose sender, whisper recipient, or text holds <paramref name="query"/> (any case).
     /// </summary>
     static List<ChatEntry> Matching(IReadOnlyList<ChatEntry> lines, ChatTopic? view, Func<ChatTopic, bool>? inAll, string query) =>
-        [.. lines.Where(e => ChatLog.MatchesTopic(e, view, inAll) && (query.Length == 0 || Holds(e.Sender, query) || Holds(e.Text, query)))];
+        [.. lines.Where(e => ChatLog.MatchesTopic(e, view, inAll)
+            && (query.Length == 0 || Holds(e.Sender, query) || Holds(e.Recipient, query) || Holds(e.Text, query)))];
 
     /// <summary>
     /// Whether <paramref name="text"/> holds <paramref name="query"/>, in any case.

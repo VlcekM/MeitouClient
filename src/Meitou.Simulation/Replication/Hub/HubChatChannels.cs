@@ -13,7 +13,7 @@ sealed class HubChatChannels(HubSettings settings, HubModeration moderation) : I
 {
     static readonly HashSet<string> ReservedNames = new(StringComparer.OrdinalIgnoreCase)
     {
-        "all", "global", "trade", "local", "faction", "coalition", "server",
+        "all", "global", "trade", "local", "faction", "coalition", "whisper", "server",
     };
 
     const int ActionBurst = 20;
@@ -386,7 +386,7 @@ sealed class HubChatChannels(HubSettings settings, HubModeration moderation) : I
             return;
         }
 
-        var target = FindSeatedByName(clients, targetName);
+        var target = HubChat.FindSeatedByName(clients, targetName);
         if (target?.PlayerId is not { } targetId || target.Seat is not { } targetSeat)
         {
             SendNotice(client, ChatChannelNoticeKind.PlayerNotFound, ch.Name, targetName.Trim());
@@ -434,7 +434,7 @@ sealed class HubChatChannels(HubSettings settings, HubModeration moderation) : I
             return;
         }
 
-        var target = FindSeatedByName(clients, targetName);
+        var target = HubChat.FindSeatedByName(clients, targetName);
         if (target?.PlayerId is not { } targetId || target.Seat is not { } targetSeat)
         {
             SendNotice(client, ChatChannelNoticeKind.PlayerNotFound, ch.Name, targetName.Trim());
@@ -590,15 +590,6 @@ sealed class HubChatChannels(HubSettings settings, HubModeration moderation) : I
 
     static bool CanManage(HubClient client, string identity, ChatChannelState ch) =>
         client.IsAdmin || (!ch.AdminChannel && ch.OwnerId == identity && !ch.Kicked.Contains(identity));
-
-    static HubClient? FindSeatedByName(IReadOnlyList<HubClient> clients, string targetName)
-    {
-        string trimmed = targetName.Trim();
-        if (trimmed.Length == 0) return null;
-
-        var matches = HubChat.Seated(clients).Where(c => c.Seat!.Name.Equals(trimmed, StringComparison.OrdinalIgnoreCase)).ToList();
-        return matches.Count == 1 ? matches[0] : null;
-    }
 
     /// <summary>
     /// Validates and normalizes a custom chat channel name: collapsed single spaces, 1 to <see cref="HubProtocol.MaxChannelNameChars"/> chars,

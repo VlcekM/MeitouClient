@@ -106,6 +106,11 @@ sealed record ChatEntry(ChatChannel? Channel, string Sender, string SenderTag, s
     public string CustomChannelName { get; init; } = "";
 
     /// <summary>
+    /// The recipient's seat name on a <see cref="ChatChannel.Whisper"/> entry (empty for other channels).
+    /// </summary>
+    public string Recipient { get; init; } = "";
+
+    /// <summary>
     /// Identifies the built-in or custom channel of this entry (null for notices).
     /// </summary>
     public ChatTopic? Topic => Channel is { } ch ? new ChatTopic(ch, CustomChannelId) : null;
@@ -192,6 +197,11 @@ sealed class ChatLog(Action<string> announce)
     /// Entries appended, including those that displaced an older line at capacity.
     /// </summary>
     internal int Received { get; private set; }
+
+    /// <summary>
+    /// The sender of the most recent incoming whisper on this server (used by <c>/r</c>); null before any.
+    /// </summary>
+    public string? LastWhisperFrom { get; private set; }
 
     /// <summary>
     /// Records that the chat box is sending this player's <c>/quicksave</c> or <c>/quickload</c>, so the server's next answer of that kind is
@@ -338,6 +348,7 @@ sealed class ChatLog(Action<string> announce)
         ChatChannel.Faction => Loc.Tr("Faction"),
         ChatChannel.Coalition => Loc.Tr("Coalition"),
         ChatChannel.Custom => Loc.Tr("Custom"),
+        ChatChannel.Whisper => Loc.Tr("Whisper"),
         _ => Loc.Tr("Global"),
     };
 
@@ -359,6 +370,7 @@ sealed class ChatLog(Action<string> announce)
     /// </summary>
     public static bool MatchesTopic(ChatEntry entry, ChatTopic? view, Func<ChatTopic, bool>? inAll)
     {
+        if (entry.Channel == ChatChannel.Whisper) return true;
         if (view is null)
             return entry.IsNotice || entry.IsServer || entry.Topic is not { } topic || inAll is null || inAll(topic);
 
@@ -395,6 +407,7 @@ sealed class ChatLog(Action<string> announce)
         _sentChoices = null;
         _shownAnswer = 0;
         _askedSave = _askedLoad = 0;
+        LastWhisperFrom = null;
 
         if (remote is { Length: > 0 } && RememberedIgnores is { } read)
         {
@@ -439,6 +452,7 @@ sealed class ChatLog(Action<string> announce)
 
         string[] names = [.. ChatPings.HeldSeats(connection).Select(static s => s.Name)];
         var entry = OfferOwn(Delivered(line, names, ownName, own), line);
+        if (entry.Channel == ChatChannel.Whisper && !entry.IsOwn && entry.Sender.Length > 0) LastWhisperFrom = entry.Sender;
 
         Add(entry);
         if (arrival.Epoch == _speechEpoch && entry.IsServer && line.IsAnnouncement) announce(entry.Text);
@@ -457,7 +471,7 @@ sealed class ChatLog(Action<string> announce)
         // Only the server's own announcements have no sender tag.
         bool server = line.SenderTag.Length == 0;
         string sender = server ? Loc.Tr("Server") : line.Sender;
-        bool shout = TryShout(line.Text, out string shouted, out int shoutStrip) && !server;
+        bool shout = TryShout(line.Text, out string shouted, out int shoutStrip) && !server && line.Channel != ChatChannel.Whisper;
         string text = shout ? shouted : line.Text;
         var mentions = MentionsOf(text, ownName, own, names, line.Items, shout ? shoutStrip : 0);
         return new ChatEntry(line.Channel, sender, line.SenderTag, text, Stopwatch.GetTimestamp())
@@ -470,6 +484,7 @@ sealed class ChatLog(Action<string> announce)
             Mentions = mentions,
             CustomChannelId = line.CustomChannelId,
             CustomChannelName = line.CustomChannelName,
+            Recipient = line.Recipient,
             LineId = line.Id,
         };
     }
@@ -551,6 +566,8 @@ sealed class ChatLog(Action<string> announce)
         ChatRefusal.TooFast => Loc.Tr("You are sending messages too fast."),
         ChatRefusal.NoCoalition => Loc.Tr("Join a coalition to speak in Coalition chat."),
         ChatRefusal.NotInChannel => Loc.Tr("You are not in that channel."),
+        ChatRefusal.PlayerNotFound => Loc.Tr("That player is not online."),
+        ChatRefusal.CannotWhisperSelf => Loc.Tr("You cannot whisper yourself."),
         _ => Loc.Tr("The message could not be sent."),
     };
 

@@ -633,14 +633,26 @@ public sealed class ReplicaLink : IDisposable
         SendChat(ChatChannel.Custom, text, channelId, items);
 
     /// <summary>
-    /// Sends a chat message on <paramref name="channel"/> with an optional <paramref name="customChannelId"/> and <paramref name="items"/>.
+    /// Sends a private whisper to the player named <paramref name="recipient"/>.
     /// </summary>
-    bool SendChat(ChatChannel channel, string text, ushort customChannelId, IReadOnlyList<ChatItemLink>? items)
+    public bool SendWhisper(string recipient, string text) => SendChat(ChatChannel.Whisper, text, 0, null, recipient);
+
+    /// <summary>
+    /// Sends a private whisper to the player named <paramref name="recipient"/> carrying <paramref name="items"/>.
+    /// </summary>
+    public bool SendWhisper(string recipient, string text, IReadOnlyList<ChatItemLink>? items) =>
+        SendChat(ChatChannel.Whisper, text, 0, items, recipient);
+
+    /// <summary>
+    /// Sends a chat message on <paramref name="channel"/> with an optional <paramref name="customChannelId"/>, <paramref name="items"/>, and
+    /// <paramref name="recipient"/>.
+    /// </summary>
+    bool SendChat(ChatChannel channel, string text, ushort customChannelId, IReadOnlyList<ChatItemLink>? items, string recipient = "")
     {
         lock (_sendGate)
         {
             _writer.Reset();
-            HubProtocol.WriteChat(_writer, channel, text, customChannelId, items);
+            HubProtocol.WriteChat(_writer, channel, text, customChannelId, items, recipient);
             return _connection.TrySend(_writer.Written);
         }
     }

@@ -15981,3 +15981,39 @@ msgstr "Інші верстати"
 
 msgid "Queue: {1,num}"
 msgstr "Черга: {1,num}"
+
+msgid "Whisper"
+msgstr "Шепіт"
+
+msgid "That player is not online."
+msgstr "Цей гравець не в мережі."
+
+msgid "You cannot whisper yourself."
+msgstr "Не можна шепотіти самому собі."
+
+msgid "To {1}: "
+msgstr "До {1}: "
+
+msgid "From {1}: "
+msgstr "Від {1}: "
+
+msgid "From {1} (translated): "
+msgstr "Від {1} (перекладено): "
+
+msgid "Usage: /w player message"
+msgstr "Використання: /w гравець повідомлення"
+
+msgid "No one has whispered you yet."
+msgstr "Вам ще ніхто не шепотів."
+
+msgid "Usage: /r message"
+msgstr "Використання: /r повідомлення"
+
+msgid "Faction chat requires another player in your faction."
+msgstr "Для чату фракції потрібен інший гравець у вашій фракції."
+
+msgid "/g (/a), /t, /l, /f, /c switch to Global, Trade, Local, Faction, or Coalition chat (add text to send directly)."
+msgstr "/g (/a), /t, /l, /f, /c перемикають на Глобальний, Торгівлю, Локальний, Фракцію або Коаліцію (додайте текст для надсилання)."
+
+msgid "/w player message whispers a player privately; /r message replies to the last whisper."
+msgstr "/w гравець повідомлення шепоче гравцю приватно; /r повідомлення відповідає на останній шепіт."

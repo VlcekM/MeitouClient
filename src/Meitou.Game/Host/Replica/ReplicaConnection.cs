@@ -680,6 +680,16 @@ public sealed class ReplicaConnection : IDisposable
         _link.SendCustomChat(channelId, text, items);
 
     /// <summary>
+    /// Sends a private whisper to the player named <paramref name="recipient"/>.
+    /// </summary>
+    public bool SendWhisper(string recipient, string text) => _link.SendWhisper(recipient, text);
+
+    /// <summary>
+    /// Sends a private whisper to the player named <paramref name="recipient"/> carrying <paramref name="items"/>.
+    /// </summary>
+    public bool SendWhisper(string recipient, string text, IReadOnlyList<ChatItemLink>? items) => _link.SendWhisper(recipient, text, items);
+
+    /// <summary>
     /// Sends the player's chat translation choices: the language they read chat in and what they allow (docs/replication.md "Chat translation").
     /// </summary>
     public bool SendChatTranslation(string language, ChatTranslationChoice choice) => _link.SendChatTranslation(language, choice);

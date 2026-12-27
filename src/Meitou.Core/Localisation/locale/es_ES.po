@@ -15985,3 +15985,39 @@ msgstr "Otras estaciones"
 
 msgid "Queue: {1,num}"
 msgstr "Cola: {1,num}"
+
+msgid "Whisper"
+msgstr "Susurro"
+
+msgid "That player is not online."
+msgstr "Ese jugador no está en línea."
+
+msgid "You cannot whisper yourself."
+msgstr "No puedes susurrarte a ti mismo."
+
+msgid "To {1}: "
+msgstr "Para {1}: "
+
+msgid "From {1}: "
+msgstr "De {1}: "
+
+msgid "From {1} (translated): "
+msgstr "De {1} (traducido): "
+
+msgid "Usage: /w player message"
+msgstr "Uso: /w jugador mensaje"
+
+msgid "No one has whispered you yet."
+msgstr "Nadie te ha susurrado todavía."
+
+msgid "Usage: /r message"
+msgstr "Uso: /r mensaje"
+
+msgid "Faction chat requires another player in your faction."
+msgstr "El chat de facción requiere otro jugador en tu facción."
+
+msgid "/g (/a), /t, /l, /f, /c switch to Global, Trade, Local, Faction, or Coalition chat (add text to send directly)."
+msgstr "/g (/a), /t, /l, /f, /c cambian a Global, Comercio, Local, Facción o Coalición (añade texto para enviar directamente)."
+
+msgid "/w player message whispers a player privately; /r message replies to the last whisper."
+msgstr "/w jugador mensaje susurra a un jugador en privado; /r mensaje responde al último susurro."

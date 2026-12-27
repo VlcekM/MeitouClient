@@ -489,6 +489,7 @@ sealed class ChatBox(PlayerInterface player)
             ChatChannel.Global => GlobalJoined,
             ChatChannel.Faction => faction >= 0 && Ui.SquadPanel.HumanMembersOf(snapshot, faction) > 1,
             ChatChannel.Coalition => faction >= 0 && Ui.DiplomacySection.CoalitionOf(snapshot, faction) is not null,
+            ChatChannel.Whisper => false,
             _ => true,
         };
     }
@@ -675,7 +676,11 @@ sealed class ChatBox(PlayerInterface player)
         _high = char.IsHighSurrogate(value) ? value : null;
         if (char.IsHighSurrogate(value) || char.IsControl(value)) return;
 
-        if (!char.IsLowSurrogate(value)) Insert(value.ToString());
+        if (!char.IsLowSurrogate(value))
+        {
+            Insert(value.ToString());
+            if (value == ' ') TrySwitchChannelFromDraft();
+        }
         else if (high is { } first) Insert(string.Concat(first, value));
     }
 
@@ -969,15 +974,13 @@ sealed class ChatBox(PlayerInterface player)
         int lead = 0;
         while (lead < raw.Length && char.IsWhiteSpace(raw[lead])) lead++;
         string text = raw.Trim();
-        if (text.Length == 0 || Command(text)) return;
+        if (text.Length == 0) return;
+
+        if (TryHandleShortcutOrWhisper(text, lead, links, Connection)) return;
+        if (Command(text)) return;
         if (!IsTopicAvailable(Topic)) Topic = DefaultSendTopic();
 
-        if (links is not null)
-        {
-            for (int i = 0; i < links.Count; i++) links[i] = links[i] with { Start = links[i].Start - lead };
-            links.RemoveAll(l => l.Start < 0 || l.Length <= 0 || l.Start + l.Length > text.Length);
-        }
-
+        ShiftLinks(links, lead, text.Length);
         string filled = ChatLocation.Fill(text, player.Session.Camera.Current.Target, links);
         if (Connection is not { } conn) return;
 
@@ -985,6 +988,217 @@ sealed class ChatBox(PlayerInterface player)
         if (Topic.IsCustom) conn.SendCustomChat(Topic.CustomId, filled, links);
         else conn.SendChat(Topic.Channel, filled, links);
     }
+
+    /// <summary>
+    /// Switches the active sending channel immediately when the player finishes typing a channel shortcut (e.g. <c>/l </c>) or expands
+    /// <c>/r </c> into <c>/w &lt;lastSender&gt; </c>.
+    /// </summary>
+    void TrySwitchChannelFromDraft()
+    {
+        if (_caret != _draft.Length || _draftLinks.Count > 0 || _draft.Length < 3 || _draft[0] != '/') return;
+
+        string word = _draft.ToString(0, _draft.Length - 1);
+        if (TryParseChannelShortcut(word, out var channel))
+        {
+            _draft.Clear();
+            _caret = 0;
+            if (IsChannelAvailable(channel)) Topic = new ChatTopic(channel);
+            else Log.Notice(ChannelUnavailableText(channel));
+            return;
+        }
+
+        if ((word.Equals("/r", StringComparison.OrdinalIgnoreCase) || word.Equals("/reply", StringComparison.OrdinalIgnoreCase))
+            && Log.LastWhisperFrom is { Length: > 0 } last)
+        {
+            string target = last.Contains(' ') ? $"\"{last}\"" : last;
+            _draft.Clear();
+            _draft.Append("/w ").Append(target).Append(' ');
+            _caret = _draft.Length;
+        }
+    }
+
+    /// <summary>
+    /// Handles channel switch shortcuts (<c>/a</c>, <c>/g</c>, <c>/t</c>, <c>/l</c>, <c>/f</c>, <c>/c</c>) and private whisper commands
+    /// (<c>/w</c>, <c>/whisper</c>, <c>/tell</c>, <c>/r</c>, <c>/reply</c>) on submit; returns true when consumed.
+    /// </summary>
+    bool TryHandleShortcutOrWhisper(string text, int lead, List<ChatItemLink>? links, ReplicaConnection? conn)
+    {
+        if (!text.StartsWith('/')) return false;
+
+        int cmdEnd = 0;
+        while (cmdEnd < text.Length && !char.IsWhiteSpace(text[cmdEnd])) cmdEnd++;
+        string cmd = text[..cmdEnd];
+        int restStart = cmdEnd;
+        while (restStart < text.Length && char.IsWhiteSpace(text[restStart])) restStart++;
+
+        if (TryParseChannelShortcut(cmd, out var channel))
+        {
+            if (!IsChannelAvailable(channel))
+            {
+                Log.Notice(ChannelUnavailableText(channel));
+                return true;
+            }
+
+            Topic = new ChatTopic(channel);
+            if (restStart >= text.Length) return true;
+
+            string body = text[restStart..];
+            ShiftLinks(links, lead + restStart, body.Length);
+            string filled = ChatLocation.Fill(body, player.Session.Camera.Current.Target, links);
+            conn?.SendChat(channel, filled, links);
+            return true;
+        }
+
+        if (cmd.Equals("/w", StringComparison.OrdinalIgnoreCase)
+            || cmd.Equals("/whisper", StringComparison.OrdinalIgnoreCase)
+            || cmd.Equals("/tell", StringComparison.OrdinalIgnoreCase))
+        {
+            if (restStart >= text.Length || !TryParseWhisperTarget(text, restStart, out string recipient, out int bodyStart)
+                || bodyStart >= text.Length)
+            {
+                Log.Notice(Loc.Tr("Usage: /w player message"));
+                return true;
+            }
+
+            SendWhisper(recipient, text[bodyStart..], lead + bodyStart, links, conn);
+            return true;
+        }
+
+        if (cmd.Equals("/r", StringComparison.OrdinalIgnoreCase) || cmd.Equals("/reply", StringComparison.OrdinalIgnoreCase))
+        {
+            if (Log.LastWhisperFrom is not { Length: > 0 } last)
+            {
+                Log.Notice(Loc.Tr("No one has whispered you yet."));
+                return true;
+            }
+
+            if (restStart >= text.Length)
+            {
+                Log.Notice(Loc.Tr("Usage: /r message"));
+                return true;
+            }
+
+            SendWhisper(last, text[restStart..], lead + restStart, links, conn);
+            return true;
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// Parses the target player name starting at <paramref name="argStart"/> in <paramref name="text"/>, supporting quoted names, multi-word
+    /// online player names, and single-word tokens; sets <paramref name="bodyStart"/> to the message start.
+    /// </summary>
+    bool TryParseWhisperTarget(string text, int argStart, out string recipient, out int bodyStart)
+    {
+        recipient = "";
+        bodyStart = text.Length;
+        if (text[argStart] == '"')
+        {
+            int close = text.IndexOf('"', argStart + 1);
+            if (close <= argStart + 1) return false;
+
+            recipient = text[(argStart + 1)..close].Trim();
+            int after = close + 1;
+            while (after < text.Length && char.IsWhiteSpace(text[after])) after++;
+            bodyStart = after;
+            return recipient.Length > 0;
+        }
+
+        string? matched = LongestOnlineMatch(text, argStart);
+        if (matched is not null)
+        {
+            recipient = matched;
+            int after = argStart + matched.Length;
+            while (after < text.Length && char.IsWhiteSpace(text[after])) after++;
+            bodyStart = after;
+            return true;
+        }
+
+        int space = argStart;
+        while (space < text.Length && !char.IsWhiteSpace(text[space])) space++;
+        recipient = text[argStart..space];
+        int next = space;
+        while (next < text.Length && char.IsWhiteSpace(text[next])) next++;
+        bodyStart = next;
+        return recipient.Length > 0;
+    }
+
+    /// <summary>
+    /// Returns the longest online player seat name matching <paramref name="text"/> at <paramref name="argStart"/> followed by whitespace, or null.
+    /// </summary>
+    string? LongestOnlineMatch(string text, int argStart)
+    {
+        string? best = null;
+        foreach (var seat in ChatPings.HeldSeats(Connection))
+        {
+            string name = seat.Name;
+            if (name.Length <= (best?.Length ?? 0) || argStart + name.Length >= text.Length) continue;
+            if (!text.AsSpan(argStart, name.Length).Equals(name, StringComparison.OrdinalIgnoreCase)) continue;
+            if (char.IsWhiteSpace(text[argStart + name.Length])) best = name;
+        }
+
+        return best;
+    }
+
+    /// <summary>
+    /// Shifts <paramref name="links"/>, fills <c>@location</c>, and sends a private whisper to <paramref name="recipient"/>.
+    /// </summary>
+    void SendWhisper(string recipient, string body, int bodyOffset, List<ChatItemLink>? links, ReplicaConnection? conn)
+    {
+        ShiftLinks(links, bodyOffset, body.Length);
+        string filled = ChatLocation.Fill(body, player.Session.Camera.Current.Target, links);
+        conn?.SendWhisper(recipient, filled, links);
+    }
+
+    /// <summary>
+    /// Shifts draft item link offsets by <paramref name="offset"/> and drops any link outside [0, <paramref name="length"/>].
+    /// </summary>
+    static void ShiftLinks(List<ChatItemLink>? links, int offset, int length)
+    {
+        if (links is null) return;
+
+        for (int i = 0; i < links.Count; i++) links[i] = links[i] with { Start = links[i].Start - offset };
+        links.RemoveAll(l => l.Start < 0 || l.Length <= 0 || l.Start + l.Length > length);
+    }
+
+    /// <summary>
+    /// Maps a channel switch slash command (<c>/a</c>, <c>/g</c>, <c>/t</c>, <c>/l</c>, <c>/f</c>, <c>/c</c> and full names) to its channel.
+    /// </summary>
+    static bool TryParseChannelShortcut(string cmd, out ChatChannel channel)
+    {
+        switch (cmd.ToLowerInvariant())
+        {
+            case "/a" or "/all" or "/g" or "/global":
+                channel = ChatChannel.Global;
+                return true;
+            case "/t" or "/trade":
+                channel = ChatChannel.Trade;
+                return true;
+            case "/l" or "/local":
+                channel = ChatChannel.Local;
+                return true;
+            case "/f" or "/faction":
+                channel = ChatChannel.Faction;
+                return true;
+            case "/c" or "/coalition":
+                channel = ChatChannel.Coalition;
+                return true;
+            default:
+                channel = default;
+                return false;
+        }
+    }
+
+    /// <summary>
+    /// Localized notice shown when a player tries to switch to a built-in channel that is currently unavailable.
+    /// </summary>
+    static string ChannelUnavailableText(ChatChannel channel) => channel switch
+    {
+        ChatChannel.Coalition => Loc.Tr("Join a coalition to speak in Coalition chat."),
+        ChatChannel.Faction => Loc.Tr("Faction chat requires another player in your faction."),
+        _ => Loc.Tr("You are not in that channel."),
+    };
 
     /// <summary>
     /// Handles client-side chat commands and custom channel slash commands; false when the text should be sent as a chat line.

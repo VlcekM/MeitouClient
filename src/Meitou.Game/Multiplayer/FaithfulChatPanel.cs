@@ -714,7 +714,7 @@ sealed class FaithfulChatPanel(PlayerInterface player)
             return;
         }
 
-        var lines = suggestions.Names.Select((name, i) => SuggestionLine(name, i == suggestions.Selected));
+        var lines = suggestions.Names.Select((name, i) => SuggestionLine(suggestions.Prefix + name, i == suggestions.Selected));
         b.Text[SuggestionsBox] = string.Join('\n', lines);
 
         float dropW = MathF.Min(panel.Width, MathF.Max(DropWidth * width, 160f));
@@ -727,8 +727,8 @@ sealed class FaithfulChatPanel(PlayerInterface player)
         b.Positions[SuggestionsBox] = new UiRect(drop.X + inset, drop.Y + frame, drop.Width - inset * 2, drop.Height - frame * 2);
     }
 
-    static string SuggestionLine(string name, bool selected) =>
-        PlayerInterface.Tag(selected ? ChatInk.Mention : ChatInk.Name) + MyGuiColours.Literal("@" + name);
+    static string SuggestionLine(string text, bool selected) =>
+        PlayerInterface.Tag(selected ? ChatInk.Mention : ChatInk.Name) + MyGuiColours.Literal(text);
 
     /// <summary>
     /// Builds the widget properties for a channel tab or overflow button, applying a warm pulsing tint while unread messages are waiting.
@@ -757,7 +757,7 @@ sealed class FaithfulChatPanel(PlayerInterface player)
     static string Caption(ChatEntry entry)
     {
         string time = PlayerInterface.Tag(ChatInk.Time) + ChatInk.TimePrefix(entry);
-        string ink = PlayerInterface.Tag(entry.IsNotice ? ChatInk.Notice(entry) : ChatInk.Text);
+        string ink = PlayerInterface.Tag(entry.IsNotice ? ChatInk.Notice(entry) : ChatInk.TextOf(entry));
         string text = ink + ChatInk.Marked(entry.Text, entry.Mentions, ink);
         if (entry.Topic is not { } topic) return time + text;
 

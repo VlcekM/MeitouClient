@@ -15977,3 +15977,39 @@ msgstr "기타 작업대"
 
 msgid "Queue: {1,num}"
 msgstr "대기열: {1,num}"
+
+msgid "Whisper"
+msgstr "귓속말"
+
+msgid "That player is not online."
+msgstr "해당 플레이어는 온라인이 아닙니다."
+
+msgid "You cannot whisper yourself."
+msgstr "자기 자신에게는 귓속말을 보낼 수 없습니다."
+
+msgid "To {1}: "
+msgstr "{1}에게: "
+
+msgid "From {1}: "
+msgstr "{1}(으)로부터: "
+
+msgid "From {1} (translated): "
+msgstr "{1}(으)로부터 (번역됨): "
+
+msgid "Usage: /w player message"
+msgstr "사용법: /w 플레이어 메시지"
+
+msgid "No one has whispered you yet."
+msgstr "아직 귓속말을 보낸 사람이 없습니다."
+
+msgid "Usage: /r message"
+msgstr "사용법: /r 메시지"
+
+msgid "Faction chat requires another player in your faction."
+msgstr "세력 채팅은 같은 세력에 다른 플레이어가 있어야 합니다."
+
+msgid "/g (/a), /t, /l, /f, /c switch to Global, Trade, Local, Faction, or Coalition chat (add text to send directly)."
+msgstr "/g (/a), /t, /l, /f, /c로 전체, 거래, 지역, 세력, 연합 채팅으로 전환합니다(내용을 함께 입력하면 바로 전송)."
+
+msgid "/w player message whispers a player privately; /r message replies to the last whisper."
+msgstr "/w 플레이어 메시지 로 귓속말을 보냅니다. /r 메시지 로 마지막 귓속말에 답장합니다."
