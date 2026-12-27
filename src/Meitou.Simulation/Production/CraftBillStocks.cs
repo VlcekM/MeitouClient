@@ -1,0 +1,127 @@
+using Meitou.Simulation.Construction;
+
+namespace Meitou.Simulation.Production;
+
+/// <summary>
+/// Groups the machines that can hold stock by the settlements with crafting bills. Only membership is cached. An input, output or stack
+/// quantity can change directly, even between two bill checks in the same tick.
+/// </summary>
+sealed class CraftBillStocks(ProductionSystem production)
+{
+    /// <summary>
+    /// The owner's outpost or level town, falling back to the building housing an isolated bench or the bench itself.
+    /// </summary>
+    readonly record struct Settlement(int Owner, int Town, string? LevelTown, string? Isolated);
+
+    /// <summary>
+    /// The benches with bills, in machine order so a change of recipe binds their sections in the same order as before grouping.
+    /// </summary>
+    readonly List<(Machine Bench, CraftStock Stock)> _benches = [];
+
+    /// <summary>
+    /// One count shared by every bench in the same settlement.
+    /// </summary>
+    Dictionary<Settlement, CraftStock> _groups = [];
+
+    /// <summary>
+    /// The last grouping during a rebuild, so a change elsewhere in the world costs no new lists or counters here.
+    /// </summary>
+    Dictionary<Settlement, CraftStock> _previous = [];
+
+    /// <summary>
+    /// Unresolved sites, including worked rocks whose zone is not loaded yet.
+    /// </summary>
+    readonly List<(Machine, BuildSite?)> _pending = [];
+
+    /// <summary>
+    /// The machine set, site sources, registered owners, towns and parents, and changes of ownership of worked rocks outside the registry.
+    /// </summary>
+    (long Epoch, long Machines, long Sites, long Layout, long Access) _stamp;
+
+    /// <summary>
+    /// Counts all the settlements before any bench rebinds its inputs, which can move or drop ingredients.
+    /// </summary>
+    internal List<(Machine Bench, CraftStock Stock)> Count(World world, long sites)
+    {
+        var stamp = (world.Epoch, world.Machines.Revision, sites, world.Buildings.LayoutRevision, world.Buildings.AccessRevision);
+        if (_stamp != stamp || !SameBenches(world) || !production.PendingSitesUnchanged(world, _pending))
+        {
+            Group(world);
+            _stamp = stamp;
+        }
+
+        foreach (var stock in _groups.Values) stock.Recount();
+
+        return _benches;
+    }
+
+    /// <summary>
+    /// Queuing or cancelling the last bill can change the set of benches without changing any machine or site.
+    /// </summary>
+    bool SameBenches(World world)
+    {
+        int index = 0;
+        var stations = world.Machines.CraftStations;
+        for (int i = 0; i < stations.Count; i++)
+        {
+            var machine = stations[i];
+            if (!HasBills(machine)) continue;
+            if (index >= _benches.Count || _benches[index].Bench != machine) return false;
+
+            index++;
+        }
+
+        return index == _benches.Count;
+    }
+
+    /// <summary>
+    /// Fixed bills also show the settlement's available ingredients.
+    /// </summary>
+    static bool HasBills(Machine machine) => machine.Craft!.Queue.Exists(static job => job.Bill is not null);
+
+    /// <summary>
+    /// Indexes only settlements that need counts. With no bills even a layout change costs only a pass over crafting stations.
+    /// </summary>
+    void Group(World world)
+    {
+        _benches.Clear();
+        (_previous, _groups) = (_groups, _previous);
+        _pending.Clear();
+
+        foreach (var machine in world.Machines.CraftStations)
+        {
+            if (!HasBills(machine)) continue;
+
+            var key = SettlementOf(world, machine);
+            if (!_groups.TryGetValue(key, out var stock))
+            {
+                stock = _previous.GetValueOrDefault(key) ?? new CraftStock(machine.Craft!.BillStock);
+                stock.Machines.Clear();
+                _groups.Add(key, stock);
+            }
+
+            _benches.Add((machine, stock));
+        }
+
+        _previous.Clear();
+        if (_benches.Count == 0) return;
+
+        foreach (var machine in world.Machines.All)
+        {
+            if (!CraftStock.CanHoldStock(machine)) continue;
+            if (_groups.TryGetValue(SettlementOf(world, machine), out var stock)) stock.Machines.Add(machine);
+        }
+    }
+
+    /// <summary>
+    /// Keeps isolated machines together only when they share an owner and premises.
+    /// </summary>
+    Settlement SettlementOf(World world, Machine machine)
+    {
+        var site = production.TrackedSite(world, machine, _pending);
+        if (site is { Town: > 0 }) return new(site.Owner, site.Town, null, null);
+        if (site is { LevelTown.Id: { } level }) return new(site.Owner, 0, level, null);
+
+        return new(site?.Owner ?? -1, 0, null, site?.Parent ?? machine.Site);
+    }
+}

@@ -229,6 +229,30 @@ public sealed partial class ProductionSystem
     }
 
     /// <summary>
+    /// Resolves a machine for a cached group, remembering the sites that can appear without a revision change.
+    /// </summary>
+    internal BuildSite? TrackedSite(World world, Machine machine, List<(Machine, BuildSite?)> pending)
+    {
+        var site = Site(world, machine);
+        if (site is null || RockPending(machine.Site)) pending.Add((machine, site));
+
+        return site;
+    }
+
+    /// <summary>
+    /// Rechecks only those sites for which the normal site cache cannot guarantee a stable answer.
+    /// </summary>
+    internal bool PendingSitesUnchanged(World world, List<(Machine, BuildSite?)> pending)
+    {
+        foreach (var (machine, previous) in pending)
+        {
+            if (Site(world, machine) != previous) return false;
+        }
+
+        return true;
+    }
+
+    /// <summary>
     /// The registry's site of a machine (<c>world.Buildings.Find(m.Site)</c>): the site <see cref="Site(World, Machine)"/> kept while its
     /// <see cref="SiteStamp"/> stands, none when the kept one is not the registry's (the registry's map changes only with
     /// <see cref="BuildingRegistry.Revision"/>, part of the stamp); else the lookup.

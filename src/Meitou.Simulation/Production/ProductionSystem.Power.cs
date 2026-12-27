@@ -543,7 +543,7 @@ public sealed partial class ProductionSystem
         var stamp = (world.Epoch, world.Machines.Revision, SiteStamp(world), world.Buildings.LayoutRevision, _townLayout,
             world.Players.InnRentals.TenantRevision);
         var frozen = world.Offline.FrozenOwners;
-        if (_gridStamp == stamp && _frozenOwners.SetEquals(frozen) && PendingSitesUnchanged(world)) return;
+        if (_gridStamp == stamp && _frozenOwners.SetEquals(frozen) && PendingSitesUnchanged(world, _unresolved)) return;
 
         _gridStamp = stamp;
         _frozenOwners.Clear();
@@ -566,8 +566,7 @@ public sealed partial class ProductionSystem
             }
 
             var m = machines[i];
-            var site = Site(world, m);
-            if (site is null || RockPending(m.Site)) _unresolved.Add((m, site));
+            var site = TrackedSite(world, m, _unresolved);
 
             if (world.Offline.FrozenSite(world, m.Site, RegisteredSite(world, m))) continue;
 
@@ -575,19 +574,6 @@ public sealed partial class ProductionSystem
             byte powerMode = RegisterInGrid(m, site, town);
             _powerPass.Add(new PowerEntry(m, site, town, powerMode));
         }
-    }
-
-    /// <summary>
-    /// Recheck only those sites for which the normal site cache cannot guarantee a stable answer.
-    /// </summary>
-    bool PendingSitesUnchanged(World world)
-    {
-        foreach (var (machine, previous) in _unresolved)
-        {
-            if (Site(world, machine) != previous) return false;
-        }
-
-        return true;
     }
 
     /// <summary>

@@ -39,6 +39,11 @@ public sealed partial class ProductionSystem
     CraftStationViews CraftStations => field ??= new CraftStationViews(StandingStation, this, StationName);
 
     /// <summary>
+    /// The machines contributing to each settlement's crafting bills.
+    /// </summary>
+    CraftBillStocks BillStocks => field ??= new CraftBillStocks(this);
+
+    /// <summary>
     /// The crafts some research can unlock; a record no research enables is never offered (<see cref="EverOffered"/>).
     /// </summary>
     HashSet<(CraftKind, string)> EverEnabled()
@@ -157,35 +162,14 @@ public sealed partial class ProductionSystem
     }
 
     /// <summary>
-    /// Gives isolated benches only their own stock and groups settlement machines by owner and town.
-    /// </summary>
-    (int Owner, int Town, string? LevelTown, string? Isolated) BillSettlement(World world, Machine machine)
-    {
-        var site = Site(world, machine.Site);
-        if (site is { Town: > 0 }) return (site.Owner, site.Town, null, null);
-        if (site is { LevelTown.Id: { } level }) return (site.Owner, 0, level, null);
-        return (site?.Owner ?? -1, 0, null, site?.Parent ?? machine.Site);
-    }
-
-    /// <summary>
     /// Recounts each settlement with crafting bills once and updates its stock-target latches.
     /// </summary>
     void RefreshCraftBills(World world)
     {
-        var benches = world.Machines.All.Where(m => m.Craft is { } craft && craft.Queue.Exists(job => job.Bill is not null)).ToList();
-        if (benches.Count == 0) return;
-
-        var counts = benches.Select(m => BillSettlement(world, m)).Distinct()
-            .ToDictionary(key => key, _ => new Dictionary<string, int>(StringComparer.Ordinal));
-        foreach (var machine in world.Machines.All)
-            if (counts.TryGetValue(BillSettlement(world, machine), out var stock)) CraftStock.AddMachine(stock, machine);
-
-        foreach (var machine in benches)
+        foreach (var (machine, stock) in BillStocks.Count(world, SiteStamp(world)))
         {
             var craft = machine.Craft!;
-            var stock = counts[BillSettlement(world, machine)];
-            if (stock.Count != craft.BillStock.Count || stock.Any(item => craft.BillStock.GetValueOrDefault(item.Key) != item.Value))
-                craft.BillStock = stock;
+            craft.BillStock = stock.Totals;
 
             var before = craft.NextCraft;
             bool latchChanged = false;
@@ -193,7 +177,7 @@ public sealed partial class ProductionSystem
             {
                 if (job.Bill is not { } bill) continue;
 
-                var updated = bill.WithStock(stock.GetValueOrDefault(job.Option.Item));
+                var updated = bill.WithStock(craft.BillStock.GetValueOrDefault(job.Option.Item));
                 if (updated == bill) continue;
 
                 job.Bill = updated;
@@ -494,13 +478,43 @@ public sealed partial class ProductionSystem
     }
 
     /// <summary>
+    /// Completes one unit of a bill. A legacy craft leaves the queue and with repeat on goes back to its end.
+    /// </summary>
+    void Finish(World world, Machine m, CraftState state, CraftJob job, float skill)
+    {
+        var made = MakeCraftedItem(world, m, job, skill);
+        if (job.Bill is { } bill)
+        {
+            if (made is not null && !bill.Settings.StockTarget.HasValue)
+                job.Bill = bill with { Settings = bill.Settings with { Remaining = Math.Max(0, bill.Settings.Remaining - 1) } };
+
+            job.Progress = 0;
+            job.Critical = 2;
+        }
+        else
+        {
+            state.Queue.Remove(job);
+            state.QueueRevision++;
+            if (state.Repeat) state.Queue.Add(new CraftJob(RecipeOf(m, job.Option)));
+        }
+
+        if (made is not null)
+        {
+            StoreCraftedItem(world, m, state, made);
+            if (HasStockTarget(world, job.Option.Item)) RefreshCraftBills(world);
+        }
+
+        if (job.Bill is not null && state.NextCraft is { } next) Bind(world, m, state, next);
+        world.Machines.Touch();
+    }
+
+    /// <summary>
     /// A finished craft (<b>Observed</b>, <c>FUN_1402bcac0</c>): armour of the crafter's tier (one better on a critical), whatever the bench's
     /// tech level (<b>Verified</b>, disassembly: no bench field reaches the factory), and a robotic limb or crossbow of that grade as its level;
     /// a weapon of the next model up on a critical, else of the queued model, or when the crafter's skill is below its level, of the best model of
-    /// the bench at or below the skill (<see cref="WeaponModel"/>); other items as they are. Gear carries the smith's name as its crafter. The craft
-    /// leaves the queue, and with repeat on goes back to its end.
+    /// the bench at or below the skill (<see cref="WeaponModel"/>); other items as they are. Gear carries the smith's name as its crafter.
     /// </summary>
-    void Finish(World world, Machine m, CraftState state, CraftJob job, float skill)
+    ItemInstance? MakeCraftedItem(World world, Machine m, CraftJob job, float skill)
     {
         var option = job.Option;
         var bench = m.Data.Craft!;
@@ -536,38 +550,40 @@ public sealed partial class ProductionSystem
         // (FUN_1402bcac0 through Item slot 0x2c0, which only the Gear classes answer: Verified, decompile and vtables).
         if (made is not null && option.Kind is not (CraftKind.Item or CraftKind.Backpack)) CraftSignature.Sign(world, made, m.Smith);
 
-        if (job.Bill is { } bill)
+        return made;
+    }
+
+    /// <summary>
+    /// Reports the new item and puts it in the first compatible output stack with room, or starts a stack.
+    /// </summary>
+    void StoreCraftedItem(World world, Machine m, CraftState state, ItemInstance made)
+    {
+        ItemCreatedObservers.Report(world, ItemCreatedKind.Crafted, made, m.Smith);
+        made.Section = "out";
+
+        bool Fits(ItemInstance item) => item.Record == made.Record && item.Quality == made.Quality
+            && item.MaterialId == made.MaterialId && item.Quantity < item.StackLimit;
+
+        if (state.Done.Find(Fits) is { } stack) stack.Quantity++;
+        else state.Done.Add(made);
+
+        world.Economy?.Produced(world, Site(world, m)?.Owner ?? -1, m, 1, made);
+    }
+
+    /// <summary>
+    /// A finished item can pause a stock bill on another bench before its operator works this tick.
+    /// </summary>
+    static bool HasStockTarget(World world, string item)
+    {
+        foreach (var machine in world.Machines.CraftStations)
         {
-            if (made is not null && !bill.Settings.StockTarget.HasValue)
-                job.Bill = bill with { Settings = bill.Settings with { Remaining = Math.Max(0, bill.Settings.Remaining - 1) } };
-            job.Progress = 0;
-            job.Critical = 2;
-        }
-        else
-        {
-            state.Queue.Remove(job);
-            state.QueueRevision++;
-            if (state.Repeat) state.Queue.Add(new CraftJob(RecipeOf(m, option)));
+            foreach (var job in machine.Craft!.Queue)
+            {
+                if (job.Option.Item == item && job.Bill?.Settings.StockTarget is not null) return true;
+            }
         }
 
-        if (made is not null)
-        {
-            ItemCreatedObservers.Report(world, ItemCreatedKind.Crafted, made, m.Smith);
-            made.Section = "out";
-            if (state.Done.FirstOrDefault(d => d.Record == made.Record && d.Quality == made.Quality && d.MaterialId == made.MaterialId
-                && d.Quantity < d.StackLimit) is { } stack)
-                stack.Quantity++;
-            else state.Done.Add(made);
-
-            world.Economy?.Produced(world, Site(world, m)?.Owner ?? -1, m, 1, made);
-        }
-
-        if (made is not null && world.Machines.All.Any(machine => machine.Craft is { } craft
-            && craft.Queue.Exists(entry => entry.Option.Item == option.Item && entry.Bill?.Settings.StockTarget is not null)))
-            RefreshCraftBills(world);
-
-        if (job.Bill is not null && state.NextCraft is { } next) Bind(world, m, state, next);
-        world.Machines.Touch();
+        return false;
     }
 
     /// <summary>
