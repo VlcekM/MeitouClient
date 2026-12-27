@@ -32,6 +32,11 @@ sealed class RconWorldEdits(Func<(World World, PopulationData Data)?> scope, Fun
     /// </summary>
     public static readonly (string Name, string Usage, string Summary)[] HelpEntries =
     [
+        ("raids", "raids", "list active, withdrawing and queued raids with ids and server capacity"),
+        ("raidcatalog", "raidcatalog [filter]", "list hostile campaigns and their issuing factions for raidqueue"),
+        ("raidqueue", "raidqueue <faction-id> <campaign-id> <town-number> [hours]", "schedule a raid on an outpost from towns"),
+        ("raidcancel", "raidcancel <id|all>", "recall active raids or remove waiting requests"),
+        ("raidcleanup", "raidcleanup [--dry-run]", "remove safe released raid reinforcements or preview the counts"),
         ("spawn", "spawn \"<record>\" <place> [--count <n>] [--faction <id|name|hostile> | --player <p>]",
             "spawn a character, animal or squad template: in the record's own faction by default, hostile ones attack, --player's join that player"),
         ("drop", "drop \"<item>\" <place> [--qty <n>] [--quality <n>]", "lay items on the ground (quantity 1-1000, quality 0-100)"),
@@ -85,6 +90,7 @@ sealed class RconWorldEdits(Func<(World World, PopulationData Data)?> scope, Fun
     /// </summary>
     string Run(World world, PopulationData data, string cmd, List<string> args) => cmd switch
     {
+        "raids" or "raidcatalog" or "raidqueue" or "raidcancel" or "raidcleanup" => RconRaids.Run(world, cmd, args),
         "spawn" => Spawn(world, data, args),
         "drop" => Drop(world, data, args),
         "containers" => Containers(world, data, args),
@@ -954,7 +960,7 @@ sealed class RconWorldEdits(Func<(World World, PopulationData Data)?> scope, Fun
     /// The name of faction <paramref name="index"/>: a human faction's label (<see cref="Simulation.Factions.ClanMembership.FactionLabel"/>), else
     /// the data's faction name; "nobody" for none.
     /// </summary>
-    static string FactionName(World world, PopulationData data, int index)
+    internal static string FactionName(World world, PopulationData data, int index)
     {
         if (world.Players.Of(index) is { } faction) return Simulation.Factions.ClanMembership.FactionLabel(data, faction);
         return index >= 0 && index < data.Relations.Total ? data.Relations.Record(index).Name : "nobody";

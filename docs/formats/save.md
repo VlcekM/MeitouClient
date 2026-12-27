@@ -1407,6 +1407,9 @@ origin and stood there (**Observed**, a clans server's autosave: a Western Hive 
 both platoons at x 0, z 0). The load ends such a campaign, one with neither a target nor a target faction (phase 2 from the load's hour), so
 its platoons walk home for the ended phase's 3 h before they are released (engine choice).
 
+Meitou keeps operator queue numbers in `meitou req id<i>` and `meitou next request` (integers per attacker). Older requests get numbers in list order.
+A PLATOON float `meitou raid release` marks server raid reinforcements and stores the release hour (-1 before first release).
+
 For campaign `poss sid<i>`, `poss time<i>` remains the first player's repeat clock. Additional clocks pair `meitou poss clan <i> <j>`
 (faction id) with `meitou poss time <i> <j>` (float game hour), numbered from zero per campaign. Older saves start other clans without a cooldown.
 

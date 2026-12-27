@@ -380,7 +380,8 @@ static class ServerRules
         Switch("--freeze-offline", ServerRuleScope.Clans, Loc.Mark("Freeze offline clans"),
             Loc.Mark("A clan with no player online is suspended, its characters and buildings protected."))
             with { Category = ServerRuleCategory.Clans },
-        Switch("--no-offline-raids", ServerRuleScope.Clans, Loc.Mark("No raids on offline clans"),
+        Choice("--no-offline-raids", ServerRuleScope.Clans, "on",
+            [("on", Loc.Mark("On")), ("off", Loc.Mark("Off"))], Loc.Mark("No raids on offline clans"),
             Loc.Mark("Hostile raids do not target a clan with no player online.")) with { Category = ServerRuleCategory.Clans },
         Choice("--no-offline-break-ins", ServerRuleScope.Clans, "on",
             [("on", Loc.Mark("On")), ("off", Loc.Mark("Off"))], Loc.Mark("No NPC break-ins when offline"),
@@ -587,7 +588,8 @@ static class ServerRules
         if (settings.Rules.GetValueOrDefault("noCameraLeash") == On) settings.Rules["noCameraLeash"] = "on";
 
         Adopt(settings, "--freeze-offline", settings.FreezeOffline ? On : "");
-        Adopt(settings, "--no-offline-raids", settings.NoOfflineRaids ? On : "");
+        if (settings.Rules.GetValueOrDefault("noOfflineRaids") == On) settings.Rules["noOfflineRaids"] = "on";
+        Adopt(settings, "--no-offline-raids", settings.NoOfflineRaids ? "on" : "");
         Adopt(settings, "--no-camera-leash", settings.FreeCamera ? "on" : "");
         Adopt(settings, "--mutual-war", settings.MutualWar ? On : "");
         Adopt(settings, "--learn-in-place", settings.LearnInPlace ? On : "");

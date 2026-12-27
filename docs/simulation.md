@@ -1335,6 +1335,10 @@ the player has one and stands in it; requests (victory/loss chains, ally help) c
   follow-up marks and request removals block only that clan. A special leader already marching against another clan stays with that campaign.
   Only the owner's members activate a town and count as defenders. Allied help follows that clan's towns and threats. A transfer ends the
   active visit and sends queued requests back to the original clan's target search.
+- **Server raids** use the [server budget](replication.md#server-rules) before gathering. Waiting for capacity costs no retries.
+  Only extra squads raised for the raid carry the reinforcement mark. One game hour after release, the population step retires them
+  unless protected by combat, captivity, a unique member, a mod hold or another retention rule. Loaded squads wait for every member
+  to be clear of player characters by 150 m, falling to 50 m three hours after release. Each check searches nearby grid cells.
 - **Squads**: required men = int(`num forces` × `raidSizeMult`); the `special leader`'s platoon (or the template it leads, made near the
   faction's town), then the free platoons of the original's two passes ([campaigns](game/factions-squads-towns.md#campaigns), Start): the loaded sectors' homeless
   squads with no home town, then for the 4 own towns nearest the target their free roaming platoons and the homeless squads homed there, then new

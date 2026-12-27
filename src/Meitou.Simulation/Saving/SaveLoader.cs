@@ -1280,6 +1280,8 @@ public static class SaveLoader
         p.CanRegenerate = record.Bools.GetValueOrDefault("canref", true);
         p.SlaveCreated = !p.CanRegenerate && record.Strings.GetValueOrDefault("currentPackage") != PopulationSystem.CapturedPackage
             && Hand.Read(record, "separated").IsNull;
+        p.RaidReinforcement = record.Floats.TryGetValue(RaidRetirement.ReleaseKey, out float release);
+        p.RaidReleaseHour = p.RaidReinforcement ? release : -1;
         p.ModSpawned = ModPlatoonSave.Spawned(record);
         p.MemberCap = p.ModSpawned ? ModPlatoonSave.Cap(record) : 0;
         p.ModTag = ModPlatoonSave.Tag(record);

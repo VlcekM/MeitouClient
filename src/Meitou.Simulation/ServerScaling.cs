@@ -38,7 +38,12 @@ public sealed record ServerScaling
     /// <summary>
     /// Prevent hostile campaigns against offline factions.
     /// </summary>
-    public bool NoOfflineRaids { get; init; }
+    public bool NoOfflineRaids { get; init; } = true;
+
+    /// <summary>
+    /// Maximum concurrent hostile campaigns against players across all factions. Zero holds new raids in the queue.
+    /// </summary>
+    public int RaidBudget { get; init; } = 20;
 
     /// <summary>
     /// Prevent NPCs from bashing doors, gates or walls, or picking/cutting locks, to break into an offline faction's buildings or outposts

@@ -372,6 +372,8 @@ public static partial class SaveCapture
 
             ModPlatoonSave.Write(platoon.Record, p);
             platoon.Record.Bools["campaign"] = p.Campaign is not null;
+            if (p.RaidReinforcement) platoon.Record.Floats[RaidRetirement.ReleaseKey] = (float)p.RaidReleaseHour;
+            else platoon.Record.Floats.Remove(RaidRetirement.ReleaseKey);
         }
     }
 
@@ -2510,7 +2512,7 @@ public static partial class SaveCapture
         {
             foreach (var p in _world.Platoons.All)
             {
-                bool standIn = p is { State: PlatoonState.Unloaded, Saved: null } && (p.Campaign is not null || p.ModSpawned);
+                bool standIn = p is { State: PlatoonState.Unloaded, Saved: null } && (p.Campaign is not null || p.ModSpawned || p.RaidReinforcement);
                 if (!standIn || p.Stored is { Members.Count: > 0 } || !Writable(p.Origin, p.Faction)) continue;
 
                 // The original's saver drops an unloaded declared-dead platoon (FUN_140372ef0).

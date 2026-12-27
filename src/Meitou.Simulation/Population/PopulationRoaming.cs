@@ -218,6 +218,8 @@ public sealed partial class PopulationSystem
 
         foreach (var p in _platoonBuffer)
         {
+            if (RaidRetirement.Due(world, p) && RetireRaidSquad(world, p, world.Grid, false)) continue;
+
             switch (p.State)
             {
                 case PlatoonState.Unloaded:
@@ -241,6 +243,35 @@ public sealed partial class PopulationSystem
                     break;
             }
         }
+    }
+
+    /// <summary>
+    /// The operator may skip the post-release wait. Preview uses the same eligibility and mod vetoes.
+    /// </summary>
+    internal (int Eligible, int Deferred) CleanupRaids(World world, bool preview)
+    {
+        int eligible = 0, deferred = 0;
+
+        // An operator may run before the first tick. Take one position index for the entire sweep.
+        var grid = world.NextGrid();
+        foreach (var p in world.Platoons.All.Where(RaidRetirement.Released).ToArray())
+        {
+            if (RetireRaidSquad(world, p, grid, preview)) eligible++;
+            else deferred++;
+        }
+
+        return (eligible, deferred);
+    }
+
+    /// <summary>
+    /// Remove through the regular platoon path so inventories, the save and removal observers agree.
+    /// </summary>
+    bool RetireRaidSquad(World world, Platoon p, SpatialGrid grid, bool preview)
+    {
+        if (OriginalKeeps(p) || !RaidRetirement.Safe(world, _data, p, grid) || DespawnVetoed(world, p)) return false;
+
+        if (!preview) Despawn(world, p);
+        return true;
     }
 
     /// <summary>

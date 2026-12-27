@@ -22,7 +22,12 @@ sealed class GameOptions
     /// <summary>
     /// Prevent hostile campaigns against offline factions.
     /// </summary>
-    public bool NoOfflineRaids { get; set; }
+    public bool NoOfflineRaids { get; set; } = Simulation.ServerScaling.Default.NoOfflineRaids;
+
+    /// <summary>
+    /// Server-wide hostile campaign limit.
+    /// </summary>
+    public int RaidBudget { get; set; } = Simulation.ServerScaling.Default.RaidBudget;
 
     /// <summary>
     /// Prevent NPCs from breaking into offline factions' buildings, gates or walls (<c>--no-offline-break-ins</c>, default on;
@@ -1080,7 +1085,8 @@ sealed class GameOptions
           --freeze-offline           Suspend offline factions and protect their characters and buildings.
           --local-raid-spawns [on|off]  Spawn raids outside player outposts after the countdown (default on in clans only).
           --raid-scaling <outposts|tier|off>  Clans: scale raid size by outpost count (default), by target tier or leave it unchanged.
-          --no-offline-raids         Prevent hostile campaigns against offline factions.
+          --raid-budget <n>          Maximum concurrent raids across the server (default 20, 0 queues all).
+          --no-offline-raids [on|off]  Prevent hostile campaigns against offline factions (default on).
           --no-offline-break-ins [on|off]  Clans: stop NPCs breaking into offline clans' bases (default on).
           --no-offline-war           with --server: prevent declaring war on offline human factions
           --offline-cages-open       with --server: an offline clan's locked cages, poles and peelers do not hold other clans' player characters
@@ -1513,8 +1519,14 @@ sealed class GameOptions
             case "--raid-scaling":
                 g.RaidScaling = ParseRaidScaling(Next());
                 break;
+            case "--raid-budget":
+                if (!int.TryParse(Next(), out int budget) || budget < 0)
+                    throw new ArgumentException("--raid-budget must be a nonnegative integer");
+
+                g.RaidBudget = budget;
+                break;
             case "--no-offline-raids":
-                g.NoOfflineRaids = true;
+                g.NoOfflineRaids = !HasOptionalValue(args, i) || ParseOnOff(Next(), a);
                 break;
             case "--no-offline-break-ins":
                 g.NoOfflineBreakIns = !HasOptionalValue(args, i) || ParseOnOff(Next(), a);
@@ -2173,6 +2185,7 @@ sealed class GameOptions
         {
             FreezeOffline = FreezeOffline,
             NoOfflineRaids = NoOfflineRaids,
+            RaidBudget = RaidBudget,
             NoOfflineBreakIns = NoOfflineBreakIns,
             LocalRaidSpawnsOverride = LocalRaidSpawns,
             RaidScaling = RaidScaling,

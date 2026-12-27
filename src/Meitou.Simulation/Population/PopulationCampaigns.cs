@@ -162,6 +162,11 @@ public sealed class CampaignInstance
 public sealed class CampaignRequest
 {
     /// <summary>
+    /// Stable within the attacker's queue, even after earlier requests leave or a save reloads.
+    /// </summary>
+    internal int RequestId { get; init; }
+
+    /// <summary>
     /// The FACTION_CAMPAIGN it starts.
     /// </summary>
     public required string CampaignId { get; init; }
@@ -271,6 +276,11 @@ public sealed class WarManager
     /// Requests queued since the world began (keys their delay rolls; not saved).
     /// </summary>
     internal int Queued { get; set; }
+
+    /// <summary>
+    /// Next operator-visible request number. Separate from the random delay sequence and active campaign ids.
+    /// </summary>
+    internal int NextRequestId { get; set; }
 
     /// <summary>
     /// The original schedule (-1) belongs to the first player. Each additional clan has its own schedule with this faction.
@@ -809,7 +819,7 @@ public sealed partial class PopulationSystem : IStateHashed
     /// </summary>
     void StartTerritorial(World world, WarManager m, CampaignData campaign, CampaignTown target, CampaignTown home, int player, double now)
     {
-        if (!LocalRaid(world, campaign, target))
+        if (!LocalRaid(world, campaign, target) && !RaidOperations.Full(world, this, campaign, player))
         {
             Start(world, m, campaign, target, home, now);
             return;
@@ -1415,7 +1425,11 @@ public sealed partial class PopulationSystem : IStateHashed
 
         var around = LeaderPlatoon(world, inst) is { } lead ? lead.Position : SiteCentre(town);
         var squadTemplate = SquadTemplate.From(_data.Db.Find(chosen)!);
-        if (NewSquad(world, inst, squadTemplate, town, around, next) is { } p) Join(world, inst, p, leads: false);
+        if (NewSquad(world, inst, squadTemplate, town, around, next) is not { } p) return;
+
+        // Only new reinforcements, never the special leader or an existing squad drafted from the world.
+        p.RaidReinforcement = world.Settings.Server is not null && RaidOperations.IsRaid(world, this, c, inst.Enemy);
+        Join(world, inst, p, leads: false);
     }
 
     /// <summary>
@@ -1582,6 +1596,8 @@ public sealed partial class PopulationSystem : IStateHashed
     {
         p.Campaign = null;
         p.CampaignGoal = null;
+        if (p.RaidReinforcement) p.RaidReleaseHour = world.GameHours;
+
         if (world.Squads.Find(p.SquadId) is { } assaulting)
         {
             assaulting.War = WarTargets.None;
@@ -1633,13 +1649,38 @@ public sealed partial class PopulationSystem : IStateHashed
     }
 
     /// <summary>
+    /// An explicit operator request uses the named attacker without consuming dialogue triggers or bypassing the normal start checks.
+    /// </summary>
+    internal CampaignRequest? QueueRaid(World world, WarManager war, CampaignData campaign, CampaignTown target, float hours)
+    {
+        if (!OutpostRaid(world, campaign, target) || !WorldStatesPass(world, campaign, target)) return null;
+
+        int enemy = target.Owner(world, _data);
+        if (world.Offline.RaidBlocked(enemy) || !war.CanQueue(world, campaign.Id, target, enemy, checkActive: true, mark: false)) return null;
+
+        var home = NearestOwnTown(war.Faction, CentreOf(world, target));
+        if (home.IsNone) return null;
+
+        EnqueueCampaign(world, war, campaign, target, home, enemy, world.GameHours, world.GameHours + hours);
+        return war.Requests[^1];
+    }
+
+    /// <summary>
     /// Keep a scripted countdown. Give an immediate local raid the time it would otherwise spend marching.
     /// </summary>
     void EnqueueCampaign(World world, WarManager to, CampaignData c, CampaignTown target, CampaignTown home, int enemy, double now, double due)
     {
         if (due <= now && LocalRaid(world, c, target)) due = now + RaidTravelHours(world, c, home, target);
 
-        to.Requests.Add(new CampaignRequest { CampaignId = c.Id, Enemy = enemy, Due = due, Target = target, Home = home });
+        to.Requests.Add(new CampaignRequest
+        {
+            RequestId = to.NextRequestId++,
+            CampaignId = c.Id,
+            Enemy = enemy,
+            Due = due,
+            Target = target,
+            Home = home,
+        });
         to.Know(c.Id);
     }
 
@@ -1818,6 +1859,9 @@ public sealed partial class PopulationSystem : IStateHashed
         }
 
         if (!WorldStatesPass(world, c, r.Target)) return true;
+
+        // Waiting for capacity is not a failed gathering and never spends a retry.
+        if (RaidOperations.Full(world, this, c, r.Enemy)) return false;
 
         var result = Start(world, m, c, r.Target, r.Home, now);
         return result != StartResult.Weak || ++r.Tries > 100;
@@ -2215,7 +2259,7 @@ public sealed partial class PopulationSystem : IStateHashed
     /// <summary>
     /// A campaign enters its final phase and reports its outcome if it is a raid on a player town.
     /// </summary>
-    static void EndRaid(World world, CampaignData campaign, CampaignInstance instance, double now, RaidOutcome outcome)
+    internal static void EndRaid(World world, CampaignData campaign, CampaignInstance instance, double now, RaidOutcome outcome)
     {
         instance.Phase = 2;
         instance.PhaseStart = now;
@@ -2893,12 +2937,13 @@ public sealed partial class PopulationSystem : IStateHashed
     /// </summary>
     void HashWars(ref StateHasher h)
     {
-        if (_wars is null || !_wars.Any(m => m.NextId > 0 || m.Requests.Count > 0)) return;
+        if (_wars is null || !_wars.Any(m => m.NextId > 0 || m.NextRequestId > 0 || m.Requests.Count > 0)) return;
 
         h.Add(_warCursor);
         foreach (var m in _wars)
         {
             h.Add(m.NextId);
+            if (m.NextRequestId > 0) h.Add(m.NextRequestId);
             h.Add(m.UpdateTime);
             foreach (var known in m.Known) known.HashClanStarts(ref h);
 
@@ -2938,6 +2983,7 @@ public sealed partial class PopulationSystem : IStateHashed
             h.Add(m.Requests.Count);
             foreach (var r in m.Requests)
             {
+                h.Add(r.RequestId);
                 h.Add(Rng.StableHash(r.CampaignId));
                 h.Add(r.Due);
                 h.Add(r.Tries);

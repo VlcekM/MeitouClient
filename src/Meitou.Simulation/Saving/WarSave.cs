@@ -87,6 +87,7 @@ internal static class WarSave
             if (war.Floats.TryGetValue("updatetime", out float update)) m.UpdateTime = update;
 
             m.NextId = war.Ints.GetValueOrDefault("fwc id");
+            m.NextRequestId = war.Ints.GetValueOrDefault("meitou next request");
             var leaders = new Dictionary<CampaignInstance, int>();
 
             // saves before the stamp was per platoon: every platoon starts there, and those carrying nobody drop it
@@ -188,8 +189,11 @@ internal static class WarSave
             int enemy = data.FactionIndex(war.Strings.GetValueOrDefault($"req enemysid{i}", ""));
             if (population.CampaignOf(id) is null || enemy < 0) continue;
 
+            int requestId = war.Ints.GetValueOrDefault($"meitou req id{i}", m.NextRequestId);
+            m.NextRequestId = Math.Max(m.NextRequestId, requestId + 1);
             m.Requests.Add(new CampaignRequest
             {
+                RequestId = requestId,
                 CampaignId = id,
                 Enemy = enemy,
                 Due = war.Floats.GetValueOrDefault($"req time{i}"),
@@ -358,10 +362,12 @@ internal static class WarSave
         {
             int old = war.Ints.GetValueOrDefault("num requests");
             war.Ints["num requests"] = m.Requests.Count;
+            war.Ints["meitou next request"] = m.NextRequestId;
 
             for (int i = 0; i < m.Requests.Count; i++)
             {
                 var r = m.Requests[i];
+                war.Ints[$"meitou req id{i}"] = r.RequestId;
                 war.Strings[$"req sid{i}"] = r.CampaignId;
                 war.Strings[$"req enemysid{i}"] = FactionId(r.Enemy);
                 war.Floats[$"req time{i}"] = (float)r.Due;
@@ -370,7 +376,8 @@ internal static class WarSave
             }
 
             string[] strings = ["req sid", "req enemysid", RequestTargetOutpostKey, RequestHomeOutpostKey];
-            for (int i = m.Requests.Count; i < old; i++) Remove(war, i, strings, [], [], ["req targ", "req home"], ["req time"]);
+            for (int i = m.Requests.Count; i < old; i++)
+                Remove(war, i, strings, ["meitou req id"], [], ["req targ", "req home"], ["req time"]);
         }
 
         /// <summary>
