@@ -1601,16 +1601,20 @@ public sealed partial class CaptiveSystem(PopulationData data, CombatSystem? com
     }
 
     /// <summary>
-    /// Gives each eater of <see cref="_risers"/> still in the world order 35 on its meal (serial, after the job loop).
+    /// Gives each eater of <see cref="_risers"/> still in the world order 35 on its meal (serial, after the job loop), refreshing the eater's sense
+    /// of the rising meal first so <see cref="FleeSystem"/> does not see a stale KO count and drop the run on the same tick.
     /// </summary>
     void OrderRunsFromRisers(World world)
     {
         if (_risers.Count == 0) return;
 
         var flee = world.SystemOf<FleeSystem>();
+        var aggro = world.SystemOf<AggroSystem>();
         foreach (var (eater, meal) in _risers)
         {
-            if (flee is not null && world.Characters.TryResolveNext(eater, out int s)) flee.GiveRun(world, s, meal);
+            if (flee is null || !world.Characters.TryResolveNext(eater, out int s)) continue;
+            if (aggro is not null && world.Characters.TryResolveNext(meal, out int m)) aggro.SenseStanding(world, s, m);
+            flee.GiveRun(world, s, meal);
         }
 
         _risers.Clear();
@@ -1762,9 +1766,14 @@ public sealed partial class CaptiveSystem(PopulationData data, CombatSystem? com
         float rate = MedicalState.EatRate(cc.Stats?.Toughness ?? 0, cc.Stats?.Scale ?? 1);
         bool vampiric = table.TryResolveNext(j.Worker, out int w) && table.Cold(w)?.Race is { Vampiric: true };
 
-        // Each bite also sets playerWantsMeToGetUp (Character +0xec, FUN_140650370, Verified): a victim lying on, playing dead, gets up (staying low
-        // when sneaking, docs/game/ragdolls.md "Staying low").
-        if (medical.PlayingDead) medical.StandUp(Orders.Has(cc, CharacterOrders.Sneak));
+        // Each bite also sets playerWantsMeToGetUp (Character +0xec, FUN_140650370, Verified): queued for BodySystem's next tick so waking runs
+        // before CombatSystem.BeforeAct, AnimationSystem.Act, CaptiveSystem.SlowWorld and RagdollSystem.SlowWorld instead of mid-SlowWorld.
+        if (medical.Unconscious && !medical.Dead)
+        {
+            bool stayLow = Orders.Has(cc, CharacterOrders.Sneak);
+            if (world.SystemOf<BodySystem>() is not null) medical.RequestStandUp(stayLow);
+            else if (medical.PlayingDead) medical.StandUp(stayLow);
+        }
         HealthObservers.Before(world, c);
         bool eaten = medical.BeingEaten(rate, dt, ctx, data.BodyOptions.Dismemberment != Dismemberment.Never, events, vampiric);
         HealthObservers.After(world, c, HealthChangeKind.Eaten);

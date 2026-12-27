@@ -245,6 +245,9 @@ public sealed class BodySystem(GameConstants constants, BodyOptions? options = n
                 continue;
 
             // One playing dead looks again whether it is safe on its periodic turns, whose posture block chooses it (FUN_1405d00b0, Verified).
+            // A pending wake from being eaten (Character +0xec playerWantsMeToGetUp) overrides isItSafeToGetUp so the character wakes instead of
+            // entering or staying in PlayingDead.
+            if (medical.PendingStandUp is not null) continue;
             if (medical.PlayingDead && was && !cold.PeriodicDue)
             {
                 _playDead[i] = true;
@@ -372,7 +375,11 @@ public sealed class BodySystem(GameConstants constants, BodyOptions? options = n
         HealthObservers.Before(world, i);
         world.PartMaxFilters.Apply(world, i, medical);
         bool knockedOut = medical.KnockedOut;
+        bool wasUnconscious = medical.Unconscious, wasPlayingDead = medical.PlayingDead;
+        bool wakeRequested = medical.TakePendingStandUp(out bool wakeStayLow);
+        if (wakeRequested && wasPlayingDead) medical.StandUp(wakeStayLow);
         medical.Tick(dt, ctx, events);
+        if (wakeRequested && wasUnconscious && !wasPlayingDead && !medical.Unconscious) medical.WokenLow = false;
         HealthObservers.After(world, i, HealthChangeKind.Body);
         cold.SwimSpeed = Speed.Swim(race, stats, medical, encumbrance);
         float dry = DryTopSpeed(world, i, cold, race, stats, medical, encumbrance);

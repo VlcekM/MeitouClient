@@ -101,6 +101,7 @@ static class BodyHash
         if (medical.PlayingDead) h.Add(0x446561);
         if (medical.KnockoutOver) h.Add(0x4B4F4F);
         if (medical.WokenLow is { } low) h.Add(low ? 0x576B31 : 0x576B30);
+        if (medical.PendingStandUp is { } stand) h.Add(stand ? 0x505331 : 0x505330);
         h.Add(medical.Wounds.Count);
         foreach (float w in medical.Wounds) h.Add(w);
     }

@@ -1374,6 +1374,56 @@ public sealed class AggroSystem(FactionRelations relations, AggroSettings? setti
     }
 
     /// <summary>
+    /// Refreshes <paramref name="looker"/>'s sense entry for <paramref name="target"/> once <paramref name="target"/> is no longer down (standing in
+    /// for the original's AI update running its sense pass right before <c>checkOrders</c>, <c>FUN_1405112b0</c>): clears a stale
+    /// <see cref="SenseTag.Ko"/> tag left over from when the target was unconscious and updates the counts so order 35 Running away does not see
+    /// <see cref="SenseBlock.Enemies"/> at 0 and pop immediately on a rising meal. Serial phases only.
+    /// </summary>
+    internal void SenseStanding(World world, int looker, int target)
+    {
+        var table = world.Characters;
+        var prev = table.Previous;
+        if (looker == target || (uint)looker >= (uint)_slots.Length || (uint)target >= (uint)table.HighWater || _slots[looker].Generation < 0
+            || !prev[looker].Alive || !prev[target].Alive || table.Cold(looker) is not { Medical: not null } cold
+            || table.Cold(target) is not { } tc || CharacterFacts.Down(tc) || tc.Medical is { Dead: true })
+            return;
+
+        if (Fades(world, looker, cold, world.Every(Settings.ScanEveryTicks))) return;
+
+        var b = _slots[looker].Senses;
+        int gen = prev[target].Generation;
+        int k = b is null ? -1 : b.IndexOf(target, gen);
+        if (k < 0)
+        {
+            Force(world, looker, target);
+            return;
+        }
+
+        var e = b!.EntryList[k];
+        if ((e.Tags & SenseTag.Ko) == 0) return;
+
+        var war = cold.SquadId >= 0 && world.Squads.Find(cold.SquadId) is { War.IsSet: true } assaulting ? assaulting.War : WarTargets.None;
+        LookScan(out var scan, world, looker, cold, war, MathF.Max(0, RangeOf(cold, Settings.SightRange)), null);
+        scan.FullTags = true;
+
+        bool wasAlly = (e.Tags & SenseTag.Ally) != 0;
+        var at = prev[target].Position;
+        e.Seen = true;
+        e.Tick = world.Tick;
+        e.Place = at;
+        e.Tags = TagOf(ref scan, ref e, target, tc, at);
+        b.EntryList[k] = e;
+        Count(ref scan, e, tc);
+
+        if (wasAlly && b.AlliesDown > 0) b.AlliesDown--;
+        if ((e.Tags & SenseTag.Ally) != 0)
+        {
+            if (tc.Medical is { Incapacitated: false, Prone: false, Dead: false }) b.Allies++;
+            else b.AlliesDown++;
+        }
+    }
+
+    /// <summary>
     /// <c>FUN_1405cb0a0</c>'s threat (<b>Verified</b>: it appends the target to the AI's <c>+0x78</c> list, SensoryData <c>+0x50</c>, the threats
     /// list, and forces the sense): <paramref name="target"/> is sensed by <paramref name="looker"/> (<see cref="Force"/>) and pushed
     /// (<see cref="SenseBlock.Pushed"/>): the original's next logic tick takes its immediate-threat flag from the list (<c>FUN_1404378f0</c>) and
