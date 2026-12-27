@@ -855,6 +855,10 @@ which its next update (`FUN_14050d920` → `FUN_14050d7d0`) consumes by dropping
   only scores above 0 among the candidates, and the pick (`FUN_140510650`) walks them from the best down, keeping the current goal when it comes to it and else planning the
   candidate over the fight; `numEnemies` still counts enemies no longer seen or heard (entries not yet decayed), which the finders skip. Meitou: the goal's own fight ends by the no-choice rule above; in the ticks before
   that end (a swing or a reaction running) `AiSystem.FightFactor` keeps a running attack goal by the enemy count only while its fight has a target, else by its finder.
+  The goals bound to a place, 144 (1.3 x the home town's radius) and 34 (the looker's current town), go by their finder alone (`AiSystem.BoundToPlace`): their finders
+  need no enemy seen or heard now, and an enemy that has left the place scores 0, so the chooser's next goal takes the guard back. A 144 without a home town has no such
+  place, and its finder `FUN_14059fa70` takes only an enemy seen or heard now. **Observed** (Meitou, headless, Heng, a
+  thief running east): with the enemy count its gate guards on 144 ran after the thief to 7500 from the town's centre (1.3 x the radius is 3250), its crime timer long out (#3985).
 - **Path chase give-up** (`ChaseMode`, a base of `Task_MeleeAttack` at task `+0x78`): checked only while the fight is in
   state 11, the path chase that `CombatClassAI::vfunc_9` enters from state 10 when the navmesh line to the target is
   blocked, the two are in different places, or the 2 s chase timer runs ([Combat stance](#combat-stance)). Any other
