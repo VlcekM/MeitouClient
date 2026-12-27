@@ -1054,9 +1054,15 @@ internal sealed unsafe class GiScene : IDisposable
             _foliageBlockCompactSeen = _foliageCompactionVersion;
         }
 
-        var shift = _foliageOrigin - Origin;
         int reserved = DynamicReserve + Math.Min(_farObjects.Count, ObjectReserve);
-        int count = Math.Min(_foliageBlock.Count, Math.Max(0, MaxInstances - _instances.Count - reserved));
+        int count = FoliageRoom(_foliageBlock.Count, _instances.Count, MaxInstances, reserved);
+        if (count == 0)
+        {
+            SunChanges.ClearFoliage();
+            return;
+        }
+
+        var shift = _foliageOrigin - Origin;
         int start = _instances.Count;
         CollectionsMarshal.SetCount(_instances, start + count);
         var dstInst = CollectionsMarshal.AsSpan(_instances).Slice(start, count);
@@ -1120,6 +1126,12 @@ internal sealed unsafe class GiScene : IDisposable
         else SunChanges.ClearFoliage();
         if (Casters) FadeFoliage(start, count, firstRecord, foliage);
     }
+
+    /// <summary>
+    /// The foliage instances that still fit in the top-level structure ahead of the dynamic reserve (0 when near objects already filled it).
+    /// </summary>
+    internal static int FoliageRoom(int blockCount, int instanceCount, int maxInstances, int reserved) =>
+        Math.Min(blockCount, Math.Max(0, maxInstances - instanceCount - reserved));
 
     /// <summary>
     /// Refreshes this frame's bindless textures once per unique mesh in <see cref="_foliageMeshes"/> and hashes their active indices so
@@ -2112,7 +2124,7 @@ internal sealed unsafe class GiScene : IDisposable
         float gatherRange = FoliageGatherRange(Casters, Range, foliage);
         bool casters = Casters;
         float angle = CasterAngle;
-        int room = MaxInstances - ObjectReserve - (casters ? SmallFoliageInstances : 0) - DynamicReserve;
+        int room = Math.Max(0, MaxInstances - ObjectReserve - (casters ? SmallFoliageInstances : 0) - DynamicReserve);
         bool sortTop = !_foliageComplete;
         int extra = sortTop ? 2048 : 0;
         ulong stamp = foliage.RayStamp(anchor, gatherRange);

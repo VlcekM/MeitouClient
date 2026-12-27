@@ -333,6 +333,16 @@ internal sealed class MeitouAtlas : IDisposable
     /// </summary>
     public AtlasRegion PortraitEaten { get; }
 
+    /// <summary>
+    /// Vanilla Kenshi imprisoned squad portrait overlay (<c>Kenshi_PortraitImage</c> <c>FrontOverlay/Prison</c>).
+    /// </summary>
+    public AtlasRegion PortraitPrison { get; }
+
+    /// <summary>
+    /// Vanilla Kenshi enslaved squad portrait overlay (<c>Kenshi_PortraitImage</c> <c>FrontOverlay/Slave</c>).
+    /// </summary>
+    public AtlasRegion PortraitSlave { get; }
+
     #endregion
 
     #region Construction
@@ -420,6 +430,10 @@ internal sealed class MeitouAtlas : IDisposable
         if (!PortraitBgHurt.Valid) PortraitBgHurt = Region(w, h, 392, 335, 60, 60);
         PortraitEaten = ImageSetRegion(resources, w, h, "Kenshi_PortraitImage", "FrontOverlay", "Eaten");
         if (!PortraitEaten.Valid) PortraitEaten = Region(w, h, 808, 88, 122, 131);
+        PortraitPrison = ImageSetRegion(resources, w, h, "Kenshi_PortraitImage", "FrontOverlay", "Prison");
+        if (!PortraitPrison.Valid) PortraitPrison = Region(w, h, 268, 262, 122, 131);
+        PortraitSlave = ImageSetRegion(resources, w, h, "Kenshi_PortraitImage", "FrontOverlay", "Slave");
+        if (!PortraitSlave.Valid) PortraitSlave = Region(w, h, 146, 262, 122, 131);
 
         var ribCrop = BuildRibCageTexture(image, resources, out var ribHoles);
         if (ribCrop is not null)
