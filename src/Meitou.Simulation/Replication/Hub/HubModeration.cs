@@ -466,7 +466,7 @@ sealed class HubModeration(HubSettings settings, HubReplies replies)
     public List<HostPlayer> Players(World world, IReadOnlyList<HubClient> clients)
     {
         var players = new List<HostPlayer>();
-        foreach (var seat in world.Players.Seats.Where(s => s.Id >= 1))
+        foreach (var seat in world.Players.Seats.Where(s => s.Id >= 1 && !s.Retired))
         {
             var holder = clients.FirstOrDefault(c => c.Seat == seat);
             string login = holder?.PlayerId ?? seat.PlayerId ?? "";

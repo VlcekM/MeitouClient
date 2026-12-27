@@ -163,7 +163,7 @@ internal sealed class FactionViewCache(World world)
         var seats = world.Players.Seats;
         if (SeatsMatch(seats)) return _seats;
 
-        return _seats = [.. seats.Select(SeatOf)];
+        return _seats = [.. seats.Where(static s => !s.Retired).Select(SeatOf)];
     }
 
     /// <summary>
@@ -183,12 +183,14 @@ internal sealed class FactionViewCache(World world)
     /// </summary>
     bool SeatsMatch(IReadOnlyList<PlayerSeat> seats)
     {
-        if (seats.Count != _seats.Count) return false;
-
+        int shown = 0;
         for (int i = 0; i < seats.Count; i++)
         {
-            var cur = _seats[i];
             var seat = seats[i];
+            if (seat.Retired) continue;
+            if (shown >= _seats.Count) return false;
+
+            var cur = _seats[shown++];
             if (cur.Seat != seat.Id || cur.Faction != seat.Faction.Index || cur.Away != seat.Away
                 || cur.HideName != seat.HideName || cur.VoiceMuted != seat.VoiceMuted || cur.PlayerName != seat.PlayerName
                 || cur.Role != seat.Faction.Roles.RoleOf(seat.MemberKey))
@@ -197,7 +199,7 @@ internal sealed class FactionViewCache(World world)
             }
         }
 
-        return true;
+        return shown == _seats.Count;
     }
 
     /// <summary>

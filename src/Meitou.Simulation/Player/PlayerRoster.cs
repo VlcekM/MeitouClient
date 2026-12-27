@@ -934,6 +934,20 @@ public sealed class PlayerRoster
     }
 
     /// <summary>
+    /// Replaces <paramref name="oldPlayerId"/>'s binding with <paramref name="newPlayerId"/> on <paramref name="faction"/> without touching
+    /// <see cref="PlayerFaction.Roles"/> (used when transferring an account's membership and roles together).
+    /// </summary>
+    internal void ReplaceBinding(string oldPlayerId, string newPlayerId, PlayerFaction faction)
+    {
+        _bindings.RemoveAll(b => b.PlayerId == newPlayerId);
+        int at = _bindings.FindIndex(b => b.PlayerId == oldPlayerId);
+        if (at < 0) _bindings.Add((newPlayerId, faction));
+        else _bindings[at] = (newPlayerId, faction);
+
+        Membership++;
+    }
+
+    /// <summary>
     /// Forgets the binding of <paramref name="playerId"/> and their role in that faction: they next join as a new player.
     /// </summary>
     internal void Unbind(string playerId)
@@ -974,6 +988,7 @@ public sealed class PlayerRoster
         var index = new SeatIndex(Membership, [], []);
         foreach (var seat in _seats)
         {
+            if (seat.Retired) continue;
             if (!index.ByFaction.TryGetValue(seat.Faction, out var playing)) index.ByFaction[seat.Faction] = playing = [];
 
             playing.Add(seat);

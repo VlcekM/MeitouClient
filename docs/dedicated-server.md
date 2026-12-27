@@ -310,8 +310,12 @@ frame thread. The web console runs the same commands:
   member not seated since the load is listed without a name; a vacant clan says `no members`
 - `givefaction <player|identity> <clan id|name|player>`: gives a faction no present player plays to a seated player or a waiting guest, as the host's
   **Give** does ([recovery](replication.md#identity)); quote names with spaces
+- `rebind <old-player|identity> <new-player|identity> [--drop-new]`: transfers an offline or lost account's faction membership, owner/leader role,
+  squad control lists and character return-rights onto a new identity, working even when teammates are online and whether either player is seated or
+  not; `--drop-new` also removes the new account's temporary solo clan and its characters
 - `recoverowner <player|identity>`: makes a connected player the owner of their faction, as the host's **Make owner**; the old owner becomes a leader
 - `clan rename <clan id|name|player> <new name...>`: renames a player faction, under the faction tab's name rules
+- `clan add <player|identity> <clan id|name|player>`: moves or binds a player into an existing clan, even when other members of that clan are online
 - `clan kick <player|identity>`: removes a member, the owner too (another member then owns it), never the only one. A member with a seat, present
   or away, moves to a new clan as the owner's kick does it; one not seated since the load only loses their binding and joins as a new player, their
   characters staying
