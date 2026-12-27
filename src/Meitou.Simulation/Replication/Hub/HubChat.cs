@@ -337,7 +337,7 @@ sealed class HubChat(HubSettings settings, HubModeration moderation, HubStats st
     #region Audience
 
     /// <summary>
-    /// The seated clients a message of <paramref name="seat"/> on <paramref name="channel"/> reaches: every one (Global and Trade), those whose seat
+    /// The seated clients a message of <paramref name="seat"/> on <paramref name="channel"/> reaches: every one (Global), those whose seat
     /// plays the sender's faction (Faction), or those whose faction has a living character within <see cref="HubSettings.ChatLocalRadius"/> of the
     /// speaker (Local; the camera does not count). The sender is among them on every channel.
     /// </summary>
@@ -347,7 +347,6 @@ sealed class HubChat(HubSettings settings, HubModeration moderation, HubStats st
         var seated = Seated(clients);
         return channel switch
         {
-            ChatChannel.Trade => [.. seated],
             ChatChannel.Faction => [.. seated.Where(c => c.Seat!.Faction.Index == seat.Faction.Index)],
             ChatChannel.Coalition => CoalitionAudience(world, seat, seated),
             ChatChannel.Local => LocalAudience(world, speaker!, seated),

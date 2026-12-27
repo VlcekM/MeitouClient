@@ -313,8 +313,7 @@ static class MultiplayerLayouts
         string tabs = string.Concat(
             Button(FaithfulChatPanel.TabAll, 0.02, 0.03, 0.09, 0.14),
             Button(FaithfulChatPanel.TabGlobal, 0.12, 0.03, 0.12, 0.14),
-            Button(FaithfulChatPanel.TabTrade, 0.25, 0.03, 0.11, 0.14),
-            Button(FaithfulChatPanel.TabLocal, 0.37, 0.03, 0.11, 0.14),
+            Button(FaithfulChatPanel.TabLocal, 0.25, 0.03, 0.11, 0.14),
             Button(FaithfulChatPanel.TabFaction, 0.37, 0.03, 0.12, 0.14),
             Button(FaithfulChatPanel.TabCoalition, 0.50, 0.03, 0.14, 0.14),
             Button(FaithfulChatPanel.CustomTabPrefix + "0", 0.02, 0.03, 0.12, 0.14),

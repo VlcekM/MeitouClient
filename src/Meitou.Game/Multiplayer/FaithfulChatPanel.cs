@@ -19,7 +19,7 @@ sealed class FaithfulChatPanel(PlayerInterface player)
     /// The panel's, the lines', the typing line's, the channel tab buttons', the toggle/resize controls', and the channels popup's widget names.
     /// </summary>
     internal const string RootName = "ChatPanel", LinesBox = "ChatLines", InputBox = "ChatInput",
-        TabAll = "ChatTabAll", TabGlobal = "ChatTabGlobal", TabTrade = "ChatTabTrade", TabLocal = "ChatTabLocal", TabFaction = "ChatTabFaction",
+        TabAll = "ChatTabAll", TabGlobal = "ChatTabGlobal", TabLocal = "ChatTabLocal", TabFaction = "ChatTabFaction",
         TabCoalition = "ChatTabCoalition", CustomTabPrefix = "ChatTabCustom", ChannelsButton = "ChatChannelsButton",
         MuteVoiceToggle = "ChatMuteVoice", ToggleButton = "ChatToggleButton", ResizeGrip = "ChatResizeGrip",
         SuggestionsRoot = "ChatSuggestions", SuggestionsBox = "ChatSuggestionsText",
@@ -58,7 +58,6 @@ sealed class FaithfulChatPanel(PlayerInterface player)
     [
         (TabAll, null),
         (TabGlobal, ChatTopic.Global),
-        (TabTrade, ChatTopic.Trade),
         (TabLocal, ChatTopic.Local),
         (TabFaction, ChatTopic.Faction),
         (TabCoalition, ChatTopic.Coalition),
@@ -314,7 +313,7 @@ sealed class FaithfulChatPanel(PlayerInterface player)
     #region Layout and binding
 
     static bool IsInteractive(string name) =>
-        name is TabAll or TabGlobal or TabTrade or TabLocal or TabFaction or TabCoalition
+        name is TabAll or TabGlobal or TabLocal or TabFaction or TabCoalition
             or ChannelsButton or MuteVoiceToggle or ToggleButton or ResizeGrip
         || name.StartsWith(CustomTabPrefix, StringComparison.Ordinal);
 

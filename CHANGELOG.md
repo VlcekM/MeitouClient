@@ -10,7 +10,7 @@ than inline `Category:` prefixes.
 ### Multiplayer
 
 - Added private in-game admin tickets with optional Discord alerts and a Tinfist moderation relay.
-- Added multiplayer chat channel shortcuts and private whispers.
+- Added multiplayer chat channel shortcuts and private whispers, and removed the global Trade chat channel.
 - Added an optional separate audio output device for proximity voice chat and a slider to muffle proximity voice across building walls.
 - Added a server join queue UI instead of a full-server error, and a 5-second countdown confirmation before restarting a clan.
 - Capped clan outpost build buffers, resolved overlapping limits and showed nearby build restrictions.

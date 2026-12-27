@@ -343,7 +343,6 @@ sealed class ChatLog(Action<string> announce)
     /// </summary>
     public static string ChannelName(ChatChannel channel) => channel switch
     {
-        ChatChannel.Trade => Loc.Tr("Trade"),
         ChatChannel.Local => Loc.Tr("Local"),
         ChatChannel.Faction => Loc.Tr("Faction"),
         ChatChannel.Coalition => Loc.Tr("Coalition"),

@@ -13,7 +13,7 @@ sealed class HubChatChannels(HubSettings settings, HubModeration moderation) : I
 {
     static readonly HashSet<string> ReservedNames = new(StringComparer.OrdinalIgnoreCase)
     {
-        "all", "global", "trade", "local", "faction", "coalition", "whisper", "server",
+        "all", "global", "local", "faction", "coalition", "whisper", "server",
     };
 
     const int ActionBurst = 20;

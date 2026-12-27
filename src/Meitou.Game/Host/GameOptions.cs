@@ -2110,7 +2110,7 @@ sealed class GameOptions
     }
 
     /// <summary>
-    /// <c>--chat-translation-channels</c>: comma-separated channel names (global, trade, local, faction, coalition, custom).
+    /// <c>--chat-translation-channels</c>: comma-separated channel names (global, local, faction, coalition, custom).
     /// </summary>
     internal static IReadOnlySet<Simulation.Replication.Protocol.ChatChannel> ParseChatTranslationChannels(string value)
     {

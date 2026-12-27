@@ -13723,10 +13723,6 @@ msgid "Global"
 msgstr "全体"
 
 msgctxt "admin"
-msgid "Trade"
-msgstr "取引"
-
-msgctxt "admin"
 msgid "Faction"
 msgstr "勢力"
 
@@ -16032,8 +16028,8 @@ msgstr "使い方: /r メッセージ"
 msgid "Faction chat requires another player in your faction."
 msgstr "派閥チャットを使うには同じ派閥に他のプレイヤーが必要です。"
 
-msgid "/g (/a), /t, /l, /f, /c switch to Global, Trade, Local, Faction, or Coalition chat (add text to send directly)."
-msgstr "/g (/a)、/t、/l、/f、/c でグローバル・取引・ローカル・派閥・同盟チャットに切り替えます（文章を続けると直接送信）。"
+msgid "/g (/a), /l, /f, /c switch to Global, Local, Faction, or Coalition chat (add text to send directly)."
+msgstr "/g (/a)、/l、/f、/c でグローバル・ローカル・派閥・同盟チャットに切り替えます（文章を続けると直接送信）。"
 
 msgid "/w player message whispers a player privately; /r message replies to the last whisper."
 msgstr "/w プレイヤー名 メッセージ で個別にささやきます。/r メッセージ で最後のささやきに返信します。"

@@ -8,7 +8,6 @@ namespace Meitou.Game.Multiplayer;
 internal readonly record struct ChatTopic(ChatChannel Channel, ushort CustomId = 0)
 {
     public static readonly ChatTopic Global = new(ChatChannel.Global);
-    public static readonly ChatTopic Trade = new(ChatChannel.Trade);
     public static readonly ChatTopic Local = new(ChatChannel.Local);
     public static readonly ChatTopic Faction = new(ChatChannel.Faction);
     public static readonly ChatTopic Coalition = new(ChatChannel.Coalition);

@@ -127,11 +127,6 @@ static class ChatInk
     }
 
     /// <summary>
-    /// The Trade channel's tag (turquoise, distinct from Global's beige and Local's green).
-    /// </summary>
-    const string TradeTag = "0.35 0.82 0.78";
-
-    /// <summary>
     /// The Local channel's tag (saturated green, distinct from Global's beige).
     /// </summary>
     const string LocalTag = "0.36 0.84 0.42";
@@ -183,7 +178,6 @@ static class ChatInk
     public static string Tag(ChatChannel? channel) => channel switch
     {
         null => PlayerInterface.BadBrightColour,
-        ChatChannel.Trade => TradeTag,
         ChatChannel.Local => LocalTag,
         ChatChannel.Faction => FactionTag,
         ChatChannel.Coalition => CoalitionTag,

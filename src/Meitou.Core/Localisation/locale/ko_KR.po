@@ -13723,10 +13723,6 @@ msgid "Global"
 msgstr "전체"
 
 msgctxt "admin"
-msgid "Trade"
-msgstr "거래"
-
-msgctxt "admin"
 msgid "Faction"
 msgstr "세력"
 
@@ -16032,8 +16028,8 @@ msgstr "사용법: /r 메시지"
 msgid "Faction chat requires another player in your faction."
 msgstr "세력 채팅은 같은 세력에 다른 플레이어가 있어야 합니다."
 
-msgid "/g (/a), /t, /l, /f, /c switch to Global, Trade, Local, Faction, or Coalition chat (add text to send directly)."
-msgstr "/g (/a), /t, /l, /f, /c로 전체, 거래, 지역, 세력, 연합 채팅으로 전환합니다(내용을 함께 입력하면 바로 전송)."
+msgid "/g (/a), /l, /f, /c switch to Global, Local, Faction, or Coalition chat (add text to send directly)."
+msgstr "/g (/a), /l, /f, /c로 전체, 지역, 세력, 연합 채팅으로 전환합니다(내용을 함께 입력하면 바로 전송)."
 
 msgid "/w player message whispers a player privately; /r message replies to the last whisper."
 msgstr "/w 플레이어 메시지 로 귓속말을 보냅니다. /r 메시지 로 마지막 귓속말에 답장합니다."

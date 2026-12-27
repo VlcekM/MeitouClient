@@ -568,7 +568,6 @@ sealed class ChatBox(PlayerInterface player)
     {
         tabs.Add(null);
         if (IsTopicAvailable(ChatTopic.Global)) tabs.Add(ChatTopic.Global);
-        tabs.Add(ChatTopic.Trade);
         tabs.Add(ChatTopic.Local);
         if (IsTopicAvailable(ChatTopic.Faction)) tabs.Add(ChatTopic.Faction);
         if (IsTopicAvailable(ChatTopic.Coalition)) tabs.Add(ChatTopic.Coalition);
@@ -1044,7 +1043,7 @@ sealed class ChatBox(PlayerInterface player)
     }
 
     /// <summary>
-    /// Handles channel switch shortcuts (<c>/a</c>, <c>/g</c>, <c>/t</c>, <c>/l</c>, <c>/f</c>, <c>/c</c>) and private whisper commands
+    /// Handles channel switch shortcuts (<c>/a</c>, <c>/g</c>, <c>/l</c>, <c>/f</c>, <c>/c</c>) and private whisper commands
     /// (<c>/w</c>, <c>/whisper</c>, <c>/tell</c>, <c>/r</c>, <c>/reply</c>) on submit; returns true when consumed.
     /// </summary>
     bool TryHandleShortcutOrWhisper(string text, int lead, List<ChatItemLink>? links, ReplicaConnection? conn)
@@ -1189,7 +1188,7 @@ sealed class ChatBox(PlayerInterface player)
     }
 
     /// <summary>
-    /// Maps a channel switch slash command (<c>/a</c>, <c>/g</c>, <c>/t</c>, <c>/l</c>, <c>/f</c>, <c>/c</c> and full names) to its channel.
+    /// Maps a channel switch slash command (<c>/a</c>, <c>/g</c>, <c>/l</c>, <c>/f</c>, <c>/c</c> and full names) to its channel.
     /// </summary>
     static bool TryParseChannelShortcut(string cmd, out ChatChannel channel)
     {
@@ -1197,9 +1196,6 @@ sealed class ChatBox(PlayerInterface player)
         {
             case "/a" or "/all" or "/g" or "/global":
                 channel = ChatChannel.Global;
-                return true;
-            case "/t" or "/trade":
-                channel = ChatChannel.Trade;
                 return true;
             case "/l" or "/local":
                 channel = ChatChannel.Local;

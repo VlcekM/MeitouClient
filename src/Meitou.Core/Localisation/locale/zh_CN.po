@@ -14530,10 +14530,6 @@ msgid "Global"
 msgstr "全局"
 
 msgctxt "admin"
-msgid "Trade"
-msgstr "交易"
-
-msgctxt "admin"
 msgid "Faction"
 msgstr "派系"
 
@@ -16836,8 +16832,8 @@ msgstr "用法: /r 消息"
 msgid "Faction chat requires another player in your faction."
 msgstr "派系频道需要同派系中有其他玩家。"
 
-msgid "/g (/a), /t, /l, /f, /c switch to Global, Trade, Local, Faction, or Coalition chat (add text to send directly)."
-msgstr "/g (/a)、/t、/l、/f、/c 切换至全局、交易、本地、派系或联盟频道（后接内容可直接发送）。"
+msgid "/g (/a), /l, /f, /c switch to Global, Local, Faction, or Coalition chat (add text to send directly)."
+msgstr "/g (/a)、/l、/f、/c 切换至全局、本地、派系或联盟频道（后接内容可直接发送）。"
 
 msgid "/w player message whispers a player privately; /r message replies to the last whisper."
 msgstr "/w 玩家名 消息 向玩家发送私聊；/r 消息 回复上一条私聊。"

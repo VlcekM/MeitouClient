@@ -19,7 +19,7 @@ static class ChatHelp
         yield return Loc.Tr("@name pings that player (Tab completes the name).");
         yield return Loc.Tr("@location puts your camera's map position in the message.");
         yield return Loc.Tr("#text shouts your message.");
-        yield return Loc.Tr("/g (/a), /t, /l, /f, /c switch to Global, Trade, Local, Faction, or Coalition chat (add text to send directly).");
+        yield return Loc.Tr("/g (/a), /l, /f, /c switch to Global, Local, Faction, or Coalition chat (add text to send directly).");
         yield return Loc.Tr("/w player message whispers a player privately; /r message replies to the last whisper.");
         yield return Loc.Tr("/players opens the list of players.");
         yield return Loc.Tr("/motd shows the server's message of the day and Clans guide.");

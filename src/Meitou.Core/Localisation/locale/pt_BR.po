@@ -14147,10 +14147,6 @@ msgid "Global"
 msgstr "Global"
 
 msgctxt "admin"
-msgid "Trade"
-msgstr "Comércio"
-
-msgctxt "admin"
 msgid "Faction"
 msgstr "Facção"
 
@@ -16453,8 +16449,8 @@ msgstr "Uso: /r mensagem"
 msgid "Faction chat requires another player in your faction."
 msgstr "O chat de facção exige outro jogador na sua facção."
 
-msgid "/g (/a), /t, /l, /f, /c switch to Global, Trade, Local, Faction, or Coalition chat (add text to send directly)."
-msgstr "/g (/a), /t, /l, /f, /c mudam para Global, Comércio, Local, Facção ou Coalizão (adicione texto para enviar direto)."
+msgid "/g (/a), /l, /f, /c switch to Global, Local, Faction, or Coalition chat (add text to send directly)."
+msgstr "/g (/a), /l, /f, /c mudam para Global, Local, Facção ou Coalizão (adicione texto para enviar direto)."
 
 msgid "/w player message whispers a player privately; /r message replies to the last whisper."
 msgstr "/w jogador mensagem sussurra em privado para um jogador; /r mensagem responde ao último sussurro."
