@@ -114,7 +114,7 @@ internal sealed unsafe class GiScene : IDisposable
     /// changed as the eye moved: their shadows came and went (the user's "unstable blobs" on and round foliage). 32768 for the rest, and the traced
     /// grass's <see cref="TracedGrass.MaxInstances"/> on top.
     /// </summary>
-    public const int MaxInstances = 40960, MaxRecords = 131072;
+    public const int MaxInstances = 65536, MaxRecords = 196608;
 
     /// <summary>
     /// The objects' range the probes need (<see cref="Range"/>'s default; the traced sun takes it to the shadows' range).
@@ -143,9 +143,10 @@ internal sealed unsafe class GiScene : IDisposable
     public float FoliageRange { get; set; } = 4000;
 
     /// <summary>
-    /// The smallest bounding radius of foliage in the scene (0: no foliage).
+    /// The smallest bounding radius of foliage in the scene (0: no foliage), aligned with <see cref="FoliageSizes.LargeFrom"/> so large rocks and
+    /// trees are not demoted into the small-foliage budget.
     /// </summary>
-    public float FoliageMinSize { get; set; } = 150;
+    public float FoliageMinSize { get; set; } = FoliageSizes.LargeFrom;
 
     /// <summary>
     /// True (default; the bench's gi-top-reuse switch): the origin and the object set change in coarse steps and a top level whose instances are
@@ -252,10 +253,10 @@ internal sealed unsafe class GiScene : IDisposable
     const float TracedFoliageMinSize = 0.5f;
 
     /// <summary>
-    /// Instances kept for the small foliage and for the grass, and records the small foliage may leave free (a foliage block past the records is not
-    /// traced at all).
+    /// Instances kept for small foliage, grass, and far/near objects (preventing distant foliage from starving cliffblocks, towns, and landmarks),
+    /// and records kept free for objects and dynamic casters.
     /// </summary>
-    const int SmallFoliageInstances = 5000, GrassInstances = TracedGrass.MaxInstances, RecordsKept = 24000;
+    const int SmallFoliageInstances = 10000, GrassInstances = TracedGrass.MaxInstances, ObjectReserve = 8192, RecordsKept = 32000;
 
     /// <summary>
     /// Refits of the top level over moving characters before it is built again.
@@ -377,9 +378,15 @@ internal sealed unsafe class GiScene : IDisposable
     float _foliageAngle;
 
     /// <summary>
-    /// This frame's objects gathered by <see cref="WorldObjectRenderer.RayInstances"/> and those past <see cref="ProbeRange"/> (reused).
+    /// This frame's objects gathered by <see cref="WorldObjectRenderer.RayInstances"/> (reused).
     /// </summary>
-    readonly List<ObjectStreamer.Instance> _nearObjects = [], _farObjects = [];
+    readonly List<ObjectStreamer.Instance> _nearObjects = [];
+
+    /// <summary>
+    /// Objects past <see cref="ProbeRange"/> paired with their angular importance key (surface distance over radius, ascending), sorted before
+    /// insertion so large cliffblocks, landmarks, and nearer structures always claim TLAS slots first.
+    /// </summary>
+    readonly List<(ObjectStreamer.Instance Instance, float Key)> _farObjects = [];
 
     /// <summary>
     /// The device context the builds are recorded on.
@@ -948,9 +955,11 @@ internal sealed unsafe class GiScene : IDisposable
         for (int i = 0; i < nearSpan.Length; i++)
         {
             var inst = nearSpan[i];
-            if (Vector3.Distance(inst.Centre, selectionEye) - inst.Radius > ProbeRange + SelectionSnap)
+            float surfaceDist = Vector3.Distance(inst.Centre, selectionEye) - inst.Radius;
+            if (surfaceDist > ProbeRange + SelectionSnap)
             {
-                _farObjects.Add(inst);
+                float key = MathF.Max(surfaceDist, 0f) / MathF.Max(inst.Radius, 1f);
+                _farObjects.Add((inst, key));
                 continue;
             }
 
@@ -1036,8 +1045,8 @@ internal sealed unsafe class GiScene : IDisposable
         }
 
         var shift = _foliageOrigin - Origin;
-        int reserved = DynamicReserve;
-        int count = Math.Min(_foliageBlock.Count, MaxInstances - _instances.Count - reserved);
+        int reserved = DynamicReserve + Math.Min(_farObjects.Count, ObjectReserve);
+        int count = Math.Min(_foliageBlock.Count, Math.Max(0, MaxInstances - _instances.Count - reserved));
         int start = _instances.Count;
         CollectionsMarshal.SetCount(_instances, start + count);
         var dstInst = CollectionsMarshal.AsSpan(_instances).Slice(start, count);
@@ -1198,13 +1207,17 @@ internal sealed unsafe class GiScene : IDisposable
     }
 
     /// <summary>
-    /// The objects past <see cref="ProbeRange"/> (<see cref="_farObjects"/>), while room is left for the grass and the characters.
+    /// The objects past <see cref="ProbeRange"/> (<see cref="_farObjects"/>), sorted by angular size (largest/nearest on screen first) while room
+    /// is left for the grass and the characters.
     /// </summary>
     void AddFarObjects(WorldObjectRenderer objects, WorldLamps? lamps)
     {
+        if (_farObjects.Count > 1) _farObjects.Sort(static (a, b) => a.Key.CompareTo(b.Key));
+
         int room = MaxInstances - DynamicReserve;
-        foreach (var inst in _farObjects)
-            if (!TryAddObject(inst, objects, lamps, room)) break;
+        var farSpan = CollectionsMarshal.AsSpan(_farObjects);
+        for (int i = 0; i < farSpan.Length; i++)
+            if (!TryAddObject(farSpan[i].Instance, objects, lamps, room)) break;
     }
 
     /// <summary>
@@ -2089,7 +2102,7 @@ internal sealed unsafe class GiScene : IDisposable
         float gatherRange = FoliageGatherRange(Casters, Range, foliage);
         bool casters = Casters;
         float angle = CasterAngle;
-        int room = MaxInstances - 2048 - (casters ? SmallFoliageInstances : 0) - DynamicReserve;
+        int room = MaxInstances - ObjectReserve - (casters ? SmallFoliageInstances : 0) - DynamicReserve;
         bool sortTop = !_foliageComplete;
         int extra = sortTop ? 2048 : 0;
         ulong stamp = foliage.RayStamp(anchor, gatherRange);
@@ -2141,7 +2154,7 @@ internal sealed unsafe class GiScene : IDisposable
         var bigSpan = CollectionsMarshal.AsSpan(done.Big);
         for (int i = 0; i < bigSpan.Length; i++)
         {
-            if (_foliageBlock.Count >= done.Room) break;
+            if (_foliageBlock.Count >= done.Room || _foliageRecords.Count >= MaxRecords - RecordsKept) break;
             ref readonly var item = ref bigSpan[i];
             if (!item.Mesh.IsAlive) continue;
             AddFoliage(foliage, item.Mesh, in item.Transform, item.Sphere, TracedSunShaders.Foliage, item.Appeared);
