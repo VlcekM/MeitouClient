@@ -418,7 +418,7 @@ sealed class TitleMenu(PlayerInterface player)
             SaveSlotInfo? info = null;
             try
             {
-                info = SaveCatalog.ReadInfo(slot);
+                info = SaveCatalog.ReadInfo(slot, Multiplayer.PlayerKeyFile.KnownIdentity);
             }
             catch (Exception e) when (SaveCatalog.IsReadError(e))
             {

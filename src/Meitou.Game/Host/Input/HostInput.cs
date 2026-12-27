@@ -146,7 +146,7 @@ sealed class HostInput(GameHost host)
         }
 
         if (save) host.Saves.QuickSaveRequested = true;
-        if (actions.Pressed(InputAction.QuickLoad)) host.Saves.QuickLoadRequested = true;
+        if (actions.Pressed(InputAction.QuickLoad)) host.Player?.Frontend.QuickLoad(() => host.Saves.QuickLoadRequested = true);
     }
 
     /// <summary>

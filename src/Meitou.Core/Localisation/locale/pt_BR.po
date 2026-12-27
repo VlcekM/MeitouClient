@@ -16487,3 +16487,12 @@ msgstr "Tem certeza mesmo?"
 
 msgid "Are you really sure you want to restart your clan? This cannot be undone."
 msgstr "Tem certeza mesmo de que deseja reiniciar seu clã? Isso não pode ser desfeito."
+
+msgid "This is a multiplayer Clans game. Loading it here plays its first faction, not your own, which stays in the save. To go on with your faction, host it from the main menu."
+msgstr "Este é um jogo multijogador de Clãs. Se você o carregar aqui, joga com a primeira facção dele, não com a sua, que continua no jogo salvo. Para continuar com a sua facção, hospede-o pelo menu principal."
+
+msgid "The hosted game could not be saved when its server stopped."
+msgstr "Não foi possível salvar o jogo hospedado quando o servidor dele parou."
+
+msgid "The hosted game could not be saved when its server stopped. Its last save is {1}."
+msgstr "Não foi possível salvar o jogo hospedado quando o servidor dele parou. O último jogo salvo dele é {1}."

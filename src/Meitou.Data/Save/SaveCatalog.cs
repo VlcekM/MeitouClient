@@ -27,6 +27,12 @@ public sealed record SaveSlotInfo(string Version, string Faction, int Funds, int
     /// mods of <c>meitou-mods/environment.json</c>, a code mod named like a data mod counted once.
     /// </summary>
     public int ModCount { get; init; }
+
+    /// <summary>
+    /// Whether the faction, money and members are those of a clan the player has in the save (<see cref="SaveClans.ClanOfPlayer"/>), not the player
+    /// faction's: loaded without a server, the save plays the player faction instead.
+    /// </summary>
+    public bool OwnClan { get; init; }
 }
 
 /// <summary>
@@ -190,17 +196,35 @@ public static class SaveCatalog
         error is IOException or UnauthorizedAccessException or FormatException or ArgumentException;
 
     /// <summary>
-    /// Reads the menu details of <paramref name="slot"/> from its quick save.
+    /// Reads the menu details of <paramref name="slot"/> from its quick save, those of the faction it was saved with.
     /// </summary>
-    public static SaveSlotInfo ReadInfo(SaveSlot slot)
+    public static SaveSlotInfo ReadInfo(SaveSlot slot) => ReadInfo(slot, null);
+
+    /// <summary>
+    /// Reads the menu details of <paramref name="slot"/> from its quick save; in a clans game's save the faction, money and members are those of the
+    /// clan the player of identity <paramref name="playerId"/> plays there, if any.
+    /// </summary>
+    public static SaveSlotInfo ReadInfo(SaveSlot slot, string? playerId)
     {
         var game = new SaveGame(SaveFile.Read(File.ReadAllBytes(Path.Combine(slot.Folder, SaveFolder.QuickSaveName))));
         var c = game.Camera;
-        return new(c.Version, c.PlayerFactionName, c.PlayerMoney, c.Members, c.Day, c.Hour, c.Minute, c.Area)
+        var info = new SaveSlotInfo(c.Version, c.PlayerFactionName, c.PlayerMoney, c.Members, c.Day, c.Hour, c.Minute, c.Area)
         {
             MeitouVersion = c.MeitouVersion,
             PlaySeconds = c.PlaySeconds,
             ModCount = CountMods(c.Mods, slot.Folder),
+        };
+
+        var folder = SaveFolder.Open(slot.Folder);
+        if (playerId is null || !folder.Exists(SaveFolder.ClansName)) return info;
+        if (SaveClans.ReadJson(folder.ReadAllBytes(SaveFolder.ClansName))?.ClanOfPlayer(playerId) is not { } clan) return info;
+
+        return info with
+        {
+            Faction = clan.FactionName ?? clan.Name,
+            Funds = (int)Math.Clamp(clan.Money, int.MinValue, int.MaxValue),
+            Members = SaveClans.CountMembers(folder, clan),
+            OwnClan = true,
         };
     }
 

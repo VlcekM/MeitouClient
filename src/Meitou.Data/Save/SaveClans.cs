@@ -168,9 +168,33 @@ public sealed class SaveClans
     }
 
     /// <summary>
-    /// The clans' platoons of the save folder: the records of <see cref="SaveFolder.ClansSquadsName"/> and each one's file.
+    /// The clan the player of identity <paramref name="playerId"/> is bound to; null for no player, one with no binding and one who plays the player
+    /// faction itself.
     /// </summary>
-    void ReadSquads(SaveFolder folder, List<string> problems)
+    public SaveClan? ClanOfPlayer(string? playerId)
+    {
+        if (playerId is null) return null;
+
+        string? faction = Bindings.FirstOrDefault(b => b.PlayerId == playerId || b.Alias == playerId).Faction;
+        return Clans.FirstOrDefault(c => c.Id == faction && !c.Dissolved);
+    }
+
+    /// <summary>
+    /// The living characters in <paramref name="clan"/>'s squads, read from <paramref name="folder"/> (the squads of a <see cref="ReadJson"/> are not
+    /// read).
+    /// </summary>
+    internal static int CountMembers(SaveFolder folder, SaveClan clan)
+    {
+        var squads = new SaveClans();
+        squads.ReadSquads(folder, [], clan.Id);
+        return squads.Platoons.Sum(p => p.Characters.Count(c => c.Medical?.Bools.GetValueOrDefault("dead") != true));
+    }
+
+    /// <summary>
+    /// The clans' platoons of the save folder: the records of <see cref="SaveFolder.ClansSquadsName"/> and each one's file; with
+    /// <paramref name="onlyClan"/>, that faction id's alone.
+    /// </summary>
+    void ReadSquads(SaveFolder folder, List<string> problems, string? onlyClan = null)
     {
         if (!folder.Exists(SaveFolder.ClansSquadsName)) return;
 
@@ -179,6 +203,8 @@ public sealed class SaveClans
             foreach (var record in folder.ReadFile(SaveFolder.ClansSquadsName).Records.Where(r => r.RecordType == FcsRecordType.Platoon))
             {
                 var platoon = new SavePlatoon(record, null);
+                if (onlyClan is not null && platoon.FactionId != onlyClan) continue;
+
                 platoon.File = platoon.FileName is { } name && folder.Exists(PathOf(name)) ? SaveFile.Read(folder.ReadAllBytes(PathOf(name))) : null;
                 SaveGame.BuildCharacters(platoon);
                 Platoons.Add(platoon);

@@ -1,11 +1,13 @@
 using System.Diagnostics;
 using System.Numerics;
+using Meitou.Data.Save;
 using Meitou.Data.Ui;
 using Meitou.Data.World;
 using Meitou.Game.Host;
 using Meitou.Game.Host.Replica;
 using Meitou.Simulation;
 using Meitou.Simulation.Replication.Protocol;
+using Meitou.Simulation.Saving;
 
 namespace Meitou.Game.Multiplayer;
 
@@ -171,6 +173,17 @@ sealed class ServerSessions(GameHost host) : IServerJoin
     {
         WorldSettings.Step();
         if (host.Transitions.ActiveSceneLoad is not null) return;
+        if (_hostedEnded)
+        {
+            _hostedEnded = false;
+            TakeHostedSave(atExit: false);
+        }
+
+        if (_saveFailure is { } failure && host.Player.Frontend.PendingConfirmation is null)
+        {
+            _saveFailure = null;
+            host.Player.PlainMessageBox("MULTIPLAYER", failure);
+        }
 
         StepReconnect();
         StepFriendJoin();
@@ -868,6 +881,26 @@ sealed class ServerSessions(GameHost host) : IServerJoin
     /// </summary>
     Process? _hostedServer;
 
+    /// <summary>
+    /// When this game took over the server it plays on as its host.
+    /// </summary>
+    DateTime _hostedSince;
+
+    /// <summary>
+    /// When the hosted server stopped, by itself or ended by this game; set before <see cref="_hostedEnded"/>.
+    /// </summary>
+    DateTime _hostedUntil;
+
+    /// <summary>
+    /// What to say about a hosted game whose last save failed, once no other message box is open; null for nothing.
+    /// </summary>
+    string? _saveFailure;
+
+    /// <summary>
+    /// Whether the hosted server has stopped and its save is still to be taken (<see cref="TakeHostedSave"/>); set on a worker.
+    /// </summary>
+    volatile bool _hostedEnded;
+
     /// <inheritdoc/>
     public bool HostsServer => _hostedServer is not null;
 
@@ -878,7 +911,7 @@ sealed class ServerSessions(GameHost host) : IServerJoin
     /// <inheritdoc/>
     public bool StartHosted(JoinRequest request, string playerId, Process server, string hostToken)
     {
-        _hostedServer = server;
+        (_hostedServer, _hostedSince, _hostedEnded) = (server, DateTime.UtcNow, false);
         if (StartAttempt(request, playerId, hostToken)) return true;
 
         EndHostedServer();
@@ -896,10 +929,38 @@ sealed class ServerSessions(GameHost host) : IServerJoin
         _hostedServer = null;
         return Task.Run(() =>
         {
-            if (!server.WaitForExit(HostedServerWait)) HostLauncher.Kill(server);
+            bool stopped = server.WaitForExit(HostedServerWait);
+            _hostedUntil = stopped ? server.ExitTime.ToUniversalTime() : DateTime.UtcNow;
+            if (!stopped) HostLauncher.Kill(server);
             Console.WriteLine("multiplayer  the hosted server stopped");
             server.Dispose();
+            _hostedEnded = true;
         });
+    }
+
+    /// <summary>
+    /// The hosted server has stopped: the newest save it wrote is the one Continue and the Host page go on from, and the autosaves go on after its
+    /// newest one (this game's settings do not follow the server's meanwhile, <see cref="UserConfig.SaveHostedMarks"/>). When the server wrote none
+    /// in the <see cref="HostedServerStop.SaveLimit"/> before it stopped, the play since its last save is lost, which the title says
+    /// (<see cref="_saveFailure"/>); nothing does <paramref name="atExit"/>.
+    /// </summary>
+    void TakeHostedSave(bool atExit)
+    {
+        var written = SaveCatalog.Scan(QuickSave.DefaultRoot).Where(s => s.ModifiedUtc >= _hostedSince).ToList();
+        var autosaves = Enumerable.Range(0, QuickSave.AutosaveSlots).Select(i => QuickSave.AutosaveFolder(i)).ToList();
+        if (written.Find(s => autosaves.Contains(s.Folder)) is { } autosave) host.Config.AutosaveIndex = autosaves.IndexOf(autosave.Folder);
+
+        var last = written.FirstOrDefault();
+        if (last is not null) host.Config.NoteHostedSave(last.Folder);
+        host.Config.Save();
+        if (atExit) return;
+
+        host.Player.Frontend.RefreshSaveSlots();   // the title listed the saves before the server had written its last
+        if (last?.ModifiedUtc >= _hostedUntil - HostedServerStop.SaveLimit) return;
+
+        _saveFailure = last is null
+            ? Loc.Tr("The hosted game could not be saved when its server stopped.")
+            : Loc.Tr("The hosted game could not be saved when its server stopped. Its last save is {1}.", last.Name);
     }
 
     /// <summary>
@@ -920,6 +981,7 @@ sealed class ServerSessions(GameHost host) : IServerJoin
 
         Console.WriteLine("multiplayer  waiting for the hosted server to save and stop");
         stop.Wait();
+        TakeHostedSave(atExit: true);
     }
 
     /// <summary>

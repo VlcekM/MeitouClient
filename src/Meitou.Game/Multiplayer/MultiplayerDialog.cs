@@ -201,6 +201,18 @@ sealed class MultiplayerDialog(PlayerInterface player)
     public void Open() => WithUsername(OpenWindow);
 
     /// <summary>
+    /// Opens the Host page with the save in <paramref name="folder"/> selected, in place of the load or import window.
+    /// </summary>
+    internal void OpenHost(string folder) => WithUsername(() =>
+    {
+        player.FaithfulScreens.Close("load");
+        player.FaithfulScreens.Close("import");
+        OpenWindow();
+        _page = MultiplayerPage.Host;
+        Select(folder);
+    });
+
+    /// <summary>
     /// Runs the requested action only after both first-visit prompts succeed. Cancelling either leaves the player at the title.
     /// </summary>
     internal void WithUsername(Action ready)

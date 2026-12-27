@@ -2136,6 +2136,29 @@ sealed class UserConfig
     }
 
     /// <summary>
+    /// Writes only which save was written last into the file as it is now: a hosted server's (<c>--stop-with-host</c>), whose other settings are its
+    /// host's game's to keep. The Host page selects that save the next time.
+    /// </summary>
+    internal void SaveHostedMarks()
+    {
+        if (ReadOnly || !File.Exists(Path) || Read(Path, out _) is not { } file) return;
+
+        file.Path = Path;
+        file.AutosaveIndex = AutosaveIndex;
+        if (ContinueSave is { Length: > 0 } folder) file.NoteHostedSave(folder);
+        file.Save();
+    }
+
+    /// <summary>
+    /// The save in <paramref name="folder"/> is what the hosted game goes on from: Continue's and the Host page's.
+    /// </summary>
+    internal void NoteHostedSave(string folder)
+    {
+        ContinueSave = folder;
+        if (Multiplayer is { } hosting) hosting.Save = folder;
+    }
+
+    /// <summary>
     /// Reads the file key by key: a value this release cannot read (a newer release changed its type, a hand edit) is dropped and takes its
     /// default, the rest are kept. Before anything is dropped the file is copied aside, as the next save writes over it.
     /// </summary>
