@@ -1748,6 +1748,7 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
         if (world.Settings.Server is not { } server) return _focus ?? (_players.Count > 0 ? _players[0] : null);
 
         _cameras.Look(world, _anchors, server.CameraLeash);
+        _patrolClearance = null;
         return _focus is { } focus && _cameras.Counts(0) ? focus : null;
     }
 

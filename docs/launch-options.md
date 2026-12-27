@@ -51,6 +51,7 @@ Parsed in `src/Meitou.Game/Host/GameOptions.cs` and `Program.cs`. Any flags not 
 | `--freeze-offline` | | off | Suspend offline factions' characters and bases, including in loaded zones. See [server rules](replication.md#server-rules). |
 | `--local-raid-spawns [on\|off]` | `on`, `off` | on in clans, off in co-op | [Spawn hostile raids outside player outposts after the countdown](replication.md#server-rules). |
 | `--raid-scaling <mode>` | `outposts`, `tier`, `off` | `outposts` | Clans only. [Scale raid size by the clan's outpost count or the target's tier](replication.md#server-rules). |
+| `--adaptive-patrol-spawns` | `on`, `off` | on | Allow closer [wild patrol spawns](dedicated-server.md#server-config) away from cameras on crowded servers. |
 | `--raid-budget` | `<n>` | 20 | Server-wide limit on marching and assaulting player raids. Zero holds new starts. |
 | `--no-offline-raids` | `[on\|off]` | on | Block hostile campaigns against offline factions and recall active raids. |
 | `--no-offline-break-ins [on\|off]` | `on`, `off` | on | Stop NPCs from bashing doors, gates or walls, or picking/cutting locks, to enter an offline faction's base ([server rules](replication.md#server-rules)). |

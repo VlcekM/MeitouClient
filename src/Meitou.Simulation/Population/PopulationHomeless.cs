@@ -753,8 +753,7 @@ public sealed partial class PopulationSystem
     Vector2? PatrolSpot(World world, int x, int z, ulong key)
     {
         var (minX, minZ, maxX, maxZ) = WeatherAreas.CellRect(x, z);
-        return PlaceInSector(minX, minZ, maxX, maxZ, -1, world.Seed, key, world.Walkability, RegionsOf(world), [], SideOf(world).Towns,
-            spawn: false);
+        return PlaceInSector(minX, minZ, maxX, maxZ, -1, world.Seed, key, world.Walkability, RegionsOf(world), null, SideOf(world).Towns);
     }
 
     /// <summary>
@@ -1272,7 +1271,7 @@ public sealed partial class PopulationSystem
         ulong seed = world.Seed;
         var walk = world.Walkability;
         var regions = RegionsOf(world);
-        var players = PlayerSpots(world);
+        var clearance = ClearanceOf(world);
         var side = SideOf(world);
         var worldShare = WorldShareOf(world);
         var customizers = CustomizersOf(world);
@@ -1287,7 +1286,7 @@ public sealed partial class PopulationSystem
             {
                 var b = made
                     ? new BuiltWild(t.Site.Index, t.LoadId, default, [], TopUp: true)
-                    : BuildSector(t.Site, t.LoadId, seed, walk, regions, players, side, t.Hold, worldShare, t.Number,
+                    : BuildSector(t.Site, t.LoadId, seed, walk, regions, clearance, side, t.Hold, worldShare, t.Number,
                         customizers: customizers, tick: tick);
                 made |= b.Squads.Count > 0;
                 results.Add(b);

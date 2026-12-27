@@ -1313,6 +1313,12 @@ Implemented (`PopulationRoaming.cs`):
     A squad belongs to the sector it stands in: one that walks into an unloaded sector leaves the world (after the roaming
     10 s grace outside the active zones, ≥ 1382.4 from every player character), kept there with
     `KeepWild` up to that sector's count (the limit of every squad the switch keeps, above), else dropped, unless a code mod's veto keeps it (`WildSquadDropped`). The area tick refills each island of loaded sectors by itself (`IslandsOfSectors`: the loaded zones joined by their sides, so players far apart have islands of their own): while below the sum of its sectors' shares one sector is drawn by weight and, if it makes no squad (no spot), the next in the same look, as the original. Sectors a town stands in (re-read each refill, not Ruins or points of interest) and the one under the camera focus are never refilled; a town's sector makes none at load either (#1311).
+    **Server placement** (`adaptivePatrolSpawns`, default on). For initial wild patrols and refills, take the first valid point at least
+    1382.4 world units from all living player characters. If none of the 40 rolls qualifies, take the valid point farthest from its nearest
+    player, down to 500 units. Both passes exclude every counting camera's sector and points within 1382.4 of its focus, even across a
+    sector boundary. The server checks clearance again before spawning. If no point qualifies the patrol waits for a future refill.
+    This leaves patrol destinations, unloading, nest spawns and population targets unchanged.
+
     **Observed** (headless, Fog Islands, one zone loaded): a fogman squad walks a sector a few minutes; leaving, a fresh one is made.
 
 #### Campaigns

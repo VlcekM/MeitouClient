@@ -41,6 +41,11 @@ public sealed record ServerScaling
     public bool NoOfflineRaids { get; init; } = true;
 
     /// <summary>
+    /// Allow wild patrols to spawn closer to characters when the usual clearance is unavailable. Camera clearance stays fixed.
+    /// </summary>
+    public bool AdaptivePatrolSpawns { get; init; } = true;
+
+    /// <summary>
     /// Maximum concurrent hostile campaigns against players across all factions. Zero holds new raids in the queue.
     /// </summary>
     public int RaidBudget { get; init; } = 20;

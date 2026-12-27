@@ -73,8 +73,8 @@ public sealed record WildSite(int Index, WildKind Kind, ZoneCoordinate Zone, int
 /// homeless squads in them). The counters a and b and the "town nearby" halving are not modelled (engine choice). Template weights are 6.2's
 /// homeless branch, <c>max(0, v0 - k x count)</c> with k = (sum of v0) / (P x amount) and the counts of this
 /// sector's own picks; world-state gated templates are skipped. The spot: a random point of the sector, pushed out of the nearest town to twice its
-/// radius and out of other towns of another faction to their radius, at least <see cref="PopulationSettings.HomelessPlayerDistance"/> from every
-/// player character, walkable, terrain no lower than <see cref="SpawnFloor"/>; 40 tries (the original's 4 rounds of 10), else that squad is not
+/// radius and out of other towns of another faction to their radius, clear of players (<see cref="PatrolClearance"/>), walkable, terrain
+/// no lower than <see cref="SpawnFloor"/>; 40 tries (the original's 4 rounds of 10), else that squad is not
 /// made. A sector whose nearest town is the player's makes none, nor does one a town stands in, nor one whose own town is a nest with roaming
 /// squads.</item>
 /// <item><b>Nests</b> (6.3). The original adds one nest per area tick until a group has <c>num nests</c> x the nests multiplier; here the layout is
@@ -155,6 +155,16 @@ public sealed partial class PopulationSystem
     /// The tick <see cref="_side"/> was made in.
     /// </summary>
     long _sideTick = -1;
+
+    /// <summary>
+    /// Immutable snapshot shared by sector loads and refills on the same tick, invalidated when the server refreshes its cameras.
+    /// </summary>
+    PatrolClearance? _patrolClearance;
+
+    /// <summary>
+    /// Tick of the last patrol placement snapshot.
+    /// </summary>
+    long _patrolClearanceTick = -1;
 
     /// <summary>
     /// A kept wild squad: its characters, what it was made from, the circle it keeps to, its patrol's group (<see cref="Squad.PatrolGroup"/>) and
@@ -1307,49 +1317,63 @@ public sealed partial class PopulationSystem
         state.Status = SiteStatus.Loading;
         state.LoadId++;
         _wildLoaded.Add(site.Index);
+        var hold = HoldOf(world, site.Index);
+        if (site.Kind == WildKind.Nest) LoadNest(world, site, state, hold);
+        else LoadSector(world, site, state, hold);
+    }
+
+    /// <summary>
+    /// The nest's pool (docs/simulation.md "Off-screen tier"): up to its current max, less the save's members it holds. A wiped-out nest makes none.
+    /// </summary>
+    void LoadNest(World world, WildSite site, SiteState state, WildHold? hold)
+    {
         long loadId = state.LoadId;
         ulong seed = world.Seed;
         var walk = world.Walkability;
         var regions = RegionsOf(world);
         var players = PlayerSpots(world);
-        var side = SideOf(world);
-        var hold = HoldOf(world, site.Index);
-        if (site.Kind == WildKind.Nest)
-        {
-            // The nest's pool (docs/simulation.md "Off-screen tier"): up to its current max, less the save's members it holds; a wiped-out nest
-            // makes none.
-            // Its save's squads that lost too many are marked to be made afresh first, their losses held for them (FUN_14092a020).
-            var pools = NestPools(world, site);
-            int remade = CheckNestRegeneration(world, site, state);
-            int cap = pools.Ded ? 0 : (int)MathF.Floor(pools.Roaming.Current);
-            var counts = new int[site.Nest!.RoamingSquads.Count];
-            for (int i = 0; hold is not null && i < counts.Length; i++) counts[i] = hold.Templates.GetValueOrDefault(site.Nest.RoamingSquads[i].Id);
-            var customizers = CustomizersOf(world);
-            long tick = world.Tick;
-            var budget = new NestBudget(cap, (hold?.Members ?? 0) + remade, counts, 0, 64, 64, Guard: true);
-            if (_work is null) SpawnWild(world, BuildNest(site, loadId, seed, walk, regions, players, budget, customizers, tick));
-            else QueueWild(site, loadId, null, () => BuildNest(site, loadId, seed, walk, regions, players, budget, customizers, tick));
-            return;
-        }
 
+        // Its save's squads that lost too many are marked to be made afresh first, their losses held for them (FUN_14092a020).
+        var pools = NestPools(world, site);
+        int remade = CheckNestRegeneration(world, site, state);
+        int cap = pools.Ded ? 0 : (int)MathF.Floor(pools.Roaming.Current);
+        var counts = new int[site.Nest!.RoamingSquads.Count];
+        for (int i = 0; hold is not null && i < counts.Length; i++) counts[i] = hold.Templates.GetValueOrDefault(site.Nest.RoamingSquads[i].Id);
+
+        var customizers = CustomizersOf(world);
+        long tick = world.Tick;
+        var budget = new NestBudget(cap, (hold?.Members ?? 0) + remade, counts, 0, 64, 64, Guard: true);
+        if (_work is null) SpawnWild(world, Build());
+        else QueueWild(site, loadId, null, Build);
+
+        BuiltWild Build() => BuildNest(site, loadId, seed, walk, regions, players, budget, customizers, tick);
+    }
+
+    /// <summary>
+    /// Reserve room and capture the sector's placement inputs before the worker takes over.
+    /// </summary>
+    void LoadSector(World world, WildSite site, SiteState state, WildHold? hold)
+    {
         int room = IslandRoom(world, site.Zone);
         int held = hold?.Squads ?? 0;
         int share = HomelessCount(_data.Biomes!.Groups[site.Group], _settings.PopulationMultiplier);
         state.Planned = Math.Max(0, Math.Min(share, held + room) - held);
 
+        long loadId = state.LoadId;
+        ulong seed = world.Seed;
+        var walk = world.Walkability;
+        var regions = RegionsOf(world);
+        var side = SideOf(world);
         var worldShare = WorldShareOf(world);
-        var sectorCustomizers = CustomizersOf(world);
-        long sectorTick = world.Tick;
-        if (_work is null)
-        {
-            SpawnWild(world, BuildSector(site, loadId, seed, walk, regions, players, side, hold, worldShare, room: room,
-                customizers: sectorCustomizers, tick: sectorTick));
-        }
-        else
-        {
-            QueueWild(site, loadId, null, () => BuildSector(site, loadId, seed, walk, regions, players, side, hold, worldShare,
-                room: room, customizers: sectorCustomizers, tick: sectorTick));
-        }
+        var clearance = ClearanceOf(world);
+        var customizers = CustomizersOf(world);
+        long tick = world.Tick;
+
+        if (_work is null) SpawnWild(world, Build());
+        else QueueWild(site, loadId, null, Build);
+
+        BuiltWild Build() => BuildSector(site, loadId, seed, walk, regions, clearance, side, hold, worldShare,
+            room: room, customizers: customizers, tick: tick);
     }
 
     /// <summary>
@@ -1420,6 +1444,18 @@ public sealed partial class PopulationSystem
 
         if (server) _savedSquads = (world.Tick, count);
         return count;
+    }
+
+    /// <summary>
+    /// Share a single position index across the sectors of even a fully loaded server.
+    /// </summary>
+    PatrolClearance ClearanceOf(World world)
+    {
+        if (_patrolClearance is { } current && _patrolClearanceTick == world.Tick) return current;
+
+        var cameras = world.Settings.Server?.AdaptivePatrolSpawns == true ? _cameras : null;
+        _patrolClearanceTick = world.Tick;
+        return _patrolClearance = new PatrolClearance(PlayerSpots(world), _settings.HomelessPlayerDistance, cameras);
     }
 
     /// <summary>
@@ -1516,6 +1552,11 @@ public sealed partial class PopulationSystem
     {
         var state = _wildStates[b.Site];
         var site = _wildSites![b.Site];
+
+        // A worker build can wait several ticks for its turn. A newly arrived player or camera can rule it out meanwhile.
+        if (site.Kind == WildKind.Sector && world.Settings.Server?.AdaptivePatrolSpawns == true && ClearanceOf(world).Score(built.Position) < 0)
+            return;
+
         using var setup = world.BeginCharacterSetup();
         var squad = SpawnSquad(world, built, null, 0, spawnKind: CharacterSpawnKind.Wild);
         if (site.Kind == WildKind.Nest)
@@ -1630,7 +1671,7 @@ public sealed partial class PopulationSystem
     /// A sector's squads as it loads, or with <paramref name="topUp"/> ≥ 0 the one squad of the area tick's refill number <paramref name="topUp"/>
     /// (<c>PopulationHomeless.cs</c>). The towns the players built (<paramref name="side"/>) count among the towns as the placed ones do.
     /// </summary>
-    BuiltWild BuildSector(WildSite site, long loadId, ulong seed, IWalkability walk, Locks.IGateRegions? regions, Vector2[] players,
+    BuiltWild BuildSector(WildSite site, long loadId, ulong seed, IWalkability walk, Locks.IGateRegions? regions, PatrolClearance clearance,
         PlayerSide side, WildHold? hold, WorldShare worldShare, int topUp = -1, int room = int.MaxValue, SpawnCustomizers? customizers = null,
         long tick = 0)
     {
@@ -1639,18 +1680,7 @@ public sealed partial class PopulationSystem
         var (minX, minZ, maxX, maxZ) = WeatherAreas.CellRect(site.Zone.X, site.Zone.Y);
         var centre = new Vector2((minX + maxX) / 2, (minZ + maxZ) / 2);
 
-        // A sector whose nearest town is a player's, a placed town or one a player built, makes nothing (6.2).
-        if (NearestTown(_data, centre, side.Towns, out _) is { } nearest && side.IsPlayer(nearest.Faction))
-            return new BuiltWild(site.Index, loadId, centre, squads, TopUp: topUp >= 0);
-
-        // A sector a town stands in is never drawn by the area tick (Town::setup's flag +0x30, FUN_1408f9240), so its load-time fill makes none
-        // either (#1311: Outlaw Farmers made in a United Cities town's own sector).
-        if (side.TownZones.Contains(site.Zone)) return new BuiltWild(site.Index, loadId, centre, squads, TopUp: topUp >= 0);
-
-        // A sector whose own town is a nest with roaming squads makes none of the biome's: the original's maker then draws from the nest's
-        // pool within its free budget (docs/game/factions-squads-towns.md "Homeless squads"), which Meitou leaves to the nest's own site.
-        if (OwnNest(site, centre, side.Towns) is { RoamingSquads.Count: > 0 })
-            return new BuiltWild(site.Index, loadId, centre, squads, TopUp: topUp >= 0);
+        if (!MakesPatrols(site, centre, side)) return new BuiltWild(site.Index, loadId, centre, squads, TopUp: topUp >= 0);
 
         int n = HomelessCount(group, _settings.PopulationMultiplier);
         var counts = new int[group.HomelessSpawns.Count];
@@ -1673,7 +1703,7 @@ public sealed partial class PopulationSystem
             counts[e]++;
             var template = SquadTemplate.From(_data.Db.Find(group.HomelessSpawns[e].Id)!);
             int faction = _data.SpawnFactionOf(template);
-            if (PlaceInSector(minX, minZ, maxX, maxZ, faction, seed, key, walk, regions, players, side.Towns, spawn: true) is not { } spot) continue;
+            if (PlaceInSector(minX, minZ, maxX, maxZ, faction, seed, key, walk, regions, clearance, side.Towns) is not { } spot) continue;
             var owner = faction >= 0 ? _data.FactionRecord(faction) : null;
             if (BuildOne(template, faction, owner, key, seed, spot, customizers: customizers, tick: tick) is { } one)
                 squads.Add(one with { Grounded = true });
@@ -1682,6 +1712,23 @@ public sealed partial class PopulationSystem
         return topUp >= 0
             ? new BuiltWild(site.Index, loadId, centre, squads, Rolls: 1, TopUp: true)
             : new BuiltWild(site.Index, loadId, centre, squads);
+    }
+
+    /// <summary>
+    /// Which sectors may make biome patrols at load and during refills.
+    /// </summary>
+    bool MakesPatrols(WildSite site, Vector2 centre, PlayerSide side)
+    {
+        // A sector whose nearest town is a player's, a placed town or one a player built, makes nothing (6.2).
+        if (NearestTown(_data, centre, side.Towns, out _) is { } nearest && side.IsPlayer(nearest.Faction)) return false;
+
+        // A sector a town stands in is never drawn by the area tick (Town::setup's flag +0x30, FUN_1408f9240), so its load-time fill makes none
+        // either (#1311: Outlaw Farmers made in a United Cities town's own sector).
+        if (side.TownZones.Contains(site.Zone)) return false;
+
+        // The original draws from an owning nest's roaming pool within its free budget (docs/game/factions-squads-towns.md "Homeless squads").
+        // Meitou leaves those squads to the nest's own site.
+        return OwnNest(site, centre, side.Towns) is not { RoamingSquads.Count: > 0 };
     }
 
     /// <summary>
@@ -1776,28 +1823,33 @@ public sealed partial class PopulationSystem
 
     /// <summary>
     /// The spot of a homeless squad (6.2, <c>FUN_1408f50d0</c>): 40 seeded tries of a point of the sector, pushed out of towns and away from the
-    /// player, walkable and not <see cref="SpotRefused"/>. <paramref name="spawn"/>: the maker's call (<c>FUN_1408f8060</c>: camera flag 1, out of
-    /// the nearest town's 2 x radius and another faction's 1 x), which also refuses a point inside its nearest town (<see cref="InsideNearestTown"/>);
+    /// player, walkable and not <see cref="SpotRefused"/>. With <paramref name="clearance"/>, the maker's call (<c>FUN_1408f8060</c>: camera
+    /// flag 1, out of the nearest town's 2 x radius and another faction's 1 x), also refusing points inside the nearest town (<see cref="InsideNearestTown"/>);
     /// else the patrol's (<c>FUN_1408fc730</c>: flag 0, factors 1 and 1, faction none, so every town with a faction pushes; <b>Verified</b>). The
     /// towns the players built (<paramref name="towns"/>) push and refuse as the placed towns do.
     /// </summary>
     Vector2? PlaceInSector(float minX, float minZ, float maxX, float maxZ, int faction, ulong seed, ulong key, IWalkability walk,
-        Locks.IGateRegions? regions, Vector2[] players, OutpostSpot[] towns, bool spawn)
+        Locks.IGateRegions? regions, PatrolClearance? clearance, OutpostSpot[] towns)
     {
+        Vector2? fallback = null;
+        float best = -1;
+        bool spawn = clearance is not null;
         for (int t = 0; t < 40; t++)
         {
             ulong roll = Rng.Hash(seed, key, RngPurpose.Spawn, SeedSalts.WildPlace + (ulong)t);
             var p = new Vector2(minX + Rng.Float(roll) * (maxX - minX), minZ + Rng.Float(Rng.Mix(roll)) * (maxZ - minZ));
             p = PushFromTowns(_data, p, spawn ? 2 : 1, 1, faction, towns);
 
-            bool tooClose = false;
-            foreach (var at in players)
-                if (Vector2.DistanceSquared(at, p) < _settings.HomelessPlayerDistance * _settings.HomelessPlayerDistance) { tooClose = true; break; }
-            if (tooClose || (spawn && InsideNearestTown(_data, p, towns)) || SpotGround(p, walk, regions) is null) continue;
-            return p;
+            float score = clearance?.Score(p) ?? 0;
+            if (score <= best || spawn && InsideNearestTown(_data, p, towns) || SpotGround(p, walk, regions) is null) continue;
+            if (clearance is null || score >= clearance.PreferredSquared) return p;
+
+            // Keep the most clearance available, but give all 40 normal rolls a chance before using it.
+            best = score;
+            fallback = p;
         }
 
-        return null;
+        return fallback;
     }
 
     /// <summary>

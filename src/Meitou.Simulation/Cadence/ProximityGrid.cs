@@ -195,6 +195,34 @@ sealed class ProximityGrid
     #region Query
 
     /// <summary>
+    /// Squared distance to the nearest centre, capped at the square of the largest radius. An empty grid has no distance limit.
+    /// </summary>
+    internal float NearestSquared(Vector3 at)
+    {
+        if (_count == 0) return float.PositiveInfinity;
+
+        float best = _widest * _widest;
+        if (_count <= ScanLimit)
+        {
+            for (int i = 0; i < _count; i++) best = Math.Min(best, DistanceSquared(_centres[i], at));
+            return best;
+        }
+
+        int column = CellOf(at.X), row = CellOf(at.Z);
+        if (!MayReach(column, row)) return best;
+
+        for (int x = column - 1; x <= column + 1; x++)
+        for (int z = row - 1; z <= row + 1; z++)
+        {
+            if (!_first.TryGetValue(Key(x, z), out int disc)) continue;
+
+            for (; disc >= 0; disc = _next[disc]) best = Math.Min(best, DistanceSquared(_centres[disc], at));
+        }
+
+        return best;
+    }
+
+    /// <summary>
     /// Whether any disc covers <paramref name="at"/>: the point is within its radius of the centre (<c>&lt;=</c>).
     /// </summary>
     public bool Covers(Vector3 at)
