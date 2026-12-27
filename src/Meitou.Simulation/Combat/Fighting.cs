@@ -698,6 +698,16 @@ public sealed class RetaliationSystem(CombatSystem combat) : ITickSystem
     readonly List<int> _activeAlerts = [];
 
     /// <summary>
+    /// The squads asked since <see cref="_asked"/> was last cleared, each with the slot left out of its asking (<see cref="WholeSquad"/>: none is).
+    /// </summary>
+    readonly Dictionary<int, int> _asked = [];
+
+    /// <summary>
+    /// The value in <see cref="_asked"/> of a squad whose every member was asked.
+    /// </summary>
+    const int WholeSquad = -1;
+
+    /// <summary>
     /// The answer to being attacked (<c>AI::underMeleeAttack</c>, <see cref="Alert"/>): each attack that alerts its target this pass, then the
     /// protectors those alerts ask to think (<see cref="AskProtectors"/>).
     /// </summary>
@@ -751,6 +761,7 @@ public sealed class RetaliationSystem(CombatSystem combat) : ITickSystem
             Alert(world, a, t, !st.Ranged);
         }
 
+        _asked.Clear();
         foreach (int a in _fresh) AskProtectors(world, table, a, _alertSlot[a]);
     }
 
@@ -819,6 +830,7 @@ public sealed class RetaliationSystem(CombatSystem combat) : ITickSystem
     internal void TurretShot(World world, int gunner, int target)
     {
         Alert(world, gunner, target, melee: false);
+        _asked.Clear();
         AskProtectors(world, world.Characters, gunner, target);
     }
 
@@ -832,6 +844,7 @@ public sealed class RetaliationSystem(CombatSystem combat) : ITickSystem
     {
         var table = world.Characters;
         Alert(world, attacker, target, melee: true);
+        _asked.Clear();
         AskProtectors(world, table, attacker, target);
         var aggro = world.SystemOf<AggroSystem>();
         if (aggro is null || table.Cold(target) is not { SquadId: >= 0 and var id } || world.Squads.Find(id) is not { } squad) return;
@@ -904,20 +917,43 @@ public sealed class RetaliationSystem(CombatSystem combat) : ITickSystem
     /// (<see cref="Ai.AiMind.Replan"/>; a replan trigger, engine stand-in for the original's), whatever their goals: their protect goals then decide
     /// in the chooser (AiSystem.Fights.cs). Others that sense the fight (15, 288) weigh it at their next think. Not those fighting already.
     /// </summary>
-    static void AskProtectors(World world, CharacterTable table, int attacker, int attacked)
+    void AskProtectors(World world, CharacterTable table, int attacker, int attacked)
     {
-        void Mates(int slot)
-        {
-            if (table.Cold(slot) is not { SquadId: >= 0 and var id } || world.Squads.Find(id) is not { } squad) return;
+        AskMates(world, table, attacked);
+        AskMates(world, table, attacker);
+    }
 
-            foreach (var m in squad.Members)
-            {
-                if (m.Slot != slot && table.TryResolveNext(m, out int s) && table.Cold(s) is { InCombat: false, Ai: { } mind }) mind.Replan = true;
-            }
+    /// <summary>
+    /// Asks the squad mates of <paramref name="slot"/> to think, walking each squad once in a pass: another alert in the same squad only adds the
+    /// one the first left out (a battle's squads of thousands were walked again for each alert).
+    /// </summary>
+    void AskMates(World world, CharacterTable table, int slot)
+    {
+        if (table.Cold(slot) is not { SquadId: >= 0 and var id } || world.Squads.Find(id) is not { } squad) return;
+
+        if (_asked.TryGetValue(id, out int leftOut))
+        {
+            if (leftOut == WholeSquad || leftOut == slot) return;
+
+            AskToThink(table, leftOut);
+            _asked[id] = WholeSquad;
+            return;
         }
 
-        Mates(attacked);
-        Mates(attacker);
+        foreach (var m in squad.Members)
+        {
+            if (m.Slot != slot && table.TryResolveNext(m, out int s)) AskToThink(table, s);
+        }
+
+        _asked[id] = slot;
+    }
+
+    /// <summary>
+    /// Asks the character in <paramref name="slot"/> to think at the next tick, unless it fights already or has no mind.
+    /// </summary>
+    static void AskToThink(CharacterTable table, int slot)
+    {
+        if (table.Cold(slot) is { InCombat: false, Ai: { } mind }) mind.Replan = true;
     }
 
     #endregion

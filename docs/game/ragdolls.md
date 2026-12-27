@@ -32,7 +32,7 @@ the file allows).
   (`param_3` x `DAT_14167e8d8`) is on the scaled dt.
 - Meitou: Bepu does not check its inputs, and one body with a NaN or infinite pose, velocity or inverse inertia corrupts its memory (a later step crashes
   in the island sleeper or the tree refit; **Verified** by a stress run of Bepu 2.4.0). `RagdollSystem.DropUnfinite` checks every body just before and just
-  after each step and removes a ragdoll with such a body that tick (logged once per character); a step makes bounds only at the start of the next, so
+  after each step (a frozen one only once until something moves it: a step leaves it as it is) and removes a ragdoll with such a body that tick (logged once per character); a step makes bounds only at the start of the next, so
   that is before any are made from it. A file shape of zero size (no finite inertia) is simulated as a sphere of the body's reach, at least 0.05.
 
 ## Collision groups
