@@ -647,7 +647,13 @@ public sealed class NavQuery(NavWorld world, NavDoors? doors = null)
     public PathResult FindPathToward(Vector3 from, Vector3 to, NavAgent? agent = null)
     {
         agent ??= NavAgent.Human;
-        if (!TryFindStart(from, out var start, out var startPoint)) return PathResult.NotFound;
+        if (!TryFindStart(from, out var start, out var startPoint))
+        {
+            // No search ran: the last one's ground says nothing about this walker (LastSearchExhaustive).
+            if (s_searchScratch is { } last) last.Exhaustive = false;
+            return PathResult.NotFound;
+        }
+
         if (!World.TryFindGoalPolygon(to, out var goal, out var goalPoint))
             (goal, goalPoint) = (new NavRef(-1, -1), to);
 
