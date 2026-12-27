@@ -147,8 +147,8 @@ sealed unsafe class MetalTracedSun(MetalContext ctx) : IDisposable
     }
 
     /// <summary>
-    /// The compacted mask passes: classify and trace a quarter of the pixels into the scratch, then classify and trace the remaining pixels
-    /// (and grass-only pixels) into the mask.
+    /// The mask passes: trace a quarter of the pixels directly into the scratch, then classify and trace the remaining pixels (and grass-only
+    /// pixels) into the mask.
     /// </summary>
     void Trace(MetalCommandList cmd, MetalGiScene scene, GpuTexture depth, GpuTexture surface, GpuTexture term, in Matrix4x4 inverse, Vector3 eye,
         Vector3 toSun, float pixelSlope, int width, int height)
@@ -174,6 +174,7 @@ sealed unsafe class MetalTracedSun(MetalContext ctx) : IDisposable
         FillClassifyPass(cmd, depth, surface, term, _scratch!, p, _mask!);
         cmd.Dispatch((uint)((width + 7) / 8), (uint)((height + 7) / 8));
         ControlPass(cmd, _argumentsPass);
+        cmd.EndCompute();
         TracePass(cmd, _fillPass, scene, depth, surface, p, _mask!, 4, threads32);
         TracePass(cmd, _fillGrassPass, scene, depth, surface, p, _mask!, 20, threads32);
     }
@@ -229,8 +230,7 @@ sealed unsafe class MetalTracedSun(MetalContext ctx) : IDisposable
     }
 
     /// <summary>
-    /// Binds and indirectly dispatches a 32-wide compacted trace kernel (<see cref="_quarterPass"/>, <see cref="_fillPass"/> or
-    /// <see cref="_fillGrassPass"/>).
+    /// Binds and indirectly dispatches a 32-wide compacted trace kernel (<see cref="_fillPass"/> or <see cref="_fillGrassPass"/>).
     /// </summary>
     void TracePass(MetalCommandList cmd, (MetalProgram Program, GpuComputePipeline Pipeline) pass, MetalGiScene scene, GpuTexture depth,
         GpuTexture surface, in MaskParams p, GpuTexture output, ulong argsOffset, MTLSize threads)

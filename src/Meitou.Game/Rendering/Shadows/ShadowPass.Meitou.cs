@@ -1015,10 +1015,6 @@ public sealed unsafe partial class ShadowPass
     long _sunMapFrame;
 
     /// <summary>
-    /// The traced sun's depth map while the sun is traced (a layer per square, R32F: the distance from the plane to the first caster); null
-    /// otherwise.
-    /// </summary>
-    /// <summary>
     /// The sun map's texture, origin/layer count, per-layer texel sizes, and 3 tile matrices, for compute passes (<see cref="Gi.GiCache"/>)
     /// that reuse <see cref="TracedVolume"/> in place of secondary sun shadow rays.
     /// </summary>

@@ -365,8 +365,7 @@ sealed unsafe class TracedSunPass : IDisposable
     }
 
     /// <summary>
-    /// Pushes descriptors for a compacted trace kernel (<see cref="_quarter"/>, <see cref="_fill"/> or <see cref="_fillGrass"/>) and binds the
-    /// bindless texture table.
+    /// Pushes descriptors for a compacted trace kernel (<see cref="_fill"/> or <see cref="_fillGrass"/>) and binds the bindless texture table.
     /// </summary>
     void BindTrace(CommandList cmd, GpuProgram program, GiScene scene, in TracedSunTargets t, in Transient constants, GpuTexture output)
     {

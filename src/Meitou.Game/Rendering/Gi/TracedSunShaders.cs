@@ -377,8 +377,6 @@ static class TracedSunShaders
         layout(set = 0, binding = 5, std430) readonly buffer Geometries { Geometry geometries[]; };
         {{ParamsBlock}}
         layout(set = 0, binding = 7, std430) readonly buffer GrassMap { uint grassMap[]; };
-        layout(set = 0, binding = 9, std430) readonly buffer Control { uint control[]; };
-        layout(set = 0, binding = 10, std430) readonly buffer Work { uint work[]; };
         layout(buffer_reference, scalar, buffer_reference_align = 4) readonly buffer TexCoord { vec2 v; };
         layout(buffer_reference, scalar, buffer_reference_align = 4) readonly buffer Triangle { uvec3 v; };
         layout(buffer_reference, scalar, buffer_reference_align = 4) readonly buffer Position { vec3 v; };
@@ -957,10 +955,19 @@ static class TracedSunShaders
         """;
 
     /// <summary>
+    /// Compacted worklist buffer declarations shared by <see cref="Fill"/> and <see cref="FillGrass"/> (omitted from <see cref="Quarter"/>).
+    /// </summary>
+    const string WorklistBuffers = """
+        layout(set = 0, binding = 9, std430) readonly buffer Control { uint control[]; };
+        layout(set = 0, binding = 10, std430) readonly buffer Work { uint work[]; };
+
+        """;
+
+    /// <summary>
     /// The mask's second trace pass: traces only the compacted unsettled pixels queued by <see cref="FillClassify"/>, 32 per wave with zero
     /// shared memory.
     /// </summary>
-    public static readonly string Fill = MaskCommon + """
+    public static readonly string Fill = MaskCommon + WorklistBuffers + """
         void main()
         {
             uint id = gl_GlobalInvocationID.x;
@@ -976,7 +983,7 @@ static class TracedSunShaders
     /// Dedicated grass-only trace pass for settled lit outdoor solid pixels within grass reach queued by <see cref="FillClassify"/>, compiling
     /// out solids/terrain traversal for lower VGPR pressure and full occupancy.
     /// </summary>
-    public static readonly string FillGrass = TraceHeader + GrassCommon + $$"""
+    public static readonly string FillGrass = TraceHeader + WorklistBuffers + GrassCommon + $$"""
         void main()
         {
             uint id = gl_GlobalInvocationID.x;
