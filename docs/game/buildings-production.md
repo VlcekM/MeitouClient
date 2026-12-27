@@ -1740,7 +1740,8 @@ not the source and not of its record, each that the StorageBuilding cast (vfunc 
 -1 with room) when that is its first input; a storage (its entry 0 is empty) or a machine whose input of it comes later makes the count 5 at
 once (the inventory-room test `FUN_14074afa0` on the entry before). One more when the item is food (`item function` 3) and the character carries
 none (slot `0x2f0`, `FUN_1405972d0`: functions 3 and 15). A crafting bench source (class 6) with nothing wanted gives 1 of the last record the
-character has room for (no Meitou finder yields a bench). Meitou `FillDemand.Count` (no distance bound; town data absent: every machine) serves
+character has room for (no Meitou finder yields a bench). Meitou `FillDemand.Count` (no distance bound; town data absent: every machine; a storage the
+[storage rules](../modding.md) forbid the character to put the item in is no candidate, engine choice) serves
 the NPC fetch at a storage, a "Hauling to" job's fetch for a machine, automatic or worked by hand (`ProductionSystem.FetchTownWants`, a storage or
 a producer's output; engine choice: for one worked by hand a storage gives only the record the trip is for, #1230), and a worker's 92 at a
 producer (its own or a fetch source: `TakeOutput`, once per task, `AiSystem.CollectDone`) alike, so an NPC mine's worker takes 5 of a full output
@@ -1812,7 +1813,7 @@ finder's inputs in list order for a "Hauling to" job (an operator's only the emp
 - **Storage pick** (**Verified**, `FUN_14059acd0`, also called by the 242 ditch finder `FUN_1405a59a0`): the candidates are the current town's
   buildings (the nearest-allies query, mask `0x4002436`) with a StorageBuilding cast (vfunc `0x2f8`: self, `FUN_1400f6da0`, for `StorageBuilding` and
   the production classes; null, `FUN_1402adb10`, for `Building`, `UseableStuff`, doors, turrets, lights, gates, walls and research benches;
-  **Verified**, vtables), complete, of the character's faction, other than the served
+  **Verified**, vtables), complete, of the character's faction (or, for a character `FUN_140856bc0` holds for, of a player's; storages and machines alike), other than the served
   machine (the third argument; the ditch finder passes its target's) and of another record (vfunc `0x18`), whose slot `0x4a0`
   takes the item; the nearest to the character by squared 3D distance wins, within the AI's range-mode bound (ROAM_FAR 4.246733e7). Slot `0x4a0`
   by class (**Verified**, decompile): a storage `FUN_1402988c0` (type limit and `limit inventory`, the AI rule under **Storage**); a plain `UseableStuff` (function 13, the factory `FUN_14057cc70`'s default class) `FUN_140296ee0`, its inventory's room for the record, which only

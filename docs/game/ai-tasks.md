@@ -933,7 +933,10 @@ there (`FUN_14060f570` answers false), so for 180 Man the gate the byte changes 
   107), else 1.0 / 0. 92 Collecting resource (slot 22 `FUN_1405a6860`): a loose item 1.0 while on the ground (`+0xd8`); a building with a storage its
   first stored item, or with none and of another faction its first produced one, 0 without; 0 with no room for it (`FUN_1405cb520`); 1.0 out of a
   town (Character vfunc `0x78`, status `+0x88`); in one the ditch finder `FUN_1405a59a0` over that building's output (1.0 found, else 0; 0.1 for
-  building function 6). 247 (slot 23 `FUN_14059a110`): 1.0 with room for the target item's (or the building's first stored) record. 112 / 281
+  building function 6): it reads the building's records, not what the character carries, and its [storage pick](buildings-production.md#hauling)
+  takes a machine's input too, so a farm short of water makes a well worth a trip (Meitou `FillDemand.Finds`, with the pick's owner test; engine
+  choice: a building the storage rules forbid the character to put the item in does not count).
+  247 (slot 23 `FUN_14059a110`): 1.0 with room for the target item's (or the building's first stored) record. 112 / 281
   (`FUN_1405a1140`) 0 unless carrying. 152 Operating automatic machine (slot 21 `FUN_14059df00`): 1.0 when the building takes the character as an
   operator (vfunc `0x500` `FUN_1400f7c90`: one already, or under `max operators`; never at an automatic machine, whose raw `max operators` 0 lets
   `tryOperate` take nobody), its output is full (slot 175), or the item of one of its inputs with room (slot `0x568` `FUN_140299b60`) is carried
