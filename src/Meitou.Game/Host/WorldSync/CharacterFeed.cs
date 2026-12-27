@@ -1059,7 +1059,7 @@ sealed class CharacterFeed(GameHost host)
         ref var kept = ref CharacterPoseBlending.Slot(ref _posesBySlot, c.Id.Slot);
         if (kept is null || kept.Length != drawn) kept = new CharacterPose[drawn];
 
-        CharacterPoseBlending.BlendLayers(before, c, alpha, kept, seconds);
+        CharacterPoseBlending.BlendLayers(before, c, alpha, kept, seconds, host.AnimationLibrary);
         if (head is { } turned) kept[layers] = turned;
         return kept;
     }

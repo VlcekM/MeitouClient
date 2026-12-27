@@ -2054,7 +2054,7 @@ public sealed class AnimationSystem(
             else if (layer.Definition == a.HeldIndex && a.HeldTime >= 0) layer.Time = a.HeldTime;
             else if (layer.Target <= 0 && !RunsFading(d, synched)) layer.Time = FadingTime(d, layer, dt);
             else if (layer.Definition == a.HeldIndex && a.HeldFlat) layer.Time += dt * a.HeldRate;
-            else if (IsStrafe(d))
+            else if (d.IsStrafe)
             {
                 // signed: a step the other way plays it backwards
                 layer.Time = Wrap(layer.Time + dt * a.Rate * d.PlaySpeed * a.StrafeSpeed, length);
@@ -2066,7 +2066,7 @@ public sealed class AnimationSystem(
 
             // a one-shot clip (or a held clip played backwards to exit a posture) holds its end
             bool backwardsHeld = layer.Definition == a.HeldIndex && a.HeldRate < 0;
-            bool freeTimed = heldTimed || !synched && !IsStrafe(d);
+            bool freeTimed = heldTimed || !synched && !d.IsStrafe;
             if ((!d.Loop || backwardsHeld) && freeTimed)
                 layer.Time = Math.Clamp(layer.Time, 0, length * 0.999f);
             if (layer.Time > before && dt > 0) layer.Rate = (layer.Time - before) / dt;
@@ -2153,7 +2153,7 @@ public sealed class AnimationSystem(
     /// Whether a layer fading out goes on playing (<c>FUN_1405b5c30</c>, the fading list: only a looping layer, +0x5d, advances; <b>Verified</b>).
     /// Synched and side-step clips are the looping movement clips.
     /// </summary>
-    static bool RunsFading(AnimationDefinition d, bool synched) => d.Loop || synched || IsStrafe(d) || d.MoveSpeed != 0;
+    static bool RunsFading(AnimationDefinition d, bool synched) => d.Loop || synched || d.IsStrafe || d.MoveSpeed != 0;
 
     /// <summary>
     /// A non-looping layer's time while it fades out: frozen, except a block (+0x62, set by <c>FUN_1405b7600</c> for a block technique), which plays
@@ -2161,12 +2161,6 @@ public sealed class AnimationSystem(
     /// </summary>
     static float FadingTime(AnimationDefinition d, in CharacterAnimation.Layer layer, float dt) =>
         d.Technique && d.Area == AnimationArea.Upper ? MathF.Max(0, layer.Time - layer.Rate * dt) : layer.Time;
-
-    /// <summary>
-    /// A side-step clip (<see cref="AnimationLibrary.Strafe"/>): its time follows the side speed.
-    /// </summary>
-    static bool IsStrafe(AnimationDefinition d) =>
-        d.Area == AnimationArea.Lower && d.MoveSpeed == 0 && d.StrafeSpeedMax > 0 && !d.Technique;
 
     /// <summary>
     /// <paramref name="time"/> wrapped into 0..<paramref name="length"/>; 0 for a clip without length.
@@ -3317,7 +3311,7 @@ public sealed class AnimationSystem(
                 AnimationArea.Overlay => 1,
                 _ => wanted ? upperWantedScale : upperFadingScale,
             };
-            bool loops = d.Loop || d.Synchs || IsStrafe(d);
+            bool loops = d.Loop || d.Synchs || d.IsStrafe;
             into.Add(new AnimationLayer(d.Name, layer.Time, layer.Weight * scale)
             {
                 Length = layer.Length,

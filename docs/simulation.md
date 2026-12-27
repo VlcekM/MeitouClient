@@ -2529,7 +2529,9 @@ Hub bar's Ninja Guards "Thief!" with DA 6 (#1251, **Observed** with the probe on
 `Restrains`) and bed of a town (a destroyed building: no doors or own lock, `TownBuilding.Destroyed`), registered once when the population first spawns the town (`RegisterSite`, or incrementally outside the loading screen via `RegisterSiteStep` at 5 buildings/tick while keeping `IsRegistered(site)` false until all buildings are registered and `Bind`/`EmptyPurchased` run; any synchronous `RegisterSite` call finishes remaining buildings at once), kept on
 unload, hashed only once non-empty. A town in which a loaded save gives a human faction a house is registered as soon as that house's zone is
 active (`PopulationSystem.RegisterHumanHouses`, engine choice, #3409): the town itself waits for its own zone and the navmesh of all its zones,
-and until a rebuilt house has its site it is drawn as the level's ruin, with the furniture placed in it standing free. A town squad with a home
+and until a rebuilt house has its site it is drawn as the level's ruin, with the furniture placed in it standing free. The towns whose houses
+stand in no active zone follow, all behind the loading screen of a single player's game, else at 5 buildings a tick while no town comes in
+(`StepHouseTown`), since only a registered house counts as its owner's (the Plots tab, their power, a server's property upkeep). A town squad with a home
 that comes in ahead of its town (its own zone is active, the town's is not) registers the town first (`PopulationSystem.RegisterHomeTown`, engine choice, #3653): its shopkeeper otherwise
 finds no door to open and clears the house flag of a shop that is still locked, which then stays shut for good. Facts: [locks](game/locks.md), [economy 11.5/11.7](game/economy.md#115-bail-and-sentence).
 - **Player orders on locks and cages** (`LockSystem.Force.cs`, `LockSystem.Cages.cs`; [locks](game/locks.md#player-orders-on-locks)): `ForceLockOrder` (Use Tools / Use Strength / Smash), `SetFreeOrder`, `GetInCageOrder`, `PutInCageOrder.Cage`,

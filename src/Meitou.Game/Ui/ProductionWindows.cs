@@ -511,8 +511,10 @@ sealed class ProductionWindows(PlayerInterface player)
         if (m is { StorageCapacity: > 0 } cap)
         {
             bool full = m.Storage?.Items.FirstOrDefault()?.Quantity >= cap.StorageCapacity;
-            string capacity = cap.StorageCapacity.ToString("N0", CultureInfo.InvariantCulture);
-            b.Text["CapacityText"] = $"Max Capacity: {capacity}" + (full ? " (Full)" : "");
+
+            // The original's two messages joined as it joins them (FUN_14014eb60, Verified): "Max Capacity:" and "Full", the second in brackets.
+            string capacity = Loc.Tr("Max Capacity:") + " " + Loc.Format("{1,num}", cap.StorageCapacity);
+            b.Text["CapacityText"] = full ? capacity + " (" + Loc.Tr("Full") + ")" : capacity;
 
             // The original paints the whole line red once the stack is full (the exact red is Unknown; read off its screenshot).
             if (full)

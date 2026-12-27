@@ -41,7 +41,6 @@ File version: {info.Version}\nFaction name: {info.Faction}\n
 Funds: c.{info.Funds.ToString("N0", CultureInfo.InvariantCulture)}\nMembers size: {info.Members}\nLocation: {info.Area}
 Hunger {hungry.Hunger:0.00} / 3
 Light {Chosen + 1}{(Current.On ? "" : " (off)")}
-Max Capacity: {capacity}
 Meitou ({Meitou})
 Meitou draws every cell within Decal Range, up to {TerrainDecalRenderer.MaxSlots} (docs/game/blood-decals.md)
 Meitou draws objects to {MeitouObjectDistance:0}, 

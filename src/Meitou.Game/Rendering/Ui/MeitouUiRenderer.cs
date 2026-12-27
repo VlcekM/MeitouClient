@@ -128,7 +128,7 @@ internal sealed unsafe class MeitouUiRenderer : IDisposable
     readonly string? _fontPath;
 
     /// <summary>
-    /// Resolved path to Kenshi's display stamp/cowboy banner font (<c>MailartRubberstamp-Regular.ttf</c>); null if unavailable.
+    /// Resolved path to the active language's display banner font (<see cref="BannerFontFile"/>); null if unavailable.
     /// </summary>
     readonly string? _bannerFontPath;
 
@@ -144,7 +144,7 @@ internal sealed unsafe class MeitouUiRenderer : IDisposable
     readonly Dictionary<int, UiFont> _fonts = [];
 
     /// <summary>
-    /// Cached display banner <see cref="UiFont"/> instances (<c>MailartRubberstamp-Regular.ttf</c>) by integer pixel height.
+    /// Cached display banner <see cref="UiFont"/> instances (the language's banner font) by integer pixel height.
     /// </summary>
     readonly Dictionary<int, UiFont> _bannerFonts = [];
 
@@ -310,7 +310,7 @@ internal sealed unsafe class MeitouUiRenderer : IDisposable
         _shader = new MeitouUiShader(gpu);
         Atlas = new MeitouAtlas(gpu, resources, resolve, preloadedAtlas);
         _fontPath = resolve(UiPainter.StandardFontFile);
-        _bannerFontPath = resolve("MailartRubberstamp-Regular.ttf");
+        _bannerFontPath = BannerFontFile(resources, resolve);
         _monoFontPath = Overlays.DebugOverlay.SystemMonoFont(".ttf");
     }
 
@@ -1010,9 +1010,9 @@ internal sealed unsafe class MeitouUiRenderer : IDisposable
     }
 
     /// <summary>
-    /// Draws centered display text using Kenshi's western stamp banner font (<c>MailartRubberstamp-Regular.ttf</c>, falling back to the standard
-    /// UI font if absent) at <paramref name="pixelSize"/> with optional stamped drop shadow. Pass <paramref name="uppercase"/> as false to keep
-    /// the font's built-in small caps for mixed-case titles (such as biome names).
+    /// Draws centered display text using Kenshi's banner font (<see cref="BannerFontFile"/>, falling back to the standard UI font if absent) at
+    /// <paramref name="pixelSize"/> with optional stamped drop shadow. Pass <paramref name="uppercase"/> as false to keep the font's built-in
+    /// small caps for mixed-case titles (such as biome names).
     /// </summary>
     public void DrawBannerText(string text, UiRect bounds, float pixelSize, Vector4 colour, float letterSpacing = 0f, bool shadow = true,
         bool uppercase = true)
@@ -1298,7 +1298,17 @@ internal sealed unsafe class MeitouUiRenderer : IDisposable
     }
 
     /// <summary>
-    /// Gets or creates a cached display banner <see cref="UiFont"/> (<c>MailartRubberstamp-Regular.ttf</c>), falling back to the primary font.
+    /// The file of the game's banner font resource, which a language's own <c>kenshi_fonts.xml</c> names (the western stamp face
+    /// <c>MailartRubberstamp-Regular.ttf</c> has no Cyrillic, so Russian brings <c>Mount.ttf</c>), else the stamp face; null when neither is there.
+    /// </summary>
+    static string? BannerFontFile(MyGuiResources resources, Func<string, string?> resolve)
+    {
+        var spec = resources.Resources.TryGetValue("Kenshi_BannerTextFont", out var resource) ? MyGuiTrueTypeFont.Read(resource) : null;
+        return (spec is null ? null : resolve(spec.Source)) ?? resolve("MailartRubberstamp-Regular.ttf");
+    }
+
+    /// <summary>
+    /// Gets or creates a cached display banner <see cref="UiFont"/> (<see cref="BannerFontFile"/>), falling back to the primary font.
     /// </summary>
     (UiFont? Font, float Scale) ResolveBannerFont(float pixelSize)
     {

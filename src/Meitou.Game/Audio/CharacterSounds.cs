@@ -369,6 +369,11 @@ public sealed class CharacterSounds
     }
 
     /// <summary>
+    /// Whether the game is paused: the animals make no idle call (<see cref="PassiveVoice"/>).
+    /// </summary>
+    internal bool Paused { get; set; }
+
+    /// <summary>
     /// Events posted since the start, for the statistics: footsteps, other animation events, impacts, voices.
     /// </summary>
     public int Footsteps { get; private set; }
@@ -687,12 +692,13 @@ public sealed class CharacterSounds
     /// <summary>
     /// An animal's idle call (<c>CharacterAnimal::vfunc_29</c>): <c>VO_Creature_Passive</c> every 20 to 60 seconds, the first up to 100 s after it
     /// appears. Not while <paramref name="down"/> (slot 6, the timer stays due); in combat mode (<c>isInCombatMode</c>) the call is skipped and the
-    /// timer still reschedules (Verified <c>FUN_1405cdf00</c>).
+    /// timer still reschedules (Verified <c>FUN_1405cdf00</c>). None while <see cref="Paused"/>: the character loop that makes the call
+    /// (<c>FUN_140786e30</c>) runs on unpaused frames only, and the timer runs on in real time, so a call that came due plays on resuming.
     /// </summary>
     void PassiveVoice(Entry e, float d2, bool down, bool combat)
     {
         double now = _clock.Elapsed.TotalSeconds;
-        if (now < e.NextPassive || down) return;
+        if (Paused || now < e.NextPassive || down) return;
         if (!combat && d2 < EventLimit)
         {
             _player.Post("VO_Creature_Passive", e.Object);

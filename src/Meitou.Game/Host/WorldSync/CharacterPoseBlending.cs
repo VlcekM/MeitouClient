@@ -1,5 +1,6 @@
 using System.Numerics;
 using Meitou.Data.Characters;
+using Meitou.Data.Gameplay;
 using Meitou.Game.Rendering.Frame;
 using Meitou.Simulation;
 using Meitou.Simulation.Carriers;
@@ -16,18 +17,31 @@ static class CharacterPoseBlending
 {
     /// <summary>
     /// A layer's clip time between two snapshots <paramref name="elapsed"/> game seconds apart: for looping clips, by the way round the clip whose
-    /// advance is nearest to that time (a clip plays about a second a game second), so wrapping forwards or backwards keeps moving through its end;
+    /// advance is nearest to what it plays in that time (<see cref="Advance"/>), so wrapping forwards or backwards keeps moving through its end;
     /// for non-looping one-shots, linearly without wrapping across <see cref="AnimationLayer.Length"/>. Between two ticks that is the shorter way
     /// round; a replica's frames at a fast game speed are a third of a game second and more apart (docs/replication.md "Transport and fan-out"),
     /// where the shorter way round played a clip shorter than twice that backwards. A clip whose time did not move stands.
     /// </summary>
-    internal static float LayerTime(in AnimationLayer old, in AnimationLayer layer, float alpha, float elapsed)
+    internal static float LayerTime(in AnimationLayer old, in AnimationLayer layer, float alpha, float elapsed, AnimationLibrary? library)
     {
         float delta = layer.Time - old.Time, length = layer.Length;
-        if (layer.Loops && length > 0 && delta != 0) delta -= length * MathF.Round((delta - elapsed) / length);
+        if (layer.Loops && length > 0 && delta != 0) delta -= length * MathF.Round((delta - Advance(layer, elapsed, library)) / length);
         else if (length <= 0 && delta < 0) return layer.Time;
 
         return old.Time + delta * alpha;
+    }
+
+    /// <summary>
+    /// The clip seconds <paramref name="layer"/> plays in <paramref name="elapsed"/> game seconds, about: at its record's <c>play speed</c>, or a
+    /// second a second for a movement clip (its rate follows the walk) and one without a record or a speed. A held pose is a clip of two keys played
+    /// very slowly (<c>sitting chair</c>, 0.033 s at 0.01): taken as a second a second it was drawn once round between every two ticks.
+    /// </summary>
+    static float Advance(in AnimationLayer layer, float elapsed, AnimationLibrary? library)
+    {
+        if (library is null || (uint)layer.Definition >= (uint)library.Definitions.Count) return elapsed;
+
+        var d = library.Definitions[layer.Definition];
+        return d.PlaySpeed > 0 && d.MoveSpeed == 0 && !d.IsStrafe && !d.Synchs ? elapsed * d.PlaySpeed : elapsed;
     }
 
     /// <summary>
@@ -35,8 +49,11 @@ static class CharacterPoseBlending
     /// <paramref name="elapsed"/> game seconds, so audio and ground-splash clip cursors advance smoothly at display frame rate instead of stepping on
     /// snapshots.
     /// </summary>
-    internal static float InterpolatedLayerTime(CharacterSnapshot? before, in AnimationLayer layer, float alpha, float elapsed) =>
-        before is not null && MatchedBefore(before, layer, 0, out int k) ? LayerTime(before.Animations[k], layer, alpha, elapsed) : layer.Time;
+    internal static float InterpolatedLayerTime(CharacterSnapshot? before, in AnimationLayer layer, float alpha, float elapsed,
+        AnimationLibrary? library) =>
+        before is not null && MatchedBefore(before, layer, 0, out int k)
+            ? LayerTime(before.Animations[k], layer, alpha, elapsed, library)
+            : layer.Time;
 
     /// <summary>
     /// How many layers <see cref="BlendLayers"/> draws between two ticks: the current ones and those of the last tick that are gone from this one.
@@ -65,7 +82,8 @@ static class CharacterPoseBlending
     /// pop at each change of gait or action, plain in slow motion). A layer's clip time moves the way round its clip that the
     /// <paramref name="elapsed"/> game seconds between the two snapshots say (<see cref="LayerTime"/>).
     /// </summary>
-    internal static void BlendLayers(CharacterSnapshot? before, CharacterSnapshot c, float alpha, CharacterPose[] into, float elapsed)
+    internal static void BlendLayers(CharacterSnapshot? before, CharacterSnapshot c, float alpha, CharacterPose[] into, float elapsed,
+        AnimationLibrary? library)
     {
         int count = c.Animations.Count;
         if (before is null || before.Animations.Count == 0)
@@ -88,7 +106,7 @@ static class CharacterPoseBlending
             if (current[i] >= 0)
             {
                 var old = before.Animations[current[i]];
-                float time = LayerTime(old, layer, alpha, elapsed);
+                float time = LayerTime(old, layer, alpha, elapsed, library);
                 into[put++] = Pose(layer, time, old.Weight + (layer.Weight - old.Weight) * alpha);
             }
             else
