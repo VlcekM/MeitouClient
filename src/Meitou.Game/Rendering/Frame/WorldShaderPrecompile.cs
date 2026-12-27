@@ -225,8 +225,12 @@ static class WorldShaderPrecompile
         if (GroundBandShaders.Enabled) compute.Add(GroundSidePass.Trace);
 
         // Traced sun, grass/character ray builders, penumbra filter and lamp shadows.
+        compute.Add(TracedSunShaders.Reset);
+        compute.Add(TracedSunShaders.Arguments);
         compute.Add(TracedSunShaders.Quarter);
+        compute.Add(TracedSunShaders.FillClassify);
         compute.Add(TracedSunShaders.Fill);
+        compute.Add(TracedSunShaders.FillGrass);
         compute.Add(TracedSunVolume.Source);
         compute.Add(TracedGrass.Expand);
         compute.Add(TracedGrass.MarkSource);
