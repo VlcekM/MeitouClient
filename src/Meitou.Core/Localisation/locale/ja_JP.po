@@ -16087,3 +16087,33 @@ msgstr "ホストしたゲームは、サーバーの停止時にセーブでき
 
 msgid "The hosted game could not be saved when its server stopped. Its last save is {1}."
 msgstr "ホストしたゲームは、サーバーの停止時にセーブできませんでした。最後のセーブは{1}です。"
+
+msgid "Impostor vegetation"
+msgstr "インポスター：植生"
+
+msgid "Impostor rocks"
+msgstr "インポスター：岩"
+
+msgid "Impostor ruins"
+msgstr "インポスター：遺跡"
+
+msgid "Impostor debris"
+msgstr "インポスター：瓦礫"
+
+msgid "Impostor resources"
+msgstr "インポスター：資源"
+
+msgid "Draw distant trees, plants and bushes as baked billboards. Off: keep full 3D vegetation meshes."
+msgstr "遠くの木や植物、茂みをベイク済みビルボードで描画します。オフ：植生の完全な3Dメッシュを維持します。"
+
+msgid "Draw distant rocks and natural formations as baked billboards. Off: keep full 3D rock meshes."
+msgstr "遠くの岩や地形構造をベイク済みビルボードで描画します。オフ：岩の完全な3Dメッシュを維持します。"
+
+msgid "Draw distant ruined building meshes as baked billboards. Off: keep full 3D ruin meshes."
+msgstr "遠くの廃墟建物をベイク済みビルボードで描画します。オフ：遺跡の完全な3Dメッシュを維持します。"
+
+msgid "Draw distant debris, wrecks and scenery clutter as baked billboards. Off: keep full 3D debris meshes."
+msgstr "遠くの瓦礫や残骸、背景小物をベイク済みビルボードで描画します。オフ：瓦礫の完全な3Dメッシュを維持します。"
+
+msgid "Draw distant mineable resource nodes as baked billboards. Off: keep full 3D resource meshes."
+msgstr "遠くの採掘可能な資源ノードをベイク済みビルボードで描画します。オフ：資源の完全な3Dメッシュを維持します。"

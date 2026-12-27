@@ -16095,3 +16095,33 @@ msgstr "Non è stato possibile salvare la partita ospitata all'arresto del suo s
 
 msgid "The hosted game could not be saved when its server stopped. Its last save is {1}."
 msgstr "Non è stato possibile salvare la partita ospitata all'arresto del suo server. Il suo ultimo salvataggio è {1}."
+
+msgid "Impostor vegetation"
+msgstr "Impostor vegetazione"
+
+msgid "Impostor rocks"
+msgstr "Impostor rocce"
+
+msgid "Impostor ruins"
+msgstr "Impostor rovine"
+
+msgid "Impostor debris"
+msgstr "Impostor detriti"
+
+msgid "Impostor resources"
+msgstr "Impostor risorse"
+
+msgid "Draw distant trees, plants and bushes as baked billboards. Off: keep full 3D vegetation meshes."
+msgstr "Disegna alberi, piante e cespugli lontani come billboard precalcolati. Disattivato: mantiene le mesh 3D complete della vegetazione."
+
+msgid "Draw distant rocks and natural formations as baked billboards. Off: keep full 3D rock meshes."
+msgstr "Disegna rocce e formazioni naturali lontane come billboard precalcolati. Disattivato: mantiene le mesh 3D complete delle rocce."
+
+msgid "Draw distant ruined building meshes as baked billboards. Off: keep full 3D ruin meshes."
+msgstr "Disegna edifici in rovina lontani come billboard precalcolati. Disattivato: mantiene le mesh 3D complete delle rovine."
+
+msgid "Draw distant debris, wrecks and scenery clutter as baked billboards. Off: keep full 3D debris meshes."
+msgstr "Disegna detriti, relitti e dettagli lontani come billboard precalcolati. Disattivato: mantiene le mesh 3D complete dei detriti."
+
+msgid "Draw distant mineable resource nodes as baked billboards. Off: keep full 3D resource meshes."
+msgstr "Disegna i giacimenti di risorse lontani come billboard precalcolati. Disattivato: mantiene le mesh 3D complete delle risorse."

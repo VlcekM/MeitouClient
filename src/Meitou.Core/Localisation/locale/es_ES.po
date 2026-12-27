@@ -16095,3 +16095,33 @@ msgstr "No se pudo guardar la partida alojada al detenerse su servidor."
 
 msgid "The hosted game could not be saved when its server stopped. Its last save is {1}."
 msgstr "No se pudo guardar la partida alojada al detenerse su servidor. Su última partida guardada es {1}."
+
+msgid "Impostor vegetation"
+msgstr "Impostores de vegetación"
+
+msgid "Impostor rocks"
+msgstr "Impostores de rocas"
+
+msgid "Impostor ruins"
+msgstr "Impostores de ruinas"
+
+msgid "Impostor debris"
+msgstr "Impostores de escombros"
+
+msgid "Impostor resources"
+msgstr "Impostores de recursos"
+
+msgid "Draw distant trees, plants and bushes as baked billboards. Off: keep full 3D vegetation meshes."
+msgstr "Dibuja árboles, plantas y arbustos lejanos como impostores precalculados. Desactivado: mantiene las mallas 3D completas de vegetación."
+
+msgid "Draw distant rocks and natural formations as baked billboards. Off: keep full 3D rock meshes."
+msgstr "Dibuja rocas y formaciones naturales lejanas como impostores precalculados. Desactivado: mantiene las mallas 3D completas de rocas."
+
+msgid "Draw distant ruined building meshes as baked billboards. Off: keep full 3D ruin meshes."
+msgstr "Dibuja edificios en ruinas lejanos como impostores precalculados. Desactivado: mantiene las mallas 3D completas de ruinas."
+
+msgid "Draw distant debris, wrecks and scenery clutter as baked billboards. Off: keep full 3D debris meshes."
+msgstr "Dibuja escombros, restos y detalles lejanos como impostores precalculados. Desactivado: mantiene las mallas 3D completas de escombros."
+
+msgid "Draw distant mineable resource nodes as baked billboards. Off: keep full 3D resource meshes."
+msgstr "Dibuja nodos de recursos extraíbles lejanos como impostores precalculados. Desactivado: mantiene las mallas 3D completas de recursos."

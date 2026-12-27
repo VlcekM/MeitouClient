@@ -16103,3 +16103,33 @@ msgstr "Не удалось сохранить размещённую игру �
 
 msgid "The hosted game could not be saved when its server stopped. Its last save is {1}."
 msgstr "Не удалось сохранить размещённую игру при остановке её сервера. Её последнее сохранение: {1}."
+
+msgid "Impostor vegetation"
+msgstr "Импостеры: растительность"
+
+msgid "Impostor rocks"
+msgstr "Импостеры: камни"
+
+msgid "Impostor ruins"
+msgstr "Импостеры: руины"
+
+msgid "Impostor debris"
+msgstr "Импостеры: обломки"
+
+msgid "Impostor resources"
+msgstr "Импостеры: ресурсы"
+
+msgid "Draw distant trees, plants and bushes as baked billboards. Off: keep full 3D vegetation meshes."
+msgstr "Отрисовывать далёкие деревья, растения и кусты как запечённые билборды. Выкл.: оставлять полные 3D-модели растительности."
+
+msgid "Draw distant rocks and natural formations as baked billboards. Off: keep full 3D rock meshes."
+msgstr "Отрисовывать далёкие камни и скалы как запечённые билборды. Выкл.: оставлять полные 3D-модели камней."
+
+msgid "Draw distant ruined building meshes as baked billboards. Off: keep full 3D ruin meshes."
+msgstr "Отрисовывать далёкие разрушенные постройки как запечённые билборды. Выкл.: оставлять полные 3D-модели руин."
+
+msgid "Draw distant debris, wrecks and scenery clutter as baked billboards. Off: keep full 3D debris meshes."
+msgstr "Отрисовывать далёкие обломки, остовы и мелкий декор как запечённые билборды. Выкл.: оставлять полные 3D-модели обломков."
+
+msgid "Draw distant mineable resource nodes as baked billboards. Off: keep full 3D resource meshes."
+msgstr "Отрисовывать далёкие залежи ресурсов как запечённые билборды. Выкл.: оставлять полные 3D-модели ресурсов."

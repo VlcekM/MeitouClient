@@ -16087,3 +16087,33 @@ msgstr "호스트한 게임의 서버가 멈출 때 게임을 저장하지 못�
 
 msgid "The hosted game could not be saved when its server stopped. Its last save is {1}."
 msgstr "호스트한 게임의 서버가 멈출 때 게임을 저장하지 못했습니다. 마지막 저장은 {1}입니다."
+
+msgid "Impostor vegetation"
+msgstr "임포스터: 식생"
+
+msgid "Impostor rocks"
+msgstr "임포스터: 바위"
+
+msgid "Impostor ruins"
+msgstr "임포스터: 유적"
+
+msgid "Impostor debris"
+msgstr "임포스터: 잔해"
+
+msgid "Impostor resources"
+msgstr "임포스터: 자원"
+
+msgid "Draw distant trees, plants and bushes as baked billboards. Off: keep full 3D vegetation meshes."
+msgstr "먼 나무, 식물, 수풀을 베이크된 빌보드로 그립니다. 끄기: 전체 3D 식생 메시를 유지합니다."
+
+msgid "Draw distant rocks and natural formations as baked billboards. Off: keep full 3D rock meshes."
+msgstr "먼 바위와 자연 지형을 베이크된 빌보드로 그립니다. 끄기: 전체 3D 바위 메시를 유지합니다."
+
+msgid "Draw distant ruined building meshes as baked billboards. Off: keep full 3D ruin meshes."
+msgstr "먼 폐허 건물 메시를 베이크된 빌보드로 그립니다. 끄기: 전체 3D 유적 메시를 유지합니다."
+
+msgid "Draw distant debris, wrecks and scenery clutter as baked billboards. Off: keep full 3D debris meshes."
+msgstr "먼 잔해, 파편 및 배경 소품을 베이크된 빌보드로 그립니다. 끄기: 전체 3D 잔해 메시를 유지합니다."
+
+msgid "Draw distant mineable resource nodes as baked billboards. Off: keep full 3D resource meshes."
+msgstr "먼 채굴 가능한 자원 노드를 베이크된 빌보드로 그립니다. 끄기: 전체 3D 자원 메시를 유지합니다."

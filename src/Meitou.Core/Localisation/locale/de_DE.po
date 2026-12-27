@@ -16096,3 +16096,33 @@ msgstr "Das gehostete Spiel konnte nicht gespeichert werden, als sein Server anh
 
 msgid "The hosted game could not be saved when its server stopped. Its last save is {1}."
 msgstr "Das gehostete Spiel konnte nicht gespeichert werden, als sein Server anhielt. Sein letzter Spielstand ist {1}."
+
+msgid "Impostor vegetation"
+msgstr "Impostor-Vegetation"
+
+msgid "Impostor rocks"
+msgstr "Impostor-Felsen"
+
+msgid "Impostor ruins"
+msgstr "Impostor-Ruinen"
+
+msgid "Impostor debris"
+msgstr "Impostor-Trümmer"
+
+msgid "Impostor resources"
+msgstr "Impostor-Ressourcen"
+
+msgid "Draw distant trees, plants and bushes as baked billboards. Off: keep full 3D vegetation meshes."
+msgstr "Entfernte Bäume, Pflanzen und Büsche als vorgebackene Billboards zeichnen. Aus: vollständige 3D-Vegetationsmodelle beibehalten."
+
+msgid "Draw distant rocks and natural formations as baked billboards. Off: keep full 3D rock meshes."
+msgstr "Entfernte Felsen und natürliche Formationen als vorgebackene Billboards zeichnen. Aus: vollständige 3D-Felsmodelle beibehalten."
+
+msgid "Draw distant ruined building meshes as baked billboards. Off: keep full 3D ruin meshes."
+msgstr "Entfernte Ruinengebäude als vorgebackene Billboards zeichnen. Aus: vollständige 3D-Ruinenmodelle beibehalten."
+
+msgid "Draw distant debris, wrecks and scenery clutter as baked billboards. Off: keep full 3D debris meshes."
+msgstr "Entfernte Trümmer, Wracks und Kleindetails als vorgebackene Billboards zeichnen. Aus: vollständige 3D-Trümmermodelle beibehalten."
+
+msgid "Draw distant mineable resource nodes as baked billboards. Off: keep full 3D resource meshes."
+msgstr "Entfernte abbaubare Rohstoffvorkommen als vorgebackene Billboards zeichnen. Aus: vollständige 3D-Rohstoffmodelle beibehalten."
