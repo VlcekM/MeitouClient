@@ -1139,6 +1139,8 @@ Function 10, `CraftingBuilding` (**Observed** unless noted).
     listed item lies in a section with no ingredient.
   - **Take** (row 92 at the bench, `FUN_14033cd10`): the first listed record the town wants (slot 5, [NPC town machines](#npc-town-machines)) up to that count, else 1 of
     the last the character has room for, a unit at a time into its inventory. Row 92's desire (`FUN_1405a6860`) needs room for the first listed record, its state 82 room for the item being made (slot `0x550`); with no storage for them the operator keeps them ([Blocked output](#blocked-output)).
+    A wanted record it has no room for ends the take: the task fails (`+0x26d`) and is planned again the same way, so the operator stays at the full bench.
+    Meitou passes such a record over (`TakeWanted`; Fixes setting "Workers skip leftovers that don't fit", [optional fixes](../optional-fixes.md)).
   - **Source** (`FUN_14059d000`): a bench is a fill source of a listed record only while `out` holds an item (slot `0x558` `FUN_1402b5140`, the
     `out` section's units), so leftovers alone are no source; storage haulers (124) and machine fills then take them there.
   - **Carried leftovers** are no output of the bench (state 89 asks for the craft's item, slot `0x550` `FUN_1402b5610`), so the operator keeps them

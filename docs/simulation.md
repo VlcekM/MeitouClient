@@ -1918,8 +1918,10 @@ Passive/Hold/Block/Taunt/Jobs state belongs to the character (medic and rescue a
 systems; the rules follow [combat](game/combat.md#fight-lifecycle-and-orders). A player's character defends itself (32 Self preservation, a [decision step](#decision-step) goal) only when no order of its runs or can start (a
 held Loot window ends by the [inventory pause](#inventory-pause)'s combat rule) and against an attacker within √33000 ≈ 182; Passive does not stop that but keeps it
 from joining others' defence and from attack on sight. Hold adds attack on sight (goal 16, another decision-step goal; not Passive, sneaking outside a fight, or prone), and every target of a
-holder (sight, self-defence, re-pick) passes the post test (`Orders.HoldPost`); it walks to a target only within 80 (140 when the target is in a fight and heads for it) of
-its hold point (`CharacterCold.HoldPoint`: where Hold was turned on, then each ground move's destination and each follow step's aim at the followed character's height (`MovementSystem.CarryHoldPoint`, as `Task_Follow`, [standing orders](game/combat.md#fight-lifecycle-and-orders)); not saved: a loaded holder holds where it stands, as setStandingOrder 12 does; **Observed**: the loader replays the jobs switch through it, Verified; Hold assumed alike). The player's own attack target (orders 5 and 61) is the exception: a melee fighter on Hold walks to it wherever it is, Passive or not (the original's chooser returns that focused target without the post test, and its fight decision's only Hold test gates the path chase, [leaving a fight](game/combat.md#leaving-a-fight); **Verified** with the harness on the original 1.0.65: a player character with Hold and Passive on, CharStats `+0x12b` and `+0x12c` both 1, given order 5 on a Dust Bandit about 490 away ran about 270 from where Hold was turned on towards it, on "Attacking target" with its focus set, until the bandits knocked it out); a crossbowman's closing in still reads Hold.
+holder (sight, self-defence, re-pick) passes the post test (`Orders.HoldPost`), measured from
+its hold point; that test only says whom it may fight. It stands where it is until its target is within 40 of it and only then walks in
+([fight steering](game/combat.md#fight-steering), `CombatSteering.HoldWalkIn`; no path round a blocked line either), so it does not run at an enemy that heads for it.
+The hold point is `CharacterCold.HoldPoint`: where Hold was turned on, then each ground move's destination and each follow step's aim at the followed character's height (`MovementSystem.CarryHoldPoint`, as `Task_Follow`, [standing orders](game/combat.md#fight-lifecycle-and-orders)); not saved: a loaded holder holds where it stands, as setStandingOrder 12 does; **Observed**: the loader replays the jobs switch through it, Verified; Hold assumed alike. The player's own attack target (orders 5 and 61) is the exception: a melee fighter on Hold walks to it wherever it is, Passive or not (the original's chooser returns that focused target without the post test, and neither the walk-in's Hold test nor the path chase's applies to it, [fight steering](game/combat.md#fight-steering); **Verified** with the harness on the original 1.0.65: a player character with Hold and Passive on, CharStats `+0x12b` and `+0x12c` both 1, given order 5 on a Dust Bandit about 490 away ran about 270 from where Hold was turned on towards it, on "Attacking target" with its focus set, until the bandits knocked it out); a crossbowman on Hold never closes in, whoever picked its target.
 A toggle (button or hotkey) sets every selected character to the opposite of the first one's state, so a mixed selection ends uniform (engine choice). Toggles and the run speed arrows also apply while paused ([time model](#time-model)).
 New player characters start with Jobs and Ranged enabled. Jobs gates the job list and automatic rescue (the medic, robotics, splint, attacking-enemies, Bodyguard and Staying close jobs run regardless, as the original, [perma-jobs](game/ai-tasks.md#perma-jobs)). A right click on JOBS turns every job off, those too and the animals' Staying close (`CharacterOrders.AllJobsOff`, Meitou's: the original's right click does nothing), and a second one goes back to plain off; a left click turns JOBS on from either, as does any job added to the list (a Shift order, the Medic and Rescue buttons, a building's job menu), which turns the switch on as in the original. A fight already under way runs to its end (the decision step never stops a fight). The three states are one setting (`Orders.After`), and `PermaJobs.SwitchLets` is the one test of whether the switch lets a job-list job run (automatic rescue, sleep and the obedient slave's job read Jobs alone, which every job off always clears); Hold does not stop a bodyguard or follower from following (#838, [standing orders](game/combat.md#fight-lifecycle-and-orders)); direct orders still run. The saved `chase mode` is this switch. Saved toggles override
 defaults, including explicit false values. Jobs is GAMESTATE_AI `jobs` ([perma-jobs](game/ai-tasks.md#perma-jobs)), every job off Meitou's bool `meitou jobs all off` beside it ([save](formats/save.md)); Meitou's older `meitou jobs enabled` is read, not written.
@@ -3743,8 +3745,12 @@ lost 60 % at the town's load is made afresh ([pools](#population)). Engine rules
 
 - Watched: a squad in the world with a shop, a town and a home building, of a faction no player plays, not declared dead, its shop no code mod's.
   Its vendor posts are the CHARACTERs its template plans (`leader` as leader, `choosefrom` as leader when it names none, else as members, `squad`,
-  `squad2`) that trade in that role (`is trader`, or their dialogue reaches a Trade line: `DialogueSystem.WouldTrade`); a template with none (a
-  bank) is not watched.
+  `squad2`) that trade in that role (`is trader`, or their dialogue reaches a Trade line: `DialogueSystem.WouldTrade`).
+- Vendors without a stock: a template that keeps no shop (no `vendors`, or no `is trader`) or plans nobody who trades has as its posts the
+  CHARACTERs whose talk opens another window: selling or buying slaves, buying animals, the character editor (`DialogueSystem.WouldServe`). In the
+  base data these are the slave shops and slave platforms (`Slaver Boss`: `Slaver Shop`, `Slaver Shop w/ workers`, `Slaver Shop (override)`,
+  `Slave platform sales`), Rebirth's `Holy Slave Processing`, the `hospital` without `is trader`, `Crab Man Shop`, `Farmer family`,
+  `farm village barracks peasant` and `tinfist hq`. A template with neither (a bank) is not watched.
 - On duty: a member of a post's record, not replaced, alive, not caged and not carried off by a stranger (the captive split's `CarriedAway`);
   knocked out at home counts. Without one the shop's wait starts (`Shop.VendorGoneHours`), naming the vendor that went (a post's member in the
   squad, else in a squad split off it: given a [lasting id](formats/save.md#character-ids), its record noted); one back on duty ends it.
@@ -3752,10 +3758,10 @@ lost 60 % at the town's load is made afresh ([pools](#population)). Engine rules
   the missing one's post, else the template's first, is made at a node of the home (`SpawnResident`, a resident's look, body and kit), leading the
   squad when its post is the leader's or it has no leader; a claimed unique record waits. A save's platoon first takes its squad as its own
   (`AdoptSaved`, as a regenerated one: record and name kept, its characters written anew), so the new member is saved.
-- The old vendor is retired (`CharacterCold.FormerVendor`): no Trade line or verb, no trade opens with it (`TradeSystem.CanOpen`), `IS_A_TRADER`
-  false, never rejoins the shop squad (`Rejoins`). A living one still in the squad is split off as a captive is (`SplitOffMember`); one out of the
-  world is marked where it is kept (a stored squad, a save's platoon as it left or its record). A shop squad the town's regeneration remakes retires
-  the vendor its old shop waited for (`Remade`).
+- The old vendor is retired (`CharacterCold.FormerVendor`): no Trade line or verb, no trade opens with it (`TradeSystem.CanOpen`), nor a slave,
+  animal or character editor window (`DialogueSystem.ConversationEffect`), `IS_A_TRADER` false, never rejoins the shop squad (`Rejoins`). A living
+  one still in the squad is split off as a captive is (`SplitOffMember`); one out of the world is marked where it is kept (a stored squad, a save's
+  platoon as it left or its record). A shop squad the town's regeneration remakes retires the vendor its old shop waited for (`Remade`).
 - A replaced vendor that gets free (not held, carried, down, enslaved or fighting) leaves the world for good once no player sees it
   (`PopulationSystem.RemoveReplaced`, each roam check on a server), as does a unique's replaced body: it has no squad to go back to.
 - A shop squad with nobody left alive while its shop waits is kept to be made afresh, as a `regenerates` one (`KeptWiped`), but stays out of the
@@ -3769,7 +3775,14 @@ lost 60 % at the town's load is made afresh ([pools](#population)). Engine rules
   such a town platoon stays in the save unmade); either is made afresh once the day is up (the wait read from the save, `KeptShop`).
 - Each roam check also checks one loaded, living, started town for standing NPC shop buildings whose shop squad is missing (ignoring surviving
   housemate squads in the same building), starting the town's `SitePools.MissingShopSince` clock (`meitou shop shortage`) and spawning the missing
-  shop squads after 24 game hours.
+  shop squads after 24 game hours, with their template's slaves. Slaves still in the building's cages go to the new squad instead, also those
+  `freeOrphanedSlaves` freed there (`TakeOverSlaves`). A building needs stock containers only for a template that keeps a shop. A squad with nobody
+  alive that nothing makes afresh does not hold its building (`GoneForGood`): in a town that never unloads it stays in the world. Nor does anybody
+  split off the squad (a caged vendor, a replaced one): the lost squad's captives become the new squad's and its vendors are retired (`Restore`).
+  Town recovery fills the living squad of a home before a wiped one.
+- A squad with no shop has nowhere to keep a wait of its own, so the same town clock runs for one with someone alive but nobody on duty
+  (`ShopVendorRespawn.Vacant`); its new vendor comes when the clock is due, also when it went later than the town's first loss. The old one is
+  retired then, in the world or out of it (`RetireSplit`).
 - [RCON `respawnvendor`](dedicated-server.md#rcon) advances each eligible shop's wait by a day, starting it first for an off-duty vendor.
   With `--squads`, a missing shop uses the template the building is the home of now (`FixtureRegistry.HomeTemplate`). A pending request is keyed by town, building and template,
   rechecked after the town places its residents and discarded on a server restart.

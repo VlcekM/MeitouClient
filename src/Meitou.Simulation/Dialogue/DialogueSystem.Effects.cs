@@ -167,6 +167,13 @@ public sealed partial class DialogueSystem
     /// </summary>
     bool ConversationEffect(World world, Conversation c, DialogueEffect effect, CharacterId me, CharacterCold? mc, CharacterId target)
     {
+        // One the server's vendor respawn replaced serves nobody more (Meitou); its trade does not open either (TradeSystem.CanOpen).
+        if (mc is { FormerVendor: true } && DialogueSet.IsService(effect.Action))
+        {
+            c.Ended = true;
+            return true;
+        }
+
         switch (effect.Action)
         {
             case DialogueActions.Trade:

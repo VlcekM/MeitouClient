@@ -13427,6 +13427,12 @@ msgstr "Vos chiens jouent près de l'escouade et respectent TENIR"
 msgid "Your dogs run in short legs round the nearest squad mate when they play with a severed limb, and on Hold they leave limbs alone. In the game they run off far with a limb, whatever their orders."
 msgstr "Vos chiens courent sur de courtes distances autour du coéquipier le plus proche quand ils jouent avec un membre tranché, et avec l'ordre TENIR ils laissent les membres tranquilles. Dans le jeu, ils partent loin avec, quels que soient leurs ordres."
 
+msgid "Workers skip leftovers that don't fit"
+msgstr "Les ouvriers laissent les restes trop encombrants"
+
+msgid "At a full bench a worker whose pack has no room for a leftover ingredient leaves it there and takes the finished item instead, so the work goes on. In the game the worker keeps going for the leftover and the bench stands still."
+msgstr "À un établi plein, un ouvrier qui n'a pas la place pour un ingrédient restant le laisse et prend l'objet terminé, et le travail continue. Dans le jeu, il s'obstine à vouloir prendre le reste et l'établi reste à l'arrêt."
+
 msgid "Reset controls"
 msgstr "Réinitialiser les commandes"
 

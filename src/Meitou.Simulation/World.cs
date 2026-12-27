@@ -810,6 +810,11 @@ public sealed partial class World : IDisposable
     /// </summary>
     public bool DogPlayLeashFix { get; set; } = true;
     /// <summary>
+    /// A worker emptying a bench passes over a leftover its pack has no room for and takes the finished item (Fixes settings, Meitou); off, it keeps
+    /// going for the leftover and the bench stands still, as in the game (docs/optional-fixes.md "A leftover that does not fit stops a bench").
+    /// </summary>
+    public bool LeftoverSkipFix { get; set; } = true;
+    /// <summary>
     /// Multiplayer's Learn in place (the server's <c>--learn-in-place</c>, Meitou, off by default; docs/game/loot-recovery.md "Learn in place"): a blueprint or map item is read
     /// where it lies, for the reader's faction, and never moves (<see cref="Trading.BlueprintReading"/>); off, they are taken and read as in the game.
     /// </summary>
@@ -1981,6 +1986,7 @@ public sealed partial class World : IDisposable
 
         _pool.Warm = Settings.Server is not null && _pool.ThreadCount >= WarmFromThreads;
         ApplyHeldCommands();
+        LetGoOfStoppedMods();
         try
         {
             Offline.Begin(this);
@@ -2007,7 +2013,6 @@ public sealed partial class World : IDisposable
     void AdvanceSystems(CharacterTable table, TickProfile? prof)
     {
         table.BeginTick();
-        ModFaults.Settle();
         Walkability.TickStarts(Tick, TickSeconds);
 
         // 1. Inputs (serial), then the code mods' modifiers caught up for characters made or changed since the last tick.

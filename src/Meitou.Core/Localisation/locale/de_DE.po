@@ -13428,6 +13428,12 @@ msgstr "Eigene Hunde spielen beim Trupp und befolgen HALTEN"
 msgid "Your dogs run in short legs round the nearest squad mate when they play with a severed limb, and on Hold they leave limbs alone. In the game they run off far with a limb, whatever their orders."
 msgstr "Deine Hunde laufen beim Spielen mit einem abgetrennten Körperglied nur kurze Strecken um das nächste Truppmitglied, und mit dem Befehl HALTEN lassen sie Gliedmaßen liegen. Im Spiel rennen sie damit weit davon, egal welche Befehle sie haben."
 
+msgid "Workers skip leftovers that don't fit"
+msgstr "Arbeiter lassen Reste liegen, die nicht passen"
+
+msgid "At a full bench a worker whose pack has no room for a leftover ingredient leaves it there and takes the finished item instead, so the work goes on. In the game the worker keeps going for the leftover and the bench stands still."
+msgstr "An einer vollen Werkbank lässt ein Arbeiter übrige Zutaten liegen, für die er keinen Platz im Gepäck hat, und nimmt stattdessen den fertigen Gegenstand, damit es weitergeht. Im Spiel versucht er es immer wieder mit dem Rest, und die Werkbank steht still."
+
 msgid "Reset controls"
 msgstr "Steuerung zurücksetzen"
 

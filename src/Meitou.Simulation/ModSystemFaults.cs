@@ -50,6 +50,11 @@ sealed class ModSystemFaults
     readonly ConcurrentQueue<string> _notices = new();
 
     /// <summary>
+    /// The mods of the systems that stopped and whose held characters are not let go yet (<see cref="TakeStopped"/>).
+    /// </summary>
+    readonly Queue<string> _stopped = new();
+
+    /// <summary>
     /// Notes the world's next system, at index <see cref="_factories"/>.Count.
     /// </summary>
     public void Add(ITickSystem system)
@@ -77,9 +82,18 @@ sealed class ModSystemFaults
 
         for (int k = 0; k < _states.Length; k++)
         {
-            if (_states[k] == Faulted) _states[k] = Stopped;
+            if (_states[k] != Faulted) continue;
+
+            _states[k] = Stopped;
+            _stopped.Enqueue(_factories[k]!.Owner);
         }
     }
+
+    /// <summary>
+    /// The next mod a system of which stopped since the last call, if any; the world lets go of whoever that mod held
+    /// (<see cref="Carriers.StoppedModHolds"/>).
+    /// </summary>
+    public bool TakeStopped(out string mod) => _stopped.TryDequeue(out mod!);
 
     /// <summary>
     /// Runs a serial phase for an observed or registered mod system. A mod fault stops its system. A native exception propagates to its caller.

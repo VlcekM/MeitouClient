@@ -1411,6 +1411,11 @@ sealed class GamePages(SettingsMenu menu)
             + "In the game they run off far with a limb, whatever their orders.",
             Toggle: new("Player dogs play near their squad and obey Hold", () => menu.WorldConfig.FixDogPlayLeash,
                 v => menu.SetWorldSwitch(WorldSwitch.DogPlayLeash, v), Remaster: true, OnOff: true)));
+        result.Add(new("Workers skip leftovers that don't fit",
+            "At a full bench a worker whose pack has no room for a leftover ingredient leaves it there and takes the finished item instead, "
+            + "so the work goes on. In the game the worker keeps going for the leftover and the bench stands still.",
+            Toggle: new("Workers skip leftovers that don't fit", () => menu.WorldConfig.FixLeftoverSkip,
+                v => menu.SetWorldSwitch(WorldSwitch.LeftoverSkip, v), Remaster: true, OnOff: true)));
         result.Add(new("Guards spare their own",
             "Slavers and other cage guards leave their own faction's people in their cages alone instead of making them slaves. "
             + "In the game they enslave them too. Arrests that end in slavery are not affected.",

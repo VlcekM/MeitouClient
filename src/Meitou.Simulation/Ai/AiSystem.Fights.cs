@@ -223,11 +223,20 @@ public sealed partial class AiSystem
             or TaskType.AttackTroubleMakers;
 
     /// <summary>
+    /// The attack goals whose finder takes an enemy in one place only, seen or heard now or not (<b>Verified</b>): 144 within 1.3 x the home town's
+    /// radius (<c>FUN_14059fd70</c>), 34 in the looker's current town (<c>FUN_14099baa0</c>). Out of it they score 0, the running one too
+    /// (<c>FUN_14050df10</c>), so the guard's next goal takes it back. A 144 without a home town has no such place and takes only an enemy seen or
+    /// heard now (<c>FUN_14059fa70</c>, <b>Verified</b>); it goes by its finder as well.
+    /// </summary>
+    static bool BoundToPlace(TaskType type) => type is TaskType.TerritorialAggressionButDontLeaveHome or TaskType.AttackTroubleMakers;
+
+    /// <summary>
     /// A combat goal's finder factor for the chooser (<see cref="FightPick"/>). The current goal whose fight runs (<see cref="OwnsFight"/>) is kept
     /// while its goal is not done (the original's plan step ends a goal only when its list A holds, its hours end or its row cannot run,
     /// <c>FUN_14050d970</c>, <b>Observed</b>; the running fight is the queued task its plan accepts): an attack goal while the looker senses an enemy
-    /// (16's effect, state 6 <c>isNoEnemiesInVicinity</c>, <c>numEnemies</c>; engine reading for 21, 144 and 34) and its fight has a target
-    /// (<see cref="FightHasTarget"/>), or its finder still picks one; a protect goal while its finder values a mate or ally above 0 (its own fight
+    /// (16's effect, state 6 <c>isNoEnemiesInVicinity</c>, <c>numEnemies</c>; engine reading for 21) and its fight has a target
+    /// (<see cref="FightHasTarget"/>), or its finder still picks one; one bound to a place (<see cref="BoundToPlace"/>) only while its finder does,
+    /// so a chase that leaves the place ends (#3985); a protect goal while its finder values a mate or ally above 0 (its own fight
     /// counts for 143: <c>FUN_14099a190</c>'s 0.01 floor), row 13 not asked again. A fight without a target is not kept by the enemy count: the
     /// scorer scores the current goal as desire x finder too (<c>FUN_14050df10</c> → <c>FUN_14060fd80</c>, <b>Observed</b>), a goal scoring 0
     /// is no candidate, and the pick (<c>FUN_140510650</c>) then plans another goal over the fight, which the plan step does not end; the count
@@ -240,7 +249,7 @@ public sealed partial class AiSystem
         {
             if (type == TaskType.Bodyguard) return BodyguardPick(world, slot, mind.Squad, board, targeting).Factor;
             if (Protects(type)) return ProtectPick(world, slot, type, mind.Squad, attacker: false).Factor;
-            if (_aggro?.SensesOf(slot) is { Enemies: > 0 } && FightHasTarget(world, slot)) return 1;
+            if (!BoundToPlace(type) && _aggro?.SensesOf(slot) is { Enemies: > 0 } && FightHasTarget(world, slot)) return 1;
         }
 
         return FightPick(world, slot, type, mind.Squad, board, targeting).Factor;

@@ -409,6 +409,10 @@ public sealed class NestBuildings
     /// Standing camp pieces indexed by <see cref="NestPiece.Id"/> (null: built on demand).
     /// </summary>
     Dictionary<string, (NestPiece Piece, int Owner, int Camp)>? _byId;
+    /// <summary>
+    /// What the standing pieces' ids start with, up to their number (<see cref="Prefix"/>); null: built on demand.
+    /// </summary>
+    HashSet<string>? _prefixes;
 
     /// <summary>
     /// Bumped when a camp's buildings or meshes come or go: the host diffs <see cref="Published"/> and <see cref="Meshes"/> when it changes.
@@ -554,6 +558,21 @@ public sealed class NestBuildings
     }
 
     /// <summary>
+    /// What a piece's <paramref name="id"/> starts with: the place it was scattered from, without the piece's number (empty: it names no place).
+    /// </summary>
+    public static string Prefix(string id) => id[..(id.LastIndexOf(':') + 1)];
+
+    /// <summary>
+    /// Whether the nest a piece's <paramref name="id"/> names is standing, with that piece or without it: its pieces are numbered in the order they
+    /// were kept, so a layout that kept more or fewer than an earlier one gives a number to another piece, or to none.
+    /// </summary>
+    public bool Stands(string id)
+    {
+        _prefixes ??= [.. _camps.Values.SelectMany(static c => c.Layout.Pieces).Select(static p => Prefix(p.Id))];
+        return Prefix(id) is { Length: > 0 } prefix && _prefixes.Contains(prefix);
+    }
+
+    /// <summary>
     /// Drops the caches and bumps <see cref="Revision"/>.
     /// </summary>
     void Changed()
@@ -561,6 +580,7 @@ public sealed class NestBuildings
         _published = null;
         _meshes = null;
         _byId = null;
+        _prefixes = null;
         Revision++;
     }
 

@@ -146,6 +146,12 @@ public static class CombatSteering
     public const int MaxRepulsions = 26;
 
     /// <summary>
+    /// How near (centre to centre, 3D) a target must come for a fighter on Hold to walk in to it, unless the player picked it (<b>Verified</b> literal
+    /// 40, <c>FUN_14065ffa0</c>, <c>DAT_141685344</c>). Which enemies it may take as its target at all is <c>Orders.HoldPost</c>'s wider test.
+    /// </summary>
+    public const float HoldWalkIn = 40;
+
+    /// <summary>
     /// How far beyond the two radii from the lead point the fleeing target's own push on its chaser reaches (<b>Verified</b> literal 40,
     /// <c>FUN_1402af1e0</c>; <see cref="PassPush"/>).
     /// </summary>

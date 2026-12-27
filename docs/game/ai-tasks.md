@@ -1366,8 +1366,12 @@ update `FUN_140511130`, `Character::setupAI` `FUN_140621b70`; KenshiLib names **
   Robotics needs `!39` (its own melee threat within 40), which 13 provides, so a robotics job under a threat within 40 plans a fight, as 45 does. The desire `FUN_140998410` drops to
   0.01 / 0.05 near enemies but stays above 0. So a medic job yields mid-fight only to step 4: Self preservation against its own attacker, 15 for a fighting ally.
 - **A blow aimed at another** (a technique's extra hits in its zone) puts the hitter on no threats list: Self preservation's desire (`FUN_140599d20`) reads the senses' threats
-  (AI +0x80 / +0x88 = SensoryData +0x58 / +0x60: characters whose intended target is the looker, positive aggression, within 181.7) and the +0x2b0 flag built from them; the hit's
-  `underMeleeAttack` (`FUN_140999f00`) only replans (**Observed**). Such a medic fights only through 15.
+  (AI +0x80 / +0x88 = SensoryData +0x58 / +0x60: characters whose intended target is the looker, positive aggression, within 181.7) and the +0x2b0 flag built from them. The take-hit
+  (`FUN_1404394f0`) makes the hitter an enemy all the same (**Verified**): the victim's squad tags it TEMP ENEMY (`FUN_1406744a0`, 4) whatever the blow's outcome, and a landed blow on a victim
+  whose fight is off sends `underMeleeAttack` (`FUN_140999f00`, its last flag clear), which puts the hitter on the victim's engaged list (`FUN_140666e20`) and replans. So the medic desire
+  drops as near any enemy and the attack goals see one: a victim with 16 attacks the hitter, and 15 of an ally counts it on the victim's engaged list. A victim with neither goal to use (a lone
+  traveller of `Wandering from town to town`: 15, 58 and 39) goes back to its first aid until the hitter aims at it (32, above).
+  Meitou: `CombatSystem.ApplyBlow` (the tag; not in a sparring match, nor for a hit a mod's filter cancelled: engine choices) and `CombatSystem.BlowConsequences` (the list and the replan).
 
 ### Order givers
 
@@ -1494,7 +1498,9 @@ passing false: the failed flag's handler `FUN_14050d080`, `underMeleeAttack` `FU
   entries (mask 4, 0x208) within 1.3 x the home town's radius (`FUN_140926d50`, factor `DAT_14169bb40` = 1.3, read-only; ground-plane squared distance, strict; a
   NEST_MARKER home contains nobody), or outside it in the looker's own building (**Observed**: the enemy's and the looker's building hands match, the looker's not null; the
   looker indoors), skipping a slave whose owner's faction is an ally (a slave of a neutral or enemy owner is a target); with no home town it is
-  `FUN_14059fa70` (the same mask and tests, no circle). Meitou: the squad's town (`Blackboard.Town`), else its nest (a NEST town, 1250 x mult, round the nest centre; a save's wild squads have none), and `TownData.Radius`. 21 ATTACK_ENEMIES_AND_NEUTRALS
+  `FUN_14059fa70` (the same mask, no circle, but only an entry seen or heard now, and with the area test `FUN_140599f30`). With a home town the finder does not ask
+  whether the enemy is seen or heard now (**Verified**; Meitou `AggroSystem.Pick`), so a guard goes on after one it lost sight of until the entry decays. The running goal is scored with this finder as well, so a chase out of the circle ends
+  ([leaving a fight](combat.md#leaving-a-fight)). Meitou: the squad's town (`Blackboard.Town`), else its nest (a NEST town, 1250 x mult, round the nest centre; a save's wild squads have none), and `TownData.Radius`. 21 ATTACK_ENEMIES_AND_NEUTRALS
   (`FUN_14059f720`) takes mask 6 (neutral or enemy, 0x308) and drops a faction the looker's coexists with (one way, neutrals too); `FUN_1408569a0`
   (leave alone, also in `FUN_14059fa70`) then drops, for a looker whose faction has no player flag (`+0x250`), whose squad holds no TEMP_ENEMY on the target
   (`FUN_140678960` tag 4) and whose faction is not hostile to the target's (relation above -30, `FUN_1406b25d0`), a target with diplomatic status (`FUN_140796240` flag 0: NPC class 5,

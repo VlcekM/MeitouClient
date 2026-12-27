@@ -40,9 +40,7 @@ public static class CharacterPlacement
         if (table.Phase == TablePhase.Parallel || characters.Count == 0) return 0;
         if (!float.IsFinite(at.X) || !float.IsFinite(at.Y) || !float.IsFinite(at.Z)) return 0;
 
-        var centre = new Vector2(at.X, at.Z);
-        ulong key = Rng.Mix(BitConverter.SingleToUInt32Bits(at.X) | (ulong)BitConverter.SingleToUInt32Bits(at.Z) << 32);
-        if (WalkableNear(world, centre, key) is not { } first) return 0;
+        if (WalkableNear(world, new Vector2(at.X, at.Z), KeyOf(at)) is not { } first) return 0;
 
         var spots = Formation.Scatter(characters.Count, first);
         int placed = 0;
@@ -78,6 +76,19 @@ public static class CharacterPlacement
 
         return null;
     }
+
+    /// <summary>
+    /// The ground at the walkable spot near <paramref name="at"/> (<see cref="WalkableNear"/>), on the floor nearest its height; null with none.
+    /// </summary>
+    internal static Vector3? GroundNear(World world, Vector3 at) =>
+        WalkableNear(world, new Vector2(at.X, at.Z), KeyOf(at)) is { } spot
+            ? new Vector3(spot.X, world.Walkability.GroundHeight(spot.X, spot.Y, at.Y), spot.Y)
+            : null;
+
+    /// <summary>
+    /// The key of the tries round <paramref name="at"/>.
+    /// </summary>
+    static ulong KeyOf(Vector3 at) => Rng.Mix(BitConverter.SingleToUInt32Bits(at.X) | (ulong)BitConverter.SingleToUInt32Bits(at.Z) << 32);
 
     /// <summary>
     /// Drops what the character in <paramref name="slot"/> was doing: its fight, and for the player's characters what the Stop order drops

@@ -2414,21 +2414,38 @@ public sealed class AggroSystem(FactionRelations relations, AggroSettings? setti
 
     /// <summary>
     /// The attack on sight (goal 16's finder <c>FUN_14059f3a0</c> and the stances' finders, docs/game/ai-tasks.md "Combat goals"): of the entries
-    /// seen or heard at this look, the best by the target score (<see cref="Candidate"/>), ties to the lower slot.
+    /// seen or heard at this look, the best by the target score (<see cref="Candidate"/>), ties to the lower slot. 144 with a home town takes the
+    /// enemies it only remembers too (<c>FUN_14059fd70</c> tests neither seen nor heard, <b>Verified</b>); without one it does not
+    /// (<c>FUN_14059fa70</c>, <b>Verified</b>).
     /// </summary>
     static void Pick(ref Scan s)
     {
+        bool remembers = s.Finder == FoeFinder.Territory && s.Home.R2 != 0;
         var list = s.Block.EntryList;
         for (int k = 0; k < list.Count; k++)
-            if (list[k].Now && s.Table.Cold(list[k].Target) is { } c) Candidate(ref s, list[k].Target, c);
+        {
+            var e = list[k];
+            if ((e.Now || remembers && Remembered(ref s, e)) && s.Table.Cold(e.Target) is { } c) Candidate(ref s, e.Target, c);
+        }
+    }
+
+    /// <summary>
+    /// Whether an entry not sensed at this look still stands for an enemy the looker knows of: tagged enemy, not down or imprisoned (the finder's
+    /// mask 4, 0x208), its character still there.
+    /// </summary>
+    static bool Remembered(ref Scan s, in SenseEntry e)
+    {
+        var prev = s.Table.Previous;
+        return (e.Tags & (SenseTag.Enemy | SenseTag.Ko | SenseTag.Imprisoned)) == SenseTag.Enemy
+            && (uint)e.Target < (uint)prev.Length && prev[e.Target].Alive && prev[e.Target].Generation == e.Generation;
     }
 
     /// <summary>
     /// The finder of an attack goal of an NPC the AI runs (16, 21, 144, 34; docs/game/ai-tasks.md "Combat goals"), for its chooser
     /// (<see cref="Ai.AiSystem"/>): of the characters its last look saw or heard (a player squad's shared sightings among them,
-    /// <see cref="SharedSightings"/>), the best by the target score that the goal's own test takes (<see cref="Candidate"/> with the goal's stance:
-    /// relations, tags, the post and path tests; 144 its home circle, 34 an attacker of an ally in its town). <see cref="CharacterId.None"/> (the
-    /// factor 0) when there is none, when the look picks no fights (<see cref="AggroSettings.AttackOnSight"/> off) or the looker cannot pick one (a
+    /// <see cref="SharedSightings"/>; 144 with a home town and 34 those it still remembers as well), the best by the target score that the goal's
+    /// own test takes (<see cref="Candidate"/> with the goal's stance: relations, tags, the post and path tests; 144 its home circle, 34 an attacker
+    /// of an ally in its town). <see cref="CharacterId.None"/> (the factor 0) when there is none, when the look picks no fights (<see cref="AggroSettings.AttackOnSight"/> off) or the looker cannot pick one (a
     /// slave, no relations, no fighter). A pure read of the last looks and fights: any thread in the think.
     /// </summary>
     public CharacterId FindFoe(World world, int slot, FoeFinder finder, IReadOnlyDictionary<int, int>? pending = null)

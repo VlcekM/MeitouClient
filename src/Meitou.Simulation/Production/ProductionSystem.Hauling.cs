@@ -602,17 +602,25 @@ public sealed partial class ProductionSystem
     /// <summary>
     /// <c>Task_EmptyMachine</c> with flag 0 (row 92, <c>FUN_14033cd10</c>, <b>Verified</b>) at a bench: of its listed records (<see cref="RidOf"/>) the
     /// first the town wants (<see cref="FillDemand.Count"/>) is taken up to that count, else, as at any bench (class 6), 1 of the last the character
-    /// has room for; a unit at a time while there is room. Returns the units moved.
+    /// has room for; a unit at a time while there is room. With <see cref="World.LeftoverSkipFix"/> (Meitou) a wanted one it has no room for
+    /// is passed over, and with none it can take the finished item goes before the leftovers, so the bench gets room; without, the take fails on it
+    /// and is planned again the same way, as in the original, so the operator stands at the full bench. Returns the units moved.
     /// </summary>
     int TakeWanted(World world, CharacterCold cold, Inventory inv, Vector3 at, Machine m, List<(InputSlot? Slot, string Item)> listed)
     {
+        bool skipped = false;
         foreach (var (slot, item) in listed)
         {
             if (_items.Create(item, 1) is not { } one) continue;
 
             int wanted = FillDemand.Count(world, _towns, cold, at, one, m.Site, m.Data.Id);
-            if (wanted > 0) return TakeListed(world, inv, m, slot, item, wanted);
+            if (wanted <= 0) continue;
+            if (!world.LeftoverSkipFix || inv.HasRoomFor(one)) return TakeListed(world, inv, m, slot, item, wanted);
+
+            skipped = true;
         }
+
+        if (skipped && listed.Find(e => e.Slot is null).Item is { } done && CanFit(inv, done)) return TakeListed(world, inv, m, null, done, 1);
 
         var last = listed.LastOrDefault(e => CanFit(inv, e.Item));
         return last.Item is null ? 0 : TakeListed(world, inv, m, last.Slot, last.Item, 1);

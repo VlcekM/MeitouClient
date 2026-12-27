@@ -1273,6 +1273,13 @@ sealed class UserConfig
     [WorldSetting]
     public bool FixDogPlayLeash { get; set; } = true;
     /// <summary>
+    /// A worker emptying a full bench passes over a leftover ingredient its pack has no room for (Fixes settings,
+    /// <see cref="Simulation.World.LeftoverSkipFix"/>; off: it keeps going for the leftover and the bench stands still, as in the game;
+    /// docs/optional-fixes.md "A leftover that does not fit stops a bench").
+    /// </summary>
+    [WorldSetting]
+    public bool FixLeftoverSkip { get; set; } = true;
+    /// <summary>
     /// A shopkeeper at its counter is talked to from the counter's front (Gameplay settings, Meitou; off: the game's talk reach, so the customer
     /// walks round behind the counter; <c>World.CounterTalk</c>).
     /// </summary>
