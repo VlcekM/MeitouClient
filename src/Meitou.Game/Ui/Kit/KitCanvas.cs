@@ -988,7 +988,7 @@ internal sealed class KitCanvas
         // Cut at the bar's ends only: a rib cage hole can be lower than the text's line, and a robot's shadow lies a pixel under it.
         var lineR = new UiRect(innerX, ty, innerW, textH + 1f);
         Renderer.PushClip(lineR);
-        if (spec.IsRobot) Renderer.DrawText(displayLabel, tx + 1f, ty + 1f, fontPx, UiTokens.Rgba(10, 8, 7, 0.85f));
+        if (spec.IsRobot) Renderer.DrawText(displayLabel, tx + 1f, ty + 1f, fontPx, UiTokens.Rgba(10, 8, 7, 0.85f), shadow: true);
 
         DrawSplitInkText(displayLabel, tx, ty, fontPx, textW, lineR, brightEndX, fillInk);
         if (!cleanStyle && !string.IsNullOrEmpty(spec.RateText))

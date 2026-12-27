@@ -781,7 +781,7 @@ internal sealed class MeitouControlPainter
     static void DrawSpan(MeitouUiRenderer renderer, string text, float x, float y, float px, Vector4 colour, bool shadow)
     {
         if (text.Length == 0) return;
-        if (shadow) renderer.DrawText(text, x + 1f, y + 1f, px, new Vector4(0f, 0f, 0f, colour.W * 0.75f));
+        if (shadow) renderer.DrawText(text, x + 1f, y + 1f, px, new Vector4(0f, 0f, 0f, colour.W * 0.75f), shadow: true);
         renderer.DrawText(text, x, y, px, colour);
     }
 

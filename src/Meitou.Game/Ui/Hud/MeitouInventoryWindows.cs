@@ -982,7 +982,7 @@ internal sealed class MeitouInventoryWindows
             string line = lines?[i] ?? fitted;
             float x = UiTextLayout.LineLeft(padded, canvas.Renderer.MeasureText(line, basePx), align);
             if (isItemOverlay)
-                canvas.Renderer.DrawText(line, x + 1f, y + 1f, basePx, new Vector4(0f, 0f, 0f, 0.90f));
+                canvas.Renderer.DrawText(line, x + 1f, y + 1f, basePx, new Vector4(0f, 0f, 0f, 0.90f), shadow: true);
 
             canvas.Renderer.DrawText(line, x, y, basePx, col);
         }

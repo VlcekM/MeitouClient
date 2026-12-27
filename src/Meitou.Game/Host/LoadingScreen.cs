@@ -603,7 +603,7 @@ sealed class LoadingScreen : IDisposable
             float stampScale = headH * 0.78f / _stamp.LineHeight;
             float stampTop = headCy - _stamp.LineHeight * stampScale * 0.5f;
             _stamp.Target = _overlay.Target;
-            _stamp.TextScaled("LOADING...", x0 + 2f * s, stampTop + 2f * s, new Vector4(0, 0, 0, 0.75f * opacity), stampScale);
+            _stamp.TextScaled("LOADING...", x0 + 2f * s, stampTop + 2f * s, new Vector4(0, 0, 0, 0.75f * opacity), stampScale, shadow: true);
             _stamp.TextScaled("LOADING...", x0, stampTop, new Vector4(217 / 255f, 206 / 255f, 184 / 255f, opacity), stampScale);
             _stamp.Flush(width, height);
         }

@@ -297,7 +297,7 @@ internal sealed class OverviewMapTab
             float textW = canvas.Renderer.MeasureText(label.Text, px);
             float tx = label.CenterX - textW * 0.5f;
             float ty = label.TopY;
-            canvas.Renderer.DrawText(label.Text, tx + 1f, ty + 1f, px, shadowColour);
+            canvas.Renderer.DrawText(label.Text, tx + 1f, ty + 1f, px, shadowColour, shadow: true);
             canvas.Renderer.DrawText(label.Text, tx, ty, px, label.Colour);
         }
     }

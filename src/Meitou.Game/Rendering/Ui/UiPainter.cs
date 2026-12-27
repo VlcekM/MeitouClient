@@ -1141,7 +1141,8 @@ public sealed partial class UiPainter : IDisposable
             float x = UiTextLayout.LineLeft(frame.TextArea, textWidth, align);
             if (new UiRect(x, y, textWidth, font.LineHeight * scale).Intersect(frame.TextClip).Width > 0)
             {
-                if (c.Properties.GetValueOrDefault("TextShadow") == "true") font.TextScaled(line, x + 1, y + 1, new(0, 0, 0, textColour.W), scale);
+                if (c.Properties.GetValueOrDefault("TextShadow") == "true")
+                    font.TextScaled(line, x + 1, y + 1, new(0, 0, 0, textColour.W), scale, shadow: true);
                 if (runs.Count == 0) font.TextScaled(line, x, y, textColour, scale);
                 else DrawRuns(font, text, line, ref cursor, runs, x, y, textColour, scale);
             }
