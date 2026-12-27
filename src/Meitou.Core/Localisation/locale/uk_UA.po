@@ -346,8 +346,8 @@ msgstr "Техніка затінення навколишнього серед�
 msgid "Ambient occlusion type"
 msgstr "Тип затінення навколишнього середовища"
 
-msgid "An HDR10 picture for an HDR display (turn HDR on in Windows first). Not with frame generation."
-msgstr "Зображення HDR10 для HDR-дисплея (спершу ввімкніть HDR у Windows). Не разом із генерацією кадрів."
+msgid "An HDR10 picture for an HDR display (turn HDR on in Windows first)."
+msgstr "Зображення HDR10 для HDR-дисплея (спершу ввімкніть HDR у Windows)."
 
 msgid "An animal in a cage or on a pole breathes, looks around and lies down when knocked out. In the game it stands frozen there, since the cage's poses are for people only."
 msgstr "Тварина в клітці чи на стовпі дихає, роззирається і лягає, коли знепритомніє. У грі вона там стоїть нерухомо, бо пози клітки лише для людей."

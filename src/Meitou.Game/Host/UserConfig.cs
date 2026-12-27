@@ -250,7 +250,7 @@ sealed class UserConfig
     public bool FrameGeneration { get; set; }
 
     /// <summary>
-    /// HDR10 output where the display offers it (read at start-up; not with frame generation; docs/render-post.md "HDR output"). Off by default.
+    /// HDR10 output where the display offers it (followed while the game runs; docs/render-post.md "HDR output"). Off by default.
     /// </summary>
     [BenchmarkNeutral]
     public bool Hdr { get; set; }

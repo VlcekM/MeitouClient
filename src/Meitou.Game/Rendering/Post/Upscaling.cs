@@ -141,9 +141,9 @@ public sealed class UpscaleOptions
     /// </summary>
     public uint DlssPreset;
     /// <summary>
-    /// Which FSR runs when the upscaler is FSR (<see cref="Post.FsrVersion"/>); FSR 3.1 until the player chooses another.
+    /// Which FSR runs when the upscaler is FSR (<see cref="Post.FsrVersion"/>); Auto by default (FSR 4 on supported AMD cards, else FSR 3.1).
     /// </summary>
-    public FsrVersion FsrVersion = FsrVersion.Fsr31;
+    public FsrVersion FsrVersion = FsrVersion.Auto;
     /// <summary>
     /// Which of FSR 4.1.2's networks runs when FSR 4 runs (<see cref="Post.Fsr4Variant"/>); the library's choice until the player forces one.
     /// </summary>

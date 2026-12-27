@@ -885,7 +885,7 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
     /// <summary>
     /// The HDR output row's hint.
     /// </summary>
-    internal const string HdrHint = "An HDR10 picture for an HDR display (turn HDR on in Windows first). Not with frame generation.";
+    internal const string HdrHint = "An HDR10 picture for an HDR display (turn HDR on in Windows first).";
     /// <summary>
     /// The White brightness row's hint.
     /// </summary>
@@ -899,7 +899,7 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
     /// the game started with.
     /// </summary>
     static readonly HashSet<string> RestartKeys =
-        ["hdr", "gpu", WorldFrame.TerrainTextureQualitySlider, WorldFrame.WaterGridSlider, WorldFrame.WaterOceanSlider];
+        ["gpu", WorldFrame.TerrainTextureQualitySlider, WorldFrame.WaterGridSlider, WorldFrame.WaterOceanSlider];
     /// <summary>
     /// The value each restart setting had when its row was first built (the menu is made with the game).
     /// </summary>

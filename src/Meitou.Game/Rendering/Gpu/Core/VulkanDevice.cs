@@ -845,6 +845,10 @@ public sealed unsafe class VulkanDevice : IDisposable
     /// take the monitor exclusively (<see cref="VulkanPresenter"/>).
     /// </summary>
     public bool HasFullScreenExclusive { get; private set; }
+    /// <summary>
+    /// VK_EXT_hdr_metadata is on (with a surface): the swapchain and AMD's frame-generation layer can pass HDR10 mastering luminance bounds.
+    /// </summary>
+    public bool HasHdrMetadata { get; private set; }
     // What the native renderer API needs (docs/renderer-native.md 1, owner decision 1): enabled when present; GpuFeatures refuses to
     // start without the required ones.
     /// <summary>
@@ -1676,6 +1680,8 @@ public sealed unsafe class VulkanDevice : IDisposable
         upscaler.AddExtensions(names);
         HasFullScreenExclusive = HasSwapchain && _surfaceCapabilities2 && have.Contains("VK_EXT_full_screen_exclusive");
         if (HasFullScreenExclusive) names.Add("VK_EXT_full_screen_exclusive");
+        HasHdrMetadata = HasSwapchain && have.Contains("VK_EXT_hdr_metadata");
+        if (HasHdrMetadata) names.Add("VK_EXT_hdr_metadata");
         var fams = PickQueueFamilies(pd);
         f2.PNext = chain;
         var (graphicsQueues, computeQueues) = CreateDevice(pd, &f2, names, fams);

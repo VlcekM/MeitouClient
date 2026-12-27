@@ -350,8 +350,8 @@ msgstr "アンビエントオクルージョンの手法"
 msgid "Ambient occlusion type"
 msgstr "アンビエントオクルージョンの種類"
 
-msgid "An HDR10 picture for an HDR display (turn HDR on in Windows first). Not with frame generation."
-msgstr "HDR ディスプレイ用の HDR10 映像（先に Windows で HDR をオンに）。フレーム生成とは併用不可。"
+msgid "An HDR10 picture for an HDR display (turn HDR on in Windows first)."
+msgstr "HDR ディスプレイ用の HDR10 映像（先に Windows で HDR をオンに）。"
 
 msgid "An animal in a cage or on a pole breathes, looks around and lies down when knocked out. In the game it stands frozen there, since the cage's poses are for people only."
 msgstr "檻や柱の動物は呼吸し、周りを見回し、気絶すると横たわります。ゲームでは檻のポーズが人間専用のため、そこで固まって立っています。"

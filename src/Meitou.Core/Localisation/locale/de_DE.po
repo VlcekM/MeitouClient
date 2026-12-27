@@ -350,8 +350,8 @@ msgstr "Technik der Umgebungsverdeckung"
 msgid "Ambient occlusion type"
 msgstr "Art der Umgebungsverdeckung"
 
-msgid "An HDR10 picture for an HDR display (turn HDR on in Windows first). Not with frame generation."
-msgstr "Ein HDR10-Bild für einen HDR-Bildschirm (schalte HDR zuerst in Windows ein). Nicht mit Bildgenerierung."
+msgid "An HDR10 picture for an HDR display (turn HDR on in Windows first)."
+msgstr "Ein HDR10-Bild für einen HDR-Bildschirm (schalte HDR zuerst in Windows ein)."
 
 msgid "An animal in a cage or on a pole breathes, looks around and lies down when knocked out. In the game it stands frozen there, since the cage's poses are for people only."
 msgstr "Ein Tier in einem Käfig oder an einem Pfahl atmet, sieht sich um und legt sich hin, wenn es bewusstlos ist. Im Spiel steht es dort erstarrt, da die Käfighaltungen nur für Menschen gedacht sind."

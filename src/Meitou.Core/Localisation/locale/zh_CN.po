@@ -5065,8 +5065,8 @@ msgstr "白色亮度"
 msgid "Peak brightness"
 msgstr "峰值亮度"
 
-msgid "An HDR10 picture for an HDR display (turn HDR on in Windows first). Not with frame generation."
-msgstr "用于 HDR 显示器的 HDR10 画面（请先在 Windows 中开启 HDR）。不能与帧生成同时使用。"
+msgid "An HDR10 picture for an HDR display (turn HDR on in Windows first)."
+msgstr "用于 HDR 显示器的 HDR10 画面（请先在 Windows 中开启 HDR）。"
 
 msgid "Brightness of white, in nits. Automatic matches the Windows desktop."
 msgstr "白色的亮度，单位为尼特。自动则与 Windows 桌面一致。"
