@@ -2022,7 +2022,6 @@ public sealed partial class ProductionSystem
     /// </summary>
     void ApproachLoose(World world, int slot, ref CharacterHot n, CharacterCold cold, int item, float dt)
     {
-        const ushort path = (ushort)MoveFlags.AnyPath;
         if (world.GroundItems.Find(item) is not { } loose || !Able(cold))
         {
             End(world, slot);
@@ -2035,7 +2034,7 @@ public sealed partial class ProductionSystem
             return;
         }
 
-        if ((n.Flags & path) != 0) return;
+        if ((n.Flags & (ushort)MoveFlags.OnItsWay) != 0) return;
         if (n.TaskTime > 0)
         {
             cold.NoteUnreachable(LooseSource.Key(item), world.Tick + (long)MathF.Ceiling(ConstructionSystem.UnreachableSeconds / world.TickSeconds));

@@ -689,7 +689,7 @@ public sealed partial class DialogueSystem : ITickSystem, IStateHashed, IDialogu
     {
         var table = world.Characters;
         var (a, b) = (table.Next[talker].Position, table.Next[target].Position);
-        bool stopped = (table.Next[talker].Flags & (ushort)MoveFlags.AnyPath) == 0;
+        bool stopped = (table.Next[talker].Flags & (ushort)MoveFlags.OnItsWay) == 0;
         float stride = stopped ? TalkReach * 2
             : CounterReach(world, target) ? CounterTalkReach
             : TalkReach;

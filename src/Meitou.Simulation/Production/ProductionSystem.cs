@@ -1259,7 +1259,7 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
     /// </summary>
     bool AtSiteCached(World world, int slot, in CharacterHot n, BuildSite site, Machine m)
     {
-        ushort moveFlag = (ushort)(n.Flags & (ushort)MoveFlags.AnyPath);
+        ushort moveFlag = (ushort)(n.Flags & (ushort)MoveFlags.OnItsWay);
         if (slot < _atSiteCache.Length)
         {
             ref readonly var cached = ref _atSiteCache[slot];
@@ -1302,7 +1302,7 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
         // a 150 slack let gunners man turrets from 15 m off, #580).
         if (_turretSpots.TryGetValue(site.Id, out var turret))
         {
-            bool stopped = (n.Flags & (ushort)MoveFlags.AnyPath) == 0;
+            bool stopped = (n.Flags & (ushort)MoveFlags.OnItsWay) == 0;
             bool atSpot = Gap(n.Position, turret.Spot) <= AiSystem.TurretSlack && TurretReach.OnFloor(world, n.Position, turret.Post);
             return atSpot || TurretReach.Within(world, n.Position, turret.Post, stopped);
         }
@@ -1352,7 +1352,7 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
     /// snap's clearance step (engine choice): there its walk to the point <see cref="RockGoal"/> aims at has ended.
     /// </summary>
     static bool AtRockWalkEnd(in CharacterHot n, BuildSite site) =>
-        (n.Flags & (ushort)MoveFlags.AnyPath) == 0 && Gap(n.Position, site.Position) <= RockApproach + RockReach;
+        (n.Flags & (ushort)MoveFlags.OnItsWay) == 0 && Gap(n.Position, site.Position) <= RockApproach + RockReach;
 
     /// <summary>
     /// Whether the character is at the player machine of site <paramref name="siteId"/> (<see cref="AtSite"/>); false when there is none.
@@ -1391,7 +1391,7 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
     /// house's storages): its walk gets no nearer, so it counts as there (engine choice; the original's floor test passes on the same floor only).
     /// </summary>
     static bool OffFloor(World world, in CharacterHot n, BuildSite site) =>
-        (n.Flags & (ushort)MoveFlags.AnyPath) == 0
+        (n.Flags & (ushort)MoveFlags.OnItsWay) == 0
         && world.Walkability.FloorNear(site.Position.X, site.Position.Z, site.Position.Y, MovementSystem.FloorSlack) is null;
 
     /// <summary>

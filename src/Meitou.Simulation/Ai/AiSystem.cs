@@ -4314,7 +4314,7 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
 
         ref var n = ref world.Characters.Next[slot];
         if (n.Task == (byte)CharacterTask.GoTo && Vector2.DistanceSquared(n.Goal, to) < 1
-            && ((n.Flags & (ushort)MoveFlags.AnyPath) != 0 || world.Characters.Cold(slot)?.DoorWay is not null))
+            && (n.Flags & (ushort)MoveFlags.OnItsWay) != 0)
         {
             n.Mode = mode;
             return;

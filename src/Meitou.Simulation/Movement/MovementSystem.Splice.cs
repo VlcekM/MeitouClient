@@ -61,7 +61,7 @@ public sealed partial class MovementSystem
         if ((n.Flags & (ushort)(MoveFlags.NeedPath | MoveFlags.Pending)) != 0 || n.PathCursor >= cold.Path.Length)
             return;
 
-        if (cold.PathGoal != n.Goal)
+        if (cold.PathGoal != LegGoal(n, cold))
         {
             cold.SplicePath = null;
             n.Flags |= (ushort)MoveFlags.NeedPath;
@@ -74,7 +74,7 @@ public sealed partial class MovementSystem
         cold.SplicePath = cold.Path;
         cold.SpliceEnd = Math.Max(reach, crossing);
         cold.SpliceTo = crossing > reach ? null : onLeg;
-        cold.SpliceGoal = n.Goal;
+        cold.SpliceGoal = cold.PathGoal;
         n.Flags |= (ushort)MoveFlags.NeedPath;
     }
 
@@ -128,7 +128,7 @@ public sealed partial class MovementSystem
     /// </summary>
     static Vector3? SpliceTarget(in CharacterHot n, CharacterCold cold)
     {
-        if (cold.SplicePath is not { } path || !ReferenceEquals(path, cold.Path) || cold.SpliceGoal != n.Goal)
+        if (cold.SplicePath is not { } path || !ReferenceEquals(path, cold.Path) || cold.SpliceGoal != LegGoal(n, cold))
             return null;
 
         // The point on a leg is still ahead while the walker heads for that leg's end.
