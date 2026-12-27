@@ -367,6 +367,11 @@ sealed partial class PlayerInterface(ClientSession session, Func<float, float, f
     internal Multiplayer.MultiplayerDialog MultiplayerDialog => field ??= new(this);
 
     /// <summary>
+    /// Opens the modal Replays browser dialog (wired by the host).
+    /// </summary>
+    internal Action? OpenReplays { get; set; }
+
+    /// <summary>
     /// The host's menu in play, for the connection that proved the host token.
     /// </summary>
     internal Multiplayer.HostMenuWindow HostMenu => field ??= new(this);

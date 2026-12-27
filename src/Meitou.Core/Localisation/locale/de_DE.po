@@ -16215,3 +16215,237 @@ msgstr "Größte Verlangsamung bei einem Abstand von"
 
 msgid "The gap to the next character behind at which the slowdown is largest."
 msgstr "Der Abstand zum nächsten Charakter dahinter, bei dem die Verlangsamung am größten ist."
+
+msgid "{1} saved replay(s)"
+msgstr "{1} gespeicherte Wiederholung(en)"
+
+msgid "Back to live"
+msgstr "Zurück zum Spiel"
+
+msgid "Cannot open replays folder: {1}"
+msgstr "Wiederholungsordner kann nicht geöffnet werden: {1}"
+
+msgid "Cannot record a replay here."
+msgstr "Hier kann keine Wiederholung aufgenommen werden."
+
+msgid "Confirm delete"
+msgstr "Löschen bestätigen"
+
+msgid "Could not delete replay: {1}"
+msgstr "Wiederholung konnte nicht gelöscht werden: {1}"
+
+msgid "Could not open replay: {1}"
+msgstr "Wiederholung konnte nicht geöffnet werden: {1}"
+
+msgid "Free cam"
+msgstr "Freie Kamera"
+
+msgid "Game seconds kept in the rolling instant-replay buffer."
+msgstr "Spielsekunden im laufenden Sofortwiederholungs-Puffer."
+
+msgid "Instant replay"
+msgstr "Sofortwiederholung"
+
+msgid "Instant replay (live)"
+msgstr "Sofortwiederholung (live)"
+
+msgid "Instant replay buffer is empty."
+msgstr "Der Sofortwiederholungs-Puffer ist leer."
+
+msgid "Instant replay buffer: {1} s"
+msgstr "Sofortwiederholungs-Puffer: {1} s"
+
+msgid "Instant replay length"
+msgstr "Länge der Sofortwiederholung"
+
+msgid "Keeps a rolling replay buffer in memory while playing so Photo mode can scrub back and save clips at any moment."
+msgstr "Hält beim Spielen einen laufenden Wiederholungspuffer im Arbeitsspeicher, damit der Fotomodus jederzeit zurückspulen und Clips speichern kann."
+
+msgid "Loop"
+msgstr "Schleife"
+
+msgid "Loop cleared"
+msgstr "Schleife gelöscht"
+
+msgid "Loop end set"
+msgstr "Schleifenende gesetzt"
+
+msgid "Loop start set"
+msgstr "Schleifenanfang gesetzt"
+
+msgid "No saved replays yet. Record during gameplay or save an instant replay clip."
+msgstr "Noch keine gespeicherten Wiederholungen. Nimm beim Spielen auf oder speichere einen Sofortwiederholungs-Clip."
+
+msgid "Pause"
+msgstr "Pause"
+
+msgid "Play"
+msgstr "Abspielen"
+
+msgid "Record replay"
+msgstr "Aufnehmen"
+
+msgid "Recording replay..."
+msgstr "Wiederholung wird aufgenommen..."
+
+msgid "Renamed replay to {1}"
+msgstr "Wiederholung umbenannt in {1}"
+
+msgid "Replay"
+msgstr "Wiederholung"
+
+msgid "Replay deleted."
+msgstr "Wiederholung gelöscht."
+
+msgid "Replay file has no frames."
+msgstr "Die Wiederholungsdatei enthält keine Bilder."
+
+msgid "Replay file not found."
+msgstr "Wiederholungsdatei nicht gefunden."
+
+msgid "Replay timeline"
+msgstr "Wiederholungs-Zeitleiste"
+
+msgid "Replays"
+msgstr "Wiederholungen"
+
+msgid "REPLAYS"
+msgstr "WIEDERHOLUNGEN"
+
+msgid "Save clip"
+msgstr "Clip speichern"
+
+msgid "Save Instant Replay"
+msgstr "Sofortwiederholung speichern"
+
+msgid "Save the rolling instant-replay buffer to a .mrep clip file (rebindable)."
+msgstr "Speichert den laufenden Sofortwiederholungs-Puffer als .mrep-Clip (neu belegbar)."
+
+msgid "Saved clip: {1}"
+msgstr "Clip gespeichert: {1}"
+
+msgid "Saved replay: {1}"
+msgstr "Wiederholung gespeichert: {1}"
+
+msgid "Start or stop recording a .mrep replay file (rebindable)."
+msgstr "Startet oder stoppt die Aufnahme einer .mrep-Wiederholung (neu belegbar)."
+
+msgid "Stop recording"
+msgstr "Aufnahme stoppen"
+
+msgid "Strategy"
+msgstr "Strategie"
+
+msgid "Toggle Replay Record"
+msgstr "Wiederholungsaufnahme umschalten"
+
+msgid "Watch replay"
+msgstr "Ansehen"
+
+msgid "Watching a replay"
+msgstr "Sieht eine Wiederholung an"
+
+msgid "Live rewind"
+msgstr "Live-Rücklauf"
+
+msgid "Rewind live"
+msgstr "Live zurückspulen"
+
+msgid "Search replays..."
+msgstr "Wiederholungen suchen..."
+
+msgid "Newest"
+msgstr "Neueste"
+
+msgid "Longest"
+msgstr "Längste"
+
+msgid "No preview"
+msgstr "Keine Vorschau"
+
+msgid "Recorded"
+msgstr "Aufgenommen"
+
+msgid "Duration"
+msgstr "Dauer"
+
+msgid "In-game"
+msgstr "Im Spiel"
+
+msgid "File size"
+msgstr "Dateigröße"
+
+msgid "{1} clips"
+msgstr "{1} Clips"
+
+msgid "No matching replays."
+msgstr "Keine passenden Wiederholungen."
+
+msgid "No replays saved yet."
+msgstr "Noch keine Wiederholungen gespeichert."
+
+msgid "No replays saved yet. Start recording or save an instant-replay clip from a live game."
+msgstr "Noch keine Wiederholungen gespeichert. Starte eine Aufnahme oder speichere einen Clip aus dem laufenden Spiel."
+
+msgid "{1} chars"
+msgstr "{1} Char."
+
+msgid "Day {1}  {2}"
+msgstr "Tag {1}  {2}"
+
+msgid "Single-player"
+msgstr "Einzelspieler"
+
+msgid "Enter or leave live-rewind Replay Mode to scrub recent gameplay with the full game HUD (rebindable)."
+msgstr "Live-Rücklauf-Wiederholungsmodus mit voller Spieloberfläche betreten oder verlassen (neu belegbar)."
+
+msgid "Set start"
+msgstr "Start setzen"
+
+msgid "Set end"
+msgstr "Ende setzen"
+
+msgid "Clip"
+msgstr "Clip"
+
+msgid "Position"
+msgstr "Position"
+
+msgid "Visibility"
+msgstr "Sichtbarkeit"
+
+msgid "Scene"
+msgstr "Szene"
+
+msgid "Active light"
+msgstr "Aktives Licht"
+
+msgid "Subject & pose"
+msgstr "Figur & Pose"
+
+msgid "Position & facing"
+msgstr "Position & Ausrichtung"
+
+msgid "Filter & grading"
+msgstr "Filter & Farblook"
+
+msgid "Leave game & watch?"
+msgstr "Spiel verlassen & ansehen?"
+
+msgid "Disconnect & watch?"
+msgstr "Trennen & ansehen?"
+
+msgid "You will leave the multiplayer server."
+msgstr "Du verlässt den Mehrspieler-Server."
+
+msgid "Close this replay before modifying it."
+msgstr "Schließe diese Wiederholung vor dem Bearbeiten."
+
+msgid "Exit Replay Mode first to save or load."
+msgstr "Beende zuerst den Wiederholungsmodus zum Speichern oder Laden."
+
+msgid "Incompatible replay version ({1}, current {2})."
+msgstr "Inkompatible Wiederholungsversion ({1}, aktuell {2})."
+
+msgid "Could not decode replay: {1}"
+msgstr "Wiederholung konnte nicht dekodiert werden: {1}"

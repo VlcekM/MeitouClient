@@ -745,6 +745,15 @@ sealed class UserConfig
     /// </summary>
     public float CharacterFlightSeconds { get; set; } = DefaultFlightSeconds;
     /// <summary>
+    /// Keeps a rolling instant-replay buffer in RAM during single-player and multiplayer play so Photo Mode can scrub back and clips can be saved
+    /// on demand (Advanced settings; on by default).
+    /// </summary>
+    public bool InstantReplay { get; set; } = true;
+    /// <summary>
+    /// Length of the rolling instant-replay buffer in game seconds (30 .. 300, default 120).
+    /// </summary>
+    public float InstantReplaySeconds { get; set; } = 120;
+    /// <summary>
     /// Full screen (the Display page's Full screen row, Alt+Enter): borderless, or with <see cref="ExclusiveFullScreen"/> at a video mode of its
     /// own; <c>--windowed</c> starts in a window for one run.
     /// </summary>

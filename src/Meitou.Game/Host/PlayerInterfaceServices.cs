@@ -34,6 +34,7 @@ sealed class PlayerInterfaceServices(GameHost host)
         ConnectVoice(ui);
         ConnectChatChannels(ui);
         ui.ChristmasNotice = new ChristmasNotice(host.Config);
+        ui.OpenReplays = () => host.ReplaysDialog.Open();
         ui.InventoryWindows.SplitStacks = host.Config.SplitStacks;
 
         // The region (BIOME_GROUP) under a point, for the biome banner.

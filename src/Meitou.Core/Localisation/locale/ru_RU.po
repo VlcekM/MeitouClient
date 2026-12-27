@@ -16222,3 +16222,237 @@ msgstr "Наибольшее замедление при разрыве"
 
 msgid "The gap to the next character behind at which the slowdown is largest."
 msgstr "Разрыв со следующим персонажем позади, при котором замедление наибольшее."
+
+msgid "{1} saved replay(s)"
+msgstr "Сохранено повторов: {1}"
+
+msgid "Back to live"
+msgstr "Вернуться в игру"
+
+msgid "Cannot open replays folder: {1}"
+msgstr "Не удалось открыть папку повторов: {1}"
+
+msgid "Cannot record a replay here."
+msgstr "Здесь нельзя записать повтор."
+
+msgid "Confirm delete"
+msgstr "Подтвердить"
+
+msgid "Could not delete replay: {1}"
+msgstr "Не удалось удалить повтор: {1}"
+
+msgid "Could not open replay: {1}"
+msgstr "Не удалось открыть повтор: {1}"
+
+msgid "Free cam"
+msgstr "Свободная камера"
+
+msgid "Game seconds kept in the rolling instant-replay buffer."
+msgstr "Игровые секунды в кольцевом буфере мгновенного повтора."
+
+msgid "Instant replay"
+msgstr "Мгновенный повтор"
+
+msgid "Instant replay (live)"
+msgstr "Мгновенный повтор (в игре)"
+
+msgid "Instant replay buffer is empty."
+msgstr "Буфер мгновенного повтора пуст."
+
+msgid "Instant replay buffer: {1} s"
+msgstr "Буфер повтора: {1} с"
+
+msgid "Instant replay length"
+msgstr "Длительность мгновенного повтора"
+
+msgid "Keeps a rolling replay buffer in memory while playing so Photo mode can scrub back and save clips at any moment."
+msgstr "Хранит кольцевой буфер повтора в памяти во время игры, позволяя отматывать время в фоторежиме и сохранять клипы в любой момент."
+
+msgid "Loop"
+msgstr "Цикл"
+
+msgid "Loop cleared"
+msgstr "Цикл сброшен"
+
+msgid "Loop end set"
+msgstr "Конец цикла задан"
+
+msgid "Loop start set"
+msgstr "Начало цикла задано"
+
+msgid "No saved replays yet. Record during gameplay or save an instant replay clip."
+msgstr "Сохранённых повторов пока нет. Запишите игру или сохраните клип мгновенного повтора."
+
+msgid "Pause"
+msgstr "Пауза"
+
+msgid "Play"
+msgstr "Играть"
+
+msgid "Record replay"
+msgstr "Запись"
+
+msgid "Recording replay..."
+msgstr "Идёт запись повтора..."
+
+msgid "Renamed replay to {1}"
+msgstr "Повтор переименован в {1}"
+
+msgid "Replay"
+msgstr "Повтор"
+
+msgid "Replay deleted."
+msgstr "Повтор удалён."
+
+msgid "Replay file has no frames."
+msgstr "Файл повтора не содержит кадров."
+
+msgid "Replay file not found."
+msgstr "Файл повтора не найден."
+
+msgid "Replay timeline"
+msgstr "Шкала повтора"
+
+msgid "Replays"
+msgstr "Повторы"
+
+msgid "REPLAYS"
+msgstr "ПОВТОРЫ"
+
+msgid "Save clip"
+msgstr "Сохранить клип"
+
+msgid "Save Instant Replay"
+msgstr "Сохранить мгновенный повтор"
+
+msgid "Save the rolling instant-replay buffer to a .mrep clip file (rebindable)."
+msgstr "Сохраняет буфер мгновенного повтора в файл .mrep (можно переназначить)."
+
+msgid "Saved clip: {1}"
+msgstr "Клип сохранён: {1}"
+
+msgid "Saved replay: {1}"
+msgstr "Повтор сохранён: {1}"
+
+msgid "Start or stop recording a .mrep replay file (rebindable)."
+msgstr "Начинает или останавливает запись файла повтора .mrep (можно переназначить)."
+
+msgid "Stop recording"
+msgstr "Стоп записи"
+
+msgid "Strategy"
+msgstr "Стратегия"
+
+msgid "Toggle Replay Record"
+msgstr "Переключить запись повтора"
+
+msgid "Watch replay"
+msgstr "Смотреть"
+
+msgid "Watching a replay"
+msgstr "Смотрит повтор"
+
+msgid "Live rewind"
+msgstr "Перемотка в реальном времени"
+
+msgid "Rewind live"
+msgstr "Перемотать"
+
+msgid "Search replays..."
+msgstr "Поиск повторов..."
+
+msgid "Newest"
+msgstr "Новые"
+
+msgid "Longest"
+msgstr "Длинные"
+
+msgid "No preview"
+msgstr "Нет превью"
+
+msgid "Recorded"
+msgstr "Записано"
+
+msgid "Duration"
+msgstr "Длительность"
+
+msgid "In-game"
+msgstr "В игре"
+
+msgid "File size"
+msgstr "Размер файла"
+
+msgid "{1} clips"
+msgstr "Клипов: {1}"
+
+msgid "No matching replays."
+msgstr "Подходящих повторов нет."
+
+msgid "No replays saved yet."
+msgstr "Сохранённых повторов пока нет."
+
+msgid "No replays saved yet. Start recording or save an instant-replay clip from a live game."
+msgstr "Сохранённых повторов пока нет. Начните запись или сохраните мгновенный клип во время игры."
+
+msgid "{1} chars"
+msgstr "{1} перс."
+
+msgid "Day {1}  {2}"
+msgstr "День {1}  {2}"
+
+msgid "Single-player"
+msgstr "Одиночная игра"
+
+msgid "Enter or leave live-rewind Replay Mode to scrub recent gameplay with the full game HUD (rebindable)."
+msgstr "Войти или выйти из режима перемотки повтора с полным интерфейсом игры (назначаемая клавиша)."
+
+msgid "Set start"
+msgstr "Задать начало"
+
+msgid "Set end"
+msgstr "Задать конец"
+
+msgid "Clip"
+msgstr "Клип"
+
+msgid "Position"
+msgstr "Позиция"
+
+msgid "Visibility"
+msgstr "Видимость"
+
+msgid "Scene"
+msgstr "Сцена"
+
+msgid "Active light"
+msgstr "Активный свет"
+
+msgid "Subject & pose"
+msgstr "Персонаж и поза"
+
+msgid "Position & facing"
+msgstr "Позиция и поворот"
+
+msgid "Filter & grading"
+msgstr "Фильтр и цвет"
+
+msgid "Leave game & watch?"
+msgstr "Выйти из игры и смотреть?"
+
+msgid "Disconnect & watch?"
+msgstr "Отключиться и смотреть?"
+
+msgid "You will leave the multiplayer server."
+msgstr "Вы покинете многопользовательский сервер."
+
+msgid "Close this replay before modifying it."
+msgstr "Закройте этот повтор перед изменением."
+
+msgid "Exit Replay Mode first to save or load."
+msgstr "Выйдите из режима повтора, чтобы сохранять или загружать."
+
+msgid "Incompatible replay version ({1}, current {2})."
+msgstr "Несовместимая версия повтора ({1}, текущая {2})."
+
+msgid "Could not decode replay: {1}"
+msgstr "Не удалось декодировать повтор: {1}"

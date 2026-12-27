@@ -16214,3 +16214,237 @@ msgstr "Reducción máxima con una separación de"
 
 msgid "The gap to the next character behind at which the slowdown is largest."
 msgstr "La separación con el siguiente personaje por detrás a la que la reducción es máxima."
+
+msgid "{1} saved replay(s)"
+msgstr "{1} repetición(es) guardada(s)"
+
+msgid "Back to live"
+msgstr "Volver al juego"
+
+msgid "Cannot open replays folder: {1}"
+msgstr "No se puede abrir la carpeta de repeticiones: {1}"
+
+msgid "Cannot record a replay here."
+msgstr "No se puede grabar una repetición aquí."
+
+msgid "Confirm delete"
+msgstr "Confirmar borrado"
+
+msgid "Could not delete replay: {1}"
+msgstr "No se pudo borrar la repetición: {1}"
+
+msgid "Could not open replay: {1}"
+msgstr "No se pudo abrir la repetición: {1}"
+
+msgid "Free cam"
+msgstr "Cámara libre"
+
+msgid "Game seconds kept in the rolling instant-replay buffer."
+msgstr "Segundos de juego conservados en el búfer de repetición instantánea."
+
+msgid "Instant replay"
+msgstr "Repetición instantánea"
+
+msgid "Instant replay (live)"
+msgstr "Repetición instantánea (en vivo)"
+
+msgid "Instant replay buffer is empty."
+msgstr "El búfer de repetición instantánea está vacío."
+
+msgid "Instant replay buffer: {1} s"
+msgstr "Búfer de repetición: {1} s"
+
+msgid "Instant replay length"
+msgstr "Duración de repetición instantánea"
+
+msgid "Keeps a rolling replay buffer in memory while playing so Photo mode can scrub back and save clips at any moment."
+msgstr "Mantiene un búfer de repetición en memoria mientras juegas para rebobinar en el modo Foto y guardar clips en cualquier momento."
+
+msgid "Loop"
+msgstr "Bucle"
+
+msgid "Loop cleared"
+msgstr "Bucle borrado"
+
+msgid "Loop end set"
+msgstr "Fin de bucle fijado"
+
+msgid "Loop start set"
+msgstr "Inicio de bucle fijado"
+
+msgid "No saved replays yet. Record during gameplay or save an instant replay clip."
+msgstr "Aún no hay repeticiones guardadas. Graba durante una partida o guarda un clip de repetición instantánea."
+
+msgid "Pause"
+msgstr "Pausa"
+
+msgid "Play"
+msgstr "Reproducir"
+
+msgid "Record replay"
+msgstr "Grabar"
+
+msgid "Recording replay..."
+msgstr "Grabando repetición..."
+
+msgid "Renamed replay to {1}"
+msgstr "Repetición renombrada a {1}"
+
+msgid "Replay"
+msgstr "Repetición"
+
+msgid "Replay deleted."
+msgstr "Repetición eliminada."
+
+msgid "Replay file has no frames."
+msgstr "El archivo de repetición no tiene fotogramas."
+
+msgid "Replay file not found."
+msgstr "Archivo de repetición no encontrado."
+
+msgid "Replay timeline"
+msgstr "Línea de tiempo"
+
+msgid "Replays"
+msgstr "Repeticiones"
+
+msgid "REPLAYS"
+msgstr "REPETICIONES"
+
+msgid "Save clip"
+msgstr "Guardar clip"
+
+msgid "Save Instant Replay"
+msgstr "Guardar repetición instantánea"
+
+msgid "Save the rolling instant-replay buffer to a .mrep clip file (rebindable)."
+msgstr "Guarda el búfer de repetición instantánea en un archivo .mrep (reasignable)."
+
+msgid "Saved clip: {1}"
+msgstr "Clip guardado: {1}"
+
+msgid "Saved replay: {1}"
+msgstr "Repetición guardada: {1}"
+
+msgid "Start or stop recording a .mrep replay file (rebindable)."
+msgstr "Inicia o detiene la grabación de un archivo .mrep (reasignable)."
+
+msgid "Stop recording"
+msgstr "Detener grabación"
+
+msgid "Strategy"
+msgstr "Estrategia"
+
+msgid "Toggle Replay Record"
+msgstr "Alternar grabación de repetición"
+
+msgid "Watch replay"
+msgstr "Ver repetición"
+
+msgid "Watching a replay"
+msgstr "Viendo una repetición"
+
+msgid "Live rewind"
+msgstr "Rebobinado en vivo"
+
+msgid "Rewind live"
+msgstr "Rebobinar"
+
+msgid "Search replays..."
+msgstr "Buscar repeticiones..."
+
+msgid "Newest"
+msgstr "Recientes"
+
+msgid "Longest"
+msgstr "Más largas"
+
+msgid "No preview"
+msgstr "Sin vista previa"
+
+msgid "Recorded"
+msgstr "Grabado"
+
+msgid "Duration"
+msgstr "Duración"
+
+msgid "In-game"
+msgstr "En el juego"
+
+msgid "File size"
+msgstr "Tamaño"
+
+msgid "{1} clips"
+msgstr "{1} clips"
+
+msgid "No matching replays."
+msgstr "No hay repeticiones coincidentes."
+
+msgid "No replays saved yet."
+msgstr "Aún no hay repeticiones guardadas."
+
+msgid "No replays saved yet. Start recording or save an instant-replay clip from a live game."
+msgstr "Aún no hay repeticiones guardadas. Inicia una grabación o guarda un clip desde una partida en curso."
+
+msgid "{1} chars"
+msgstr "{1} pers."
+
+msgid "Day {1}  {2}"
+msgstr "Día {1}  {2}"
+
+msgid "Single-player"
+msgstr "Un jugador"
+
+msgid "Enter or leave live-rewind Replay Mode to scrub recent gameplay with the full game HUD (rebindable)."
+msgstr "Entra o sal del modo de repetición en vivo para rebobinar la partida con la interfaz completa (reasignable)."
+
+msgid "Set start"
+msgstr "Fijar inicio"
+
+msgid "Set end"
+msgstr "Fijar fin"
+
+msgid "Clip"
+msgstr "Clip"
+
+msgid "Position"
+msgstr "Posición"
+
+msgid "Visibility"
+msgstr "Visibilidad"
+
+msgid "Scene"
+msgstr "Escena"
+
+msgid "Active light"
+msgstr "Luz activa"
+
+msgid "Subject & pose"
+msgstr "Personaje y pose"
+
+msgid "Position & facing"
+msgstr "Posición y orientación"
+
+msgid "Filter & grading"
+msgstr "Filtro y color"
+
+msgid "Leave game & watch?"
+msgstr "¿Salir y ver?"
+
+msgid "Disconnect & watch?"
+msgstr "¿Desconectar y ver?"
+
+msgid "You will leave the multiplayer server."
+msgstr "Saldrás del servidor multijugador."
+
+msgid "Close this replay before modifying it."
+msgstr "Cierra esta repetición antes de modificarla."
+
+msgid "Exit Replay Mode first to save or load."
+msgstr "Sal del modo repetición para guardar o cargar."
+
+msgid "Incompatible replay version ({1}, current {2})."
+msgstr "Versión de repetición incompatible ({1}, actual {2})."
+
+msgid "Could not decode replay: {1}"
+msgstr "No se pudo decodificar la repetición: {1}"

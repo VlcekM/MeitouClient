@@ -191,6 +191,12 @@ sealed class GameSaves(GameHost host)
     /// </summary>
     internal bool SavesAvailable(out string reason)
     {
+        if (host.Replays.InReplay)
+        {
+            reason = Loc.Tr("Exit Replay Mode first to save or load.");
+            return false;
+        }
+
         if (host.Replica is not null)
         {
             reason = Replica.ReplicaRefusals.HostOnly();
@@ -396,7 +402,7 @@ sealed class GameSaves(GameHost host)
     /// <summary>
     /// Downscales <paramref name="rgba"/> (top-down RGBA8) to fit within 640×360 preserving aspect ratio and encodes it as an opaque PNG.
     /// </summary>
-    static byte[] EncodePreviewPng(byte[] rgba, int width, int height)
+    internal static byte[] EncodePreviewPng(byte[] rgba, int width, int height)
     {
         const int maxWidth = 640, maxHeight = 360;
         float scale = MathF.Min(1f, MathF.Min((float)maxWidth / width, (float)maxHeight / height));

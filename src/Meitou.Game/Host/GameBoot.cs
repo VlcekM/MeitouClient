@@ -695,6 +695,11 @@ sealed class GameBoot(GameHost host, NewGameStart? start) : IDisposable
     /// </summary>
     void LoadStartSave(bool interactive)
     {
+        if (host.GameOptions.Replay is { } replayPath)
+        {
+            host.Replays.OpenFile(replayPath);
+            return;
+        }
         if (host.StartSave is not { } save || host.GameOptions.Load is not { } folder) return;
 
         host.Saves.ReadingFolder = folder;

@@ -235,7 +235,7 @@ public sealed class CameraRig
     /// <summary>
     /// Switches the active camera (the cut and placement rules of <see cref="CameraRig"/>).
     /// </summary>
-    void Toggle()
+    internal void Toggle()
     {
         if (!IsFree)
         {

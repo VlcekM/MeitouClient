@@ -586,6 +586,24 @@ sealed class ServerSessions(GameHost host) : IServerJoin
     bool _leaving;
 
     /// <summary>
+    /// Clears multiplayer client/host UI state, reconnect timers, Steam join sharing, and any locally hosted server when transitioning directly from
+    /// multiplayer into standalone Replay Mode.
+    /// </summary>
+    internal void DisconnectForReplay()
+    {
+        EndReconnect();
+        DropAttempt();
+        EndHostedServer();
+        host.Replica = null;
+        host.Player.HostMenu.Connection = null;
+        host.Player.Motd.Forget();
+        host.Player.Warning.Forget();
+        host.Player.RulesPrompt.Forget();
+        (_leaving, _joined, _played) = (false, false, null);
+        SteamSession.Current?.Unshare();
+    }
+
+    /// <summary>
     /// Leaves the server for the title (the main menu, or the link lost): the title's world loads under the loading screen, then the replica session is
     /// swapped for it and closed; <paramref name="notice"/> then shows in a message box. Waits while another load runs.
     /// </summary>

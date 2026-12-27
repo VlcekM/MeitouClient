@@ -184,6 +184,8 @@ sealed class SceneTransitions(GameHost host)
     {
         if (ActiveSceneLoad is not null) return;
 
+        if (host.Replays.InLiveRewind) host.Replays.ExitLiveRewind();
+
         host.DebugMenu.DebugMenuOpen = false;
         ActiveSceneLoad = new() { From = host.Session.Epoch };
         // The sky arrival is a picture: a run without one (--no-gpu) loads at once.

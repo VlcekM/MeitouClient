@@ -58,6 +58,11 @@ sealed class GamePages(SettingsMenu menu)
     /// </summary>
     readonly Slider _characterFlightTime = new("Character flight time", 0.5f, 6, () => menu.Config.CharacterFlightSeconds,
         v => menu.Config.CharacterFlightSeconds = v, "0.0' s'");
+    /// <summary>
+    /// Rolling instant-replay buffer duration in game seconds.
+    /// </summary>
+    readonly Slider _instantReplayLength = new("Instant replay length", 30, 300, () => menu.Config.InstantReplaySeconds,
+        v => menu.Config.InstantReplaySeconds = MathF.Round(v / 15f) * 15f, "0' s'");
 
     /// <summary>
     /// The camera rotation speed slider, made on first use.
@@ -2142,6 +2147,14 @@ sealed class GamePages(SettingsMenu menu)
 
         result.Add(new(_characterFlightTime.Label, "Seconds a character flight takes, and each hop of the squad tour (numpad /).",
             Slider: _characterFlightTime));
+        result.Add(new("Instant replay",
+            "Keeps a rolling replay buffer in memory while playing so Photo mode can scrub back and save clips at any moment.",
+            Toggle: new("Instant replay", () => menu.Config.InstantReplay, v => menu.Config.InstantReplay = v)));
+        if (menu.Config.InstantReplay)
+        {
+            result.Add(new(_instantReplayLength.Label, "Game seconds kept in the rolling instant-replay buffer.",
+                Slider: _instantReplayLength, Depth: 1));
+        }
         foreach (var action in menu.Values.Actions)
         {
             result.Add(new(action.Label, "Delete cached billboards; they are rebuilt when needed.", Run: () =>
