@@ -2978,13 +2978,19 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
         if (_meshDraws.Count == 0 && _impostorDraws.Count == 0) return;
 
         // The depth prepass (FoliagePrepass): the main colour view with the GPU cull only (the reflection and the multisampled targets keep
-        // the single colour pass).
+        // the single colour pass). Solid non-fading parts (AlphaThreshold == 0) draw once in colour before the prepass (they already have early-Z
+        // and populate depth for the cut-out leaves), near cut-out/fading batches use Prepass + Equal, and distant batches (> PrepassMaxDistance)
+        // draw single-pass colour after Equal so PrimS is not paid twice on small distant triangles.
         bool prepass = FoliagePrepass.Enabled && PrepassView && !_depthPass && !coverage && !_gpuResult.IsEmpty
                        && (_meshDraws.Count > 0 || ImpostorPrepass.Enabled && _impostorDraws.Count > 0);
         if (prepass)
         {
+            if (_gpuResult.Split && _meshDraws.Count > 0)
+                RecordMeshes(ColourSolidMesh, MeshPass.DirectSolid, viewProjection, eye, light, fogColour, fogDistance, coverage);
             RecordMeshes(_prepassMesh, MeshPass.Prepass, viewProjection, eye, light, fogColour, fogDistance, coverage);
             RecordMeshes(ColourSolidMesh, MeshPass.Equal, viewProjection, eye, light, fogColour, fogDistance, coverage);
+            if (_meshDraws.Count > 0)
+                RecordMeshes(ColourMesh, MeshPass.DirectDistant, viewProjection, eye, light, fogColour, fogDistance, coverage);
         }
         else RecordMeshes(_depthPass ? _depthMesh : ColourMesh, _depthPass ? MeshPass.Depth : MeshPass.Colour, viewProjection, eye, light,
                 fogColour, fogDistance, coverage);
@@ -3394,6 +3400,16 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
     /// World-space distance beyond which <c>groundBlendSurface</c> in <see cref="Shaders.MeshFragment"/> early-outs to zero (3600 units).
     /// </summary>
     const float GroundBlendMaxDistance = 3600f;
+    /// <summary>
+    /// Maximum 3D AABB distance (world units) for cut-out/fading mesh batches to use the two-pass <see cref="FoliagePrepass"/>. Past this distance
+    /// triangles are small and PrimS-bound, so single-pass colour beats paying vertex/primitive setup twice.
+    /// </summary>
+    const float PrepassMaxDistance = 3000f;
+    /// <summary>
+    /// Maximum 3D AABB distance (world units) for <see cref="CardTrim"/> trimmed leaf outlines. Past this distance cards are small enough that the
+    /// extra trimmed triangles cost more in PrimS than they save in fragment invocations.
+    /// </summary>
+    const float CardTrimMaxDistance = 2000f;
 
     /// <summary>
     /// Per mesh batch of the work list: minimum 3D AABB distance from the eye across frustum-intersecting groups in the batch (<see cref="ShowBatches"/>),
@@ -3798,7 +3814,8 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
         for (int i = 0; i < meshes; i++)
         {
             var d = _meshDraws[i];
-            _gpuDraws[i] = new FoliageCullDraw { FirstIndex = DrawFirst(d.Part), IndexCount = DrawCount(d.Part),
+            bool trim = UseCardTrim(d.Batch, gpu: true);
+            _gpuDraws[i] = new FoliageCullDraw { FirstIndex = DrawFirst(d.Part, trim), IndexCount = DrawCount(d.Part, trim),
                 ChunkStart = (uint)_gpuBatchStart[d.Batch], ChunkEnd = (uint)_gpuBatchStart[d.Batch + 1] };
         }
         for (int k = 0; k < _rockDraws.Count; k++)
@@ -4230,7 +4247,15 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
         /// <summary>
         /// The colour after the prepass: no discards, depth EQUAL, no depth write.
         /// </summary>
-        Equal
+        Equal,
+        /// <summary>
+        /// Single-pass colour for solid non-fading parts (<c>AlphaThreshold == 0</c>) before the cut-out prepass: early-Z, normal depth write.
+        /// </summary>
+        DirectSolid,
+        /// <summary>
+        /// Single-pass colour for distant cut-out/fading batches past <see cref="PrepassMaxDistance"/>, drawn after <see cref="Equal"/>.
+        /// </summary>
+        DirectDistant
     }
 
     /// <summary>
@@ -4241,11 +4266,14 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
     {
         var p = mp.P;
         bool depth = pass == MeshPass.Depth, prepass = pass == MeshPass.Prepass, equal = pass == MeshPass.Equal;
+        bool directSolid = pass == MeshPass.DirectSolid, directDistant = pass == MeshPass.DirectDistant;
 
         // A lean pipeline must not be recorded as a successful retry of the full program under its label.
         string label = depth ? "foliage mesh depth"
             : prepass ? "foliage mesh prepass"
             : equal ? "foliage meshes after prepass"
+            : directSolid ? "foliage mesh colour solid"
+            : directDistant ? "foliage mesh colour distant"
             : "foliage mesh colour";
 
         // Prepare (wave 4, docs/renderer-native.md 6.2): the pass state, the sets, and per draw everything resolved (pipeline, buffers, the push
@@ -4261,7 +4289,7 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
         var state = prepass ? sceneState with { ColourMask = 0 }
             : equal ? sceneState with { Compare = DepthFunction.Equal, DepthWrite = false }
             : sceneState;
-        int segment = SegmentId(depth ? DepthKind : prepass ? PrepassKind : equal ? EqualKind : ColourKind, p, targets, state);
+        int segment = SegmentId(depth ? DepthKind : prepass ? PrepassKind : equal ? EqualKind : directSolid ? SolidKind : ColourKind, p, targets, state);
         var job = _meshJobs.Rent();
         (job.Owner, job.Targets, job.State, job.Program, job.Count) = (this, targets, state, p, 0);
         job.PerProgramFrameBind = Gpu is not GpuContext;
@@ -4283,7 +4311,12 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
                 : new GpuBufferBinding(_instances.Handle, _instances.Offset + (ulong)(16 * a));
         }
         AddMeshDraws(job, mp, pass, (targets, state, segment), indirect, coverage, label);
-        RecordBillboards(job, pass, viewProjection, (targets, state, sceneState), indirect, coverage, label);
+        if (directSolid || directDistant)
+        {
+            if (job.Count > 0) Gpu.Record(label, job);
+            else job.Release();
+        }
+        else RecordBillboards(job, pass, viewProjection, (targets, state, sceneState), indirect, coverage, label);
     }
 
     /// <summary>
@@ -4295,19 +4328,20 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
     {
         var (targets, state, segment) = at;
         bool depth = pass == MeshPass.Depth, prepass = pass == MeshPass.Prepass, equal = pass == MeshPass.Equal;
+        bool directSolid = pass == MeshPass.DirectSolid, directDistant = pass == MeshPass.DirectDistant;
         NewTextureSegment();
 
         // The constants the GL code set on every draw (Shaders.MeshFragment's uniforms the foliage does not vary).
         var pc = BaseMeshPush(coverage);
 
         // The split (EarlyDepth; GPU cull, colour views): the program without the discards draws the fully visible instances of the parts without a
-        // cut-out.
-        bool splitView = indirect && _gpuResult.Split && !depth && !equal;
+        // cut-out. In the prepass pipeline, DirectSolid draws those solid instances once in colour before Prepass, so Prepass/Equal/DirectDistant
+        // only draw the fading slice (2 * DrawCount + i) for AlphaThreshold == 0 parts.
+        bool splitColour = indirect && _gpuResult.Split && (pass == MeshPass.Colour || directSolid);
+        bool fadingOnlyForOpaque = indirect && _gpuResult.Split && (prepass || equal || directDistant);
 
-        // The prepass splits the same way: the empty program for the fully visible instances of a part without a cut-out, the dither (and the
-        // cut-out) program for the rest.
-        var solidMesh = prepass ? _prepassSolidMesh : ColourSolidMesh;
-        int solidSegment = splitView ? SegmentId(prepass ? PrepassSolidKind : SolidKind, solidMesh.P, targets, state) : 0;
+        var solidMesh = ColourSolidMesh;
+        int solidSegment = splitColour ? SegmentId(SolidKind, solidMesh.P, targets, state) : 0;
 
         // Leaves, cut-out cards and the water reflection's draws take no terrain-object band: the programs without it, which bind the feedback
         // set themselves on a view that writes it.
@@ -4315,14 +4349,17 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
         var noBlendMesh = colourPass ? (equal ? ColourSolidMeshNoBlend : ColourMeshNoBlend) : null;
         int noBlendSegment = colourPass ? SegmentId(equal ? EqualNoBlendKind : ColourNoBlendKind, noBlendMesh!.P, targets, state) : 0;
         var solidNoBlend = ColourSolidMeshNoBlend;
-        int solidNoBlendSegment = splitView && !prepass ? SegmentId(SolidNoBlendKind, solidNoBlend.P, targets, state) : 0;
+        int solidNoBlendSegment = splitColour ? SegmentId(SolidNoBlendKind, solidNoBlend.P, targets, state) : 0;
         bool bindFeedback = !job.FeedbackSet.IsNull;
 
-        if (splitView)
+        if (splitColour)
         {
             for (int b = 0; b < 4; b++) _solidBuckets[b].Clear();
         }
-        for (int b = 0; b < 4; b++) _mainBuckets[b].Clear();
+        if (!directSolid)
+        {
+            for (int b = 0; b < 4; b++) _mainBuckets[b].Clear();
+        }
 
         var draws = CollectionsMarshal.AsSpan(_meshDraws);
         for (int i = 0; i < draws.Length; i++)
@@ -4330,12 +4367,19 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
             ref readonly var d = ref draws[i];
             bool noBlend = colourPass && (d.Material.Surface & (MeshSurface.Foliage | MeshSurface.NoGroundBlend)) != 0u;
             int bucket = (noBlend ? 0 : 2) | (d.DoubleSided ? 1 : 0);
-            if (splitView && d.Material.AlphaThreshold == 0f) _solidBuckets[bucket].Add(i);
+            if (directSolid)
+            {
+                if (d.Material.AlphaThreshold == 0f) _solidBuckets[bucket].Add(i);
+                continue;
+            }
+            if ((prepass || equal) && indirect && _gpuBatchNearDist[d.Batch] > PrepassMaxDistance) continue;
+            if (directDistant && (!indirect || _gpuBatchNearDist[d.Batch] <= PrepassMaxDistance)) continue;
+            if (splitColour && d.Material.AlphaThreshold == 0f) _solidBuckets[bucket].Add(i);
             _mainBuckets[bucket].Add(i);
         }
 
-        // Pass 1 (splitView only — Prepass & Colour): emit solid early-Z draws grouped by (program, cull) before fading/cut-out draws.
-        if (splitView)
+        // Pass 1 (splitColour only — DirectSolid & Colour): emit solid early-Z draws grouped by (program, cull) before fading/cut-out draws.
+        if (splitColour)
         {
             for (int b = 0; b < 4; b++)
             {
@@ -4347,12 +4391,14 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
                 {
                     ref readonly var d = ref draws[i];
                     SetDrawPush(ref pc, in d);
-                    AddSolidDraw(job, in d, in pc, want, split2, (state, targets), (prepass, noBlend, noBlend && bindFeedback), i);
+                    AddSolidDraw(job, in d, in pc, want, split2, (state, targets), (false, noBlend, noBlend && bindFeedback), i);
                 }
             }
         }
 
-        // Pass 2 (all passes): emit main/fading/cut-out draws grouped by (program, cull), preserving original _meshDraws indices for ArgsOffset.
+        if (directSolid) return;
+
+        // Pass 2 (all other passes): emit main/fading/cut-out draws grouped by (program, cull), preserving original _meshDraws indices for ArgsOffset.
         for (int b = 0; b < 4; b++)
         {
             if (_mainBuckets[b].Count == 0) continue;
@@ -4371,9 +4417,10 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
                             : ref (equal ? ref part.ColourSolidNative : ref part.ColourNative))));
                 Current(ref n, part, drawMesh);
 
-                // A part without a cut-out is drawn twice: its fully visible instances (the cull lays them out first) with the solid program, the
-                // dithered ones after them with the full one. A cut-out part keeps its one draw over both (it needs the discard anyway).
-                bool split = splitView && pc.AlphaThreshold == 0f;
+                // A part without a cut-out is split: its solid instances went to DirectSolid/Pass 1 (DrawCount + i), so here we draw only its
+                // fading/interior-cut slice (2 * DrawCount + i). A cut-out part keeps its one draw over all instances (i).
+                bool split = (splitColour || fadingOnlyForOpaque) && pc.AlphaThreshold == 0f;
+                bool trim = UseCardTrim(d.Batch, indirect);
                 job.Add(new MeshJob.Draw
                 {
                     Cull = want,
@@ -4384,8 +4431,8 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
                     Push = pc,
                     Args = indirect ? _gpuResult.Args : default,
                     ArgsOffset = _gpuResult.ArgsOffset + (ulong)((split ? 2 * _gpuResult.DrawCount : 0) + i) * 20,
-                    FirstIndex = DrawFirst(part),
-                    IndexCount = DrawCount(part),
+                    FirstIndex = DrawFirst(part, trim),
+                    IndexCount = DrawCount(part, trim),
                     Instances = d.Instances,
                     FirstInstance = d.FirstInstance,
                 });
@@ -4460,8 +4507,8 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
             Push = pc,
             Args = _gpuResult.Args,
             ArgsOffset = _gpuResult.ArgsOffset + (ulong)(_gpuResult.DrawCount + drawIndex) * 20,
-            FirstIndex = DrawFirst(part),
-            IndexCount = DrawCount(part),
+            FirstIndex = DrawFirst(part, UseCardTrim(d.Batch, gpu: true)),
+            IndexCount = DrawCount(part, UseCardTrim(d.Batch, gpu: true)),
             Instances = d.Instances,
             FirstInstance = d.FirstInstance,
         });
@@ -4488,7 +4535,8 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
             AddImpostorDraws(job, false, viewProjection, targets, state, coverage, indirect, _meshDraws.Count + _rockDraws.Count,
                     prepass ? ImpostorPass.Prepass : ImpostorPass.AfterPrepass);
         }
-        Gpu.Record(label, job);
+        if (job.Count > 0) Gpu.Record(label, job);
+        else job.Release();
         if (equal && _impostorDraws.Count > 0 && (!billboardPrepass || _impostorDraws.Exists(static d => d.Asset.RockOf is not null)))
         {
             // The billboards are not in the prepass (their fragment stage has its own discard), or only the rocks' are not: their own segment, with

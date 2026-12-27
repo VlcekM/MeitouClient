@@ -25,13 +25,19 @@ public sealed unsafe partial class FoliageRenderer
     public FoliageCardTrimStats CardTrimStats { get; private set; }
 
     /// <summary>
+    /// Whether batch <paramref name="batch"/> should use card-trimmed outlines: near batches keep trimmed outlines to save close-up fill-rate;
+    /// distant batches past <see cref="CardTrimMaxDistance"/> keep untrimmed 2-triangle quads to reduce PrimS vertex/primitive volume.
+    /// </summary>
+    bool UseCardTrim(int batch, bool gpu) => CardTrim && (!gpu || _gpuBatchNearDist[batch] <= CardTrimMaxDistance);
+
+    /// <summary>
     /// The first index and the index count a draw of <paramref name="part"/> uses.
     /// </summary>
-    uint DrawFirst(FoliageGpuPart part) => CardTrim && part.TrimCount > 0 ? (uint)part.Count : 0;
+    static uint DrawFirst(FoliageGpuPart part, bool trim) => trim && part.TrimCount > 0 ? (uint)part.Count : 0;
     /// <summary>
     /// As <see cref="DrawFirst"/>: the index count.
     /// </summary>
-    uint DrawCount(FoliageGpuPart part) => CardTrim && part.TrimCount > 0 ? (uint)part.TrimCount : (uint)part.Count;
+    static uint DrawCount(FoliageGpuPart part, bool trim) => trim && part.TrimCount > 0 ? (uint)part.TrimCount : (uint)part.Count;
 
     /// <summary>
     /// <see cref="Decode"/>, then the trimming when the mesh is cut out at draw time: FOLIAGE mode (or the leaves mesh) with the diffuse and the
