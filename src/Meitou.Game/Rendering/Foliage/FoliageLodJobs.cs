@@ -136,6 +136,16 @@ sealed class FoliageLodJobs(AssetLocator assets, List<string> messages, Func<str
         if (!hit)
         {
             set = FoliageLodBuilder.Build(model, radius);
+            if (set is not null)
+            {
+                int p = 0;
+                foreach (var part in model.Parts)
+                {
+                    if (part.Indices.Length == 0) continue;
+                    foreach (var levelIndices in set.Indices[p++])
+                        if (levelIndices.Length >= 9) VertexCacheOptimizer.OptimizeIndices(levelIndices, part.Vertices.Length);
+                }
+            }
             bytes = FoliageLodCache.Save(cache, set, parts);
         }
         double ms = watch.Elapsed.TotalMilliseconds;
