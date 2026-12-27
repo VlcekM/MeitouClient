@@ -24,7 +24,7 @@ internal static class OrderStep
     /// Whether the chooser is off for the character (<c>FUN_1405d00b0</c>): it is carried, or out cold (not playing dead) or dead. A pure read.
     /// </summary>
     public static bool Down(CharacterCold cold) =>
-        !cold.CarriedBy.IsNone || cold.Medical is { Dead: true } or { Unconscious: true, PlayingDead: false };
+        !cold.CarriedBy.IsNone || cold.Medical is { Dead: true } or { OutCold: true };
 
     /// <summary>
     /// Whether an NPC's order holds it now (<see cref="CharacterCold.OrderWins"/>, its queue not emptied since, and the sources do not decide it):
