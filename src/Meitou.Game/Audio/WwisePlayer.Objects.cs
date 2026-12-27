@@ -132,8 +132,8 @@ public sealed partial class WwisePlayer
         _gameObjects.TryRemove(id, out _);
         _commands.Enqueue(() =>
         {
-            foreach (var r in _roots)
-                if (r.GameObject == id) r.End();
+            foreach (var r in RootsOf(id)) r.End();
+
             DropWaiting((obj, _) => obj == id);
             _volumeOffsets.ForgetObject(id);
             _pitchOffsets.ForgetObject(id);
@@ -279,8 +279,7 @@ public sealed partial class WwisePlayer
         {
             if (state.Switches.TryGetValue(group, out var old) && old == value) return;
             state.Switches[group] = value;
-            foreach (var r in _roots)
-                if (r.GameObject == gameObject) r.StateChanged(group);
+            foreach (var r in RootsOf(gameObject)) r.StateChanged(group);
         });
     }
 

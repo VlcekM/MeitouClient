@@ -59,6 +59,11 @@ sealed class LookCensus
     public List<int> FighterSlots { get; } = [];
 
     /// <summary>
+    /// The fighters' previous positions on the ground, packed in slot order for <see cref="FightersIn"/>. Shared by all looks this tick.
+    /// </summary>
+    float[] _fighterX = [], _fighterZ = [];
+
+    /// <summary>
     /// Whether any awake sneaking character stands about this tick.
     /// </summary>
     public bool AnySneakers => _sneakers.Count > 0;
@@ -119,6 +124,8 @@ sealed class LookCensus
         foreach (int i in table.Slots(ColdColumn.InCombat))
             if (next[i].Alive) FighterSlots.Add(i);
 
+        if (FighterSlots.Count > AggroSystem.CrowdFrom) PackFighters(table);
+
         foreach (int i in table.Slots(ColdColumn.Sneaking))
         {
             if (!next[i].Alive) continue;
@@ -138,6 +145,35 @@ sealed class LookCensus
 
         Settle(relations);
     }
+
+    /// <summary>
+    /// Packs the two columns once so the looks can test whole words without gathering individual fighters' coordinates.
+    /// </summary>
+    void PackFighters(CharacterTable table)
+    {
+        int count = FighterSlots.Count;
+        if (_fighterX.Length < count)
+        {
+            int capacity = Math.Max(count, _fighterX.Length * 2);
+            _fighterX = new float[capacity];
+            _fighterZ = new float[capacity];
+        }
+
+        var x = table.PreviousX;
+        var z = table.PreviousZ;
+        for (int i = 0; i < count; i++)
+        {
+            int slot = FighterSlots[i];
+            _fighterX[i] = x[slot];
+            _fighterZ[i] = z[slot];
+        }
+    }
+
+    /// <summary>
+    /// A word of fighters still close enough on the ground to be within the look's current 3D limit.
+    /// </summary>
+    public ulong FightersIn(int first, int count, Vector3 eye, float limit) =>
+        SpatialGrid.Within(_fighterX, _fighterZ, first, count, new SpatialGrid.Disc(eye.X, eye.Z, limit));
 
     /// <summary>
     /// Counts the living character in <paramref name="i"/>.

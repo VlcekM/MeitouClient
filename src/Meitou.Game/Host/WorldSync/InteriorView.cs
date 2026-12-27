@@ -367,6 +367,10 @@ sealed partial class InteriorView(GameHost host)
         if (!Rendering.Objects.ClosedBuildings.HideInside) return;
 
         PruneCover(characters.Count);
+
+        // For a crowd in open country, checking the loaded zones once saves a room lookup for every character.
+        if (characters.Count >= 256 && !objects.LoadedInteriors().Any()) return;
+
         foreach (var c in characters)
         {
             if (IsOpener(c)) continue;

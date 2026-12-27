@@ -3,7 +3,7 @@ using Meitou.Simulation.Ai;
 namespace Meitou.Simulation.FirstAid;
 
 /// <summary>
-/// A server's look of the NPCs' Medic goal (docs/simulation.md "Look rounds"): each NPC on its turn proposes its patient finder's pick
+/// The NPCs' Medic goal look (docs/simulation.md "Look rounds"): each NPC on its turn proposes its patient finder's pick
 /// (<see cref="FirstAidSystem.FindPatient"/>, in the slow world's sweep: the needs, needy list and cage owners made before the round); the grant keeps
 /// it for the think (<see cref="FirstAidSystem.KeepPick"/>). The finder reads no pick another NPC keeps, so the grant drops nothing.
 /// </summary>
@@ -14,7 +14,7 @@ internal sealed class MedicGoalRound(FirstAidSystem owner) : IRoundLook<(int Slo
     /// <summary>
     /// The round.
     /// </summary>
-    readonly LookRound<(int Slot, float Score)> _round = new();
+    readonly LookRound<(int Slot, float Score)> _round = new(independent: true);
 
     /// <summary>
     /// The squads' goal list of the running round (null outside one).
@@ -22,7 +22,7 @@ internal sealed class MedicGoalRound(FirstAidSystem owner) : IRoundLook<(int Slo
     SquadGoals? _taken;
 
     /// <summary>
-    /// Whether the world's Medic goal look is a round (a server's).
+    /// Whether the world's Medic goal look is a round.
     /// </summary>
     public bool Applies(World world) => _round.Applies(world);
 

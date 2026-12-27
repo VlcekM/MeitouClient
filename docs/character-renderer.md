@@ -21,7 +21,8 @@ and view.
 A crowd's update runs on the render jobs from the draw list on: the list filled (`CharacterFeed.ListCrowd`, from 256 characters; those whose look
 is made on the way, the carried and the hand-posed are left to the render thread, `Alone`), its entries looked up (`Find`), then each character,
 its place given on the render thread (`Enlist`), brought up to date, posed and placed (`PoseChunk`). `LiveMarks` hold the few a later step
-on the render thread needs (changed parts, loose meshes, lights).
+on the render thread needs (changed parts, loose meshes, lights). `RenderJobs` wakes up to a third of the logical processors, capped at four helpers
+for short loops and rising by one per eight chunks up to ten for large loops. The render thread takes chunks too.
 **Observed** (2500 against 2500 with `--battle`, Ryzen 5 5600X, one run each): `upd-chars` 17-23 to 8-14 ms, the views' CPU time 1.5-4.4 to 0.9-2.7 ms.
 The shadow cascades drawn in a frame are gathered together before the first (`PrepareDepth`, from `ShadowPass`'s `CasterPrepare`): one
 parallel walk over the chunks tests each character and part against every cascade, then each cascade's batches and instance rows are

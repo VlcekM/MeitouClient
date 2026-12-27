@@ -9,9 +9,9 @@ namespace Meitou.Game.Rendering.Frame;
 public static class RenderJobs
 {
     /// <summary>
-    /// The job threads: a third of the processors, 1 to 4.
+    /// The job threads: a third of the logical processors, up to ten for large crowds. The simulation also runs during the draw.
     /// </summary>
-    static readonly int Workers = Math.Clamp(Environment.ProcessorCount / 3, 1, 4);
+    static readonly int Workers = Math.Clamp(Environment.ProcessorCount / 3, 1, 10);
 
     /// <summary>
     /// Released once per job thread a loop wakes (<see cref="For"/>).
@@ -154,7 +154,9 @@ public static class RenderJobs
             if (n == 1) work(0);
             return;
         }
-        int helpers = Math.Min(Workers, n - 1);
+
+        // Keep short loops on the usual four helpers. A crowd has hundreds of chunks to share.
+        int helpers = Math.Min(Workers, Math.Min(n - 1, Math.Max(4, n / 8)));
         s_count = n;
         s_next = 0;
         s_pending = helpers;

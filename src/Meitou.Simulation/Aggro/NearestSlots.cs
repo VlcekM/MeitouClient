@@ -28,14 +28,14 @@ sealed class NearestSlots
     /// <summary>
     /// The squared distance of the farthest slot still in the running: nobody beyond it can be one of the nearest.
     /// </summary>
-    float _limit;
+    public float Limit { get; private set; }
 
     /// <summary>
     /// Starts a new selection of the <paramref name="take"/> nearest.
     /// </summary>
     public void Begin(int take)
     {
-        (_count, _take, _limit) = (0, take, float.PositiveInfinity);
+        (_count, _take, Limit) = (0, take, float.PositiveInfinity);
         if (_items.Length < take * 2) _items = new (float, int)[take * 2];
         if (_picked.Length < take) _picked = new int[take];
     }
@@ -43,7 +43,7 @@ sealed class NearestSlots
     /// <summary>
     /// Whether nobody at squared distance <paramref name="d2"/> can be one of the nearest any more.
     /// </summary>
-    public bool Beyond(float d2) => d2 > _limit;
+    public bool Beyond(float d2) => d2 > Limit;
 
     /// <summary>
     /// Adds <paramref name="slot"/> at squared distance <paramref name="d2"/> (below 0: before everyone else).
@@ -71,7 +71,7 @@ sealed class NearestSlots
     }
 
     /// <summary>
-    /// Drops all but the nearest added so far, whose farthest is the new <see cref="_limit"/>.
+    /// Drops all but the nearest added so far, whose farthest is the new <see cref="Limit"/>.
     /// </summary>
     void Trim()
     {
@@ -80,7 +80,7 @@ sealed class NearestSlots
 
         float farthest = float.NegativeInfinity;
         for (int i = 0; i < _count; i++) farthest = MathF.Max(farthest, _items[i].D2);
-        _limit = farthest;
+        Limit = farthest;
     }
 
     /// <summary>
