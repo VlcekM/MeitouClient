@@ -1,3 +1,5 @@
+using System.Collections.Concurrent;
+
 namespace Meitou.Data.Gameplay;
 
 /// <summary>
@@ -782,6 +784,48 @@ public sealed class FactionRelations
     /// The last index made (<see cref="TacticalAlliesOf"/>).
     /// </summary>
     SideIndex? _sides;
+
+    /// <summary>
+    /// Cached ally lists per faction index, keyed by <see cref="StandingVersion"/>.
+    /// </summary>
+    readonly ConcurrentDictionary<int, (long Version, int[] Allies)> _alliesCache = [];
+
+    /// <summary>
+    /// Every faction <paramref name="faction"/> is allied with (<see cref="IsAlly"/>), including itself, cached by <see cref="StandingVersion"/>.
+    /// For human factions this scans only base non-human factions and human tactical allies instead of every clan in the world.
+    /// </summary>
+    public IReadOnlyList<int> AlliesOf(int faction)
+    {
+        if (!Knows(faction)) return [];
+
+        long version = StandingVersion(faction);
+        if (_alliesCache.TryGetValue(faction, out var cached) && cached.Version == version) return cached.Allies;
+
+        var list = new List<int> { faction };
+        if (IsHuman(faction))
+        {
+            for (int b = 0; b < Count; b++)
+            {
+                if (b != faction && !IsHuman(b) && IsAlly(faction, b)) list.Add(b);
+            }
+
+            foreach (int mate in TacticalAlliesOf(faction))
+            {
+                if (mate != faction && IsAlly(faction, mate)) list.Add(mate);
+            }
+        }
+        else
+        {
+            for (int b = 0; b < Total; b++)
+            {
+                if (b != faction && IsAlly(faction, b)) list.Add(b);
+            }
+        }
+
+        int[] result = [.. list];
+        _alliesCache[faction] = (version, result);
+        return result;
+    }
 
     /// <summary>
     /// The other human factions that are <paramref name="faction"/>'s tactical allies (<see cref="IsTacticalAlly"/>), in no set order. Any thread

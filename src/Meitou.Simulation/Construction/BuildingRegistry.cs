@@ -832,6 +832,7 @@ public sealed partial class BuildingRegistry
         var town = new PlayerTown { Number = number, Name = name, Position = position, Owner = owner };
         _towns.Add(town);
         _townsByNumber[number] = town;
+        TownsRevision++;
         Revision++;
         Version++;
         return town;
@@ -845,6 +846,7 @@ public sealed partial class BuildingRegistry
         if (!_towns.Remove(town)) return false;
 
         _townsByNumber.Remove(town.Number);
+        TownsRevision++;
         Revision++;
         Version++;
         return true;
@@ -858,6 +860,7 @@ public sealed partial class BuildingRegistry
         foreach (var site in _sites)
             if (site.Town == from.Number) site.Town = to.Number;
 
+        TownsRevision++;
         Version++;
     }
 
@@ -1121,10 +1124,44 @@ public sealed partial class BuildingRegistry
     }
 
     /// <summary>
+    /// Moves whenever a player town is added, removed or edited (name, public flag, trade/build access).
+    /// </summary>
+    internal long TownsRevision { get; private set; }
+
+    /// <summary>
+    /// Marks player town metadata changed so property ledgers refresh.
+    /// </summary>
+    internal void TouchTown()
+    {
+        TownsRevision++;
+        Version++;
+    }
+
+    /// <summary>
+    /// The <see cref="Version"/> at which <see cref="Published"/> last ran.
+    /// </summary>
+    internal long PublishedVersion => _snapshots.PublishedVersion;
+
+    /// <summary>
+    /// Per-owner building property revision maintained by <see cref="SiteSnapshots"/>.
+    /// </summary>
+    internal long OwnerPropertyRevision(int owner) => _snapshots.OwnerPropertyRevision(owner);
+
+    /// <summary>
     /// The snapshots of every site, made again only when <see cref="Version"/> moved since the last call, and then only for the sites that show
     /// something else (<see cref="SiteSnapshots"/>).
     /// </summary>
     internal IReadOnlyList<BuildingSnapshot> Published(World world) => _snapshots.Of(world, this);
+
+    /// <summary>
+    /// Frozen per-zone building revisions for incremental spatial replication (<see cref="SiteSnapshots.PublishedZoneRevisions"/>).
+    /// </summary>
+    internal IReadOnlyDictionary<int, long> PublishedZoneRevisions() => _snapshots.PublishedZoneRevisions();
+
+    /// <summary>
+    /// Frozen building indices grouped by building stream zone key (<see cref="SiteSnapshots.PublishedZonePlaces"/>).
+    /// </summary>
+    internal IReadOnlyDictionary<int, List<int>> PublishedZonePlaces() => _snapshots.PublishedZonePlaces();
 
     /// <summary>
     /// The name of the town a site whose <see cref="TownRoot"/> is <paramref name="root"/> shows: its level town's, else its player town's; null for

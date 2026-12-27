@@ -41,6 +41,11 @@ sealed class OfflineDepartures
     readonly List<int> _waiting = [];
 
     /// <summary>
+    /// Membership set mirroring <see cref="_waiting"/> for O(1) direct combat/aim threat lookups.
+    /// </summary>
+    readonly HashSet<int> _waitingSet = [];
+
+    /// <summary>
     /// The slots among <see cref="_waiting"/> that someone threatens at this look.
     /// </summary>
     readonly HashSet<int> _threatened = [];
@@ -54,6 +59,21 @@ sealed class OfflineDepartures
     /// Whether a present player commands each squad asked about at this look, by squad id.
     /// </summary>
     readonly Dictionary<int, bool> _attended = [];
+
+    /// <summary>
+    /// Currently played seats grouped by faction index during a look, avoiding O(seats) scans per departed or waiting character.
+    /// </summary>
+    readonly Dictionary<int, List<PlayerSeat>> _playedSeatsByFaction = [];
+
+    /// <summary>
+    /// Reusable seat-list pool backing <see cref="_playedSeatsByFaction"/>.
+    /// </summary>
+    readonly List<List<PlayerSeat>> _seatPool = [];
+
+    /// <summary>
+    /// Number of lists in <see cref="_seatPool"/> currently assigned to <see cref="_playedSeatsByFaction"/>.
+    /// </summary>
+    int _seatPoolUsed;
 
     /// <summary>
     /// The ids of the squads without a present player as of the last look; replaced whole, so any thread reads it.
@@ -89,7 +109,7 @@ sealed class OfflineDepartures
         var table = world.Characters;
         var prev = table.Previous;
         var unattended = new HashSet<int>();
-        _attended.Clear();
+        BuildPlayedSeats(world);
 
         // Two passes: if an offline player is carrying another offline player, letting go in pass 1 lets the carried player depart in pass 2.
         bool dropped;
@@ -127,8 +147,9 @@ sealed class OfflineDepartures
     /// </summary>
     public void Step(World world, PopulationData data, ServerScaling server)
     {
-        Return(world);
-        CollectReady(world, data, server);
+        BuildPlayedSeats(world);
+        ReturnCore(world);
+        CollectReady(world, data, server, useGrid: true);
         ApplyReady(world);
     }
 
@@ -138,7 +159,8 @@ sealed class OfflineDepartures
     /// </summary>
     internal bool DepartImmediate(World world, PopulationData data, ServerScaling server)
     {
-        CollectReady(world, data, server);
+        BuildPlayedSeats(world);
+        CollectReady(world, data, server, useGrid: false);
         if (_ready.Count == 0) return false;
 
         world.RunOperatorStep(() => ApplyReady(world));
@@ -170,6 +192,15 @@ sealed class OfflineDepartures
     /// </summary>
     internal bool Return(World world)
     {
+        BuildPlayedSeats(world);
+        return ReturnCore(world);
+    }
+
+    /// <summary>
+    /// Returns departed characters using the pre-built <see cref="_playedSeatsByFaction"/> index.
+    /// </summary>
+    bool ReturnCore(World world)
+    {
         bool returned = false;
         var table = world.Characters;
         for (int g = _gone.Count - 1; g >= 0; g--)
@@ -178,7 +209,7 @@ sealed class OfflineDepartures
             var cold = Kept(table, id);
             if (cold is { Departed: true })
             {
-                if (cold.IsPlayer && cold.DiedTick < 0 && !ClanMembership.Attended(world, cold)) continue;
+                if (cold.IsPlayer && cold.DiedTick < 0 && !IsAttended(world, cold)) continue;
                 if (CarrierOf(table, cold) is { Departed: true }) continue;
             }
 
@@ -229,13 +260,13 @@ sealed class OfflineDepartures
     /// Scans unattended living human characters, refreshes combat timers for active threats, and fills <see cref="_ready"/> with the slots that can
     /// depart right now. Reads only <see cref="CharacterTable.Previous"/>.
     /// </summary>
-    void CollectReady(World world, PopulationData data, ServerScaling server)
+    void CollectReady(World world, PopulationData data, ServerScaling server, bool useGrid)
     {
         _ready.Clear();
         FindWaiting(world);
         if (_waiting.Count == 0) return;
 
-        FindThreatened(world, data);
+        FindThreatened(world, data, useGrid);
         foreach (int slot in _waiting)
         {
             var cold = world.Characters.Cold(slot)!;
@@ -257,6 +288,41 @@ sealed class OfflineDepartures
     }
 
     /// <summary>
+    /// Indexes currently played seats by faction index once per pass and clears the squad-attendance cache.
+    /// </summary>
+    void BuildPlayedSeats(World world)
+    {
+        _attended.Clear();
+        _playedSeatsByFaction.Clear();
+        _seatPoolUsed = 0;
+
+        foreach (var seat in world.Players.Seats)
+        {
+            if (!ClanMembership.IsPlayed(world, seat)) continue;
+
+            int faction = seat.Faction.Index;
+            if (!_playedSeatsByFaction.TryGetValue(faction, out var list))
+            {
+                if (_seatPoolUsed < _seatPool.Count)
+                {
+                    list = _seatPool[_seatPoolUsed++];
+                    list.Clear();
+                }
+                else
+                {
+                    list = [];
+                    _seatPool.Add(list);
+                    _seatPoolUsed++;
+                }
+
+                _playedSeatsByFaction[faction] = list;
+            }
+
+            list.Add(seat);
+        }
+    }
+
+    /// <summary>
     /// Lists the living human characters in the world whose squad no present player commands: their squads in <see cref="_unattended"/> and those
     /// that may leave (<see cref="MayLeave"/>) in <see cref="_waiting"/>.
     /// </summary>
@@ -266,27 +332,51 @@ sealed class OfflineDepartures
         var prev = table.Previous;
         var unattended = new HashSet<int>();
         _waiting.Clear();
-        _attended.Clear();
-        for (int i = 0; i < prev.Length; i++)
+        _waitingSet.Clear();
+        foreach (int i in table.Slots(ColdColumn.Player))
         {
-            if (!prev[i].Alive || table.Cold(i) is not { IsPlayer: true, DiedTick: < 0, Departed: false } cold || IsAttended(world, cold)) continue;
+            if (i >= prev.Length || !prev[i].Alive || table.Cold(i) is not { IsPlayer: true, DiedTick: < 0, Departed: false } cold
+                || IsAttended(world, cold))
+            {
+                continue;
+            }
 
             unattended.Add(cold.SquadId);
-            if (MayLeave(cold)) _waiting.Add(i);
+            if (MayLeave(cold))
+            {
+                _waiting.Add(i);
+                _waitingSet.Add(i);
+            }
         }
 
         Volatile.Write(ref _unattended, unattended);
     }
 
     /// <summary>
-    /// <see cref="ClanMembership.Attended"/>, asked once a look for each squad.
+    /// <see cref="ClanMembership.Attended"/>, answered from <see cref="_playedSeatsByFaction"/> and cached once per look for each squad.
     /// </summary>
     bool IsAttended(World world, CharacterCold cold)
     {
-        if (cold.SquadId < 0) return ClanMembership.Attended(world, cold);
+        if (cold.SquadId < 0) return ComputeAttended(world, cold);
         if (_attended.TryGetValue(cold.SquadId, out bool known)) return known;
 
-        return _attended[cold.SquadId] = ClanMembership.Attended(world, cold);
+        return _attended[cold.SquadId] = ComputeAttended(world, cold);
+    }
+
+    /// <summary>
+    /// Evaluates squad attendance against the pre-indexed played seats of <paramref name="cold"/>'s faction.
+    /// </summary>
+    bool ComputeAttended(World world, CharacterCold cold)
+    {
+        if (world.Players.OfCharacter(cold) is not { } faction) return true;
+        if (!_playedSeatsByFaction.TryGetValue(faction.Index, out var seats)) return false;
+
+        for (int i = 0; i < seats.Count; i++)
+        {
+            if (ClanMembership.Commands(world, seats[i], cold.SquadId)) return true;
+        }
+
+        return false;
     }
 
     /// <summary>
@@ -296,7 +386,7 @@ sealed class OfflineDepartures
     /// other do not keep each other in the world; nor does a prisoner or carried character, which can neither move nor fight. An active fighter or
     /// hostile task target refreshes <see cref="CharacterCold.CombatEndedTick"/> so the combat logout timer runs after the threat breaks off.
     /// </summary>
-    void FindThreatened(World world, PopulationData data)
+    void FindThreatened(World world, PopulationData data, bool useGrid)
     {
         _threatened.Clear();
         if (_waiting.Count == 0) return;
@@ -314,7 +404,15 @@ sealed class OfflineDepartures
 
             int fights = combat?.TargetOf(x, prev[x].Generation).Slot ?? -1;
             int aims = other.Running is { Target.IsNone: false } running ? running.Target.Slot : -1;
+            if (useGrid && (fights < 0 || !_waitingSet.Contains(fights)) && (aims < 0 || !_waitingSet.Contains(aims))) continue;
+
             bool harmless = other.IsImprisoned || !other.CarriedBy.IsNone || other.IsPlayer && Unattended(other);
+            if (useGrid)
+            {
+                CheckDirectThreat(world, table, memory, data.Relations, x, other, harmless, fights, aims);
+                continue;
+            }
+
             foreach (int slot in _waiting)
             {
                 var cold = table.Cold(slot)!;
@@ -339,6 +437,115 @@ sealed class OfflineDepartures
                 }
             }
         }
+
+        if (!useGrid) return;
+
+        for (int i = 0; i < _waiting.Count; i++)
+        {
+            int slot = _waiting[i];
+            if (_threatened.Contains(slot)) continue;
+
+            var cold = table.Cold(slot)!;
+            var pos = prev[slot].Position;
+            var scan = new ThreatScan(this, world, table, memory, data.Relations, slot, cold, pos);
+            world.Grid.QueryWithin(pos.X, pos.Z, DangerRadius, ref scan, VisitProximityThreat);
+            if (scan.Threatened) _threatened.Add(slot);
+        }
+    }
+
+    /// <summary>
+    /// Checks whether <paramref name="other"/> at slot <paramref name="x"/> directly fights or aims a hostile task at a waiting character, refreshing
+    /// its combat logout timer.
+    /// </summary>
+    void CheckDirectThreat(World world, CharacterTable table, SquadMemory? memory, Data.Gameplay.FactionRelations relations, int x,
+        CharacterCold other, bool harmless, int fights, int aims)
+    {
+        if (fights >= 0 && _waitingSet.Contains(fights))
+        {
+            var cold = table.Cold(fights)!;
+            if (cold.Faction != other.Faction)
+            {
+                cold.CombatEndedTick = world.Tick;
+                _threatened.Add(fights);
+            }
+        }
+
+        if (!harmless && aims >= 0 && aims != fights && _waitingSet.Contains(aims))
+        {
+            var cold = table.Cold(aims)!;
+            if (cold.Faction != other.Faction && CharacterFacts.RegardsEnemy(world, memory, relations, x, other, aims, cold, true))
+            {
+                cold.CombatEndedTick = world.Tick;
+                _threatened.Add(aims);
+            }
+        }
+    }
+
+    /// <summary>
+    /// State for checking nearby hostile characters around one waiting slot via <see cref="SpatialGrid.QueryWithin"/>.
+    /// </summary>
+    struct ThreatScan(OfflineDepartures self, World world, CharacterTable table, SquadMemory? memory, Data.Gameplay.FactionRelations relations,
+        int slot, CharacterCold cold, Vector3 pos)
+    {
+        /// <summary>
+        /// Owning departure manager.
+        /// </summary>
+        public readonly OfflineDepartures Self = self;
+
+        /// <summary>
+        /// Simulation world.
+        /// </summary>
+        public readonly World World = world;
+
+        /// <summary>
+        /// Character table.
+        /// </summary>
+        public readonly CharacterTable Table = table;
+
+        /// <summary>
+        /// Dialogue memory for enemy checks.
+        /// </summary>
+        public readonly SquadMemory? Memory = memory;
+
+        /// <summary>
+        /// Faction relations for enemy checks.
+        /// </summary>
+        public readonly Data.Gameplay.FactionRelations Relations = relations;
+
+        /// <summary>
+        /// Waiting character slot.
+        /// </summary>
+        public readonly int Slot = slot;
+
+        /// <summary>
+        /// Waiting character record.
+        /// </summary>
+        public readonly CharacterCold Cold = cold;
+
+        /// <summary>
+        /// Waiting character position.
+        /// </summary>
+        public readonly Vector3 Pos = pos;
+
+        /// <summary>
+        /// Set true once any nearby hostile character threatens <see cref="Slot"/>.
+        /// </summary>
+        public bool Threatened;
+    }
+
+    /// <summary>
+    /// Evaluates one nearby character from the spatial grid against a waiting slot in <see cref="FindThreatened"/>.
+    /// </summary>
+    static void VisitProximityThreat(int x, ref ThreatScan s)
+    {
+        if (s.Threatened || x == s.Slot) return;
+        if (s.Table.PreviousAlive[x] == 0 || (s.Table.ColumnOf(ColdColumn.Posture)[x] & (byte)PostureBits.Incapacitated) != 0) return;
+        if (s.Table.Cold(x) is not { Medical: not { Incapacitated: true } } other || other.Faction == s.Cold.Faction) return;
+        if (other.IsImprisoned || !other.CarriedBy.IsNone || other.IsPlayer && s.Self.Unattended(other)) return;
+        if (Vector3.DistanceSquared(s.Table.Previous[x].Position, s.Pos) > DangerRadius * DangerRadius) return;
+        if (!s.World.Sight.SharePlace(x, s.Slot)) return;
+
+        if (CharacterFacts.RegardsEnemy(s.World, s.Memory, s.Relations, x, other, s.Slot, s.Cold, true)) s.Threatened = true;
     }
 
     /// <summary>

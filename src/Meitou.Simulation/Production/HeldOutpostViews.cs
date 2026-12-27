@@ -70,9 +70,45 @@ sealed class HeldOutpostViews
         if (_published is { } last && !_changed && ReferenceEquals(last.Levels, levels) && ReferenceEquals(last.Outposts, outposts)) return last.List;
 
         _changed = false;
-        IReadOnlyList<OutpostSnapshot> list = _held.Count == 0 ? levels : [.. levels, .. outposts.Where(o => _held.Contains(o.Number))];
+        IReadOnlyList<OutpostSnapshot> list = _held.Count == 0 ? levels : Combine(levels, outposts);
+        if (_published is { } prev && SameOutposts(prev.List, list))
+        {
+            _published = (levels, outposts, prev.List);
+            return prev.List;
+        }
+
         _published = (levels, outposts, list);
         return list;
+    }
+
+    /// <summary>
+    /// Builds the combined list of <paramref name="levels"/> followed by each outpost in <paramref name="outposts"/> whose number is held.
+    /// </summary>
+    List<OutpostSnapshot> Combine(IReadOnlyList<OutpostSnapshot> levels, IReadOnlyList<OutpostSnapshot> outposts)
+    {
+        var list = new List<OutpostSnapshot>(levels.Count + _held.Count);
+        for (int i = 0; i < levels.Count; i++) list.Add(levels[i]);
+        for (int i = 0; i < outposts.Count; i++)
+        {
+            if (_held.Contains(outposts[i].Number)) list.Add(outposts[i]);
+        }
+
+        return list;
+    }
+
+    /// <summary>
+    /// Whether two outpost lists contain identical snapshots in order, allowing the previous list reference to survive unrelated outpost updates.
+    /// </summary>
+    static bool SameOutposts(IReadOnlyList<OutpostSnapshot> a, IReadOnlyList<OutpostSnapshot> b)
+    {
+        if (a.Count != b.Count) return false;
+
+        for (int i = 0; i < a.Count; i++)
+        {
+            if (!Equals(a[i], b[i])) return false;
+        }
+
+        return true;
     }
 
     /// <summary>

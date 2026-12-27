@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using Meitou.Simulation.Production;
 
 namespace Meitou.Simulation.Replication;
@@ -74,7 +75,8 @@ internal static class StreamEncoders
     /// seats select or inspect (<see cref="ReplicationCapture.DetailsOf"/>). <paramref name="singledOut"/> holds the sets of the characters singled
     /// out that this send's faction streams share.
     /// </summary>
-    public static StreamState Faction(ReplicationCapture capture, int faction, WireTables tables, StreamState? previous, SharedCharSets singledOut)
+    public static StreamState Faction(ReplicationCapture capture, int faction, WireTables tables, StreamState? previous, SharedCharSets singledOut,
+        ConcurrentDictionary<object, byte[]>? sharedMachines = null)
     {
         var part = capture.Factions[faction];
         var characters = capture.Masks.VisibleTo(faction, part.Characters);
@@ -90,10 +92,10 @@ internal static class StreamEncoders
         [
             singledOut.Of(characters, previous?.Sets[0]),
             CharSetEncoder.Encode(PublicUnits.Table, tables, revealed, previous?.Sets[1]),
-            CharSetEncoder.Encode(OverlayUnits.Details, tables, details, previous?.Sets[2]),
+            CharSetEncoder.Encode(OverlayUnits.Details, tables, details, previous?.Sets[2], reuseUnits: true),
         ];
 
-        var machines = ElementList.Encode(MachineShape, part.Machines, previous?.Lists[0]);
+        var machines = ElementList.Encode(MachineShape, part.Machines, previous?.Lists[0], sharedMachines);
         return new StreamState(members, sets, [machines], null, false, previous);
     }
 
@@ -171,7 +173,7 @@ internal static class StreamEncoders
             [MachineChanges(part, parts, previous, extras), KoBytes(part, previous, extras + 1)]);
         members.Values[extras + 1] = part.KoAttacker;
 
-        CharSet[] sets = [CharSetEncoder.Encode(OverlayUnits.Seat, tables, characters, previous?.Sets[0])];
+        CharSet[] sets = [CharSetEncoder.Encode(OverlayUnits.Seat, tables, characters, previous?.Sets[0], reuseUnits: true)];
         return new StreamState(members, sets, [], null, false, previous);
     }
 

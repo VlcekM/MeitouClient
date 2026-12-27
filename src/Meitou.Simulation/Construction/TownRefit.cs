@@ -70,7 +70,11 @@ static class TownRefit
             if (weight == 0) continue;
 
             float expected = Math.Clamp(RadiusOf(town, members, kinds), ConstructionSystem.TownRadiusMin, ConstructionSystem.TownRadiusMax);
-            if (town.Override > expected) town.Override = expected;
+            if (town.Override > expected)
+            {
+                town.Override = expected;
+                world.Buildings.TouchTown();
+            }
         }
     }
 
@@ -93,10 +97,13 @@ static class TownRefit
             return true;
         }
 
+        var prevPos = town.Position;
+        var prevOverride = town.Override;
         if (town.LastSnap.Snap(world.Walkability, sum / weight) is { } spot)
             town.Position = new Vector3(spot.X, world.Walkability.GroundHeight(spot.X, spot.Y), spot.Y);
 
         town.Override = Math.Clamp(RadiusOf(town, members, kinds), ConstructionSystem.TownRadiusMin, ConstructionSystem.TownRadiusMax);
+        if (town.Position != prevPos || town.Override != prevOverride) world.Buildings.TouchTown();
         return false;
     }
 

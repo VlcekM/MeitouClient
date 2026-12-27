@@ -138,11 +138,12 @@ internal sealed class ReplicationCapture
     /// <summary>
     /// The sneakers a faction may see: its side's whole, the ones only spotted without what is the sneaker's side's to know.
     /// </summary>
-    internal List<CharacterSnapshot> RevealedTo(int faction)
+    internal IReadOnlyList<CharacterSnapshot> RevealedTo(int faction)
     {
-        var list = new List<CharacterSnapshot>();
+        if (!Masks.IsSeer(faction)) return [];
 
-        foreach (var (character, ownSide) in Masks.SeenBy(faction)) list.Add(ownSide ? character : StealthMasks.Stripped(character));
+        var list = new List<CharacterSnapshot>();
+        foreach (var (sneaker, ownSide) in Masks.SeenEntriesBy(faction)) list.Add(ownSide ? sneaker.Character : sneaker.StrippedSnapshot());
 
         return list;
     }

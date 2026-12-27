@@ -7,8 +7,13 @@ namespace Meitou.Simulation.Replication;
 /// (<see cref="ReplicationParts.PublicMachines"/>) by group: a faction asks each owner's rule once, not once a machine. Never changed once made.
 /// </summary>
 /// <param name="ByOwner">The places of each owner faction's machines, ascending.</param>
-/// <param name="Open">The machines whose <see cref="Construction.BuildSite.UseAccess"/> is not <see cref="AccessTier.Private"/>.</param>
-internal sealed record MachineOwnership(IReadOnlyDictionary<int, int[]> ByOwner, IReadOnlyList<MachineOwnership.OpenGroup> Open)
+/// <param name="PublicPlaces">The places, ascending, of every machine with <see cref="AccessTier.Public"/>.</param>
+/// <param name="Open">The machines whose <see cref="Construction.BuildSite.UseAccess"/> is <see cref="AccessTier.Ally"/> or
+/// <see cref="AccessTier.Coalition"/>.</param>
+/// <param name="Owners">Owner faction index by machine place.</param>
+/// <param name="Tiers">Access tier by machine place.</param>
+internal sealed record MachineOwnership(IReadOnlyDictionary<int, int[]> ByOwner, int[] PublicPlaces, IReadOnlyList<MachineOwnership.OpenGroup> Open,
+    int[] Owners, AccessTier[] Tiers)
 {
     /// <summary>
     /// The places, ascending, of the machines <paramref name="Owner"/> opened to <paramref name="Tier"/>.
@@ -21,15 +26,17 @@ internal sealed record MachineOwnership(IReadOnlyDictionary<int, int[]> ByOwner,
     public static MachineOwnership Of(int[] owners, AccessTier[] tiers)
     {
         var byOwner = new Dictionary<int, List<int>>();
+        var publicPlaces = new List<int>();
         var open = new Dictionary<(int Owner, AccessTier Tier), List<int>>();
         for (int i = 0; i < owners.Length; i++)
         {
             Add(byOwner, owners[i], i);
-            if (tiers[i] != AccessTier.Private) Add(open, (owners[i], tiers[i]), i);
+            if (tiers[i] == AccessTier.Public) publicPlaces.Add(i);
+            else if (tiers[i] != AccessTier.Private) Add(open, (owners[i], tiers[i]), i);
         }
 
-        return new MachineOwnership(byOwner.ToDictionary(static g => g.Key, static g => g.Value.ToArray()),
-            [.. open.Select(static g => new OpenGroup(g.Key.Owner, g.Key.Tier, [.. g.Value]))]);
+        return new MachineOwnership(byOwner.ToDictionary(static g => g.Key, static g => g.Value.ToArray()), [.. publicPlaces],
+            [.. open.Select(static g => new OpenGroup(g.Key.Owner, g.Key.Tier, [.. g.Value]))], owners, tiers);
     }
 
     /// <summary>

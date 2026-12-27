@@ -913,7 +913,7 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
                     && RenameTown.Clean(rename.Name) is { Length: > 0 } townName && renamed.Name != townName)
                 {
                     renamed.Name = townName;
-                    reg.Touch();
+                    reg.TouchTown();
                 }
 
                 break;
@@ -921,7 +921,7 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
                 if (reg.FindTown(tick.Town) is { } outpost && outpost.Owner == faction && outpost.Public != tick.Public)
                 {
                     outpost.Public = tick.Public;
-                    reg.Touch();
+                    reg.TouchTown();
                 }
 
                 break;
@@ -929,7 +929,7 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
                 if (reg.FindTown(vis.Town) is { } tradeOutpost && tradeOutpost.Owner == faction && tradeOutpost.TradeVisibility != vis.Visibility)
                 {
                     tradeOutpost.TradeVisibility = vis.Visibility;
-                    reg.Touch();
+                    reg.TouchTown();
                 }
 
                 break;
@@ -938,7 +938,7 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
                     && buildOutpost.AllyBuildAccess != build.Access)
                 {
                     buildOutpost.AllyBuildAccess = build.Access;
-                    reg.Touch();
+                    reg.TouchTown();
                 }
 
                 break;
@@ -2759,7 +2759,8 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
         string? store = null;
         float storeGap = float.MaxValue;
         var storeRank = Items.StoragePriority.Forbidden;
-        foreach (var m in _materialStores.Near(world, world.Buildings.Revision, world.Machines.Stores, at))
+        foreach (var m in _materialStores.WithinFor(world, world.Buildings.Revision, world.Machines.Stores, at, WorkOwner(cold),
+            includeOpen: true, world.Machines.StoresRevision))
         {
             if (!m.Data.IsStorage || m.Storage is not { } inv || OwnSource(world, cold, m, at, inTown) is not { } d) continue;
 
@@ -2783,7 +2784,8 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
     {
         string? machine = null;
         float machineGap = float.MaxValue;
-        foreach (var m in _materialSuppliers.Near(world, world.Buildings.Revision, world.Machines.Suppliers, at))
+        foreach (var m in _materialSuppliers.WithinFor(world, world.Buildings.Revision, world.Machines.Suppliers, at, WorkOwner(cold),
+            includeOpen: true, world.Machines.SuppliersRevision))
         {
             if (m.Data.IsStorage || m.Output is not { Count: > 0 } output || output.Recipe.Item != want) continue;
             if (OwnSource(world, cold, m, at, inTown) is not { } d) continue;

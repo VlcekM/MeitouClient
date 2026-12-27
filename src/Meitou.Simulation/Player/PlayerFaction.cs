@@ -51,10 +51,25 @@ public sealed class PlayerFaction
     public bool Exists => Index >= 0;
 
     /// <summary>
+    /// Backing field for <see cref="Dissolved"/>.
+    /// </summary>
+    bool _dissolved;
+
+    /// <summary>
     /// Whether the clan was dissolved (<see cref="ClanDissolution"/>): nobody was left in it. It keeps its place in the faction list, so its corpses
     /// and buildings still name it, but no seat plays it again and what it owns is abandoned. Saved in the clans' sidecar; hashed only while set.
     /// </summary>
-    public bool Dissolved { get; internal set; }
+    public bool Dissolved
+    {
+        get => _dissolved;
+        internal set
+        {
+            if (_dissolved == value) return;
+
+            _dissolved = value;
+            Roster?.NoteDissolved();
+        }
+    }
 
     /// <summary>
     /// Last observation of a connected member, in Unix seconds. Zero until first seen.

@@ -17,6 +17,11 @@ internal sealed class UnitTable
     public int SharedIndex { get; }
 
     /// <summary>
+    /// Whether any unit in this table provides <see cref="CharacterUnit.Unchanged"/> for per-unit framed byte reuse across sends.
+    /// </summary>
+    public bool HasUnchanged { get; }
+
+    /// <summary>
     /// The bytes each unit writes for a default snapshot.
     /// </summary>
     readonly byte[][] _defaults;
@@ -41,6 +46,7 @@ internal sealed class UnitTable
 
         Units = units;
         SharedIndex = Array.FindIndex(units, static u => u.Shared is not null);
+        HasUnchanged = Array.Exists(units, static u => u.Unchanged is not null);
         (_defaults, _framedDefaults) = MakeDefaults(units);
     }
 

@@ -25,7 +25,25 @@ internal sealed class StealthMasks
     /// <param name="Character">The public snapshot.</param>
     /// <param name="Side">The human factions on the sneaker's side (by index).</param>
     /// <param name="Spotters">The human factions that have it spotted and are not on its side (by index).</param>
-    public sealed record Sneaker(CharacterSnapshot Character, IReadOnlyList<int> Side, IReadOnlyList<int> Spotters);
+    public sealed record Sneaker(CharacterSnapshot Character, IReadOnlyList<int> Side, IReadOnlyList<int> Spotters)
+    {
+        /// <summary>
+        /// Cached copy of <see cref="Character"/> without private stealth readings, created on first off-side reveal.
+        /// </summary>
+        CharacterSnapshot? _stripped;
+
+        /// <summary>
+        /// Returns <see cref="Stripped"/> for <see cref="Character"/>, caching the copy across spotter factions in the same send.
+        /// </summary>
+        public CharacterSnapshot StrippedSnapshot() => _stripped ?? Interlocked.CompareExchange(ref _stripped, Stripped(Character), null) ?? _stripped!;
+    }
+
+    /// <summary>
+    /// Cached all-sneakers-removed view of a character list and the sneaker ids that were present in it.
+    /// </summary>
+    /// <param name="WithoutSneakers">The list with every sneaker removed (the original list when it held none).</param>
+    /// <param name="SneakersPresent">The sneaker ids removed from the original list (empty when none).</param>
+    sealed record UnmaskedEntry(IReadOnlyList<CharacterSnapshot> WithoutSneakers, CharacterId[] SneakersPresent);
 
     /// <summary>
     /// No sneaker.
@@ -43,15 +61,15 @@ internal sealed class StealthMasks
     readonly Dictionary<CharacterId, Sneaker> _byId;
 
     /// <summary>
-    /// The factions that may see some sneaker, by index.
+    /// The sneaker ids each seer faction may see, by faction index.
     /// </summary>
-    readonly HashSet<int> _seers;
+    readonly Dictionary<int, HashSet<CharacterId>> _seenByFaction;
 
     /// <summary>
-    /// The lists of <see cref="VisibleTo"/> without their sneakers, by the whole list: what each faction that may see none of them gets, so that
-    /// factions given one list go on sharing one.
+    /// Cached sneaker-stripped lists for <see cref="VisibleTo"/>, keyed by source list reference so factions that see none of a list's sneakers
+    /// share the same filtered list reference.
     /// </summary>
-    readonly ConcurrentDictionary<IReadOnlyList<CharacterSnapshot>, IReadOnlyList<CharacterSnapshot>> _unmasked = new(ReferenceEqualityComparer.Instance);
+    readonly ConcurrentDictionary<IReadOnlyList<CharacterSnapshot>, UnmaskedEntry> _unmasked = new(ReferenceEqualityComparer.Instance);
 
     /// <summary>
     /// The masks of <paramref name="sneakers"/>.
@@ -60,8 +78,28 @@ internal sealed class StealthMasks
     {
         Sneakers = sneakers;
         _byId = sneakers.ToDictionary(static s => s.Character.Id);
-        _seers = [.. sneakers.SelectMany(static s => s.Side.Concat(s.Spotters))];
+        _seenByFaction = [];
+        foreach (var s in sneakers)
+        {
+            var id = s.Character.Id;
+            foreach (int faction in s.Side) AddSeen(faction, id);
+            foreach (int faction in s.Spotters) AddSeen(faction, id);
+        }
     }
+
+    /// <summary>
+    /// Records that <paramref name="faction"/> may see sneaker <paramref name="id"/>.
+    /// </summary>
+    void AddSeen(int faction, CharacterId id)
+    {
+        if (!_seenByFaction.TryGetValue(faction, out var set)) _seenByFaction[faction] = set = [];
+        set.Add(id);
+    }
+
+    /// <summary>
+    /// Whether <paramref name="faction"/> may see at least one sneaker in this publish.
+    /// </summary>
+    public bool IsSeer(int faction) => _seenByFaction.ContainsKey(faction);
 
     /// <summary>
     /// Drops hidden characters from the sparse overlays too, including a previous inspection that outlasts detection. Any thread.
@@ -70,7 +108,48 @@ internal sealed class StealthMasks
     {
         if (Sneakers.Count == 0 || characters.Count == 0) return characters;
 
-        return _seers.Contains(faction) ? Unmasked(characters, faction) : _unmasked.GetOrAdd(characters, list => Unmasked(list, faction));
+        var entry = _unmasked.GetOrAdd(characters, StripAll);
+        if (entry.SneakersPresent.Length == 0) return characters;
+        if (!_seenByFaction.TryGetValue(faction, out var seen) || !SeesAny(seen, entry.SneakersPresent)) return entry.WithoutSneakers;
+
+        return Unmasked(characters, faction);
+    }
+
+    /// <summary>
+    /// Removes all sneakers from <paramref name="characters"/> and records which sneaker ids were present.
+    /// </summary>
+    UnmaskedEntry StripAll(IReadOnlyList<CharacterSnapshot> characters)
+    {
+        List<CharacterSnapshot>? visible = null;
+        List<CharacterId>? present = null;
+        for (int i = 0; i < characters.Count; i++)
+        {
+            var c = characters[i];
+            if (_byId.ContainsKey(c.Id))
+            {
+                visible ??= [.. characters.Take(i)];
+                (present ??= []).Add(c.Id);
+            }
+            else
+            {
+                visible?.Add(c);
+            }
+        }
+
+        return present is null ? new UnmaskedEntry(characters, []) : new UnmaskedEntry(visible!, [.. present]);
+    }
+
+    /// <summary>
+    /// Whether <paramref name="seen"/> contains any id from <paramref name="present"/>.
+    /// </summary>
+    static bool SeesAny(HashSet<CharacterId> seen, CharacterId[] present)
+    {
+        for (int i = 0; i < present.Length; i++)
+        {
+            if (seen.Contains(present[i])) return true;
+        }
+
+        return false;
     }
 
     /// <summary>
@@ -137,6 +216,17 @@ internal sealed class StealthMasks
         foreach (var s in Sneakers)
         {
             if (Revealed(s, faction, out bool ownSide)) yield return (s.Character, ownSide);
+        }
+    }
+
+    /// <summary>
+    /// The sneaker entries a faction may see, with whether the faction is on each sneaker's side.
+    /// </summary>
+    public IEnumerable<(Sneaker Sneaker, bool OwnSide)> SeenEntriesBy(int faction)
+    {
+        foreach (var s in Sneakers)
+        {
+            if (Revealed(s, faction, out bool ownSide)) yield return (s, ownSide);
         }
     }
 

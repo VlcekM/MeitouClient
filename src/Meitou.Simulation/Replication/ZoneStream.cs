@@ -81,6 +81,11 @@ internal sealed class ZoneStream : ReplicationStream
     {
         var set = CharSetEncoder.Encode(PublicUnits.Table, tables, characters, previous?.Set, consecutive);
         lists ??= EmptyLists;
+        if (previous is not null && ReferenceEquals(set.Data, previous.Set.Data) && ReferenceEquals(set.Ids, previous.Set.Ids)
+            && ReferenceEquals(set.Shared, previous.Set.Shared) && SameLists(previous.Lists, lists))
+        {
+            return new ZoneStream(set, lists, []);
+        }
 
         return new ZoneStream(set, lists, WriteDelta(previous?.Set, set, previous?.Lists, lists));
     }
@@ -153,6 +158,21 @@ internal sealed class ZoneStream : ReplicationStream
         }
 
         return w.ToArray();
+    }
+
+    /// <summary>
+    /// Whether two spatial list arrays carry the same <see cref="ElementList"/> instance at every ordinal.
+    /// </summary>
+    static bool SameLists(ElementList?[] a, ElementList?[] b)
+    {
+        if (ReferenceEquals(a, b)) return true;
+
+        for (int k = 0; k < a.Length; k++)
+        {
+            if (!ReferenceEquals(a[k] ?? ElementList.None, b[k] ?? ElementList.None)) return false;
+        }
+
+        return true;
     }
 
     #endregion

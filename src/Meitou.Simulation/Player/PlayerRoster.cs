@@ -72,6 +72,16 @@ public sealed class PlayerRoster
     bool _actViewActive;
 
     /// <summary>
+    /// Moves whenever any human faction's <see cref="PlayerFaction.Dissolved"/> flag changes.
+    /// </summary>
+    internal long DissolvedRevision { get; private set; }
+
+    /// <summary>
+    /// Marks that a human faction's dissolved state changed.
+    /// </summary>
+    internal void NoteDissolved() => DissolvedRevision++;
+
+    /// <summary>
     /// The roster of <paramref name="first"/>'s seat and faction.
     /// </summary>
     internal PlayerRoster(PlayerState first)

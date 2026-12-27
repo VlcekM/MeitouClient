@@ -330,6 +330,11 @@ public sealed class ReplicationSend
     #region Encoding
 
     /// <summary>
+    /// Maximum streams encoded per parallel work item so worker scheduling stays coarse without stalling on tail batches.
+    /// </summary>
+    const int StreamBatch = 16;
+
+    /// <summary>
     /// Encodes the world's last publish (<see cref="World.PublishedParts"/>) as a change from <paramref name="previous"/> (null: nothing before, so
     /// every stream is a keyframe), with overlays for every seat but the host's. Serial, after the publish, on the thread that ticks the world.
     /// </summary>
@@ -406,14 +411,24 @@ public sealed class ReplicationSend
         var seatStates = new StreamState[seatKeys.Length];
         var ownZones = new int[factionKeys.Length][];
         var singledOut = new SharedCharSets(OverlayUnits.Faction, tables);
+        var sharedMachines = new ConcurrentDictionary<object, byte[]>(ReferenceEqualityComparer.Instance);
 
         int zoneCount = zoneKeys.Length;
         int factionEnd = zoneCount + factionKeys.Length;
         int total = factionEnd + seatKeys.Length;
+        int batch = Math.Clamp(total / 128, 1, StreamBatch);
+        int jobs = (total + batch - 1) / batch;
 
-        parallelFor(total, EncodeOne);
+        parallelFor(jobs, EncodeBatch);
 
         return (ByKey(zoneKeys, zoneStreams), ByKey(factionKeys, factionStates), ByKey(seatKeys, seatStates), ByKey(factionKeys, ownZones));
+
+        void EncodeBatch(int job)
+        {
+            int first = job * batch;
+            int end = Math.Min(total, first + batch);
+            for (int i = first; i < end; i++) EncodeOne(i);
+        }
 
         void EncodeOne(int i)
         {
@@ -431,7 +446,7 @@ public sealed class ReplicationSend
                 var held = before?._factions.GetValueOrDefault(faction);
                 var part = capture.Factions[faction];
                 ownZones[index] = capture.ZonesAround(part);
-                factionStates[index] = StreamEncoders.Faction(capture, faction, tables, held, singledOut);
+                factionStates[index] = StreamEncoders.Faction(capture, faction, tables, held, singledOut, sharedMachines);
             }
             else
             {

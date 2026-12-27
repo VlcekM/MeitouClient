@@ -244,6 +244,20 @@ internal abstract class ElementShape
         /// <inheritdoc/>
         public override void WriteWhole(WireWriter w, object collection, WireWriter scratch)
         {
+            if (collection is Dictionary<TKey, TValue> dict)
+            {
+                w.WriteVarUInt((ulong)dict.Count + 1);
+                foreach (var pair in dict)
+                {
+                    scratch.Reset();
+                    _key.Write(scratch, pair.Key);
+                    _value.Write(scratch, pair.Value);
+                    EndElement(w, scratch);
+                }
+
+                return;
+            }
+
             if (collection is not IEnumerable<KeyValuePair<TKey, TValue>> pairs || !pairs.TryGetNonEnumeratedCount(out int count))
             {
                 WriteSplit(w, collection, scratch);

@@ -928,6 +928,21 @@ public sealed class MachineRegistry
     long _publishedZonesAt = -1;
 
     /// <summary>
+    /// Cached set of item records made or crafted by non-town-work suppliers, keyed by <see cref="SuppliersRevision"/>.
+    /// </summary>
+    sealed record MadeRecordsCache(long Revision, HashSet<string> Records);
+
+    /// <summary>
+    /// Current <see cref="MadeRecordsCache"/> built lazily for <see cref="PlayerSupplierMakes"/>.
+    /// </summary>
+    volatile MadeRecordsCache? _madeRecords;
+
+    /// <summary>
+    /// Serializes lazy rebuilds of <see cref="_madeRecords"/> across parallel decision-look workers.
+    /// </summary>
+    readonly Lock _madeRecordsGate = new();
+
+    /// <summary>
     /// The <see cref="Stores"/> by gatherer's search area.
     /// </summary>
     readonly Locks.TownAreaIndex<Machine> _storesByArea = new(static m => m.Position);
@@ -1004,6 +1019,40 @@ public sealed class MachineRegistry
     internal IReadOnlyList<Machine> CraftStations => _craftStations;
 
     /// <summary>
+    /// Whether any non-storage, non-town-work machine makes or crafts <paramref name="record"/>. Thread-safe during look rounds.
+    /// </summary>
+    internal bool PlayerSupplierMakes(string record)
+    {
+        long rev = SuppliersRevision;
+        var cache = _madeRecords;
+        if (cache is null || cache.Revision != rev)
+        {
+            lock (_madeRecordsGate)
+            {
+                cache = _madeRecords;
+                if (cache is null || cache.Revision != rev)
+                {
+                    var records = new HashSet<string>(StringComparer.Ordinal);
+                    for (int i = 0; i < _suppliers.Count; i++)
+                    {
+                        var s = _suppliers[i];
+                        if (ProductionSystem.IsTownWork(s.Site)) continue;
+                        if (s.Output is { } output) records.Add(output.Recipe.Item);
+                        if (s.Data.Craft is { } craft)
+                        {
+                            for (int c = 0; c < craft.Options.Count; c++) records.Add(craft.Options[c].Item);
+                        }
+                    }
+
+                    _madeRecords = cache = new MadeRecordsCache(rev, records);
+                }
+            }
+        }
+
+        return cache.Records.Contains(record);
+    }
+
+    /// <summary>
     /// The machine of site <paramref name="site"/>; null when it has none.
     /// </summary>
     public Machine? Find(string site) => _bySite.GetValueOrDefault(site);
@@ -1027,6 +1076,31 @@ public sealed class MachineRegistry
     /// down.
     /// </summary>
     internal long Revision { get; private set; }
+
+    /// <summary>
+    /// Bumped whenever a machine is removed or the registry is cleared, so site-to-machine creation scans skip machine additions.
+    /// </summary>
+    internal long Removals { get; private set; }
+
+    /// <summary>
+    /// Bumped whenever <see cref="Seats"/> membership changes.
+    /// </summary>
+    internal long SeatsRevision { get; private set; }
+
+    /// <summary>
+    /// Bumped whenever <see cref="Stores"/> membership changes.
+    /// </summary>
+    internal long StoresRevision { get; private set; }
+
+    /// <summary>
+    /// Bumped whenever <see cref="Suppliers"/> membership changes.
+    /// </summary>
+    internal long SuppliersRevision { get; private set; }
+
+    /// <summary>
+    /// Bumped whenever <see cref="PutTargets"/> membership changes.
+    /// </summary>
+    internal long PutTargetsRevision { get; private set; }
 
     /// <summary>
     /// Bumped whenever a machine moves (<see cref="Machine.MoveTo"/>): what a cache of the machines' places compares with <see cref="Revision"/>.
@@ -1110,6 +1184,7 @@ public sealed class MachineRegistry
         _all.Add(machine);
         _bySite[machine.Site] = machine;
         AddToKinds(machine);
+        BumpKindRevisions(machine);
         NoteSetChange();
         RecountPriorities();
         Touch();
@@ -1135,6 +1210,7 @@ public sealed class MachineRegistry
         }
         _bySite[machine.Site] = machine;
         CollectKinds();
+        BumpAllKindRevisions();
         NoteSetChange();
         RecountPriorities();
         Touch();
@@ -1159,6 +1235,8 @@ public sealed class MachineRegistry
             for (int i = 0; i < _all.Count; i++) _all[i].ListIndex = i;
         }
         CollectKinds();
+        BumpKindRevisions(m);
+        Removals++;
         NoteSetChange();
         RecountPriorities();
         Touch();
@@ -1174,9 +1252,33 @@ public sealed class MachineRegistry
         _all.Clear();
         ClearKinds();
         _bySite.Clear();
+        BumpAllKindRevisions();
+        Removals++;
         NoteSetChange();
         AnyStoragePriority = false;
         Touch();
+    }
+
+    /// <summary>
+    /// Bumps the per-kind revisions matching <paramref name="m"/>.
+    /// </summary>
+    void BumpKindRevisions(Machine m)
+    {
+        if (m.Data.IsSeat) SeatsRevision++;
+        if (m.IsStore) StoresRevision++;
+        if (m.IsSupplier) SuppliersRevision++;
+        if (m.IsPutTarget) PutTargetsRevision++;
+    }
+
+    /// <summary>
+    /// Bumps every per-kind revision after a bulk change or replacement.
+    /// </summary>
+    void BumpAllKindRevisions()
+    {
+        SeatsRevision++;
+        StoresRevision++;
+        SuppliersRevision++;
+        PutTargetsRevision++;
     }
 
     /// <summary>

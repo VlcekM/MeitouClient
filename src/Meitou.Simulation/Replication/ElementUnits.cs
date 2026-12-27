@@ -32,6 +32,7 @@ internal static class ElementUnits
             Write = (w, c, _) => WriteWhole(w, shape, get(c)),
             Read = (r, c, _) => set(c, (T)ReadWhole(r, shape, patchRows)!),
             Copy = copy,
+            Unchanged = (a, b) => ReferenceEquals(get(a), get(b)),
             Delta = new UnitDelta((previous, current, w) => WriteChange(w, previous, current, patchRows),
                 (r, c, _) => set(c, (T)ReadChange(r, shape, get(c), patchRows)!)),
         };

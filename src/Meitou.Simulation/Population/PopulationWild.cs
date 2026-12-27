@@ -343,6 +343,7 @@ public sealed partial class PopulationSystem
         _wildSites = BuildWildSites(_data, _settings, biomes, world.Seed, saved?.Nests, States, world.Walkability.TerrainHeight, SideOf(world).Towns);
         _wildStates = new SiteState[_wildSites.Count];
         _wildCentres = new Vector2?[_wildSites.Count];
+        _wildCentresRevision++;
         _placedNests = null;
         for (int i = 0; i < _wildStates.Length; i++) _wildStates[i] = new SiteState();
         foreach (var site in _wildSites)
@@ -1000,6 +1001,7 @@ public sealed partial class PopulationSystem
             int old = _wildStates.Length;
             Array.Resize(ref _wildStates, _wildSites.Count);
             Array.Resize(ref _wildCentres, _wildSites.Count);
+            _wildCentresRevision++;
             for (int i = old; i < _wildStates.Length; i++) _wildStates[i] = new SiteState();
         }
     }
@@ -1493,6 +1495,7 @@ public sealed partial class PopulationSystem
         if (site.Kind == WildKind.Nest && found)
         {
             _wildCentres[b.Site] = b.Centre;
+            _wildCentresRevision++;
             _placedNests = null;
         }
 
@@ -2052,6 +2055,7 @@ public sealed partial class PopulationSystem
 
         _wildSites![i] = site with { Spots = [next], OriginalSpot = site.OriginalSpot ?? old };
         _wildCentres[i] = next;
+        _wildCentresRevision++;
         _placedNests = null;
 
         foreach (var faction in world.Players.Factions) faction.ForgetCamp(i);

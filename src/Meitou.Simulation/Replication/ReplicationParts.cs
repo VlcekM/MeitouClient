@@ -62,6 +62,16 @@ public sealed class ReplicationParts
     IReadOnlyDictionary<int, long>? _machineZoneRevisions;
 
     /// <summary>
+    /// Frozen per-zone building revisions captured before background encode, so spatial encoding only re-boxes dirty building zones.
+    /// </summary>
+    IReadOnlyDictionary<int, long>? _buildingZoneRevisions;
+
+    /// <summary>
+    /// Frozen building list indices grouped by building stream zone key, captured before background encode.
+    /// </summary>
+    IReadOnlyDictionary<int, List<int>>? _buildingZonePlaces;
+
+    /// <summary>
     /// The snapshot of the publish. Read only its <see cref="SnapshotBucket.Public"/> members and its characters' public ones: the others hold the
     /// first player's values (<see cref="World.Player"/>), which <see cref="FactionOf"/> and <see cref="SeatOf"/> give for any viewer.
     /// </summary>
@@ -166,6 +176,16 @@ public sealed class ReplicationParts
         _world.Settings.Server is null ? null : _machineZoneRevisions ??= _world.Machines.PublishedZoneRevisions();
 
     /// <summary>
+    /// Frozen per-zone building revisions for <see cref="SpatialLists"/>.
+    /// </summary>
+    internal IReadOnlyDictionary<int, long> BuildingZoneRevisions => _buildingZoneRevisions ??= _world.Buildings.PublishedZoneRevisions();
+
+    /// <summary>
+    /// Frozen building list indices grouped by building stream zone key for <see cref="SpatialLists"/>.
+    /// </summary>
+    internal IReadOnlyDictionary<int, List<int>> BuildingZonePlaces => _buildingZonePlaces ??= _world.Buildings.PublishedZonePlaces();
+
+    /// <summary>
     /// Makes every part that is made on first use and reads the live world (the machines, their sites and zones), so
     /// that what reads the parts after this does not touch the world: the capture of a send does it on the world's thread
     /// (<see cref="ReplicationCapture"/>).
@@ -176,6 +196,8 @@ public sealed class ReplicationParts
         _ = MachineZones();
         _ = GroundZoneRevisions;
         _ = MachineZoneRevisions;
+        _ = BuildingZoneRevisions;
+        _ = BuildingZonePlaces;
     }
 
     /// <summary>
@@ -353,7 +375,7 @@ public sealed class ReplicationParts
         var production = _world.SystemOf<ProductionSystem>();
 
         FindMachineOwners(production);
-        _world.FactionParts.NoteMachines(PublicMachines);
+        _world.FactionParts.NoteMachines(PublicMachines, _machineOwners);
         _ = PlayerSlotsByFaction();
         _ = ShopKeepers();
         _ = SleepersIn();
@@ -759,16 +781,47 @@ public sealed class ReplicationParts
     /// </summary>
     internal static IReadOnlyList<CharacterSnapshot> CollectDetails(IEnumerable<SeatPart> seats)
     {
+        SeatPart? first = null;
         SortedDictionary<int, CharacterSnapshot>? bySlot = null;
         foreach (var part in seats)
         {
-            foreach (var c in part.Characters)
+            if (first is null)
             {
-                if (c.Selected || c.Inspected) (bySlot ??= []).TryAdd(c.Id.Slot, c);
+                first = part;
+                continue;
             }
+
+            if (bySlot is null)
+            {
+                bySlot = [];
+                AddSelectedOrInspected(bySlot, first.Characters);
+            }
+
+            AddSelectedOrInspected(bySlot, part.Characters);
         }
 
-        return bySlot is null ? [] : [.. bySlot.Values];
+        if (bySlot is not null) return bySlot.Count == 0 ? [] : [.. bySlot.Values];
+        if (first is null) return [];
+
+        List<CharacterSnapshot>? list = null;
+        foreach (var c in first.Characters)
+        {
+            if (c.Selected || c.Inspected) (list ??= []).Add(c);
+        }
+
+        return list is null ? [] : list;
+    }
+
+    /// <summary>
+    /// Adds every selected or inspected character from <paramref name="characters"/> to <paramref name="bySlot"/>, keeping the first seen per slot.
+    /// </summary>
+    static void AddSelectedOrInspected(SortedDictionary<int, CharacterSnapshot> bySlot, IReadOnlyList<CharacterSnapshot> characters)
+    {
+        for (int i = 0; i < characters.Count; i++)
+        {
+            var c = characters[i];
+            if (c.Selected || c.Inspected) bySlot.TryAdd(c.Id.Slot, c);
+        }
     }
 
     /// <summary>

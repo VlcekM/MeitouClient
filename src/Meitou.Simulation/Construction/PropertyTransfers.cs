@@ -486,7 +486,11 @@ static class PropertyTransfers
             world.Players.Reclaims.ForgetDeed(scope.Property.Building);
             world.Fixtures.GiveHouse(world, scope.Property.Building, to);
         }
-        scope.Town?.GiveTo(to);
+        if (scope.Town is { } town)
+        {
+            town.GiveTo(to);
+            world.Buildings.TouchTown();
+        }
 
         ForgetHomes(world, ids);
         world.Buildings.Changed();

@@ -1145,6 +1145,12 @@ public sealed class CharacterCold
         bool HasStatsObject, object? Armour, long ShownRevision)? CachedHealthParts;
 
     /// <summary>
+    /// Last published viewer-independent inventory grid view (<see cref="CharacterSnapshot.ItemGrid"/>), reused when every grid summary and item
+    /// matches so unchanged inventory grids keep reference identity across sends.
+    /// </summary>
+    internal InventoryView? CachedInventoryView;
+
+    /// <summary>
     /// The key of the turret the character mans this tick (set by the combat system's serial step, docs/simulation.md "Combat", turrets; null: none).
     /// Derived every tick; not saved, not hashed.
     /// </summary>
@@ -3305,6 +3311,11 @@ public sealed class CharacterTable
     /// The living slots whose <see cref="Next"/> task equals <paramref name="task"/>, ascending.
     /// </summary>
     internal TaskSlots TaskSlots(CharacterTask task) => new(this, (byte)task);
+
+    /// <summary>
+    /// The living slots whose <see cref="Next"/> task equals <paramref name="first"/> or <paramref name="second"/>, ascending.
+    /// </summary>
+    internal TwoTaskSlots TaskSlots(CharacterTask first, CharacterTask second) => new(this, (byte)first, (byte)second);
 
     #endregion
 

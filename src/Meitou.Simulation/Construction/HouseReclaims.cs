@@ -116,6 +116,11 @@ public sealed class HouseReclaims
     readonly record struct Target(string Building, PropertyScope Scope, PlayerFaction Holder, int Landlord, bool ByAdmin, string? Record);
 
     /// <summary>
+    /// Moves whenever deeds or pending reclaims change.
+    /// </summary>
+    internal long Revision { get; private set; }
+
+    /// <summary>
     /// Whether a reclaim of <paramref name="building"/> is under notice (the house market neither lists nor sells it then).
     /// </summary>
     public bool IsPending(string building) => _pending.ContainsKey(building);
@@ -129,12 +134,19 @@ public sealed class HouseReclaims
     /// <summary>
     /// Notes a market sale of <paramref name="building"/> to <paramref name="buyer"/> at <paramref name="price"/>, the basis of its compensation.
     /// </summary>
-    internal void Sold(PopulationData data, string building, int buyer, long price) => _deeds[building] = new Deed(IdOf(data, buyer), price);
+    internal void Sold(PopulationData data, string building, int buyer, long price)
+    {
+        _deeds[building] = new Deed(IdOf(data, buyer), price);
+        Revision++;
+    }
 
     /// <summary>
     /// Drops the market deed recorded for <paramref name="building"/> when it is dismantled, expired or transferred outside the house market.
     /// </summary>
-    internal void ForgetDeed(string building) => _deeds.Remove(building);
+    internal void ForgetDeed(string building)
+    {
+        if (_deeds.Remove(building)) Revision++;
+    }
 
     /// <summary>
     /// Drops all market deeds held by <paramref name="faction"/> when it dissolves.
@@ -142,7 +154,11 @@ public sealed class HouseReclaims
     internal void Dissolving(PopulationData data, int faction)
     {
         string id = IdOf(data, faction);
-        foreach (string key in _deeds.Where(kv => kv.Value.HolderId == id).Select(kv => kv.Key).ToList()) _deeds.Remove(key);
+        bool removed = false;
+        foreach (string key in _deeds.Where(kv => kv.Value.HolderId == id).Select(kv => kv.Key).ToList())
+            removed |= _deeds.Remove(key);
+
+        if (removed) Revision++;
     }
 
     /// <summary>
@@ -229,6 +245,7 @@ public sealed class HouseReclaims
         }
 
         _pending[target.Building] = pending;
+        Revision++;
         float notice = world.ReclaimNoticeHours;
         world.Post(target.Holder, Loc.Tr("{1} will be reclaimed by eminent domain in {2,num} hours, paying you c.{3,num}. Empty it before then.",
             pending.Name, notice, cost));
@@ -258,6 +275,7 @@ public sealed class HouseReclaims
         }
 
         _pending.Remove(command.Building);
+        Revision++;
         Tell(world, command.Building, pending, Loc.Tr("The reclaim of {1} was called off.", pending.Name));
         if (pending.ByAdmin) world.Post(command, Loc.Tr("The reclaim of {1} was called off.", pending.Name));
     }
@@ -332,6 +350,7 @@ public sealed class HouseReclaims
         world.RunOperatorStep(() =>
         {
             _pending.Remove(building);
+            Revision++;
             completed = Complete(world, data, building, existing);
         });
         if (!completed)
@@ -421,6 +440,7 @@ public sealed class HouseReclaims
         foreach (var (building, pending) in due)
         {
             _pending.Remove(building);
+            Revision++;
             Complete(world, data, building, pending);
         }
     }
@@ -432,6 +452,7 @@ public sealed class HouseReclaims
     {
         foreach (var (building, pending) in _pending) Tell(world, building, pending, Loc.Tr("The reclaim of {1} was called off.", pending.Name));
         _pending.Clear();
+        Revision++;
     }
 
     /// <summary>
@@ -661,6 +682,7 @@ public sealed class HouseReclaims
     {
         _deeds.Clear();
         _pending.Clear();
+        Revision++;
         foreach (var deed in deeds) _deeds[deed.Building] = new Deed(deed.HolderId, deed.Paid);
 
         foreach (var saved in reclaims)
