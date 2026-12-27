@@ -261,7 +261,7 @@ sealed class OfflineDepartures
     internal static CharacterCold? CarrierOf(CharacterTable table, CharacterCold body)
     {
         if (body.CarriedBy.IsNone || Kept(table, body.CarriedBy) is not { IsPlayer: true } carrier) return null;
-        if (body.IsPlayer && (body.Faction != carrier.Faction || body.SquadId != carrier.SquadId)) return null;
+        if (body.IsPlayer && (body.SquadId < 0 || body.Faction != carrier.Faction || body.SquadId != carrier.SquadId)) return null;
 
         return Kept(table, carrier.Carrying) == body ? carrier : null;
     }
@@ -284,8 +284,23 @@ sealed class OfflineDepartures
         foreach (int slot in _waiting)
         {
             var cold = world.Characters.Cold(slot)!;
-            if (!_threatened.Contains(slot) && !InCombatTimer(world, server, cold)) _ready.Add(slot);
+            if (!_threatened.Contains(slot) && !InCombatTimer(world, server, cold) && !CarriedInCombat(world, server, cold))
+                _ready.Add(slot);
         }
+    }
+
+    /// <summary>
+    /// Whether <paramref name="carrier"/> holds a living same-squad player character that is still in combat or its logout timer.
+    /// </summary>
+    static bool CarriedInCombat(World world, ServerScaling server, CharacterCold carrier)
+    {
+        if (carrier.Carrying.IsNone) return false;
+
+        var table = world.Characters;
+        if (Kept(table, carrier.Carrying) is not { IsPlayer: true, DiedTick: < 0 } body || CarrierOf(table, body) != carrier)
+            return false;
+
+        return body.InCombat || InCombatTimer(world, server, body);
     }
 
     /// <summary>
