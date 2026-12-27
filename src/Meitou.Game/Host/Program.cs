@@ -436,7 +436,8 @@ static class Program
 
     /// <summary>
     /// Runs the game; its exit code, or, when a replica's server connection ended it, the title with the reason (<see cref="GameHost.ReplicaEndReason"/>,
-    /// exit code 3 where the title is not started).
+    /// exit code 3 where the title is not started) or one whose join was given up on the server's mods
+    /// (<see cref="Multiplayer.ServerSessions.TitleArguments"/>).
     /// </summary>
     static int RunGame(GameHost host)
     {
@@ -451,6 +452,8 @@ static class Program
         {
             return ExplainNoGpu(host, e);
         }
+
+        if (host.Servers.TitleArguments is { } title) return Multiplayer.GameRelaunch.StartTitle(title) ? 0 : exitCode;
 
         return host.ReplicaEndReason is { } reason
             ? Multiplayer.GameRelaunch.ReturnToTitleAfterPlay(host.GameOptions, host.WorldOptions, 3, reason)

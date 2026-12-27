@@ -780,6 +780,11 @@ sealed class GameOptions
     /// A startup join waiting for the player to choose a name at the title.
     /// </summary>
     internal Multiplayer.JoinRequest? PendingJoin;
+    /// <summary>
+    /// The title is open on a server's mods only for the join this run was started with (the restart of a mod switch): when that join ends without
+    /// the server entered, the title starts again on the player's own (<see cref="Multiplayer.ServerSessions.LeavesServerMods"/>).
+    /// </summary>
+    internal bool TitleOnServerMods;
 
     /// <summary>
     /// <c>--connect</c>: the address of a replication hub to connect to: <c>host:port</c> (over <see cref="EffectiveTransport"/>), <c>udp://host:port</c> or <c>tcp://host:port</c>.

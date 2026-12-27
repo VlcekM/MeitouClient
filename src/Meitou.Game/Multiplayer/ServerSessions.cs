@@ -230,9 +230,37 @@ sealed class ServerSessions(GameHost host) : IServerJoin
         ClearQueueUi();
         EndHostedServer();
         if (result.Refusal is { } refusal) OfferModSync(refusal);
-        else if (result.Rejected && result.RejectReason is HubProtocol.PasswordRequiredRefusal or HubProtocol.WrongPasswordRefusal)
+        else if (result.PasswordRefused)
             _passwordPrompt = (attempt.Join.Request, attempt.Join.PlayerId, result.RejectReason == HubProtocol.WrongPasswordRefusal);
         else _failure = Loc.Tr("Could not join the game: {1}", result.Failure ?? "?");
+
+        LeavesServerMods();   // at once, while the reason is not yet the window's
+    }
+
+    /// <summary>
+    /// The arguments of the title that starts once this run has ended, on the player's own mods (<see cref="LeavesServerMods"/>); null for none.
+    /// </summary>
+    internal string[]? TitleArguments { get; private set; }
+
+    /// <summary>
+    /// Whether this run ends because the join it was started for on a server's mods (<see cref="GameOptions.TitleOnServerMods"/>) was given up or
+    /// failed for good: nothing of it connects, waits in a queue, asks the player or loads any more, however that came about (Cancel, Esc, a closed
+    /// window, a refusal, no server). The title then starts again on the player's own mods, with the reason of a failure
+    /// (<see cref="GameRelaunch.StartTitle"/>).
+    /// </summary>
+    internal bool LeavesServerMods()
+    {
+        if (TitleArguments is not null) return true;
+
+        var game = host.GameOptions;
+        if (!game.TitleOnServerMods || game.PendingJoin is not null || Connecting || ModParityPrompt.Busy) return false;
+        if (host.Player.Frontend.PendingConfirmation is not null || host.Transitions.ActiveSceneLoad is not null) return false;
+        if (_passwordPrompt is not null && host.Player.MultiplayerDialog.IsOpen) return false;
+
+        TitleArguments = TakeFailure() is { } failure ? ["--title-notice", failure] : [];
+        Console.WriteLine("multiplayer  the join ended on the server's mods: starting the title again on the player's own");
+        host.Player.RaiseScreenAction(new("menu", "ExitGameButton", "exit"));
+        return true;
     }
 
     /// <summary>
@@ -488,6 +516,7 @@ sealed class ServerSessions(GameHost host) : IServerJoin
 
         host.Replica = connection;
         (_joined, _played) = (true, played);
+        host.GameOptions.TitleOnServerMods = false;
         EndReconnect();
         Swap(session);
         host.BootHost.ConfigureSession();
@@ -672,7 +701,7 @@ sealed class ServerSessions(GameHost host) : IServerJoin
         if (game.Connect is not { } address || game.PlayerId is not { } playerId) return null;
 
         var request = game.Join is { } join ? JoinInput.FromInvite(join) : new(Relaunch.JoinOptions(game), address);
-        return new(request, playerId, Environment.GetEnvironmentVariable(ServerHubHost.HostTokenVariable));
+        return new(request, playerId, Environment.GetEnvironmentVariable(ServerHubHost.HostTokenVariable), game.JoinPassword);
     }
 
     /// <summary>
@@ -836,8 +865,9 @@ sealed class ServerSessions(GameHost host) : IServerJoin
         {
             if (!CanJoin() || host.Player.Frontend.PendingConfirmation is not null) return;
 
-            host.GameOptions.PendingJoin = null;
-            StartFriendJoin(request);
+            string? password = host.GameOptions.JoinPassword;
+            (host.GameOptions.PendingJoin, host.GameOptions.JoinPassword) = (null, null);
+            StartFriendJoin(request, password);
             return;
         }
 
@@ -855,14 +885,14 @@ sealed class ServerSessions(GameHost host) : IServerJoin
     }
 
     /// <summary>
-    /// Starts an invite or deferred startup join only after the player has chosen a name.
+    /// Starts an invite or deferred startup join (with the <paramref name="password"/> it was given) only after the player has chosen a name.
     /// </summary>
-    void StartFriendJoin(JoinRequest request)
+    void StartFriendJoin(JoinRequest request, string? password = null)
     {
         var dialog = host.Player.MultiplayerDialog;
         dialog.WithUsername(() =>
         {
-            if (Start(request, dialog.PlayerId)) dialog.ShowJoining(request.Display);
+            if (Start(request, dialog.PlayerId, password)) dialog.ShowJoining(request.Display);
         });
     }
 

@@ -260,6 +260,8 @@ sealed class WorldFrameRunner(GameHost host)
     /// </summary>
     internal void StepSessionRequests(double frameDt)
     {
+        if (host.Servers.LeavesServerMods()) return;   // before a save the player picked could load with a server's mods
+
         host.SyncReplicaEpoch();
         host.SyncGearDyeMode();
         host.News.Pump();

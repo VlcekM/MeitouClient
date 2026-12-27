@@ -90,13 +90,16 @@ static class GameRelaunch
     }
 
     /// <summary>
-    /// Starts the game again at its title with <paramref name="extra"/>, without this run's server or host token (a server's client leaving it) and
-    /// on the player's own list when this run used a server's (the session's list of a mod switch, docs/replication.md "Mod parity"); false when it
-    /// could not start.
+    /// Starts the game again at its title with <paramref name="extra"/>, without this run's server, host token or join password (a server's client
+    /// leaving it) and on the player's own list when this run used a server's (the session's list of a mod switch, docs/replication.md "Mod parity");
+    /// false when it could not start.
     /// </summary>
     public static bool StartTitle(IEnumerable<string> extra)
     {
-        var environment = new Dictionary<string, string?> { [ReturnToTitleVariable] = null, [Host.ServerHubHost.HostTokenVariable] = null };
+        var environment = new Dictionary<string, string?>
+        {
+            [ReturnToTitleVariable] = null, [Host.ServerHubHost.HostTokenVariable] = null, [Host.Relaunch.JoinPasswordVariable] = null,
+        };
         var arguments = WithPlayerMods(KeptArguments()).Concat(extra);
         if (StartProcess(arguments, environment, releaseLog: true) is not { } title) return false;
 
