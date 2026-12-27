@@ -878,6 +878,7 @@ public sealed class TownDutySystem(PopulationData data, PopulationSystem populat
         EnsureCounted(world);
         Locks(world);
         _watch.Aggro(world);
+        world.Fixtures.PrepareOutlyingContainers(world, data);
         _ = (_disposals ??= new CorpseMachineCache(Settings.LookEveryTicks)).Get(world, data);
         _ = world.SystemOf<PopulationSystem>()?.PlacedNests;
     }
@@ -1288,9 +1289,10 @@ public sealed class TownDutySystem(PopulationData data, PopulationSystem populat
     internal static bool HoldsFood(CharacterCold cold) => FeedSystem.HoldsFood(cold);
 
     /// <summary>
-    /// Machines holding food at the start of the server's town look, in registry order. The look moves no items.
+    /// Complete player machines holding food at the start of the server's town look, with their resolved site and town key, in registry order. The
+    /// look moves no items.
     /// </summary>
-    readonly List<Machine> _foodStores = [];
+    readonly List<(Machine Machine, Construction.BuildSite Site, int TownKey)> _foodStores = [];
 
     /// <summary>
     /// Scans the inventories once for the whole round. Include raw food for animals and races that can eat it. Each search still checks the
@@ -1300,7 +1302,11 @@ public sealed class TownDutySystem(PopulationData data, PopulationSystem populat
     {
         foreach (var m in world.Machines.Inventories)
         {
-            if (m.Storage is { } inventory && HasFood(inventory, animal: true, race: null)) _foodStores.Add(m);
+            if (m.Storage is { } inventory && HasFood(inventory, animal: true, race: null)
+                && world.Buildings.Find(m.Site) is { Complete: true } site)
+            {
+                _foodStores.Add((m, site, Construction.TownLookup.MemberKey(world.Buildings, site)));
+            }
         }
     }
 
@@ -1324,15 +1330,29 @@ public sealed class TownDutySystem(PopulationData data, PopulationSystem populat
         // A player-faction character's 243 also takes the player's storages in a placed town, standing in a house the player owns there (#762).
         if (town.PlayerTown > 0 || town.IsNone || owner >= 0)
         {
-            var stores = _corpseView == _dead && !world.StorageHooks.Active ? _foodStores : world.Machines.Inventories;
-            foreach (var m in stores)
+            if (_corpseView == _dead && !world.StorageHooks.Active)
             {
-                if (m.Storage is not { } inventory || !HasFood(inventory, animal, race)) continue;
-                if (world.Buildings.Find(m.Site) is not { Complete: true } site) continue;
-                if (owner >= 0 && site.Owner != owner || animal && site.Parent is not null) continue;
-                if (!InScope(world, town, at, site.Position, Construction.TownLookup.MemberKey(world.Buildings, site))) continue;
+                for (int i = 0; i < _foodStores.Count; i++)
+                {
+                    var (m, site, townKey) = _foodStores[i];
+                    if (owner >= 0 && site.Owner != owner || animal && site.Parent is not null) continue;
+                    if (!InScope(world, town, at, site.Position, townKey)) continue;
+                    if (m.Storage is not { } inventory || !HasFood(inventory, animal, race)) continue;
 
-                Consider(m.Site, site.Position);
+                    Consider(m.Site, site.Position);
+                }
+            }
+            else
+            {
+                foreach (var m in world.Machines.Inventories)
+                {
+                    if (m.Storage is not { } inventory || !HasFood(inventory, animal, race)) continue;
+                    if (world.Buildings.Find(m.Site) is not { Complete: true } site) continue;
+                    if (owner >= 0 && site.Owner != owner || animal && site.Parent is not null) continue;
+                    if (!InScope(world, town, at, site.Position, Construction.TownLookup.MemberKey(world.Buildings, site))) continue;
+
+                    Consider(m.Site, site.Position);
+                }
             }
         }
 
@@ -1642,6 +1662,7 @@ public sealed class TownDutySystem(PopulationData data, PopulationSystem populat
         {
             foreach (var m in world.Machines.Stores)
             {
+                if (Vector3.DistanceSquared(at, m.Position) > Production.ProductionSystem.JobRangeSq) continue;
                 if (world.Buildings.Find(m.Site) is not { Complete: true } site
                         || Construction.TownLookup.MemberKey(world.Buildings, site) != search.PlayerTown || !Usable(site.Owner))
                     continue;

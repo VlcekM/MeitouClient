@@ -39,6 +39,17 @@ public sealed partial class ProductionSystem
     ProductionJobRound? _jobRound;
 
     /// <summary>
+    /// Cached operator counts by site during an open <see cref="ProductionJobRound"/> (null outside a round), built once per look in
+    /// <see cref="PrepareJobChecks"/> so worker checks avoid rescanning <see cref="ColdColumn.Operator"/> per job.
+    /// </summary>
+    Dictionary<string, int>? _roundOperators;
+
+    /// <summary>
+    /// Reused dictionary backing <see cref="_roundOperators"/> across look rounds.
+    /// </summary>
+    readonly Dictionary<string, int> _roundOperatorPool = new(StringComparer.Ordinal);
+
+    /// <summary>
     /// Gives each player character named a job of the order's type on its site (when the site exists); a type a code mod offers on buildings goes
     /// by its offer (<see cref="GiveOffered"/>).
     /// </summary>
@@ -575,7 +586,7 @@ public sealed partial class ProductionSystem
                 && Gap(kept.Position, at) <= SeatRange)
                 return (TaskType.SitAround, seat);
 
-            var seats = _chairs.Near(world, SiteStamp(world), world.Machines.Seats, at);
+            var seats = _chairs.Within(world, SiteStamp(world), world.Machines.Seats, at, world.Machines.SeatsRevision);
             if (NearestSite(world, cold, at, SeatRange, seats, IsSeat, (s, m) => s.Public && Free(world, slot, cold, s, m)) is { } free)
                 return (TaskType.SitAround, free);
         }
@@ -620,7 +631,60 @@ public sealed partial class ProductionSystem
     {
         world.Fixtures.PrepareBedSearches();
         TownBuildingIndex();
+        BuildRoundOperators(world);
     }
+
+    /// <summary>
+    /// Clears the per-round operator count map when <see cref="ProductionJobRound"/> closes.
+    /// </summary>
+    internal void EndJobChecks() => _roundOperators = null;
+
+    /// <summary>
+    /// Counts living operators per site once across <see cref="ColdColumn.Operator"/> for O(1) lookups during <see cref="ProductionJobRound"/>.
+    /// </summary>
+    void BuildRoundOperators(World world)
+    {
+        var counts = _roundOperatorPool;
+        counts.Clear();
+        var table = world.Characters;
+        foreach (int i in table.Slots(ColdColumn.Operator))
+        {
+            ref readonly var n = ref table.Next[i];
+            if (!n.Alive || table.Cold(i) is not { } cold) continue;
+
+            string? s1 = cold.OperateSite is { } opSite && OnOperateTask(in n, cold, opSite, world.Machines.Find(opSite)) ? opSite : null;
+            string? s2 = null, s3 = null, s4 = null;
+            if (cold.Ai is { } mind)
+            {
+                if (mind.WorkPost is { } post) s2 = WorkSiteId(post);
+                if (mind.WorkOperate is { } op) s3 = WorkSiteId(op);
+                if (mind.PretendAt is { Kind: Meitou.Data.World.HomeSpotKind.Workstation, Piece: { } piece }
+                    && mind.Behaviour is Ai.AiBehaviour.Sit or Ai.AiBehaviour.Relax
+                    && (CharacterTask)n.Task == CharacterTask.Idle)
+                {
+                    s4 = TownWorkPrefix + piece;
+                }
+            }
+
+            if (s1 is not null) IncrementOperator(counts, s1);
+            if (s2 is not null && !string.Equals(s2, s1, StringComparison.Ordinal)) IncrementOperator(counts, s2);
+            if (s3 is not null && !string.Equals(s3, s1, StringComparison.Ordinal) && !string.Equals(s3, s2, StringComparison.Ordinal))
+                IncrementOperator(counts, s3);
+            if (s4 is not null && !string.Equals(s4, s1, StringComparison.Ordinal) && !string.Equals(s4, s2, StringComparison.Ordinal)
+                && !string.Equals(s4, s3, StringComparison.Ordinal))
+            {
+                IncrementOperator(counts, s4);
+            }
+        }
+
+        _roundOperators = counts;
+    }
+
+    /// <summary>
+    /// Increments the operator count for <paramref name="site"/> in <paramref name="counts"/>.
+    /// </summary>
+    static void IncrementOperator(Dictionary<string, int> counts, string site) =>
+        counts[site] = counts.GetValueOrDefault(site) + 1;
 
     /// <summary>
     /// The training dummy's gain per second of the continuous entry (<b>Verified</b>, <c>UseableStuff</c> vfunc 0x4b0: <c>FUN_1408c64f0</c> with
@@ -723,7 +787,7 @@ public sealed partial class ProductionSystem
     {
         if (m.Data.IsAutomatic) return false;
 
-        return OperatesAt(cold, m.Site, m) || OperatorsOf(world, m.Site) < m.Data.MaxOperators;
+        return OperatesAt(cold, m.Site, m) || CountOperators(world, m.Site) < m.Data.MaxOperators;
     }
 
     /// <summary>
@@ -943,7 +1007,11 @@ public sealed partial class ProductionSystem
     {
         if (PlayerOrders.Holds(world, slot) || cold.Inventory is not { } carried || !Ditchable(world, cold, carried).Any()) return null;
 
-        return BestTarget(world, cold, at, _putTargetsInReach.Within(world, SiteStamp(world), world.Machines.PutTargets, at), Ditches);
+        var reach = world.Players.StoreReachOf(world, cold);
+        int owner = world.Players.OfCharacter(cold)?.Index ?? -1;
+        var targets = _putTargetsInReach.WithinFor(world, SiteStamp(world), world.Machines.PutTargets, at, owner,
+            reach.Reach != HaulReach.Private, world.Machines.PutTargetsRevision);
+        return BestTarget(world, cold, at, targets, Ditches);
 
         StoragePriority Ditches(BuildSite s, Machine m) =>
             InFinderRange(s.Position, at) && Gap(s.Position, at) <= range && TakesDitched(world, cold, carried, m)
@@ -1413,8 +1481,9 @@ public sealed partial class ProductionSystem
     bool CanFetch(World world, BuildSite site, Machine m, CharacterCold cold, string record, HaulReach? reach = null)
     {
         if (cold.Inventory is not { } inv) return false;
-        if (NearestSource(world, site, record, cold, reach) is null) return false;
-        return CanFit(inv, record) || OutputStorage(world, site, m, cold, reach: reach) is not null;
+        if (!CanFit(inv, record) && OutputStorage(world, site, m, cold, reach: reach) is null) return false;
+
+        return NearestSource(world, site, record, cold, reach) is not null;
     }
 
     /// <summary>
@@ -1506,7 +1575,7 @@ public sealed partial class ProductionSystem
         store.Data.IsFurnace
             ? item.ItemFunction == SeveredLimbFunction
             : store.Data.StorageLimit.Contains(item.Record) || store.Data.HaulsAnyOfType
-                || world.Machines.All.Any(s => !s.Data.IsStorage && !IsTownWork(s.Site) && Makes(s, item.Record));
+                || world.Machines.PlayerSupplierMakes(item.Record);
 
     /// <summary>
     /// The loose item a "Hauling to" trip picks up for <paramref name="store"/> (<b>Verified</b>, decompile: job 124 needs state 67 at its storage,
@@ -1656,7 +1725,9 @@ public sealed partial class ProductionSystem
         string? best = null;
         float bestGap = float.MaxValue;
         var reach = world.Players.StoreReachOf(world, by, overrideReach);
-        foreach (var s in _sourcesInReach.Near(world, SiteStamp(world), world.Machines.Suppliers, storage.Position))
+        int owner = world.Players.OfCharacter(by)?.Index ?? -1;
+        foreach (var s in _sourcesInReach.WithinFor(world, SiteStamp(world), world.Machines.Suppliers, storage.Position, owner,
+            reach.Reach != HaulReach.Private, world.Machines.SuppliersRevision))
         {
             bool holds = s.Output is { Count: > 0 } || s.Craft is { Done.Count: > 0 };
             if (!holds || Site(world, s) is not { Complete: true } site || !world.Players.MayPick(by, site, reach)) continue;

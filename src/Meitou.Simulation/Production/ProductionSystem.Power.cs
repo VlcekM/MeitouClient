@@ -615,7 +615,8 @@ public sealed partial class ProductionSystem
     /// </summary>
     GridRow GridRowOf(World world, Machine m, long stamp)
     {
-        if (m.Data.IsBattery || m.Resolved is not { } resolved || resolved.Stamp != stamp) return default;
+        if (m.Data.IsBattery || m.Resolved is not { } resolved || !resolved.Current(world.Buildings.Revision, stamp))
+            return default;
 
         var site = resolved.Site;
         if (world.Offline.FrozenSite(world, m.Site, resolved.Registered ? site : null)) return new GridRow(true, true, default);

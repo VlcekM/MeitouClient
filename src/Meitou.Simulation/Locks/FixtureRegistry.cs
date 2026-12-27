@@ -320,6 +320,22 @@ public sealed partial class FixtureRegistry
     Dictionary<long, List<(Fixture Fixture, int Order)>>? _containersByCell;
 
     /// <summary>
+    /// Synchronizes lazy rebuilds of <see cref="_outlying"/> so parallel look-round workers do not duplicate the scan.
+    /// </summary>
+    readonly object _outlyingLock = new();
+
+    /// <summary>
+    /// Count of container removals so <see cref="GetOutlyingContainers"/> can incrementally check only newly appended containers when none were
+    /// removed.
+    /// </summary>
+    long _containerRemovals;
+
+    /// <summary>
+    /// The last <see cref="OutlyingContainers"/> found.
+    /// </summary>
+    OutlyingContainers? _outlying;
+
+    /// <summary>
     /// Containers shared by storage searches and the published spots. Their inventories stay live. Published with release semantics so parallel
     /// worker lookups never observe a partially initialized list on weak memory models.
     /// </summary>
@@ -377,36 +393,82 @@ public sealed partial class FixtureRegistry
     /// <summary>
     /// The containers whose own town (<see cref="TownOfFixture(World, Fixture)"/>) is not the one whose radius holds them
     /// (<see cref="AiSystem.TownAt(PopulationData, World, Vector3)"/>), as in a house past its town's radius or in a nest: the ones a search round
-    /// the town's centre can miss. Replaced as a whole when the containers or the player's buildings change.
+    /// the town's centre can miss. Updated incrementally as new containers are appended, and rebuilt whole when structural building state, player-town
+    /// geometry, building moves, or container removals change.
     /// </summary>
-    sealed record OutlyingContainers(IReadOnlyList<Fixture> Of, long Revision, int Moves, (Fixture Fixture, int Order)[] List);
+    sealed record OutlyingContainers(IReadOnlyList<Fixture> Of, long BuildingsRevision, long TownsRevision, int Moves, long Removals,
+        int ScannedCount, (Fixture Fixture, int Order)[] List);
 
     /// <summary>
-    /// The last <see cref="OutlyingContainers"/> found.
+    /// Pre-warms <see cref="_outlying"/> on the tick thread before a parallel look round reads it.
     /// </summary>
-    OutlyingContainers? _outlying;
+    internal void PrepareOutlyingContainers(World world, PopulationData data) => _ = GetOutlyingContainers(world, data);
 
     /// <summary>
     /// Visits every container of <see cref="OutlyingContainers"/> with its registration order in <see cref="Containers"/>. Thread-safe.
     /// </summary>
     internal void ForEachOutlyingContainer<TState>(World world, PopulationData data, ref TState state, ContainerVisitor<TState> visit)
     {
-        var containers = Containers;
-        var found = Volatile.Read(ref _outlying);
-        if (found is null || found.Of != containers || found.Revision != world.Buildings.Revision || found.Moves != world.Buildings.Moves)
-        {
-            var list = new List<(Fixture, int)>();
-            for (int i = 0; i < containers.Count; i++)
-            {
-                var f = containers[i];
-                if (TownOfFixture(world, f, data) != AiSystem.TownAt(data, world, f.Position)) list.Add((f, i));
-            }
+        var found = GetOutlyingContainers(world, data);
+        foreach (var (f, order) in found.List) visit(f, order, ref state);
+    }
 
-            found = new OutlyingContainers(containers, world.Buildings.Revision, world.Buildings.Moves, [.. list]);
-            Volatile.Write(ref _outlying, found);
+    /// <summary>
+    /// Returns the up-to-date <see cref="OutlyingContainers"/> snapshot, extending incrementally when only new containers were appended.
+    /// </summary>
+    OutlyingContainers GetOutlyingContainers(World world, PopulationData data)
+    {
+        var containers = Containers;
+        long buildingsRev = world.Buildings.Revision;
+        long townsRev = world.Buildings.TownsRevision;
+        int moves = world.Buildings.Moves;
+        long removals = _containerRemovals;
+        var found = Volatile.Read(ref _outlying);
+        if (found is not null && found.Of == containers && found.BuildingsRevision == buildingsRev && found.TownsRevision == townsRev
+            && found.Moves == moves && found.Removals == removals)
+        {
+            return found;
         }
 
-        foreach (var (f, order) in found.List) visit(f, order, ref state);
+        lock (_outlyingLock)
+        {
+            found = Volatile.Read(ref _outlying);
+            if (found is not null && found.Of == containers && found.BuildingsRevision == buildingsRev && found.TownsRevision == townsRev
+                && found.Moves == moves && found.Removals == removals)
+            {
+                return found;
+            }
+
+            bool canExtend = found is not null && found.BuildingsRevision == buildingsRev && found.TownsRevision == townsRev
+                && found.Moves == moves && found.Removals == removals && found.ScannedCount <= containers.Count;
+            int start = canExtend ? found!.ScannedCount : 0;
+            var list = canExtend ? new List<(Fixture, int)>(found!.List) : new List<(Fixture, int)>();
+
+            for (int i = start; i < containers.Count; i++)
+            {
+                var f = containers[i];
+                if (IsOutlyingContainer(world, f, data)) list.Add((f, i));
+            }
+
+            found = new OutlyingContainers(containers, buildingsRev, townsRev, moves, removals, containers.Count, [.. list]);
+            Volatile.Write(ref _outlying, found);
+            return found;
+        }
+    }
+
+    /// <summary>
+    /// Whether container <paramref name="f"/>'s own town differs from the town whose radius holds its position.
+    /// </summary>
+    static bool IsOutlyingContainer(World world, Fixture f, PopulationData data)
+    {
+        CampaignTown own;
+        if (f.Site >= 0) own = CampaignTown.OfSite(f.Site);
+        else if (f.Wild >= 0) own = CampaignTown.OfNest(f.Wild);
+        else if (world.Buildings.Find(f.Building) is { } site && Construction.TownLookup.MemberTown(world, site) is { } outpost)
+            own = CampaignTown.OfPlayer(outpost.Number);
+        else return false;   // TownOfFixture falls back to AiSystem.TownAt(data, world, f.Position), which always equals itself.
+
+        return own != AiSystem.TownAt(data, world, f.Position);
     }
 
     /// <summary>
@@ -1119,8 +1181,7 @@ public sealed partial class FixtureRegistry
         if (_customNames.Remove(building)) CustomNamesRevision++;
         _resetBuildings.Remove(building);
         _rebuilt.Remove(building);
-        _publicFlags.Remove(building);
-        _accessTiers.Remove(building);
+        if (_publicFlags.Remove(building) | _accessTiers.Remove(building)) AccessRevision++;
         _levelPublic.Remove(building);
         _nested.Remove(building);
         DropOwnedLists();
@@ -1925,6 +1986,7 @@ public sealed partial class FixtureRegistry
         foreach (var f in list)
         {
             world?.Furniture.Forget(f.Id);
+            if (f.Contents is not null) _containerRemovals++;
             _all.Remove(f);
             _byId.Remove(f.Id);
         }
@@ -4170,6 +4232,11 @@ public sealed partial class FixtureRegistry
     }
 
     /// <summary>
+    /// Moves whenever a town building's public flag or entry privacy changes.
+    /// </summary>
+    internal long AccessRevision { get; private set; }
+
+    /// <summary>
     /// Four-tier entry privacy on owned town buildings (kept in sync with <see cref="_publicFlags"/>; Ally/Coalition stored here).
     /// </summary>
     readonly Dictionary<string, Data.Gameplay.AccessTier> _accessTiers = new(StringComparer.Ordinal);
@@ -4196,6 +4263,7 @@ public sealed partial class FixtureRegistry
     {
         _publicFlags[building] = open;
         _accessTiers[building] = open ? Data.Gameplay.AccessTier.Public : Data.Gameplay.AccessTier.Private;
+        AccessRevision++;
         if (_properties.TryGetValue(building, out var p) && p.Construction is { } site) site.Public = open;
     }
 
@@ -4206,6 +4274,7 @@ public sealed partial class FixtureRegistry
     {
         _accessTiers[building] = tier;
         _publicFlags[building] = tier == Data.Gameplay.AccessTier.Public;
+        AccessRevision++;
         if (_properties.TryGetValue(building, out var p) && p.Construction is { } site) site.EntryAccess = tier;
     }
 

@@ -29,9 +29,10 @@ internal static class RecordDeltaUnits
     static byte[]? s_result;
 
     /// <summary>
-    /// A unit of one nullable record member.
+    /// A unit of one nullable record member, with an optional bit-exact <paramref name="same"/> comparator for per-unit framed byte reuse.
     /// </summary>
-    internal static CharacterUnit Of<T>(string name, Func<CharacterSnapshot, T?> get, Action<CharacterSnapshot, T?> set) where T : struct
+    internal static CharacterUnit Of<T>(string name, Func<CharacterSnapshot, T?> get, Action<CharacterSnapshot, T?> set,
+        Func<T, T, bool>? same = null) where T : struct
     {
         var codec = WireCodecs.For<T?>();
 
@@ -43,6 +44,14 @@ internal static class RecordDeltaUnits
             Read = (r, c, _) => set(c, codec.Read(r)),
             Copy = (from, to) => set(to, get(from)),
             IsDefault = c => get(c) is null,
+            Unchanged = same is null
+                ? null
+                : (a, b) =>
+                {
+                    var va = get(a);
+                    var vb = get(b);
+                    return va is null ? vb is null : vb is not null && same(va.Value, vb.Value);
+                },
             Delta = new UnitDelta(WriteChange, (r, c, _) => set(c, ReadChange(r, codec, get(c)))),
         };
     }

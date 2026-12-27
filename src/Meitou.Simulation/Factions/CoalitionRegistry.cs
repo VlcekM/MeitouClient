@@ -164,10 +164,30 @@ public sealed class CoalitionRegistry
     }
 
     /// <summary>
-    /// Active tactical pings visible to <paramref name="viewerFaction"/> at <paramref name="tick"/>, returning a shared empty array when none exist.
+    /// Active tactical pings visible to <paramref name="viewerFaction"/> at <paramref name="tick"/>, returning a shared empty array when none are
+    /// visible so replication skips unchanged empty overlays by reference.
     /// </summary>
-    internal IReadOnlyList<TacticalPingView> PingsVisibleToReadOnly(int viewerFaction, FactionRelations? relations, long tick) =>
-        _pings.Count == 0 ? [] : PingsVisibleTo(viewerFaction, relations, tick);
+    internal IReadOnlyList<TacticalPingView> PingsVisibleToReadOnly(int viewerFaction, FactionRelations? relations, long tick)
+    {
+        if (_pings.Count == 0) return [];
+
+        int viewerCoalition = OfFaction(viewerFaction)?.Id ?? 0;
+        List<TacticalPingView>? list = null;
+        for (int i = 0; i < _pings.Count; i++)
+        {
+            var p = _pings[i];
+            if (p.ExpiresTick <= tick) continue;
+
+            bool visible = p.SenderFaction == viewerFaction
+                || (viewerCoalition > 0 && p.CoalitionId == viewerCoalition)
+                || (relations is not null && relations.IsTacticalAlly(viewerFaction, p.SenderFaction));
+            if (!visible) continue;
+
+            (list ??= []).Add(new TacticalPingView(p.Id, p.Kind, p.X, p.Y, p.Z, p.SenderName, p.SenderFaction, p.CreatedTick, p.ExpiresTick));
+        }
+
+        return list is null ? [] : list;
+    }
 
     /// <summary>
     /// Active tactical pings visible to <paramref name="viewerFaction"/> at <paramref name="tick"/>: pings from the viewer's own faction, its

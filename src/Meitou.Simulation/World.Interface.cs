@@ -80,6 +80,11 @@ public sealed partial class World
     internal Trading.MarketListingCache MarketViews { get; } = new();
 
     /// <summary>
+    /// Each human faction's remote property ledger as last made (<see cref="Construction.FactionPropertyCache"/>).
+    /// </summary>
+    internal Construction.FactionPropertyCache PropertyViews { get; } = new();
+
+    /// <summary>
     /// What the faction parts of one publish keep for the next (<see cref="Replication.FactionPartCache"/>).
     /// </summary>
     internal Replication.FactionPartCache FactionParts { get; } = new();

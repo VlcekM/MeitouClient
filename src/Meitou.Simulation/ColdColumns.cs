@@ -596,3 +596,69 @@ struct TaskSlots
         return true;
     }
 }
+
+/// <summary>
+/// Allocation-free walk of the living character slots whose <see cref="CharacterTable.Next"/> task equals either of two tasks, in ascending order
+/// (<see cref="CharacterTable.TaskSlots(Movement.CharacterTask, Movement.CharacterTask)"/>).
+/// </summary>
+struct TwoTaskSlots
+{
+    /// <summary>
+    /// The table walked.
+    /// </summary>
+    readonly CharacterTable _table;
+
+    /// <summary>
+    /// First task byte looked for.
+    /// </summary>
+    readonly byte _first;
+
+    /// <summary>
+    /// Second task byte looked for.
+    /// </summary>
+    readonly byte _second;
+
+    /// <summary>
+    /// The first slot not yet looked at.
+    /// </summary>
+    int _from;
+
+    /// <summary>
+    /// Walks living slots whose next task equals <paramref name="first"/> or <paramref name="second"/>.
+    /// </summary>
+    internal TwoTaskSlots(CharacterTable table, byte first, byte second)
+    {
+        _table = table;
+        _first = first;
+        _second = second;
+        Current = -1;
+    }
+
+    /// <summary>
+    /// The slot given last.
+    /// </summary>
+    public int Current { get; private set; }
+
+    /// <summary>
+    /// The walk itself (<c>foreach</c>).
+    /// </summary>
+    public readonly TwoTaskSlots GetEnumerator() => this;
+
+    /// <summary>
+    /// Moves to the next slot with either task; false at the high-water mark.
+    /// </summary>
+    public bool MoveNext()
+    {
+        var column = _table.NextTaskColumn;
+        int slot = _from;
+        if (slot >= column.Length) return false;
+
+        int rel = column[slot..].IndexOfAny(_first, _second);
+        if (rel < 0) return false;
+
+        slot += rel;
+        Current = slot;
+        _from = slot + 1;
+        return true;
+    }
+}

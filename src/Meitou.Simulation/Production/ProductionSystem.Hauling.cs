@@ -184,15 +184,26 @@ public sealed partial class ProductionSystem
 
         // One walk, as an operator at a full bench asks this on every step it stands there; the output wins wherever it lies in the inventory.
         string? material = null;
+        ItemInstance? failedOutput = null;
+        ItemInstance? failedMaterial = null;
         bool fed = false;
         foreach (var item in inv.Searched(carriedBags: false))
         {
             bool ditched = taken is null && material is null && IsDitchable(item, ref fed);
             if (IsLoose(item) && (taken is null ? IsOutput(m, item.Record) : item.Record == taken))
             {
+                if (failedOutput is not null && Inventory.SameStack(failedOutput, item)) continue;
                 if (StorageFor(world, site, item, cold, at, reach) is { } into) return into;
+
+                failedOutput = item;
             }
-            else if (ditched && IsCarriedMade(item, m)) material = StorageFor(world, site, item, cold, at, reach);
+            else if (ditched && IsCarriedMade(item, m))
+            {
+                if (failedMaterial is not null && Inventory.SameStack(failedMaterial, item)) continue;
+
+                material = StorageFor(world, site, item, cold, at, reach);
+                if (material is null) failedMaterial = item;
+            }
         }
 
         return material;
@@ -563,7 +574,19 @@ public sealed partial class ProductionSystem
     /// (<see cref="RidOf"/>) names it while its output holds an item (<c>CraftingBuilding</c> slot <c>0x558</c> <c>FUN_1402b5140</c>, the
     /// <c>out</c> section's units), so leftovers alone make no source.
     /// </summary>
-    static bool BenchOffers(Machine m, string record) => m.Craft is { Done.Count: > 0 } && RidOf(m).Exists(e => e.Item == record);
+    static bool BenchOffers(Machine m, string record)
+    {
+        if (m.Craft is not { Done: [var first, ..] }) return false;
+        if (first.Record == record) return true;
+
+        var inputs = m.Inputs;
+        for (int i = 0; i < inputs.Length; i++)
+        {
+            if (inputs[i].Strays is [var stray, ..] && stray.Item == record) return true;
+        }
+
+        return false;
+    }
 
     /// <summary>
     /// An operator's row 92 at its bench while the bench lists a leftover: <see cref="TakeWanted"/> over its whole list. True when any moved.
@@ -734,10 +757,14 @@ public sealed partial class ProductionSystem
         bool OffersItem(Machine m) => !m.Data.IsStorage && (OutputHolds(m, record) || BenchOffers(m, record));
         bool Made(BuildSite s, Machine m) => Fetchable(s, m) && world.Players.MayPick(fetcher, s, reach);
 
-        var stores = _storesInReach.Within(world, SiteStamp(world), world.Machines.Stores, from.Position);
+        int owner = world.Players.OfCharacter(fetcher)?.Index ?? -1;
+        bool includeOpen = reach.Reach != Player.HaulReach.Private;
+        var stores = _storesInReach.WithinFor(world, SiteStamp(world), world.Machines.Stores, from.Position, owner, includeOpen,
+            world.Machines.StoresRevision);
         if (BestTarget(world, fetcher, from.Position, stores, Stored, overrideReach, Holds) is { } store) return store;
 
-        var suppliers = _sourcesInReach.Within(world, SiteStamp(world), world.Machines.Suppliers, from.Position);
+        var suppliers = _sourcesInReach.WithinFor(world, SiteStamp(world), world.Machines.Suppliers, from.Position, owner, includeOpen,
+            world.Machines.SuppliersRevision);
         return NearestSite(world, fetcher, from.Position, float.MaxValue, suppliers, OffersItem, Made);
     }
 
@@ -772,7 +799,9 @@ public sealed partial class ProductionSystem
         float bestGap = float.MaxValue;
         var bestRank = StoragePriority.Forbidden;
         var reach = world.Players.StoreReachOf(world, by, overrideReach);
-        var targets = _putTargetsInReach.Near(world, SiteStamp(world), world.Machines.PutTargets, at);
+        int owner = world.Players.OfCharacter(by)?.Index ?? -1;
+        var targets = _putTargetsInReach.WithinFor(world, SiteStamp(world), world.Machines.PutTargets, at, owner,
+            reach.Reach != Player.HaulReach.Private, world.Machines.PutTargetsRevision);
         for (int k = 0; k < targets.Count; k++)
         {
             var s = targets[k];

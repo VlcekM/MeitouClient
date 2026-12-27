@@ -103,6 +103,11 @@ public sealed class HouseLeases
         double EndsAt, bool Site);
 
     /// <summary>
+    /// Moves whenever a lease starts, changes terms or ends.
+    /// </summary>
+    internal long Revision { get; private set; }
+
+    /// <summary>
     /// Whether <paramref name="building"/> is rented out.
     /// </summary>
     public bool IsLeased(string building) => _leases.ContainsKey(building);
@@ -129,6 +134,7 @@ public sealed class HouseLeases
         var lease = new Lease(name, landlord, HouseReclaims.IdOf(data, landlord), tenant, HouseReclaims.IdOf(data, tenant), rent,
             BillingHours(world) + PeriodHours, false, -1, world.Buildings.Find(building) is not null);
         _leases[building] = lease;
+        Revision++;
     }
 
     /// <summary>
@@ -139,6 +145,7 @@ public sealed class HouseLeases
     {
         if (!_leases.Remove(building, out var lease)) return;
 
+        Revision++;
         Refund(world, lease);
     }
 
@@ -172,6 +179,7 @@ public sealed class HouseLeases
 
         float notice = world.ReclaimNoticeHours;
         _leases[command.Building] = lease with { EndsAt = world.GameHours + notice };
+        Revision++;
         Tell(world, lease, Loc.Tr("The lease of {1} ends in {2,num} hours on its landlord's notice. Empty it before then.", lease.Name, notice));
     }
 
@@ -210,7 +218,10 @@ public sealed class HouseLeases
         else if (!world.Landlords || lease.EndsAt >= 0 && world.GameHours >= lease.EndsAt)
             HandBack(world, data, building, lease, refund: true, Loc.Tr("The lease of {1} ended.", lease.Name));
         else if (NeedsClockReset(world, lease.Due))
+        {
             _leases[building] = lease with { Due = BillingHours(world) + PeriodHours, Warned = false };
+            Revision++;
+        }
         else if (BillingHours(world) >= lease.Due)
             Charge(world, data, building, lease);
     }
@@ -221,6 +232,7 @@ public sealed class HouseLeases
     void LandlordGone(World world, string building, Lease lease)
     {
         _leases.Remove(building);
+        Revision++;
         if (world.Players.Of(lease.Tenant) is { } tenant)
             world.Post(tenant, Loc.Tr("The lease of {1} ended: its landlord is gone. It is yours now.", lease.Name));
     }
@@ -242,6 +254,7 @@ public sealed class HouseLeases
         if (SkipOfflineCharge(world, tenant, lease.Warned))
         {
             _leases[building] = lease with { Due = NextDueAfter(lease.Due, now) };
+            Revision++;
             return;
         }
 
@@ -258,6 +271,7 @@ public sealed class HouseLeases
                 world.Economy?.Record(world, Trading.EconomyEvent.Cash(world.Tick, Trading.EconomyFlowKind.Transfer,
                     Trading.EconomySource.HouseLease, lease.Rent, tenant.Index, landlord.Index));
             _leases[building] = lease with { Due = lease.Due + PeriodHours, Warned = false };
+            Revision++;
             return;
         }
 
@@ -271,6 +285,7 @@ public sealed class HouseLeases
         if (lease.Warned) return;
 
         _leases[building] = lease with { Warned = true };
+        Revision++;
         Tell(world, lease, Loc.Tr("The rent of c.{1,num} for {2} is overdue; the house goes back to its landlord in {3,num} hours unless it is paid.",
             lease.Rent, lease.Name, grace));
     }
@@ -286,11 +301,13 @@ public sealed class HouseLeases
             if (!lease.Site && !HouseMarket.Registered(world, building)) return;
 
             _leases.Remove(building);
+            Revision++;
             Tell(world, lease, Loc.Tr("The lease of {1} ended.", lease.Name));
             return;
         }
 
         _leases.Remove(building);
+        Revision++;
         if (refund) Refund(world, lease);
         if (world.Players.Of(lease.Landlord) is { Dissolved: false } && HouseReclaims.IdOf(data, lease.Landlord) == lease.LandlordId)
             PropertyTransfers.Give(world, scope, lease.Landlord);
@@ -405,6 +422,7 @@ public sealed class HouseLeases
     internal void Restore(PopulationData data, IEnumerable<SavedHouseLease> saved)
     {
         _leases.Clear();
+        Revision++;
         foreach (var lease in saved)
         {
             int landlord = data.FactionIndex(lease.LandlordId);

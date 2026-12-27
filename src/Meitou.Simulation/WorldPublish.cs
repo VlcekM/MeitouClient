@@ -747,7 +747,7 @@ public sealed partial class World
             selections.Add(new SeatSelection(seat.Id, [.. seat.Selection]) { PlayerName = seat.PlayerName });
         }
 
-        return selections is null ? [] : selections;
+        return selections is null ? [] : FactionViews.KeepSeatSelections(faction.Index, selections);
     }
 
     /// <summary>
@@ -911,6 +911,7 @@ public sealed partial class World
         var population = SystemOf<PopulationSystem>()?.Data;
         _production?.PrepareFactionViewBatch(this, factions, maxOrdinal);
         MarketViews.PrepareBatch(this, population);
+        PropertyViews.PrepareBatch(this);
     }
 
     /// <summary>
@@ -1005,7 +1006,7 @@ public sealed partial class World
     /// <see cref="ParallelFor(int, Action{int})"/>.
     /// </summary>
     SquadView[] PublishSquads(IEnumerable<Squad> led, PlayerFaction faction) =>
-        [.. led.Select(s => PublishSquad(s, faction))];
+        FactionViews.KeepLedSquads(faction.Index, [.. led.Select(s => PublishSquad(s, faction))]);
 
     /// <summary>
     /// Only seat numbers enter the snapshot. An offline member keeps the right to leave with their characters after reconnecting.
@@ -2216,15 +2217,34 @@ public sealed partial class World
         float strengthMult = cold.Medical?.StatMultiplier(StatsEnumerated.Strength) ?? 1;
         var stats = constants is null ? null : cold.Stats;
         var carry = stats?.CarryModifiersOrNull;
-        return new InventoryView(grid.Width, grid.Height, grid.Backpack?.Contents?.Width ?? 0, grid.Backpack?.Contents?.Height ?? 0,
-            ItemsOf(grid, cold.Faction, population, steal, withoutDeath: Items.InventoryCommands.MainClosed(cold)))
+        int bagW = grid.Backpack?.Contents?.Width ?? 0;
+        int bagH = grid.Backpack?.Contents?.Height ?? 0;
+        float totalWeight = constants is null ? items : Encumbrance.CarriedWeight(constants, items, carrying);
+        float? carryCapacity = stats is null ? null : Encumbrance.WindowCapacity(constants!, stats.Strength * stats.Scale, strengthMult, carry, stats.Terms);
+        float burden = stats is null || items <= 0 && !carrying
+            ? 1
+            : Encumbrance.Factor(constants!, items, carrying, stats.Strength, strengthMult, carry, stats.Terms);
+        bool withoutDeath = Items.InventoryCommands.MainClosed(cold);
+        bool cacheable = steal is null && viewer.Held is null;
+        var cached = cacheable ? cold.CachedInventoryView : null;
+        bool scalarsMatch = cached is not null
+            && cached.Width == grid.Width && cached.Height == grid.Height
+            && cached.BagWidth == bagW && cached.BagHeight == bagH
+            && cached.TotalWeight.Equals(totalWeight)
+            && Nullable.Equals(cached.CarryCapacity, carryCapacity)
+            && cached.Burden.Equals(burden);
+
+        var shownItems = ItemsOf(grid, cold.Faction, population, steal, withoutDeath, scalarsMatch ? cached!.Items : null);
+        if (scalarsMatch && ReferenceEquals(shownItems, cached!.Items)) return cached;
+
+        var view = new InventoryView(grid.Width, grid.Height, bagW, bagH, shownItems)
         {
-            TotalWeight = constants is null ? items : Encumbrance.CarriedWeight(constants, items, carrying),
-            CarryCapacity = stats is null ? null : Encumbrance.WindowCapacity(constants!, stats.Strength * stats.Scale, strengthMult, carry, stats.Terms),
-            Burden = stats is null || items <= 0 && !carrying
-                ? 1
-                : Encumbrance.Factor(constants!, items, carrying, stats.Strength, strengthMult, carry, stats.Terms),
+            TotalWeight = totalWeight,
+            CarryCapacity = carryCapacity,
+            Burden = burden,
         };
+        if (cacheable) cold.CachedInventoryView = view;
+        return view;
     }
 
     /// <summary>
@@ -2247,12 +2267,12 @@ public sealed partial class World
 
     /// <summary>
     /// The inventory panel's items shown in a grid, with <paramref name="steal"/>'s stealing chance of each (null: none);
-    /// <paramref name="withoutDeath"/>: none of the main grid's death items.
+    /// <paramref name="withoutDeath"/>: none of the main grid's death items. Reuses <paramref name="previous"/> when every item matches.
     /// </summary>
     IReadOnlyList<InventoryItemView> ItemsOf(Items.Inventory grid, int faction, PopulationData? population,
-        Func<Items.ItemInstance, float?>? steal = null, bool withoutDeath = false)
+        Func<Items.ItemInstance, float?>? steal = null, bool withoutDeath = false, IReadOnlyList<InventoryItemView>? previous = null)
     {
-        if (grid.Items.Count == 0) return Array.Empty<InventoryItemView>();
+        if (grid.Items.Count == 0) return previous is { Count: 0 } ? previous : Array.Empty<InventoryItemView>();
 
         var views = s_itemViews ??= [];
         views.Clear();
@@ -2262,6 +2282,21 @@ public sealed partial class World
             {
                 if (withoutDeath && shown.Item is { Death: true, Section: "main" }) continue;
                 views.Add(ItemViewOf(shown.Index, shown.Item, faction, population, steal));
+            }
+
+            if (previous is not null && previous.Count == views.Count)
+            {
+                bool same = true;
+                for (int i = 0; i < views.Count; i++)
+                {
+                    if (!views[i].Equals(previous[i]))
+                    {
+                        same = false;
+                        break;
+                    }
+                }
+
+                if (same) return previous;
             }
 
             return views.Count == 0 ? Array.Empty<InventoryItemView>() : Array.AsReadOnly(views.ToArray());

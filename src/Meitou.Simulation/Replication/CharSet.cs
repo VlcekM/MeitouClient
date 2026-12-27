@@ -1,3 +1,5 @@
+using System.Collections.Concurrent;
+
 namespace Meitou.Simulation.Replication;
 
 /// <summary>
@@ -50,8 +52,8 @@ internal sealed class CharSet
     CharacterSnapshot[]? _sources;
 
     /// <summary>
-    /// The snapshot objects the characters were encoded from. Never read: only compared, to tell that a snapshot the publish gave again (a far
-    /// character the cadence skipped, <c>WorldPublish.Fresh</c>) is the one encoded before, and so has the same bytes.
+    /// The snapshot objects the characters were encoded from. Public snapshots support identity checks only. The ring may refill a previous
+    /// send's objects while the current capture is still intact. Only per-send overlay copies remain safe to read for unit comparisons.
     /// </summary>
     public CharacterSnapshot[] Sources => _sources ?? [];
 
@@ -160,6 +162,47 @@ internal sealed class CharSet
     /// </summary>
     public ReadOnlySpan<byte> Unit(int index, int unit, ReadOnlySpan<int> starts, ReadOnlySpan<int> lengths) =>
         starts[unit] < 0 ? Shared![index] : Data[index / BlockSize].AsSpan(starts[unit], lengths[unit]);
+
+    /// <summary>
+    /// Finds the framed (varint length prefix plus payload) span of each non-shared unit of character <paramref name="index"/> inside its block.
+    /// </summary>
+    public void LocateFramed(int index, Span<int> starts, Span<int> lengths)
+    {
+        var blob = Data[index / BlockSize];
+        int at = Starts[index];
+
+        for (int u = 0; u < Table.Units.Length; u++)
+        {
+            if (u == Table.SharedIndex)
+            {
+                (starts[u], lengths[u]) = (-1, 0);
+                continue;
+            }
+
+            int frameStart = at;
+            int length = 0;
+            int shift = 0;
+            byte b;
+
+            do
+            {
+                b = blob[at++];
+                length |= (b & 0x7F) << shift;
+                shift += 7;
+            }
+            while ((b & 0x80) != 0);
+
+            at += length;
+            (starts[u], lengths[u]) = (frameStart, at - frameStart);
+        }
+    }
+
+    /// <summary>
+    /// The framed (length-prefixed) bytes of non-shared unit <paramref name="unit"/> of character <paramref name="index"/> once
+    /// <see cref="LocateFramed"/> found them.
+    /// </summary>
+    public ReadOnlySpan<byte> FramedUnit(int index, int unit, ReadOnlySpan<int> starts, ReadOnlySpan<int> lengths) =>
+        Data[index / BlockSize].AsSpan(starts[unit], lengths[unit]);
 }
 
 /// <summary>
@@ -180,18 +223,25 @@ internal static class CharSetEncoder
     static WireWriter? s_unit;
 
     /// <summary>
-    /// Keeps identical bytes from the previous send. Only consecutive zone publishes can also trust snapshot identity and skip encoding.
+    /// Keeps identical bytes from the previous send. Only consecutive zone publishes can also trust snapshot identity and skip encoding. When
+    /// <paramref name="sharedBlobs"/> is supplied for a table without a shared unit, individual character blobs are cached by snapshot reference
+    /// across streams in the same send. When <paramref name="reuseUnits"/> is true (for per-send overlay copies not stored in the snapshot ring),
+    /// individual units whose <see cref="CharacterUnit.Unchanged"/> predicate holds copy their previously framed bytes directly.
     /// </summary>
     public static CharSet Encode(UnitTable table, WireTables tables, IReadOnlyList<CharacterSnapshot> characters,
-        CharSet? previous = null, bool consecutive = false)
+        CharSet? previous = null, bool consecutive = false, ConcurrentDictionary<CharacterSnapshot, byte[]>? sharedBlobs = null,
+        bool reuseUnits = false)
     {
         int count = characters.Count;
         if (count == 0) return CharSet.Empty(table);
         if (previous?.Table != table) previous = null;
 
-        bool trust = consecutive && previous is not null && previous.Sources.Length == previous.Count;
+        bool hasSources = previous is not null && previous.Sources.Length == previous.Count;
+        bool trust = consecutive && hasSources;
         if (trust && previous!.Holds(characters)) return previous.Again();
 
+        bool canReuseUnits = reuseUnits && hasSources && MemberEncoder.TrustReferences && table.HasUnchanged;
+        var blobs = table.SharedIndex < 0 ? sharedBlobs : null;
         var data = s_data ??= new WireWriter(1024);
         var unit = s_unit ??= new WireWriter(1024);
         var ids = IdsOf(characters, previous);
@@ -200,6 +250,7 @@ internal static class CharSetEncoder
         byte[]?[]? shared = table.SharedIndex < 0 ? null : new byte[count][];
         var sources = new CharacterSnapshot[count];
         int before = 0;
+        int beforeId = 0;
 
         for (int block = 0; block < blocks.Length; block++) blocks[block] = EncodeBlock(block);
 
@@ -223,17 +274,45 @@ internal static class CharSetEncoder
                 }
 
                 int same = trust ? Find(previous!, c, ref before) : -1;
-                if (same < 0) EncodeCharacter(table, tables, c, data, unit, shared, i);
-                else
+                if (same >= 0)
                 {
                     data.WriteBytes(previous!.Blob(same));
                     if (shared is not null) shared[i] = previous.Shared![same];
+                }
+                else if (blobs is not null)
+                {
+                    WriteSharedBlob(table, tables, c, data, unit, blobs);
+                }
+                else if (canReuseUnits && FindId(previous!, c.Id, ref beforeId) is >= 0 and var prevIdx)
+                {
+                    EncodeCharacterWithReuse(table, tables, c, previous!, prevIdx, data, unit, shared, i);
+                }
+                else
+                {
+                    EncodeCharacter(table, tables, c, data, unit, shared, i);
                 }
             }
 
             var held = previous is not null && block < previous.Data.Length ? previous.Data[block] : null;
             return held is not null && data.Written.SequenceEqual(held) ? held : data.ToArray();
         }
+    }
+
+    /// <summary>
+    /// Appends the cached blob of <paramref name="c"/> from <paramref name="blobs"/>, encoding and storing it on first encounter in this send.
+    /// </summary>
+    static void WriteSharedBlob(UnitTable table, WireTables tables, CharacterSnapshot c, WireWriter data, WireWriter unit,
+        ConcurrentDictionary<CharacterSnapshot, byte[]> blobs)
+    {
+        if (blobs.TryGetValue(c, out var cached))
+        {
+            data.WriteBytes(cached);
+            return;
+        }
+
+        int start = data.Length;
+        EncodeCharacter(table, tables, c, data, unit, null, 0);
+        blobs.TryAdd(c, data.Written[start..].ToArray());
     }
 
     /// <summary>
@@ -262,6 +341,58 @@ internal static class CharSetEncoder
         while (from < previous.Count && previous.Ids[from].Slot < c.Id.Slot) from++;
 
         return from < previous.Count && previous.Ids[from] == c.Id && ReferenceEquals(previous.Sources[from], c) ? from : -1;
+    }
+
+    /// <summary>
+    /// Finds a character id carried over from the previous send in slot order (matching slot and generation).
+    /// </summary>
+    static int FindId(CharSet previous, CharacterId id, ref int from)
+    {
+        while (from < previous.Count && previous.Ids[from].Slot < id.Slot) from++;
+
+        return from < previous.Count && previous.Ids[from] == id ? from : -1;
+    }
+
+    /// <summary>
+    /// Appends the blob of one character, copying framed unit bytes directly from <paramref name="previous"/> at <paramref name="prevIdx"/> whenever
+    /// a unit's <see cref="CharacterUnit.Unchanged"/> predicate matches the previous send's snapshot.
+    /// </summary>
+    static void EncodeCharacterWithReuse(UnitTable table, WireTables tables, CharacterSnapshot c, CharSet previous, int prevIdx, WireWriter data,
+        WireWriter unit, byte[]?[]? shared, int index)
+    {
+        var units = table.Units;
+        int sharedIndex = table.SharedIndex;
+        var prevSnap = previous.Sources[prevIdx];
+        Span<int> prevStarts = stackalloc int[units.Length];
+        Span<int> prevLengths = stackalloc int[units.Length];
+        previous.LocateFramed(prevIdx, prevStarts, prevLengths);
+
+        for (int u = 0; u < units.Length; u++)
+        {
+            if (u == sharedIndex)
+            {
+                shared![index] = units[u].Shared!(c);
+                continue;
+            }
+
+            var def = units[u];
+            if (def.IsDefault is { } isDefault && isDefault(c))
+            {
+                data.WriteBytes(table.FramedDefaultOf(u));
+                continue;
+            }
+
+            if (def.Unchanged is { } unchanged && unchanged(c, prevSnap))
+            {
+                data.WriteBytes(previous.FramedUnit(prevIdx, u, prevStarts, prevLengths));
+                continue;
+            }
+
+            unit.Reset();
+            table.WriteUnit(u, unit, c, tables);
+            data.WriteVarUInt((ulong)unit.Length);
+            data.WriteBytes(unit.Written);
+        }
     }
 
     /// <summary>

@@ -10,8 +10,8 @@ internal static class MachineDelta
     /// <summary>
     /// Writes a patch only if it beats a literal. The source refers to the client's actual baseline, including on a rebased send.
     /// </summary>
-    internal static bool TryWrite(WireWriter writer, byte[][] previous, int index, ReadOnlySpan<byte> current) =>
-        ByteRunPatch.TryWrite(writer, previous[index], current, (ulong)previous.Length + 1, literalMarker: 0);
+    internal static bool TryWrite(WireWriter writer, ReadOnlySpan<byte> previousItem, int previousCount, ReadOnlySpan<byte> current) =>
+        ByteRunPatch.TryWrite(writer, previousItem, current, (ulong)previousCount + 1, literalMarker: 0);
 }
 
 /// <summary>

@@ -866,29 +866,15 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
                 }
 
                 if (reg.Find(rename.Site) is { LevelPlacement: null } named && named.Owner == faction)
-                {
-                    if (RenameSite.Clean(rename.Name) is var name && named.CustomName != name)
-                    {
-                        named.CustomName = name;
-                        reg.Touch();
-                    }
-                }
+                    named.CustomName = RenameSite.Clean(rename.Name);
                 else if (reg.Find(rename.Site) is { LevelPlacement: not null } rebuild && rebuild.Owner == faction)
-                {
                     world.Fixtures.RenameOwned(world, rebuild.Id, faction, rename.Name);
-                }
-                else
-                {
-                    world.Fixtures.RenameOwned(world, rename.Site, faction, rename.Name);
-                }
+                else world.Fixtures.RenameOwned(world, rename.Site, faction, rename.Name);
 
                 break;
             case SetBuildingPublic open:
                 if (reg.Find(open.Building) is { } shown && shown.Owner == faction && shown.Public != open.Public)
-                {
                     shown.Public = open.Public;
-                    reg.Touch();
-                }
 
                 break;
 
@@ -896,10 +882,7 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
             case SetSitePublicUse use:
                 if (reg.Find(use.Site) is { } shared && shared.Owner == faction && shared.PublicUse != use.PublicUse
                     && world.Machines.Find(shared.Id) is not null)
-                {
                     shared.PublicUse = use.PublicUse;
-                    reg.Touch();
-                }
 
                 break;
 
@@ -910,36 +893,22 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
             // The panel enables its name box and tick only for a town of the player's faction (FUN_140722de0).
             case RenameTown rename:
                 if (reg.FindTown(rename.Town) is { } renamed && renamed.Owner == faction
-                    && RenameTown.Clean(rename.Name) is { Length: > 0 } townName && renamed.Name != townName)
-                {
+                    && RenameTown.Clean(rename.Name) is { Length: > 0 } townName)
                     renamed.Name = townName;
-                    reg.Touch();
-                }
 
                 break;
             case SetTownPublic tick:
-                if (reg.FindTown(tick.Town) is { } outpost && outpost.Owner == faction && outpost.Public != tick.Public)
-                {
-                    outpost.Public = tick.Public;
-                    reg.Touch();
-                }
+                if (reg.FindTown(tick.Town) is { } outpost && outpost.Owner == faction) outpost.Public = tick.Public;
 
                 break;
             case SetTownTradeVisibility vis:
-                if (reg.FindTown(vis.Town) is { } tradeOutpost && tradeOutpost.Owner == faction && tradeOutpost.TradeVisibility != vis.Visibility)
-                {
+                if (reg.FindTown(vis.Town) is { } tradeOutpost && tradeOutpost.Owner == faction)
                     tradeOutpost.TradeVisibility = vis.Visibility;
-                    reg.Touch();
-                }
 
                 break;
             case SetTownAllyBuildAccess build:
-                if (Enum.IsDefined(build.Access) && reg.FindTown(build.Town) is { } buildOutpost && buildOutpost.Owner == faction
-                    && buildOutpost.AllyBuildAccess != build.Access)
-                {
+                if (Enum.IsDefined(build.Access) && reg.FindTown(build.Town) is { } buildOutpost && buildOutpost.Owner == faction)
                     buildOutpost.AllyBuildAccess = build.Access;
-                    reg.Touch();
-                }
 
                 break;
         }
@@ -958,12 +927,11 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
         {
             case AccessTarget.Entry when site.EntryAccess != access.Tier:
                 site.EntryAccess = access.Tier;
-                reg.Touch();
                 break;
             case AccessTarget.Use when site.UseAccess != access.Tier
                 && (world.Machines.Find(site.Id) is not null || world.Fixtures.HasBed(site.Id)):
                 site.UseAccess = access.Tier;
-                reg.Touch();
+
                 if (world.Fixtures.HasBed(site.Id))
                 {
                     InnRentals.EvictSleepers(world, site.Id,
@@ -973,7 +941,6 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
                 break;
             case AccessTarget.Trade when site.TradeAccess != access.Tier && world.Machines.Find(site.Id) is not null:
                 site.TradeAccess = access.Tier;
-                reg.Touch();
                 world.Players.Exchange.TouchShops();
                 break;
         }
@@ -2759,7 +2726,8 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
         string? store = null;
         float storeGap = float.MaxValue;
         var storeRank = Items.StoragePriority.Forbidden;
-        foreach (var m in _materialStores.Near(world, world.Buildings.Revision, world.Machines.Stores, at))
+        foreach (var m in _materialStores.WithinFor(world, world.Buildings.Revision, world.Machines.Stores, at, WorkOwner(cold),
+            includeOpen: true, world.Machines.StoresRevision))
         {
             if (!m.Data.IsStorage || m.Storage is not { } inv || OwnSource(world, cold, m, at, inTown) is not { } d) continue;
 
@@ -2783,7 +2751,8 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
     {
         string? machine = null;
         float machineGap = float.MaxValue;
-        foreach (var m in _materialSuppliers.Near(world, world.Buildings.Revision, world.Machines.Suppliers, at))
+        foreach (var m in _materialSuppliers.WithinFor(world, world.Buildings.Revision, world.Machines.Suppliers, at, WorkOwner(cold),
+            includeOpen: true, world.Machines.SuppliersRevision))
         {
             if (m.Data.IsStorage || m.Output is not { Count: > 0 } output || output.Recipe.Item != want) continue;
             if (OwnSource(world, cold, m, at, inTown) is not { } d) continue;

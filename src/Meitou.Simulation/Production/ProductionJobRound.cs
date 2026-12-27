@@ -110,7 +110,11 @@ internal sealed class ProductionJobRound(ProductionSystem owner, IEligibleJobSou
     /// <summary>
     /// The look is over: its answers are dropped, so a later ask runs the finders again.
     /// </summary>
-    public void End() => _open = 0;
+    public void End()
+    {
+        _open = 0;
+        owner.EndJobChecks();
+    }
 
     /// <summary>
     /// The round's check of job <paramref name="k"/> of the character at <paramref name="slot"/>; null when it has none.

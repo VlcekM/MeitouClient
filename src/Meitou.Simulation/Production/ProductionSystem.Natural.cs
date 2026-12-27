@@ -199,10 +199,15 @@ public sealed partial class ProductionSystem
     BuildSite? OwnSite(World world, string id) => Seat(world, id) ?? Natural(id) ?? TownDummy(world, id) ?? TownWorkSite(id);
 
     /// <summary>
-    /// A machine's site as <see cref="Site(World, Machine)"/> resolved it, with the <see cref="SiteStamp"/> it was resolved at and whether it is
-    /// the registry's (<see cref="BuildingRegistry.Find"/> gave it).
+    /// A machine's resolved site and the revision of the sources that can replace it.
     /// </summary>
-    internal sealed record ResolvedSite(long Stamp, BuildSite Site, bool Registered);
+    internal sealed record ResolvedSite(long Stamp, BuildSite Site, bool Registered)
+    {
+        /// <summary>
+        /// A registered site takes precedence over fixtures and natural sites, so only the building revision matters for it.
+        /// </summary>
+        internal bool Current(long buildings, long sites) => Stamp == (Registered ? buildings : sites);
+    }
 
     /// <summary>
     /// Counts the changes of this system's own site sources (the rocks' sites and the restored rocks, the training dummies', the town seats' and
@@ -212,19 +217,26 @@ public sealed partial class ProductionSystem
     long _siteSources;
 
     /// <summary>
-    /// <see cref="Site(World, string)"/> of a machine's site, kept on the machine (<see cref="Machine.Resolved"/>) while <see cref="SiteStamp"/>
-    /// stands: the lookup runs through up to five maps (a town building's machine reaches the last), several times a tick for every machine. A
-    /// site not found is not kept, nor one found while its id's rock may still appear (<see cref="RockPending"/>): either may resolve otherwise
-    /// with no source changed.
+    /// <see cref="Site(World, string)"/> of a machine's site, kept on the machine (<see cref="Machine.Resolved"/>): registered building sites stay
+    /// valid while <see cref="BuildingRegistry.Revision"/> stands (unaffected by fixture streaming or natural site additions), while own sites stay
+    /// valid while <see cref="SiteStamp"/> stands. A site not found is not kept, nor one found while its id's rock may still appear
+    /// (<see cref="RockPending"/>): either may resolve otherwise with no source changed.
     /// </summary>
     BuildSite? Site(World world, Machine m)
     {
-        long stamp = SiteStamp(world);
-        if (m.Resolved is { } known && known.Stamp == stamp) return known.Site;
+        long bRev = world.Buildings.Revision;
+        if (CurrentSite(world, m) is { } known) return known.Site;
 
         var registered = world.Buildings.Find(m.Site);
-        var site = registered ?? OwnSite(world, m.Site);
-        if (site is not null && !RockPending(m.Site)) m.Resolved = new ResolvedSite(stamp, site, registered is not null);
+        if (registered is not null)
+        {
+            m.Resolved = new ResolvedSite(bRev, registered, Registered: true);
+            return registered;
+        }
+
+        long stamp = SiteStamp(world);
+        var site = OwnSite(world, m.Site);
+        if (site is not null && !RockPending(m.Site)) m.Resolved = new ResolvedSite(stamp, site, Registered: false);
         return site;
     }
 
@@ -253,12 +265,21 @@ public sealed partial class ProductionSystem
     }
 
     /// <summary>
-    /// The registry's site of a machine (<c>world.Buildings.Find(m.Site)</c>): the site <see cref="Site(World, Machine)"/> kept while its
-    /// <see cref="SiteStamp"/> stands, none when the kept one is not the registry's (the registry's map changes only with
-    /// <see cref="BuildingRegistry.Revision"/>, part of the stamp); else the lookup.
+    /// The registry's site of a machine (<c>world.Buildings.Find(m.Site)</c>): the site <see cref="Site(World, Machine)"/> kept while
+    /// <see cref="BuildingRegistry.Revision"/> stands, none when a kept non-registered site's <see cref="SiteStamp"/> stands; else the lookup.
     /// </summary>
     BuildSite? RegisteredSite(World world, Machine m) =>
-        m.Resolved is { } known && known.Stamp == SiteStamp(world) ? (known.Registered ? known.Site : null) : world.Buildings.Find(m.Site);
+        CurrentSite(world, m) is { } known ? (known.Registered ? known.Site : null) : world.Buildings.Find(m.Site);
+
+    /// <summary>
+    /// Reads the other source counters only for sites outside the building registry.
+    /// </summary>
+    ResolvedSite? CurrentSite(World world, Machine m)
+    {
+        if (m.Resolved is not { } known) return null;
+
+        return known.Current(world.Buildings.Revision, known.Registered ? 0 : SiteStamp(world)) ? known : null;
+    }
 
     /// <summary>
     /// The stamp of every source <see cref="Site(World, string)"/> reads: the registry's sites (<see cref="BuildingRegistry.Revision"/>: added,

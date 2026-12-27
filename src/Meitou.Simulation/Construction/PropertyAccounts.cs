@@ -22,6 +22,11 @@ internal sealed class PropertyAccounts
     readonly Dictionary<(int Faction, string Building, int Town), PropertyFinances> _entries = [];
 
     /// <summary>
+    /// Moves whenever daily property account totals change.
+    /// </summary>
+    internal long Revision { get; private set; }
+
+    /// <summary>
     /// Returns only current activity without changing the simulation during publication.
     /// </summary>
     internal PropertyFinances? For(World world, int faction, string building, int town) =>
@@ -88,6 +93,7 @@ internal sealed class PropertyAccounts
 
         var key = (faction, building, town);
         _entries[key] = _entries.TryGetValue(key, out var previous) ? Combine(previous, amount) : amount;
+        Revision++;
     }
 
     /// <summary>
@@ -137,6 +143,7 @@ internal sealed class PropertyAccounts
     {
         _entries.Clear();
         _day = saved?.LastDay ?? int.MinValue;
+        Revision++;
         if (saved is null) return;
 
         foreach (var account in saved.Accounts)
