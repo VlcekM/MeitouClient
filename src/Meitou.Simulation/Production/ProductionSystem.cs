@@ -2294,7 +2294,7 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
     }
 
     /// <summary>
-    /// Works the machine at the operator's skill (<see cref="WorkStep"/>); then the operating XP (at a farm, only while harvesting or clearing).
+    /// Works the machine at the operator's skill (<see cref="WorkStep"/>), then awards operating XP while <see cref="WorkStep"/> operated.
     /// </summary>
     void WorkMachine(World world, int i, ref CharacterHot n, CharacterCold cold, BuildSite site, Machine m, float dt, int[] contributions,
         WorkSpot? spot)
@@ -2311,7 +2311,7 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
         CountOperators(m, m.Operators + 1);
         cold.Operating = WorkStep(world, i, cold, m, dt, contributions);
         cold.OperateClipStart = spot is not null && cold.Operating ? world.Furniture.ClipClock(world, site.Id, site.Record) : null;
-        if (m.Farm is null || cold.Operating) OperatingXp(world, cold, m.Data.Stat, dt);
+        if (cold.Operating) OperatingXp(world, cold, m.Data.Stat, dt);
     }
 
     /// <summary>

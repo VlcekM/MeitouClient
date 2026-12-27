@@ -540,19 +540,21 @@ public sealed class AnimationLibrary
     /// <summary>
     /// The hit reactions (stumbles) a hit to body part <paramref name="part"/> (a LOCATIONAL_DAMAGE string id) may play, with their weights
     /// (<b>Verified</b>, docs/animation.md "Hit reactions"): the clips of the stance's <see cref="AnimationStance.Category"/> listing the part in
-    /// <c>stumbles</c> that fit the stance, whose <c>big stumble</c> equals <paramref name="big"/> and whose <c>stumble from</c> is the side (0
-    /// front, 1 rear), weighing <c>chance</c> / 100; the one already playing (<paramref name="playing"/>) weighs a quarter of that. Every base-game
-    /// stumble has <c>chance</c> 0, so when all weigh 0 they are equally likely (<b>engine choice</b>).
+    /// <c>stumbles</c> that fit the stance (ignoring <see cref="AnimationStance.CarryingLeft"/> and <see cref="AnimationStance.CarryingRight"/>,
+    /// which only filter idles, while keeping <see cref="AnimationStance.BeingCarried"/>), whose <c>big stumble</c> equals <paramref name="big"/>
+    /// and whose <c>stumble from</c> is the side (0 front, 1 rear), weighing <c>chance</c> / 100; the one already playing (<paramref name="playing"/>)
+    /// weighs a quarter of that. Every base-game stumble has <c>chance</c> 0, so when all weigh 0 they are equally likely (<b>engine choice</b>).
     /// </summary>
     public void Stumbles(string part, bool big, int side, in AnimationStance stance, int playing, List<(int Index, float Weight)> into)
     {
+        var stumbleStance = stance with { CarryingLeft = false, CarryingRight = false };
         int first = into.Count;
         float total = 0;
         for (int i = 0; i < _all.Count; i++)
         {
             var d = _all[i];
-            bool matches = (d.StumbleCategory ?? d.Category) == stance.Category && d.Stumbles.Count != 0 && d.BigStumble == big
-                && d.StumbleFrom == side && d.Stumbles.Contains(part) && d.FitsExceptLegs(stance);
+            bool matches = (d.StumbleCategory ?? d.Category) == stumbleStance.Category && d.Stumbles.Count != 0 && d.BigStumble == big
+                && d.StumbleFrom == side && d.Stumbles.Contains(part) && d.FitsExceptLegs(stumbleStance);
             if (!matches) continue;
             float w = d.Chance / 100f * (i == playing ? 0.25f : 1);
             into.Add((i, w));
