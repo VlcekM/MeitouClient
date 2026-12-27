@@ -336,11 +336,11 @@ public sealed partial class ProductionSystem
     readonly record struct GridRow(bool Known, bool Frozen, PowerEntry Entry);
 
     /// <summary>
-    /// The grids with machines this tick in ascending key (<see cref="ShareOneTown"/>). A scratch list.
+    /// The grids with machines this tick in ascending key (<see cref="ShareTowns"/>). A scratch list.
     /// </summary>
     readonly List<int> _framedTowns = [];
     /// <summary>
-    /// The towns whose totals or supply <see cref="ShareOneTown"/> drops this tick. A scratch list.
+    /// The towns whose totals or supply <see cref="ShareTowns"/> drops this tick. A scratch list.
     /// </summary>
     readonly List<int> _goneTowns = [];
     /// <summary>
@@ -436,7 +436,7 @@ public sealed partial class ProductionSystem
     static readonly List<PseudoDraw> EmptyDraws = [];
 
     /// <summary>
-    /// The power step: every machine's indoor, active, wind and rain state, each town's grid sharing its power (<see cref="ShareOneTown"/>), the
+    /// The power step: every machine's indoor, active, wind and rain state, each town's grid sharing its power (<see cref="ShareTowns"/>), the
     /// generators' fuel burnt, then each machine's health, research multiplier and efficiency. A server works the machines' states and grids out
     /// anew once in <see cref="ServerMachineTicks"/> ticks; the grids share their power and burn their fuel on every one.
     /// </summary>
@@ -446,7 +446,7 @@ public sealed partial class ProductionSystem
         if (states) FormGrids(world);
 
         CountOccupants(world);
-        ShareOneTown(world, dt);
+        ShareTowns(world, dt);
         BurnGenerators(world, dt);
         if (states) PowerStatePass(world);
     }
@@ -805,7 +805,7 @@ public sealed partial class ProductionSystem
     }
 
     /// <summary>
-    /// The generation of the town whose frame runs this pass (<paramref name="town"/>, null: none) when it is a town of the level data, which a
+    /// The generation of the town whose frame runs now (<paramref name="picked"/>) when it is a town of the level data, which a
     /// player machine resolved to (<see cref="PowerTown"/>, a negative key) or a battery bank of its buildings' layouts joins
     /// (<see cref="TownBatteryGrid"/>) (<b>Verified</b>, <c>FUN_1402973f0</c> registers a building with its power town whatever its owner, a layout
     /// object with its house's, so an NPC town's frame has the output of the generators placed in it and in its houses). NPC generators ignore
@@ -813,14 +813,10 @@ public sealed partial class ProductionSystem
     /// town's own machine-class buildings are consumers of the same frame (<see cref="NpcDraws"/>); with no running generator the player's machine
     /// gets 0. A player town's frame gets the town-less buildings nearest to it.
     /// </summary>
-    void NpcGeneration(World world, int? town)
+    void NpcGeneration(World world, int picked)
     {
         _npcSupply.Clear();
         _npcDraws.Clear();
-        _pseudoGrants.Clear();
-        _pseudoByDemand.Clear();
-        if (town is not { } picked) return;
-
         if (picked > 0)
         {
             _npcDrawScratch.Clear();
@@ -1413,31 +1409,37 @@ public sealed partial class ProductionSystem
     }
 
     /// <summary>
-    /// One town's power frame per pass, the next town in ascending number after the cursor (<b>Verified</b>: <c>FUN_14092d850</c> advances the cursor
-    /// and calls the town's <c>vfunc 0x2b8</c> for that one town only; the original cycles over every eligible town of the world per rendered frame,
-    /// so the cadence per town is an engine choice). The other towns keep their last grants, power shares, totals and supply; the batteries of every
-    /// town integrate their last grant each pass.
+    /// The longest a town waits for its next power frame, in ticks (<see cref="ShareTowns"/>; <b>engine choice</b>).
     /// </summary>
-    void ShareOneTown(World world, float dt)
+    const int PowerRoundTicks = 30;
+
+    /// <summary>
+    /// The power frames of this pass, the next towns in ascending number after the cursor (<b>Verified</b>: <c>FUN_14092d850</c> advances the cursor
+    /// and calls the town's <c>vfunc 0x2b8</c> for that one town only; the original cycles over every eligible town of the world per rendered frame,
+    /// so the cadence per town is an engine choice). One town a pass, and more only where there are so many that a round would take longer than
+    /// <see cref="PowerRoundTicks"/>: on a server with hundreds of bases a machine just switched on waited that many ticks for its power. The other
+    /// towns keep their last grants, power shares, totals and supply; the batteries of every town integrate their last grant each pass.
+    /// </summary>
+    void ShareTowns(World world, float dt)
     {
         var towns = FramedTowns();
+        _pseudoGrants.Clear();
+        _pseudoByDemand.Clear();
         DropUnframed(_townPower);
 
         // A town whose frame has gone reads its generators again (TownHasPower), not the supply of its last frame.
         DropUnframed(_townSupply);
 
-        if (towns.Count == 0)
+        for (int frames = (towns.Count + PowerRoundTicks - 1) / PowerRoundTicks; frames > 0; frames--)
         {
-            NpcGeneration(world, null);
-            return;
+            _powerCursor++;
+            if (_powerCursor >= towns.Count) _powerCursor = 0;
+            int picked = towns[_powerCursor];
+            NpcGeneration(world, picked);
+            foreach (var m in _grids[picked]) m.Power = 1;
+            Share(world, picked, _grids[picked]);
         }
 
-        _powerCursor++;
-        if (_powerCursor >= towns.Count) _powerCursor = 0;
-        int picked = towns[_powerCursor];
-        NpcGeneration(world, picked);
-        foreach (var m in _grids[picked]) m.Power = 1;
-        Share(world, picked, _grids[picked]);
         foreach (var town in towns) ChargeBatteries(world, town, _grids[town], dt);
     }
 
