@@ -7,7 +7,7 @@ namespace Meitou.Simulation.Navigation;
 /// The gate-code pass's walks over the navmesh under its gate filter, which never enters a door face (docs/game/pathfinding.md "Gate codes"): the
 /// connection test between two points (<c>FUN_1402ec580</c>) and the flood that writes a code into a region (<c>FUN_1402ed460</c>).
 /// </summary>
-internal sealed class GateCodeFlood
+internal sealed class GateCodeFlood : IDisposable
 {
     #region Connection
 
@@ -63,6 +63,11 @@ internal sealed class GateCodeFlood
     readonly NavAgent _agent;
 
     /// <summary>
+    /// Portal geometry and node lookup shared by this pass's connection searches.
+    /// </summary>
+    readonly GateSearchCache _search;
+
+    /// <summary>
     /// The connection tests remembered from earlier passes; null: every test is searched for.
     /// </summary>
     readonly GateConnectionMemo? _memo;
@@ -106,9 +111,15 @@ internal sealed class GateCodeFlood
         _world = world;
         _query = new NavQuery(world);
         _agent = new NavAgent { Radius = footprint, DoorsClosed = true };
+        _search = new GateSearchCache(_query, footprint);
         _memo = memo;
         _zoneComponent = ComputeZoneComponents(world);
     }
+
+    /// <summary>
+    /// Gives back the connection search's pooled storage when the pass finishes.
+    /// </summary>
+    public void Dispose() => _search.Dispose();
 
     /// <summary>
     /// <c>FUN_1402ec580</c>: whether a path search under the gate filter, for the footprint, joins the faces at <paramref name="a"/> and
@@ -132,7 +143,7 @@ internal sealed class GateCodeFlood
 
         _memo.Reading.Clear();
         bool connected = Search(from, a, to, b, _memo.Reading);
-        _memo.Put(_world, a, b, connected);
+        _memo.Put(_world, a, b, connected, searched: true);
         return connected;
     }
 
@@ -182,7 +193,7 @@ internal sealed class GateCodeFlood
         AddBlock(read, b);
         if (primary is not null) AddZones(read, primary.Zones);
         if (witness is not null) AddZones(read, witness.Zones);
-        _memo.Put(_world, a, b, connected);
+        _memo.Put(_world, a, b, connected, searched: false);
     }
 
     /// <summary>
@@ -354,7 +365,7 @@ internal sealed class GateCodeFlood
             AddBlock(read, b);
         }
 
-        bool found = _query.FindCorridor(from, a, to, b, _agent) is not null;
+        bool found = _query.GateConnected(from, a, to, b, _agent, _search);
         if (!found && NavQuery.LastSearchExhaustive)
         {
             _searched.Clear();
@@ -592,11 +603,7 @@ internal sealed class GateCodeFlood
     /// <summary>
     /// Whether the gate filter lets a walk enter the polygon: kept and not a door's (<c>GateFilter</c>: face data 4 and 5 are refused).
     /// </summary>
-    bool Passable(NavRef r)
-    {
-        var m = _world.Mesh(r.Zone);
-        return m.Kept[r.Polygon] && !GateFaces.IsDoor(m, r.Polygon);
-    }
+    bool Passable(NavRef r) => GateFaces.Passable(_world.Mesh(r.Zone), r.Polygon);
 
     #endregion
 }

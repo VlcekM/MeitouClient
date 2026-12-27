@@ -60,15 +60,18 @@ internal sealed class GateCodePass
     /// </summary>
     public void Run()
     {
-        EnabledTest();
-        InteriorRegionTest();
-        FloodAll(First, skipUnset: true);
-        SecondCodes();
-        int next = UpdateCodes();
-        ExternalCodeFix();
-        FloodAll(Second, skipUnset: false);
-        if (_failed.Count == 1) SwapWithZero(next);
-        ZeroFailed();
+        using (_flood)
+        {
+            EnabledTest();
+            InteriorRegionTest();
+            FloodAll(First, skipUnset: true);
+            SecondCodes();
+            int next = UpdateCodes();
+            ExternalCodeFix();
+            FloodAll(Second, skipUnset: false);
+            if (_failed.Count == 1) SwapWithZero(next);
+            ZeroFailed();
+        }
     }
 
     /// <summary>

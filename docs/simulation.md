@@ -430,18 +430,24 @@ zones (the install has navtiles for 3,995, `seeds.def` seeds for 563), 388 town 
 (54 ms a zone) and 4.6 GB resident, against 1.9 GB with `--nav-prebake none` (measured with a float height grid per polygon, 7.1 MB a zone; a cold build leaves ~1.9 GB more in the
 gatherer's caches and unreclaimed garbage). With the packed heights a zone is 2.5 MB of heap (above) and a cache file 1.0 MB on average (538 files,
 543 MB, against 5.8 MB before). So 1,926 zones are ~4.8 GB and all land ~7.5 GB; `Towns` with radius 0 is the default, and a larger set is loaded only as far as the zone budget goes. A pre-baked zone
-has its cache file, so it is never built on the hot path, loaded or dropped. **Gate codes** (`NavStreamer.UpdateGateRegions`, `NavSystem.LabelGates`, `GateConnectionMemo`) are
-labelled on a pool thread after zones went live or were dropped. A labelling's cost is its connection tests, a path search of up to 100,000 iterations for a pair
-of gate sides, as many as the pairs "Interior region test" and "Update codes" compare ([Gate codes](game/pathfinding.md#gate-codes)): **Observed** 100 ms with 60
-zones loaded and 450 ms with 210, and on the 24-player server above, with about 1,900, one labelling after another through a 90 s trace, a pool thread held (all
-with every test searched). A gate's codes depend on the gate list's order (the numbers follow it, so one more gate renumbers the rest), on each test's answer
-and on the floods, which fail at an edge toward a zone with no mesh; the face codes are keyed by zone slot, which a drop renumbers. So every labelling runs the
-numbering, the floods and the interior codes in full on the world as it is, and only the tests' answers are kept between labellings: one is taken again while
-every zone its search read (those it reached a polygon in, and the 3 x 3 block round each of its two points) has the stamp it had then (`NavWorld.StampOf`: new
-when the zone or one of the four next to it is added, replaced or removed), when the search would read the same meshes and links and end the same way; the
-codes are those of a labelling that searches every test. A test no labelling asks for any more is forgotten, and the kept answers hold no mesh. On a server a
-labelling starts at most every 10 s (`ServerRelabelSeconds`) and no sooner than twice the last one's time after that one started, and one of 1 s or more is
-logged with how many of its tests it searched. **Republish** (`NavMeshService`): a publish holds `_publishLock`, which `KeepAt` (path threads) waits for. It works out the kept sets of the cluster of zones the
+has its cache file, so it is never built on the hot path, loaded or dropped.
+
+**Gate codes** (`NavStreamer.UpdateGateRegions`, `NavSystem.LabelGates`). After zones go live or drop, a pool thread runs the
+[gate pass](game/pathfinding.md#gate-codes). Gate order determines numbering, missing neighbours can stop floods and drops renumber zone
+slots. Each pass therefore recomputes numbering, floods and interior codes. Between passes `GateConnectionMemo` keeps only connection answers,
+keyed by ordered endpoints and footprint. A search result holds while the zones it reached and both endpoints' 3 × 3 blocks have unchanged
+stamps (`NavWorld.StampOf` changes on a zone or cardinal neighbour loading, changing or dropping). Unasked answers expire at the end of the pass.
+
+Within one pass, the mesh, door filter and footprint stay fixed. `GateSearchCache` reuses each polygon's exits and clearance in traversal order
+and indexes search nodes by zone slot and polygon. Each A* still computes its own costs and observes the 100,000-iteration limit.
+The cache recycles between searches at 786,432 entries or portals and returns its buffers after the pass. **Observed** (Release, 435 cached zones
+nearest 25.31, 118 gates, empty memo): 294 of 5,038 checks ran A*, 182 hit the limit. Reusing exits and indexing nodes took 6.15 s against 7.75 s
+with matching gate and face codes and about 50 MB of pooled buffers in use at peak.
+
+Server passes start at least 10 s apart (`ServerRelabelSeconds`) and at least twice the last pass's duration apart. Passes of 1 s or more
+log A* searches, how many hit the limit, and checks answered from enclosed regions. The remaining counted checks reused memoized answers.
+
+**Republish** (`NavMeshService`): a publish holds `_publishLock`, which `KeepAt` (path threads) waits for. It works out the kept sets of the cluster of zones the
 change reaches (`ZoneKeptSolver`, see "Navmesh"; before the branch point of this work, of every loaded zone), republishes only the zones whose kept set changed,
 `KeepAt` tries its point on a fork of the solver, growing the kept sets from where they are (`ZoneKeptSolver.Extend`: a point only adds, so no zone starts
 again and only the new polygons are matched across the borders; **Observed**, 130 cached zones, 1,200 random points with zones loaded and unloaded between:

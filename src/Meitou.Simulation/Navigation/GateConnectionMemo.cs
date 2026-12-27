@@ -65,9 +65,19 @@ internal sealed class GateConnectionMemo
     public int Asked { get; private set; }
 
     /// <summary>
-    /// How many of the <see cref="Asked"/> tests the pass had to search for: the new ones and those a changed zone reached.
+    /// How many of the <see cref="Asked"/> tests ran A*.
     /// </summary>
     public int Searched { get; private set; }
+
+    /// <summary>
+    /// How many A* searches hit their iteration limit.
+    /// </summary>
+    public int Capped { get; private set; }
+
+    /// <summary>
+    /// How many misses were answered by a bounded probe or an earlier exhaustive search in this pass.
+    /// </summary>
+    public int PocketAnswers { get; private set; }
 
     /// <summary>
     /// Starts a pass whose searches keep <paramref name="footprint"/> clear: tests searched with another radius are forgotten.
@@ -80,6 +90,8 @@ internal sealed class GateConnectionMemo
         _pass++;
         Asked = 0;
         Searched = 0;
+        Capped = 0;
+        PocketAnswers = 0;
     }
 
     /// <summary>
@@ -100,9 +112,17 @@ internal sealed class GateConnectionMemo
     /// <summary>
     /// Remembers the answer just searched for on <paramref name="world"/>, with the zones of <see cref="Reading"/> and their stamps there.
     /// </summary>
-    public void Put(NavWorld world, Vector3 from, Vector3 to, bool connected)
+    public void Put(NavWorld world, Vector3 from, Vector3 to, bool connected, bool searched)
     {
-        Searched++;
+        if (searched)
+        {
+            Searched++;
+
+            // Gate searches have no deadline. The only other failure is exhausting the open list.
+            if (!connected && !NavQuery.LastSearchExhaustive) Capped++;
+        }
+        else PocketAnswers++;
+
         var read = new (ZoneCoordinate, long)[Reading.Count];
         int i = 0;
         foreach (var zone in Reading)

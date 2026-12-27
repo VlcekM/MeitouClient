@@ -707,7 +707,8 @@ public sealed class NavSystem : IDisposable
     void LogSlowLabelling(NavGateRegions regions, double seconds)
     {
         Console.WriteLine($"navmesh   gate labelling took {seconds:0.0} s: {regions.Gates.Count} gate(s), {_connections.Searched} of " +
-            $"{_connections.Asked} connection tests searched");
+            $"{_connections.Asked} connection tests searched with A* ({_connections.Capped} hit the limit), " +
+            $"{_connections.PocketAnswers} answered by pockets");
     }
 
     #endregion
