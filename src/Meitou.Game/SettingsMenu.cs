@@ -982,7 +982,9 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
             "Ground parallax" or "Ground displacement (tessellation)" or "Ground trails" or "Ground normal maps" or "Ground blend" or WorldFrame.RockSmoothingSwitch
                 or WorldFrame.SimpleTerrainSwitch => "Terrain",
             "Foliage ranges" or "Foliage levels" or "Far impostors" or WorldFrame.GrassCoverSwitch or WorldFrame.NearTreeFadeSwitch
-                or "Interactive grass" => "Vegetation",
+                or "Interactive grass" or WorldFrame.ImpostorVegetationSwitch or WorldFrame.ImpostorRocksSwitch
+                or WorldFrame.ImpostorRuinsSwitch or WorldFrame.ImpostorDebrisSwitch
+                or WorldFrame.ImpostorResourcesSwitch => "Vegetation",
             WorldFrame.VolumetricHazeSwitch or "Night air" or "Night sky" or "Clouds" or "Cloud shadows" or "Cloud shadows in fog" or "High Altitude Clouds"
                 or "Fog" or "Lit dust" or WorldFrame.WetWorldSwitch => "Sky & weather",
             "Tone map and grade" or "Adaptive exposure" or "Night grading" or "Dithering" => "Colour",
@@ -1196,7 +1198,9 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
             WorldFrame.LargeFoliageRangeSlider or WorldFrame.MediumFoliageRangeSlider
                 or WorldFrame.SmallFoliageRangeSlider => SwitchOn("Foliage ranges"),
             WorldFrame.ImpostorDistanceSlider or WorldFrame.LargeImpostorDistanceSlider
-                or WorldFrame.ImpostorBudgetSlider => SwitchOn("Far impostors"),
+                or WorldFrame.ImpostorBudgetSlider or WorldFrame.ImpostorVegetationSwitch or WorldFrame.ImpostorRocksSwitch
+                or WorldFrame.ImpostorRuinsSwitch or WorldFrame.ImpostorDebrisSwitch
+                or WorldFrame.ImpostorResourcesSwitch => SwitchOn("Far impostors"),
             WorldFrame.NearTreeFadeDistanceSlider => SwitchOn(WorldFrame.NearTreeFadeSwitch),
             WorldFrame.MaterialHairSwitch or WorldFrame.MaterialClothSwitch or WorldFrame.MaterialSkinSwitch or WorldFrame.MaterialEyesSwitch
                 or WorldFrame.MaterialMetalSwitch or WorldFrame.MaterialBeadsSwitch => SwitchOn("Advanced materials"),

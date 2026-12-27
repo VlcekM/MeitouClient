@@ -41,7 +41,7 @@ public sealed partial class FoliageRenderer
     /// <summary>
     /// The crossfade band before the transition, as a share of it.
     /// </summary>
-    public const float ImpostorBand = 0.1f;
+    public const float ImpostorBand = 0.22f;
     /// <summary>
     /// How long an atlas the memory refused waits before it is asked for again, in seconds.
     /// </summary>
@@ -194,6 +194,14 @@ public sealed partial class FoliageRenderer
     /// The <c>impostors</c> switch (Enhancements): Meitou (default) draws far instances as impostors; Faithful never loads or draws one.
     /// </summary>
     public bool Impostors { get; set; } = true;
+    /// <summary>
+    /// Per-group impostor toggles and optional distance overrides (<see cref="ImpostorGroup"/>).
+    /// </summary>
+    internal ImpostorGroupSettings ImpostorGroups { get; } = new();
+    /// <summary>
+    /// Last <see cref="ImpostorGroupSettings.Revision"/> scanned by <see cref="ScanImpostors"/>.
+    /// </summary>
+    int _seenImpostorGroupRev;
     /// <summary>
     /// The transition distance (units along the ground) of meshes below the large size class (the small impostor class scales it by size).
     /// </summary>
@@ -384,8 +392,9 @@ public sealed partial class FoliageRenderer
     /// </summary>
     float TransitionFor(FoliageMeshAsset a, in ImpostorClass cls, float worldRadius, FoliageGroup? g = null)
     {
-        float t = cls.Transition(worldRadius, DistanceFor(a));
-        return !ScreenLod ? t : ScreenTransition(a.RockOf ?? a, cls, t, g);
+        var src = a.RockOf ?? a;
+        float t = cls.Transition(worldRadius, DistanceFor(src));
+        return !ScreenLod ? t : ScreenTransition(src, cls, t, g);
     }
 
     /// <summary>
@@ -393,7 +402,8 @@ public sealed partial class FoliageRenderer
     /// the mesh's mean triangle (at the coarsest level it can be drawn at) is under <see cref="ScreenLodTriPixels"/> square pixels for the group's
     /// largest instance (or the mesh's largest scale when <paramref name="g"/> is null, for residency/mip planning), but not nearer than its atlas
     /// frame can be magnified (the atlas was made for the largest instance at <paramref name="baseTransition"/>, so smaller instances of the group,
-    /// and meshes with tiny triangles, switch nearer at the same size on the screen).
+    /// and meshes with tiny triangles, switch nearer at the same size on the screen). Scales proportionally with the user's impostor distance slider
+    /// relative to its default so raising the slider pushes impostors farther back.
     /// </summary>
     float ScreenTransition(FoliageMeshAsset a, in ImpostorClass cls, float baseTransition, FoliageGroup? g)
     {
@@ -409,9 +419,10 @@ public sealed partial class FoliageRenderer
             a.ScreenKey = key;
         }
         if (!(a.ScreenPerRadian > 0)) return baseTransition;
+        float scale = DistanceFor(a) / DefaultDistanceFor(a);
         float radius = g is { BoundsReady: true, MaxRadius: > 0 } ? g.MaxRadius : a.Radius * a.Mesh.MaxScale;
-        return Math.Min(baseTransition, Math.Max(FoliageScreenLod.Transition(baseTransition, radius, a.ScreenPerRadian, a.ScreenFloor),
-            ScreenLodMinTransition));
+        return Math.Min(baseTransition, Math.Max(FoliageScreenLod.Transition(baseTransition, radius, a.ScreenPerRadian * scale, a.ScreenFloor * scale),
+            ScreenLodMinTransition * scale));
     }
 
     /// <summary>
@@ -419,6 +430,11 @@ public sealed partial class FoliageRenderer
     /// <see cref="FoliageSizes.LargeBillboard"/>), else <see cref="ImpostorDistance"/>.
     /// </summary>
     float DistanceFor(FoliageMeshAsset a) => a.HasBounds && a.LargeBillboard ? LargeImpostorDistance : ImpostorDistance;
+
+    /// <summary>
+    /// The default impostor distance corresponding to <see cref="DistanceFor"/>.
+    /// </summary>
+    static float DefaultDistanceFor(FoliageMeshAsset a) => a.HasBounds && a.LargeBillboard ? DefaultLargeImpostorDistance : DefaultImpostorDistance;
 
     /// <summary>
     /// The transition of an atlas not made yet, from the class estimated from the mesh's bounds (infinite when it has none).
@@ -431,7 +447,7 @@ public sealed partial class FoliageRenderer
     /// </summary>
     float TransitionOf(FoliageMeshAsset a, FoliageGroup? g = null)
     {
-        if (!Impostors) return float.PositiveInfinity;
+        if (!Impostors || !ImpostorGroups.Enabled((a.RockOf ?? a).ImpostorGroup)) return float.PositiveInfinity;
 
         // A rock has atlases per biome, one class for all of them (it follows from the mesh): the transition of any that is resident.
         if (a.Terrain)
@@ -461,9 +477,11 @@ public sealed partial class FoliageRenderer
             t = Math.Min(t, ShadowLod.ImpostorTransition(ready.WorldRadius, _lodTexel));   // a far cascade: the flat caster for what is small in texels
         if (!(t <= range - band)) return (r, FoliageCull.MeshPart);
         float b = t * ImpostorBand;
+        float tNear = t * (1 - FoliageCull.ImpostorTransitionJitter) - b;
+        float tFar = t * (1 + FoliageCull.ImpostorTransitionJitter);
         const float edge = 64;
         float near = ZoneDistance(zone.Zone, eye), far = ZoneFarDistance(zone, eye);
-        int parts = (near - edge < t ? FoliageCull.MeshPart : 0) | (far + edge >= t - b ? FoliageCull.ImpostorPart : 0);
+        int parts = (near - edge < tFar ? FoliageCull.MeshPart : 0) | (far + edge >= tNear ? FoliageCull.ImpostorPart : 0);
         if (parts == 0) parts = FoliageCull.MeshPart;
         return (r.WithTransition(t, b), parts);
     }
@@ -638,7 +656,7 @@ public sealed partial class FoliageRenderer
             // Atlases strictly behind the 201° off-camera pre-warm cone sort after front-cone ones and drop BehindConeExtraSkip levels.
             bool inCone = float.IsFinite(want.Front);
             float raw = inCone ? want.Front : want.Any;
-            float need = Math.Max(raw * margin, t);
+            float need = Math.Max(raw * margin, t * (1 - FoliageCull.ImpostorTransitionJitter));
             _impostorPlan.Add(new PlanItem
             {
                 Asset = a,
@@ -1079,7 +1097,8 @@ public sealed partial class FoliageRenderer
             _seenImpostorTrimGen = fb.TrimGeneration;
             _impostorInitialTrimPending = true;
         }
-        if (Impostors && (settling || gainedForward || turned || _impostorInitialTrimPending || now - _lastImpostorScan >= 1000))
+        bool groupChanged = ImpostorGroups.Revision != _seenImpostorGroupRev;
+        if (Impostors && (settling || gainedForward || turned || groupChanged || _impostorInitialTrimPending || now - _lastImpostorScan >= 1000))
             ScanImpostors(eye, settling, now);
         if (now - _lastImpostorScan < 2000 || settling)
             foreach (var a in ImpostorAssets())
@@ -1113,6 +1132,7 @@ public sealed partial class FoliageRenderer
     void ScanImpostors(Vector3 eye, bool settling, long now)
     {
         _lastImpostorScan = now;
+        _seenImpostorGroupRev = ImpostorGroups.Revision;
         _lastImpostorForward = EyeForward;
         if (!settling && !_impostorHadForward && PrewarmCone.HasForward(EyeForward))
         {
@@ -1128,7 +1148,11 @@ public sealed partial class FoliageRenderer
 
         // Bakes wait in order of how soon their zones are close: from where the eye is now or will be in a few seconds of its motion.
         var lead = settling ? Vector2.Zero : _velocity * ImpostorLookaheadSeconds;
-        if (ScreenLod) shortest = Math.Min(shortest, ScreenLodMinTransition * (1 - ImpostorBand));
+        if (ScreenLod)
+        {
+            float minScale = Math.Min(ImpostorDistance / DefaultImpostorDistance, LargeImpostorDistance / DefaultLargeImpostorDistance);
+            shortest = Math.Min(shortest, ScreenLodMinTransition * minScale * (1 - ImpostorBand));
+        }
         if (lead.Length() > MaxLookahead) lead = Vector2.Normalize(lead) * MaxLookahead;
         var soonEye = eye + new Vector3(lead.X, 0, lead.Y);
         CollectWantedImpostors(eye, soonEye, shortest);
@@ -1246,7 +1270,7 @@ public sealed partial class FoliageRenderer
         // Only meshes that can be impostors here: the group reaches beyond the transition (its range ends after it and its
         // fade band, as WithImpostor requires) and this zone has ground from the band on.
         var (range, band) = RangeOf(g);
-        if (!a.Resident || !a.HasBounds || near > range) return;
+        if (!a.Resident || !a.HasBounds || near > range || !ImpostorGroups.Enabled(a.ImpostorGroup)) return;
         if (a.Terrain)
         {
             WantRockImpostors(g, a, range, band, far, urgency, inCone);
@@ -1257,9 +1281,10 @@ public sealed partial class FoliageRenderer
         // Its own transition (the exact one once the atlas is loaded; before that estimated from the mesh's bounds, which also rules out
         // a mesh that could never have an atlas: the load would only find that out).
         float t = a.Impostor is { FramePixels: > 0 } loaded ? TransitionFor(a, loaded.Class, loaded.WorldRadius, g) : EstimatedTransition(a, g);
-        if (range - band < t || far < t * (1 - ImpostorBand)) return;
+        float minBand = t * (1 - FoliageCull.ImpostorTransitionJitter - ImpostorBand);
+        if (range - band < t || far < minBand) return;
         float scaledUrgency = g.MaxScale > 0 && a.Mesh.MaxScale > g.MaxScale
-            ? Math.Max(urgency, t * (1 - ImpostorBand)) * (a.Mesh.MaxScale / g.MaxScale)
+            ? Math.Max(urgency, minBand) * (a.Mesh.MaxScale / g.MaxScale)
             : urgency;
         RecordWantedImpostor(a, scaledUrgency, inCone);
     }
@@ -1271,9 +1296,10 @@ public sealed partial class FoliageRenderer
     {
         if (!RockImpostorsActive) return;
         float rt = EstimatedTransition(a, g);
-        if (range - band < rt || far < rt * (1 - ImpostorBand)) return;
+        float minBand = rt * (1 - FoliageCull.ImpostorTransitionJitter - ImpostorBand);
+        if (range - band < rt || far < minBand) return;
         float scaledUrgency = g.MaxScale > 0 && a.Mesh.MaxScale > g.MaxScale
-            ? Math.Max(urgency, rt * (1 - ImpostorBand)) * (a.Mesh.MaxScale / g.MaxScale)
+            ? Math.Max(urgency, minBand) * (a.Mesh.MaxScale / g.MaxScale)
             : urgency;
         PrepareRock(g, _rockTerrain!);   // returns at once when its records are already sorted and numbered for this terrain
         foreach (var (row, _, _) in g.RockSegments)

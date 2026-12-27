@@ -1764,6 +1764,7 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
             toggles.Add(SwitchToggle("range"));
             toggles.Add(WorldFrame.NearTreeFade(_foliage));
             toggles.Add(WorldFrame.GrassCover(_foliage));
+            WorldFrame.AddImpostorGroupToggles(toggles, _foliage);
             toggles.Add(SwitchToggle("grassbend"));
             toggles.Add(SwitchToggle("impostors"));
         }

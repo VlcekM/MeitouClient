@@ -1362,3 +1362,15 @@ Pause
 Scroll Lock
 Super
 Win
+
+# Per-group impostor toggles (untranslated branch strings).
+Impostor vegetation
+Impostor rocks
+Impostor ruins
+Impostor debris
+Impostor resources
+Draw distant trees, plants and bushes as baked billboards. Off: keep full 3D vegetation meshes.
+Draw distant rocks and natural formations as baked billboards. Off: keep full 3D rock meshes.
+Draw distant ruined building meshes as baked billboards. Off: keep full 3D ruin meshes.
+Draw distant debris, wrecks and scenery clutter as baked billboards. Off: keep full 3D debris meshes.
+Draw distant mineable resource nodes as baked billboards. Off: keep full 3D resource meshes.
