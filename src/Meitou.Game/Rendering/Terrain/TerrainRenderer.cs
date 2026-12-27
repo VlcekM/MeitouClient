@@ -248,7 +248,8 @@ public sealed unsafe class TerrainRenderer : IDisposable
     {
         bool normalMaps = options.Textures && options.NormalMaps && _textures is { HasBiomes: true };
         TerrainPrograms.CollectActive(_gpu, GroundRelief.ParallaxActive, GroundRelief.Quality, trails, TerrainSimpleShading.Enabled,
-            Rendering.Frame.LeanLighting.ModeFor(usesWetWorld: false), normalMaps, reliefTargets, plain, tess, wetWorld);
+            Rendering.Frame.LeanLighting.ModeFor(usesWetWorld: false), normalMaps, reliefTargets, plain, tess, wetWorld,
+            depthOnly: !GroundRelief.DisplaceActive);
     }
 
     /// <summary>
@@ -258,7 +259,8 @@ public sealed unsafe class TerrainRenderer : IDisposable
     {
         bool normalMaps = options.Textures && options.NormalMaps && _textures is { HasBiomes: true };
         TerrainPrograms.PrecompileActive(_gpu, GroundRelief.ParallaxActive, GroundRelief.Quality, trails, TerrainSimpleShading.Enabled,
-            Rendering.Frame.LeanLighting.ModeFor(usesWetWorld: false), normalMaps, reliefTargets, wetWorld);
+            Rendering.Frame.LeanLighting.ModeFor(usesWetWorld: false), normalMaps, reliefTargets, wetWorld,
+            depthOnly: !GroundRelief.DisplaceActive);
     }
 
     /// <summary>
@@ -1201,14 +1203,15 @@ public sealed unsafe class TerrainRenderer : IDisposable
         var constants = PrepareConstantsBinding();
 
         // The relief pass marches the pixels the marching part shades, into its own targets, before that part reads them.
+        bool depthOnly = ResolveInputs is { DepthOnly: true };
         bool relief = ReliefTargets is { } reliefTargets && marched is { } reliefRect
-            && RecordReliefPass(cmd, reliefTargets, reliefRect, in binding, constants);
+            && RecordReliefPass(cmd, reliefTargets, reliefRect, in binding, constants, depthOnly);
 
         _gpu.MarkStep(cmd, "terrain resolve, shading");
         cmd.BeginRendering(targets.Rendering);
         var state = DrawState.SceneDepth(targets.Formats, DrawState.Rgb) with { DepthTest = false, DepthWrite = false, Cull = CullMode.None };
         state.Record(cmd, targets);
-        PrepareResolveParts(state, targets.Formats);
+        PrepareResolveParts(state, targets.Formats, depthOnly);
         cmd.SetViewport(new PixelViewport(0, 0, targets.Width, targets.Height));
         foreach (var part in parts)
         {
@@ -1217,7 +1220,7 @@ public sealed unsafe class TerrainRenderer : IDisposable
 
             cmd.SetScissor(rect);
             var p = _programs.ResolveProgram(NormalMapsOn, part, reliefRead: relief && part != TerrainShaders.ResolvePart.Far,
-                puddles: _puddlesWanted);
+                puddles: _puddlesWanted, depthOnly: depthOnly);
             DrawOverPicture(cmd, p, state, targets.Formats, in binding, constants, "terrain resolve");
         }
         cmd.EndRendering();
@@ -1245,7 +1248,7 @@ public sealed unsafe class TerrainRenderer : IDisposable
     /// the march out. Returns true (it ran).
     /// </summary>
     bool RecordReliefPass(IGpuCommandList cmd, PassTargets reliefTargets, PixelRect rect, in FrameBinding binding,
-        (GpuSet Set, uint Offset) constants)
+        (GpuSet Set, uint Offset) constants, bool depthOnly)
     {
         var state = DrawState.For(reliefTargets.Formats, false);
         _gpu.MarkStep(cmd, "terrain relief pass");
@@ -1253,7 +1256,7 @@ public sealed unsafe class TerrainRenderer : IDisposable
         cmd.BeginRendering(reliefTargets.Rendering);
         state.Record(cmd, reliefTargets);
         cmd.SetScissor(rect);
-        DrawOverPicture(cmd, _programs.ReliefProgram(), state, reliefTargets.Formats, in binding, constants, "terrain relief pass");
+        DrawOverPicture(cmd, _programs.ReliefProgram(depthOnly), state, reliefTargets.Formats, in binding, constants, "terrain relief pass");
         cmd.EndRendering();
         cmd.EndLabel();
         cmd.Order();   // the resolve reads what the pass wrote
@@ -1267,32 +1270,32 @@ public sealed unsafe class TerrainRenderer : IDisposable
     /// seconds with a cold driver cache (#1857). The first resolve, under the loading screen, makes them all (both dry and wet-puddle variants while
     /// <see cref="_wetWorldEnabled"/> is on so rain starting never creates pipelines mid-gameplay).
     /// </summary>
-    void PrepareResolveParts(DrawState state, AttachmentFormats formats)
+    void PrepareResolveParts(DrawState state, AttachmentFormats formats, bool depthOnly)
     {
         bool march = _programs.ColourKey.March;
         bool reliefRead = march && ReliefTargets is not null;
-        _programs.PrecompileResolve(NormalMapsOn, ReliefTargets is not null, _wetWorldEnabled);
+        _programs.PrecompileResolve(NormalMapsOn, ReliefTargets is not null, _wetWorldEnabled, depthOnly);
 
         // The relief pass runs before any part that marches.
         if (march && ReliefTargets is { } relief)
-            ResolvePipeline(_programs.ReliefProgram(), DrawState.For(relief.Formats, false), relief.Formats, "terrain relief pass");
+            ResolvePipeline(_programs.ReliefProgram(depthOnly), DrawState.For(relief.Formats, false), relief.Formats, "terrain relief pass");
 
-        PrepareResolveForPuddles(state, formats, march, reliefRead, puddles: false);
-        if (_wetWorldEnabled) PrepareResolveForPuddles(state, formats, march, reliefRead, puddles: true);
+        PrepareResolveForPuddles(state, formats, march, reliefRead, puddles: false, depthOnly);
+        if (_wetWorldEnabled) PrepareResolveForPuddles(state, formats, march, reliefRead, puddles: true, depthOnly);
     }
 
     /// <summary>
     /// Builds the fullscreen resolve pipelines (Whole, and Far/Near when split) for one <paramref name="puddles"/> specialization.
     /// </summary>
-    void PrepareResolveForPuddles(DrawState state, AttachmentFormats formats, bool march, bool reliefRead, bool puddles)
+    void PrepareResolveForPuddles(DrawState state, AttachmentFormats formats, bool march, bool reliefRead, bool puddles, bool depthOnly)
     {
-        ResolvePipeline(_programs.ResolveProgram(NormalMapsOn, TerrainShaders.ResolvePart.Whole, reliefRead, puddles), state, formats,
+        ResolvePipeline(_programs.ResolveProgram(NormalMapsOn, TerrainShaders.ResolvePart.Whole, reliefRead, puddles, depthOnly), state, formats,
             "terrain resolve");
         if (!march || !TerrainResolveSplit.Enabled) return;
 
-        ResolvePipeline(_programs.ResolveProgram(NormalMapsOn, TerrainShaders.ResolvePart.Far, puddles: puddles), state, formats,
+        ResolvePipeline(_programs.ResolveProgram(NormalMapsOn, TerrainShaders.ResolvePart.Far, puddles: puddles, depthOnly: depthOnly), state, formats,
             "terrain resolve");
-        ResolvePipeline(_programs.ResolveProgram(NormalMapsOn, TerrainShaders.ResolvePart.Near, reliefRead, puddles), state, formats,
+        ResolvePipeline(_programs.ResolveProgram(NormalMapsOn, TerrainShaders.ResolvePart.Near, reliefRead, puddles, depthOnly), state, formats,
             "terrain resolve");
     }
 
@@ -1369,16 +1372,19 @@ public sealed unsafe class TerrainRenderer : IDisposable
     {
         // With the resolve's inputs (ResolveInputs) the pass also writes them, into the colour target the frame opened for it.
         bool resolve = ResolveInputs is not null;
+        bool depthOnly = ResolveInputs is { DepthOnly: true };
         var p = _programs;
         var mode = resolve ? PatchMode.PrepassResolve : PatchMode.Prepass;
+        var plainResolve = depthOnly ? p.PatchPrepassResolveDepth : p.PatchPrepassResolve;
+        var cutResolve = depthOnly ? p.PatchPrepassResolveDepthCut : p.PatchPrepassResolveCut;
 
-        RecordPatches(resolve ? p.PatchPrepassResolve : p.PatchPrepass, "terrain prepass", mode, _plainCount);
+        RecordPatches(resolve ? plainResolve : p.PatchPrepass, "terrain prepass", mode, _plainCount);
         if (_reliefCount > 0)
             RecordPatches((resolve ? p.PatchPrepassResolveTess : p.PatchPrepassTess)!, "terrain relief prepass", mode, _reliefCount, _reliefDraws);
         if (_cutCount > 0)
-            RecordPatches(resolve ? p.PatchPrepassResolveCut : p.PatchPrepassCut, "terrain prepass interior cut", mode, _cutCount, _cutDraws);
+            RecordPatches(resolve ? cutResolve : p.PatchPrepassCut, "terrain prepass interior cut", mode, _cutCount, _cutDraws);
         else
-            ResolvePatches(resolve ? p.PatchPrepassResolveCut : p.PatchPrepassCut, PatchState(_gpu.CurrentState(), mode), _gpu.CurrentTargets(),
+            ResolvePatches(resolve ? cutResolve : p.PatchPrepassCut, PatchState(_gpu.CurrentState(), mode), _gpu.CurrentTargets(),
                 "terrain prepass interior cut");
         if (_cutReliefCount > 0)
         {

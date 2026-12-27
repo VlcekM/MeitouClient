@@ -254,15 +254,27 @@ public sealed unsafe partial class PostProcess
     bool SurfaceReady => GiResolve > 0 && _giAlbedo is not null;
 
     /// <summary>
-    /// The occlusion's targets at the size this frame asks for: half the render size, or all of it at GTAO's top quality.
+    /// The occlusion's targets at the size this frame asks for (half the render size, or full at GTAO's top quality), allocated lazily while
+    /// <see cref="PostOptions.Ssao"/> is enabled and released when disabled.
     /// </summary>
     void EnsureAoSize()
     {
-        if (_occlusion.A is null) return;
+        if (!Options.Ssao)
+        {
+            if (_occlusion.A is not null) _occlusion.Release();
+            return;
+        }
 
         bool full = GtaoOn && Options.GtaoFullSize;
-        int w = full ? _width : Math.Max((_width + 1) / 2, 1);
-        int h = full ? _height : Math.Max((_height + 1) / 2, 1);
+        int hw = Math.Max((_width + 1) / 2, 1), hh = Math.Max((_height + 1) / 2, 1);
+        int w = full ? _width : hw, h = full ? _height : hh;
+        if (_occlusion.A is null)
+        {
+            using var init = Gpu.Uploads.Begin();
+            _occlusion.Allocate(init, w, h, hw, hh);
+            return;
+        }
+
         if (_occlusion.A.Width == w && _occlusion.A.Height == h) return;
 
         _occlusion.A.Texture.Dispose();   // released after the frames in flight

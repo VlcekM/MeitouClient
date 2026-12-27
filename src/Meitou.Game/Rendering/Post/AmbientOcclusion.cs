@@ -144,14 +144,26 @@ sealed class AmbientOcclusion(PostProcess post, AmbientOcclusion.SsaoPass ssao, 
     public bool MaskSkip { get; set; } = true;
 
     /// <summary>
-    /// The half-size targets, in the post targets' batch.
+    /// The occlusion targets, in the post targets' batch: <see cref="A"/> and <see cref="B"/> at <paramref name="w"/> x <paramref name="h"/>, and
+    /// <see cref="Occluders"/> at half the render size (<paramref name="hw"/> x <paramref name="hh"/>).
     /// </summary>
-    public void Allocate(IGpuUploadBatch batch, int hw, int hh)
+    public void Allocate(IGpuUploadBatch batch, int w, int h, int hw, int hh)
     {
         var aoLife = new TransientLifetime(TransientPhase.FogAndAo, TransientPhase.PostUpscale);
-        A = post.Make(batch, hw, hh, InternalFormat.Rg16F, TextureMinFilter.Linear, "post ssao", transient: aoLife);
-        B = post.Make(batch, hw, hh, InternalFormat.Rg16F, TextureMinFilter.Linear, "post ssao", transient: aoLife);
+        A = post.Make(batch, w, h, InternalFormat.Rg16F, TextureMinFilter.Linear, "post ssao", transient: aoLife);
+        B = post.Make(batch, w, h, InternalFormat.Rg16F, TextureMinFilter.Linear, "post ssao", transient: aoLife);
         Occluders = post.Make(batch, hw, hh, InternalFormat.R16F, TextureMinFilter.Nearest, "post ssao occluders", transient: aoLife);
+    }
+
+    /// <summary>
+    /// Disposes and clears the occlusion targets when ambient occlusion is disabled.
+    /// </summary>
+    public void Release()
+    {
+        A?.Texture.Dispose();
+        B?.Texture.Dispose();
+        Occluders?.Texture.Dispose();
+        Free();
     }
 
     /// <summary>

@@ -109,8 +109,8 @@ static class WorldShaderPrecompile
                 native.Add((fvs, FoliageShaders.MeshFragmentNative(true, true, groundBlend: false, lighting)));
             }
 
-            if (LeanLighting.FilterMode is var filter && filter != LightingMode.Full)
-                native.Add((FoliageGrassShaders.GrassVertexGpu(), FoliageGrassShaders.GrassFragmentGpu(filter)));
+            if (lighting != LightingMode.Full)
+                native.Add((FoliageGrassShaders.GrassVertexGpu(), FoliageGrassShaders.GrassFragmentGpu(lighting)));
 
             string ivs = ImpostorShaders.VertexNative();
             LightingMode impostorLighting = LeanLighting.ModeFor(usesWetWorld: false);
@@ -251,32 +251,43 @@ static class WorldShaderPrecompile
     }
 
     /// <summary>
-    /// Appends the active Vulkan post-processing shaders (GTAO, SSR, shafts, fog rate, layers, particles, bloom, velocity, exposure, composite).
+    /// Appends the active Vulkan post-processing shaders (only those enabled by the current <see cref="PostOptions"/>).
     /// </summary>
     static void CollectPost(WorldGpu world, List<string> compute, List<(string, string)> legacy)
     {
         if (world.Post is null) return;
 
+        var o = world.Post.Options;
         string vs = PostProcessShaders.Vertex;
         compute.Add(HizShaders.Base);
         compute.Add(HizShaders.Reduce);
-        compute.Add(MergedShaders.Velocity);
+        if (o.Upscale.Temporal) compute.Add(MergedShaders.Velocity);
         compute.Add(MergedShaders.Exposure);
-        compute.Add(LightShaftShaders.Scan);
 
-        legacy.Add((vs, GtaoShaders.Pack(true)));
-        legacy.Add((vs, GtaoShaders.DepthLevel));
-        legacy.Add((vs, GtaoShaders.Gather(true)));
-        legacy.Add((vs, GtaoShaders.Blur));
-        legacy.Add((vs, GtaoShaders.Apply));
-        legacy.Add((vs, GtaoShaders.ApplyTracedSun));
-        legacy.Add((vs, SsrShaders.March));
-        legacy.Add((vs, SsrShaders.Shade));
-        legacy.Add((vs, SsrShaders.Apply));
-        legacy.Add((vs, LightShaftShaders.Inject));
-        legacy.Add((vs, LightShaftShaders.InjectClouded));
-        legacy.Add((vs, LightShaftShaders.Resolve));
-        legacy.Add((vs, LinearLightPass.Merge));
+        if (o.Ssao && o.Gtao)
+        {
+            legacy.Add((vs, GtaoShaders.Pack(true)));
+            legacy.Add((vs, GtaoShaders.DepthLevel));
+            legacy.Add((vs, GtaoShaders.Gather(true)));
+            legacy.Add((vs, GtaoShaders.Blur));
+            legacy.Add((vs, GtaoShaders.Apply));
+            if (o.TracedSun) legacy.Add((vs, GtaoShaders.ApplyTracedSun));
+        }
+        if (o.Ssr)
+        {
+            legacy.Add((vs, SsrShaders.March));
+            legacy.Add((vs, SsrShaders.Shade));
+            legacy.Add((vs, SsrShaders.Apply));
+        }
+        if (o.LightShafts)
+        {
+            compute.Add(LightShaftShaders.Scan);
+            legacy.Add((vs, LightShaftShaders.Inject));
+            legacy.Add((vs, LightShaftShaders.InjectClouded));
+            legacy.Add((vs, LightShaftShaders.Resolve));
+        }
+        if (Sky.LightModel.Linear) legacy.Add((vs, LinearLightPass.Merge));
+
         legacy.Add((vs, PostProcessShaders.FogRateDistance));
         legacy.Add((vs, PostProcessShaders.FogRate));
         legacy.Add((vs, PostProcessShaders.LayersHalf));
@@ -289,9 +300,12 @@ static class WorldShaderPrecompile
         legacy.Add((vs, PostProcessShaders.FogShadowHalf));
         legacy.Add((vs, PostProcessShaders.LateFogShadow));
         legacy.Add((vs, PostProcessShaders.LateFogShadowAdd));
-        legacy.Add((vs, PostProcessShaders.BloomPrefilter));
-        legacy.Add((vs, PostProcessShaders.BloomDown));
-        legacy.Add((vs, PostProcessShaders.BloomUp));
+        if (o.Bloom)
+        {
+            legacy.Add((vs, PostProcessShaders.BloomPrefilter));
+            legacy.Add((vs, PostProcessShaders.BloomDown));
+            legacy.Add((vs, PostProcessShaders.BloomUp));
+        }
         legacy.Add((vs, PostProcessShaders.Composite));
     }
 }

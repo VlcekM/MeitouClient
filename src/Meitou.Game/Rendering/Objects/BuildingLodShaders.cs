@@ -677,7 +677,7 @@ static class BuildingLodShaders
                 }
             """);
         f = Literal(f, "vec3 v = normalize(uEye - vWorld);",
-            "if (groundBlend <= 0.0) discard;\n            vec3 v = normalize(uEye - vWorld);");
+            "if (groundBlend <= 0.0) { discard; return; }\n            vec3 v = normalize(uEye - vWorld);");
         string native = Gi.GiResolveShaders.WithAlbedo(NativeShaders.Port(f, NativeShaders.Map(Own), PushMembers));
         const string version = "#version 450\n";
         return version + "layout(early_fragment_tests) in;\n" + native[version.Length..];

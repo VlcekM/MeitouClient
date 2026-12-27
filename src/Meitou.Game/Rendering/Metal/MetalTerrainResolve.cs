@@ -45,8 +45,9 @@ sealed class MetalTerrainResolve(IGpuContext ctx) : IDisposable
         out PassTargets? reliefTargets, out TerrainResolveIndices inputs)
     {
         int width = scene.Width, height = scene.Height;
-        var g = Sized(ref _g, InternalFormat.Rgba32F, width, height, "terrain resolve");
-        inputs = new TerrainResolveIndices(_g.Index, Registered(ref _depth, depth), 0, 0);
+        bool depthOnly = !Terrain.GroundRelief.DisplaceActive;
+        var g = Sized(ref _g, depthOnly ? InternalFormat.R32F : InternalFormat.Rgba32F, width, height, "terrain resolve");
+        inputs = new TerrainResolveIndices(_g.Index, Registered(ref _depth, depth), 0, 0, DepthOnly: depthOnly);
         prepass = PassTargets.Of(g, depth);
         colour = scene with { Depth = default, Formats = scene.Formats with { Depth = InternalFormat.None } };
         reliefTargets = null;
@@ -68,7 +69,7 @@ sealed class MetalTerrainResolve(IGpuContext ctx) : IDisposable
     /// </summary>
     GpuTexture Sized(ref Held held, InternalFormat format, int width, int height, string name)
     {
-        if (held.Texture is { } made && made.Desc.Width == width && made.Desc.Height == height) return made;
+        if (held.Texture is { } made && made.Desc.Width == width && made.Desc.Height == height && made.Desc.Format == format) return made;
 
         Release(ref held);
         var texture = ctx.CreateTexture(new TextureDesc(format, width, height, Use: TextureUse.ColourTarget | TextureUse.Sampled, Name: name));

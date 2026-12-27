@@ -2639,7 +2639,7 @@ static partial class TerrainShaders
                     }
                     #endif
                     #ifdef RELIEF_PASS
-                    discard;   // not marched: the resolve reads nothing here
+                    { discard; return; }   // not marched: the resolve reads nothing here
                     #endif
                     // The ground side (resolveGroundSide): beside an object the relief fades out to the band's unmarched ground.
                     relief.ground *= groundSideKeep;
@@ -2653,7 +2653,11 @@ static partial class TerrainShaders
                     if (single >= 0)
                     {
                         // A map feature has one biome for its whole surface (the game builds its material for the biome at its origin).
+                        #ifdef TERRAIN_SIMPLE
+                        Surface s = biomeSimple(single, n, slope, map, colour, distance, relief);
+                        #else
                         Surface s = biome(single, n, slope, map, colour, distance, relief);
+                        #endif
                         sumA = s.albedo; sumN = s.normal; sumAbsorb = s.absorb; sumShade = s.shade; sumCliff = s.cliff; total = 1.0;
                         #if !defined(MATERIAL_BAKE) && !defined(RELIEF_PASS) && !defined(TERRAIN_NO_FEATURES)
                         if (uFeature && rockGroundBlend > 1.0 / 255.0)
@@ -2791,7 +2795,11 @@ static partial class TerrainShaders
                     uint fallback = slot4 < 254u ? slot4 : slots.x;
                     if (total <= 0.0 && pending <= 0.0 && fallback < 254u)
                     {
+                        #ifdef TERRAIN_SIMPLE
+                        Surface s = biomeSimple(int(fallback), n, slope, map, colour, distance, ReliefOut(vec2(0.0), vec2(0.0), vec2(0.0), 1.0));
+                        #else
                         Surface s = biome(int(fallback), n, slope, map, colour, distance, ReliefOut(vec2(0.0), vec2(0.0), vec2(0.0), 1.0));
+                        #endif
                         sumA = s.albedo; sumN = s.normal; sumAbsorb = s.absorb; sumShade = s.shade; sumCliff = s.cliff; total = 1.0;
                     }
                     if (total > 0.0) { albedo = sumA / total; sumN /= total; absorbance = sumAbsorb / total; reliefShade = mix(1.0, sumShade / total, nearWeight); cliffWeight = (sumCliff / total) * nearWeight; bakeTangent = sumN.rgb * 2.0 - 1.0; bakeTangent = dot(bakeTangent, bakeTangent) > 1e-8 ? normalize(bakeTangent) : vec3(0.0, 0.0, 1.0); }
@@ -2836,7 +2844,7 @@ static partial class TerrainShaders
                 else albedo = vec4(uHasMaps ? colour.rgb / 1.2 : heightTint(vWorld.y), 0.2);
             }
             #ifdef RELIEF_PASS
-            discard;   // the layers are not shaded here: nothing marched
+            { discard; return; }   // the layers are not shaded here: nothing marched
             #endif
             if (nearWeight < 1.0)
             {
@@ -3430,13 +3438,21 @@ static partial class TerrainShaders
     /// undisplaced point less the drawn one (what the material's coordinates need back) and the fragment's depth (0 stays where no patch drew).
     /// With <see cref="TerrainPrepassDepth"/> the stored depth is that same value, written by the fragment.
     /// </summary>
-    public static string PrepassResolveFragmentNative(bool interiorCut = false)
+    public static string PrepassResolveFragmentNative(bool interiorCut = false) =>
+        PrepassResolveFragmentNative(interiorCut, depthOnly: false);
+
+    /// <summary>
+    /// <see cref="PrepassResolveFragmentNative(bool)"/>; <paramref name="depthOnly"/> writes only <c>gl_FragCoord.z</c> into red (for an
+    /// <c>R32F</c> target when displacement is off and <c>vNormal - vWorld</c> is zero everywhere).
+    /// </summary>
+    internal static string PrepassResolveFragmentNative(bool interiorCut, bool depthOnly)
     {
         // The resolve keeps a pixel whose stored depth equals the z kept here (resolvePoint): the fragment's z written as the depth makes the two
         // one value, where the rasteriser's own depth may round another way.
         string ownDepth = TerrainPrepassDepth.Enabled ? "    gl_FragDepth = gl_FragCoord.z;\n" : "";
+        string value = depthOnly ? "vec4(gl_FragCoord.z, 0.0, 0.0, 0.0)" : "vec4(vNormal - vWorld, gl_FragCoord.z)";
         string text = "#version 330 core\nin vec3 vWorld;\nin vec3 vNormal;\nout vec4 fragColour;\nvoid main()\n{\n"
-            + "    fragColour = vec4(vNormal - vWorld, gl_FragCoord.z);\n" + ownDepth + "}\n";
+            + $"    fragColour = {value};\n" + ownDepth + "}\n";
 
         return Native(interiorCut ? InteriorMaskRenderer.WithCut(text) : text);
     }
@@ -3490,11 +3506,19 @@ static partial class TerrainShaders
         {
             shift = vec3(0.0); depth = 0.0;
             if (q.x < 0 || q.y < 0 || q.x >= resolveSize.x || q.y >= resolveSize.y) return vec3(0.0);
+            #ifdef RESOLVE_DEPTH_ONLY
+            float g = texelFetch(uResolveG, q, 0).r;
+            if (g == 0.0) return vec3(0.0);
+            float d = texelFetch(uResolveDepth, q, 0).r;
+            if (d != g) return vec3(0.0);
+            depth = d;
+            #else
             vec4 g = texelFetch(uResolveG, q, 0);
             if (g.w == 0.0) return vec3(0.0);
             float d = texelFetch(uResolveDepth, q, 0).r;
             if (d != g.w) return vec3(0.0);
             shift = g.xyz; depth = d;
+            #endif
             return resolveUnprojectAt(base, d);
         }
         // The step to the next pixel along an axis: to the nearer of the two neighbours that still show a patch (the other may lie across an outline), else the pixel's own depth aside.
@@ -3518,10 +3542,17 @@ static partial class TerrainShaders
     /// </summary>
     const string ResolvePrelude = """
         ivec2 resolvePixel = ivec2(gl_FragCoord.xy);
-            vec4 resolveG0 = texelFetch(uResolveG, resolvePixel, 0);
-            if (resolveG0.w == 0.0) discard;   // no patch drew here
+            #ifdef RESOLVE_DEPTH_ONLY
+            float resolveG0 = texelFetch(uResolveG, resolvePixel, 0).r;
+            if (resolveG0 == 0.0) { discard; return; }   // no patch drew here
             float resolveDepth = texelFetch(uResolveDepth, resolvePixel, 0).r;
-            if (resolveDepth != resolveG0.w) discard;   // something nearer was drawn over the patch
+            if (resolveDepth != resolveG0) { discard; return; }   // something nearer was drawn over the patch
+            #else
+            vec4 resolveG0 = texelFetch(uResolveG, resolvePixel, 0);
+            if (resolveG0.w == 0.0) { discard; return; }   // no patch drew here
+            float resolveDepth = texelFetch(uResolveDepth, resolvePixel, 0).r;
+            if (resolveDepth != resolveG0.w) { discard; return; }   // something nearer was drawn over the patch
+            #endif
             resolveSize = textureSize(uResolveDepth, 0);
             vec2 resolveInvSize2 = 2.0 / vec2(resolveSize);
             vec2 resolveClip = (vec2(resolvePixel) + 0.5) * resolveInvSize2 - 1.0;
@@ -3534,7 +3565,11 @@ static partial class TerrainShaders
             resolveColX = uResolveInverse[0] * resolveInvSize2.x;
             resolveColY = uResolveInverse[1] * resolveStepY;
             resolveBase = uResolveInverse[0] * resolveClip.x + uResolveInverse[1] * resolveClip.y + uResolveInverse[3];
+            #ifdef RESOLVE_DEPTH_ONLY
+            vec3 resolveShift = vec3(0.0);
+            #else
             vec3 resolveShift = resolveG0.xyz;
+            #endif
             vec3 resolveAt = resolveUnprojectAt(resolveBase, resolveDepth);
             vWorld = uEye + resolveAt;
             vNormal = vWorld + resolveShift;
@@ -3575,7 +3610,7 @@ static partial class TerrainShaders
     /// <see cref="Frame.LightingMode"/>.
     /// </summary>
     internal static string ResolveFragmentNative(bool march, bool? normalMaps, int? reliefQuality, bool trails, ResolvePart part, bool simple,
-        Frame.LightingMode lighting, bool reliefRead, bool rowsDown, bool feedback = false, bool puddles = true)
+        Frame.LightingMode lighting, bool reliefRead, bool rowsDown, bool feedback = false, bool puddles = true, bool depthOnly = false)
     {
         bool far = part == ResolvePart.Far;
         string f = ResolvedFragment(simple, lighting);
@@ -3585,6 +3620,7 @@ static partial class TerrainShaders
         if (rowsDown) native = Defined(native, "RESOLVE_ROWS_DOWN");
         if (feedback) native = Defined(native, "TERRAIN_FEEDBACK");
         if (!puddles) native = Defined(native, "TERRAIN_NO_PUDDLES");
+        if (depthOnly) native = Defined(native, "RESOLVE_DEPTH_ONLY");
 
         return Gi.GiResolveShaders.WithAlbedo(native);
     }
@@ -3600,13 +3636,15 @@ static partial class TerrainShaders
     /// <summary>
     /// <see cref="ReliefFragmentNative(int, bool, bool, bool, bool)"/> with an explicit <see cref="Frame.LightingMode"/>.
     /// </summary>
-    internal static string ReliefFragmentNative(int reliefQuality, bool trails, bool simple, Frame.LightingMode lighting, bool rowsDown)
+    internal static string ReliefFragmentNative(int reliefQuality, bool trails, bool simple, Frame.LightingMode lighting, bool rowsDown,
+        bool depthOnly = false)
     {
         string f = ResolvedFragment(simple, lighting);
         f = ResolvePatch(f, "out vec4 fragColour;", "layout(location = 0) out vec4 fragColour;\n        layout(location = 1) out vec4 reliefSecond;");
         f = ResolvePatch(f, "// RESOLVE_PART", ReliefReachTest);
         string feature = OfFeature(Native(Trailed(Baked(Marched(f, true)), trails)), false);
         string native = Defined(Variant(feature, normalMaps: false, reliefQuality), "RELIEF_PASS");
+        if (depthOnly) native = Defined(native, "RESOLVE_DEPTH_ONLY");
 
         return rowsDown ? Defined(native, "RESOLVE_ROWS_DOWN") : native;
     }
@@ -3615,7 +3653,7 @@ static partial class TerrainShaders
     /// The relief pass's test in the resolve's prelude: a pixel beyond the march's reach is discarded before its steps to the neighbours are read,
     /// by the condition both marches take (the cache's and the layers'), so the pass writes the same pixels (docs/render-terrain.md "Relief pass").
     /// </summary>
-    const string ReliefReachTest = "if (!(uParallax > 0.0 && length(vWorld - uEye) < uParallaxEnd)) discard;   // not marched: nothing written";
+    const string ReliefReachTest = "if (!(uParallax > 0.0 && length(vWorld - uEye) < uParallaxEnd)) { discard; return; }   // not marched: nothing written";
 
     /// <summary>
     /// <see cref="Fragment"/> with its point rebuilt per pixel (<see cref="ResolveFragmentNative(bool, bool?, int?, bool, ResolvePart, bool, bool)"/>).
@@ -3658,7 +3696,7 @@ static partial class TerrainShaders
     /// </summary>
     static string ResolvePartTest(bool far) =>
         $"bool resolveNear = uParallax > 0.0 && length(vWorld - uEye) < uParallaxEnd + {(far ? "0.0" : "1.0")};\n"
-        + $"            if ({(far ? "resolveNear" : "!resolveNear")}) discard;";
+        + $"            if ({(far ? "resolveNear" : "!resolveNear")}) {{ discard; return; }}";
 
     /// <summary>
     /// <paramref name="f"/> with its point, normal and steps rebuilt from the prepass and the scene's depth instead of the rasteriser's.

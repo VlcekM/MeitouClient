@@ -89,17 +89,25 @@ sealed class FoliageGrassStore
     public ReflectedProgram? GpuProgram { get; }
 
     /// <summary>
-    /// <see cref="GpuProgram"/> for this frame's shadow filter (<see cref="LeanLighting.FilterMode"/>), the simple one made on first use.
+    /// <see cref="GpuProgram"/> for this frame's lighting specialization (<see cref="LeanLighting.Mode"/>), each variant made on first use.
     /// </summary>
-    public ReflectedProgram ColourProgram => LeanLighting.FilterMode is var filter && filter == LightingMode.Full
-        ? GpuProgram!
-        : _simpleProgram ??= new ReflectedProgram(_gpu, Frame!, FoliageGrassShaders.GrassVertexGpu(), FoliageGrassShaders.GrassFragmentGpu(filter),
-            "foliage grass gpu simple-filter", FoliageShaders.InstanceLocation);
+    public ReflectedProgram ColourProgram
+    {
+        get
+        {
+            var mode = LeanLighting.Mode;
+            if (mode == LightingMode.Full) return GpuProgram!;
+            if (_colourPrograms.TryGetValue(mode, out var program)) return program;
+
+            return _colourPrograms[mode] = new ReflectedProgram(_gpu, Frame!, FoliageGrassShaders.GrassVertexGpu(),
+                FoliageGrassShaders.GrassFragmentGpu(mode), "foliage grass gpu" + LeanLighting.Suffix(mode), FoliageShaders.InstanceLocation);
+        }
+    }
 
     /// <summary>
-    /// The program behind <see cref="ColourProgram"/> with the simple shadow filter.
+    /// Specialized GPU blade colour programs cached by <see cref="LightingMode"/>.
     /// </summary>
-    ReflectedProgram? _simpleProgram;
+    readonly Dictionary<LightingMode, ReflectedProgram> _colourPrograms = [];
 
     /// <summary>
     /// The GPU path's blade program of the motion pass (null without the kernels).
@@ -616,7 +624,8 @@ sealed class FoliageGrassStore
     {
         Disposing = true;
         GpuProgram?.Dispose();
-        _simpleProgram?.Dispose();
+        foreach (var program in _colourPrograms.Values) program.Dispose();
+        _colourPrograms.Clear();
         MotionGpuProgram?.Dispose();
         Frame?.Dispose();
         Store.Dispose();

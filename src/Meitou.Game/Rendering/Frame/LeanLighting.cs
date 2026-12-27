@@ -109,14 +109,6 @@ public static class LeanLighting
     }
 
     /// <summary>
-    /// What the programs without variants of their own (grass) are built with while <see cref="Mode"/> has the simple filter; else
-    /// <see cref="LightingMode.Full"/>.
-    /// </summary>
-    internal static LightingMode FilterMode =>
-        (ModeFor(usesWetWorld: false) & LightingMode.SimpleShadows) != 0
-            ? LightingMode.FaithfulShadows | LightingMode.SimpleShadows : LightingMode.Full;
-
-    /// <summary>
     /// The world has no probe GI (<c>WorldGpuBuilder.ProbesWanted</c>, set before its programs are made): the lit programs are built with
     /// <c>LIGHTING_NO_PROBES</c> (<see cref="Gi.GiResolveShaders.WithAlbedo"/>), which leaves the probes' and the traced sun's lookups out. The picture
     /// is the same.
