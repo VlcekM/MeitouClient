@@ -4718,7 +4718,11 @@ indoor build permission become the player's, every door is opened (`FUN_14029704
 their contents, beds, dummies) and seats go, occupants let out first; its loose-item slots go with the items lying in them; the
 renderer, navmesh and lamps lay it out without its interior layout (`BuildingPlacement.WithoutInterior`: `FixtureRegistry.PublishedEmptied`,
 or a bought ruin's site placement). The pieces of its residents' camp standing on it (as a Hub squatters' ruin's campfire and camp beds) and
-the camp's debris round it go too, the camp's pieces beside it when the town unloads, and a town never lays one round the player's buildings ([nest debris](formats/zones.md#nest-debris-and-loot), #857). Every squad living in it (engine reading: the original takes the owner faction's, whose town
+the camp's debris round it go too, the camp's pieces beside it when the town unloads, and a town never lays one round the player's buildings
+([nest debris](formats/zones.md#nest-debris-and-loot), #857). What an earlier owner built in or on a house and left there when it went back to
+its city (sold back or reclaimed) becomes the buyer's with it, whoever owns it (`PropertyTransfers.GiveContents`; an admin-placed house too, and a house a code mod takes over;
+furniture an admin placed there can be used but not dismantled, as before),
+and so does the house's rebuild site. Every squad living in it (engine reading: the original takes the owner faction's, whose town
 housed them) is left without a home and its members leave on a patrol at once: the original looks for another building of the town for sale,
 but its finder never holds a house ([what it does](game/ui-screens.md#selected-building)). Only the code mods' takeover and ruin
 ([modding](modding.md)) give the squad another house of its town for sale. Their town never houses residents in a building the player owns (`ResidentHomes.Assign`, `AiSystem.AssignHome`), so nobody

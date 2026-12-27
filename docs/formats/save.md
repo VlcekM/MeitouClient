@@ -111,6 +111,8 @@ GAMESTATE_BUILDING `<id>-S23` carrying `name`, `owner faction ID`, `floornum`, `
 The list is not always the position's zone: a vanilla save listed a building in the zone of its id (20.32) while it stood in 20.33 (**Observed**,
 #493). Meitou writes each site in its position's zone and drops its entry from any other; on load a copy outside the position's zone loses
 to one inside it.
+A site of a faction no player plays (what stands in a house sold back to its city) keeps the player's `owner faction ID` and names its owner in
+the string `meitou site owner`; without the key it is the player's.
 **Observed**, native 1.0.68 authored-fixture load/save: an outdoor player placement's raw instance Y is a terrain offset (0 places it on
 the ground), while `world Y pos` is absolute; supplying the terrain height in both fields doubles its loaded height.
 Indoors, `player furniture Y offset` is child world Y minus the parent's origin Y (**Verified**, native writer; **Observed**, 185 saved

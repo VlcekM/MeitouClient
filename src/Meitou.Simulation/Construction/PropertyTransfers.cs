@@ -438,9 +438,7 @@ static class PropertyTransfers
         {
             if (site.Owner != from || world.Players.Locked(site.Id)) continue;
 
-            site.Owner = to;
-            world.Players.Exchange.ForgetSite(site);
-            world.Fixtures.GiveFixtures(site.Id, to);
+            GiveSite(world, site, to);
             extraIds.Add(site.Id);
             movedExtras = true;
         }
@@ -474,10 +472,7 @@ static class PropertyTransfers
                 site.ExpiryGameHours = 0;
             }
 
-            site.Owner = to;
-            world.Players.Reclaims.ForgetDeed(site.Id);
-            world.Players.Exchange.ForgetSite(site);
-            world.Fixtures.GiveFixtures(site.Id, to);
+            GiveSite(world, site, to);
         }
 
         foreach (var rock in scope.Rocks) rock.Owner = to;
@@ -490,6 +485,35 @@ static class PropertyTransfers
 
         ForgetHomes(world, ids);
         world.Buildings.Changed();
+    }
+
+    /// <summary>
+    /// Gives every site standing in or on house <paramref name="building"/> to <paramref name="buyer"/>, whoever owned it: a city sells a house
+    /// with what an earlier owner built in it (docs/simulation.md "Town house purchases").
+    /// </summary>
+    internal static void GiveContents(World world, string building, int buyer)
+    {
+        var sites = PropertyScope.ContentsOf(world, building).Where(s => s.Owner != buyer).ToList();
+        if (sites.Count == 0) return;
+
+        var ids = sites.Select(s => s.Id).ToHashSet(StringComparer.Ordinal);
+        foreach (int owner in sites.Select(s => s.Owner).Distinct()) CloseWindows(world, owner, ids);
+        foreach (var site in sites) GiveSite(world, site, buyer);
+
+        ForgetHomes(world, ids);
+        world.Buildings.Changed();
+    }
+
+    /// <summary>
+    /// The one way a site given away changes its owner; never set <see cref="BuildSite.Owner"/> alone there: its fixtures go along, and a deed or an
+    /// offer of it is void. The caller closes the giver's windows and has the homes looked for again.
+    /// </summary>
+    static void GiveSite(World world, BuildSite site, int to)
+    {
+        site.Owner = to;
+        world.Players.Reclaims.ForgetDeed(site.Id);
+        world.Players.Exchange.ForgetSite(site);
+        world.Fixtures.GiveFixtures(site.Id, to);
     }
 
     /// <summary>
