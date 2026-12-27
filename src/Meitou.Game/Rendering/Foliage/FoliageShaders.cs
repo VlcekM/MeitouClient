@@ -786,7 +786,10 @@ static class FoliageShaders
             h ^= h >> 16u;
             h *= 0x7FEB352Du;
             h ^= h >> 15u;
-            return (float(h & 0xFFFFu) * (1.0 / 32767.5) - 1.0) * 0.12;
+
+            // The caller's precise does not reach into this function. Keep the multiply and subtract separate as in FoliageCull.TransitionJitter.
+            precise float offset = (float(h & 0xFFFFu) * (1.0 / 32767.5) - 1.0) * 0.12;
+            return offset;
         }
         // Whether the sphere's X/Z square overlaps one of the interior masks' boxes (mode.w of them).
         bool InInterior(vec4 sphere)
