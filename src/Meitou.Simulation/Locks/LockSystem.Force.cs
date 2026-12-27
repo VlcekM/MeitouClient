@@ -45,8 +45,8 @@ public sealed partial class LockSystem
     /// </summary>
     void ForceInput(World world, ForceLockOrder order)
     {
-        if (world.Fixtures.Find(order.Fixture) is not { } fixture || fixture.Lock is not { EffectivelyLocked: true } || order.Force == LockForce.Smash
-                && fixture.Kind != FixtureKind.Door)
+        if (world.Fixtures.Find(order.Fixture) is not { } fixture || fixture.Lock is not { EffectivelyLocked: true }
+            || world.Offline.Frozen(fixture.Owner) || order.Force == LockForce.Smash && fixture.Kind != FixtureKind.Door)
             return;
 
         if (fixture.Kind == FixtureKind.Door && fixture.DoorBroken) return;
@@ -104,8 +104,8 @@ public sealed partial class LockSystem
         foreach (int s in table.Slots(ColdColumn.ForcingLock))
         {
             if (!next[s].Alive || table.Cold(s) is not { ForcingLock: { } id } c) continue;
-            if (world.Fixtures.Find(id) is not { } f || f.Lock is not { EffectivelyLocked: true } || f.Kind == FixtureKind.Door && f.DoorBroken
-                    || c.Medical is { Incapacitated: true } || !c.CarriedBy.IsNone
+            if (world.Fixtures.Find(id) is not { } f || f.Lock is not { EffectivelyLocked: true } || world.Offline.Frozen(f.Owner)
+                    || f.Kind == FixtureKind.Door && f.DoorBroken || c.Medical is { Incapacitated: true } || !c.CarriedBy.IsNone
                     || c.IsImprisoned && !PrisonerReaches(world, c, f, next[s].Position))
             {
                 c.ForcingLock = null;
