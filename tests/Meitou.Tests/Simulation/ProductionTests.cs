@@ -925,6 +925,37 @@ public class ProductionTests
                 $"operating {cold.Operating} at {cold.OperateSite}, growth {farm.Farm!.Growth}");
     }
 
+    /// <summary>
+    /// Jobs farm (empty input) then well, separated by distance: when the well yields water and the higher-priority farm job takes over, the
+    /// operator starts fetching at the well right away instead of walking empty-handed to the farm first (#4038).
+    /// </summary>
+    [Fact]
+    public void An_operator_switching_to_an_empty_machine_fetches_its_input_before_walking_there()
+    {
+        using var rig = new Rig(Database(), Constants, [Farm, Well], spacing: 100);
+        var worker = rig.Add(1, StatsEnumerated.Labouring, Unit);
+        rig.World.RunTick();
+        rig.World.Commands.Enqueue(new AddJob([worker], Data.Gameplay.Ai.TaskType.OperateMachinery, rig.Sites[0]) { Tick = rig.World.Tick });
+        rig.World.Commands.Enqueue(new AddJob([worker], Data.Gameplay.Ai.TaskType.OperateMachinery, rig.Sites[1]) { Tick = rig.World.Tick });
+        var cold = rig.World.Characters.Cold(worker.Slot)!;
+        bool fetchedAtWell = false;
+        for (int t = 0; t < 15000 && rig.Machine(0).Inputs[0].Count == 0; t++)
+        {
+            rig.World.RunTick();
+            float x = rig.World.Characters.Next[worker.Slot].Position.X;
+            if (!fetchedAtWell && cold.OperateSite == rig.Sites[0] && cold.HaulSite == rig.Sites[1] && cold.HaulFetch == Water)
+            {
+                Assert.True(x > At.X + 50, $"fetch started at x={x} instead of near the well ({At.X + 100})");
+                fetchedAtWell = true;
+            }
+
+            Assert.False(x < At.X + 20 && rig.Count(worker, Water) == 0, $"reached empty farm at x={x} empty-handed");
+        }
+
+        Assert.True(fetchedAtWell && rig.Machine(0).Inputs[0].Count > 0,
+                $"fetchedAtWell={fetchedAtWell}, farm input={rig.Machine(0).Inputs[0].Count}");
+    }
+
     #endregion
     #region Benches, wells and blueprints
     #endregion

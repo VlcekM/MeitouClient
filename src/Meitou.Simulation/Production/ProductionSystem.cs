@@ -1529,6 +1529,10 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
         {
             Go(cold, carryInto, null);
         }
+        else if (FetchBeforeWalk(world, cold, n.Position, site, m, autoHaul))
+        {
+            // FetchBeforeWalk set HaulSite/HaulFetch; Schedule walks to the source (or SlowWorld picks up immediately if already there).
+        }
         else if (TryOwnSpot(world, slot, site, m, out var spot, out bool registered, claim: true))
         {
             if (!AtWork(world, slot, in n, cold, site, m, in spot)) WalkToSite(ref n, cold, site, spot.At);
