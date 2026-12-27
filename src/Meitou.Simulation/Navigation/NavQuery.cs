@@ -67,6 +67,35 @@ internal readonly record struct NavKeyRange(long Start, int Length)
 
         return false;
     }
+
+    /// <summary>
+    /// Sorts <paramref name="keys"/> in place and coalesces contiguous runs into non-overlapping ranges using <paramref name="scratch"/>.
+    /// </summary>
+    public static NavKeyRange[] Coalesce(Span<long> keys, List<NavKeyRange> scratch)
+    {
+        if (keys.Length == 0) return [];
+
+        keys.Sort();
+        scratch.Clear();
+        long runStart = keys[0];
+        int runLength = 1;
+        for (int i = 1; i < keys.Length; i++)
+        {
+            long key = keys[i];
+            if (key == runStart + runLength && runLength < int.MaxValue)
+            {
+                runLength++;
+                continue;
+            }
+
+            scratch.Add(new NavKeyRange(runStart, runLength));
+            runStart = key;
+            runLength = 1;
+        }
+
+        scratch.Add(new NavKeyRange(runStart, runLength));
+        return [.. scratch];
+    }
 }
 
 /// <summary>
@@ -552,28 +581,7 @@ public sealed class NavQuery(NavWorld world, NavDoors? doors = null)
             if (node.Closed) keys[index++] = node.Ref.Key;
         }
 
-        Array.Sort(keys, 0, count);
-
-        var ranges = s.ReachedRanges;
-        ranges.Clear();
-        long runStart = keys[0];
-        int runLength = 1;
-        for (int i = 1; i < count; i++)
-        {
-            long key = keys[i];
-            if (key == runStart + runLength && runLength < int.MaxValue)
-            {
-                runLength++;
-                continue;
-            }
-
-            ranges.Add(new NavKeyRange(runStart, runLength));
-            runStart = key;
-            runLength = 1;
-        }
-
-        ranges.Add(new NavKeyRange(runStart, runLength));
-        return [.. ranges];
+        return NavKeyRange.Coalesce(keys.AsSpan(0, count), s.ReachedRanges);
     }
 
     /// <summary>
