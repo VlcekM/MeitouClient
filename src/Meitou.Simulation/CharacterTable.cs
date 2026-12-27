@@ -1746,14 +1746,12 @@ public sealed class CharacterCold
     public bool KnockoutHeard { get; set; }
 
     /// <summary>
-    /// Extra stealth knock-out attempts queued by repeated clicks during a swing (<see cref="CharacterTask.StealthKo"/>), rolled on consecutive
-    /// ticks after the swing lands. Runtime only; hashed while non-zero.
+    /// Unused; retained for 0.51.0 public API compatibility.
     /// </summary>
     public int KnockoutExtra { get; set; }
 
     /// <summary>
-    /// Whether a strike in the current stealth knock-out burst missed while retaliation was deferred for remaining <see cref="KnockoutExtra"/>
-    /// attempts. Runtime only; hashed while set.
+    /// Unused; retained for 0.51.0 public API compatibility.
     /// </summary>
     public bool KnockoutMissed { get; set; }
 
@@ -3869,12 +3867,7 @@ public sealed class CharacterTable
             hasher.Add(k.CarryTarget);
             hasher.Add(k.LiftTime);
             hasher.Add((int)resume);
-            if (c.Task == (byte)CharacterTask.StealthKo)
-            {
-                hasher.Add(k.KnockoutHeard);
-                if (k.KnockoutExtra != 0) hasher.Add(0x4B6F4578 ^ k.KnockoutExtra);
-                if (k.KnockoutMissed) hasher.Add(0x4B6F4D73);
-            }
+            if (c.Task == (byte)CharacterTask.StealthKo) hasher.Add(k.KnockoutHeard);
             if (k.Kidnapping) hasher.Add(0x4B69646E);
             if (k.Snatching) hasher.Add(0x536E6174);
             if (k.AdminLift) hasher.Add(0x41646D4C);
