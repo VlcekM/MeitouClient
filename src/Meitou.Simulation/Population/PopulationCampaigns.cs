@@ -770,8 +770,10 @@ public sealed partial class PopulationSystem : IStateHashed
     bool WorldStatesPass(World world, CampaignData c, CampaignTown target)
     {
         int player = PlayerFactionAt(world, target);
+        bool clanRaid = player >= 0 && c.IsHostile && world.Players.Mode == PlayerMode.FreeClans;
+
         foreach (var (state, value) in c.WorldStates)
-            if (!IWorldStates.Passes(States, _data.Db, state, value ? 1 : 0, player)) return false;
+            if (!IWorldStates.Passes(States, _data.Db, state, value ? 1 : 0, player, clanRaid)) return false;
 
         if (c.SpecialLeaders.Count == 0) return true;
 

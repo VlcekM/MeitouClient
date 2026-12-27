@@ -36,10 +36,18 @@ public interface IWorldStates
         Passes(states, db, worldStateId, v0, -1);
 
     /// <summary>
-    /// The entry above for a talk with someone of the human faction <paramref name="playerFaction"/> (-1: with none).
+    /// A dialogue or campaign check for a human faction. Clan raids also scope player involvement to the target.
     /// </summary>
-    internal static bool Passes(IWorldStates states, GameDatabase db, string worldStateId, int v0, int playerFaction) =>
-        db.Find(worldStateId) is not { Type: FcsRecordType.WorldEventState } || states.IsTrue(worldStateId, playerFaction) == (v0 == 1);
+    internal static bool Passes(IWorldStates states, GameDatabase db, string worldStateId, int v0, int playerFaction, bool clanRaid = false)
+    {
+        if (db.Find(worldStateId) is not { Type: FcsRecordType.WorldEventState }) return true;
+
+        bool holds = clanRaid && states is WorldStates live
+            ? live.IsTrue(worldStateId, playerFaction, true)
+            : states.IsTrue(worldStateId, playerFaction);
+
+        return holds == (v0 == 1);
+    }
 
     /// <summary>
     /// The answer of <see cref="None"/>: no state holds.

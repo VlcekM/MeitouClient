@@ -1101,7 +1101,8 @@ public sealed partial class CombatSystem : IProjectileSource
         // no hit).
         if (death && shooterAlive) medical.DeathCharged = true;
         if (shooterAlive) Deeds?.Blow(world, p.Shooter, v, medical.Incapacitated, death, bolt: true, aimed: intended);
-        if (death && world.Uniques.RecordOf(world.Characters.IdOf(v)) is { } unique) world.Uniques.Died(unique, p.ShooterIsPlayer, dc.Faction);
+        if (death && world.Uniques.RecordOf(world.Characters.IdOf(v)) is { } unique)
+            world.Uniques.Died(unique, p.ShooterIsPlayer, dc.Faction, p.ShooterFaction);
         if (death && world.Luckyren) dc.Burst = new Vector2(p.Direction.X, p.Direction.Z);
     }
 
