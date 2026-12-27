@@ -1068,10 +1068,12 @@ as it stands, with no creation (a binding from an earlier session still wins);
 replying with the `Welcome`. A client not seated within `JoinTimeout` (15 s outside recovery) of its proof is rejected. With `HubSettings.MaxPlayers` above 0 (`--max-players`, the Host window's *Max players*, at most `MostPlayers` 200), a client other than the host's is rejected
 ("the server is full") when that many other players (members seated, waiting for recovery or with a seat requested) are already in, its own identity left out: a reconnect
 takes its seat back while its dropped connection still holds it, and two new players in one pump cannot both take the last place. The replica shows the refusal and does not
-retry. The game caps connections before hello at the player limit (200 when unset) plus the queue limit and 16 handshake slots.
+retry. With a player limit the hub caps all connections at that limit plus the queue limit and 16 handshake slots.
+With no player limit the hub allows up to 200 unseated connections plus the queue limit and 16 handshake slots.
+UDP and Steam omit their total connection caps in that mode.
 TCP, UDP and Steam each hold at most 128 pending accepts. Each hub pump takes at most 128. Message queues hold at most
 8,192 messages even when empty messages cost no byte budget. TCP starts a reader only when accepted by the hub and gives
-a partially received message 60 seconds to finish. Steam allows 16 MiB of queued incoming messages and at most 716 links.
+a partially received message 60 seconds to finish. Steam allows 16 MiB of queued incoming messages and, on capped servers, at most 716 links.
 `HubSettings.Mode` (`--player-mode`) puts the roster in a mode before the first join while the host holds
 the only seat. A new world (a load, a new game) keeps every connection and sends each client back to joining with its join timeout restarted (`HubClient.JoiningSince`; the
 timeout counts from the proof otherwise, which for a long-lived client has long passed): the identity finds the faction it is bound to in the loaded save's `meitou-factions` sidecar (the

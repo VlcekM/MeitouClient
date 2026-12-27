@@ -228,7 +228,7 @@ sealed unsafe class SteamNetwork : IDisposable
     void Accept(uint handle, uint listenSocket, byte* info)
     {
         if (!_listeners.TryGetValue(listenSocket, out var listener) || listener.Full
-            || _connections.Count >= Simulation.Replication.Hub.HubSettings.ConnectionLimit
+            || (!listener.UnlimitedPlayers && _connections.Count >= Simulation.Replication.Hub.HubSettings.ConnectionLimit)
             || _sockets.AcceptConnection(handle) != SteamSockets.ResultOk)
         {
             _sockets.CloseConnection(handle, linger: false);

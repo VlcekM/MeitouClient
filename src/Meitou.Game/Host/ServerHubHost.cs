@@ -141,8 +141,7 @@ sealed class ServerHubHost : IDisposable
 
         double joinRate = options.JoinRate ?? (dedicated ? HubSettings.DefaultJoinRate : 0);
         int maxQueue = options.MaxQueue ?? (dedicated || options.MaxPlayers > 0 ? HubSettings.DefaultMaxQueue : 0);
-        int seats = options.MaxPlayers > 0 ? options.MaxPlayers : HubSettings.MostPlayers;
-        int maxClients = seats + Math.Max(0, maxQueue) + HubSettings.HandshakeSlots;
+        int pending = maxQueue + HubSettings.HandshakeSlots;
         string? password = ResolveServerPassword(options);
         _identity = new ServerIdentity(options, parity, password is { Length: > 0 });
         if (dedicated) _alerts = DiscordAlerts.Start(options, _identity.Info.Name);
@@ -166,7 +165,8 @@ sealed class ServerHubHost : IDisposable
             ChannelsFile = _database is null ? ServerFiles.Channels : ServerFiles.Database,
             PlayerChatChannels = options.PlayerChatChannels,
             GlobalChatOptOut = options.GlobalChatOptOut,
-            MaxClients = maxClients,
+            MaxClients = options.MaxPlayers > 0 ? options.MaxPlayers + pending : 0,
+            MaxUnseated = options.MaxPlayers > 0 ? 0 : HubSettings.MostPlayers + pending,
             MaxPlayers = options.MaxPlayers,
             JoinRate = joinRate,
             MaxQueue = maxQueue,
@@ -217,10 +217,15 @@ sealed class ServerHubHost : IDisposable
     /// </summary>
     static IListener OpenListenerOn(GameOptions options, int port)
     {
-        if (!SteamTransports.Wanted(options)) return Transports.Listen(options.EffectiveTransport, port, ListenBind(options));
+        if (!SteamTransports.Wanted(options))
+        {
+            var udp = options.MaxPlayers > 0 ? null : new UdpOptions { MaxConnections = 0 };
+            return Transports.Listen(options.EffectiveTransport, port, ListenBind(options), udp);
+        }
 
         var steam = SteamTransports.Listen(port, out string? problem)
             ?? throw new ListenFailedException("hub", $"Steam refused port {port}: {problem}");
+        steam.UnlimitedPlayers = options.MaxPlayers <= 0;
         if (!options.StopWithHost) return steam;
 
         try

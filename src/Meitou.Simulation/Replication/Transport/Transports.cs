@@ -87,7 +87,13 @@ public static class Transports
     /// <c>--listen-bind</c>).
     /// </summary>
     public static IListener Listen(TransportKind kind, int port, IPAddress? bind) =>
-        kind == TransportKind.Udp ? new UdpServerListener(port, null, bind) : new TcpServerListener(port, null, bind);
+        Listen(kind, port, bind, null);
+
+    /// <summary>
+    /// Opens the server listener with the host's UDP connection policy.
+    /// </summary>
+    internal static IListener Listen(TransportKind kind, int port, IPAddress? bind, UdpOptions? udp) =>
+        kind == TransportKind.Udp ? new UdpServerListener(port, udp, bind) : new TcpServerListener(port, null, bind);
 
     /// <summary>
     /// The one way to read a listener's bind address: null for every address (none given, <c>0.0.0.0</c> or <c>::</c>), an IPv4-mapped IPv6 address

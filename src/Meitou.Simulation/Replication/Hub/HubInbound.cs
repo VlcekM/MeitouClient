@@ -42,19 +42,27 @@ sealed class HubInbound(HubSettings settings, HubStats stats, CommandWire wire, 
     IReadOnlyList<HubClient> _clients = [];
 
     /// <summary>
-    /// Takes the connections that were made since the last pump; one beyond <see cref="HubSettings.MaxClients"/> is refused and closed.
+    /// Accepts a batch within the total or pending connection budget. Count unseated clients only once, on the first arrival.
     /// </summary>
     public void Accept(IListener listener, List<HubClient> clients)
     {
+        int remaining = settings.MaxClients > 0 ? settings.MaxClients - clients.Count : int.MaxValue;
         for (int i = 0; i < IListener.MaxPending && listener.TryAccept(out var connection); i++)
         {
-            if (settings.MaxClients > 0 && clients.Count >= settings.MaxClients)
+            if (i == 0 && settings.MaxUnseated > 0)
+            {
+                int pending = clients.Count(c => c.Seat is null);
+                remaining = Math.Min(remaining, settings.MaxUnseated - pending);
+            }
+
+            if (remaining <= 0)
             {
                 connection.Close(HubProtocol.ServerFullRefusal);
                 connection.Dispose();
                 continue;
             }
 
+            remaining--;
             clients.Add(new HubClient(connection));
         }
     }

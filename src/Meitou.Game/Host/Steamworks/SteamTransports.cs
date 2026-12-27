@@ -29,7 +29,7 @@ static class SteamTransports
     /// Listens on virtual port <paramref name="virtualPort"/> of the signed-in user; null, with <paramref name="problem"/>, when Steam is not available or
     /// refuses.
     /// </summary>
-    public static IListener? Listen(int virtualPort, out string? problem)
+    public static SteamP2PListener? Listen(int virtualPort, out string? problem)
     {
         var runtime = Online(out problem);
         if (runtime is null) return null;

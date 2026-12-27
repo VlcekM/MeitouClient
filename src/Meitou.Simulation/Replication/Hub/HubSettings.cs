@@ -36,7 +36,12 @@ public sealed record HubSettings
     public int MaxClients { get; init; } = ConnectionLimit;
 
     /// <summary>
-    /// Transport ceiling for the largest supported roster, login queue and clients still proving their identity.
+    /// Bounds unfinished logins on servers without a player cap. Zero disables this separate check.
+    /// </summary>
+    internal int MaxUnseated { get; init; }
+
+    /// <summary>
+    /// Default transport ceiling for the largest configurable roster, queue and handshakes.
     /// </summary>
     internal const int ConnectionLimit = MostPlayers + MostQueue + HandshakeSlots;
 

@@ -36,6 +36,11 @@ sealed class SteamP2PListener : IListener
     public string Endpoint { get; }
 
     /// <summary>
+    /// Whether the hub limits only unfinished logins, leaving seated players uncapped.
+    /// </summary>
+    internal volatile bool UnlimitedPlayers;
+
+    /// <summary>
     /// Whether a new connection can wait for the hub to take it.
     /// </summary>
     internal bool Full => _waiting.Count >= IListener.MaxPending;
