@@ -531,12 +531,13 @@ public sealed partial class ProductionSystem
 
     /// <summary>
     /// Whether a town machine site is a layout object's or camp building's that is gone: no longer in its house's layouts or standing camps
-    /// (another record or place under its id), or its house is a ruin or bought.
+    /// (another record or place under its id), or its house is a ruin or bought; or a building's that a replaced town's swap made another one
+    /// (<see cref="Data.World.TownSwaps"/>).
     /// </summary>
     bool IsPieceGone(World world, string id, BuildSite site)
     {
         string key = id[TownWorkPrefix.Length..];
-        if (TownBuildingOf(key) is not null) return false;
+        if (TownBuildingOf(key) is { } stands) return stands.Building.BuildingId != site.Record;
         if (TownPieceOf(key) is { } found)
             return found.Piece.RecordId != site.Record || found.Piece.Position != site.Position || world.Fixtures.IsDestroyed(found.House)
                 || world.Fixtures.IsEmptied(found.House.Key);

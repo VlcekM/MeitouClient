@@ -124,8 +124,14 @@ public static class ResidentRuins
     /// </summary>
     static void OwnFurniture(GameDatabase db, WorldLevelData levels, TownBuilding b, SquadTemplate t)
     {
-        if (levels.FurnitureOwners is { } owners && t.Faction is { } id && db.Find(id) is { Type: Fcs.FcsRecordType.Faction }) owners[b.Key] = id;
+        if (levels.FurnitureOwners is { } owners && FurnitureOwner(db, t) is { } id) owners[b.Key] = id;
     }
+
+    /// <summary>
+    /// The faction whose building swaps the furniture of a home of <paramref name="t"/> takes; null when the template names none, so the town's do.
+    /// </summary>
+    internal static string? FurnitureOwner(GameDatabase db, SquadTemplate t) =>
+        t.Faction is { } id && db.Find(id) is { Type: Fcs.FcsRecordType.Faction } ? id : null;
 
     /// <summary>
     /// A town building nobody is housed in carries no template, whatever its level state names. A housing candidate whose level state names a

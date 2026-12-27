@@ -919,7 +919,8 @@ zone on replicas. The server keeps the complete registry. Outpost metadata, fact
 **Verified** over local TCP with a Wanderer start and player campfires in zones 21.32, 22.32 and 23.32. From 20.32 the replica's
 `world` query found the first two. Moving the view east one zone included the third and returning dropped it. The server held all three.
 
-**Town interiors.** `TownChanges` tracks the composed `EmptiedHouses` and `Ruins` lists by reference. Entering a zone can bring a purchased or
+**Town interiors.** `TownChanges` tracks the composed `EmptiedHouses` and `Ruins` lists by reference. `Ruins` also has the buildings of replaced towns
+(protocol 143: `Swapped`, `Gone`, and the placement's `FurnitureOwner`). Entering a zone can bring a purchased or
 remodelled house into view while the global revisions stay unchanged. The renderer must then remove the old layout's furniture, including beds
 that have no matching fixture on the server.
 

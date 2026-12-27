@@ -151,7 +151,10 @@ public static class TownMachineSave
         return (building, m) =>
         {
             instances ??= Instances(save);
-            if (instances.TryGetValue(building.Key, out var placed)) Restore(m, placed, factory, production, noteOwners, factions);
+            if (!instances.TryGetValue(building.Key, out var placed)) return;
+
+            // Another BUILDING's state (a replaced town's swap) is not this one's.
+            if (placed.Instance.Target == building.BuildingId) Restore(m, placed, factory, production, noteOwners, factions);
         };
     }
 

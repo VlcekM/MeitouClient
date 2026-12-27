@@ -994,12 +994,13 @@ public sealed partial class FixtureRegistry
     /// A town replaced (docs/game/factions-squads-towns.md "Town overrides"): its buildings that are no human faction's go back to their level owner
     /// under the town's new faction. Those in the town's own zone also lose their saved state, as the original drops it from the zone file
     /// (<c>FUN_1409fe340</c>): they are registered again as the level has them (locks, doors, contents), and a held character is bound to its cage or
-    /// bed again. The replacement's homes in every zone are furnished anew (<see cref="IsRebuilt"/>). A town not registered yet takes all of that
-    /// when it is.
+    /// bed again. Before that its new faction's building swaps are taken (<see cref="SwapBuildings"/>). The replacement's homes in every zone are
+    /// furnished anew (<see cref="IsRebuilt"/>). A town not registered yet takes all of that when it is.
     /// </summary>
     public void TownReplaced(World world, PopulationData data, int site)
     {
         var town = data.Sites[site];
+        var swapped = SwapBuildings(world, data, site, reset: true);
         var reset = town.Buildings
             .Where(b => b.Zone == town.Zone && !HumanOwned(data, site, b, world))
             .Select(b => b.Key)
@@ -1008,6 +1009,7 @@ public sealed partial class FixtureRegistry
         foreach (string key in rebuilt) MarkRebuilt(key);
         var relaid = reset
             .Union(rebuilt)
+            .Union(swapped)
             .ToHashSet(StringComparer.Ordinal);
         RelayTown(world, data, site, relaid);
         ApplyTownRuins(world, data, site, reset, housed: true);
@@ -1027,14 +1029,8 @@ public sealed partial class FixtureRegistry
     /// </summary>
     HashSet<string> HousedHomes(World world, PopulationData data, int site)
     {
-        var town = data.Sites[site];
-        int factionIndex = data.FactionOfSite(site);
-        var faction = factionIndex >= 0 ? data.FactionRecord(factionIndex) : null;
-        string? playerId = data.PlayerFaction >= 0 ? data.FactionRecord(data.PlayerFaction).Id : null;
-        int player = data.PlayerFactionOf(world);
         var players = data.PlayerOwnedIn(world, site);
-        var homes = ResidentRuins.HomeTemplates(data.Db, town.Town, faction, town.Buildings, playerId, players, data.ResidentAdmit(site, player));
-        return homes.Keys
+        return HomesIn(world, data, site, data.Sites[site].Buildings).Keys
             .Where(key => !players.Contains(key))
             .ToHashSet(StringComparer.Ordinal);
     }

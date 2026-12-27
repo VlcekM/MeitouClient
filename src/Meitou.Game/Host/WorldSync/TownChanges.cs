@@ -104,7 +104,7 @@ sealed class TownChanges(GameHost host)
 
     #region Ruins
 
-    // The town buildings a town override ruined or stood up again, or that were laid out afresh (WorldSnapshot.Ruins,
+    // The town buildings a town override ruined, stood up again, swapped or took away, or that were laid out afresh (WorldSnapshot.Ruins,
     // docs/game/buildings-production.md "Ruined by residents", docs/game/factions-squads-towns.md "Town residents"): each replaces its level
     // placement in the renderer's runtime placements, the navmesh overlay and the lamps, by its key, with BuildingPlacement.DestroyedOverride set and
     // its layout names; a ruin's particle effects go, a standing one's come.
@@ -138,34 +138,57 @@ sealed class TownChanges(GameHost host)
         foreach (var r in snapshot.Ruins) current[r.Building.Key] = r;
         var navRemoves = new List<string>();
         var navAdds = new List<BuildingPlacement>();
+        _levelAgain.Clear();
+        var swapped = SwappedPlacements();
         foreach (string key in ShownRuins.Keys.Where(k => !current.ContainsKey(k)).ToArray()) HideRuin(key, navRemoves);
         foreach (var r in current.Values)
         {
-            bool same = ShownRuins.TryGetValue(r.Building.Key, out var shown) && shown.Destroyed == r.Destroyed
-                && ReferenceEquals(shown.Building, r.Building);
+            bool same = ShownRuins.TryGetValue(r.Building.Key, out var shown) && ReferenceEquals(shown.Building, r.Building)
+                && (shown.Destroyed, shown.Swapped, shown.Gone) == (r.Destroyed, r.Swapped, r.Gone);
             if (!same) ShowRuin(r, navRemoves, navAdds);
         }
 
         host.Nav?.UpdateRuntimeBuildings(navRemoves, navAdds);
+        SetLevelEffects(_levelAgain);
+        var swappedNow = SwappedPlacements();
+        if (!swapped.SequenceEqual(swappedNow)) host.BuildingSync.Footprints?.Swap(swappedNow);   // it indexes the whole world again
     }
 
     /// <summary>
-    /// Shows a ruined or stood-up town building: its placement with <c>DestroyedOverride</c> to the renderer, the navmesh (when its <c>path mode</c>
-    /// is not 0, into <paramref name="navAdds"/>) and the lamps, and its effects.
+    /// The buildings of this frame that were another BUILDING than the level's, or none, and are the level's again: their effects are laid out from
+    /// it, in one pass (<see cref="SetLevelEffects"/>).
+    /// </summary>
+    readonly HashSet<string> _levelAgain = new(StringComparer.Ordinal);
+
+    /// <summary>
+    /// The placements of the shown buildings that are another BUILDING than the level's, or none, for what reads the level data (picking, the
+    /// placement checks).
+    /// </summary>
+    internal List<BuildingPlacement> SwappedPlacements() =>
+        [.. ShownRuins.Values.Where(r => r.Swapped || r.Gone).Select(r => r.Shown()).OfType<BuildingPlacement>()];
+
+    /// <summary>
+    /// Shows a ruined, stood-up or swapped town building: its placement (<see cref="RuinedBuilding.Shown"/>) to the renderer, the navmesh (when its
+    /// <c>path mode</c> is not 0, it takes another building's place or it is furnished otherwise, into <paramref name="navAdds"/>) and the lamps,
+    /// and its effects.
     /// </summary>
     void ShowRuin(RuinedBuilding ruin, List<string> navRemoves, List<BuildingPlacement> navAdds)
     {
-        if (ruin.Building.Resolved is not { } resolved) return;
+        if (ruin.Building.Resolved is not { } resolved || ruin.Shown() is not { } placement) return;
         string key = ruin.Building.Key;
         if (ShownRuins.ContainsKey(key)) HideRuin(key, navRemoves);
-        var placement = resolved.Placement with { DestroyedOverride = ruin.Destroyed };
         host.ObjectSpace?.AddRuntime(placement);
-        if (host.Nav is not null && host.BuildingSync.BuildData().TryGetValue(resolved.Record.StringId, out var data) && data.PathMode != 0)
-            navAdds.Add(placement);
+        bool walked = host.BuildingSync.BuildData().TryGetValue(resolved.Record.StringId, out var data) && data.PathMode != 0;
+        bool changed = ruin.Swapped || ruin.Gone || placement.FurnitureOwner is not null;
+        if (host.Nav is not null && (walked || changed)) navAdds.Add(placement);
         if (host.ActiveLamps is { } lamps && host.Scene.Database is { } db && host.Scene.Objects is { } objects)
-            lamps.SetRuntime(key,
-                WorldLights.ForBuilding(db, objects.Levels, resolved with { Placement = placement, Destroyed = ruin.Destroyed }, objects.Layouts));
-        RuinEffects(ruin.Building, ruin.Destroyed);
+        {
+            lamps.SetRuntime(key, ruin.Gone ? []
+                : WorldLights.ForBuilding(db, objects.Levels, resolved with { Placement = placement, Destroyed = ruin.Destroyed }, objects.Layouts));
+        }
+
+        RuinEffects(ruin.Building, ruin.Destroyed || ruin.Gone);
+        _levelAgain.Remove(key);
         ShownRuins[key] = ruin;
     }
 
@@ -179,6 +202,7 @@ sealed class TownChanges(GameHost host)
         if (host.BuildingSync.ShownBuildings.ContainsKey(key) || _shownEmptied.ContainsKey(key))
             return;   // the player's site or bought house now: its placement is its own
         RuinEffects(ruin.Building, ruin.Building.Destroyed);   // as the level data has it
+        if (ruin.Swapped || ruin.Gone) _levelAgain.Add(key);
         host.ObjectSpace?.RemoveRuntime(key);
         navRemoves.Add(key);
         host.ActiveLamps?.RemoveRuntime(key);
@@ -202,6 +226,7 @@ sealed class TownChanges(GameHost host)
         if (!keepNav && ShownRuins.Count > 0) host.Nav?.UpdateRuntimeBuildings(ShownRuins.Keys, []);
         ShownRuins.Clear();
         _ruinsList = null;
+        host.BuildingSync.Footprints?.Swap([]);
     }
 
     /// <summary>
@@ -260,6 +285,14 @@ sealed class TownChanges(GameHost host)
         var changed = new HashSet<string>(_replacedEffects, StringComparer.Ordinal);
         changed.UnionWith(sites);
         _replacedEffects.Clear();
+        SetLevelEffects(changed);
+    }
+
+    /// <summary>
+    /// The level's own effects for the buildings <paramref name="changed"/>; nothing while the world's are still being read.
+    /// </summary>
+    void SetLevelEffects(HashSet<string> changed)
+    {
         if (changed.Count == 0 || host.LevelEffectsPending || host.ActiveEffects is not { } particles
                 || host.Scene.Database is not { } db || host.Scene.Objects is not { } objects)
             return;
@@ -290,7 +323,7 @@ sealed class TownChanges(GameHost host)
         if (!_effectsPending || host.LevelEffectsPending) return;
 
         _effectsPending = false;
-        foreach (var r in ShownRuins.Values) RuinEffects(r.Building, r.Destroyed);
+        foreach (var r in ShownRuins.Values) RuinEffects(r.Building, r.Destroyed || r.Gone);
         foreach (var b in _shownEmptied.Values) EmptiedEffects(b, emptied: true);
     }
 

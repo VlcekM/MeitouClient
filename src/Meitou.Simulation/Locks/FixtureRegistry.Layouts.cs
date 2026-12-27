@@ -103,12 +103,7 @@ public sealed partial class FixtureRegistry
     void RelayTown(World world, PopulationData data, int site, IReadOnlySet<string> keys)
     {
         var town = data.Sites[site];
-        int factionIndex = data.FactionOfSite(site);
-        var faction = factionIndex >= 0 ? data.FactionRecord(factionIndex) : null;
-        string? playerId = data.PlayerFaction >= 0 ? data.FactionRecord(data.PlayerFaction).Id : null;
-        int player = data.PlayerFactionOf(world);
-        var homes = ResidentRuins.HomeTemplates(data.Db, town.Town, faction, town.Buildings, playerId, data.PlayerOwnedIn(world, site),
-            data.ResidentAdmit(site, player));
+        var homes = HomesIn(world, data, site, town.Buildings);
         foreach (var b in town.Buildings.ToList())
         {
             if (!keys.Contains(b.Key)) continue;
@@ -118,6 +113,21 @@ public sealed partial class FixtureRegistry
                 Relay(world, data, site, b, b.LayoutName(exterior: false), b.LayoutName(exterior: true), b.LevelNaming);
             else Relay(world, data, site, b, b.LevelLayouts.Interior, b.LevelLayouts.Exterior, b.LevelNaming);
         }
+    }
+
+    /// <summary>
+    /// The templates town <paramref name="site"/>'s residents are housed by in <paramref name="buildings"/>, by building key
+    /// (<see cref="ResidentRuins"/>): none in a human faction's building.
+    /// </summary>
+    internal static Dictionary<string, SquadTemplate> HomesIn(World world, PopulationData data, int site, IReadOnlyList<TownBuilding> buildings)
+    {
+        int factionIndex = data.FactionOfSite(site);
+        var faction = factionIndex >= 0 ? data.FactionRecord(factionIndex) : null;
+        string? playerId = data.PlayerFaction >= 0 ? data.FactionRecord(data.PlayerFaction).Id : null;
+        int player = data.PlayerFactionOf(world);
+
+        return ResidentRuins.HomeTemplates(data.Db, data.Sites[site].Town, faction, buildings, playerId, data.PlayerOwnedIn(world, site),
+            data.ResidentAdmit(site, player));
     }
 
     /// <summary>
@@ -132,7 +142,7 @@ public sealed partial class FixtureRegistry
         if (relaid.LayoutName(exterior: false) == b.LayoutName(exterior: false) && relaid.LayoutName(exterior: true) == b.LayoutName(exterior: true))
             return;
 
-        _ruins[b.Key] = new RuinedBuilding(relaid, destroyed);
+        _ruins[b.Key] = Listing(relaid, destroyed);
         RuinsRevision++;
         world.ItemSlots.RelayBuilding(world, data, site, b, relaid);
         if (!destroyed && _sites.Contains(site) && data.Sight is { } sight) world.Sight.Relay(sight, relaid);

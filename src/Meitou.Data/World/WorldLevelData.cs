@@ -66,6 +66,12 @@ public sealed class WorldLevelData
     internal Dictionary<string, string>? FurnitureOwners { get; set; }
 
     /// <summary>
+    /// The BUILDING the level files place at each placement <see cref="BuildingSwapPass.ApplyBuildingSwaps"/> changed or cleared, by building key:
+    /// what a building of a zone never loaded is swapped from when its town was replaced (<see cref="TownSwaps"/>).
+    /// </summary>
+    internal Dictionary<string, string> SwappedFrom { get; } = new(StringComparer.Ordinal);
+
+    /// <summary>
     /// The keys of the buildings <see cref="ResidentRuins.Apply"/> ruined by their residents.
     /// </summary>
     public HashSet<string> ResidentRuined { get; } = new(StringComparer.Ordinal);
@@ -438,19 +444,55 @@ public sealed class WorldLevelData
                 if (instance.IsCleared) continue; // emptied by a later layer
                 if (instance.Position.Y < UnderGround) continue; // the original deletes it on load
 
-                string? stateId = instance.States.Count > 0 ? instance.States[0] : null;
-                float? worldY = WorldYOf(zone, db, instance, stateId);
-                bool mounted = _mounts.TryGetValue(BuildingKey.Of(zone, instance.Id), out var mount);
-
-                yield return new BuildingPlacement(zone, instance.Id, instance.Target, instance.Position, instance.Rotation, stateId, worldY)
-                {
-                    TargetsZoneRecord = db.Find(instance.Target) is not null,
-                    ContainerId = mount.Key,
-                    OwnFloor = mounted ? mount.Floor : null,
-                };
+                yield return PlacementOf(zone, db, instance, instance.Target);
             }
         }
     }
+
+    /// <summary>
+    /// The placement of a building list entry with <paramref name="target"/> as its BUILDING.
+    /// </summary>
+    BuildingPlacement PlacementOf(ZoneCoordinate zone, GameDatabase db, GameInstance instance, string target)
+    {
+        string? stateId = instance.States.Count > 0 ? instance.States[0] : null;
+        float? worldY = WorldYOf(zone, db, instance, stateId);
+        bool mounted = _mounts.TryGetValue(BuildingKey.Of(zone, instance.Id), out var mount);
+
+        return new BuildingPlacement(zone, instance.Id, target, instance.Position, instance.Rotation, stateId, worldY)
+        {
+            TargetsZoneRecord = db.Find(target) is not null,
+            ContainerId = mount.Key,
+            OwnFloor = mounted ? mount.Floor : null,
+        };
+    }
+
+    /// <summary>
+    /// The placements <see cref="BuildingSwapPass.ApplyBuildingSwaps"/> cleared (their town's faction does not have them made), as the level files
+    /// have them.
+    /// </summary>
+    internal IEnumerable<BuildingPlacement> SkippedBuildings()
+    {
+        foreach (var (zone, db) in Zones)
+        {
+            if (db.Find(BuildingListId) is not { } list) continue;
+
+            foreach (var instance in list.Instances.Values)
+            {
+                if (!instance.IsCleared || instance.Position.Y < UnderGround) continue;
+                if (SwappedFrom.TryGetValue(BuildingKey.Of(zone, instance.Id), out string? target))
+                    yield return PlacementOf(zone, db, instance, target);
+            }
+        }
+    }
+
+    /// <summary>
+    /// The BUILDING of the building list entry <paramref name="instanceId"/> of <paramref name="zone"/> now, after the boot's swaps; "" for a
+    /// cleared or unknown one.
+    /// </summary>
+    internal string TargetOf(ZoneCoordinate zone, string instanceId) =>
+        Zones.TryGetValue(zone, out var db) && db.Find(BuildingListId) is { } list && list.Instances.TryGetValue(instanceId, out var instance)
+            ? instance.Target
+            : "";
 
     /// <summary>
     /// The layers whose zone file lists <paramref name="instanceId"/> in the zone's building list, in load order (indices into
@@ -708,6 +750,12 @@ public sealed record BuildingPlacement(
     /// See <see cref="InteriorLayout"/>.
     /// </summary>
     public string? ExteriorLayout { get; init; }
+
+    /// <summary>
+    /// The faction whose building swaps its furniture takes (<see cref="BuildingLayouts.Items(GameRecord, BuildingPlacement)"/>) when not the one
+    /// of the boot's (<see cref="WorldLevelData.FurnitureSwaps"/>): the owner of a replaced town (<see cref="TownSwaps"/>).
+    /// </summary>
+    public string? FurnitureOwner { get; init; }
 
     /// <summary>
     /// The name of its interior or exterior layout: its own (<see cref="InteriorLayout"/>), else its state's; "" for none.

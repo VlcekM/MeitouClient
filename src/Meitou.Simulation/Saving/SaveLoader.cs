@@ -465,6 +465,7 @@ public static class SaveLoader
                 site.KeepUnknownReplacement(replacement);
         }
 
+        world.Fixtures.SwapsFromSave(world, data, save, context.TownStates);   // the buildings their factions have there
         world.Fixtures.LayoutsFromSave(world, data, save, context.Handles);   // the layouts the original furnished the saved buildings with
         world.Fixtures.RuinsFromSave(world, data);
 
