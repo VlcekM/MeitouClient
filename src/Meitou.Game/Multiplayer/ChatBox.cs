@@ -800,31 +800,22 @@ sealed class ChatBox(PlayerInterface player)
     }
 
     /// <summary>
-    /// Whether screen point <paramref name="p"/> lies inside the visible chat panel and can accept a dropped item link.
-    /// </summary>
-    internal bool ContainsDrop(Vector2 p)
-    {
-        if (!CanType || player.UiEditing) return false;
-
-        var bounds = VisiblePanelBounds();
-        return bounds.Width > 0f && bounds.Height > 0f && bounds.Contains(p.X, p.Y);
-    }
-
-    /// <summary>
-    /// If <paramref name="p"/> lies over the chat panel, opens typing (when not already typing) and inserts a link to <paramref name="held"/> into
-    /// the draft; returns true when the drop landed on chat.
+    /// Takes any drop on the visible chat panel so the item goes back even when chat cannot accept a link. Opens the draft if needed and inserts
+    /// the link at the caret.
     /// </summary>
     internal bool TryDropHeldAt(Vector2 p, HeldItemView held)
     {
-        if (!ContainsDrop(p)) return false;
+        if (!VisiblePanelBounds().Contains(p.X, p.Y)) return false;
+        if (!CanType || _draftLinks.Count >= HubProtocol.MaxChatItemLinks) return true;
 
         if (!Typing)
         {
+            // UiEditing includes chat itself, so only check for another editor when opening the draft.
+            if (player.UiEditing) return true;
+
             ChannelsPopupOpen = false;
             (Typing, _scroll, _scrollLimit, _swallowChar, _high) = (true, 0, null, false, null);
         }
-
-        if (_draftLinks.Count >= HubProtocol.MaxChatItemLinks) return true;
 
         var item = held.Tooltip ?? FallbackItemView(held);
         string label = FormatItemLink(item);

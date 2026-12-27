@@ -24,6 +24,7 @@ than inline `Category:` prefixes.
 - Asked for the server password after a mod switch and carried over an already-typed password (#3994).
 - Tracked active crafting bills across multiplayer queue edits and stopped idle bench operators (#3960).
 - Let customers fill buy orders from their backpack (#3947) and let counter buys and barter trades equip into free weapon and bag slots (#4045).
+- Fixed items falling to the ground when dragged into chat while typing a message.
 
 ### Dedicated servers
 
