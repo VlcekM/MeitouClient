@@ -98,9 +98,9 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
     readonly ReflectedProgram _depthMesh, _prepassMesh, _prepassSolidMesh, _grassProgram, _grassMotionProgram;
 
     /// <summary>
-    /// <see cref="_grassProgram"/> with the simple shadow filter (<see cref="LeanLighting.FilterMode"/>), made on first use.
+    /// Specialized CPU grass colour programs cached by <see cref="LightingMode"/> (<see cref="LeanLighting.Mode"/>).
     /// </summary>
-    ReflectedProgram? _grassSimpleProgram;
+    readonly Dictionary<LightingMode, ReflectedProgram> _grassColourPrograms = [];
 
     /// <summary>
     /// The meshes' colour programs. Solid: without the discards (EarlyDepth). With the texture feedback writes (only with
@@ -4826,9 +4826,14 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
     /// </summary>
     void RecordGrass(Matrix4x4 viewProjection, Vector3 eye, Vector3 light, Vector3 fogColour, float fogDistance, bool coverage)
     {
-        var filter = LeanLighting.FilterMode;
-        var gp = filter == LightingMode.Full ? _grassProgram : _grassSimpleProgram ??= new ReflectedProgram(Gpu, _nativeFrame,
-            FoliageShaders.GrassVertexNative(), FoliageShaders.GrassFragmentNative(filter), "foliage grass simple-filter", FoliageShaders.InstanceLocation);
+        var mode = LeanLighting.Mode;
+        ReflectedProgram gp;
+        if (mode == LightingMode.Full) gp = _grassProgram;
+        else if (!_grassColourPrograms.TryGetValue(mode, out gp!))
+        {
+            _grassColourPrograms[mode] = gp = new ReflectedProgram(Gpu, _nativeFrame, FoliageShaders.GrassVertexNative(),
+                FoliageShaders.GrassFragmentNative(mode), "foliage grass" + LeanLighting.Suffix(mode), FoliageShaders.InstanceLocation);
+        }
         var p = gp.P;
 
         // Prepare (wave 4, docs/renderer-native.md 6.2): the pass state, the sets, and per draw the push block with its bindless indices.
@@ -5664,7 +5669,8 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
         _prepassMesh.Dispose();
         _prepassSolidMesh.Dispose();
         _grassProgram.Dispose();
-        _grassSimpleProgram?.Dispose();
+        foreach (var program in _grassColourPrograms.Values) program.Dispose();
+        _grassColourPrograms.Clear();
         _grassMotionProgram.Dispose();
         GrassBend.Dispose();
         _grass.Dispose();

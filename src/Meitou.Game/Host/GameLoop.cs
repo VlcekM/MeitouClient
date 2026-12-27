@@ -2257,9 +2257,19 @@ sealed class GameLoop(GameHost host)
         _frameGenPacingRestart = false;
         _frameGen?.BeginFrame(frameGenWanted && !pacingRestart, size.X, size.Y);
         host.Gpu.Post!.FrameGen = _frameGen;
-        // The interface draws into a transparent layer of its own, laid over the backbuffer just before the present.
-        _uiLayer ??= new UiLayer(_display.Context);
-        uiTarget = _uiLayer.Clear(size.X, size.Y);
+        // The interface draws into a transparent layer of its own when frame generation, HDR output or a clean save screenshot needs the world
+        // without UI; otherwise overlays blend straight onto the backbuffer and the present blit flips it once.
+        bool useUiLayer = _frameGen is { Wanted: true } || _display.HdrActive || host.Saves.SaveScreenshotRequested;
+        if (useUiLayer)
+        {
+            _uiLayer ??= new UiLayer(_display.Context);
+            uiTarget = _uiLayer.Clear(size.X, size.Y);
+        }
+        else
+        {
+            _display.Context.EnsureFrame();
+            uiTarget = backbuffer;
+        }
         if (_overlay is not null) _overlay.Target = uiTarget;
         return backbuffer;
     }
@@ -2513,6 +2523,19 @@ sealed class GameLoop(GameHost host)
     /// </summary>
     GpuTexture? Present(GpuTexture backbuffer, GpuTexture uiTarget, bool capturing)
     {
+        if (ReferenceEquals(uiTarget, backbuffer))
+        {
+            StageClock.UiPart(StageClock.UiComposite);
+            if (GpuContext.DiagSubmit) _display.Context.SubmitAndWait();
+            _display.Present(null);
+            _lastPresented = _headless ? 0 : _presentCounter.Sample(_display.FrameGenerationLayer, _frameGen);
+            _fpsWindowPresented += _lastPresented;
+            _statsPresented += _lastPresented;
+            host.DebugMenu.Profiler?.EndFrame();
+            host.PlayBench.BenchLap(7);
+            return null;
+        }
+
         bool generating = _frameGen is not null && _frameGen.Finish(backbuffer, uiTarget);
         bool worldAlone = generating && _frameGen!.PresentsWorldAlone, hdrShown = _display.HdrActive && !worldAlone;
 

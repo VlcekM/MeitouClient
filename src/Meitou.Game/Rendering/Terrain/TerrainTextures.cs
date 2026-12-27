@@ -400,18 +400,8 @@ public sealed unsafe class TerrainTextures : IDisposable
         }
         _diffuseFar = AllocateArray(true, _farCapacity, _farSize, _farLevels, "terrain textures diffuse far");
         _normalFar = AllocateArray(false, _farCapacity, _farSize, _farLevels, "terrain textures normal far");
-        if (HeightWanted)
-        {
-            try
-            {
-                _heightArray = MakeArray(InternalFormat.R8, HeightSize, (int)Math.Log2(HeightSize) + 1, _farCapacity, 1, "terrain textures height");
-            }
-            catch (Exception e)
-            {
-                _heightAllocFailed = true;
-                Messages.Add($"terrain height array allocation: {e.Message}; the ground has no relief");
-            }
-        }
+        // _heightArray is allocated lazily by EnsureHeightArray on the first update where parallax or displacement is enabled (after saved presets
+        // are applied), so Potato/Low/Medium/Faithful pay no height-array VRAM at startup.
 
         // Each pair's steepness factor (1 / (side × its height's steepness); 0: flat), read by its far index: its depth (GroundRelief.LayerDepthCm).
         if (GroundRelief.Enabled)

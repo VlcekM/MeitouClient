@@ -1874,7 +1874,7 @@ public sealed unsafe class VulkanDevice : IDisposable
             PNext = v13.PNext,
             DynamicRendering = true,
             Synchronization2 = true,
-            RobustImageAccess = v13.RobustImageAccess,
+            RobustImageAccess = ValidationEnabled && v13.RobustImageAccess,
             ShaderDemoteToHelperInvocation = HasDemoteToHelperInvocation,
             SubgroupSizeControl = v13.SubgroupSizeControl,
             ComputeFullSubgroups = v13.ComputeFullSubgroups,
@@ -2029,7 +2029,7 @@ public sealed unsafe class VulkanDevice : IDisposable
     PhysicalDeviceFeatures EnabledCoreFeatures(in PhysicalDeviceFeatures core) => new()
     {
         PipelineStatisticsQuery = HasPipelineStatistics,
-        RobustBufferAccess = core.RobustBufferAccess,
+        RobustBufferAccess = ValidationEnabled && core.RobustBufferAccess,
         FillModeNonSolid = FillModeNonSolid,
         DepthClamp = DepthClamp,
         SamplerAnisotropy = SamplerAnisotropy,

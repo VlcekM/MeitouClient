@@ -83,7 +83,7 @@ sealed unsafe class GroundSidePass : IDisposable
     /// NDC to the position relative to the eye.
     /// </summary>
     public void Run(GiScene scene, GpuTexture depth, GpuTexture terrain, GpuTexture output, int fullWidth, int fullHeight, int width, int height,
-        float far, in Matrix4x4 inverse, Vector3 eye)
+        float far, in Matrix4x4 inverse, Vector3 eye, bool depthOnly = false)
     {
         if (scene.Top is null || far <= 0f) return;
 
@@ -92,7 +92,7 @@ sealed unsafe class GroundSidePass : IDisposable
             Inverse = inverse,
             Eye = new Vector4(eye - scene.Origin, TracedSunShaders.Objects | TracedSunShaders.Foliage),
             Size = new Vector4(width, height, GroundBandShaders.GroundReach, GroundBandShaders.GroundLift * GroundBandShaders.Height),
-            FullSize = new Vector4(fullWidth, fullHeight, far * far, 0f),
+            FullSize = new Vector4(fullWidth, fullHeight, far * far, depthOnly ? 1f : 0f),
         };
         var constants = _ctx.Frame.Constants.Write<Params>(new ReadOnlySpan<Params>(&parameters, 1), 256);
         var cmd = (CommandList)_ctx.BeginNative("ground side");
@@ -216,7 +216,8 @@ sealed unsafe class GroundSidePass : IDisposable
             if (inside)
             {
                 ivec2 fullPx = min(px * 2, ivec2(p.fullSize.xy) - 1);
-                float drawn = texelFetch(uTerrain, fullPx, 0).w;
+                vec4 terrainG = texelFetch(uTerrain, fullPx, 0);
+                float drawn = p.fullSize.w > 0.5 ? terrainG.r : terrainG.w;
                 if (drawn != 0.0)
                 {
                     float depth = texelFetch(uDepth, fullPx, 0).r;

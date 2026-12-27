@@ -74,14 +74,14 @@ internal sealed unsafe class GiProbes : IDisposable
     readonly GpuContext _ctx;
 
     /// <summary>
-    /// The program that marks probes invalid (<see cref="GiShaders.ProbeInvalidate"/>).
+    /// The program that marks probes invalid (<see cref="GiShaders.ProbeInvalidate"/>), compiled on first <see cref="Update"/>.
     /// </summary>
-    readonly GpuProgram _invalidateProgram;
+    GpuProgram _invalidateProgram;
 
     /// <summary>
     /// The invalidate program's pipeline.
     /// </summary>
-    readonly GpuComputePipeline _invalidatePipeline;
+    GpuComputePipeline _invalidatePipeline;
 
     /// <summary>
     /// The trace and blend programs and their pipelines by the rays per probe (the workgroup size): the default, and the other one once the
@@ -91,27 +91,28 @@ internal sealed unsafe class GiProbes : IDisposable
         GpuComputePipeline BlendPipeline)> _variants = [];
 
     /// <summary>
-    /// The octahedral irradiance atlas (RGBA16F) and distance atlas (RG16F): one bordered tile per probe.
+    /// The octahedral irradiance atlas (RGBA16F) and distance atlas (RG16F): one bordered tile per probe, allocated lazily on first
+    /// <see cref="Update"/>.
     /// </summary>
-    readonly GpuTexture _irradiance, _distance;
+    GpuTexture? _irradiance, _distance;
 
     /// <summary>
     /// The columns' base heights per frame slot (R32F, a row of columns per cascade): the CPU writes the frame being recorded's while the one before
     /// may still read its own.
     /// </summary>
-    readonly GpuTexture[] _bases;
+    GpuTexture[]? _bases;
 
     /// <summary>
     /// The rays' results (16 bytes a ray, <see cref="MaxRays"/> per probe of a frame's list) and each probe's state (16 bytes; w 0: unplaced, its
     /// first blend starts over).
     /// </summary>
-    readonly DeviceBuffer _rays, _state;
+    DeviceBuffer? _rays, _state;
 
     /// <summary>
     /// Per frame slot: the probes this frame traces and blends, written by the CPU (<see cref="GiFogHide"/>): the probe index, bit 31 a hidden
     /// probe's slow update.
     /// </summary>
-    readonly BufferAllocation[] _lists;
+    BufferAllocation[]? _lists;
 
     /// <summary>
     /// The layers the fog hides per probe column.
@@ -122,6 +123,11 @@ internal sealed unsafe class GiProbes : IDisposable
     /// The linear and the nearest sampler the atlases and the bases are read with.
     /// </summary>
     readonly GpuSampler _linear, _nearest;
+
+    /// <summary>
+    /// Stand-in 2D texture returned by published globals while the probe atlases have not been allocated yet.
+    /// </summary>
+    readonly SampledTexture _standIn;
 
     /// <summary>
     /// Per cascade two vectors (<c>uGiGrid</c>): the grid's world origin x and z, its spacing across and up; then its toroidal offsets in columns and
@@ -408,6 +414,28 @@ internal sealed unsafe class GiProbes : IDisposable
     public GiProbes(GpuContext ctx)
     {
         _ctx = ctx;
+        _linear = ctx.Samplers.Get(SamplerDesc.Clamped(TextureMinFilter.Linear, TextureMagFilter.Linear));
+        _nearest = ctx.Samplers.Get(SamplerDesc.Clamped(TextureMinFilter.Nearest, TextureMagFilter.Nearest));
+        _standIn = ctx.Dummy(FrameGlobals.Sampler2D("uGiIrradiance"));
+
+        var g = ctx.Globals;
+        g.PublishUniform("uGiParams", () => Params);
+        g.PublishUniformArray("uGiGrid", _grid, () => _grid.Length);
+        g.PublishUniformArray("uGiRoom", _room, () => _room.Length);
+        g.Publish("uGiIrradiance", () => _irradiance is { } tex ? new SampledTexture(_linear, tex.View()) : _standIn);
+        g.Publish("uGiDistance", () => _distance is { } tex ? new SampledTexture(_linear, tex.View()) : _standIn);
+        g.Publish("uGiBase", () => _bases is { } bases ? new SampledTexture(_nearest, bases[_slot].View()) : _standIn);
+    }
+
+    /// <summary>
+    /// Allocates the probe atlases, buffers and invalidate program on first <see cref="Update"/> so presets with GI off pay no VRAM or compile time
+    /// at startup.
+    /// </summary>
+    void EnsureResources()
+    {
+        if (_irradiance is not null) return;
+
+        var ctx = _ctx;
         _invalidateProgram = ctx.Shaders.Compute(GiShaders.ProbeInvalidate, "gi probe invalidate",
         [
             (0, DescriptorType.StorageBuffer), (1, DescriptorType.UniformBuffer), (2, DescriptorType.StorageImage), (3,
@@ -444,16 +472,6 @@ internal sealed unsafe class GiProbes : IDisposable
         ctx.Device.Vk.CmdClearColorImage(cmd, ctx.Device.NativeImage(_irradiance), ImageLayout.General, &clear, 1, &range);
         ctx.Device.Vk.CmdClearColorImage(cmd, ctx.Device.NativeImage(_distance), ImageLayout.General, &clear, 1, &range);
         ctx.Device.EndImmediate(cmd);
-        _linear = ctx.Samplers.Get(SamplerDesc.Clamped(TextureMinFilter.Linear, TextureMagFilter.Linear));
-        _nearest = ctx.Samplers.Get(SamplerDesc.Clamped(TextureMinFilter.Nearest, TextureMagFilter.Nearest));
-
-        var g = ctx.Globals;
-        g.PublishUniform("uGiParams", () => Params);
-        g.PublishUniformArray("uGiGrid", _grid, () => _grid.Length);
-        g.PublishUniformArray("uGiRoom", _room, () => _room.Length);
-        g.Publish("uGiIrradiance", () => new SampledTexture(_linear, _irradiance.View()));
-        g.Publish("uGiDistance", () => new SampledTexture(_linear, _distance.View()));
-        g.Publish("uGiBase", () => new SampledTexture(_nearest, _bases[_slot].View()));
     }
 
     #endregion
@@ -472,7 +490,7 @@ internal sealed unsafe class GiProbes : IDisposable
         if (hide) _fogCache.Update(fog!, eye, scrolled, _grid, _baseHeights, c => (Grid[c].Spacing, Grid[c].SpacingY));
         else _fogCache.Invalidate();
 
-        var list = new Span<uint>((void*)_lists[_slot].Mapped, GridProbes);
+        var list = new Span<uint>((void*)_lists![_slot].Mapped, GridProbes);
         Span<float> offsets = [_grid[1].X, _grid[1].Y, _grid[3].X, _grid[3].Y, _room[1].X, _room[1].Y];
         Listed = GiFogHide.List(list, phases, phase, (uint)(Updates / phases), hide ? HiddenPeriod : 0, FarPeriod, _fogCache.HiddenLayers,
             _roomPlaced ? offsets : offsets[..(Cascades * 2)]);
@@ -614,6 +632,7 @@ internal sealed unsafe class GiProbes : IDisposable
     {
         if (scene.Top is null) return;
 
+        EnsureResources();
         _slot = _ctx.Frame.Slot;
         if (Relocate) EnsureRelocation();
 
@@ -622,7 +641,7 @@ internal sealed unsafe class GiProbes : IDisposable
         bool moved = PlaceGrids(eye, heights, interiorFocus);
         BuildList(phases, phase, fog, eye, moved);
         int listed = Listed;
-        var bases = _bases[_slot];
+        var bases = _bases![_slot];
         _ctx.Uploads.Write(bases, 0, 0, new PixelRect(0, 0, Columns, Columns * Grids), MemoryMarshal.AsBytes(_baseHeights.AsSpan()));
 
         var g = _ctx.Globals;
@@ -824,10 +843,10 @@ internal sealed unsafe class GiProbes : IDisposable
     /// </summary>
     void Invalidate(CommandList cmd, Transient block, GpuTexture bases)
     {
-        var stateInfo = new DescriptorBufferInfo(_ctx.Device.BufferAt(_state.Handle.Index), 0, _state.Size);
+        var stateInfo = new DescriptorBufferInfo(_ctx.Device.BufferAt(_state!.Handle.Index), 0, _state.Size);
         var uniform = new DescriptorBufferInfo(_ctx.Device.BufferAt(block.Handle.Index), block.Offset, (ulong)sizeof(Constants));
         var images = stackalloc DescriptorImageInfo[2];
-        images[0] = new DescriptorImageInfo(default, _ctx.Device.ViewAt(_irradiance.View().Index), ImageLayout.General);
+        images[0] = new DescriptorImageInfo(default, _ctx.Device.ViewAt(_irradiance!.View().Index), ImageLayout.General);
         images[1] = new DescriptorImageInfo(_ctx.Device.SamplerAt(_nearest.Index), _ctx.Device.ViewAt(bases.View().Index), ImageLayout.General);
         var writes = stackalloc WriteDescriptorSet[4];
         writes[0] = Buffer(0, DescriptorType.StorageBuffer, &stateInfo);
@@ -851,14 +870,14 @@ internal sealed unsafe class GiProbes : IDisposable
         var top = scene.Top!.Handle;
         var asWrite = AccelerationWrite(&top);
         var records = new DescriptorBufferInfo(_ctx.Device.BufferAt(scene.Records.Buffer.Index), scene.Records.Offset, scene.Records.Size);
-        var rayInfo = new DescriptorBufferInfo(_ctx.Device.BufferAt(_rays.Handle.Index), 0, _rays.Size);
+        var rayInfo = new DescriptorBufferInfo(_ctx.Device.BufferAt(_rays!.Handle.Index), 0, _rays.Size);
         var uniform = new DescriptorBufferInfo(_ctx.Device.BufferAt(block.Handle.Index), block.Offset, (ulong)sizeof(Constants));
         var images = stackalloc DescriptorImageInfo[11];
         HitImages(images, ground, lamps);
         for (int i = 0; i < _traceImages.Length; i++) _traceImages[i] = images[i];
         (_traceConstants, _traceFrame) = (uniform, _ctx.Frame.Number);
-        var stateInfo = new DescriptorBufferInfo(_ctx.Device.BufferAt(_state.Handle.Index), 0, _state.Size);
-        var listInfo = new DescriptorBufferInfo(_lists[_slot].Buffer, 0, (ulong)Math.Max(listed, 1) * 4);
+        var stateInfo = new DescriptorBufferInfo(_ctx.Device.BufferAt(_state!.Handle.Index), 0, _state.Size);
+        var listInfo = new DescriptorBufferInfo(_lists![_slot].Buffer, 0, (ulong)Math.Max(listed, 1) * 4);
 
         var writes = stackalloc WriteDescriptorSet[18];
         writes[0] = Acceleration(0, &asWrite);
@@ -891,9 +910,9 @@ internal sealed unsafe class GiProbes : IDisposable
     void HitImages(DescriptorImageInfo* images, SampledTexture ground, WorldLamps? lamps)
     {
         var g = _ctx.Globals;
-        images[0] = SampledImage(_linear, _irradiance);
-        images[1] = SampledImage(_linear, _distance);
-        images[2] = SampledImage(_nearest, _bases[_slot]);
+        images[0] = SampledImage(_linear, _irradiance!);
+        images[1] = SampledImage(_linear, _distance!);
+        images[2] = SampledImage(_nearest, _bases![_slot]);
         images[3] = Image(g, "uAtmoIrradiance", cube: true);
         images[4] = Image(g, "uAtmoAmbientMap", cube: false);
         images[5] = ground.IsNull ? images[2] : new DescriptorImageInfo(_ctx.Device.SamplerAt(ground.Sampler.Index),
@@ -921,13 +940,13 @@ internal sealed unsafe class GiProbes : IDisposable
     /// </summary>
     void Blend(CommandList cmd, GpuProgram program, GpuComputePipeline pipeline, Transient block, GpuTexture bases, int listed)
     {
-        var rayInfo = new DescriptorBufferInfo(_ctx.Device.BufferAt(_rays.Handle.Index), 0, _rays.Size);
-        var stateInfo = new DescriptorBufferInfo(_ctx.Device.BufferAt(_state.Handle.Index), 0, _state.Size);
-        var listInfo = new DescriptorBufferInfo(_lists[_slot].Buffer, 0, (ulong)Math.Max(listed, 1) * 4);
+        var rayInfo = new DescriptorBufferInfo(_ctx.Device.BufferAt(_rays!.Handle.Index), 0, _rays.Size);
+        var stateInfo = new DescriptorBufferInfo(_ctx.Device.BufferAt(_state!.Handle.Index), 0, _state.Size);
+        var listInfo = new DescriptorBufferInfo(_lists![_slot].Buffer, 0, (ulong)Math.Max(listed, 1) * 4);
         var uniform = new DescriptorBufferInfo(_ctx.Device.BufferAt(block.Handle.Index), block.Offset, (ulong)sizeof(Constants));
         var images = stackalloc DescriptorImageInfo[3];
-        images[0] = new DescriptorImageInfo(default, _ctx.Device.ViewAt(_irradiance.View().Index), ImageLayout.General);
-        images[1] = new DescriptorImageInfo(default, _ctx.Device.ViewAt(_distance.View().Index), ImageLayout.General);
+        images[0] = new DescriptorImageInfo(default, _ctx.Device.ViewAt(_irradiance!.View().Index), ImageLayout.General);
+        images[1] = new DescriptorImageInfo(default, _ctx.Device.ViewAt(_distance!.View().Index), ImageLayout.General);
         images[2] = new DescriptorImageInfo(_ctx.Device.SamplerAt(_nearest.Index), _ctx.Device.ViewAt(bases.View().Index), ImageLayout.General);
         var writes = stackalloc WriteDescriptorSet[7];
         writes[0] = Buffer(0, DescriptorType.StorageBuffer, &rayInfo);
@@ -989,7 +1008,7 @@ internal sealed unsafe class GiProbes : IDisposable
     /// </summary>
     void PublishOffsets(CommandList cmd, GpuTexture slotBases, Transient block)
     {
-        var stateInfo = new DescriptorBufferInfo(_ctx.Device.BufferAt(_state.Handle.Index), 0, _state.Size);
+        var stateInfo = new DescriptorBufferInfo(_ctx.Device.BufferAt(_state!.Handle.Index), 0, _state.Size);
         var uniform = new DescriptorBufferInfo(_ctx.Device.BufferAt(block.Handle.Index), block.Offset, (ulong)sizeof(Constants));
         var image = new DescriptorImageInfo(default, _ctx.Device.ViewAt(slotBases.View().Index), ImageLayout.General);
         var offsetInfo = new DescriptorBufferInfo(_ctx.Device.BufferAt(_offsets!.Handle.Index), 0, _offsets.Size);
@@ -1013,11 +1032,11 @@ internal sealed unsafe class GiProbes : IDisposable
         if (listed <= 0) return;
 
         var (program, pipeline) = Relocator(Rays);
-        var rayInfo = new DescriptorBufferInfo(_ctx.Device.BufferAt(_rays.Handle.Index), 0, _rays.Size);
-        var stateInfo = new DescriptorBufferInfo(_ctx.Device.BufferAt(_state.Handle.Index), 0, _state.Size);
+        var rayInfo = new DescriptorBufferInfo(_ctx.Device.BufferAt(_rays!.Handle.Index), 0, _rays.Size);
+        var stateInfo = new DescriptorBufferInfo(_ctx.Device.BufferAt(_state!.Handle.Index), 0, _state.Size);
         var uniform = new DescriptorBufferInfo(_ctx.Device.BufferAt(block.Handle.Index), block.Offset, (ulong)sizeof(Constants));
         var image = new DescriptorImageInfo(_ctx.Device.SamplerAt(_nearest.Index), _ctx.Device.ViewAt(slotBases.View().Index), ImageLayout.General);
-        var listInfo = new DescriptorBufferInfo(_lists[_slot].Buffer, 0, (ulong)listed * 4);
+        var listInfo = new DescriptorBufferInfo(_lists![_slot].Buffer, 0, (ulong)listed * 4);
         var offsetInfo = new DescriptorBufferInfo(_ctx.Device.BufferAt(_offsets!.Handle.Index), 0, _offsets.Size);
         var writes = stackalloc WriteDescriptorSet[6];
         writes[0] = Buffer(0, DescriptorType.StorageBuffer, &rayInfo);
@@ -1464,12 +1483,14 @@ internal sealed unsafe class GiProbes : IDisposable
     /// </summary>
     public void Dispose()
     {
-        _irradiance.Dispose();
-        _distance.Dispose();
-        foreach (var b in _bases) b.Dispose();
-        foreach (var l in _lists) _ctx.Device.DeferFree(l);
-        _rays.Dispose();
-        _state.Dispose();
+        _irradiance?.Dispose();
+        _distance?.Dispose();
+        if (_bases is not null)
+            foreach (var b in _bases) b.Dispose();
+        if (_lists is not null)
+            foreach (var l in _lists) _ctx.Device.DeferFree(l);
+        _rays?.Dispose();
+        _state?.Dispose();
         foreach (var v in _variants.Values)
         {
             _ctx.Shaders.Dispose(v.Trace);
@@ -1479,7 +1500,7 @@ internal sealed unsafe class GiProbes : IDisposable
         _offsets?.Dispose();
         if (_offsets is not null) _ctx.Shaders.Dispose(_publishProgram);
         foreach (var r in _relocators.Values) _ctx.Shaders.Dispose(r.Program);
-        _ctx.Shaders.Dispose(_invalidateProgram);
+        if (_irradiance is not null) _ctx.Shaders.Dispose(_invalidateProgram);
         if (_reflectProgram is { } reflect) _ctx.Shaders.Dispose(reflect);
         if (_surfelGather is { } surfels)
         {

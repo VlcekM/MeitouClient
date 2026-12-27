@@ -413,9 +413,9 @@ internal sealed unsafe class GiScene : IDisposable
     readonly Dictionary<object, MeshEntry> _meshes = new(ReferenceEqualityComparer.Instance);
 
     /// <summary>
-    /// Per frame slot: its instances and records buffers and its top level.
+    /// Per frame slot: its instances and records buffers and its top level, allocated lazily on first <see cref="Update"/>.
     /// </summary>
-    readonly FrameSlot[] _slots;
+    FrameSlot[]? _slots;
 
     /// <summary>
     /// This frame's top-level instances.
@@ -674,17 +674,27 @@ internal sealed unsafe class GiScene : IDisposable
             slack: 1.0f, maxCache: 24);
         _terrain = [fine, mid, new TerrainTiles(_ctx, _scratch, "gi terrain coarse", TracedSunShaders.CoarseTerrainCells,
             TracedSunShaders.CoarseTerrainSpacing, fine, mid, maxCache: 16)];
+    }
+
+    /// <summary>
+    /// Allocates the per-frame-slot upload buffers and top-level structure on first use so ray-query GPUs with GI off pay no VRAM at startup.
+    /// </summary>
+    FrameSlot[] EnsureSlots()
+    {
+        if (_slots is not null) return _slots;
+
         int count = _device.Frames.Count;
-        _slots = new FrameSlot[count];
+        var slots = new FrameSlot[count];
         for (int i = 0; i < count; i++)
         {
-            _slots[i] = new FrameSlot
+            slots[i] = new FrameSlot
             {
                 Instances = SceneUpload(8192 * InstanceRecord.Size, "gi instances"),
                 Records = SceneUpload(32768 * GeometryRecord.Size, "gi geometry records"),
                 Top = i == 0 || !SharedTop ? AccelerationStructure.CreateTop(_device, MaxInstances, "gi top level", _scratch) : null,
             };
         }
+        return _slots = slots;
     }
 
     /// <summary>
@@ -730,10 +740,11 @@ internal sealed unsafe class GiScene : IDisposable
         var origin = Origin;
         MoveOrigin(eye, commit);
         NoteCell(commit, Origin != origin);
-        var slot = _slots[_ctx.Frame.Slot];
+        var slots = EnsureSlots();
+        var slot = slots[_ctx.Frame.Slot];
 
         // The top level and what it was built over: the first slot's for all of them, or each slot's own.
-        var topSlot = SharedTop ? _slots[0] : slot;
+        var topSlot = SharedTop ? slots[0] : slot;
         var top = topSlot.Top ??= AccelerationStructure.CreateTop(_device, MaxInstances, "gi top level", _scratch);
         ClearFrame();
         _scratch.BeginFrame();
@@ -2345,11 +2356,14 @@ internal sealed unsafe class GiScene : IDisposable
         _people?.Dispose();
         foreach (var e in _meshes.Values) e.Blas.Dispose();
         _meshes.Clear();
-        foreach (var s in _slots)
+        if (_slots is not null)
         {
-            s.Top?.Dispose();
-            _device.DeferFree(s.Instances);
-            _device.DeferFree(s.Records);
+            foreach (var s in _slots)
+            {
+                s.Top?.Dispose();
+                _device.DeferFree(s.Instances);
+                _device.DeferFree(s.Records);
+            }
         }
     }
 
