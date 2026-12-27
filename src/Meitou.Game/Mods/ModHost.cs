@@ -1,4 +1,5 @@
 using System.Reflection;
+using System.Runtime.CompilerServices;
 using HarmonyLib;
 using Meitou.Content;
 using Meitou.Data;
@@ -95,6 +96,10 @@ public sealed class ModHost
     /// The player's notices, one line per mod that was left out.
     /// </summary>
     readonly List<string> _notices = [];
+    /// <summary>
+    /// Rejected outer save files by world and mod: owned copies kept for every later capture, without keeping an old world alive.
+    /// </summary>
+    readonly ConditionalWeakTable<World, Dictionary<string, byte[]>> _rejectedSaveFiles = new();
     /// <summary>
     /// The load pass: which mods loaded and why the others were refused, for the dependency checks.
     /// </summary>
@@ -1158,6 +1163,12 @@ public sealed class ModHost
         var systems = SaveableSystems(world).ToLookup(s => s.Tag.ModId);
         foreach (var mod in SavingMods(systems))
         {
+            if (_rejectedSaveFiles.TryGetValue(world, out var rejected) && rejected.TryGetValue(mod, out var original))
+            {
+                files[mod] = original.ToArray();
+                continue;
+            }
+
             var entries = SystemEntries(mod, systems[mod]);
             if (OwnedWorldStates(mod) is { } owned)
             {
@@ -1195,6 +1206,7 @@ public sealed class ModHost
         var systems = SaveableSystems(world).ToLookup(s => s.Tag.ModId);
         foreach (var mod in SavingMods(systems))
         {
+            if (_rejectedSaveFiles.TryGetValue(world, out var rejected) && rejected.ContainsKey(mod)) continue;
             if (!files.TryGetValue(mod, out var file)) continue;
             Dictionary<string, byte[]> entries;
             try
@@ -1203,6 +1215,7 @@ public sealed class ModHost
             }
             catch (Exception e)
             {
+                _rejectedSaveFiles.GetOrCreateValue(world).Add(mod, file.ToArray());
                 Console.Error.WriteLine($"mod       {mod}: save data not read: {e}");
                 continue;
             }
@@ -1210,6 +1223,12 @@ public sealed class ModHost
             if (OwnedWorldStates(mod) is { } owned) RestoreWorldStates(mod, world, owned, entries);
         }
     }
+
+    /// <summary>
+    /// The mods whose original outer files this world keeps instead of saving new progress; for the notice after a successful load.
+    /// </summary>
+    internal IEnumerable<string> RejectedSaveMods(World world) =>
+        _rejectedSaveFiles.TryGetValue(world, out var rejected) ? rejected.Keys : [];
 
     /// <summary>
     /// Hands <paramref name="mod"/>'s systems their entries; a throwing <see cref="IModSaveData.Read"/> stops that mod's systems' restore, logged.

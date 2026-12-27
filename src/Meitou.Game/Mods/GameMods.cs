@@ -720,6 +720,10 @@ sealed class GameMods(GameHost host)
     {
         try
         {
+            if (Mods is { } mods && host.Session is WorldSession session)
+                foreach (string mod in mods.RejectedSaveMods(session.World))
+                    Notice(Loc.Tr("Save failed: {1}", $"meitou-mods/{mod}.dat"));
+
             NoticeModChangesSince(save);
         }
         catch (Exception e)

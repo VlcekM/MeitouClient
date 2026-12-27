@@ -1559,6 +1559,11 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
   while a tick may be in flight (it must not touch the world), so a mod writes a file of its own beside the save; a throw is logged and the
   listener is not called again. The folder a load or import read is `world.Start.SaveFolder` (World ready). Data kept per character is keyed by the
   characters' lasting ids (Character ids, below), not by `CharacterId`, which is new for every world.
+  **Observed** in `ModHost`: when an existing outer sidecar cannot be read, the host keeps an owned copy of its original bytes for that
+  world and mod, and every later capture copies them unchanged, even into a fresh output dictionary. It calls neither that mod's system
+  writers nor its world-state writer. Other mods and worlds are unaffected; missing files and valid outer files keep their normal behavior.
+  After a successful load, the player sees `Save failed:` naming `meitou-mods/<id>.dat`; new progress for that mod will not save in this world.
+  The read failure's cause is logged. Retention uses weak world keys, so it does not keep discarded worlds alive.
 - **Character ids:** `world.LastingIds.GetOrGive(character)` gives a character a `LastingId` (a non-zero 64-bit value) the first time any mod asks
   and returns the same one after: it stays with the character for life, across saves and loads, squad moves, recruiting, being taken captive and
   renames, and while an NPC's platoon leaves the world and comes back, where `CharacterId` is new for every world. All mods share the one id, so
