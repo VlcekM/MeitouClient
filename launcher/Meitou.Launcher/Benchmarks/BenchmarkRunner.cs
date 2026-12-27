@@ -208,6 +208,8 @@ sealed class BenchmarkRunner(ReleaseInstaller installer, BenchmarkSave save)
         if (code == 0 && BenchmarkScenario.ReadList(folder) is { } listed) return listed;
 
         File.Delete(file);
+        if (GameExit.WindowsLacksUpdate(code, exe)) throw new BenchmarkStoppedException(GameExit.WindowsAdvice);
+
         throw new BenchmarkStoppedException(
             Tr("This build did not list its benchmarks (exit code {1}): it may be older than launcher benchmarks.", code));
     }
@@ -266,6 +268,8 @@ sealed class BenchmarkRunner(ReleaseInstaller installer, BenchmarkSave save)
         int code = await RunGameAsync(start, ProbeLimit, ct);
         if (code != 0 || ReadObject(file) is not { } hardware)
         {
+            if (GameExit.WindowsLacksUpdate(code, exe)) throw new BenchmarkStoppedException(GameExit.WindowsAdvice);
+
             throw new BenchmarkStoppedException(
                 Tr("This build did not report the hardware (exit code {1}): it may be older than launcher benchmarks.", code));
         }

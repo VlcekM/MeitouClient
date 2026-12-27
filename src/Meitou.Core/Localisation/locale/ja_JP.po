@@ -16093,3 +16093,15 @@ msgstr "敵の近くでのログアウト（秒）"
 
 msgid "How many game seconds an enemy that only stands near keeps a character in the world after its player left (0: as long as it is near)."
 msgstr "プレイヤーが抜けた後、近くにいるだけの敵がキャラクターをワールドに留めるゲーム内秒数（0：近くにいる間ずっと）。"
+
+msgid "Meitou {1} stopped with an error (exit code {2}) before it could write a log"
+msgstr "Meitou {1} はログを書き込む前にエラーで停止しました（終了コード {2}）"
+
+msgid "Meitou could not start"
+msgstr "Meitou を起動できませんでした"
+
+msgid "Open Windows Update"
+msgstr "Windows Update を開く"
+
+msgid "This version of Meitou needs a Windows update that seems to be missing. Install a newer version of Meitou, or install every update Windows offers and restart the computer."
+msgstr "このバージョンの Meitou に必要な Windows の更新プログラムが入っていないようです。新しいバージョンの Meitou をインストールするか、Windows の更新プログラムをすべてインストールしてパソコンを再起動してください。"

@@ -16101,3 +16101,15 @@ msgstr "Desconexión cerca de enemigos (segundos)"
 
 msgid "How many game seconds an enemy that only stands near keeps a character in the world after its player left (0: as long as it is near)."
 msgstr "Cuántos segundos de juego sigue en el mundo un personaje cuyo jugador se ha ido cuando un enemigo solo está cerca (0: mientras siga cerca)."
+
+msgid "Meitou {1} stopped with an error (exit code {2}) before it could write a log"
+msgstr "Meitou {1} se detuvo con un error (código de salida {2}) antes de poder escribir un registro"
+
+msgid "Meitou could not start"
+msgstr "Meitou no pudo iniciarse"
+
+msgid "Open Windows Update"
+msgstr "Abrir Windows Update"
+
+msgid "This version of Meitou needs a Windows update that seems to be missing. Install a newer version of Meitou, or install every update Windows offers and restart the computer."
+msgstr "Esta versión de Meitou necesita una actualización de Windows que parece faltar. Instala una versión más reciente de Meitou, o instala todas las actualizaciones que ofrezca Windows y reinicia el equipo."

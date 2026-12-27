@@ -16514,3 +16514,15 @@ msgstr "Sair perto de inimigos (segundos)"
 
 msgid "How many game seconds an enemy that only stands near keeps a character in the world after its player left (0: as long as it is near)."
 msgstr "Por quantos segundos de jogo um inimigo que apenas está por perto mantém um personagem no mundo depois que o jogador saiu (0: enquanto estiver por perto)."
+
+msgid "Meitou {1} stopped with an error (exit code {2}) before it could write a log"
+msgstr "O Meitou {1} parou com um erro (código de saída {2}) antes de conseguir gravar um log"
+
+msgid "Meitou could not start"
+msgstr "O Meitou não conseguiu iniciar"
+
+msgid "Open Windows Update"
+msgstr "Abrir Windows Update"
+
+msgid "This version of Meitou needs a Windows update that seems to be missing. Install a newer version of Meitou, or install every update Windows offers and restart the computer."
+msgstr "Esta versão do Meitou precisa de uma atualização do Windows que parece estar faltando. Instale uma versão mais nova do Meitou, ou instale todas as atualizações que o Windows oferecer e reinicie o computador."

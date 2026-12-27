@@ -168,8 +168,12 @@ launcher's `vulkan/` folder (both names for the Vulkan loader and a link to Molt
 ([macos-port](macos-port.md#running)). When the loader or MoltenVK is not installed, Play opens a dialog with Homebrew's command to copy, and a
 benchmark stops with the same text (`MacSupport.VulkanMissing`). Keeping the loader in its own folder avoids putting all of Homebrew's
 `libjpeg`/`libpng` on the game's dyld path. **Metal** gets neither.
-Play refuses while the game it started still runs. A game that exits with a non-zero code is reported in the status line with its
-`log.txt` path.
+Play refuses while the game it started still runs. A game that exits with a non-zero code is reported in the status line, with its
+`log.txt` path when that run wrote one. On Windows, exit code -2146233082 (`COR_E_EXECUTIONENGINE`) without a log is .NET refusing to start:
+an executable marked for hardware-enforced stack protection (CET) needs certain Windows updates on a processor that has it
+(`Thread::StaticInitialize` in .NET's `threads.cpp`; .NET writes the reason only to a console). A build with `CETCompat` off
+(`Directory.Build.props`) is not marked and starts there; 0.53.0 and older are marked. For a marked version a dialog says to install a newer
+one or update Windows, and a benchmark stops with the same text (`GameExit`).
 
 ### Renderer on macOS
 

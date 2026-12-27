@@ -16109,3 +16109,15 @@ msgstr "Выход рядом с врагами (секунды)"
 
 msgid "How many game seconds an enemy that only stands near keeps a character in the world after its player left (0: as long as it is near)."
 msgstr "Сколько игровых секунд враг, который просто стоит рядом, удерживает персонажа в мире после выхода его игрока (0: пока враг рядом)."
+
+msgid "Meitou {1} stopped with an error (exit code {2}) before it could write a log"
+msgstr "Meitou {1} остановился с ошибкой (код выхода {2}), не успев записать журнал"
+
+msgid "Meitou could not start"
+msgstr "Не удалось запустить Meitou"
+
+msgid "Open Windows Update"
+msgstr "Открыть Windows Update"
+
+msgid "This version of Meitou needs a Windows update that seems to be missing. Install a newer version of Meitou, or install every update Windows offers and restart the computer."
+msgstr "Этой версии Meitou нужно обновление Windows, которого, похоже, не хватает. Установите более новую версию Meitou или все обновления, которые предлагает Windows, и перезагрузите компьютер."

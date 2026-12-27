@@ -4195,6 +4195,8 @@ public sealed partial class MainWindow : Window
     {
         try
         {
+            string log = Path.Combine(Path.GetDirectoryName(exe)!, "log.txt");
+            DateTime? logBefore = GameExit.LogWriteTime(log);
             var game = Process.Start(start);
             _running = game;
             Status(started);
@@ -4207,7 +4209,7 @@ public sealed partial class MainWindow : Window
             DebugGame.ForwardOutput(game);
 #endif
             if (GraphicsPage.IsVisible) ShowGraphics();   // the note that the game saves over changes made here
-            WatchExit(game, version, Path.Combine(Path.GetDirectoryName(exe)!, "log.txt"), steamAppIdFiles);
+            WatchExit(game, version, exe, log, logBefore, steamAppIdFiles);
         }
         catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or IOException)
         {
@@ -4219,7 +4221,7 @@ public sealed partial class MainWindow : Window
     /// <summary>
     /// The game's window is all a player sees of it, so a crash (above all one before the window opens) is reported here.
     /// </summary>
-    void WatchExit(Process game, string version, string log, List<string> steamAppIdFiles)
+    void WatchExit(Process game, string version, string exe, string log, DateTime? logBefore, List<string> steamAppIdFiles)
     {
         game.EnableRaisingEvents = true;
         game.Exited += (_, _) =>
@@ -4229,14 +4231,38 @@ public sealed partial class MainWindow : Window
             {
                 // On the UI thread, as Play: a game started since then has taken these files over and removes them itself.
                 if (_running == game) SteamAppIdFiles.RemoveAll(steamAppIdFiles);
-                if (code != 0)
-                    Status(Tr("Meitou {1} stopped with an error (exit code {2}); its log is {3}", version, code, log));
+                if (code != 0) ShowFailedExit(code, version, exe, GameExit.WroteLog(log, logBefore) ? log : null);
                 _ = RefreshContinueAsync();
 
                 // The game saved its settings as it closed: the page shows them, and a change made here must not write the older ones back (#3491).
                 if (GraphicsPage.IsVisible) ShowGraphics();
             });
         };
+    }
+
+    /// <summary>
+    /// Says that the game stopped with an error and where its <paramref name="log"/> is (null when it wrote none); a dialog says what to do when
+    /// Windows lacks an update (<see cref="GameExit"/>), unless another question is open.
+    /// </summary>
+    void ShowFailedExit(int code, string version, string exe, string? log)
+    {
+        if (log is not null)
+        {
+            Status(Tr("Meitou {1} stopped with an error (exit code {2}); its log is {3}", version, code, log));
+            return;
+        }
+
+        Status(Tr("Meitou {1} stopped with an error (exit code {2}) before it could write a log", version, code));
+        if (GameExit.WindowsLacksUpdate(code, exe) && !SetupHost.IsVisible) _ = ExplainMissingUpdateAsync();
+    }
+
+    /// <summary>
+    /// The dialog for a Windows without an update the game needs (<see cref="GameExit.WindowsAdvice"/>), with a button that opens Windows Update.
+    /// </summary>
+    async Task ExplainMissingUpdateAsync()
+    {
+        if (await AskAsync(Tr("Meitou could not start"), GameExit.WindowsAdvice, Tr("Open Windows Update"), Tr("Close")))
+            await this.Launcher.LaunchUriAsync(new Uri("ms-settings:windowsupdate"));
     }
 
     /// <summary>

@@ -16093,3 +16093,15 @@ msgstr "적 근처에서 로그아웃(초)"
 
 msgid "How many game seconds an enemy that only stands near keeps a character in the world after its player left (0: as long as it is near)."
 msgstr "플레이어가 나간 뒤, 근처에 서 있기만 하는 적이 캐릭터를 월드에 붙잡아 두는 게임 시간(초)입니다(0: 근처에 있는 동안 계속)."
+
+msgid "Meitou {1} stopped with an error (exit code {2}) before it could write a log"
+msgstr "Meitou {1}이(가) 로그를 쓰기 전에 오류로 중지되었습니다(종료 코드 {2})"
+
+msgid "Meitou could not start"
+msgstr "Meitou를 시작하지 못했습니다"
+
+msgid "Open Windows Update"
+msgstr "Windows 업데이트 열기"
+
+msgid "This version of Meitou needs a Windows update that seems to be missing. Install a newer version of Meitou, or install every update Windows offers and restart the computer."
+msgstr "이 버전의 Meitou에 필요한 Windows 업데이트가 없는 것 같습니다. 더 최신 버전의 Meitou를 설치하거나, Windows에서 제공하는 업데이트를 모두 설치하고 컴퓨터를 다시 시작하세요."
