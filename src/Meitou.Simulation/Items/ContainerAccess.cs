@@ -398,6 +398,11 @@ public static class ContainerAccess
         var table = world.Characters;
         if (!table.TryResolveNext(who, out int slot) || table.Cold(slot) is not { Inventory: not null } c)
             return f;
+        if (f.Lock is { EffectivelyLocked: true }
+            || !GroundBags.IsKey(site) && !SameFloor(table.Next[slot].Position, f.Position))
+            return f;
+        if (c.Medical is { Incapacitated: true } || c.IsImprisoned || !c.CarriedBy.IsNone)
+            return f;
         if (!InTradingRange(world, slot, site, f.Position)) return f;
 
         cold = c;
