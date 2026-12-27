@@ -1366,8 +1366,12 @@ update `FUN_140511130`, `Character::setupAI` `FUN_140621b70`; KenshiLib names **
   Robotics needs `!39` (its own melee threat within 40), which 13 provides, so a robotics job under a threat within 40 plans a fight, as 45 does. The desire `FUN_140998410` drops to
   0.01 / 0.05 near enemies but stays above 0. So a medic job yields mid-fight only to step 4: Self preservation against its own attacker, 15 for a fighting ally.
 - **A blow aimed at another** (a technique's extra hits in its zone) puts the hitter on no threats list: Self preservation's desire (`FUN_140599d20`) reads the senses' threats
-  (AI +0x80 / +0x88 = SensoryData +0x58 / +0x60: characters whose intended target is the looker, positive aggression, within 181.7) and the +0x2b0 flag built from them; the hit's
-  `underMeleeAttack` (`FUN_140999f00`) only replans (**Observed**). Such a medic fights only through 15.
+  (AI +0x80 / +0x88 = SensoryData +0x58 / +0x60: characters whose intended target is the looker, positive aggression, within 181.7) and the +0x2b0 flag built from them. The take-hit
+  (`FUN_1404394f0`) makes the hitter an enemy all the same (**Verified**): the victim's squad tags it TEMP ENEMY (`FUN_1406744a0`, 4) whatever the blow's outcome, and a landed blow on a victim
+  whose fight is off sends `underMeleeAttack` (`FUN_140999f00`, its last flag clear), which puts the hitter on the victim's engaged list (`FUN_140666e20`) and replans. So the medic desire
+  drops as near any enemy and the attack goals see one: a victim with 16 attacks the hitter, and 15 of an ally counts it on the victim's engaged list. A victim with neither goal to use (a lone
+  traveller of `Wandering from town to town`: 15, 58 and 39) goes back to its first aid until the hitter aims at it (32, above).
+  Meitou: `CombatSystem.ApplyBlow` (the tag; not in a sparring match, nor for a hit a mod's filter cancelled: engine choices) and `CombatSystem.BlowConsequences` (the list and the replan).
 
 ### Order givers
 

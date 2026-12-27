@@ -140,6 +140,11 @@ public sealed partial class CombatSystem
             dSlot.Engaged = false;
         if (outcome is BlowOutcome.Hit or BlowOutcome.Blocked) _alerted.Remove(a, table.IdOf(d));
 
+        // Every blow that reaches a character, blocked and dodged ones too, makes its squad take the attacker for an enemy, also a blow aimed at
+        // another (FUN_1404394f0 calls FUN_1406744a0 with 4 before it looks at the outcome). One a mod's filter cancelled does not (engine choice).
+        if (outcome != BlowOutcome.Missed && world.Players.Sparring.Opponent(a) != d)
+            world.SystemOf<Dialogue.DialogueSystem>()?.TagEnemy(world, d, a);
+
         switch (outcome)
         {
             case BlowOutcome.Missed:
@@ -437,9 +442,11 @@ public sealed partial class CombatSystem
 
             // With its fight off the call also ends the victim's sneaking (FUN_140999f00 from FUN_1404394f0, Verified): a staggered knock-out's
             // attacker stands up, until the order's restart sneaks again (#1792).
+            // It puts the attacker on the victim's engaged list too (FUN_140666e20), whomever the blow was aimed at.
             if (fightOff)
             {
                 dc.Orders &= ~Player.CharacterOrders.Sneak;
+                PushAlerted(world, d, a);
                 RetaliationSystem.FightOffAttacked(world, d, a);
             }
         }
