@@ -86,8 +86,11 @@ sealed class MachineNeighborhood(float radius, bool registeredOnly = false)
     Layout LayoutOf(World world, long sites, IReadOnlyList<Machine> machines, long kindRevision)
     {
         long buildings = world.Buildings.Revision;
-        long access = world.Buildings.AccessRevision;
-        long rentals = world.Players.InnRentals.Revision;
+
+        // Different factions can take turns claiming the same rock in a single operator pass. Unregistered rocks are candidates for every
+        // faction regardless of owner, so those claims leave every bucket intact.
+        long access = world.Buildings.RegisteredAccessRevision;
+        long rentals = world.Players.InnRentals.TenantRevision;
         int moves = world.Buildings.Moves;
         var layout = _layout;
         if (layout is not null && layout.Matches(world, buildings, access, rentals, sites, kindRevision, moves)) return layout;
@@ -238,7 +241,7 @@ sealed class MachineNeighborhood(float radius, bool registeredOnly = false)
         readonly long _access;
 
         /// <summary>
-        /// Inn rental revision when built.
+        /// Inn tenant revision when built.
         /// </summary>
         readonly long _rentals;
 

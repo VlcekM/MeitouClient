@@ -687,6 +687,16 @@ public sealed partial class BuildingRegistry
     long _layoutEdits;
 
     /// <summary>
+    /// Registered sites' ownership and use changes that may leave <see cref="Revision"/> alone.
+    /// </summary>
+    long _accessChanges;
+
+    /// <summary>
+    /// Changes of the last miner's faction on natural rocks outside the registry.
+    /// </summary>
+    long _rockClaims;
+
+    /// <summary>
     /// Ordered engineer candidates, rebuilt after transfers and removals. Registration may append sites during a search.
     /// </summary>
     volatile Dictionary<int, List<BuildSite>>? _byOwner;
@@ -787,23 +797,23 @@ public sealed partial class BuildingRegistry
     void ForgetOwners()
     {
         _byOwner = null;
-        MachineAccessChanged();
+        _accessChanges++;
     }
 
     /// <summary>
-    /// Ownership and use changes that may leave <see cref="Revision"/> alone.
+    /// Changes of registered buildings and their permissions, for searches that check rock ownership live.
     /// </summary>
-    long _accessChanges;
+    internal long RegisteredAccessRevision => Revision + _accessChanges;
 
     /// <summary>
     /// The revision of the sites and their machine permissions, including worked rocks outside the registry.
     /// </summary>
-    internal long AccessRevision => Revision + _accessChanges;
+    internal long AccessRevision => RegisteredAccessRevision + _rockClaims;
 
     /// <summary>
-    /// A site changed hands or access tier, or a rock acquired a new owner.
+    /// A rock acquired a new owner.
     /// </summary>
-    internal void MachineAccessChanged() => _accessChanges++;
+    internal void RockClaimed() => _rockClaims++;
 
     /// <summary>
     /// Structural changes, carrier moves and edits affecting furniture placement or power grid membership.

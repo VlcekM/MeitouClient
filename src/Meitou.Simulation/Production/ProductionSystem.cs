@@ -2180,7 +2180,7 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
         site.Owner = cold.Faction;
         site.Town = NearestOwnTown(world, cold, new Vector2(site.Position.X, site.Position.Z));
         _workedRocks[site.Id] = site;
-        world.Buildings.MachineAccessChanged();
+        world.Buildings.RockClaimed();
     }
 
     /// <summary>
