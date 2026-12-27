@@ -1218,6 +1218,12 @@ msgstr "플레이어 1명 - {1}"
 msgid "{1} players - {2}"
 msgstr "플레이어 {1}명 - {2}"
 
+msgid "Admin help button"
+msgstr "관리자에게 문의 버튼"
+
+msgid "Show the Admin help button in multiplayer."
+msgstr "멀티플레이에서 관리자에게 문의 버튼을 표시합니다."
+
 msgid "Feedback button"
 msgstr "피드백 버튼"
 

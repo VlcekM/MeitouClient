@@ -1218,6 +1218,12 @@ msgstr "1 giocatore - {1}"
 msgid "{1} players - {2}"
 msgstr "{1} giocatori - {2}"
 
+msgid "Admin help button"
+msgstr "Pulsante \"Aiuto admin\""
+
+msgid "Show the Admin help button in multiplayer."
+msgstr "Mostra il pulsante \"Aiuto admin\" in multigiocatore."
+
 msgid "Feedback button"
 msgstr "Pulsante feedback"
 

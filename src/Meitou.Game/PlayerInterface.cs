@@ -357,7 +357,7 @@ sealed partial class PlayerInterface(ClientSession session, Func<float, float, f
     internal Func<Data.GameDatabase?>? GameDb { get; set; }
 
     /// <summary>
-    /// Meitou's feedback button, always at the top right in both UI modes, and the form it opens.
+    /// The Feedback and Admin help shortcuts in both UI styles and the feedback form.
     /// </summary>
     internal FeedbackPanel FeedbackPanel => field ??= new(this);
 
@@ -767,6 +767,10 @@ sealed partial class PlayerInterface(ClientSession session, Func<float, float, f
     /// The button during play (<see cref="UserConfig.FeedbackButton"/>); off, it still shows on the title and with the game menu open.
     /// </summary>
     public bool FeedbackButtonInPlay { get; set; } = true;
+    /// <summary>
+    /// Show the Admin help shortcut during play on multiplayer servers that offer tickets.
+    /// </summary>
+    internal bool AdminHelpButtonInPlay { get; set; } = true;
     /// <summary>
     /// Whether the main menu checks tracked feedback issues on GitHub for new activity (<see cref="UserConfig.FeedbackCheckActivity"/>).
     /// </summary>
@@ -1756,7 +1760,7 @@ sealed partial class PlayerInterface(ClientSession session, Func<float, float, f
         (InventoryWindows.PressShift, InventoryWindows.PressCtrl, InventoryWindows.PressAlt) = (shift, ctrl, alt);
         if (button == MouseButton.Left) _hudPress = null;
         if (button == MouseButton.Left && Formations.CancelPress()) return true;   // a formation drag's cancel: the selection stays
-        if (button == MouseButton.Left && FeedbackPanel.FeedbackButtonDown(p)) return true;
+        if (button == MouseButton.Left && FeedbackPanel.ShortcutDown(p)) return true;
         bool overPopup = OverPopupOverlay(p);
         if (!overPopup && Wardrobe.Press(this, p, button == MouseButton.Left)) return true;
         if (!overPopup && SleighPanel.Contains(this, p))
@@ -2176,7 +2180,7 @@ sealed partial class PlayerInterface(ClientSession session, Func<float, float, f
         }
         if (NativeMeitouHud) HudComposer!.MouseUp(button, p, shift);
         if (button == MouseButton.Left && !NativeMeitouHud && ChatPanel.PointerUp(p)) return;
-        if (button == MouseButton.Left) FeedbackPanel.FeedbackButtonUp(p);
+        if (button == MouseButton.Left) FeedbackPanel.ShortcutUp(p);
         CharacterEditor.EditorPointerUp(button);
         bool contextRelease = ContextMenuWindow.ContextMenuRelease(button, p);
         if (button == MouseButton.Left) Production.QueuePointerUp(p, contextRelease);

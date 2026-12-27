@@ -1208,6 +1208,12 @@ msgstr "1 гравець - {1}"
 msgid "{1} players - {2}"
 msgstr "Гравців: {1} - {2}"
 
+msgid "Admin help button"
+msgstr "Кнопка \"Допомога адміна\""
+
+msgid "Show the Admin help button in multiplayer."
+msgstr "Показувати кнопку \"Допомога адміна\" у мережевій грі."
+
 msgid "Feedback button"
 msgstr "Кнопка відгуку"
 

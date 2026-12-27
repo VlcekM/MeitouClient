@@ -3556,6 +3556,12 @@ msgstr "1 jogador - {1}"
 msgid "{1} players - {2}"
 msgstr "{1} jogadores - {2}"
 
+msgid "Admin help button"
+msgstr "Botão de ajuda da equipe"
+
+msgid "Show the Admin help button in multiplayer."
+msgstr "Mostra o botão de ajuda da equipe no modo multijogador."
+
 msgid "Feedback button"
 msgstr "Botão de feedback"
 

@@ -155,6 +155,10 @@ without it can import stale JSON. Server settings, `rules.txt`, the optional bot
 
 ### Admin tickets and Discord
 
+**Observed** in `FeedbackPanel.AddShortcuts`. On multiplayer servers offering tickets, **Admin help** (**Tickets** for admins)
+appears beside **Feedback** during play, taking its place if Feedback is hidden. Interface settings control each button independently.
+Both default to on. The Esc menu entry remains available.
+
 **Verified** on a local hub with three logins and the Faithful UI. On a dedicated server, **Esc → Admin help** opens a private request.
 Log in as an admin with F10 for **Esc → Tickets**. Use Previous and Next to browse open tickets, then **Reply and resolve**. Players
 can read answers after reconnecting. The server keeps the latest ten tickets per login in the [server database](#server-database). [Protocol and access](replication.md#admin-tickets).

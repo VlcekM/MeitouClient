@@ -1945,6 +1945,12 @@ msgstr "1名玩家 - {1}"
 msgid "{1} players - {2}"
 msgstr "{1}名玩家 - {2}"
 
+msgid "Admin help button"
+msgstr "联系管理员按钮"
+
+msgid "Show the Admin help button in multiplayer."
+msgstr "在多人游戏中显示\"联系管理员”按钮。"
+
 msgid "Feedback button"
 msgstr "反馈按钮"
 

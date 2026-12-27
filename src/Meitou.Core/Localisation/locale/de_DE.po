@@ -1212,6 +1212,12 @@ msgstr "1 Spieler - {1}"
 msgid "{1} players - {2}"
 msgstr "{1} Spieler - {2}"
 
+msgid "Admin help button"
+msgstr "Schaltfläche \"Admin-Hilfe\""
+
+msgid "Show the Admin help button in multiplayer."
+msgstr "Zeigt im Mehrspielermodus die Schaltfläche \"Admin-Hilfe\" an."
+
 msgid "Feedback button"
 msgstr "Feedback-Schaltfläche"
 

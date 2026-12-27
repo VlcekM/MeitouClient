@@ -1646,7 +1646,7 @@ sealed partial class PlayerInterface
         PointerPanel.AddPointerRefill(controls);
         ContextMenuWindow.AddContextMenu(controls);
         if (!NativeMeitouHud) ChatPanel.AddPopup(controls);
-        FeedbackPanel.AddFeedbackButton(controls);
+        FeedbackPanel.AddShortcuts(controls);
         MemoryWarning.AddMemoryWarning(controls);
     }
 
