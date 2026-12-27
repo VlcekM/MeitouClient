@@ -13427,6 +13427,12 @@ msgstr "Tus perros juegan cerca del grupo y obedecen MANTENER"
 msgid "Your dogs run in short legs round the nearest squad mate when they play with a severed limb, and on Hold they leave limbs alone. In the game they run off far with a limb, whatever their orders."
 msgstr "Tus perros corren tramos cortos alrededor del compañero más cercano cuando juegan con un miembro cortado, y con la orden MANTENER no tocan los miembros. En el juego se van lejos con ellos, sean cuales sean sus órdenes."
 
+msgid "Workers skip leftovers that don't fit"
+msgstr "Los trabajadores dejan los restos que no les caben"
+
+msgid "At a full bench a worker whose pack has no room for a leftover ingredient leaves it there and takes the finished item instead, so the work goes on. In the game the worker keeps going for the leftover and the bench stands still."
+msgstr "En un banco lleno, un trabajador sin sitio para un ingrediente sobrante lo deja allí y se lleva el objeto terminado, para que el trabajo siga. En el juego insiste en llevarse el sobrante y el banco se queda parado."
+
 msgid "Reset controls"
 msgstr "Restablecer controles"
 

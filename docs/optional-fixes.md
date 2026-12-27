@@ -329,3 +329,14 @@ original's behaviour), or is to get one.
 - **Fix** (Fixes setting "Player dogs play near their squad and obey Hold", `World.DogPlayLeashFix`, on by default): a player's dog plays in legs of
   80 to 180 round its nearest awake squad mate (`CaptiveSystem.StepPlay`), and on Hold it fetches no limb, does not play and chases no other dog
   (`HeldFromPlay`). Animals of others always keep the original's rules. Off keeps them for the player's too.
+
+## A leftover that does not fit stops a bench (#3932)
+
+- **Original** (**Observed**, read in the decompile of 1.0.68 `kenshi_x64.exe`, not played): a worker at a bench whose output is full empties it by
+  `Task_EmptyMachine` (`FUN_14033cd10`): of the finished item and the leftover ingredients it takes the first one a storage of the town wants. With no
+  room for that one the task fails (`FUN_14050c890`, `+0x26d`) and is planned again the same way (`FUN_14050d080`). So with no storage for the
+  finished item, a storage for the leftover and a pack too full for the leftover, the worker never takes the finished item, though that would
+  fit, and the bench stands still ([bench take](game/buildings-production.md)).
+- **Fix** (Fixes setting "Workers skip leftovers that don't fit", `World.LeftoverSkipFix`, on by default): `ProductionSystem.TakeWanted`
+  passes over a wanted item the worker has no room for and, with none left it can take, takes the finished item before another leftover, so the
+  bench gets room. Off keeps the original's choice.

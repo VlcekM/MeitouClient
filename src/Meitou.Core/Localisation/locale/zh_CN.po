@@ -14226,6 +14226,12 @@ msgstr "玩家的狗在小队附近玩耍并遵守原地命令"
 msgid "Your dogs run in short legs round the nearest squad mate when they play with a severed limb, and on Hold they leave limbs alone. In the game they run off far with a limb, whatever their orders."
 msgstr "你的狗玩断肢时，只在最近的队友周围短距离奔跑；处于“原地”命令时不会去碰断肢。原版游戏中，无论有什么命令，它们都会叼着断肢跑得很远。"
 
+msgid "Workers skip leftovers that don't fit"
+msgstr "工人跳过装不下的剩余材料"
+
+msgid "At a full bench a worker whose pack has no room for a leftover ingredient leaves it there and takes the finished item instead, so the work goes on. In the game the worker keeps going for the leftover and the bench stands still."
+msgstr "工作台已满时，如果工人的背包装不下剩余的材料，就把它留在原处，改为取走成品，让工作继续。原版游戏中，工人会一直去拿剩余材料，工作台因此停工。"
+
 msgid "Reset controls"
 msgstr "重置控制"
 

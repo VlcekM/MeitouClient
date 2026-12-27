@@ -13843,6 +13843,12 @@ msgstr "Seus cães brincam perto do esquadrão e obedecem MANTER"
 msgid "Your dogs run in short legs round the nearest squad mate when they play with a severed limb, and on Hold they leave limbs alone. In the game they run off far with a limb, whatever their orders."
 msgstr "Seus cães correm trechos curtos em volta do companheiro mais próximo quando brincam com um membro decepado, e com a ordem MANTER deixam os membros em paz. No jogo eles correm para longe com o membro, quaisquer que sejam suas ordens."
 
+msgid "Workers skip leftovers that don't fit"
+msgstr "Trabalhadores deixam as sobras que não cabem"
+
+msgid "At a full bench a worker whose pack has no room for a leftover ingredient leaves it there and takes the finished item instead, so the work goes on. In the game the worker keeps going for the leftover and the bench stands still."
+msgstr "Numa bancada cheia, um trabalhador sem espaço para um ingrediente que sobrou o deixa lá e pega o item pronto, e o trabalho continua. No jogo ele insiste em pegar a sobra e a bancada fica parada."
+
 msgid "Reset controls"
 msgstr "Redefinir controles"
 

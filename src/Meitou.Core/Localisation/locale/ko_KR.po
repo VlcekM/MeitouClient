@@ -13419,6 +13419,12 @@ msgstr "플레이어의 개가 부대 근처에서 놀고 대기를 따름"
 msgid "Your dogs run in short legs round the nearest squad mate when they play with a severed limb, and on Hold they leave limbs alone. In the game they run off far with a limb, whatever their orders."
 msgstr "플레이어의 개가 잘린 팔다리를 가지고 놀 때 가장 가까운 부대원 주위를 짧게 달리며, 대기 명령 중에는 팔다리를 건드리지 않습니다. 원작에서는 어떤 명령을 받았든 팔다리를 물고 멀리 달려갑니다."
 
+msgid "Workers skip leftovers that don't fit"
+msgstr "작업자가 넣을 수 없는 남은 재료를 건너뜀"
+
+msgid "At a full bench a worker whose pack has no room for a leftover ingredient leaves it there and takes the finished item instead, so the work goes on. In the game the worker keeps going for the leftover and the bench stands still."
+msgstr "작업대가 가득 찼을 때 남은 재료를 넣을 자리가 없는 작업자는 그 재료를 두고 완성품을 꺼내 작업을 이어 갑니다. 원작에서는 남은 재료만 계속 집으려 해서 작업대가 멈춰 있습니다."
+
 msgid "Reset controls"
 msgstr "조작 초기화"
 
