@@ -455,8 +455,9 @@ static class PropertyTransfers
 
     /// <summary>
     /// Gives everything <paramref name="scope"/> includes to <paramref name="to"/> in one step: the sites, their fixtures and the rocks change
-    /// owner, a house's own fixtures and item slots, an outpost keeps its number and drops its save instance; the giver's open windows on them close,
-    /// a home among them is looked for again, and the other offers of it are void.
+    /// owner, a house's own fixtures, item slots and any leftover sites standing in or on a house or plot (<see cref="GiveContents"/>), an outpost
+    /// keeps its number and drops its save instance; the giver's open windows on them close, a home among them is looked for again, and the other
+    /// offers of it are void.
     /// </summary>
     internal static void Give(World world, PropertyScope scope, int to)
     {
@@ -481,6 +482,7 @@ static class PropertyTransfers
             world.Players.Reclaims.ForgetDeed(scope.Property.Building);
             world.Fixtures.GiveHouse(world, scope.Property.Building, to);
         }
+        if (scope.Property.IsHouse || scope.Property.IsPlot) GiveContents(world, scope.Property.Building, to);
         scope.Town?.GiveTo(to);
 
         ForgetHomes(world, ids);
@@ -488,8 +490,8 @@ static class PropertyTransfers
     }
 
     /// <summary>
-    /// Gives every site standing in or on house <paramref name="building"/> to <paramref name="buyer"/>, whoever owned it: a city sells a house
-    /// with what an earlier owner built in it (docs/simulation.md "Town house purchases").
+    /// Gives every site standing in or on house or plot <paramref name="building"/> to <paramref name="buyer"/>, whoever owned it: a city or
+    /// player transferring a house includes what an earlier owner left in it (docs/simulation.md "Town house purchases", "Property transfer").
     /// </summary>
     internal static void GiveContents(World world, string building, int buyer)
     {

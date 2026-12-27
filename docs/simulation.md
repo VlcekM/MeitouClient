@@ -1787,7 +1787,8 @@ Acceptance requires an open offer to the seat's faction, both factions' original
 the faction. The giver must still own the property with the same fingerprint. Otherwise the offer is void and nothing changes.
 `PropertyTransfers.Give` then changes all of it in that one inputs phase: the
 sites' and their fixtures' owner, the rocks', the house's property, rebuild site, fixtures and item slots (`FixtureRegistry.GiveHouse`, without the
-purchase's emptying, door opening or turning private) and the outpost's (`PlayerTown.GiveTo`); the giver's seats' container windows open on them close,
+purchase's emptying, door opening or turning private), any leftover sites standing in or on a house or plot (`PropertyTransfers.GiveContents`, matching
+town house purchases) and the outpost's (`PlayerTown.GiveTo`); the giver's seats' container windows open on them close,
 a faction whose home was among them looks for one again (`PlayerHome`), and `BuildingRegistry.Changed` rebuilds the published buildings. Once the
 registry's revision moves, an open offer whose property no longer has its owner or fingerprint is void (`PropertyTransfers.Step`: a building put up,
 dismantled, upgraded or given away; finishing a site or moving stock is not a change). Doors, locks, beds, cages, containers and theft read the fixtures'
