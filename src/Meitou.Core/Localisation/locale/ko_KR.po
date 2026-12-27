@@ -16440,3 +16440,6 @@ msgstr "호환되지 않는 리플레이 버전({1}, 현재 {2})입니다."
 
 msgid "Could not decode replay: {1}"
 msgstr "리플레이를 디코딩할 수 없습니다: {1}"
+
+msgid "Mod save data could not be read ({1}); the original file is kept unchanged."
+msgstr "모드 저장 데이터를 읽을 수 없습니다({1}). 원본 파일은 변경되지 않은 채로 유지됩니다."

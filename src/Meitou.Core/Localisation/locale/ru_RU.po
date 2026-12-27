@@ -16456,3 +16456,6 @@ msgstr "Несовместимая версия повтора ({1}, текущ�
 
 msgid "Could not decode replay: {1}"
 msgstr "Не удалось декодировать повтор: {1}"
+
+msgid "Mod save data could not be read ({1}); the original file is kept unchanged."
+msgstr "Не удалось прочитать данные сохранения мода ({1}); исходный файл сохранён без изменений."

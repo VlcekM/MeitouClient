@@ -16440,3 +16440,6 @@ msgstr "リプレイのバージョンに互換性がありません（{1}、現
 
 msgid "Could not decode replay: {1}"
 msgstr "リプレイをデコードできませんでした：{1}"
+
+msgid "Mod save data could not be read ({1}); the original file is kept unchanged."
+msgstr "MODのセーブデータを読み込めませんでした（{1}）。元のファイルは変更せずに保持されます。"

@@ -1154,9 +1154,10 @@ public sealed class ModHost
 
     /// <summary>
     /// The save data of the world's mod systems (<see cref="IModSaveData"/>) into <paramref name="files"/>, one file per mod by id; between ticks. A
-    /// mod without such systems, or whose write fails, keeps the file it had (a save made without the mod keeps the mod's data too). A mod that
-    /// claimed world states gets the same entries, then its states' entry (<see cref="ModWorldStateSave"/>): where it would keep its file, the file's
-    /// entries of systems it still registers are kept instead, so a removed or renamed system's data is not carried on.
+    /// mod without such systems, or whose write fails, keeps the file it had (a save made without the mod keeps the mod's data too); a mod whose
+    /// outer file could not be read on restore copies those original bytes back unchanged without running its system or world-state writers. A mod
+    /// that claimed world states gets the same entries, then its states' entry (<see cref="ModWorldStateSave"/>): where it would keep its file, the
+    /// file's entries of systems it still registers are kept instead, so a removed or renamed system's data is not carried on.
     /// </summary>
     public void CaptureSaveData(World world, IDictionary<string, byte[]> files)
     {

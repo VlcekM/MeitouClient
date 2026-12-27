@@ -16448,3 +16448,6 @@ msgstr "Version de replay incompatible ({1}, actuelle {2})."
 
 msgid "Could not decode replay: {1}"
 msgstr "Impossible de décoder le replay : {1}"
+
+msgid "Mod save data could not be read ({1}); the original file is kept unchanged."
+msgstr "Les données de sauvegarde du mod n'ont pas pu être lues ({1}) ; le fichier d'origine est conservé tel quel."
