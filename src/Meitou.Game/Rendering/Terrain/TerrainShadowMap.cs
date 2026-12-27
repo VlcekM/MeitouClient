@@ -36,9 +36,14 @@ sealed unsafe class TerrainShadowMap : IDisposable
     const int ReuseCooldownFrames = 3;
 
     /// <summary>
-    /// Samples along the map's side (the coarse grid's).
+    /// Maximum side length of the terrain shadow sweep targets (keeps VRAM and sweep pass count bounded when the coarse height grid is finer).
     /// </summary>
-    readonly int _size;
+    const int MaxSize = 2049;
+
+    /// <summary>
+    /// Samples along the map's side (capped at <see cref="MaxSize"/>), source coarse grid size, and downsampling stride from source to map.
+    /// </summary>
+    readonly int _size, _sourceSize, _stride;
 
     /// <summary>
     /// World units between samples.
@@ -162,9 +167,12 @@ sealed unsafe class TerrainShadowMap : IDisposable
     public TerrainShadowMap(IGpuContext gpu, ushort[] coarse, int size)
     {
         Gpu = gpu;
-        this._size = size;
-        _spacing = WorldLayout.WorldSize / (float)(size - 1);
-        _maxHeightSpan = HeightSpan(coarse, size);
+        _sourceSize = size;
+        _stride = size > MaxSize ? Math.Max(1, (size - 1) / (MaxSize - 1)) : 1;
+        _size = _stride > 1 ? (size - 1) / _stride + 1 : size;
+        var sampled = _stride > 1 ? Downsample(coarse, _sourceSize, _stride, _size) : coarse;
+        _spacing = WorldLayout.WorldSize / (float)(_size - 1);
+        _maxHeightSpan = HeightSpan(sampled, _size);
 
         // GL's R16 and RG16F, one level each (linear without mips), linear and clamped.
         _linear = gpu.Samplers.Get(SamplerDesc.FromGl(TextureMinFilter.Linear, TextureMagFilter.Linear, TextureWrapMode.ClampToEdge,
@@ -173,12 +181,12 @@ sealed unsafe class TerrainShadowMap : IDisposable
         _sampled = new SampledTexture[3];
         using (var batch = gpu.Uploads.Begin())
         {
-            _heights = batch.Create(new TextureDesc(InternalFormat.R16, size, size, Name: "terrain shadow map heights"));
-            batch.Write(_heights, 0, 0, new PixelRect(0, 0, (uint)size, (uint)size),
-                System.Runtime.InteropServices.MemoryMarshal.AsBytes(coarse.AsSpan(0, size * size)));
+            _heights = batch.Create(new TextureDesc(InternalFormat.R16, _size, _size, Name: "terrain shadow map heights"));
+            batch.Write(_heights, 0, 0, new PixelRect(0, 0, (uint)_size, (uint)_size),
+                System.Runtime.InteropServices.MemoryMarshal.AsBytes(sampled.AsSpan(0, _size * _size)));
             for (int i = 0; i < _targets.Length; i++)
             {
-                _targets[i] = batch.Create(new TextureDesc(InternalFormat.Rg16F, size, size,
+                _targets[i] = batch.Create(new TextureDesc(InternalFormat.Rg16F, _size, _size,
                     Use: TextureUse.Sampled | TextureUse.ColourTarget, Name: $"terrain shadow map {i}"));
                 _sampled[i] = new SampledTexture(_linear, _targets[i].View());
             }
@@ -233,15 +241,32 @@ sealed unsafe class TerrainShadowMap : IDisposable
     /// </summary>
     public void HeightsChanged(ushort[] coarse)
     {
+        var sampled = _stride > 1 ? Downsample(coarse, _sourceSize, _stride, _size) : coarse;
         using (var batch = Gpu.Uploads.Begin())
         {
             batch.Write(_heights, 0, 0, new PixelRect(0, 0, (uint)_size, (uint)_size),
-                System.Runtime.InteropServices.MemoryMarshal.AsBytes(coarse.AsSpan(0, _size * _size)));
+                System.Runtime.InteropServices.MemoryMarshal.AsBytes(sampled.AsSpan(0, _size * _size)));
         }
 
-        _maxHeightSpan = HeightSpan(coarse, _size);
+        _maxHeightSpan = HeightSpan(sampled, _size);
         _built = false;
         _sweeping = false;
+    }
+
+    /// <summary>
+    /// Point-samples <paramref name="source"/> (<paramref name="sourceSize"/>²) by <paramref name="stride"/> into a <paramref name="size"/>² grid.
+    /// </summary>
+    static ushort[] Downsample(ushort[] source, int sourceSize, int stride, int size)
+    {
+        var result = new ushort[size * size];
+        for (int y = 0; y < size; y++)
+        {
+            int sy = Math.Min(y * stride, sourceSize - 1) * sourceSize;
+            int dy = y * size;
+            for (int x = 0; x < size; x++)
+                result[dy + x] = source[sy + Math.Min(x * stride, sourceSize - 1)];
+        }
+        return result;
     }
 
     /// <summary>

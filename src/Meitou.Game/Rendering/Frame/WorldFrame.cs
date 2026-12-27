@@ -33,9 +33,9 @@ static partial class WorldFrame
     #region Scene loading
 
     /// <summary>
-    /// Heightmap step of the whole-world height grid behind the loaded region (2049² samples, 144 units apart).
+    /// Heightmap step of the whole-world height grid behind the loaded region (4097² samples, 72 units apart).
     /// </summary>
-    public const int CoarseStep = 8;
+    public const int CoarseStep = 4;
 
     /// <summary>
     /// How long <see cref="WorldGpu.Areas"/> holds its highest count before it may fall.
