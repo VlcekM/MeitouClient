@@ -28,6 +28,10 @@ internal static class WarSave
     const string PhaseStartKey = "meitou phase start c", FightStartKey = "meitou fight start c", ArrivedKey = "meitou arrived c",
         AnnouncedKey = "meitou announced c", CarryStartKey = "meitou carry start c", CarryPlatoonKey = "meitou carry start p";
     /// <summary>
+    /// Extra repeat clocks per known campaign, paired with the stable faction id of each additional clan.
+    /// </summary>
+    const string ClanKey = "meitou poss clan ", ClanTimeKey = "meitou poss time ";
+    /// <summary>
     /// The campaign timer keys.
     /// </summary>
     static readonly string[] Timers = [PhaseStartKey, FightStartKey, ArrivedKey, AnnouncedKey, CarryStartKey];
@@ -90,17 +94,34 @@ internal static class WarSave
 
             ReadActives(world, population, saved, war, m, now, leaders, legacyCarry);
             ReadRequests(world, population, saved, war, m);
-
-            for (int i = 0, n = war.Ints.GetValueOrDefault("num poss"); i < n; i++)
-            {
-                if (m.Known.FirstOrDefault(k => k.Id == war.Strings.GetValueOrDefault($"poss sid{i}", "")) is { } known)
-                    known.LastStart = war.Floats.GetValueOrDefault($"poss time{i}");
-            }
-
+            ReadKnown(world, population, war, m);
             ReadPlatoons(world, population, saved, war, m, legacyCarry);
 
             foreach (var inst in m.Actives)
                 inst.Leader = leaders.TryGetValue(inst, out int l) && inst.Platoons.Contains(l) ? l : inst.Platoons.Count > 0 ? inst.Platoons[0] : -1;
+        }
+    }
+
+    /// <summary>
+    /// The original clock stays with the first player. Restore other targets by faction id, even when the faction order has changed.
+    /// </summary>
+    static void ReadKnown(World world, PopulationSystem population, FcsRecord war, WarManager m)
+    {
+        for (int i = 0, n = war.Ints.GetValueOrDefault("num poss"); i < n; i++)
+        {
+            string id = war.Strings.GetValueOrDefault($"poss sid{i}", "");
+            var known = m.Known.FirstOrDefault(k => k.Id == id);
+            if (known is not null) known.LastStart = war.Floats.GetValueOrDefault($"poss time{i}");
+
+            for (int j = 0; war.Strings.TryGetValue($"{ClanKey}{i} {j}", out var clan); j++)
+            {
+                int target = population.Data.FactionIndex(clan);
+                if (!world.Players.IsOtherHuman(target) || Hour(war, $"{ClanTimeKey}{i} {j}") is not { } hour) continue;
+                if (known is null && population.CampaignOf(id) is null) continue;
+
+                known ??= m.Know(id);
+                known.Started(target, hour);
+            }
         }
     }
 
@@ -360,13 +381,31 @@ internal static class WarSave
             int old = war.Ints.GetValueOrDefault("num poss");
             war.Ints["num poss"] = m.Known.Count;
 
-            for (int i = 0; i < m.Known.Count; i++)
+            for (int i = 0; i < Math.Max(old, m.Known.Count); i++)
             {
-                war.Strings[$"poss sid{i}"] = m.Known[i].Id;
-                war.Floats[$"poss time{i}"] = (float)m.Known[i].LastStart;
-            }
+                int j = 0;
+                if (i < m.Known.Count)
+                {
+                    var known = m.Known[i];
+                    war.Strings[$"poss sid{i}"] = known.Id;
+                    war.Floats[$"poss time{i}"] = (float)known.LastStart;
+                    foreach (var (target, hour) in known.ClanStarts)
+                    {
+                        if (FactionId(target) is not { Length: > 0 } id) continue;
 
-            for (int i = m.Known.Count; i < old; i++) Remove(war, i, ["poss sid"], [], [], [], ["poss time"]);
+                        war.Strings[$"{ClanKey}{i} {j}"] = id;
+                        Hour(war, $"{ClanTimeKey}{i} {j}", hour);
+                        j++;
+                    }
+                }
+                else Remove(war, i, ["poss sid"], [], [], [], ["poss time"]);
+
+                while (war.Strings.Remove($"{ClanKey}{i} {j}"))
+                {
+                    war.Floats.Remove($"{ClanTimeKey}{i} {j}");
+                    j++;
+                }
+            }
         }
 
         /// <summary>

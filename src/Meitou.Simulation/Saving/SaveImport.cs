@@ -273,44 +273,16 @@ public static class SaveImport
                 if (data.Db.Find(c.RecordId) is { } r && UniqueCharacters.IsUnique(r)) inSquads.TryAdd(c.RecordId, c.Handle);
         }
 
-        var table = new List<(string Id, int State, bool Player, Hand Handle)>();
-        int n = record.Ints.GetValueOrDefault("num usedUniques");
-        for (int k = 0; k < n; k++)
+        var table = new List<SavedUnique>();
+        foreach (var entry in SavedUnique.Read(record))
         {
-            if (record.Strings.GetValueOrDefault($"usedUniques{k}") is not { } id) continue;
-
-            int state = record.Ints.GetValueOrDefault($"usedUniquesState{k}", 1);
-            bool player = record.Bools.GetValueOrDefault($"usedUniquesPlayer{k}");
-            var handle = Hand.Read(record, $"usedUniques{k}handle");
-            if (inSquads.ContainsKey(id))
-            {
-                table.Add((id, state, player, inSquads[id]));
-                inSquads.Remove(id);
-            }
-            else if (state == 0 && (options & ImportOptions.DeadNpcs) != 0)
-            {
-                table.Add((id, 0, player, handle));
-            }
+            if (inSquads.Remove(entry.Id, out var handle)) table.Add(entry with { Handle = handle });
+            else if (entry.State == 0 && (options & ImportOptions.DeadNpcs) != 0) table.Add(entry);
         }
 
-        foreach (var (id, handle) in inSquads) table.Add((id, 1, false, handle));
-
-        for (int k = 0; k < n || record.Strings.ContainsKey($"usedUniques{k}"); k++)
-        {
-            record.Strings.Remove($"usedUniques{k}");
-            record.Ints.Remove($"usedUniquesState{k}");
-            record.Bools.Remove($"usedUniquesPlayer{k}");
-            foreach (var part in new[] { "TYPE", "C", "CS", "I", "S" }) record.Ints.Remove($"usedUniques{k}handle{part}");
-        }
-
-        record.Ints["num usedUniques"] = table.Count;
-        for (int k = 0; k < table.Count; k++)
-        {
-            record.Strings[$"usedUniques{k}"] = table[k].Id;
-            record.Ints[$"usedUniquesState{k}"] = table[k].State;
-            record.Bools[$"usedUniquesPlayer{k}"] = table[k].Player;
-            table[k].Handle.Write(record, $"usedUniques{k}handle");
-        }
+        SavedUnique.Clear(record);
+        foreach (var entry in table) entry.Append(record);
+        foreach (var (id, handle) in inSquads) new SavedUnique(id, 1, false, handle).Append(record);
 
         if ((options & ImportOptions.DeadNpcs) == 0)
         {

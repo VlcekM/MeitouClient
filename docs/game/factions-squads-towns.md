@@ -1079,6 +1079,11 @@ robin above. **Verified** by code (kenshi-named dump; disassembly where noted) u
 towns, hunts after story kills, visits, ally help; chains via victory/loss triggers. No NPC-town-against-NPC-town campaign exists.
 - Rolled ones: a FACTION's `campaigns` list (77 links, 24 factions; ref values ignored) with `territorial triggers` (60 of them).
   `chance per day` 0.05-2 (mostly 0.1-0.5); `range near`/`range far` in tenths of a unit (e.g. 2500/9000; 50000/90000 = the whole map).
+- **Observed** in the merged base records (campaign `world state` references and their NPC lists). Eyegore Assault for Tengu
+  (`60456-Dialogue.mod`) requires the player-involved `NPC is NOT` alive state `60098-Dialogue.mod`, also used in dialogue.
+  The Longen assault (`66527-Dialogue.mod`) and Retribution of God for Seta or Valtena (`61820-Dialogue.mod`, `1532744-Dialogue.mod`,
+  `1532745-Dialogue.mod`) require an `NPC is` alive state to be false. The UC Tax Man Visit (`61061-Dialogue.mod`) requires Tengu alive
+  without `player involvement`.
 - `key` = the editor's `WarCampaignEnum`: 0 ASSAULT_TOWN (159), 1 CONQUER_TOWN (none), 2 DEFEND_TOWN (13: "Ally ... (trigger)"),
   3 TRADER_VISIT (7: merchant visits, crab champion).
 - `travel speed loaded/unloaded` = `MoveSpeed`: WALK 0, JOG 1, RUN 2, GROUPED 3, NO_SPEED_CHANGE 4 (data mostly 4/1).

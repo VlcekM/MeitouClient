@@ -2910,36 +2910,19 @@ public static partial class SaveCapture
     static void WriteUniques(SaveGame game, World world, PopulationData data, Dictionary<CharacterId, SaveCharacter> written)
     {
         var record = game.Camera.Record;
-        int old = record.Ints.GetValueOrDefault("num usedUniques");
-        for (int k = 0; k < old || record.Strings.ContainsKey($"usedUniques{k}"); k++)
-        {
-            record.Strings.Remove($"usedUniques{k}");
-            record.Strings.Remove(UniqueCharacters.FactionKey + k);
-            record.Ints.Remove($"usedUniquesState{k}");
-            record.Bools.Remove($"usedUniquesPlayer{k}");
-            foreach (var part in new[] { "TYPE", "C", "CS", "I", "S" }) record.Ints.Remove($"usedUniques{k}handle{part}");
-        }
-
+        SavedUnique.Clear(record);
         ClearUniqueClocks(record);
-        int n = 0;
         foreach (var (id, e) in world.Uniques.All)
         {
             if (!e.Claimed && e.State == UniqueState.Imprisoned) continue;
 
-            record.Strings[$"usedUniques{n}"] = id;
-            record.Ints[$"usedUniquesState{n}"] = (int)e.State;
-            record.Bools[$"usedUniquesPlayer{n}"] = e.Player;
-            if (data.Relations.FactionOf(e.ResponsibleFaction) is { } responsible)
-                record.Strings[UniqueCharacters.FactionKey + n] = responsible.Id;
-
             var hand = !e.Handle.IsNone && written.TryGetValue(e.Handle, out var sc) && !sc.Handle.IsNull ? sc.Handle : e.SavedHandle;
             if (InClan(world, e.Handle)) hand = Hand.Null;   // a clan's character is in the clans' files, not the original's
-            hand.Write(record, $"usedUniques{n}handle");
-            WriteUniqueClock(record, id, e);
-            n++;
-        }
 
-        record.Ints["num usedUniques"] = n;
+            string? faction = data.Relations.FactionOf(e.ResponsibleFaction)?.Id;
+            new SavedUnique(id, (int)e.State, e.Player, hand, faction).Append(record);
+            WriteUniqueClock(record, id, e);
+        }
 
         foreach (var (id, count) in world.Uniques.AllRespawnCounts)
             if (count > 0) record.Ints[UniqueCharacters.RespawnsKey + id] = count;

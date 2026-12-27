@@ -642,19 +642,14 @@ public static class SaveLoader
     /// </summary>
     static void LoadUniques(FcsRecord camera, PopulationData data, UniqueCharacters uniques)
     {
-        int n = camera.Ints.GetValueOrDefault("num usedUniques");
-
-        for (int k = 0; k < n; k++)
+        foreach (var entry in SavedUnique.Read(camera))
         {
-            if (camera.Strings.GetValueOrDefault($"usedUniques{k}") is not { } id || data.Db.Find(id) is null) continue;
+            string id = entry.Id;
+            if (data.Db.Find(id) is null) continue;
 
-            int state = camera.Ints.GetValueOrDefault($"usedUniquesState{k}", 1);
-            int responsible = camera.Strings.TryGetValue(UniqueCharacters.FactionKey + k, out var faction)
-                ? data.Relations.IndexOf(faction)
-                : -1;
-
-            uniques.Load(id, state is >= 0 and <= 2 ? (UniqueState)state : UniqueState.Alive, camera.Bools.GetValueOrDefault($"usedUniquesPlayer{k}"),
-                Hand.Read(camera, $"usedUniques{k}handle"), responsible);
+            int responsible = entry.Faction is { } faction ? data.Relations.IndexOf(faction) : -1;
+            var state = entry.State is >= 0 and <= 2 ? (UniqueState)entry.State : UniqueState.Alive;
+            uniques.Load(id, state, entry.Player, entry.Handle, responsible);
 
             // Meitou's boss respawn clock, by CHARACTER id; without one an away unique's starts at the first look after the load.
             uniques.LoadAway(id, camera.Floats.GetValueOrDefault(UniqueCharacters.AwayKey + id, -1f),

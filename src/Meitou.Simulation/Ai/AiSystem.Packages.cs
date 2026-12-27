@@ -1343,8 +1343,13 @@ public sealed partial class AiSystem
     /// hostile campaign runs (<c>FUN_1407f2e80</c>, the same call as the defence's phase-1 victory;
     /// <see cref="PopulationSystem.HostileAgainstPlayer"/>).
     /// </summary>
-    internal bool CampaignDefendFinished(World world, Blackboard board) =>
-        world.GameHours > board.ContractEnd && world.SystemOf<PopulationSystem>()?.HostileAgainstPlayer(world) != true;
+    internal bool CampaignDefendFinished(World world, Blackboard board)
+    {
+        if (world.GameHours <= board.ContractEnd) return false;
+
+        int owner = board.ContractTown.Owner(world, data);
+        return world.SystemOf<PopulationSystem>()?.HostileAgainstPlayer(world, owner) != true;
+    }
 
     /// <summary>
     /// The start <c>Campaign_DefendPlayerBase</c> shares with <c>Contract_DefendPlayerBase</c> (<c>FUN_14028a170</c>, <b>Verified</b>): the player
@@ -1355,7 +1360,12 @@ public sealed partial class AiSystem
     internal void CampaignDefendStart(World world, Squad squad, Blackboard board)
     {
         var at = LeaderPosition(world, squad) ?? squad.Position;
-        board.ContractTown = NearestPlayerTown(world, Flat(at), EmployerFaction(world, board))?.Town ?? CampaignTown.None;
+        int? owner = EmployerFaction(world, board);
+
+        if (world.Players.Mode == Player.PlayerMode.FreeClans && PlatoonOf(world, squad)?.Campaign is { } campaign)
+            owner = campaign.Enemy;
+
+        board.ContractTown = NearestPlayerTown(world, Flat(at), owner)?.Town ?? CampaignTown.None;
         board.Destination = board.ContractTown;
         board.AimMissionAtTown();
     }

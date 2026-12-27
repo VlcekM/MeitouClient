@@ -18,8 +18,8 @@ public interface IWorldStates
     bool IsTrue(string worldStateId);
 
     /// <summary>
-    /// The answer for a talk with someone of the human faction <paramref name="playerFaction"/> (-1: with none), which the state's <c>player ally</c>
-    /// and <c>player enemy</c> entries are then about, instead of the first player's (Meitou, a world of several players).
+    /// The answer for a dialogue or campaign targeting this human faction (-1 for a shared world query). Live states use its relations and,
+    /// in Clans, its own captures and kills.
     /// </summary>
     bool IsTrue(string worldStateId, int playerFaction) => IsTrue(worldStateId);
 
@@ -36,18 +36,10 @@ public interface IWorldStates
         Passes(states, db, worldStateId, v0, -1);
 
     /// <summary>
-    /// A dialogue or campaign check for a human faction. Clan raids also scope player involvement to the target.
+    /// A dialogue or campaign check for a human faction.
     /// </summary>
-    internal static bool Passes(IWorldStates states, GameDatabase db, string worldStateId, int v0, int playerFaction, bool clanRaid = false)
-    {
-        if (db.Find(worldStateId) is not { Type: FcsRecordType.WorldEventState }) return true;
-
-        bool holds = clanRaid && states is WorldStates live
-            ? live.IsTrue(worldStateId, playerFaction, true)
-            : states.IsTrue(worldStateId, playerFaction);
-
-        return holds == (v0 == 1);
-    }
+    internal static bool Passes(IWorldStates states, GameDatabase db, string worldStateId, int v0, int playerFaction) =>
+        db.Find(worldStateId) is not { Type: FcsRecordType.WorldEventState } || states.IsTrue(worldStateId, playerFaction) == (v0 == 1);
 
     /// <summary>
     /// The answer of <see cref="None"/>: no state holds.

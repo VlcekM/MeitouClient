@@ -398,7 +398,7 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
     void RefreshStates(World world)
     {
         int player = _data.PlayerFactionOf(world);
-        _live.Refresh(world.Uniques, player, world.ModStatesOrNull, world.Variables);
+        _live.Refresh(world.Uniques, player, world.ModStatesOrNull, world.Variables, world.Players.Mode == PlayerMode.FreeClans);
     }
 
     /// <summary>
