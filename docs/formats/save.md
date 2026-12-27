@@ -1081,7 +1081,8 @@ same files.
 
 Key types **Verified** by a census of the owner's five saves (every platoon and zone file): building `lock lvl` int, `locked` / `broken` bool, `hardness`
 float; door i `state<i>` int (0/1), `doa<i>` float, `broken<i>` / `locked<i>` / `wants lock<i>` bool, `gatecode<i>` int (-1..6), `lock lvl<i>` int,
-`hardness<i>` float; character `in something` int (0 8135, 1 1159, 2 218), `in what` handle (type 0 BUILDING when set, else 11; prisoners' point at
+`hardness<i>` float; Meitou-only `meitou shut behind<i>` int, written only while a door still has to shut (1) or shut and lock (2) behind somebody
+it was [opened for](../replication.md#server-rules); character `in something` int (0 8135, 1 1159, 2 218), `in what` handle (type 0 BUILDING when set, else 11; prisoners' point at
 generated interior buildings, e.g. `19765-zone39.16-INGAME-S23`), `sentence` int and `psts` float (0 in every sample); platoon `imprisoned` bool (+0x1f1: whether a member was caged when the platoon last unloaded, read
 back at load; **Verified**, `FUN_1407ef4b0`, `FUN_140372ef0`, `FUN_1407ed0f0`; so a platoon loaded when the game saved keeps it clear with its member caged, `in something` 2: **Observed**, the #1271 save's `Slave Traders_256` and `Southern Hive_458`; Meitou's loader keeps the flag as read and marks such a platoon captive, `Platoon.CagedAtLoad`, not saved, when every saved member's held state is a cage); platoon `dead` bool (+0x1f0, declared dead: all members dead, `FUN_140797090`) and `intact` bool (+0x100, the
 squad-intact flag) are written by `FUN_140372ef0` and read by `FUN_1407ed0f0` (**Verified**). Meitou reads and writes both (`Platoon.Dead`, `Platoon.IntactFlag`).

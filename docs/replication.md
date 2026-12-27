@@ -1667,6 +1667,14 @@ Whatever the rules, the characters of players who are not there leave the world 
   Upcoming Events names the target outpost. Scheduled delays stand.
   Territorial rolls and immediate requests count down the straight-line trip from home at the campaign leader's unloaded speed.
   The final approach, gate fights and retreat run normally. Friendly visits and raids already marching are unchanged.
+- Doors and gates of a base frozen by `freezeOffline` do not open for others, inn tenants excepted, and no button or open order works on them.
+  Whoever stands in a house of it may still walk out: the door opens for them, after 3.3 game seconds of unlocking if it is locked when they plan
+  their way (`LockSystem.PassesFrozen`, `WayOut`).
+  Such a door shuts again, and locks if it was locked, once nobody is on the way out through it, whoever else stands there; it waits up to
+  60 game seconds for the opener's animals still inside. The owner's own lock
+  setting stays as it was. What it still has to do is kept until it is shut, in a save too (`Fixture.ShutBehind`, `CloseBehindDoors`). Known
+  limits: a gate lets nobody but tenants out of a walled yard, an animal alone in a house opens no door, and somebody waiting right outside can
+  slip in while the door is open for another.
 - `raidScaling` (Clans only) raises the number of fighters a hostile raid tries to gather at launch. `outposts` (default) adds 50% of the
   usual force per additional player-built outpost the defending clan owns, up to 3x at five. An unattended shack counts. Hibernated outposts
   and pre-existing towns do not. `tier` adds 50% per [town level](game/factions-squads-towns.md#campaigns) of the target (1x to 2.5x).

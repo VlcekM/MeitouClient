@@ -2451,20 +2451,29 @@ public sealed partial class FixtureRegistry
     }
 
     /// <summary>
-    /// Moves every opening or closing door on by <c>door move speed</c> x <paramref name="dt"/> (the door's update, <c>FUN_140299030</c>,
-    /// <b>Verified</b>): an opening one is open at 1, a closing one closed below 0, and then locked when it <c>wants lock</c> (<c>FUN_1402969f0</c>).
+    /// Has <paramref name="door"/> shut behind whoever it is opened for (<see cref="Fixture.ShutBehind"/>), its lock cleared until then.
     /// </summary>
-    public void StepDoors(float dt) => StepDoors(dt, null);
+    internal void LetPass(Fixture door)
+    {
+        if (door.Lock is { EffectivelyLocked: true } l)
+        {
+            l.Locked = false;
+            door.ShutBehind = ShutBehind.Lock;
+            Touch(door);
+        }
+        else if (door.ShutBehind == ShutBehind.None) door.ShutBehind = ShutBehind.Shut;
+    }
 
     /// <summary>
-    /// Advances moving doors except those at suspended bases (unless an online inn tenant uses the door).
+    /// Moves every opening or closing door on by <c>door move speed</c> x <paramref name="dt"/> (the door's update, <c>FUN_140299030</c>,
+    /// <b>Verified</b>): an opening one is open at 1, a closing one closed below 0, and then locked when it <c>wants lock</c> (<c>FUN_1402969f0</c>)
+    /// or was locked before somebody was let through it (<see cref="Fixture.ShutBehind"/>).
     /// </summary>
-    internal void StepDoors(float dt, OfflineProtection? offline, World? world = null)
+    public void StepDoors(float dt)
     {
         foreach (var f in DoorFixtures)
         {
             if (f.Motion is not (DoorMotion.Opening or DoorMotion.Closing)) continue;
-            if (offline?.Frozen(f.Owner) == true && (world is null || !world.Players.InnRentals.DoorHasOnlineTenant(world, f))) continue;
             if (f.Motion == DoorMotion.Opening)
             {
                 bool wasNavOpen = f.OpenAmount >= DoorLeaf.NavOpen;
@@ -2485,7 +2494,9 @@ public sealed partial class FixtureRegistry
                 if (f.OpenAmount >= 0) continue;
                 f.OpenAmount = 0;
                 f.Motion = DoorMotion.Closed;
-                if (f.WantsLock && f.Lock is { } l)
+                bool relock = f.ShutBehind == ShutBehind.Lock;
+                f.ShutBehind = ShutBehind.None;
+                if ((f.WantsLock || relock) && f.Lock is { } l)
                 {
                     l.Locked = true;
                     Touch(f);
@@ -4093,6 +4104,7 @@ public sealed partial class FixtureRegistry
                 if (state.Bools.TryGetValue("broken" + i, out bool b)) f.DoorBroken = b;
                 f.GateCode = -1;   // DoorStuff::_loadFromSerialise sets -1 and never reads the saved gatecode (FUN_1402a06a0)
                 if (state.Bools.TryGetValue("wants lock" + i, out bool w)) f.WantsLock = w;
+                if (state.Ints.TryGetValue("meitou shut behind" + i, out int behind)) f.ShutBehind = (ShutBehind)Math.Clamp(behind, 0, 2);
                 if (!level) ReadDoorProgress(state, f, i);
             }
             else if (f.Id == building && f.Lock is { } l)
@@ -4240,6 +4252,8 @@ public sealed partial class FixtureRegistry
                 state.Bools["broken" + i] = f.DoorBroken;
                 state.Ints["gatecode" + i] = f.GateCode;
                 state.Bools["wants lock" + i] = f.WantsLock;
+                if (f.ShutBehind != ShutBehind.None) state.Ints["meitou shut behind" + i] = (int)f.ShutBehind;
+                else state.Ints.Remove("meitou shut behind" + i);
                 state.Bools.TryAdd("pause" + i, false);   // the original writes it with every door (Observed, 614 of 614)
                 state.Floats["construction progress" + i] = f.DoorProgress * f.DoorTarget;
                 state.Bools["is complete" + i] = true;   // the factory completes a door when it makes it (FUN_14057cc70)
@@ -4304,6 +4318,7 @@ public sealed partial class FixtureRegistry
             d.DoorBroken = was.DoorBroken;
             d.DoorProgress = was.DoorProgress;
             d.WantsLock = was.WantsLock;
+            d.ShutBehind = was.ShutBehind;
             d.GateCode = was.GateCode;
             if (d.Lock is { } l && was.Lock is { } wl) l.Locked = wl.Locked;
         }
