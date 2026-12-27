@@ -314,7 +314,7 @@ An enemy that only stands near holds it for as long as it is near, or, with `--l
 `ServerScaling.LogoutNearEnemySeconds`; default 0), for that many game seconds in which the character was free to leave (left by its
 player, not carried or held) and nobody fought or aimed at it; the combat timer runs beside it. A client's leave and exit dialogs warn, and ask for confirmation, when any of its characters would stay: worked out
 once as the dialog opens (`LeaveCheck`, `IServerJoin.CharactersStayOnLeave`) from what the client shows, with the timer from `WorldRules.LogoutSeconds`, so an enemy
-it was not sent (away from the camera) or a fight before it connected is not counted. Leaving, a character gets out of bed and drops a carried player. A carried NPC
+it was not sent (away from the camera) or a fight before it connected is not counted. Leaving, a character gets out of bed and drops a carried player from another faction or squad. A carried NPC or same-squad player character
 leaves and returns on its shoulder. A reciprocal NPC carry also follows the carrier's offline freeze. The suspended NPC keeps its squad loaded
 so storage cannot discard its membership. No seat selects a departed character.
 A departed character (`CharacterCold.Departed`) stays in the table and its squad, is suspended every tick as a held clan's
@@ -1674,7 +1674,8 @@ plots or outposts and approve giving them away. Any member can accept incoming p
 faction's contributions and readiness, with Remove, Decline and Accept controls. Accept toggles readiness and each change clears both
 approvals. Settlement rechecks both signers' authority, squad control for outgoing items, balances, property fingerprints, faction
 limits and ownership. Both offers leave inventory before placement, so a backpack being traded away cannot receive goods.
-Each stack goes to the first eligible character in range with room (selection, active squad, then faction), excluding outgoing members.
+Each stack goes to the first eligible character in range with room (selection, active squad, then faction), excluding outgoing members;
+if no grid has room, a single unit equips into a free matching equipment or bag slot (`InventoryCommands.AddOrEquip`).
 If any stack fails, both inventories are restored before money, members or property change hands.
 In both columns, and in a counter's rows naming a stocked, carried or
 sellable item (including the owner's list, grouped per record and grade tier), an item is named with its grade (`ShopQuality.LabelWithGrade`: `Katana [Edge]`) and its row shows the item's full tooltip, the one
@@ -1692,7 +1693,8 @@ and highest quality first (as are the owner's item list and customer rows). Zero
 built-in market price when unpriced). Customers in reach buy or sell one unit per click, including at closed outposts: the first selected
 character with an open inventory in [trading range](game/economy.md#trading-range) of the counter (40 of its footprint or 60 of its position, as an
 item moved by hand in or out of another faction's building) that holds the item in its inventory or worn backpack
-(`Counter.CarriedGoods`, selling) or has room for it (buying) trades. A click that
+(`Counter.CarriedGoods`, selling) or has room for it (buying, falling back to a free matching equipment or bag slot via
+`InventoryCommands.AddOrEquip`) trades. A click that
 trades nothing posts the customer's faction a message saying why (`Counter.Terms`, `Counter.Hand`, `Exchange.Apply`): the shop is closed; the
 offer is no longer open (the menu, price or order changed since it was shown, the counter sold out, or no one in reach holds the item); the
 buyer or shopkeeper can't afford it; no character selected; it is too far away; or no room. A click from a menu

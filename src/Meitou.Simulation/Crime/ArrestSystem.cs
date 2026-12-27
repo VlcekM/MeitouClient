@@ -1600,7 +1600,7 @@ public sealed partial class ArrestSystem(CrimeSystem crimes, GameConstants const
     /// <summary>
     /// The town duties, resolved on first use.
     /// </summary>
-    Kidnap.TownDutySystem? TownDuties(World world) => _townDuties ??= world.SystemOf<Kidnap.TownDutySystem>();
+    internal Kidnap.TownDutySystem? TownDuties(World world) => _townDuties ??= world.SystemOf<Kidnap.TownDutySystem>();
 
     /// <summary>
     /// Readies the arrest look round on the tick thread (<see cref="ArrestGoals"/>): what its finders resolve or make on first use, the town

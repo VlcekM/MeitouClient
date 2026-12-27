@@ -258,7 +258,8 @@ sealed class OfflineProtection
     }
 
     /// <summary>
-    /// Keep a carried NPC with its player even before offline departure. The carrier may already have been suspended this tick.
+    /// Keep a carried NPC or same-squad player character with its player even before offline departure. The carrier may already have been
+    /// suspended this tick.
     /// </summary>
     bool SuspendedCarrier(CharacterTable table, CharacterCold body) =>
         Population.OfflineDepartures.CarrierOf(table, body) is { } carrier

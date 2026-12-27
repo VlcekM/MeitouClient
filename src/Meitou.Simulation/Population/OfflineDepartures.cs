@@ -145,7 +145,7 @@ sealed class OfflineDepartures
                 if (hadPlayerLoad && !carried.IsNone)
                 {
                     table.SyncPrevious(carried.Slot);
-                    dropped = true;
+                    if (Kept(table, carried) is { Departed: false }) dropped = true;
                 }
             }
         }
@@ -255,11 +255,13 @@ sealed class OfflineDepartures
     }
 
     /// <summary>
-    /// The player character carrying this NPC. Both handles must still resolve to each other. A player never leaves with another player.
+    /// The player character carrying this NPC or same-squad player character. Both handles must still resolve to each other. A player never leaves
+    /// with a character from another faction or squad.
     /// </summary>
     internal static CharacterCold? CarrierOf(CharacterTable table, CharacterCold body)
     {
-        if (body.IsPlayer || body.CarriedBy.IsNone || Kept(table, body.CarriedBy) is not { IsPlayer: true } carrier) return null;
+        if (body.CarriedBy.IsNone || Kept(table, body.CarriedBy) is not { IsPlayer: true } carrier) return null;
+        if (body.IsPlayer && (body.Faction != carrier.Faction || body.SquadId != carrier.SquadId)) return null;
 
         return Kept(table, carrier.Carrying) == body ? carrier : null;
     }
@@ -531,8 +533,8 @@ sealed class OfflineDepartures
         table.TryResolveKept(id, out _) || table.IsAlive(id) ? table.Cold(id.Slot) : null;
 
     /// <summary>
-    /// An NPC leaves on the player's shoulder. Register it first so the reverse return pass checks its carrier before the NPC.
-    /// A carried player stays behind. A carrier unable to set that player down stays too.
+    /// An NPC or same-squad player character leaves on the player's shoulder. Register it first so the reverse return pass checks its carrier
+    /// before the carried character. A carried character from another faction or squad stays behind; a carrier unable to set it down stays too.
     /// </summary>
     void Leave(World world, int slot, CharacterCold cold)
     {

@@ -787,6 +787,22 @@ public static class InventoryCommands
     internal static bool SectionFull(string section, int held) => ModSlots.Of(section) is { MaxItems: > 1 } slot && held >= slot.MaxItems;
 
     /// <summary>
+    /// Places <paramref name="item"/> into <paramref name="into"/>'s grids (<see cref="Inventory.Add"/>), honouring
+    /// <see cref="MainClosed"/>; if nothing fit, equips a single unit into a free matching equipment or bag slot
+    /// (<see cref="TryEquip"/>, <see cref="TryWearBag"/>). Sets <paramref name="worn"/> when the item was equipped.
+    /// </summary>
+    internal static bool AddOrEquip(Inventory into, ItemInstance item, CharacterCold? wearer, out bool worn)
+    {
+        worn = false;
+        int before = item.Quantity;
+        if (into.Add(item, MainClosed(wearer))) return true;
+        if (item.Quantity != before) return false;
+
+        worn = TryEquip(into, item, wearer) || TryWearBag(into, item, wearer);
+        return worn;
+    }
+
+    /// <summary>
     /// The right click's move into another character (<c>FUN_140713d20</c>, its target <c>FUN_14070dcd0</c>): one unit at a time, at most <paramref
     /// name="count"/> (0: until one fails), each into the target's open bag window first (<paramref name="bagFirst"/>; a container holding items
     /// never, <see cref="FitsInBag"/>), then its character window: the slots of the item's type (<see cref="TryEquip"/>; a bag its free bag slot,
