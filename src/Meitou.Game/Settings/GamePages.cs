@@ -963,7 +963,8 @@ sealed class GamePages(SettingsMenu menu)
     }
 
     /// <summary>
-    /// Proximity voice chat rows on the Audio page: enable toggle, input mode, microphone device, volume, mic gain and activation threshold.
+    /// Proximity voice chat rows on the Audio page: enable toggle, input mode, microphone device, optional voice output device, volume, mic gain
+    /// and activation threshold.
     /// </summary>
     void AddVoiceRows(List<SettingsMenu.Entry> result)
     {
@@ -975,6 +976,7 @@ sealed class GamePages(SettingsMenu menu)
             Toggle: new("Voice mode", () => menu.Config.VoiceActivation, v => menu.Config.VoiceActivation = v,
                 Text: () => menu.Config.VoiceActivation ? "Voice activation" : "Push to talk"), Depth: 1));
         if (InputDeviceRow() is { } input) result.Add(input);
+        if (VoiceOutputDeviceRow() is { } voiceOutput) result.Add(voiceOutput);
         result.Add(new(VoiceVolumeSlider.Label, "Playback volume of other players' proximity voice chat.", Slider: VoiceVolumeSlider, Depth: 1));
         result.Add(new(VoiceMicGainSlider.Label, "Input gain applied to your microphone before transmitting.", Slider: VoiceMicGainSlider, Depth: 1));
         if (menu.Config.VoiceActivation)
@@ -1008,6 +1010,33 @@ sealed class GamePages(SettingsMenu menu)
     {
         menu.Config.VoiceInputDevice = index <= 0 ? null : names[index - 1];
         menu.AudioInputDeviceChanged?.Invoke();
+    }
+
+    /// <summary>
+    /// The Voice output device row: Same as game (routed through the main output), then each available OpenAL Soft output device; null without sound.
+    /// </summary>
+    SettingsMenu.Entry? VoiceOutputDeviceRow()
+    {
+        var names = menu.AudioDevices?.Invoke() ?? [];
+        if (names.Count == 0) return null;
+
+        var options = new List<string> { "Same as game" };
+        foreach (var name in names) options.Add(OutputDeviceLabel(name));
+
+        var choice = new SettingsMenu.Choice(() => options, () => SettingsMenu.GpuChoiceIndex(names, menu.Config.VoiceOutputDevice),
+            i => ChooseVoiceOutputDevice(names, i));
+        return new("Voice output device",
+            "Optional separate speakers or headphones for multiplayer proximity voice chat. Same as game: play through the main Output device.",
+            Choice: choice, Depth: 1);
+    }
+
+    /// <summary>
+    /// Saves the voice output chosen in the Voice output device row (0: Same as game) and routes voice playback there.
+    /// </summary>
+    void ChooseVoiceOutputDevice(IReadOnlyList<string> names, int index)
+    {
+        menu.Config.VoiceOutputDevice = index <= 0 ? null : names[index - 1];
+        menu.VoiceOutputDeviceChanged?.Invoke();
     }
 
     /// <summary>

@@ -11330,6 +11330,15 @@ msgstr "输入设备"
 msgid "The microphone used for multiplayer proximity voice chat. Automatic: the system's default input."
 msgstr "用于多人近距离语音聊天的麦克风。自动：使用系统默认输入设备。"
 
+msgid "Same as game"
+msgstr "与游戏相同"
+
+msgid "Voice output device"
+msgstr "语音输出设备"
+
+msgid "Optional separate speakers or headphones for multiplayer proximity voice chat. Same as game: play through the main Output device."
+msgstr "可选用于多人近距离语音聊天的独立扬声器或耳机。与游戏相同：通过主输出设备播放。"
+
 msgid "On a server: hold to talk on proximity voice chat (Push to talk mode)."
 msgstr "在服务器上：按住以在近距离语音聊天中发言（按键说话模式）。"
 

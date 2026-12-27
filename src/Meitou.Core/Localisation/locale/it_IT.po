@@ -10524,6 +10524,15 @@ msgstr "Dispositivo di ingresso"
 msgid "The microphone used for multiplayer proximity voice chat. Automatic: the system's default input."
 msgstr "Il microfono usato per la chat vocale di prossimità in multigiocatore. Automatico: l'ingresso predefinito di sistema."
 
+msgid "Same as game"
+msgstr "Come il gioco"
+
+msgid "Voice output device"
+msgstr "Dispositivo di uscita vocale"
+
+msgid "Optional separate speakers or headphones for multiplayer proximity voice chat. Same as game: play through the main Output device."
+msgstr "Altoparlanti o cuffie separati opzionali per la chat vocale di prossimità in multigiocatore. Come il gioco: riproduci tramite il Dispositivo di uscita principale."
+
 msgid "On a server: hold to talk on proximity voice chat (Push to talk mode)."
 msgstr "Su un server: tieni premuto per parlare nella chat vocale di prossimità (modalità premi per parlare)."
 

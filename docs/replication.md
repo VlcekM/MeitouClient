@@ -2015,11 +2015,13 @@ Meitou's own, off by default; the server's admin picks a service and pays for it
   living faction character within `--voice-radius`. `--no-voice` disables voice (`WorldRules.VoiceChat`).
 - **Playback and spatialisation (`VoiceMixer`)**: per-seat jitter buffer (`VoiceJitterBuffer`: 60 to 240 ms gathered first, one frame longer for each
   late frame waited for, shorter again by playing 3% faster while frames stay spare; Opus PLC fills in lost and late frames), resampled to the
-  output rate and mixed into `AudioOutput` after `WwisePlayer.Mix` (before the peak limiter), so voice is unaffected by Wwise pause ducking or
+  output rate and mixed into `AudioOutput` after `WwisePlayer.Mix` (before the peak limiter), or onto a dedicated secondary `AudioOutput` when
+  `UserConfig.VoiceOutputDevice` is set, so voice is unaffected by Wwise pause ducking or
   voice caps. Stereo panning follows the audio listener (`Spatial.Locate`); quadratic distance rolloff runs from `min(150, radius * 0.15)` to
   `VoiceRadius` from the camera pivot (with gentle high-zoom attenuation) or the selected character's ears when `HearFromSelected` is on.
 - **Controls, settings and UI**: Audio settings configure enablement, input mode (`Push to talk`, default `V` / `InputAction.PushToTalk` with 200 ms
-  holdover, or `Voice activation` with threshold and 350 ms holdover), input device, voice volume, microphone gain, and `InputAction.ToggleVoiceMute`.
+  holdover, or `Voice activation` with threshold and 350 ms holdover), input device, optional voice output device (`Same as game` or an OpenAL Soft
+  output), voice volume, microphone gain, and `InputAction.ToggleVoiceMute`.
   `/ignore <name>` mutes both text and voice via the shared `SenderTag`, the Players window (Meitou and Faithful) offers per-player local
   `Mute voice` / `Unmute voice` to all players (with an inline speaker toggle per row in Meitou UI), persisted per server in
   `MultiplayerSettings.VoiceMutes`, and the chat panel's top bar (`MeitouChatPanel` and `FaithfulChatPanel`) includes a `Mute voice`

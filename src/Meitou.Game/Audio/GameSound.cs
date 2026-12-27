@@ -83,7 +83,7 @@ sealed class GameSound(GameHost host)
         {
             try
             {
-                var made = AudioSystem.TryCreate(host.Install, settings, host.Config.AudioDevice, out var error);
+                var made = AudioSystem.TryCreate(host.Install, settings, host.Config.AudioDevice, host.Config.VoiceOutputDevice, out var error);
                 if (made is not null) made.Player.Gain = MathF.Pow(10, host.WorldOptions.AudioGainDb / 20);
                 return (made, error);
             }
@@ -191,6 +191,11 @@ sealed class GameSound(GameHost host)
     /// The Input device row changed in the settings menu: proximity voice capture reopens there.
     /// </summary>
     internal void AudioInputDeviceChanged() => host.Player?.Voice.UseInputDevice(host.Config.VoiceInputDevice);
+
+    /// <summary>
+    /// The Voice output device row changed in the settings menu: proximity voice playback routes there at once.
+    /// </summary>
+    internal void VoiceOutputDeviceChanged() => Audio?.UseVoiceOutputDevice(host.Config.VoiceOutputDevice);
 
     /// <summary>
     /// A new game, load or import starts: the game posts <c>Create_or_Load_Game</c>, which fades the main theme out.

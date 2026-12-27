@@ -1701,6 +1701,12 @@ sealed class UserConfig
     [BenchmarkNeutral]
     public string? VoiceInputDevice { get; set; }
     /// <summary>
+    /// Optional separate sound output for proximity voice chat, by OpenAL's name for it (Audio settings, docs/audio.md "Output device");
+    /// null (default) routes voice chat through the main game output (<see cref="AudioDevice"/>).
+    /// </summary>
+    [BenchmarkNeutral]
+    public string? VoiceOutputDevice { get; set; }
+    /// <summary>
     /// Proximity voice playback volume (0..2 = 0%..200%, default 100%; Audio settings).
     /// </summary>
     [BenchmarkNeutral]

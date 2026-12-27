@@ -636,8 +636,10 @@ distance. More reach means more objects and sounds at once, which the [voice cap
 
 The Audio page's Output device row (`UserConfig.AudioDevice`, `audioDevice` in `meitou.user.json`; not in the launcher): Automatic, the system default, or
 one output by OpenAL Soft's name for it, shown without the `OpenAL Soft on ` prefix. A change moves the sound at once. Automatic follows the default when
-it changes; a chosen output that disappears plays on the default until it is listed again, then moves back. A worker
-thread reads the list, the default and the microphones every 0.5 s (`AudioOutput.List`), and the audio thread acts on them when they are there. Read on
+it changes; a chosen output that disappears plays on the default until it is listed again, then moves back. Under Proximity voice chat, the Voice output
+device row (`UserConfig.VoiceOutputDevice`, `voiceOutputDevice`) defaults to Same as game (mixed into the main output); picking a device opens a
+second `AudioOutput` using `ALC_EXT_thread_local_context` (`alcSetThreadContext`) so voice chat plays on that output independently. A worker
+thread reads the list, the default and the microphones every 0.5 s (`AudioOutput.List`, serialised across concurrent outputs), and the audio thread acts on them when they are there. Read on
 the audio thread itself they broke the sound (**Observed**, issue #3822, OpenAL Soft on Windows, one output and two microphones, processor busy: 39 ms
 median and up to 105 ms for all three, against 85 to 93 ms of queued blocks; with the microphones alone a
 steady tone broke off 14 times in 150 s, and never with the worker).

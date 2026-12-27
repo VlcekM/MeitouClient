@@ -10520,6 +10520,15 @@ msgstr "입력 장치"
 msgid "The microphone used for multiplayer proximity voice chat. Automatic: the system's default input."
 msgstr "멀티플레이 근접 음성 채팅에 사용할 마이크입니다. 자동: 시스템 기본 입력 장치."
 
+msgid "Same as game"
+msgstr "게임과 동일"
+
+msgid "Voice output device"
+msgstr "음성 출력 장치"
+
+msgid "Optional separate speakers or headphones for multiplayer proximity voice chat. Same as game: play through the main Output device."
+msgstr "멀티플레이 근접 음성 채팅에 사용할 별도의 스피커 또는 헤드폰입니다(선택 사항). 게임과 동일: 기본 출력 장치로 재생합니다."
+
 msgid "On a server: hold to talk on proximity voice chat (Push to talk mode)."
 msgstr "서버에서: 누르고 있으면 근접 음성 채팅으로 말합니다 (눌러서 말하기 모드)."
 

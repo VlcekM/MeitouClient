@@ -796,6 +796,11 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
     public Action? AudioInputDeviceChanged { get; set; }
 
     /// <summary>
+    /// Routes proximity voice playback to the newly chosen output (<see cref="UserConfig.VoiceOutputDevice"/>; null: same as the game output).
+    /// </summary>
+    public Action? VoiceOutputDeviceChanged { get; set; }
+
+    /// <summary>
     /// The registered settings; read each time the page is drawn, since mods load after the menu may be made.
     /// </summary>
     public Func<IReadOnlyList<ModSettingsGroup>> ModSettings { get; set; } = () => [];

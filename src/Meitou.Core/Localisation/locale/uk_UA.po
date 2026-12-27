@@ -10483,6 +10483,15 @@ msgstr "Пристрій вводу"
 msgid "The microphone used for multiplayer proximity voice chat. Automatic: the system's default input."
 msgstr "Мікрофон для голосового чату поблизу в мережевій грі. Автоматично: типовий вхід системи."
 
+msgid "Same as game"
+msgstr "Як у грі"
+
+msgid "Voice output device"
+msgstr "Пристрій виводу голосу"
+
+msgid "Optional separate speakers or headphones for multiplayer proximity voice chat. Same as game: play through the main Output device."
+msgstr "Необов'язкові окремі динаміки чи навушники для голосового чату поблизу в мережевій грі. Як у грі: відтворювати через основний Пристрій виводу."
+
 msgid "On a server: hold to talk on proximity voice chat (Push to talk mode)."
 msgstr "На сервері: утримуйте, щоб говорити в голосовому чаті поблизу (режим \"Натисни й говори\")."
 
