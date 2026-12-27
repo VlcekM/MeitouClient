@@ -16479,6 +16479,12 @@ msgstr "Risolta"
 msgid "Admin reply"
 msgstr "Risposta dell’amministratore"
 
+msgid "Take all on Highlight"
+msgstr "Prendi tutto con Evidenziazione"
+
+msgid "With the Highlight key held (Alt by default), right click a knocked-out or dead character that is not a living one of yours: the nearest selected character takes everything that fits, without a window. Taking meat or skins butchers a living animal. In the game the click is the plain right click, as no Alt is read on a character."
+msgstr "Tieni premuto il tasto di evidenziazione (Alt per impostazione predefinita) e fai clic destro su un personaggio svenuto o morto che non sia un tuo personaggio vivo: il personaggio selezionato più vicino prende tutto ciò che entra, senza aprire una finestra. Prendere carne o pelli macella un animale vivo. Nel gioco il clic è il normale clic destro, perché su un personaggio non viene letto Alt."
+
 msgid "What do you need help with?"
 msgstr "Come possiamo aiutarti?"
 

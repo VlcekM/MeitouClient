@@ -1816,6 +1816,12 @@ sealed class GamePages(SettingsMenu menu)
             "A press of the Highlight key lights the signs, outlines the characters and labels the ground items until the next press, "
             + "instead of while it is held. Stealing, looting and picking locks still need the key held.",
             Toggle: new("Highlight toggles", () => menu.Config.HighlightToggles, v => menu.Config.HighlightToggles = v, OnOff: true)));
+        result.Add(new("Take all on Highlight",
+            "With the Highlight key held (Alt by default), right click a knocked-out or dead character that is not a living one of yours: the "
+            + "nearest selected character takes everything that fits, without a window. Taking meat or skins butchers a living animal. "
+            + "In the game the click is the plain right click, as no Alt is read on a character.",
+            Toggle: new("Take all on Highlight", () => menu.Config.TakeAllOnHighlight,
+                v => menu.Player.TakeAllOnHighlight = menu.Config.TakeAllOnHighlight = v, Remaster: true, OnOff: true)));
         result.Add(new("Building outline",
             "Outline and tint the selected building, and the building under the cursor in the colour of what a right click would do, "
             + "like a character under the cursor, except while its interior is shown.",

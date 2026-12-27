@@ -17269,6 +17269,12 @@ msgstr "已解决"
 msgid "Admin reply"
 msgstr "管理员回复"
 
+msgid "Take all on Highlight"
+msgstr "高亮键全部拿取"
+
+msgid "With the Highlight key held (Alt by default), right click a knocked-out or dead character that is not a living one of yours: the nearest selected character takes everything that fits, without a window. Taking meat or skins butchers a living animal. In the game the click is the plain right click, as no Alt is read on a character."
+msgstr "按住高亮键（默认为 Alt）并右键点击昏迷或死亡的角色（不能是你自己存活的角色）：最近的选中角色会在不打开窗口的情况下拿走所有装得下的东西。拿取肉或皮会屠宰活着的动物。在原版游戏中，点击角色时不读取 Alt，因此会执行普通的右键点击。"
+
 msgid "What do you need help with?"
 msgstr "你需要什么帮助？"
 

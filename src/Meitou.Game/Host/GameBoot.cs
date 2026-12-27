@@ -507,6 +507,7 @@ sealed class GameBoot(GameHost host, NewGameStart? start) : IDisposable
         host.Player.BuildingSelection.DeselectBuildings = host.Config.DeselectBuildings;
         host.Player.BoxSelectInspects = host.Config.BoxSelectInspects;
         host.Player.AttackMove = host.Config.AttackMove;
+        host.Player.TakeAllOnHighlight = host.Config.TakeAllOnHighlight;
         host.Player.InventoryWindows.AutoOpenBags = host.Config.AutoOpenBags;
         GearBlood.KeptStains = host.Config.KeptStains;
         BigHeadMode.Enabled = host.Config.BigHeadMode;

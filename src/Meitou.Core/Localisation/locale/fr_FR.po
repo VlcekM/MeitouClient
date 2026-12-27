@@ -16479,6 +16479,12 @@ msgstr "Résolue"
 msgid "Admin reply"
 msgstr "Réponse de l’admin"
 
+msgid "Take all on Highlight"
+msgstr "Tout prendre avec Surbrillance"
+
+msgid "With the Highlight key held (Alt by default), right click a knocked-out or dead character that is not a living one of yours: the nearest selected character takes everything that fits, without a window. Taking meat or skins butchers a living animal. In the game the click is the plain right click, as no Alt is read on a character."
+msgstr "Maintenez la touche de surbrillance (Alt par défaut) et faites un clic droit sur un personnage inconscient ou mort qui n'est pas l'un de vos personnages vivants : le personnage sélectionné le plus proche prend tout ce qui tient, sans ouvrir de fenêtre. Prendre de la viande ou des peaux découpe un animal vivant. Dans le jeu, le clic est le clic droit ordinaire, car l'Alt n'est pas pris en compte sur un personnage."
+
 msgid "What do you need help with?"
 msgstr "De quoi avez-vous besoin ?"
 

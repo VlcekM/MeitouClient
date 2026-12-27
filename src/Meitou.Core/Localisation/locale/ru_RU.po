@@ -16487,6 +16487,12 @@ msgstr "Решено"
 msgid "Admin reply"
 msgstr "Ответ администратора"
 
+msgid "Take all on Highlight"
+msgstr "Забрать всё подсветкой"
+
+msgid "With the Highlight key held (Alt by default), right click a knocked-out or dead character that is not a living one of yours: the nearest selected character takes everything that fits, without a window. Taking meat or skins butchers a living animal. In the game the click is the plain right click, as no Alt is read on a character."
+msgstr "Удерживая клавишу подсветки (по умолчанию Alt), щёлкните правой кнопкой по оглушённому или мёртвому персонажу, который не является вашим живым персонажем: ближайший выбранный персонаж заберёт всё, что поместится, без открытия окна. Если взять мясо или шкуры, живое животное будет разделано. В игре щелчок остаётся обычным щелчком правой кнопкой, поскольку Alt при щелчке по персонажу не считывается."
+
 msgid "What do you need help with?"
 msgstr "С чем вам нужна помощь?"
 

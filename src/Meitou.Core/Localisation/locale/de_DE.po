@@ -16480,6 +16480,12 @@ msgstr "Erledigt"
 msgid "Admin reply"
 msgstr "Antwort des Admins"
 
+msgid "Take all on Highlight"
+msgstr "Alles nehmen mit Hervorhebung"
+
+msgid "With the Highlight key held (Alt by default), right click a knocked-out or dead character that is not a living one of yours: the nearest selected character takes everything that fits, without a window. Taking meat or skins butchers a living animal. In the game the click is the plain right click, as no Alt is read on a character."
+msgstr "Halte die Hervorhebungstaste (Standard: Alt) gedrückt und klicke mit rechts auf eine bewusstlose oder tote Figur, die keine lebende von dir ist: Die nächstgelegene ausgewählte Figur nimmt alles, was passt, ohne ein Fenster zu öffnen. Nimmst du Fleisch oder Häute, wird ein lebendes Tier zerlegt. Im Spiel ist der Klick der normale Rechtsklick, denn bei einem Klick auf eine Figur wird kein Alt gelesen."
+
 msgid "What do you need help with?"
 msgstr "Wobei brauchst du Hilfe?"
 

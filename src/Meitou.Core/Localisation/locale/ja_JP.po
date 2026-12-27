@@ -16471,6 +16471,12 @@ msgstr "解決済み"
 msgid "Admin reply"
 msgstr "管理者からの返信"
 
+msgid "Take all on Highlight"
+msgstr "ハイライトで一括取得"
+
+msgid "With the Highlight key held (Alt by default), right click a knocked-out or dead character that is not a living one of yours: the nearest selected character takes everything that fits, without a window. Taking meat or skins butchers a living animal. In the game the click is the plain right click, as no Alt is read on a character."
+msgstr "ハイライトキー（既定では Alt）を押したまま、自分の生きているキャラクターではない気絶または死亡したキャラクターを右クリックすると、選択中の最も近いキャラクターがウィンドウを開かずに収まるものをすべて取ります。生きた動物から肉や皮を取ると解体されます。原作ゲームではキャラクターのクリック時に Alt が読まれないため、通常の右クリックになります。"
+
 msgid "What do you need help with?"
 msgstr "どのようなことでお困りですか？"
 

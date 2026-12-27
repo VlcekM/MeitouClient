@@ -2468,6 +2468,7 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
         Player.BuildingSelection.DeselectBuildings = Config.DeselectBuildings = true;
         Player.BoxSelectInspects = Config.BoxSelectInspects = true;
         Player.AttackMove = Config.AttackMove = true;
+        Player.TakeAllOnHighlight = Config.TakeAllOnHighlight = true;
         Config.DisableChristmas = false;
         Config.DisabledChristmasEffects = UserConfig.DefaultDisabledChristmasEffects;
         Rendering.Characters.BigHeadMode.Enabled = Config.BigHeadMode = false;

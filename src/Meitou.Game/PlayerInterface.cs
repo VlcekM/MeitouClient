@@ -876,6 +876,13 @@ sealed partial class PlayerInterface(ClientSession session, Func<float, float, f
     /// </summary>
     public bool AttackMove { get; set; } = true;
 
+    /// <summary>
+    /// The `Take all on Highlight` option (<see cref="UserConfig.TakeAllOnHighlight"/>, Meitou only): a right click on a knocked-out or dead
+    /// character that is not a living one of the player's, with the Highlight key held, is a take-all (<see cref="Simulation.Carrying.LootOrder"/>);
+    /// off, it is the plain right click, as in the original.
+    /// </summary>
+    public bool TakeAllOnHighlight { get; set; } = true;
+
     #endregion
 
     #region Messages
@@ -2320,12 +2327,14 @@ sealed partial class PlayerInterface(ClientSession session, Func<float, float, f
     bool DeadOwn(CharacterId id) => Session.CurrentSnapshot.Characters.FirstOrDefault(c => c.Id == id) is { Body.Dead: true };
 
     /// <summary>
-    /// Whether Alt + right click on downed <paramref name="id"/> is the take-all (Meitou's binding): anyone's but a living one of the player's. The
-    /// original reads no Alt on a character click (<c>FUN_1407fb410</c>), so there the click stays the plain one (first aid, lift); a take-all would
-    /// butcher a downed animal of the player's by taking its death items (docs/game/animals.md "Death items", #2641).
+    /// Whether Alt + right click on downed <paramref name="id"/> is the take-all (Meitou's binding, with Take all on Highlight on): anyone's but a
+    /// living one of the player's. The original reads no Alt on a character click (<c>FUN_1407fb410</c>), so there the click stays the plain one
+    /// (first aid, lift); a take-all would butcher a downed animal of the player's by taking its death items (docs/game/animals.md "Death items",
+    /// #2641).
     /// </summary>
     internal bool TakesAll(CharacterId id) =>
-        Session.CurrentSnapshot.Characters.FirstOrDefault(c => c.Id == id) is not { } c || !IsViewers(c) || c.Body is { Dead: true };
+        TakeAllOnHighlight
+        && (Session.CurrentSnapshot.Characters.FirstOrDefault(c => c.Id == id) is not { } c || !IsViewers(c) || c.Body is { Dead: true });
 
     /// <summary>
     /// Whether the character is selectable by the viewer: one of the player's that the player leads (a member of an independent squad is clicked as

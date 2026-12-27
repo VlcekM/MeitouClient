@@ -1592,6 +1592,12 @@ sealed class UserConfig
     /// </summary>
     public bool AttackMove { get; set; } = true;
     /// <summary>
+    /// With the Highlight key held (Alt by default), a right click on a knocked-out or dead character that is not a living one of the player's is
+    /// a take-all: the nearest selected character takes everything that fits without a window (Advanced settings, on by default; Meitou only:
+    /// the original reads no Alt on a character click). Taking its meat or skins butchers a living animal.
+    /// </summary>
+    public bool TakeAllOnHighlight { get; set; } = true;
+    /// <summary>
     /// A character that takes a fatal hit explodes, covers everything around in blood and sends bones flying (Advanced settings; an easter egg, off
     /// by default, not part of the all Faithful / all Meitou switches; docs/game/luckyren.md).
     /// </summary>
