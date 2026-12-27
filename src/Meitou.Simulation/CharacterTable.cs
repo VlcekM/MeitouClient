@@ -1921,6 +1921,11 @@ public sealed class CharacterCold
     public long GettingUpUntil { get; set; }
 
     /// <summary>
+    /// A get-up order that has not started yet (<see cref="Combat.BodyOrders.StandByOrder"/>). Not saved; hashed while set.
+    /// </summary>
+    internal Combat.GetUpWait GetUpWait { get; set; }
+
+    /// <summary>
     /// <see cref="RunSpeed"/> once something wrote it; null until then.
     /// </summary>
     byte? _runSpeed;
@@ -2471,15 +2476,17 @@ public sealed class CharacterCold
 
     /// <summary>
     /// A walker's way through the locked door <see cref="Bashing"/> names (rows 80 / 78 unlock it when it is the walker's, 287 / 81 bash it;
-    /// docs/game/locks.md "Locked doors on the way"): the walk's goal and speed, taken up again once the door is open. Null for any other bash.
+    /// docs/game/locks.md "Locked doors on the way"): the goal and speed of the walk, which goes on once the door is open. Null for any other bash.
     /// Hashed with <see cref="Bashing"/>.
     /// </summary>
     public (System.Numerics.Vector2 Goal, byte Mode)? DoorWay { get; set; }
 
     /// <summary>
-    /// The <see cref="GoalHeight"/> of the walk <see cref="DoorWay"/> takes up again (NaN: it had none). Set with it and, as that height, not hashed.
+    /// The spot in front of the door of its <see cref="DoorWay"/> the character's paths go to until it is there, at the height of the leaf's foot;
+    /// <see cref="CharacterHot.Goal"/> stays the walk's own goal, by which the walk's owner knows it (<see cref="Movement.MovementSystem.LegGoal"/>).
+    /// Null while no way sends it to a door. Hashed with <see cref="DoorWay"/>.
     /// </summary>
-    internal float DoorWayHeight { get; set; } = float.NaN;
+    internal System.Numerics.Vector3? DoorSpot { get; set; }
 
     /// <summary>
     /// What holds the walker on its <see cref="DoorWay"/>, and the provenance of the walk it began on (<see cref="Running"/> then): the way is a step of
@@ -3671,6 +3678,7 @@ public sealed class CharacterTable
         hasher.Add(k.Role);
         hasher.Add(k.FollowPathTime);
         if (k.StandingUp) hasher.Add(0x5374556E);
+        if (k.GetUpWait != Combat.GetUpWait.None) hasher.Add(0x47557700 + (int)k.GetUpWait);
         if (k.LeavingBed)
         {
             hasher.Add(0x4C766742);
@@ -4079,6 +4087,13 @@ public sealed class CharacterTable
                 hasher.Add(way.Goal.X);
                 hasher.Add(way.Goal.Y);
                 hasher.Add((int)way.Mode);
+                if (k.DoorSpot is { } spot)
+                {
+                    hasher.Add(spot.X);
+                    hasher.Add(spot.Y);
+                    hasher.Add(spot.Z);
+                }
+
                 hasher.Add((int)k.DoorWayHold.By);
                 if (Locks.LockSystem.SameWalk(k.Running, k.DoorWayHold.Walk)) hasher.Add(0x57616C6B);
             }

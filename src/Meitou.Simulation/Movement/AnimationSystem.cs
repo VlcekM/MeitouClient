@@ -136,6 +136,12 @@ public sealed class CharacterAnimation
     public bool WasCrawling;
 
     /// <summary>
+    /// Whether it stood the last tick with its get-up still to start (<see cref="CharacterCold.GetUpWait"/>); on a replica, whether it stayed low,
+    /// whose get-up only the server's clock starts.
+    /// </summary>
+    public bool WaitsToRise;
+
+    /// <summary>
     /// The body's playback factor F = 2 - H (H the skeleton's movement scale; docs/animation.md "Movement"), 0 until a person's first tick sets
     /// it; an animal's is 1 / its live size, rewritten every tick as the original's <c>FUN_14052bad0</c> reads slot 0x390 at each pick.
     /// </summary>
@@ -287,6 +293,7 @@ public sealed class CharacterAnimation
         h.Add(SeenHit);
         h.Add(WasDown);
         h.Add(WasCrawling);
+        if (WaitsToRise) h.Add(0x57745269);
         h.Add(Rate);
         h.Add(SpeedCount);
         foreach (float s in Speeds)
@@ -1227,7 +1234,8 @@ public sealed class AnimationSystem(
         if (!inCage && !inBed && HoldsForRagdoll(a, down, carried, ragdoll)) return Vector2.Zero;
 
         UpdateFallAndGetUp(a, down, carried, crawling, inBed, inCage, ragdoll, FirstAid.FirstAidSystem.AtTreatment(cold, task),
-            cold.Medical is { StayingLow: true }, cold.Medical is { Crawling: true });
+            cold.Medical is { StayingLow: true }, cold.Medical is { Crawling: true }, cold.GetUpWait != Combat.GetUpWait.None,
+            CharacterFacts.GettingUp(cold, tick));
         int technique = TechniqueAndAction(a, cold, speed, dt, tick, down, carried, inBed, fight);
         bool fullTechnique = technique >= 0 && Library.Definitions[technique].Area == AnimationArea.All;
 
@@ -1737,10 +1745,11 @@ public sealed class AnimationSystem(
     /// <summary>
     /// Starts or ends the character's fall and getting-up action, from its posture and ragdoll this tick, and records the posture for the next one.
     /// <paramref name="atTreatment"/>: kneeling at a treatment, which a leg coming back up does not interrupt
-    /// (<see cref="FirstAid.FirstAidSystem.AtTreatment"/>).
+    /// (<see cref="FirstAid.FirstAidSystem.AtTreatment"/>). <paramref name="waits"/>: it stands but its get-up has not started
+    /// (<see cref="CharacterCold.GetUpWait"/>); then only <paramref name="gettingUp"/> starts the clip.
     /// </summary>
     void UpdateFallAndGetUp(CharacterAnimation a, bool down, bool carried, bool crawling, bool inBed,
-        bool inCage, RagdollView ragdoll, bool atTreatment, bool stayingLow, bool medicalCrawling)
+        bool inCage, RagdollView ragdoll, bool atTreatment, bool stayingLow, bool medicalCrawling, bool waits, bool gettingUp)
     {
         // Held in a cage or on a pole, it plays the fixture's own pose whatever it was doing: a fall left over from before it was put in, or a
         // get-up, would show over it (docs/game/locks.md "Cages and beds": a captive lies in a cage or stands on a pole, and an awake one stands at
@@ -1769,10 +1778,12 @@ public sealed class AnimationSystem(
         }
 
         // The leg back up or Stand Up from staying low: posture 2 or 1 ends in 0 and the posture setter queues the get-up task 65 (FUN_1405c7e20),
-        // which plays `standing up 3`.
-        else if (a.WasCrawling && !down && !carried && !inBed && !inCage && !atTreatment && !medicalCrawling && !crawling)
+        // which plays `standing up 3` once it starts: at once, but after a standing order at the character's next AI update, if no order cleared it.
+        else if ((a.WaitsToRise ? gettingUp : a.WasCrawling) && !waits && !down && !carried && !inBed && !inCage && !atTreatment
+                 && !medicalCrawling && !crawling)
             StartAction(a, _getUp, false);
 
+        a.WaitsToRise = waits;
         a.WasDown = down;
         a.WasCrawling = medicalCrawling || stayingLow;
     }
@@ -2705,7 +2716,8 @@ public sealed class AnimationSystem(
         }
 
         UpdateFallAndGetUp(a, down, carried, crawling, inBed, inCage, ragdoll, atTreatment,
-            cold.Medical is { StayingLow: true }, cold.Medical is { Crawling: true });
+            cold.Medical is { StayingLow: true }, cold.Medical is { Crawling: true }, cold.GetUpWait != Combat.GetUpWait.None,
+            CharacterFacts.GettingUp(cold, tick));
         int prevAction = a.Action;
         float prevActionTime = a.ActionTime;
         int technique = TechniqueAndAction(a, cold, speed, dt, tick, down, carried, inBed, fight);
@@ -3169,7 +3181,9 @@ public sealed class AnimationSystem(
         if (!inCage && !inBed && HoldsForRagdoll(a, down, carried, ragdoll)) return;
 
         UpdateFallAndGetUp(a, down, carried, crawling, inBed, inCage, ragdoll, intent.Has(AnimationIntentFlags.AtTreatment),
-            (intent.LegState & AnimationIntent.LegStayingLow) != 0, (intent.LegState & AnimationIntent.LegCrawling) != 0);
+            (intent.LegState & AnimationIntent.LegStayingLow) != 0, (intent.LegState & AnimationIntent.LegCrawling) != 0, a.WaitsToRise,
+            gettingUp: false);
+        a.WaitsToRise = (intent.LegState & AnimationIntent.LegStayingLow) != 0;
         int technique = TechniqueAndAction(a, cold, speed, dt, tick, down, carried, inBed, fight);
         SyncRemoteGetUp(a, intent);
         bool fullTechnique = technique >= 0 && Library.Definitions[technique].Area == AnimationArea.All;

@@ -351,10 +351,11 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
     /// <summary>
     /// Where the path is known to lead: the end of its navmesh part. A provisional route (the goal unreachable over the loaded zones: a medic shut in
     /// a locked house) runs on from the reachable point nearest the goal to the goal itself, so its last waypoint is the goal; the medic waited at
-    /// that point for ever.
+    /// that point for ever. A path to a locked door on the way is not the walk's last: the walk leads to its goal, as far as is known.
     /// </summary>
     public static Vector3 PathEnd(CharacterCold cold, in CharacterHot n) =>
-        cold.PathExact >= cold.Path.Length ? cold.Path[^1] : cold.PathExact > 0 ? cold.Path[cold.PathExact - 1] : n.Position;
+        cold.DoorSpot is not null ? new Vector3(n.Goal.X, cold.GoalHeightAt == n.Goal ? cold.GoalHeight : n.Position.Y, n.Goal.Y)
+        : cold.PathExact >= cold.Path.Length ? cold.Path[^1] : cold.PathExact > 0 ? cold.Path[cold.PathExact - 1] : n.Position;
 
     /// <summary>
     /// <see cref="GoTo"/> onto the floor at <paramref name="at"/>'s height (serial phases only). Furniture cuts holes in a building's floor mesh and
@@ -588,7 +589,7 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
             {
                 c.Flags = (ushort)(c.Flags & ~(ushort)MoveFlags.Pending);
                 cold.PathRequest = 0;
-                if (onRoad || cold.PathGoal != c.Goal)
+                if (onRoad || cold.PathGoal != LegGoal(c, cold))
                 {
                     cold.SplicePath = null;
                     c.Flags |= (ushort)MoveFlags.NeedPath;
@@ -1149,10 +1150,12 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
     }
 
     /// <summary>
-    /// Submits the path of every character that wants one, in slot order; one whose goal is on a carrier's closed floor gives up its walk instead.
+    /// Submits the path of every character that wants one, in slot order; one whose goal is on a carrier's closed floor gives up its walk instead, and
+    /// one with a locked door on its way out, or into its own house, opens it first (<see cref="Locks.LockSystem.DoorFirst"/>).
     /// </summary>
     void SubmitWanted(World world, CharacterTable table, Span<CharacterHot> next)
     {
+        var locks = world.SystemOf<Locks.LockSystem>();
         for (int i = 0; i < next.Length; i++)
         {
             if (!next[i].Alive || (next[i].Flags & (ushort)MoveFlags.NeedPath) == 0) continue;
@@ -1167,6 +1170,8 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
                 continue;
             }
 
+            if (locks?.DoorFirst(world, i) == true) continue;
+
             SubmitPath(world, i, ref next[i], cold);
         }
     }
@@ -1178,21 +1183,24 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
     void SubmitPath(World world, int slot, ref CharacterHot next, CharacterCold cold)
     {
         // The goal's floor: the height the order was given at (a follower's leader on another storey), else the character's own (a wander or
-        // follow goal on its level).
-        bool onFloor = cold.GoalHeightAt == next.Goal && !float.IsNaN(cold.GoalHeight);
-        float nearY = onFloor ? cold.GoalHeight : next.Position.Y;
+        // follow goal on its level); the leaf's foot for the leg to a locked door on the way.
+        var goal = LegGoal(next, cold);
+        bool toDoor = cold.DoorSpot is not null;
+        bool onFloor = toDoor || cold.GoalHeightAt == next.Goal && !float.IsNaN(cold.GoalHeight);
+        float nearY = cold.DoorSpot?.Y ?? (onFloor ? cold.GoalHeight : next.Position.Y);
         var splice = SpliceTarget(next, cold);
         if (cold.SpliceTo is not null && splice is { } onLeg)
             splice = onLeg with { Y = world.Walkability.TerrainHeight(onLeg.X, onLeg.Z) };
-        var to = splice ?? new Vector3(next.Goal.X, GoalHeight(world.Walkability, next.Goal, nearY, onFloor), next.Goal.Y);
+        var to = splice ?? new Vector3(goal.X, GoalHeight(world.Walkability, goal, nearY, onFloor), goal.Y);
 
         int roadStartIndex = 0;
         var roadWaypoints = splice is null ? NextRoadWaypoints(next, cold, out roadStartIndex) : null;
-        var route = splice is null && roadWaypoints is null ? cold.MoveRoute : null;
+        var route = splice is null && roadWaypoints is null && !toDoor ? cold.MoveRoute : null;
         cold.MoveRoute = null;
 
+        // The squad's shared route leads to the order's goal: the walk after the door takes it.
         SquadRoute? squad = null;
-        if (cold.OrderMove && cold.OrderQueue.Front is { SquadRoute: { } shared } order)
+        if (!toDoor && cold.OrderMove && cold.OrderQueue.Front is { SquadRoute: { } shared } order)
         {
             order.SquadRoute = null;
             if (splice is null && roadWaypoints is null && shared.Register(next.Position, to, cold.EffectiveRoadPreference))
@@ -1240,7 +1248,13 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
     /// Whether <paramref name="cold"/> holds an active road route matching <paramref name="n"/>'s current walk goal.
     /// </summary>
     static bool HasRoadRoute(in CharacterHot n, CharacterCold cold) =>
-        cold.RoadRoute is { Length: > 0 } && Walks(n.Task) && cold.RoadGoal == n.Goal;
+        cold.RoadRoute is { Length: > 0 } && Walks(n.Task) && cold.RoadGoal == LegGoal(n, cold);
+
+    /// <summary>
+    /// The one place a walk's paths lead to: the spot at a locked door it opens first (<see cref="CharacterCold.DoorSpot"/>), else the walk's goal.
+    /// A path is asked for, followed and spliced by this, never by <see cref="CharacterHot.Goal"/>, which stays what the walk's owner set.
+    /// </summary>
+    internal static Vector2 LegGoal(in CharacterHot n, CharacterCold cold) => cold.DoorSpot is { } door ? new Vector2(door.X, door.Z) : n.Goal;
 
     /// <summary>
     /// Committed road waypoints and current continuation start index (<paramref name="startIndex"/>) for <paramref name="cold"/> without copying
@@ -1258,7 +1272,7 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
 
         // Within sqrt(300000) (~547.7) X/Z of the final goal, leave the road for the final goal (CharMovement::update 0x14065ffa0).
         var pos = new Vector2(n.Position.X, n.Position.Z);
-        if (Vector2.DistanceSquared(pos, n.Goal) < Navigation.NavmeshWalkability.RoadLeaveDistanceSq)
+        if (Vector2.DistanceSquared(pos, LegGoal(n, cold)) < Navigation.NavmeshWalkability.RoadLeaveDistanceSq)
         {
             ClearRoad(cold);
             return null;
@@ -1331,7 +1345,7 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
     /// path every other tick, 20-130 ms a search). A player's move order asks at once.
     /// </summary>
     static bool WaitsAfterGivingUp(World world, in CharacterHot n, CharacterCold cold) =>
-        world.Tick < cold.GivenUpRetryTick && n.Task == (byte)CharacterTask.GoTo && !cold.OrderMove
+        world.Tick < cold.GivenUpRetryTick && n.Task == (byte)CharacterTask.GoTo && !cold.OrderMove && cold.DoorSpot is null
         && Vector2.DistanceSquared(n.Goal, cold.GivenUpGoal) < 1;
 
     /// <summary>
@@ -1377,7 +1391,7 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
                 TakePath(world.Walkability, ref n, cold, answer.Path);
                 RepathIfCrossedLoaded(ref n, cold, answer.Id);
             }
-            else if (RetryAfterZoneLoad(in n, answer.Id))
+            else if (RetryAfterZoneLoad(in n, cold, answer.Id))
             {
                 n.Flags |= (ushort)MoveFlags.NeedPath;
             }
@@ -1423,12 +1437,13 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
     /// <summary>
     /// Whether a failed search submitted as <paramref name="requestId"/> may have missed a zone that went live at its start or goal while in flight.
     /// </summary>
-    bool RetryAfterZoneLoad(in CharacterHot n, long requestId)
+    bool RetryAfterZoneLoad(in CharacterHot n, CharacterCold cold, long requestId)
     {
         if (_pendingRepaths.Count == 0 || !Walks(n.Task)) return false;
 
         var fromZone = WorldLayout.ZoneOf(n.Position.X, n.Position.Z);
-        var toZone = WorldLayout.ZoneOf(n.Goal.X, n.Goal.Y);
+        var goal = LegGoal(n, cold);
+        var toZone = WorldLayout.ZoneOf(goal.X, goal.Y);
         for (int k = 0; k < _pendingRepaths.Count; k++)
         {
             var (maxId, zones) = _pendingRepaths[k];
@@ -1467,16 +1482,17 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
         // at the order's goal instead of losing the order: the ordinary step test still refuses what it cannot walk, and EscapesToward above
         // clears the step out of a hole that cuts the mesh. Only a short order with a goal on the mesh: a goal off it (a click that hit
         // nothing, an order restored from a save) would be walked at for ever, through walls, so it keeps the drop.
-        float toGoal = new Vector2(n.Goal.X - n.Position.X, n.Goal.Y - n.Position.Z).Length();
-        bool shortHop = toGoal <= StraightOrderReach && world.Walkability.IsWalkable(n.Goal.X, n.Goal.Y, n.Position.Y);
+        var goal = LegGoal(n, cold);
+        float toGoal = new Vector2(goal.X - n.Position.X, goal.Y - n.Position.Z).Length();
+        bool shortHop = toGoal <= StraightOrderReach && world.Walkability.IsWalkable(goal.X, goal.Y, n.Position.Y);
 
         if (cold.IsPlayer && n.Task == (byte)CharacterTask.GoTo && shortHop && !unreachable)
         {
             cold.PathFailed = false;
             ClearRoad(cold);
-            cold.Path = [new Vector3(n.Goal.X, n.Position.Y, n.Goal.Y)];
+            cold.Path = [new Vector3(goal.X, n.Position.Y, goal.Y)];
             cold.PathStart = n.Position;
-            cold.PathGoal = n.Goal;
+            cold.PathGoal = goal;
             cold.PathExact = int.MaxValue;
             n.PathCursor = 0;
             n.Flags |= (ushort)MoveFlags.HasPath;
@@ -1490,6 +1506,7 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
         n.Flags = (ushort)(n.Flags & ~(ushort)MoveFlags.HasPath);
         n.PathCursor = 0;
         n.TaskTime = FailedPathWait;
+        if (cold.DoorSpot is not null) return;   // no way to the door on its way: the lock system fails the walk (LockSystem.ReachDoor)
 
         if (n.Task == (byte)CharacterTask.GoTo)
         {
@@ -1508,7 +1525,7 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
     {
         cold.Path = [.. path.Points.Skip(1)];
         cold.PathStart = path.Points[0];
-        cold.PathGoal = adoptRoad ? n.Goal : new Vector2(float.NaN, float.NaN);
+        cold.PathGoal = adoptRoad ? LegGoal(n, cold) : new Vector2(float.NaN, float.NaN);
         cold.PathExact = path.IsProvisional ? path.Exact - 1 : int.MaxValue;
         if (adoptRoad)
         {
@@ -1517,7 +1534,7 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
                 cold.RoadRoute = path.RoadWaypoints;
                 cold.RoadIndex = path.RoadStartIndex;
                 cold.RoadStopCursors = path.RoadStopCursors;
-                cold.RoadGoal = n.Goal;
+                cold.RoadGoal = cold.PathGoal;
                 cold.RoadExitChecked = path.RoadExitChecked;
             }
             else
@@ -3253,6 +3270,7 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
         n.PathCursor = 0;
         s.Speed = 0;
         cold.AgentSpeed = 0;
+        if (cold.DoorSpot is not null) return;   // at the door on its way, not at its goal: the lock system goes on (LockSystem.ReachDoor)
 
         // The end of an old path while the new one is on its way (an order given on the move) leaves the task to the new path.
         bool replaced = ((MoveFlags)n.Flags & (MoveFlags.NeedPath | MoveFlags.Pending)) != 0;

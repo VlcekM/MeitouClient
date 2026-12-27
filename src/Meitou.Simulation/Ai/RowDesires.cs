@@ -150,7 +150,7 @@ internal sealed class RowDesires(AiSystem ai)
         ([TaskType.EatFoodOnGround], static (_, w, _, a) => Items.FeedSystem.EatDesire(w, a.Slot, a.Cold)),
         ([TaskType.CollectOutputResource], static (r, w, p, a) => r.CollectDesire(w, p, a)),
         ([TaskType.CollectOutputResourceBuildMats], static (r, _, _, a) => r.RoomDesire(a)),
-        ([TaskType.UnlockDoorHere], static (_, w, _, a) => w.Players.OfCharacter(a.Cold) is not null ? 0 : 1),
+        ([TaskType.UnlockDoorHere], static (_, w, _, a) => w.Players.Includes(a.Cold) ? 0 : 1),
         ([TaskType.BashDoor, TaskType.BashDoorHere], static (_, w, _, a) => BashDesire(w, a)),
         ([TaskType.BashGate, TaskType.SmashBuilding], static (_, w, _, a) => GateBashDesire(BashDesire(w, a), MatesBashing(w, a))),
         ([TaskType.AssaultFortificationsPreferGates], static (r, w, _, a) => r.AssaultTownDesire(w, a)),

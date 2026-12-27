@@ -519,6 +519,11 @@ public sealed partial class MedicalState
     public bool PlayingDead { get; private set; }
 
     /// <summary>
+    /// Out cold and not playing dead (<c>Character::isLiterallyUnconciousNotPretending</c>, <c>FUN_1405c9df0</c>, which also counts the dead).
+    /// </summary>
+    internal bool OutCold => Unconscious && !PlayingDead;
+
+    /// <summary>
     /// The knockout is over (the original's knocked-out byte, medical <c>+0x161</c>, is clear) but the character still lies as knocked out, still
     /// <see cref="Unconscious"/> to everyone: the knockout ends on the character's periodic turn (or a treatment's, a bite's or the rack's collapse
     /// reassessment) and it gets up on its next periodic turn (docs/game/ragdolls.md "Staying low"); playing dead keeps it. The top speed is

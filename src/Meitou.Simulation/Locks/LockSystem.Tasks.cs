@@ -276,7 +276,7 @@ public sealed partial class LockSystem : ITaskOwner, ITaskHandler, IOrderOwner
         var walker = table.Cold(slot)!;
         var (at, _) = WorkSpot(world, door, Flat(table.Next[slot].Position));
         ClearWork(walker);
-        DropDoorWay(walker);
+        DropDoorWay(ref table.Next[slot], walker);
         walker.Bashing = null;
         walker.BashOrdered = false;
         walker.DoorWalk = null;
@@ -297,7 +297,7 @@ public sealed partial class LockSystem : ITaskOwner, ITaskHandler, IOrderOwner
         walker.Shackles = null;
         walker.ForcingLock = null;
         walker.DoorJob = null;
-        DropDoorWay(walker);
+        DropDoorWay(ref table.Next[slot], walker);
         walker.Bashing = null;
         walker.BashOrdered = false;
         walker.DoorWalk = null;

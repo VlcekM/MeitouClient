@@ -151,9 +151,21 @@ public enum MoveFlags : ushort
     HasPath = 4,
 
     /// <summary>
+    /// The walk leads through a locked door (<see cref="CharacterCold.DoorWay"/> is set; <see cref="Locks.LockSystem.StartDoorWay"/>): on its way to
+    /// the door, or standing at it without a path while it is unlocked or bashed.
+    /// </summary>
+    DoorWay = 8,
+
+    /// <summary>
     /// A path is wanted, asked for or being followed.
     /// </summary>
     AnyPath = NeedPath | Pending | HasPath,
+
+    /// <summary>
+    /// The one way to ask whether a walk is still under way: a path, or the wait at a locked door on it. A test of <see cref="AnyPath"/> alone takes
+    /// someone held at a door for one that has stopped, with a stopped one's doubled reach, through the wall.
+    /// </summary>
+    OnItsWay = AnyPath | DoorWay,
 }
 
 /// <summary>

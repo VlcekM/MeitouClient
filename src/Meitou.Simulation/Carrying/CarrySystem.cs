@@ -355,9 +355,9 @@ public sealed partial class CarrySystem(GameConstants constants, BodyOptions opt
     float ArrivalReach(World world, in CharacterHot walker, CharacterCold body) => ReachOf(world, body, Stopped(walker));
 
     /// <summary>
-    /// Whether the walker at <paramref name="walker"/> follows no path (the original's not moving of its arrival tests).
+    /// Whether the walker at <paramref name="walker"/> is no longer on its way (the original's not moving of its arrival tests).
     /// </summary>
-    static bool Stopped(in CharacterHot walker) => (walker.Flags & (ushort)MoveFlags.AnyPath) == 0;
+    static bool Stopped(in CharacterHot walker) => (walker.Flags & (ushort)MoveFlags.OnItsWay) == 0;
 
     /// <summary>
     /// How near a looter must come to the character it loots or opens: <see cref="ArrivalReach"/>; for one of the player's own standing in a cage, at
@@ -998,7 +998,7 @@ public sealed partial class CarrySystem(GameConstants constants, BodyOptions opt
         bool provisional = (n.Flags & (ushort)MoveFlags.HasPath) != 0 && cold.PathExact < cold.Path.Length;
         if (!provisional) return false;
 
-        var end = cold.PathExact > 0 ? cold.Path[cold.PathExact - 1] : n.Position;
+        var end = MovementSystem.PathEnd(cold, n);
         return Vector2.Distance(new Vector2(end.X, end.Z), n.Goal) > reach;
     }
 

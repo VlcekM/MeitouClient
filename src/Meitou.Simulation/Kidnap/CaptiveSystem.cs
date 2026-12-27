@@ -250,6 +250,10 @@ public sealed class CaptiveJob
     /// </summary>
     public float NextBark { get; set; }
     /// <summary>
+    /// The second of the phase at which an eaten captive cries out again.
+    /// </summary>
+    public float NextCry { get; set; }
+    /// <summary>
     /// The chooser's goal whose act-out the job is (<see cref="CaptiveGoals"/>).
     /// </summary>
     internal TaskType Goal { get; init; }
@@ -293,6 +297,7 @@ public sealed class CaptiveJob
         h.Add(Walks);
         h.Add(Blows);
         h.Add(NextBark);
+        if (NextCry != 0) h.Add(NextCry);
         if (Beats != 0) h.Add(Beats);
         if (Ordered) h.Add(0x4F726472);
         if (Reach is { } reach) h.Add(reach);
@@ -1300,7 +1305,6 @@ public sealed partial class CaptiveSystem(PopulationData data, CombatSystem? com
                     {
                         j.NextBark = j.Time + Settings.BarkSeconds;
                         world.Defer(new Dialogue.DialogueEvent(j.Worker, j.Captive, EatingSounds) { Tick = world.Tick + 1 });
-                        world.Defer(new Dialogue.DialogueEvent(j.Captive, j.Worker, ScreamingTorture) { Tick = world.Tick + 1 });
                     }
 
                     return Eat(world, j, c, cc, dt) ? Over(world, j, true) : true;
@@ -1750,11 +1754,21 @@ public sealed partial class CaptiveSystem(PopulationData data, CombatSystem? com
         bool wasDead = medical.Dead;
         var events = new List<MedicalEvent>();
 
-        // A meal still awake gains toughness XP: the generic continuous entry with amount 10 (FUN_1404356f0 calls FUN_1408c6430(stats, dt, 10, 21);
-        // Observed). Engine choice: "awake" for the
-        // original's unnamed conscious test (vfunc 0x358).
-        if (cc.Stats is { } stats && !medical.Incapacitated)
-            _xp.Continuous(stats, cc.Race!, StatsEnumerated.Toughness, world.FrameSeconds(dt), EatToughnessXp, ExperienceSource.Injury);
+        // A living meal that is conscious or getting up cries event 11 at its eater and gains toughness XP, the generic continuous entry with amount
+        // 10 (FUN_1404356f0: vfunc 0x358 isLiterallyUnconciousNotPretending false, or +0x278; Verified). So one knocked out screams at the bite that
+        // finds it getting up, and one playing dead at the first. The original fires it at every bite and its dialogue refuses it while a line shows; the wait stands for that (engine
+        // choice).
+        if (!medical.Dead && !medical.OutCold)
+        {
+            if (j.Time >= j.NextCry)
+            {
+                j.NextCry = j.Time + Settings.BarkSeconds;
+                world.Defer(new Dialogue.DialogueEvent(j.Captive, j.Worker, ScreamingTorture) { Tick = world.Tick + 1 });
+            }
+
+            if (cc.Stats is { } stats)
+                _xp.Continuous(stats, cc.Race!, StatsEnumerated.Toughness, world.FrameSeconds(dt), EatToughnessXp, ExperienceSource.Injury);
+        }
 
         float rate = MedicalState.EatRate(cc.Stats?.Toughness ?? 0, cc.Stats?.Scale ?? 1);
         bool vampiric = table.TryResolveNext(j.Worker, out int w) && table.Cold(w)?.Race is { Vampiric: true };

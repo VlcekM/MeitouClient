@@ -357,7 +357,7 @@ public sealed class Blackboard
     /// every override (<c>FUN_140272570</c> asks the override's +0x68 on each visit, <b>Verified</b>), so a retreat outlives its campaign until its
     /// own test passes. No war or retreat class's finished test reads <see cref="ContractEnd"/>; of the finished tests checked, the contract classes'
     /// do (<c>Contract_Timed</c> among them, <see cref="PackageClasses.OfOverride"/>) and the campaign's defence's. A contract dialogue or a code mod
-    /// started ends at its hours whatever its class (engine choice). Saved as
+    /// started ends at its hours whatever its class (engine choice), but for the two slave contracts (<see cref="SlaveContract"/>). Saved as
     /// <see cref="Saving.AiSave.PhaseKey"/>; hashed only while set.
     /// </summary>
     public bool PhaseContract { get; private set; }
@@ -673,7 +673,8 @@ public sealed class Blackboard
     /// <summary>
     /// Whether the running contract has ended at <paramref name="hours"/>: at its <see cref="ContractEnd"/>; a campaign's phase package
     /// (<see cref="PhaseContract"/>) by the finished test of the class it is built as (<see cref="PackageClasses.OfOverride"/>: the contract classes
-    /// read the hours, a plain one never finishes). An unbuilt class keeps the hours (engine stand-in), as does a board with no rules. The hired
+    /// read the hours, a plain one never finishes). The slave contracts end by their own tests, whoever started them (<see cref="SlaveContract"/>).
+    /// An unbuilt class keeps the hours (engine stand-in), as does a board with no rules. The hired
     /// ally and the base defences also end once their employer turned on them (<see cref="EmployerTurned"/>; <c>FUN_140289720</c>,
     /// <c>FUN_14028a760</c>, <b>Verified</b>).
     /// </summary>
@@ -682,10 +683,17 @@ public sealed class Blackboard
         if (EmployerTurned && AnswersBetrayal(contract)) return true;
 
         var kind = PackageClasses.OfOverride(contract.Signal);
+        if (rules is not null && SlaveContract(contract)) return rules.Finished(this, contract, kind);
         if (!PhaseContract || rules is null || kind is PackageClass.Contract or PackageClass.Unbuilt) return hours >= ContractEnd;
 
         return kind != PackageClass.Plain && rules.Finished(this, contract, kind);
     }
+
+    /// <summary>
+    /// Whether <paramref name="contract"/> is <c>Contract_UntilExSlave</c> (13) or <c>Contract_UntilOutOfDanger</c> (14), whose finished tests look
+    /// at the squad's members (<c>FUN_140288b20</c>, <c>FUN_140289870</c>, <b>Verified</b>; <see cref="IPackageRules.Finished"/>).
+    /// </summary>
+    static bool SlaveContract(AiPackage contract) => contract.Signal is AiSystem.UntilExSlaveSignal or AiSystem.UntilOutOfDangerSignal;
 
     /// <summary>
     /// Whether <paramref name="contract"/> is of the classes that end over a betrayal and have the member say so: <c>Contract_HiredAlly</c>,

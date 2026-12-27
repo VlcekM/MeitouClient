@@ -310,17 +310,24 @@ damaged one (`DoorView.Damaged`: progress below 1, not broken) Repair before Unl
   weapon drawn); else the plan fails, and a player's move order (B list !24, !83, 60, 90, 59: the leaving test first) shows 59's text "I can't get
   there." (`FUN_140610250`). 185 Cutting shackles has list A !114 (shackles), so it never serves a door (**Verified**, row table), and the context menu offers it only on locked shackles: a door's, container's or cage's Use Tools is 285 (**Verified**, `FUN_1407a6bc0`: 0xb9 only for a locked armour item and a character wearing one, 0x11d for the door, container and cage locks). `isObjectMine` (`FUN_1405a3c10`): the door's building has the walker's platoon among its
   resident squads, or the walker's faction owns it (faction `+0x80`), or the door's faction is the walker's (a player cage of the walker's own
-  faction is excluded); no alliance term. So a walker whose door it is unlocks it (0.3 per second) and opens it; anyone else stays in, or out,
+  faction is excluded); no alliance term. So a walker whose door it is unlocks it (0.3 per second) and opens it, but 80's desire is 0 for the
+  player's faction (`FUN_140599100`, **Verified**), so the player's people stay in a house the player has locked until its door is unlocked, by the
+  player or by one of them who comes in from outside (78, 1.0). **Observed** (1.0.68, no mods, a base with two of its people in a locked house): both
+  stayed there, one "Aimless" with an Engineer job, and its move order gave "I can't get out of here."; a third, ordered in from outside, walked to the door, unlocked
+  it and went in, and then the first walked out and took up its job. Anyone else stays in, or out,
   unless the bash desire is above 0 (not in its home town: a bandit, a hostile, or a non-trader, non-civilian faction); a plan with no row of
   desire above 0 fails (**Verified**, [planner](ai-tasks.md#planner)). A player's move order (29) lists 60 too, and an order whose plan fails
   shows the failing state's text ([planner](ai-tasks.md#planner)): 60's is "I can't get out of here." (condition table `FUN_140610250`). Meitou
   (`LockSystem.WayThrough`: `WayOut` / `WayIn`, `CanLeave`, `CanEnter`, `StartDoorWay`): a walk out of a shut building without a way is not
   started (the AI stands; a player's move order waits with that text), nor a player's move into another shut building without a way in ("I can't
   get there."); a walker stopped at a locked door, or standing in a shut building with a walk leading out (`LeaveSweep`), walks to the
-  building's door on its side (the paths stop at the shut doors), as does an NPC on its way into a shut house of its own, or to a post on
-  its roof, from wherever it is (`LockSystem.HouseOnTheWay`: its path ends at the reachable point nearest its goal, for a bed upstairs perhaps on
-  the town wall beside the house; a shut gate in between comes first, `LockSystem.GateOnTheWay`; until it is at the lock, others may work it),
-  unlocks its own (3.3 s), bashes another's (Burglary booked, the blows of the
+  building's door on its side (the paths stop at the shut doors), as does anyone on the way into a shut house of their own, or to a post on
+  its roof, from wherever they are (`LockSystem.HouseOnTheWay`: the path ends at the reachable point nearest the goal, for a bed upstairs perhaps on
+  the town wall beside the house; a shut gate in between comes first, `LockSystem.GateOnTheWay`; until they are at the lock, others may work it).
+  The door comes before the path is searched (`LockSystem.DoorFirst`); the walk keeps its goal, only its path leads to the door first
+  (`CharacterCold.DoorSpot`, `MovementSystem.LegGoal`), and a task that asks for its walk again meanwhile, a builder's or a medic's, waits for the
+  door (`LockSystem.KeepsWay`). Someone held at a door is still on its way (`MoveFlags.OnItsWay`): the doubled reach of one that has stopped is not
+  theirs, which would serve them through the wall. The walker unlocks its own (3.3 s), bashes another's (Burglary booked, the blows of the
   attackers' bash; never a gate, which its own rows bash, [gates](#doors)) or, on its way in where the restricted rows are offered (an NPC, a
   player's character on an order: `LockSystem.Restricted`), cuts (`Lockpicking.CutLock`) or picks it (`Lockpicking.Step`, the pick's clip and
   floaters), and walks on once it is open; anyone else stops at the door ("It's locked." for the player), except a lift's or a talk's own walk

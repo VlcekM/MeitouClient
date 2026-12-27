@@ -2130,8 +2130,8 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
             return;
         }
 
-        // On the way, or not started (a path that failed or ended short is asked for again after a wait).
-        if ((n.Flags & path) != 0) return;
+        // On the way, at a locked door on it, or not started (a path that failed or ended short is asked for again after a wait).
+        if ((n.Flags & (ushort)MoveFlags.OnItsWay) != 0) return;
         if (n.TaskTime > 0 && NoteUnreachable(world, i, cold, site)) return;
 
         n.TaskTime -= dt;
@@ -2518,7 +2518,7 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
             return true;
         }
 
-        if ((n.Flags & path) != 0) return true;
+        if ((n.Flags & (ushort)MoveFlags.OnItsWay) != 0) return true;
         if (n.TaskTime > 0)
         {
             IgnoreTarget(world, cold, door.Id);

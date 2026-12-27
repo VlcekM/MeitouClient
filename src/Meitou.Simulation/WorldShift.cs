@@ -186,6 +186,7 @@ public static class WorldShift
         if (cold.BlockedAt != Vector2.Zero) cold.BlockedAt += deltaXz;
         if (cold.GivenUpGoal != Vector2.Zero) cold.GivenUpGoal += deltaXz;
         if (cold.DoorWay is { } dw) cold.DoorWay = (dw.Goal + deltaXz, dw.Mode);
+        if (cold.DoorSpot is { } ds) cold.DoorSpot = ds + delta3;
     }
 
     /// <summary>

@@ -3220,7 +3220,7 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
         PackageClass.Contract => package.Signal switch
         {
             12 or 15 => 1,
-            13 or 14 => 2,
+            UntilExSlaveSignal or UntilOutOfDangerSignal => 2,
             _ => 4,
         },
         _ => 4,
@@ -4314,7 +4314,7 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
 
         ref var n = ref world.Characters.Next[slot];
         if (n.Task == (byte)CharacterTask.GoTo && Vector2.DistanceSquared(n.Goal, to) < 1
-            && ((n.Flags & (ushort)MoveFlags.AnyPath) != 0 || world.Characters.Cold(slot)?.DoorWay is not null))
+            && (n.Flags & (ushort)MoveFlags.OnItsWay) != 0)
         {
             n.Mode = mode;
             return;
@@ -5925,6 +5925,9 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
             PackageClass.Refugee => _system.RefugeeFinished(_world, _squad, board),
             PackageClass.WarBase or PackageClass.WarAssault or PackageClass.WarAssaultCannibal => _system.OutOfCampaign(_world, _squad),
             PackageClass.CampaignDefend => _system.CampaignDefendFinished(_world, board),
+            PackageClass.Contract when board.Contract == package && package.Signal == UntilExSlaveSignal => SlavesAreFree(_world, _squad),
+            PackageClass.Contract when board.Contract == package && package.Signal == UntilOutOfDangerSignal =>
+                _system.OutOfDanger(_world, _squad, board),
             _ => false,
         };
 

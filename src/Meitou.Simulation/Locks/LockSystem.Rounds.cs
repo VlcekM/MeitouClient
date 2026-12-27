@@ -383,9 +383,10 @@ public sealed partial class LockSystem : IStateHashed, Player.IDutyRelease, IDut
     /// LOCATION_IS_ACCESSIBLE (<c>FUN_1405a2710</c>: false in a building with no open door when the destination is elsewhere), whose provider 84
     /// walks to the door here (83) and opens it through 74, which needs it unlocked (!55); only 80 Unlocking door here (list B 70
     /// <c>isObjectMine</c>) or 287 Bashing door gives that. A walker inside whose walk leads out (the paths stop at the shut doors) takes the
-    /// building's door its way (<see cref="StartDoorWay"/>); one without a way is not walked out (<see cref="CanLeave"/>). One whose walk found no
-    /// path because a gate on the way is shut takes that gate (<see cref="GateOnTheWay"/>), and one walking into a shut house of its own takes that
-    /// house's door once no gate is in between (<see cref="HouseOnTheWay"/>). Looks at every <paramref name="step"/>th slot from <paramref name="first"/>.
+    /// building's door its way: when it asks for its path (<see cref="DoorFirst"/>), or here when the door was locked under way; one without a way is
+    /// not walked out (<see cref="CanLeave"/>). One whose walk found no path because a gate on the way is shut takes that gate
+    /// (<see cref="GateOnTheWay"/>), and one walking into a shut house of its own takes that house's door once no gate is in between
+    /// (<see cref="HouseOnTheWay"/>). Looks at every <paramref name="step"/>th slot from <paramref name="first"/>.
     /// </summary>
     void LeaveSweep(World world, int first, int step)
     {
@@ -422,15 +423,44 @@ public sealed partial class LockSystem : IStateHashed, Player.IDutyRelease, IDut
     {
         var table = world.Characters;
         ref var n = ref table.Next[s];
+        if (world.Sight.BuildingOf(s) is not { } building || !world.Fixtures.IsShut(building)) return null;
         if (!n.Alive || table.Cold(s) is not { IsImprisoned: false, Bashing: null, Medical.Incapacitated: false } c) return null;
-        if (!c.CarriedBy.IsNone || Busy(table.IdOf(s)) || DecisionSystem.Ordered(c) || world.Sight.BuildingOf(s) is not { } building)
-            return null;
-        if (!world.Fixtures.IsShut(building) || Targeted(building)) return null;
+        if (!c.CarriedBy.IsNone || Busy(table.IdOf(s)) || DecisionSystem.Ordered(c) || Targeted(building)) return null;
 
         bool walking = (n.Flags & (ushort)MoveFlags.AnyPath) != 0 || c.WalkEnd == WalkEnd.Failed;
         if (!walking || world.Sight.Covers(building, n.Goal.X, n.Goal.Y)) return null;
 
         return WayThrough(world, s, building) != DoorWayKind.None ? MainDoor(world, building) : null;
+    }
+
+    /// <summary>
+    /// A walk out of a shut building (<see cref="ShutIn"/>) or into a shut house of the walker's own (<see cref="HouseOnTheWay"/>) takes the door
+    /// first: asked before a walk's path is searched, as the original's plan has the door rows in front of the walk (docs/game/locks.md "Locked doors
+    /// on the way"). The search would only answer that there is no way, and a walk that found none has ended long before the sweep
+    /// (<see cref="LeaveSweep"/>) comes round. A wanderer's goal is a random point, which it opens no door for. A walker already on such a way whose task asks for its walk again stays on it
+    /// (<see cref="KeepsWay"/>). True: no path is to be searched. Serial.
+    /// </summary>
+    internal bool DoorFirst(World world, int s)
+    {
+        ref var n = ref world.Characters.Next[s];
+        if (world.Characters.Cold(s) is { DoorWay: not null } c)
+        {
+            if (KeepsWay(world, s, c))
+            {
+                if (c.DoorSpot is not null) return false;   // the path asked for is the one to the door
+
+                HoldWalk(ref n, c);
+                return true;
+            }
+
+            DropDoorWay(ref n, c);   // another walk (a new order): it asks for a door of its own
+        }
+
+        if (n.Task == (byte)CharacterTask.Wander) return false;
+        if ((ShutIn(world, s) ?? HouseOnTheWay(world, s, asks: true)) is not { } door) return false;
+
+        StartDoorWay(world, s, door, n.Goal, n.Mode);
+        return true;
     }
 
     /// <summary>
