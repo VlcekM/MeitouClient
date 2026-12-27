@@ -562,9 +562,15 @@ public sealed partial class UiPainter : IDisposable
     void PaintControl(UiControl c, int width, int height, Vector2 mouse, string? active, float minimumTextPixels, DebugOverlay.OverlayPass pass)
     {
         _controlScale = c.InterfaceScale;
-        if (c.InterfaceScale is not null && minimumTextPixels > 0) minimumTextPixels = StandardTextPixels(height);
-        PaintControlParts(c, width, height, mouse, active, minimumTextPixels, pass);
-        _controlScale = null;
+        try
+        {
+            if (c.InterfaceScale is not null && minimumTextPixels > 0) minimumTextPixels = StandardTextPixels(height);
+            PaintControlParts(c, width, height, mouse, active, minimumTextPixels, pass);
+        }
+        finally
+        {
+            _controlScale = null;
+        }
     }
 
     /// <summary>

@@ -527,6 +527,12 @@ static class MultiplayerLayouts
     #region Added buttons
 
     /// <summary>
+    /// The distance from one ESC menu button to the next, in button heights, when the layout file does not have its buttons one under the other (the
+    /// game's own file: 0.145 of the panel for a height of 0.131).
+    /// </summary>
+    const float DefaultMenuPitch = 1.11f;
+
+    /// <summary>
     /// The title layout with <see cref="TitleButton"/> after Import game (a copy of it), the column of buttons spaced again for one more. The Meitou
     /// title places its own buttons and does not show Import game.
     /// </summary>
@@ -571,15 +577,9 @@ static class MultiplayerLayouts
     }
 
     /// <summary>
-    /// The distance from one ESC menu button to the next, in button heights, when the layout file does not have its buttons one under the other (the
-    /// game's own file: 0.145 of the panel for a height of 0.131).
-    /// </summary>
-    const float DefaultMenuPitch = 1.11f;
-
-    /// <summary>
     /// Lays the ESC menu's shown buttons (those not in <paramref name="b"/>'s hidden ones) one under the other at the layout file's own button size,
     /// distance, margins and gap above the last (RESUME), and grows or shrinks the panel around its middle to hold them, <paramref name="scale"/>
-    /// times its size.
+    /// times its size (clamped to the viewport).
     /// </summary>
     public static void PlaceMenuButtons(MyGuiLayout menu, UiBindings b, float scale)
     {
@@ -600,8 +600,10 @@ static class MultiplayerLayouts
         }
 
         var outer = panel.Position;
-        float w = outer.Width * scale, h = outer.Height * height * scale;
-        b.RelativePositions[panel] = new(outer.X - (w - outer.Width) / 2, outer.Y - (h - outer.Height) / 2, w, h);
+        float w = MathF.Min(1, outer.Width * scale), h = MathF.Min(1, outer.Height * height * scale);
+        float x = Math.Clamp(outer.X - (w - outer.Width) / 2, 0, 1 - w);
+        float top = Math.Clamp(outer.Y - (h - outer.Height) / 2, 0, 1 - h);
+        b.RelativePositions[panel] = new(x, top, w, h);
     }
 
     #endregion

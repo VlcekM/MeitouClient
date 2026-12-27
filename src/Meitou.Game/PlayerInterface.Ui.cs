@@ -204,6 +204,12 @@ sealed partial class PlayerInterface
     internal const string EditorScreen = "editor";
 
     /// <summary>
+    /// The share of the screen's width from which a panel of the HUD's bottom belongs to its right group: the floor, speed, time, shortcut and orders
+    /// panels (Kenshi_MainPanel.layout) lie past it, the information, medical and squad panels before it.
+    /// </summary>
+    const float RightHudPanels = 0.66f;
+
+    /// <summary>
     /// The original layouts the faithful mode opens as screens: id, layout file, modal.
     /// </summary>
     internal static readonly (string Id, string File, bool Modal)[] FaithfulScreenFiles =
@@ -1002,12 +1008,6 @@ sealed partial class PlayerInterface
         float x = top ? Width / 2f : at.X >= Width * RightHudPanels ? Width : 0, y = top ? 0 : Height;
         return WholePixels(new(x + (at.X - x) * s, y + (at.Y - y) * s, at.Width * s, at.Height * s));
     }
-
-    /// <summary>
-    /// The share of the screen's width from which a panel of the HUD's bottom belongs to its right group: the floor, speed, time, shortcut and orders
-    /// panels (Kenshi_MainPanel.layout) lie past it, the information, medical and squad panels before it.
-    /// </summary>
-    const float RightHudPanels = 0.66f;
 
     /// <summary>
     /// <paramref name="r"/> with each edge on the nearest whole pixel, so panels that touch still do.

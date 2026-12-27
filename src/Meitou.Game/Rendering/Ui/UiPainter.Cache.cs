@@ -25,10 +25,10 @@ public sealed partial class UiPainter
     readonly Dictionary<PaintKey, PaintRecord> _painted = new(PaintKeyComparer.Instance);
 
     /// <summary>
-    /// What the records were painted against: the viewport size, the smallest text size, the mode, the texture version, the font atlases' changes
-    /// and the fallback fonts added.
+    /// What the records were painted against: the viewport size, the interface scale, the smallest text size, the mode, the texture version, the
+    /// font atlases' changes and the fallback fonts added.
     /// </summary>
-    (int Width, int Height, float MinimumPixels, UiMode Mode, int Textures, int Fonts, int Fallbacks) _paintedFor;
+    (int Width, int Height, float Scale, float MinimumPixels, UiMode Mode, int Textures, int Fonts, int Fallbacks) _paintedFor;
 
     /// <summary>
     /// The frames <see cref="BeginPaintFrame"/> began, by which <see cref="PaintRecord.Seen"/> is told.
@@ -98,7 +98,8 @@ public sealed partial class UiPainter
     void BeginPaintFrame(int width, int height, float minimumTextPixels)
     {
         _paintFrame++;
-        var now = (width, height, minimumTextPixels, Mode, textureVersion: Textures.TextureVersion, UiFont.Changes, fallbacks: UiFontFallbacks.Version);
+        var now = (width, height, InterfaceScale, minimumTextPixels, Mode, textureVersion: Textures.TextureVersion, UiFont.Changes,
+            fallbacks: UiFontFallbacks.Version);
         if (now != _paintedFor)
         {
             _painted.Clear();

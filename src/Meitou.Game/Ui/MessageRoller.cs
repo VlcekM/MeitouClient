@@ -139,7 +139,8 @@ sealed class MessageRoller(PlayerInterface player)
             };
         }
 
+        float? scale = player.HudScale != player.InterfaceScale ? player.HudScale : null;
         var arranged = MyGuiPresentation.Arrange(MessageLayout, player.Width, player.Height, b, player.UiResources.Layers);
-        controls.AddRange(arranged.Select(c => c with { Pickable = false }));
+        controls.AddRange(arranged.Select(c => c with { Pickable = false, InterfaceScale = scale }));
     }
 }
