@@ -188,6 +188,7 @@ sealed class CharacterAudio(GameHost host)
         if (_soundsFor != host.Session.Epoch) FollowWorld(sounds);
 
         sounds.BeginFrame(eye);
+        sounds.Paused = host.Session.Simulation.IsPaused;
         sounds.MachineGain = Math.Clamp(host.Config.Audio?.Machine ?? 1, 0, 1);
         _soundFrame++;
         host.Characters.IndexPrevious();
