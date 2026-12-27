@@ -453,6 +453,11 @@ public sealed class Machine : IPowerDraw
         !input.Idle && (unstocked ? input.Rate > 0 && input.Count == 0 : input.Count < input.Recipe.Capacity);
 
     /// <summary>
+    /// Whether <paramref name="input"/> is spent (<c>FUN_140298b70</c>, <b>Verified</b>): rated, holds no item and its level is 0.001 or less.
+    /// </summary>
+    public static bool IsEmptyInput(InputSlot input) => input.Rate > 0 && input.Count == 0 && input.Level <= 0.001f;
+
+    /// <summary>
     /// <c>machineHasEmptyInputs</c> (slot 149 <c>FUN_140298b70</c>, <b>Verified</b>): some rated input holds no item and its level is spent (0.001
     /// or less).
     /// </summary>
@@ -461,7 +466,7 @@ public sealed class Machine : IPowerDraw
         get
         {
             foreach (var input in Inputs)
-                if (input.Rate > 0 && input.Count == 0 && input.Level <= 0.001f) return true;
+                if (IsEmptyInput(input)) return true;
             return false;
         }
     }

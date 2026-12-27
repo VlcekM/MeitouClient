@@ -956,6 +956,35 @@ public class ProductionTests
                 $"fetchedAtWell={fetchedAtWell}, farm input={rig.Machine(0).Inputs[0].Count}");
     }
 
+    /// <summary>
+    /// A crafting bench with no items left and only a floating-point residual (<c>0 &lt; Level &lt;= 0.001</c>) counts as empty: the operator stops
+    /// instead of looping and gains no crafting XP (#4082).
+    /// </summary>
+    [Fact]
+    public void An_empty_crafting_bench_with_residual_input_stops_and_awards_no_xp()
+    {
+        using var rig = new Rig(Database(), Constants, [Workshop]);
+        var worker = rig.Add(0, StatsEnumerated.Engineering, Unit);
+        rig.World.RunTick();
+        rig.World.Commands.Enqueue(new QueueCraft(rig.Sites[0], Gadget) { Tick = rig.World.Tick });
+        rig.World.RunTick();
+        var machine = rig.Machine(0);
+        machine.Inputs[0].Count = 0;
+        machine.Inputs[0].Level = 0.0005f;
+
+        Assert.True(machine.HasEmptyInputs);
+        Assert.True(Machine.IsEmptyInput(machine.Inputs[0]));
+
+        var cold = rig.World.Characters.Cold(worker.Slot)!;
+        float before = cold.Stats![StatsEnumerated.Engineering];
+        rig.World.Commands.Enqueue(new OperateOrder([worker], rig.Sites[0]) { Tick = rig.World.Tick });
+        rig.World.RunTicks(120);
+
+        Assert.False(cold.Operating);
+        Assert.Null(cold.OperateSite);
+        Assert.Equal(before, cold.Stats[StatsEnumerated.Engineering]);
+    }
+
     #endregion
     #region Benches, wells and blueprints
     #endregion

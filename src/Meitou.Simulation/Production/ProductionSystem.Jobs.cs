@@ -1465,7 +1465,7 @@ public sealed partial class ProductionSystem
     {
         foreach (var input in m.Inputs)
         {
-            if (input.Rate <= 0 || input.Level + input.Count > 0) continue;
+            if (!Machine.IsEmptyInput(input)) continue;
             if (cold.Inventory is { } inv && CarriesLoose(inv, input.Item)) continue;
             if (Settings.AutoHaul && CanFetch(world, site, m, cold, input.Item, reach)) continue;
             return input.Item;
