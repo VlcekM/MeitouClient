@@ -255,8 +255,11 @@ Every move of the nav agent, the animation-driven one (root motion, mode 3) incl
   struck. In the original (harness, same save and mods) no raider took goal 270, and a Skeleton Bandit on its way in was tracked at (93947,38153)
   outside the wall, (93801,38284) in that gap, then (93839,38329) inside.
 - <a id="wide-walkers"></a>**Wide walkers** (engine choice, `NavAgent.SqueezeRadius`, `NavAdapter.FindPath`): Meitou's portal test reads the edge's
-  length, which the triangulation sets, not the passage's width (but for the [measured portals](#measured-portals)). A walker wider than 4.5 (half `SeedPruner.MinPortalWidth`) that gets no path is asked again at 4.5, so it takes a route that fits it where there is one and
-  every passage the kept mesh holds otherwise. **Observed** (#1367 save, zone 18.35, `probe path --nav`): the neck at the foot of the ramp up to Squin
+  length, which the triangulation sets, not the passage's width (but for the [measured portals](#measured-portals)). A walker wider than 4.5 (half `SeedPruner.MinPortalWidth`) that gets no path, or
+  only the way to the [nearest point](#unreachable-goals) its loaded ground reaches, is asked again at 4.5, so it takes a route that fits it where there is one and
+  every passage the kept mesh holds otherwise. Where 4.5 does not reach the goal either, it keeps the nearest point of its own radius: the two radii end at different points, and a
+  walker that got the 4.5 answer only where it stood at its own nearest point went to and fro between them (**Observed**, `Vanilla729Plain`, 25.33 with zones beside it not loaded:
+  wide walkers between (-28404,8964) and (-28152,8892)). **Observed** (#1367 save, zone 18.35, `probe path --nav`): the neck at the foot of the ramp up to Squin
   beside Bughouse `18.35:11-rebirth-INGAME` (-62208,16555) is 9.2 across from the steep hole's corner to the roof's edge in Meitou's mesh, 9.0 in the
   original's tile. Its edge there is 10.2 in Meitou's mesh (radius 5.0 at most), 13 in the original's. The player's Bonedog (radius 5.9) got no path to
   any goal on the hill above the ramp while radius 4 did.
@@ -1200,6 +1203,10 @@ a door shut for paths at run time, `NavDoors`, on the only way) gets no path (`P
 goal's snap: nothing walks at it. Only proven unreachable ground counts: where both the walker's ground and the goal polygon's (within its zone) have
 an unlinked edge on a border to a zone not loaded, the walker gets the path to the nearest point and the goal after it provisionally, those zones are
 asked for and the walker asks again once they are live (`NavFrontier`, `NavmeshWalkability.StreamsZones`; engine choice: the original has every tile).
+A walker that stands at the nearest point already gets the same answer from where it stands; without it, a player's order was dropped there (**Observed**, `Vanilla729Plain`,
+(-28153,8890), 1,400 short of the goal). Such an answer is not remembered, so each asking (every 5 s for one stopped there) searches all of the walker's
+ground, on a path thread: 3 to 6 ms at radius 4, 6 to 12 ms for a wider walker, whose two radii are both asked (**Observed** there, about half a minute until
+the zones were live).
 **Observed** (#1421 save, Meitou's mesh): a hilltop at (-15074, 69100) in 28.46 joins the ground below only through 28.47; with 28.47 not loaded a move
 order to it was dropped at once, or on asking again when 28.46 went live mid-walk. The original's tiles join it to the ground round it in one
 component (scratch probe over `tile26..30.43..48.hkt`, faces joined by shared edges). **Observed** (original 1.0.68, issue #560's save with Universal Wasteland Expansion, a move order to the ramp
