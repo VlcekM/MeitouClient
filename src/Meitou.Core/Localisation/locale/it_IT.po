@@ -16074,3 +16074,69 @@ msgstr "Sei davvero sicuro?"
 
 msgid "Are you really sure you want to restart your clan? This cannot be undone."
 msgstr "Sei davvero sicuro di voler riavviare il tuo clan? Questa azione non può essere annullata."
+
+msgid "Groups keep to one route"
+msgstr "I gruppi seguono un solo percorso"
+
+msgid "Characters who start near each other on the same order share one route all the way, and change it together. In the game each soon finds a route of its own, so a group can split up around an obstacle."
+msgstr "I personaggi che partono vicini con lo stesso ordine condividono un percorso fino alla fine e lo cambiano insieme. Nel gioco ognuno trova presto il proprio, e un gruppo può dividersi davanti a un ostacolo."
+
+msgid "Groups wait for slow members"
+msgstr "I gruppi aspettano i più lenti"
+
+msgid "In Group speed, characters ahead slow down while someone falls behind. In the game a slow starter, such as a Garru, is left behind. Only works while Groups keep to one route is on."
+msgstr "Alla velocità di gruppo, i personaggi davanti rallentano finché qualcuno resta indietro. Nel gioco chi parte piano, come un garru, viene lasciato indietro. Funziona solo se \"I gruppi seguono un solo percorso\" è attivo."
+
+msgid "Everyone starts and turns alike"
+msgstr "Tutti partono e girano allo stesso modo"
+
+msgid "Everyone, animals and other factions included, speeds up and turns as quickly as a human does. In the game large animals take far longer to get going and swing wide around corners."
+msgstr "Tutti, compresi gli animali e le altre fazioni, accelerano e girano rapidi come un umano. Nel gioco gli animali grandi ci mettono molto di più a partire e prendono le curve larghe."
+
+msgid "Check the way ahead"
+msgstr "Controlla la strada davanti"
+
+msgid "The way ahead is tested for the group's largest member, so a gap too narrow for it is found before the group gets there."
+msgstr "La strada davanti viene provata per il membro più grande del gruppo, così un varco troppo stretto si scopre prima di arrivarci."
+
+msgid "Distance checked ahead"
+msgstr "Distanza controllata in anticipo"
+
+msgid "How far ahead of the group's front its way is tested."
+msgstr "Fin dove viene provata la strada davanti alla testa del gruppo."
+
+msgid "Places checked at once"
+msgstr "Punti controllati insieme"
+
+msgid "How many places along that distance are tested at the same time. More find a block sooner."
+msgstr "Quanti punti di quella distanza vengono provati allo stesso tempo. Con più punti un blocco si trova prima."
+
+msgid "Remember dead ends"
+msgstr "Ricorda i vicoli ciechi"
+
+msgid "Dead ends a group has found are avoided on later trips too, and kept in your saves."
+msgstr "I vicoli ciechi trovati da un gruppo vengono evitati anche nei viaggi successivi e conservati nei tuoi salvataggi."
+
+msgid "Slow down from a gap of"
+msgstr "Rallenta da un distacco di"
+
+msgid "The gap to the next character behind at which one starts to slow down."
+msgstr "Il distacco dal personaggio successivo, dietro, a cui si comincia a rallentare."
+
+msgid "Full speed again at a gap of"
+msgstr "Di nuovo a piena velocità con un distacco di"
+
+msgid "The gap to the next character behind at which one stops slowing down."
+msgstr "Il distacco dal personaggio successivo, dietro, a cui si smette di rallentare."
+
+msgid "Largest slowdown"
+msgstr "Rallentamento massimo"
+
+msgid "How far below the slowest member's top speed a character ahead may go. At 100% it stops and waits."
+msgstr "Di quanto un personaggio davanti può scendere sotto la velocità massima del membro più lento. Al 100% si ferma e aspetta."
+
+msgid "Largest slowdown at a gap of"
+msgstr "Rallentamento massimo con un distacco di"
+
+msgid "The gap to the next character behind at which the slowdown is largest."
+msgstr "Il distacco dal personaggio successivo, dietro, a cui il rallentamento è massimo."

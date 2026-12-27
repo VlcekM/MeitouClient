@@ -16870,3 +16870,69 @@ msgstr "你真的确定吗？"
 
 msgid "Are you really sure you want to restart your clan? This cannot be undone."
 msgstr "你真的确定要重新开始你的氏族吗？此操作无法撤销。"
+
+msgid "Groups keep to one route"
+msgstr "队伍走同一条路线"
+
+msgid "Characters who start near each other on the same order share one route all the way, and change it together. In the game each soon finds a route of its own, so a group can split up around an obstacle."
+msgstr "接到同一命令且出发时彼此靠近的角色会全程共用一条路线，改道时也一起改。原版中每个人很快会各自寻路，队伍可能在障碍物前走散。"
+
+msgid "Groups wait for slow members"
+msgstr "队伍等待较慢的成员"
+
+msgid "In Group speed, characters ahead slow down while someone falls behind. In the game a slow starter, such as a Garru, is left behind. Only works while Groups keep to one route is on."
+msgstr "使用队伍速度时，只要有人落后，前面的角色就会放慢。原版中像驮兽这样起步慢的成员会被甩在后面。仅在开启“队伍走同一条路线”时有效。"
+
+msgid "Everyone starts and turns alike"
+msgstr "所有人起步和转向一致"
+
+msgid "Everyone, animals and other factions included, speeds up and turns as quickly as a human does. In the game large animals take far longer to get going and swing wide around corners."
+msgstr "包括动物和其他派系在内，所有人都像人类一样快地加速和转向。原版中大型动物起步要慢得多，转弯时也绕得很大。"
+
+msgid "Check the way ahead"
+msgstr "检查前方道路"
+
+msgid "The way ahead is tested for the group's largest member, so a gap too narrow for it is found before the group gets there."
+msgstr "会按队伍中体型最大的成员预先测试前方道路，过窄的缺口在队伍到达之前就能发现。"
+
+msgid "Distance checked ahead"
+msgstr "前方检查距离"
+
+msgid "How far ahead of the group's front its way is tested."
+msgstr "在队伍最前方的角色之前多远的道路会被测试。"
+
+msgid "Places checked at once"
+msgstr "同时检查的地点数"
+
+msgid "How many places along that distance are tested at the same time. More find a block sooner."
+msgstr "在这段距离内同时测试多少个地点。数量越多，越早发现阻挡。"
+
+msgid "Remember dead ends"
+msgstr "记住死路"
+
+msgid "Dead ends a group has found are avoided on later trips too, and kept in your saves."
+msgstr "队伍发现的死路在以后的行程中也会避开，并保存在存档中。"
+
+msgid "Slow down from a gap of"
+msgstr "开始放慢的间距"
+
+msgid "The gap to the next character behind at which one starts to slow down."
+msgstr "与后面最近一名角色的间距达到此值时开始放慢。"
+
+msgid "Full speed again at a gap of"
+msgstr "恢复全速的间距"
+
+msgid "The gap to the next character behind at which one stops slowing down."
+msgstr "与后面最近一名角色的间距缩小到此值时不再放慢。"
+
+msgid "Largest slowdown"
+msgstr "最大减速"
+
+msgid "How far below the slowest member's top speed a character ahead may go. At 100% it stops and waits."
+msgstr "前面的角色最多可以比最慢成员的最高速度慢多少。为 100% 时会停下等待。"
+
+msgid "Largest slowdown at a gap of"
+msgstr "减速最大时的间距"
+
+msgid "The gap to the next character behind at which the slowdown is largest."
+msgstr "与后面最近一名角色的间距达到此值时减速最大。"

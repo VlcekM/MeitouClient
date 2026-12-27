@@ -324,6 +324,14 @@ the id's UTF-8 byte count (int32, 1..1024) and bytes, a biome patch's BIOMES str
 applies a bit per sample (row-major, lowest bit first) marking those that do. Missing reads as no patches; unreadable or another format loads
 none, with a note.
 
+### Dead ends
+
+Meitou only ([group travel](../game/group-travel.md#dead-ends)): `meitou-dead-ends.dat` at the save folder's root, written with the other files
+(`SaveDeadEnds`, `SaveGame.DeadEnds`) only when there are any; a clone keeps it. Little-endian: magic `MTDE`, format (int32 1), the terrain grid's
+cells per side, step count (at most 200000) and road count (at most 2000) (int32 each), then the steps: the grid cell times 4 plus the direction (int32) and the
+smallest radius stopped (float32); then the roads: the end reached and the point it should lead to (3 float32 each) and the radius (float32).
+Missing reads as none; unreadable, another format or another grid loads none.
+
 ### Character ids
 
 Meitou only ([modding](../modding.md#registration-surface) "Character ids"): `meitou-mods/character-ids.json`, written with the other files

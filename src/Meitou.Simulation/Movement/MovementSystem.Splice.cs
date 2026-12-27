@@ -56,7 +56,7 @@ public sealed partial class MovementSystem
     /// (<see cref="CharacterCold.SpliceTo"/>): the terrain grid's legs are up to thousands of units long, and its corner before such a leg can stand
     /// in a pocket of the navmesh, from which the next splice turned the walker back.
     /// </summary>
-    static void AskSplice(ref CharacterHot n, CharacterCold cold, IReadOnlySet<ZoneCoordinate>? zones = null)
+    internal static void AskSplice(ref CharacterHot n, CharacterCold cold, IReadOnlySet<ZoneCoordinate>? zones = null)
     {
         if ((n.Flags & (ushort)(MoveFlags.NeedPath | MoveFlags.Pending)) != 0 || n.PathCursor >= cold.Path.Length)
             return;
@@ -126,7 +126,7 @@ public sealed partial class MovementSystem
     /// <summary>
     /// The point a splice asked for goes to (one on a leg at the terrain grid's height, the caller's to set on the ground); null when the request is for the whole way (no splice, or the path or goal changed since).
     /// </summary>
-    static Vector3? SpliceTarget(in CharacterHot n, CharacterCold cold)
+    internal static Vector3? SpliceTarget(in CharacterHot n, CharacterCold cold)
     {
         if (cold.SplicePath is not { } path || !ReferenceEquals(path, cold.Path) || cold.SpliceGoal != LegGoal(n, cold))
             return null;

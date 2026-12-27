@@ -16066,3 +16066,69 @@ msgstr "정말 확실합니까?"
 
 msgid "Are you really sure you want to restart your clan? This cannot be undone."
 msgstr "정말로 클랜을 다시 시작하시겠습니까? 이 작업은 되돌릴 수 없습니다."
+
+msgid "Groups keep to one route"
+msgstr "그룹이 한 경로로 이동"
+
+msgid "Characters who start near each other on the same order share one route all the way, and change it together. In the game each soon finds a route of its own, so a group can split up around an obstacle."
+msgstr "같은 명령을 받고 서로 가까이에서 출발한 캐릭터들은 끝까지 하나의 경로를 함께 쓰고, 바꿀 때도 함께 바꿉니다. 게임에서는 곧 각자 다른 경로를 찾기 때문에 장애물 앞에서 그룹이 갈라질 수 있습니다."
+
+msgid "Groups wait for slow members"
+msgstr "그룹이 느린 일행을 기다림"
+
+msgid "In Group speed, characters ahead slow down while someone falls behind. In the game a slow starter, such as a Garru, is left behind. Only works while Groups keep to one route is on."
+msgstr "그룹 속도에서는 누군가 뒤처지는 동안 앞의 캐릭터가 속도를 늦춥니다. 게임에서는 가루처럼 출발이 느린 일행은 뒤에 남겨집니다. \"그룹이 한 경로로 이동\"이 켜져 있을 때만 작동합니다."
+
+msgid "Everyone starts and turns alike"
+msgstr "모두 똑같이 가속하고 회전"
+
+msgid "Everyone, animals and other factions included, speeds up and turns as quickly as a human does. In the game large animals take far longer to get going and swing wide around corners."
+msgstr "동물과 다른 세력을 포함해 모두가 인간만큼 빠르게 가속하고 방향을 바꿉니다. 게임에서는 큰 동물이 속도를 내는 데 훨씬 오래 걸리고 모퉁이를 크게 돕니다."
+
+msgid "Check the way ahead"
+msgstr "앞길 확인"
+
+msgid "The way ahead is tested for the group's largest member, so a gap too narrow for it is found before the group gets there."
+msgstr "그룹에서 가장 큰 일행이 지나갈 수 있는지 앞길을 미리 시험하므로, 너무 좁은 틈은 도착하기 전에 발견됩니다."
+
+msgid "Distance checked ahead"
+msgstr "미리 확인하는 거리"
+
+msgid "How far ahead of the group's front its way is tested."
+msgstr "그룹 선두에서 얼마나 앞까지 길을 시험하는지입니다."
+
+msgid "Places checked at once"
+msgstr "동시에 확인하는 지점 수"
+
+msgid "How many places along that distance are tested at the same time. More find a block sooner."
+msgstr "그 거리에서 몇 곳을 동시에 시험하는지입니다. 많을수록 막힌 곳을 더 빨리 찾습니다."
+
+msgid "Remember dead ends"
+msgstr "막다른 길 기억"
+
+msgid "Dead ends a group has found are avoided on later trips too, and kept in your saves."
+msgstr "그룹이 찾은 막다른 길은 이후 이동에서도 피하며 세이브에도 저장됩니다."
+
+msgid "Slow down from a gap of"
+msgstr "속도를 늦추기 시작하는 간격"
+
+msgid "The gap to the next character behind at which one starts to slow down."
+msgstr "바로 뒤 캐릭터와의 간격이 이만큼 되면 속도를 늦추기 시작합니다."
+
+msgid "Full speed again at a gap of"
+msgstr "다시 제 속도를 내는 간격"
+
+msgid "The gap to the next character behind at which one stops slowing down."
+msgstr "바로 뒤 캐릭터와의 간격이 이만큼 되면 더 이상 속도를 늦추지 않습니다."
+
+msgid "Largest slowdown"
+msgstr "최대 감속"
+
+msgid "How far below the slowest member's top speed a character ahead may go. At 100% it stops and waits."
+msgstr "앞의 캐릭터가 가장 느린 일행의 최고 속도보다 얼마나 느려질 수 있는지입니다. 100%면 멈춰서 기다립니다."
+
+msgid "Largest slowdown at a gap of"
+msgstr "감속이 최대가 되는 간격"
+
+msgid "The gap to the next character behind at which the slowdown is largest."
+msgstr "바로 뒤 캐릭터와의 간격이 이만큼 되면 감속이 최대가 됩니다."

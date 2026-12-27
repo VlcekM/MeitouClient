@@ -1223,7 +1223,7 @@ public sealed class CharacterCold
     public float SteerSpeed { get; set; }
 
     /// <summary>
-    /// The nav agent's own speed along its path, moved toward the wanted one at <see cref="MovementSystem.PathAcceleration"/>. A turn slows the step
+    /// The nav agent's own speed along its path, moved toward the wanted one at <see cref="MovementSystem.PathAcceleration(CharacterCold)"/>. A turn slows the step
     /// it takes, not this, so a walker taking a bend does not lose its pace bit by bit; 0 when it stands, lies or is held.
     /// </summary>
     public float AgentSpeed { get; set; }

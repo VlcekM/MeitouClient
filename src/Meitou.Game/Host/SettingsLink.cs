@@ -87,6 +87,10 @@ static class SettingsLink
         [nameof(UserConfig.AnimalsPickUp)] = host =>
             EachSystem<Simulation.Player.PlayerSystem>(host, players => players.AnimalsPickUp = host.Config.AnimalsPickUp),
         [nameof(UserConfig.GroundItemLimit)] = host => host.Session.GroundItemLimit = host.Config.GroundItemLimit,   // from the next drop on
+        [nameof(UserConfig.GroupTravel)] = host =>
+        {
+            if (host.LocalWorld is { } world) world.GroupTravel = host.Config.GroupTravel;
+        },
     };
 
     /// <summary>
