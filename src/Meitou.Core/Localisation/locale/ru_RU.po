@@ -16103,3 +16103,9 @@ msgstr "Не удалось сохранить размещённую игру �
 
 msgid "The hosted game could not be saved when its server stopped. Its last save is {1}."
 msgstr "Не удалось сохранить размещённую игру при остановке её сервера. Её последнее сохранение: {1}."
+
+msgid "Logout near enemies (seconds)"
+msgstr "Выход рядом с врагами (секунды)"
+
+msgid "How many game seconds an enemy that only stands near keeps a character in the world after its player left (0: as long as it is near)."
+msgstr "Сколько игровых секунд враг, который просто стоит рядом, удерживает персонажа в мире после выхода его игрока (0: пока враг рядом)."

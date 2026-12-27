@@ -16095,3 +16095,9 @@ msgstr "Non è stato possibile salvare la partita ospitata all'arresto del suo s
 
 msgid "The hosted game could not be saved when its server stopped. Its last save is {1}."
 msgstr "Non è stato possibile salvare la partita ospitata all'arresto del suo server. Il suo ultimo salvataggio è {1}."
+
+msgid "Logout near enemies (seconds)"
+msgstr "Uscita vicino ai nemici (secondi)"
+
+msgid "How many game seconds an enemy that only stands near keeps a character in the world after its player left (0: as long as it is near)."
+msgstr "Per quanti secondi di gioco un nemico che è soltanto vicino trattiene un personaggio nel mondo dopo l'uscita del suo giocatore (0: finché resta vicino)."

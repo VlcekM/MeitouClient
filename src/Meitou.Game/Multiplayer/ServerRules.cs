@@ -369,6 +369,9 @@ static class ServerRules
             EffectiveValue = static (value, mode) => value.Length > 0 ? value : mode == "clans" ? "on" : "off",
             Category = ServerRuleCategory.Combat,
         },
+        Number("--logout-near-enemies", ServerRuleScope.Both, 0, ServerScaling.MaxLogoutNearEnemySeconds, "0", Loc.Mark("Logout near enemies (seconds)"),
+            Loc.Mark("How many game seconds an enemy that only stands near keeps a character in the world after its player left (0: as long as it is near)."))
+            with { Category = ServerRuleCategory.Server },
         Switch("--allow-non-latin-names", ServerRuleScope.Clans, Loc.Mark("Allow non-Latin names"),
             Loc.Mark("Allow any script in faction and building names.")) with { Category = ServerRuleCategory.Clans, BaseGame = On },
         Switch("--npc-relations-change", ServerRuleScope.Clans, Loc.Mark("NPC faction relations change"),

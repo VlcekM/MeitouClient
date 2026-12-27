@@ -16096,3 +16096,9 @@ msgstr "Das gehostete Spiel konnte nicht gespeichert werden, als sein Server anh
 
 msgid "The hosted game could not be saved when its server stopped. Its last save is {1}."
 msgstr "Das gehostete Spiel konnte nicht gespeichert werden, als sein Server anhielt. Sein letzter Spielstand ist {1}."
+
+msgid "Logout near enemies (seconds)"
+msgstr "Ausloggen bei Feinden (Sekunden)"
+
+msgid "How many game seconds an enemy that only stands near keeps a character in the world after its player left (0: as long as it is near)."
+msgstr "Wie viele Spielsekunden ein Feind, der nur in der Nähe steht, eine Figur in der Welt hält, nachdem ihr Spieler gegangen ist (0: solange er in der Nähe ist)."

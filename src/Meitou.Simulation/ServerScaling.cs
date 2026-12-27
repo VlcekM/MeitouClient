@@ -1239,6 +1239,17 @@ public sealed record ServerScaling
     public float LogoutSeconds { get; init; } = 60;
 
     /// <summary>
+    /// How long, in game seconds, an enemy that only stands near keeps such a character in the world (<c>--logout-near-enemies</c>), from when the
+    /// character was left free to leave or was last fought or aimed at; 0 (default) means as long as the enemy is near.
+    /// </summary>
+    public float LogoutNearEnemySeconds { get; init; }
+
+    /// <summary>
+    /// The most <see cref="LogoutNearEnemySeconds"/> may be (engine choice: an hour).
+    /// </summary>
+    public const float MaxLogoutNearEnemySeconds = 3600;
+
+    /// <summary>
     /// Maximum number of factions permitted in a single temporary coalition (<c>--max-coalition-factions</c>); 0 (default) means unlimited.
     /// </summary>
     public int MaxCoalitionFactions { get; init; }

@@ -16095,3 +16095,9 @@ msgstr "La partie hébergée n'a pas pu être sauvegardée à l'arrêt de son se
 
 msgid "The hosted game could not be saved when its server stopped. Its last save is {1}."
 msgstr "La partie hébergée n'a pas pu être sauvegardée à l'arrêt de son serveur. Sa dernière sauvegarde est {1}."
+
+msgid "Logout near enemies (seconds)"
+msgstr "Déconnexion près d'ennemis (secondes)"
+
+msgid "How many game seconds an enemy that only stands near keeps a character in the world after its player left (0: as long as it is near)."
+msgstr "Pendant combien de secondes de jeu un ennemi simplement proche garde un personnage dans le monde après le départ de son joueur (0 : tant qu'il est proche)."

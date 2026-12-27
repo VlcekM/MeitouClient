@@ -16891,3 +16891,9 @@ msgstr "主持的游戏在服务器停止时未能保存。"
 
 msgid "The hosted game could not be saved when its server stopped. Its last save is {1}."
 msgstr "主持的游戏在服务器停止时未能保存。它最后的存档是 {1}。"
+
+msgid "Logout near enemies (seconds)"
+msgstr "在敌人附近登出（秒）"
+
+msgid "How many game seconds an enemy that only stands near keeps a character in the world after its player left (0: as long as it is near)."
+msgstr "玩家离开后，仅仅站在附近的敌人会让角色在世界中停留多少游戏秒（0：只要敌人还在附近）。"
