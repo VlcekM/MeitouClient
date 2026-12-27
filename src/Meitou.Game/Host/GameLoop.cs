@@ -2830,13 +2830,11 @@ sealed class GameLoop(GameHost host)
     }
 
     /// <summary>
-    /// Saves a picture to the next screenshot path (<see cref="GameScreenshots.Save(string, Action{string})"/>).
+    /// Reads a picture back and hands it to the screenshot writer (<see cref="ScreenshotWriter"/>).
     /// </summary>
     void SaveScreenshot(GpuContext context, GpuTexture picture, int width, int height, bool topDown = false)
     {
-        var pixels = FramebufferCapture.ReadPicture(context, picture, width, height, topDown);
-        if (GameScreenshots.Save(host.Install.Root, file => GameScreenshots.WritePng(file, width, height, pixels)) is { } saved)
-            Console.WriteLine($"saved     {saved}");
+        host.Screenshots.Save(width, height, FramebufferCapture.ReadPicture(context, picture, width, height, topDown));
     }
 
     /// <summary>
@@ -2845,7 +2843,7 @@ sealed class GameLoop(GameHost host)
     /// picture n times the window in each direction, as the original does. Screen-space effects therefore keep the window's pixel scale. Each tile
     /// is drawn <see cref="TileGuard"/> pixels larger on every side and cropped, so what samples neighbours (ambient occlusion, bloom) has them at
     /// the tile's border; its temporal history is dropped and warmed up again. The exposure of the live view is pinned for the whole shot, as the
-    /// original zeroes the adaptation rate. Saved via <see cref="GameScreenshots.Save(string, Action{string})"/>.
+    /// original zeroes the adaptation rate. Handed to the screenshot writer (<see cref="ScreenshotWriter"/>).
     /// </summary>
     void SaveTiles(GpuContext context, int n, int width, int height)
     {
@@ -2881,8 +2879,7 @@ sealed class GameLoop(GameHost host)
             post.Target = live;
             post.ResetHistory();
         }
-        if (GameScreenshots.Save(host.Install.Root, file => GameScreenshots.WritePng(file, n * width, n * height, picture)) is { } saved)
-            Console.WriteLine($"saved     {saved} ({n * width} x {n * height}, multiplier {n})");
+        host.Screenshots.Save(n * width, n * height, picture, $" ({n * width} x {n * height}, multiplier {n})");
     }
 
     /// <summary>

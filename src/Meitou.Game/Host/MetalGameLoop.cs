@@ -4080,10 +4080,7 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
             // The tiled shot of screens.cfg's multiplier (docs/game/ui-input.md "Screenshots") is not done on Metal.
             if (GameScreenshots.Multiplier(host.Install.Root) is >= 2 and var multiplier)
                 Console.WriteLine($"shot      screens.cfg multiplier {multiplier} is not done on Metal: saving the window's picture");
-            var pixels = OpaquePixels(_ctx, picture);
-            if (GameScreenshots.Save(host.Install.Root, file => GameScreenshots.WritePng(file, picture.Desc.Width, picture.Desc.Height, pixels))
-                is { } saved)
-                Console.WriteLine($"saved     {saved}");
+            host.Screenshots.Save(picture.Desc.Width, picture.Desc.Height, OpaquePixels(_ctx, picture));
         }
         _hud?.EndScreenshot();
     }
