@@ -131,6 +131,11 @@ internal sealed class HudComposer : IDisposable
     readonly Multiplayer.MeitouMultiplayerWindow _multiplayerWindow = new();
 
     /// <summary>
+    /// Native Meitou server join queue modal (rendered while waiting for a full or busy server).
+    /// </summary>
+    readonly Multiplayer.MeitouJoinQueueWindow _joinQueueWindow = new();
+
+    /// <summary>
     /// The host's menu in play, drawn natively.
     /// </summary>
     readonly Multiplayer.MeitouHostMenuWindow _hostMenuWindow = new();
@@ -788,11 +793,12 @@ internal sealed class HudComposer : IDisposable
     {
         _lastPlayer = player;
         bool messageOpen = player.FaithfulScreens.IsOpen("message");
+        bool queueOpen = player.MultiplayerDialog.Joins?.QueueState is not null;
         bool hasDialog = player.UiVisible
             && (player.FaithfulScreens.IsOpen("menu") || player.FaithfulScreens.IsOpen("new-game")
                 || player.FaithfulScreens.IsOpen("load") || player.FaithfulScreens.IsOpen("import")
                 || player.FaithfulScreens.IsOpen("save") || player.FaithfulScreens.IsOpen("dialogue")
-                || player.FaithfulScreens.IsOpen("file") || player.MultiplayerDialog.IsOpen || player.HostMenu.IsOpen
+                || player.FaithfulScreens.IsOpen("file") || player.MultiplayerDialog.IsOpen || queueOpen || player.HostMenu.IsOpen
                 || player.Players.IsOpen || player.Motd.IsOpen || player.Warning.IsOpen || player.RulesPrompt.IsOpen || messageOpen);
         _frontendDialogActive = hasDialog;
 
@@ -801,7 +807,7 @@ internal sealed class HudComposer : IDisposable
         _renderer.FontScale = ComputeFontScale(player.FontSize);
         float baseScale = ComputeBaseScale(width, height, player.InterfaceScale);
         bool prevBlocked = _input.BlockedByWindow;
-        _input.BlockedByWindow = messageOpen;
+        _input.BlockedByWindow = messageOpen || queueOpen;
 
         // A dialog takes the whole screen: nothing painted before it shows a tooltip, only the dialog's own and what is painted over it.
         if (hasDialog) _input.Cover(new UiRect(0, 0, width, height), PointerSurface.Window);
@@ -816,6 +822,7 @@ internal sealed class HudComposer : IDisposable
         bool drewNewGame = !feedback.HiddenInShot("new-game") && _newGameDialog.Draw(_canvas, player, width, height);
         bool drewLoad = !feedback.HiddenInShot("load") && _loadDialog.Draw(_canvas, player, width, height);
         bool drewMultiplayer = _multiplayerWindow.Draw(_canvas, player, width, height);
+        bool drewJoinQueue = _joinQueueWindow.Draw(_canvas, player, width, height);
         bool drewHostMenu = _hostMenuWindow.Draw(_canvas, player, width, height);
         bool drewPlayers = _playersWindow.Draw(_canvas, player, width, height);
         bool drewMotd = !feedback.HiddenInShot(Multiplayer.MultiplayerLayouts.MotdScreen) && _motdWindow.Draw(_canvas, player, width, height);
@@ -828,7 +835,7 @@ internal sealed class HudComposer : IDisposable
         _input.BlockedByWindow = prevBlocked;
 
         bool drewAny = drewEditor || drewImportChar || drewMyGuiModal || drewDialogue || drewPause || drewNewGame || drewLoad || drewMultiplayer
-            || drewHostMenu || drewPlayers || drewMotd || drewRules || drewWarning || drewContext || drewMessage || drewFeedback;
+            || drewJoinQueue || drewHostMenu || drewPlayers || drewMotd || drewRules || drewWarning || drewContext || drewMessage || drewFeedback;
         if (flush && drewAny)
             _renderer.Flush(target);
     }
@@ -1087,6 +1094,7 @@ internal sealed class HudComposer : IDisposable
                 && _newGameDialog.HandleKey(player, _input, key))
                 return true;
 
+            if (player.MultiplayerDialog.Joins?.QueueState is not null && _joinQueueWindow.HandleKey(player, key)) return true;
             if (player.MultiplayerDialog.IsOpen && _multiplayerWindow.HandleKey(player, _input, key)) return true;
             if (player.HostMenu.IsOpen && _hostMenuWindow.HandleKey(player, _input, key)) return true;
             if (player.Players.IsOpen && _playersWindow.HandleKey(player, _input, key)) return true;

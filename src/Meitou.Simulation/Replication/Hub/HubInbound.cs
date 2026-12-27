@@ -48,7 +48,7 @@ sealed class HubInbound(HubSettings settings, HubStats stats, CommandWire wire, 
     {
         while (listener.TryAccept(out var connection))
         {
-            if (settings.MaxClients > 0 && clients.Count >= settings.MaxClients) connection.Close("the server is full");
+            if (settings.MaxClients > 0 && clients.Count >= settings.MaxClients) connection.Close(HubProtocol.ServerFullRefusal);
             else clients.Add(new HubClient(connection));
         }
     }
@@ -396,7 +396,7 @@ sealed class HubInbound(HubSettings settings, HubStats stats, CommandWire wire, 
         bool useQueue = !client.IsHost && !client.IsAdmin && (settings.JoinRate > 0 || settings.MaxQueue > 0);
         if (useQueue && settings.MaxQueue > 0 && QueuedCount(client) >= settings.MaxQueue)
         {
-            replies.Reject(client, "the server is full");
+            replies.Reject(client, HubProtocol.ServerFullRefusal);
             return;
         }
 

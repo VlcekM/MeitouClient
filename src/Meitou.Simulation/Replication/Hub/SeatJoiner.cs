@@ -18,11 +18,6 @@ sealed class SeatJoiner(HubSettings settings, HubReplies replies, HubModeration 
     const int MaxClanName = 32;
 
     /// <summary>
-    /// The refusal of a player beyond <see cref="HubSettings.MaxPlayers"/>.
-    /// </summary>
-    const string FullRefusal = "the server is full";
-
-    /// <summary>
     /// The capped admission rate (players per second) used while the server is under sustained tick load.
     /// </summary>
     const double BusyJoinRate = 0.5;
@@ -115,7 +110,7 @@ sealed class SeatJoiner(HubSettings settings, HubReplies replies, HubModeration 
             {
                 if (settings.MaxQueue <= 0)
                 {
-                    replies.Reject(client, FullRefusal);
+                    replies.Reject(client, HubProtocol.ServerFullRefusal);
                     firstWaiting++;
                     continue;
                 }
@@ -174,7 +169,16 @@ sealed class SeatJoiner(HubSettings settings, HubReplies replies, HubModeration 
         client.MemberId = players.Logins.Resolve(players, login, client.KeyId);
         if (Full(client, clients))
         {
-            replies.Reject(client, FullRefusal);
+            if (settings.MaxQueue > 0 && QueuedCount(clients, client) < settings.MaxQueue)
+            {
+                client.MemberId = null;
+                client.Phase = ClientPhase.Queued;
+                client.LastQueueSent = null;
+                client.LastQueueSentAt = 0;
+                return false;
+            }
+
+            replies.Reject(client, HubProtocol.ServerFullRefusal);
             return false;
         }
 
@@ -202,6 +206,21 @@ sealed class SeatJoiner(HubSettings settings, HubReplies replies, HubModeration 
             .Distinct()
             .Count();
         return players >= settings.MaxPlayers;
+    }
+
+    /// <summary>
+    /// Counts other open connections currently waiting in <see cref="ClientPhase.Queued"/>.
+    /// </summary>
+    static int QueuedCount(IReadOnlyList<HubClient> clients, HubClient excluding)
+    {
+        int count = 0;
+        for (int i = 0; i < clients.Count; i++)
+        {
+            var other = clients[i];
+            if (other != excluding && other.Phase == ClientPhase.Queued && other.Connection.IsOpen) count++;
+        }
+
+        return count;
     }
 
     /// <summary>

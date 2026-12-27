@@ -120,7 +120,7 @@ sealed class ServerHubHost : IDisposable
         var listener = OpenListener(options, port);
         bool dedicated = !options.StopWithHost;
         double joinRate = options.JoinRate ?? (dedicated ? HubSettings.DefaultJoinRate : 0);
-        int maxQueue = options.MaxQueue ?? (dedicated ? HubSettings.DefaultMaxQueue : 0);
+        int maxQueue = options.MaxQueue ?? (dedicated || options.MaxPlayers > 0 ? HubSettings.DefaultMaxQueue : 0);
         int maxClients = options.MaxPlayers > 0 ? options.MaxPlayers + Math.Max(0, maxQueue) + 16 : 0;
         var settings = new HubSettings
         {

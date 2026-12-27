@@ -54,9 +54,20 @@ static class ReplicaStart
         db = dataPhase.LoadData();
         var records = new WorldRecords(db, WorldLevelData.Load(install));
         string? hostToken = Environment.GetEnvironmentVariable(ServerHubHost.HostTokenVariable);
-        var attempt = Open(install, db, records, game, hostToken, CancellationToken.None);
+        bool interactive = !world.Headless && !world.NoGpu && world.Screenshot is null && !game.NoPopulation;
+        bool queuedForTitle = false;
+        using var cancel = new CancellationTokenSource();
+        var attempt = Open(install, db, records, game, hostToken, cancel.Token, status =>
+        {
+            if (!interactive || status is not { Reason: QueueReason.Full or QueueReason.Busy }) return;
+
+            queuedForTitle = true;
+            cancel.Cancel();
+        });
         if (attempt.Connection is null)
         {
+            if (interactive && (queuedForTitle || attempt.ServerFull)) return DeferToTitleQueue(game, world);
+
             Failure = attempt.Failure;
             return attempt.Refusal is { } refusal ? RefusedForMods(refusal, game, world) : attempt.ExitCode;
         }
@@ -136,12 +147,14 @@ static class ReplicaStart
         var serverMods = connection.ServerManifest;
         bool rejected = connection.State == LinkState.Rejected;
         string? rejectReason = connection.RejectReason;
+        bool serverFull = rejected && string.Equals(rejectReason, HubProtocol.ServerFullRefusal, StringComparison.OrdinalIgnoreCase)
+            || string.Equals(connection.Link.CloseReason, HubProtocol.ServerFullRefusal, StringComparison.OrdinalIgnoreCase);
         connection.Dispose();
         var refusal = serverMods is null
             ? null
             : ModParityRefusal.TryCreate(serverMods, mods, game.Connect!, Relaunch.JoinOptions(game), playerId, install);
         refusal?.Log();
-        return new(null, failure, 3, refusal) { Rejected = rejected, RejectReason = rejectReason };
+        return new(null, failure, 3, refusal) { Rejected = rejected, RejectReason = rejectReason, ServerFull = serverFull };
     }
 
     /// <summary>
@@ -222,6 +235,21 @@ static class ReplicaStart
         (world.X, world.Z, world.Town, world.Zone) = (Title.TitleComposition.Focus.X, Title.TitleComposition.Focus.Z, null, null);
         game.BootsToTitle = world.Screenshot is null;
         game.Connect = null;
+        return null;
+    }
+
+    /// <summary>
+    /// Hands a full or queued interactive startup join over to the title screen so the player sees the join queue UI instead of an error box
+    /// or a windowless wait.
+    /// </summary>
+    static int? DeferToTitleQueue(GameOptions game, WorldOptions world)
+    {
+        game.PendingJoin = game.Join is { } join ? Multiplayer.JoinInput.FromInvite(join) : new(Relaunch.JoinOptions(game), game.Connect!);
+        (world.X, world.Z, world.Town, world.Zone) = (Title.TitleComposition.Focus.X, Title.TitleComposition.Focus.Z, null, null);
+        game.BootsToTitle = true;
+        game.Connect = null;
+        game.Join = null;
+        game.Transport = null;
         return null;
     }
 
@@ -330,4 +358,9 @@ sealed record ReplicaAttempt(ReplicaConnection? Connection, string? Failure, int
     /// Raw reject reason from the server when <see cref="Rejected"/> is true; null otherwise.
     /// </summary>
     public string? RejectReason { get; init; }
+
+    /// <summary>
+    /// Whether the server rejected or closed the connection because it is full.
+    /// </summary>
+    public bool ServerFull { get; init; }
 }

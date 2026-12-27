@@ -16033,3 +16033,31 @@ msgstr "Numero massimo di attaccanti in mischia che possono attaccare un boss co
 
 msgid "Toggle map layers and pin categories (own, custom pins, pings, roads)."
 msgstr "Attiva o disattiva i livelli della mappa e le categorie di segnaposto (propri, segnaposto personalizzati, ping, strade)."
+
+
+msgid "Server queue"
+msgstr "Coda del server"
+
+msgid "Position {1} of {2}"
+msgstr "Posizione {1} di {2}"
+
+msgid "Server is full"
+msgstr "Il server è pieno"
+
+msgid "The server is full. Waiting for a slot to open..."
+msgstr "Il server è pieno. In attesa di un posto libero..."
+
+msgid "The server is busy. Waiting to join..."
+msgstr "Il server è occupato. In attesa di entrare..."
+
+msgid "Waiting in the login queue..."
+msgstr "In attesa nella coda di accesso..."
+
+msgid "Waiting for a slot (retrying in {1}s)..."
+msgstr "In attesa di un posto (nuovo tentativo tra {1}s)..."
+
+msgid "Checking for an open slot..."
+msgstr "Controllo disponibilità posti..."
+
+msgid "Time in queue: {1}"
+msgstr "Tempo in coda: {1}"

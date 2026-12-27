@@ -16025,3 +16025,31 @@ msgstr "1体のボスを同時に近接攻撃できる最大人数（0: 通常�
 
 msgid "Toggle map layers and pin categories (own, custom pins, pings, roads)."
 msgstr "マップのレイヤーとピン表示を切り替えます（自勢力、カスタムピン、ピン通知、道路）。"
+
+
+msgid "Server queue"
+msgstr "サーバー待機列"
+
+msgid "Position {1} of {2}"
+msgstr "{2}人中 {1}番目"
+
+msgid "Server is full"
+msgstr "サーバーが満員です"
+
+msgid "The server is full. Waiting for a slot to open..."
+msgstr "サーバーが満員です。空き枠を待っています..."
+
+msgid "The server is busy. Waiting to join..."
+msgstr "サーバーが混雑しています。参加を待っています..."
+
+msgid "Waiting in the login queue..."
+msgstr "ログイン待機列で待機しています..."
+
+msgid "Waiting for a slot (retrying in {1}s)..."
+msgstr "空き枠を待っています（{1}秒後に再試行）..."
+
+msgid "Checking for an open slot..."
+msgstr "空き枠を確認しています..."
+
+msgid "Time in queue: {1}"
+msgstr "待機時間: {1}"

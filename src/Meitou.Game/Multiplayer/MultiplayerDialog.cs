@@ -926,6 +926,11 @@ sealed class MultiplayerDialog(PlayerInterface player)
     }
 
     /// <summary>
+    /// Clears the footer status line (for example after cancelling a queued join).
+    /// </summary>
+    internal void ClearStatus() => SetStatus("", false);
+
+    /// <summary>
     /// The step of a join or a server that is starting, once a frame while the window is open (whichever UI draws it): a join or server that failed is
     /// shown; a server that listens is joined as its host.
     /// </summary>

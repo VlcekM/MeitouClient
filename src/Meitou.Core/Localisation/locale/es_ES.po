@@ -16033,3 +16033,31 @@ msgstr "Número máximo de atacantes cuerpo a cuerpo que pueden atacar a un jefe
 
 msgid "Toggle map layers and pin categories (own, custom pins, pings, roads)."
 msgstr "Alternar capas del mapa y categorías de marcadores (propios, marcadores personalizados, pings, caminos)."
+
+
+msgid "Server queue"
+msgstr "Cola del servidor"
+
+msgid "Position {1} of {2}"
+msgstr "Posición {1} de {2}"
+
+msgid "Server is full"
+msgstr "El servidor está lleno"
+
+msgid "The server is full. Waiting for a slot to open..."
+msgstr "El servidor está lleno. Esperando a que se libere un espacio..."
+
+msgid "The server is busy. Waiting to join..."
+msgstr "El servidor está ocupado. Esperando para unirse..."
+
+msgid "Waiting in the login queue..."
+msgstr "Esperando en la cola de inicio de sesión..."
+
+msgid "Waiting for a slot (retrying in {1}s)..."
+msgstr "Esperando un espacio (reintentando en {1}s)..."
+
+msgid "Checking for an open slot..."
+msgstr "Comprobando si hay un espacio libre..."
+
+msgid "Time in queue: {1}"
+msgstr "Tiempo en cola: {1}"

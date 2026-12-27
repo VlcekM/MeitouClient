@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Numerics;
+using Meitou.Data.Ui;
 using Meitou.Data.World;
 using Meitou.Game.Host;
 using Meitou.Game.Host.Replica;
@@ -45,9 +46,34 @@ sealed class ServerSessions(GameHost host) : IServerJoin
     (JoinRequest Request, string PlayerId, bool Wrong)? _passwordPrompt;
 
     /// <summary>
+    /// Wait between automatic slot probes when a server refuses a join with "the server is full".
+    /// </summary>
+    static readonly TimeSpan FullRetryWait = TimeSpan.FromSeconds(5);
+
+    /// <summary>
     /// Current login queue status reported by the server for the active join attempt, or null when not queued.
     /// </summary>
     QueueStatus? _queueStatus;
+
+    /// <summary>
+    /// Clock when the active join first entered a server-side queue (0 when not queued yet).
+    /// </summary>
+    long _queueStartedAt;
+
+    /// <summary>
+    /// Client-side wait-for-slot queue when a server refused with "the server is full"; null when not retrying.
+    /// </summary>
+    (PlayedJoin Join, long StartedAt, long NextRetryAt)? _fullQueue;
+
+    /// <summary>
+    /// Faithful UI message box currently showing the join queue; null when not shown.
+    /// </summary>
+    Title.FrontendScreens.Confirmation? _queueBox;
+
+    /// <summary>
+    /// Last queue state rendered into <see cref="_queueBox"/> so it updates only when visible values change.
+    /// </summary>
+    JoinQueueState? _shownQueueBox;
 
     /// <summary>
     /// Last queue status displayed in the reconnect dialog so it refreshes only when the position or reason changes.
@@ -55,10 +81,13 @@ sealed class ServerSessions(GameHost host) : IServerJoin
     QueueStatus? _shownReconnectQueue;
 
     /// <inheritdoc/>
-    public bool Connecting => _attempt is not null;
+    public bool Connecting => _attempt is not null || _fullQueue is not null;
 
     /// <inheritdoc/>
     public QueueStatus? QueueStatus => Volatile.Read(ref _queueStatus);
+
+    /// <inheritdoc/>
+    public JoinQueueState? QueueState => BuildQueueState();
 
     /// <summary>
     /// Localised status line for a client waiting in the server's login queue.
@@ -69,6 +98,15 @@ sealed class ServerSessions(GameHost host) : IServerJoin
         QueueReason.Busy => Loc.Tr("In login queue: position {1} of {2} (server busy)", queue.Position, queue.Total),
         _ => Loc.Tr("In login queue: position {1} of {2}", queue.Position, queue.Total),
     };
+
+    /// <summary>
+    /// Formats whole queue wait seconds as <c>m:ss</c>.
+    /// </summary>
+    internal static string FormatElapsed(int seconds)
+    {
+        int clamped = Math.Max(0, seconds);
+        return $"{clamped / 60}:{clamped % 60:00}";
+    }
 
     /// <summary>
     /// Why the last attempt failed, until the Multiplayer window takes it (<see cref="TakeFailure"/>); null when it did not.
@@ -82,7 +120,11 @@ sealed class ServerSessions(GameHost host) : IServerJoin
     /// <inheritdoc/>
     public void Cancel()
     {
-        if (_reconnect is not null || !DropAttempt()) return;   // the window's Cancel: a reconnect has a box of its own
+        if (_reconnect is not null) return;   // the window's Cancel: a reconnect has a box of its own
+
+        bool hadQueue = _fullQueue is not null;
+        ClearQueueUi();
+        if (!DropAttempt() && !hadQueue) return;
 
         EndHostedServer();
         Console.WriteLine("multiplayer  join cancelled");
@@ -97,6 +139,7 @@ sealed class ServerSessions(GameHost host) : IServerJoin
 
         _attempt = null;
         Volatile.Write(ref _queueStatus, null);
+        Volatile.Write(ref _queueStartedAt, 0);
         attempt.Cancel.Cancel();
         attempt.Work.ContinueWith(_ => CloseLate(attempt.Cancel, attempt.Work), TaskScheduler.Default);
         return true;
@@ -131,6 +174,8 @@ sealed class ServerSessions(GameHost host) : IServerJoin
 
         StepReconnect();
         StepFriendJoin();
+        StepFullQueue();
+        SyncQueueUi();
         if (_attempt is null) return;
         if (host.Session.Epoch != _attemptWorld)
         {
@@ -142,12 +187,15 @@ sealed class ServerSessions(GameHost host) : IServerJoin
 
         _attempt = null;
         Volatile.Write(ref _queueStatus, null);
+        long queueStarted = Volatile.Read(ref _queueStartedAt);
+        Volatile.Write(ref _queueStartedAt, 0);
         attempt.Cancel.Dispose();
         var result = attempt.Work.IsCompletedSuccessfully
             ? attempt.Work.Result
             : new ReplicaAttempt(null, attempt.Work.Exception?.GetBaseException().Message, 3, null);
         if (result.Connection is { } connection)
         {
+            ClearQueueUi();
             Enter(connection, result.Join, attempt.Join);
             return;
         }
@@ -158,11 +206,123 @@ sealed class ServerSessions(GameHost host) : IServerJoin
             return;
         }
 
+        if (result.ServerFull)
+        {
+            long started = _fullQueue?.StartedAt ?? (queueStarted > 0 ? queueStarted : Stopwatch.GetTimestamp());
+            _fullQueue = (attempt.Join, started, Due(FullRetryWait));
+            SyncQueueUi();
+            return;
+        }
+
+        ClearQueueUi();
         EndHostedServer();
         if (result.Refusal is { } refusal) OfferModSync(refusal);
         else if (result.Rejected && result.RejectReason is HubProtocol.PasswordRequiredRefusal or HubProtocol.WrongPasswordRefusal)
             _passwordPrompt = (attempt.Join.Request, attempt.Join.PlayerId, result.RejectReason == HubProtocol.WrongPasswordRefusal);
         else _failure = Loc.Tr("Could not join the game: {1}", result.Failure ?? "?");
+    }
+
+    /// <summary>
+    /// Computes the live <see cref="JoinQueueState"/> for the active server-side queue or client-side full-server retry wait.
+    /// </summary>
+    JoinQueueState? BuildQueueState()
+    {
+        if (_reconnect is not null) return null;
+
+        long now = Stopwatch.GetTimestamp();
+        if (_attempt is { } attempt && QueueStatus is { } serverQueue)
+        {
+            long started = _fullQueue?.StartedAt ?? Volatile.Read(ref _queueStartedAt);
+            int elapsed = started > 0 ? (int)Stopwatch.GetElapsedTime(started, now).TotalSeconds : 0;
+            return new(attempt.Join.Request.Display, serverQueue, Math.Max(0, elapsed), 0);
+        }
+
+        if (_fullQueue is not { } full) return null;
+
+        int waited = (int)Stopwatch.GetElapsedTime(full.StartedAt, now).TotalSeconds;
+        int retryIn = _attempt is not null || now >= full.NextRetryAt
+            ? 0
+            : (int)Math.Ceiling((full.NextRetryAt - now) / (double)Stopwatch.Frequency);
+        return new(full.Join.Request.Display, null, Math.Max(0, waited), retryIn);
+    }
+
+    /// <summary>
+    /// Launches the next slot probe when waiting in <see cref="_fullQueue"/> and its retry timer has elapsed.
+    /// </summary>
+    void StepFullQueue()
+    {
+        if (_fullQueue is not { } full) return;
+        if (host.Session.Epoch != _attemptWorld)
+        {
+            Cancel();
+            return;
+        }
+
+        if (_attempt is not null || Stopwatch.GetTimestamp() < full.NextRetryAt) return;
+
+        Launch(full.Join);
+    }
+
+    /// <summary>
+    /// Keeps the Faithful UI queue message box in sync with <see cref="QueueState"/> (Meitou UI renders <see cref="MeitouJoinQueueWindow"/> directly).
+    /// </summary>
+    void SyncQueueUi()
+    {
+        var state = QueueState;
+        if (state is null || host.Player.UiMode == UiMode.Meitou)
+        {
+            CloseQueueBox();
+            return;
+        }
+
+        if (state == _shownQueueBox && ReferenceEquals(host.Player.Frontend.PendingConfirmation, _queueBox)) return;
+
+        _shownQueueBox = state;
+        host.Player.PlainMessageBox("Server queue", FormatQueueBoxText(state.Value), CancelFromQueueBox, button: "Cancel");
+        _queueBox = host.Player.Frontend.PendingConfirmation;
+    }
+
+    /// <summary>
+    /// Cancels the queued join from the Faithful UI queue box and clears the Multiplayer window's connecting line.
+    /// </summary>
+    void CancelFromQueueBox()
+    {
+        Cancel();
+        host.Player.MultiplayerDialog.ClearStatus();
+    }
+
+    /// <summary>
+    /// Clears client-side full-server queue state and closes any open Faithful queue message box.
+    /// </summary>
+    void ClearQueueUi()
+    {
+        _fullQueue = null;
+        Volatile.Write(ref _queueStartedAt, 0);
+        CloseQueueBox();
+    }
+
+    /// <summary>
+    /// Closes the Faithful UI queue message box when open.
+    /// </summary>
+    void CloseQueueBox()
+    {
+        _shownQueueBox = null;
+        host.Player.CloseMessageBox(_queueBox);
+        _queueBox = null;
+    }
+
+    /// <summary>
+    /// Builds the multi-line body text for the Faithful UI server join queue dialog.
+    /// </summary>
+    static string FormatQueueBoxText(JoinQueueState state)
+    {
+        string detail = state.ServerQueue is { } queue
+            ? FormatQueue(queue)
+            : state.RetryInSeconds > 0
+            ? $"{Loc.Tr("Server is full")}\n{Loc.Tr("Waiting for a slot (retrying in {1}s)...", state.RetryInSeconds)}"
+            : $"{Loc.Tr("Server is full")}\n{Loc.Tr("Checking for an open slot...")}";
+        string waited = Loc.Tr("Time in queue: {1}", FormatElapsed(state.ElapsedSeconds));
+        return $"{state.ServerDisplay}\n\n{detail}\n{waited}";
     }
 
     /// <summary>
@@ -195,6 +355,7 @@ sealed class ServerSessions(GameHost host) : IServerJoin
         if (options.Join is { IsLobby: true }) SteamSession.StartOnlineLate(host.Install, host.GameOptions);   // the lobby and its transport
 
         Volatile.Write(ref _queueStatus, null);
+        Volatile.Write(ref _queueStartedAt, 0);
         var work = Task.Run(() => Open(db, levels, options, join.HostToken, cancel.Token));
         (_attempt, _attemptWorld, _failure) = ((cancel, work, join), host.Session.Epoch, null);
         Console.WriteLine($"multiplayer  joining {join.Request.Display} as {join.PlayerId}{(join.HostToken is null ? "" : " (host)")}");
@@ -207,15 +368,19 @@ sealed class ServerSessions(GameHost host) : IServerJoin
     {
         if (ReplicaStart.ResolveLobby(options) is { } problem) return new(null, problem, 3, null);
 
-        return ReplicaStart.Open(host.Install, db, Records(db, levels), options, hostToken, cancel,
-            status => Volatile.Write(ref _queueStatus, status));
+        return ReplicaStart.Open(host.Install, db, Records(db, levels), options, hostToken, cancel, status =>
+        {
+            Volatile.Write(ref _queueStatus, status);
+            if (status is not null && Volatile.Read(ref _queueStartedAt) == 0)
+                Volatile.Write(ref _queueStartedAt, Stopwatch.GetTimestamp());
+        });
     }
 
     /// <summary>
     /// Whether an attempt can start: none is connecting, the game shows the title over its own world (whose game a join may drop) and no load runs.
     /// </summary>
-    bool CanJoin() => _attempt is null && host.Replica is null && host.Player.TitleOpen && host.Transitions.ActiveSceneLoad is null
-        && host.Scene.Database is not null;
+    bool CanJoin() => _attempt is null && _fullQueue is null && host.Replica is null && host.Player.TitleOpen
+        && host.Transitions.ActiveSceneLoad is null && host.Scene.Database is not null;
 
     /// <summary>
     /// The records the server's frames name: the game data, then the level data's zone databases (the host's, read with the world, else read here).
@@ -387,6 +552,7 @@ sealed class ServerSessions(GameHost host) : IServerJoin
         if (_leaving || host.Replica is null || host.Transitions.ActiveSceneLoad is not null) return;
 
         EndReconnect();
+        ClearQueueUi();
         DropAttempt();
         _leaving = true;
         host.NewGame.LoadTitleWorld(InstallTitleSession, notice, AwaitHostedServer);
@@ -556,6 +722,7 @@ sealed class ServerSessions(GameHost host) : IServerJoin
     void GiveUp(string reason, ModParityRefusal? refusal)
     {
         EndReconnect();
+        ClearQueueUi();
         DropAttempt();
         if (refusal is not null) ModParityPrompt.Set(refusal, fromTitle: true);
 
@@ -741,7 +908,9 @@ sealed class ServerSessions(GameHost host) : IServerJoin
     /// </summary>
     internal void AwaitHostedServerAtExit()
     {
-        if (DropAttempt())
+        bool hadQueue = _fullQueue is not null;
+        ClearQueueUi();
+        if (DropAttempt() || hadQueue)
         {
             EndHostedServer();   // still joining: nothing to save, and a server waiting for its host would keep the game for minutes
             return;

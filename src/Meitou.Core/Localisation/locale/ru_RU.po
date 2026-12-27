@@ -16041,3 +16041,31 @@ msgstr "Максимальное число бойцов ближнего боя
 
 msgid "Toggle map layers and pin categories (own, custom pins, pings, roads)."
 msgstr "Переключить слои карты и категории меток (свои, пользовательские метки, пинги, дороги)."
+
+
+msgid "Server queue"
+msgstr "Очередь на сервер"
+
+msgid "Position {1} of {2}"
+msgstr "Позиция {1} из {2}"
+
+msgid "Server is full"
+msgstr "Сервер переполнен"
+
+msgid "The server is full. Waiting for a slot to open..."
+msgstr "Сервер переполнен. Ожидание свободного места..."
+
+msgid "The server is busy. Waiting to join..."
+msgstr "Сервер занят. Ожидание подключения..."
+
+msgid "Waiting in the login queue..."
+msgstr "Ожидание в очереди входа..."
+
+msgid "Waiting for a slot (retrying in {1}s)..."
+msgstr "Ожидание свободного места (повтор через {1} с)..."
+
+msgid "Checking for an open slot..."
+msgstr "Проверка наличия свободного места..."
+
+msgid "Time in queue: {1}"
+msgstr "Время в очереди: {1}"

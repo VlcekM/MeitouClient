@@ -16033,3 +16033,31 @@ msgstr "Nombre maximal d'attaquants en mêlée pouvant attaquer un boss à la fo
 
 msgid "Toggle map layers and pin categories (own, custom pins, pings, roads)."
 msgstr "Afficher ou masquer les calques de la carte et les catégories de repères (personnages, repères personnalisés, pings, routes)."
+
+
+msgid "Server queue"
+msgstr "File d'attente du serveur"
+
+msgid "Position {1} of {2}"
+msgstr "Position {1} sur {2}"
+
+msgid "Server is full"
+msgstr "Le serveur est plein"
+
+msgid "The server is full. Waiting for a slot to open..."
+msgstr "Le serveur est plein. En attente d'une place libre..."
+
+msgid "The server is busy. Waiting to join..."
+msgstr "Le serveur est occupé. En attente de connexion..."
+
+msgid "Waiting in the login queue..."
+msgstr "En attente dans la file de connexion..."
+
+msgid "Waiting for a slot (retrying in {1}s)..."
+msgstr "En attente d'une place (nouvel essai dans {1}s)..."
+
+msgid "Checking for an open slot..."
+msgstr "Recherche d'une place libre..."
+
+msgid "Time in queue: {1}"
+msgstr "Temps d'attente : {1}"

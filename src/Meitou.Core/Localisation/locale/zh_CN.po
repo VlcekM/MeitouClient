@@ -16829,3 +16829,31 @@ msgstr "可同时近战攻击一名首领的最大人数（0：与原版相同�
 
 msgid "Toggle map layers and pin categories (own, custom pins, pings, roads)."
 msgstr "切换地图图层和标记类别（己方、自定义标记、战术信号、道路）。"
+
+
+msgid "Server queue"
+msgstr "服务器队列"
+
+msgid "Position {1} of {2}"
+msgstr "第 {1} 位，共 {2} 人"
+
+msgid "Server is full"
+msgstr "服务器已满"
+
+msgid "The server is full. Waiting for a slot to open..."
+msgstr "服务器已满，正在等待空位..."
+
+msgid "The server is busy. Waiting to join..."
+msgstr "服务器繁忙，正在等待加入..."
+
+msgid "Waiting in the login queue..."
+msgstr "正在登录队列中等待..."
+
+msgid "Waiting for a slot (retrying in {1}s)..."
+msgstr "正在等待空位（{1}秒后重试）..."
+
+msgid "Checking for an open slot..."
+msgstr "正在检查空位..."
+
+msgid "Time in queue: {1}"
+msgstr "排队时间：{1}"

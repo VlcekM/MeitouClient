@@ -1033,6 +1033,11 @@ public static class HubProtocol
     public const int Version = 142;
 
     /// <summary>
+    /// Refusal reason when the server has reached <see cref="Hub.HubSettings.MaxPlayers"/> or its login queue is full.
+    /// </summary>
+    public const string ServerFullRefusal = "the server is full";
+
+    /// <summary>
     /// Refusal reason when a server requires a join password and the client sent none.
     /// </summary>
     public const string PasswordRequiredRefusal = "this server requires a password";
