@@ -195,7 +195,7 @@ public sealed partial class FoliageRenderer
     /// </summary>
     public bool Impostors { get; set; } = true;
     /// <summary>
-    /// Per-group impostor toggles and optional distance overrides (<see cref="ImpostorGroup"/>).
+    /// Per-group impostor toggles (<see cref="ImpostorGroup"/>).
     /// </summary>
     internal ImpostorGroupSettings ImpostorGroups { get; } = new();
     /// <summary>
@@ -475,10 +475,10 @@ public sealed partial class FoliageRenderer
         float t = TransitionOf(a, g);
         if (_depthPass && _lodCoarse && !a.Terrain && a.Impostor is { Stage: FoliageImpostorStage.Ready } ready)
             t = Math.Min(t, ShadowLod.ImpostorTransition(ready.WorldRadius, _lodTexel));   // a far cascade: the flat caster for what is small in texels
-        if (!(t <= range - band)) return (r, FoliageCull.MeshPart);
+        float tFar = t * (1 + FoliageCull.ImpostorTransitionJitter);
+        if (!(tFar <= range - band)) return (r, FoliageCull.MeshPart);
         float b = t * ImpostorBand;
         float tNear = t * (1 - FoliageCull.ImpostorTransitionJitter) - b;
-        float tFar = t * (1 + FoliageCull.ImpostorTransitionJitter);
         const float edge = 64;
         float near = ZoneDistance(zone.Zone, eye), far = ZoneFarDistance(zone, eye);
         int parts = (near - edge < tFar ? FoliageCull.MeshPart : 0) | (far + edge >= tNear ? FoliageCull.ImpostorPart : 0);
@@ -1143,15 +1143,16 @@ public sealed partial class FoliageRenderer
         UpdateImpostorLimit();
 
         // The nearest any transition is: the small class's smallest (a zone ending before it has no impostor ground for any mesh).
+        float minBandFactor = 1 - FoliageCull.ImpostorTransitionJitter - ImpostorBand;
         float shortest = Math.Min(ImpostorDistance, LargeImpostorDistance) * Math.Min(1,
-            ImpostorClass.SmallMinimumRadius / ImpostorClass.MinimumRadius) * (1 - ImpostorBand);
+            ImpostorClass.SmallMinimumRadius / ImpostorClass.MinimumRadius) * minBandFactor;
 
         // Bakes wait in order of how soon their zones are close: from where the eye is now or will be in a few seconds of its motion.
         var lead = settling ? Vector2.Zero : _velocity * ImpostorLookaheadSeconds;
         if (ScreenLod)
         {
             float minScale = Math.Min(ImpostorDistance / DefaultImpostorDistance, LargeImpostorDistance / DefaultLargeImpostorDistance);
-            shortest = Math.Min(shortest, ScreenLodMinTransition * minScale * (1 - ImpostorBand));
+            shortest = Math.Min(shortest, ScreenLodMinTransition * minScale * minBandFactor);
         }
         if (lead.Length() > MaxLookahead) lead = Vector2.Normalize(lead) * MaxLookahead;
         var soonEye = eye + new Vector3(lead.X, 0, lead.Y);
@@ -1282,7 +1283,7 @@ public sealed partial class FoliageRenderer
         // a mesh that could never have an atlas: the load would only find that out).
         float t = a.Impostor is { FramePixels: > 0 } loaded ? TransitionFor(a, loaded.Class, loaded.WorldRadius, g) : EstimatedTransition(a, g);
         float minBand = t * (1 - FoliageCull.ImpostorTransitionJitter - ImpostorBand);
-        if (range - band < t || far < minBand) return;
+        if (range - band < t * (1 + FoliageCull.ImpostorTransitionJitter) || far < minBand) return;
         float scaledUrgency = g.MaxScale > 0 && a.Mesh.MaxScale > g.MaxScale
             ? Math.Max(urgency, minBand) * (a.Mesh.MaxScale / g.MaxScale)
             : urgency;
@@ -1297,7 +1298,7 @@ public sealed partial class FoliageRenderer
         if (!RockImpostorsActive) return;
         float rt = EstimatedTransition(a, g);
         float minBand = rt * (1 - FoliageCull.ImpostorTransitionJitter - ImpostorBand);
-        if (range - band < rt || far < minBand) return;
+        if (range - band < rt * (1 + FoliageCull.ImpostorTransitionJitter) || far < minBand) return;
         float scaledUrgency = g.MaxScale > 0 && a.Mesh.MaxScale > g.MaxScale
             ? Math.Max(urgency, minBand) * (a.Mesh.MaxScale / g.MaxScale)
             : urgency;

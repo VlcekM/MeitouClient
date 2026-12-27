@@ -30,31 +30,17 @@ internal enum ImpostorGroup
 }
 
 /// <summary>
-/// The group controls shared by the impostor residency plan and drawing. Automatic distances use the existing size-class rule.
+/// The per-group impostor toggles shared by the residency plan and drawing.
 /// </summary>
 internal sealed class ImpostorGroupSettings
 {
     /// <summary>
-    /// The first slider position (automatic), the explicit distance range and the step in ground units.
-    /// </summary>
-    public const float AutomaticDistance = 450, MinDistance = 500, MaxDistance = 40000, DistanceStep = 50;
-
-    /// <summary>
-    /// All groups in settings-row order.
-    /// </summary>
-    public static readonly ImpostorGroup[] Groups = Enum.GetValues<ImpostorGroup>();
-
-    /// <summary>
     /// Each group's enabled state.
     /// </summary>
-    readonly bool[] _enabled = Enumerable.Repeat(true, Groups.Length).ToArray();
-    /// <summary>
-    /// Each group's distance override (automatic by default).
-    /// </summary>
-    readonly float[] _distances = Enumerable.Repeat(AutomaticDistance, Groups.Length).ToArray();
+    readonly bool[] _enabled = Enumerable.Repeat(true, Enum.GetValues<ImpostorGroup>().Length).ToArray();
 
     /// <summary>
-    /// Changes when a control moves, so the residency planner rescans on the next update.
+    /// Changes when a toggle moves, so the residency planner rescans on the next update.
     /// </summary>
     public int Revision { get; private set; }
 
@@ -93,38 +79,4 @@ internal sealed class ImpostorGroupSettings
         _enabled[(int)group] = enabled;
         Revision++;
     }
-
-    /// <summary>
-    /// The group's slider value, including the automatic position.
-    /// </summary>
-    public float Distance(ImpostorGroup group) => _distances[(int)group];
-
-    /// <summary>
-    /// Sets a group's transition override, rounding it to a slider position.
-    /// </summary>
-    public void SetDistance(ImpostorGroup group, float value)
-    {
-        if (!float.IsFinite(value)) return;
-
-        value = Math.Clamp(MathF.Round(value / DistanceStep) * DistanceStep, AutomaticDistance, MaxDistance);
-        if (_distances[(int)group] == value) return;
-
-        _distances[(int)group] = value;
-        Revision++;
-    }
-
-    /// <summary>
-    /// Resolves the group's base distance from its override or the existing size-class distance.
-    /// </summary>
-    public float DistanceFor(ImpostorGroup group, float inherited)
-    {
-        float distance = Distance(group);
-        return distance < MinDistance ? inherited : distance;
-    }
-
-    /// <summary>
-    /// A conservative lower bound on every base transition, for the residency scan's zone rejection.
-    /// </summary>
-    public float ShortestDistance(float inherited) => Groups.Aggregate(inherited,
-        (distance, group) => Math.Min(distance, DistanceFor(group, inherited)));
 }
