@@ -25,7 +25,8 @@ static class LeaveCheck
         if (alone.Count == 0) return false;
 
         var enemies = snapshot.Characters
-            .Where(c => c is { HostileToPlayer: true, Imprisoned: false } && c.Body is not ({ Unconscious: true } or { Dead: true }))
+            .Where(c => c is { HostileToPlayer: true, Imprisoned: false, CarriedBy.IsNone: true }
+                && c.Body is not ({ Unconscious: true } or { Dead: true }))
             .Select(c => c.Position)
             .ToList();
         return snapshot.Characters.Any(c => alone.Contains(c.Id) && c.Body is not { Dead: true }
@@ -79,6 +80,6 @@ static class LeaveCheck
     static bool EnemyNear(Vector3 at, List<Vector3> enemies)
     {
         const float reach = OfflineDepartures.DangerRadius * OfflineDepartures.DangerRadius;
-        return enemies.Exists(e => Vector2.DistanceSquared(new Vector2(e.X, e.Z), new Vector2(at.X, at.Z)) <= reach);
+        return enemies.Exists(e => Vector3.DistanceSquared(e, at) <= reach);
     }
 }

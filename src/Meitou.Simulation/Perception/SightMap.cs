@@ -1411,7 +1411,7 @@ public sealed class SightMap
     /// The places rule of the sight test (<c>FUN_140857b10</c>): looker and target share a place (outdoors, or one building), or either stands on
     /// top.
     /// </summary>
-    bool SharePlace(int looker, int target)
+    internal bool SharePlace(int looker, int target)
     {
         int lp = Known(looker) ? _place[looker] : -1, tp = Known(target) ? _place[target] : -1;
         bool lTop = Known(looker) && _onTop[looker], tTop = Known(target) && _onTop[target];

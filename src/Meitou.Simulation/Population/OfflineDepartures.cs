@@ -1,11 +1,11 @@
 using System.Numerics;
-using Meitou.Simulation.Aggro;
 using Meitou.Simulation.Bodies;
 using Meitou.Simulation.Carrying;
 using Meitou.Simulation.Combat;
 using Meitou.Simulation.Dialogue;
 using Meitou.Simulation.Factions;
 using Meitou.Simulation.Locks;
+using Meitou.Simulation.Perception;
 using Meitou.Simulation.Player;
 
 namespace Meitou.Simulation.Population;
@@ -25,9 +25,10 @@ sealed class OfflineDepartures
     #region State
 
     /// <summary>
-    /// How near an awake character that regards one as an enemy keeps it in the world: the outdoor sight range.
+    /// How near an awake character sharing the same place (<see cref="SightMap.SharePlace"/>) that regards one as an enemy keeps it in the world:
+    /// the indoor sight range (500 units).
     /// </summary>
-    public const float DangerRadius = AggroSystem.OutdoorSight;
+    public const float DangerRadius = SightMap.IndoorSight;
 
     /// <summary>
     /// The characters out of the world.
@@ -290,10 +291,10 @@ sealed class OfflineDepartures
 
     /// <summary>
     /// Fills <see cref="_threatened"/>: the waiting characters an awake character of another faction fights (<see cref="CombatSystem.TargetOf"/>),
-    /// or regards as an enemy while it aims its task at them or stands within <see cref="DangerRadius"/>. A character that itself has no present
-    /// player threatens only whom it fights: two logged-off clans beside each other do not keep each other in the world; nor does a prisoner, which
-    /// can neither move nor fight. An active fighter or hostile task target refreshes <see cref="CharacterCold.CombatEndedTick"/> so the combat logout
-    /// timer runs after the threat breaks off.
+    /// or regards as an enemy while it aims its task at them or shares their place (<see cref="SightMap.SharePlace"/>) within
+    /// <see cref="DangerRadius"/>. A character that itself has no present player threatens only whom it fights: two logged-off clans beside each
+    /// other do not keep each other in the world; nor does a prisoner or carried character, which can neither move nor fight. An active fighter or
+    /// hostile task target refreshes <see cref="CharacterCold.CombatEndedTick"/> so the combat logout timer runs after the threat breaks off.
     /// </summary>
     void FindThreatened(World world, PopulationData data)
     {
@@ -313,7 +314,7 @@ sealed class OfflineDepartures
 
             int fights = combat?.TargetOf(x, prev[x].Generation).Slot ?? -1;
             int aims = other.Running is { Target.IsNone: false } running ? running.Target.Slot : -1;
-            bool harmless = other.IsImprisoned || other.IsPlayer && Unattended(other);
+            bool harmless = other.IsImprisoned || !other.CarriedBy.IsNone || other.IsPlayer && Unattended(other);
             foreach (int slot in _waiting)
             {
                 var cold = table.Cold(slot)!;
@@ -331,8 +332,11 @@ sealed class OfflineDepartures
                 if (_threatened.Contains(slot)) continue;
 
                 bool near = Vector3.DistanceSquared(prev[x].Position, prev[slot].Position) <= DangerRadius * DangerRadius;
-                if (!harmless && near && CharacterFacts.RegardsEnemy(world, memory, data.Relations, x, other, slot, cold, true))
+                if (!harmless && near && world.Sight.SharePlace(x, slot)
+                    && CharacterFacts.RegardsEnemy(world, memory, data.Relations, x, other, slot, cold, true))
+                {
                     _threatened.Add(slot);
+                }
             }
         }
     }
