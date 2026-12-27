@@ -303,6 +303,11 @@ character's `portrait serial` `s` (an unsigned int):
 
 The camera keeps a fixed Y yaw axis.
 
+Nothing fits the picture to the body, so a race with a large `portrait offset z` and a short `portrait distance` (Swamp Turtle 30, Iron Spider and
+Crab 35, Gorillo 40, Cage Beast 45, all at distance 10; Beak Thing 21) has its head in the picture for few serials only: the camera turns about a point
+far in front of the head. **Observed** (original 1.0.68, a test start with 20 animals): three of three Cage Beasts, one of two Gorillos and one of two
+Beak Things have an empty portrait, the other Beak Thing shows a dark dot, five Swamp Turtles a piece of shell or a leg (#4008).
+
 **Where the serial comes from** (**Verified**):
 - A new character gets `(int)(random[0,1) × 4e9)` (`FUN_1406223f0`, Character `+0x664`).
 - Loading reads GAMESTATE_CHARACTER `portrait_serial` (`CharacterAnimal::vfunc_18`), or takes the handle's serial when the key is missing.
