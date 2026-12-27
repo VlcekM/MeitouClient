@@ -581,11 +581,45 @@ public sealed partial class MedicalState
     public bool? WokenLow { get; set; }
 
     /// <summary>
+    /// A wake requested mid-tick by being eaten (<c>Character +0xec</c> <c>playerWantsMeToGetUp</c>, <c>FUN_140650370</c>), carrying whether the
+    /// victim was sneaking; null when none is pending. Consumed on the next tick's <see cref="BodySystem"/> step so <see cref="Unconscious"/> clears
+    /// before combat, animation, captives and ragdolls rather than mid-<c>SlowWorld</c>. Not saved.
+    /// </summary>
+    internal bool? PendingStandUp { get; private set; }
+
+    /// <summary>
+    /// Queues <c>playerWantsMeToGetUp</c> for the next tick's body step (<see cref="PendingStandUp"/>); ignored when dead or already awake.
+    /// </summary>
+    internal void RequestStandUp(bool stayLow = false)
+    {
+        if (Dead || !Unconscious) return;
+
+        PendingStandUp = stayLow;
+    }
+
+    /// <summary>
+    /// Takes and clears <see cref="PendingStandUp"/>; true when a wake was requested, with <paramref name="stayLow"/> set to its sneak flag.
+    /// </summary>
+    internal bool TakePendingStandUp(out bool stayLow)
+    {
+        if (PendingStandUp is not { } low)
+        {
+            stayLow = false;
+            return false;
+        }
+
+        stayLow = low;
+        PendingStandUp = null;
+        return true;
+    }
+
+    /// <summary>
     /// Posture 0 (or 1 with <paramref name="stayLow"/>): ends staying low, and playing dead at once.
     /// </summary>
     public void StandUp(bool stayLow = false)
     {
         StayingLow = stayLow;
+        PendingStandUp = null;
         if (!PlayingDead) return;
         PlayingDead = false;
         KnockoutOver = false;

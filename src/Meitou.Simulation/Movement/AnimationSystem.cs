@@ -1760,7 +1760,12 @@ public sealed class AnimationSystem(
             StartAction(a, _getUp, false);
 
             // Out of a ragdoll the clip waits at its first key while the bones blend into it (docs/game/ragdolls.md "Getting up").
-            if (ragdoll.WasWhole) a.ActionTime = -Meitou.Simulation.Ragdolls.RagdollSystem.GetUpBlend;
+            // ActionTime is in clip seconds (advanced by dt * playSpeed), so scale the blend wait by the clip's play speed.
+            if (ragdoll.WasWhole && _getUp >= 0)
+            {
+                var d = Library.Definitions[_getUp];
+                a.ActionTime = -Meitou.Simulation.Ragdolls.RagdollSystem.GetUpBlend * (d.PlaySpeed > 0 ? d.PlaySpeed : 1);
+            }
         }
 
         // The leg back up or Stand Up from staying low: posture 2 or 1 ends in 0 and the posture setter queues the get-up task 65 (FUN_1405c7e20),
