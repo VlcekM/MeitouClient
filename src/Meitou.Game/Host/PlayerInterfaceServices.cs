@@ -541,6 +541,8 @@ sealed class PlayerInterfaceServices(GameHost host)
         ui.WorldMap.MapWeather = () => host.ActiveWeather?.World;
         ui.WorldMap.MapFactionOf = MapFactionOf;
         ui.WorldMap.MapFactionId = MapFactionIdOf;
+        ui.WorldMap.ApplyFilters(host.Config.MapFilters);
+        ui.WorldMap.FiltersChanged = KeepMapFilters;
         ui.WorldMap.MapItemTowns = record =>
         {
             if (host.PopData is not { } d || d.Db.Find(record) is not { Type: FcsRecordType.MapItem } map)
@@ -553,6 +555,15 @@ sealed class PlayerInterfaceServices(GameHost host)
             return [.. revealed.Select(i => ShownText.Record(d.Sites[i].Town.Id, d.Sites[i].Town.Name))];
         };
         ui.WorldMap.IsResearch = record => host.PopData?.Db.Find(record) is { Type: FcsRecordType.Research };
+    }
+
+    /// <summary>
+    /// Writes the world map's filter checkboxes to the config at once, so a closed window or crash keeps them.
+    /// </summary>
+    void KeepMapFilters(MapFilterSettings filters)
+    {
+        host.Config.MapFilters = filters.Copy();
+        host.Config.Save();
     }
 
     /// <summary>

@@ -56,6 +56,62 @@ public enum MapStanding
 public readonly record struct MapFaction(string Name, float Relation, MapStanding Standing, bool Wildlife);
 
 /// <summary>
+/// The world map's filter checkboxes, kept in <c>meitou.user.json</c> (<see cref="Host.UserConfig.MapFilters"/>).
+/// </summary>
+sealed class MapFilterSettings
+{
+    /// <summary>
+    /// Whether the viewer's own character pins show on the map.
+    /// </summary>
+    public bool ShowOwnPins { get; set; } = true;
+
+    /// <summary>
+    /// Whether live coalition mate player pins show on the map.
+    /// </summary>
+    public bool ShowCoalitionPins { get; set; } = true;
+
+    /// <summary>
+    /// Whether live permanent ally player pins show on the map.
+    /// </summary>
+    public bool ShowAllyPins { get; set; } = true;
+
+    /// <summary>
+    /// Whether other visible human factions' player pins show on the map.
+    /// </summary>
+    public bool ShowOtherPlayerPins { get; set; } = true;
+
+    /// <summary>
+    /// Whether custom user pins and pinned market outposts show on the map.
+    /// </summary>
+    public bool ShowCustomPins { get; set; } = true;
+
+    /// <summary>
+    /// Whether active tactical pings show on the map.
+    /// </summary>
+    public bool ShowPings { get; set; } = true;
+
+    /// <summary>
+    /// Whether the server's PvP zone red overlay shows on the map (on by default when a PvP zone is configured).
+    /// </summary>
+    public bool ShowPvpZone { get; set; } = true;
+
+    /// <summary>
+    /// Whether the world road network shows on the map (and no-build corridors when <c>--no-road-building</c> is active).
+    /// </summary>
+    public bool ShowRoads { get; set; }
+
+    /// <summary>
+    /// Bitmask of visible other factions' player outpost tiers (bits 0..3 for tiers 0..3); defaults to only tier 3.
+    /// </summary>
+    public int OutpostTierMask { get; set; } = 1 << WorldMap.MaxOutpostTier;
+
+    /// <summary>
+    /// Returns a copy of these filter settings.
+    /// </summary>
+    public MapFilterSettings Copy() => (MapFilterSettings)MemberwiseClone();
+}
+
+/// <summary>
 /// The world map (Overview's MAP tab), after the original's MapScreen (docs/game/ui-screens.md "Map").
 /// </summary>
 sealed class WorldMap(PlayerInterface player)
@@ -410,6 +466,16 @@ sealed class WorldMap(PlayerInterface player)
     internal const int MaxOutpostTier = 3;
 
     /// <summary>
+    /// Bitmask covering every valid player outpost tier (<c>0..MaxOutpostTier</c>).
+    /// </summary>
+    const int AllOutpostTiersMask = (1 << (MaxOutpostTier + 1)) - 1;
+
+    /// <summary>
+    /// Persisted map filter state loaded from and written back to <see cref="Host.UserConfig.MapFilters"/>.
+    /// </summary>
+    MapFilterSettings _filters = new();
+
+    /// <summary>
     /// Ordered player outpost tiers for filter UIs (highest to lowest) paired with their <c>Kenshi_MapMarkers</c> group names.
     /// </summary>
     internal static readonly (int Tier, string Group)[] OutpostTiers =
@@ -421,14 +487,54 @@ sealed class WorldMap(PlayerInterface player)
     ];
 
     /// <summary>
-    /// Map pin visibility toggles shared by Meitou UI and Faithful UI checkboxes.
+    /// Called whenever a persisted map filter option changes.
     /// </summary>
-    internal bool ShowOwnPins { get; set; } = true;
+    internal Action<MapFilterSettings>? FiltersChanged { get; set; }
 
     /// <summary>
-    /// Bitmask of visible player outpost tiers (bits 0..3 for tiers 0..3); defaults to only tier 3 (the highest tier).
+    /// Loads persisted map filter options without firing <see cref="FiltersChanged"/>.
     /// </summary>
-    internal int OutpostTierMask { get; set; } = 1 << MaxOutpostTier;
+    internal void ApplyFilters(MapFilterSettings? filters)
+    {
+        if (filters is null)
+        {
+            _filters = new();
+            return;
+        }
+
+        _filters = filters.Copy();
+        _filters.OutpostTierMask &= AllOutpostTiersMask;
+    }
+
+    /// <summary>
+    /// Map pin visibility toggles shared by Meitou UI and Faithful UI checkboxes.
+    /// </summary>
+    internal bool ShowOwnPins
+    {
+        get => _filters.ShowOwnPins;
+        set
+        {
+            if (_filters.ShowOwnPins == value) return;
+            _filters.ShowOwnPins = value;
+            FiltersChanged?.Invoke(_filters);
+        }
+    }
+
+    /// <summary>
+    /// Bitmask of visible other factions' player outpost tiers (bits 0..3 for tiers 0..3); defaults to only tier 3 (the highest tier).
+    /// The viewer's own faction's outposts always show.
+    /// </summary>
+    internal int OutpostTierMask
+    {
+        get => _filters.OutpostTierMask;
+        set
+        {
+            int masked = value & AllOutpostTiersMask;
+            if (_filters.OutpostTierMask == masked) return;
+            _filters.OutpostTierMask = masked;
+            FiltersChanged?.Invoke(_filters);
+        }
+    }
 
     /// <summary>
     /// Whether player outpost tier <paramref name="level"/> is currently enabled by the map filter.
@@ -443,37 +549,100 @@ sealed class WorldMap(PlayerInterface player)
     /// <summary>
     /// Whether live coalition mate player pins show on the map.
     /// </summary>
-    internal bool ShowCoalitionPins { get; set; } = true;
+    internal bool ShowCoalitionPins
+    {
+        get => _filters.ShowCoalitionPins;
+        set
+        {
+            if (_filters.ShowCoalitionPins == value) return;
+            _filters.ShowCoalitionPins = value;
+            FiltersChanged?.Invoke(_filters);
+        }
+    }
 
     /// <summary>
     /// Whether live permanent ally player pins show on the map.
     /// </summary>
-    internal bool ShowAllyPins { get; set; } = true;
+    internal bool ShowAllyPins
+    {
+        get => _filters.ShowAllyPins;
+        set
+        {
+            if (_filters.ShowAllyPins == value) return;
+            _filters.ShowAllyPins = value;
+            FiltersChanged?.Invoke(_filters);
+        }
+    }
 
     /// <summary>
     /// Whether other visible human factions' player pins show on the map.
     /// </summary>
-    internal bool ShowOtherPlayerPins { get; set; } = true;
+    internal bool ShowOtherPlayerPins
+    {
+        get => _filters.ShowOtherPlayerPins;
+        set
+        {
+            if (_filters.ShowOtherPlayerPins == value) return;
+            _filters.ShowOtherPlayerPins = value;
+            FiltersChanged?.Invoke(_filters);
+        }
+    }
 
     /// <summary>
     /// Whether custom user pins and pinned market outposts show on the map.
     /// </summary>
-    internal bool ShowCustomPins { get; set; } = true;
+    internal bool ShowCustomPins
+    {
+        get => _filters.ShowCustomPins;
+        set
+        {
+            if (_filters.ShowCustomPins == value) return;
+            _filters.ShowCustomPins = value;
+            FiltersChanged?.Invoke(_filters);
+        }
+    }
 
     /// <summary>
     /// Whether active tactical pings show on the map.
     /// </summary>
-    internal bool ShowPings { get; set; } = true;
+    internal bool ShowPings
+    {
+        get => _filters.ShowPings;
+        set
+        {
+            if (_filters.ShowPings == value) return;
+            _filters.ShowPings = value;
+            FiltersChanged?.Invoke(_filters);
+        }
+    }
 
     /// <summary>
     /// Whether the world road network shows on the map (and no-build corridors when <c>--no-road-building</c> is active).
     /// </summary>
-    internal bool ShowRoads { get; set; }
+    internal bool ShowRoads
+    {
+        get => _filters.ShowRoads;
+        set
+        {
+            if (_filters.ShowRoads == value) return;
+            _filters.ShowRoads = value;
+            FiltersChanged?.Invoke(_filters);
+        }
+    }
 
     /// <summary>
     /// Whether the server's PvP zone red overlay shows on the map (on by default when a PvP zone is configured).
     /// </summary>
-    internal bool ShowPvpZone { get; set; } = true;
+    internal bool ShowPvpZone
+    {
+        get => _filters.ShowPvpZone;
+        set
+        {
+            if (_filters.ShowPvpZone == value) return;
+            _filters.ShowPvpZone = value;
+            FiltersChanged?.Invoke(_filters);
+        }
+    }
 
     /// <summary>
     /// Road polyline and no-build corridor colours used on the world map.
@@ -1116,7 +1285,8 @@ sealed class WorldMap(PlayerInterface player)
     }
 
     /// <summary>
-    /// The discovered towns, the known camps and nests, and the player's outposts filtered by <see cref="OutpostTierMask"/>.
+    /// The discovered towns, the known camps and nests, the viewer's own faction's outposts (always shown), and other factions' outposts filtered by
+    /// <see cref="OutpostTierMask"/>.
     /// </summary>
     void AddPlaces(ref MapFrame frame, WorldSnapshot snapshot)
     {
@@ -1159,13 +1329,15 @@ sealed class WorldMap(PlayerInterface player)
         }
 
         // The player's outposts: TOWN player_town_template (type 1), in the same town list, made discovered and explored (FUN_140934e10). A placed
-        // town's twin is that town, drawn above with its own marker.
-        if (OutpostTierMask == 0) return;
-
+        // town's twin is that town, drawn above with its own marker. The viewer's own faction's outposts always show regardless of tier filters.
+        int viewerFaction = snapshot.Viewer.Faction;
         for (int i = 0; i < snapshot.Outposts.Count; i++)
         {
             var outpost = snapshot.Outposts[i];
-            if (outpost.Twin || !ShowsOutpostTier(outpost.Level)) continue;
+            if (outpost.Twin) continue;
+
+            bool ownFaction = viewerFaction >= 0 && outpost.Owner == viewerFaction;
+            if (!ownFaction && !ShowsOutpostTier(outpost.Level)) continue;
 
             MapPlacePopulation? pop = null;
             if (!lazy) populations.TryGetValue((MapPlaceKind.Outpost, outpost.Number), out pop);

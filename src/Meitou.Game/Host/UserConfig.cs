@@ -1774,6 +1774,11 @@ sealed class UserConfig
     [BenchmarkNeutral]
     public FeedbackSettings? Feedback { get; set; }
     /// <summary>
+    /// The world map's filter checkboxes, as last set; null until the player changes one.
+    /// </summary>
+    [BenchmarkNeutral]
+    public MapFilterSettings? MapFilters { get; set; }
+    /// <summary>
     /// What the Multiplayer window remembers: the name, port, mode and save of the Host page and the servers joined; null until it first opens.
     /// </summary>
     [BenchmarkNeutral]
