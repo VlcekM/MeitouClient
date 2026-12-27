@@ -1124,7 +1124,20 @@ internal sealed class KitCanvas
         ulong id, UiRect tileR, float frameH, SampledTexture? portraitTex, Vector4 portraitUv, bool flipV,
         string name, bool selected, bool solidDock, bool isHurt, bool isCombat, bool isDowned,
         string portraitEdgeMode = "fade", string? tooltip = null, bool isIdle = false, bool isUnderAttack = false, float hitFlash = 0f,
-        bool isUnconscious = false, bool needsHealing = false, bool isEaten = false)
+        bool isUnconscious = false, bool needsHealing = false, bool isEaten = false) =>
+        PortraitTile(id, tileR, frameH, portraitTex, portraitUv, flipV,
+            name, selected, solidDock, isHurt, isCombat, isDowned,
+            portraitEdgeMode, tooltip, isIdle, isUnderAttack, hitFlash,
+            isUnconscious, needsHealing, isEaten, isPrison: false, isSlave: false);
+
+    /// <summary>
+    /// Draws a squad portrait tile with its optional <c>FrontOverlay</c> (being eaten, imprisoned or enslaved, in the original's priority order).
+    /// </summary>
+    public (bool Clicked, bool DoubleClicked, bool RightClicked) PortraitTile(
+        ulong id, UiRect tileR, float frameH, SampledTexture? portraitTex, Vector4 portraitUv, bool flipV,
+        string name, bool selected, bool solidDock, bool isHurt, bool isCombat, bool isDowned,
+        string portraitEdgeMode, string? tooltip, bool isIdle, bool isUnderAttack, float hitFlash,
+        bool isUnconscious, bool needsHealing, bool isEaten, bool isPrison, bool isSlave)
     {
         var (hovered, _, clicked, dbl, right) = Input.Interact(id, tileR, tooltip, focusable: true);
         float hoverT = Motion.Approach(id, hovered ? 1f : 0f, KitMotion.HoverTau);
@@ -1231,7 +1244,7 @@ internal sealed class KitCanvas
             float sideFade = isClip || isOverflow ? 0f : (solidDock ? 0.09f : 0.16f);
             float topFade = isClip || isOverflow ? 0f : (solidDock ? 0.05f : 0.08f);
 
-            var baseTint = isDowned ? new Vector4(0.55f, 0.52f, 0.50f, 0.85f) : Vector4.One;
+            var baseTint = isDowned ? new Vector4(0.42f, 0.40f, 0.40f, 0.55f) : Vector4.One;
             var tint = clampedFlash > 0.01f
                 ? Vector4.Lerp(baseTint, new Vector4(1.0f, 0.45f, 0.40f, baseTint.W), clampedFlash * 0.72f)
                 : baseTint;
@@ -1245,7 +1258,7 @@ internal sealed class KitCanvas
             Renderer.Rect(frameR, UiTokens.Rgba(44, 38, 32, 0.90f), rad, rimCol, rimWidth);
         }
 
-        if (isEaten) DrawPortraitEaten(frameR);
+        DrawPortraitFrontOverlay(frameR, isEaten, isPrison, isSlave);
 
         // Compact floating status icons in the top-right corner of the portrait (zzz, red cross)
         DrawPortraitStatusIcons(frameR, isUnconscious, needsHealing);
@@ -1286,16 +1299,27 @@ internal sealed class KitCanvas
     }
 
     /// <summary>
-    /// Draws the original's being-eaten overlay (<c>Kenshi_PortraitImage</c> <c>FrontOverlay</c> <c>Eaten</c>) over the portrait, unfaded, as
-    /// the squad bar's front image (docs/game/ui-screens.md "Portrait cells", flag 0x40).
+    /// Draws the original's <c>FrontOverlay</c> (<c>Eaten</c>, else <c>Prison</c>, else <c>Slave</c>) over the portrait, unfaded, as the squad bar's
+    /// front image (docs/game/ui-screens.md "Portrait cells").
     /// </summary>
-    void DrawPortraitEaten(UiRect frameR)
+    void DrawPortraitFrontOverlay(UiRect frameR, bool isEaten, bool isPrison, bool isSlave)
     {
         var atlas = Renderer.Atlas;
-        if (!atlas.HasAtlas || !atlas.PortraitEaten.Valid) return;
+        if (!atlas.HasAtlas) return;
 
-        Renderer.Sprite(atlas.PortraitEaten, frameR, Vector4.One);
+        var region = PortraitFrontOverlay(atlas.PortraitEaten, atlas.PortraitPrison, atlas.PortraitSlave, isEaten, isPrison, isSlave);
+        if (!region.Valid) return;
+
+        Renderer.Sprite(region, frameR, Vector4.One);
     }
+
+    /// <summary>
+    /// Picks the <c>Kenshi_PortraitImage</c> <c>FrontOverlay</c> region in the original's priority order (<c>Eaten</c>, else <c>Prison</c>, else
+    /// <c>Slave</c>).
+    /// </summary>
+    internal static MeitouAtlas.AtlasRegion PortraitFrontOverlay(MeitouAtlas.AtlasRegion eaten, MeitouAtlas.AtlasRegion prison,
+        MeitouAtlas.AtlasRegion slave, bool isEaten, bool isPrison, bool isSlave) =>
+        isEaten ? eaten : isPrison ? prison : isSlave ? slave : default;
 
     /// <summary>
     /// Draws a single compact floating status icon in the top-right corner of a portrait without a background box: a small white healing cross

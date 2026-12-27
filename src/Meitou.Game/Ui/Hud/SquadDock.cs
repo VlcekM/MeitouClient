@@ -305,7 +305,7 @@ internal sealed class SquadDock
                 tex = atlas;
             }
 
-            bool isDowned = m.Body is { Dead: true } or { Unconscious: true } || !m.CarriedBy.IsNone || m.InBed;
+            bool isDowned = m.Body is { Dead: true } or { Unconscious: true } or { Coma: true } || !m.CarriedBy.IsNone || m.InBed;
             bool isUnconscious = m.Body is { Dead: false, Unconscious: true } or { Dead: false, Coma: true } || (m.Body is not { Dead: true } && m.InBed);
             bool needsHealing = m.Body is { Dead: false } body && (body.NeedsAid || body.Bleeding > 0.001f);
             bool isHurt = PortraitBar.InDangerAway(m, cam.Eye, cam.Target);
@@ -325,7 +325,8 @@ internal sealed class SquadDock
             var (clicked, dbl, _) = canvas.PortraitTile(
                 tileId, tileR, frameH * s, tex, uv, flipV: true,
                 shownName, m.Selected, solidDock, isHurt, isCombat, isDowned, portraitEdgeMode, portraitTip, isIdle,
-                isUnderAttack, hitFlash, showStatusIcons && isUnconscious, showStatusIcons && needsHealing, m.Body is { BeingEaten: true });
+                isUnderAttack, hitFlash, showStatusIcons && isUnconscious, showStatusIcons && needsHealing,
+                m.Body is { BeingEaten: true }, m.Prison is not null, m.Shackled);
             if (dragged) canvas.Renderer.PopOpacity();
 
             var frameR = new UiRect(tileR.X, tileR.Y, tileR.Width, frameH * s);
@@ -432,7 +433,7 @@ internal sealed class SquadDock
         {
             var m = members[i];
             float flash = UpdateHitFlash(m, dt, instant);
-            bool isDowned = m.Body is { Dead: true } or { Unconscious: true } || !m.CarriedBy.IsNone || m.InBed;
+            bool isDowned = m.Body is { Dead: true } or { Unconscious: true } or { Coma: true } || !m.CarriedBy.IsNone || m.InBed;
             bool isUnconscious = m.Body is { Dead: false, Unconscious: true } or { Dead: false, Coma: true } || (m.Body is not { Dead: true } && m.InBed);
             bool needsHealing = m.Body is { Dead: false } body && (body.NeedsAid || body.Bleeding > 0.001f);
             bool isUnderAttack = m.CombatMode || PortraitBar.InDangerAway(m, camEye, camTarget) || (!isDowned && m.Threatened);
