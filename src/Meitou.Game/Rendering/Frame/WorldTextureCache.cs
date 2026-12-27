@@ -1216,7 +1216,8 @@ public sealed unsafe class WorldTextureCache : IDisposable
 
     /// <summary>
     /// Reads and decodes the file at <paramref name="path"/>: DDS textures in BC1, BC2, BC3, BC4 or BC5 with a full mip chain go to the GPU as they
-    /// are stored (BC4 through a swizzle that shows it as grey); the rest is decoded to RGBA8 on the CPU.
+    /// are stored (BC4 through a swizzle that shows it as grey; BC5 with red into alpha and <c>Swizzled</c> set so normal decoding rebuilds Z instead
+    /// of reading a zero blue channel as -1); the rest is decoded to RGBA8 on the CPU.
     /// </summary>
     /// <param name="leanSize">0, or the largest top side to keep (a lean load under the guard's pressure).</param>
     static TextureData Load(string path, int dropMips, float need, bool streaming, float perDistance, float bias, int extra, int leanSize = 0,
@@ -1241,24 +1242,37 @@ public sealed unsafe class WorldTextureCache : IDisposable
                 bool droppable = TextureQuality.DropTopMips(whole, 1).MipCount < whole.MipCount;
                 if (CanUploadCompressed(dds))
                 {
-                    // Only the level the swizzle test looks at is decoded on the CPU into a pooled buffer.
-                    int level = 0;
-                    for (int s = 0; s < dds.Surfaces.Count; s++)
+                    // BC5 stores only X and Y (no blue channel): map red into alpha and mark swizzled so decodeNormal rebuilds unit Z.
+                    bool bc5 = dds.Format == DdsFormat.Bc5;
+                    bool swizzled = bc5;
+                    if (!bc5)
                     {
-                        if (dds.Surfaces[s].Width <= 256 && dds.Surfaces[s].Height <= 256)
+                        // Only the level the swizzle test looks at is decoded on the CPU into a pooled buffer.
+                        int level = 0;
+                        for (int s = 0; s < dds.Surfaces.Count; s++)
                         {
-                            level = s;
-                            break;
+                            if (dds.Surfaces[s].Width <= 256 && dds.Surfaces[s].Height <= 256)
+                            {
+                                level = s;
+                                break;
+                            }
                         }
+                        swizzled = TestSwizzled(dds, level);
                     }
-                    bool swizzled = TestSwizzled(dds, level);
-                    var compressed = new TextureData(null, dds, dropped, whole.Width, whole.Height, droppable, swizzled);
+                    var viewSwizzle = dds.Format switch
+                    {
+                        DdsFormat.Bc4 => GpuSwizzle.RrrOne,
+                        DdsFormat.Bc5 => GpuSwizzle.RgZeroR,
+                        _ => default,
+                    };
+                    var compressed = new TextureData(null, dds, dropped, whole.Width, whole.Height, droppable, swizzled, viewSwizzle);
                     handedOver = true;
                     return compressed;
                 }
                 var loaded = TextureLoader.FromDds(dds) with { Source = null };
+                bool isBc5 = dds.Format == DdsFormat.Bc5;
                 return new TextureData(loaded, null, dropped, whole.Width, whole.Height, droppable,
-                    TextureData.ComputeSwizzled(loaded));
+                    isBc5 || TextureData.ComputeSwizzled(loaded), isBc5 ? GpuSwizzle.RgZeroR : default);
             }
             finally
             {
@@ -1398,8 +1412,7 @@ public sealed unsafe class WorldTextureCache : IDisposable
         }
         _steps.Enqueue(() =>
         {
-            // BC4 is one channel; the decoder (and so the RGBA8 path) shows it as grey with alpha 1.
-            Publish(t, texture!, data, Math.Min(dds.MipCount, texture!.Desc.Levels), dds.Format == DdsFormat.Bc4 ? GpuSwizzle.RrrOne : default,
+            Publish(t, texture!, data, Math.Min(dds.MipCount, texture!.Desc.Levels), data.ViewSwizzle,
                 dds.Surfaces.Sum(s => (long)s.Length));
             Data.BoundedBytePool.Streaming.Return(dds.Data);   // rented by Load; every slab above has been copied to staging
         });
@@ -1443,7 +1456,7 @@ public sealed unsafe class WorldTextureCache : IDisposable
                 GenerateMipmaps(_gpu, texture!);
                 bytes = bytes * 4 / 3;   // the full chain the blits made
             }
-            Publish(t, texture!, data, generate ? chain : uploaded, default, bytes);
+            Publish(t, texture!, data, generate ? chain : uploaded, data.ViewSwizzle, bytes);
         });
     }
 
@@ -1567,7 +1580,7 @@ public sealed unsafe class WorldTextureCache : IDisposable
 /// they are.
 /// </summary>
 sealed record TextureData(LoadedTexture? Rgba, DdsFile? Compressed, int Dropped = 0, int FileWidth = 0, int FileHeight = 0, bool Droppable = false,
-    bool Swizzled = false)
+    bool Swizzled = false, GpuSwizzle ViewSwizzle = default)
 {
     /// <summary>
     /// The image the worker made for it (<see cref="IGpuContext.CreateTextureOffThread"/>), until the upload takes it; null: made on the render

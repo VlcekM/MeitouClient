@@ -94,12 +94,13 @@ static class LampShaders
             float texel = texelPerDepth * d;
             float nl = clamp(dot(n, l), 0.03, 1.0);
             float slope = min(sqrt(1.0 - nl * nl) / nl, 3.0), margin = 0.5 + texel * (1.0 + slope);
+            float slopeStep = texelPerDepth * slope, invReach = 1.0 / reach, dInv = d * invReach, marginInv = margin * invReach;
             int place = int(t.z), row = place / 128;
             ivec2 corner = ivec2(place - row * 128, row) * LAMP_TILE_UNIT;
             vec2 st = uv * float(side);
             #if defined(LAMP_SKIN) || defined(LAMP_TILE_CHEAP)
             // A character's skin, a hit of the traced light: one filtered lookup. Small, busy surfaces that overlap by the dozen, a light blurred anyway.
-            return lampTileLit(corner, side, st, (d - margin - 2.0) / reach);
+            return lampTileLit(corner, side, st, (d - margin - 2.0) * invReach);
             #endif
 
             // Is anything in the way of any part of the lamp, and how far off it: the region a blocker near the lamp can cover, read by a spiral.
@@ -112,7 +113,7 @@ static class LampShaders
                 float a = float(k) * 2.39996323, r = sqrt((float(k) + 0.5) / 48.0) * search;
                 vec2 p = st + vec2(cos(a), sin(a)) * r;
                 float v = lampTileAt(corner, side, ivec2(floor(p)));
-                if (v < 0.9999 && v < (d - margin - r * texel * slope) / reach) { sum += v; held += 1.0; }
+                if (v < 0.9999 && v < dInv / (1.0 + r * slopeStep) - marginInv) { sum += v; held += 1.0; }
             }
             if (held < 0.5) return 1.0;
             float blocker = sum / held * reach;
@@ -129,7 +130,7 @@ static class LampShaders
                 for (int k = 0; k < 12; k++)
                 {
                     float a = float(k) * 2.39996323, r = sqrt((float(k) + 0.5) / 12.0) * spread;
-                    lit += lampTileLit(corner, side, st + vec2(cos(a), sin(a)) * r, (d - margin - r * texel * slope) / reach);
+                    lit += lampTileLit(corner, side, st + vec2(cos(a), sin(a)) * r, dInv / (1.0 + r * slopeStep) - marginInv);
                 }
                 return lit / 12.0;
             }
@@ -140,14 +141,14 @@ static class LampShaders
                 for (int k = 0; k < 64; k++)
                 {
                     float a = float(k) * 2.39996323, r = sqrt((float(k) + 0.5) / 64.0) * spread;
-                    lit += lampTileLit(corner, side, st + vec2(cos(a), sin(a)) * r, (d - margin - r * texel * slope) / reach);
+                    lit += lampTileLit(corner, side, st + vec2(cos(a), sin(a)) * r, dInv / (1.0 + r * slopeStep) - marginInv);
                 }
                 return lit / 64.0;
             }
             for (int k = 0; k < 32; k++)
             {
                 float a = float(k) * 2.39996323, r = sqrt((float(k) + 0.5) / 32.0) * spread;
-                lit += lampTileLit(corner, side, st + vec2(cos(a), sin(a)) * r, (d - margin - r * texel * slope) / reach);
+                lit += lampTileLit(corner, side, st + vec2(cos(a), sin(a)) * r, dInv / (1.0 + r * slopeStep) - marginInv);
             }
             return lit / 32.0;
         }
