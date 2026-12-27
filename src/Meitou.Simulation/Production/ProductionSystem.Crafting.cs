@@ -61,10 +61,10 @@ public sealed partial class ProductionSystem
     static bool Unlocked(ResearchState research, CraftKind kind, string id) => research.UnlockedCrafts.Contains((kind, id));
 
     /// <summary>
-    /// Whether the player can queue an option now: its record (and a weapon's model) unlocked, and its level within the bench's tech level. A
-    /// weapon's type and model must each have been enabled by a finished research: the original's bench lists only the research-unlocked WEAPON
-    /// and MATERIAL_SPECS_WEAPON records its <c>weapon crafts</c> hold (<c>FUN_1402bbd20</c> over <c>FUN_14082f1b0</c>, <b>Verified</b>), so a
-    /// model no research enables (Edge Type 2 and 3) is never made to order (#1227).
+    /// Whether the player can queue an option now: its record (and a weapon's model) unlocked. A weapon's type and model must each have been
+    /// enabled by a finished research: the original's bench lists only the research-unlocked WEAPON and MATERIAL_SPECS_WEAPON records its
+    /// <c>weapon crafts</c> hold (<c>FUN_1402bbd20</c> over <c>FUN_14082f1b0</c>, <b>Verified</b>), so a model no research enables (Edge Type 2
+    /// and 3) is never made to order (#1227). The bench's <c>tech level</c> refuses nothing (<see cref="CraftBench.TechLevel"/>, #3956).
     /// </summary>
     public bool CanCraft(World world, CraftBench bench, CraftOption option) => CanCraft(world.Research, bench, option);
 
@@ -73,8 +73,7 @@ public sealed partial class ProductionSystem
     /// </summary>
     public bool CanCraft(ResearchState research, CraftBench bench, CraftOption option) =>
         (option.Kind == CraftKind.Weapon ? Researched(research, option.Item) : Unlocked(research, option.Kind, option.Item))
-            && (option.Model is null || Researched(research, option.Model))
-            && option.Level <= bench.TechLevel;
+            && (option.Model is null || Researched(research, option.Model));
 
     /// <summary>
     /// Whether a finished research has enabled the weapon type or model <paramref name="id"/>.

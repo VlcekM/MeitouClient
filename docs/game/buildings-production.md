@@ -1100,7 +1100,9 @@ Function 10, `CraftingBuilding` (**Observed** unless noted).
 - **Lists.** The functionality's `item crafts` (v0 = finished items the output holds), `armour crafts`, `weapon crafts`
   (MATERIAL_SPECS_WEAPON models), `crossbow crafts`, `backpack crafts`, `robotics crafts`. For weapon types and model selection see below.
   The model's level is the `PLAYER_WEAPONS` manufacturer's `weapon models` v0 (Rusted Junk 5 ... Edge Type 3 80). `tech level` does not cap what comes out: the
-  finish (`FUN_1402bcac0`) hands the factory only the record, the quality and the model (**Verified**, disassembly; #1069).
+  finish (`FUN_1402bcac0`) hands the factory only the record, the quality and the model (**Verified**, disassembly; #1069). Nor does it limit
+  the list or the queue: the list (`FUN_1402bbd20`) asks only for the research, and the bench's field (+0x490, set to 100 by the constructor `FUN_1402be8e0`,
+  to `tech level` by `FUN_1402b9aa0`) is never read (**Verified**, disassembly), so a mod's bench makes researched models above it (#3956).
 - **Output section** (**Verified**, `FUN_1402b9aa0` code read): `out` is max `inventory footprint width` x max `inventory
   footprint height` (each taken on its own, at least 1) over the records of the item, armour, crossbow, backpack and robotics
   lists; a bench with `weapon crafts` adds every WEAPON record of the database. Meitou: `CraftBench.OutputWidth` / `OutputHeight`.
