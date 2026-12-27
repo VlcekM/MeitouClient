@@ -391,6 +391,13 @@ public sealed class OrderQueue : IReadOnlyList<OrderEntry>
     /// </summary>
     internal void PopFront() => _entries.RemoveAt(0);
     /// <summary>
+    /// Removes every queued order after the front one, keeping the running front order intact.
+    /// </summary>
+    internal void ClearAfterFront()
+    {
+        if (_entries.Count > 1) _entries.RemoveRange(1, _entries.Count - 1);
+    }
+    /// <summary>
     /// The first order whose start ran and that names <paramref name="site"/> (null: none): the one a task handler starting a walk to the site
     /// belongs to.
     /// </summary>
