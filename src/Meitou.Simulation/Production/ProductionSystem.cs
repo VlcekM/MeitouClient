@@ -2754,10 +2754,10 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
     /// <summary>
     /// Whether row 87's state 73 <c>machineHasFreeOperatorSlot</c> fails for want of work (<c>FUN_140598de0</c>, <b>Verified</b>): the machine needs
     /// none (<see cref="NeedsNoWork"/>), or it is a crafting bench with an empty queue (status 3, <c>FUN_1402b5680</c>, which a full output
-    /// outranks), so nobody stands at it training its stat (#3292).
+    /// outranks), so nobody stands at it training its stat (#3292). Completed and paused bills leave no work for the operator.
     /// </summary>
     bool NoOperatorNeeded(World world, Machine m) =>
-        NeedsNoWork(world, m) || m.Craft is { Queue.Count: 0 } && !IsOutputFull(m);
+        NeedsNoWork(world, m) || m.Craft is { NextCraft: null } && !IsOutputFull(m);
 
     /// <summary>
     /// <c>FarmBuilding::eat</c> (<c>FUN_1400e5e60</c>, docs/game/ai-tasks.md "Eating crops"): adds <paramref name="amount"/> (the eater's age, 1, x

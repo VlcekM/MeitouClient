@@ -138,7 +138,7 @@ internal sealed class CraftBillDetails
         IReadOnlyList<CraftOptionView> options, UiRect area, float s)
     {
         if (BillId is not Guid id) return;
-        int index = craft is null ? -1 : Enumerable.Range(0, craft.Bills.Count).FirstOrDefault(i => craft.BillAt(i)?.Id == id, -1);
+        int index = craft?.BillIndex(id) ?? -1;
         if (site is null || craft is null || craft.BillAt(index) is not { } bill)
         {
             Close(canvas);

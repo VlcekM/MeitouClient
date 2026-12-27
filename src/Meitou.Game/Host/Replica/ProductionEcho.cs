@@ -196,7 +196,7 @@ sealed class ProductionEcho
 
             if (_crafts.TryGetValue(m.Site, out var craftOver) && m.Craft is { } serverCraft)
             {
-                var nextCraft = MergeCraftProgress(craftOver.Craft, serverCraft);
+                var nextCraft = MergeCraftProgress(craftOver.Craft, serverCraft, m.Site, snapshot);
                 updated = updated with { Craft = nextCraft };
 
                 if (craftOver.Smith is { } smith)
@@ -227,19 +227,42 @@ sealed class ProductionEcho
     }
 
     /// <summary>
-    /// Keeps the server's finished items (<see cref="CraftView.Done"/>) and live front-item progress when overlaying a predicted craft queue.
+    /// Keeps live progress and quantities with each bill while a queue edit is in flight. Legacy jobs have no identity, so only match
+    /// the running recipe when both views show a legacy job.
     /// </summary>
-    static CraftView MergeCraftProgress(CraftView predicted, CraftView server)
+    static CraftView MergeCraftProgress(CraftView predicted, CraftView server, string site, WorldSnapshot snapshot)
     {
-        var queue = predicted.Queue;
-        if (queue.Count > 0 && server.Queue.Count > 0 && queue[0].Key == server.Queue[0].Key && queue[0].Progress != server.Queue[0].Progress)
+        List<(string Key, string Name, float Progress, float Hours)>? queue = null;
+        List<CraftBill?>? bills = null;
+
+        for (int i = 0; i < predicted.Queue.Count; i++)
         {
-            var live = new List<(string Key, string Name, float Progress, float Hours)>(queue);
-            live[0] = (live[0].Key, live[0].Name, server.Queue[0].Progress, live[0].Hours);
-            queue = live;
+            if (predicted.BillAt(i) is not { } bill) continue;
+
+            int live = server.BillIndex(bill.Id);
+            if ((uint)live >= (uint)server.Queue.Count || predicted.Queue[i].Key != server.Queue[live].Key) continue;
+
+            if (bill != server.BillAt(live))
+            {
+                bills ??= [.. predicted.Bills];
+                bills[i] = server.BillAt(live);
+            }
+
+            if (predicted.Queue[i].Progress == server.Queue[live].Progress) continue;
+
+            queue ??= [.. predicted.Queue];
+            queue[i] = server.Queue[live];
         }
 
-        return predicted with { Queue = queue, Done = server.Done };
+        var merged = predicted with
+        {
+            Queue = queue ?? predicted.Queue,
+            Bills = bills ?? predicted.Bills,
+            Done = server.Done,
+            BaseStock = server.BaseStock,
+        };
+
+        return WithRunningCraft(merged, server, site, snapshot);
     }
 
     /// <summary>
@@ -593,8 +616,17 @@ sealed class ProductionEcho
     #region Crafting & Furnace
 
     /// <summary>
-    /// Echoes <see cref="QueueCraft"/>: appends up to <see cref="ProductionSystem.MaxCraftQueue"/> jobs, bumps <see cref="CraftView.QueueRevision"/>
-    /// to match the server so immediate drag reorders carry the right revision, and updates front-item metadata.
+    /// One queue row and its corresponding bill and smith prediction. All three move together.
+    /// </summary>
+    readonly record struct CraftRow((string Key, string Name, float Progress, float Hours) Job, CraftBill? Bill, CraftPrediction Prediction);
+
+    /// <summary>
+    /// A job the smith has yet to predict.
+    /// </summary>
+    static readonly CraftPrediction UnknownPrediction = new(-1, null, false, -1, -1);
+
+    /// <summary>
+    /// Echoes one persistent bill for its whole quantity, or the requested number of legacy jobs up to the queue limit.
     /// </summary>
     bool ApplyQueueCraft(QueueCraft order, uint ping, long now, WorldSnapshot shown)
     {
@@ -602,102 +634,94 @@ sealed class ProductionEcho
         if (machine?.Craft is not { } craft) return false;
         if (!shown.Crafts.TryGetValue(order.Site, out var options)) return false;
 
+        int add = order.RowsToAdd(craft.Queue.Count);
+        if (add <= 0) return false;
+
         var option = options.FirstOrDefault(o => o.Key == order.Option);
         if (option is null || !option.Unlocked) return false;
 
-        int add = Math.Max(1, order.Count);
-        var queue = new List<(string Key, string Name, float Progress, float Hours)>(craft.Queue);
-        int added = 0;
-        for (int i = 0; i < add && queue.Count < ProductionSystem.MaxCraftQueue; i++)
+        var bill = order.NewBill();
+        if (bill is not null)
         {
-            queue.Add((option.Key, option.Name, 0f, option.Hours));
-            added++;
+            if (craft.BillIndex(bill.Id) >= 0) return false;
+
+            if (option.Product is { } item) bill = bill.WithStock(craft.BaseStock.GetValueOrDefault(item.Record));
+            craft = craft with { Repeat = false };
         }
 
-        if (added == 0) return false;
-
-        var nextCraft = craft with
+        var smith = shown.Smiths.GetValueOrDefault(order.Site);
+        var rows = CraftRows(craft, smith);
+        for (int i = 0; i < add; i++)
         {
-            Queue = queue,
-            QueueRevision = craft.QueueRevision + 1,
-            FrontName = craft.Queue.Count == 0 ? option.Name : craft.FrontName,
-            FrontWidth = craft.Queue.Count == 0 && option.Product is { } pw ? pw.Width : craft.FrontWidth,
-            FrontHeight = craft.Queue.Count == 0 && option.Product is { } ph ? ph.Height : craft.FrontHeight,
-        };
-
-        CraftSmithView? nextSmith = null;
-        if (shown.Smiths.TryGetValue(order.Site, out var smith))
-        {
-            var entries = new List<CraftPrediction>(smith.Entries);
-            var placeholder = new CraftPrediction(-1, null, false, -1, -1);
-            for (int i = 0; i < added; i++) entries.Add(placeholder);
-            nextSmith = smith with { Entries = entries };
+            rows.Add(new CraftRow((option.Key, option.Name, 0f, option.Hours), bill, UnknownPrediction));
         }
 
-        _crafts[order.Site] = new CraftOverride(nextCraft, nextSmith, ping, now);
-        return true;
+        return KeepCraftRows(order.Site, craft, smith, rows, ping, now);
     }
 
     /// <summary>
-    /// Echoes <see cref="CancelCraft"/>: removes the craft at <see cref="CancelCraft.Index"/>, bumps <see cref="CraftView.QueueRevision"/>, and
-    /// trims matching smith prediction entries.
+    /// Cancels a bill by identity even after a reorder. An index-only cancellation checks the queue revision.
     /// </summary>
     bool ApplyCancelCraft(CancelCraft order, uint ping, long now, WorldSnapshot shown)
     {
         var machine = shown.Machines.FirstOrDefault(m => m.Site == order.Site);
-        if (machine?.Craft is not { } craft || (uint)order.Index >= (uint)craft.Queue.Count) return false;
+        if (machine?.Craft is not { } craft) return false;
 
-        var queue = new List<(string Key, string Name, float Progress, float Hours)>(craft.Queue);
-        queue.RemoveAt(order.Index);
+        int index = order.ResolveIndex(craft.QueueRevision, craft.BillIndex);
+        if ((uint)index >= (uint)craft.Queue.Count) return false;
 
-        var nextCraft = WithFrontMeta(craft with { Queue = queue, QueueRevision = craft.QueueRevision + 1 }, order.Site, shown);
+        var smith = shown.Smiths.GetValueOrDefault(order.Site);
+        var rows = CraftRows(craft, smith);
+        rows.RemoveAt(index);
 
-        CraftSmithView? nextSmith = null;
-        if (shown.Smiths.TryGetValue(order.Site, out var smith) && order.Index < smith.Entries.Count)
-        {
-            var entries = new List<CraftPrediction>(smith.Entries);
-            entries.RemoveAt(order.Index);
-            nextSmith = smith with { Entries = entries };
-        }
-
-        _crafts[order.Site] = new CraftOverride(nextCraft, nextSmith, ping, now);
-        return true;
+        return KeepCraftRows(order.Site, craft, smith, rows, ping, now);
     }
 
     /// <summary>
-    /// Echoes <see cref="MoveCraft"/>: validates indices, revision, and expected keys, moves the entry, and bumps <see cref="CraftView.QueueRevision"/>.
+    /// Moves a bill or a group of legacy jobs with the same revision, recipe and destination checks as the bench.
     /// </summary>
     bool ApplyMoveCraft(MoveCraft order, uint ping, long now, WorldSnapshot shown)
     {
         var machine = shown.Machines.FirstOrDefault(m => m.Site == order.Site);
         if (machine?.Craft is not { } craft) return false;
-        if (order.ExpectedRevision is { } rev && craft.QueueRevision != rev) return false;
+        if (order.InsertionIndex(craft.QueueRevision, [.. craft.Queue.Select(q => q.Key)]) is not { } insert) return false;
 
-        int count = craft.Queue.Count;
-        if (order.From == order.To || (uint)order.From >= (uint)count || (uint)order.To >= (uint)count) return false;
-        if (order.Expected.Count != count) return false;
+        var smith = shown.Smiths.GetValueOrDefault(order.Site);
+        var rows = CraftRows(craft, smith);
+        order.MoveRows(rows, insert);
 
-        for (int i = 0; i < count; i++)
-            if (craft.Queue[i].Key != order.Expected[i]) return false;
+        return KeepCraftRows(order.Site, craft, smith, rows, ping, now);
+    }
 
-        var queue = new List<(string Key, string Name, float Progress, float Hours)>(craft.Queue);
-        var moved = queue[order.From];
-        queue.RemoveAt(order.From);
-        queue.Insert(order.To, moved);
-
-        var nextCraft = WithFrontMeta(craft with { Queue = queue, QueueRevision = craft.QueueRevision + 1 }, order.Site, shown);
-
-        CraftSmithView? nextSmith = null;
-        if (shown.Smiths.TryGetValue(order.Site, out var smith) && order.From < smith.Entries.Count && order.To < smith.Entries.Count)
+    /// <summary>
+    /// Pairs each visible craft with its bill and smith prediction, allowing for the smith's slower refresh.
+    /// </summary>
+    static List<CraftRow> CraftRows(CraftView craft, CraftSmithView? smith)
+    {
+        var rows = new List<CraftRow>(craft.Queue.Count);
+        for (int i = 0; i < craft.Queue.Count; i++)
         {
-            var entries = new List<CraftPrediction>(smith.Entries);
-            var pred = entries[order.From];
-            entries.RemoveAt(order.From);
-            entries.Insert(order.To, pred);
-            nextSmith = smith with { Entries = entries };
+            var prediction = smith is not null && i < smith.Entries.Count ? smith.Entries[i] : UnknownPrediction;
+            rows.Add(new CraftRow(craft.Queue[i], craft.BillAt(i), prediction));
         }
 
-        _crafts[order.Site] = new CraftOverride(nextCraft, nextSmith, ping, now);
+        return rows;
+    }
+
+    /// <summary>
+    /// Stores a structural edit with the revision the server will give it so an immediate drag can use that revision.
+    /// </summary>
+    bool KeepCraftRows(string site, CraftView craft, CraftSmithView? smith, List<CraftRow> rows, uint ping, long now)
+    {
+        var next = craft with
+        {
+            Queue = [.. rows.Select(row => row.Job)],
+            Bills = [.. rows.Select(row => row.Bill)],
+            QueueRevision = craft.QueueRevision + 1,
+        };
+        if (smith is not null) smith = smith with { Entries = [.. rows.Select(row => row.Prediction)] };
+
+        _crafts[site] = new CraftOverride(next, smith, ping, now);
         return true;
     }
 
@@ -730,20 +754,34 @@ sealed class ProductionEcho
     }
 
     /// <summary>
-    /// Refreshes <see cref="CraftView.FrontName"/>, <see cref="CraftView.FrontWidth"/>, and <see cref="CraftView.FrontHeight"/> after a queue change.
+    /// Shows the first runnable job after merging live bill quantities, keeping the server's item name and footprint for the same recipe.
     /// </summary>
-    static CraftView WithFrontMeta(CraftView craft, string site, WorldSnapshot shown)
+    static CraftView WithRunningCraft(CraftView craft, CraftView server, string site, WorldSnapshot shown)
     {
-        if (craft.Queue.Count == 0)
-            return craft with { FrontName = null, FrontWidth = 1, FrontHeight = 1 };
+        int active = craft.ActiveIndex();
+        if (active < 0) return craft with { FrontName = null, FrontWidth = 1, FrontHeight = 1 };
 
-        string frontKey = craft.Queue[0].Key;
-        var opt = shown.Crafts.TryGetValue(site, out var options) ? options.FirstOrDefault(o => o.Key == frontKey) : null;
+        var front = craft.Queue[active];
+        int running = server.ActiveIndex();
+        if (running >= 0 && server.Queue[running].Key == front.Key)
+        {
+            var queue = craft.Queue;
+            if (craft.BillAt(active) is null && server.BillAt(running) is null && front.Progress != server.Queue[running].Progress)
+            {
+                var live = queue.ToArray();
+                live[active] = server.Queue[running];
+                queue = live;
+            }
+
+            return craft with { Queue = queue, FrontName = server.FrontName, FrontWidth = server.FrontWidth, FrontHeight = server.FrontHeight };
+        }
+
+        var product = shown.Crafts.GetValueOrDefault(site)?.FirstOrDefault(o => o.Key == front.Key)?.Product;
         return craft with
         {
-            FrontName = opt?.Name ?? craft.Queue[0].Name,
-            FrontWidth = opt?.Product?.Width ?? craft.FrontWidth,
-            FrontHeight = opt?.Product?.Height ?? craft.FrontHeight,
+            FrontName = product?.Name ?? front.Name,
+            FrontWidth = product?.Width ?? 1,
+            FrontHeight = product?.Height ?? 1,
         };
     }
 

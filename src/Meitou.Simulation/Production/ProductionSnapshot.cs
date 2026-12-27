@@ -140,7 +140,7 @@ public enum MachinePanel : byte
 }
 
 /// <summary>
-/// A crafting bench as the host shows it: the queue (the first is being made), the repeat toggle and the finished items waiting in its output.
+/// A crafting bench as the host shows it, including completed and paused bills and the finished items waiting in its output.
 /// </summary>
 public sealed record CraftView(IReadOnlyList<(string Key, string Name, float Progress, float Hours)> Queue, bool Repeat,
     IReadOnlyList<InventoryItemView> Done)
@@ -166,6 +166,32 @@ public sealed record CraftView(IReadOnlyList<(string Key, string Name, float Pro
     public CraftBill? BillAt(int index) => (uint)index < (uint)Bills.Count ? Bills[index] : null;
 
     /// <summary>
+    /// The row the bench works on, mirroring <see cref="CraftState.NextCraft"/>. Legacy crafts always run. Returns -1 when the bench is idle.
+    /// </summary>
+    internal int ActiveIndex()
+    {
+        for (int i = 0; i < Queue.Count; i++)
+        {
+            if (BillAt(i)?.Active != false) return i;
+        }
+
+        return -1;
+    }
+
+    /// <summary>
+    /// Finds a persistent bill after a queue change, or returns -1 if it is gone.
+    /// </summary>
+    internal int BillIndex(Guid id)
+    {
+        for (int i = 0; i < Bills.Count; i++)
+        {
+            if (Bills[i]?.Id == id) return i;
+        }
+
+        return -1;
+    }
+
+    /// <summary>
     /// The output section's width in cells (<c>CraftBench.OutputWidth</c>).
     /// </summary>
     public int OutputWidth { get; init; } = 1;
@@ -174,15 +200,15 @@ public sealed record CraftView(IReadOnlyList<(string Key, string Name, float Pro
     /// </summary>
     public int OutputHeight { get; init; } = 1;
     /// <summary>
-    /// The footprint width in cells of the item the queue's front makes (1 with an empty queue).
+    /// The footprint width in cells of the active craft's item (1 when idle).
     /// </summary>
     public int FrontWidth { get; init; } = 1;
     /// <summary>
-    /// The footprint height in cells of the item the queue's front makes (1 with an empty queue).
+    /// The footprint height in cells of the active craft's item (1 when idle).
     /// </summary>
     public int FrontHeight { get; init; } = 1;
     /// <summary>
-    /// The name of the item the queue's front makes, a weapon's without its model (<c>CraftRecipe.ItemName</c>); null with an empty queue.
+    /// The name of the active craft's item, a weapon's without its model (<c>CraftRecipe.ItemName</c>). Null when idle.
     /// </summary>
     public string? FrontName { get; init; }
 }

@@ -130,7 +130,7 @@ public sealed partial class ProductionSystem
     /// makes now (slot <c>0x550</c> <c>FUN_1402b5610</c>).
     /// </summary>
     bool FitsPack(CraftState craft, Inventory inv) =>
-        craft is { Done: [var done, ..], Queue: [var job, ..] } && inv.HasRoomFor(done)
+        craft is { Done: [var done, ..], NextCraft: { } job } && inv.HasRoomFor(done)
             && (job.Option.Item == done.Record || CanFit(inv, job.Option.Item));
 
     /// <summary>
@@ -544,7 +544,7 @@ public sealed partial class ProductionSystem
         if (m.Output?.Recipe.Item == record) return true;
         if (m.Craft is not { } craft) return false;
 
-        return craft.Queue is [var job, ..] && job.Option.Item == record || craft.Done is [var done, ..] && done.Record == record;
+        return craft.NextCraft?.Option.Item == record || craft.Done is [var done, ..] && done.Record == record;
     }
 
     /// <summary>

@@ -709,11 +709,16 @@ sealed class ProductionWindows(PlayerInterface player)
     internal static (int Width, int Height)? FurnaceSize(MachineSnapshot? m) => m is { Furnace: not null, Inputs.Count: 0 } ? m.StorageSize : null;
 
     /// <summary>
-    /// A bench's current craft: the queue's front while its progress is below 1 (docs/game/ui-screens.md "Selected building", crafting window); null:
-    /// none.
+    /// A bench's first runnable craft while its progress is below 1 (docs/game/ui-screens.md "Selected building", crafting window).
     /// </summary>
-    static (string Key, string Name, float Progress, float Hours)? CraftCurrent(CraftView craft) =>
-        craft.Queue is [var front, ..] && front.Progress < 1 ? front : null;
+    static (string Key, string Name, float Progress, float Hours)? CraftCurrent(CraftView craft)
+    {
+        int index = craft.ActiveIndex();
+        if (index < 0) return null;
+
+        var current = craft.Queue[index];
+        return current.Progress < 1 ? current : null;
+    }
 
     /// <summary>
     /// The faded picture of the item a slot expects (alpha 0.35), shown while the slot is empty.
@@ -1104,12 +1109,14 @@ sealed class ProductionWindows(PlayerInterface player)
 
     /// <summary>
     /// A crafting bench's <c>Crafting:</c> line (CraftingBuilding slot 40 <c>FUN_1402ff070</c>, section 3, after Town): the label in Title, the value in
-    /// Main: the queue front's item (a weapon's type without its model), else <c>Nothing Queued</c> with the tooltip "Nothing has been ordered for crafting.".
+    /// Main: the active craft's item (a weapon's type without its model), else <c>Nothing Queued</c> with the tooltip
+    /// "Nothing has been ordered for crafting.".
     /// </summary>
     internal static PlayerInterface.HudLine CraftingLine(CraftView craft)
     {
-        if (craft.Queue is [var front, ..])
-            return new("Crafting:", craft.FrontName ?? front.Name, PlayerInterface.TitleColour, PlayerInterface.MainColour);
+        int index = craft.ActiveIndex();
+        if (index >= 0)
+            return new("Crafting:", craft.FrontName ?? craft.Queue[index].Name, PlayerInterface.TitleColour, PlayerInterface.MainColour);
 
         return new("Crafting:", "Nothing Queued", PlayerInterface.TitleColour, PlayerInterface.MainColour,
             Tooltip: "Nothing has been ordered for crafting.");

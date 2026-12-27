@@ -112,6 +112,26 @@ public sealed record QueueCraft(string Site, string Option, int Count = 1) : Sim
     /// Optional settings when pasting a bill. New bills start with the order's count.
     /// </summary>
     public CraftBillSettings? BillSettings { get; init; }
+
+    /// <summary>
+    /// The rows that fit in this queue. A persistent bill takes one row regardless of its quantity.
+    /// </summary>
+    internal int RowsToAdd(int queued)
+    {
+        int rows = BillId == Guid.Empty ? Math.Max(1, Count) : 1;
+        return Math.Min(rows, ProductionSystem.MaxCraftQueue - queued);
+    }
+
+    /// <summary>
+    /// Creates the one persistent bill for this order, or null for a legacy order of separate crafts.
+    /// </summary>
+    internal CraftBill? NewBill()
+    {
+        if (BillId == Guid.Empty) return null;
+
+        var settings = BillSettings ?? new CraftBillSettings("", Math.Max(1, Count));
+        return new(BillId, settings.Normalize());
+    }
 }
 
 /// <summary>
@@ -144,6 +164,17 @@ public sealed record CancelCraft(string Site, int Index) : SimCommand
     /// The identity to remove for a bill, independent of its current row.
     /// </summary>
     public Guid BillId { get; init; }
+
+    /// <summary>
+    /// Resolves a bill by identity even after a reorder. An index-only cancellation needs the displayed revision, when supplied.
+    /// </summary>
+    internal int ResolveIndex(long revision, Func<Guid, int> findBill)
+    {
+        if (BillId != Guid.Empty) return findBill(BillId);
+        if (ExpectedRevision is { } expected && expected != revision) return -1;
+
+        return Index;
+    }
 }
 
 /// <summary>
@@ -161,6 +192,35 @@ public sealed record MoveCraft(string Site, int From, int To, IReadOnlyList<stri
     /// The queue revision at the press. Null keeps the recipe-only check for callers using the original command signature.
     /// </summary>
     public long? ExpectedRevision { get; init; }
+
+    /// <summary>
+    /// Where the group goes after removing it, or null for a stale queue, an invalid group or a drop onto itself.
+    /// </summary>
+    internal int? InsertionIndex(long revision, IReadOnlyList<string> keys)
+    {
+        if (ExpectedRevision is { } expected && expected != revision) return null;
+        if ((uint)From >= (uint)keys.Count || (uint)To >= (uint)keys.Count) return null;
+        if (Count <= 0 || Count > keys.Count - From) return null;
+        if (To >= From && To < From + Count) return null;
+        if (!keys.SequenceEqual(Expected)) return null;
+
+        for (int i = From + 1; i < From + Count; i++)
+        {
+            if (keys[i] != keys[From]) return null;
+        }
+
+        return To < From ? To : To - Count + 1;
+    }
+
+    /// <summary>
+    /// Moves a validated group in the job list or one of its matching lists in the client view.
+    /// </summary>
+    internal void MoveRows<T>(List<T> rows, int insert)
+    {
+        var moved = rows.GetRange(From, Count);
+        rows.RemoveRange(From, Count);
+        rows.InsertRange(insert, moved);
+    }
 }
 
 /// <summary>

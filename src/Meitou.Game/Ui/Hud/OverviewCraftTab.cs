@@ -143,8 +143,7 @@ internal sealed class OverviewCraftTab
         float width = 76f * s;
         var copy = new UiRect(area.X + area.Width - 2 * width - 5f * s, area.Y, width, 25f * s);
         var paste = copy with { X = copy.X + width + 5f * s };
-        int index = craft is null || _queue.SelectedBill is not Guid selected
-            ? -1 : Enumerable.Range(0, craft.Bills.Count).FirstOrDefault(i => craft.BillAt(i)?.Id == selected, -1);
+        int index = craft is not null && _queue.SelectedBill is Guid selected ? craft.BillIndex(selected) : -1;
         var bill = craft?.BillAt(index);
         if (canvas.ForgedButton(KitMotion.Id(0x74D0u), copy, Loc.Tr("Copy"), disabled: bill is null, uppercase: false)
             && craft is not null && bill is not null)

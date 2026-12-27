@@ -185,24 +185,9 @@ internal sealed class OverviewCraftQueue
         int previousStart, UiRect at, UiRect clip, float s, bool lifted)
     {
         var bill = craft.BillAt(group.Start);
-        bool inactive = bill?.Active == false;
-        bool active = !inactive && !Enumerable.Range(0, group.Start).Any(i => craft.BillAt(i)?.Active != false);
-        var bg = lifted ? MeitouPanelHelpers.LiftedRowFill
-            : active ? UiTokens.Rgba(40, 34, 28, 0.85f)
-            : UiTokens.Rgba(24, 20, 18, 0.72f);
-        var border = lifted ? MeitouPanelHelpers.LiftedRowRim(canvas.Tokens)
-            : bill is not null && SelectedBill == bill.Id ? canvas.Tokens.BrassLight
-            : canvas.Tokens.PlateRimSoft;
-        canvas.Renderer.Rect(at, bg, 3f * s, border, 1f);
-        var (_, name, progress, _) = craft.Queue[group.Start];
-        if (progress > 0.005f)
-            canvas.ProgressBar(KitMotion.Id(0x74C0u, group.Start), new(at.X + 3f * s, at.Y + at.Height - 5f * s,
-                at.Width - 6f * s, 3f * s), progress);
-
-        if (bill?.Settings.Name is { Length: > 0 } customName) name = customName;
+        bool active = group.Start == craft.ActiveIndex();
         float controlsWidth = bill is not null ? 109f * s : 46f * s;
-        DrawLabel(canvas, at, name, bill?.Settings.StockTarget ?? bill?.Settings.Remaining ?? group.Count,
-            active, inactive, bill?.Settings.StockTarget.HasValue == true, controlsWidth, s);
+        DrawRowContent(canvas, craft, group, bill, at, s, controlsWidth, active, lifted);
         if (lifted) return;
 
         var body = new UiRect(at.X, at.Y, MathF.Max(0f, at.Width - controlsWidth), at.Height);
@@ -224,6 +209,42 @@ internal sealed class OverviewCraftQueue
         // Partly clipped rows can be inspected and dragged, but their action buttons must be fully inside the viewport.
         if (at.Y < clip.Y || at.Y + at.Height > clip.Y + clip.Height) return;
 
+        DrawRowButtons(canvas, player, site, craft, group, bill, previousStart, at, s);
+    }
+
+    /// <summary>
+    /// Draws progress and quantity on each row, highlighting the same craft as the bench's output.
+    /// </summary>
+    void DrawRowContent(KitCanvas canvas, CraftView craft, CraftQueueGroup group, CraftBill? bill, UiRect at, float s,
+        float controlsWidth, bool active, bool lifted)
+    {
+        var bg = lifted ? MeitouPanelHelpers.LiftedRowFill
+            : active ? UiTokens.Rgba(40, 34, 28, 0.85f)
+            : UiTokens.Rgba(24, 20, 18, 0.72f);
+        var border = lifted ? MeitouPanelHelpers.LiftedRowRim(canvas.Tokens)
+            : bill is not null && SelectedBill == bill.Id ? canvas.Tokens.BrassLight
+            : canvas.Tokens.PlateRimSoft;
+        canvas.Renderer.Rect(at, bg, 3f * s, border, 1f);
+
+        var (_, name, progress, _) = craft.Queue[group.Start];
+        if (progress > 0.005f)
+        {
+            canvas.ProgressBar(KitMotion.Id(0x74C0u, group.Start), new(at.X + 3f * s, at.Y + at.Height - 5f * s,
+                at.Width - 6f * s, 3f * s), progress);
+        }
+
+        if (bill?.Settings.Name is { Length: > 0 } customName) name = customName;
+
+        DrawLabel(canvas, at, name, bill?.Settings.StockTarget ?? bill?.Settings.Remaining ?? group.Count,
+            active, bill?.Active == false, bill?.Settings.StockTarget.HasValue == true, controlsWidth, s);
+    }
+
+    /// <summary>
+    /// Offers a move for a legacy group, quantity and details for a bill, and cancellation for either.
+    /// </summary>
+    void DrawRowButtons(KitCanvas canvas, PlayerInterface player, string site, CraftView craft, CraftQueueGroup group, CraftBill? bill,
+        int previousStart, UiRect at, float s)
+    {
         var up = new UiRect(at.X + at.Width - 43f * s, at.Y + 5f * s, 18f * s, 19f * s);
         if (bill is null && previousStart >= 0 && canvas.ForgedChevronButton(KitMotion.Id(0x7470u, group.Start), up, up: true,
             tooltip: Loc.Tr("Move up 1 position")))

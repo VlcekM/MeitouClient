@@ -1496,7 +1496,7 @@ public sealed partial class ProductionSystem
     {
         if (cold.Inventory is not { } inv || Held(world, m, m.Output?.Recipe.Item)) return false;
         if (cold.HaulSite is not null && cold.OperateSite == site.Id) return true;
-        if (FilledByHauler(m) && m.Craft is { Queue.Count: 0 }) return false;
+        if (FilledByHauler(m) && m.Craft is { NextCraft: null }) return false;
 
         // The carried test is the fill's own (PutCarried: room after leftovers, loose stacks), so a job never runs on what it cannot put in.
         bool unstocked = m.HasUnstockedInput;

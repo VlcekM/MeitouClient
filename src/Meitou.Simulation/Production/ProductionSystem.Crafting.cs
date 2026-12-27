@@ -108,24 +108,26 @@ public sealed partial class ProductionSystem
         if (world.Machines.Find(order.Site) is not { Craft: { } state, Data.Craft: { } bench } m) return;
         var research = BenchOwnerResearch(world, m);
         if (bench.Options.FirstOrDefault(o => o.Key == order.Option) is not { } option || !CanCraft(research, bench, option)) return;
-        if (state.Queue.Count >= MaxCraftQueue) return;
+
+        int add = order.RowsToAdd(state.Queue.Count);
+        if (add <= 0) return;
 
         var recipe = RecipeOf(m, option);
-        if (order.BillId != Guid.Empty)
+        var bill = order.NewBill();
+        if (bill is not null)
         {
-            if (state.Queue.Any(job => job.Bill?.Id == order.BillId)) return;
+            if (state.Queue.Any(job => job.Bill?.Id == bill.Id)) return;
 
-            var settings = (order.BillSettings ?? new("", Math.Max(1, order.Count))).Normalize();
             state.Repeat = false;
-            state.Queue.Add(new CraftJob(recipe) { Bill = new(order.BillId, settings) });
+            state.Queue.Add(new CraftJob(recipe) { Bill = bill });
         }
         else
         {
-            for (int i = 0; i < Math.Max(1, order.Count) && state.Queue.Count < MaxCraftQueue; i++)
-                state.Queue.Add(new CraftJob(recipe));
+            for (int i = 0; i < add; i++) state.Queue.Add(new CraftJob(recipe));
         }
+
         state.QueueRevision++;
-        if (order.BillId != Guid.Empty) RefreshCraftBills(world);
+        if (bill is not null) RefreshCraftBills(world);
         if (state.NextCraft is { } next) Bind(world, m, state, next);
         world.Machines.Touch();
     }
@@ -195,9 +197,8 @@ public sealed partial class ProductionSystem
     void CancelCraft(World world, CancelCraft order)
     {
         if (world.Machines.Find(order.Site) is not { Craft: { } state } m) return;
-        if (order.BillId == Guid.Empty && order.ExpectedRevision is { } revision && state.QueueRevision != revision) return;
 
-        int index = order.BillId == Guid.Empty ? order.Index : state.Queue.FindIndex(job => job.Bill?.Id == order.BillId);
+        int index = order.ResolveIndex(state.QueueRevision, id => state.Queue.FindIndex(job => job.Bill?.Id == id));
         if ((uint)index >= (uint)state.Queue.Count) return;
 
         state.Queue.RemoveAt(index);
@@ -212,20 +213,11 @@ public sealed partial class ProductionSystem
     void MoveCraft(World world, MoveCraft order)
     {
         if (world.Machines.Find(order.Site) is not { Craft: { } state } machine) return;
-        if (order.ExpectedRevision is { } revision && state.QueueRevision != revision) return;
 
-        var queue = state.Queue;
-        bool inRange = (uint)order.From < (uint)queue.Count && (uint)order.To < (uint)queue.Count
-            && order.Count > 0 && order.Count <= queue.Count - order.From;
-        if (!inRange || order.To >= order.From && order.To < order.From + order.Count
-            || !queue.Select(job => job.Option.Key).SequenceEqual(order.Expected)) return;
+        var keys = state.Queue.Select(job => job.Option.Key).ToArray();
+        if (order.InsertionIndex(state.QueueRevision, keys) is not int insert) return;
 
-        var jobs = queue.GetRange(order.From, order.Count);
-        if (jobs.Any(job => job.Option.Key != jobs[0].Option.Key)) return;
-
-        int insert = order.To < order.From ? order.To : order.To - order.Count + 1;
-        queue.RemoveRange(order.From, order.Count);
-        queue.InsertRange(insert, jobs);
+        order.MoveRows(state.Queue, insert);
         state.QueueRevision++;
         if (state.NextCraft is { } next) Bind(world, machine, state, next);
         world.Machines.Touch();
