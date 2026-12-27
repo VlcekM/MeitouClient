@@ -567,7 +567,7 @@ sealed class DebugOverlays(GameHost host)
         var viewProjection = camera.View * camera.Projection(width / (float)Math.Max(height, 1), camera.Near, camera.ViewDistance);
         foreach (var movement in world.Systems.OfType<Simulation.Movement.MovementSystem>())
         {
-            foreach (var (at, radius) in movement.GroupRoutes.Ghosts(world))
+            foreach (var (at, radius) in movement.GroupRoutes.GhostsSnapshot)
             {
                 for (int i = 0; i < sides; i++)
                 {

@@ -229,9 +229,6 @@ static class RouteCheck
     /// <summary>
     /// The loaded map at a place; null: none.
     /// </summary>
-    /// <summary>
-    /// The loaded map at a place; null: none.
-    /// </summary>
     static ZoneNavMesh? MeshAt(NavmeshWalkability nav, Vector3 at)
     {
         var world = nav.World;

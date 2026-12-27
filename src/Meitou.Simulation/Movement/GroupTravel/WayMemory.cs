@@ -60,19 +60,19 @@ sealed class WayMemory(DeadEnds saved)
     readonly HashSet<ZoneCoordinate> _asked = [], _waited = [];
 
     /// <summary>
-    /// The grid with the closed steps barred as last made, and the grid it was made from.
+    /// Cached sparse barred-step masks per cell for <see cref="_barredRadius"/> at <see cref="_barredChanges"/>; null when none are barred.
     /// </summary>
-    ushort[]? _from, _map;
+    Dictionary<int, byte>? _barred;
 
     /// <summary>
-    /// The radius <see cref="_map"/> was made for.
+    /// The radius <see cref="_barred"/> was made for.
     /// </summary>
-    float _mapRadius;
+    float _barredRadius;
 
     /// <summary>
-    /// Counts the changes of what is closed, and those <see cref="_map"/> has in.
+    /// Counts the changes of what is closed, and those <see cref="_barred"/> has in.
     /// </summary>
-    int _changes, _mapChanges = -1;
+    int _changes, _barredChanges = -1;
 
     /// <summary>
     /// Counts the finds of newly closed ground.
@@ -170,8 +170,10 @@ sealed class WayMemory(DeadEnds saved)
     /// </summary>
     public bool Crosses(IReadOnlyList<Vector3> path, float radius)
     {
-        lock (_lock)
-            return Steps(path).Any(s => _closed.TryGetValue(s, out float least) && least <= radius || _looked.ContainsKey(s) && saved.Shuts(s, radius));
+        foreach (int step in Steps(path))
+            if (Closed(step, radius)) return true;
+
+        return false;
     }
 
     /// <summary>
@@ -196,31 +198,41 @@ sealed class WayMemory(DeadEnds saved)
     }
 
     /// <summary>
-    /// The grid with the closed steps barred: this trip's, and the saved ones already looked at.
+    /// The sparse per-cell direction masks of closed steps: this trip's, and the saved ones already looked at. Null when none are closed.
     /// </summary>
-    ushort[] Apply(ushort[] map, float radius)
+    IReadOnlyDictionary<int, byte>? BarredFor(float radius)
     {
+        int changes;
+        int[] lookedKeys;
+        Dictionary<int, byte>? own = null;
         lock (_lock)
         {
-            if (_closed.Count == 0 && _looked.Count == 0 && _seeming.Count == 0) return map;
-            if (ReferenceEquals(_from, map) && _map is not null && _mapRadius == radius && _mapChanges == _changes) return _map;
+            if (_closed.Count == 0 && _looked.Count == 0 && _seeming.Count == 0) return null;
+            if (_barredRadius == radius && _barredChanges == _changes) return _barred;
 
-            var own = (ushort[])map.Clone();
+            changes = _changes;
             foreach (var (step, least) in _closed)
-                if (least <= radius) Bar(own, step);
+                if (least <= radius) Bar(ref own, step);
             foreach (var (step, least) in _seeming)
-                if (least <= radius) Bar(own, step);
-            foreach (int step in _looked.Keys)
-                if (saved.Shuts(step, radius)) Bar(own, step);
-            (_from, _map, _mapRadius, _mapChanges) = (map, own, radius, _changes);
-            return own;
+                if (least <= radius) Bar(ref own, step);
+            lookedKeys = _looked.Count > 0 ? [.. _looked.Keys] : [];
         }
 
-        static void Bar(ushort[] map, int step)
+        foreach (int step in lookedKeys)
+            if (saved.Shuts(step, radius)) Bar(ref own, step);
+
+        lock (_lock)
+            if (_changes == changes) (_barred, _barredRadius, _barredChanges) = (own, radius, changes);
+
+        return own;
+
+        static void Bar(ref Dictionary<int, byte>? map, int step)
         {
+            map ??= [];
             int cell = step / 4, k = step % 4;
-            map[cell] |= (ushort)(1 << k);
-            map[DeadEnds.Next(cell, k)] |= (ushort)(1 << (k + 4));
+            map[cell] = (byte)(map.GetValueOrDefault(cell) | (1 << k));
+            int next = DeadEnds.Next(cell, k);
+            map[next] = (byte)(map.GetValueOrDefault(next) | (1 << (k + 4)));
         }
     }
 
@@ -276,14 +288,24 @@ sealed class WayMemory(DeadEnds saved)
     /// </summary>
     public bool Shut(NavmeshWalkability nav, IReadOnlyList<Vector3> way, float radius, out bool found)
     {
-        bool crosses = found = false;
         int tests = 0;
+        return Shut(nav, way, radius, ref tests, out found);
+    }
+
+    /// <summary>
+    /// As <see cref="Shut(NavmeshWalkability, IReadOnlyList{Vector3}, float, out bool)"/>, sharing the probe count <paramref name="tests"/> across
+    /// calls so one search is bounded by <see cref="MostTests"/>.
+    /// </summary>
+    bool Shut(NavmeshWalkability nav, IReadOnlyList<Vector3> way, float radius, ref int tests, out bool found)
+    {
+        bool crosses = found = false;
         foreach (int step in Steps(way))
         {
             if (!DeadEnds.EndsLoaded(nav, step)) continue;
 
             if (!Closed(step, radius))
             {
+                if (tests >= MostTests) break;
                 if (!CloseIfShut(nav, step, radius, ref tests)) continue;
 
                 found = true;
@@ -301,11 +323,16 @@ sealed class WayMemory(DeadEnds saved)
     /// </summary>
     bool Closed(int step, float radius)
     {
+        bool looked;
         lock (_lock)
         {
-            return _closed.TryGetValue(step, out float least) && least <= radius || _looked.ContainsKey(step) && saved.Shuts(step, radius)
-                || _seeming.TryGetValue(step, out least) && least <= radius;
+            if (_closed.TryGetValue(step, out float least) && least <= radius || _seeming.TryGetValue(step, out least) && least <= radius)
+                return true;
+
+            looked = _looked.ContainsKey(step);
         }
+
+        return looked && saved.Shuts(step, radius);
     }
 
     /// <summary>
@@ -492,15 +519,16 @@ sealed class WayMemory(DeadEnds saved)
         public override List<Vector3> Rough(NavmeshWalkability nav, Vector3 from, Vector3 to, WaterCost water, Func<Vector3, bool>? shut)
         {
             int start = DeadEnds.CellFor(nav, from, radius), goal = DeadEnds.CellFor(nav, to, radius);
+            int tests = 0;
             memory.Settle(nav);
             for (int look = 0; ; look++)
             {
                 // The saved dead ends are left out of the first plan; only those it runs into are looked at.
-                var route = nav.Coarse.Find(start, goal, from, to, water, shut, map => memory.Apply(map, radius));
+                var route = nav.Coarse.Find(start, goal, from, to, water, shut, memory.BarredFor(radius));
                 if (look >= MostLooks) return route;
                 if (memory.Saves && memory.LookAlong(nav, route, radius)) continue;
 
-                memory.Shut(nav, route, radius, out bool more);
+                memory.Shut(nav, route, radius, ref tests, out bool more);
                 if (!more) return route;
             }
         }

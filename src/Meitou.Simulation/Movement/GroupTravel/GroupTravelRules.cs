@@ -69,13 +69,17 @@ public sealed record GroupTravelRules
     /// <summary>
     /// The rules with every number inside its range, for settings read from a file.
     /// </summary>
-    public GroupTravelRules Bounded() => this with
+    public GroupTravelRules Bounded()
     {
-        CheckMetres = Math.Clamp(CheckMetres, MinCheckMetres, MaxCheckMetres),
-        Ghosts = Math.Clamp(Ghosts, MinGhosts, MaxGhosts),
-        SlowFromMetres = Math.Clamp(SlowFromMetres, MinGapMetres, MaxGapMetres),
-        SlowUntilMetres = Math.Clamp(SlowUntilMetres, MinGapMetres, MaxGapMetres),
-        MostSlowdownPercent = Math.Clamp(MostSlowdownPercent, 0, 100),
-        MostSlowdownMetres = Math.Clamp(MostSlowdownMetres, MinMostSlowdownMetres, MaxMostSlowdownMetres),
-    };
+        int slowFrom = Math.Clamp(SlowFromMetres, MinGapMetres, MaxGapMetres);
+        return this with
+        {
+            CheckMetres = Math.Clamp(CheckMetres, MinCheckMetres, MaxCheckMetres),
+            Ghosts = Math.Clamp(Ghosts, MinGhosts, MaxGhosts),
+            SlowFromMetres = slowFrom,
+            SlowUntilMetres = Math.Clamp(SlowUntilMetres, MinGapMetres, slowFrom),
+            MostSlowdownPercent = Math.Clamp(MostSlowdownPercent, 0, 100),
+            MostSlowdownMetres = Math.Clamp(MostSlowdownMetres, MinMostSlowdownMetres, MaxMostSlowdownMetres),
+        };
+    }
 }

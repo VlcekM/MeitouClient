@@ -32,14 +32,26 @@ sealed class GroupPace
     readonly Dictionary<int, float> _caps = [];
 
     /// <summary>
+    /// Scratch set of squads already paced this tick.
+    /// </summary>
+    readonly HashSet<List<RouteGroup>> _seenSquads = new(ReferenceEqualityComparer.Instance);
+
+    /// <summary>
+    /// Scratch list of one squad's groups ordered by remaining distance.
+    /// </summary>
+    readonly List<(float Left, RouteGroup Group)> _squadGroups = [];
+
+    /// <summary>
     /// Works out this tick's caps.
     /// </summary>
     public void Gather(World world, IReadOnlyList<RouteGroup> groups)
     {
         _caps.Clear();
-        if (!world.GroupTravel.WaitsForSlow || !GroupRoutes.Shares(world)) return;
+        if (!world.GroupTravel.WaitsForSlow || !GroupRoutes.Shares(world) || groups.Count == 0) return;
 
-        foreach (var squad in groups.GroupBy(g => g.Squad)) PaceSquad(world, squad);
+        _seenSquads.Clear();
+        foreach (var group in groups)
+            if (_seenSquads.Add(group.Squad)) PaceSquad(world, group.Squad);
     }
 
     /// <summary>
@@ -51,9 +63,9 @@ sealed class GroupPace
     /// The groups of one move order, from the one with the most way left: none goes faster than the one behind it can catch up with, so a slow
     /// member that started too far back to share the others' route is still waited for.
     /// </summary>
-    void PaceSquad(World world, IEnumerable<RouteGroup> squad)
+    void PaceSquad(World world, List<RouteGroup> squad)
     {
-        var groups = new List<(float Left, RouteGroup Group)>();
+        _squadGroups.Clear();
         int members = 0;
         foreach (var group in squad)
         {
@@ -65,18 +77,31 @@ sealed class GroupPace
             float left = group.Way is { } shared
                 ? SharedWay.Length(shared.Points) - group.Line[0].Along + Vector3.Distance(shared.Points[^1] with { Y = 0 }, group.Goal)
                 : Vector3.Distance(world.Characters.Next[last].Position with { Y = 0 }, group.Goal);
-            groups.Add((left, group));
+            _squadGroups.Add((left, group));
         }
 
         // Alone there is nobody to keep to.
         if (members < 2) return;
 
+        _squadGroups.Sort((a, b) => b.Left.CompareTo(a.Left));
         float most = float.MaxValue;
-        foreach (var (_, group) in groups.OrderByDescending(g => g.Left))
+        foreach (var (_, group) in _squadGroups)
         {
             Pace(world.GroupTravel, group, most);
-            most = MathF.Min(most, group.Line.Min(m => m.Top) * GroupSlower);
+            most = MathF.Min(most, SlowestTop(group.Line) * GroupSlower);
         }
+    }
+
+    /// <summary>
+    /// The lowest top speed among a group's paced members.
+    /// </summary>
+    static float SlowestTop(List<(float Along, int Slot, float Top, RouteMember Member)> line)
+    {
+        float slowest = line[0].Top;
+        for (int i = 1; i < line.Count; i++)
+            if (line[i].Top < slowest) slowest = line[i].Top;
+
+        return slowest;
     }
 
     /// <summary>
@@ -102,7 +127,7 @@ sealed class GroupPace
             line.Add((m.Along, slot, hot.MaxSpeed, m));
         }
 
-        line.Sort();
+        line.Sort((a, b) => a.Along != b.Along ? a.Along.CompareTo(b.Along) : a.Slot.CompareTo(b.Slot));
     }
 
     /// <summary>
@@ -118,7 +143,7 @@ sealed class GroupPace
     void Pace(GroupTravelRules rules, RouteGroup group, float most)
     {
         var line = group.Line;
-        float slowest = line.Min(m => m.Top), behind = 0;
+        float slowest = SlowestTop(line), behind = 0;
         for (int i = 0; i < line.Count; i++)
         {
             var (along, slot, top, m) = line[i];

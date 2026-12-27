@@ -163,22 +163,27 @@ sealed class DeadEnds
     public Found Look(NavmeshWalkability nav, int step, float radius, ICollection<ZoneCoordinate> missing)
     {
         var (a, b) = Cells(step);
-        var found = Way(nav, Ground(nav, a), Ground(nav, b), Beside, radius, missing);
+        var (from, to) = (Ground(nav, a), Ground(nav, b));
+        var found = Way(nav, from, to, Beside, radius, missing);
         if (found == Found.Unknown) return found;
         if (found == Found.NoGround) found = Found.Blocked;
 
+        float least;
         lock (_lock)
         {
-            if (!_steps.TryGetValue(step, out float least)) return found;
+            if (!_steps.TryGetValue(step, out least)) return found;
 
             if (found == Found.Open)
             {
                 _steps.Remove(step);
+                return found;
             }
-            else if (least < radius && Way(nav, Ground(nav, a), Ground(nav, b), Beside, least, missing) == Found.Open)
-            {
-                _steps[step] = radius;
-            }
+        }
+
+        if (least < radius && Way(nav, from, to, Beside, least, missing) == Found.Open)
+        {
+            lock (_lock)
+                if (_steps.TryGetValue(step, out float now) && now < radius) _steps[step] = radius;
         }
 
         return found;
@@ -369,9 +374,11 @@ sealed class DeadEnds
     /// </summary>
     static IEnumerable<ZoneCoordinate> Zones(Vector3 middle, float reach)
     {
-        for (int dz = -1; dz <= 1; dz += 2)
-            for (int dx = -1; dx <= 1; dx += 2)
-                if (WorldLayout.ZoneOf(middle.X + dx * reach, middle.Z + dz * reach) is { IsInsideGrid: true } zone) yield return zone;
+        var min = WorldLayout.ZoneOf(middle.X - reach, middle.Z - reach);
+        var max = WorldLayout.ZoneOf(middle.X + reach, middle.Z + reach);
+        for (int z = min.Y; z <= max.Y; z++)
+            for (int x = min.X; x <= max.X; x++)
+                if (new ZoneCoordinate(x, z) is { IsInsideGrid: true } zone) yield return zone;
     }
 
     /// <summary>

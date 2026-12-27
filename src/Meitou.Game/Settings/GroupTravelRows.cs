@@ -38,7 +38,7 @@ sealed class GroupTravelRows(SettingsMenu menu)
             "In Group speed, characters ahead slow down while someone falls behind. "
             + "In the game a slow starter, such as a Garru, is left behind. Only works while Groups keep to one route is on.",
             r => r.WaitsForSlow, (r, on) => r with { WaitsForSlow = on }));
-        if (Rules.WaitsForSlow) PaceDetails(result);
+        if (Rules.SharedRoutes && Rules.WaitsForSlow) PaceDetails(result);
 
         result.Add(Switch("Everyone starts and turns alike",
             "Everyone, animals and other factions included, speeds up and turns as quickly as a human does. "

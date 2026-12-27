@@ -22,9 +22,19 @@ sealed class GroupRoutes(PathService paths)
     readonly List<RouteGroup> _groups = [];
 
     /// <summary>
+    /// Last tick's ghost positions and radii, published for the render thread's debug overlay.
+    /// </summary>
+    volatile (Vector3 At, float Radius)[] _ghostSnapshot = [];
+
+    /// <summary>
     /// The groups under way.
     /// </summary>
     internal IReadOnlyList<RouteGroup> Groups => _groups;
+
+    /// <summary>
+    /// Last tick's ghost positions and radii (safe to read from the render thread).
+    /// </summary>
+    internal (Vector3 At, float Radius)[] GhostsSnapshot => _ghostSnapshot;
 
     /// <summary>
     /// Whether routes are shared in <paramref name="world"/>. Not on a server, whose players' own machines propose routes.
@@ -59,6 +69,7 @@ sealed class GroupRoutes(PathService paths)
         if (!Shares(world))
         {
             nav.GroupZones = [];
+            _ghostSnapshot = [];
             return;
         }
 
@@ -70,6 +81,8 @@ sealed class GroupRoutes(PathService paths)
             GroupNeeds.WatchDeadEnds(paths, world, group);
             RouteRequests.Rejoin(paths, world, group);
         }
+
+        _ghostSnapshot = [.. Ghosts(world)];
 
         if (world.Tick % ZonesAhead.LookTicks == 0)
             nav.GroupZones = ZonesAhead.Of(world.GroupTravel.ChecksAhead ? Fronts(world, nav) : [], _groups.SelectMany(g => g.Memory.Waited));
