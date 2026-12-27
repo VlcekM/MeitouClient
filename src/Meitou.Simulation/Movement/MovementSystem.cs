@@ -1550,11 +1550,29 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
         {
             ClearRoad(cold);
         }
-        if (path.Exact > 1) cold.ProvisionalBlocked = 0;
+        if (LeadsOn(path)) cold.ProvisionalBlocked = 0;
 
         n.PathCursor = Join(walk, n.Position, path.Points[0], cold.Path);
         cold.PathAskAhead = AskAheadFrom(cold.PathStart, cold.Path, cold.PathExact);
         n.Flags |= (ushort)MoveFlags.HasPath;
+    }
+
+    /// <summary>
+    /// Whether <paramref name="path"/> is more than a stride back to the spot the walker was stopped at: it has no provisional part, or its navmesh
+    /// part goes farther than <see cref="ArriveRadius"/> from its start. One pushed about at the nearest point it reaches is given such short ways
+    /// back, which are no way on: its stops count on (<see cref="ProvisionalBlockedLimit"/>).
+    /// </summary>
+    static bool LeadsOn(PathResult path)
+    {
+        if (!path.IsProvisional) return path.Points.Count > 1;
+
+        var start = new Vector2(path.Points[0].X, path.Points[0].Z);
+        for (int i = 1; i < path.Exact && i < path.Points.Count; i++)
+        {
+            if (Vector2.Distance(start, new Vector2(path.Points[i].X, path.Points[i].Z)) > ArriveRadius) return true;
+        }
+
+        return false;
     }
 
     /// <summary>

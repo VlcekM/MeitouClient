@@ -404,6 +404,11 @@ internal sealed class ZoneGeometry
     public string? InteriorOf { get; init; }
 
     /// <summary>
+    /// For an interior mesh: which way each of the building's own doors leads, by the id its painters carry.
+    /// </summary>
+    public Dictionary<string, DoorSide> DoorSides { get; } = [];
+
+    /// <summary>
     /// For an interior clipped at a zone border: no seed keeps nothing (instead of the largest region); the part is kept from the neighbour's border
     /// (<see cref="ZoneKeptClosure"/>).
     /// </summary>

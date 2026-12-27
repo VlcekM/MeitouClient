@@ -26,7 +26,7 @@ needs (an interface layout) stops what needs it from loading; a hidden `tips.txt
 hidden `features.dat` places no map features ([zones](zones.md#datanewlandlandfeaturesdat-mapfeaturefile--layoutexample)).
 The log names each hiding rebind and its mod when the rebinds are read. Not applied: the data and level files, sound banks (`SoundBanks`
 adds them), material and particle scripts (parsed from every resource folder's listing), the blood decal textures (listed from the resource
-index), and a cooked collision file, since Meitou reads the XML beside it. The navigation
+index), and a cooked collision file, which is read from beside its XML. The navigation
 and foliage caches stamp the file read. **Observed:** Heightmap Fix (workshop 3426253797) rebinds `data\newland/land\fullmap.tif` to
 `$(modroot "Heightmap Fix")/fullmap.tif`; enabled, Meitou reads that file (the ground at x -97830, z 85590 stands at about 504 instead of
 2463). `SoundBanks` load before the game's banks ([audio](../audio.md#mod-sound-banks)); the launcher notes both entries.

@@ -386,7 +386,7 @@ public sealed class CharacterCold
     internal int PathAskAhead { get; set; } = int.MaxValue;
 
     /// <summary>
-    /// Times the walker was stopped on the provisional part since a long route last gained a navmesh part
+    /// Times the walker was stopped on the provisional part since a long route last gained a navmesh part of more than a stride
     /// (<see cref="MovementSystem.ProvisionalBlockedLimit"/>).
     /// </summary>
     public int ProvisionalBlocked { get; set; }

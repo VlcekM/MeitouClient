@@ -175,7 +175,7 @@ public sealed partial class MovementSystem
             : cold.PathExact == int.MaxValue ? int.MaxValue
             : added + Math.Max(cold.PathExact - (end + 1), 0);
 
-        if (head.Exact > 1) cold.ProvisionalBlocked = 0;
+        if (LeadsOn(head)) cold.ProvisionalBlocked = 0;
 
         n.PathCursor = Join(walk, n.Position, head.Points[0], cold.Path);
         cold.PathAskAhead = AskAheadFrom(cold.PathStart, cold.Path, cold.PathExact);

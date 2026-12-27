@@ -325,7 +325,9 @@ pose exists only as pinned kinematic bones.
   holds the tail), `flesh_insect.phs`, `cage_beast.phs` and `hu_m_ragdoll_nolimits.phs` one actor each, `beakthing.phs` five; `hu_m_ragdoll`'s has both -1.
 - **Verified** (decompile of AnimationClass slot 10 `FUN_1405b9a10`): the ragdoll object (`FUN_1407e4ed0`) is made only when the character has none and deleted only when its
   part mask becomes 0; a carry request or a set-down adds or removes a bit while the body stays a ragdoll, so the world side stays where the ragdoll began and a carried
-  skimmer's tail stays behind there.
+  skimmer's tail stays behind there. **Observed** (original 1.0.68, #4008's save, a carried cage beast, whose `Bip01 Tail2` is joined to the world): where the carry began it
+  hangs limp and still; walked away from there, it thrashes without end in the arms of a carrier who stands still. A carried Garru (`pack_beast.phs`, no such joint) walked away
+  hangs limp and still. Meitou does the same with the cage beast.
 - Meitou (`RagdollDefinition.WorldJoints`, `RagdollSystem.SideOf`): the world side is a kinematic body with no shape at the character's placement (position and turn) when the
   ragdoll came into the scene, raised with the body by the start lift; it stays through mask changes, freezing and carrying until the ragdoll leaves the scene.
   **Observed** (#1705's save headless with ragdolls, a skimmer knocked out where it slept on a slope): without the joint the free tail started under the ground and its two

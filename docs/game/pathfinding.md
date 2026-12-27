@@ -255,8 +255,11 @@ Every move of the nav agent, the animation-driven one (root motion, mode 3) incl
   struck. In the original (harness, same save and mods) no raider took goal 270, and a Skeleton Bandit on its way in was tracked at (93947,38153)
   outside the wall, (93801,38284) in that gap, then (93839,38329) inside.
 - <a id="wide-walkers"></a>**Wide walkers** (engine choice, `NavAgent.SqueezeRadius`, `NavAdapter.FindPath`): Meitou's portal test reads the edge's
-  length, which the triangulation sets, not the passage's width (but for the [measured portals](#measured-portals)). A walker wider than 4.5 (half `SeedPruner.MinPortalWidth`) that gets no path is asked again at 4.5, so it takes a route that fits it where there is one and
-  every passage the kept mesh holds otherwise. **Observed** (#1367 save, zone 18.35, `probe path --nav`): the neck at the foot of the ramp up to Squin
+  length, which the triangulation sets, not the passage's width (but for the [measured portals](#measured-portals)). A walker wider than 4.5 (half `SeedPruner.MinPortalWidth`) that gets no path, or
+  only the way to the [nearest point](#unreachable-goals) its loaded ground reaches, is asked again at 4.5, so it takes a route that fits it where there is one and
+  every passage the kept mesh holds otherwise. Where 4.5 does not reach the goal either, it keeps the nearest point of its own radius: the two radii end at different points, and a
+  walker that got the 4.5 answer only where it stood at its own nearest point went to and fro between them (**Observed**, `Vanilla729Plain`, 25.33 with zones beside it not loaded:
+  wide walkers between (-28404,8964) and (-28152,8892)). **Observed** (#1367 save, zone 18.35, `probe path --nav`): the neck at the foot of the ramp up to Squin
   beside Bughouse `18.35:11-rebirth-INGAME` (-62208,16555) is 9.2 across from the steep hole's corner to the roof's edge in Meitou's mesh, 9.0 in the
   original's tile. Its edge there is 10.2 in Meitou's mesh (radius 5.0 at most), 13 in the original's. The player's Bonedog (radius 5.9) got no path to
   any goal on the hill above the ramp while radius 4 did.
@@ -893,6 +896,13 @@ build's carry does not cross the link (as a doorless join's), and it needs a por
 player's Small Shack in 25.34 whose doorway lies on the border with 25.35, its porch ramp reaching the ground only in 25.35): with this step paths
 lead in, out and to the back room with the door open, and none with it locked; without it the door joins nothing and no path leads in or out. The step links no door in
 the 18 zones this section names (`meitou-tools navmesh --verbose`, plain install).
+When still nothing links, or the door's links together met the ground under a portal's width, the passage before the door joins the exterior along the
+hull as a doorless part does (`InteriorJoin.JoinPassage`, within `HullJoinDistance` and over a portal's width): the original's stitch asks for no
+door, only for edges that meet (Generator, "Stitch"). The passage (`DoorPassages`) is the floor on the door's outer side (the side of its outer marker,
+"Gate codes") reached without crossing a door. Floor that also touches the inner side of any door is a room and never joins this way (engine choice:
+a room's floor can lie within 2.5 of the ground behind a thin wall, and the join would lead round the shut door). **Observed** (#4004, Project
+Kathun, zone 16.29): the Small House Style I has
+its door 70 in from the hull's edge, behind an open passage, past the 32 of the approach; without the step the door joins nothing and no path leads in.
 **Door painters** (engine choice): in an interior a door painter that does not reach `DoorHullDepth` (4) into the hull is swept toward the door's inner
 marker, at most `DoorHullReach` (12), until it does (`ZoneGeometryGatherer.ReachIntoHull`; the original shifts its painters 5 along one local axis, Generator below). **Observed** (`meitou-tools navmesh`): Heft's bar, the Outpost s-III `47.16:241-Newwworld-INGAME`, has its
 leaf 2..3 outside the hull; its interior had no door polygons and no join, an island (issue #130), and now paths from the street reach its ramp and
@@ -978,7 +988,7 @@ limited to kept ones, else a door joined to a pruned landing satisfied the door 
 Metal Wallhouse `51.43:1281-Dialogue-INGAME`).
 **Doorless interiors** (engine choice): an intact building with an interior mask and no `doors` (an open doorway) links its interior's open edges
 to the exterior's that run along them within `NavInteriors.HullJoinDistance` (2.5; both are cut on the hull's line); ruins likewise ("Ruin joins").
-A building with doors also hull-joins any walkable interior component unreachable from its door polygons over edges at least `SeedPruner.MinPortalWidth` (9) wide (engine choice: supports buildings that combine a doored room with a separate doorless room or open porch inside one trigger hull while leaving doored components and narrow pockets untouched; `--compare-interiors` across 20.32, 14.5, 47.16, 50.24, 21.42, 38.29, 7.30 and 33.29 unchanged).
+A building with doors also hull-joins any walkable interior component unreachable from its door polygons over edges at least `SeedPruner.MinPortalWidth` (9) wide (engine choice: supports buildings that combine a doored room with a separate doorless room or open porch inside one trigger hull while leaving the rooms behind doors and narrow pockets untouched; of a component with a door only the passage before it can join, "Door joins"; `--compare-interiors` across 20.32, 14.5, 47.16, 50.24, 21.42, 38.29, 7.30 and 33.29 unchanged).
 **Observed** (zone 7.30, Hive Village, `meitou-tools navmesh`, issue #71): the Hive Commune Huts had no door join, so no path from the street
 reached their floors; with it all five in 7.30 (and `48-` with 7.31 loaded) are reached and left through the hut's doorway; no join in 20.32, 21.32,
 18.35, 19.29, 24.27, 9 in 10.31 (Hive Commune Huts). Joined edges may lie up to 6 apart (`NavInteriors.JoinDistance`), so an A* portal across a link takes the overlap with that gap. **Observed** (zone 21.31,
@@ -1200,6 +1210,10 @@ a door shut for paths at run time, `NavDoors`, on the only way) gets no path (`P
 goal's snap: nothing walks at it. Only proven unreachable ground counts: where both the walker's ground and the goal polygon's (within its zone) have
 an unlinked edge on a border to a zone not loaded, the walker gets the path to the nearest point and the goal after it provisionally, those zones are
 asked for and the walker asks again once they are live (`NavFrontier`, `NavmeshWalkability.StreamsZones`; engine choice: the original has every tile).
+A walker that stands at the nearest point already gets the same answer from where it stands; without it, a player's order was dropped there (**Observed**, `Vanilla729Plain`,
+(-28153,8890), 1,400 short of the goal). Such an answer is not remembered, so each asking (every 5 s for one stopped there) searches all of the walker's
+ground, on a path thread: 3 to 6 ms at radius 4, 6 to 12 ms for a wider walker, whose two radii are both asked (**Observed** there, about half a minute until
+the zones were live).
 **Observed** (#1421 save, Meitou's mesh): a hilltop at (-15074, 69100) in 28.46 joins the ground below only through 28.47; with 28.47 not loaded a move
 order to it was dropped at once, or on asking again when 28.46 went live mid-walk. The original's tiles join it to the ground round it in one
 component (scratch probe over `tile26..30.43..48.hkt`, faces joined by shared edges). **Observed** (original 1.0.68, issue #560's save with Universal Wasteland Expansion, a move order to the ramp
@@ -1724,7 +1738,7 @@ Current Recast parameters are authoritative in `NavBuildSettings`, `ZoneGeometry
 [simulation.md](../simulation.md). They are Meitou choices, not original-game constants.
 **Observed** original start snap500 Havok units and goal snap about30 Kenshi units;
 Meitou uses60/30 Kenshi units. Original height/climb1.8/0.5 Havok correspond to18/5 Kenshi, width 0.9 to 9 (Meitou radius 4); its stitch
-step/separation 1.0/0.2 to 10/2 (**Verified**, Generator); Meitou's interior joins use height 12 and gaps 6 (doors), 2.5 (doorless hulls), 5 (ruins);
+step/separation 1.0/0.2 to 10/2 (**Verified**, Generator); Meitou's interior joins use height 12 and gaps 6 (doors), 2.5 (doorless hulls, passages before doors), 5 (ruins);
 its kept set stops at exterior edges under 9 (`SeedPruner.MinPortalWidth`, an engine choice, not the original's `minCharacterWidth` BLOCK_EDGES; "Narrow
 portals").
 ## Expression reference

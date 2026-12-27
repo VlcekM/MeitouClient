@@ -122,9 +122,10 @@
 
   <!-- The build's tag and commit (BuildVersion). The tag is an assembly attribute. The commit read from git goes into a file beside the
        assembly instead: as an attribute it changed the generated AssemblyInfo, so every commit recompiled the game and all that references it.
-       A commit given on the command line (BuildGitCommit: the release scripts, source archives) is constant, and stays an attribute. -->
+       A commit given on the command line (BuildGitCommit: the release scripts, source archives) is constant, and stays an attribute.
+       Its length is fixed (9, as in package-release.ps1): git shortens it further in a shallow clone, and a server compares it with its players'. -->
   <Target Name="ReadBuildRevision" BeforeTargets="GetAssemblyAttributes;AssignTargetPaths">
-    <Exec Command="git rev-parse --short HEAD" WorkingDirectory="$(MSBuildProjectDirectory)"
+    <Exec Command="git rev-parse --short=9 HEAD" WorkingDirectory="$(MSBuildProjectDirectory)"
           ConsoleToMSBuild="true" IgnoreExitCode="true" IgnoreStandardErrorWarningFormat="true"
           StandardOutputImportance="Low" StandardErrorImportance="Low" Condition="'$(BuildGitCommit)' == ''">
       <Output TaskParameter="ConsoleOutput" ItemName="_BuildGitCommit" />
