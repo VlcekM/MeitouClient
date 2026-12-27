@@ -7,7 +7,8 @@ namespace Meitou.Game.Building;
 /// <summary>
 /// Meitou only (docs/game/buildings-production.md "Town range ring"): draws player town limits as a white ground circle with a 20-unit tall
 /// fading gradient wall in build mode and while hovering the town panel when <see cref="PlayerInterface.ShowTownLimits"/> is on (or as the
-/// red band while holding a building when it is off); nearby roads (with red clearance strips when <c>--no-road-building</c> is active) are
+/// red band while holding a building when it is off). With limits on, nearby foreign clan build limits appear in red. Nearby roads
+/// (with red clearance strips when <c>--no-road-building</c> is active) are
 /// drawn whenever the player turns on the world-roads overlay (<see cref="PlayerInterface.ShowWorldRoads"/>), turns on build mode's Roads
 /// toggle (<see cref="BuildMode.ShowRoads"/>) while in build mode, or holds an exterior building under <c>--no-road-building</c>. Drawn by
 /// <see cref="Rendering.Overlays.NavmeshOverlayRenderer"/> (<c>WorldGpu.TownRangeOverlay</c>); rebuilt only when the shown towns, road rule or
@@ -28,9 +29,9 @@ sealed class TownRangeRing(GameHost host)
     const float LimitBandWidth = 6, LimitWallHeight = 20;
 
     /// <summary>
-    /// Coarse camera-cell size and view half-extent (X/Z) used when drawing nearby road no-build corridors in build mode.
+    /// Camera cell size for road ribbons and the view extent for nearby roads and foreign outpost limits.
     /// </summary>
-    const float RoadCell = 500, RoadViewExtent = 5000;
+    const float RoadCell = 500, ViewExtent = 5000;
 
     /// <summary>
     /// The longest segment of the circle.
@@ -72,8 +73,7 @@ sealed class TownRangeRing(GameHost host)
     (bool Active, float Margin, int CellX, int CellZ) _shownRoads;
 
     /// <summary>
-    /// Once a frame: shows white town limit walls in build mode and while hovering the town panel when enabled, red outpost bands while holding a
-    /// building when disabled, and nearby road overlays when enabled, rebuilding when towns, margin or coarse camera cell changed.
+    /// Once a frame, refresh the town and road overlays when the shown boundaries, margin or coarse road camera cell change.
     /// </summary>
     internal void Update()
     {
@@ -86,17 +86,14 @@ sealed class TownRangeRing(GameHost host)
 
         bool buildMode = host.Player.Build.BuildModeOn;
         var current = buildMode ? host.Player.Build.CurrentBuilding() : null;
+        var target = host.Session.Camera.Current.Target;
         bool showLimits = host.Player.ShowTownLimits;
         var limitTowns = showLimits ? LimitTowns(buildMode) : [];
-        var redTowns = !showLimits && current is not null ? PlayerTowns() : [];
+        var redTowns = RedTowns(current, target, buildMode);
 
         var roads = host.PopData?.Roads ?? host.Nav.Walkability.Roads;
         bool noRoadBuilding = host.Session.CurrentSnapshot.Rules.NoRoadBuilding;
-        bool showRoads = roads is not null
-            && (host.Player.ShowWorldRoads
-                || (buildMode
-                    && (host.Player.Build.ShowRoads
-                        || (current is not null && noRoadBuilding && PlacementRules.BlocksRoad(current, inOwnedBuilding: false)))));
+        bool showRoads = roads is not null && ShowRoads(current, buildMode, noRoadBuilding);
         if (limitTowns.Length == 0 && redTowns.Length == 0 && !showRoads)
         {
             Hide(overlay);
@@ -104,7 +101,6 @@ sealed class TownRangeRing(GameHost host)
         }
 
         float margin = noRoadBuilding ? PlacementRules.RoadBlockMargin : 0f;
-        var target = host.Session.Camera.Current.Target;
         var roadKey = showRoads
             ? (true, margin, (int)MathF.Floor(target.X / RoadCell), (int)MathF.Floor(target.Z / RoadCell))
             : default;
@@ -125,6 +121,13 @@ sealed class TownRangeRing(GameHost host)
         var (origin, fill, edges) = Geometry(limitTowns, redTowns, showRoads ? roads : null, margin, target);
         overlay.SetMesh(origin, fill, edges);
     }
+
+    /// <summary>
+    /// Either road toggle can show roads. A building subject to road clearance also shows them while held.
+    /// </summary>
+    bool ShowRoads(BuildingBuildData? current, bool buildMode, bool noRoadBuilding) =>
+        host.Player.ShowWorldRoads || buildMode && (host.Player.Build.ShowRoads
+            || current is not null && noRoadBuilding && PlacementRules.BlocksRoad(current, inOwnedBuilding: false));
 
     /// <summary>
     /// Hides the overlay and clears cached state.
@@ -155,6 +158,38 @@ sealed class TownRangeRing(GameHost host)
         if (hovered is not { Radius: > 0 } || towns.Any(t => t.Number == hovered.Number)) return towns;
 
         return [.. towns, (hovered.Number, hovered.Position, hovered.Radius)];
+    }
+
+    /// <summary>
+    /// With limits enabled, show the selected building's clearance from nearby clan outposts. An ally's white ring already marks the inner
+    /// boundary of its buffer. With limits disabled keep the original band around usable towns.
+    /// </summary>
+    (int Number, Vector3 Position, float Radius)[] RedTowns(BuildingBuildData? building, Vector3 target, bool buildMode)
+    {
+        if (!buildMode) return [];
+        if (!host.Player.ShowTownLimits) return building is null ? [] : PlayerTowns();
+
+        var snapshot = host.Session.CurrentSnapshot;
+        if (snapshot.Viewer.Mode != Simulation.Player.PlayerMode.FreeClans) return [];
+
+        var build = host.Player.Build;
+        building ??= build.Gizmo.TargetInfo(build)?.Data;
+        if (building is null) return [];
+
+        List<(int, Vector3, float)> rings = [];
+        foreach (var town in snapshot.Outposts)
+        {
+            if (town.Twin || town.Owner == snapshot.Viewer.Faction || town.Radius <= 0) continue;
+
+            float radius = PlacementRules.ClanBlockRadius(town.Radius, building.CreatesPlayerTown);
+            float distance = Vector2.Distance(new(target.X, target.Z), new(town.Position.X, town.Position.Z));
+            if (MathF.Abs(distance - radius) > ViewExtent) continue;
+            if (radius == town.Radius && Ui.DiplomacySection.CanBuildInOutpost(snapshot, town)) continue;
+
+            rings.Add((town.Number, town.Position, radius));
+        }
+
+        return [.. rings];
     }
 
     /// <summary>
@@ -195,8 +230,8 @@ sealed class TownRangeRing(GameHost host)
         if (roads is not null)
         {
             RoadOverlayGeometry.Append(roads, host.Nav!.Walkability.TerrainHeight,
-                cameraTarget.X - RoadViewExtent, cameraTarget.Z - RoadViewExtent,
-                cameraTarget.X + RoadViewExtent, cameraTarget.Z + RoadViewExtent,
+                cameraTarget.X - ViewExtent, cameraTarget.Z - ViewExtent,
+                cameraTarget.X + ViewExtent, cameraTarget.Z + ViewExtent,
                 Lift, clearanceMargin, ref origin, fill, edges);
         }
 

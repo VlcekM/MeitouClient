@@ -1711,7 +1711,8 @@ Whatever the rules, the characters of players who are not there leave the world 
   `noCameraLeash` (`--no-camera-leash`) frees every client's camera; `forceCameraLeash` (`--force-camera-leash`) forces the leash on.
 - A dedicated server limits building moves: every client's build gizmo moves a building at most half its size, as the *Limit building move
   distance* setting does, which the client shows on and greyed (`WorldRules.LimitBuildingMoves`, protocol 43; the client clamps its drags,
-  the server does not check `MoveBuilding`). `freeBuildingMoves` (`--free-building-moves`) leaves each client to its own setting; a server the
+  the server checks [town limits](game/buildings-production.md#placement) in Clans but leaves move distance to the client).
+  `freeBuildingMoves` (`--free-building-moves`) leaves each client to its own setting; a server the
   Host game window starts (`--stop-with-host`) never limits them.
 - `dyeAllGear` (`--dye-all-gear <off|per-item|on>`, default `per-item` in Clans, `off` in Co-op) sets how extra player gear marked `dont colorise` handles dyes for
   every client (`WorldRules.DyeAllGear`, protocol 80; *Dye all colourable player gear* is shown greyed and tagged "Overridden by host", for the

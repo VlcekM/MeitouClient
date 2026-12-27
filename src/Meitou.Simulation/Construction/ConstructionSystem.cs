@@ -534,9 +534,13 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
         if (world.Buildings.Find(move.Site) is not { LevelPlacement: null } site || site.Owner != faction) return;
         if (site.Destroyed || site.Hibernated || site.Carried is not null || ForeignParent(world, move.Parent, move.Position, faction)) return;
 
-        if (Data(site.Record) is { } moveData && BlockedByRoad(world, moveData, move.Position, move.Parent is not null))
+        bool clans = world.Players.Mode == PlayerMode.FreeClans;
+        var fail = Data(site.Record) is { } data
+            ? GroundBlock(world, data, move.Position, faction, move.Parent is not null, checkTowns: clans)
+            : PlacementFailure.None;
+        if (fail != PlacementFailure.None)
         {
-            world.PostAbout(faction, PlacementRules.Message(PlacementFailure.TooCloseToRoad));
+            world.PostAbout(faction, PlacementRules.Message(fail));
             return;
         }
 
@@ -1145,14 +1149,28 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
     {
         if (allyTown is null && ForeignParent(world, plan.Parent, plan.Position, faction)) return PlacementFailure.NotOwnedBuilding;
 
+        return GroundBlock(world, data, plan.Position, faction, plan.Parent is not null, checkTowns: true);
+    }
+
+    /// <summary>
+    /// The town and road limits shared by new placements and Clans building moves. Other modes keep their road-only move check.
+    /// </summary>
+    PlacementFailure GroundBlock(World world, BuildingBuildData data, Vector3 position, int faction, bool inBuilding, bool checkTowns)
+    {
         // A carrier's open floor may be the player's own wherever it stands (Meitou, Carriers.CarrierSpaces.OpenAt): no town's ground.
-        if (world.CarrierSpaces.OpenAt(plan.Position) is not null) return PlacementFailure.None;
+        if (world.CarrierSpaces.OpenAt(position) is not null) return PlacementFailure.None;
 
-        var at = new Vector2(plan.Position.X, plan.Position.Z);
-        var town = PlacementRules.TownBlock(data, at, TownsWithOutposts(world, faction), PlacingFactionId(world, faction), plan.Parent is not null);
-        if (town != PlacementFailure.None) return town;
+        var at = new Vector2(position.X, position.Z);
+        if (checkTowns)
+        {
+            var town = PlacementRules.TownBlock(data, at, TownsWithOutposts(world, faction), PlacingFactionId(world, faction), inBuilding);
+            if (town != PlacementFailure.None) return town;
+        }
 
-        return BlockedByRoad(world, data, plan.Position, plan.Parent is not null) ? PlacementFailure.TooCloseToRoad : PlacementFailure.None;
+        if (world.Settings.Server?.NoRoadBuilding != true || !PlacementRules.BlocksRoad(data, inBuilding)) return PlacementFailure.None;
+
+        var roads = world.SystemOf<PopulationSystem>()?.Data.Roads;
+        return roads?.TooCloseToRoad(at, PlacementRules.RoadBlockMargin) == true ? PlacementFailure.TooCloseToRoad : PlacementFailure.None;
     }
 
     /// <summary>
@@ -1181,7 +1199,7 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
         foreach (var town in world.Buildings.Towns)
         {
             float distSq = DistanceXzSquared(town.Position, plan.Position);
-            if (distSq >= town.Radius * town.Radius) continue;
+            if (distSq >= town.Radius * town.Radius || world.Buildings.IsTownHibernated(town.Number)) continue;
 
             // The placing faction's own outpost always takes precedence over an overlapping allied outpost.
             if (town.Owner == faction) return null;
@@ -1192,19 +1210,6 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
         }
 
         return best;
-    }
-
-    /// <summary>
-    /// Whether the server's <c>--no-road-building</c> rule blocks <paramref name="data"/> at <paramref name="position"/>.
-    /// </summary>
-    static bool BlockedByRoad(World world, BuildingBuildData data, Vector3 position, bool inOwnedBuilding)
-    {
-        if (world.Settings.Server?.NoRoadBuilding != true) return false;
-        if (!PlacementRules.BlocksRoad(data, inOwnedBuilding)) return false;
-        if (world.CarrierSpaces.OpenAt(position) is not null) return false;
-
-        var roads = world.SystemOf<PopulationSystem>()?.Data.Roads;
-        return roads is not null && roads.TooCloseToRoad(new(position.X, position.Z), PlacementRules.RoadBlockMargin);
     }
 
     /// <summary>
@@ -1231,7 +1236,11 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
             var at = new Vector2(town.Position.X, town.Position.Z);
             bool mine = town.Owner == faction;
             bool allyAllowed = !mine && world.Players.MayBuildInTown(world, town, faction);
-            towns.Add(PlacementTown.Outpost(at, town.Radius, mine) with { AllyAllowed = allyAllowed });
+            towns.Add(PlacementTown.Outpost(at, town.Radius, mine) with
+            {
+                AllyAllowed = allyAllowed,
+                ClanOutpost = world.Players.Mode == PlayerMode.FreeClans && !town.Twin,
+            });
         }
 
         towns.AddRange(_towns);
@@ -1320,7 +1329,7 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
     /// A reassessed town's radius: this much beyond its farthest building, at least <see cref="TownRadiusStart"/>, within [1000, 20000]
     /// (<b>Verified</b>, <c>FUN_1405488f0</c>).
     /// </summary>
-    public const float TownRadiusMargin = 200, TownRadiusStart = 1250, TownRadiusMin = 1000, TownRadiusMax = 20000;
+    public const float TownRadiusMargin = 200, TownRadiusStart = PlacementRules.OutpostStartRadius, TownRadiusMin = 1000, TownRadiusMax = 20000;
 
     /// <summary>
     /// The repair of the NO_TOWN buildings older Meitou saves carry (#1589).

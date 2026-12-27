@@ -77,11 +77,11 @@ sealed class OutpostViews
 
         UpdateLevels(world, active, population);
         var published = _published;
-        if (Same(published, active, power)) return published;
+        if (Same(world, published, active, power)) return published;
 
         var fresh = new OutpostSnapshot[active.Count];
         for (int k = 0; k < fresh.Length; k++)
-            fresh[k] = SnapshotOf(active[k], power);
+            fresh[k] = SnapshotOf(world, active[k], power);
 
         _published = fresh;
         return fresh;
@@ -138,7 +138,7 @@ sealed class OutpostViews
     /// <summary>
     /// The snapshot of town <paramref name="t"/>.
     /// </summary>
-    OutpostSnapshot SnapshotOf(PlayerTown t, Dictionary<int, TownPower> power)
+    OutpostSnapshot SnapshotOf(World world, PlayerTown t, Dictionary<int, TownPower> power)
     {
         var (level, site, counts) = _levels.GetValueOrDefault(t.Number, NoLevel);
         return new(t.Number, t.Name, t.Position, t.Radius, t.Owner, t.Public, power.GetValueOrDefault(t.Number))
@@ -148,19 +148,19 @@ sealed class OutpostViews
             Site = site,
             LevelCounts = counts,
             TradeVisibility = t.TradeVisibility,
-            AllyBuildAccess = t.AllyBuildAccess,
+            AllyBuildAccess = world.Players.BuildAccess(world, t),
         };
     }
 
     /// <summary>
     /// Whether <paramref name="published"/> holds exactly the snapshots <paramref name="towns"/> would give now.
     /// </summary>
-    bool Same(OutpostSnapshot[] published, IReadOnlyList<PlayerTown> towns, Dictionary<int, TownPower> power)
+    bool Same(World world, OutpostSnapshot[] published, IReadOnlyList<PlayerTown> towns, Dictionary<int, TownPower> power)
     {
         if (published.Length != towns.Count) return false;
 
         for (int k = 0; k < published.Length; k++)
-            if (!Matches(published[k], towns[k], power)) return false;
+            if (!Matches(world, published[k], towns[k], power)) return false;
 
         return true;
     }
@@ -168,9 +168,9 @@ sealed class OutpostViews
     /// <summary>
     /// Whether snapshot <paramref name="o"/> is the one town <paramref name="t"/> would give now.
     /// </summary>
-    bool Matches(OutpostSnapshot o, PlayerTown t, Dictionary<int, TownPower> power) =>
+    bool Matches(World world, OutpostSnapshot o, PlayerTown t, Dictionary<int, TownPower> power) =>
         o.Number == t.Number && o.Name == t.Name && o.Position == t.Position && o.Radius == t.Radius && o.Owner == t.Owner && o.Public == t.Public
-        && o.TradeVisibility == t.TradeVisibility && o.AllyBuildAccess == t.AllyBuildAccess && o.Twin == t.Twin
+        && o.TradeVisibility == t.TradeVisibility && o.AllyBuildAccess == world.Players.BuildAccess(world, t) && o.Twin == t.Twin
         && o.Power == power.GetValueOrDefault(t.Number)
         && (o.Level, o.Site, o.LevelCounts) == _levels.GetValueOrDefault(t.Number, NoLevel);
 }

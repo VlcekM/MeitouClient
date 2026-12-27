@@ -330,8 +330,14 @@ shows the first failing message in this order (**Verified** unless marked):
   building it may be built in (ghost `+0x8b`): `FUN_1404dba40` clears the town, so furniture goes into a bought town house.
   Meitou (`PlacementRules.TownBlock`): the level's towns and the outposts made in play (an outpost of another faction counts
   as type 1, the template's); its containing-town lookup reads every town, the original's only those its zone grid lists in
-  the 3 x 3 zones round the ghost. In multiplayer, when the ghost lies strictly inside the player's own nearer outpost's
-  radius, another player faction's wider outpost does not override it via the containing-town check (level towns still block).
+  the 3 x 3 zones round the ghost.
+- **Clans** (Meitou, `PlacementRules.ClanBlockRadius` and `Nearest`). New placements and building moves check active player-built
+  outposts separately from level towns. Strictly inside one or more outposts, the nearest containing centre decides access
+  (first in town order on ties). Own and [permitted allied](../simulation.md#coalitions-and-n-to-n-wars) territory takes precedence over exterior
+  buffers. Outside all outposts, every other clan's outpost blocks a `creates player town` building within
+  `max(2000, radius + 1.5 × min(radius, 1250))` of its centre. This keeps the initial 3125-unit limit and caps the extra clearance
+  at 187.5 m. Other buildings stop at the actual radius. An inaccessible clan outpost cannot mask a level town. Placed town twins
+  keep the level rules. Furniture and nodes in an allowed building keep their exemption.
 - **Building in a building** (**Verified** by decompile, `FUN_1404d69c0`): every footprint node must stand in the same
   building, and that building's owner (Building slot `+0x58`; none means the FACTION `nofac`, "No Faction") is a player
   faction (`+0x250`), or the ghost is not `creates player town` and the building is destroyed (slot `+0x330`, `+0x1a1`,
@@ -637,9 +643,11 @@ It runs once a frame while the held building has sockets, and not at all for any
 ### Town range ring
 
 Meitou only (the original draws no town range): when `Show town limits` is on (default, Interface settings and Meitou UI build mode),
-each player outpost in build mode and the town shown by the hovered bottom-right town panel draw their radius
+each own or permitted allied outpost in build mode and the town shown by the hovered bottom-right town panel draw their radius
 ([centre and radius](#placement), "Centre, radius and placement-time merge") as a white circle on the ground with a 6-unit inward-fading
-ground strip and a 20-unit tall vertical white gradient wall fading to transparent at the top. When `Show town limits` is off, build mode
+ground strip and a 20-unit tall vertical white gradient wall fading to transparent at the top. In Clans, placing or moving a building adds a red band
+at each nearby foreign outpost's [placement limit](#placement) for that building, including the outer buffer of a permitted ally.
+When `Show town limits` is off, build mode
 keeps the red band (10 units wide inside the radius) while holding a building. Both are drawn fainter where the scene hides them
 (`TownRangeRing`, rebuilt when the shown towns change).
 

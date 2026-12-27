@@ -122,6 +122,11 @@ public readonly record struct PlacementTown(TownData Town, Vector2 Position)
     public bool AllyAllowed { get; init; }
 
     /// <summary>
+    /// A player-built outpost in Clans mode. A placed town's twin still uses the level town rules.
+    /// </summary>
+    public bool ClanOutpost { get; init; }
+
+    /// <summary>
     /// Its radius: <see cref="OwnRadius"/>, else the record's.
     /// </summary>
     public float Radius => OwnRadius ?? Town.Radius;
@@ -149,6 +154,11 @@ public static class PlacementRules
     /// The block radius multiple of a building that creates a player town: 2.5 of the town's radius, 1 for ruins and points of interest.
     /// </summary>
     public const float OutpostRadiusFactor = 2.5f;
+
+    /// <summary>
+    /// The minimum radius after an outpost refit. In Clans its exterior clearance stops growing at this size.
+    /// </summary>
+    public const float OutpostStartRadius = 1250;
 
     /// <summary>
     /// How deep in the town containing it a ghost must stand for that town to be its own instead of the nearest (<b>Verified</b>,
@@ -195,7 +205,8 @@ public static class PlacementRules
     /// outpost is free whatever town lies a little farther; other buildings are blocked only within 1 x the radius of the ghost's town. Null towns
     /// have radius 0 and block only a building that creates a player town, within 2000. No town blocks interior furniture or a node standing in a
     /// building it may be built in (<paramref name="inOwnedBuilding"/>, <see cref="MayBuildIn"/>). <see cref="PlacementFailure.NotOwnedBuilding"/>
-    /// (the second text of the first row) is the host's: it needs the building under the ghost.
+    /// (the second text of the first row) is the host's: it needs the building under the ghost. Clans also checks the player-built outposts
+    /// independently of the level towns (<see cref="Nearest"/>).
     /// </summary>
     public static PlacementFailure TownBlock(
         BuildingBuildData building, Vector2 at, IReadOnlyList<PlacementTown> towns, string playerFactionId, bool inOwnedBuilding = false)
@@ -203,7 +214,10 @@ public static class PlacementRules
         ArgumentNullException.ThrowIfNull(building);
         ArgumentNullException.ThrowIfNull(towns);
         if (inOwnedBuilding && (building.IsInteriorFurniture || building.IsNode)) return PlacementFailure.None;
-        if (Nearest(towns, at) is not { } nearest) return PlacementFailure.None;
+
+        var (closest, blocked) = Nearest(towns, at, playerFactionId, building.CreatesPlayerTown);
+        if (blocked) return PlacementFailure.TooCloseToTown;
+        if (closest is not { } nearest) return PlacementFailure.None;
 
         bool lenient = nearest.Town.Type is TownType.Ruins or TownType.PointOfInterest;
         bool close = Vector2.DistanceSquared(at, nearest.Position) < Square(OutpostMinimumDistance);
@@ -221,24 +235,59 @@ public static class PlacementRules
     }
 
     /// <summary>
-    /// The town nearest <paramref name="at"/> by centre, nest markers left out (<c>FUN_140927f10</c>); null when there is none.
+    /// How far another clan's outpost blocks an exterior placement. Town-making buildings keep the starting outpost's clearance from
+    /// the edge even as the town grows. Other buildings stop at the edge itself.
     /// </summary>
-    static PlacementTown? Nearest(IReadOnlyList<PlacementTown> towns, Vector2 at)
+    public static float ClanBlockRadius(float radius, bool createsPlayerTown)
+    {
+        if (!createsPlayerTown) return radius;
+
+        float margin = MathF.Min(radius, OutpostStartRadius) * (OutpostRadiusFactor - 1);
+        return MathF.Max(OutpostMinimumDistance, radius + margin);
+    }
+
+    /// <summary>
+    /// The town nearest by centre for the level check (<c>FUN_140927f10</c>), and the independent Clans decision. Inside overlapping
+    /// outposts the nearest containing centre decides access. Outside them every foreign buffer counts, even behind a nearer town.
+    /// Only a usable clan outpost can stand in for the player's town in the level check.
+    /// </summary>
+    static (PlacementTown? Nearest, bool Blocked) Nearest(
+        IReadOnlyList<PlacementTown> towns, Vector2 at, string playerFactionId, bool createsPlayerTown)
     {
         PlacementTown? best = null;
         float bestDistance = float.MaxValue;
+        float insideDistance = float.MaxValue;
+        bool? deniedInside = null;
+        bool inBuffer = false;
+
         foreach (var town in towns)
         {
             if (town.Town.Type == TownType.NestMarker) continue;
 
             float distance = Vector2.DistanceSquared(at, town.Position);
+            if (town.ClanOutpost)
+            {
+                bool allowed = MayBuildAt(town, at, playerFactionId);
+                if (distance < insideDistance && distance < Square(town.Radius))
+                {
+                    insideDistance = distance;
+                    deniedInside = !allowed;
+                }
+
+                if (!allowed)
+                {
+                    if (distance < Square(ClanBlockRadius(town.Radius, createsPlayerTown))) inBuffer = true;
+                    continue;
+                }
+            }
+
             if (distance >= bestDistance) continue;
 
             best = town;
             bestDistance = distance;
         }
 
-        return best;
+        return (best, deniedInside ?? inBuffer);
     }
 
     /// <summary>
@@ -253,7 +302,7 @@ public static class PlacementRules
         float bestDistance = float.MaxValue;
         foreach (var town in towns)
         {
-            if (town.Town.Type is TownType.Nest or TownType.NestMarker || MayBuildAt(town, at, playerFactionId)) continue;
+            if (town.ClanOutpost || town.Town.Type is TownType.Nest or TownType.NestMarker || MayBuildAt(town, at, playerFactionId)) continue;
             if (skipForeignOutposts && town.OwnRadius is not null) continue;
 
             float distance = Vector2.DistanceSquared(at, town.Position);

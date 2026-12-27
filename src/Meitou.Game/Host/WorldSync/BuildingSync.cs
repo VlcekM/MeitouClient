@@ -488,7 +488,7 @@ sealed class BuildingSync(GameHost host)
     /// </summary>
     (PopulationData? Data, int Player, IReadOnlyList<Simulation.Production.OutpostSnapshot>? Outposts, IReadOnlyList<SiteView>? Sites,
         IReadOnlyList<Simulation.Factions.TreatyView>? Treaties, IReadOnlyList<Simulation.Factions.CoalitionView>? Coalitions,
-        IReadOnlyList<PlacementTown> Towns) _placementTowns = (null, -1, null, null, null, null, []);
+        bool Clans, IReadOnlyList<PlacementTown> Towns) _placementTowns = (null, -1, null, null, null, null, false, []);
 
     /// <summary>
     /// The footprints the player's picks and placement checks read (<see cref="MakeBuildServices"/>); null before they are made.
@@ -607,8 +607,10 @@ sealed class BuildingSync(GameHost host)
         var sites = data is null ? snapshot.Sites : null;
         var treaties = snapshot.Treaties;
         var coalitions = snapshot.Coalitions;
+        bool clans = snapshot.Viewer.Mode == Simulation.Player.PlayerMode.FreeClans;
         bool same = ReferenceEquals(data, _placementTowns.Data)
             && player == _placementTowns.Player
+            && clans == _placementTowns.Clans
             && ReferenceEquals(outposts, _placementTowns.Outposts)
             && ReferenceEquals(sites, _placementTowns.Sites)
             && ReferenceEquals(treaties, _placementTowns.Treaties)
@@ -623,12 +625,13 @@ sealed class BuildingSync(GameHost host)
             towns.Add(PlacementTown.Outpost(new Vector2(outpost.Position.X, outpost.Position.Z), outpost.Radius, mine) with
             {
                 AllyAllowed = allyAllowed,
+                ClanOutpost = clans && !outpost.Twin,
             });
         }
         foreach (var site in data?.Sites ?? []) towns.Add(new PlacementTown(site.Town, new Vector2(site.Position.X, site.Position.Z)));
         if (sites is not null) AddReplicaTowns(towns, sites);
 
-        _placementTowns = (data, player, outposts, sites, treaties, coalitions, towns);
+        _placementTowns = (data, player, outposts, sites, treaties, coalitions, clans, towns);
         return towns;
     }
 

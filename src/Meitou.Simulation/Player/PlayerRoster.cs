@@ -537,16 +537,23 @@ public sealed class PlayerRoster
         || IsPlayed(ownerFaction) && Relations is { } rel && rel.IsTacticalAlly(actorFaction, ownerFaction);
 
     /// <summary>
+    /// Ally access advertised to clients and used for placement. Freezing the owner suspends permission without changing the saved setting.
+    /// </summary>
+    internal Construction.OutpostBuildAccess BuildAccess(World world, Construction.PlayerTown town) =>
+        town.AllyBuildAccess != Construction.OutpostBuildAccess.Off && IsPlayed(town.Owner) && !world.Offline.Frozen(town.Owner)
+            ? town.AllyBuildAccess
+            : Construction.OutpostBuildAccess.Off;
+
+    /// <summary>
     /// Whether faction <paramref name="actorFaction"/> may build inside outpost <paramref name="town"/>: its own, or another played human faction's
     /// unfrozen outpost whose <see cref="Construction.PlayerTown.AllyBuildAccess"/> permits permanent treaty allies or coalition mates.
     /// </summary>
     internal bool MayBuildInTown(World world, Construction.PlayerTown town, int actorFaction)
     {
         if (town.Owner == actorFaction) return true;
-        if (town.AllyBuildAccess == Construction.OutpostBuildAccess.Off) return false;
-        if (!IsPlayed(town.Owner) || world.Offline.Frozen(town.Owner) || Relations is not { } rel) return false;
+        if (Relations is not { } rel) return false;
 
-        return town.AllyBuildAccess switch
+        return BuildAccess(world, town) switch
         {
             Construction.OutpostBuildAccess.Ally => rel.Treaty(actorFaction, town.Owner) == Data.Gameplay.FactionTreaty.Allied,
             Construction.OutpostBuildAccess.Coalition => rel.IsTacticalAlly(actorFaction, town.Owner),
