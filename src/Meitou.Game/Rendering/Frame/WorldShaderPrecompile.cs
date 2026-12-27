@@ -102,6 +102,7 @@ static class WorldShaderPrecompile
             native.Add((fvs, FoliageShaders.MeshFragmentNative(true, false, groundBlend: false, lighting)));
             native.Add((fvs, FoliageShaders.MeshPrepassNative(false)));
             native.Add((fvs, FoliageShaders.MeshPrepassNative(true)));
+            native.Add((FoliageShaders.MeshDepthVertexNative(), FoliageShaders.MeshDepthNative()));
             if (fb)
             {
                 native.Add((fvs, FoliageShaders.MeshFragmentNative(false, true, groundBlend: false, lighting)));

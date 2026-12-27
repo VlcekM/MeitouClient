@@ -376,7 +376,7 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
         }
         _nativeFrame = new NativeFrame(gpu);
         _colour = new FoliageColourPrograms(gpu, _nativeFrame, _feedback);
-        _depthMesh = new ReflectedProgram(gpu, _nativeFrame, FoliageShaders.MeshVertexNative(), FoliageShaders.MeshDepthNative(),
+        _depthMesh = new ReflectedProgram(gpu, _nativeFrame, FoliageShaders.MeshDepthVertexNative(), FoliageShaders.MeshDepthNative(),
             "foliage mesh depth", FoliageShaders.InstanceLocation);
         _prepassMesh = new ReflectedProgram(gpu, _nativeFrame, FoliageShaders.MeshVertexNative(), FoliageShaders.MeshPrepassNative(),
             "foliage mesh prepass", FoliageShaders.InstanceLocation);
@@ -3391,6 +3391,17 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
     bool[] _gpuBatchShown = new bool[64];
 
     /// <summary>
+    /// World-space distance beyond which <c>groundBlendSurface</c> in <see cref="Shaders.MeshFragment"/> early-outs to zero (3600 units).
+    /// </summary>
+    const float GroundBlendMaxDistance = 3600f;
+
+    /// <summary>
+    /// Per mesh batch of the work list: minimum 3D AABB distance from the eye across frustum-intersecting groups in the batch (<see cref="ShowBatches"/>),
+    /// <see cref="float.PositiveInfinity"/> when none.
+    /// </summary>
+    float[] _gpuBatchNearDist = new float[64];
+
+    /// <summary>
     /// Whether the mesh is drawn as a TERRAIN-mode rock (a terrain material, with textures on).
     /// </summary>
     static bool IsRock(FoliageMeshAsset a, WorldRenderOptions options) => a.Terrain && options.Textures;
@@ -3705,13 +3716,32 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
     /// </summary>
     void ShowBatches(Vector3 eye)
     {
-        int n = _gpuOrder.Count + _gpuRockOrder.Count + _gpuImpostorOrder.Count;
-        if (_gpuBatchShown.Length < n) _gpuBatchShown = new bool[n * 2];
+        int meshBatches = _gpuOrder.Count;
+        int n = meshBatches + _gpuRockOrder.Count + _gpuImpostorOrder.Count;
+        if (_gpuBatchShown.Length < n)
+        {
+            _gpuBatchShown = new bool[n * 2];
+            _gpuBatchNearDist = new float[n * 2];
+        }
         Array.Clear(_gpuBatchShown, 0, n);
+        Array.Fill(_gpuBatchNearDist, float.PositiveInfinity, 0, meshBatches);
         var planes = _cullView.Planes;
         foreach (var e in _gpuEntries)
-            if (!_gpuBatchShown[e.Batch] && WorldCamera.Intersects(planes, e.Group.BoundMin, e.Group.BoundMax) && LevelNeeded(e, eye))
-                _gpuBatchShown[e.Batch] = true;
+        {
+            int b = e.Batch;
+            if (!_gpuBatchShown[b])
+            {
+                if (!WorldCamera.Intersects(planes, e.Group.BoundMin, e.Group.BoundMax) || !LevelNeeded(e, eye)) continue;
+                _gpuBatchShown[b] = true;
+                if (b < meshBatches) _gpuBatchNearDist[b] = BoxDistance(e.Group.BoundMin, e.Group.BoundMax, eye);
+            }
+            else if (b < meshBatches)
+            {
+                float d = BoxDistance(e.Group.BoundMin, e.Group.BoundMax, eye);
+                if (d < _gpuBatchNearDist[b] && WorldCamera.Intersects(planes, e.Group.BoundMin, e.Group.BoundMax) && LevelNeeded(e, eye))
+                    _gpuBatchNearDist[b] = d;
+            }
+        }
     }
 
     /// <summary>
@@ -4068,6 +4098,18 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
     readonly List<MeshDraw> _meshDraws = [];
 
     /// <summary>
+    /// Reusable per-(program, cull) index buckets for <see cref="AddMeshDraws"/>'s solid split pass:
+    /// 0 = (NoBlend, Back), 1 = (NoBlend, None), 2 = (Blend, Back), 3 = (Blend, None).
+    /// Preserves original <see cref="_meshDraws"/> indices for indirect <c>ArgsOffset</c>.
+    /// </summary>
+    readonly List<int>[] _solidBuckets = [[], [], [], []];
+
+    /// <summary>
+    /// Reusable per-(program, cull) index buckets for <see cref="AddMeshDraws"/>'s main pass (same bucket order as <see cref="_solidBuckets"/>).
+    /// </summary>
+    readonly List<int>[] _mainBuckets = [[], [], [], []];
+
+    /// <summary>
     /// The mesh segments' recording jobs, reused.
     /// </summary>
     readonly JobPool<MeshJob> _meshJobs = new();
@@ -4102,8 +4144,8 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
             if (gpu && !_gpuBatchShown[b.Index]) continue;   // the GPU cull: no group of the batch can be in view (ShowBatches)
             var a = b.Asset;
             if (_depthPass && a.HasBounds && a.Size < _depthMinSize) continue;   // too small for this cascade's texels
-            AddMesh(a.Main!, a.MainMaterial!, b, options);
-            if (a.Leaves is not null) AddMesh(a.Leaves, a.LeavesMaterial!, b, options);
+            AddMesh(a.Main!, a.MainMaterial!, b, options, gpu);
+            if (a.Leaves is not null) AddMesh(a.Leaves, a.LeavesMaterial!, b, options, gpu);
         }
     }
 
@@ -4111,7 +4153,7 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
     /// Adds a draw per part of <paramref name="mesh"/> for batch <paramref name="b"/>, with its material's textures (none when the options turn
     /// textures off) and cut-out.
     /// </summary>
-    void AddMesh(FoliageGpuMesh mesh, FoliageMaterial m, Batch b, WorldRenderOptions options)
+    void AddMesh(FoliageGpuMesh mesh, FoliageMaterial m, Batch b, WorldRenderOptions options, bool gpu)
     {
         uint diffuse = options.Textures ? IdOf(m.Diffuse) : 0;
         bool textured = diffuse != 0;
@@ -4125,7 +4167,8 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
         bool cut = normal && m.AlphaThreshold > 0;
         bool emissive = textured && normal && m.Emissive;
         uint surface = m.Surface;
-        if (cut || InReflection || !Frame.GroundBandShaders.Enabled) surface |= MeshSurface.NoGroundBlend;
+        if (cut || InReflection || !Frame.GroundBandShaders.Enabled || (gpu && _gpuBatchNearDist[b.Index] > GroundBlendMaxDistance))
+            surface |= MeshSurface.NoGroundBlend;
         else if ((surface & MeshSurface.Foliage) == 0u && b.Asset.HasBounds)
         {
             int code = FoliageBandCode(b.Asset);
@@ -4221,6 +4264,7 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
         int segment = SegmentId(depth ? DepthKind : prepass ? PrepassKind : equal ? EqualKind : ColourKind, p, targets, state);
         var job = _meshJobs.Rent();
         (job.Owner, job.Targets, job.State, job.Program, job.Count) = (this, targets, state, p, 0);
+        job.PerProgramFrameBind = Gpu is not GpuContext;
         if (!depth && !prepass && FeedbackView)
             (job.FeedbackSet, job.FeedbackProgA, job.FeedbackProgB) = (_feedback!.Set, ColourMesh.P.Index, ColourSolidMesh.P.Index);
         else
@@ -4251,13 +4295,10 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
     {
         var (targets, state, segment) = at;
         bool depth = pass == MeshPass.Depth, prepass = pass == MeshPass.Prepass, equal = pass == MeshPass.Equal;
-        int drawIndex = 0;
         NewTextureSegment();
 
         // The constants the GL code set on every draw (Shaders.MeshFragment's uniforms the foliage does not vary).
         var pc = BaseMeshPush(coverage);
-        var sided = CullMode.None;
-        CullMode? side = null;
 
         // The split (EarlyDepth; GPU cull, colour views): the program without the discards draws the fully visible instances of the parts without a
         // cut-out.
@@ -4276,48 +4317,79 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
         var solidNoBlend = ColourSolidMeshNoBlend;
         int solidNoBlendSegment = splitView && !prepass ? SegmentId(SolidNoBlendKind, solidNoBlend.P, targets, state) : 0;
         bool bindFeedback = !job.FeedbackSet.IsNull;
-        foreach (ref readonly var d in CollectionsMarshal.AsSpan(_meshDraws))
+
+        if (splitView)
         {
-            SetDrawPush(ref pc, in d);
-            var want = d.DoubleSided ? sided : state.Cull;
-            bool raster = side != want;
-            side = want;
-            var part = d.Part;
+            for (int b = 0; b < 4; b++) _solidBuckets[b].Clear();
+        }
+        for (int b = 0; b < 4; b++) _mainBuckets[b].Clear();
+
+        var draws = CollectionsMarshal.AsSpan(_meshDraws);
+        for (int i = 0; i < draws.Length; i++)
+        {
+            ref readonly var d = ref draws[i];
             bool noBlend = colourPass && (d.Material.Surface & (MeshSurface.Foliage | MeshSurface.NoGroundBlend)) != 0u;
+            int bucket = (noBlend ? 0 : 2) | (d.DoubleSided ? 1 : 0);
+            if (splitView && d.Material.AlphaThreshold == 0f) _solidBuckets[bucket].Add(i);
+            _mainBuckets[bucket].Add(i);
+        }
+
+        // Pass 1 (splitView only — Prepass & Colour): emit solid early-Z draws grouped by (program, cull) before fading/cut-out draws.
+        if (splitView)
+        {
+            for (int b = 0; b < 4; b++)
+            {
+                if (_solidBuckets[b].Count == 0) continue;
+                bool noBlend = b < 2;
+                var want = (b & 1) != 0 ? CullMode.None : state.Cull;
+                var split2 = noBlend ? (solidNoBlend, solidNoBlendSegment) : (solidMesh, solidSegment);
+                foreach (int i in CollectionsMarshal.AsSpan(_solidBuckets[b]))
+                {
+                    ref readonly var d = ref draws[i];
+                    SetDrawPush(ref pc, in d);
+                    AddSolidDraw(job, in d, in pc, want, split2, (state, targets), (prepass, noBlend, noBlend && bindFeedback), i);
+                }
+            }
+        }
+
+        // Pass 2 (all passes): emit main/fading/cut-out draws grouped by (program, cull), preserving original _meshDraws indices for ArgsOffset.
+        for (int b = 0; b < 4; b++)
+        {
+            if (_mainBuckets[b].Count == 0) continue;
+            bool noBlend = b < 2;
+            var want = (b & 1) != 0 ? CullMode.None : state.Cull;
             var drawMesh = noBlend ? noBlendMesh! : mp;
             int drawSegment = noBlend ? noBlendSegment : segment;
-            ref var n = ref (depth ? ref part.DepthNative
-                : ref (prepass ? ref part.PrepassNative
-                    : ref (noBlend ? ref (equal ? ref part.ColourSolidNoBlendNative : ref part.ColourNoBlendNative)
-                        : ref (equal ? ref part.ColourSolidNative : ref part.ColourNative))));
-            Current(ref n, part, drawMesh);
+            foreach (int i in CollectionsMarshal.AsSpan(_mainBuckets[b]))
+            {
+                ref readonly var d = ref draws[i];
+                SetDrawPush(ref pc, in d);
+                var part = d.Part;
+                ref var n = ref (depth ? ref part.DepthNative
+                    : ref (prepass ? ref part.PrepassNative
+                        : ref (noBlend ? ref (equal ? ref part.ColourSolidNoBlendNative : ref part.ColourNoBlendNative)
+                            : ref (equal ? ref part.ColourSolidNative : ref part.ColourNative))));
+                Current(ref n, part, drawMesh);
 
-            // A part without a cut-out is drawn twice: its fully visible instances (the cull lays them out first) with the solid program, the
-            // dithered ones after them with the full one. A cut-out part keeps its one draw over both (it needs the discard anyway).
-            bool split = splitView && pc.AlphaThreshold == 0f;
-            if (split)
-            {
-                var split2 = noBlend ? (solidNoBlend, solidNoBlendSegment) : (solidMesh, solidSegment);
-                AddSolidDraw(job, in d, in pc, (want, raster), split2, (state, targets), (prepass, noBlend, noBlend && bindFeedback), drawIndex);
-                raster = false;
+                // A part without a cut-out is drawn twice: its fully visible instances (the cull lays them out first) with the solid program, the
+                // dithered ones after them with the full one. A cut-out part keeps its one draw over both (it needs the discard anyway).
+                bool split = splitView && pc.AlphaThreshold == 0f;
+                job.Add(new MeshJob.Draw
+                {
+                    Cull = want,
+                    Pipeline = n.SegA == drawSegment ? n.PipeA!.Value : PipelineFor(ref n, drawMesh, drawSegment, state, targets.Formats, label),
+                    BindFeedback = noBlend && bindFeedback,
+                    Vertices = n.Vertices,
+                    Elements = n.Elements,
+                    Push = pc,
+                    Args = indirect ? _gpuResult.Args : default,
+                    ArgsOffset = _gpuResult.ArgsOffset + (ulong)((split ? 2 * _gpuResult.DrawCount : 0) + i) * 20,
+                    FirstIndex = DrawFirst(part),
+                    IndexCount = DrawCount(part),
+                    Instances = d.Instances,
+                    FirstInstance = d.FirstInstance,
+                });
             }
-            job.Add(new MeshJob.Draw
-            {
-                SetRaster = raster,
-                Cull = want,
-                Pipeline = n.SegA == drawSegment ? n.PipeA!.Value : PipelineFor(ref n, drawMesh, drawSegment, state, targets.Formats, label),
-                BindFeedback = noBlend && bindFeedback,
-                Vertices = n.Vertices,
-                Elements = n.Elements,
-                Push = pc,
-                Args = indirect ? _gpuResult.Args : default,
-                ArgsOffset = _gpuResult.ArgsOffset + (ulong)((split ? 2 * _gpuResult.DrawCount : 0) + drawIndex) * 20,
-                FirstIndex = DrawFirst(part),
-                IndexCount = DrawCount(part),
-                Instances = d.Instances,
-                FirstInstance = d.FirstInstance,
-            });
-            drawIndex++;
         }
     }
 
@@ -4364,14 +4436,13 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
     }
 
     /// <summary>
-    /// The split's first draw of a part without a cut-out: its fully visible instances with the solid program (<paramref name="cull"/>: the side
-    /// culled and whether the raster state is set; <paramref name="solid"/>: the solid program and its segment; <paramref name="kind"/>: the
-    /// prepass, the program without the terrain-object blend, and whether that one binds the feedback set).
+    /// The split's first draw of a part without a cut-out: its fully visible instances with the solid program (<paramref name="want"/>: the side
+    /// culled; <paramref name="solid"/>: the solid program and its segment; <paramref name="kind"/>: the prepass, the program without the
+    /// terrain-object blend, and whether that one binds the feedback set).
     /// </summary>
-    void AddSolidDraw(MeshJob job, in MeshDraw d, in MeshPush pc, (CullMode Want, bool Raster) cull, (ReflectedProgram Mesh, int Segment) solid,
+    void AddSolidDraw(MeshJob job, in MeshDraw d, in MeshPush pc, CullMode want, (ReflectedProgram Mesh, int Segment) solid,
         (DrawState State, PassTargets Targets) at, (bool Prepass, bool NoBlend, bool BindFeedback) kind, int drawIndex)
     {
-        var (want, raster) = cull;
         var (solidMesh, solidSegment) = solid;
         var (state, targets) = at;
         var (prepass, noBlend, bindFeedback) = kind;
@@ -4380,7 +4451,6 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
         Current(ref sn, part, solidMesh);
         job.Add(new MeshJob.Draw
         {
-            SetRaster = raster,
             Cull = want,
             Pipeline = sn.SegA == solidSegment ? sn.PipeA!.Value : PipelineFor(ref sn, solidMesh, solidSegment, state, targets.Formats,
                     prepass ? "foliage mesh prepass solid" : "foliage mesh colour solid"),
@@ -4425,6 +4495,7 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
             // the scene's depth test and write.
             var billboards = _meshJobs.Rent();
             (billboards.Owner, billboards.Targets, billboards.State, billboards.Program, billboards.Count) = (this, targets, sceneState, p, 0);
+            billboards.PerProgramFrameBind = Gpu is not GpuContext;
             (billboards.FeedbackSet, billboards.FeedbackProgA, billboards.FeedbackProgB) = (default, -1, -1);
             billboards.Frame = job.Frame;
             for (int a = 0; a < 4; a++) billboards.Rows[a] = job.Rows[a];
@@ -4444,10 +4515,6 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
         /// </summary>
         public struct Draw
         {
-            /// <summary>
-            /// Whether the draw sets the cull mode (it changed from the draw before).
-            /// </summary>
-            public bool SetRaster;
             /// <summary>
             /// The cull mode it sets.
             /// </summary>
@@ -4515,6 +4582,11 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
         /// </summary>
         public int FeedbackProgA, FeedbackProgB;
         /// <summary>
+        /// Whether set 0 / set 1 frame resources and push constants must be rebound on each program switch (true on Metal, false on Vulkan where
+        /// all <see cref="_nativeFrame"/> programs share compatible set 0, set 1 and 128-byte push-constant layouts).
+        /// </summary>
+        public bool PerProgramFrameBind;
+        /// <summary>
         /// The instance row bindings (locations 7 to 10).
         /// </summary>
         public readonly GpuBufferBinding[] Rows = new GpuBufferBinding[4];
@@ -4546,29 +4618,54 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
             cmd.SetDepth(state.DepthTest, state.DepthWrite, state.Compare);
             cmd.SetDepthBias(state.BiasEnable, state.BiasConstant, state.BiasSlope);
 
-            // Metal packs bindless arguments for each program's active resources.
+            // Vulkan programs from _nativeFrame share Set 0, Set 1 and push-constant layouts (bind once per segment);
+            // Metal packs bindless arguments per program's active resources and rebinds on each program switch.
             GpuProgram boundProgram = default;
             bool frameBound = false;
+            bool feedbackBound = false;
+            CullMode? boundCull = null;
             cmd.BindVertexBuffers(RowLocation, Rows);
             MeshPush last = default;
             bool pushed = false;
             for (int i = 0; i < Count; i++)
             {
                 ref readonly var d = ref Draws[i];
-                if (d.SetRaster) cmd.SetRaster(d.Cull, state.Front);
+                if (boundCull != d.Cull)
+                {
+                    cmd.SetRaster(d.Cull, state.Front);
+                    boundCull = d.Cull;
+                }
                 cmd.BindPipeline(d.Pipeline);
                 var drawProgram = d.Pipeline.Desc.Program;
-                if (!frameBound || drawProgram.Index != boundProgram.Index)
+                bool programChanged = !frameBound || drawProgram.Index != boundProgram.Index;
+                if (!frameBound || (PerProgramFrameBind && programChanged))
                 {
                     NativeFrame.Record(cmd, drawProgram, in Frame);
-                    if (!FeedbackSet.IsNull && (d.BindFeedback || drawProgram.Index == FeedbackProgA || drawProgram.Index == FeedbackProgB))
-                        cmd.BindSets(drawProgram, 2, [FeedbackSet], []);
+                    feedbackBound = false;
+                    pushed = false;
+                }
+                if (programChanged)
+                {
+                    bool wantsFeedback = !FeedbackSet.IsNull
+                        && (d.BindFeedback || drawProgram.Index == FeedbackProgA || drawProgram.Index == FeedbackProgB);
+                    if (wantsFeedback)
+                    {
+                        if (!feedbackBound)
+                        {
+                            cmd.BindSets(drawProgram, 2, [FeedbackSet], []);
+                            feedbackBound = true;
+                        }
+                    }
+                    else
+                    {
+                        feedbackBound = false;
+                    }
                     boundProgram = drawProgram;
                     frameBound = true;
                 }
                 if (d.Vertices.Length > 0) cmd.BindVertexBuffers(0, d.Vertices);
                 cmd.BindIndexBuffer(d.Elements, IndexKind.U32);
-                PushTo(cmd, Program, in d.Push, ref last, ref pushed);
+                PushTo(cmd, drawProgram, in d.Push, ref last, ref pushed);
                 if (!d.Args.IsNull) cmd.DrawIndexedIndirect(d.Args, d.ArgsOffset, 1);
                 else cmd.DrawIndexed(d.IndexCount, d.Instances, d.FirstIndex, 0, d.FirstInstance);
             }

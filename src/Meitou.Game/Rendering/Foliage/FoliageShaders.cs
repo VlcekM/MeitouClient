@@ -29,41 +29,78 @@ static class FoliageShaders
     public const int InstanceLocation = 7;
 
     /// <summary>
-    /// The shared mesh vertex stage (<see cref="Shaders.MeshVertex"/>) with the model matrix taken from the instance attributes, the fade from row
-    /// 0's w, and an invariant position.
+    /// Dedicated non-skinned instanced foliage vertex stage: reads mesh attributes at locations 0 to 4 and the per-instance model matrix rows at
+    /// locations 7 to 10 (row 0 w carries the distance fade), with <c>invariant gl_Position</c> shared across Prepass, Equal and Colour.
     /// </summary>
-    public static string MeshVertex()
-    {
-        string v = Shaders.MeshVertex;
-        v = Replace(v, @"uniform\s+mat4\s+uModel\s*;", """
-            layout(location = 7) in vec4 aInstance0;
-            layout(location = 8) in vec4 aInstance1;
-            layout(location = 9) in vec4 aInstance2;
-            layout(location = 10) in vec4 aInstance3;
-            out float vFade;
-            out vec3 vWetPos;
-            uniform vec3 uEye;
-            #define uModel mat4(vec4(aInstance0.xyz, 0.0), vec4(aInstance1.xyz, 0.0), vec4(aInstance2.xyz, 0.0), vec4(aInstance3.xyz, 1.0))
-            """, required: true);
-        // invariant: the depth prepass (FoliagePrepass) and the colour pass compile this stage next to different fragment stages, and the colour pass
-        // tests depth EQUAL.
-        v = Replace(v, @"void\s+main\s*\(\s*\)\s*\{", """
-            invariant gl_Position;
-            void main()
-            {
-                vFade = aInstance0.w;
-            """, required: true);
-        // Projected relative to the eye (docs/renderer-native.md "Render origin"): the instance's origin less the eye, exact, where the world
-        // position at tens of thousands of units steps by 0.004 and a swaying leaf near the camera shook with it.
-        v = Replace(v, @"gl_Position\s*=\s*uViewProjection\s*\*\s*p\s*;", """
-                vec4 local = skin * vec4(aPosition, 1.0);
-                // The vertex less the instance's origin, in the world's axes, moved by a few units the origin picks: where the wet world's drops sit
-                // (AtmosphereShaders wetFoliage), the same place on the leaf wherever it sways.
-                vWetPos = mat3(uModel) * local.xyz + fract(aInstance3.xyz * 0.371) * 7.0;
-                gl_Position = uViewProjection * vec4(mat3(uModel) * local.xyz + (aInstance3.xyz - uEye), 1.0);
-            """, required: true);
-        return v;
-    }
+    public static string MeshVertex() => """
+        #version 330 core
+        layout(location = 0) in vec3 aPosition;
+        layout(location = 1) in vec3 aNormal;
+        layout(location = 2) in vec2 aUv;
+        layout(location = 3) in vec4 aTangent;
+        layout(location = 4) in vec4 aColour;
+        layout(location = 7) in vec4 aInstance0;
+        layout(location = 8) in vec4 aInstance1;
+        layout(location = 9) in vec4 aInstance2;
+        layout(location = 10) in vec4 aInstance3;
+
+        uniform mat4 uViewProjection;
+        uniform vec3 uEye;
+
+        out vec3 vWorld;
+        out vec3 vNormal;
+        out vec4 vTangent;
+        out vec2 vUv;
+        out vec4 vColour;
+        out float vFade;
+        out vec3 vWetPos;
+
+        invariant gl_Position;
+        void main()
+        {
+            mat4 uModel = mat4(vec4(aInstance0.xyz, 0.0), vec4(aInstance1.xyz, 0.0), vec4(aInstance2.xyz, 0.0), vec4(aInstance3.xyz, 1.0));
+            mat3 n = mat3(uModel);
+            vec3 rotated = n * aPosition;
+            vWorld = rotated + aInstance3.xyz;
+            vNormal = n * aNormal;
+            vTangent = vec4(n * aTangent.xyz, aTangent.w);
+            vUv = aUv;
+            vColour = aColour;
+            vFade = aInstance0.w;
+            // The vertex less the instance's origin, in the world's axes, moved by a few units the origin picks: where the wet world's drops sit
+            // (AtmosphereShaders wetFoliage), the same place on the leaf wherever it sways.
+            vWetPos = rotated + fract(aInstance3.xyz * 0.371) * 7.0;
+            // Projected relative to the eye (docs/renderer-native.md "Render origin"): the instance's origin less the eye, exact, where the world
+            // position at tens of thousands of units steps by 0.004 and a swaying leaf near the camera shook with it.
+            gl_Position = uViewProjection * vec4(mat3(uModel) * aPosition + (aInstance3.xyz - uEye), 1.0);
+        }
+        """;
+
+    /// <summary>
+    /// Lean instanced foliage depth vertex stage for shadow cascades (<see cref="ShadowShaders.MeshDepthFragment"/> reads only <c>vUv</c>):
+    /// reads only <c>aPosition</c> (location 0), <c>aUv</c> (location 2) and the per-instance rows (locations 7 to 10).
+    /// </summary>
+    public static string MeshDepthVertex() => """
+        #version 330 core
+        layout(location = 0) in vec3 aPosition;
+        layout(location = 2) in vec2 aUv;
+        layout(location = 7) in vec4 aInstance0;
+        layout(location = 8) in vec4 aInstance1;
+        layout(location = 9) in vec4 aInstance2;
+        layout(location = 10) in vec4 aInstance3;
+
+        uniform mat4 uViewProjection;
+        uniform vec3 uEye;
+
+        out vec2 vUv;
+
+        void main()
+        {
+            mat4 uModel = mat4(vec4(aInstance0.xyz, 0.0), vec4(aInstance1.xyz, 0.0), vec4(aInstance2.xyz, 0.0), vec4(aInstance3.xyz, 1.0));
+            vUv = aUv;
+            gl_Position = uViewProjection * vec4(mat3(uModel) * aPosition + (aInstance3.xyz - uEye), 1.0);
+        }
+        """;
 
     /// <summary>
     /// The depth prepass's fragment stage (<see cref="FoliagePrepass"/>): only what decides whether a fragment is seen, no lighting. The fade dither
@@ -485,9 +522,24 @@ static class FoliageShaders
     // ---- the native model (docs/renderer-native.md 3.3, step O): the texts above through NativeShaders.Port, bodies unchanged ----
 
     /// <summary>
+    /// Foliage-specific uniform overrides over <see cref="NativeShaders.MeshMap"/>: foliage meshes are never skinned and never use character head
+    /// maps, so constant-folding both lets the compiler strip dead branches and fetches.
+    /// </summary>
+    static readonly Dictionary<string, string> FoliageOwn = new()
+    {
+        ["uSkinned"] = "false",
+        ["uHasHead"] = "false",
+    };
+
+    /// <summary>
     /// <see cref="MeshVertex"/> in the native model (the shared mesh uniforms on <see cref="MeshPush"/> and <see cref="ViewConstants"/>).
     /// </summary>
     public static string MeshVertexNative() => NativeShaders.Port(MeshVertex());
+
+    /// <summary>
+    /// <see cref="MeshDepthVertex"/> in the native model, for <see cref="MeshDepthNative"/>.
+    /// </summary>
+    public static string MeshDepthVertexNative() => NativeShaders.Port(MeshDepthVertex());
 
     /// <summary>
     /// <see cref="MeshFragment"/> in the native model; the full one (not <paramref name="solid"/>) also has the interior cut
@@ -507,12 +559,12 @@ static class FoliageShaders
         string f = solid ? MeshFragment(true, groundBlend) : InteriorMaskRenderer.WithCut(MeshFragment(false, groundBlend));
         f = LeanLighting.Define(f, lighting);
         if (!groundBlend) f = f.Insert(f.IndexOf('\n') + 1, "#define NO_GROUND_BLEND\n");
-        string native = Gi.GiResolveShaders.WithAlbedo(NativeShaders.Port(f), inShader: !groundBlend);
+        string native = Gi.GiResolveShaders.WithAlbedo(NativeShaders.Port(f, NativeShaders.Map(FoliageOwn)), inShader: !groundBlend);
         return feedback ? TextureFeedback.EnableShader(native, earlyDepth: solid) : native;
     }
 
     /// <summary>
-    /// <see cref="ShadowShaders.MeshDepthFragment"/> in the native model, for <see cref="MeshVertexNative"/>.
+    /// <see cref="ShadowShaders.MeshDepthFragment"/> in the native model, for <see cref="MeshDepthVertexNative"/>.
     /// </summary>
     public static string MeshDepthNative() => NativeShaders.MeshDepthFragment();
 
