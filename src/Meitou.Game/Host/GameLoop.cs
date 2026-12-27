@@ -2265,7 +2265,11 @@ sealed class GameLoop(GameHost host)
             _uiLayer ??= new UiLayer(_display.Context);
             uiTarget = _uiLayer.Clear(size.X, size.Y);
         }
-        else uiTarget = backbuffer;
+        else
+        {
+            _display.Context.EnsureFrame();
+            uiTarget = backbuffer;
+        }
         if (_overlay is not null) _overlay.Target = uiTarget;
         return backbuffer;
     }
