@@ -57,6 +57,8 @@ public sealed unsafe partial class FoliageRenderer
         string? Find(string? n) => n is null ? null : _assets.Find(Path.GetFileName(n.Replace('\\', '/'))) ?? _assets.Find(n);
         if (Find(diffuse) is null || Find(normal) is not { } normalPath) return model;
         var stats = FoliageCardTrimming.Apply(model, normalPath, threshold);
+        foreach (var part in model.Parts)
+            if (part.TrimmedIndices is { Length: >= 9 }) VertexCacheOptimizer.OptimizeIndices(part.TrimmedIndices, part.Vertices.Length);
         lock (Messages) CardTrimStats += stats;
         return model;
     }

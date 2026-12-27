@@ -2317,7 +2317,9 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
         {
             var mesh = OgreMeshReader.ReadFile(path);
             if (weld) OgreMeshWeld.Apply(mesh);
-            return Model.Build(mesh, null);
+            var model = Model.Build(mesh, null);
+            VertexCacheOptimizer.Optimize(model);
+            return model;
         }
         catch (Exception e) when (e is OgreFormatException or EndOfStreamException or IOException or InvalidDataException)
         {
