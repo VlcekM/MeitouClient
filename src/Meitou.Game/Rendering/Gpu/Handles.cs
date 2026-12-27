@@ -72,6 +72,11 @@ public readonly record struct GpuSwizzle(GpuSwizzleComponent R = GpuSwizzleCompo
     /// The red channel in all three, alpha one (a single-channel format).
     /// </summary>
     public static GpuSwizzle RrrOne => new(GpuSwizzleComponent.R, GpuSwizzleComponent.R, GpuSwizzleComponent.R, GpuSwizzleComponent.One);
+
+    /// <summary>
+    /// Red into alpha and green kept (a two-channel BC5 normal map mapped to the shaders' swizzled normal layout: X in alpha, Y in green, Z rebuilt).
+    /// </summary>
+    public static GpuSwizzle RgZeroR => new(GpuSwizzleComponent.R, GpuSwizzleComponent.G, GpuSwizzleComponent.Zero, GpuSwizzleComponent.R);
 }
 
 /// <summary>
