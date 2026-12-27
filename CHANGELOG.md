@@ -5,6 +5,80 @@ notes and refuses to release a version without one: add a `## vX.Y.Z` section be
 `### Category` subheadings (as in `v0.37.0`, e.g. `### Multiplayer`, `### Gameplay and controls`, `### Graphics and loading`) rather
 than inline `Category:` prefixes.
 
+## v0.54.0
+
+### Multiplayer
+
+- Added private in-game admin tickets with optional Discord alerts and a Tinfist moderation relay.
+- Added multiplayer chat channel shortcuts and private whispers.
+- Added an optional separate audio output device for proximity voice chat and a slider to muffle proximity voice across building walls.
+- Added a server join queue UI instead of a full-server error, and a 5-second countdown confirmation before restarting a clan.
+- Capped clan outpost build buffers, resolved overlapping limits and showed nearby build restrictions.
+- Separated pick-up request and faction buttons in the character context menu.
+- Finished Co-op base-game parity, hid Clans UI in Co-op, marked base-game rules, continued hosted games from their own save and showed a clans game's own faction (#3972).
+- Defaulted player-built beds to Ally use access, and kept carried squad mates on the carrier's shoulder when logging off (#4017).
+- Targeted retaliation raids at the clan responsible for a unique NPC's capture or death, and scoped dialogue, campaign conditions, visits and cooldowns to the target clan.
+- Announced raids to every clan defending a base (#3965) and noted when a frozen base's machine cannot be used because its owner is offline (#3934).
+- Allowed visitors to walk out of a house frozen while its owner is offline (#3937).
+- Tightened offline departure threat radius, indoor boundary and carried-enemy checks, and resolved saved carry links before departure.
+- Asked for the server password after a mod switch and carried over an already-typed password (#3994).
+- Tracked active crafting bills across multiplayer queue edits and stopped idle bench operators (#3960).
+- Let customers fill buy orders from their backpack (#3947) and let counter buys and barter trades equip into free weapon and bag slots (#4045).
+
+### Dedicated servers
+
+- Added `--logout-near-enemies` to limit how long a nearby enemy keeps a logged-off character in the world (#4047).
+- Limited server raids, protected offline clans by default and added raid administration and cleanup.
+- Adapted wild patrol spawn clearance on crowded multiplayer servers.
+- Reclaimed houses and removed buildings on permanent ban, and added RCON `rebind` and `clan add` commands for account recovery (#4052).
+- Migrated server tickets, moderation, rule acceptances and chat channels to SQLite.
+- Hardened service proxy trust and resource limits, multiplayer admission and replica event handling.
+- Optimized high-population server ticks, capture, replication encode, AI searches, machine permissions, power sharing (#3961) and failed A* search pruning.
+- Brought back slave traders when respawning vendors (#3979).
+
+### Gameplay, AI and world
+
+- Added replay recording, live rewind, a replay gallery and a Photo Mode card layout (#4071).
+- Kept player groups together during travel with shared routes, waiting for slow members and equal acceleration (#3980).
+- Added optional **Fixes** settings to skip captured leaders when gathering raids (#4000), skip unfitting leftovers when emptying a full bench (#3932) and keep player dogs near their squad obeying Hold (#3935).
+- Built a town's ground before rebuilds so its people and containers appear (#3968), kept walkers at unloaded land borders on their order and stopped long walks from reversing at dead ends (#3848, #3878, #3929, #3949).
+- Gave a replaced town the buildings of its new faction (#3959), gave town house buyers earlier owners' furniture (#3986) and cleared leftover furniture properly (#4083).
+- Listed all owned town houses right after a load (#3867) and took building collision from the compiled file when it differs, joining deep doors (#4004).
+- Scaled tier V defensive walls and gates to match tiers III and IV (#4050).
+- Allowed sparring while carrying a character, fixed hit-reaction stumbles while carrying and stopped crafting XP on empty benches (#4094).
+- Let benches craft every researched weapon model regardless of tech level (#3956), let workers fetch water in town (#3847) and fetch machine inputs before walking empty-handed (#4038).
+- Fixed Stealth KO click bursts (#3719), standing up immediately when stealth turns off (#3877) and treating stray swings that hit you as hostile.
+- Kept squad mates in senses when crowded by enemies (#3950), held characters on Hold until enemies close in (#3995) and stopped guards chasing outside their town (#3985).
+- Fixed bounty guards putting lifted targets back down (#4032), predators failing to flee rising meals (#3948) and animals making sounds while paused (#3915).
+- Fixed freed slaves offering to join while still in danger (#3898) or staying behind without a squad (#3911), kept nest captives on poles on nest rebuild (#3970) and stopped homeless NPCs locking bars (#3962).
+- Opened locked player houses for returning owners while keeping locked-in characters inside, and made characters scream when eaten awake or in a cage (#3886).
+- Fenced wild-squad loot at its real chance at bars past town radius (#3990) and kept slow looping poses playing smoothly between ticks (#3885).
+- Applied F10 **Heal** and **Heal fully** to all selected characters.
+
+### Interface and localisation
+
+- Added interface scaling support to the classic UI (HUD panels, outpost panel, tips and ESC menu) (#4037).
+- Added a **Highlight toggles** setting (#3983) and named items under the cursor without Alt while letting clicks target them (#3987).
+- Always showed own-faction outposts on the map and persisted map filters (#3964).
+- Enlarged Meitou dialogue portraits to match Faithful UI (#3901) and fixed Meitou HUD portrait overlays (#4083).
+- Kept emoji colours in dark-ink UI text such as server announcements and notices, and moved the video memory warning clear of chat channel tabs (#4070).
+- Drew the PAUSED bar and area names in the language's banner font (#3902), translated storage Max Capacity with line wrapping (#3861), showed `[Unique]` on general items only (#3981) and opened the clicked classic tab when earlier tabs are hidden.
+
+### Graphics and performance
+
+- Supported live HDR10 with frame generation and defaulted to FSR 4 on supported cards (#3963).
+- Sped up large battles on CPU and GPU, cut battle tick spikes and reduced low-end GPU shader, render-target and startup VRAM usage.
+- Optimized foliage mesh draws and LODs (#4049), improved impostor transitions and GI shading with per-group impostor toggles (#4039), and optimized TracedSun with GI bounce reuse (#4077).
+- Raised GI TLAS budgets for far objects and large rocks, and fixed a GI foliage crash in large outposts (#4083), fast time-of-day GI artifacts and lamp light/shadow leaks (#4068, #4089).
+- Fixed distant cliff texture pop-in (#4079), stretched puddle reflections on sloped terrain (#4023), cloudy eye rendering (#4057), black meshes with BC5 normal maps (#4089) and terrain blending under simple shading (#3997).
+- Prevented audio mixer starvation on exit.
+
+### Stability and modding
+
+- Disabled hardware-enforced stack protection (CET) on Windows builds so the game starts on older Windows versions (#2928).
+- Preserved unreadable mod save files across subsequent saves (#4072).
+- Released characters held by a code mod when the mod stops (#3971).
+
 ## v0.53.0
 
 ### Multiplayer
