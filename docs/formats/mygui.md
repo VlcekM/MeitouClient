@@ -152,6 +152,8 @@ Sources: the configured Kenshi install's `data/gui/`, the existing
     advances; the 1.25 em line; kerning from the font's `kern`/GPOS pairs (read with
     stb_truetype). A bitmap-only font keeps whole pixels, hinted advances and no kerning. `FontPixels`
     text uses the `Kenshi_StandardFont_Medium` resource's file, so a locale's font.
+    The big banners (`MeitouUiRenderer.DrawBannerText`: PAUSED, the area's name) use `Kenshi_BannerTextFont`'s file, so a locale's too
+    (Russian `Mount.ttf`, Chinese `STXINGKA.TTF`).
   Pre-built glyphs: the `Codes` ranges up to 1024 code points (Faithful), else ASCII and
   Latin-1; the rest on demand. Lines wrap at spaces and between CJK characters.
   A box a player types in keeps every space (`DebugOverlay.WrapEditLines`): those after a word end its line, past the box if they must, and a
