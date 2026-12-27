@@ -218,6 +218,7 @@ internal sealed class PuddleHollow(IGpuContext gpu) : IDisposable
         #define uFineCells pc.cells.zw
         #define uFineBand pc.origin.w
         #define uHasFine true
+        #define FINE_NO_RADIAL
         #define texture(s, uv) textureLod(s, uv, 0.0)
 
         """ + TerrainShaders.HeightCode + """
