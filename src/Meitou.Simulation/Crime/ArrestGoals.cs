@@ -364,8 +364,18 @@ internal sealed class ArrestGoals(ArrestSystem arrests) : IRoundLook<ArrestGoals
             _acting.Remove(slot);
             if (world.Characters.Cold(slot) is { } cold) ArrestSystem.DropStripClip(cold);
 
-            if (act.Lost) _duties!.LostWalk(world, slot, TaskType.HuntBounties, IgnoreKey.Of(act.Target));
-            else _duties!.Done(world, slot, TaskType.HuntBounties);
+            if (act.Lost)
+            {
+                _duties!.LostWalk(world, slot, TaskType.HuntBounties, IgnoreKey.Of(act.Target));
+                continue;
+            }
+
+            _duties!.Done(world, slot, TaskType.HuntBounties);
+
+            // Refresh the carrier's load pick before next tick's think (which runs before TownDutySystem.SlowWorld) so 112/281 is scored live
+            // instead of dropping the body via 69 Putting down.
+            if (act.Work == Work.Lift && world.Characters.Cold(slot)?.Carrying.IsNone == false)
+                arrests.TownDuties(world)?.LookAgain(world, slot);
         }
     }
 

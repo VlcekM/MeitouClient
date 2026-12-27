@@ -8,11 +8,13 @@ using Meitou.Data.Gameplay.Bodies;
 using Meitou.Data.World;
 using Meitou.Simulation;
 using Meitou.Simulation.Aggro;
+using Meitou.Simulation.Ai;
 using Meitou.Simulation.Bodies;
 using Meitou.Simulation.Carrying;
 using Meitou.Simulation.Combat;
 using Meitou.Simulation.Crime;
 using Meitou.Simulation.Factions;
+using Meitou.Simulation.Kidnap;
 using Meitou.Simulation.Locks;
 using Meitou.Simulation.Movement;
 using Meitou.Simulation.Player;
@@ -329,5 +331,74 @@ public class ArrestTests
         world.RunTicks(60);
 
         Assert.True(senses.Enemies > 0);
+    }
+
+    /// <summary>
+    /// After goal 204 finishes lifting a downed bounty, the guard's town picks are refreshed before the next tick's think so 112 FindCageAndPutIn
+    /// is chosen instead of scheduling 69 Putting down for a <c>!47</c> goal like 38 Static guard (#4032).
+    /// </summary>
+    [Fact]
+    public void Bounty_guard_refreshes_cage_pick_after_lift_instead_of_putting_down()
+    {
+        var data = Town();
+        var relations = data.Relations;
+        int city = data.FactionIndex("50-a");
+        var carry = new CarrySystem(BaseGame, BodyOptions.Default, 1) { Relations = relations };
+        var crime = new CrimeSystem(relations);
+        carry.Crimes = crime;
+        var arrest = new ArrestSystem(crime, BaseGame, new ArrestSettings { RecordLog = true }) { Carry = carry };
+        using var population = new PopulationSystem(data);
+        var townDuties = new TownDutySystem(data, population, carry);
+        var ai = new AiSystem(data);
+        var walk = new OpenGroundWalkability((_, _) => 150);
+        using var world = new SimWorld(new WorldSettings { Seed = 31, Threads = 1, PublishSnapshots = false, MinPartitionSize = 1 }, walk,
+            [new PlayerSystem(), ai, new MovementSystem(new PathService(walk, true)), new BodySystem(BaseGame), carry, crime, arrest, townDuties]);
+        world.Fixtures.RegisterSite(world, data, 0);
+
+        var hunt = new AiGoal(new AiTask("h", "hunt", TaskType.HuntBounties, TaskPriority.Urgent, TaskTargetType.Specific,
+                TaskEndEvent.Nothing), 0, 100, 1);
+        var cage = new AiGoal(new AiTask("c", "cage", TaskType.FindCageAndPutIn, TaskPriority.Urgent, TaskTargetType.Specific,
+                TaskEndEvent.Nothing), 0, 100, 1);
+        var guardPost = new AiGoal(new AiTask("g", "guard", TaskType.StandAtGuardNodeHomebuilding, TaskPriority.NonUrgent, TaskTargetType.Specific,
+                TaskEndEvent.Nothing), 0, 100, 1);
+        var package = new AiPackage { Id = "bounty_guard", Name = "bounty_guard", Roles = [[hunt, cage, guardPost], [hunt, cage, guardPost], [], [], []] };
+        var board = new Blackboard([new(0, package)]);
+        board.Update();
+
+        var guardSquad = new Squad { Id = world.Squads.NextId(), TemplateId = "g", Faction = city, Town = 0, Ai = board,
+                HomeCentre = new Vector2(Centre.X, Centre.Z), HomeRadius = 500 };
+        world.Squads.Add(guardSquad);
+        var guardCold = new Combatant { Name = "guard", Strength = 70 }.MakeCold();
+        guardCold.Race = Person;
+        guardCold.Faction = city;
+        guardCold.NpcClass = FundamentalType.LawEnforcement;
+        guardCold.SquadId = guardSquad.Id;
+        var guard = world.Characters.Spawn(new CharacterHot { Position = Centre, Health = 100, MaxSpeed = 60, WalkSpeed = 15 }, guardCold, 0);
+        guardSquad.Members.Add(guard);
+        guardSquad.Leader = guard;
+
+        var playerSquad = new Squad { Id = world.Squads.NextId(), TemplateId = "p", Faction = relations.PlayerFaction };
+        world.Squads.Add(playerSquad);
+        var target = Hero(world, relations, city, playerSquad, new Vector2(0, 10), "bounty", 5000, new Combatant());
+        var targetCold = world.Characters.Cold(target.Slot)!;
+        targetCold.RecentlyWanted = CrimeSystem.RecentlyWantedSeconds;
+        targetCold.Medical!.KnockOut(10000);
+
+        bool lifted = false;
+        for (int i = 0; i < 240 && !lifted; i++)
+        {
+            world.RunTick();
+            lifted = arrest.Log.Any(e => e.Kind == ArrestEventKind.Lifted && e.Target == target);
+        }
+
+        Assert.True(lifted, "guard should finish lifting the downed wanted target");
+        Assert.Equal(target, guardCold.Carrying);
+
+        world.RunTick();
+
+        Assert.Equal(target, guardCold.Carrying);
+        Assert.Equal(TaskType.FindCageAndPutIn, guardCold.Running?.Row);
+        Assert.Equal((byte)CharacterTask.GoTo, world.Characters.Next[guard.Slot].Task);
+        Assert.NotEqual((byte)CharacterTask.PutDown, world.Characters.Next[guard.Slot].Task);
     }
 }
