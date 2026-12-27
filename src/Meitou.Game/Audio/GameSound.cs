@@ -146,10 +146,11 @@ sealed class GameSound(GameHost host)
 
         // The Audio settings' Hear from switch: the listener and every distance limit move to the first selected character's ears; the camera
         // keeps the orientation.
-        var ears = host.Config.HearFromSelected && host.Player.SelectedPosition is { } lead ? lead + Vector3.UnitY * EarHeight : eye;
+        Vector3? selectedFeet = host.Config.HearFromSelected ? host.Player.SelectedPosition : null;
+        var ears = selectedFeet is { } lead ? lead + Vector3.UnitY * EarHeight : eye;
         var up = Vector3.Cross(right, front);
         Audio.SetListener(ears, front, up);
-        host.Player.Voice.Update(Audio, ears, front, up, target, eye, host.Config, host.Input.PushToTalkHeld());
+        host.Player.Voice.Update(Audio, ears, front, up, target, eye, host.Config, host.Input.PushToTalkHeld(), selectedFeet, host.ActiveObjects);
         Audio.SetPaused(host.Session.Simulation.IsPaused);
         var weather = host.ActiveWeather;
         var clock = host.Session.Clock;

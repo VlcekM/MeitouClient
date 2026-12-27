@@ -192,6 +192,11 @@ sealed class UserConfig
     /// Default voice activation threshold (<see cref="VoiceThreshold"/>).
     /// </summary>
     public const float DefaultVoiceThreshold = 0.12f;
+
+    /// <summary>
+    /// Default indoor/outdoor voice muffling strength (<see cref="VoiceInteriorMuffle"/>): 30% (slight muffling across building walls).
+    /// </summary>
+    public const float DefaultVoiceInteriorMuffle = 0.30f;
     /// <summary>
     /// The range and default of <see cref="PlayerTagRange"/>: horizontal units from the viewer's living characters within which another clan's
     /// overhead name tags show in multiplayer (0 hides them).
@@ -1721,6 +1726,11 @@ sealed class UserConfig
     /// </summary>
     [BenchmarkNeutral]
     public float VoiceThreshold { get; set; } = DefaultVoiceThreshold;
+    /// <summary>
+    /// Indoor/outdoor voice muffling strength (0..1 = 0%..100%, default 30%; 0% disables muffling; Audio settings).
+    /// </summary>
+    [BenchmarkNeutral]
+    public float VoiceInteriorMuffle { get; set; } = DefaultVoiceInteriorMuffle;
     /// <summary>
     /// The original's Gameplay options (Gameplay settings); null until first used, then taken from the install's settings.cfg.
     /// </summary>

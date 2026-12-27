@@ -81,7 +81,7 @@ sealed class GamePages(SettingsMenu menu)
     /// <summary>
     /// Proximity voice chat volume, microphone gain and activation threshold sliders, made on first use.
     /// </summary>
-    Slider? _voiceVolume, _voiceMicGain, _voiceThreshold;
+    Slider? _voiceVolume, _voiceMicGain, _voiceThreshold, _voiceInteriorMuffle;
 
     /// <summary>
     /// The audio sliders, made on first use.
@@ -228,6 +228,14 @@ sealed class GamePages(SettingsMenu menu)
         () => menu.Config.VoiceThreshold,
         v => menu.Config.VoiceThreshold = Math.Clamp(MathF.Round(v * 50) / 50, 0, 1),
         "0.00", Text: v => $"{v * 100:0}%", Scale: 100, Step: 0.02f);
+
+    /// <summary>
+    /// Proximity voice indoor/outdoor wall muffling strength slider (0%..100% in 5% steps).
+    /// </summary>
+    Slider VoiceInteriorMuffleSlider => _voiceInteriorMuffle ??= new("Indoor voice muffling", 0, 1,
+        () => menu.Config.VoiceInteriorMuffle,
+        v => menu.Config.VoiceInteriorMuffle = Math.Clamp(MathF.Round(v * 20) / 20, 0, 1),
+        "0.00", Text: v => $"{v * 100:0}%", Scale: 100, Step: 0.05f);
 
     /// <summary>
     /// The corpse flies' range, rounded to 5% and clamped, into the config.
@@ -978,6 +986,9 @@ sealed class GamePages(SettingsMenu menu)
         if (InputDeviceRow() is { } input) result.Add(input);
         if (VoiceOutputDeviceRow() is { } voiceOutput) result.Add(voiceOutput);
         result.Add(new(VoiceVolumeSlider.Label, "Playback volume of other players' proximity voice chat.", Slider: VoiceVolumeSlider, Depth: 1));
+        result.Add(new(VoiceInteriorMuffleSlider.Label,
+            "How much proximity voice chat is muffled across building walls (inside vs outside, or in different buildings). 0%: off.",
+            Slider: VoiceInteriorMuffleSlider, Depth: 1));
         result.Add(new(VoiceMicGainSlider.Label, "Input gain applied to your microphone before transmitting.", Slider: VoiceMicGainSlider, Depth: 1));
         if (menu.Config.VoiceActivation)
         {

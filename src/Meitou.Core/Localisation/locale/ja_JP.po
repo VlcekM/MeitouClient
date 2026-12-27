@@ -10529,6 +10529,12 @@ msgstr "ボイス出力デバイス"
 msgid "Optional separate speakers or headphones for multiplayer proximity voice chat. Same as game: play through the main Output device."
 msgstr "マルチプレイの近接ボイスチャット用の別スピーカーまたはヘッドホン（任意）。ゲームと同じ: メインの出力デバイスから再生。"
 
+msgid "Indoor voice muffling"
+msgstr "屋内の音声こもり"
+
+msgid "How much proximity voice chat is muffled across building walls (inside vs outside, or in different buildings). 0%: off."
+msgstr "建物の壁越し（屋内と屋外、または別の建物同士）に近接ボイスチャットがどの程度こもるか。0%: オフ。"
+
 msgid "On a server: hold to talk on proximity voice chat (Push to talk mode)."
 msgstr "サーバー上: 長押しで近接ボイスチャットに発言します（プッシュ・トゥ・トーク）。"
 

@@ -11339,6 +11339,12 @@ msgstr "语音输出设备"
 msgid "Optional separate speakers or headphones for multiplayer proximity voice chat. Same as game: play through the main Output device."
 msgstr "可选用于多人近距离语音聊天的独立扬声器或耳机。与游戏相同：通过主输出设备播放。"
 
+msgid "Indoor voice muffling"
+msgstr "室内语音隔墙闷音"
+
+msgid "How much proximity voice chat is muffled across building walls (inside vs outside, or in different buildings). 0%: off."
+msgstr "隔着建筑墙壁时（室内与室外，或不同建筑之间）近距离语音聊天的闷音程度。0%：关闭。"
+
 msgid "On a server: hold to talk on proximity voice chat (Push to talk mode)."
 msgstr "在服务器上：按住以在近距离语音聊天中发言（按键说话模式）。"
 

@@ -10533,6 +10533,12 @@ msgstr "Périphérique de sortie vocale"
 msgid "Optional separate speakers or headphones for multiplayer proximity voice chat. Same as game: play through the main Output device."
 msgstr "Haut-parleurs ou casque distincts en option pour le chat vocal de proximité en multijoueur. Identique au jeu : lecture sur le Périphérique de sortie principal."
 
+msgid "Indoor voice muffling"
+msgstr "Assourdissement vocal en intérieur"
+
+msgid "How much proximity voice chat is muffled across building walls (inside vs outside, or in different buildings). 0%: off."
+msgstr "Degré d'assourdissement du chat vocal de proximité à travers les murs des bâtiments (intérieur/extérieur ou bâtiments différents). 0% : désactivé."
+
 msgid "On a server: hold to talk on proximity voice chat (Push to talk mode)."
 msgstr "Sur un serveur : maintenez pour parler dans le chat vocal de proximité (mode appuyer pour parler)."
 

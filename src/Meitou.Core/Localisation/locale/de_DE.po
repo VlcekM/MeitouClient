@@ -10527,6 +10527,12 @@ msgstr "Sprach-Ausgabegerät"
 msgid "Optional separate speakers or headphones for multiplayer proximity voice chat. Same as game: play through the main Output device."
 msgstr "Optionale separate Lautsprecher oder Kopfhörer für den Umgebungs-Sprachchat im Mehrspielermodus. Wie das Spiel: Wiedergabe über das Haupt-Ausgabegerät."
 
+msgid "Indoor voice muffling"
+msgstr "Sprachdämpfung durch Wände"
+
+msgid "How much proximity voice chat is muffled across building walls (inside vs outside, or in different buildings). 0%: off."
+msgstr "Wie stark der Umgebungs-Sprachchat durch Gebäudewände gedämpft wird (drinnen vs. draußen oder verschiedene Gebäude). 0%: aus."
+
 msgid "On a server: hold to talk on proximity voice chat (Push to talk mode)."
 msgstr "Auf einem Server: gedrückt halten, um im Umgebungs-Sprachchat zu sprechen (Push-to-Talk-Modus)."
 

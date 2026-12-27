@@ -10492,6 +10492,12 @@ msgstr "Пристрій виводу голосу"
 msgid "Optional separate speakers or headphones for multiplayer proximity voice chat. Same as game: play through the main Output device."
 msgstr "Необов'язкові окремі динаміки чи навушники для голосового чату поблизу в мережевій грі. Як у грі: відтворювати через основний Пристрій виводу."
 
+msgid "Indoor voice muffling"
+msgstr "Приглушення голосу в будівлях"
+
+msgid "How much proximity voice chat is muffled across building walls (inside vs outside, or in different buildings). 0%: off."
+msgstr "Наскільки приглушується голосовий чат крізь стіни будівель (всередині й зовні або в різних будівлях). 0%: вимк."
+
 msgid "On a server: hold to talk on proximity voice chat (Push to talk mode)."
 msgstr "На сервері: утримуйте, щоб говорити в голосовому чаті поблизу (режим \"Натисни й говори\")."
 
