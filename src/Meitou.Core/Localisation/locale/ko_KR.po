@@ -16479,3 +16479,12 @@ msgstr "관리자에게 문의 •"
 
 msgid "#{1} · {2} · {3}"
 msgstr "#{1} · {2} · {3}"
+
+msgid "Character dormant"
+msgstr "캐릭터 대기 중"
+
+msgid "Your character is dormant while the server rebuilds the navmesh. Please wait."
+msgstr "서버가 내비메시를 다시 생성하는 동안 캐릭터가 대기 상태입니다. 잠시 기다려 주세요."
+
+msgid "Your character is dormant while the navmesh is being built. Please wait."
+msgstr "내비메시를 생성하는 동안 캐릭터가 대기 상태입니다. 잠시 기다려 주세요."

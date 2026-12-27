@@ -1042,8 +1042,9 @@ public static class HubProtocol
     /// Version 143 adds the buildings of replaced towns: <see cref="Locks.RuinedBuilding.Swapped"/>, <see cref="Locks.RuinedBuilding.Gone"/> and
     /// <see cref="Meitou.Data.World.BuildingPlacement.FurnitureOwner"/>.
     /// Version 144 adds private support tickets.
+    /// Version 145 adds the zone-dormant flag (<see cref="CharacterSnapshot.Dormant"/>).
     /// </summary>
-    public const int Version = 144;
+    public const int Version = 145;
 
     /// <summary>
     /// Refusal reason when the server has reached <see cref="Hub.HubSettings.MaxPlayers"/> or its login queue is full.

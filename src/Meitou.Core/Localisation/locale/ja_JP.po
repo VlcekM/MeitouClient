@@ -16479,3 +16479,12 @@ msgstr "管理者に相談 •"
 
 msgid "#{1} · {2} · {3}"
 msgstr "#{1} · {2} · {3}"
+
+msgid "Character dormant"
+msgstr "キャラクター休止中"
+
+msgid "Your character is dormant while the server rebuilds the navmesh. Please wait."
+msgstr "サーバーがナビメッシュを再構築しているため、キャラクターは一時停止しています。しばらくお待ちください。"
+
+msgid "Your character is dormant while the navmesh is being built. Please wait."
+msgstr "ナビメッシュを構築しているため、キャラクターは一時停止しています。しばらくお待ちください。"

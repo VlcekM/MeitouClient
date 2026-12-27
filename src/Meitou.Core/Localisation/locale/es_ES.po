@@ -16487,3 +16487,12 @@ msgstr "Pedir ayuda •"
 
 msgid "#{1} · {2} · {3}"
 msgstr "#{1} · {2} · {3}"
+
+msgid "Character dormant"
+msgstr "Personaje inactivo"
+
+msgid "Your character is dormant while the server rebuilds the navmesh. Please wait."
+msgstr "Tu personaje está inactivo mientras el servidor reconstruye el navmesh. Espera un momento."
+
+msgid "Your character is dormant while the navmesh is being built. Please wait."
+msgstr "Tu personaje está inactivo mientras se construye el navmesh. Espera un momento."

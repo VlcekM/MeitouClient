@@ -1144,6 +1144,12 @@ sealed partial class PlayerInterface
             return;
         }
 
+        if (Ui.Hud.HudBanners.HasDormantCharacter(this))
+        {
+            b.Text["LoadingPanel"] = Ui.Hud.HudBanners.DormantDetail(Session);
+            return;
+        }
+
         b.Hidden.Add("LoadingPanel");
     }
 

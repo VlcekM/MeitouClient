@@ -17277,3 +17277,12 @@ msgstr "联系管理员 •"
 
 msgid "#{1} · {2} · {3}"
 msgstr "#{1} · {2} · {3}"
+
+msgid "Character dormant"
+msgstr "角色已暂停"
+
+msgid "Your character is dormant while the server rebuilds the navmesh. Please wait."
+msgstr "服务器正在重建导航网格，您的角色暂时处于休眠状态，请稍候。"
+
+msgid "Your character is dormant while the navmesh is being built. Please wait."
+msgstr "正在生成导航网格，您的角色暂时处于休眠状态，请稍候。"

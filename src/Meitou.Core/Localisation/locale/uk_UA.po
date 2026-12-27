@@ -16483,3 +16483,12 @@ msgstr "Допомога адміна •"
 
 msgid "#{1} · {2} · {3}"
 msgstr "#{1} · {2} · {3}"
+
+msgid "Character dormant"
+msgstr "Персонаж призупинений"
+
+msgid "Your character is dormant while the server rebuilds the navmesh. Please wait."
+msgstr "Ваш персонаж призупинений, поки сервер перебудовує навмеш. Будь ласка, зачекайте."
+
+msgid "Your character is dormant while the navmesh is being built. Please wait."
+msgstr "Ваш персонаж призупинений, поки будується навмеш. Будь ласка, зачекайте."

@@ -704,6 +704,12 @@ public sealed class CharacterSnapshot
     [SnapshotBucket(SnapshotBucket.Public)]
     public bool IsSquadLeader { get; internal set; }
     /// <summary>
+    /// Whether the character stands in an unloaded zone and is skipped by the simulation until that zone's navmesh and collision are ready
+    /// (<see cref="CharacterHot.Dormant"/>).
+    /// </summary>
+    [SnapshotBucket(SnapshotBucket.Public)]
+    public bool Dormant { get; internal set; }
+    /// <summary>
     /// One of the player's characters, and whether it is selected.
     /// </summary>
     [SnapshotBucket(SnapshotBucket.Public)]
