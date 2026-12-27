@@ -173,7 +173,7 @@ sealed class GameSaves(GameHost host)
 
             _autosaveDue = false;
             host.Config.AutosaveIndex = (host.Config.AutosaveIndex + 1) % QuickSave.AutosaveSlots;
-            host.Config.Save();
+            KeepSaveMarks();
             QuickSaveNow(QuickSave.AutosaveFolder(host.Config.AutosaveIndex));
             return;
         }
@@ -511,9 +511,18 @@ sealed class GameSaves(GameHost host)
             if (notice.Written is not { } folder) continue;
 
             host.Config.ContinueSave = folder;
-            host.Config.Save();
+            KeepSaveMarks();
             host.Modding.TellSaveWritten(folder);
         }
+    }
+
+    /// <summary>
+    /// Writes which save was written last to the settings file; a hosted server writes nothing else there (<see cref="UserConfig.SaveHostedMarks"/>).
+    /// </summary>
+    void KeepSaveMarks()
+    {
+        if (host.GameOptions.StopWithHost) host.Config.SaveHostedMarks();
+        else host.Config.Save();
     }
 
     /// <summary>

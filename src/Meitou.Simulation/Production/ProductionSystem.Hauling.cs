@@ -822,14 +822,19 @@ public sealed partial class ProductionSystem
     }
 
     /// <summary>
-    /// The storage finder's owner test (<c>FUN_14059acd0</c>, <b>Verified</b>): a storage of the character's own faction, or, for one with a human
-    /// faction (<c>FUN_140856bc0</c>, <see cref="Player.PlayerRoster.WithWhom"/>), of that faction. <b>Engine</b>: also a storage marked for public
-    /// use that <paramref name="reach"/> (the faction's Haul to storage, <see cref="Player.PlayerRoster.StoreReachOf"/>) takes.
+    /// The storage finder's owner test (<see cref="FinderOwns"/>). <b>Engine</b>: also a storage marked for public use that
+    /// <paramref name="reach"/> (the faction's Haul to storage, <see cref="Player.PlayerRoster.StoreReachOf"/>) takes.
     /// </summary>
     static bool StoresFor(World world, CharacterCold by, BuildSite storage, Player.StoreReach reach) =>
-        reach.TakesPublic(storage)
-        || storage.Owner == by.Faction
-        || world.Players.IsHuman(storage.Owner) && world.Players.WithWhom(world, by)?.Index == storage.Owner;
+        reach.TakesPublic(storage) || FinderOwns(world, by, storage.Owner);
+
+    /// <summary>
+    /// The storage finder's owner test of a storage or machine alike (<c>FUN_14059acd0</c>, <b>Verified</b>): <paramref name="owner"/> is the
+    /// character's own faction, or, for one with a human faction (<c>FUN_140856bc0</c>, <see cref="Player.PlayerRoster.WithWhom"/>), that faction.
+    /// Safe in parallel phases.
+    /// </summary>
+    internal static bool FinderOwns(World world, CharacterCold by, int owner) =>
+        owner == by.Faction || world.Players.IsHuman(owner) && world.Players.WithWhom(world, by)?.Index == owner;
 
     /// <summary>
     /// Whether two points are within the squared 3D distance the original's storage and fill finders take in the default ROAM_FAR range mode

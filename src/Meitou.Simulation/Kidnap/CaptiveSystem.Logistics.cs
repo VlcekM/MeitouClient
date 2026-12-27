@@ -192,6 +192,12 @@ public sealed partial class CaptiveSystem
         // 173 claims nothing (FUN_1408db510 with the finder limit 0x100): gatherers of any squad may head for the same cage, the first lifts.
         if (unholy && SquadClaimed(world, goals!, asker, cold, f)) return false;
         if (!export && f.Owner != cold.Faction || OccupantSlot(world, f) is not (>= 0 and var s)) return false;
+
+        // FUN_1408db510 asks canIUseThisBuilding of every cage, as for 183 and 260 (ProcessTarget). For 217, whose cages may be another faction's, it
+        // leaves out an enemy's, and a neutral one's in a building that is not public or standing free outside the squad's home town. The original
+        // lets a gatherer who is a slave too use any cage; that is not done here.
+        if (!world.Fixtures.CanUse(world, cold, f)) return false;
+
         c = table.Cold(s)!;
         if (Spared(cold, c)) return false;
 

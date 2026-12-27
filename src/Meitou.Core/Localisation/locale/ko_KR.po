@@ -16066,3 +16066,12 @@ msgstr "정말 확실합니까?"
 
 msgid "Are you really sure you want to restart your clan? This cannot be undone."
 msgstr "정말로 클랜을 다시 시작하시겠습니까? 이 작업은 되돌릴 수 없습니다."
+
+msgid "This is a multiplayer Clans game. Loading it here plays its first faction, not your own, which stays in the save. To go on with your faction, host it from the main menu."
+msgstr "이것은 멀티플레이 클랜 게임입니다. 여기서 불러오면 자신의 세력이 아니라 첫 번째 세력으로 플레이합니다. 자신의 세력은 저장 파일에 남아 있습니다. 자신의 세력으로 계속하려면 메인 메뉴에서 호스트하세요."
+
+msgid "The hosted game could not be saved when its server stopped."
+msgstr "호스트한 게임의 서버가 멈출 때 게임을 저장하지 못했습니다."
+
+msgid "The hosted game could not be saved when its server stopped. Its last save is {1}."
+msgstr "호스트한 게임의 서버가 멈출 때 게임을 저장하지 못했습니다. 마지막 저장은 {1}입니다."

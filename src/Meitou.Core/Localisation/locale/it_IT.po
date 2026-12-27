@@ -16074,3 +16074,12 @@ msgstr "Sei davvero sicuro?"
 
 msgid "Are you really sure you want to restart your clan? This cannot be undone."
 msgstr "Sei davvero sicuro di voler riavviare il tuo clan? Questa azione non può essere annullata."
+
+msgid "This is a multiplayer Clans game. Loading it here plays its first faction, not your own, which stays in the save. To go on with your faction, host it from the main menu."
+msgstr "Questa è una partita multigiocatore a Clan. Caricandola qui giochi con la sua prima fazione e non con la tua, che resta nel salvataggio. Per continuare con la tua fazione, ospitala dal menu principale."
+
+msgid "The hosted game could not be saved when its server stopped."
+msgstr "Non è stato possibile salvare la partita ospitata all'arresto del suo server."
+
+msgid "The hosted game could not be saved when its server stopped. Its last save is {1}."
+msgstr "Non è stato possibile salvare la partita ospitata all'arresto del suo server. Il suo ultimo salvataggio è {1}."

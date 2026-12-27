@@ -16070,3 +16070,12 @@ msgstr "Ви точно впевнені?"
 
 msgid "Are you really sure you want to restart your clan? This cannot be undone."
 msgstr "Ви точно впевнені, що хочете почати клан заново? Цю дію неможливо скасувати."
+
+msgid "This is a multiplayer Clans game. Loading it here plays its first faction, not your own, which stays in the save. To go on with your faction, host it from the main menu."
+msgstr "Це мережева гра кланів. Якщо завантажити її тут, ви гратимете за її першу фракцію, а не за свою; ваша залишається у збереженні. Щоб продовжити за свою фракцію, проведіть цю гру з головного меню."
+
+msgid "The hosted game could not be saved when its server stopped."
+msgstr "Не вдалося зберегти проведену гру під час зупинки її сервера."
+
+msgid "The hosted game could not be saved when its server stopped. Its last save is {1}."
+msgstr "Не вдалося зберегти проведену гру під час зупинки її сервера. Її останнє збереження: {1}."

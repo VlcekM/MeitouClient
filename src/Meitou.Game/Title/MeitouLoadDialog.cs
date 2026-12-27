@@ -499,7 +499,7 @@ internal sealed class MeitouLoadDialog : IDisposable
                 bool hasShot = slot.Writable && SaveCatalog.ScreenshotPath(slot) is not null;
                 try
                 {
-                    var info = SaveCatalog.ReadInfo(slot);
+                    var info = SaveCatalog.ReadInfo(slot, Multiplayer.PlayerKeyFile.KnownIdentity);
                     _metaCache[key] = new CachedMeta(info, null, hasShot);
                 }
                 catch (Exception e) when (SaveCatalog.IsReadError(e))

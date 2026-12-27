@@ -16066,3 +16066,12 @@ msgstr "本当によろしいですか？"
 
 msgid "Are you really sure you want to restart your clan? This cannot be undone."
 msgstr "本当にクランをやり直しますか？この操作は元に戻せません。"
+
+msgid "This is a multiplayer Clans game. Loading it here plays its first faction, not your own, which stays in the save. To go on with your faction, host it from the main menu."
+msgstr "これはマルチプレイのクランのゲームです。ここでロードすると、自分の勢力ではなく最初の勢力でプレイします。自分の勢力はセーブに残っています。自分の勢力で続けるには、メインメニューからホストしてください。"
+
+msgid "The hosted game could not be saved when its server stopped."
+msgstr "ホストしたゲームは、サーバーの停止時にセーブできませんでした。"
+
+msgid "The hosted game could not be saved when its server stopped. Its last save is {1}."
+msgstr "ホストしたゲームは、サーバーの停止時にセーブできませんでした。最後のセーブは{1}です。"

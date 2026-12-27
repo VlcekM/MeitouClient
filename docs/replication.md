@@ -2122,8 +2122,15 @@ Meitou's own, off by default; the server's admin picks a service and pays for it
 - **`--stop-with-host`** (`HostWatchdog`, needs `--listen` and a token): the server ends at once when the host's connection said `Bye` (`HubHost.Left`, an orderly leave:
   Main menu, Exit), when it has been gone 8 seconds (a lost link, a killed game), or when no host came within 3 minutes of listening. First it saves its game
   (`HostedServerStop`) to the hosted save: the save it was last loaded from when that lies in Meitou's save folder (`GameSaves.LoadedFolder`, `SaveCatalog.IsUnder`), else
-  (a new game, an original Kenshi save, which is never written) a new save there, "Hosted game <date time>"; it stops when the write ended, after 60 s without it, and at
-  once when there is nothing to save. The Exit and Main menu confirmations of a hosting game say so (`PlayerInterface.HostsServer`).
+  (a new game, an original Kenshi save, which is never written, an autosave or quicksave, which the next game writes over) a new save there, "Hosted game <date time>"; it
+  stops when the write ended, after 60 s without it, and at once when there is nothing to save. The Exit and Main menu confirmations of a hosting game say so
+  (`PlayerInterface.HostsServer`). Once the server has stopped, the host's game takes its newest save as Continue's and as the Host page's selected row, also after a new
+  game (`ServerSessions.TakeHostedSave`), and a message box on the title says when the server wrote none in the minute before it stopped (not when the host quit the game
+  outright). Of `meitou.user.json` the server writes only which save was written last, for Continue and for the Host page, and the autosave slot
+  (`UserConfig.SaveHostedMarks`): the rest is the host's game's.
+- **A clans game on the title**: the save lists and Continue show the faction, money and members of the clan the player has in the save (its binding to the player's key,
+  `SaveClans.ClanOfPlayer`), else the save's first faction's. Loading such a save without a server plays the first faction, so Load, Import, Continue and the quickload key ask first, unless
+  such a game is already being played that way, and on the title offer to host it (`FrontendScreens.AskToHost`).
 - **Host menu** (`HostMenuWindow`; the game menu's **Host menu**, shown to the host only; the Meitou UI draws it as `MeitouHostMenuWindow`): the mode, the server's saves
   with Save (a name or the quicksave), Load and Import (opening the five carry-over checkboxes), Mutual war, and Players (the players window, "Moderation"). Each button is a `HostRequest` (`Save`, `Load`, `Import`, `SetMode`, `SetMutualWar` and a text; `Import` sends `<name>\n<ImportOptions flags>` via `HubProtocol.ImportRequestText`)
   answered by a `HostResult` (`Ok`, `NotHost`, `BadText`, `NoSuchSave`, `Busy`, `ModeKept`); the saves are the `Query` kind `HostSaves`, answered to the host only. A save name is a

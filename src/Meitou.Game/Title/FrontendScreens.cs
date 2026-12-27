@@ -412,7 +412,7 @@ sealed class FrontendScreens(PlayerInterface player)
 
         try
         {
-            var info = SaveCatalog.ReadInfo(slot);
+            var info = SaveCatalog.ReadInfo(slot, Multiplayer.PlayerKeyFile.KnownIdentity);
             _slotReadable = true;
             _slotInfo = info;
 
@@ -747,7 +747,8 @@ sealed class FrontendScreens(PlayerInterface player)
                 _creditsStart = System.Diagnostics.Stopwatch.GetTimestamp();
                 break;
             case "ContinueButton":
-                if (ContinueSlot is { } last) player.RaiseScreenAction(new("title", "ContinueButton", "load", last.Folder));
+                if (ContinueSlot is { } last)
+                    AskToHost(last, () => player.RaiseScreenAction(new("title", "ContinueButton", "load", last.Folder)));
                 break;
             case "ExitButton":
                 player.Confirm("EXIT", "Are you sure you want to exit?", () => player.RaiseScreenAction(new("menu", "ExitGameButton", "exit")));
@@ -869,7 +870,8 @@ sealed class FrontendScreens(PlayerInterface player)
     /// </summary>
     void ImportSlot(SaveSlot importSlot)
     {
-        void Import() => player.RaiseScreenAction(new("import", "ImportButton", "import", importSlot.Folder));
+        void Import() => AskToHost(importSlot, () => player.RaiseScreenAction(new("import", "ImportButton", "import", importSlot.Folder)),
+            Loc.Mark("IMPORT GAME"), Loc.Mark("Import"));
 
         if (!_slotReadable)
             player.Notice("This save file is invalid", true);   // the original's message box for a save whose row reads ERROR
@@ -893,11 +895,51 @@ sealed class FrontendScreens(PlayerInterface player)
     }
 
     /// <summary>
+    /// Runs <paramref name="load"/>, which plays <paramref name="slot"/> without a server; first asks when that would play another faction than the
+    /// player's own (<see cref="SaveSlotInfo.OwnClan"/>), as its squads and money then look lost: a clans game goes on when it is hosted. A clans
+    /// game already played that way does not ask again. <paramref name="title"/> and <paramref name="yes"/> are the box's title and button.
+    /// </summary>
+    void AskToHost(SaveSlot slot, Action load, string title = "LOAD GAME", string yes = "Load")
+    {
+        if (player.Viewer is { Exists: true, Mode: Simulation.Player.PlayerMode.FreeClans })
+        {
+            load();
+            return;
+        }
+
+        bool ownClan = false;
+        try
+        {
+            ownClan = SaveCatalog.ReadInfo(slot, Multiplayer.PlayerKeyFile.KnownIdentity).OwnClan;
+        }
+        catch (Exception e) when (SaveCatalog.IsReadError(e))
+        {
+            /* the load says what is wrong with it */
+        }
+
+        if (!ownClan)
+        {
+            load();
+            return;
+        }
+
+        player.Confirm(title, "This is a multiplayer Clans game. Loading it here plays its first faction, not your own, "
+            + "which stays in the save. To go on with your faction, host it from the main menu.", load, yes,
+            player.Viewer.Exists ? null : ("Host", () => player.MultiplayerDialog.OpenHost(slot.Folder)));
+    }
+
+    /// <summary>
+    /// The quickload key: the quicksave slot, which a hosted game's quicksave shares, loaded by <paramref name="load"/>.
+    /// </summary>
+    internal void QuickLoad(Action load) =>
+        AskToHost(new(Simulation.Saving.QuickSave.Name, Simulation.Saving.QuickSave.Folder(), default, Writable: true), load);
+
+    /// <summary>
     /// The load window's Load, asking first in play.
     /// </summary>
     void LoadSlot(SaveSlot loadSlot)
     {
-        void Load() => player.RaiseScreenAction(new("load", "LoadButton", "load", loadSlot.Folder));
+        void Load() => AskToHost(loadSlot, () => player.RaiseScreenAction(new("load", "LoadButton", "load", loadSlot.Folder)));
 
         if (player.Viewer.Exists)
             player.Confirm("LOAD GAME", "Load this save? Unsaved progress will be lost.", Load);

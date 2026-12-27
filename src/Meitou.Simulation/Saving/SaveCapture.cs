@@ -2259,7 +2259,8 @@ public static partial class SaveCapture
 
         /// <summary>
         /// A split's <c>separated</c> hand names the parent's saved platoon even before its first unload. Leave a loaded hand alone unless the
-        /// world has a new link, and write a null hand if the parent is gone.
+        /// world has a new link, and write a null hand if the parent is gone. Our own mark says that it was split off all the same
+        /// (<see cref="SavedPlatoon.SplitOffKey"/>), so a freed slave with no squad to go back to still leaves with the area after a load (#3911).
         /// </summary>
         void WriteSeparated()
         {
@@ -2276,6 +2277,7 @@ public static partial class SaveCapture
                 else continue;
 
                 parent.Write(sp.Record, "separated");
+                sp.Record.Bools[SavedPlatoon.SplitOffKey] = true;
             }
         }
 

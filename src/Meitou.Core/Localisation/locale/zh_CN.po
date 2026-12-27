@@ -16870,3 +16870,12 @@ msgstr "你真的确定吗？"
 
 msgid "Are you really sure you want to restart your clan? This cannot be undone."
 msgstr "你真的确定要重新开始你的氏族吗？此操作无法撤销。"
+
+msgid "This is a multiplayer Clans game. Loading it here plays its first faction, not your own, which stays in the save. To go on with your faction, host it from the main menu."
+msgstr "这是氏族模式的多人游戏。在这里读取时，你扮演的是其中的第一个派系，而不是你自己的派系；你的派系仍保留在存档中。要继续用自己的派系游玩，请从主菜单主持该游戏。"
+
+msgid "The hosted game could not be saved when its server stopped."
+msgstr "主持的游戏在服务器停止时未能保存。"
+
+msgid "The hosted game could not be saved when its server stopped. Its last save is {1}."
+msgstr "主持的游戏在服务器停止时未能保存。它最后的存档是 {1}。"

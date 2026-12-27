@@ -1,14 +1,15 @@
 using System.Numerics;
 using Meitou.Data.World;
 using Meitou.Simulation.Movement;
+using Meitou.Simulation.Population;
 
 namespace Meitou.Simulation.Navigation;
 
 /// <summary>
-/// The navmesh worker serves missing meshes player characters stand in or wait at the edge of first, then rebuilds of live meshes under them, then
-/// zones along their paths, then the rest by proximity. In request order a zone a fast walker was about to enter waited behind zones asked for
-/// earlier (the camera's block, other walkers' routes), and the walker stood frozen at the border meanwhile (#824, docs/game/pathfinding.md "Long
-/// routes").
+/// The navmesh worker serves missing meshes player characters stand in or wait at the edge of first, then the other missing ones of a town they stand
+/// in, then rebuilds of live meshes under them, then zones along their paths, then the rest by proximity. In request order a zone a fast walker was
+/// about to enter waited behind zones asked for earlier (the camera's block, other walkers' routes), and the walker stood frozen at the border
+/// meanwhile (#824, docs/game/pathfinding.md "Long routes").
 /// </summary>
 internal sealed class NavBuildQueue
 {
@@ -65,7 +66,7 @@ internal sealed class NavBuildQueue
     /// <summary>
     /// What the zones are ranked by, replaced whole by <see cref="Favour"/>.
     /// </summary>
-    volatile Ranking _ranking = new([], [], [], [], []);
+    volatile Ranking _ranking = new([], [], [], [], [], []);
 
     /// <summary>
     /// When the ranking was last made (a <see cref="System.Diagnostics.Stopwatch"/> timestamp; the caller's thread only).
@@ -79,14 +80,15 @@ internal sealed class NavBuildQueue
 
     /// <summary>
     /// The zones the player's characters' paths enter with the distance along the path to the first point in each (<see cref="Reach"/>), where
-    /// those characters stand (X, Z and zone), the zones they wait at the edge of (<see cref="WaitReach"/>), and the zones they reach soon
-    /// (<see cref="Soon"/>).
+    /// those characters stand (X, Z and zone), the zones they wait at the edge of (<see cref="WaitReach"/>), the zones of the towns they stand in
+    /// that are not made yet (<see cref="PopulationSystem.WaitingTowns"/>), and the zones they reach soon (<see cref="Soon"/>).
     /// </summary>
     sealed record Ranking(
         Dictionary<ZoneCoordinate, float> Reach,
         List<Vector2> Places,
         HashSet<ZoneCoordinate> Occupied,
         HashSet<ZoneCoordinate> Awaited,
+        HashSet<ZoneCoordinate> Towns,
         HashSet<ZoneCoordinate> Soon);
 
     /// <summary>
@@ -128,7 +130,7 @@ internal sealed class NavBuildQueue
 
         _rankedAt = System.Diagnostics.Stopwatch.GetTimestamp();
 
-        var ranking = new Ranking([], [], [], [], []);
+        var ranking = new Ranking([], [], [], [], [], []);
         var table = world.Characters;
         foreach (int i in table.Slots(ColdColumn.Player))
         {
@@ -144,6 +146,8 @@ internal sealed class NavBuildQueue
             AddRoute(ranking, n.Position, cold.Path, n.PathCursor, soon, waits: n.PathCursor >= cold.PathExact);
         }
 
+        AddTowns(ranking, world);
+
         lock (_zones)
         {
             _ranking = ranking;
@@ -154,8 +158,25 @@ internal sealed class NavBuildQueue
     }
 
     /// <summary>
+    /// Records in <paramref name="ranking"/> the zones of the towns not made yet that a player's character stands in: its people and containers
+    /// come only when all its zones are ready, and behind the rebuilds they stayed away as long as players went on building.
+    /// </summary>
+    static void AddTowns(Ranking ranking, World world)
+    {
+        if (world.SystemOf<PopulationSystem>() is not { } population) return;
+
+        foreach (var town in population.WaitingTowns)
+        {
+            if (!ranking.Occupied.Contains(town.Zone) && !town.Coverage.Any(ranking.Occupied.Contains)) continue;
+
+            ranking.Towns.Add(town.Zone);
+            ranking.Towns.UnionWith(town.Coverage);
+        }
+    }
+
+    /// <summary>
     /// Claims the next zone until <see cref="Finish"/>, or returns null on shutdown. The server's second worker only takes missing
-    /// meshes players stand in or wait for while the regular worker is busy.
+    /// meshes players stand in or wait for, and those of the towns they stand in, while the regular worker is busy.
     /// </summary>
     public ZoneCoordinate? Take(NavmeshWalkability walkability, bool occupiedOnly)
     {
@@ -303,24 +324,32 @@ internal sealed class NavBuildQueue
     }
 
     /// <summary>
-    /// The oldest missing mesh a player character stands in or waits at the edge of, then the oldest rebuild of a live mesh under a player character,
-    /// then the shortest distance along a path, then the nearest zone. Ties keep request order.
+    /// The oldest missing mesh a player character stands in or waits at the edge of, then the oldest other one of a town they stand in, then the
+    /// oldest rebuild of a live mesh under a player character, then the shortest distance along a path, then the nearest zone. Ties keep request
+    /// order.
     /// </summary>
     int First(Ranking ranking, NavWorld live, bool occupiedOnly)
     {
         // A fighter drops its path to steer and cannot take another turn until its zone loads, and a walker at the edge of a missing zone stands
         // there until it loads: behind the rebuilds it waited as long as players went on building. A rebuild still has a usable mesh.
-        int occupiedRebuild = -1;
+        int occupiedRebuild = -1, town = -1;
         for (int i = 0; i < _zones.Count; i++)
         {
             var zone = _zones[i];
+            if (_active.ContainsKey(zone)) continue;
+
             bool occupied = ranking.Occupied.Contains(zone);
-            if (!occupied && !ranking.Awaited.Contains(zone) || _active.ContainsKey(zone)) continue;
-            if (!live.Contains(zone)) return i;
-            if (occupied && occupiedRebuild < 0) occupiedRebuild = i;
+            if (live.Contains(zone))
+            {
+                if (occupied && occupiedRebuild < 0) occupiedRebuild = i;
+                continue;
+            }
+
+            if (occupied || ranking.Awaited.Contains(zone)) return i;
+            if (town < 0 && ranking.Towns.Contains(zone)) town = i;
         }
 
-        if (occupiedOnly) return -1;
+        if (town >= 0 || occupiedOnly) return town;
 
         // Occupied rebuilds go next so newly built buildings do not wait behind distant route lookaheads (#3919).
         if (occupiedRebuild >= 0) return occupiedRebuild;
