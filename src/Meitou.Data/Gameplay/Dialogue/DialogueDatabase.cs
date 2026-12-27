@@ -444,6 +444,11 @@ public sealed class DialogueSet
     int _trades;
 
     /// <summary>
+    /// Whether the set serves players, once known (<see cref="Serves"/>): 0 not yet known, 1 no, 2 yes.
+    /// </summary>
+    int _serves;
+
+    /// <summary>
     /// Whether the set has a line for any sight event (<see cref="DialogueEvents.Sight"/>), once known: 0 unknown, 1 no, 2 yes.
     /// </summary>
     int _hasSightLines;
@@ -486,14 +491,40 @@ public sealed class DialogueSet
     {
         get
         {
-            if (_trades == 0)
-            {
-                var seen = new HashSet<DialogueNode>();
-                bool Walk(DialogueNode n) => seen.Add(n) && (n.Effects.Any(e => e.Action == DialogueActions.Trade) || n.Children.Any(Walk));
-                _trades = For(DialogueEvents.PlayerTalkToMe).Any(Walk) ? 2 : 1;
-            }
+            if (_trades == 0) _trades = TalkReaches(static action => action == DialogueActions.Trade) ? 2 : 1;
             return _trades == 2;
         }
+    }
+
+    /// <summary>
+    /// A line under its event-1 dialogue opens a window other than a trade (conditions not checked): the character sells or buys slaves, sells
+    /// animals or opens the character editor (a plastic surgeon) when talked to.
+    /// </summary>
+    public bool Serves
+    {
+        get
+        {
+            if (_serves == 0) _serves = TalkReaches(IsService) ? 2 : 1;
+            return _serves == 2;
+        }
+    }
+
+    /// <summary>
+    /// Whether a line's action opens a window other than a trade that serves the player: selling or buying slaves, buying animals, the character
+    /// editor.
+    /// </summary>
+    public static bool IsService(int action) =>
+        action is DialogueActions.ChooseSlavesSelling or DialogueActions.ChooseSlavesBuying or DialogueActions.ChooseAnimalsBuying
+            or DialogueActions.CharacterEditor;
+
+    /// <summary>
+    /// Whether a line under the event-1 dialogue has an effect whose action passes <paramref name="test"/>.
+    /// </summary>
+    bool TalkReaches(Func<int, bool> test)
+    {
+        var seen = new HashSet<DialogueNode>();
+        bool Walk(DialogueNode n) => seen.Add(n) && (n.Effects.Any(e => test(e.Action)) || n.Children.Any(Walk));
+        return For(DialogueEvents.PlayerTalkToMe).Any(Walk);
     }
 
     /// <summary>

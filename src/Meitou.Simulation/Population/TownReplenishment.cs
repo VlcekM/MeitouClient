@@ -120,7 +120,9 @@ internal sealed class TownReplenishment(PopulationSystem population, PopulationD
             int faction = data.SpawnFactionOf(template, data.FactionOfSite(site.Index));
             if (faction < 0 || data.IsPlayerFaction(world, faction)) continue;
 
-            var squad = present.Find(s => s.TemplateId == template.Id && s.HomeBuilding?.Key == home.Key);
+            // A wiped squad stays in the world until its town unloads, beside the one the vendor respawn made since: the living one comes first.
+            var housed = present.FindAll(s => s.TemplateId == template.Id && s.HomeBuilding?.Key == home.Key);
+            var squad = housed.Find(s => !PopulationSystem.AllDead(world, s)) ?? housed.FirstOrDefault();
             if (squad is not null) present.Remove(squad);
 
             bool isTrader = template.IsTrader || vendors.KeepsTrader(world, template.Id);

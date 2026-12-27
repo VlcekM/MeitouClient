@@ -128,7 +128,8 @@ public sealed class SitePools
     internal double GuardSince { get; set; } = -1;
 
     /// <summary>
-    /// First observed missing shop squad in game hours (<see cref="ShopVendorRespawn"/>), negative when every shop has its squad.
+    /// First observed missing shop squad, or squad without a stock whose vendor is gone (a slave shop's), in game hours
+    /// (<see cref="ShopVendorRespawn"/>); negative while there is none.
     /// </summary>
     internal double MissingShopSince { get; set; } = -1;
 
@@ -815,8 +816,9 @@ public sealed partial class PopulationSystem
 
     /// <summary>
     /// One new pinned squad of <paramref name="template"/> in the loaded town at <paramref name="site"/>, homed in <paramref name="home"/> as a
-    /// resident squad the town made is (<see cref="HouseResidents"/>: built from the template, at a spot of the building, stamped on it): the
-    /// server's replacement guards and shop squads. Null when the template plans no one. Serial.
+    /// resident squad the town made is (<see cref="HouseResidents"/>: built from the template, at a spot of the building, stamped on it, its slaves
+    /// with it, or those its cages still hold): the server's replacement guards and shop squads. Null when the template plans no one.
+    /// Serial.
     /// </summary>
     internal Squad? SpawnTownSquad(World world, TownSite site, SquadTemplate template, TownBuilding home,
         CharacterSpawnKind spawnKind = CharacterSpawnKind.Town, bool isRespawn = false, MemberPlan? resident = null)
@@ -830,9 +832,11 @@ public sealed partial class PopulationSystem
             customizers: CustomizersOf(world), tick: world.Tick, residentPlan: plan);
         if (built is null) return null;
 
+        built = built with { NearY = nearY, Home = home };
+        float radius = site.Town.SizeRadius * site.Town.TownRadiusMult;
         using var setup = world.BeginCharacterSetup();
-        var squad = SpawnSquad(world, built with { NearY = nearY, Home = home }, site, site.Town.SizeRadius * site.Town.TownRadiusMult,
-            pinned: true, spawnKind: spawnKind, isRespawn: isRespawn);
+        var squad = SpawnSquad(world, built, site, radius, pinned: true, spawnKind: spawnKind, isRespawn: isRespawn);
+        if (built.Plan.Slaves.Count > 0 && !TakeOverSlaves(world, home, squad)) MakeSlaves(world, built, squad, site, radius, _states[site.Index]);
         setup.Complete();
 
         _states[site.Index].Squads.Add(squad.Id);
@@ -840,6 +844,34 @@ public sealed partial class PopulationSystem
         ResidentsMade(squad, squad.Members.Count, boost: false);
         Log($"{site.Town.Name}: {squad.Name} made again ({squad.Members.Count})");
         return squad;
+    }
+
+    /// <summary>
+    /// The living slaves a lost squad left in the cages of <paramref name="home"/> go to its new one, <paramref name="squad"/> (engine choice): those
+    /// whose masters are all dead or gone, and those the server's <c>freeOrphanedSlaves</c> freed, who still sit there in shackles
+    /// (<see cref="Locks.LockSystem.ShackleSlot"/>, locked again). Without it each wipe of a slave shop added new slaves beside them. False when
+    /// the cages hold no slave.
+    /// </summary>
+    static bool TakeOverSlaves(World world, TownBuilding home, Squad squad)
+    {
+        var table = world.Characters;
+        bool any = false;
+        foreach (var cage in world.Fixtures.OfBuilding(home.Key))
+        {
+            if (cage.Kind != Locks.FixtureKind.Cage || !table.TryResolveNext(cage.Occupant, out int slot) || !table.Next[slot].Alive) continue;
+            if (table.Cold(slot) is not { IsPlayer: false } c) continue;
+
+            var shackles = Locks.LockSystem.ShackleSlot(c);
+            if (c.SlaveState != 1 && (c.SlaveState != 0 || shackles is null)) continue;
+
+            any = true;
+            if (c.SlaveState == 1 && world.Squads.Find(c.SlaveMaster) is { } master && !AllDead(world, master)) continue;
+
+            Locks.FixtureRegistry.Enslave(world, c, squad.Faction, squad.Id);
+            if (shackles?.Lock is { } l) (l.Broken, l.Locked) = (false, true);
+        }
+
+        return any;
     }
 
     /// <summary>

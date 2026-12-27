@@ -1019,6 +1019,12 @@ public sealed partial class DialogueSystem : ITickSystem, IStateHashed, IDialogu
         _data.Db.Find(recordId)?.GetBool("is trader") == true || _dialogue.SetFor(recordId, templateId, leader, false, false).Trades;
 
     /// <summary>
+    /// Whether a character of CHARACTER record <paramref name="recordId"/> in a squad of template <paramref name="templateId"/>, leading it or not,
+    /// would serve players without a shop's stock (<see cref="DialogueSet.Serves"/>): slaves, animals or a new look.
+    /// </summary>
+    internal bool WouldServe(string recordId, string templateId, bool leader) => _dialogue.SetFor(recordId, templateId, leader, false, false).Serves;
+
+    /// <summary>
     /// Whether this resident post offers bounty payments or prisoner bail.
     /// </summary>
     internal bool BountyDesk(string recordId, string templateId, bool leader)
