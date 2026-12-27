@@ -238,7 +238,8 @@ internal sealed class MeitouChatPanel
             renderer.PushClip(view);
             var shownRows = CollectionsMarshal.AsSpan(rows);
             hoveringItem = ChatRows.Draw(canvas, shownRows, panel.X + pad, view.Y + view.Height - contentH + back, normalRowH, shoutRowH, px, view,
-                fill || popupBlocksPointer ? null : chat.ShowPlace);
+                fill || popupBlocksPointer ? null : chat.ShowPlace,
+                fill || popupBlocksPointer ? null : chat.WhisperReply);
             renderer.PopClip();
         }
 

@@ -758,6 +758,22 @@ sealed class ChatBox(PlayerInterface player)
     }
 
     /// <summary>
+    /// Opens the typing line prefilled to whisper <paramref name="sender"/> (<c>/w &lt;sender&gt; </c>).
+    /// </summary>
+    public void WhisperReply(string sender)
+    {
+        if (string.IsNullOrWhiteSpace(sender)) return;
+
+        OpenPrefilled(FormatWhisperPrefill(sender));
+    }
+
+    /// <summary>
+    /// Formats a <c>/w &lt;recipient&gt; </c> draft prefix, quoting names that contain spaces.
+    /// </summary>
+    static string FormatWhisperPrefill(string recipient) =>
+        recipient.Contains(' ') ? $"/w \"{recipient}\" " : $"/w {recipient} ";
+
+    /// <summary>
     /// Opens the typing line prefilled with <paramref name="prefill"/> (used when joining a password-protected channel from the popup).
     /// </summary>
     public void OpenPrefilled(string prefill)
@@ -1021,9 +1037,8 @@ sealed class ChatBox(PlayerInterface player)
         if ((word.Equals("/r", StringComparison.OrdinalIgnoreCase) || word.Equals("/reply", StringComparison.OrdinalIgnoreCase))
             && Log.LastWhisperFrom is { Length: > 0 } last)
         {
-            string target = last.Contains(' ') ? $"\"{last}\"" : last;
             _draft.Clear();
-            _draft.Append("/w ").Append(target).Append(' ');
+            _draft.Append(FormatWhisperPrefill(last));
             _caret = _draft.Length;
         }
     }

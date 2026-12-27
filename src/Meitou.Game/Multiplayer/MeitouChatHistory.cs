@@ -79,7 +79,7 @@ internal sealed class MeitouChatHistory
 
         float listY = searchR.Y + searchR.Height + Gap * s;
         DrawList(canvas, matches, query.Length > 0 || _viewTopic is not null,
-            new UiRect(r.X, listY, r.Width, MathF.Max(0f, r.Y + r.Height - listY)), s, chat.ShowPlace);
+            new UiRect(r.X, listY, r.Width, MathF.Max(0f, r.Y + r.Height - listY)), s, chat.ShowPlace, chat.WhisperReply);
     }
 
     /// <summary>
@@ -97,7 +97,8 @@ internal sealed class MeitouChatHistory
     /// <summary>
     /// The lines in a well filling <paramref name="r"/>, wrapped, scrolled and with a scrollbar when they overflow; a note when there are none.
     /// </summary>
-    void DrawList(KitCanvas canvas, List<ChatEntry> entries, bool searching, UiRect r, float s, Action<Vector2>? showPlace)
+    void DrawList(KitCanvas canvas, List<ChatEntry> entries, bool searching, UiRect r, float s, Action<Vector2>? showPlace,
+        Action<string>? replyWhisper)
     {
         MeitouPanelHelpers.DrawWarmWell(canvas, r, 4f);
         float padX = 16f * s, padY = 12f * s;
@@ -121,7 +122,8 @@ internal sealed class MeitouChatHistory
         var (first, count, firstY) = VisibleRange(rows, normalRowH, shoutRowH, scroll, inner.Height);
         renderer.PushClip(inner);
         var shownRows = CollectionsMarshal.AsSpan(rows).Slice(first, count);
-        _hoveringItem = ChatRows.Draw(canvas, shownRows, inner.X, inner.Y - scroll + firstY, normalRowH, shoutRowH, px, inner, showPlace);
+        _hoveringItem = ChatRows.Draw(canvas, shownRows, inner.X, inner.Y - scroll + firstY, normalRowH, shoutRowH, px, inner, showPlace,
+            replyWhisper);
         renderer.PopClip();
 
         canvas.Scrollbar(IdScroll, r, contentH, inner.Height, insetRight: 4f, padY: 8f);
