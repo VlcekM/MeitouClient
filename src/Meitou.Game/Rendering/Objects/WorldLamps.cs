@@ -178,7 +178,7 @@ internal sealed class WorldLamps : IDisposable
     sbyte[] _lampCovered = [];
 
     /// <summary>
-    /// This frame's emitter ids by building (1 on, one per interior building with a binned lamp).
+    /// This frame's emitter ids by placement (1 on, one per interior lamp or standalone outdoor light fixture with a binned lamp).
     /// </summary>
     readonly Dictionary<string, uint> _emitters = new(StringComparer.Ordinal);
 
@@ -375,7 +375,7 @@ internal sealed class WorldLamps : IDisposable
     internal Vector4 Grid => _grid;
 
     /// <summary>
-    /// The emitter id of an interior building's lamps this frame (0: none binned).
+    /// The emitter id of a lamp fixture's placement this frame (0: none binned).
     /// </summary>
     internal uint Emitter(string placementId) => _emitters.GetValueOrDefault(placementId);
 
@@ -670,7 +670,8 @@ internal sealed class WorldLamps : IDisposable
 
     /// <summary>
     /// The lamps that reach the grid around <paramref name="eye"/> (from <paramref name="x0"/>, <paramref name="z0"/>) and are lit now, crowded
-    /// fires as one, the nearest first, as many as <see cref="MaxLamps"/> and the index allow; each kept lamp with a room gets an emitter id.
+    /// fires as one, the nearest first, as many as <see cref="MaxLamps"/> and the index allow; each kept lamp with a room or standalone fixture gets
+    /// an emitter id.
     /// </summary>
     void CollectNear(Vector3 eye, float x0, float z0, WorldObjectRenderer? objects, float daylight)
     {
@@ -923,8 +924,10 @@ internal sealed class WorldLamps : IDisposable
 
             entries += cells;
             _near.Add((lamp, room));
-            string placement = Lamp(lamp).PlacementId;
-            if (room is not null && !_emitters.ContainsKey(placement)) _emitters.Add(placement, (uint)_emitters.Count + 1);
+            var placed = Lamp(lamp);
+            string placement = placed.PlacementId;
+            if (placement.Length > 0 && (room is not null || placed.OwnFixture) && !_emitters.ContainsKey(placement))
+                _emitters.Add(placement, (uint)_emitters.Count + 1);
         }
     }
 

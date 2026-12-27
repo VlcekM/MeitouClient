@@ -186,7 +186,7 @@ static class LampShadowShaders
         // the source itself is left out; another lamp's housing and mast by distance.
         float lampSkipOf(int lamp, uint emitter)
         {
-            return emitter != 0u ? max({{LampTiles.EmitterSources.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture)}} * texelFetch(uLightData, ivec2(5, lamp), 0).x, 1.0) : LAMP_NEAR_SKIP;
+            return emitter != 0u ? max({{LampTiles.EmitterSources.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture)}} * texelFetch(uLightData, ivec2(5, lamp), 0).x, 0.5) : LAMP_NEAR_SKIP;
         }
         // The receiver is a character (bit 19): its rays leave as the traced sun's do on a body.
         bool lampBody = false;
