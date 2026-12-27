@@ -13413,6 +13413,12 @@ msgstr "의체 맨손 피해 보너스"
 msgid "Fitted prosthetics add their unarmed damage bonus to martial arts attacks. In the game the stat is shown on the item tooltip but never applied."
 msgstr "장착한 의체의 맨손 피해 보너스를 무술 공격에 더합니다. 원본 게임에서는 아이템 툴팁에만 표시되고 실제로는 적용되지 않습니다."
 
+msgid "Player dogs play near their squad and obey Hold"
+msgstr "플레이어의 개가 부대 근처에서 놀고 대기를 따름"
+
+msgid "Your dogs run in short legs round the nearest squad mate when they play with a severed limb, and on Hold they leave limbs alone. In the game they run off far with a limb, whatever their orders."
+msgstr "플레이어의 개가 잘린 팔다리를 가지고 놀 때 가장 가까운 부대원 주위를 짧게 달리며, 대기 명령 중에는 팔다리를 건드리지 않습니다. 원작에서는 어떤 명령을 받았든 팔다리를 물고 멀리 달려갑니다."
+
 msgid "Reset controls"
 msgstr "조작 초기화"
 

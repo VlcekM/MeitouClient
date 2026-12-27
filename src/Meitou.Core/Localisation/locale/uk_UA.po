@@ -13418,6 +13418,12 @@ msgstr "Бонус беззбройної шкоди протезів"
 msgid "Fitted prosthetics add their unarmed damage bonus to martial arts attacks. In the game the stat is shown on the item tooltip but never applied."
 msgstr "Встановлені протези додають свій бонус беззбройної шкоди до атак бойовими мистецтвами. У грі ця характеристика показується у підказці предмета, але ніколи не застосовується."
 
+msgid "Player dogs play near their squad and obey Hold"
+msgstr "Собаки гравця граються біля загону й слухаються ТРИМАТИ"
+
+msgid "Your dogs run in short legs round the nearest squad mate when they play with a severed limb, and on Hold they leave limbs alone. In the game they run off far with a limb, whatever their orders."
+msgstr "Ваші собаки, граючись відрубаною кінцівкою, бігають недалеко довкола найближчого члена загону, а з наказом ТРИМАТИ не чіпають кінцівок. У грі вони тікають із кінцівкою далеко, хоч би які накази мали."
+
 msgid "Reset controls"
 msgstr "Скинути керування"
 

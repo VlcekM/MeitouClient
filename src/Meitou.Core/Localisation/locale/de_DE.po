@@ -13422,6 +13422,12 @@ msgstr "Waffenloser Schadensbonus von Prothesen"
 msgid "Fitted prosthetics add their unarmed damage bonus to martial arts attacks. In the game the stat is shown on the item tooltip but never applied."
 msgstr "Angelegte Prothesen fügen ihren waffenlosen Schadensbonus zu Kampfkunst-Angriffen hinzu. Im Spiel wird dieser Wert im Gegenstands-Tooltip angezeigt, aber nie angewendet."
 
+msgid "Player dogs play near their squad and obey Hold"
+msgstr "Eigene Hunde spielen beim Trupp und befolgen HALTEN"
+
+msgid "Your dogs run in short legs round the nearest squad mate when they play with a severed limb, and on Hold they leave limbs alone. In the game they run off far with a limb, whatever their orders."
+msgstr "Deine Hunde laufen beim Spielen mit einem abgetrennten Körperglied nur kurze Strecken um das nächste Truppmitglied, und mit dem Befehl HALTEN lassen sie Gliedmaßen liegen. Im Spiel rennen sie damit weit davon, egal welche Befehle sie haben."
+
 msgid "Reset controls"
 msgstr "Steuerung zurücksetzen"
 

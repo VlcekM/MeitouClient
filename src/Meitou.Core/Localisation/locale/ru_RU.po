@@ -13429,6 +13429,12 @@ msgstr "Бонус безоружного урона протезов"
 msgid "Fitted prosthetics add their unarmed damage bonus to martial arts attacks. In the game the stat is shown on the item tooltip but never applied."
 msgstr "Установленные протезы добавляют свой бонус безоружного урона к атакам боевыми искусствами. В игре эта характеристика отображается в подсказке предмета, но никогда не применяется."
 
+msgid "Player dogs play near their squad and obey Hold"
+msgstr "Собаки игрока играют рядом с отрядом и слушаются СТОЯТЬ"
+
+msgid "Your dogs run in short legs round the nearest squad mate when they play with a severed limb, and on Hold they leave limbs alone. In the game they run off far with a limb, whatever their orders."
+msgstr "Ваши собаки, играя с отрубленной конечностью, бегают недалеко вокруг ближайшего члена отряда, а с приказом СТОЯТЬ не трогают конечности. В оригинальной игре они убегают с конечностью далеко, какие бы приказы ни получили."
+
 msgid "Reset controls"
 msgstr "Сбросить управление"
 

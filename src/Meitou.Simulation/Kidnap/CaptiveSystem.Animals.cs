@@ -34,6 +34,11 @@ public sealed partial class CaptiveSystem
     /// </summary>
     public const float FetchRange = 200, PlayLeg = 1000, PlayLegRandom = 400, PlayTurn = 200;
     /// <summary>
+    /// The leashed play run's legs from the squad mate (<see cref="World.DogPlayLeashFix"/>, engine choice): 80 + 100 x rand, a new one under 20 left
+    /// (<see cref="PlayTurn"/> is longer than the whole leg and turned the dog every tick).
+    /// </summary>
+    const float LeashLeg = 80, LeashLegRandom = 100, LeashTurn = 20;
+    /// <summary>
     /// The salt of the animals' play rolls.
     /// </summary>
     const ulong AnimalSalt = 0x416E_696D_616C_506C;
@@ -119,12 +124,12 @@ public sealed partial class CaptiveSystem
     /// stomach is empty and its hunger at most 2.75), the nearest severed limb on the ground within <see cref="FetchRange"/>; null when none or the
     /// animal does not want one. A read of the world. <paramref name="limbs"/>: a kept view of the loose limbs
     /// (<see cref="Items.FeedSystem.FreeLimb"/>; the serial look's, which this call may fill), asked only once the animal wants one; null: every
-    /// ground item is tested.
+    /// ground item is tested. None for a player's animal on Hold while <see cref="World.DogPlayLeashFix"/> is on (<see cref="HeldFromPlay"/>).
     /// </summary>
     internal static Items.GroundItem? LimbFor(World world, int slot, CharacterCold cold, Items.GroundItemView? limbs = null)
     {
         if (cold.Mouth is not null || cold.PickingUpItem is not null || cold.Medical is not { } med) return null;
-        if ((cold.Orders & CharacterOrders.Hold) != 0) return null;
+        if (HeldFromPlay(world, cold)) return null;
         if (cold.Age > 0.9f && (med.Fed > 0 || med.Hunger > 2.75f)) return null;
 
         var at = world.Characters.Next[slot].Position;
@@ -146,19 +151,26 @@ public sealed partial class CaptiveSystem
     /// <summary>
     /// 278's desire (<c>AI::scoreDogPlaying</c> <c>FUN_140599720</c>, <b>Verified</b> by decompile): an animal with something in its mouth, 1.1, or
     /// 0.3 for one of the player's squads over age 0.4; 0 for the player's adults (over 0.95). Any desire above 0 plays (it beats IDLE's 0.1).
+    /// Meitou: 0 for one kept from it by Hold (<see cref="HeldFromPlay"/>).
     /// </summary>
     internal static float PlayDesire(World world, CharacterCold c) =>
-        c.Mouth is null || (c.Orders & CharacterOrders.Hold) != 0 || world.Players.Includes(c) && c.Age > 0.95f ? 0
+        c.Mouth is null || HeldFromPlay(world, c) || world.Players.Includes(c) && c.Age > 0.95f ? 0
         : world.Players.Includes(c) && c.Age > 0.4f ? 0.3f : 1.1f;
 
     /// <summary>
-    /// 279's desire (<c>AI::scoreDogPlayingChase</c>): 1.2 for an NPC animal; of the player's squads 0 for an adult (over 0.95) or on Hold, 0.3 over
-    /// 0.2, 0.6 younger.
+    /// Whether a player's animal leaves limbs alone because it is on Hold: only while <see cref="World.DogPlayLeashFix"/> is on (Meitou). The
+    /// original's three desires read no Hold (<b>Verified</b>, <c>FUN_1409993a0</c>, <c>FUN_140599720</c>, <c>FUN_140599800</c>).
+    /// </summary>
+    static bool HeldFromPlay(World world, CharacterCold c) =>
+        world.DogPlayLeashFix && (c.Orders & CharacterOrders.Hold) != 0 && world.Players.Includes(c);
+
+    /// <summary>
+    /// 279's desire (<c>AI::scoreDogPlayingChase</c>): 1.2 for an NPC animal; of the player's squads 0 for an adult (over 0.95), 0.3 over 0.2, 0.6
+    /// younger. Meitou: 0 for one kept from it by Hold (<see cref="HeldFromPlay"/>).
     /// </summary>
     internal static float ChaseDesire(World world, CharacterCold c) =>
-        (c.Orders & CharacterOrders.Hold) != 0 ? 0
-        : !world.Players.Includes(c) ? 1.2f
-        : c.Age > 0.95f ? 0
+        !world.Players.Includes(c) ? 1.2f
+        : c.Age > 0.95f || HeldFromPlay(world, c) ? 0
         : c.Age > 0.2f ? 0.3f
         : 0.6f;
 
@@ -191,41 +203,34 @@ public sealed partial class CaptiveSystem
     }
 
     /// <summary>
-    /// <c>Task_DogLimbRunningPlay</c> (278): while it holds the limb the dog sprints in random legs (anchored near its squad for player dogs so they
-    /// play locally rather than chaining unbounded 1000-1400 unit sprints across the continent, #3726), a new one when under 200 is left or it
-    /// stopped. Over when its mouth is empty (A !149).
+    /// <c>Task_DogLimbRunningPlay</c> (278): while it holds the limb the dog sprints in random legs of 1000-1400, a new one when under 200 is left or
+    /// it stopped. Over when its mouth is empty (A !149). Engine choice: the first leg too is random (the original runs it 80-180 past the centroid
+    /// of who it senses, away from them). While <see cref="World.DogPlayLeashFix"/> is on a player's dog runs its legs round its squad instead
+    /// (<see cref="PlayAnchor"/>).
     /// </summary>
     bool StepPlay(World world, CaptiveJob j, int w, CharacterCold wc)
     {
         if (wc.Mouth is null) return End(world, j, null);
         var table = world.Characters;
         ref var n = ref table.Next[w];
-        bool walking = n.Task == (byte)CharacterTask.GoTo;
-        if (walking && Vector2.Distance(new Vector2(n.Position.X, n.Position.Z), n.Goal) >= PlayTurn) return true;
+        bool leashed = world.DogPlayLeashFix && world.Players.Includes(wc);
+        float turn = leashed ? LeashTurn : PlayTurn;
+        if (n.Task == (byte)CharacterTask.GoTo && Vector2.Distance(new Vector2(n.Position.X, n.Position.Z), n.Goal) >= turn) return true;
+
         ulong h = Rng.Hash(world.Seed, (ulong)Rng.Key(j.Worker), RngPurpose.Slow, AnimalSalt ^ (ulong)j.Walks++ << 8);
         var dir = new Vector2(Rng.Float(h) * 2 - 1, Rng.Float(h ^ 0x9E3779B97F4A7C15) * 2 - 1);
         dir = dir.LengthSquared() > 1e-6f ? Vector2.Normalize(dir) : Vector2.UnitX;
-
-        Vector2 goal;
-        if (world.Players.Includes(wc))
-        {
-            var anchor = PlayAnchor(world, w, wc);
-            float leg = 80f + 100f * Rng.Float(h ^ 0x5851F42D4C957F2D);
-            goal = anchor + dir * leg;
-        }
-        else
-        {
-            float leg = PlayLeg + PlayLegRandom * Rng.Float(h ^ 0x5851F42D4C957F2D);
-            goal = new Vector2(n.Position.X, n.Position.Z) + dir * leg;
-        }
-
+        float along = Rng.Float(h ^ 0x5851F42D4C957F2D);
+        var goal = leashed
+            ? PlayAnchor(world, w, wc) + dir * (LeashLeg + LeashLegRandom * along)
+            : new Vector2(n.Position.X, n.Position.Z) + dir * (PlayLeg + PlayLegRandom * along);
         TaskStart.Walk(world, w, goal, SpeedMode.Run, RowOf(j.Kind), TaskSource.Goal);
         return true;
     }
 
     /// <summary>
-    /// Play anchor for a player animal: the nearest awake humanoid squadmate's position, else the animal's own current position, so limb-playing
-    /// legs stay near the player's group instead of wandering across the map.
+    /// The middle of a leashed dog's play (<see cref="World.DogPlayLeashFix"/>, Meitou): the nearest awake squad mate that is no animal, else the
+    /// dog's own place.
     /// </summary>
     static Vector2 PlayAnchor(World world, int slot, CharacterCold cold)
     {

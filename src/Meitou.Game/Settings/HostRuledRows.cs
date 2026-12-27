@@ -50,6 +50,7 @@ static class HostRuledRows
         "Hide robot replies from organics", "Freed prisoners always thank you", "Steady slave hunger",
         "Shop restock clears all containers", "Slavers pay for slaves", "Failed stealth KO provokes retaliation", "Hive Queens can eat",
         "Eat from a food store with a full bag", "Prosthetic unarmed damage bonus",
+        "Player dogs play near their squad and obey Hold",
         "Guards spare their own",
         "Attackers per target", "Harpoon limit", "Keep group speed in combat",
         "Squads keep their people", "Fights far away", "Healing far away", "Wild squads stay", "Knocked out stay", "Towns keep their schedule",

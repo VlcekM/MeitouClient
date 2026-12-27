@@ -13421,6 +13421,12 @@ msgstr "Bonus de dégâts à mains nues des prothèses"
 msgid "Fitted prosthetics add their unarmed damage bonus to martial arts attacks. In the game the stat is shown on the item tooltip but never applied."
 msgstr "Les prothèses équipées ajoutent leur bonus de dégâts à mains nues aux attaques d'arts martiaux. Dans le jeu, cette statistique apparaît dans l'infobulle de l'objet mais n'est jamais appliquée."
 
+msgid "Player dogs play near their squad and obey Hold"
+msgstr "Vos chiens jouent près de l'escouade et respectent TENIR"
+
+msgid "Your dogs run in short legs round the nearest squad mate when they play with a severed limb, and on Hold they leave limbs alone. In the game they run off far with a limb, whatever their orders."
+msgstr "Vos chiens courent sur de courtes distances autour du coéquipier le plus proche quand ils jouent avec un membre tranché, et avec l'ordre TENIR ils laissent les membres tranquilles. Dans le jeu, ils partent loin avec, quels que soient leurs ordres."
+
 msgid "Reset controls"
 msgstr "Réinitialiser les commandes"
 
