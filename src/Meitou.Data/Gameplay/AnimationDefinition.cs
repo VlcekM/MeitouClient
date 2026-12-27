@@ -194,6 +194,12 @@ public sealed record AnimationDefinition
     public float StrafeSpeedMax { get; init; }
 
     /// <summary>
+    /// The one test for a side-step clip (<see cref="AnimationLibrary.Strafe"/>), whose time follows the side speed. <see cref="StrafeSpeedMax"/>
+    /// alone does not say it: upper-body guards carry one too.
+    /// </summary>
+    public bool IsStrafe => Area == AnimationArea.Lower && MoveSpeed == 0 && StrafeSpeedMax > 0 && !Technique;
+
+    /// <summary>
     /// <c>L/R leg damage ideal</c>: the leg health the leg weight peaks at.
     /// </summary>
     public float LeftLegIdeal { get; init; } = 100;

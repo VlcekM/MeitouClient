@@ -355,7 +355,7 @@ sealed class CharacterAudio(GameHost host)
             bool known = (uint)layer.Definition < (uint)_definitionEvents!.Length;
             var workLayer = !known ? null : Find(work, layer.Definition);
             var events = workLayer?.Events ?? (!known ? null : _definitionEvents[layer.Definition]);
-            float time = CharacterPoseBlending.InterpolatedLayerTime(before, layer, alpha, span);
+            float time = CharacterPoseBlending.InterpolatedLayerTime(before, layer, alpha, span, host.AnimationLibrary);
             float fraction = ClipFraction(time, layer.Length, known && _definitionLoops![layer.Definition]);
             var weapons = events is null ? null : _definitionWeapons![layer.Definition];
             _soundLayers.Add(new SoundLayer(layer.Definition, events, fraction, layer.Weight, weapons) { Work = workLayer is not null });

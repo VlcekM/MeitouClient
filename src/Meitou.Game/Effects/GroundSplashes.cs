@@ -287,7 +287,7 @@ sealed class GroundSplashes(GameHost host)
             var layer = c.Animations[k];
             if (ClipGround(c, layer.Definition, worked) is not { } events) continue;
 
-            float time = CharacterPoseBlending.InterpolatedLayerTime(before, layer, alpha, tick);
+            float time = CharacterPoseBlending.InterpolatedLayerTime(before, layer, alpha, tick, library);
             float fraction = Math.Clamp(CharacterAudio.ClipFraction(time, layer.Length, library.Definitions[layer.Definition].Loop), 0, 1);
             AdvanceClip(s, layer.Definition, events, fraction, k == dominant);
         }
