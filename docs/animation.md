@@ -212,7 +212,7 @@ of definitions and gives each a weight; zero-weight ones are dropped:
   The idle draw `FUN_14051ec80` never comes back empty (**Verified**): with no record fitting it returns the first record of the idle list it was given (`+0x2c0`). The crawl idles' `-999` leg minimum is read as -101, so a leg past -101 % (a severed one; `HealthPart.Fraction` is unbounded) fits neither `crawl idle` and the pick was empty, leaving a stopped crawler in the bind pose (**Verified**: probe of the base data, no crawl idle fits a leg under -101 in any combat or stealth state). Meitou: `AnimationLibrary.CrawlIdles` then ignores the leg ranges and takes the first grounded idle that fits the rest, in data order.
 - Only for idle picks (layer upper or overlay): `being carried` / `carrying left` / `carrying right` must
   match the character, and the weapon-type flags must include the equipped weapon's type; for unarmed (type 5)
-  a clip that `has weapon L` or `R` YES gets weight 0.1 instead.
+  a clip that `has weapon L` or `R` YES gets weight 0.1 instead (hit reactions, `AnimationLibrary.Stumbles`, ignore `carrying left` / `carrying right` while keeping `being carried`, #4078).
 - Finally the weights are **normalised per layer** (each layer's weights divided by that layer's sum,
   `@ 14051cde0`).
 
