@@ -423,15 +423,22 @@ static class GiCacheShaders
         """;
 
     /// <summary>
-    /// Builds the trace's declarations; its Params block: <see cref="GiProbes"/>' constants, the rays' reach, then the view.
+    /// Builds the trace's declarations; its Params block: <see cref="GiProbes"/>' constants, the rays' reach, the view, and (when
+    /// <paramref name="sunMap"/> is set) the traced sun map's lookup parameters and sampler.
     /// </summary>
-    static string BuildTraceSource(bool subgroup32)
+    static string BuildTraceSource(bool subgroup32, bool sunMap)
     {
         string subgroupExtensions = subgroup32 ? """
             #extension GL_KHR_shader_subgroup_basic : require
             #extension GL_KHR_shader_subgroup_ballot : require
             #extension GL_KHR_shader_subgroup_arithmetic : require
             """ + "\n" : "";
+        string sunMapFields = sunMap ? """
+            vec4 sunMapOrigin;   // xyz: VolumeEye, w: layer count
+            vec4 sunMapTexels;   // xyz: per-layer texel size in world units
+            mat4 sunMapTile[3];  // world - sunMapOrigin.xyz -> (u, v, distance from plane)
+        """ + "\n" : "";
+        string sunMapBinding = sunMap ? "layout(set = 0, binding = 19) uniform sampler2DArray uShadowSunMap;\n" : "";
         return $$"""
         #version 460
         #extension GL_EXT_ray_query : require
@@ -463,7 +470,7 @@ static class GiCacheShaders
             vec4 extra;         // y: the far cascade's period
             vec4 cloudSlots[3];
             vec4 cacheReach;    // x the rays' least length, y the most one sample may bring, z how far the drawn rocks lie under the traced ones (RockSmoothing.RayDeviation), w the rays' length in cells
-        {{ViewFields}}
+        {{ViewFields}}{{sunMapFields}}
         };
         layout(set = 0, binding = 4) uniform sampler2D uGiIrradiance;
         layout(set = 0, binding = 5) uniform sampler2D uGiDistance;
@@ -477,7 +484,7 @@ static class GiCacheShaders
         layout(set = 0, binding = 13, std430) buffer Sums { uvec4 sums[]; };
         layout(set = 0, binding = 14, std430) readonly buffer Active { uint listed[]; };
         layout(set = 0, binding = 17, std430) buffer Ring { uint ring[]; };
-        #define LAMP_DIFFUSE_ONLY
+        {{sunMapBinding}}#define LAMP_DIFFUSE_ONLY
         {{GiShaders.LampTileTrace}}
         {{GiShaders.ProbeSampling}}
         {{GiShaders.HitFunctions}}
@@ -488,9 +495,10 @@ static class GiCacheShaders
     /// <summary>
     /// Builds the trace's body: one workgroup per cell listed this frame, one ray per invocation from the cell's surface point (its texels' mean,
     /// averaged over frames) round its normal, cosine weighted; the mean into the ring's slot for this frame's subset of directions, and the cell's
-    /// light the mean of the subsets it holds. With <paramref name="subgroup32"/>, uses zero shared memory and zero barriers.
+    /// light the mean of the subsets it holds. With <paramref name="subgroup32"/>, uses zero shared memory and zero barriers; with
+    /// <paramref name="sunMap"/>, samples <c>uShadowSunMap</c> instead of tracing a secondary sun shadow ray at each hit.
     /// </summary>
-    static string BuildTraceBody(bool subgroup32)
+    static string BuildTraceBody(bool subgroup32, bool sunMap)
     {
         string overlayDecl = subgroup32 ? "" : "shared float overlay;   // the group's cell's overlayOver\n";
         string partialDecl = subgroup32 ? "" : $"shared vec3 partial[{GiCache.RaysPerCell}];\n";
@@ -669,7 +677,7 @@ static class GiCacheShaders
             float t = rayQueryGetIntersectionTEXT(rq, true);
             Geometry g = geometries[record];
             float env = lightDir.w;
-        {{GiShaders.HitShade}}
+        {{GiShaders.HitShadeAt("4.0", bounce: true, sunMap: sunMap)}}
             return min(giBounceLight(colour, sun, ambient, lamps), giDecode(vec3(cacheReach.y)));
         }
 
@@ -763,14 +771,15 @@ static class GiCacheShaders
     /// <summary>
     /// The trace for the frame's options (<see cref="GiShaders.Relocating"/>, <see cref="GiShaders.Clouded"/>).
     /// </summary>
-    public static string Trace(bool relocate, bool clouds) => Trace(relocate, clouds, subgroup32: false);
+    public static string Trace(bool relocate, bool clouds) => Trace(relocate, clouds, subgroup32: false, sunMap: false);
 
     /// <summary>
-    /// The trace for the frame's options, using a 32-wide subgroup with zero shared memory when <paramref name="subgroup32"/> is set.
+    /// The trace for the frame's options, using a 32-wide subgroup with zero shared memory when <paramref name="subgroup32"/> is set, and
+    /// sampling <c>uShadowSunMap</c> instead of tracing secondary sun rays when <paramref name="sunMap"/> is set.
     /// </summary>
-    internal static string Trace(bool relocate, bool clouds, bool subgroup32)
+    internal static string Trace(bool relocate, bool clouds, bool subgroup32, bool sunMap = false)
     {
-        string trace = BuildTraceSource(subgroup32) + BuildTraceBody(subgroup32);
+        string trace = BuildTraceSource(subgroup32, sunMap) + BuildTraceBody(subgroup32, sunMap);
 
         if (clouds) trace = GiShaders.Clouded(trace.Replace("vec4 cloudSlots[3];", "", StringComparison.Ordinal));
 

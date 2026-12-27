@@ -108,6 +108,11 @@ interface IWorldPostChain
     bool TracedSun { get; set; }
 
     /// <summary>
+    /// This frame's traced sun map lookup (<see cref="Shadows.ShadowPass.TracedSunMap"/>) once <c>TracedSunVolume</c> has run, else null.
+    /// </summary>
+    Shadows.ShadowPass.SunMapLookup? TracedSunMap { get; set; }
+
+    /// <summary>
     /// <c>--debug-shadows 4</c>: the traced share and the rays' mask drawn over the scene.
     /// </summary>
     bool TracedDebug { get; set; }

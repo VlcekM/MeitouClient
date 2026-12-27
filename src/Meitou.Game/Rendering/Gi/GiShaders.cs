@@ -421,9 +421,53 @@ static class GiShaders
     /// <summary>
     /// What a ray finds at its hit, its textures read at mip <paramref name="lod"/>: the probes want a coarse one, a reflection a fine one.
     /// A <paramref name="bounce"/> (the GI's rays, not a reflection) scales the hit's sun and lamps by the bounce intensity row
-    /// (<c>sunLight.w</c>) and its colour's saturation by the bounce saturation row (<c>extra.z</c>).
+    /// (<c>sunLight.w</c>) and its colour's saturation by the bounce saturation row (<c>extra.z</c>). When <paramref name="sunMap"/> is true,
+    /// direct sun visibility at the hit is sampled from <c>uShadowSunMap</c> (<see cref="TracedSunVolume"/>) instead of tracing a secondary sun ray.
     /// </summary>
-    internal static string HitShadeAt(string lod, bool bounce = false) => $$"""
+    internal static string HitShadeAt(string lod, bool bounce = false, bool sunMap = false)
+    {
+        string sunTerm = sunMap ? $$"""
+            if (nl > 0.0)
+            {
+                float sunLit = 1.0;
+                vec3 sp = hit + n * (0.5 + t * 0.001) + l * 2.0 - sunMapOrigin.xyz;
+                ivec2 sz = textureSize(uShadowSunMap, 0).xy;
+                for (int layer = 0; layer < 3; layer++)
+                {
+                    vec3 c = (sunMapTile[layer] * vec4(sp, 1.0)).xyz;
+                    vec2 f = c.xy * vec2(sz) - 0.5;
+                    ivec2 i = ivec2(floor(f));
+                    if (i.x < 0 || i.y < 0 || i.x >= sz.x - 1 || i.y >= sz.y - 1) continue;
+                    vec2 a = f - vec2(i);
+                    float reach = c.z - sunMapTexels[layer] * 1.5;
+                    vec4 lit = vec4(
+                        texelFetch(uShadowSunMap, ivec3(i, layer), 0).r >= reach ? 1.0 : 0.0,
+                        texelFetch(uShadowSunMap, ivec3(i + ivec2(1, 0), layer), 0).r >= reach ? 1.0 : 0.0,
+                        texelFetch(uShadowSunMap, ivec3(i + ivec2(0, 1), layer), 0).r >= reach ? 1.0 : 0.0,
+                        texelFetch(uShadowSunMap, ivec3(i + ivec2(1, 1), layer), 0).r >= reach ? 1.0 : 0.0);
+                    sunLit = mix(mix(lit.x, lit.y, a.x), mix(lit.z, lit.w, a.x), a.y);
+                    break;
+                }
+                if (sunLit > 0.0)
+                    sun = sunLit * {{F(MathF.PI * (1 - Meitou.Data.World.KenshiLighting.DielectricSpecular))}} * nl * sunLight.rgb * amHit.a * 2.0;
+            }
+            """ : $$"""
+            if (nl > 0.0)
+            {
+                bool sunClear;
+                {
+                    rayQueryEXT shadow;
+                    rayQueryInitializeEXT(shadow, uScene, gl_RayFlagsTerminateOnFirstHitEXT | gl_RayFlagsCullBackFacingTrianglesEXT, {{TracedSunShaders.GiMask}},
+                        hit - origin.xyz + n * (0.5 + t * 0.001), 0.0, l, 1e5);
+                    TRACE(shadow)
+                    sunClear = rayQueryGetIntersectionTypeEXT(shadow, true) == gl_RayQueryCommittedIntersectionNoneEXT;
+                }
+                if (sunClear)
+                    sun = {{F(MathF.PI * (1 - Meitou.Data.World.KenshiLighting.DielectricSpecular))}} * nl * sunLight.rgb * amHit.a * 2.0;
+                if (sun.r + sun.g + sun.b > 0.0) sun *= SUN_MOVER_SHADOW(hit, n, l);
+            }
+            """;
+        return $$"""
             uvec3 tri = Triangle(offsetBy(g.indices, uint(rayQueryGetIntersectionPrimitiveIndexEXT(rq, true)) * 12u)).v;
             vec3 a = Position(offsetBy(g.vertices, tri.x * g.stride)).v;
             vec3 b = Position(offsetBy(g.vertices, tri.y * g.stride)).v;
@@ -452,20 +496,7 @@ static class GiShaders
             vec3 l = lightDir.xyz;
             float nl = max(dot(n, l), 0.0);
             vec3 sun = vec3(0.0);
-            if (nl > 0.0)
-            {
-                bool sunClear;
-                {
-                    rayQueryEXT shadow;
-                    rayQueryInitializeEXT(shadow, uScene, gl_RayFlagsTerminateOnFirstHitEXT | gl_RayFlagsCullBackFacingTrianglesEXT, {{TracedSunShaders.GiMask}},
-                        hit - origin.xyz + n * (0.5 + t * 0.001), 0.0, l, 1e5);
-                    TRACE(shadow)
-                    sunClear = rayQueryGetIntersectionTypeEXT(shadow, true) == gl_RayQueryCommittedIntersectionNoneEXT;
-                }
-                if (sunClear)
-                    sun = {{F(MathF.PI * (1 - Meitou.Data.World.KenshiLighting.DielectricSpecular))}} * nl * sunLight.rgb * amHit.a * 2.0;
-                if (sun.r + sun.g + sun.b > 0.0) sun *= SUN_MOVER_SHADOW(hit, n, l);
-            }
+            {{sunTerm}}
             vec4 bounce = giIrradiance(hit, n, -dir, HIT_INTERIOR);
             vec3 ambient = giHitAmbient(skyIrradiance(n) * {{F(1 - Meitou.Data.World.KenshiLighting.DielectricSpecular)}} * amHit.rgb * env, bounce, HIT_INTERIOR);
             // The lamps around the hit; indoor sources are visibility-tested so occluded lamp light cannot bounce through walls.
@@ -473,6 +504,7 @@ static class GiShaders
             if (uLightGrid.w > 0.5) lampLight(hit, n, -dir, 1.0, 1.0, lamps, lampSpecular);
             {{(bounce ? "colour = giBounceColour(colour, extra.z);" : "")}}
         """;
+    }
 
     /// <summary>
     /// The extensions of a shader that traces rays and reads hit records.
