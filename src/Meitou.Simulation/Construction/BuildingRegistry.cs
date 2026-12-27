@@ -328,8 +328,8 @@ public sealed class BuildSite
     }
 
     /// <summary>
-    /// Four-tier usage privacy of this storage or crafting station (<see cref="Data.Gameplay.AccessTier"/>; save key <c>meitou use access</c>):
-    /// private by default.
+    /// Four-tier usage privacy of this storage, crafting station, or bed (<see cref="Data.Gameplay.AccessTier"/>; save key <c>meitou use access</c>):
+    /// private by default, or <see cref="Data.Gameplay.AccessTier.Ally"/> by default for player-built beds.
     /// </summary>
     public Data.Gameplay.AccessTier UseAccess
     {

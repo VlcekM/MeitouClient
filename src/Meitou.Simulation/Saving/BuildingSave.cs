@@ -206,7 +206,7 @@ public static class BuildingSave
                     links = new SiteLinks(parent, mount, town, live ? townHand : null, live && foreign[(townHand.C, townHand.Cs)]);
                 }
 
-                var site = SiteFrom(instance.Id, record, instance.Position, instance.Rotation, state, owner, links, levelTown);
+                var site = SiteFrom(instance.Id, record, instance.Position, instance.Rotation, state, owner, links, levelTown, db);
                 if (townBuilt) site.TownSiteIndex = townSiteIndex;
 
                 reg.Add(site);
@@ -273,7 +273,7 @@ public static class BuildingSave
     /// <paramref name="rotation"/> (its Y is the state's <c>world Y pos</c> when it has one) for <paramref name="owner"/>.
     /// </summary>
     internal static BuildSite SiteFrom(string id, GameRecord record, Vector3 position, Quaternion rotation, FcsRecord state, int owner,
-        SiteLinks links, TownData? levelTown = null)
+        SiteLinks links, TownData? levelTown = null, GameDatabase? db = null)
     {
         var data = BuildingBuildData.From(record);
         var materials = new MaterialSlot[data.Materials.Count];
@@ -329,7 +329,7 @@ public static class BuildingSave
             CustomName = Construction.RenameSite.Clean(state.Strings.GetValueOrDefault(CustomNameKey)),
             PublicUse = state.Bools.GetValueOrDefault(PublicUseKey),
             UseAccess = ReadAccessTier(state, "meitou use access", state.Bools.GetValueOrDefault(PublicUseKey)
-                ? Data.Gameplay.AccessTier.Public : Data.Gameplay.AccessTier.Private),
+                ? Data.Gameplay.AccessTier.Public : ConstructionSystem.DefaultUseAccess(db, record)),
             TradeAccess = ReadAccessTier(state, "meitou trade access", Data.Gameplay.AccessTier.Public),
             ShopSign = state.Strings.GetValueOrDefault(ShopSignKey) is { Length: > 0 } sign ? sign : null,
             ShopOrderTimes = state.Strings.GetValueOrDefault(ShopOrderTimesKey) is { Length: > 0 } orderTimes ? orderTimes : null,
@@ -859,7 +859,7 @@ public static class BuildingSave
 
         var hand = WriteSlot(records.Zone.File, records.Zone, state, site, seed);
         string ownerId = OwnerFactionId(world, site, playerFactionId);
-        WriteSiteKeys(state, site, ownerId, hand, town);
+        WriteSiteKeys(state, site, ownerId, hand, town, db);
         WriteTownSiteKey(world, site, state);
         WriteDoors(state, site, world.Fixtures, db);
     }
@@ -1008,7 +1008,7 @@ public static class BuildingSave
     /// <summary>
     /// Writes a site's keys into its state record.
     /// </summary>
-    internal static void WriteSiteKeys(FcsRecord state, BuildSite site, string playerFactionId, Hand hand, Hand town)
+    internal static void WriteSiteKeys(FcsRecord state, BuildSite site, string playerFactionId, Hand hand, Hand town, GameDatabase? db = null)
     {
         state.Floats["world Y pos"] = site.Position.Y;
         state.Floats["construction progress"] = site.Progress;
@@ -1040,7 +1040,8 @@ public static class BuildingSave
         if (site.EntryAccess is Data.Gameplay.AccessTier.Ally or Data.Gameplay.AccessTier.Coalition)
             state.Ints["meitou entry access"] = (int)site.EntryAccess;
         else state.Ints.Remove("meitou entry access");
-        if (site.UseAccess is Data.Gameplay.AccessTier.Ally or Data.Gameplay.AccessTier.Coalition)
+        var defaultUse = ConstructionSystem.DefaultUseAccess(db, db?.Find(site.Record));
+        if (site.UseAccess != defaultUse && site.UseAccess != Data.Gameplay.AccessTier.Public)
             state.Ints["meitou use access"] = (int)site.UseAccess;
         else state.Ints.Remove("meitou use access");
         if (site.TradeAccess != Data.Gameplay.AccessTier.Public) state.Ints["meitou trade access"] = (int)site.TradeAccess;

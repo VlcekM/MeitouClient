@@ -1239,6 +1239,15 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
     }
 
     /// <summary>
+    /// Default <see cref="BuildSite.UseAccess"/> for a building record: <see cref="AccessTier.Ally"/> for beds and skeleton repair beds,
+    /// <see cref="AccessTier.Private"/> for everything else.
+    /// </summary>
+    internal static AccessTier DefaultUseAccess(GameDatabase? db, GameRecord? building) =>
+        db is not null && building is not null && Locks.FixtureRegistry.BedFunctionOf(db, building) is not null
+            ? AccessTier.Ally
+            : AccessTier.Private;
+
+    /// <summary>
     /// Adds the plan's site for <paramref name="faction"/>, in its town (<see cref="TownFor"/>): a ghost, or <paramref name="complete"/> built to its
     /// target with every material delivered. A record whose target is 0 is complete at once unless <paramref name="destroyed"/> is set.
     /// </summary>
@@ -1271,6 +1280,7 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
             Destroyed = destroyed,
             TownBuilt = townBuilt,
             TownSiteIndex = townSiteIndex,
+            UseAccess = DefaultUseAccess(_db, _db.Find(data.Id)),
         };
         site.Complete = !destroyed && (complete || site.Target <= 0);   // a total of 0 completes at once (Verified)
         if (complete && !destroyed) site.Progress = site.Target;

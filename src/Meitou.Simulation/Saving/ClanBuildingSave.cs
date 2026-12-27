@@ -254,7 +254,7 @@ static class ClanBuildingSave
             : site.Town == 0 && site.ForeignTown is { } kept
                 ? kept
                 : Hand.Null;
-        BuildingSave.WriteSiteKeys(state, site, clanId, Hand.Null, townHand);
+        BuildingSave.WriteSiteKeys(state, site, clanId, Hand.Null, townHand, data.Db);
         BuildingSave.WriteTownSiteKey(world, site, state);
         BuildingSave.WriteDoors(state, site, world.Fixtures, data.Db);
 
@@ -439,7 +439,7 @@ static class ClanBuildingSave
             var links = RestoreLinks(world, data, record, saved.Position, state, parent, index, townOf);
             int townSite = state.Bools.GetValueOrDefault(BuildingSave.TownBuiltKey) ? BuildingSave.ResolveTownSite(state, saved.Position, data) : -1;
             var levelTown = (uint)townSite < (uint)data.Sites.Count ? data.Sites[townSite].Town : null;
-            var site = BuildingSave.SiteFrom(saved.Id, record, saved.Position, saved.Rotation, state, index, links, levelTown);
+            var site = BuildingSave.SiteFrom(saved.Id, record, saved.Position, saved.Rotation, state, index, links, levelTown, data.Db);
             if (site.TownBuilt) site.TownSiteIndex = townSite;
             world.Buildings.Add(site);
             if (production is not null) RestoreMachine(world, production, data, site, state, saved.Items);
