@@ -198,6 +198,16 @@ static class AtmosphereShaders
         // room's footprint.
         float lampRoomSlack = 0.0;
         #define LAMP_ROOM_SLACK lampRoomSlack
+        // How much of a fillet pixel's indirect light is the ground's, the rest the face's (tobIndirectShare): the radiance cache takes the
+        // two apart and mixes them by it (GiCacheShaders texelSurface), and lampBandFace gates lamps behind the geometric face. In bits 24-31 of
+        // the surface target's z.
+        float atmoFilletShare = 1.0;
+        #if !defined(NO_GROUND_BLEND) && !defined(TERRAIN_NO_FEATURES)
+        // The unwelded geometric face normal and smooth ground normal of a terrain-object ground blend pixel (zero outside the band): stops lamps
+        // on the far side of a wall or boulder from leaking through the band's upward-tilted ground normal.
+        vec3 atmoBandFace = vec3(0.0), atmoBandGround = vec3(0.0);
+        #define LAMP_FACE_SHARE(l) (dot(atmoBandFace, atmoBandFace) > 0.5 ? lampBandFace(atmoBandFace, atmoBandGround, l, atmoFilletShare) : 1.0)
+        #endif
         {{LampShaders.Lighting}}
 
         // ---- the weather's surfaces (docs/formats/weather.md "Rain and wetness", "Dust") ----
@@ -722,9 +732,6 @@ static class AtmosphereShaders
         // (GiCacheShaders texelSurface). In bits 16-23 of the surface target's z in eighths (0..31.875 units): a fillet pixel keeps no metal's
         // specular there, the band is sand.
         float atmoFilletDrop = 0.0;
-        // How much of a fillet pixel's indirect light is the ground's, the rest the face's (tobIndirectShare): the radiance cache takes the
-        // two apart and mixes them by it (GiCacheShaders texelSurface). In bits 24-31 of the surface target's z.
-        float atmoFilletShare = 1.0;
         // The sun term the traced sun's pass adds where its rays reach (location 2, GiResolveShaders.WithAlbedo), before the haze, and the kind of surface, set before kenshiLight:
         // 0 solid, 1 grass, 2 foliage cards, 3 characters; below 0: stays with the cascades (impostors, whose quad is not their surface).
         vec3 tracedSunOut = vec3(0.0);

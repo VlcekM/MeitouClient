@@ -2878,6 +2878,8 @@ static partial class TerrainShaders
                         groundBandNormals(shadingNormal, rockBaseN, rockGroundSmooth, rockGroundBlendN, rockIndirectShare,
                             groundFilletTurn(rockBaseN, rockGroundSmooth, toSun, haveSun) * rockBandRise, n, atmoIndirectNormal);
                         atmoFilletShare = rockIndirectShare;
+                        atmoBandFace = rockBaseN;
+                        atmoBandGround = rockGroundSmooth;
                     }
                     #endif
                 }

@@ -185,19 +185,19 @@ internal sealed unsafe class MetalProbeGi : IProbeGi
     MetalTracedSun? _sun;
 
     /// <summary>
-    /// Last frame's sun light and direction, and remaining fast-converge frames (<see cref="GiProbes.AdaptiveHysteresis"/>).
+    /// Tracks sun/sky jumps and fast time acceleration (<see cref="GiProbes.LightingTracker"/>).
     /// </summary>
-    Vector3 _lastSunLight, _lastLightDir;
-
-    /// <summary>
-    /// See <see cref="_lastSunLight"/>.
-    /// </summary>
-    int _fastFrames;
+    GiProbes.LightingTracker _lighting;
 
     /// <summary>
     /// Whether the sun or sky lighting is changing rapidly (hour jump or time acceleration).
     /// </summary>
     internal bool LightingFast { get; private set; }
+
+    /// <summary>
+    /// Whether <see cref="MetalGiCache"/> should reset cached cell light this frame.
+    /// </summary>
+    internal bool ResetCache { get; private set; }
 
     /// <summary>
     /// The traced scene (the radiance cache traces it too).
@@ -510,11 +510,17 @@ internal sealed unsafe class MetalProbeGi : IProbeGi
 
         _slot = _ctx.Frame.Slot;
         int phase = (int)(Updates % Phases);
+        var g = _ctx.Globals;
+        var sunLight = Read<Vector3>(g, "uAtmoSunLight");
+        var lightDir = Read<Vector4>(g, "uAtmoLight");
+        float updateHysteresis = _lighting.Step(Hysteresis, Phases, sunLight, lightDir, out bool fast, out bool resetCache);
+        (LightingFast, ResetCache) = (fast, resetCache);
+
         bool moved = PlaceGrids(eye, heights, interiorFocus);
         BuildList(phase, fog, eye, moved);
         using (var batch = _ctx.Uploads.Begin())
             batch.Write(_bases[_slot], 0, 0, new PixelRect(0, 0, Columns, Columns * Grids), MemoryMarshal.AsBytes(_baseHeights.AsSpan()));
-        WriteConstants(phase, lamps);
+        WriteConstants(phase, sunLight, lightDir, updateHysteresis, lamps);
 
         Dispatch(moved, lamps);
         _updated = true;
@@ -620,27 +626,24 @@ internal sealed unsafe class MetalProbeGi : IProbeGi
         if (hide) _fogCache.Update(fog!, eye, scrolled, _grid, _baseHeights, c => (Grid[c].Spacing, Grid[c].SpacingY));
         else _fogCache.Invalidate();
 
+        int hiddenPeriod = hide && !LightingFast ? HiddenPeriod : 0;
+        int farPeriod = LightingFast ? 1 : FarPeriod;
         var list = new Span<uint>((void*)_lists[_slot].Contents, Probes);
         ReadOnlySpan<float> offsets = [_grid[1].X, _grid[1].Y, _grid[3].X, _grid[3].Y, _room[1].X, _room[1].Y];
-        Listed = GiFogHide.List(list, Phases, phase, (uint)(Updates / Phases), hide ? HiddenPeriod : 0, FarPeriod, _fogCache.HiddenLayers,
+        Listed = GiFogHide.List(list, Phases, phase, (uint)(Updates / Phases), hiddenPeriod, farPeriod, _fogCache.HiddenLayers,
             _roomPlaced ? offsets : offsets[..(Cascades * 2)]);
     }
 
     /// <summary>
     /// This update's constants into the slot's buffer (<see cref="GiProbes.Constants"/>, the shaders' <c>Params</c>).
     /// </summary>
-    void WriteConstants(int phase, WorldLamps? lamps)
+    void WriteConstants(int phase, Vector3 sunLight, Vector4 lightDir, float updateHysteresis, WorldLamps? lamps)
     {
         var g = _ctx.Globals;
         bool ground = !GiProbes.GroundTexture(g).IsNull;
-        var sunLight = Read<Vector3>(g, "uAtmoSunLight");
-        var lightDir = Read<Vector4>(g, "uAtmoLight");
-        float perFrame = GiProbes.AdaptiveHysteresis(Hysteresis, Phases, sunLight, new Vector3(lightDir.X, lightDir.Y, lightDir.Z),
-            ref _lastSunLight, ref _lastLightDir, ref _fastFrames, out bool fast);
-        LightingFast = fast;
         var constants = new GiProbes.Constants
         {
-            Params = new Vector4(1, phase, Phases, GiProbes.UpdateHysteresis(perFrame, Phases)),
+            Params = new Vector4(1, phase, Phases, updateHysteresis),
             Grid0 = _grid[0],
             Grid1 = _grid[1],
             Grid2 = _grid[2],
@@ -654,9 +657,9 @@ internal sealed unsafe class MetalProbeGi : IProbeGi
             Maps = Read<Vector4>(g, "uAtmoMaps"),
             SkyShape = Read<Vector4>(g, "uAtmoAmbientShape"),
             Albedo = new Vector4(ObjectAlbedo, ground ? 1 : 0),
-            RayLength = new Vector4(Grid[0].RayLength, Grid[1].RayLength, SleepPeriod, HiddenPeriod),
+            RayLength = new Vector4(Grid[0].RayLength, Grid[1].RayLength, LightingFast ? 0 : SleepPeriod, LightingFast ? 0 : HiddenPeriod),
             LightGrid = lamps?.Grid ?? default,
-            Extra = new Vector4(0, FarPeriod, BounceSaturation, GiProbes.LightPower),
+            Extra = new Vector4(0, LightingFast ? 1 : FarPeriod, BounceSaturation, GiProbes.LightPower),
             Cloud = Read<Vector4>(g, "uAtmoCloud"),
             CloudWind = Read<Vector4>(g, "uAtmoCloudWind"),
             Sun = Read<Vector4>(g, "uAtmoSun"),

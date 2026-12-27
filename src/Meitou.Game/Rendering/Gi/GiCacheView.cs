@@ -27,9 +27,10 @@ unsafe struct GiCacheView
     public uint Frame, EvictAge, Longest, Stride;
 
     /// <summary>
-    /// How many of <see cref="Movers"/> are set, padded to a vector.
+    /// How many of <see cref="Movers"/> are set, lighting transition flags (bit 0: reset cached light, bit 1: fast lighting change), padded to a
+    /// vector.
     /// </summary>
-    public uint MoverCount, Pad0, Pad1, Pad2;
+    public uint MoverCount, LightingFlags, Pad1, Pad2;
 
     /// <summary>
     /// The moving objects' spheres (xyz the centre, w the radius).
@@ -37,9 +38,11 @@ unsafe struct GiCacheView
     public fixed float Movers[MaxMovers * 4];
 
     /// <summary>
-    /// The frame's block for <paramref name="v"/> at <paramref name="pace"/>, with the nearest of the moving objects <paramref name="movers"/>.
+    /// The frame's block for <paramref name="v"/> at <paramref name="pace"/>, with the nearest of the moving objects <paramref name="movers"/> and
+    /// the probe update's lighting transition flags (<paramref name="lightingFast"/>, <paramref name="resetCache"/>).
     /// </summary>
-    public static GiCacheView For(in GiCache.View v, GiCachePace pace, ReadOnlySpan<(Vector3 Centre, float Radius)> movers)
+    public static GiCacheView For(in GiCache.View v, GiCachePace pace, ReadOnlySpan<(Vector3 Centre, float Radius)> movers,
+        bool lightingFast = false, bool resetCache = false)
     {
         var view = new GiCacheView
         {
@@ -48,6 +51,7 @@ unsafe struct GiCacheView
             Size = new Vector4(v.Width, v.Height, v.FullWidth, v.FullHeight),
             Cells = new Vector4(GiCache.FinestCell, 2 * v.TanY / GiCache.CellsPerHeight, GiCache.Range, GiCache.LevelBlend),
             Frame = pace.Frame, EvictAge = GiCache.EvictAge, Longest = pace.Longest, Stride = pace.Stride,
+            LightingFlags = (resetCache ? 1u : 0u) | (lightingFast ? 2u : 0u),
         };
         view.SetMovers(movers, v.Eye);
         return view;

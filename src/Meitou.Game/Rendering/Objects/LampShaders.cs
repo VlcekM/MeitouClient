@@ -166,6 +166,22 @@ static class LampShaders
         #ifndef LAMP_ROOM_SLACK
         #define LAMP_ROOM_SLACK 0.0
         #endif
+        // The share of a lamp's light a ground-blended face takes (nFace the face's geometric normal, nGround the ground's, l towards the lamp,
+        // share the fillet's indirect share): lamps behind the geometric face cannot leak through the upward-tilted fillet normal, and grazing lamps
+        // fade to the face's own share as in tobSunFace.
+        float lampBandFace(vec3 nFace, vec3 nGround, vec3 l, float share)
+        {
+            float faceNl = dot(nFace, l);
+            if (faceNl <= 0.0) return 0.0;
+            float groundNl = max(dot(nGround, l), 1e-3);
+            float ratio = clamp(faceNl / groundNl, 0.0, 1.0);
+            float whole = max(ratio, smoothstep(0.0, 0.5, ratio));
+            float curve = mix(ratio, whole, smoothstep(-0.3, 0.0, nFace.y));
+            return min(smoothstep(0.0, 0.05, faceNl), mix(1.0, curve, smoothstep(0.0, 0.25, share)));
+        }
+        #ifndef LAMP_FACE_SHARE
+        #define LAMP_FACE_SHARE(l) 1.0
+        #endif
         // The game's light attenuation (docs/formats/lights.md, WorldLights.Attenuation): not inverse-square, 1 at the lamp, 0 at its radius.
         float lampAttenuation(float d, float radius)
         {
@@ -277,8 +293,10 @@ static class LampShaders
                     if (!inside) continue;
                 }
                 #endif
+                float faceShare = LAMP_FACE_SHARE(l);
+                if (faceShare <= 0.0) continue;
                 #ifdef LAMP_RANK
-                LAMP_RANK(lamp, l, d, c.rgb * fires, shape, uint(s2.w));
+                LAMP_RANK(lamp, l, d, c.rgb * fires, shape * faceShare, uint(s2.w));
                 #endif
                 float nl = dot(n, l);
                 float lampNl = abs(nl);   // the linear response's N.L (deferred.hlsl light_fs: the raw N.L)
@@ -300,6 +318,7 @@ static class LampShaders
                 // The fires' count goes on after the decode: n lamps add as light, not as one of n times the encoded colour.
                 vec3 radiance = (linear ? lightDecode(c.rgb * 3.14159265358979) / 3.14159265358979 : c.rgb) * (shape * fires);
                 if (tuned) radiance *= pow(max(lampNl * shape, 1e-6), lampModel.z - 1.0);
+                if (faceShare < 1.0) radiance *= tuned ? pow(faceShare, lampModel.z) : faceShare;
                 float seen = LAMP_VISIBILITY(world, n, toLamp, edges, uint(s2.w));
                 if (seen <= 0.0) continue;
                 if (seen < 1.0) radiance *= tuned ? pow(seen, lampModel.z) : seen;

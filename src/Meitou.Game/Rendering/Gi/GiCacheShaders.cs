@@ -28,7 +28,7 @@ static class GiCacheShaders
             vec4 vSize;     // xy the low target, zw the render size
             vec4 vCells;    // x the finest cell, y cell size per unit of eye distance, z the eye distance the cache ends at, w where in a level the next one starts to blend in
             uvec4 vFrame;   // x the frame (from 1), y the age a cell is evicted at, z the most frames between a settled cell's traces, w the frames between any other's (GiCachePace)
-            uvec4 vMoverCount;   // x the moving objects set
+            uvec4 vMoverCount;   // x the moving objects set, y lighting flags (bit 0: reset cached light, bit 1: fast lighting change)
             vec4 vMovers[{{GiCacheView.MaxMovers}}];   // xyz the centre, w the radius
 
         """;
@@ -272,15 +272,25 @@ static class GiCacheShaders
             if (held > CAPACITY / 2u) age = min(age, 120u);
             if (held > CAPACITY * 5u / 8u) age = min(age, 30u);
             uint unseen = vFrame.x - stamps[slot] / 2u;
+            if (unseen > age)
+            {
+                keys[slot] = 0u;
+                cells[slot].normal.w = 0.0;
+                atomicAdd(control[4], 0xffffffffu);
+                return;
+            }
+            uint flags = vMoverCount.y;
+            if ((flags & 1u) != 0u || ((flags & 2u) != 0u && unseen > 4u))
+            {
+                cells[slot].light = vec4(0.0);
+                cells[slot].normal.w = cellState(0u, 0u, stateNext(cells[slot].normal.w));
+                return;
+            }
             if (unseen == UNSEEN || (stamps[slot] & 1u) != 0u)
             {
                 float state = cells[slot].normal.w;
                 cells[slot].normal.w = cellState(stateMask(state), 0u, stateNext(state));
             }
-            if (unseen <= age) return;
-            keys[slot] = 0u;
-            cells[slot].normal.w = 0.0;
-            atomicAdd(control[4], 0xffffffffu);
         }
         """;
 
@@ -683,7 +693,8 @@ static class GiCacheShaders
         {
             const vec3 lum = vec3(0.2126, 0.7152, 0.0722);
             float m = dot(mean, lum);
-            float limit = {{F(GiCache.ChangeShare)}} * m + 0.015, moved = abs(dot(now - before, lum));
+            float floorLin = (vMoverCount.y & 2u) != 0u ? 0.001 : 0.015;
+            float limit = {{F(GiCache.ChangeShare)}} * m + floorLin, moved = abs(dot(now - before, lum));
             bool steady = mask == (1u << RING) - 1u && moved <= {{F(GiCache.SteadyShare)}} * m + 0.005 * dot(before, lum) && vFrame.z > vFrame.w;
             quiet = steady ? min(quiet + 1u, 15u) : 0u;
             if ((mask & (1u << k)) != 0u && moved > limit && abs(dot(now - mean, lum)) > limit) mask = 0u;

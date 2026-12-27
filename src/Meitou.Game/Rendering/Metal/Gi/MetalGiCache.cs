@@ -99,7 +99,7 @@ sealed unsafe class MetalGiCache(MetalContext ctx, MetalProbeGi probes, int capa
         EnsureOutput(v.Width, v.Height);
         var trace = Trace(relocate, clouds);
         _pace.Next(probes.LightingFast);
-        var view = GiCacheView.For(v, _pace, []);   // the Metal scene holds no moving objects
+        var view = GiCacheView.For(v, _pace, [], probes.LightingFast, probes.ResetCache);   // the Metal scene holds no moving objects
         var viewBuffer = Upload(view);
         var traceBuffer = Upload(new TraceConstants
         {

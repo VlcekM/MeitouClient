@@ -206,7 +206,7 @@ sealed unsafe class GiCache(GpuContext ctx, GiScene scene, GiProbes probes, int 
         MakePasses();
         EnsureOutput(v.Width, v.Height);
         _pace.Next(probes.LightingFast);
-        var view = GiCacheView.For(v, _pace, scene.MovingObjectSpheres);
+        var view = GiCacheView.For(v, _pace, scene.MovingObjectSpheres, probes.LightingFast, probes.ResetCache);
         var data = ctx.Frame.Constants.Write(new ReadOnlySpan<GiCacheView>(in view), 256);
         var viewBinding = GpuBinding.Uniform(8, new GpuBufferBinding(data.Handle, data.Offset, (ulong)sizeof(GiCacheView)));
 
