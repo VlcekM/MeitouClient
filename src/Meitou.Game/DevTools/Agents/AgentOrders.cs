@@ -5,6 +5,7 @@ using System.Text.Json;
 using Meitou.Data.Gameplay.Construction;
 using Meitou.Data.World;
 using Meitou.Game.Building;
+using Meitou.Game.Ui;
 using Meitou.Simulation;
 using Meitou.Simulation.Combat;
 using Meitou.Simulation.Construction;
@@ -288,8 +289,9 @@ sealed class AgentOrders(PlayerInterface player)
     }
 
     /// <summary>
-    /// What a click at the pixel would hit: a character first (the nearest the pointer would take, one hidden behind a closed building excepted),
-    /// else a code mod's object, else a building, else the ground or floor; JSON object.
+    /// What a left click at the pixel would hit, in its order: a ground item by its name label (<c>label</c>) or nearer than any character, else a
+    /// character (the nearest the pointer would take, one hidden behind a closed building excepted), else a code mod's object, else a building, else
+    /// the ground or floor; JSON object.
     /// </summary>
     public string ControlPickJson(Vector2 pixel)
     {
@@ -303,7 +305,14 @@ sealed class AgentOrders(PlayerInterface player)
             w.WriteEndArray();
             var ray = player.Ray(pixel);
             var terrain = ray is { } r ? player.Picking.MoveHit(r.Origin, r.Direction) : null;
-            if (player.Picking.PickWhereAt(pixel, _ => true) is { } hit && ControlCharacter(hit.Id) is { } c)
+            var label = player.GroundItemPicks.LabelAt(pixel);
+            if ((label ?? player.Picking.ClickedItem(pixel)) is { } item)
+            {
+                w.WriteString("kind", "item");
+                w.WriteNumber("id", item);
+                w.WriteBoolean("label", label is not null);
+            }
+            else if (player.Picking.PickWhereAt(pixel, _ => true) is { } hit && ControlCharacter(hit.Id) is { } c)
             {
                 w.WriteString("kind", "character");
                 w.WriteString("id", CharacterKey(c.Id));

@@ -6,8 +6,8 @@ namespace Meitou.Game.Ui;
 
 /// <summary>
 /// Loose items under the pointer (docs/simulation.md "Ground items"): a right click on one sends the nearest selected character to pick it up
-/// (pointer <c>pick_item</c>). While the Highlight key is held each one near the focus shows its name label (docs/game/ui-input.md "Ground item
-/// labels"), which picks like the item.
+/// (pointer <c>pick_item</c>). The one under the pointer shows its name label, and while the Highlight key is held each one near the focus does
+/// (docs/game/ui-input.md "Ground item labels"); a label shown with Highlight picks like its item, the hovered item's only for the left button.
 /// </summary>
 sealed class GroundItemPicks(PlayerInterface player)
 {
@@ -36,6 +36,11 @@ sealed class GroundItemPicks(PlayerInterface player)
     /// </summary>
     public Vector3? HighlightFocus;
 
+    /// <summary>
+    /// The frame is a saved picture, which shows no label. Only the Vulkan host sets it: on Metal such a picture keeps the hovered item's.
+    /// </summary>
+    public bool SavedPicture;
+
     #endregion
 
     #region Picking
@@ -54,17 +59,34 @@ sealed class GroundItemPicks(PlayerInterface player)
     readonly Dictionary<(string Record, bool Fell, bool Gift), float> _shapeReach = [];
 
     /// <summary>
-    /// The ground item whose label is under the pixel, else the nearest the ray meets on its collision (<see cref="GroundItemShape"/>), as the
-    /// original's pick hits an item's shapes; one inside or behind a building seen from outside does not count.
+    /// The distance of an item picked by its kept name (<see cref="KeptNameAt"/>): beyond anything the ray meets.
+    /// </summary>
+    const float KeptNameReach = 1e30f;
+
+    /// <summary>
+    /// The ground item whose Highlight label is under the pixel, else the nearest the ray meets, else the hovered one whose name is there: that name
+    /// leaves the right click to whatever lies behind it (engine choice: the original's label blocks the right button).
     /// </summary>
     internal int? PickGroundItem(Vector2 pixel) => PickGroundItemAt(pixel)?.Id;
 
     /// <summary>
-    /// <see cref="PickGroundItem"/> with the ray distance (0 for a label: it is drawn over everything).
+    /// <see cref="PickGroundItem"/> with the ray distance: 0 for a Highlight label (it is drawn over everything), <see cref="KeptNameReach"/> for the
+    /// hovered item's name.
     /// </summary>
     internal (int Id, float T)? PickGroundItemAt(Vector2 pixel)
     {
-        if (LabelAt(pixel) is { } labelled) return (labelled, 0);
+        if (HighlightLabelAt(pixel) is { } labelled) return (labelled, 0);
+        if (NearestShapeAt(pixel) is { } met) return met;
+
+        return KeptNameAt(pixel, covered: false) is { } kept ? (kept, KeptNameReach) : null;
+    }
+
+    /// <summary>
+    /// The nearest ground item the ray through the pixel meets on its collision (<see cref="GroundItemShape"/>), as the original's pick hits an
+    /// item's shapes, with the distance; one inside or behind a building seen from outside does not count.
+    /// </summary>
+    (int Id, float T)? NearestShapeAt(Vector2 pixel)
+    {
         if (player.Ray(pixel) is not { } ray || GroundItemShape is not { } shapeOf) return null;
 
         // Only what the ray meets before the ground counts, as for buildings (WorldPicking.PickReach): an item behind a hill is not picked
@@ -99,11 +121,19 @@ sealed class GroundItemPicks(PlayerInterface player)
         Quaternion rotation)
     {
         var sphere = ShapeSphere(mesh);
-        var q = rotation.LengthSquared() < 1e-12f ? Quaternion.Identity : Quaternion.Normalize(rotation);
-        var toCentre = at + Vector3.Transform(sphere.Centre, q) - ray.Origin;
+        var toCentre = ShapeMiddle(mesh, at, rotation) - ray.Origin;
         // The ray's nearest point to the centre, not behind its origin.
         float along = MathF.Max(Vector3.Dot(toCentre, ray.Direction) / ray.Direction.LengthSquared(), 0);
         return (toCentre - ray.Direction * along).LengthSquared() <= sphere.Radius * sphere.Radius;
+    }
+
+    /// <summary>
+    /// The middle of the shape's box when it is put at <paramref name="at"/> turned by <paramref name="rotation"/>.
+    /// </summary>
+    Vector3 ShapeMiddle(IReadOnlyList<(Vector3[] Vertices, int[] Indices)> mesh, Vector3 at, Quaternion rotation)
+    {
+        var q = rotation.LengthSquared() < 1e-12f ? Quaternion.Identity : Quaternion.Normalize(rotation);
+        return at + Vector3.Transform(ShapeSphere(mesh).Centre, q);
     }
 
     /// <summary>
@@ -193,9 +223,13 @@ sealed class GroundItemPicks(PlayerInterface player)
     /// The ground item under <paramref name="pixel"/> belongs to another faction: its pointer is <c>steal</c> (<c>FUN_1407fc440</c>), and a right
     /// click without Alt only walks to it.
     /// </summary>
-    internal bool StealsGroundItem(Vector2 pixel) =>
-        PickGroundItem(pixel) is { } id
-        && player.Session.CurrentSnapshot.GroundItems.FirstOrDefault(g => g.Id == id) is { } g
+    internal bool StealsGroundItem(Vector2 pixel) => PickGroundItem(pixel) is { } id && StealsGroundItem(id);
+
+    /// <summary>
+    /// Ground item <paramref name="id"/> belongs to another faction (<see cref="StealsGroundItem(Vector2)"/>).
+    /// </summary>
+    internal bool StealsGroundItem(int id) =>
+        player.Session.CurrentSnapshot.GroundItems.FirstOrDefault(g => g.Id == id) is { } g
         && Stealing(g);
 
     /// <summary>
@@ -248,11 +282,16 @@ sealed class GroundItemPicks(PlayerInterface player)
     internal int? LabelPress;
 
     /// <summary>
-    /// The ground item whose name label (shown while the Highlight key is held) is under the pixel, else null.
+    /// The screen area between the hovered item's name and the item (<see cref="GapBelow"/>); null while Highlight is held or no name is shown.
+    /// </summary>
+    UiRect? _hoverGap;
+
+    /// <summary>
+    /// The ground item whose name label is under the pixel, else null: the item a left click there picks up.
     /// </summary>
     internal int? LabelAt(Vector2 pixel)
     {
-        if (HighlightFocus is null) return null;
+        if (!player.UiVisible) return null;   // the labels last drawn are kept
 
         foreach (var (id, rect) in _itemLabels)
         {
@@ -263,39 +302,102 @@ sealed class GroundItemPicks(PlayerInterface player)
     }
 
     /// <summary>
+    /// <see cref="LabelAt"/> for the labels the held Highlight key shows, which take the right button too.
+    /// </summary>
+    internal int? HighlightLabelAt(Vector2 pixel) => _hoverGap is null ? LabelAt(pixel) : null;
+
+    /// <summary>
+    /// The hovered item whose name stays shown with the pointer at <paramref name="pixel"/>: on the name itself, as the original's label with the
+    /// mouse focus (<c>0x140165470</c>), or in the gap between it and the item, unless a character is met there (<paramref name="covered"/>). The
+    /// gap is an engine choice: the original drops the name in it, or changes to an item behind it, so a slow pointer cannot reach a small item's.
+    /// </summary>
+    internal int? KeptNameAt(Vector2 pixel, bool covered)
+    {
+        if (_hoverGap is not { } gap) return null;
+        if (LabelAt(pixel) is { } named) return named;
+
+        return !covered && player.UiVisible && _itemLabels.Count > 0 && gap.Contains(pixel.X, pixel.Y) ? _itemLabels[0].Id : null;
+    }
+
+    /// <summary>
+    /// The area under the name label <paramref name="rect"/> of <paramref name="item"/>, down to the middle of the item's shape on the screen and as
+    /// wide as the shape, so the items beside it stay in reach; empty when the label reaches that far itself.
+    /// </summary>
+    UiRect GapBelow(Simulation.Items.GroundItemSnapshot item, UiRect rect)
+    {
+        if (GroundItemShape?.Invoke(item) is not { } shape) return default;
+
+        var middle = ShapeMiddle(shape.Mesh, shape.At, shape.Rotation);
+        var side = Vector3.Cross(middle - player.Eye, Vector3.UnitY);
+        side = side.LengthSquared() < 1e-6f ? Vector3.UnitX : Vector3.Normalize(side);   // seen from straight above
+        if (player.Project(middle) is not { } at || player.Project(middle + side * ShapeSphere(shape.Mesh).Radius) is not { } edge) return default;
+
+        float half = Vector2.Distance(at, edge), bottom = rect.Y + rect.Height;
+        return new UiRect(at.X - half, bottom, 2 * half, MathF.Max(at.Y - bottom, 0));
+    }
+
+    /// <summary>
     /// A left click released on an item's name label (<c>FUN_1401638f0</c>, the label's eventMouseButtonReleased handler, button Left only): the
-    /// pick-up order for the selection, as the right click on the item. The original shows the "Hold down the ALT key to steal items" hint instead of
-    /// stealing when Alt is not held; the label exists only while Highlight is held, so that cannot arise here.
+    /// pick-up order for the selection, as the right click on the item. Another faction's item without Alt gives the "Hold down the ALT key to steal
+    /// items" hint; the walk to it that the right click adds comes with it (engine choice: the original's label gives the hint alone).
     /// </summary>
     internal void LabelPickUp(int item)
     {
         if (player.SelectedIds().Count == 0) return;
 
-        player.Say(new Simulation.Items.PickUpItemOrder([], item) { Tick = player.Session.CommandTick });
+        player.Say(new Simulation.Items.PickUpItemOrder([], item) { Tick = player.Session.CommandTick, Alt = player.AltHeld });
     }
 
     /// <summary>
-    /// The name label over each ground item within <see cref="LabelReach"/> of the focus while the Highlight key is held: the
-    /// original's <c>Kenshi_ItemDropLabel</c> (<b>Verified</b>), a <c>Kenshi_GenericTextBoxFlatSmallSkin</c> 0.0259 of the screen high and fitted to
-    /// the name, centred in Kenshi_StandardFont_Medium; plate and text in the item's <see cref="ItemLabelColour"/>, both green (<c>...Selected</c>,
+    /// The name label over the ground item under the pointer (<see cref="PointerView.PointedItem"/>), and while the Highlight key is held over each
+    /// one within <see cref="LabelReach"/> of the focus: the original's <c>Kenshi_ItemDropLabel</c> (<b>Verified</b>), a
+    /// <c>Kenshi_GenericTextBoxFlatSmallSkin</c> 0.0259 of the screen high and fitted to the name, centred in
+    /// Kenshi_StandardFont_Medium; plate and text in the item's <see cref="ItemLabelColour"/>, both green (<c>...Selected</c>,
     /// #66ff66) for the one the pointer picks, the plate red for a stolen one. Labels that would overlap the nearer one's are lifted above it, and
     /// hidden ones are skipped (engine choices).
     /// </summary>
     internal void AddItemLabels(List<UiControl> controls)
     {
+        if (SavedPicture) return;   // the labels last drawn are kept for the pointer, which may be on one
+
+        // Asked before the last frame's labels go: the pointer on the name keeps it (KeptNameAt).
+        int? pointed = HighlightFocus is null ? player.PointerPanel.PointedItem : null;
+        _hoverGap = null;
         _itemLabels.Clear();
         _labelNames.Clear();
-        if (HighlightFocus is not { } focus || !player.CanMeasureUiText || player.CharacterEditor.EditorOpen) return;
+        if (HighlightFocus is null && pointed is null || !player.CanMeasureUiText || player.CharacterEditor.EditorOpen) return;
 
-        var near = NearLabelItems(focus);
+        var near = HighlightFocus is { } focus ? NearLabelItems(focus) : PointedLabelItem(pointed!.Value);
         if (near.Count == 0) return;
 
         near.Sort((a, b) => a.Distance.CompareTo(b.Distance));
         float height = player.Height * 0.0259259f;
         foreach (var (item, _, at) in near) PlaceLabel(item, at, height);
+        if (HighlightFocus is null) _hoverGap = GapBelow(near[0].Item, _itemLabels[0].Rect);
 
-        AddLabelControls(controls, near);
+        AddLabelControls(controls, near, pointed ?? PickGroundItem(player.Mouse));
     }
+
+    /// <summary>
+    /// Ground item <paramref name="id"/> as the only one to label; none when it is gone, hidden or out of the view.
+    /// </summary>
+    List<(Simulation.Items.GroundItemSnapshot Item, float Distance, Vector2 At)> PointedLabelItem(int id)
+    {
+        foreach (var g in player.Session.CurrentSnapshot.GroundItems)
+        {
+            if (g.Id != id) continue;
+            if (g.Name.Length == 0 || GroundItemHidden?.Invoke(id) == true || player.Project(LabelPoint(g)) is not { } at) break;
+
+            return [(g, 0, at)];
+        }
+
+        return [];
+    }
+
+    /// <summary>
+    /// The point of a ground item its label stands over.
+    /// </summary>
+    static Vector3 LabelPoint(Simulation.Items.GroundItemSnapshot g) => g.Position + new Vector3(0, 0.5f, 0);
 
     /// <summary>
     /// Fits the label to its name and lifts it above any nearer label it would overlap.
@@ -361,7 +463,7 @@ sealed class GroundItemPicks(PlayerInterface player)
             if (g.Name.Length == 0 || GroundItemHidden?.Invoke(g.Id) == true) continue;
             if (Vector3.DistanceSquared(focus, g.Position) > LabelReach * LabelReach) continue;
 
-            var middle = g.Position + new Vector3(0, 0.5f, 0);
+            var middle = LabelPoint(g);
             if (player.Project(middle) is not { } at || player.Ray(at) is not { } ray) continue;
 
             float distance = Vector3.Distance(ray.Origin, middle);
@@ -372,11 +474,11 @@ sealed class GroundItemPicks(PlayerInterface player)
     }
 
     /// <summary>
-    /// Adds the plate and the text of each placed label, drawn far to near so the nearer labels lie on top.
+    /// Adds the plate and the text of each placed label, drawn far to near so the nearer labels lie on top; <paramref name="hovered"/> is the item
+    /// the pointer picks.
     /// </summary>
-    void AddLabelControls(List<UiControl> controls, List<(Simulation.Items.GroundItemSnapshot Item, float Distance, Vector2 At)> near)
+    void AddLabelControls(List<UiControl> controls, List<(Simulation.Items.GroundItemSnapshot Item, float Distance, Vector2 At)> near, int? hovered)
     {
-        int? hovered = PickGroundItem(player.Mouse);
         // Drawn far to near so the nearer labels lie on top.
         for (int i = _itemLabels.Count - 1; i >= 0; i--)
         {

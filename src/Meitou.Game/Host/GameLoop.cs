@@ -2090,7 +2090,9 @@ sealed class GameLoop(GameHost host)
         if (host.Gpu.Objects is { } signObjects) signObjects.HighlightSigns = highlighting;
         host.Session.HighlightCentre = highlighting && host.Config.HoverOutline ? host.Camera.Target : null;   // the outline colours' talk facts
         host.Session.HighlightReach = host.Config.HighlightReach;
-        host.Player.GroundItemPicks.HighlightFocus = highlighting && !host.ScreenshotRequested && takeFile is null ? host.Camera.Target : null;
+        bool saved = host.ScreenshotRequested || takeFile is not null;
+        host.Player.GroundItemPicks.SavedPicture = saved;
+        host.Player.GroundItemPicks.HighlightFocus = highlighting && !saved ? host.Camera.Target : null;
         return highlighting;
     }
 

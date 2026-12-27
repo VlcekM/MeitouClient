@@ -610,6 +610,20 @@ sealed class WorldPicking(PlayerInterface player)
     }
 
     /// <summary>
+    /// The ground item that ends a left click at the pixel, away from its name label: the one <see cref="PickAt"/> takes with no character nearer, or
+    /// the one whose name the pointer is on its way to (<see cref="GroundItemPicks.KeptNameAt"/>). Such a click does nothing at all: the original's
+    /// walk ends on the item (<c>FUN_140800250</c>), whose handler knows the right button only (<c>FUN_1407fc440</c>).
+    /// </summary>
+    internal int? ClickedItem(Vector2 p)
+    {
+        var body = PickWhereAt(p, _ => true);
+        if (player.GroundItemPicks.KeptNameAt(p, covered: body is not null) is { } kept) return kept;
+        if (PickAt(p).Kind != Picked.GroundItem || player.GroundItemPicks.PickGroundItemAt(p) is not { } item || body?.T < item.T) return null;
+
+        return item.Id;
+    }
+
+    /// <summary>
     /// Where a ground item is drawn (<see cref="GroundItemPicks.GroundItemShape"/>), else where it lies; null when it is gone.
     /// </summary>
     Vector3? ItemAt(int id)
