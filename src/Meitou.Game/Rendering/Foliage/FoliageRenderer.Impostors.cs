@@ -385,17 +385,17 @@ public sealed partial class FoliageRenderer
     float TransitionFor(FoliageMeshAsset a, in ImpostorClass cls, float worldRadius, FoliageGroup? g = null)
     {
         float t = cls.Transition(worldRadius, DistanceFor(a));
-        return g is null || !ScreenLod ? t : ScreenTransition(a, cls, t, g);
+        return !ScreenLod ? t : ScreenTransition(a.RockOf ?? a, cls, t, g);
     }
 
     /// <summary>
     /// The transition of a group under the <c>screen-lod</c> rule (<see cref="FoliageScreenLod.Transition"/>): the billboard replaces the mesh where
     /// the mesh's mean triangle (at the coarsest level it can be drawn at) is under <see cref="ScreenLodTriPixels"/> square pixels for the group's
-    /// largest instance, but not nearer than its atlas frame can be magnified (the atlas was made for the largest instance at
-    /// <paramref name="baseTransition"/>, so smaller instances of the group, and meshes with tiny triangles, switch nearer at the same size on the
-    /// screen).
+    /// largest instance (or the mesh's largest scale when <paramref name="g"/> is null, for residency/mip planning), but not nearer than its atlas
+    /// frame can be magnified (the atlas was made for the largest instance at <paramref name="baseTransition"/>, so smaller instances of the group,
+    /// and meshes with tiny triangles, switch nearer at the same size on the screen).
     /// </summary>
-    float ScreenTransition(FoliageMeshAsset a, in ImpostorClass cls, float baseTransition, FoliageGroup g)
+    float ScreenTransition(FoliageMeshAsset a, in ImpostorClass cls, float baseTransition, FoliageGroup? g)
     {
         if (!(ScreenLodTriPixels > 0) || !a.HasBounds) return baseTransition;
         float ppr = ScreenLodPixelsPerRadian;
@@ -409,7 +409,7 @@ public sealed partial class FoliageRenderer
             a.ScreenKey = key;
         }
         if (!(a.ScreenPerRadian > 0)) return baseTransition;
-        float radius = g.BoundsReady && g.MaxRadius > 0 ? g.MaxRadius : a.Radius * a.Mesh.MaxScale;
+        float radius = g is { BoundsReady: true, MaxRadius: > 0 } ? g.MaxRadius : a.Radius * a.Mesh.MaxScale;
         return Math.Min(baseTransition, Math.Max(FoliageScreenLod.Transition(baseTransition, radius, a.ScreenPerRadian, a.ScreenFloor),
             ScreenLodMinTransition));
     }
