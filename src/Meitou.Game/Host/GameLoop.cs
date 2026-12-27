@@ -221,10 +221,6 @@ sealed class GameLoop(GameHost host)
     /// </summary>
     bool _panelDrag, _shiftDown, _profilerClick, _debugMenuClick;
     /// <summary>
-    /// The highlight key (Alt) is held, as of the last control tick.
-    /// </summary>
-    bool _highlightHeld;
-    /// <summary>
     /// The window has the focus: the highlight shows only then.
     /// </summary>
     bool _windowFocused = true;
@@ -934,7 +930,7 @@ sealed class GameLoop(GameHost host)
             _windowFocused = focused;
             if (!focused)
             {
-                _highlightHeld = false;
+                host.Player.Highlight.CancelHold();
                 host.Input.CancelSharedPress();
                 host.Session.Input.ReleaseAll();
                 ReleaseOrbitLock(_mice.FirstOrDefault());
@@ -956,12 +952,11 @@ sealed class GameLoop(GameHost host)
     }
 
     /// <summary>
-    /// After each control tick, its actions: the highlight key, Esc, the settings, screenshot, statistics, quicksave and quickload, floor and
+    /// After each control tick, its actions: Esc, the settings, screenshot, statistics, quicksave and quickload, floor and
     /// profiler keys, and a camera input taking the camera back from the tour or the cinema.
     /// </summary>
     void OnTicked(ActionState actions)
     {
-        _highlightHeld = host.Player.Highlight.Update(host.Input.HighlightHeld(), host.Config.HighlightToggles);
         // The duel is for filming: Esc must not close it. The terrain sandbox has no game menu: Esc opens the settings (close the window to leave).
         if (actions.Pressed(InputAction.Quit) && host.GameOptions.TerrainSandbox is not null)
         {
@@ -1157,6 +1152,7 @@ sealed class GameLoop(GameHost host)
         host.Player.HeldModifiers = InputBindings.Modifiers(CtrlDown(keyboard), _shiftDown, AltDown(keyboard));
         if (k == SilkKey.Enter && (keyboard.IsKeyPressed(SilkKey.AltLeft) || keyboard.IsKeyPressed(SilkKey.AltRight)))
         {
+            host.Player.Highlight.CancelHold(stillHeld: true);
             ToggleFullScreen();
             return;
         }
@@ -2085,8 +2081,10 @@ sealed class GameLoop(GameHost host)
     /// </summary>
     bool Highlight(string? takeFile)
     {
-        bool highlighting = _highlightHeld && _windowFocused && !host.Transitions.Covered && !host.Session.Camera.IsFree &&
+        if (host.TitleScreen.TitleVisible) host.Player.Highlight.Reset();
+        bool allowed = _windowFocused && !host.Transitions.Covered && !host.TitleScreen.TitleVisible && !host.Session.Camera.IsFree &&
             _panel?.Modal != true && !host.AgentChannel.InterfaceHidden && !_cinema.Clean && !_cinemaHolds && !_cinema.EditorVisible;
+        bool highlighting = host.Player.Highlight.Update(host.Input.HighlightHeld(), host.Config.HighlightToggles, allowed);
         if (host.Gpu.Objects is { } signObjects) signObjects.HighlightSigns = highlighting;
         host.Session.HighlightCentre = highlighting && host.Config.HoverOutline ? host.Camera.Target : null;   // the outline colours' talk facts
         host.Session.HighlightReach = host.Config.HighlightReach;

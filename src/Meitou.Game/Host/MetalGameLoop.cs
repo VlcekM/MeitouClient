@@ -2111,6 +2111,7 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
         }
         if (key == SilkKey.Enter && Alt())
         {
+            _hud?.Highlight.CancelHold(stillHeld: true);
             ToggleFullScreen();
             return;
         }
@@ -2553,6 +2554,7 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
     void OnFocusChanged(bool focused)
     {
         if (focused) return;
+        _hud?.Highlight.CancelHold();
         host.Input.CancelSharedPress();
         host.Session.Input.ReleaseAll();
         if (_hud is not null) _hud.SlowModifier = false;
@@ -3219,9 +3221,10 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
         // outlines agree.
         bool ctrlHeld = Ctrl();
         bool altHeld = host.Input.HighlightHeld();
-        bool shown = _hud is null ? altHeld : _hud.Highlight.Update(altHeld, host.Config.HighlightToggles);
-        bool highlighting = shown && !host.Transitions.Covered && !host.TitleScreen.TitleVisible && _hud is { UiVisible: true } &&
+        if (host.TitleScreen.TitleVisible) _hud?.Highlight.Reset();
+        bool allowed = !host.Transitions.Covered && !host.TitleScreen.TitleVisible && _hud is { UiVisible: true } &&
             _settings?.Modal != true && !host.Session.Camera.IsFree;
+        bool highlighting = _hud is null ? altHeld && allowed : _hud.Highlight.Update(altHeld, host.Config.HighlightToggles, allowed);
         if (_hud is not null)
         {
             _hud.CtrlHeld = ctrlHeld;

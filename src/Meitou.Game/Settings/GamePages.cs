@@ -1809,8 +1809,7 @@ sealed class GamePages(SettingsMenu menu)
         result.Add(new("Highlight toggles",
             "A press of the Highlight key lights the signs, outlines the characters and labels the ground items until the next press, "
             + "instead of while it is held. Stealing, looting and picking locks still need the key held.",
-            Toggle: new("Highlight toggles", () => menu.Config.HighlightToggles, v => menu.Config.HighlightToggles = v, Remaster: true,
-                OnOff: true)));
+            Toggle: new("Highlight toggles", () => menu.Config.HighlightToggles, v => menu.Config.HighlightToggles = v, OnOff: true)));
         result.Add(new("Building outline",
             "Outline and tint the selected building, and the building under the cursor in the colour of what a right click would do, "
             + "like a character under the cursor, except while its interior is shown.",
