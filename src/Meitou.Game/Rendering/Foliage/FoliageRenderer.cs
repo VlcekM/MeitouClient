@@ -3403,6 +3403,11 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
     /// </summary>
     const float GroundBlendMaxDistance = 3600f;
     /// <summary>
+    /// Minimum projected height (rendered pixels) of <see cref="Frame.GroundBandShaders.FoliageHeight"/> required to keep terrain-object ground
+    /// blending on a foliage mesh batch; below this the root blend band is sub-pixel and batches use the leaner no-blend shader.
+    /// </summary>
+    const float GroundBlendMinPixels = 0.75f;
+    /// <summary>
     /// Maximum 3D AABB distance (world units) for cut-out/fading mesh batches to use the two-pass <see cref="FoliagePrepass"/>. Past this distance
     /// triangles are small and PrimS-bound, so single-pass colour beats paying vertex/primitive setup twice.
     /// </summary>
@@ -4186,7 +4191,10 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
         bool cut = normal && m.AlphaThreshold > 0;
         bool emissive = textured && normal && m.Emissive;
         uint surface = m.Surface;
-        if (cut || InReflection || !Frame.GroundBandShaders.Enabled || (gpu && _gpuBatchNearDist[b.Index] > GroundBlendMaxDistance))
+        float groundBlendMax = LodPixelsPerRadian > 0
+            ? Frame.GroundBandShaders.FoliageHeight * LodPixelsPerRadian / GroundBlendMinPixels
+            : GroundBlendMaxDistance;
+        if (cut || InReflection || !Frame.GroundBandShaders.Enabled || (gpu && _gpuBatchNearDist[b.Index] > groundBlendMax))
             surface |= MeshSurface.NoGroundBlend;
         else if ((surface & MeshSurface.Foliage) == 0u && b.Asset.HasBounds)
         {
