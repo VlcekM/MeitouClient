@@ -16113,3 +16113,8 @@ msgstr "Ouvrir Windows Update"
 
 msgid "This version of Meitou needs a Windows update that seems to be missing. Install a newer version of Meitou, or install every update Windows offers and restart the computer."
 msgstr "Cette version de Meitou a besoin d'une mise à jour de Windows qui semble manquer. Installez une version plus récente de Meitou, ou installez toutes les mises à jour proposées par Windows et redémarrez l'ordinateur."
+msgid "Highlight toggles"
+msgstr "Surbrillance à bascule"
+
+msgid "A press of the Highlight key lights the signs, outlines the characters and labels the ground items until the next press, instead of while it is held. Stealing, looting and picking locks still need the key held."
+msgstr "Un appui sur la touche de surbrillance éclaire les panneaux, entoure les personnages et étiquette les objets au sol jusqu'à l'appui suivant, au lieu de tant qu'elle est maintenue. Voler, piller et crocheter les serrures demandent toujours la touche maintenue."

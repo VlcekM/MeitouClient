@@ -16114,3 +16114,8 @@ msgstr "Windows Update öffnen"
 
 msgid "This version of Meitou needs a Windows update that seems to be missing. Install a newer version of Meitou, or install every update Windows offers and restart the computer."
 msgstr "Diese Version von Meitou braucht ein Windows-Update, das zu fehlen scheint. Installiere eine neuere Version von Meitou oder alle Updates, die Windows anbietet, und starte den Computer danach neu."
+msgid "Highlight toggles"
+msgstr "Hervorhebung umschalten"
+
+msgid "A press of the Highlight key lights the signs, outlines the characters and labels the ground items until the next press, instead of while it is held. Stealing, looting and picking locks still need the key held."
+msgstr "Ein Druck auf die Hervorhebungstaste beleuchtet die Schilder, umrandet die Figuren und beschriftet die Gegenstände am Boden bis zum nächsten Druck, statt nur solange sie gehalten wird. Stehlen, Plündern und Schlossknacken brauchen weiterhin die gehaltene Taste."

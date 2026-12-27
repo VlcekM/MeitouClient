@@ -16105,3 +16105,8 @@ msgstr "Windows Update を開く"
 
 msgid "This version of Meitou needs a Windows update that seems to be missing. Install a newer version of Meitou, or install every update Windows offers and restart the computer."
 msgstr "このバージョンの Meitou に必要な Windows の更新プログラムが入っていないようです。新しいバージョンの Meitou をインストールするか、Windows の更新プログラムをすべてインストールしてパソコンを再起動してください。"
+msgid "Highlight toggles"
+msgstr "ハイライトを切り替え"
+
+msgid "A press of the Highlight key lights the signs, outlines the characters and labels the ground items until the next press, instead of while it is held. Stealing, looting and picking locks still need the key held."
+msgstr "ハイライトキーを押し続ける代わりに、一度押すと次に押すまで看板を照らし、キャラクターを縁取り、地面のアイテムに名前を表示します。盗み、略奪、鍵開けには引き続きキーを押し続ける必要があります。"

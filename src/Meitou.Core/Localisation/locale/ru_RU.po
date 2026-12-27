@@ -16121,3 +16121,8 @@ msgstr "Открыть Windows Update"
 
 msgid "This version of Meitou needs a Windows update that seems to be missing. Install a newer version of Meitou, or install every update Windows offers and restart the computer."
 msgstr "Этой версии Meitou нужно обновление Windows, которого, похоже, не хватает. Установите более новую версию Meitou или все обновления, которые предлагает Windows, и перезагрузите компьютер."
+msgid "Highlight toggles"
+msgstr "Подсветка переключением"
+
+msgid "A press of the Highlight key lights the signs, outlines the characters and labels the ground items until the next press, instead of while it is held. Stealing, looting and picking locks still need the key held."
+msgstr "Одно нажатие клавиши подсветки освещает вывески, обводит персонажей и подписывает предметы на земле до следующего нажатия, а не только пока она удерживается. Для кражи, грабежа и взлома замков клавишу по-прежнему нужно удерживать."

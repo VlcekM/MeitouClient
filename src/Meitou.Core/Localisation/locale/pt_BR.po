@@ -16526,3 +16526,8 @@ msgstr "Abrir Windows Update"
 
 msgid "This version of Meitou needs a Windows update that seems to be missing. Install a newer version of Meitou, or install every update Windows offers and restart the computer."
 msgstr "Esta versão do Meitou precisa de uma atualização do Windows que parece estar faltando. Instale uma versão mais nova do Meitou, ou instale todas as atualizações que o Windows oferecer e reinicie o computador."
+msgid "Highlight toggles"
+msgstr "Destaque alternável"
+
+msgid "A press of the Highlight key lights the signs, outlines the characters and labels the ground items until the next press, instead of while it is held. Stealing, looting and picking locks still need the key held."
+msgstr "Um toque na tecla de destaque ilumina as placas, contorna os personagens e rotula os itens no chão até o próximo toque, em vez de só enquanto ela é segurada. Roubar, saquear e arrombar fechaduras ainda exigem a tecla segurada."

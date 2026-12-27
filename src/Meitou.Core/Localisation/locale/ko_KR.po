@@ -16105,3 +16105,8 @@ msgstr "Windows 업데이트 열기"
 
 msgid "This version of Meitou needs a Windows update that seems to be missing. Install a newer version of Meitou, or install every update Windows offers and restart the computer."
 msgstr "이 버전의 Meitou에 필요한 Windows 업데이트가 없는 것 같습니다. 더 최신 버전의 Meitou를 설치하거나, Windows에서 제공하는 업데이트를 모두 설치하고 컴퓨터를 다시 시작하세요."
+msgid "Highlight toggles"
+msgstr "강조 전환"
+
+msgid "A press of the Highlight key lights the signs, outlines the characters and labels the ground items until the next press, instead of while it is held. Stealing, looting and picking locks still need the key held."
+msgstr "강조 키를 누르고 있는 대신 한 번 누르면 다음에 누를 때까지 간판을 밝히고 캐릭터 윤곽선을 그리며 바닥의 아이템에 이름을 표시합니다. 훔치기, 약탈, 자물쇠 따기는 여전히 키를 누르고 있어야 합니다."
