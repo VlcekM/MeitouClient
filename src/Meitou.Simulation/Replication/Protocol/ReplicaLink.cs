@@ -246,6 +246,29 @@ public sealed class ReplicaLink : IDisposable
     public event Action<HostWarning>? WarningReceived;
 
     /// <summary>
+    /// A private ticket page received from the server.
+    /// </summary>
+    public event Action<TicketPage>? TicketReceived;
+
+    /// <summary>
+    /// Requests a page or acts on a particular ticket.
+    /// </summary>
+    public bool SendTicket(TicketAction action, int id, string text)
+    {
+        if (text.Length > TicketPage.Limit) return false;
+
+        lock (_sendGate)
+        {
+            _writer.Reset();
+            _writer.WriteByte((byte)ClientMessage.Ticket);
+            _writer.WriteByte((byte)action);
+            _writer.WriteVarInt(id);
+            _writer.WriteString(text);
+            return _connection.TrySend(_writer.Written);
+        }
+    }
+
+    /// <summary>
     /// The server's reason, when it refused the hello.
     /// </summary>
     public string? RejectReason { get; private set; }
@@ -462,6 +485,9 @@ public sealed class ReplicaLink : IDisposable
                     return false;
                 case ServerMessage.Voice:
                     VoiceReceived?.Invoke(HubProtocol.ReadServerVoice(_reader));
+                    return false;
+                case ServerMessage.Ticket:
+                    TicketReceived?.Invoke(TicketPage.Read(_reader));
                     return false;
                 case ServerMessage.Warning:
                     WarningReceived?.Invoke(HubProtocol.ReadWarning(_reader));

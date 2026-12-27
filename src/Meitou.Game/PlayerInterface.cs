@@ -402,6 +402,11 @@ sealed partial class PlayerInterface(ClientSession session, Func<float, float, f
     internal Multiplayer.MotdPrompt Motd => field ??= new(this);
 
     /// <summary>
+    /// The current connection's private support window.
+    /// </summary>
+    internal Multiplayer.TicketWindow Tickets => field ??= new(this);
+
+    /// <summary>
     /// A moderator's warning, shown until the player confirms it.
     /// </summary>
     internal Multiplayer.WarningPrompt Warning => field ??= new(this);
@@ -1078,6 +1083,7 @@ sealed partial class PlayerInterface(ClientSession session, Func<float, float, f
         MessageRoller.PollNotice();
         Chat.Poll();
         Frontend.Poll();
+        Tickets.Poll();
         Warning.Poll();
         RulesPrompt.Poll();
         Motd.Poll();

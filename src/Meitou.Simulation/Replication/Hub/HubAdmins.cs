@@ -24,6 +24,11 @@ sealed class HubAdmins(HubSettings settings, HubReplies replies)
     public HubChatChannels? ChatChannels { get; set; }
 
     /// <summary>
+    /// Refreshes the private inbox when the connection's privileges change.
+    /// </summary>
+    public HubTickets? Tickets { get; init; }
+
+    /// <summary>
     /// A login: the connection becomes an admin's when <paramref name="proof"/> proves the server's password for its challenge
     /// <paramref name="nonce"/>; the client is told how it ended. The server's log says who logged in or gave a wrong password; the refusals without
     /// a check (no password set, locked out) are not logged, so a client repeating them cannot flood it.
@@ -35,7 +40,7 @@ sealed class HubAdmins(HubSettings settings, HubReplies replies)
 
         if (answer is AdminAnswer.Granted or AdminAnswer.Wrong) Console.WriteLine($"hub       admin login by {client.LogName}: {answer}");
         replies.AdminGrant(client, answer);
-        if (answer == AdminAnswer.Granted) ChatChannels?.SendRoster(client, clients);
+        if (answer == AdminAnswer.Granted) RefreshRole(client, clients);
     }
 
     /// <summary>
@@ -63,7 +68,16 @@ sealed class HubAdmins(HubSettings settings, HubReplies replies)
         }
 
         replies.AdminGrant(client, AdminAnswer.LoggedOut);
-        if (changed) ChatChannels?.SendRoster(client, clients);
+        if (changed) RefreshRole(client, clients);
+    }
+
+    /// <summary>
+    /// Updates both views scoped to the client's current role.
+    /// </summary>
+    void RefreshRole(HubClient client, IReadOnlyList<HubClient> clients)
+    {
+        ChatChannels?.SendRoster(client, clients);
+        Tickets?.Refresh(client);
     }
 
     /// <summary>

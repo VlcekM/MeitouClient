@@ -16858,3 +16858,39 @@ msgstr "Não foi possível decodificar o replay: {1}"
 
 msgid "Mod save data could not be read ({1}); the original file is kept unchanged."
 msgstr "Não foi possível ler os dados salvos do mod ({1}); o arquivo original é mantido sem alterações."
+
+msgid "Tickets ({1})"
+msgstr "Chamados ({1})"
+
+msgid "Admin help"
+msgstr "Ajuda da equipe"
+
+msgid "Ticket update failed. Please try again."
+msgstr "Não foi possível atualizar o chamado. Tente novamente."
+
+msgid "Reply and resolve"
+msgstr "Responder e resolver"
+
+msgid "Send ticket"
+msgstr "Enviar chamado"
+
+msgid "New ticket"
+msgstr "Novo chamado"
+
+msgid "No open tickets"
+msgstr "Nenhum chamado aberto"
+
+msgid "Resolved"
+msgstr "Resolvido"
+
+msgid "Admin reply"
+msgstr "Resposta da equipe"
+
+msgid "What do you need help with?"
+msgstr "Em que podemos ajudar?"
+
+msgid "Admin help •"
+msgstr "Ajuda da equipe •"
+
+msgid "#{1} · {2} · {3}"
+msgstr "#{1} · {2} · {3}"

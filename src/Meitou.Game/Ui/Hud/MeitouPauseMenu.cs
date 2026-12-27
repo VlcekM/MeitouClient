@@ -44,6 +44,7 @@ internal sealed class MeitouPauseMenu
         .. Items[..3],
         (Multiplayer.MultiplayerLayouts.MenuButton, "", false, false),
         (Multiplayer.MultiplayerLayouts.UnstuckButton, "Unstuck", false, false),
+        (Multiplayer.TicketWindow.Button, "", false, false),
         .. Items[3..],
     ];
 
@@ -51,7 +52,7 @@ internal sealed class MeitouPauseMenu
     /// Clan players can restart even with no living characters.
     /// </summary>
     static readonly (string Widget, string Label, bool Danger, bool DividerBefore)[] RestartItems =
-        [.. ServerItems[..6], ("RestartButton", "Restart", true, false), .. ServerItems[6..]];
+        [.. ServerItems[..7], ("RestartButton", "Restart", true, false), .. ServerItems[7..]];
 
     /// <summary>
     /// Current open/close animation progress (<c>0..1</c>) for the Escape menu.
@@ -217,6 +218,7 @@ internal sealed class MeitouPauseMenu
         {
             var (widget, label, danger, dividerBefore) = items[i];
             if (widget == Multiplayer.MultiplayerLayouts.MenuButton) label = player.HostMenu.MenuCaption;
+            if (widget == Multiplayer.TicketWindow.Button) label = player.Tickets.Caption;
 
             if (dividerBefore)
             {
@@ -245,6 +247,8 @@ internal sealed class MeitouPauseMenu
         var items = player.Frontend.CanRestart ? RestartItems
             : player.HostMenu.Offered ? ServerItems
             : Items;
+        if (player.HostMenu.Offered && !player.Tickets.Offered)
+            items = [.. items.Where(item => item.Widget != Multiplayer.TicketWindow.Button)];
         if (player.Frontend.CanUseLocalSaves()) return items;
 
         return [.. items.Where(item => item.Widget is not ("SaveGameButton" or "LoadGameButton" or "NewGameButton"))];

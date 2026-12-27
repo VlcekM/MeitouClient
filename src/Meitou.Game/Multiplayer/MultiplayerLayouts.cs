@@ -159,6 +159,21 @@ static class MultiplayerLayouts
     #region Windows
 
     /// <summary>
+    /// Shared support form. The request and answer use the space occupied by the editor in compose mode.
+    /// </summary>
+    public static MyGuiLayout Tickets() => MyGuiReader.ParseLayout(Window(0.60, 0.68, string.Concat(
+        Label("TicketStatus", 0.04, 0.09, 0.92, 0.065, "Center"),
+        Label("TicketText", 0.04, 0.17, 0.92, 0.29, "Left Top"),
+        Label("TicketLabel", 0.04, 0.46, 0.92, 0.055),
+        Label("TicketReply", 0.04, 0.52, 0.92, 0.27, "Left Top"),
+        Widget("EditBox", "Kenshi_WordWrap", TicketWindow.Editor, 0.04, 0.52, 0.92, 0.26,
+            "Static", "false", "MaxTextLength", Simulation.Replication.Protocol.TicketPage.Limit.ToString(CultureInfo.InvariantCulture),
+            "MultiLine", "true", "WordWrap", "true", "TextAlign", "Left Top"),
+        Label("TicketError", 0.04, 0.79, 0.92, 0.06, "Center"),
+        Button("PreviousTicket", 0.04, 0.86, 0.17, 0.095), Button("NextTicket", 0.22, 0.86, 0.17, 0.095),
+        Button("SubmitTicket", 0.41, 0.86, 0.34, 0.095), Button("CloseButton", 0.77, 0.86, 0.19, 0.095))));
+
+    /// <summary>
     /// The Multiplayer window: two pages (Join and Host) of one panel, their widgets hidden by the page. Join shows the public server browser
     /// (<see cref="ServerBrowserPage"/>) with Favorite and Join IP; Host shows the saves and <see cref="ServerRulesPage"/> on the left
     /// beside the server settings on the right.
@@ -564,6 +579,7 @@ static class MultiplayerLayouts
         var load = panel.Children.First(w => w.Name == "LoadGameButton");
         var replays = load with { Name = "ReplaysButton", Properties = new Dictionary<string, string>(load.Properties) { ["Caption"] = "REPLAYS" } };
         var host = load with { Name = MenuButton, Properties = new Dictionary<string, string>(load.Properties) { ["Caption"] = "HOST MENU" } };
+        var tickets = load with { Name = TicketWindow.Button };
         var unstuck = load with { Name = UnstuckButton, Properties = new Dictionary<string, string>(load.Properties) { ["Caption"] = "UNSTUCK" } };
         var restart = load with { Name = RestartButton, Properties = new Dictionary<string, string>(load.Properties) { ["Caption"] = "RESTART" } };
         var ordered = panel.Children
@@ -571,6 +587,7 @@ static class MultiplayerLayouts
             .Append(replays)
             .Append(host)
             .Append(unstuck)
+            .Append(tickets)
             .Append(restart)
             .Concat(panel.Children.SkipWhile(w => w.Name != "OptionsButton"))
             .ToList();
@@ -588,7 +605,10 @@ static class MultiplayerLayouts
     {
         var panel = menu.Roots[0].Children.First(w => w.Name == MenuPanel);
         var buttons = panel.Children.Where(w => w.Type == "Button").OrderBy(w => w.Position.Y).ToList();
-        var file = buttons.Where(w => w.Name is not (MenuButton or UnstuckButton or RestartButton)).Select(w => w.Position).ToList();
+        var file = buttons
+            .Where(w => w.Name is not (MenuButton or UnstuckButton or TicketWindow.Button or RestartButton))
+            .Select(w => w.Position)
+            .ToList();
         var shown = buttons.Where(w => !b.Hidden.Contains(w.Name)).ToList();
         if (file.Count == 0 || shown.Count == 0) return;
 

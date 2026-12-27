@@ -201,6 +201,7 @@ sealed class HubModeration(HubSettings settings, HubReplies replies)
         var ban = new BanRecord(playerId, NameOf(world, clients, playerId), OneLine(reason, MaxReason), actor.Identity, actor.Name, now, until, ip);
         if (!_file.Ban(ban)) return HostResult.NoModerationFile;
 
+        settings.Notify?.Invoke(new(now, 0, ban.Name, actor.Name, ban.Reason, minutes));
         DisconnectBan(clients, actor, playerId, ip, BanRefusal(ban));
         string length = until is null ? "for good" : string.Create(CultureInfo.InvariantCulture, $"for {minutes} minutes");
         string who = ip is not null ? $"{JoinProof.Short(playerId)}, ip {ip}" : JoinProof.Short(playerId);
@@ -372,6 +373,7 @@ sealed class HubModeration(HubSettings settings, HubReplies replies)
         var draft = new WarningRecord(0, playerId, NameOf(world, clients, playerId), reason, actor.Identity, actor.Name, DateTime.UtcNow, null);
         if (_file.Warn(draft) is not { } warning) return HostResult.NoModerationFile;
 
+        settings.Notify?.Invoke(new(warning.At, 0, warning.Name, actor.Name, warning.Reason));
         foreach (var client in Playing(clients, playerId)) replies.Warn(client, Shown(warning));
         Console.WriteLine($"hub       {actor.Name} warned {warning.Name} ({JoinProof.Short(playerId)}): {warning.Reason}");
         return HostResult.Ok;

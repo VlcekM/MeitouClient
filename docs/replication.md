@@ -1583,6 +1583,17 @@ title `join` lost to a killed server joined it again with its key once it was ba
 the server's (protocol 11, the server's 12): update the game to the server's version"; this game joining a protocol 11 server is refused with that server's own
 "protocol 12 is not 11". Steam identities (`steam_<id>`) are untested.
 
+## Admin tickets
+
+**Verified** with three local loopback clients, role changes and a hub restart. Protocol 144 adds `ClientMessage.Ticket` (18,
+action, number, text) and `ServerMessage.Ticket` (19, one page). `HubTickets` takes only seated connections. A player sees their
+own login's history, newest first. An admin sees open requests, oldest first. Navigation numbers are filtered with the page.
+The join, login and logout refresh that view. No ticket goes through chat, translation or world snapshots.
+
+`TicketStore` allows one open ticket per proven login and 300 characters each for request and reply. Only an admin can resolve it,
+once. Only the owner can mark an answer read. Writes replace the file atomically before notification. See
+[dedicated server](dedicated-server.md#admin-tickets-and-discord) for storage and optional Discord alerts.
+
 ## Moderation
 
 **Engine** (not in the original). Code: `Replication/Hub/HubModeration.cs`, `ModerationFile.cs`, `HubHost.cs` (the gate), `src/Meitou.Game/Multiplayer/PlayersWindow.cs`,

@@ -16451,3 +16451,39 @@ msgstr "Impossibile decodificare il replay: {1}"
 
 msgid "Mod save data could not be read ({1}); the original file is kept unchanged."
 msgstr "Impossibile leggere i dati salvati della mod ({1}); il file originale viene mantenuto invariato."
+
+msgid "Tickets ({1})"
+msgstr "Richieste ({1})"
+
+msgid "Admin help"
+msgstr "Aiuto admin"
+
+msgid "Ticket update failed. Please try again."
+msgstr "Impossibile aggiornare la richiesta. Riprova."
+
+msgid "Reply and resolve"
+msgstr "Rispondi e chiudi"
+
+msgid "Send ticket"
+msgstr "Invia richiesta"
+
+msgid "New ticket"
+msgstr "Nuova richiesta"
+
+msgid "No open tickets"
+msgstr "Nessuna richiesta aperta"
+
+msgid "Resolved"
+msgstr "Risolta"
+
+msgid "Admin reply"
+msgstr "Risposta dell’amministratore"
+
+msgid "What do you need help with?"
+msgstr "Come possiamo aiutarti?"
+
+msgid "Admin help •"
+msgstr "Aiuto admin •"
+
+msgid "#{1} · {2} · {3}"
+msgstr "#{1} · {2} · {3}"

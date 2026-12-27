@@ -2684,7 +2684,8 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
         bool host = Player.HostMenu.Offered;
         bool local = Player.Frontend.CanUseLocalSaves();
         bool restart = Player.Frontend.CanRestart;
-        int rows = (local ? 6 : 3) + (host ? 2 : 0) + (restart ? 1 : 0);
+        bool tickets = Player.Tickets.Offered;
+        int rows = (local ? 6 : 3) + (host ? 2 : 0) + (tickets ? 1 : 0) + (restart ? 1 : 0);
         float step = Math.Min(38, (FooterTop - TitleTop - Pages.Length * 26 - 24) / rows);
         float rowH = step - 4;
         float baseY = FooterTop - step * rows - 12;
@@ -2712,19 +2713,7 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
             Player.OpenReplays?.Invoke();
         }, interactive: interactive);
 
-        if (host)
-        {
-            Canvas.SidebarAction(Player.HostMenu.MenuCaption, Canvas.R(10, Row(next++), SidebarWidth - 20, rowH), () =>
-            {
-                Visible = false;
-                Player.HostMenu.OpenForRole();
-            }, interactive: interactive);
-            Canvas.SidebarAction("Unstuck", Canvas.R(10, Row(next++), SidebarWidth - 20, rowH), () =>
-            {
-                Visible = false;
-                Player.Frontend.HandleFrontendAction(new("menu", Multiplayer.MultiplayerLayouts.UnstuckButton, "unstuck"));
-            }, interactive: interactive);
-        }
+        if (host) next = DrawServerActions(next, Row, rowH, interactive);
 
         // A multiplayer game's world is the server's: no new game from it.
         if (local)
@@ -2746,6 +2735,36 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
         }
 
         DrawExitActions(Row(next), step, rowH, interactive);
+    }
+
+    /// <summary>
+    /// Server controls offered from the in-game settings sidebar.
+    /// </summary>
+    int DrawServerActions(int next, Func<int, float> row, float rowH, bool interactive)
+    {
+        UiRect At(int index) => Canvas.R(10, row(index), SidebarWidth - 20, rowH);
+
+        Canvas.SidebarAction(Player.HostMenu.MenuCaption, At(next++), () =>
+        {
+            Visible = false;
+            Player.HostMenu.OpenForRole();
+        }, interactive: interactive);
+
+        Canvas.SidebarAction("Unstuck", At(next++), () =>
+        {
+            Visible = false;
+            Player.Frontend.HandleFrontendAction(new("menu", Multiplayer.MultiplayerLayouts.UnstuckButton, "unstuck"));
+        }, interactive: interactive);
+
+        if (!Player.Tickets.Offered) return next;
+
+        Canvas.SidebarAction(Player.Tickets.Caption, At(next++), () =>
+        {
+            Visible = false;
+            Player.Tickets.Open();
+        }, interactive: interactive);
+
+        return next;
     }
 
     /// <summary>

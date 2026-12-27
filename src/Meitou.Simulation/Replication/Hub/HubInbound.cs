@@ -12,7 +12,7 @@ namespace Meitou.Simulation.Replication.Hub;
 /// <see cref="HubChat"/>), and the drop of connections that closed, stalled or went quiet.
 /// </summary>
 sealed class HubInbound(HubSettings settings, HubStats stats, CommandWire wire, HubReplies replies, HubHost host, HubAdmins admins,
-    HubModeration moderation, HubRules rules, HubChat chat, HubChatChannels chatChannels, HubVoice voice)
+    HubModeration moderation, HubRules rules, HubChat chat, HubChatChannels chatChannels, HubVoice voice, HubTickets tickets)
 {
     #region Connections
 
@@ -271,6 +271,9 @@ sealed class HubInbound(HubSettings settings, HubStats stats, CommandWire wire, 
                 break;
             case ClientMessage.Voice:
                 Voice(world, client);
+                break;
+            case ClientMessage.Ticket:
+                tickets.Receive(client, _clients, _reader);
                 break;
             case ClientMessage.WarningSeen:
                 WarningSeen(client);

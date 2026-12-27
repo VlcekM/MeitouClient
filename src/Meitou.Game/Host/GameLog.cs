@@ -163,7 +163,19 @@ sealed class GameLog : TextWriter
     /// The run's command line for the header of log.txt; none for the other logs, which every feedback report attaches: the
     /// launcher's <c>--load</c> names a save folder under the player's user folder.
     /// </summary>
-    static string Arguments(string name) => name == "log.txt" ? " " + string.Join(' ', Environment.GetCommandLineArgs().Skip(1)) : "";
+    static string Arguments(string name)
+    {
+        if (name != "log.txt") return "";
+
+        var args = Environment.GetCommandLineArgs();
+        for (int i = 1; i < args.Length; i++)
+        {
+            if (args[i - 1] is "--ticket-webhook" or "--moderation-webhook" || args[i].Contains("/api/webhooks/", StringComparison.OrdinalIgnoreCase))
+                args[i] = "[redacted]";
+        }
+
+        return " " + string.Join(' ', args.Skip(1));
+    }
 
     /// <summary>
     /// What earlier runs left in <paramref name="file"/>; empty for a new file.

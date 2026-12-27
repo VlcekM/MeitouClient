@@ -45,6 +45,7 @@ internal sealed class MeitouMyGuiScreens
     /// Returns whether <paramref name="screenId"/> is rendered natively by this class in Meitou UI mode.
     /// </summary>
     public static bool HandlesScreen(string screenId) => screenId is "tutorials" or "feedback" or "leveleditor"
+        or Multiplayer.TicketWindow.Screen
         || screenId == TradeWindows.CharacterTradeScreen
         || screenId == DevTools.DebugCharactersLayout.Screen
         || screenId == DevTools.DebugItemsLayout.Screen
@@ -842,7 +843,8 @@ internal sealed class MeitouMyGuiScreens
     /// Whether <paramref name="c"/> is the focal primary confirmation button for <paramref name="screenId"/>.
     /// </summary>
     static bool IsPrimaryAction(string screenId, UiControl c) =>
-        (screenId == "editor" && c.Name.Contains("confirm", StringComparison.OrdinalIgnoreCase))
+        (screenId == Multiplayer.TicketWindow.Screen && c.Name == "SubmitTicket")
+        || (screenId == "editor" && c.Name.Contains("confirm", StringComparison.OrdinalIgnoreCase))
         || (screenId == "feedback" && c.Name.Contains("send", StringComparison.OrdinalIgnoreCase));
 
     #endregion

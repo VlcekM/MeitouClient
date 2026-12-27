@@ -53,6 +53,16 @@ sealed class HubReplies : IDisposable
     }
 
     /// <summary>
+    /// Sends a private ticket to its authorized viewer.
+    /// </summary>
+    public void Ticket(HubClient client, TicketPage page)
+    {
+        _writer.Reset();
+        page.Write(_writer);
+        client.Connection.TrySend(_writer.Written);
+    }
+
+    /// <summary>
     /// Sends the server's join rules to <paramref name="client"/> after seating.
     /// </summary>
     public void ServerRules(HubClient client, ServerRulesPayload payload)

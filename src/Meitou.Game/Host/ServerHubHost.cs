@@ -60,6 +60,11 @@ sealed class ServerHubHost : IDisposable
     readonly ReplicationHub _hub;
 
     /// <summary>
+    /// Optional outgoing staff notifications, independent of the tick loop.
+    /// </summary>
+    readonly DiscordAlerts? _alerts;
+
+    /// <summary>
     /// The lobby and presence of a hub that listens over Steam (null otherwise).
     /// </summary>
     readonly SteamHosting? _hosting;
@@ -122,6 +127,10 @@ sealed class ServerHubHost : IDisposable
         double joinRate = options.JoinRate ?? (dedicated ? HubSettings.DefaultJoinRate : 0);
         int maxQueue = options.MaxQueue ?? (dedicated || options.MaxPlayers > 0 ? HubSettings.DefaultMaxQueue : 0);
         int maxClients = options.MaxPlayers > 0 ? options.MaxPlayers + Math.Max(0, maxQueue) + 16 : 0;
+        string? password = ResolveServerPassword(options);
+        _identity = new ServerIdentity(options, parity, password is { Length: > 0 });
+        if (dedicated) _alerts = DiscordAlerts.Start(options, _identity.Info.Name);
+
         var settings = new HubSettings
         {
             Mode = options.PlayerMode,
@@ -132,7 +141,9 @@ sealed class ServerHubHost : IDisposable
             HostToken = ResolveHostToken(options),
             LocalSteamId = options.StopWithHost && SteamTransports.Wanted(options) ? SteamSession.Current?.Online?.LocalSteamId ?? 0 : 0,
             AdminPassword = ResolveAdminPassword(options),
-            ServerPassword = ResolveServerPassword(options),
+            ServerPassword = password,
+            TicketFile = dedicated ? ServerFiles.Tickets : null,
+            Notify = _alerts is null ? null : _alerts.Enqueue,
             ModerationFile = Multiplayer.ServerFiles.Moderation,
             RulesFile = Multiplayer.ServerFiles.Rules,
             ChannelsFile = Multiplayer.ServerFiles.Channels,
@@ -156,7 +167,6 @@ sealed class ServerHubHost : IDisposable
         Console.WriteLine($"{ListeningLine} {_hub.Endpoint}{SecretsNote(settings)}");
         if (SteamTransports.Wanted(options)) _hosting = SteamHosting.Start(port, options.MaxPlayers);
 
-        _identity = new ServerIdentity(options, parity, settings.ServerPassword is { Length: > 0 });
         if (listener is UdpServerListener udp) udp.Query = () => _identity.Info;
         if (!options.StopWithHost)
         {
@@ -378,6 +388,7 @@ sealed class ServerHubHost : IDisposable
         _listing?.Dispose();
         _hosting?.Dispose();
         _hub.Dispose();
+        _alerts?.Dispose();
         _positions?.Dispose();
         _economy?.Dispose();
     }

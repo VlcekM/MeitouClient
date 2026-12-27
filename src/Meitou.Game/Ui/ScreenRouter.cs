@@ -42,6 +42,7 @@ sealed class ScreenRouter(PlayerInterface player)
         else if (e.Screen == Multiplayer.MultiplayerLayouts.DialogScreen) player.MultiplayerDialog.Action(e);
         else if (e.Screen == Multiplayer.MultiplayerLayouts.HostScreen) player.HostMenu.Action(e);
         else if (e.Screen == Multiplayer.MultiplayerLayouts.PlayersScreen) player.Players.Action(e);
+        else if (e.Screen == Multiplayer.TicketWindow.Screen) player.Tickets.Action(e);
         else if (e.Screen == Multiplayer.MultiplayerLayouts.MotdScreen) player.Motd.Action(e);
         else if (e.Screen == Multiplayer.MultiplayerLayouts.WarningScreen) player.Warning.Action(e);
         else if (e.Screen == Multiplayer.MultiplayerLayouts.RulesScreen) player.RulesPrompt.Action(e);
@@ -205,6 +206,12 @@ sealed class ScreenRouter(PlayerInterface player)
         if (id == Multiplayer.MultiplayerLayouts.PlayersScreen)
         {
             player.Players.Bind(b);
+            return b;
+        }
+
+        if (id == Multiplayer.TicketWindow.Screen)
+        {
+            player.Tickets.Bind(b);
             return b;
         }
 

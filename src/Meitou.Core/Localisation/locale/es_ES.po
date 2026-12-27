@@ -16451,3 +16451,39 @@ msgstr "No se pudo decodificar la repetición: {1}"
 
 msgid "Mod save data could not be read ({1}); the original file is kept unchanged."
 msgstr "No se pudieron leer los datos guardados del mod ({1}); el archivo original se mantiene sin cambios."
+
+msgid "Tickets ({1})"
+msgstr "Solicitudes ({1})"
+
+msgid "Admin help"
+msgstr "Pedir ayuda"
+
+msgid "Ticket update failed. Please try again."
+msgstr "No se pudo actualizar la solicitud. Inténtalo de nuevo."
+
+msgid "Reply and resolve"
+msgstr "Responder y resolver"
+
+msgid "Send ticket"
+msgstr "Enviar solicitud"
+
+msgid "New ticket"
+msgstr "Nueva solicitud"
+
+msgid "No open tickets"
+msgstr "No hay solicitudes abiertas"
+
+msgid "Resolved"
+msgstr "Resuelta"
+
+msgid "Admin reply"
+msgstr "Respuesta del administrador"
+
+msgid "What do you need help with?"
+msgstr "¿Con qué necesitas ayuda?"
+
+msgid "Admin help •"
+msgstr "Pedir ayuda •"
+
+msgid "#{1} · {2} · {3}"
+msgstr "#{1} · {2} · {3}"

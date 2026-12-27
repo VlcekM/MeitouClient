@@ -16443,3 +16443,39 @@ msgstr "リプレイをデコードできませんでした：{1}"
 
 msgid "Mod save data could not be read ({1}); the original file is kept unchanged."
 msgstr "MODのセーブデータを読み込めませんでした（{1}）。元のファイルは変更せずに保持されます。"
+
+msgid "Tickets ({1})"
+msgstr "問い合わせ（{1}）"
+
+msgid "Admin help"
+msgstr "管理者に相談"
+
+msgid "Ticket update failed. Please try again."
+msgstr "問い合わせを更新できませんでした。もう一度お試しください。"
+
+msgid "Reply and resolve"
+msgstr "返信して解決済みにする"
+
+msgid "Send ticket"
+msgstr "送信"
+
+msgid "New ticket"
+msgstr "新規問い合わせ"
+
+msgid "No open tickets"
+msgstr "未解決の問い合わせはありません"
+
+msgid "Resolved"
+msgstr "解決済み"
+
+msgid "Admin reply"
+msgstr "管理者からの返信"
+
+msgid "What do you need help with?"
+msgstr "どのようなことでお困りですか？"
+
+msgid "Admin help •"
+msgstr "管理者に相談 •"
+
+msgid "#{1} · {2} · {3}"
+msgstr "#{1} · {2} · {3}"

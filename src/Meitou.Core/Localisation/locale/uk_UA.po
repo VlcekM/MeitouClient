@@ -16447,3 +16447,39 @@ msgstr "Не вдалося декодувати повтор: {1}"
 
 msgid "Mod save data could not be read ({1}); the original file is kept unchanged."
 msgstr "Не вдалося прочитати дані збереження мода ({1}); початковий файл збережено без змін."
+
+msgid "Tickets ({1})"
+msgstr "Заявки ({1})"
+
+msgid "Admin help"
+msgstr "Допомога адміна"
+
+msgid "Ticket update failed. Please try again."
+msgstr "Не вдалося оновити заявку. Спробуйте ще раз."
+
+msgid "Reply and resolve"
+msgstr "Відповісти й закрити"
+
+msgid "Send ticket"
+msgstr "Надіслати заявку"
+
+msgid "New ticket"
+msgstr "Нова заявка"
+
+msgid "No open tickets"
+msgstr "Немає відкритих заявок"
+
+msgid "Resolved"
+msgstr "Вирішено"
+
+msgid "Admin reply"
+msgstr "Відповідь адміністратора"
+
+msgid "What do you need help with?"
+msgstr "З чим вам потрібна допомога?"
+
+msgid "Admin help •"
+msgstr "Допомога адміна •"
+
+msgid "#{1} · {2} · {3}"
+msgstr "#{1} · {2} · {3}"

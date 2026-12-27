@@ -249,6 +249,11 @@ sealed class HubClient(IConnection connection)
     public bool IsAdmin { get; set; }
 
     /// <summary>
+    /// Ticket selected in this connection's inbox, zero for the default.
+    /// </summary>
+    public int TicketId { get; set; }
+
+    /// <summary>
     /// The language the client reads chat in (a locale code such as <c>de_DE</c>; "" not told), for chat translation (tick thread).
     /// </summary>
     public string ChatLanguage { get; set; } = "";

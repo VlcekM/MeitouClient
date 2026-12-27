@@ -116,15 +116,16 @@ public sealed class ReplicationHub : IDisposable
         _moderation = new HubModeration(_settings, _replies);
         var rules = new HubRules(_settings.RulesFile, _replies, _moderation);
         _host = new HubHost(_settings, _replies, _moderation);
-        var admins = new HubAdmins(_settings, _replies);
+        var tickets = new HubTickets(_settings, _replies);
+        var admins = new HubAdmins(_settings, _replies) { Tickets = tickets };
         _chat = new HubChat(_settings, _moderation, Stats);
         _chatChannels = new HubChatChannels(_settings, _moderation);
         _chat.Channels = _chatChannels;
         admins.ChatChannels = _chatChannels;
         _voice = new HubVoice(_settings, _moderation, _chat);
         _inbound = new HubInbound(_settings, Stats, new CommandWire(mods), _replies, _host, admins, _moderation, rules, _chat,
-            _chatChannels, _voice);
-        _joiner = new SeatJoiner(_settings, _replies, _moderation, rules, _chatChannels);
+            _chatChannels, _voice, tickets);
+        _joiner = new SeatJoiner(_settings, _replies, _moderation, rules, _chatChannels, tickets);
         int threads = Math.Max(1, Math.Max(_settings.EncodeThreads, _settings.FanOutThreads));
         _sendThreads = new ThreadScheduler("meitou-send", threads, Platform.LinuxAffinity.PinCurrentToSend);
         _sender = new HubSender(Stats, new FanOut(_settings, Stats, _sendThreads), _sendThreads, _settings);

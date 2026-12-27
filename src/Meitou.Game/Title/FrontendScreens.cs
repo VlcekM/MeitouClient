@@ -742,6 +742,10 @@ sealed class FrontendScreens(PlayerInterface player)
                 player.FaithfulScreens.Close("menu");
                 player.OpenReplays?.Invoke();
                 break;
+            case Multiplayer.TicketWindow.Button:
+                player.FaithfulScreens.Close("menu");
+                player.Tickets.Open();
+                break;
             case Multiplayer.MultiplayerLayouts.MenuButton:
                 player.FaithfulScreens.Close("menu");
                 player.HostMenu.OpenForRole();
@@ -1041,7 +1045,7 @@ sealed class FrontendScreens(PlayerInterface player)
     /// <summary>
     /// Makes the named buttons live: enabled, each its own action.
     /// </summary>
-    static void Enable(UiBindings b, params string[] names)
+    internal static void Enable(UiBindings b, params string[] names)
     {
         foreach (string name in names)
         {
@@ -1063,6 +1067,35 @@ sealed class FrontendScreens(PlayerInterface player)
             ["TextColour"] = MyGuiColours.TemplateInk(player.UiResources, "Kenshi_GenericTextBox"),
             ["TextPadding"] = name == "InfoPanel" ? "8 8 8 8" : "12 10 12 10",
         };
+    }
+
+    /// <summary>
+    /// Only controls offered by this connection take space in the game menu.
+    /// </summary>
+    void BindServerButtons(UiBindings b)
+    {
+        if (player.HostMenu.Offered)
+        {
+            Enable(b, Multiplayer.MultiplayerLayouts.UnstuckButton);
+            b.Text[Multiplayer.MultiplayerLayouts.UnstuckButton] = UpperCaption("Unstuck");
+        }
+        else b.Hidden.Add(Multiplayer.MultiplayerLayouts.UnstuckButton);
+
+        if (CanRestart)
+        {
+            Enable(b, Multiplayer.MultiplayerLayouts.RestartButton);
+            b.Text[Multiplayer.MultiplayerLayouts.RestartButton] = UpperCaption("Restart");
+        }
+        else b.Hidden.Add(Multiplayer.MultiplayerLayouts.RestartButton);
+
+        if (player.Tickets.Offered)
+        {
+            Enable(b, Multiplayer.TicketWindow.Button);
+            b.Text[Multiplayer.TicketWindow.Button] = player.Tickets.Caption.ToUpperInvariant();
+        }
+        else b.Hidden.Add(Multiplayer.TicketWindow.Button);
+
+        BindHostMenuButton(b);
     }
 
     /// <summary>
@@ -1088,21 +1121,7 @@ sealed class FrontendScreens(PlayerInterface player)
 
             foreach (var (widget, caption) in TitleMenu.MenuCaptions) b.Text[widget] = UpperCaption(caption);
 
-            if (player.HostMenu.Offered)
-            {
-                Enable(b, Multiplayer.MultiplayerLayouts.UnstuckButton);
-                b.Text[Multiplayer.MultiplayerLayouts.UnstuckButton] = UpperCaption("Unstuck");
-            }
-            else b.Hidden.Add(Multiplayer.MultiplayerLayouts.UnstuckButton);
-
-            if (CanRestart)
-            {
-                Enable(b, Multiplayer.MultiplayerLayouts.RestartButton);
-                b.Text[Multiplayer.MultiplayerLayouts.RestartButton] = UpperCaption("Restart");
-            }
-            else b.Hidden.Add(Multiplayer.MultiplayerLayouts.RestartButton);
-
-            BindHostMenuButton(b);
+            BindServerButtons(b);
             Multiplayer.MultiplayerLayouts.PlaceMenuButtons(player.FaithfulScreens.Layout("menu"), b, player.InterfaceScale);
             return;
         }

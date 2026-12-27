@@ -139,7 +139,8 @@ sealed class FeedbackPanel(PlayerInterface player)
     /// <summary>
     /// The screens a feedback screenshot leaves out: the game menu and what it opens, and the form itself.
     /// </summary>
-    internal static readonly HashSet<string> FeedbackShotHides = ["menu", "message", "save", "load", "import", "new-game", "file", FeedbackScreen];
+    internal static readonly HashSet<string> FeedbackShotHides =
+        ["menu", "message", "save", "load", "import", "new-game", "file", Multiplayer.TicketWindow.Screen, FeedbackScreen];
 
     /// <summary>
     /// Where the last arranged frame put the button (empty: not shown).

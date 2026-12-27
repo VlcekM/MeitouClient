@@ -509,6 +509,16 @@ sealed class GameOptions
     public string? Motd { get; set; }
 
     /// <summary>
+    /// Optional staff-only webhook for a new ticket number.
+    /// </summary>
+    public string? TicketWebhook { get; set; }
+
+    /// <summary>
+    /// Optional staff-only webhook or local bot outbox for warnings and bans.
+    /// </summary>
+    public string? ModerationWebhook { get; set; }
+
+    /// <summary>
     /// <c>--title-preview</c>: with <c>--screenshot</c>, a picture of the staged Meitou title scene.
     /// </summary>
     public bool TitlePreview;
@@ -1144,6 +1154,8 @@ sealed class GameOptions
           --sparring-xp <x>          with --server: multiplier on combat XP gained while sparring, 0-10 (default 0.5; 0: none, 1: normal)
           --interaction-time <x>     with --server: picking a lock and cutting one or shackles with a tool take x times as long (default 1; 0.5: half)
           --motd <text>              The greeting each joining player gets in a message box.
+          --ticket-webhook <url>     Private Discord notifications for new tickets.
+          --moderation-webhook <url|outbox>  Send bans and warnings to Discord or a local bot.
           --player-mode <coop|clans> with --listen: the seats' mode before the first client joins (default: as the world is)
           --stop-with-host           with --listen: end the server when its host (MEITOU_HOST_TOKEN) has gone (the Host game dialog starts servers so)
           --max-players <n>          with --listen: the most players at once, the host among them (default 0: no limit)
@@ -1786,6 +1798,12 @@ sealed class GameOptions
                 break;
             case "--interaction-time":
                 g.InteractionTime = ParseInteractionTime(Next());
+                break;
+            case "--ticket-webhook":
+                g.TicketWebhook = DiscordAlerts.Destination(Next(), false);
+                break;
+            case "--moderation-webhook":
+                g.ModerationWebhook = DiscordAlerts.Destination(Next(), true);
                 break;
             case "--motd":
                 g.Motd = Next();

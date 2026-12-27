@@ -144,6 +144,8 @@ Parsed in `src/Meitou.Game/Host/GameOptions.cs` and `Program.cs`. Any flags not 
 | `--no-road-building` | | off | With `--server`: blocks placing or moving exterior buildings within 25 m (250 world units) beyond any road's half-width ([server rules](replication.md#server-rules)); interior furniture and non-obstacle camp items stay allowed. |
 | `--interaction-time <x>` | 0.01-100 | `1` | With `--server`: picking a lock and cutting a lock or shackles with a tool take x times the game's time (0.5: half as long; [server rules](replication.md#server-rules)). |
 | `--motd <text>` | text | empty | Greet the joining player in a message box they close with Ok. |
+| `--ticket-webhook <url>` | Discord webhook | off | Dedicated [ticket notifications](dedicated-server.md#admin-tickets-and-discord). Prefer `ticketWebhook` in the server config. |
+| `--moderation-webhook <url or outbox>` | Discord webhook or `outbox` | off | Dedicated [ban and warning notices](dedicated-server.md#admin-tickets-and-discord). Prefer `moderationWebhook` in the server config. |
 | `--send-rate <n>` | integer | `15` | With `--listen`, target updates per real second at every game speed (`ServerScaling.SendRate`). |
 | `--adaptive-send-rate <on\|off>` | `on`, `off` | `on` | Dedicated server with `--listen`. Below 15 actual ticks per second, send twice every three ticks ([server config](dedicated-server.md#server-config)). |
 | `--player-mode <mode>` | `coop`, `clans` | as the world is | With `--listen`: puts the seats' mode before the first client joins (`coop`: every seat plays the player faction; `clans`: each gets a clan of its own). A world already in clans stays in clans. |

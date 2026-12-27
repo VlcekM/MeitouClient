@@ -16452,3 +16452,39 @@ msgstr "Wiederholung konnte nicht dekodiert werden: {1}"
 
 msgid "Mod save data could not be read ({1}); the original file is kept unchanged."
 msgstr "Mod-Speicherdaten konnten nicht gelesen werden ({1}); die Originaldatei bleibt unverändert."
+
+msgid "Tickets ({1})"
+msgstr "Anfragen ({1})"
+
+msgid "Admin help"
+msgstr "Admin-Hilfe"
+
+msgid "Ticket update failed. Please try again."
+msgstr "Anfrage konnte nicht aktualisiert werden. Bitte erneut versuchen."
+
+msgid "Reply and resolve"
+msgstr "Antworten und schließen"
+
+msgid "Send ticket"
+msgstr "Anfrage senden"
+
+msgid "New ticket"
+msgstr "Neue Anfrage"
+
+msgid "No open tickets"
+msgstr "Keine offenen Anfragen"
+
+msgid "Resolved"
+msgstr "Erledigt"
+
+msgid "Admin reply"
+msgstr "Antwort des Admins"
+
+msgid "What do you need help with?"
+msgstr "Wobei brauchst du Hilfe?"
+
+msgid "Admin help •"
+msgstr "Admin-Hilfe •"
+
+msgid "#{1} · {2} · {3}"
+msgstr "#{1} · {2} · {3}"

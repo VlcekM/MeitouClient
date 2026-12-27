@@ -133,6 +133,30 @@ New clans inherit the starting faction?s bandit looting setting. Saved clans kee
 hub's port with that limit); `--listen` and `--interaction-time` on the command line replaced the file's keys, an out-of-range file value among them; an unknown key
 and a string for a switch ended the start with exit code 2; with `--stop-with-host` the file was not read.
 
+### Admin tickets and Discord
+
+**Verified** on a local hub with three logins and the Faithful UI. On a dedicated server, **Esc → Admin help** opens a private request.
+Log in as an admin with F10 for **Esc → Tickets**. Use Previous and Next to browse open tickets, then **Reply and resolve**. Players
+can read answers after reconnecting. The server keeps the latest ten tickets per login in `multiplayer/tickets.json` under its data
+folder. Protect that file and its backups. [Protocol and access](replication.md#admin-tickets).
+
+**Observed** in `DiscordAlerts`. Both destinations are optional and independent. Give each a Discord incoming webhook URL for a
+staff-only text channel in `meitou.server.json`. Treat URLs as secrets. Prefer the file because launch arguments can appear in process lists.
+
+- `ticketWebhook` (`--ticket-webhook`) sends the server name, UTC time and new ticket number. The request and answer stay on the server.
+- `moderationWebhook` (`--moderation-webhook`) sends successful bans and warnings with the player, actor, reason and ban length.
+  Web administration and RCON actions show the server as actor. Mentions and link previews are disabled.
+
+Direct webhook delivery runs in the background. The server logs failures without URLs and retries a short Discord rate limit once.
+An outage or full queue can lose a notification. Tickets and moderation still work.
+
+**Optional bot delivery** (CMP's Tinfist). Set `moderationWebhook` to `outbox` to write moderation notices under
+`multiplayer/moderation-outbox/` instead. On the trusted bot host, run
+`python3 /path/to/tinfist-alerts.py /path/to/multiplayer/moderation-outbox` once a minute with a single worker.
+Use [the relay](../server/tinfist-alerts.py) with read and delete access there. Give the bot View Channel and Send Messages in an
+admin-only channel. Set `DISCORD_BOT_TOKEN` and `DISCORD_MODERATION_CHANNEL` (channel ID) only for the relay. It skips an unset
+channel, refuses the configured status channel and removes a notice after Discord accepts it. Monitor the folder if delivery stops.
+
 ## Server plugins
 
 Dedicated servers load [server-only code plugins](modding.md#server-only-plugins) from `/data/plugins/<PluginName>/` (`<MEITOU_DATA_DIR>/plugins`

@@ -16443,3 +16443,39 @@ msgstr "리플레이를 디코딩할 수 없습니다: {1}"
 
 msgid "Mod save data could not be read ({1}); the original file is kept unchanged."
 msgstr "모드 저장 데이터를 읽을 수 없습니다({1}). 원본 파일은 변경되지 않은 채로 유지됩니다."
+
+msgid "Tickets ({1})"
+msgstr "문의 ({1})"
+
+msgid "Admin help"
+msgstr "관리자에게 문의"
+
+msgid "Ticket update failed. Please try again."
+msgstr "문의를 업데이트하지 못했습니다. 다시 시도하세요."
+
+msgid "Reply and resolve"
+msgstr "답변 후 처리 완료"
+
+msgid "Send ticket"
+msgstr "문의 보내기"
+
+msgid "New ticket"
+msgstr "새 문의"
+
+msgid "No open tickets"
+msgstr "처리할 문의가 없습니다"
+
+msgid "Resolved"
+msgstr "처리 완료"
+
+msgid "Admin reply"
+msgstr "관리자 답변"
+
+msgid "What do you need help with?"
+msgstr "어떤 도움이 필요하신가요?"
+
+msgid "Admin help •"
+msgstr "관리자에게 문의 •"
+
+msgid "#{1} · {2} · {3}"
+msgstr "#{1} · {2} · {3}"

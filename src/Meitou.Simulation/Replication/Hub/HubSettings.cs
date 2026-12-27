@@ -16,6 +16,16 @@ public sealed record HubSettings
     public string? Motd { get; init; }
 
     /// <summary>
+    /// Enables the dedicated server's support inbox.
+    /// </summary>
+    public string? TicketFile { get; init; }
+
+    /// <summary>
+    /// Receives committed events for optional server notifications.
+    /// </summary>
+    public Action<ServerNotice>? Notify { get; init; }
+
+    /// <summary>
     /// The most clients connected at once; 0 or less: no limit. A connection beyond it is closed at once.
     /// </summary>
     public int MaxClients { get; init; }

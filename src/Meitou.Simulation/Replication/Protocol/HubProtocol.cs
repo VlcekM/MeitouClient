@@ -107,6 +107,11 @@ public enum ClientMessage : byte
     ChatTranslation = 17,
 
     /// <summary>
+    /// Read, submit or answer a private support ticket.
+    /// </summary>
+    Ticket = 18,
+
+    /// <summary>
     /// The host's proof, sent after the <see cref="Proof"/>: the challenge hashed with the session's host token (<see cref="JoinProof.HostAnswer"/>; a
     /// length, then its bytes), never the token. The hub marks the connection as the host's when it is right and answers with a
     /// <see cref="ServerMessage.HostGrant"/>.
@@ -480,6 +485,11 @@ public enum ServerMessage : byte
     /// <see cref="ChatLine.Id"/>, the translated text and the <see cref="Meitou.Translation.TranslatorKind"/> that made it.
     /// </summary>
     ChatTranslated = 18,
+
+    /// <summary>
+    /// One private support ticket and the recipient's navigation state.
+    /// </summary>
+    Ticket = 19,
 
     /// <summary>
     /// The answer to a <see cref="ClientMessage.HostAuth"/>: a byte, 1 when the connection is the host's.
@@ -1031,8 +1041,9 @@ public static class HubProtocol
     /// <see cref="ChatRefusal.PlayerNotFound"/>, <see cref="ChatRefusal.CannotWhisperSelf"/>).
     /// Version 143 adds the buildings of replaced towns: <see cref="Locks.RuinedBuilding.Swapped"/>, <see cref="Locks.RuinedBuilding.Gone"/> and
     /// <see cref="Meitou.Data.World.BuildingPlacement.FurnitureOwner"/>.
+    /// Version 144 adds private support tickets.
     /// </summary>
-    public const int Version = 143;
+    public const int Version = 144;
 
     /// <summary>
     /// Refusal reason when the server has reached <see cref="Hub.HubSettings.MaxPlayers"/> or its login queue is full.

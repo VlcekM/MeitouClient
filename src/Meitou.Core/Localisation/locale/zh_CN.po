@@ -17241,3 +17241,39 @@ msgstr "无法解码回放：{1}"
 
 msgid "Mod save data could not be read ({1}); the original file is kept unchanged."
 msgstr "无法读取模组存档数据（{1}）；原文件保持不变。"
+
+msgid "Tickets ({1})"
+msgstr "工单（{1}）"
+
+msgid "Admin help"
+msgstr "联系管理员"
+
+msgid "Ticket update failed. Please try again."
+msgstr "工单更新失败，请重试。"
+
+msgid "Reply and resolve"
+msgstr "回复并解决"
+
+msgid "Send ticket"
+msgstr "提交工单"
+
+msgid "New ticket"
+msgstr "新建工单"
+
+msgid "No open tickets"
+msgstr "暂无待处理工单"
+
+msgid "Resolved"
+msgstr "已解决"
+
+msgid "Admin reply"
+msgstr "管理员回复"
+
+msgid "What do you need help with?"
+msgstr "你需要什么帮助？"
+
+msgid "Admin help •"
+msgstr "联系管理员 •"
+
+msgid "#{1} · {2} · {3}"
+msgstr "#{1} · {2} · {3}"
