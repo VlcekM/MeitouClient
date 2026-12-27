@@ -2873,7 +2873,7 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
         var (kept, width, height) = _photo is { Saving: true } photo
             ? photo.Cropped(pixels, picture.Desc.Width, picture.Desc.Height)
             : (pixels, picture.Desc.Width, picture.Desc.Height);
-        WritePng(file, width, height, kept);
+        GameScreenshots.WritePng(file, width, height, kept);
         return (width, height);
     }
 
@@ -2881,7 +2881,7 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
     /// Writes the picture to <paramref name="path"/> as a PNG (its folder made, alpha opaque).
     /// </summary>
     static void WritePicture(MetalContext ctx, GpuTexture picture, string path) =>
-        WritePng(path, picture.Desc.Width, picture.Desc.Height, OpaquePixels(ctx, picture));
+        GameScreenshots.WritePng(path, picture.Desc.Width, picture.Desc.Height, OpaquePixels(ctx, picture));
 
     /// <summary>
     /// The picture's pixels (RGBA8 rows from the top) with the alpha made opaque.
@@ -2891,16 +2891,6 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
         var pixels = ctx.Readback(picture);
         for (int i = 3; i < pixels.Length; i += 4) pixels[i] = 255;
         return pixels;
-    }
-
-    /// <summary>
-    /// Writes RGBA8 <paramref name="pixels"/> to <paramref name="path"/> as a PNG, its folder made.
-    /// </summary>
-    static void WritePng(string path, int width, int height, byte[] pixels)
-    {
-        var dir = Path.GetDirectoryName(Path.GetFullPath(path));
-        if (dir is not null) Directory.CreateDirectory(dir);
-        PngWriter.Write(path, width, height, pixels);
     }
 
     #endregion
@@ -4004,9 +3994,10 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
             // The tiled shot of screens.cfg's multiplier (docs/game/ui-input.md "Screenshots") is not done on Metal.
             if (GameScreenshots.Multiplier(host.Install.Root) is >= 2 and var multiplier)
                 Console.WriteLine($"shot      screens.cfg multiplier {multiplier} is not done on Metal: saving the window's picture");
-            string file = GameScreenshots.Next(host.Install.Root);
-            WritePicture(_ctx, picture, file);
-            Console.WriteLine($"saved     {file}");
+            var pixels = OpaquePixels(_ctx, picture);
+            if (GameScreenshots.Save(host.Install.Root, file => GameScreenshots.WritePng(file, picture.Desc.Width, picture.Desc.Height, pixels))
+                is { } saved)
+                Console.WriteLine($"saved     {saved}");
         }
         _hud?.EndScreenshot();
     }
