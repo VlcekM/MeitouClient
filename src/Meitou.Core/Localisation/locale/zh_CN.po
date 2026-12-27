@@ -5683,6 +5683,12 @@ msgstr "袭击保留进度"
 msgid "A raid under way when you save goes on where it was when that save is loaded. The game starts its current stage over at every load, so its waits and time limits begin again."
 msgstr "保存时正在进行的袭击，在载入该存档时会从原处继续。原版游戏每次载入都会重新开始当前阶段，因此其等待和时限会重新计时。"
 
+msgid "Prisoners don't lead raids"
+msgstr "囚犯不会率领袭击"
+
+msgid "When a faction gathers a raid, a leader who is held prisoner is passed over and the next one who is free leads it. In the game the prisoner leads it from the cage, so the raid appears around that cage, even inside your walls."
+msgstr "派系集结袭击队时，会跳过被囚禁的首领，由下一位自由的首领率领。游戏中囚犯会在笼子里率领袭击，因此袭击队会出现在笼子周围，甚至在你的围墙之内。"
+
 msgid "Guards stop passing bodies"
 msgstr "守卫不再互相传递人体"
 

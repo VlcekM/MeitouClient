@@ -5279,6 +5279,12 @@ msgstr "Ataques mantêm o progresso"
 msgid "A raid under way when you save goes on where it was when that save is loaded. The game starts its current stage over at every load, so its waits and time limits begin again."
 msgstr "Um ataque em andamento ao salvar continua de onde estava quando esse jogo salvo é carregado. O jogo recomeça a etapa atual a cada carregamento, então suas esperas e prazos começam de novo."
 
+msgid "Prisoners don't lead raids"
+msgstr "Prisioneiros não lideram ataques"
+
+msgid "When a faction gathers a raid, a leader who is held prisoner is passed over and the next one who is free leads it. In the game the prisoner leads it from the cage, so the raid appears around that cage, even inside your walls."
+msgstr "Quando uma facção reúne um ataque, um líder mantido prisioneiro é ignorado e o próximo que estiver livre o lidera. No jogo, o prisioneiro o lidera de dentro da jaula, então o ataque aparece ao redor dela, mesmo dentro das suas muralhas."
+
 msgid "Guards stop passing bodies"
 msgstr "Guardas param de passar corpos"
 

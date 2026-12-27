@@ -4840,6 +4840,12 @@ msgstr "Les raids gardent leur progression"
 msgid "A raid under way when you save goes on where it was when that save is loaded. The game starts its current stage over at every load, so its waits and time limits begin again."
 msgstr "Un raid en cours lors de la sauvegarde reprend là où il en était quand cette sauvegarde est chargée. Le jeu recommence son étape actuelle à chaque chargement, si bien que ses attentes et ses délais repartent de zéro."
 
+msgid "Prisoners don't lead raids"
+msgstr "Les prisonniers ne mènent pas de raids"
+
+msgid "When a faction gathers a raid, a leader who is held prisoner is passed over and the next one who is free leads it. In the game the prisoner leads it from the cage, so the raid appears around that cage, even inside your walls."
+msgstr "Quand une faction rassemble un raid, un chef retenu prisonnier est ignoré et le prochain qui est libre le mène. Dans le jeu, le prisonnier le mène depuis sa cage, si bien que le raid apparaît autour de cette cage, même à l'intérieur de vos murs."
+
 msgid "Guards stop passing bodies"
 msgstr "Les gardes cessent de se passer les corps"
 

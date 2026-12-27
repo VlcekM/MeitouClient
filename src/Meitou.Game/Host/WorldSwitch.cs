@@ -154,6 +154,12 @@ sealed class WorldSwitch(Func<UserConfig, bool> setting, Action<UserConfig, bool
         w => w.FreedThanksFix, (w, on) => w.FreedThanksFix = on);
 
     /// <summary>
+    /// "Prisoners don't lead raids" (<see cref="UserConfig.FixCaptiveLeader"/>, <see cref="World.CaptiveLeaderFix"/>).
+    /// </summary>
+    internal static readonly WorldSwitch CaptiveLeader = new(c => c.FixCaptiveLeader, (c, on) => c.FixCaptiveLeader = on,
+        w => w.CaptiveLeaderFix, (w, on) => w.CaptiveLeaderFix = on);
+
+    /// <summary>
     /// "Steady slave hunger" (<see cref="UserConfig.FixHungerFloor"/>, <see cref="World.HungerFloorFix"/>).
     /// </summary>
     internal static readonly WorldSwitch HungerFloor = new(c => c.FixHungerFloor, (c, on) => c.FixHungerFloor = on,
@@ -278,7 +284,7 @@ sealed class WorldSwitch(Func<UserConfig, bool> setting, Action<UserConfig, bool
     /// </summary>
     internal static readonly WorldSwitch[] All =
     [
-        BenchFacing, SeatBeds, BedNodes, WokenCarry, KidnapRescue, FollowerDefence, PrisonPose, CagedAnimals, BagSearch,
+        BenchFacing, SeatBeds, BedNodes, WokenCarry, KidnapRescue, FollowerDefence, PrisonPose, CagedAnimals, BagSearch, CaptiveLeader,
         PickUpTheft, MissingMaterials, FetchAll, KeepMaterials, CoveredUpgrade, FreedSlaves,
         SleepersStay, RepairBeds, ResearchOrder, AnimalStayClose, AnimalBed, RelaxWithLeader, TalkOverStarter, RobotReply, FreedThanks, HungerFloor, ShopRestockClear,
         SlaveSale, StealthKoRetaliation, HungryRobotsEat, FullBagStoreEat, LimbUnarmedDamage, DogPlayLeash, LeftoverSkip, CounterTalk,
