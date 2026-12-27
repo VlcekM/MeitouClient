@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Numerics;
 using Meitou.Data.Ui;
+using Meitou.Game.Rendering.Characters;
 using Meitou.Game.Rendering.Gpu;
 using Meitou.Game.Ui.Kit;
 using Meitou.Localisation;
@@ -17,9 +18,9 @@ internal sealed class MeitouDialogueWindow
     #region Constants & Fields
 
     /// <summary>
-    /// Logical width, portrait size, and spacing of the conversation window.
+    /// Logical width and spacing of the conversation window.
     /// </summary>
-    const float LogicalWidth = 920f, PortraitSize = 96f, Pad = 12f, HeaderHeight = 32f, ChoiceGap = 5f;
+    const float LogicalWidth = 920f, Pad = 12f, HeaderHeight = 32f, ChoiceGap = 5f;
 
     /// <summary>
     /// Last displayed NPC text (used to reset the NPC text scroll to top on new lines).
@@ -58,7 +59,8 @@ internal sealed class MeitouDialogueWindow
         var choices = player.DialogueWindow.Choices(talk);
         float w = LogicalWidth * s;
         float pad = Pad * s;
-        float portSz = PortraitSize * s;
+        // Portrait size matches the Faithful UI's dialogue portraits (FaithfulPortraitSize = 128); Meitou's hardcoded 96 made them too small (#3901).
+        float portSz = CharacterRenderer.FaithfulPortraitSize * s;
         float headH = HeaderHeight * s;
         float npcWellH = 104f * s;
         float topSectionH = MathF.Max(portSz, headH + 6f * s + npcWellH);
