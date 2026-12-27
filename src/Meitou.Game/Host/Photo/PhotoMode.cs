@@ -87,6 +87,12 @@ sealed class PhotoMode
     Meitou.Simulation.Session.SimulationClock.SpeedState _clock;
 
     /// <summary>
+    /// Whether photo mode was entered from a live session (not already inside Replay Mode), so leaving during live rewind restores <see cref="_clock"/>
+    /// onto the stashed live session.
+    /// </summary>
+    bool _enteredLive;
+
+    /// <summary>
     /// The photo camera's fly controls (a new set on each entering).
     /// </summary>
     PhotoControls _controls = new();
@@ -606,16 +612,7 @@ sealed class PhotoMode
         if (!_host.Replays.InReplay && !_host.Replays.EnterLiveRewind()) return;
         if (_host.Replays.ActiveSession is not { } replay) return;
 
-        replay.IsScrubbing = true;
         replay.ScrubToFraction(t);
-    }
-
-    /// <summary>
-    /// Clears the active scrubbing flag when the user releases the Photo Mode timeline slider.
-    /// </summary>
-    internal void EndReplayScrub()
-    {
-        if (_host.Replays.ActiveSession is { } replay) replay.IsScrubbing = false;
     }
 
     /// <summary>
@@ -642,57 +639,6 @@ sealed class PhotoMode
         Say(Loc.Tr("Back to live"));
     }
 
-    /// <summary>
-    /// Sets the replay A loop-in marker at the current frame.
-    /// </summary>
-    internal void MarkLoopIn()
-    {
-        if (_host.Replays.ActiveSession is not { } replay) return;
-
-        replay.SetLoopIn();
-        Say(Loc.Tr("Loop start set"));
-    }
-
-    /// <summary>
-    /// Sets the replay B loop-out marker at the current frame.
-    /// </summary>
-    internal void MarkLoopOut()
-    {
-        if (_host.Replays.ActiveSession is not { } replay) return;
-
-        replay.SetLoopOut();
-        Say(Loc.Tr("Loop end set"));
-    }
-
-    /// <summary>
-    /// Clears the replay A-B loop markers.
-    /// </summary>
-    internal void ClearLoopRange()
-    {
-        if (_host.Replays.ActiveSession is not { } replay) return;
-
-        replay.ClearLoopRange();
-        Say(Loc.Tr("Loop cleared"));
-    }
-
-    /// <summary>
-    /// Saves the instant-replay buffer or active replay slice to a <c>.mrep</c> clip file.
-    /// </summary>
-    internal void SaveReplayClip()
-    {
-        if (_host.Replays.SaveInstantReplay() is not null)
-            Say(_host.Replays.Notice);
-    }
-
-    /// <summary>
-    /// Toggles manual <c>.mrep</c> recording when in a live session.
-    /// </summary>
-    internal void ToggleReplayRecording()
-    {
-        _host.Replays.ToggleRecording();
-        if (_host.Replays.Notice.Length > 0) Say(_host.Replays.Notice);
-    }
-
     #endregion
 
     #region Entering and leaving
@@ -714,6 +660,7 @@ sealed class PhotoMode
         _interfaceWasHidden = _host.AgentChannel.HiddenByPlayer;
         _fieldOfView = cam.FieldOfView;
         _clock = clock.SaveSpeeds();
+        _enteredLive = !_host.Replays.InReplay;
 
         rig.TakeOver(new CameraState(cam.Eye, cam.Forward, Vector3.UnitY, cam.Target, cam.Yaw, cam.Pitch, cam.Distance, true), strategy: false);
         _controls = rig.Free.Photo = new PhotoControls();
@@ -755,6 +702,7 @@ sealed class PhotoMode
         _host.Session.Camera.Restore(_rig);
         _host.Camera.FieldOfView = _fieldOfView;
         if (!_host.Replays.InReplay) clock.RestoreSpeeds(_clock);
+        else if (_enteredLive && _host.Replays.InLiveRewind) _host.Replays.RestoreStashedLiveClock(_clock);
         _host.Player.Follow = _follow;
         _host.AgentChannel.HiddenByPlayer = _interfaceWasHidden;
         End();

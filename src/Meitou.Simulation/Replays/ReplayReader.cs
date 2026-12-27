@@ -113,7 +113,7 @@ public sealed class ReplayReader : IReplaySource
         {
             _stream.Seek(footerOffset, SeekOrigin.Begin);
             Metadata = ReadMetadataJson(_reader) ?? new ReplayMetadata { Name = System.IO.Path.GetFileNameWithoutExtension(path) };
-            (_entries, _keyframes) = ReadIndex(_reader);
+            (_entries, _keyframes) = ReadIndex(_stream, _reader);
         }
         else
         {
@@ -164,11 +164,15 @@ public sealed class ReplayReader : IReplaySource
     }
 
     /// <summary>
-    /// Reads the frame table and keyframe index arrays from the footer.
+    /// Reads the frame table and keyframe index arrays from the footer, validating counts against remaining stream length.
     /// </summary>
-    static (Entry[] Entries, int[] Keyframes) ReadIndex(BinaryReader reader)
+    static (Entry[] Entries, int[] Keyframes) ReadIndex(FileStream stream, BinaryReader reader)
     {
+        const int entryBytes = 8 + 8 + 8 + 1;
         int count = reader.ReadInt32();
+        if (count < 0 || (long)count * entryBytes > stream.Length - stream.Position)
+            throw new InvalidDataException($"Invalid replay frame index count: {count}");
+
         var entries = new Entry[count];
         for (int i = 0; i < count; i++)
         {
@@ -180,6 +184,9 @@ public sealed class ReplayReader : IReplaySource
         }
 
         int keyCount = reader.ReadInt32();
+        if (keyCount < 0 || keyCount > count || (long)keyCount * sizeof(int) > stream.Length - stream.Position)
+            throw new InvalidDataException($"Invalid replay keyframe index count: {keyCount}");
+
         var keyframes = new int[keyCount];
         for (int i = 0; i < keyCount; i++) keyframes[i] = reader.ReadInt32();
 
@@ -229,10 +236,20 @@ public sealed class ReplayReader : IReplaySource
     public byte[] ReadPayload(int index)
     {
         var e = _entries[index];
+        if (e.Offset < ReplayFormat.HeaderBytes || e.Offset + 4 + 8 + 8 + 1 > _stream.Length)
+            throw new InvalidDataException($"Replay frame {index} offset is out of range.");
+
         _stream.Seek(e.Offset, SeekOrigin.Begin);
         int length = _reader.ReadInt32();
         _stream.Seek(8 + 8 + 1, SeekOrigin.Current);
-        return _reader.ReadBytes(length);
+        if (length < 0 || length > _stream.Length - _stream.Position)
+            throw new InvalidDataException($"Replay frame {index} length {length} is out of range.");
+
+        byte[] payload = _reader.ReadBytes(length);
+        if (payload.Length != length)
+            throw new EndOfStreamException($"Replay frame {index} payload truncated.");
+
+        return payload;
     }
 
     /// <inheritdoc/>
@@ -248,31 +265,105 @@ public sealed class ReplayReader : IReplaySource
     }
 
     /// <summary>
-    /// Updates the display name stored inside a finalized <c>.mrep</c> file's footer by renaming the file on disk or rewriting its metadata.
+    /// Updates the display name stored inside a <c>.mrep</c> file's footer by streaming frame bytes directly to a temp file (O(1) RAM) and replacing
+    /// the original atomically.
     /// </summary>
     public static bool TryUpdateName(string path, string newName)
     {
+        string temp = path + ".new";
         try
         {
-            using var reader = Open(path);
-            var frames = new List<ReplayBufferedFrame>(reader.FrameCount);
-            for (int i = 0; i < reader.FrameCount; i++)
-            {
-                var info = reader.FrameAt(i);
-                frames.Add(new ReplayBufferedFrame(info.Tick, info.GameSeconds, info.IsKeyframe, reader.ReadPayload(i)));
-            }
-
-            var updated = reader.Metadata with { Name = newName };
-            ushort flags = (ushort)(ReplayFormat.FlagHasEvents | (updated.Multiplayer ? ReplayFormat.FlagMultiplayer : 0));
-            string temp = path + ".new";
-            ReplayWriter.WriteAll(temp, updated, frames, flags);
-            reader.Dispose();
+            RewriteWithName(path, temp, newName);
             File.Move(temp, path, overwrite: true);
             return true;
         }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidDataException)
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidDataException or JsonException)
         {
+            TryDeleteTemp(temp);
             return false;
+        }
+    }
+
+    /// <summary>
+    /// Streams <paramref name="sourcePath"/> to <paramref name="tempPath"/> with an updated <see cref="ReplayMetadata.Name"/>.
+    /// </summary>
+    static void RewriteWithName(string sourcePath, string tempPath, string newName)
+    {
+        using var src = new FileStream(sourcePath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite, 1 << 16);
+        using var srcReader = new BinaryReader(src, Encoding.UTF8, leaveOpen: true);
+        if (!ReadHeader(src, srcReader, out ushort flags, out long footerOffset))
+            throw new InvalidDataException($"Not a valid Meitou replay file: {sourcePath}");
+
+        if (footerOffset >= ReplayFormat.HeaderBytes && footerOffset < src.Length)
+        {
+            src.Seek(footerOffset, SeekOrigin.Begin);
+            int oldJsonLen = srcReader.ReadInt32();
+            if (oldJsonLen <= 0 || oldJsonLen > 4 * 1024 * 1024 || src.Position + oldJsonLen > src.Length)
+                throw new InvalidDataException($"Invalid metadata length in replay: {sourcePath}");
+
+            byte[] oldJson = srcReader.ReadBytes(oldJsonLen);
+            var meta = JsonSerializer.Deserialize<ReplayMetadata>(oldJson, ReplayFormat.JsonOptions)
+                ?? new ReplayMetadata { Name = System.IO.Path.GetFileNameWithoutExtension(sourcePath) };
+            long indexOffset = src.Position;
+
+            using var dst = new FileStream(tempPath, FileMode.Create, FileAccess.Write, FileShare.None, 1 << 16);
+            src.Seek(0, SeekOrigin.Begin);
+            CopyExact(src, dst, footerOffset);
+
+            byte[] newJson = JsonSerializer.SerializeToUtf8Bytes(meta with { Name = newName }, ReplayFormat.JsonOptions);
+            using var dstWriter = new BinaryWriter(dst, Encoding.UTF8, leaveOpen: true);
+            dstWriter.Write(newJson.Length);
+            dstWriter.Write(newJson);
+            dstWriter.Flush();
+
+            src.Seek(indexOffset, SeekOrigin.Begin);
+            src.CopyTo(dst);
+            return;
+        }
+
+        // Unfinalized file: stream frames one by one into a finalized temp file.
+        src.Dispose();
+        using var reader = Open(sourcePath);
+        var updated = reader.Metadata with { Name = newName };
+        using var writer = new ReplayWriter(tempPath, flags);
+        for (int i = 0; i < reader.FrameCount; i++)
+        {
+            var info = reader.FrameAt(i);
+            writer.WriteFrame(info.Tick, info.GameSeconds, info.IsKeyframe, reader.ReadPayload(i));
+        }
+
+        writer.Finish(updated);
+    }
+
+    /// <summary>
+    /// Copies exactly <paramref name="count"/> bytes from <paramref name="src"/> to <paramref name="dst"/> using a fixed 64 KB buffer.
+    /// </summary>
+    static void CopyExact(Stream src, Stream dst, long count)
+    {
+        byte[] buf = new byte[64 * 1024];
+        long remaining = count;
+        while (remaining > 0)
+        {
+            int take = (int)Math.Min(buf.Length, remaining);
+            int read = src.Read(buf, 0, take);
+            if (read <= 0) throw new EndOfStreamException("Unexpected end of replay stream.");
+
+            dst.Write(buf, 0, read);
+            remaining -= read;
+        }
+    }
+
+    /// <summary>
+    /// Best-effort cleanup of a temporary rewrite file after a failed rename.
+    /// </summary>
+    static void TryDeleteTemp(string temp)
+    {
+        try
+        {
+            if (File.Exists(temp)) File.Delete(temp);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
         }
     }
 

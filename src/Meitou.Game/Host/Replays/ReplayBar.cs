@@ -11,8 +11,9 @@ namespace Meitou.Game.Host.Replays;
 
 /// <summary>
 /// Compact playback control bar drawn along the top-center of the screen in Replay Mode (both standalone <c>.mrep</c> viewing and live rewind) so the
-/// full Kenshi HUD remains unobstructed at the bottom for selecting and inspecting characters. Hidden when Photo Mode is active or when toggled with
-/// <c>H</c> / <c>F7</c>. Also draws the corner <c>REC</c> indicator pill during live manual recording and transient replay notices.
+/// full Kenshi HUD remains unobstructed at the bottom for selecting and inspecting characters. Stays visible alongside Photo Mode (hiding with its
+/// panel on <c>Tab</c>, or toggled with <c>H</c> / <c>F7</c>). Also draws the corner <c>REC</c> indicator pill during live manual recording and
+/// transient replay notices.
 /// </summary>
 sealed class ReplayBar
 {
@@ -30,14 +31,9 @@ sealed class ReplayBar
     readonly List<Hit> _hits = [];
 
     /// <summary>
-    /// Controls submitted to the interface painter this frame.
+    /// Shared themed UI chrome helper.
     /// </summary>
-    readonly List<UiControl> _controls = [];
-
-    /// <summary>
-    /// Shared settings-window surfaces (Meitou rust/paper or Faithful skins).
-    /// </summary>
-    readonly SettingsMenuArt _art = new();
+    readonly ReplayUiChrome _ui = new("replay");
 
     /// <summary>
     /// Drawn bar bounds including window margin (empty when hidden).
@@ -68,21 +64,6 @@ sealed class ReplayBar
     /// Left mouse button state.
     /// </summary>
     bool _down;
-
-    /// <summary>
-    /// Current UI scale factor.
-    /// </summary>
-    float _scale = 1f;
-
-    /// <summary>
-    /// Whether the Meitou UI art mode is active.
-    /// </summary>
-    bool _meitou;
-
-    /// <summary>
-    /// Ink used for text on paper primary buttons in Meitou UI.
-    /// </summary>
-    Vector4 _onPaperInk;
 
     /// <summary>
     /// Whether the playback bar is visible during standalone replay viewing.
@@ -148,12 +129,13 @@ sealed class ReplayBar
     }
 
     /// <summary>
-    /// Handles mouse release; fires a pressed button when released over its bounds.
+    /// Handles mouse release; fires a pressed button when released over its bounds. Returns true when consumed by the bar.
     /// </summary>
-    public void MouseUp(Vector2 p, MouseButton? button)
+    public bool MouseUp(Vector2 p, MouseButton? button)
     {
         _pointer = p;
         var pressed = _pressed;
+        bool hadInteraction = _drag is not null || pressed is not null;
         if (_scrubSession is { } session)
         {
             session.IsScrubbing = false;
@@ -161,7 +143,9 @@ sealed class ReplayBar
         }
 
         (_drag, _down, _pressed) = (null, false, null);
-        if (pressed is not { } b || button != (b.Back ? MouseButton.Right : MouseButton.Left) || !Contains(p)) return;
+        bool over = Contains(p);
+        if (pressed is not { } b || button != (b.Back ? MouseButton.Right : MouseButton.Left) || !over)
+            return hadInteraction || over;
 
         foreach (var hit in _hits)
         {
@@ -169,9 +153,11 @@ sealed class ReplayBar
             {
                 if (b.Back) hit.Back?.Invoke();
                 else hit.Press();
-                return;
+                return true;
             }
         }
+
+        return true;
     }
 
     /// <summary>
@@ -235,42 +221,27 @@ sealed class ReplayBar
     #region Drawing
 
     /// <summary>
-    /// Draws the corner <c>REC</c> indicator, transient replay notices, and (in Replay Mode outside Photo Mode) the top-center playback bar.
+    /// Draws the corner <c>REC</c> indicator, transient replay notices, and (in Replay Mode) the top-center playback bar; returns true when anything
+    /// was drawn.
     /// </summary>
-    public void Draw(GameHost host, DebugOverlay o, int width, int height, bool clean, DebugOverlay.OverlayPass? pass = null)
+    public bool Draw(GameHost host, DebugOverlay o, int width, int height, bool clean, DebugOverlay.OverlayPass? pass = null)
     {
         _hits.Clear();
         _panel = default;
-        if (clean || host.Player.UiTextures is not { } textures) return;
+        if (clean) return false;
 
         bool drawBar = Visible && host.Replays.InReplay
             && (host.Photo is { Active: true } photo ? photo.PanelShown : !host.AgentChannel.InterfaceHidden);
         string? rec = host.Replays.RecordingIndicator;
         string notice = host.Replays.Notice;
-        if (!drawBar && rec is null && notice.Length == 0) return;
-
-        _meitou = host.Player.UiMode == UiMode.Meitou;
-        _onPaperInk = PaperInk.On(host.Player);
-        _art.Ensure(textures, _meitou, host.Player.UiAtlas);
-        _scale = Math.Max(0.6f, Math.Min(height / 900f, width / 1280f));
-        _controls.Clear();
+        if (!drawBar && rec is null && notice.Length == 0) return false;
+        if (!_ui.Begin(host, width, height)) return false;
 
         if (rec is not null) DrawRecPill(width, rec);
         if (drawBar && host.Replays.ActiveSession is { } replay) DrawBar(host, replay, width);
         if (notice.Length > 0) DrawNotice(width, notice, belowBar: drawBar);
 
-        if (_controls.Count == 0) return;
-
-        if (host.Player.NativeMeitouHud)
-        {
-            pass?.Flush();
-            host.Player.HudComposer!.DrawControlSlice(host.Player, o.Target, width, height, _controls, _pointer, null, 0f,
-                beginFrame: true, resetEditBoxes: true);
-        }
-        else
-        {
-            host.Player.SettingsPainter?.Draw(_controls, width, height, _pointer, null, pass: pass);
-        }
+        return _ui.Flush(host, o, width, height, _pointer, pass);
     }
 
     /// <summary>
@@ -279,12 +250,12 @@ sealed class ReplayBar
     void DrawBar(GameHost host, ReplaySession replay, int width)
     {
         const float barWidth = 1160f, barHeight = 100f, topGap = 14f, pad = 14f;
-        float w = Math.Min(barWidth, width / _scale - 48);
-        float left = (width / _scale - w) / 2;
+        float w = Math.Min(barWidth, width / _ui.Scale - 48);
+        float left = (width / _ui.Scale - w) / 2;
         float top = topGap;
-        var window = R(left, top, w, barHeight);
-        Surface(window, "window");
-        float margin = _meitou ? 16 * _scale : 0;
+        var window = _ui.R(left, top, w, barHeight);
+        _ui.Surface(window, "window");
+        float margin = _ui.Meitou ? 16 * _ui.Scale : 0;
         _panel = new(window.X - margin, window.Y - margin, window.Width + 2 * margin, window.Height + 2 * margin);
 
         float x = left + pad;
@@ -375,7 +346,7 @@ sealed class ReplayBar
 
         var track = R(x, y + 25f, inner, SliderLook.GrooveHeight);
         var hitArea = R(x, y + 17f, inner, 24f);
-        SliderControls.Groove(_controls, track, replay.Progress, false, _scale);
+        SliderControls.Groove(_ui.Controls, track, replay.Progress, false, _ui.Scale);
 
         if (hasRange)
         {
@@ -385,11 +356,11 @@ sealed class ReplayBar
             float b = (float)outFrame / (replay.FrameCount - 1);
             float lx = track.X + a * track.Width;
             float rx = track.X + b * track.Width;
-            Fill(new UiRect(lx, track.Y - 2 * _scale, MathF.Max(2 * _scale, rx - lx), track.Height + 4 * _scale),
+            Fill(new UiRect(lx, track.Y - 2 * _ui.Scale, MathF.Max(2 * _ui.Scale, rx - lx), track.Height + 4 * _ui.Scale),
                 SettingsCanvas.Brass with { W = 0.45f });
 
             bool hovered = hitArea.Contains(_pointer.X, _pointer.Y);
-            SliderControls.Knob(_controls, track, replay.Progress, false, hovered, _meitou, _scale);
+            SliderControls.Knob(_ui.Controls, track, replay.Progress, false, hovered, _ui.Meitou, _ui.Scale);
 
             // Draggable start '[' and end ']' trim handles are hit-tested before the main scrubber so grabbing a handle takes priority.
             DrawTrimHandle(replay, track, lx, isStart: true);
@@ -398,7 +369,7 @@ sealed class ReplayBar
         else
         {
             bool hovered = hitArea.Contains(_pointer.X, _pointer.Y);
-            SliderControls.Knob(_controls, track, replay.Progress, false, hovered, _meitou, _scale);
+            SliderControls.Knob(_ui.Controls, track, replay.Progress, false, hovered, _ui.Meitou, _ui.Scale);
         }
 
         _hits.Add(new Hit(hitArea, () => { }, track.X, track.X + track.Width, t =>
@@ -414,17 +385,18 @@ sealed class ReplayBar
     /// </summary>
     void DrawTrimHandle(ReplaySession replay, UiRect track, float edgeX, bool isStart)
     {
-        float grabW = MathF.Round(14 * _scale);
-        float grabH = MathF.Round(track.Height + 16 * _scale);
-        float grabX = isStart ? MathF.Round(edgeX - 11 * _scale) : MathF.Round(edgeX - 3 * _scale);
-        var grab = new UiRect(grabX, MathF.Round(track.Y - 8 * _scale), grabW, grabH);
+        float scale = _ui.Scale;
+        float grabW = MathF.Round(14 * scale);
+        float grabH = MathF.Round(track.Height + 16 * scale);
+        float grabX = isStart ? MathF.Round(edgeX - 11 * scale) : MathF.Round(edgeX - 3 * scale);
+        var grab = new UiRect(grabX, MathF.Round(track.Y - 8 * scale), grabW, grabH);
         bool hovered = grab.Contains(_pointer.X, _pointer.Y);
 
-        float barW = MathF.Max(2f, MathF.Round(3 * _scale));
-        float capW = MathF.Max(4f, MathF.Round(6 * _scale));
-        float capH = MathF.Max(2f, MathF.Round(2 * _scale));
-        float topY = MathF.Round(track.Y - 6 * _scale);
-        float h = MathF.Round(track.Height + 12 * _scale);
+        float barW = MathF.Max(2f, MathF.Round(3 * scale));
+        float capW = MathF.Max(4f, MathF.Round(6 * scale));
+        float capH = MathF.Max(2f, MathF.Round(2 * scale));
+        float topY = MathF.Round(track.Y - 6 * scale);
+        float h = MathF.Round(track.Height + 12 * scale);
         float bx = MathF.Round(edgeX - barW / 2);
         float capX = isStart ? bx : bx - capW + barW;
 
@@ -485,7 +457,7 @@ sealed class ReplayBar
         bool resettable = Math.Abs(replay.Speed - 1.0) > 1e-3;
         bool valHover = valueArea.Contains(_pointer.X, _pointer.Y);
         if (valHover && resettable)
-            Fill(new UiRect(valueArea.X + valueArea.Width - 44 * _scale, valueArea.Y, 44 * _scale, valueArea.Height),
+            Fill(new UiRect(valueArea.X + valueArea.Width - 44 * _ui.Scale, valueArea.Y, 44 * _ui.Scale, valueArea.Height),
                 SettingsCanvas.Brass with { W = 0.22f });
 
         Text(valueText, valueArea, 12, valHover && resettable ? SettingsCanvas.LightInk : SettingsCanvas.LightInk with { W = 0.9f },
@@ -497,8 +469,8 @@ sealed class ReplayBar
         var hitArea = R(x, y + 14f, width, 24f);
         float t = SpeedFraction(replay.Speed);
         bool hovered = hitArea.Contains(_pointer.X, _pointer.Y);
-        SliderControls.Groove(_controls, track, t, false, _scale);
-        SliderControls.Knob(_controls, track, t, false, hovered, _meitou, _scale);
+        SliderControls.Groove(_ui.Controls, track, t, false, _ui.Scale);
+        SliderControls.Knob(_ui.Controls, track, t, false, hovered, _ui.Meitou, _ui.Scale);
         _hits.Add(new Hit(hitArea, () => { }, track.X, track.X + track.Width,
             f => SetSpeedFraction(replay, f),
             d => SetSpeedFraction(replay, SpeedFraction(replay.Speed) + d * 0.025f),
@@ -528,14 +500,15 @@ sealed class ReplayBar
     /// </summary>
     void DrawRecPill(int width, string text)
     {
-        float w = 128 * _scale, h = 28 * _scale;
-        var pill = new UiRect(MathF.Round(width - w - 18 * _scale), MathF.Round(18 * _scale), MathF.Round(w), MathF.Round(h));
+        float scale = _ui.Scale;
+        float w = 128 * scale, h = 28 * scale;
+        var pill = new UiRect(MathF.Round(width - w - 18 * scale), MathF.Round(18 * scale), MathF.Round(w), MathF.Round(h));
         Fill(pill, new(14 / 255f, 10 / 255f, 9 / 255f, 0.84f));
-        float dot = 8 * _scale;
+        float dot = 8 * scale;
         bool pulse = Environment.TickCount64 / 500 % 2 == 0;
-        Fill(new(pill.X + 12 * _scale, pill.Y + (pill.Height - dot) / 2, dot, dot),
+        Fill(new(pill.X + 12 * scale, pill.Y + (pill.Height - dot) / 2, dot, dot),
             new(0.92f, 0.22f, 0.18f, pulse ? 1f : 0.45f));
-        Text(text, new(pill.X + 26 * _scale, pill.Y, pill.Width - 32 * _scale, pill.Height), 13, SettingsCanvas.LightInk, translate: false);
+        Text(text, new(pill.X + 26 * scale, pill.Y, pill.Width - 32 * scale, pill.Height), 13, SettingsCanvas.LightInk, translate: false);
     }
 
     /// <summary>
@@ -543,21 +516,21 @@ sealed class ReplayBar
     /// </summary>
     void DrawNotice(int width, string text, bool belowBar)
     {
-        float w = Math.Min(width - 40 * _scale, 560 * _scale);
-        float h = 36 * _scale;
-        float topY = (belowBar ? 128f : 24f) * _scale;
+        float scale = _ui.Scale;
+        float w = Math.Min(width - 40 * scale, 560 * scale);
+        float h = 36 * scale;
+        float topY = (belowBar ? 128f : 24f) * scale;
         var at = new UiRect(MathF.Round((width - w) / 2), MathF.Round(topY), MathF.Round(w), MathF.Round(h));
         Fill(at, new(8 / 255f, 6 / 255f, 5 / 255f, 0.82f));
-        float line = MathF.Max(1, MathF.Round(_scale));
+        float line = MathF.Max(1, MathF.Round(scale));
         Fill(at with { Y = at.Y + at.Height - line, Height = line }, SettingsCanvas.Brass with { W = 0.55f });
-        Text(text, new(at.X + 12 * _scale, at.Y, at.Width - 24 * _scale, at.Height), 13, SettingsCanvas.LightInk, "Center", translate: false);
+        Text(text, new(at.X + 12 * scale, at.Y, at.Width - 24 * scale, at.Height), 13, SettingsCanvas.LightInk, "Center", translate: false);
     }
 
     /// <summary>
     /// Scales a rectangle from logical units into rounded pixel coordinates.
     /// </summary>
-    UiRect R(float x, float y, float w, float h) =>
-        new(MathF.Round(x * _scale), MathF.Round(y * _scale), MathF.Round(w * _scale), MathF.Round(h * _scale));
+    UiRect R(float x, float y, float w, float h) => _ui.R(x, y, w, h);
 
     /// <summary>
     /// Emits a clickable button control and records its hit area.
@@ -565,72 +538,20 @@ sealed class ReplayBar
     void Button(string label, UiRect at, Action action, bool primary = false, bool selected = false, Action<int>? step = null, bool translate = true,
         Action? back = null)
     {
-        bool hovered = at.Contains(_pointer.X, _pointer.Y);
-        bool pressed = hovered && _down;
-        var drawn = at with { Y = at.Y + (pressed ? _scale : 0) };
-        Surface(drawn, primary ? "primary" : "button", selected || pressed, hovered && !selected);
-
-        var ink = primary && _meitou ? _onPaperInk
-            : hovered || selected ? SettingsCanvas.LightInk
-            : SettingsCanvas.MainInk;
-        Text(label, new(drawn.X + 6 * _scale, drawn.Y, drawn.Width - 12 * _scale, drawn.Height), primary ? 14 : 13, ink, "Center", translate);
+        _ui.DrawButton(label, at, _pointer, _down, primary, selected, translate);
         _hits.Add(new Hit(at, action, Step: step, Back: back));
-    }
-
-    /// <summary>
-    /// Emits a surface control matching the active UI mode.
-    /// </summary>
-    void Surface(UiRect at, string kind, bool selected = false, bool hover = false)
-    {
-        bool window = kind == "window";
-        if (_meitou)
-        {
-            string texture = kind switch
-            {
-                "window" => "window",
-                "primary" => hover ? "paper-hover" : "paper",
-                _ => selected ? "button-selected" : hover ? "button-hover" : "button",
-            };
-            float margin = window ? 16 * _scale : 0;
-            var properties = new Dictionary<string, string>
-            {
-                ["ImageTexture"] = SettingsMenuArt.SurfacePrefix + texture,
-                ["ImageBorder"] = window ? SettingsMenuArt.WindowBorder.ToString(CultureInfo.InvariantCulture) : "12",
-                ["ImageBorderScale"] = (window ? _scale / SettingsMenuArt.WindowDensity : _scale).ToString(CultureInfo.InvariantCulture),
-            };
-            var area = new UiRect(at.X - margin, at.Y - margin, at.Width + margin * 2, at.Height + margin * 2);
-            _controls.Add(new("replay-surface", "ImageBox", area, "", "", "", true, properties, Vector4.Zero, Pickable: false));
-        }
-        else
-        {
-            string skin = window ? "Kenshi_GenericWindowSkin"
-                : kind == "primary" ? "Kenshi_GenericTextBoxSkin"
-                : "Kenshi_Button1Skin";
-            string state = selected ? "pushed" : hover ? "highlighted" : "normal";
-            _controls.Add(new("replay-surface", "Panel", at, "", "", skin, true, new Dictionary<string, string> { ["State"] = state },
-                window ? new(0.12f, 0.11f, 0.09f, 1) : Vector4.Zero, Pickable: false));
-        }
     }
 
     /// <summary>
     /// Emits a flat colored rectangle.
     /// </summary>
-    void Fill(UiRect at, Vector4 colour) => ControlShapes.Fill(_controls, at, colour);
+    void Fill(UiRect at, Vector4 colour) => _ui.Fill(at, colour);
 
     /// <summary>
     /// Emits a text label.
     /// </summary>
-    void Text(string caption, UiRect at, float size, Vector4 colour, string align = "Left VCenter", bool translate = true)
-    {
-        var properties = new Dictionary<string, string>
-        {
-            ["TextAlign"] = align,
-            ["FontName"] = "Kenshi_StandardFont",
-            ["FontPixels"] = ((int)MathF.Round(size * _scale)).ToString(CultureInfo.InvariantCulture),
-        };
-        _controls.Add(new("replay-text", "TextBox", at, translate ? Loc.Tr(caption) : caption, "", "", true, properties, Vector4.Zero, colour,
-            Pickable: false, TextScale: size * _scale / 16));
-    }
+    void Text(string caption, UiRect at, float size, Vector4 colour, string align = "Left VCenter", bool translate = true) =>
+        _ui.Text(caption, at, size, colour, align, translate);
 
     #endregion
 }

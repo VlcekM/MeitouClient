@@ -2489,7 +2489,7 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
             host.ReplaysDialog.MouseUp(at, mapped);
             return;
         }
-        host.Replays.Bar.MouseUp(at, mapped);
+        if (host.Replays.Bar.MouseUp(at, mapped)) return;
         if (_photo is { Active: true } photo)
         {
             photo.Panel.MouseUp(at, mapped);
@@ -3292,6 +3292,12 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
     /// </summary>
     void AdvanceSession(double dt)
     {
+        if (host.ReplaysDialog.IsOpen)
+        {
+            host.Input.CancelSharedPress();
+            foreach (var key in Enum.GetValues<EngineKey>()) host.Session.Input.SetKey(key, false);
+        }
+
         // Edge scrolling only while the world owns the pointer (the interface is visible and not dragging a panel).
         host.Session.Camera.Settings.EdgeScroll = host.Config.EdgeScroll != false;
         host.Session.Camera.Strategy.EdgePointer = host.Transitions.Covered || _hud is not null && host.TitleScreen.TitleVisible || _settings?.Modal == true || host.ReplaysDialog.IsOpen ||
@@ -3736,10 +3742,10 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
         if (DrawPhotoMode(overlay, overlayPass, size, feedbackShot)) wrote = true;
         if (!host.Transitions.Covered)
         {
-            host.Replays.Bar.Draw(host, overlay, size.X, size.Y, _shotFrame || feedbackShot, overlayPass);
-            if (host.ReplaysDialog.IsOpen && !_shotFrame && !feedbackShot)
-                host.ReplaysDialog.Draw(overlay, size.X, size.Y, overlayPass);
-            wrote = true;
+            if (host.Replays.Bar.Draw(host, overlay, size.X, size.Y, _shotFrame || feedbackShot, overlayPass)) wrote = true;
+            if (host.ReplaysDialog.IsOpen && !_shotFrame && !feedbackShot
+                && host.ReplaysDialog.Draw(overlay, size.X, size.Y, overlayPass))
+                wrote = true;
         }
         // The mouse pointer over everything, as Vulkan draws it: the system cursor when Hardware mouse is on (enhanced, with the action's
         // pointer beside it and the hand over what a click acts on), else the game's own pointer. The free camera hides it, and saved

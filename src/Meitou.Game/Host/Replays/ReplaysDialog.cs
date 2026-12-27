@@ -23,7 +23,7 @@ sealed class ReplaysDialog(GameHost host) : IDisposable
     /// <summary>
     /// Clickable region inside the gallery.
     /// </summary>
-    readonly record struct Hit(UiRect Area, Action Press, Action? DoublePress = null);
+    readonly record struct Hit(UiRect Area, Action Press);
 
     /// <summary>
     /// Thumbnail image draw queued for the image pass after UI chrome finishes.
@@ -185,9 +185,9 @@ sealed class ReplaysDialog(GameHost host) : IDisposable
     readonly List<Hit> _hits = [];
 
     /// <summary>
-    /// Controls submitted to the painter this frame.
+    /// Shared themed UI chrome helper.
     /// </summary>
-    readonly List<UiControl> _controls = [];
+    readonly ReplayUiChrome _ui = new("replays");
 
     /// <summary>
     /// Thumbnail draws queued for the overlay image pass this frame.
@@ -198,11 +198,6 @@ sealed class ReplaysDialog(GameHost host) : IDisposable
     /// Cached GPU thumbnails keyed by <c>.mrep</c> path.
     /// </summary>
     readonly Dictionary<string, ThumbEntry> _thumbs = new(StringComparer.OrdinalIgnoreCase);
-
-    /// <summary>
-    /// Shared settings surfaces.
-    /// </summary>
-    readonly SettingsMenuArt _art = new();
 
     /// <summary>
     /// Last observed <see cref="ReplayHost.ThumbnailVersion"/> so newly captured thumbnails reload cleanly.
@@ -228,21 +223,6 @@ sealed class ReplaysDialog(GameHost host) : IDisposable
     /// Left button held state.
     /// </summary>
     bool _down;
-
-    /// <summary>
-    /// Current UI scale.
-    /// </summary>
-    float _scale = 1f;
-
-    /// <summary>
-    /// Whether Meitou UI art mode is active.
-    /// </summary>
-    bool _meitou;
-
-    /// <summary>
-    /// Ink used for text on paper primary buttons in Meitou UI.
-    /// </summary>
-    Vector4 _onPaperInk;
 
     /// <summary>
     /// Whether the Replay Gallery dialog is currently open.
@@ -834,11 +814,11 @@ sealed class ReplaysDialog(GameHost host) : IDisposable
     #region Drawing
 
     /// <summary>
-    /// Draws the modal Replay Gallery chrome and its 16:9 thumbnail images.
+    /// Draws the modal Replay Gallery chrome and its 16:9 thumbnail images; returns true when anything was drawn.
     /// </summary>
-    public void Draw(DebugOverlay o, int width, int height, DebugOverlay.OverlayPass? pass = null)
+    public bool Draw(DebugOverlay o, int width, int height, DebugOverlay.OverlayPass? pass = null)
     {
-        if (!IsOpen || host.Player.UiTextures is not { } textures) return;
+        if (!IsOpen || !_ui.Begin(host, width, height)) return false;
 
         int thumbVersion = host.Replays.ThumbnailVersion;
         if (thumbVersion != _seenThumbVersion)
@@ -849,21 +829,16 @@ sealed class ReplaysDialog(GameHost host) : IDisposable
 
         _drawFrame++;
         _hits.Clear();
-        _controls.Clear();
         _thumbDraws.Clear();
-        _meitou = host.Player.UiMode == UiMode.Meitou;
-        _onPaperInk = PaperInk.On(host.Player);
-        _art.Ensure(textures, _meitou, host.Player.UiAtlas);
-        _scale = Math.Max(0.6f, Math.Min(height / 900f, width / 1280f));
 
         // Dim backdrop.
         Fill(new(0, 0, width, height), new(0, 0, 0, 0.60f));
 
-        float w = Math.Min(DialogWidth, width / _scale - 48);
-        float h = Math.Min(DialogHeight, height / _scale - 48);
-        float left = (width / _scale - w) / 2;
-        float top = (height / _scale - h) / 2;
-        Surface(R(left, top, w, h), "window");
+        float w = Math.Min(DialogWidth, width / _ui.Scale - 48);
+        float h = Math.Min(DialogHeight, height / _ui.Scale - 48);
+        float left = (width / _ui.Scale - w) / 2;
+        float top = (height / _ui.Scale - h) / 2;
+        _ui.Surface(R(left, top, w, h), "window");
 
         float x = left + Pad;
         float inner = w - 2 * Pad;
@@ -877,8 +852,9 @@ sealed class ReplaysDialog(GameHost host) : IDisposable
         DrawGrid(o.Gpu, x, bodyTop, gridW, bodyHeight);
         DrawInspector(o.Gpu, x + gridW + ColumnGap, bodyTop, inspectorW, bodyHeight);
 
-        FlushChrome(o, width, height, pass);
+        bool drew = _ui.Flush(host, o, width, height, _pointer, pass);
         FlushThumbnails(o, width, height, pass);
+        return drew || _thumbDraws.Count > 0;
     }
 
     /// <summary>
@@ -940,7 +916,7 @@ sealed class ReplaysDialog(GameHost host) : IDisposable
             ? (_searching ? _search + "|" : _search)
             : (_searching ? "|" : Loc.Tr("Search replays..."));
         var ink = _search.Length > 0 || _searching ? SettingsCanvas.LightInk : SettingsCanvas.MutedInk;
-        Text(shown, new(box.X + 8 * _scale, box.Y, box.Width - 32 * _scale, box.Height), 13, ink, translate: false);
+        Text(shown, new(box.X + 8 * _ui.Scale, box.Y, box.Width - 32 * _ui.Scale, box.Height), 13, ink, translate: false);
         _hits.Add(new Hit(box, () =>
         {
             _renaming = null;
@@ -1037,8 +1013,8 @@ sealed class ReplaysDialog(GameHost host) : IDisposable
 
         if (GetThumbnail(gpu, entry.Path) is { } sampled)
         {
-            var innerThumb = new UiRect(thumbRect.X + _scale, thumbRect.Y + _scale,
-                MathF.Max(1, thumbRect.Width - 2 * _scale), MathF.Max(1, thumbRect.Height - 2 * _scale));
+            var innerThumb = new UiRect(thumbRect.X + _ui.Scale, thumbRect.Y + _ui.Scale,
+                MathF.Max(1, thumbRect.Width - 2 * _ui.Scale), MathF.Max(1, thumbRect.Height - 2 * _ui.Scale));
             _thumbDraws.Add(new ThumbDraw(sampled, innerThumb));
         }
         else
@@ -1074,10 +1050,10 @@ sealed class ReplaysDialog(GameHost host) : IDisposable
 
         int total = TotalRows;
         int maxScroll = Math.Max(1, total - GridVisibleRows);
-        float thumbH = MathF.Max(24 * _scale, track.Height * GridVisibleRows / total);
+        float thumbH = MathF.Max(24 * _ui.Scale, track.Height * GridVisibleRows / total);
         float travel = MathF.Max(0, track.Height - thumbH);
         float ty = track.Y + travel * _scrollRow / maxScroll;
-        Fill(new(track.X + _scale, ty, MathF.Max(2, track.Width - 2 * _scale), thumbH), SettingsCanvas.Brass with { W = 0.7f });
+        Fill(new(track.X + _ui.Scale, ty, MathF.Max(2, track.Width - 2 * _ui.Scale), thumbH), SettingsCanvas.Brass with { W = 0.7f });
     }
 
     /// <summary>
@@ -1108,8 +1084,8 @@ sealed class ReplaysDialog(GameHost host) : IDisposable
 
         if (GetThumbnail(gpu, entry.Path) is { } sampled)
         {
-            var innerPreview = new UiRect(previewR.X + _scale, previewR.Y + _scale,
-                MathF.Max(1, previewR.Width - 2 * _scale), MathF.Max(1, previewR.Height - 2 * _scale));
+            var innerPreview = new UiRect(previewR.X + _ui.Scale, previewR.Y + _ui.Scale,
+                MathF.Max(1, previewR.Width - 2 * _ui.Scale), MathF.Max(1, previewR.Height - 2 * _ui.Scale));
             _thumbDraws.Add(new ThumbDraw(sampled, innerPreview));
         }
         else
@@ -1125,7 +1101,7 @@ sealed class ReplaysDialog(GameHost host) : IDisposable
             var box = R(ix, curY, iw, 28);
             Fill(box, new(0.04f, 0.03f, 0.03f, 0.95f));
             DrawRim(box, SettingsCanvas.Brass);
-            Text(_renaming + "|", new(box.X + 8 * _scale, box.Y, box.Width - 16 * _scale, box.Height), 13,
+            Text(_renaming + "|", new(box.X + 8 * _ui.Scale, box.Y, box.Width - 16 * _ui.Scale, box.Height), 13,
                 SettingsCanvas.LightInk, translate: false);
             curY += 34f;
 
@@ -1189,25 +1165,6 @@ sealed class ReplaysDialog(GameHost host) : IDisposable
     }
 
     /// <summary>
-    /// Flushes UI chrome controls through either the native Meitou composer or the legacy settings painter.
-    /// </summary>
-    void FlushChrome(DebugOverlay o, int width, int height, DebugOverlay.OverlayPass? pass)
-    {
-        if (_controls.Count == 0) return;
-
-        if (host.Player.NativeMeitouHud)
-        {
-            pass?.Flush();
-            host.Player.HudComposer!.DrawControlSlice(host.Player, o.Target, width, height, _controls, _pointer, null, 0f,
-                beginFrame: true, resetEditBoxes: true);
-        }
-        else
-        {
-            host.Player.SettingsPainter?.Draw(_controls, width, height, _pointer, null, pass: pass);
-        }
-    }
-
-    /// <summary>
     /// Draws all queued 16:9 thumbnail images over their card and inspector frames.
     /// </summary>
     void FlushThumbnails(DebugOverlay o, int width, int height, DebugOverlay.OverlayPass? pass)
@@ -1253,92 +1210,32 @@ sealed class ReplaysDialog(GameHost host) : IDisposable
     /// <summary>
     /// Draws a 1px border rim around <paramref name="r"/>.
     /// </summary>
-    void DrawRim(UiRect r, Vector4 colour)
-    {
-        float line = MathF.Max(1, MathF.Round(_scale));
-        Fill(r with { Height = line }, colour);
-        Fill(r with { Y = r.Y + r.Height - line, Height = line }, colour);
-        Fill(r with { Width = line }, colour);
-        Fill(r with { X = r.X + r.Width - line, Width = line }, colour);
-    }
+    void DrawRim(UiRect r, Vector4 colour) => _ui.Rim(r, colour);
 
     /// <summary>
     /// Scales logical units into rounded pixel coordinates.
     /// </summary>
-    UiRect R(float x, float y, float w, float h) =>
-        new(MathF.Round(x * _scale), MathF.Round(y * _scale), MathF.Round(w * _scale), MathF.Round(h * _scale));
+    UiRect R(float x, float y, float w, float h) => _ui.R(x, y, w, h);
 
     /// <summary>
     /// Emits a clickable button control and records its hit area.
     /// </summary>
     void Button(string label, UiRect at, Action action, bool primary = false, bool selected = false, bool translate = true)
     {
-        bool hovered = at.Contains(_pointer.X, _pointer.Y);
-        bool pressed = hovered && _down;
-        var drawn = at with { Y = at.Y + (pressed ? _scale : 0) };
-        Surface(drawn, primary ? "primary" : "button", selected || pressed, hovered && !selected);
-
-        var ink = primary && _meitou ? _onPaperInk
-            : hovered || selected ? SettingsCanvas.LightInk
-            : SettingsCanvas.MainInk;
-        Text(label, new(drawn.X + 6 * _scale, drawn.Y, drawn.Width - 12 * _scale, drawn.Height), primary ? 14 : 13, ink, "Center", translate);
+        _ui.DrawButton(label, at, _pointer, _down, primary, selected, translate);
         _hits.Add(new Hit(at, action));
-    }
-
-    /// <summary>
-    /// Emits a themed surface matching the active UI mode.
-    /// </summary>
-    void Surface(UiRect at, string kind, bool selected = false, bool hover = false)
-    {
-        bool window = kind == "window";
-        if (_meitou)
-        {
-            string texture = kind switch
-            {
-                "window" => "window",
-                "primary" => hover ? "paper-hover" : "paper",
-                _ => selected ? "button-selected" : hover ? "button-hover" : "button",
-            };
-            float margin = window ? 16 * _scale : 0;
-            var properties = new Dictionary<string, string>
-            {
-                ["ImageTexture"] = SettingsMenuArt.SurfacePrefix + texture,
-                ["ImageBorder"] = window ? SettingsMenuArt.WindowBorder.ToString(CultureInfo.InvariantCulture) : "12",
-                ["ImageBorderScale"] = (window ? _scale / SettingsMenuArt.WindowDensity : _scale).ToString(CultureInfo.InvariantCulture),
-            };
-            var area = new UiRect(at.X - margin, at.Y - margin, at.Width + margin * 2, at.Height + margin * 2);
-            _controls.Add(new("replays-surface", "ImageBox", area, "", "", "", true, properties, Vector4.Zero, Pickable: false));
-        }
-        else
-        {
-            string skin = window ? "Kenshi_GenericWindowSkin"
-                : kind == "primary" ? "Kenshi_GenericTextBoxSkin"
-                : "Kenshi_Button1Skin";
-            string state = selected ? "pushed" : hover ? "highlighted" : "normal";
-            _controls.Add(new("replays-surface", "Panel", at, "", "", skin, true, new Dictionary<string, string> { ["State"] = state },
-                window ? new(0.12f, 0.11f, 0.09f, 1) : Vector4.Zero, Pickable: false));
-        }
     }
 
     /// <summary>
     /// Emits a flat colored rectangle.
     /// </summary>
-    void Fill(UiRect at, Vector4 colour) => ControlShapes.Fill(_controls, at, colour);
+    void Fill(UiRect at, Vector4 colour) => _ui.Fill(at, colour);
 
     /// <summary>
     /// Emits a text label.
     /// </summary>
-    void Text(string caption, UiRect at, float size, Vector4 colour, string align = "Left VCenter", bool translate = true)
-    {
-        var properties = new Dictionary<string, string>
-        {
-            ["TextAlign"] = align,
-            ["FontName"] = "Kenshi_StandardFont",
-            ["FontPixels"] = ((int)MathF.Round(size * _scale)).ToString(CultureInfo.InvariantCulture),
-        };
-        _controls.Add(new("replays-text", "TextBox", at, translate ? Loc.Tr(caption) : caption, "", "", true, properties, Vector4.Zero, colour,
-            Pickable: false, TextScale: size * _scale / 16));
-    }
+    void Text(string caption, UiRect at, float size, Vector4 colour, string align = "Left VCenter", bool translate = true) =>
+        _ui.Text(caption, at, size, colour, align, translate);
 
     #endregion
 }

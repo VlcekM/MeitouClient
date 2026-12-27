@@ -1651,7 +1651,7 @@ sealed class GameLoop(GameHost host)
             host.ReplaysDialog.MouseUp(at, physical);
             return;
         }
-        host.Replays.Bar.MouseUp(at, physical);
+        if (host.Replays.Bar.MouseUp(at, physical)) return;
         if (_photo.Active)
         {
             _photo.Panel.MouseUp(at, physical);

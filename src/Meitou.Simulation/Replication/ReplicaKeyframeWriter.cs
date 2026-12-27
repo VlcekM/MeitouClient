@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using Meitou.Simulation.Production;
 using Meitou.Simulation.Replication.Protocol;
 
@@ -20,9 +21,12 @@ internal static class ReplicaKeyframeWriter
         IReadOnlyList<object> factionMachines, MachineChanges? machineChanges, IReadOnlyList<ReadOnlyMemory<byte>> events)
     {
         // Work on an isolated copy with reverse lookup maps populated so the live ReplicaAssembler._tables is never mutated.
+        // Every string and clip in the assembled state came from the server's live table; counts must match so subsequent raw server deltas pass
+        // WireTables.CheckStart without shifting IDs.
+        int baseStrings = tables.StringCount;
+        int baseClips = tables.ClipCount;
         var encodedTables = tables.CloneForEncoding();
 
-        // Encode overlays and zones before Global so any newly interned strings/clips are included in Global's table definitions.
         var faction = WriteFaction(encodedTables, values, characters, factionMachines);
         var seat = WriteSeat(encodedTables, values, characters, machineChanges);
         var building = buildingView is not null ? WriteBuildingView(buildingView) : null;
@@ -36,6 +40,10 @@ internal static class ReplicaKeyframeWriter
             zoneItems.TryGetValue(key, out var items);
             zones.Add((key, WriteZone(encodedTables, zoneChars, items)));
         }
+
+        Debug.Assert(encodedTables.StringCount == baseStrings && encodedTables.ClipCount == baseClips,
+            $"ReplicaKeyframeWriter interned unexpected table entries ({encodedTables.StringCount - baseStrings} strings, "
+            + $"{encodedTables.ClipCount - baseClips} clips), which would desync subsequent server deltas.");
 
         var global = WriteGlobal(encodedTables, values, machineSites);
 

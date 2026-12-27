@@ -329,18 +329,6 @@ public enum InputAction
     /// </summary>
     TogglePhotoMode,
     /// <summary>
-    /// Meitou's own: enter or leave live-rewind Replay Mode without leaving the active session (unbound by default).
-    /// </summary>
-    ToggleReplayMode,
-    /// <summary>
-    /// Meitou's own: start or stop manual replay recording to a <c>.mrep</c> file (unbound by default).
-    /// </summary>
-    ToggleReplayRecord,
-    /// <summary>
-    /// Meitou's own: save the rolling instant-replay buffer to a <c>.mrep</c> clip file (unbound by default).
-    /// </summary>
-    SaveInstantReplay,
-    /// <summary>
     /// Meitou's own: turns the held inventory item, or the one under the pointer, a quarter (default the middle button; only with the Item rotation
     /// setting, docs/game/ui-screens.md "Rotating an item").
     /// </summary>
@@ -382,6 +370,18 @@ public enum InputAction
     /// Meitou's own: opens or closes the developer console (default Insert, Ctrl+`; rebindable or unbindable in Controls).
     /// </summary>
     ToggleConsole,
+    /// <summary>
+    /// Meitou's own: enter or leave live-rewind Replay Mode without leaving the active session (unbound by default).
+    /// </summary>
+    ToggleReplayMode,
+    /// <summary>
+    /// Meitou's own: start or stop manual replay recording to a <c>.mrep</c> file (unbound by default).
+    /// </summary>
+    ToggleReplayRecord,
+    /// <summary>
+    /// Meitou's own: save the rolling instant-replay buffer to a <c>.mrep</c> clip file (unbound by default).
+    /// </summary>
+    SaveInstantReplay,
 }
 
 /// <summary>

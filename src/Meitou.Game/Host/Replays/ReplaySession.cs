@@ -127,15 +127,22 @@ public sealed class ReplaySession : ClientSession
 
     /// <summary>
     /// Chronological index of persistent blood marks (<see cref="BloodMarkKind"/> except <see cref="BloodMarkKind.Explosion"/>) across the clip so
-    /// backward seeks and jumps rebuild ground, surface, and weapon blood deterministically at the exact target frame.
+    /// backward seeks and jumps rebuild ground, surface, and weapon blood deterministically at the exact target frame. Published atomically when
+    /// background scanning finishes.
     /// </summary>
-    readonly List<(int Frame, long Tick, BloodMark Mark)> _bloodTimeline = [];
+    (int Frame, long Tick, BloodMark Mark)[] _bloodTimeline = [];
 
     /// <summary>
     /// Incremented whenever the playhead jumps discontinuously (backward seek, scrub jump, or loop wrap) so visual effect pools clear stale future
     /// particles, debris, trails, floaters, and rebuild persistent blood up to <see cref="CurrentFrame"/>.
     /// </summary>
-    public int SeekGeneration { get; private set; }
+    int _seekGeneration;
+
+    /// <summary>
+    /// Incremented whenever the playhead jumps discontinuously (backward seek, scrub jump, or loop wrap) so visual effect pools clear stale future
+    /// particles, debris, trails, floaters, and rebuild persistent blood up to <see cref="CurrentFrame"/>.
+    /// </summary>
+    public int SeekGeneration => Volatile.Read(ref _seekGeneration);
 
     /// <summary>
     /// Coalesced timeline scrub target queued from high-rate pointer move events and executed once per rendered frame in
@@ -263,11 +270,13 @@ public sealed class ReplaySession : ClientSession
 
     /// <summary>
     /// Creates a playback session over <paramref name="source"/> positioned at <paramref name="startAtEnd"/> (true for live rewind, false for
-    /// standalone files).
+    /// standalone files). When <paramref name="bloodTimeline"/> is omitted for an in-memory source, blood indexing runs on a background worker so the
+    /// main thread never stalls.
     /// </summary>
     public ReplaySession(IReplaySource source, IWireRecords? records, IModSoundAssets? soundAssets, Vector3 focus,
         (double X0, double Z0, double X1, double Z1) region, Func<float, float, float> ground, double tickRate, IWalkability walkability,
-        InputBindings? bindings = null, bool isLiveRewind = false, string? filePath = null, bool startAtEnd = false, bool ownsSource = true)
+        InputBindings? bindings = null, bool isLiveRewind = false, string? filePath = null, bool startAtEnd = false, bool ownsSource = true,
+        (int Frame, long Tick, BloodMark Mark)[]? bloodTimeline = null)
         : base(focus, region, ground, tickRate, bindings)
     {
         _source = source;
@@ -287,44 +296,72 @@ public sealed class ReplaySession : ClientSession
 
         Simulation = new SimulationClock();
         Clock = new GameClock();
-        IndexBloodTimeline(soundAssets);
+
+        if (bloodTimeline is not null)
+        {
+            _bloodTimeline = bloodTimeline;
+        }
+        else if (source is ReplayMemorySource mem)
+        {
+            // Memory sources are immutable: scan on a background thread so entering live rewind is instant on the main thread.
+            _ = Task.Run(() =>
+            {
+                var scanned = ScanBloodTimeline(mem, soundAssets);
+                Volatile.Write(ref _bloodTimeline, scanned);
+                if (scanned.Length > 0 && Volatile.Read(ref _seekGeneration) > 0) Interlocked.Increment(ref _seekGeneration);
+            });
+        }
+        else
+        {
+            _bloodTimeline = ScanBloodTimeline(source, soundAssets);
+        }
 
         int initialFrame = startAtEnd && source.FrameCount > 0 ? source.FrameCount - 1 : 0;
         _playing = !startAtEnd;
         SeekToFrame(initialFrame);
-        SeekGeneration = 0;
+        Volatile.Write(ref _seekGeneration, 0);
         if (_current.Clock.GameHours > 0) Clock = _current.Clock.ToGameClock();
         SyncSimulationClock();
     }
 
     /// <summary>
-    /// Scans only <see cref="SegmentKind.Events"/> segments across <see cref="_source"/> (skipping all other compressed segments) to build
-    /// <see cref="_bloodTimeline"/> for instant deterministic blood rewind.
+    /// Scans only <see cref="SegmentKind.Events"/> segments across <paramref name="source"/> (skipping all other compressed segments and any corrupt
+    /// frames) to build a chronological persistent blood index for deterministic blood rewind.
     /// </summary>
-    void IndexBloodTimeline(IModSoundAssets? soundAssets)
+    public static (int Frame, long Tick, BloodMark Mark)[] ScanBloodTimeline(IReplaySource source, IModSoundAssets? soundAssets = null)
     {
-        if (_source.FrameCount == 0) return;
+        if (source.FrameCount == 0) return [];
 
+        var list = new List<(int Frame, long Tick, BloodMark Mark)>();
         var decoder = new WorldEventDecoder(soundAssets);
         var segments = new List<ReadOnlyMemory<byte>>(2);
-        for (int i = 0; i < _source.FrameCount; i++)
+        for (int i = 0; i < source.FrameCount; i++)
         {
             segments.Clear();
-            byte[] payload = _source.ReadPayload(i);
-            ReplicationFrame.ReadKind(payload, SegmentKind.Events, segments);
-            if (segments.Count == 0) continue;
-
-            long tick = _source.FrameAt(i).Tick;
-            for (int s = 0; s < segments.Count; s++)
+            try
             {
-                var events = decoder.Decode(segments[s]);
-                for (int e = 0; e < events.Count; e++)
+                byte[] payload = source.ReadPayload(i);
+                ReplicationFrame.ReadKind(payload, SegmentKind.Events, segments);
+                if (segments.Count == 0) continue;
+
+                long tick = source.FrameAt(i).Tick;
+                for (int s = 0; s < segments.Count; s++)
                 {
-                    if (events[e] is BloodWorldEvent blood && blood.Mark.Kind != BloodMarkKind.Explosion)
-                        _bloodTimeline.Add((i, tick, blood.Mark));
+                    var events = decoder.Decode(segments[s]);
+                    for (int e = 0; e < events.Count; e++)
+                    {
+                        if (events[e] is BloodWorldEvent blood && blood.Mark.Kind != BloodMarkKind.Explosion)
+                            list.Add((i, tick, blood.Mark));
+                    }
                 }
             }
+            catch (Exception e) when (e is WireException or InvalidDataException or EndOfStreamException or IOException or ArgumentException)
+            {
+                // Skip corrupt event segments so damaged frames never abort opening or indexing a replay.
+            }
         }
+
+        return [.. list];
     }
 
     /// <summary>
@@ -332,11 +369,12 @@ public sealed class ReplaySession : ClientSession
     /// </summary>
     public int BloodCountUpTo(int frameIndex)
     {
-        int lo = 0, hi = _bloodTimeline.Count;
+        var timeline = Volatile.Read(ref _bloodTimeline);
+        int lo = 0, hi = timeline.Length;
         while (lo < hi)
         {
             int mid = lo + ((hi - lo) >> 1);
-            if (_bloodTimeline[mid].Frame <= frameIndex) lo = mid + 1;
+            if (timeline[mid].Frame <= frameIndex) lo = mid + 1;
             else hi = mid;
         }
 
@@ -349,10 +387,18 @@ public sealed class ReplaySession : ClientSession
     public void CopyBloodUpTo(int frameIndex, List<(long Tick, BloodMark Mark)> dest)
     {
         dest.Clear();
-        int count = BloodCountUpTo(frameIndex);
-        for (int i = 0; i < count; i++)
+        var timeline = Volatile.Read(ref _bloodTimeline);
+        int lo = 0, hi = timeline.Length;
+        while (lo < hi)
         {
-            var entry = _bloodTimeline[i];
+            int mid = lo + ((hi - lo) >> 1);
+            if (timeline[mid].Frame <= frameIndex) lo = mid + 1;
+            else hi = mid;
+        }
+
+        for (int i = 0; i < lo; i++)
+        {
+            var entry = timeline[i];
             dest.Add((entry.Tick, entry.Mark));
         }
     }
@@ -476,7 +522,7 @@ public sealed class ReplaySession : ClientSession
         }
 
         if (!sequential) (_animatedBefore, _ragdolledBefore) = (null, null);
-        if (discontinuous) SeekGeneration++;
+        if (discontinuous) Interlocked.Increment(ref _seekGeneration);
 
         IReadOnlyList<WorldEvent> events;
         try

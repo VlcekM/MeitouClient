@@ -501,6 +501,11 @@ sealed class ReplayHost(GameHost host) : IDisposable
     }
 
     /// <summary>
+    /// Restores a saved simulation clock speed state onto the stashed live session (used when Photo Mode exits while live rewind remains open).
+    /// </summary>
+    internal void RestoreStashedLiveClock(SimulationClock.SpeedState saved) => _stashedLive?.Simulation.RestoreSpeeds(saved);
+
+    /// <summary>
     /// Leaves live Photo Mode rewind and restores the stashed live session untouched.
     /// </summary>
     public void ExitLiveRewind()
@@ -599,12 +604,14 @@ sealed class ReplayHost(GameHost host) : IDisposable
         host.Sound.AudioGameStarts();
         Vector3? focus = reader.Metadata.InitialCamera?.Target;
         bool fromTitle = host.Player.TitleOpen;
+        (int Frame, long Tick, BloodMark Mark)[]? bloodTimeline = null;
 
         host.Transitions.StartSceneLoad(fromTitle, null,
             SceneTransitions.Stage("navmesh", () => PrepareNavmesh(reader, focus)),
+            SceneTransitions.Stage("index", () => Task.Run(() => bloodTimeline = ReplaySession.ScanBloodTimeline(reader))),
             SceneTransitions.Stage("build", () =>
             {
-                SwapToReplay(reader, path);
+                SwapToReplay(reader, path, bloodTimeline);
                 return null;
             }));
         host.Transitions.SkyArrival?.ClimbAtOnce();
@@ -635,13 +642,14 @@ sealed class ReplayHost(GameHost host) : IDisposable
     /// <summary>
     /// Installs the standalone <see cref="ReplaySession"/> in place of the current session.
     /// </summary>
-    void SwapToReplay(ReplayReader reader, string path)
+    void SwapToReplay(ReplayReader reader, string path, (int Frame, long Tick, BloodMark Mark)[]? bloodTimeline)
     {
         var (ground, walkability) = host.BootHost.SessionBase;
         var bounds = (host.Scene.X0, host.Scene.Z0, host.Scene.X1, host.Scene.Z1);
         var records = BuildRecords();
         var session = new ReplaySession(reader, records, soundAssets: null, host.Scene.Focus, bounds, ground, host.Config.TickRate,
-            walkability, host.Session.Bindings, isLiveRewind: false, filePath: path, startAtEnd: false, ownsSource: true);
+            walkability, host.Session.Bindings, isLiveRewind: false, filePath: path, startAtEnd: false, ownsSource: true,
+            bloodTimeline: bloodTimeline);
 
         if (host.Transitions.ActiveSceneLoad is { } load) load.Rollback = null;
         AttachDrivers(session, walkability, reader.Metadata.Multiplayer);
