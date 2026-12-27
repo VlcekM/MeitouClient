@@ -177,7 +177,7 @@ internal sealed class Sparring
     static bool Ready(World world, CharacterId id, int faction) =>
         world.Characters.TryResolveNext(id, out int slot)
         && world.Characters.Cold(slot) is { IsPlayer: true, IsImprisoned: false, Fighter: { CanAttack: true, IsAnimal: false },
-            Medical: { Incapacitated: false, Dead: false }, CarriedBy.IsNone: true, Carrying.IsNone: true } cold
+            Medical: { Incapacitated: false, Dead: false }, CarriedBy.IsNone: true } cold
         && cold.Faction == faction && !Bodies.CharacterFacts.Down(cold);
 
     /// <summary>
