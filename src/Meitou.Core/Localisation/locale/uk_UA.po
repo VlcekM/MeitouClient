@@ -16064,3 +16064,9 @@ msgstr "Ви точно впевнені?"
 
 msgid "Are you really sure you want to restart your clan? This cannot be undone."
 msgstr "Ви точно впевнені, що хочете почати клан заново? Цю дію неможливо скасувати."
+
+msgid "Highlight toggles"
+msgstr "Підсвічування перемиканням"
+
+msgid "A press of the Highlight key lights the signs, outlines the characters and labels the ground items until the next press, instead of while it is held. Stealing, looting and picking locks still need the key held."
+msgstr "Одне натискання клавіші підсвічування освітлює вивіски, обводить персонажів і підписує предмети на землі до наступного натискання, а не лише поки її утримують. Для крадіжки, грабунку і зламування замків клавішу й далі треба утримувати."

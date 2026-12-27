@@ -16864,3 +16864,9 @@ msgstr "你真的确定吗？"
 
 msgid "Are you really sure you want to restart your clan? This cannot be undone."
 msgstr "你真的确定要重新开始你的氏族吗？此操作无法撤销。"
+
+msgid "Highlight toggles"
+msgstr "切换高亮"
+
+msgid "A press of the Highlight key lights the signs, outlines the characters and labels the ground items until the next press, instead of while it is held. Stealing, looting and picking locks still need the key held."
+msgstr "按一次高亮键即可点亮招牌、描边角色并标出地上的物品，直到再次按下，而不必一直按住。偷窃、搜刮和撬锁仍需按住该键。"

@@ -1536,6 +1536,11 @@ sealed class UserConfig
     /// </summary>
     public float HighlightReach { get; set; } = Simulation.Player.PlayerSeat.DefaultHighlightReach;
     /// <summary>
+    /// A press of the Highlight key shows its view (lit signs, character outlines, ground item labels) until the next press, instead of while it
+    /// is held (Advanced settings; Meitou only, default off). Orders still read the held key.
+    /// </summary>
+    public bool HighlightToggles { get; set; }
+    /// <summary>
     /// Outline and tint the selected building, and the one under the cursor, the same way, except while its interior is shown (Advanced settings;
     /// Meitou only).
     /// </summary>

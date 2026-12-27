@@ -16481,3 +16481,9 @@ msgstr "Tem certeza mesmo?"
 
 msgid "Are you really sure you want to restart your clan? This cannot be undone."
 msgstr "Tem certeza mesmo de que deseja reiniciar seu clã? Isso não pode ser desfeito."
+
+msgid "Highlight toggles"
+msgstr "Destaque alternável"
+
+msgid "A press of the Highlight key lights the signs, outlines the characters and labels the ground items until the next press, instead of while it is held. Stealing, looting and picking locks still need the key held."
+msgstr "Um toque na tecla de destaque ilumina as placas, contorna os personagens e rotula os itens no chão até o próximo toque, em vez de só enquanto ela é segurada. Roubar, saquear e arrombar fechaduras ainda exigem a tecla segurada."

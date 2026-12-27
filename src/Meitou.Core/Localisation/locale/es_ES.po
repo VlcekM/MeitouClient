@@ -16068,3 +16068,9 @@ msgstr "¿Estás realmente seguro?"
 
 msgid "Are you really sure you want to restart your clan? This cannot be undone."
 msgstr "¿Estás realmente seguro de que quieres reiniciar tu clan? Esto no se puede deshacer."
+
+msgid "Highlight toggles"
+msgstr "Resaltado alternable"
+
+msgid "A press of the Highlight key lights the signs, outlines the characters and labels the ground items until the next press, instead of while it is held. Stealing, looting and picking locks still need the key held."
+msgstr "Una pulsación de la tecla de resaltado ilumina los letreros, contornea a los personajes y etiqueta los objetos del suelo hasta la siguiente pulsación, en lugar de mientras se mantiene. Robar, saquear y forzar cerraduras siguen necesitando la tecla mantenida."

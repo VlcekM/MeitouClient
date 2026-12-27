@@ -16060,3 +16060,9 @@ msgstr "本当によろしいですか？"
 
 msgid "Are you really sure you want to restart your clan? This cannot be undone."
 msgstr "本当にクランをやり直しますか？この操作は元に戻せません。"
+
+msgid "Highlight toggles"
+msgstr "ハイライトを切り替え"
+
+msgid "A press of the Highlight key lights the signs, outlines the characters and labels the ground items until the next press, instead of while it is held. Stealing, looting and picking locks still need the key held."
+msgstr "ハイライトキーを押し続ける代わりに、一度押すと次に押すまで看板を照らし、キャラクターを縁取り、地面のアイテムに名前を表示します。盗み、略奪、鍵開けには引き続きキーを押し続ける必要があります。"

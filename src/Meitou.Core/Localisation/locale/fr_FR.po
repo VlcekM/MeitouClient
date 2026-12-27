@@ -16068,3 +16068,9 @@ msgstr "Êtes-vous vraiment sûr ?"
 
 msgid "Are you really sure you want to restart your clan? This cannot be undone."
 msgstr "Êtes-vous vraiment sûr de vouloir recommencer votre clan ? Cette action est irréversible."
+
+msgid "Highlight toggles"
+msgstr "Surbrillance à bascule"
+
+msgid "A press of the Highlight key lights the signs, outlines the characters and labels the ground items until the next press, instead of while it is held. Stealing, looting and picking locks still need the key held."
+msgstr "Un appui sur la touche de surbrillance éclaire les panneaux, entoure les personnages et étiquette les objets au sol jusqu'à l'appui suivant, au lieu de tant qu'elle est maintenue. Voler, piller et crocheter les serrures demandent toujours la touche maintenue."

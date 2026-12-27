@@ -16069,3 +16069,9 @@ msgstr "Bist du dir wirklich sicher?"
 
 msgid "Are you really sure you want to restart your clan? This cannot be undone."
 msgstr "Bist du dir wirklich sicher, dass du deinen Clan neu starten möchtest? Dies kann nicht rückgängig gemacht werden."
+
+msgid "Highlight toggles"
+msgstr "Hervorhebung umschalten"
+
+msgid "A press of the Highlight key lights the signs, outlines the characters and labels the ground items until the next press, instead of while it is held. Stealing, looting and picking locks still need the key held."
+msgstr "Ein Druck auf die Hervorhebungstaste beleuchtet die Schilder, umrandet die Figuren und beschriftet die Gegenstände am Boden bis zum nächsten Druck, statt nur solange sie gehalten wird. Stehlen, Plündern und Schlossknacken brauchen weiterhin die gehaltene Taste."

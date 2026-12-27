@@ -3219,7 +3219,8 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
         // outlines agree.
         bool ctrlHeld = Ctrl();
         bool altHeld = host.Input.HighlightHeld();
-        bool highlighting = altHeld && !host.Transitions.Covered && !host.TitleScreen.TitleVisible && _hud is { UiVisible: true } &&
+        bool shown = _hud is null ? altHeld : _hud.Highlight.Update(altHeld, host.Config.HighlightToggles);
+        bool highlighting = shown && !host.Transitions.Covered && !host.TitleScreen.TitleVisible && _hud is { UiVisible: true } &&
             _settings?.Modal != true && !host.Session.Camera.IsFree;
         if (_hud is not null)
         {

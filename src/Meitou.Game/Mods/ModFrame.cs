@@ -125,6 +125,12 @@ public sealed partial class ModFrame
     public bool Highlight => Ui.AltHeld;
 
     /// <summary>
+    /// Whether the Highlight key's view shows (signs lit, characters outlined): while the key is held, or with the player's Highlight toggles
+    /// setting from one press to the next. A mod drawing its own Highlight outlines follows this, as the game's do.
+    /// </summary>
+    public bool Highlighting => Ui.Highlight.Shown;
+
+    /// <summary>
     /// Whether the game is paused.
     /// </summary>
     public bool Paused => _host.Session.Simulation.IsPaused;

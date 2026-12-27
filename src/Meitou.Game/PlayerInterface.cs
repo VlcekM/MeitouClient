@@ -1516,6 +1516,10 @@ sealed partial class PlayerInterface(ClientSession session, Func<float, float, f
     /// </summary>
     public bool CtrlHeld, AltHeld;
     /// <summary>
+    /// Whether the Highlight key's view shows: held, or switched on with Highlight toggles (<see cref="UserConfig.HighlightToggles"/>).
+    /// </summary>
+    public HighlightLatch Highlight { get; } = new();
+    /// <summary>
     /// Counts the input the interface took (keys, clicks, text, the wheel): any of it can change what the base shows.
     /// </summary>
     internal int UiInput;

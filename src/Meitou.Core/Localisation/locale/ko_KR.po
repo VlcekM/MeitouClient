@@ -16060,3 +16060,9 @@ msgstr "정말 확실합니까?"
 
 msgid "Are you really sure you want to restart your clan? This cannot be undone."
 msgstr "정말로 클랜을 다시 시작하시겠습니까? 이 작업은 되돌릴 수 없습니다."
+
+msgid "Highlight toggles"
+msgstr "강조 전환"
+
+msgid "A press of the Highlight key lights the signs, outlines the characters and labels the ground items until the next press, instead of while it is held. Stealing, looting and picking locks still need the key held."
+msgstr "강조 키를 누르고 있는 대신 한 번 누르면 다음에 누를 때까지 간판을 밝히고 캐릭터 윤곽선을 그리며 바닥의 아이템에 이름을 표시합니다. 훔치기, 약탈, 자물쇠 따기는 여전히 키를 누르고 있어야 합니다."

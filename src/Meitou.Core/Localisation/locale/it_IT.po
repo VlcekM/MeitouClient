@@ -16068,3 +16068,9 @@ msgstr "Sei davvero sicuro?"
 
 msgid "Are you really sure you want to restart your clan? This cannot be undone."
 msgstr "Sei davvero sicuro di voler riavviare il tuo clan? Questa azione non può essere annullata."
+
+msgid "Highlight toggles"
+msgstr "Evidenziazione a interruttore"
+
+msgid "A press of the Highlight key lights the signs, outlines the characters and labels the ground items until the next press, instead of while it is held. Stealing, looting and picking locks still need the key held."
+msgstr "Una pressione del tasto di evidenziazione illumina le insegne, contorna i personaggi ed etichetta gli oggetti a terra fino alla pressione successiva, invece che finché lo tieni premuto. Rubare, saccheggiare e scassinare serrature richiedono ancora il tasto premuto."
