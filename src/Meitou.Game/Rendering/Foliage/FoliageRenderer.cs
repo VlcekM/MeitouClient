@@ -4222,7 +4222,7 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
         bool leafCard = (surface & MeshSurface.Foliage) != 0u || cut || InReflection;
         float maxBandHeight = Frame.GroundBandShaders.FoliageHeight * (1f + Frame.GroundBandShaders.Spread + Frame.GroundBandShaders.Softness);
         float groundBlendMax = LodPixelsPerRadian > 0
-            ? maxBandHeight * LodPixelsPerRadian / GroundBlendMinPixels
+            ? MathF.Min(maxBandHeight * LodPixelsPerRadian / GroundBlendMinPixels, GroundBlendMaxDistance)
             : GroundBlendMaxDistance;
         if (leafCard || !Frame.GroundBandShaders.Enabled || (gpu && _gpuBatchNearDist[b.Index] > groundBlendMax))
             surface |= MeshSurface.NoGroundBlend;
@@ -4412,6 +4412,31 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
         }
 
         var draws = CollectionsMarshal.AsSpan(_meshDraws);
+        BucketMeshDraws(draws, pass, indirect, colourPass, splitColour, PrepassMaxDistance * DistanceScale);
+
+        // Pass 1 (splitColour only - DirectSolid & Colour): emit solid early-Z draws grouped by (program, cull) before fading/cut-out draws.
+        if (splitColour)
+        {
+            EmitSolidMeshDraws(job, draws, ref pc, state, targets,
+                (solidLeaf, solidLeafSegment), (solidNoBlend, solidNoBlendSegment), (solidMesh, solidSegment), bindFeedback);
+        }
+
+        if (directSolid) return;
+
+        // Pass 2 (all other passes): emit main/fading/cut-out draws grouped by (program, cull), preserving original _meshDraws indices for ArgsOffset.
+        EmitMainMeshDraws(job, draws, ref pc, pass, at, indirect, splitColour || fadingOnlyForOpaque, colourPass, bindFeedback, label,
+            (leafMesh, leafSegment), (noBlendMesh, noBlendSegment), mp);
+    }
+
+    /// <summary>
+    /// Classifies <paramref name="draws"/> into <see cref="_solidBuckets"/> and <see cref="_mainBuckets"/> by (surface/prepass program, cull mode),
+    /// applying distance gating for <see cref="MeshPass.Prepass"/>, <see cref="MeshPass.Equal"/> and <see cref="MeshPass.DirectDistant"/>.
+    /// </summary>
+    void BucketMeshDraws(ReadOnlySpan<MeshDraw> draws, MeshPass pass, bool indirect, bool colourPass, bool splitColour, float prepassMaxDist)
+    {
+        bool prepass = pass == MeshPass.Prepass, equal = pass == MeshPass.Equal;
+        bool directSolid = pass == MeshPass.DirectSolid, directDistant = pass == MeshPass.DirectDistant;
+
         for (int i = 0; i < draws.Length; i++)
         {
             ref readonly var d = ref draws[i];
@@ -4419,48 +4444,64 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
                 ? (d.LeafCard ? 0 : (d.Material.Surface & MeshSurface.NoGroundBlend) != 0u ? 1 : 2)
                 : prepass && !d.Material.Triplanar && (d.PartBits & 2) == 0 ? 0 : 2;
             int bucket = (group << 1) | (d.DoubleSided ? 1 : 0);
+
             if (directSolid)
             {
                 if (d.Material.AlphaThreshold == 0f) _solidBuckets[bucket].Add(i);
                 continue;
             }
+
             if ((prepass || equal) && indirect && _gpuBatchNearDist[d.Batch] > prepassMaxDist) continue;
             if (directDistant && (!indirect || _gpuBatchNearDist[d.Batch] <= prepassMaxDist)) continue;
             if (splitColour && d.Material.AlphaThreshold == 0f) _solidBuckets[bucket].Add(i);
             _mainBuckets[bucket].Add(i);
         }
+    }
 
-        // Pass 1 (splitColour only — DirectSolid & Colour): emit solid early-Z draws grouped by (program, cull) before fading/cut-out draws.
-        if (splitColour)
+    /// <summary>
+    /// Emits Pass 1 solid early-Z draws from <see cref="_solidBuckets"/> grouped by (surface mode, cull mode).
+    /// </summary>
+    void EmitSolidMeshDraws(MeshJob job, ReadOnlySpan<MeshDraw> draws, ref MeshPush pc, DrawState state, PassTargets targets,
+        (ReflectedProgram Mesh, int Segment) solidLeaf, (ReflectedProgram Mesh, int Segment) solidNoBlend,
+        (ReflectedProgram Mesh, int Segment) solidMesh, bool bindFeedback)
+    {
+        for (int b = 0; b < 6; b++)
         {
-            for (int b = 0; b < 6; b++)
+            if (_solidBuckets[b].Count == 0) continue;
+
+            var surfaceMode = b < 2 ? FoliageSurfaceMode.LeafCard : b < 4 ? FoliageSurfaceMode.NoBlend : FoliageSurfaceMode.GroundBlend;
+            var want = (b & 1) != 0 ? CullMode.None : state.Cull;
+            var split2 = surfaceMode == FoliageSurfaceMode.LeafCard ? solidLeaf
+                : surfaceMode == FoliageSurfaceMode.NoBlend ? solidNoBlend
+                : solidMesh;
+            bool altFeedback = surfaceMode != FoliageSurfaceMode.GroundBlend && bindFeedback;
+            foreach (int i in CollectionsMarshal.AsSpan(_solidBuckets[b]))
             {
-                if (_solidBuckets[b].Count == 0) continue;
-                var surfaceMode = b < 2 ? FoliageSurfaceMode.LeafCard : b < 4 ? FoliageSurfaceMode.NoBlend : FoliageSurfaceMode.GroundBlend;
-                var want = (b & 1) != 0 ? CullMode.None : state.Cull;
-                var split2 = surfaceMode == FoliageSurfaceMode.LeafCard ? (solidLeaf, solidLeafSegment)
-                    : surfaceMode == FoliageSurfaceMode.NoBlend ? (solidNoBlend, solidNoBlendSegment)
-                    : (solidMesh, solidSegment);
-                bool altFeedback = surfaceMode != FoliageSurfaceMode.GroundBlend && bindFeedback;
-                foreach (int i in CollectionsMarshal.AsSpan(_solidBuckets[b]))
-                {
-                    ref readonly var d = ref draws[i];
-                    SetDrawPush(ref pc, in d);
-                    AddSolidDraw(job, in d, in pc, want, split2, (state, targets), (surfaceMode, altFeedback), i);
-                }
+                ref readonly var d = ref draws[i];
+                SetDrawPush(ref pc, in d);
+                AddSolidDraw(job, in d, in pc, want, split2, (state, targets), (surfaceMode, altFeedback), i);
             }
         }
+    }
 
-        if (directSolid) return;
+    /// <summary>
+    /// Emits Pass 2 main, fading, and cut-out draws from <see cref="_mainBuckets"/> grouped by (program, cull mode).
+    /// </summary>
+    void EmitMainMeshDraws(MeshJob job, ReadOnlySpan<MeshDraw> draws, ref MeshPush pc, MeshPass pass,
+        (PassTargets Targets, DrawState State, int Segment) at, bool indirect, bool splitOpaque, bool colourPass, bool bindFeedback,
+        string label, (ReflectedProgram? Mesh, int Segment) leaf, (ReflectedProgram? Mesh, int Segment) noBlend, ReflectedProgram mp)
+    {
+        var (targets, state, segment) = at;
+        bool depth = pass == MeshPass.Depth, prepass = pass == MeshPass.Prepass, equal = pass == MeshPass.Equal;
 
-        // Pass 2 (all other passes): emit main/fading/cut-out draws grouped by (program, cull), preserving original _meshDraws indices for ArgsOffset.
         for (int b = 0; b < 6; b++)
         {
             if (_mainBuckets[b].Count == 0) continue;
+
             int group = b >> 1;
             var want = (b & 1) != 0 ? CullMode.None : state.Cull;
-            var drawMesh = group == 0 ? leafMesh! : group == 1 ? noBlendMesh! : mp;
-            int drawSegment = group == 0 ? leafSegment : group == 1 ? noBlendSegment : segment;
+            var drawMesh = group == 0 ? leaf.Mesh! : group == 1 ? noBlend.Mesh! : mp;
+            int drawSegment = group == 0 ? leaf.Segment : group == 1 ? noBlend.Segment : segment;
             foreach (int i in CollectionsMarshal.AsSpan(_mainBuckets[b]))
             {
                 ref readonly var d = ref draws[i];
@@ -4475,7 +4516,7 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
 
                 // A part without a cut-out is split: its solid instances went to DirectSolid/Pass 1 (DrawCount + i), so here we draw only its
                 // fading/interior-cut slice (2 * DrawCount + i). A cut-out part keeps its one draw over all instances (i).
-                bool split = (splitColour || fadingOnlyForOpaque) && pc.AlphaThreshold == 0f;
+                bool split = splitOpaque && pc.AlphaThreshold == 0f;
                 bool trim = UseCardTrim(d.Batch, indirect);
                 job.Add(new MeshJob.Draw
                 {
@@ -4768,6 +4809,13 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
                         {
                             cmd.BindSets(drawProgram, 2, [FeedbackSet], []);
                             feedbackBound = true;
+                        }
+                        else
+                        {
+                            System.Diagnostics.Debug.Assert(
+                                drawProgram.Info.NeutralSets.Length >= 3 && boundProgram.Info.NeutralSets.Length >= 3
+                                && drawProgram.Info.NeutralSets[2] == boundProgram.Info.NeutralSets[2],
+                                "Reusing bound set 2 across program switches requires compatible set 2 layouts");
                         }
                     }
                     else
