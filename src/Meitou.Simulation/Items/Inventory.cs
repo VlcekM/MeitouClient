@@ -124,7 +124,7 @@ public sealed class Inventory(int width, int height)
         foreach (var i in Items)
         {
             if (i.Section != section) continue;
-            if (x < i.X + i.Width && i.X < x + w && y < i.Y + i.Height && i.Y < y + h) return false;
+            if ((long)x < (long)i.X + i.Width && (long)i.X < (long)x + w && (long)y < (long)i.Y + i.Height && (long)i.Y < (long)y + h) return false;
         }
         return true;
     }
