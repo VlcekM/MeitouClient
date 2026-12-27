@@ -328,6 +328,14 @@ the id's UTF-8 byte count (int32, 1..1024) and bytes, a biome patch's BIOMES str
 applies a bit per sample (row-major, lowest bit first) marking those that do. Missing reads as no patches; unreadable or another format loads
 none, with a note.
 
+### Dead ends
+
+Meitou only ([group travel](../game/group-travel.md#dead-ends)): `meitou-dead-ends.dat` at the save folder's root, written with the other files
+(`SaveDeadEnds`, `SaveGame.DeadEnds`) only when there are any; a clone keeps it. Little-endian: magic `MTDE`, format (int32 1), the terrain grid's
+cells per side, step count (at most 200000) and road count (at most 2000) (int32 each), then the steps: the grid cell times 4 plus the direction (int32) and the
+smallest radius stopped (float32); then the roads: the end reached and the point it should lead to (3 float32 each) and the radius (float32).
+Missing reads as none; unreadable, another format or another grid loads none.
+
 ### Character ids
 
 Meitou only ([modding](../modding.md#registration-surface) "Character ids"): `meitou-mods/character-ids.json`, written with the other files
@@ -618,6 +626,7 @@ not predictable (**Verified** by code: `I` from a rotating free-slot cursor `FUN
 | bools `bl ditch eject ep feed heal help rescue share shootfirst sit sleep stay`, floats `bs cod gdm ht nnm ps rs`, `formation` | squad behaviour toggles and short-key game toggles (`FUN_1403eb710`, `FUN_1403ee910`): **Observed**; the floats `bs cod gdm ht nnm ps rs` and bools `ep bl heal` are the new-game advanced options (**Verified**: saver `FUN_1403ee910`, loader `FUN_1403eef20`; keys, defaults and load rules in [character-stats](../game/character-stats.md#new-game-advanced-options-that-change-these-mechanics)); Meitou reads and writes them; the squad toggles' keys and the int `formation` (the player faction's squad formation) are in [squad AI options](../game/ai-tasks.md#squad-ai-options) |
 | reference list `zones` | one entry per zone **that has a file**, written in grid order (X outer, Y inner; `FUN_140375360` loops 64 x 64): target = the list index in **hexadecimal** ("0".."9", "a", "b", "c" for 13 entries), values `(x, y, 1)` = (zone X, zone Y, has-file flag). **Verified**: the 13 entries equal the 13 files of `zone/` (probe), and the key spelling is seen in the sample |
 | `meitou seed` (string) | Meitou-only: the world seed in decimal, written on every Meitou save and restored before the world's first tick on load (so the nests it did not write roll again where they were, [Nests](#nests-town-list)); a save without it keeps the launch seed. The original's keys are read by name, so it is ignored (as the other Meitou-only keys) |
+| `meitou unique faction <k>` (string) | Meitou-only faction id of the player responsible for `usedUniques<k>`. Missing or unresolved means unknown for [clan raids](../simulation.md#campaigns). |
 | `meitou unique away <CHARACTER id>` (float), `meitou unique own <CHARACTER id>` (bool) | Meitou-only, for a written `usedUniques` entry, the server's [boss respawn](../simulation.md#boss-respawn-meitou-only) clock: the game hour the unique was first found timed away (written while timed), and that it was a human player's character while imprisoned (written while set; dead player uniques respawn). Keyed by the id, not the entry's index. A save without them starts an away unique's clock at the first look after the load. Ignored by the original, as `meitou seed` |
 | `meitou unique guards <CHARACTER id>` (bool), `meitou unique guards short <CHARACTER id>` (float) | Meitou-only, for a written `usedUniques` entry, the server's [boss guards](../simulation.md#boss-guards-meitou-only): that the unique's guards stood at their boosted size once (written while set), and the game hour they were first found under it (written while short). Keyed by the id. A save without them fills the guards at the first look that finds the boss at home. Ignored by the original, as `meitou seed` |
 | `meitou maps read` (string) | Meitou-only, written only when not empty: the MAP_ITEM ids the player faction read under [Learn in place](../game/loot-recovery.md#learn-in-place), joined by `|`. Ignored by the original, as `meitou seed` |

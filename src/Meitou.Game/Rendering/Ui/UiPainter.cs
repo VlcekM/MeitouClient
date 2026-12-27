@@ -144,6 +144,11 @@ public sealed partial class UiPainter : IDisposable
     public float InterfaceScale { get; set; } = 1;
 
     /// <summary>
+    /// The painted control's own interface scale (<see cref="UiControl.InterfaceScale"/>); null: <see cref="InterfaceScale"/>.
+    /// </summary>
+    float? _controlScale;
+
+    /// <summary>
     /// The game files the fonts were found at, by name (null: not found).
     /// </summary>
     readonly Dictionary<string, string?> _fontPaths = new(StringComparer.Ordinal);
@@ -556,6 +561,23 @@ public sealed partial class UiPainter : IDisposable
     /// </summary>
     void PaintControl(UiControl c, int width, int height, Vector2 mouse, string? active, float minimumTextPixels, DebugOverlay.OverlayPass pass)
     {
+        _controlScale = c.InterfaceScale;
+        try
+        {
+            if (c.InterfaceScale is not null && minimumTextPixels > 0) minimumTextPixels = StandardTextPixels(height);
+            PaintControlParts(c, width, height, mouse, active, minimumTextPixels, pass);
+        }
+        finally
+        {
+            _controlScale = null;
+        }
+    }
+
+    /// <summary>
+    /// <see cref="PaintControl"/> at the control's own scale.
+    /// </summary>
+    void PaintControlParts(UiControl c, int width, int height, Vector2 mouse, string? active, float minimumTextPixels, DebugOverlay.OverlayPass pass)
+    {
         var b = c.Bounds;
         string widgetState = c.Properties.GetValueOrDefault("State") ?? DefaultWidgetState(c, b, mouse);
         bool selected = IsSelected(c, active);
@@ -773,12 +795,12 @@ public sealed partial class UiPainter : IDisposable
     /// The UI scale on a viewport <paramref name="height"/> lines high: the height over the 1080 lines the layouts' pixel sizes are made for, times
     /// <see cref="InterfaceScale"/>.
     /// </summary>
-    float Scale(int height) => height / 1080f * InterfaceScale;
+    float Scale(int height) => height / 1080f * (_controlScale ?? InterfaceScale);
 
     /// <summary>
     /// <see cref="Scale"/> with the height's part kept within half and one and a half (the standard font's caption scale).
     /// </summary>
-    float ClampedScale(int height) => Math.Clamp(height / 1080f, 0.5f, 1.5f) * InterfaceScale;
+    float ClampedScale(int height) => Math.Clamp(height / 1080f, 0.5f, 1.5f) * (_controlScale ?? InterfaceScale);
 
     /// <summary>
     /// The skin's image parts in the widget's state (MyGUI's SubSkin, MainSkin and TileRect); <paramref name="on"/>: selected
@@ -1119,7 +1141,8 @@ public sealed partial class UiPainter : IDisposable
             float x = UiTextLayout.LineLeft(frame.TextArea, textWidth, align);
             if (new UiRect(x, y, textWidth, font.LineHeight * scale).Intersect(frame.TextClip).Width > 0)
             {
-                if (c.Properties.GetValueOrDefault("TextShadow") == "true") font.TextScaled(line, x + 1, y + 1, new(0, 0, 0, textColour.W), scale);
+                if (c.Properties.GetValueOrDefault("TextShadow") == "true")
+                    font.TextScaled(line, x + 1, y + 1, new(0, 0, 0, textColour.W), scale, shadow: true);
                 if (runs.Count == 0) font.TextScaled(line, x, y, textColour, scale);
                 else DrawRuns(font, text, line, ref cursor, runs, x, y, textColour, scale);
             }

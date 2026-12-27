@@ -538,7 +538,12 @@ public static class ImpostorShaders
             recordImpostorFeedback(pc.albedo);
             #endif
             mat4 model = mat4(vModel0, vModel1, vModel2, vModel3);
-            vec3 world = (model * vec4(s.position, 1.0)).xyz;
+            // Lift the shading point from the billboard's centre plane onto the front hemisphere of the bounding sphere so GI probes
+            // (Chebyshev visibility) and shadow cascades do not sample deep inside the 3D mesh's interior when viewed close up.
+            vec3 dp = s.position - uImpostor.xyz;
+            float lift = sqrt(max(0.0, uImpostor.w * uImpostor.w - dot(dp, dp)));
+            vec3 surfacePos = s.position + normalize(vObjectEye - uImpostor.xyz) * lift;
+            vec3 world = (model * vec4(surfacePos, 1.0)).xyz;
             vec3 n = normalize(mat3(model) * s.normal);
             float gloss = uImpostorGloss;
             if (uImpostorDebug == 1) { fragColour = vec4(s.albedo, 1.0); return; }

@@ -25,7 +25,7 @@ public sealed class WorldStates(GameDatabase db, FactionRelations relations) : I
     /// <summary>
     /// The unique states and the player's faction a query reads (see <see cref="Refresh"/>).
     /// </summary>
-    volatile Snapshot _current = new(new Dictionary<string, (UniqueState, bool)>(StringComparer.Ordinal), -1);
+    volatile Snapshot _current = new(new Dictionary<string, (UniqueState, bool, int)>(StringComparer.Ordinal), -1);
     /// <summary>
     /// The <see cref="UniqueCharacters.Version"/> <see cref="_current"/> was taken at (-1: never).
     /// </summary>
@@ -43,7 +43,7 @@ public sealed class WorldStates(GameDatabase db, FactionRelations relations) : I
     /// The unique states (state and player flag by record id), the player's faction and the code mods' values (null: none), as taken by
     /// <see cref="Refresh"/>.
     /// </summary>
-    sealed record Snapshot(IReadOnlyDictionary<string, (UniqueState State, bool Player)> Uniques, int Player,
+    sealed record Snapshot(IReadOnlyDictionary<string, (UniqueState State, bool Player, int Responsible)> Uniques, int Player,
         IReadOnlyDictionary<string, bool>? Mods = null);
 
     /// <summary>
@@ -57,8 +57,8 @@ public sealed class WorldStates(GameDatabase db, FactionRelations relations) : I
         if (uniques.Version == _version && _current.Player == playerFaction && modVersion == _modVersion) return;
         _version = uniques.Version;
         _modVersion = modVersion;
-        var copy = new Dictionary<string, (UniqueState, bool)>(uniques.Count, StringComparer.Ordinal);
-        foreach (var (id, e) in uniques.All) copy[id] = (e.State, e.Player);
+        var copy = new Dictionary<string, (UniqueState, bool, int)>(uniques.Count, StringComparer.Ordinal);
+        foreach (var (id, e) in uniques.All) copy[id] = (e.State, e.Player, e.ResponsibleFaction);
         _current = new Snapshot(copy, playerFaction, mods is { Count: > 0 } ? mods.Copy() : null);
     }
 
@@ -86,13 +86,25 @@ public sealed class WorldStates(GameDatabase db, FactionRelations relations) : I
     /// <summary>
     /// The state's answer with <c>player ally</c> and <c>player enemy</c> asked of <paramref name="playerFaction"/> (-1: the first player's).
     /// </summary>
-    public bool IsTrue(string worldStateId, int playerFaction)
+    public bool IsTrue(string worldStateId, int playerFaction) => IsTrue(worldStateId, playerFaction, false);
+
+    /// <summary>
+    /// Hostile campaigns in Clans require the target faction itself to satisfy player involvement.
+    /// </summary>
+    internal bool IsTrue(string worldStateId, int playerFaction, bool clanRaid)
     {
         if (Find(worldStateId) is not { } s) return false;
         var now = _current;
         // A code mod's value, while it has set one, is the answer (docs/modding.md "World states").
         if (now.Mods is { } mods && mods.TryGetValue(worldStateId, out bool set)) return set;
-        (UniqueState State, bool Player) Of(string character) => now.Uniques.TryGetValue(character, out var e) ? e : (UniqueState.Alive, false);
+
+        (UniqueState State, bool Player) Of(string character)
+        {
+            if (!now.Uniques.TryGetValue(character, out var e)) return (UniqueState.Alive, false);
+
+            return (e.State, e.Player && (!clanRaid || e.Responsible == playerFaction));
+        }
+
         foreach (var (character, wanted) in s.NpcIs)
         {
             var (state, player) = Of(character);

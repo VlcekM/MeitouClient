@@ -985,9 +985,11 @@ sealed unsafe class TracedCharacters : IDisposable
         foreach (var (c, entry, _, skin) in _shown)
         {
             bool interiorChanged = entry.Gathered >= 0 && entry.GatheredInterior != c.Interior;
-            if (!CharacterLightShaders.ShouldGather(c.Key, frame, entry.Gathered, c.Anchor, entry.GatheredAnchor, c.Radius, c.Distance, skin,
-                    interiorChanged))
+            if (!CharacterLightShaders.ShouldGather(c.Key, frame, entry.Gathered, c.Anchor, entry.GatheredAnchor,
+                    c.LightRadius, c.LightDistance, skin, interiorChanged))
+            {
                 continue;
+            }
             float blend = CharacterLightShaders.BlendFactor(frame, entry.Gathered, _frameSeconds,
                 Vector3.DistanceSquared(c.Anchor, entry.GatheredAnchor), interiorChanged);
             if (AddLightJobs(c, entry, frame, blend))

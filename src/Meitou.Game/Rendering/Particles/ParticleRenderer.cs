@@ -844,6 +844,17 @@ public sealed unsafe class ParticleRenderer : IEffectGroups, IDisposable
     }
 
     /// <summary>
+    /// Clears all active one-shot burst particle emitters (blood splashes/sprays, block sparks, explosion mist) without disturbing weather or ambient
+    /// map/building effects.
+    /// </summary>
+    public void ClearBursts()
+    {
+        Sync();
+        _groups.ClearBursts();
+        Tracers.Clear();
+    }
+
+    /// <summary>
     /// The signature before <c>scatters</c>, <c>stretch</c> and <c>keepLocal</c>, kept for code mods built against it
     /// (docs/modding.md "API compatibility").
     /// </summary>

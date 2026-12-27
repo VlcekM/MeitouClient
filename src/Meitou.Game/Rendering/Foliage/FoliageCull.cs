@@ -169,10 +169,40 @@ public static class FoliageCull
     public const float Hidden = -2;
 
     /// <summary>
+    /// Per-instance impostor transition distance jitter (±12 % of <see cref="FoliageGroupRange.Transition"/>) so neighbouring instances dissolve at
+    /// staggered distances instead of forming a visible ring across a forest.
+    /// </summary>
+    public const float ImpostorTransitionJitter = 0.12f;
+
+    /// <summary>
+    /// Deterministic per-instance transition offset in <c>[−<see cref="ImpostorTransitionJitter"/>, +<see cref="ImpostorTransitionJitter"/>]</c>
+    /// hashed from the instance's ground position (matched bit-for-bit by <c>TransitionJitter</c> in <see cref="FoliageShaders"/>).
+    /// </summary>
+    public static float TransitionJitter(Vector2 ground)
+    {
+        uint h = (uint)BitConverter.SingleToInt32Bits(ground.X) * 0x9E3779B1u
+               ^ (uint)BitConverter.SingleToInt32Bits(ground.Y) * 0x85EBCA77u;
+        h ^= h >> 16;
+        h *= 0x7FEB352Du;
+        h ^= h >> 15;
+        return ((h & 0xFFFFu) * (1f / 32767.5f) - 1f) * ImpostorTransitionJitter;
+    }
+
+    /// <summary>
     /// The share of the mesh at <paramref name="distance"/>: 1 before the crossfade band, 0 from the transition on.
     /// </summary>
-    public static float TransitionFade(in FoliageGroupRange range,
-        float distance) => Math.Clamp((range.Transition - distance) * range.InverseTransitionBand, 0, 1);
+    public static float TransitionFade(in FoliageGroupRange range, float distance) =>
+        Math.Clamp((range.Transition - distance) * range.InverseTransitionBand, 0, 1);
+
+    /// <summary>
+    /// The share of the mesh at <paramref name="distance"/> with per-instance <see cref="TransitionJitter"/> for <paramref name="ground"/>,
+    /// eased with smoothstep so the crossfade has no hard onset or end edge.
+    /// </summary>
+    public static float TransitionFade(in FoliageGroupRange range, float distance, Vector2 ground)
+    {
+        float m = Math.Clamp((range.Transition * (1f + TransitionJitter(ground)) - distance) * range.InverseTransitionBand, 0, 1);
+        return m * m * (3f - 2f * m);
+    }
 
     /// <summary>
     /// The mesh's packed value with an impostor: <paramref name="m"/> in the band (the mesh's dither keeps that share), else the range fade's.
@@ -233,7 +263,7 @@ public static class FoliageCull
             float mesh = Pack(w), impostor = Hidden;
             if (split)
             {
-                float m = TransitionFade(range, d);
+                float m = TransitionFade(range, d, new Vector2(r.Ground.X, r.Ground.Y));
                 mesh = (parts & MeshPart) != 0 ? PackMesh(m, w) : Hidden;
                 impostor = (parts & ImpostorPart) != 0 ? PackImpostor(m, w) : Hidden;
             }

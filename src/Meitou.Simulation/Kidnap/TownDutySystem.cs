@@ -370,6 +370,12 @@ public sealed class TownDutySystem(PopulationData data, PopulationSystem populat
     }
 
     /// <summary>
+    /// Refreshes the town goals' picks for <paramref name="slot"/> immediately after a goal ends, so the next tick's replan sees live picks
+    /// (for example, a carrier's <see cref="TownGoals.FindLoad"/> right after goal 204 finishes lifting a bounty).
+    /// </summary>
+    internal void LookAgain(World world, int slot) => Goals.LookAgain(world, slot);
+
+    /// <summary>
     /// An errand is over: a goal's is done (<see cref="DutyGoals.Done"/>), and its member's picks are looked at again for its next choice.
     /// </summary>
     void Finish(World world, TownDuty d)
@@ -377,7 +383,7 @@ public sealed class TownDutySystem(PopulationData data, PopulationSystem populat
         if (d.Chosen == TaskType.None || !world.Characters.TryResolveNext(d.Member, out int g)) return;
 
         _goalDuties?.Done(world, g, d.Chosen);
-        Goals.LookAgain(world, g);
+        LookAgain(world, g);
     }
 
     /// <summary>

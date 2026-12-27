@@ -1554,6 +1554,7 @@ Each step is named on screen. Meitou has no rebuild key and takes Ctrl+Shift+F11
 
 F11's `[ ] paths` checkbox (`DebugOverlays`) draws, over everything and still with F11 closed, the path of each selected or inspected character
 (`CharacterSnapshot.Path`, from its feet): navmesh legs green, the provisional long-range part (`PathExact`) orange, the next waypoint white, the end red.
+F10's Overlays row "Group route checks" draws where the player's groups test their way ([group travel](group-travel.md#checking-ahead)).
 
 ### Dropped orders
 

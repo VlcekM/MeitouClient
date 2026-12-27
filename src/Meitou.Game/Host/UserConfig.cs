@@ -8,6 +8,7 @@ using Meitou.Game.Effects;
 using Meitou.Game.Settings;
 using Meitou.Game.Ui;
 using Meitou.Modding;
+using Meitou.Simulation.Movement.GroupTravel;
 
 namespace Meitou.Game.Host;
 
@@ -743,6 +744,15 @@ sealed class UserConfig
     /// Seconds a character flight (and each squad tour hop, numpad /) takes.
     /// </summary>
     public float CharacterFlightSeconds { get; set; } = DefaultFlightSeconds;
+    /// <summary>
+    /// Keeps a rolling instant-replay buffer in RAM during single-player and multiplayer play so Photo Mode can scrub back and clips can be saved
+    /// on demand (Advanced settings; on by default).
+    /// </summary>
+    public bool InstantReplay { get; set; } = true;
+    /// <summary>
+    /// Length of the rolling instant-replay buffer in game seconds (30 .. 300, default 120).
+    /// </summary>
+    public float InstantReplaySeconds { get; set; } = 120;
     /// <summary>
     /// Full screen (the Display page's Full screen row, Alt+Enter): borderless, or with <see cref="ExclusiveFullScreen"/> at a video mode of its
     /// own; <c>--windowed</c> starts in a window for one run.
@@ -1557,6 +1567,11 @@ sealed class UserConfig
     /// </summary>
     public float HighlightReach { get; set; } = Simulation.Player.PlayerSeat.DefaultHighlightReach;
     /// <summary>
+    /// A press of the Highlight key shows its view (lit signs, character outlines, ground item labels) until the next press, instead of while it
+    /// is held (Advanced settings; Meitou only, default off). Orders still read the held key.
+    /// </summary>
+    public bool HighlightToggles { get; set; }
+    /// <summary>
     /// Outline and tint the selected building, and the one under the cursor, the same way, except while its interior is shown (Advanced settings;
     /// Meitou only).
     /// </summary>
@@ -1697,6 +1712,11 @@ sealed class UserConfig
     /// </summary>
     [WorldSetting]
     public int GroundItemLimit { get; set; } = Simulation.Items.GroundItems.DefaultLimit;
+    /// <summary>
+    /// How the player's characters travel together (Fixes settings; <see cref="World.GroupTravel"/>, docs/game/group-travel.md).
+    /// </summary>
+    [WorldSetting]
+    public GroupTravelRules GroupTravel { get; set; } = new();
     /// <summary>
     /// The <c>--sandbox</c> debug panel at the top right is folded to its button (a down arrow); a click on the button toggles it.
     /// </summary>
@@ -2507,6 +2527,7 @@ sealed class UserConfig
         ModSettings ??= [];
         ModSettingPresets ??= [];
         AdoptedMods ??= [];
+        GroupTravel = (GroupTravel ?? new()).Bounded();
         AttackSlots = Math.Clamp(AttackSlots, FaithfulAttackSlots, Simulation.Combat.CombatSystem.MaxAttackSlots);
         SquadXp = float.IsFinite(SquadXp) ? Math.Clamp(SquadXp, MinXpRate, MaxXpRate) : 1;
         OthersXp = float.IsFinite(OthersXp) ? Math.Clamp(OthersXp, MinXpRate, MaxXpRate) : 1;

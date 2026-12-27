@@ -458,7 +458,8 @@ public sealed partial class CombatSystem
         if (medical.Incapacitated) dc.DefeatedBy = table.IdOf(a);
 
         // A unique killed: dead in the registry, with the player flag when the killer is the player's (the body pass would mark it dead without).
-        if (death && world.Uniques.RecordOf(world.Characters.IdOf(d)) is { } unique) world.Uniques.Died(unique, ac.IsPlayer, dc.Faction);
+        if (death && world.Uniques.RecordOf(world.Characters.IdOf(d)) is { } unique)
+            world.Uniques.Died(unique, ac.IsPlayer, dc.Faction, ac.Faction);
     }
 
     /// <summary>
@@ -475,7 +476,8 @@ public sealed partial class CombatSystem
         if (!table.TryResolveNext(dc.DefeatedBy, out int a) || a == d || table.Cold(a) is not { } ac) return;
 
         deeds.Died(world, a, d);
-        if (ac.IsPlayer && world.Uniques.RecordOf(death.Victim) is { } unique) world.Uniques.Died(unique, true, dc.Faction);
+        if (ac.IsPlayer && world.Uniques.RecordOf(death.Victim) is { } unique)
+            world.Uniques.Died(unique, true, dc.Faction, ac.Faction);
     }
 
     /// <summary>

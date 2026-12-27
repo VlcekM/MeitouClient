@@ -109,7 +109,13 @@ public static class ReplicationFrame
     /// Reads the header and the segments of <paramref name="frame"/>: each segment's payload is a slice of <paramref name="frame"/>, or its unpacked copy for a packed one. Throws
     /// <see cref="WireException"/> for bytes that are not a frame.
     /// </summary>
-    public static (int Epoch, long Tick, byte Flags) Read(ReadOnlyMemory<byte> frame, List<FrameSegment> segments)
+    public static (int Epoch, long Tick, byte Flags) Read(ReadOnlyMemory<byte> frame, List<FrameSegment> segments) =>
+        Read(frame, segments, includeEvents: true);
+
+    /// <summary>
+    /// Reads the header and the segments of <paramref name="frame"/>, optionally skipping <see cref="SegmentKind.Events"/> without unpacking them.
+    /// </summary>
+    public static (int Epoch, long Tick, byte Flags) Read(ReadOnlyMemory<byte> frame, List<FrameSegment> segments, bool includeEvents)
     {
         var span = frame.Span;
         int at = 0;
@@ -127,14 +133,51 @@ public static class ReplicationFrame
             int length = checked((int)ReadVar(span, ref at));
             if (length > span.Length - at) throw new WireException("A segment is longer than the frame.");
 
-            var payload = frame.Slice(at, length);
-            if ((kind & PackedBit) != 0) payload = SegmentPacking.Unpack(payload.Span);
+            var segmentKind = (SegmentKind)(kind & ~(KeyframeBit | PackedBit));
+            if (includeEvents || segmentKind != SegmentKind.Events)
+            {
+                var payload = frame.Slice(at, length);
+                if ((kind & PackedBit) != 0) payload = SegmentPacking.Unpack(payload.Span);
 
-            segments.Add(new FrameSegment((SegmentKind)(kind & ~(KeyframeBit | PackedBit)), key, (kind & KeyframeBit) != 0, payload));
+                segments.Add(new FrameSegment(segmentKind, key, (kind & KeyframeBit) != 0, payload));
+            }
+
             at += length;
         }
 
         return (epoch, tick, flags);
+    }
+
+    /// <summary>
+    /// Reads only segments whose <see cref="SegmentKind"/> equals <paramref name="wanted"/> from <paramref name="frame"/>, skipping and never
+    /// unpacking all other segments.
+    /// </summary>
+    public static void ReadKind(ReadOnlyMemory<byte> frame, SegmentKind wanted, List<ReadOnlyMemory<byte>> payloads)
+    {
+        var span = frame.Span;
+        int at = 0;
+        if (span.Length < 3 || span[0] != Magic || span[1] != Version) return;
+
+        at = 3;
+        ReadVar(span, ref at);
+        ReadVar(span, ref at);
+
+        while (at < span.Length)
+        {
+            byte kind = span[at++];
+            ReadVar(span, ref at);
+            int length = checked((int)ReadVar(span, ref at));
+            if (length > span.Length - at) return;
+
+            if ((SegmentKind)(kind & ~(KeyframeBit | PackedBit)) == wanted)
+            {
+                var payload = frame.Slice(at, length);
+                if ((kind & PackedBit) != 0) payload = SegmentPacking.Unpack(payload.Span);
+                payloads.Add(payload);
+            }
+
+            at += length;
+        }
     }
 
     /// <summary>

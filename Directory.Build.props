@@ -14,6 +14,10 @@
     <!-- The .editorconfig rules raised to warning (naming, IDE1006) are checked by the build too, not only by the IDE. -->
     <EnforceCodeStyleInBuild>true</EnforceCodeStyleInBuild>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <!-- No hardware-enforced stack protection (CET) for the game, the viewer and meitou-tools. .NET marks its executables for it by default, and
+         on a processor that has it .NET then refuses to start on a Windows without certain updates, before our first line runs and with the
+         reason only in a console (#2928). The published launcher is Native AOT and has no such check. -->
+    <CETCompat Condition="'$(MSBuildProjectName)' != 'Meitou.Launcher'">false</CETCompat>
     <Product>MeitouClient</Product>
     <PackageLicenseExpression>GPL-3.0-or-later</PackageLicenseExpression>
     <!-- No commit hash in a development build: Source Link puts it into every project's generated AssemblyInfo (the informational version) and

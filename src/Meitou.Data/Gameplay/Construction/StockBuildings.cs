@@ -9,8 +9,9 @@ namespace Meitou.Data.Gameplay.Construction;
 /// and more), each listed in a research of the game's own tree that unlocks the player's buildings of its size or use. Where the game's record carries
 /// a price in line with the player's buildings, the record itself is listed, so its upgrade chain still works; where its price is a placeholder no player
 /// ever paid (50 Building Material on a hut, 300 on a partition) or it needs a name, a built-in copy with a new price is listed instead. The game's
-/// records are not changed, so towns, their prices for sale and their names stay as the game has them, and the World's <c>StockBuildings</c> switch
-/// (off by default) decides whether the build menu offers any of them.
+/// records are not changed except for tier V defensive wall and gate scale (<see cref="FixTierFiveWallScale"/>), so towns, their prices for sale and
+/// their names stay as the game has them, and the World's <c>StockBuildings</c> switch (off by default) decides whether the build menu offers any of
+/// them.
 /// <para>
 /// A building that any research already lists, from any data file or code mod's data phase, is left wholly to that mod: it is listed in no further
 /// research (a copy is still made, so a save that holds one built keeps it). The pass runs after every data file and every code mod's data phase
@@ -311,6 +312,23 @@ public static class StockBuildings
     #region Adding
 
     /// <summary>
+    /// Defensive Wall V (<c>gamedata.base</c>): <c>link length</c> 300 and mesh length 300 match tiers III/IV (scale 0.85), but <c>scale</c> is left
+    /// at 1 in the unused stock record.
+    /// </summary>
+    const string DefensiveWallV = "2940-Walls2.mod";
+
+    /// <summary>
+    /// Defensive Gate V (<c>gamedata.base</c>): <c>link length</c> 255 matches tiers III/IV (scale 0.85), but <c>scale</c> is left at 1 in the
+    /// unused stock record.
+    /// </summary>
+    const string DefensiveGateV = "2935-Walls2.mod";
+
+    /// <summary>
+    /// The scale shared by Defensive Wall/Gate III, IV and Ramp III-V.
+    /// </summary>
+    const float TierFiveWallScale = 0.85f;
+
+    /// <summary>
     /// Adds a copy of each copied table building to <paramref name="db"/> and lists each table building, copy or town record, in its research's
     /// <c>enable buildings</c> (<see cref="Listed"/>); a town building that is gone, or a copy id a mod already defines, is left out. A copy's
     /// references to another copied town building (the doorway plugs' <c>snaps to</c> the hut) point at that building's copy. Every listed building
@@ -338,6 +356,38 @@ public static class StockBuildings
             db.AddBuiltIn(record);
             if (!claimed.Contains(record.StringId)) db.MarkBuiltIn(record.StringId);
         }
+
+        FixTierFiveWallScale(db, listed);
+    }
+
+    /// <summary>
+    /// Sets <c>scale</c> to <see cref="TierFiveWallScale"/> on the listed tier V defensive wall (with its subsections: Short, Connector, Wedge) and
+    /// gate when they still carry the unfinished stock value 1. Tiers III, IV and Ramp V all use 0.85 with the same <c>link length</c> (300, 47, 255)
+    /// and unscaled mesh length, so upgrading IV to V at scale 1 stretches each segment 45 units past its slot and overlaps the next segment (#4050).
+    /// No vanilla zone file places these records; records claimed by a mod's research are untouched.
+    /// </summary>
+    static void FixTierFiveWallScale(GameDatabase db, HashSet<string> listed)
+    {
+        if (listed.Contains(DefensiveWallV) && db.Find(DefensiveWallV) is { Type: FcsRecordType.Building } wall)
+        {
+            SetDefaultScale(wall);
+            foreach (var sub in wall.GetReferences("wall subsections"))
+            {
+                if (db.Find(sub.TargetStringId) is { Type: FcsRecordType.Building } piece) SetDefaultScale(piece);
+            }
+        }
+
+        if (listed.Contains(DefensiveGateV) && db.Find(DefensiveGateV) is { Type: FcsRecordType.Building } gate)
+            SetDefaultScale(gate);
+    }
+
+    /// <summary>
+    /// Changes <paramref name="record"/>'s <c>scale</c> to <see cref="TierFiveWallScale"/> only while it is still 1 (never overriding a mod's own
+    /// scale).
+    /// </summary>
+    static void SetDefaultScale(GameRecord record)
+    {
+        if (MathF.Abs(record.GetFloat("scale") - 1f) < 1e-4f) record.FloatTable["scale"] = TierFiveWallScale;
     }
 
     /// <summary>

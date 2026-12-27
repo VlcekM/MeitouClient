@@ -367,6 +367,11 @@ sealed partial class PlayerInterface(ClientSession session, Func<float, float, f
     internal Multiplayer.MultiplayerDialog MultiplayerDialog => field ??= new(this);
 
     /// <summary>
+    /// Opens the modal Replays browser dialog (wired by the host).
+    /// </summary>
+    internal Action? OpenReplays { get; set; }
+
+    /// <summary>
     /// The host's menu in play, for the connection that proved the host token.
     /// </summary>
     internal Multiplayer.HostMenuWindow HostMenu => field ??= new(this);
@@ -584,9 +589,34 @@ sealed partial class PlayerInterface(ClientSession session, Func<float, float, f
 
     /// <summary>
     /// The interface's scale: the window's height over the 1080 lines the layouts' pixel sizes and fonts are made for, times
-    /// <see cref="InterfaceScale"/>.
+    /// <see cref="InterfaceScale"/>, or <see cref="HudScale"/> while the classic HUD is arranged (<see cref="ArrangingHud"/>).
     /// </summary>
-    internal float UiScale => Height / 1080f * InterfaceScale;
+    internal float UiScale => ArrangingHud ? HudUiScale : Height / 1080f * InterfaceScale;
+
+    /// <summary>
+    /// The interface scale the classic interface's HUD takes: the setting's up to 100%. Its panels lie side by side over the whole width of the screen
+    /// (Kenshi_MainPanel.layout), so they have no room to grow, and larger text would only be cut by them.
+    /// </summary>
+    internal float HudScale => UiMode == UiMode.Faithful ? MathF.Min(1, InterfaceScale) : InterfaceScale;
+
+    /// <summary>
+    /// <see cref="UiScale"/> at <see cref="HudScale"/>.
+    /// </summary>
+    internal float HudUiScale => Height / 1080f * HudScale;
+
+    /// <summary>
+    /// While set, <see cref="UiScale"/> and the measures of text are <see cref="HudScale"/>'s: whatever is arranged then lies in the classic
+    /// interface's HUD panels and is painted at that scale (<see cref="UiControl.InterfaceScale"/>).
+    /// </summary>
+    bool ArrangingHud
+    {
+        get;
+        set
+        {
+            field = value;
+            if (UiPainter is not null) UiPainter.InterfaceScale = value ? HudScale : InterfaceScale;
+        }
+    }
 
     /// <summary>
     /// An inventory cell's dimensions from the loaded skin, scaled with the interface.
@@ -1515,6 +1545,10 @@ sealed partial class PlayerInterface(ClientSession session, Func<float, float, f
     /// pointers, and Highlight lets an order steal or pick a lock.
     /// </summary>
     public bool CtrlHeld, AltHeld;
+    /// <summary>
+    /// Whether the Highlight key's view shows: held, or switched on with Highlight toggles (<see cref="UserConfig.HighlightToggles"/>).
+    /// </summary>
+    public HighlightLatch Highlight { get; } = new();
     /// <summary>
     /// Counts the input the interface took (keys, clicks, text, the wheel): any of it can change what the base shows.
     /// </summary>

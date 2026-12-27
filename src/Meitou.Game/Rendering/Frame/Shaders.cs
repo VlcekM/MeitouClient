@@ -63,6 +63,7 @@ static class Shaders
         uniform vec2 uGroundFineCells;
         uniform float uGroundFineBand;
         uniform int uGroundHasFine;
+        uniform vec3 uEye;
 
         float groundGridHeight(sampler2D s, vec2 p, vec4 rect, vec2 cells)
         {
@@ -74,7 +75,10 @@ static class Shaders
         {
             if (uGroundHasFine == 0 || uGroundFineCells.x <= 0.0) return 0.0;
             vec2 d = min(p - uGroundFineRect.xy, uGroundFineRect.zw - p);
-            return clamp(min(d.x, d.y) / max(uGroundFineBand, 1.0), 0.0, 1.0);
+            float box = clamp(min(d.x, d.y) / max(uGroundFineBand, 1.0), 0.0, 1.0);
+            float outer = min(uGroundFineRect.z - uGroundFineRect.x, uGroundFineRect.w - uGroundFineRect.y) * 0.34;
+            float radial = clamp((outer - length(p - uEye.xz)) / max(uGroundFineBand, 1.0), 0.0, 1.0);
+            return min(box, radial);
         }
 
         float groundBlendHeight(vec2 p)
@@ -563,6 +567,8 @@ static class Shaders
                 atmoFillet = true;
                 atmoFilletDrop = tobDrop(above, bandNoise, bandH, foldN, nGround);
             }
+            atmoBandFace = foldN;
+            atmoBandGround = gGeomN;
             if (wShape > 0.0)
                 atmoShadowLift = max(atmoShadowLift, (max(baseH - vWorld.y, 0.0) + 0.6) * wShape);
 

@@ -163,6 +163,35 @@ public class ShaderComplexityTests(ITestOutputHelper output)
                 FoliageShaders.MeshFragmentNative(solid: false, feedback: false, groundBlend: false, lighting: highMeitou),
                 FoliageShaders.MeshFragmentNative(solid: false, feedback: false, groundBlend: false, lighting: LightingMode.Full));
 
+            string foliageNoBlendResolved = FoliageShaders.MeshFragmentNative(solid: true, feedback: false, groundBlend: false,
+                lighting: LightingMode.MeitouShadows, leafCard: false);
+            Assert.DoesNotContain("#define GI_IN_SHADER", foliageNoBlendResolved);
+            Assert.DoesNotContain("#define GI_NO_VISIBILITY", foliageNoBlendResolved);
+            Assert.DoesNotContain("atmoReceiver = 2", foliageNoBlendResolved);
+            Assert.Contains("#define NO_GROUND_BLEND", foliageNoBlendResolved);
+            AssertShrinks("foliage resolved no-blend vs ground-blend",
+                foliageNoBlendResolved,
+                FoliageShaders.MeshFragmentNative(solid: true, feedback: false, groundBlend: true, lighting: LightingMode.MeitouShadows,
+                    leafCard: false));
+
+            AssertShrinks("foliage traced-sun vs meitou cascades",
+                FoliageShaders.MeshFragmentNative(solid: true, feedback: false, groundBlend: false,
+                    lighting: LightingMode.MeitouShadows | LightingMode.TracedSun, leafCard: false),
+                foliageNoBlendResolved);
+
+            AssertShrinks("foliage prepass leaf vs full prepass",
+                FoliageShaders.MeshPrepassLeafNative(),
+                FoliageShaders.MeshPrepassNative());
+
+            // Compile-verify all four foliage vertex variants and confirm lean prepass/depth drop instructions vs full MeshVertex.
+            var fullVs = MeasureStage(FoliageShaders.MeshVertexNative(), fragment: false);
+            var prepassVs = MeasureStage(FoliageShaders.MeshPrepassVertexNative(lean: false), fragment: false);
+            var prepassLeafVs = MeasureStage(FoliageShaders.MeshPrepassVertexNative(lean: true), fragment: false);
+            var depthVs = MeasureStage(FoliageShaders.MeshDepthVertexNative(), fragment: false);
+            Assert.True(prepassVs.Instructions < fullVs.Instructions, $"Expected prepass VS ({prepassVs.Instructions}) < full VS ({fullVs.Instructions})");
+            Assert.True(prepassLeafVs.Instructions < prepassVs.Instructions, $"Expected lean prepass VS ({prepassLeafVs.Instructions}) < prepass VS ({prepassVs.Instructions})");
+            Assert.True(depthVs.Instructions < fullVs.Instructions, $"Expected depth VS ({depthVs.Instructions}) < full VS ({fullVs.Instructions})");
+
             AssertShrinks("impostors faithful vs full",
                 ImpostorShaders.FragmentNative(highFaithful),
                 ImpostorShaders.FragmentNative(LightingMode.Full));
@@ -188,9 +217,14 @@ public class ShaderComplexityTests(ITestOutputHelper output)
     /// <summary>
     /// Compiles a native fragment GLSL stage to SPIR-V and sums instructions and texture operations across functions reachable from its entry point.
     /// </summary>
-    static SpirvStats Measure(string fragmentGlsl)
+    static SpirvStats Measure(string fragmentGlsl) => MeasureStage(fragmentGlsl, fragment: true);
+
+    /// <summary>
+    /// Compiles a native GLSL stage to SPIR-V and sums instructions and texture operations across functions reachable from its entry point.
+    /// </summary>
+    static SpirvStats MeasureStage(string glsl, bool fragment)
     {
-        byte[] spirv = Compiler.CompileNative(fragmentGlsl, fragment: true);
+        byte[] spirv = Compiler.CompileNative(glsl, fragment);
         var words = MemoryMarshal.Cast<byte, uint>(spirv.AsSpan());
         uint entry = 0;
         var functions = new Dictionary<uint, (int Instructions, int TextureOps, List<uint> Callees)>();

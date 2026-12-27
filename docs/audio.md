@@ -614,7 +614,8 @@ A node's advanced settings ([node base](formats/wwise-bnk.md#node-base) item 8) 
 or has no parent, sets neither bit 1 nor bit 2, and each play sounds one voice at a time (a sound; a step or uncrossfaded continuous random or sequence
 container; a step switch container with at most one child per value), so counting plays and counting voices are the same. A new play of the node or of
 anything under it (not a child of a play already inside it) on a full object is turned away when bit 0 is set, else the oldest plays are stopped at once.
-Plays that are fading out do not count.
+Plays that are fading out do not count. The mixer indexes root plays by game object in posting order for limits, stops and switches.
+Each block runs the commands queued at its start so voices advance and expire even when a battle keeps posting new sounds.
 A sound that ends while it is heard (stopped by a full limit, by a stop without a fade, or with its object or bank) leaves the mix over one block, as one
 the [voice cap](#voice-cap) silences: cut between two samples it clicked (issue #3822; engine choice, how Wwise ends such a voice is not read).
 Not applied (left unlimited): bit 2 (15 containers of `SFX_General_Bank`; it is set only together with bit 3),

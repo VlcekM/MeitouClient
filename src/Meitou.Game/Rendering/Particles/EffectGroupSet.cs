@@ -227,6 +227,15 @@ sealed class EffectGroupSet(ParticleLibrary library, EffectWorld world)
     }
 
     /// <summary>
+    /// Clears all active burst emitters (blood splashes, sprays, block sparks, hit bursts) while leaving weather and map/building ambient effects intact.
+    /// </summary>
+    public void ClearBursts()
+    {
+        _burstMoves.Clear();
+        foreach (var group in _bursts.Values) group.Clear();
+    }
+
+    /// <summary>
     /// Updates the nearby regions' spatial weather inputs, creating groups for regions entering range and retiring those that leave.
     /// </summary>
     public void SetRegionWeathers(IReadOnlyList<RegionWeatherInput> regions, double now)

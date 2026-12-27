@@ -1015,8 +1015,29 @@ public sealed unsafe partial class ShadowPass
     long _sunMapFrame;
 
     /// <summary>
-    /// The traced sun's depth map while the sun is traced (a layer per square, R32F: the distance from the plane to the first caster); null
-    /// otherwise.
+    /// The sun map's texture, origin/layer count, per-layer texel sizes, and 3 tile matrices, for compute passes (<see cref="Gi.GiCache"/>)
+    /// that reuse <see cref="TracedVolume"/> in place of secondary sun shadow rays.
+    /// </summary>
+    internal readonly record struct SunMapLookup(
+        GpuTexture Texture, Vector4 Origin, Vector4 Texels, Matrix4x4 Tile0, Matrix4x4 Tile1, Matrix4x4 Tile2);
+
+    /// <summary>
+    /// The last published sun-map lookup parameters, or null when the sun is not traced.
+    /// </summary>
+    SunMapLookup? _sunMapLookup;
+
+    /// <summary>
+    /// Scratch array of this frame's 3 sun-map tile matrices.
+    /// </summary>
+    readonly Matrix4x4[] _sunMapTiles = new Matrix4x4[SunMapLayers];
+
+    /// <summary>
+    /// The traced sun's map and its lookup matrices when active and published this frame, else null.
+    /// </summary>
+    internal SunMapLookup? TracedSunMap => TracedCascades > 0 && _volume is not null && _volumePublished ? _sunMapLookup : null;
+
+    /// <summary>
+    /// The traced sun's depth map (<see cref="RenderTraced"/>), null when not traced.
     /// </summary>
     public GpuTexture? TracedVolume => TracedCascades > 0 ? _volume : null;
 
@@ -1119,6 +1140,7 @@ public sealed unsafe partial class ShadowPass
         SunMapCache = null;
         _volumeSampled = default;
         _volumePublished = false;
+        _sunMapLookup = null;
         Array.Clear(_sunMapTraced);
     }
 
@@ -1157,6 +1179,8 @@ public sealed unsafe partial class ShadowPass
         Put(ms, slice, new Vector4(SunMapLayers, 0, 0, 1));
         Put(ms, slice + 4, new Vector4(toward, far));
         Put(ms, slice + 8, texels);
+        _sunMapLookup = new SunMapLookup(_volume!, new Vector4(VolumeEye, SunMapLayers), texels,
+            _sunMapTiles[0], _sunMapTiles[1], _sunMapTiles[2]);
         _volumePublished = true;
     }
 
@@ -1203,6 +1227,7 @@ public sealed unsafe partial class ShadowPass
                 kept.Right.Y / (2 * half), kept.Up.Y / (2 * half), -kept.Toward.Y, 0,
                 kept.Right.Z / (2 * half), kept.Up.Z / (2 * half), -kept.Toward.Z, 0,
                 0.5f - x / (2 * half), 0.5f - y / (2 * half), kept.Plane - Vector3.Dot(view.Eye, kept.Toward), 1);
+            _sunMapTiles[l] = tile;
             Put(data, 16 * (SunMapSlot + l), tile);
         }
 

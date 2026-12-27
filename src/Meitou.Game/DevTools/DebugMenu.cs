@@ -656,6 +656,9 @@ sealed class DebugMenu(GameHost host)
         new("Overlays", "  Walk paths", "", () => OnOff(host.DebugOverlays.WalkPaths),
             () => host.DebugOverlays.WalkPaths = !host.DebugOverlays.WalkPaths)
         { IsSwitch = true, Offered = () => DrawsCharacterOverlays },
+        new("Overlays", "Group route checks", "", () => OnOff(host.DebugOverlays.RouteChecks),
+            () => host.DebugOverlays.RouteChecks = !host.DebugOverlays.RouteChecks)
+        { IsSwitch = true, Offered = () => DrawsCharacterOverlays && host.LocalWorld is not null },
         new("Overlays", "Fps counter", "Shift+F9", () => OnOff(FpsVisible), () => FpsVisible = !FpsVisible) { IsSwitch = true },
         new("Overlays", "VRAM pie", "Ctrl+F12", () => OnOff(Profiler?.ShowVram == true),
             () => { if (Profiler is not null) Profiler.ShowVram = !Profiler.ShowVram; })

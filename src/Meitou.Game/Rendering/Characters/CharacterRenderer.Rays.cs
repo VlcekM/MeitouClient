@@ -58,9 +58,14 @@ internal sealed partial class CharacterRenderer
         public bool Interior;
 
         /// <summary>
-        /// How far the character's sphere is from the eye.
+        /// Radius used to schedule surface lighting. In a crowd this measures the body without the extra reach of weapons and extended limbs.
         /// </summary>
-        public float Distance;
+        public float LightRadius;
+
+        /// <summary>
+        /// Distance from the eye to the surface used for lighting cadence.
+        /// </summary>
+        public float LightDistance;
 
         /// <summary>
         /// The update its palette's pose was made in: the same while the pose is held (frozen, or thinned by its size on screen).
@@ -129,7 +134,7 @@ internal sealed partial class CharacterRenderer
         {
             if (_rayPool.Count <= into.Count) _rayPool.Add(new RayCharacter());
             var c = _rayPool[into.Count];
-            RayCharacterOf(in _live[_rayOrder[k].Live], _rayOrder[k].Distance, c);
+            RayCharacterOf(in _live[_rayOrder[k].Live], _rayOrder[k].Distance, _rayOrder.Count > max, c);
             if (c.Parts.Count > 0) into.Add(c);
         }
     }
@@ -137,9 +142,9 @@ internal sealed partial class CharacterRenderer
     /// <summary>
     /// Fills <paramref name="c"/> with live character <paramref name="l"/>: its key, anchor, palette, pose, shown parts and the sphere they fit in.
     /// </summary>
-    void RayCharacterOf(in Live l, float distance, RayCharacter c)
+    void RayCharacterOf(in Live l, float distance, bool crowded, RayCharacter c)
     {
-        (c.Key, c.Anchor, c.BoneBase, c.Distance, c.Centre, c.Radius) = (l.Key, l.World.Translation, (uint)l.BoneBase, distance, l.Centre, l.Radius);
+        (c.Key, c.Anchor, c.BoneBase, c.Centre) = (l.Key, l.World.Translation, (uint)l.BoneBase, l.Centre);
         c.Pose = l.State.Posed;
         c.Interior = l.Interior;
         c.Parts.Clear();
@@ -163,6 +168,8 @@ internal sealed partial class CharacterRenderer
         }
 
         c.Radius = radius * 1.1f;
+        c.LightRadius = crowded ? MathF.Min(l.Radius, l.Asset.Height * l.Scale * 0.5f) : c.Radius;
+        c.LightDistance = crowded ? distance + (l.Radius - c.LightRadius) : distance;
     }
 
     /// <summary>

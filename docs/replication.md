@@ -1614,7 +1614,10 @@ the server's (protocol 11, the server's 12): update the game to the server's ver
   identity and every non-protected connection from the banned IP is closed with the refusal a banned join gets: "banned by <name> until <yyyy-MM-dd HH:mm> UTC:
   <reason>" ("for good" in place of the date, "no reason given" for none). Joins matching either the banned identity or the banned IP are refused (the host is never
   refused). A ban of an identity replaces its earlier one; lifting it (`Unban`) removes both the identity and IP ban; one that ended is dropped at the next write.
-  `HostBan.Ip` is populated server-side (for RCON and the web dashboard) and not sent over the game protocol.
+  `HostBan.Ip` is populated server-side (for RCON and the web dashboard) and not sent over the game protocol. In Free Clans, when a permanent ban
+  leaves every member of the banned player's faction permanently banned, the hub immediately reclaims the faction's NPC-town houses by eminent domain
+  (`HouseReclaims.ReclaimBannedFactionNow`) and removes its player-built buildings (`ConstructionSystem.OperatorDismantleBulk`), leaving shared clans
+  with unbanned members untouched.
 - **Mute**: kept by identity in the moderation file, shown in the players list and asked with `ReplicationHub.IsMuted`; a muted player's chat messages are
   refused ([Chat](#chat)).
 - **Warn** (text: identity, reason; a line break between; an empty reason is `BadText`): written to the moderation file under the next number (one more than the

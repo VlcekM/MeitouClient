@@ -47,11 +47,13 @@ static class WorldShaderPrecompile
     static void PrimeLighting(WorldGpu world)
     {
         bool probesOn = world.Probes is { Enabled: true, Shade: true } || world.ProbeGi is { Enabled: true, Shade: true };
-        bool traced = world.PostChain is { Options.TracedSun: true } && world.Shadow is { Enabled: true, Meitou: true } && world.Gi is not null;
+        bool traced = world.PostChain is { Options.TracedSun: true } && world.Shadow is { Enabled: true, Meitou: true }
+                      && (world.Gi is not null || world.ProbeGi is not null);
         bool probesIdle = !probesOn && !traced;
         LeanLighting.ProbesIdle = LeanLighting.Enabled && probesIdle;
         LeanLighting.Active = LeanLighting.Enabled && probesIdle && world.Shadow is not { Enabled: true };
         LeanLighting.ShadowMeitou = LeanLighting.Enabled && world.Shadow is { Enabled: true } s ? s.Meitou : null;
+        LeanLighting.TracedSun = LeanLighting.Enabled && traced;
         LeanLighting.SimpleShadows = world.Shadow is { Enabled: true, Meitou: false, SimpleFilter: true };
         LeanLighting.NoWetWorld = LeanLighting.Enabled && world.Surfaces is not { WetWorld: true };
     }
@@ -97,16 +99,21 @@ static class WorldShaderPrecompile
         if (world.Foliage is not null)
         {
             string fvs = FoliageShaders.MeshVertexNative();
-            native.Add((fvs, FoliageShaders.MeshFragmentNative(false, false, groundBlend: false, lighting)));
-            native.Add((fvs, FoliageShaders.MeshFragmentNative(true, false, groundBlend: true, lighting)));
-            native.Add((fvs, FoliageShaders.MeshFragmentNative(true, false, groundBlend: false, lighting)));
-            native.Add((fvs, FoliageShaders.MeshPrepassNative(false)));
-            native.Add((fvs, FoliageShaders.MeshPrepassNative(true)));
+            native.Add((fvs, FoliageShaders.MeshFragmentNative(false, false, groundBlend: false, lighting, leafCard: false)));
+            native.Add((fvs, FoliageShaders.MeshFragmentNative(false, false, groundBlend: false, lighting, leafCard: true)));
+            native.Add((fvs, FoliageShaders.MeshFragmentNative(true, false, groundBlend: true, lighting, leafCard: false)));
+            native.Add((fvs, FoliageShaders.MeshFragmentNative(true, false, groundBlend: false, lighting, leafCard: false)));
+            native.Add((fvs, FoliageShaders.MeshFragmentNative(true, false, groundBlend: false, lighting, leafCard: true)));
+            native.Add((FoliageShaders.MeshPrepassVertexNative(false), FoliageShaders.MeshPrepassNative()));
+            native.Add((FoliageShaders.MeshPrepassVertexNative(true), FoliageShaders.MeshPrepassLeafNative()));
+            native.Add((FoliageShaders.MeshDepthVertexNative(), FoliageShaders.MeshDepthNative()));
             if (fb)
             {
-                native.Add((fvs, FoliageShaders.MeshFragmentNative(false, true, groundBlend: false, lighting)));
-                native.Add((fvs, FoliageShaders.MeshFragmentNative(true, true, groundBlend: true, lighting)));
-                native.Add((fvs, FoliageShaders.MeshFragmentNative(true, true, groundBlend: false, lighting)));
+                native.Add((fvs, FoliageShaders.MeshFragmentNative(false, true, groundBlend: false, lighting, leafCard: false)));
+                native.Add((fvs, FoliageShaders.MeshFragmentNative(false, true, groundBlend: false, lighting, leafCard: true)));
+                native.Add((fvs, FoliageShaders.MeshFragmentNative(true, true, groundBlend: true, lighting, leafCard: false)));
+                native.Add((fvs, FoliageShaders.MeshFragmentNative(true, true, groundBlend: false, lighting, leafCard: false)));
+                native.Add((fvs, FoliageShaders.MeshFragmentNative(true, true, groundBlend: false, lighting, leafCard: true)));
             }
 
             if (lighting != LightingMode.Full)
@@ -208,6 +215,7 @@ static class WorldShaderPrecompile
             compute.Add(GiCacheShaders.ForCapacity(GiCacheShaders.Touch, cap));
             compute.Add(GiCacheShaders.Arguments);
             compute.Add(GiCacheShaders.ForCapacity(GiCacheShaders.Trace(relocate, clouds, subgroup32), cap));
+            compute.Add(GiCacheShaders.ForCapacity(GiCacheShaders.Trace(relocate, clouds, subgroup32, sunMap: true), cap));
             compute.Add(GiCacheShaders.ForCapacity(GiCacheShaders.Gather, cap));
         }
 
@@ -220,8 +228,12 @@ static class WorldShaderPrecompile
         if (GroundBandShaders.Enabled) compute.Add(GroundSidePass.Trace);
 
         // Traced sun, grass/character ray builders, penumbra filter and lamp shadows.
+        compute.Add(TracedSunShaders.Reset);
+        compute.Add(TracedSunShaders.Arguments);
         compute.Add(TracedSunShaders.Quarter);
+        compute.Add(TracedSunShaders.FillClassify);
         compute.Add(TracedSunShaders.Fill);
+        compute.Add(TracedSunShaders.FillGrass);
         compute.Add(TracedSunVolume.Source);
         compute.Add(TracedGrass.Expand);
         compute.Add(TracedGrass.MarkSource);

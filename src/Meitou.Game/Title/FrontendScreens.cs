@@ -715,7 +715,7 @@ sealed class FrontendScreens(PlayerInterface player)
         switch (e.Widget)
         {
             case "ResumeButton": player.FaithfulScreens.Close("menu"); break;
-            case "RestartButton" when !title: ConfirmRestart(); break;
+            case Multiplayer.MultiplayerLayouts.RestartButton when !title: ConfirmRestart(); break;
             case Multiplayer.MultiplayerLayouts.UnstuckButton when !title: RequestUnstuck(); break;
             case "NewGameButton" when title || CanUseLocalSaves():
                 if (!wasOpen)
@@ -738,6 +738,10 @@ sealed class FrontendScreens(PlayerInterface player)
             case "ExtrasButton":
             case "OptionsButton": player.RaiseScreenAction(e); break;
             case Multiplayer.MultiplayerLayouts.TitleButton: player.MultiplayerDialog.Open(); break;
+            case "ReplaysButton":
+                player.FaithfulScreens.Close("menu");
+                player.OpenReplays?.Invoke();
+                break;
             case Multiplayer.MultiplayerLayouts.MenuButton:
                 player.FaithfulScreens.Close("menu");
                 player.HostMenu.OpenForRole();
@@ -1075,7 +1079,7 @@ sealed class FrontendScreens(PlayerInterface player)
 
         if (id == "menu")
         {
-            Enable(b, "ExitGameButton", "ResumeButton");
+            Enable(b, "ExitGameButton", "ResumeButton", "ReplaysButton");
             if (local && player.Viewer.Exists) Enable(b, "SaveGameButton");
             else b.Disabled.Add("SaveGameButton");
 
@@ -1093,16 +1097,17 @@ sealed class FrontendScreens(PlayerInterface player)
 
             if (CanRestart)
             {
-                Enable(b, "RestartButton");
-                b.Text["RestartButton"] = UpperCaption("Restart");
+                Enable(b, Multiplayer.MultiplayerLayouts.RestartButton);
+                b.Text[Multiplayer.MultiplayerLayouts.RestartButton] = UpperCaption("Restart");
             }
-            else b.Hidden.Add("RestartButton");
+            else b.Hidden.Add(Multiplayer.MultiplayerLayouts.RestartButton);
 
             BindHostMenuButton(b);
+            Multiplayer.MultiplayerLayouts.PlaceMenuButtons(player.FaithfulScreens.Layout("menu"), b, player.InterfaceScale);
             return;
         }
 
-        Enable(b, "ExitButton", "ExtrasButton", "CreditsButton", Multiplayer.MultiplayerLayouts.TitleButton);
+        Enable(b, "ExitButton", "ExtrasButton", "CreditsButton", "ReplaysButton", Multiplayer.MultiplayerLayouts.TitleButton);
         bool mergedImport = player.MeitouMainMenu && player.NativeMeitouHud;
         if (mergedImport)
         {

@@ -210,6 +210,7 @@ print one line every 5 s (seated, refused, closed, frames, KB/s a bot, failed fr
 | `quit` | `quit` |
 | `ragdoll-dump` | `ragdoll-dump [--id <c:slot.gen>]` (the first selected character's ragdoll: each body's world place and each joint's twist and swing against its limits, degrees) |
 | `relation` | `relation <faction> <other\|all> [value]` (print two factions' relation both ways, or set it both ways, -100 to 100; `player` for the player's faction) |
+| `replay` | `replay record [name] \| stop \| clip [name] \| play <path> \| leave \| seek <0..1> \| step <n> \| speed <v> \| pause \| resume \| rewind [backSec] \| live \| list \| status` ([replay](replay.md)) |
 | `research` | `research [list \| queue <tech>]` |
 | `resume` | `resume` |
 | `say` | `say <text> [--id <c:slot.gen>]` |

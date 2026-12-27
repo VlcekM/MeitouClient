@@ -961,6 +961,10 @@ sealed class GameOptions
     /// </summary>
     public bool Continue;
     /// <summary>
+    /// <c>--replay &lt;file.mrep&gt;</c>: launch directly into standalone playback of a saved replay file.
+    /// </summary>
+    public string? Replay;
+    /// <summary>
     /// Optional local TCP port for agent commands.
     /// </summary>
     public int? ControlPort;
@@ -1235,6 +1239,7 @@ sealed class GameOptions
           --screenshot-out <png>     where --screenshot-after saves (default ./meitou-shot.png)
           --load <save folder>       start in a save, Meitou's or the original game's (%LOCALAPPDATA%\kenshi\save\<name>), loaded as the game menu's Load does; works with --screenshot
           --continue                 start in the newest save of Meitou's and the original game's save folders, as --load would
+          --replay <file.mrep>       open a saved Meitou replay file directly in the standalone replay viewer
           --renderer <vulkan|metal>  the renderer for the whole frame: metal (macOS only, the default on Apple silicon) or vulkan (the default elsewhere)
           --yaw/--pitch/--distance   start view: heading, pitch above the horizon and boom (Kenshi: 30 degrees, boom 150; clamped to 10..2000)
           world options as meitou-viewer --world: --at, --zone, --town, --radius, --time, --screenshot, --size, --no-foliage, ...
@@ -2377,6 +2382,9 @@ sealed class GameOptions
                 break;
             case "--continue":
                 g.Continue = true;
+                break;
+            case "--replay":
+                g.Replay = Next();
                 break;
             case "--mods-cfg":
                 g.ModsCfg = Next();

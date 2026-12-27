@@ -1531,14 +1531,15 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
         }
         else if (TryOwnSpot(world, slot, site, m, out var spot, out bool registered, claim: true))
         {
-            if (!AtWork(world, slot, in n, cold, site, m, in spot)) WalkToSite(ref n, cold, site, spot.At);
+            if (!FetchBeforeWalk(world, cold, n.Position, site, m, autoHaul) && !AtWork(world, slot, in n, cold, site, m, in spot))
+                WalkToSite(ref n, cold, site, spot.At);
         }
         else if (registered)
         {
             End(world, slot);
             return;
         }
-        else if (!AtSite(world, n, site, m))
+        else if (!FetchBeforeWalk(world, cold, n.Position, site, m, autoHaul) && !AtSite(world, n, site, m))
         {
             WalkToSite(ref n, cold, site, GoalOf(world, site, m, n.Position));
         }

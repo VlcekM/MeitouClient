@@ -42,6 +42,7 @@ static partial class TerrainShaders
         uniform vec2 uFineCells;
         uniform float uFineBand;           // world units over which the region fades into the coarse grid
         uniform bool uHasFine;
+        uniform vec3 uEye;
 
         """;
 
@@ -63,7 +64,16 @@ static partial class TerrainShaders
         {
             if (!uHasFine) return 0.0;
             vec2 d = min(p - uFineRect.xy, uFineRect.zw - p);
-            return clamp(min(d.x, d.y) / uFineBand, 0.0, 1.0);
+            float box = clamp(min(d.x, d.y) / max(uFineBand, 1.0), 0.0, 1.0);
+        #ifndef FINE_NO_RADIAL
+            // Camera-centred radial fade strictly inside the minimum recenter margin (0.5 - RecentreFraction = 0.375) so recentering uFineRect
+            // never pops cliff normals or creates forward/backward hysteresis.
+            float outer = min(uFineRect.z - uFineRect.x, uFineRect.w - uFineRect.y) * 0.34;
+            float radial = clamp((outer - length(p - uEye.xz)) / max(uFineBand, 1.0), 0.0, 1.0);
+            return min(box, radial);
+        #else
+            return box;
+        #endif
         }
         float terrainHeight(vec2 p)
         {
@@ -2878,6 +2888,8 @@ static partial class TerrainShaders
                         groundBandNormals(shadingNormal, rockBaseN, rockGroundSmooth, rockGroundBlendN, rockIndirectShare,
                             groundFilletTurn(rockBaseN, rockGroundSmooth, toSun, haveSun) * rockBandRise, n, atmoIndirectNormal);
                         atmoFilletShare = rockIndirectShare;
+                        atmoBandFace = rockBaseN;
+                        atmoBandGround = rockGroundSmooth;
                     }
                     #endif
                 }
@@ -3943,7 +3955,7 @@ static partial class TerrainShaders
             return text.Remove(at, from.Length).Insert(at, to);
         }
         string f = Marched(Fragment, false);
-        f = f.Insert(f.IndexOf('\n') + 1, "#define MATERIAL_BAKE\n");
+        f = f.Insert(f.IndexOf('\n') + 1, "#define MATERIAL_BAKE\n#define FINE_NO_RADIAL\n");
         f = Patch(f, "nearWeight *= 1.0 - smoothstep(uFarStart, uFarEnd, distance);", "nearWeight = 1.0;");
         f = Patch(f, "in vec3 vWorld;", "vec3 vWorld;");
         f = Patch(f, "in vec3 vNormal;", "vec3 vNormal;");

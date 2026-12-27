@@ -30,6 +30,10 @@ public sealed record NavAgent
     /// </summary>
     public bool DoorsClosed { get; init; }
     /// <summary>
+    /// What the search knows beyond the map (a group's dead ends, spots to go round); null: nothing.
+    /// </summary>
+    internal RouteGuide? Guide { get; init; }
+    /// <summary>
     /// The default agent: a human's radius 4, water cost 7, no road preference, doors open.
     /// </summary>
     public static NavAgent Human { get; } = new();
@@ -897,6 +901,7 @@ public sealed class NavQuery(NavWorld world, NavDoors? doors = null)
         if (area == NavArea.Door && IsDoorClosed(target, to.Polygon) && !OfStartDoor(in search, target, to.Polygon)) return;
 
         if (!Portal(from.Ref, edge, to, out var left, out var right, out bool leftWall, out bool rightWall)) return;
+        if (agent.Guide is { } guide && !guide.Allows(this, to, left, right)) return;
 
         // Only an end on a wall takes the radius off the portal (as Pull insets it); a tile-border, seam or area-change end has walkable ground
         // beyond.

@@ -45,6 +45,10 @@ public sealed class UniqueEntry
     /// </summary>
     public bool Player { get; set; }
     /// <summary>
+    /// Faction responsible for this capture or death, or -1 when unknown.
+    /// </summary>
+    internal int ResponsibleFaction { get; private set; } = -1;
+    /// <summary>
     /// The handle a loaded save gave it, written back while its character has not been made in this world.
     /// </summary>
     public Hand SavedHandle { get; set; } = Hand.Null;
@@ -73,6 +77,15 @@ public sealed class UniqueEntry
     /// 1 passes) and the boss respawn's.
     /// </summary>
     public bool Away => State != UniqueState.Alive;
+
+    /// <summary>
+    /// Keeps the original involvement flag and Meitou's faction attribution together.
+    /// </summary>
+    internal void SetPlayer(bool involved, int faction = -1)
+    {
+        Player = involved;
+        ResponsibleFaction = involved ? faction : -1;
+    }
 }
 
 /// <summary>
@@ -130,6 +143,11 @@ public sealed class UniqueCharacters
     /// Meitou's CAMERA key of <see cref="RespawnCount"/>, then the CHARACTER id (an int, written only while above 0).
     /// </summary>
     internal const string RespawnsKey = "meitou unique respawns ";
+
+    /// <summary>
+    /// CAMERA string alongside usedUniquesPlayer, indexed by the same save slot.
+    /// </summary>
+    internal const string FactionKey = "meitou unique faction ";
 
     /// <summary>
     /// The number of entries.
@@ -273,13 +291,18 @@ public sealed class UniqueCharacters
     /// Death (<c>FUN_1407a6200</c>): state 0; the player flag is set (never cleared here) when the killer is the player's. The faction of the dead
     /// character (<paramref name="faction"/>, -1: unknown) is queued, once per unique, for its prosperity drop (<see cref="TakeFallen"/>).
     /// </summary>
-    public void Died(string recordId, bool byPlayer, int faction = -1)
+    public void Died(string recordId, bool byPlayer, int faction = -1) => Died(recordId, byPlayer, faction, -1);
+
+    /// <summary>
+    /// Records the killer separately from the victim faction.
+    /// </summary>
+    internal void Died(string recordId, bool byPlayer, int faction, int responsible)
     {
         Version++;
         var e = Entry(recordId);
         if (e.State != UniqueState.Dead && faction >= 0) _fallen.Add(faction);
         e.State = UniqueState.Dead;
-        e.Player |= byPlayer;
+        if (byPlayer) e.SetPlayer(true, responsible);
     }
 
     /// <summary>
@@ -295,13 +318,18 @@ public sealed class UniqueCharacters
     /// <summary>
     /// Imprisoned or captured (<c>FUN_140330600</c>): state 2 unless dead; the player flag set when the captor is the player's.
     /// </summary>
-    public void Captured(string recordId, bool byPlayer)
+    public void Captured(string recordId, bool byPlayer) => Captured(recordId, byPlayer, -1);
+
+    /// <summary>
+    /// Records the faction responsible for the capture.
+    /// </summary>
+    internal void Captured(string recordId, bool byPlayer, int responsible)
     {
         var e = Entry(recordId);
         if (e.State == UniqueState.Dead) return;
         e.State = UniqueState.Imprisoned;
         Version++;
-        e.Player |= byPlayer;
+        if (byPlayer) e.SetPlayer(true, responsible);
     }
 
     /// <summary>
@@ -311,7 +339,7 @@ public sealed class UniqueCharacters
     {
         var e = Entry(recordId);
         e.State = UniqueState.Alive;
-        e.Player = false;
+        e.SetPlayer(false);
         Version++;
     }
 
@@ -324,7 +352,7 @@ public sealed class UniqueCharacters
         if (!_entries.TryGetValue(recordId, out var e)) return;
 
         e.State = UniqueState.Alive;
-        e.Player = false;
+        e.SetPlayer(false);
         e.AwaySince = -1;
         e.PlayersOwn = false;
         Version++;
@@ -333,12 +361,17 @@ public sealed class UniqueCharacters
     /// <summary>
     /// A loaded save's entry (claimed, as the save writes only made ones and re-derives the prisoners).
     /// </summary>
-    public void Load(string recordId, UniqueState state, bool player, Hand handle)
+    public void Load(string recordId, UniqueState state, bool player, Hand handle) => Load(recordId, state, player, handle, -1);
+
+    /// <summary>
+    /// Restores the responsible faction when the save identifies it.
+    /// </summary>
+    internal void Load(string recordId, UniqueState state, bool player, Hand handle, int responsible)
     {
         var e = Entry(recordId);
         e.Claimed = true;
         e.State = state;
-        e.Player = player;
+        e.SetPlayer(player, responsible);
         e.SavedHandle = handle;
         Version++;
     }
@@ -416,6 +449,7 @@ public sealed class UniqueCharacters
             h.Add(e.Claimed);
             h.Add((int)e.State);
             h.Add(e.Player);
+            if (e.ResponsibleFaction >= 0) h.Add(e.ResponsibleFaction);
             h.Add(e.Handle.IsNone);
             if (e.AwaySince >= 0) h.Add((int)(e.AwaySince * 64));
             if (e.PlayersOwn) h.Add(0x556E4F77);

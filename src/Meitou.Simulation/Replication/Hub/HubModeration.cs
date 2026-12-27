@@ -1,6 +1,9 @@
 using System.Globalization;
 using System.Net;
+using Meitou.Simulation.Construction;
+using Meitou.Simulation.Factions;
 using Meitou.Simulation.Player;
+using Meitou.Simulation.Population;
 using Meitou.Simulation.Replication.Protocol;
 
 namespace Meitou.Simulation.Replication.Hub;
@@ -202,7 +205,34 @@ sealed class HubModeration(HubSettings settings, HubReplies replies)
         string length = until is null ? "for good" : string.Create(CultureInfo.InvariantCulture, $"for {minutes} minutes");
         string who = ip is not null ? $"{JoinProof.Short(playerId)}, ip {ip}" : JoinProof.Short(playerId);
         Console.WriteLine($"hub       {actor.Name} banned {ban.Name} ({who}) {length}: {ban.Reason}");
+        if (until is null) CleanUpPermabannedFaction(world, playerId, now);
         return HostResult.Ok;
+    }
+
+    /// <summary>
+    /// Immediately reclaims town houses by eminent domain and removes player-built buildings for a Free Clans faction when every member of that
+    /// faction is permanently banned (leaving shared clans with unbanned members untouched).
+    /// </summary>
+    void CleanUpPermabannedFaction(World world, string playerId, DateTime now)
+    {
+        if (world.Players.Mode != PlayerMode.FreeClans) return;
+
+        var faction = world.Players.FactionOfPlayer(playerId)
+            ?? world.Players.Seats.FirstOrDefault(s => s.Id > 0 && !s.Retired && s.PlayerId == playerId)?.Faction;
+        if (faction is null || !faction.Exists || faction.Dissolved) return;
+
+        bool hostPlays = ClanMembership.IsPlayed(world, world.Players.Seats[0]);
+        var members = world.Players.MembersOf(faction, hostPlays);
+        if (members.Count == 0 || !members.All(id => _file.BanOf(id, now) is { Until: null })) return;
+
+        int houses = world.SystemOf<PopulationSystem>()?.Data is { } data
+            ? world.Players.Reclaims.ReclaimBannedFactionNow(world, data, faction)
+            : 0;
+        int buildings = world.SystemOf<ConstructionSystem>()?.OperatorDismantleBulk(world, faction, centre: null, radius: null).Buildings ?? 0;
+        if (houses == 0 && buildings == 0) return;
+
+        string name = FactionName(world, faction);
+        Console.WriteLine($"hub       cleaned up permanently banned faction {name}: reclaimed {houses} town houses, removed {buildings} player buildings");
     }
 
     /// <summary>

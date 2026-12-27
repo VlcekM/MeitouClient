@@ -35,17 +35,25 @@ sealed class MemoryWarning(PlayerInterface player)
     long _lastActive;
 
     /// <summary>
-    /// Adds the warning to <paramref name="controls"/> when it shows: a dark box with the text, not pickable.
+    /// Adds the warning to <paramref name="controls"/> when it shows: a dark box with the text, not pickable. Shifts clear of the visible chat panel
+    /// when their rectangles overlap so chat controls stay unobstructed.
     /// </summary>
     internal void AddMemoryWarning(List<UiControl> controls)
     {
         if (!Shows()) return;
 
         float scale = player.UiScale;
+        float margin = 8 * scale;
         float width = Math.Min(player.Width * 0.45f, 520 * scale);
         float textWidth = width - 20 * scale;
         float height = TextHeight(textWidth) + 12 * scale;
-        var box = new UiRect(8 * scale, 8 * scale, width, height);
+        var box = PlaceBox(new(margin, margin, width, height), player.Chat.VisiblePanelBounds(), margin, player.Width, player.Height, scale);
+        if (box.Width != width)
+        {
+            textWidth = box.Width - 20 * scale;
+            box = box with { Height = TextHeight(textWidth) + 12 * scale };
+        }
+
         controls.Add(new("MemoryWarning", "Widget", box, "", "", "Kenshi_GenericTextBoxSkin", true, new Dictionary<string, string>(),
             Vector4.Zero, Pickable: false));
 
@@ -56,9 +64,36 @@ sealed class MemoryWarning(PlayerInterface player)
             ["TextColour"] = PlayerInterface.BadBrightColour,
             ["WordWrap"] = "true",
         };
-        var text = new UiRect(box.X + 10 * scale, box.Y + 6 * scale, textWidth, height - 12 * scale);
+        var text = new UiRect(box.X + 10 * scale, box.Y + 6 * scale, textWidth, box.Height - 12 * scale);
         controls.Add(new("MemoryWarningText", "TextBox", text, Text, "", "", true, style, Vector4.Zero, Pickable: false));
     }
+
+    /// <summary>
+    /// Moves <paramref name="box"/> clear of <paramref name="chat"/> when they overlap: to its right first (keeping the warning at the top edge
+    /// without bouncing as chat lines grow), else below it if horizontal room is too narrow.
+    /// </summary>
+    internal static UiRect PlaceBox(UiRect box, UiRect chat, float margin, float screenWidth, float screenHeight, float uiScale)
+    {
+        if (chat.Width <= 0f || chat.Height <= 0f || !Overlaps(box, chat)) return box;
+
+        float rightX = chat.X + chat.Width + margin;
+        float roomRight = screenWidth - margin - rightX;
+        float minWidth = Math.Min(box.Width, 260 * uiScale);
+        if (roomRight >= minWidth)
+            return new(rightX, box.Y, Math.Min(box.Width, roomRight), box.Height);
+
+        float belowY = chat.Y + chat.Height + margin;
+        if (belowY + box.Height <= screenHeight - margin)
+            return new(box.X, belowY, box.Width, box.Height);
+
+        return box;
+    }
+
+    /// <summary>
+    /// Whether two screen-space rectangles intersect with non-zero area.
+    /// </summary>
+    static bool Overlaps(UiRect a, UiRect b) =>
+        a.X < b.X + b.Width && a.X + a.Width > b.X && a.Y < b.Y + b.Height && a.Y + a.Height > b.Y;
 
     /// <summary>
     /// The height of the text wrapped at <paramref name="width"/> (two lines of 18 pixels a scale unit before the painter can measure).

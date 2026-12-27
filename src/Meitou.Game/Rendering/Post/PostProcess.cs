@@ -2825,6 +2825,18 @@ public sealed unsafe partial class PostProcess : IDisposable, IWorldPostChain
     internal Gi.GiCache? GiCache { get; set; }
 
     /// <summary>
+    /// This frame's traced sun map lookup once <c>TracedSunVolume</c> has run, else null.
+    /// </summary>
+    internal Shadows.ShadowPass.SunMapLookup? TracedSunMap { get; set; }
+
+    /// <inheritdoc/>
+    Shadows.ShadowPass.SunMapLookup? IWorldPostChain.TracedSunMap
+    {
+        get => TracedSunMap;
+        set => TracedSunMap = value;
+    }
+
+    /// <summary>
     /// The radiance cache for this frame's resolve, its output or null. It needs the scene's targets closed, so the open segment ends first.
     /// </summary>
     GpuTexture? RunGiCache()
@@ -2839,7 +2851,7 @@ public sealed unsafe partial class PostProcess : IDisposable, IWorldPostChain
         var back = ViewWindow.BackFor(rot, _fovNow, _aspectNow);
         var tan = ViewWindow.Tan(tanY * _aspectNow, tanY);
         var view = new Gi.GiCache.View(_eyeNow, right, up, back, tan, _planes, _giLow!.Width, _giLow.Height, _giDivisor, _width, _height, tanY);
-        return cache.Run(_sceneDepth!.Texture, _giAlbedo!.Texture, view, Options.GiRelocating, Options.GiCloudShadowing);
+        return cache.Run(_sceneDepth!.Texture, _giAlbedo!.Texture, view, Options.GiRelocating, Options.GiCloudShadowing, TracedSunMap);
     }
 
     /// <summary>

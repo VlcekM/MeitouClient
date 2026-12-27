@@ -1,6 +1,7 @@
 using System.Numerics;
 using System.Text;
 using Meitou.Data.Fcs;
+using Meitou.Data.Ui;
 using Meitou.Game.Host.Input;
 using Meitou.Game.Host.Replica;
 using Meitou.Simulation;
@@ -772,15 +773,25 @@ sealed class ChatBox(PlayerInterface player)
     }
 
     /// <summary>
+    /// The visible chat panel's screen-space bounds from the last frame, or empty when chat is hidden.
+    /// </summary>
+    internal UiRect VisiblePanelBounds()
+    {
+        if (!Shown) return default;
+
+        return player.NativeMeitouHud && player.HudComposer is { } hud
+            ? hud.ChatDropBounds
+            : player.ChatPanel.LastBounds;
+    }
+
+    /// <summary>
     /// Whether screen point <paramref name="p"/> lies inside the visible chat panel and can accept a dropped item link.
     /// </summary>
     internal bool ContainsDrop(Vector2 p)
     {
         if (!CanType || player.UiEditing) return false;
 
-        var bounds = player.NativeMeitouHud && player.HudComposer is { } hud
-            ? hud.ChatDropBounds
-            : player.ChatPanel.LastBounds;
+        var bounds = VisiblePanelBounds();
         return bounds.Width > 0f && bounds.Height > 0f && bounds.Contains(p.X, p.Y);
     }
 

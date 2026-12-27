@@ -26,6 +26,11 @@ public sealed class WorldEventCollector
     int _localWanted;
 
     /// <summary>
+    /// The streams an active replay recorder wants (<see cref="ReplayWanted"/>).
+    /// </summary>
+    int _replayWanted;
+
+    /// <summary>
     /// The world's sound queue while sounds are wanted.
     /// </summary>
     readonly ConcurrentQueue<SoundEvent> _sounds = new();
@@ -104,11 +109,24 @@ public sealed class WorldEventCollector
     }
 
     /// <summary>
+    /// The streams an active replay recorder wants (independent of connected clients and the local host).
+    /// </summary>
+    public EventStreams ReplayWanted
+    {
+        get => (EventStreams)Volatile.Read(ref _replayWanted);
+        set
+        {
+            Volatile.Write(ref _replayWanted, (int)value);
+            Plug();
+        }
+    }
+
+    /// <summary>
     /// Plugs the queues of the wanted streams into the world and unplugs the others, which are emptied.
     /// </summary>
     void Plug()
     {
-        var wanted = Wanted | LocalWanted;
+        var wanted = Wanted | LocalWanted | ReplayWanted;
         World.Sounds = Choose(wanted, EventStreams.Sounds, _sounds);
         World.BloodMarks = Choose(wanted, EventStreams.Blood | EventStreams.Bursts, _blood);
         World.BlockSparks = Choose(wanted, EventStreams.Sparks, _sparks);
@@ -305,7 +323,7 @@ public sealed class WorldEventCollector
     /// </summary>
     void DrainBlood(long stamp, List<WorldEvent> into)
     {
-        bool all = ((Wanted | LocalWanted) & EventStreams.Blood) != 0;
+        bool all = ((Wanted | LocalWanted | ReplayWanted) & EventStreams.Blood) != 0;
         while (_blood.TryDequeue(out var mark))
         {
             if (all || mark.Kind == BloodMarkKind.Explosion) into.Add(new BloodWorldEvent(stamp, in mark));

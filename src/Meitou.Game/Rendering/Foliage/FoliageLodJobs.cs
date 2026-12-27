@@ -130,12 +130,25 @@ sealed class FoliageLodJobs(AssetLocator assets, List<string> messages, Func<str
         var model = decode(name, weld);
         if (model is null) return new LodResult(null, false, 0, 0);
         int parts = model.Parts.Count(p => p.Indices.Length > 0);
-        string cache = FoliageLodCache.PathForFile(name, path, variant: MeshWeld.CacheVariant(weld));
+        // Encode foliage's vertex-fetch reorder and index-cache optimization in the foliage cache variant rather than bumping
+        // FoliageLodBuilder.Version (which is shared with CharacterContent's LOD disk cache).
+        string cache = FoliageLodCache.PathForFile(name, path, variant: MeshWeld.CacheVariant(weld) + "_vco1");
         var (hit, set) = FoliageLodCache.TryLoad(cache, parts);
         long bytes = 0;
         if (!hit)
         {
             set = FoliageLodBuilder.Build(model, radius);
+            if (set is not null)
+            {
+                int p = 0;
+                foreach (var part in model.Parts)
+                {
+                    if (part.Indices.Length == 0) continue;
+                    foreach (var levelIndices in set.Indices[p++])
+                        if (!ReferenceEquals(levelIndices, part.Indices) && levelIndices.Length >= 9)
+                            VertexCacheOptimizer.OptimizeIndices(levelIndices, part.Vertices.Length);
+                }
+            }
             bytes = FoliageLodCache.Save(cache, set, parts);
         }
         double ms = watch.Elapsed.TotalMilliseconds;

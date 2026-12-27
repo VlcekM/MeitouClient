@@ -410,7 +410,7 @@ sealed class MetalPostChain : IWorldPostChain, IDisposable
         if (Probes is not { } probes || _sceneColour is null) return null;
 
         var cacheView = Gi.MetalGiResolve.CacheView(view, _sceneColour.Desc.Width, _sceneColour.Desc.Height, GiResolve);
-        return probes.Cache?.Run(_ctx.Depth, _ctx.Albedo, cacheView, Options.GiRelocating, Options.GiCloudShadowing);
+        return probes.Cache?.Run(_ctx.Depth, _ctx.Albedo, cacheView, Options.GiRelocating, Options.GiCloudShadowing, TracedSunMap);
     }
 
     #endregion
@@ -421,6 +421,11 @@ sealed class MetalPostChain : IWorldPostChain, IDisposable
     /// This frame's sun is traced (set before <see cref="Begin"/>; needs <see cref="GiResolve"/>): the scene targets carry the sun term's target.
     /// </summary>
     public bool TracedSun { get; set; }
+
+    /// <summary>
+    /// This frame's traced sun map lookup once <c>TracedSunVolume</c> has run, else null.
+    /// </summary>
+    public Shadows.ShadowPass.SunMapLookup? TracedSunMap { get; set; }
 
     /// <summary>
     /// <c>--debug-shadows 4</c>: the traced share and the rays' mask drawn over the scene (<see cref="Gi.TracedSunShaders.Debug"/>).

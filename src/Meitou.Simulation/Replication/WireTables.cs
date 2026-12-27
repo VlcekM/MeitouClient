@@ -101,6 +101,33 @@ public sealed class WireTables
     }
 
     /// <summary>
+    /// Creates an isolated encoding copy containing all entries received so far (with reverse lookup maps populated so existing server string/clip IDs
+    /// are reused verbatim without ever mutating this live table).
+    /// </summary>
+    internal WireTables CloneForEncoding()
+    {
+        lock (_gate)
+        {
+            var copy = new WireTables();
+            for (int i = SeedStrings; i < _strings.Count; i++)
+            {
+                string? s = _strings[i];
+                copy._strings.Add(s);
+                if (s is not null) copy._stringIds.TryAdd(s, i);
+            }
+
+            for (int i = 0; i < _clips.Count; i++)
+            {
+                var clip = _clips[i];
+                copy._clips.Add(clip);
+                copy._clipIds.TryAdd(clip, i);
+            }
+
+            return copy;
+        }
+    }
+
+    /// <summary>
     /// The counts a table starts with: null and the empty string, and no clips.
     /// </summary>
     internal const int SeedStrings = 2;

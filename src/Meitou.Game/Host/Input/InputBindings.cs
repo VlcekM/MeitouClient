@@ -370,6 +370,18 @@ public enum InputAction
     /// Meitou's own: opens or closes the developer console (default Insert, Ctrl+`; rebindable or unbindable in Controls).
     /// </summary>
     ToggleConsole,
+    /// <summary>
+    /// Meitou's own: enter or leave live-rewind Replay Mode without leaving the active session (unbound by default).
+    /// </summary>
+    ToggleReplayMode,
+    /// <summary>
+    /// Meitou's own: start or stop manual replay recording to a <c>.mrep</c> file (unbound by default).
+    /// </summary>
+    ToggleReplayRecord,
+    /// <summary>
+    /// Meitou's own: save the rolling instant-replay buffer to a <c>.mrep</c> clip file (unbound by default).
+    /// </summary>
+    SaveInstantReplay,
 }
 
 /// <summary>
@@ -605,7 +617,8 @@ public sealed class InputBindings
     /// </summary>
     static bool IsKeyDownAction(InputAction action) => GameHotkeys.Handles(action) || IsBuildMap(action) || action is
         InputAction.Select or InputAction.Command or InputAction.ToggleSettings or InputAction.ToggleDebugMenu or InputAction.ToggleConsole
-        or InputAction.ToggleInterface or InputAction.TogglePhotoMode or InputAction.RotateItem or InputAction.OpenChat or InputAction.TogglePlayers;
+        or InputAction.ToggleInterface or InputAction.TogglePhotoMode or InputAction.ToggleReplayMode or InputAction.ToggleReplayRecord or InputAction.SaveInstantReplay
+        or InputAction.RotateItem or InputAction.OpenChat or InputAction.TogglePlayers;
 
     /// <summary>
     /// A key going down with <paramref name="held"/> in the game view (docs/modding.md "Key actions"): when a tick-resolved action (built-in or
@@ -888,6 +901,9 @@ public sealed class InputBindings
         Set(InputAction.Rest, Key.L);
         Set(InputAction.PutDown, Key.K);
         Set(InputAction.TogglePhotoMode, Key.P);
+        Set(InputAction.ToggleReplayMode);     // unbound by default; rebindable in Controls
+        Set(InputAction.ToggleReplayRecord);   // unbound by default; rebindable in Controls
+        Set(InputAction.SaveInstantReplay);    // unbound by default; rebindable in Controls
         Set(InputAction.RotateItem, MouseButton.Middle);   // over an item only: elsewhere the button is still Orbit's
         Set(InputAction.Orbit, MouseButton.Middle, Key.LeftControl);
         // the game's buttons, rebindable: orbit with the right button and select with the middle one, say

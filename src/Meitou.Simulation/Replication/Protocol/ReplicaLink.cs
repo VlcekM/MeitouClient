@@ -39,6 +39,19 @@ public enum LinkState
 public delegate void FrameHandler(WorldSnapshot snapshot, long tick, int epoch, IReadOnlyList<ReadOnlyMemory<byte>> events);
 
 /// <summary>
+/// Called on the pumping thread after a frame applied, handing a replay recorder the raw wire bytes, the resulting snapshot, and a lazy builder for
+/// a self-contained keyframe of the assembler's state at this tick.
+/// </summary>
+/// <param name="RawFrame">The raw <see cref="ReplicationFrame"/> bytes received from the server (valid only during the call).</param>
+/// <param name="Snapshot">The snapshot the frame made.</param>
+/// <param name="Tick">The frame's tick.</param>
+/// <param name="Epoch">The frame's epoch.</param>
+/// <param name="WasReset">Whether the server frame carried <see cref="FrameFlags.Reset"/>.</param>
+/// <param name="BuildKeyframe">Builds a self-contained keyframe frame for the assembler's current state when a periodic seek point is due.</param>
+public delegate void RawFrameHandler(ReadOnlyMemory<byte> rawFrame, WorldSnapshot snapshot, long tick, int epoch, bool wasReset,
+    Func<byte[]> buildKeyframe);
+
+/// <summary>
 /// Called for an answer to a query (<see cref="ReplicaLink.ReplyReceived"/>).
 /// </summary>
 public delegate void ReplyHandler(uint id, QueryKind kind, WireReader answer);
@@ -306,6 +319,11 @@ public sealed class ReplicaLink : IDisposable
     public event FrameHandler? FrameApplied;
 
     /// <summary>
+    /// Raised on the pumping thread after each applied frame with its raw wire bytes and a lazy keyframe builder, for recording multiplayer replays.
+    /// </summary>
+    public event RawFrameHandler? RawFrameApplied;
+
+    /// <summary>
     /// Raised on the pumping thread for each answer to a <see cref="SendQuery"/>: the request id, the kind and the reader at the answer's fields (valid
     /// only during the call).
     /// </summary>
@@ -512,18 +530,29 @@ public sealed class ReplicaLink : IDisposable
         ApplyMs += System.Diagnostics.Stopwatch.GetElapsedTime(FrameStartedAt).TotalMilliseconds;
         (_failedFrames, _awaitingReset) = (0, false);
         FramesApplied++;
-        TellApplied(Assembler);
+        TellApplied(Assembler, frame, restart);
         return true;
     }
 
     /// <summary>
-    /// Hands the applied frame to <see cref="FrameApplied"/> with its event segments.
+    /// Hands the applied frame to <see cref="FrameApplied"/> and <see cref="RawFrameApplied"/> with its event segments.
     /// </summary>
-    void TellApplied(ReplicaAssembler assembler)
+    void TellApplied(ReplicaAssembler assembler, ReadOnlyMemory<byte> rawFrame, bool restart)
     {
-        if (FrameApplied is not { } handler) return;
+        IReadOnlyList<ReadOnlyMemory<byte>>? events = null;
 
-        handler(assembler.Current!, assembler.Tick, assembler.Epoch, assembler.CopyEventSegments());
+        if (FrameApplied is { } handler)
+        {
+            events = assembler.CopyEventSegments();
+            handler(assembler.Current!, assembler.Tick, assembler.Epoch, events);
+        }
+
+        if (RawFrameApplied is { } rawHandler)
+        {
+            events ??= assembler.CopyEventSegments();
+            var captured = events;
+            rawHandler(rawFrame, assembler.Current!, assembler.Tick, assembler.Epoch, restart, () => assembler.EncodeKeyframe(captured));
+        }
     }
 
     /// <summary>

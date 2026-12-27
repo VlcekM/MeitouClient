@@ -575,11 +575,12 @@ sealed unsafe class LampTiles : IDisposable
     const float FixtureSources = 8;
 
     /// <summary>
-    /// A lamp whose housing the rays pass by name (its emitter, an interior building's lamps) leaves out this many of the source's radii alone:
-    /// 2 to 5 units. With <see cref="NearSkip"/> a barrel a metre from a lamp post cast no shadow from its near part, and the lit floor ran under
-    /// it up to where its far part began to cast: a shadow that did not touch its caster.
+    /// A lamp whose housing the rays pass by name (its emitter: interior lamps and standalone outdoor light fixtures/fires) leaves out this many of
+    /// the source's radii alone: 0.5 to 1.25 units. With <see cref="NearSkip"/> (15 units) a campfire or torch beside a wall skipped the wall's inner
+    /// face, hitting its outer face (leaking a bright strip along the wall's base) or missing the wall entirely; at 2 radii a campfire touching a
+    /// wall still skipped the inner face.
     /// </summary>
-    public const float EmitterSources = 2;
+    public const float EmitterSources = 0.5f;
 
     /// <summary>
     /// What a ray from <paramref name="l"/> leaves out at its start (world units): see <see cref="NearSkip"/> and <see cref="EmitterSources"/>.

@@ -549,6 +549,43 @@ sealed class DebugOverlays(GameHost host)
     }
 
     /// <summary>
+    /// The colour of the places a group's way is tested at.
+    /// </summary>
+    static readonly Vector4 RouteCheckColour = new(0.3f, 0.8f, 1f, 0.95f);
+
+    /// <summary>
+    /// Where the ways of the player's groups are being tested, each a ring of the size tested for (docs/game/group-travel.md "Checking ahead").
+    /// </summary>
+    internal bool RouteChecks;
+
+    /// <summary>
+    /// The rings of <paramref name="world"/>'s groups, seen through the world camera at the display size.
+    /// </summary>
+    internal static void DrawRouteChecks(DebugOverlay overlay, Simulation.World world, WorldCamera camera, int width, int height)
+    {
+        const int sides = 16;
+        var viewProjection = camera.View * camera.Projection(width / (float)Math.Max(height, 1), camera.Near, camera.ViewDistance);
+        foreach (var movement in world.Systems.OfType<Simulation.Movement.MovementSystem>())
+        {
+            foreach (var (at, radius) in movement.GroupRoutes.GhostsSnapshot)
+            {
+                for (int i = 0; i < sides; i++)
+                {
+                    if (Clip(OnRing(i), OnRing(i + 1), viewProjection, width, height) is var (a, b))
+                        overlay.Line(a.X, a.Y, b.X, b.Y, 2.5f, RouteCheckColour);
+                }
+
+                Vector3 OnRing(int side)
+                {
+                    var (sin, cos) = MathF.SinCos(side * MathF.Tau / sides);
+                    return at + new Vector3(cos * radius, PathLift, sin * radius);
+                }
+            }
+        }
+        overlay.Flush(width, height);
+    }
+
+    /// <summary>
     /// A world point in pixels, or null behind the eye.
     /// </summary>
     static Vector2? Screen(Vector3 p, Matrix4x4 viewProjection, int width, int height)

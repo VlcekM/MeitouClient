@@ -111,6 +111,7 @@ public static class SaveLoader
         RestoreLastingIds(world, save, loaded);
         RestoreLootRecovery(world, save, loaded);
         RestoreTerrain(world, save, loaded);
+        RestoreDeadEnds(world, save, loaded);
 
         // The world's clock is the save's from the start: the first tick (run before the host sets it) makes the zones' saved platoons, whose
         // absolute hours (a shop's next restock) are read against it.
@@ -157,9 +158,14 @@ public static class SaveLoader
 
         RestoreSelection(world, camera, handles, bySource, playerIndex);
 
-        // On a server no remote seat is connected at load: unload unattended human characters immediately before tick 1 so offline players' squads
-        // never wake zones or face attacks after a restart or crash.
-        if (world.Settings.Server is not null) world.Departures.DepartOnLoad(world);
+        // On a server no remote seat is connected at load: resolve saved carry links among loaded characters first so a carrier drops a carried
+        // player before both depart (otherwise their unresolved handles stay pending and warp the carried player back when both later log in), then
+        // unload unattended human characters immediately before tick 1 so offline players' squads never wake zones or face attacks after a restart.
+        if (world.Settings.Server is not null)
+        {
+            world.SystemOf<Carrying.CarrySystem>()?.RestoreSavedLinks(world);
+            world.Departures.DepartOnLoad(world);
+        }
 
         // The save's platoons are the world's start: the code mods' platoon observers hear only of changes from the first tick.
         world.Platoons.ForgetNotices();
@@ -228,6 +234,15 @@ public static class SaveLoader
             loaded.Notes.Add($"{SaveFolder.TerrainPatchesName} could not be read; the ground is as the world was made.");
         if (!world.Maps.Load(save.MapPatches))
             loaded.Notes.Add($"{SaveFolder.MapPatchesName} could not be read; the maps are as the world was made.");
+    }
+
+    /// <summary>
+    /// The dead ends the player's groups have found (docs/game/group-travel.md). An unreadable file gives none, with a note.
+    /// </summary>
+    static void RestoreDeadEnds(World world, SaveGame save, LoadedSave loaded)
+    {
+        if (!world.DeadEnds.Load(save.DeadEnds))
+            loaded.Notes.Add($"{SaveFolder.DeadEndsName} could not be read; groups find their dead ends anew.");
     }
 
     /// <summary>
@@ -634,8 +649,12 @@ public static class SaveLoader
             if (camera.Strings.GetValueOrDefault($"usedUniques{k}") is not { } id || data.Db.Find(id) is null) continue;
 
             int state = camera.Ints.GetValueOrDefault($"usedUniquesState{k}", 1);
+            int responsible = camera.Strings.TryGetValue(UniqueCharacters.FactionKey + k, out var faction)
+                ? data.Relations.IndexOf(faction)
+                : -1;
+
             uniques.Load(id, state is >= 0 and <= 2 ? (UniqueState)state : UniqueState.Alive, camera.Bools.GetValueOrDefault($"usedUniquesPlayer{k}"),
-                Hand.Read(camera, $"usedUniques{k}handle"));
+                Hand.Read(camera, $"usedUniques{k}handle"), responsible);
 
             // Meitou's boss respawn clock, by CHARACTER id; without one an away unique's starts at the first look after the load.
             uniques.LoadAway(id, camera.Floats.GetValueOrDefault(UniqueCharacters.AwayKey + id, -1f),

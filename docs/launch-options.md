@@ -25,6 +25,7 @@ Parsed in `src/Meitou.Game/Host/GameOptions.cs` and `Program.cs`. Any flags not 
 | Option | Value | Default | What it does |
 |---|---|---|---|
 | `--new-game [start]` | start name | `Wanderer` | Jumps straight into a new game with your squad at its starting town. |
+| `--replay <file.mrep>` | file path | | Opens a saved `.mrep` replay directly in the standalone replay viewer ([replay](replay.md)). |
 | `--world-setting <key>=<value>` | `key=number\|bool` | defaults | With `--new-game`: sets a per-world advanced difficulty option by its key (`ht`, `cod`, `gdm`, `ps`, `rs`, `bs`, `nnm`, `bl`, `ep`); repeatable. |
 | `--list-starts` | | | Lists all available game starts and exits. |
 | `--mods-cfg <file>` | file path | `data/mods.cfg` | Loads enabled mods, load order, language, and code mods from a custom file instead of `data/mods.cfg` (relative paths resolve from the working directory; exits with code `2` if missing). Overrides `MEITOU_MODS_CFG`. Read-only: the launcher still writes `data/mods.cfg`. A client that must change its mods to join a server starts itself again with `--mods-cfg <data folder>/mp-session/mods.cfg` ([replication](replication.md#mod-parity)). |

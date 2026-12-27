@@ -35,6 +35,11 @@ public static class ZoneKeys
     internal static int BuildingStream(int key) => key ^ 0x40000000;
 
     /// <summary>
+    /// Whether <paramref name="key"/> is a separate building stream key (<see cref="BuildingStream"/>).
+    /// </summary>
+    internal static bool IsBuilding(int key) => (key & 0x40000000) != 0;
+
+    /// <summary>
     /// The building stream containing a site.
     /// </summary>
     internal static int BuildingStreamAt(System.Numerics.Vector3 position) => BuildingStream(KeyAt(position.X, position.Z));

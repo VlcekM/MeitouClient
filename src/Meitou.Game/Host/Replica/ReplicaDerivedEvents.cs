@@ -102,6 +102,11 @@ public sealed class ReplicaDerivedEvents
     }
 
     /// <summary>
+    /// Drops remembered per-character history so the next frame starts fresh (used when seeking backward in a replay).
+    /// </summary>
+    public void Reset() => _epoch = 0;
+
+    /// <summary>
     /// Derives the events of a newly shown frame: <paramref name="snapshot"/> of the world <paramref name="epoch"/>. A frame of another world, one
     /// back in time or a world published again at the same tick (a paused one) makes none.
     /// </summary>

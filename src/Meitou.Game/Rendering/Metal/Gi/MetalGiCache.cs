@@ -27,9 +27,9 @@ sealed unsafe class MetalGiCache(MetalContext ctx, MetalProbeGi probes, int capa
     const string NdcLine = "vec2 ndc = (vec2(px) + 0.5) / vSize.zw * 2.0 - 1.0;";
 
     /// <summary>
-    /// The trace programs by relocated probes and cloud shadows, made on first use.
+    /// The trace programs by relocated probes, cloud shadows, and traced sun map, made on first use.
     /// </summary>
-    readonly Dictionary<(bool Relocate, bool Clouds), (MetalProgram Program, GpuComputePipeline Pipeline)> _traces = [];
+    readonly Dictionary<(bool Relocate, bool Clouds, bool SunMap), (MetalProgram Program, GpuComputePipeline Pipeline)> _traces = [];
 
     /// <summary>
     /// The evict, touch, arguments and gather passes (made with the buffers on first use).
@@ -82,6 +82,16 @@ sealed unsafe class MetalGiCache(MetalContext ctx, MetalProbeGi probes, int capa
         /// The view.
         /// </summary>
         public GiCacheView View;
+
+        /// <summary>
+        /// The traced sun map's eye origin (w: layer count) and per-layer texel sizes.
+        /// </summary>
+        public Vector4 SunMapOrigin, SunMapTexels;
+
+        /// <summary>
+        /// The traced sun map's 3 world-to-layer tile matrices.
+        /// </summary>
+        public Matrix4x4 SunMapTile0, SunMapTile1, SunMapTile2;
     }
 
     #endregion
@@ -91,21 +101,27 @@ sealed unsafe class MetalGiCache(MetalContext ctx, MetalProbeGi probes, int capa
     /// <summary>
     /// The passes over <paramref name="depth"/> and <paramref name="surface"/>; the gathered image, or null without a probe update this frame.
     /// </summary>
-    public GpuTexture? Run(GpuTexture depth, GpuTexture surface, in GiCache.View v, bool relocate, bool clouds)
+    public GpuTexture? Run(GpuTexture depth, GpuTexture surface, in GiCache.View v, bool relocate, bool clouds,
+        Shadows.ShadowPass.SunMapLookup? sunMap = null)
     {
         if (probes.Scene.Top is null || !probes.UpdatedThisFrame) return null;
 
         MakePasses();
         EnsureOutput(v.Width, v.Height);
-        var trace = Trace(relocate, clouds);
+        var trace = Trace(relocate, clouds, sunMap is not null);
         _pace.Next(probes.LightingFast);
-        var view = GiCacheView.For(v, _pace, []);   // the Metal scene holds no moving objects
+        var view = GiCacheView.For(v, _pace, [], probes.LightingFast, probes.ResetCache);   // the Metal scene holds no moving objects
         var viewBuffer = Upload(view);
         var traceBuffer = Upload(new TraceConstants
         {
             Probes = probes.LastConstants,
             Reach = new Vector4(GiCache.Reach, GiCache.SampleClamp, probes.Scene.FoliageLodParams.Z, GiCache.ReachCells),
             View = view,
+            SunMapOrigin = sunMap?.Origin ?? default,
+            SunMapTexels = sunMap?.Texels ?? default,
+            SunMapTile0 = sunMap?.Tile0 ?? default,
+            SunMapTile1 = sunMap?.Tile1 ?? default,
+            SunMapTile2 = sunMap?.Tile2 ?? default,
         });
 
         var cmd = (MetalCommandList)ctx.BeginNative("gi cache");
@@ -113,7 +129,7 @@ sealed unsafe class MetalGiCache(MetalContext ctx, MetalProbeGi probes, int capa
         Touch(cmd, viewBuffer, depth, surface, v);
         Arguments(cmd);
         cmd.EndCompute();
-        TraceCells(cmd, trace, traceBuffer);
+        TraceCells(cmd, trace, traceBuffer, sunMap);
         cmd.EndCompute();
         Gather(cmd, viewBuffer, depth, surface, v);
         cmd.EndCompute();
@@ -181,7 +197,8 @@ sealed unsafe class MetalGiCache(MetalContext ctx, MetalProbeGi probes, int capa
     /// <summary>
     /// The trace of this frame's listed cells, a threadgroup a cell through the indirect arguments, its hits shaded as the probe trace's.
     /// </summary>
-    void TraceCells(MetalCommandList cmd, (MetalProgram Program, GpuComputePipeline Pipeline) trace, (MTLBuffer Buffer, ulong Offset) constants)
+    void TraceCells(MetalCommandList cmd, (MetalProgram Program, GpuComputePipeline Pipeline) trace, (MTLBuffer Buffer, ulong Offset) constants,
+        Shadows.ShadowPass.SunMapLookup? sunMap)
     {
         var scene = probes.Scene;
         cmd.BindPipeline(trace.Pipeline);
@@ -194,6 +211,7 @@ sealed unsafe class MetalGiCache(MetalContext ctx, MetalProbeGi probes, int capa
         e.SetBuffer(_active, 0, 14);
         e.SetBuffer(_ring, 0, 17);
         probes.BindHitInputs(e, trace.Program);
+        if (sunMap is { } sm) trace.Program.BindSampled(e, 19, ctx.Sampled(new SampledTexture(_nearest, sm.Texture.View())));
         cmd.BindBindlessTable(new GpuProgram(trace.Program.Info.Index, trace.Program.Info), Frame.NativeShaders.BindlessSet, GpuBindPoint.Compute);
         cmd.UseResources(scene.Resident, scene.Resident.Length);
 
@@ -232,11 +250,11 @@ sealed unsafe class MetalGiCache(MetalContext ctx, MetalProbeGi probes, int capa
     /// <summary>
     /// The trace for the frame's options, made on first use.
     /// </summary>
-    (MetalProgram, GpuComputePipeline) Trace(bool relocate, bool clouds)
+    (MetalProgram, GpuComputePipeline) Trace(bool relocate, bool clouds, bool sunMap)
     {
-        if (_traces.TryGetValue((relocate, clouds), out var made)) return made;
+        if (_traces.TryGetValue((relocate, clouds, sunMap), out var made)) return made;
 
-        return _traces[(relocate, clouds)] = Pass(GiCacheShaders.Trace(relocate, clouds), "metal gi cache trace");
+        return _traces[(relocate, clouds, sunMap)] = Pass(GiCacheShaders.Trace(relocate, clouds, subgroup32: false, sunMap), "metal gi cache trace");
     }
 
     /// <summary>

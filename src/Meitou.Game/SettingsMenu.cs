@@ -982,7 +982,9 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
             "Ground parallax" or "Ground displacement (tessellation)" or "Ground trails" or "Ground normal maps" or "Ground blend" or WorldFrame.RockSmoothingSwitch
                 or WorldFrame.SimpleTerrainSwitch => "Terrain",
             "Foliage ranges" or "Foliage levels" or "Far impostors" or WorldFrame.GrassCoverSwitch or WorldFrame.NearTreeFadeSwitch
-                or "Interactive grass" => "Vegetation",
+                or "Interactive grass" or WorldFrame.ImpostorVegetationSwitch or WorldFrame.ImpostorRocksSwitch
+                or WorldFrame.ImpostorRuinsSwitch or WorldFrame.ImpostorDebrisSwitch
+                or WorldFrame.ImpostorResourcesSwitch => "Vegetation",
             WorldFrame.VolumetricHazeSwitch or "Night air" or "Night sky" or "Clouds" or "Cloud shadows" or "Cloud shadows in fog" or "High Altitude Clouds"
                 or "Fog" or "Lit dust" or WorldFrame.WetWorldSwitch => "Sky & weather",
             "Tone map and grade" or "Adaptive exposure" or "Night grading" or "Dithering" => "Colour",
@@ -1196,7 +1198,9 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
             WorldFrame.LargeFoliageRangeSlider or WorldFrame.MediumFoliageRangeSlider
                 or WorldFrame.SmallFoliageRangeSlider => SwitchOn("Foliage ranges"),
             WorldFrame.ImpostorDistanceSlider or WorldFrame.LargeImpostorDistanceSlider
-                or WorldFrame.ImpostorBudgetSlider => SwitchOn("Far impostors"),
+                or WorldFrame.ImpostorBudgetSlider or WorldFrame.ImpostorVegetationSwitch or WorldFrame.ImpostorRocksSwitch
+                or WorldFrame.ImpostorRuinsSwitch or WorldFrame.ImpostorDebrisSwitch
+                or WorldFrame.ImpostorResourcesSwitch => SwitchOn("Far impostors"),
             WorldFrame.NearTreeFadeDistanceSlider => SwitchOn(WorldFrame.NearTreeFadeSwitch),
             WorldFrame.MaterialHairSwitch or WorldFrame.MaterialClothSwitch or WorldFrame.MaterialSkinSwitch or WorldFrame.MaterialEyesSwitch
                 or WorldFrame.MaterialMetalSwitch or WorldFrame.MaterialBeadsSwitch => SwitchOn("Advanced materials"),
@@ -2459,6 +2463,7 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
         TutorialsChanged?.Invoke(true);
         Config.HoverOutline = true;
         Config.HighlightReach = Simulation.Player.PlayerSeat.DefaultHighlightReach;
+        Config.HighlightToggles = false;
         Config.BuildingOutline = true;
         Player.BuildingSelection.DeselectBuildings = Config.DeselectBuildings = true;
         Player.BoxSelectInspects = Config.BoxSelectInspects = true;
@@ -2679,7 +2684,7 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
         bool host = Player.HostMenu.Offered;
         bool local = Player.Frontend.CanUseLocalSaves();
         bool restart = Player.Frontend.CanRestart;
-        int rows = (local ? 5 : 2) + (host ? 2 : 0) + (restart ? 1 : 0);
+        int rows = (local ? 6 : 3) + (host ? 2 : 0) + (restart ? 1 : 0);
         float step = Math.Min(38, (FooterTop - TitleTop - Pages.Length * 26 - 24) / rows);
         float rowH = step - 4;
         float baseY = FooterTop - step * rows - 12;
@@ -2700,6 +2705,12 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
                 Player.Frontend.HandleFrontendAction(new("menu", "LoadGameButton", "load-menu"));
             }, interactive: interactive);
         }
+
+        Canvas.SidebarAction("Replays", Canvas.R(10, Row(next++), SidebarWidth - 20, rowH), () =>
+        {
+            Visible = false;
+            Player.OpenReplays?.Invoke();
+        }, interactive: interactive);
 
         if (host)
         {

@@ -241,6 +241,15 @@ sealed class GroundTrails(GameHost host)
     }
 
     /// <summary>
+    /// Clears pressed ground trails and walker tracking (e.g. on replay seek/rewind).
+    /// </summary>
+    internal void Reset()
+    {
+        host.Gpu?.Trails?.Clear();
+        _walkers.Clear();
+    }
+
+    /// <summary>
     /// A mod's mark in the ground under <paramref name="at"/> (<see cref="Modding.ModContext.PressGround"/>), made as a character's is
     /// (<see cref="Press"/>); false when it was not. The mods' frame comes after <see cref="UpdateTrails"/> and before the marks are drawn.
     /// </summary>

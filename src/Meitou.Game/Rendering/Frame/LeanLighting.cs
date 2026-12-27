@@ -47,6 +47,12 @@ internal enum LightingMode
     /// the runtime dispatch. Changes the picture.
     /// </summary>
     SimpleShadows = 32,
+
+    /// <summary>
+    /// Traced sun is active with Meitou shadows (<c>SHADOW_TRACED_SUN</c>): zero shadow cascades are drawn, so <c>msCascade</c>/<c>msCascades</c>
+    /// are omitted while <c>msVolumeSurface</c>, <c>msTerrain</c> and <c>msLandmark</c> stay intact.
+    /// </summary>
+    TracedSun = 64,
 }
 
 /// <summary>
@@ -91,6 +97,11 @@ public static class LeanLighting
     public static bool NoWetWorld { get; internal set; }
 
     /// <summary>
+    /// Traced sun is active with Meitou shadows: zero shadow cascades are drawn (<c>SHADOW_TRACED_SUN</c>).
+    /// </summary>
+    public static bool TracedSun { get; internal set; }
+
+    /// <summary>
     /// The lighting mode for this frame's colour programs that include wet-world rain drops (objects and foliage).
     /// </summary>
     internal static LightingMode Mode => ModeFor(usesWetWorld: true);
@@ -103,6 +114,7 @@ public static class LeanLighting
     {
         LightingMode mode = Active ? LightingMode.Lean : (ProbesIdle && !NoProbes ? LightingMode.NoProbes : LightingMode.Full);
         if (!Active && ShadowMeitou is { } meitou) mode |= meitou ? LightingMode.MeitouShadows : LightingMode.FaithfulShadows;
+        if (!Active && TracedSun && ShadowMeitou == true) mode |= LightingMode.TracedSun;
         if (!Active && SimpleShadows) mode |= LightingMode.SimpleShadows;
         if (usesWetWorld && NoWetWorld) mode |= LightingMode.NoWetWorld;
         return mode;
@@ -157,6 +169,7 @@ public static class LeanLighting
         {
             if ((mode & LightingMode.MeitouShadows) != 0) defines.Append("#define SHADOW_MEITOU\n");
             else if ((mode & LightingMode.FaithfulShadows) != 0) defines.Append("#define SHADOW_FAITHFUL\n");
+            if ((mode & LightingMode.TracedSun) != 0) defines.Append("#define SHADOW_TRACED_SUN\n");
             if ((mode & LightingMode.SimpleShadows) != 0) defines.Append("#define SHADOW_SIMPLE\n");
         }
         if ((mode & LightingMode.NoWetWorld) != 0) defines.Append("#define NO_WET_WORLD\n");
@@ -179,6 +192,7 @@ public static class LeanLighting
         {
             if ((mode & LightingMode.MeitouShadows) != 0) suffix.Append(" meitou-shadows");
             else if ((mode & LightingMode.FaithfulShadows) != 0) suffix.Append(" faithful-shadows");
+            if ((mode & LightingMode.TracedSun) != 0) suffix.Append(" traced-sun");
             if ((mode & LightingMode.SimpleShadows) != 0) suffix.Append(" simple-filter");
         }
         if ((mode & LightingMode.NoWetWorld) != 0) suffix.Append(" no-wet");

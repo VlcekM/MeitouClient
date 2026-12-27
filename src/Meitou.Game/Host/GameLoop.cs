@@ -221,10 +221,6 @@ sealed class GameLoop(GameHost host)
     /// </summary>
     bool _panelDrag, _shiftDown, _profilerClick, _debugMenuClick;
     /// <summary>
-    /// The highlight key (Alt) is held, as of the last control tick.
-    /// </summary>
-    bool _highlightHeld;
-    /// <summary>
     /// The window has the focus: the highlight shows only then.
     /// </summary>
     bool _windowFocused = true;
@@ -934,7 +930,7 @@ sealed class GameLoop(GameHost host)
             _windowFocused = focused;
             if (!focused)
             {
-                _highlightHeld = false;
+                host.Player.Highlight.CancelHold();
                 host.Input.CancelSharedPress();
                 host.Session.Input.ReleaseAll();
                 ReleaseOrbitLock(_mice.FirstOrDefault());
@@ -956,12 +952,11 @@ sealed class GameLoop(GameHost host)
     }
 
     /// <summary>
-    /// After each control tick, its actions: the highlight key, Esc, the settings, screenshot, statistics, quicksave and quickload, floor and
+    /// After each control tick, its actions: Esc, the settings, screenshot, statistics, quicksave and quickload, floor and
     /// profiler keys, and a camera input taking the camera back from the tour or the cinema.
     /// </summary>
     void OnTicked(ActionState actions)
     {
-        _highlightHeld = host.Input.HighlightHeld();
         // The duel is for filming: Esc must not close it. The terrain sandbox has no game menu: Esc opens the settings (close the window to leave).
         if (actions.Pressed(InputAction.Quit) && host.GameOptions.TerrainSandbox is not null)
         {
@@ -1072,7 +1067,7 @@ sealed class GameLoop(GameHost host)
     /// <summary>
     /// Whether a text field takes the keys (the settings panel, the debug menu's field, the dev console, an edited UI field).
     /// </summary>
-    bool TextFieldFocused() => _panel?.Modal == true || host.DebugMenu.DebugMenuOpen && host.DebugMenu.DebugMenuTakesText
+    bool TextFieldFocused() => _panel?.Modal == true || host.ReplaysDialog.IsTyping || host.DebugMenu.DebugMenuOpen && host.DebugMenu.DebugMenuTakesText
         || host.DevConsoleHost.ConsoleOpen || host.Player.UiEditing;
 
     /// <summary>
@@ -1141,6 +1136,7 @@ sealed class GameLoop(GameHost host)
         else if (host.Sandbox.SandboxPicker is { Open: true }) host.Sandbox.SandboxPicker.TextInput(value);
         else if (host.DebugMenu.DebugMenuOpen && host.DebugMenu.DebugMenuTakesText) host.DebugMenu.DebugMenuText(value);
         else if (_photo.TextInput(value)) { }   // a preset's name being typed
+        else if (host.ReplaysDialog.TextInput(value)) { }
         else host.Player.UiText(value);
     }
 
@@ -1157,6 +1153,7 @@ sealed class GameLoop(GameHost host)
         host.Player.HeldModifiers = InputBindings.Modifiers(CtrlDown(keyboard), _shiftDown, AltDown(keyboard));
         if (k == SilkKey.Enter && (keyboard.IsKeyPressed(SilkKey.AltLeft) || keyboard.IsKeyPressed(SilkKey.AltRight)))
         {
+            host.Player.Highlight.CancelHold(stillHeld: true);
             ToggleFullScreen();
             return;
         }
@@ -1190,6 +1187,11 @@ sealed class GameLoop(GameHost host)
             return true;
         }
         host.Player.UiVisible = PanelLive() && !host.GameOptions.NoPopulation;
+        if (host.ReplaysDialog.IsOpen)
+        {
+            if (ModalKeyOf(k) is { } replayDialogKey) host.ReplaysDialog.KeyDown(replayDialogKey, k == SilkKey.Escape);
+            return true;
+        }
         if (_panel?.Modal == true)
         {
             if (ModalKeyOf(k) is { } settingsKey)
@@ -1281,6 +1283,26 @@ sealed class GameLoop(GameHost host)
 
         // toggle_bar (F7, rebindable) hides the game's interface.
         if (KeyMap.Map(k) is { } hideKey && !host.Player.UiEditing && host.Input.ToggleInterface(hideKey, held)) return true;
+
+        if (KeyMap.Map(k) is { } replayKey && !host.Player.UiEditing)
+        {
+            if (host.Session.Bindings.Matches(InputAction.ToggleReplayMode, replayKey, held))
+            {
+                host.Replays.ToggleReplayMode();
+                return true;
+            }
+            if (host.Session.Bindings.Matches(InputAction.ToggleReplayRecord, replayKey, held))
+            {
+                host.Replays.ToggleRecording();
+                return true;
+            }
+            if (host.Session.Bindings.Matches(InputAction.SaveInstantReplay, replayKey, held))
+            {
+                host.Replays.SaveInstantReplay();
+                return true;
+            }
+            if (host.Replays.InReplay && host.Replays.Bar.KeyDown(host, replayKey)) return true;
+        }
 
         // Only in the free camera: elsewhere Ctrl+C and Ctrl+V keep their own meaning, and so do they in a focused edit box.
         if (k is SilkKey.C or SilkKey.V && host.Session.Camera.IsFree && !host.Player.UiEditing && CtrlDown(keyboard))
@@ -1451,15 +1473,18 @@ sealed class GameLoop(GameHost host)
         mouse.Scroll += (m, wheel) =>
         {
             if (host.Transitions.Covered || PanelLive() && _panel?.Scroll(wheel.Y) == true) return;
+            var wheelAt = Pixels(_orbitAnchor ?? m.Position);
+            if (host.ReplaysDialog.Wheel(wheelAt, wheel.Y)) return;
+            if (host.Replays.Bar.Wheel(wheelAt, wheel.Y)) return;
             if (_photo.Active)
             {
                 // Over the panel the wheel steps the setting under it; over the picture it zooms, or sets the fly speed with Alt.
-                if (!_photo.Panel.Wheel(Pixels(_orbitAnchor ?? m.Position), wheel.Y))
+                if (!_photo.Panel.Wheel(wheelAt, wheel.Y))
                     _photo.Wheel(wheel.Y, Held(SilkKey.AltLeft, SilkKey.AltRight));
                 return;
             }
 
-            var at = Pixels(_orbitAnchor ?? m.Position);
+            var at = wheelAt;
             // The debug menu takes the wheel over its panel while it is open; elsewhere the wheel zooms the camera as usual.
             if (PanelLive() && _overlay is not null && host.DebugMenu.DebugMenuOpen && host.DebugMenu.DebugMenuContains(at))
             {
@@ -1478,6 +1503,12 @@ sealed class GameLoop(GameHost host)
     void PointerDown(EngineButton? physical, Vector2 at)
     {
         if (physical is { } down) host.Session.Input.SetPointer(down, true);
+        if (host.ReplaysDialog.IsOpen)
+        {
+            host.ReplaysDialog.MouseDown(at, back: physical == EngineButton.Right);
+            return;
+        }
+        if (host.Replays.Bar.MouseDown(at, back: physical == EngineButton.Right)) return;
         if (_photo.Active)
         {
             PhotoPointerDown(physical, at);
@@ -1615,6 +1646,12 @@ sealed class GameLoop(GameHost host)
     void PointerUp(EngineButton? physical, Vector2 at)
     {
         if (physical is { } up) host.Session.Input.SetPointer(up, false);
+        if (host.ReplaysDialog.IsOpen)
+        {
+            host.ReplaysDialog.MouseUp(at, physical);
+            return;
+        }
+        if (host.Replays.Bar.MouseUp(at, physical)) return;
         if (_photo.Active)
         {
             _photo.Panel.MouseUp(at, physical);
@@ -1661,6 +1698,16 @@ sealed class GameLoop(GameHost host)
         {
             _lastMouse = p;
             host.Loader.Screen?.PointerMove(Pixels(p));
+            return;
+        }
+        if (host.ReplaysDialog.MouseMove(Pixels(p)))
+        {
+            _lastMouse = p;
+            return;
+        }
+        if (!host.Input.OrbitHeld() && host.Replays.Bar.MouseMove(Pixels(p)))
+        {
+            _lastMouse = p;
             return;
         }
         if (PanelLive() && _panel?.MouseMove(Pixels(p)) == true || _panelDrag)
@@ -1827,8 +1874,11 @@ sealed class GameLoop(GameHost host)
         // however slowly the frames are drawn and saved); otherwise the real time.
         double frameDt = _cinema.Recording ? _cinema.FrameTime(dt) : dt;
         // The duel starts a lap when a flight starts (played or recorded), so every take begins with the fight's first frame, and when its lap is
-        // over.
-        host.Duel.DuelFrame(_cinema.Playing && !_cinemaWasPlaying || _cinema.Recording && !_cinemaWasRecording);
+        // over. Replays also sync their start/stop with Cinema flights and PNG sequence takes.
+        bool cinemaStarted = _cinema.Playing && !_cinemaWasPlaying || _cinema.Recording && !_cinemaWasRecording;
+        host.Duel.DuelFrame(cinemaStarted);
+        if (cinemaStarted) host.Replays.SyncCinemaStart(_cinema.Recording);
+        if (!_cinema.Recording && _cinemaWasRecording) host.Replays.SyncCinemaRecordingEnd();
         host.Battle.BattleFrame();
         (_cinemaWasPlaying, _cinemaWasRecording) = (_cinema.Playing, _cinema.Recording);
         if (!host.PlayBench.PlayBenchFrame(dt, host.DebugMenu.Profiler)) _quit = true;
@@ -1842,7 +1892,7 @@ sealed class GameLoop(GameHost host)
     void AdvanceWorld(double frameDt)
     {
         long a0 = Stopwatch.GetTimestamp();
-        if (_panel?.Modal == true)
+        if (_panel?.Modal == true || host.ReplaysDialog.IsOpen)
         {
             host.Input.CancelSharedPress();
             foreach (var key in Enum.GetValues<EngineKey>()) host.Session.Input.SetKey(key, false);
@@ -1852,7 +1902,8 @@ sealed class GameLoop(GameHost host)
         // Edge scrolling (the game's default): the pointer at the edge of the window pans the camera, unless something else has the pointer.
         host.Session.Camera.Settings.EdgeScroll = host.Config.EdgeScroll != false;
         bool edgeOff = !host.Session.Camera.Settings.EdgeScroll || host.Transitions.Covered || host.TitleScreen.TitleVisible
-            || _panel?.Modal == true || host.AgentChannel.InterfaceHidden || _cinemaHolds || _cinema.EditorVisible || _orbitAnchor is not null;
+            || _panel?.Modal == true || host.ReplaysDialog.IsOpen || host.AgentChannel.InterfaceHidden || _cinemaHolds || _cinema.EditorVisible
+            || _orbitAnchor is not null;
         host.Session.Camera.Strategy.EdgePointer = edgeOff ? null : _window is null ? null : WindowPointer.InWindow(_window);
         host.CameraSync.UpdateCameraLeash(_cinemaHolds || _tour.Active);
         if (host.LocalWorld is { } world)
@@ -1986,7 +2037,7 @@ sealed class GameLoop(GameHost host)
         StepControlPointer();
         // Rotation over (or focus/modal took the window): release the locked pointer back to its prior cursor mode before its position is read
         // (while still locked, GLFW reports its virtual position). The next move starts afresh.
-        if (_orbitAnchor is not null && (!host.Input.MouseLook() || !_windowFocused || _panel?.Modal == true || host.Transitions.Covered))
+        if (_orbitAnchor is not null && (!host.Input.MouseLook() || !_windowFocused || _panel?.Modal == true || host.ReplaysDialog.IsOpen || host.Transitions.Covered))
             ReleaseOrbitLock(pointerMouse);
         host.Player.PointerPanel.Orbiting = _orbitAnchor is not null;
         var pointerAt = _headless ? host.DevConsoleHost.HeadlessMouse ?? Vector2.Zero : pointerMouse is null ? Vector2.Zero
@@ -1997,7 +2048,7 @@ sealed class GameLoop(GameHost host)
         host.ScreenshotRequested = host.Player.GateScreenshot(host.ScreenshotRequested);
         bool highlighting = Highlight(takeFile);
         bool pointerWorld = (pointerMouse is not null || _headless && host.DevConsoleHost.HeadlessMouse is not null) && !host.Transitions.Covered
-            && !host.GameOptions.NoPopulation
+            && !host.GameOptions.NoPopulation && !host.ReplaysDialog.IsOpen && !host.Replays.Bar.Contains(pointerAt)
             && !(PanelLive() && _panel?.Contains(pointerAt) == true) && !_cinema.Contains(pointerAt);
         // Photo mode flies the free camera too, but its panel is worked with the pointer: hidden only while the view is turned or the panel is.
         bool freeLook = pointerWorld && host.Session.Camera.IsFree && !host.Player.ModalOpen
@@ -2085,8 +2136,10 @@ sealed class GameLoop(GameHost host)
     /// </summary>
     bool Highlight(string? takeFile)
     {
-        bool highlighting = _highlightHeld && _windowFocused && !host.Transitions.Covered && !host.Session.Camera.IsFree &&
+        if (host.TitleScreen.TitleVisible) host.Player.Highlight.Reset();
+        bool allowed = _windowFocused && !host.Transitions.Covered && !host.TitleScreen.TitleVisible && !host.Session.Camera.IsFree &&
             _panel?.Modal != true && !host.AgentChannel.InterfaceHidden && !_cinema.Clean && !_cinemaHolds && !_cinema.EditorVisible;
+        bool highlighting = host.Player.Highlight.Update(host.Input.HighlightHeld(), host.Config.HighlightToggles, allowed);
         if (host.Gpu.Objects is { } signObjects) signObjects.HighlightSigns = highlighting;
         host.Session.HighlightCentre = highlighting && host.Config.HoverOutline ? host.Camera.Target : null;   // the outline colours' talk facts
         host.Session.HighlightReach = host.Config.HighlightReach;
@@ -2367,6 +2420,10 @@ sealed class GameLoop(GameHost host)
         if (characterBoxes && _overlay is not null && !host.GameOptions.NoPopulation)
             host.Characters.DrawMarkers(_overlay, size.X, size.Y);
 
+        // Before the interface, so windows and the map cover the rings.
+        if (worldDebug && _overlay is not null && host.DebugOverlays.RouteChecks && host.LocalWorld is { } world)
+            DebugOverlays.DrawRouteChecks(_overlay, world, host.Camera, size.X, size.Y);
+
         StageClock.UiPart(StageClock.UiMarkers);
         DrawHud(size, ui, covered, take);
         // The debug overlays are left out of saved pictures: the statistics at the top left, the key list below them, the profiler.
@@ -2385,6 +2442,13 @@ sealed class GameLoop(GameHost host)
         if (_overlay is not null && !covered && _photo.Active)
         {
             _photo.Panel.Draw(_overlay, size.X, size.Y, shot || take || feedbackShot);
+            _overlay.Flush(size.X, size.Y);
+        }
+        if (_overlay is not null && !covered)
+        {
+            host.Replays.Bar.Draw(host, _overlay, size.X, size.Y, shot || take || feedbackShot || _cinema.Clean);
+            if (host.ReplaysDialog.IsOpen && !shot && !take && !feedbackShot)
+                host.ReplaysDialog.Draw(_overlay, size.X, size.Y);
             _overlay.Flush(size.X, size.Y);
         }
         // The character boxes and paths (F11's tickboxes, also F10's Overlays rows), on top of everything; both stay once ticked, with the statistics
@@ -2648,10 +2712,11 @@ sealed class GameLoop(GameHost host)
             var captured = FramebufferCapture.ReadPicture(_display.Context, picture, size.X, size.Y, topDown: topDown);
             host.FeedbackCapture.FeedbackCaptured(captured, size.X, size.Y);
         }
-        if (host.Saves.SaveScreenshotRequested)
+        if (host.Saves.SaveScreenshotRequested || host.Replays.ThumbnailRequested)
         {
             var worldPixels = FramebufferCapture.ReadPicture(_display.Context, worldBackbuffer, size.X, size.Y, topDown: false);
-            host.Saves.CompleteSaveScreenshot(worldPixels, size.X, size.Y);
+            if (host.Saves.SaveScreenshotRequested) host.Saves.CompleteSaveScreenshot(worldPixels, size.X, size.Y);
+            if (host.Replays.ThumbnailRequested) host.Replays.CompleteThumbnail(worldPixels, size.X, size.Y);
         }
     }
 

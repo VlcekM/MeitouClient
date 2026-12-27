@@ -79,6 +79,50 @@ sealed partial class BloodDecals(GameHost host)
     bool _bloodWasOn;
 
     /// <summary>
+    /// Last <see cref="Host.Replays.ReplaySession.SeekGeneration"/> synchronized with the effect pools.
+    /// </summary>
+    int _replaySeekGen;
+
+    /// <summary>
+    /// Persistent blood mark count last rebuilt into <see cref="DecalStore"/> during replay scrubbing (-1: unbuilt).
+    /// </summary>
+    int _lastRebuiltBloodCount = -1;
+
+    /// <summary>
+    /// Whether a deferred replay blood rebuild is waiting for the scrub throttle or slider release.
+    /// </summary>
+    bool _bloodRebuildPending;
+
+    /// <summary>
+    /// Timestamp (<see cref="Environment.TickCount64"/>) of the last replay blood decal rebuild during an active slider drag.
+    /// </summary>
+    long _lastBloodRebuildMs;
+
+    /// <summary>
+    /// Minimum milliseconds between full GPU terrain-decal rebuilds while the user is actively dragging a replay slider.
+    /// </summary>
+    const long ScrubBloodThrottleMs = 120;
+
+    /// <summary>
+    /// Reusable scratch buffer for rebuilding persistent blood marks on a replay seek.
+    /// </summary>
+    readonly List<(long Tick, BloodMark Mark)> _replayBloodScratch = [];
+
+    /// <summary>
+    /// Live world blood state stashed while temporarily inside live-rewind Replay Mode so returning to live restores decals and gear blood untouched.
+    /// </summary>
+    LiveBloodStash? _liveStash;
+
+    /// <summary>
+    /// Snapshot of live-world blood decals and weapon/gear stains stashed across live rewind.
+    /// </summary>
+    sealed record LiveBloodStash(
+        List<TerrainDecal> TerrainDecals,
+        List<SurfaceBloodDecal> SurfaceDecals,
+        List<(long Key, float Amount, float Wet, Vector3 Colour, bool Back)> WeaponBlood,
+        List<(long Key, float[] Levels)> WornStains);
+
+    /// <summary>
     /// Whether the blood prints want footfalls this frame: the switch is on and there is blood on the terrain to step in.
     /// </summary>
     internal bool WantsFootfalls => _footprints.Wanted(DecalStore);
@@ -166,9 +210,34 @@ sealed partial class BloodDecals(GameHost host)
     internal void UpdateBlood()
     {
         float tick = (float)host.Session.Simulation.TickSeconds;
-        UpdateBlockSparks();
         bool bloodOn = BloodEnabled;
         if (bloodOn && DecalStore is null && _context is not null) EnsureDecals(_context);
+
+        // Handle replay seek/rewind resets BEFORE draining events or early returns so bursts, sparks, debris, trails, floaters and blood always rewind.
+        if (host.Session is Host.Replays.ReplaySession replay)
+        {
+            if (_bloodFor != replay.Epoch)
+            {
+                BloodForNewWorld(null);
+                ClearTransientEffects();
+                _replaySeekGen = replay.SeekGeneration;
+                _lastRebuiltBloodCount = -1;
+                _bloodRebuildPending = false;
+                if (replay.CurrentFrame > 0) RebuildReplayBlood(replay, tick, bloodOn);
+            }
+            else if (_replaySeekGen != replay.SeekGeneration)
+            {
+                _replaySeekGen = replay.SeekGeneration;
+                ClearTransientEffects();
+                int targetBlood = replay.BloodCountUpTo(replay.CurrentFrame);
+                if (targetBlood != _lastRebuiltBloodCount) _bloodRebuildPending = true;
+            }
+
+            if (_bloodRebuildPending && (!replay.IsScrubbing || Environment.TickCount64 - _lastBloodRebuildMs >= ScrubBloodThrottleMs))
+                RebuildReplayBlood(replay, tick, bloodOn);
+        }
+
+        UpdateBlockSparks();
         if (!bloodOn && _bloodWasOn)
         {
             DecalStore?.Clear();
@@ -191,35 +260,13 @@ sealed partial class BloodDecals(GameHost host)
         host.Session.Events.Want(EventStreams.Blood, true);
         while (host.Session.Events.TryTakeBloodMark(out var m))
         {
-            if (bloodOn && m.Kind == BloodMarkKind.Splash && m.Attacker is { } attacker && host.Gpu.Characters is { } crowd)
-                crowd.WeaponHit(host.Characters.DrawKey(attacker), m.Colour, m.Amount);
             if (m.Kind == BloodMarkKind.Explosion)
             {
                 host.Debris.Burst(m);
                 continue;
             }
-            if (!bloodOn || DecalStore is not { } store) continue;
-            uint opaque = 0xFF000000 | Abgr(m.Colour);
-            long who = (long)(uint)m.Who.Slot << 32 | (uint)m.Who.Generation;
-            if (host.Gpu.Decals is { Surfaces: true } surfaces)
-                SurfaceMark(surfaces, m, who, opaque, tick);   // the walls, floors and objects too, upper floors included
-            if (m.Position.Y > host.Gpu.Terrain.HeightAt(m.Position.X, m.Position.Z) + BloodAboveGround) continue;
-            switch (m.Kind)
-            {
-                case BloodMarkKind.Pool:
-                    store.Bleed(who, m.Position, m.Amount, tick, opaque, BloodRandom);
-                    break;
-                case BloodMarkKind.Smear:
-                    store.Add(TerrainDecalType.Smear, m.Position, m.Direction, 0.2f, (uint)(Math.Clamp(m.Amount, 0, 1) * 255) << 24 | Abgr(m.Colour),
-                        TerrainDecalStore.NewLife, BloodRandom);
-                    break;
-                case BloodMarkKind.Drip:
-                    store.Add(TerrainDecalType.Pool, m.Position, m.Direction, m.Amount, opaque, TerrainDecalStore.NewLife, BloodRandom);
-                    break;
-                case BloodMarkKind.Splash:
-                    store.Add(TerrainDecalType.Splash, m.Position, m.Direction, m.Amount, opaque, TerrainDecalStore.NewLife, BloodRandom);
-                    break;
-            }
+
+            ApplyPersistentMark(in m, tick, bloodOn, BloodRandom);
         }
 
         RetryPendingWeapons();
@@ -238,24 +285,177 @@ sealed partial class BloodDecals(GameHost host)
     }
 
     /// <summary>
+    /// Applies one non-explosion blood mark to weapon blood, surface decals, and terrain decals using <paramref name="random"/>.
+    /// </summary>
+    void ApplyPersistentMark(in BloodMark m, float tick, bool bloodOn, Random random)
+    {
+        if (bloodOn && m.Kind == BloodMarkKind.Splash && m.Attacker is { } attacker && host.Gpu.Characters is { } crowd)
+            crowd.WeaponHit(host.Characters.DrawKey(attacker), m.Colour, m.Amount);
+
+        if (!bloodOn || DecalStore is not { } store) return;
+
+        uint opaque = 0xFF000000 | Abgr(m.Colour);
+        long who = (long)(uint)m.Who.Slot << 32 | (uint)m.Who.Generation;
+        if (host.Gpu.Decals is { Surfaces: true } surfaces)
+            SurfaceMark(surfaces, m, who, opaque, tick, random);   // the walls, floors and objects too, upper floors included
+        if (m.Position.Y > host.Gpu.Terrain.HeightAt(m.Position.X, m.Position.Z) + BloodAboveGround) return;
+        switch (m.Kind)
+        {
+            case BloodMarkKind.Pool:
+                store.Bleed(who, m.Position, m.Amount, tick, opaque, random);
+                break;
+            case BloodMarkKind.Smear:
+                store.Add(TerrainDecalType.Smear, m.Position, m.Direction, 0.2f, (uint)(Math.Clamp(m.Amount, 0, 1) * 255) << 24 | Abgr(m.Colour),
+                    TerrainDecalStore.NewLife, random);
+                break;
+            case BloodMarkKind.Drip:
+                store.Add(TerrainDecalType.Pool, m.Position, m.Direction, m.Amount, opaque, TerrainDecalStore.NewLife, random);
+                break;
+            case BloodMarkKind.Splash:
+                store.Add(TerrainDecalType.Splash, m.Position, m.Direction, m.Amount, opaque, TerrainDecalStore.NewLife, random);
+                break;
+        }
+    }
+
+    /// <summary>
+    /// Stashes the live world's blood decals and weapon/gear stains before entering live-rewind Replay Mode.
+    /// </summary>
+    internal void StashLiveBlood()
+    {
+        var terrain = DecalStore is { } store ? store.All.ToList() : [];
+        var surfaces = host.Gpu?.Decals is { } decals ? decals.SavedSurfaces.ToList() : [];
+        var weapons = host.Gpu?.Characters?.WeaponBloodNow() ?? [];
+        var worn = host.Gpu?.Characters?.WornStainNow() ?? [];
+        _liveStash = new LiveBloodStash(terrain, surfaces, weapons, worn);
+    }
+
+    /// <summary>
+    /// Anchors blood tracking onto a newly entered live-rewind <paramref name="replay"/> starting at the live edge so existing decals remain
+    /// intact until the player scrubs or steps backward.
+    /// </summary>
+    internal void BeginLiveRewind(Host.Replays.ReplaySession replay)
+    {
+        _bloodFor = replay.Epoch;
+        _sparksFor = replay.Epoch;
+        _replaySeekGen = replay.SeekGeneration;
+        _lastRebuiltBloodCount = -1;
+        _bloodRebuildPending = false;
+        _bloodTick = replay.CommandTick;
+        _debrisClock = replay.ShownTickPosition;
+        replay.Events.Want(EventStreams.Blood, true);
+        replay.Events.Want(EventStreams.Sparks, true);
+    }
+
+    /// <summary>
+    /// Clears transient replay effects and restores the stashed live-world blood decals and weapon/gear stains when leaving live-rewind Replay Mode.
+    /// </summary>
+    internal void RestoreLiveBlood(Host.ClientSession live)
+    {
+        ClearTransientEffects();
+        _bloodFor = live.Epoch;
+        _sparksFor = live.Epoch;
+        _lastRebuiltBloodCount = -1;
+        _bloodRebuildPending = false;
+        _bloodTick = live.CommandTick;
+        _debrisClock = live.ShownTickPosition;
+
+        var stash = _liveStash;
+        _liveStash = null;
+        if (stash is null) return;
+
+        DecalStore?.Clear();
+        host.Gpu?.Decals?.ClearSurfaces();
+        host.Gpu?.Characters?.ClearGearBlood();
+
+        if (DecalStore is { } store && stash.TerrainDecals.Count > 0) store.Load(stash.TerrainDecals);
+        if (host.Gpu?.Decals is { } decals && stash.SurfaceDecals.Count > 0) decals.LoadSurfaces(stash.SurfaceDecals);
+        if (host.Gpu?.Characters is { } crowd)
+        {
+            foreach (var w in stash.WeaponBlood) crowd.RestoreWeaponBlood(w.Key, w.Amount, w.Wet, w.Colour, w.Back);
+            foreach (var s in stash.WornStains) crowd.RestoreWornStain(s.Key, s.Levels);
+        }
+    }
+
+    /// <summary>
+    /// Clears all transient visual effect pools (particle bursts, sparks, debris, bolt tracers, ground trails, splashes, footprints, floaters).
+    /// </summary>
+    internal void ClearTransientEffects()
+    {
+        host.Gpu?.Particles?.ClearBursts();
+        host.Debris.ResetTransient();
+        host.Trails.Reset();
+        host.Splashes.Reset();
+        host.Player.DamageFloaters.Floaters.Clear();
+        _footprints.Clear();
+        host.Gpu?.Decals?.ClearFootprints();
+    }
+
+    /// <summary>
+    /// Clears persistent ground, surface, and weapon blood and deterministically replays all recorded blood marks up to
+    /// <paramref name="replay"/>'s current frame so blood matches the exact playhead timestamp after any rewind or jump.
+    /// </summary>
+    void RebuildReplayBlood(Host.Replays.ReplaySession replay, float tick, bool bloodOn)
+    {
+        _bloodRebuildPending = false;
+        _lastBloodRebuildMs = Environment.TickCount64;
+        DecalStore?.Clear();
+        host.Gpu?.Decals?.ClearSurfaces();
+        host.Gpu?.Characters?.ClearGearBlood();
+        _bloodTick = replay.CommandTick;
+        _debrisClock = replay.ShownTickPosition;
+        if (!bloodOn)
+        {
+            _lastRebuiltBloodCount = 0;
+            return;
+        }
+
+        replay.CopyBloodUpTo(replay.CurrentFrame, _replayBloodScratch);
+        _lastRebuiltBloodCount = _replayBloodScratch.Count;
+        if (_replayBloodScratch.Count == 0) return;
+
+        var deterministic = new Random(unchecked((int)replay.Metadata.StartTick ^ 0x51A7));
+        long lastTick = _replayBloodScratch[0].Tick;
+        for (int i = 0; i < _replayBloodScratch.Count; i++)
+        {
+            var (markTick, mark) = _replayBloodScratch[i];
+            if (markTick > lastTick && DecalStore is { } store && host.Gpu?.Decals is { } decals)
+            {
+                float dt = (markTick - lastTick) * tick;
+                store.Age(dt, decals.Drawn);
+                decals.AgeSurfaces(dt);
+                lastTick = markTick;
+            }
+
+            ApplyPersistentMark(in mark, tick, bloodOn: true, deterministic);
+        }
+
+        if (replay.CommandTick > lastTick && DecalStore is { } finalStore && host.Gpu?.Decals is { } finalDecals)
+        {
+            float dt = (replay.CommandTick - lastTick) * tick;
+            finalStore.Age(dt, finalDecals.Drawn);
+            finalDecals.AgeSurfaces(dt);
+        }
+    }
+
+    /// <summary>
     /// One mark as the <c>bloodsurfaces</c> switch's decals (<see cref="TerrainDecalRenderer.Surfaces"/>); the same marks and sizes as the terrain's.
     /// </summary>
-    void SurfaceMark(TerrainDecalRenderer surfaces, BloodMark m, long who, uint opaque, float tick)
+    void SurfaceMark(TerrainDecalRenderer surfaces, BloodMark m, long who, uint opaque, float tick, Random random)
     {
         switch (m.Kind)
         {
             case BloodMarkKind.Pool:
-                surfaces.BleedSurface(who, m.Position, m.Amount, tick, opaque, BloodRandom);
+                surfaces.BleedSurface(who, m.Position, m.Amount, tick, opaque, random);
                 break;
             case BloodMarkKind.Smear:
                 surfaces.AddSurface(TerrainDecalType.Smear, m.Position, m.Direction, 0.2f,
-                    (uint)(Math.Clamp(m.Amount, 0, 1) * 255) << 24 | Abgr(m.Colour), BloodRandom);
+                    (uint)(Math.Clamp(m.Amount, 0, 1) * 255) << 24 | Abgr(m.Colour), random);
                 break;
             case BloodMarkKind.Drip:
-                surfaces.AddSurface(TerrainDecalType.Pool, m.Position, m.Direction, m.Amount, opaque, BloodRandom);
+                surfaces.AddSurface(TerrainDecalType.Pool, m.Position, m.Direction, m.Amount, opaque, random);
                 break;
             case BloodMarkKind.Splash:
-                surfaces.AddSurface(TerrainDecalType.Splash, m.Position, m.Direction, m.Amount, opaque, BloodRandom);
+                surfaces.AddSurface(TerrainDecalType.Splash, m.Position, m.Direction, m.Amount, opaque, random);
                 break;
         }
     }

@@ -1081,7 +1081,7 @@ public sealed partial class FirstAidSystem(GameConstants constants, BodyOptions 
     AiSystem? _ai;
 
     /// <summary>
-    /// A server's Medic goal look (<see cref="MedicGoalRound"/>; made on first use).
+    /// The Medic goal look round (<see cref="MedicGoalRound"/>; made on first use).
     /// </summary>
     MedicGoalRound? _goalRound;
 
@@ -1091,7 +1091,7 @@ public sealed partial class FirstAidSystem(GameConstants constants, BodyOptions 
     MedicJobRound? _jobRound;
 
     /// <summary>
-    /// The NPCs' automatic medic looks, each on its turn; a server's are a look round (<see cref="MedicGoalRound"/>).
+    /// The NPCs' automatic medic looks, each on its turn, in a large world as a look round (<see cref="MedicGoalRound"/>).
     /// </summary>
     public void SlowWorld(World world)
     {

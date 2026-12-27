@@ -49,14 +49,16 @@ sealed unsafe class TracedSunPass : IDisposable
     readonly GpuContext _ctx;
 
     /// <summary>
-    /// The programs of the quarter of the pixels and of the others.
+    /// The compacted worklist control, classify, and trace programs.
     /// </summary>
-    readonly GpuProgram _quarter, _fill;
+    readonly GpuProgram _reset, _arguments, _quarter, _fillClassify, _fill, _fillGrass;
 
     /// <summary>
-    /// The pipelines of <see cref="_quarter"/> and <see cref="_fill"/>.
+    /// The pipelines of <see cref="_reset"/>, <see cref="_arguments"/>, <see cref="_quarter"/>,
+    /// <see cref="_fillClassify"/>, <see cref="_fill"/> and <see cref="_fillGrass"/>.
     /// </summary>
-    readonly GpuComputePipeline _quarterPipeline, _fillPipeline;
+    readonly GpuComputePipeline _resetPipeline, _argumentsPipeline, _quarterPipeline,
+        _fillClassifyPipeline, _fillPipeline, _fillGrassPipeline;
 
     /// <summary>
     /// Nearest, clamped: the inputs are read texel by texel.
@@ -64,12 +66,51 @@ sealed unsafe class TracedSunPass : IDisposable
     readonly GpuSampler _sampler;
 
     /// <summary>
-    /// The rays' kernels.
+    /// Control buffer (32 bytes): [0] trace count, [1..3] trace indirect args, [4] grass count, [5..7] grass indirect args.
+    /// </summary>
+    readonly DeviceBuffer _control;
+
+    /// <summary>
+    /// Compacted pixel/block worklist (full rays from the front, grass-only rays from the back); resized when render pixel count grows.
+    /// </summary>
+    DeviceBuffer? _work;
+
+    /// <summary>
+    /// Pixel capacity currently allocated in <see cref="_work"/>.
+    /// </summary>
+    int _workCapacity;
+
+    /// <summary>
+    /// The rays' kernels and worklist control buffer.
     /// </summary>
     public TracedSunPass(GpuContext ctx)
     {
         this._ctx = ctx;
-        (uint, DescriptorType)[] set0 =
+        (uint, DescriptorType)[] controlSet = [(9, DescriptorType.StorageBuffer)];
+        (uint, DescriptorType)[] fillClassifySet =
+        [
+            (0, DescriptorType.CombinedImageSampler),
+            (1, DescriptorType.CombinedImageSampler),
+            (2, DescriptorType.CombinedImageSampler),
+            (3, DescriptorType.StorageImage),
+            (6, DescriptorType.UniformBuffer),
+            (8, DescriptorType.CombinedImageSampler),
+            (9, DescriptorType.StorageBuffer),
+            (10, DescriptorType.StorageBuffer),
+        ];
+        (uint, DescriptorType)[] traceSet =
+        [
+            (0, DescriptorType.CombinedImageSampler),
+            (1, DescriptorType.CombinedImageSampler),
+            (3, DescriptorType.StorageImage),
+            (4, DescriptorType.AccelerationStructureKhr),
+            (5, DescriptorType.StorageBuffer),
+            (6, DescriptorType.UniformBuffer),
+            (7, DescriptorType.StorageBuffer),
+            (9, DescriptorType.StorageBuffer),
+            (10, DescriptorType.StorageBuffer),
+        ];
+        (uint, DescriptorType)[] quarterSet =
         [
             (0, DescriptorType.CombinedImageSampler),
             (1, DescriptorType.CombinedImageSampler),
@@ -80,10 +121,19 @@ sealed unsafe class TracedSunPass : IDisposable
             (6, DescriptorType.UniformBuffer),
             (7, DescriptorType.StorageBuffer),
         ];
-        _quarter = ctx.Shaders.Compute(TracedSunShaders.Quarter, "traced sun quarter", set0, GpuSetLayout.Bindless);
-        _fill = ctx.Shaders.Compute(TracedSunShaders.Fill, "traced sun fill", [.. set0, (8, DescriptorType.CombinedImageSampler)], GpuSetLayout.Bindless);
+        _reset = ctx.Shaders.Compute(TracedSunShaders.Reset, "traced sun reset", controlSet);
+        _arguments = ctx.Shaders.Compute(TracedSunShaders.Arguments, "traced sun arguments", controlSet);
+        _quarter = ctx.Shaders.Compute(TracedSunShaders.Quarter, "traced sun quarter", quarterSet, GpuSetLayout.Bindless);
+        _fillClassify = ctx.Shaders.Compute(TracedSunShaders.FillClassify, "traced sun fill classify", fillClassifySet);
+        _fill = ctx.Shaders.Compute(TracedSunShaders.Fill, "traced sun fill", traceSet, GpuSetLayout.Bindless);
+        _fillGrass = ctx.Shaders.Compute(TracedSunShaders.FillGrass, "traced sun fill grass", traceSet, GpuSetLayout.Bindless);
+        _resetPipeline = ctx.Pipelines.Get(new ComputePipelineDesc(_reset, "traced sun reset"));
+        _argumentsPipeline = ctx.Pipelines.Get(new ComputePipelineDesc(_arguments, "traced sun arguments"));
         _quarterPipeline = ctx.Pipelines.Get(new ComputePipelineDesc(_quarter, "traced sun quarter"));
+        _fillClassifyPipeline = ctx.Pipelines.Get(new ComputePipelineDesc(_fillClassify, "traced sun fill classify"));
         _fillPipeline = ctx.Pipelines.Get(new ComputePipelineDesc(_fill, "traced sun fill"));
+        _fillGrassPipeline = ctx.Pipelines.Get(new ComputePipelineDesc(_fillGrass, "traced sun fill grass"));
+        _control = DeviceBuffer.Create(ctx, 32, BufferUse.Storage | BufferUse.Indirect, "traced sun control");
         _sampler = ctx.Samplers.Get(SamplerDesc.FromGl(TextureMinFilter.Nearest, TextureMagFilter.Nearest, TextureWrapMode.ClampToEdge,
             TextureWrapMode.ClampToEdge, TextureWrapMode.ClampToEdge, false, DepthFunction.Lequal, false, 1, false, 0));
     }
@@ -176,17 +226,31 @@ sealed unsafe class TracedSunPass : IDisposable
         };
         var constants = _ctx.Frame.Constants.Write<Params>(new ReadOnlySpan<Params>(&parameters, 1), 256);
 
+        EnsureWork(t.Width, t.Height);
+
         var cmd = (CommandList)_ctx.BeginNative("traced sun");
         cmd.BeginLabel("traced sun");
         var trace = GiDiagnostics.Begin(_ctx, cmd);
         cmd.Barrier(BarrierBatch.Full);
-        Bind(cmd, _quarter, scene, t, constants, t.Scratch);
+
+        RunControl(cmd, _reset, _resetPipeline);
+        BindQuarter(cmd, scene, t, constants, t.Scratch);
         cmd.BindPipeline(_quarterPipeline);
-        cmd.Dispatch((uint)((t.Width + 15) / 16), (uint)((t.Height + 15) / 16));
+        cmd.Dispatch((uint)((t.Width + 15) / 16), (uint)((t.Height + 7) / 8));
         cmd.Barrier(BarrierBatch.Full);
-        Bind(cmd, _fill, scene, t, constants, t.Mask, t.Scratch);
-        cmd.BindPipeline(_fillPipeline);
+
+        BindFillClassify(cmd, t, constants, t.Mask, t.Scratch);
+        cmd.BindPipeline(_fillClassifyPipeline);
         cmd.Dispatch((uint)((t.Width + 7) / 8), (uint)((t.Height + 7) / 8));
+        cmd.Order();
+        RunControl(cmd, _arguments, _argumentsPipeline);
+        cmd.Barrier(BarrierBatch.Full);
+        BindTrace(cmd, _fill, scene, t, constants, t.Mask);
+        cmd.BindPipeline(_fillPipeline);
+        cmd.DispatchIndirect(_control.Handle, 4);
+        BindTrace(cmd, _fillGrass, scene, t, constants, t.Mask);
+        cmd.BindPipeline(_fillGrassPipeline);
+        cmd.DispatchIndirect(_control.Handle, 20);
         cmd.Barrier(BarrierBatch.Full);
         GiDiagnostics.End(_ctx, trace, GiDiag.GpuTracedSunTrace, cmd);
 
@@ -199,20 +263,45 @@ sealed unsafe class TracedSunPass : IDisposable
     }
 
     /// <summary>
-    /// The kernels go.
+    /// The kernels and worklist buffers go.
     /// </summary>
     public void Dispose()
     {
-        _ctx.Shaders.Dispose(_quarter);
-        _ctx.Shaders.Dispose(_fill);
+        _work?.Dispose();
+        _control.Dispose();
+        foreach (var p in new[] { _reset, _arguments, _quarter, _fillClassify, _fill, _fillGrass })
+            _ctx.Shaders.Dispose(p);
     }
 
     /// <summary>
-    /// The descriptors of <paramref name="program"/> pushed: the depth, the surface, the term, what it writes (<paramref name="output"/>), the top level,
-    /// the geometry records, the constants and what the first pass found (<paramref name="quarter"/>, the second's); then the bindless table.
+    /// Ensures <see cref="_work"/> holds at least <paramref name="width"/> x <paramref name="height"/> packed coordinates.
     /// </summary>
-    void Bind(CommandList cmd, GpuProgram program, GiScene scene, in TracedSunTargets t, in Transient constants, GpuTexture output,
-        GpuTexture? quarter = null)
+    void EnsureWork(int width, int height)
+    {
+        int pixels = Math.Max(width * height, 1);
+        if (_work is not null && pixels <= _workCapacity) return;
+
+        _work?.Dispose();
+        _work = DeviceBuffer.Create(_ctx, (ulong)pixels * sizeof(uint), BufferUse.Storage, "traced sun work");
+        _workCapacity = pixels;
+    }
+
+    /// <summary>
+    /// Dispatches a 1-thread control kernel (<see cref="_reset"/> or <see cref="_arguments"/>) over <see cref="_control"/>.
+    /// </summary>
+    void RunControl(CommandList cmd, GpuProgram program, GpuComputePipeline pipeline)
+    {
+        var ctrl = new DescriptorBufferInfo(_ctx.Device.BufferAt(_control.Handle.Index), 0, _control.Size);
+        var write = Buffer(9, DescriptorType.StorageBuffer, &ctrl);
+        cmd.PushDescriptors(program, 0, new ReadOnlySpan<WriteDescriptorSet>(&write, 1), GpuBindPoint.Compute);
+        cmd.BindPipeline(pipeline);
+        cmd.Dispatch(1);
+    }
+
+    /// <summary>
+    /// Pushes descriptors for the direct 8 x 4 <see cref="_quarter"/> pass and binds the bindless texture table.
+    /// </summary>
+    void BindQuarter(CommandList cmd, GiScene scene, in TracedSunTargets t, in Transient constants, GpuTexture output)
     {
         var depth = Sampled(t.Depth);
         var surface = Sampled(t.Surface);
@@ -231,7 +320,7 @@ sealed unsafe class TracedSunPass : IDisposable
             : records;
         var uniform = new DescriptorBufferInfo(_ctx.Device.BufferAt(constants.Handle.Index), constants.Offset, (ulong)sizeof(Params));
 
-        var writes = stackalloc WriteDescriptorSet[9];
+        var writes = stackalloc WriteDescriptorSet[8];
         writes[0] = Image(0, DescriptorType.CombinedImageSampler, &depth);
         writes[1] = Image(1, DescriptorType.CombinedImageSampler, &surface);
         writes[2] = Image(2, DescriptorType.CombinedImageSampler, &term);
@@ -241,31 +330,79 @@ sealed unsafe class TracedSunPass : IDisposable
             SType = StructureType.WriteDescriptorSet, PNext = &asWrite, DstBinding = 4, DescriptorCount = 1,
             DescriptorType = DescriptorType.AccelerationStructureKhr,
         };
-        writes[5] = new WriteDescriptorSet
-        {
-            SType = StructureType.WriteDescriptorSet, DstBinding = 5, DescriptorCount = 1, DescriptorType = DescriptorType.StorageBuffer,
-            PBufferInfo = &records,
-        };
-        writes[6] = new WriteDescriptorSet
-        {
-            SType = StructureType.WriteDescriptorSet, DstBinding = 6, DescriptorCount = 1, DescriptorType = DescriptorType.UniformBuffer,
-            PBufferInfo = &uniform,
-        };
-        writes[7] = new WriteDescriptorSet
-        {
-            SType = StructureType.WriteDescriptorSet, DstBinding = 7, DescriptorCount = 1, DescriptorType = DescriptorType.StorageBuffer,
-            PBufferInfo = &grassBuf,
-        };
+        writes[5] = Buffer(5, DescriptorType.StorageBuffer, &records);
+        writes[6] = Buffer(6, DescriptorType.UniformBuffer, &uniform);
+        writes[7] = Buffer(7, DescriptorType.StorageBuffer, &grassBuf);
 
-        int count = 8;
-        DescriptorImageInfo found;
-        if (quarter is not null)
-        {
-            found = Sampled(quarter);
-            writes[count++] = Image(8, DescriptorType.CombinedImageSampler, &found);
-        }
+        cmd.PushDescriptors(_quarter, 0, new ReadOnlySpan<WriteDescriptorSet>(writes, 8), GpuBindPoint.Compute);
+        cmd.BindBindlessTable(_quarter, 1, GpuBindPoint.Compute);
+    }
 
-        cmd.PushDescriptors(program, 0, new ReadOnlySpan<WriteDescriptorSet>(writes, count), GpuBindPoint.Compute);
+    /// <summary>
+    /// Pushes descriptors for <see cref="_fillClassify"/>.
+    /// </summary>
+    void BindFillClassify(CommandList cmd, in TracedSunTargets t, in Transient constants, GpuTexture output, GpuTexture quarter)
+    {
+        var depth = Sampled(t.Depth);
+        var surface = Sampled(t.Surface);
+        var term = Sampled(t.Term);
+        var storage = new DescriptorImageInfo(default, _ctx.Device.ViewAt(output.View().Index), ImageLayout.General);
+        var found = Sampled(quarter);
+        var uniform = new DescriptorBufferInfo(_ctx.Device.BufferAt(constants.Handle.Index), constants.Offset, (ulong)sizeof(Params));
+        var ctrl = new DescriptorBufferInfo(_ctx.Device.BufferAt(_control.Handle.Index), 0, _control.Size);
+        var work = new DescriptorBufferInfo(_ctx.Device.BufferAt(_work!.Handle.Index), 0, _work.Size);
+
+        var writes = stackalloc WriteDescriptorSet[8];
+        writes[0] = Image(0, DescriptorType.CombinedImageSampler, &depth);
+        writes[1] = Image(1, DescriptorType.CombinedImageSampler, &surface);
+        writes[2] = Image(2, DescriptorType.CombinedImageSampler, &term);
+        writes[3] = Image(3, DescriptorType.StorageImage, &storage);
+        writes[4] = Buffer(6, DescriptorType.UniformBuffer, &uniform);
+        writes[5] = Image(8, DescriptorType.CombinedImageSampler, &found);
+        writes[6] = Buffer(9, DescriptorType.StorageBuffer, &ctrl);
+        writes[7] = Buffer(10, DescriptorType.StorageBuffer, &work);
+        cmd.PushDescriptors(_fillClassify, 0, new ReadOnlySpan<WriteDescriptorSet>(writes, 8), GpuBindPoint.Compute);
+    }
+
+    /// <summary>
+    /// Pushes descriptors for a compacted trace kernel (<see cref="_fill"/> or <see cref="_fillGrass"/>) and binds the bindless texture table.
+    /// </summary>
+    void BindTrace(CommandList cmd, GpuProgram program, GiScene scene, in TracedSunTargets t, in Transient constants, GpuTexture output)
+    {
+        var depth = Sampled(t.Depth);
+        var surface = Sampled(t.Surface);
+        var storage = new DescriptorImageInfo(default, _ctx.Device.ViewAt(output.View().Index), ImageLayout.General);
+        var top = scene.Top!.Handle;
+        var asWrite = new WriteDescriptorSetAccelerationStructureKHR
+        {
+            SType = StructureType.WriteDescriptorSetAccelerationStructureKhr,
+            AccelerationStructureCount = 1,
+            PAccelerationStructures = &top,
+        };
+        var records = new DescriptorBufferInfo(_ctx.Device.BufferAt(scene.Records.Buffer.Index), scene.Records.Offset, scene.Records.Size);
+        var grassBuf = scene.GrassMap is { } map
+            ? new DescriptorBufferInfo(_ctx.Device.BufferAt(map.Buffer.Index), 0, map.Buffer.Size)
+            : records;
+        var uniform = new DescriptorBufferInfo(_ctx.Device.BufferAt(constants.Handle.Index), constants.Offset, (ulong)sizeof(Params));
+        var ctrl = new DescriptorBufferInfo(_ctx.Device.BufferAt(_control.Handle.Index), 0, _control.Size);
+        var work = new DescriptorBufferInfo(_ctx.Device.BufferAt(_work!.Handle.Index), 0, _work.Size);
+
+        var writes = stackalloc WriteDescriptorSet[9];
+        writes[0] = Image(0, DescriptorType.CombinedImageSampler, &depth);
+        writes[1] = Image(1, DescriptorType.CombinedImageSampler, &surface);
+        writes[2] = Image(3, DescriptorType.StorageImage, &storage);
+        writes[3] = new WriteDescriptorSet
+        {
+            SType = StructureType.WriteDescriptorSet, PNext = &asWrite, DstBinding = 4, DescriptorCount = 1,
+            DescriptorType = DescriptorType.AccelerationStructureKhr,
+        };
+        writes[4] = Buffer(5, DescriptorType.StorageBuffer, &records);
+        writes[5] = Buffer(6, DescriptorType.UniformBuffer, &uniform);
+        writes[6] = Buffer(7, DescriptorType.StorageBuffer, &grassBuf);
+        writes[7] = Buffer(9, DescriptorType.StorageBuffer, &ctrl);
+        writes[8] = Buffer(10, DescriptorType.StorageBuffer, &work);
+
+        cmd.PushDescriptors(program, 0, new ReadOnlySpan<WriteDescriptorSet>(writes, 9), GpuBindPoint.Compute);
         cmd.BindBindlessTable(program, 1, GpuBindPoint.Compute);   // the cut-out maps at the candidates
     }
 
@@ -285,5 +422,17 @@ sealed unsafe class TracedSunPass : IDisposable
         DescriptorCount = 1,
         DescriptorType = type,
         PImageInfo = info,
+    };
+
+    /// <summary>
+    /// A buffer's descriptor write at <paramref name="binding"/>.
+    /// </summary>
+    static WriteDescriptorSet Buffer(uint binding, DescriptorType type, DescriptorBufferInfo* info) => new()
+    {
+        SType = StructureType.WriteDescriptorSet,
+        DstBinding = binding,
+        DescriptorCount = 1,
+        DescriptorType = type,
+        PBufferInfo = info,
     };
 }

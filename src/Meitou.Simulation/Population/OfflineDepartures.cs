@@ -145,7 +145,7 @@ sealed class OfflineDepartures
                 if (hadPlayerLoad && !carried.IsNone)
                 {
                     table.SyncPrevious(carried.Slot);
-                    dropped = true;
+                    if (Kept(table, carried) is { Departed: false }) dropped = true;
                 }
             }
         }
@@ -255,11 +255,13 @@ sealed class OfflineDepartures
     }
 
     /// <summary>
-    /// The player character carrying this NPC. Both handles must still resolve to each other. A player never leaves with another player.
+    /// The player character carrying this NPC or same-squad player character. Both handles must still resolve to each other. A player never leaves
+    /// with a character from another faction or squad.
     /// </summary>
     internal static CharacterCold? CarrierOf(CharacterTable table, CharacterCold body)
     {
-        if (body.IsPlayer || body.CarriedBy.IsNone || Kept(table, body.CarriedBy) is not { IsPlayer: true } carrier) return null;
+        if (body.CarriedBy.IsNone || Kept(table, body.CarriedBy) is not { IsPlayer: true } carrier) return null;
+        if (body.IsPlayer && (body.SquadId < 0 || body.Faction != carrier.Faction || body.SquadId != carrier.SquadId)) return null;
 
         return Kept(table, carrier.Carrying) == body ? carrier : null;
     }
@@ -282,8 +284,23 @@ sealed class OfflineDepartures
         foreach (int slot in _waiting)
         {
             var cold = world.Characters.Cold(slot)!;
-            if (!_threatened.Contains(slot) && !InCombatTimer(world, server, cold)) _ready.Add(slot);
+            if (!_threatened.Contains(slot) && !InCombatTimer(world, server, cold) && !CarriedInCombat(world, server, cold))
+                _ready.Add(slot);
         }
+    }
+
+    /// <summary>
+    /// Whether <paramref name="carrier"/> holds a living same-squad player character that is still in combat or its logout timer.
+    /// </summary>
+    static bool CarriedInCombat(World world, ServerScaling server, CharacterCold carrier)
+    {
+        if (carrier.Carrying.IsNone) return false;
+
+        var table = world.Characters;
+        if (Kept(table, carrier.Carrying) is not { IsPlayer: true, DiedTick: < 0 } body || CarrierOf(table, body) != carrier)
+            return false;
+
+        return body.InCombat || InCombatTimer(world, server, body);
     }
 
     /// <summary>
@@ -531,8 +548,8 @@ sealed class OfflineDepartures
         table.TryResolveKept(id, out _) || table.IsAlive(id) ? table.Cold(id.Slot) : null;
 
     /// <summary>
-    /// An NPC leaves on the player's shoulder. Register it first so the reverse return pass checks its carrier before the NPC.
-    /// A carried player stays behind. A carrier unable to set that player down stays too.
+    /// An NPC or same-squad player character leaves on the player's shoulder. Register it first so the reverse return pass checks its carrier
+    /// before the carried character. A carried character from another faction or squad stays behind; a carrier unable to set it down stays too.
     /// </summary>
     void Leave(World world, int slot, CharacterCold cold)
     {

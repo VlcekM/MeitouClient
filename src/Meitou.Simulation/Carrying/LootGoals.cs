@@ -11,7 +11,7 @@ namespace Meitou.Simulation.Carrying;
 /// <summary>
 /// NPC looting and arming as goals of the one chooser (docs/simulation.md "Carrying, rescue and looting", "Engine goals"): 177 "Looting the dead"
 /// (plan <c>[1, 3, 177]</c>, the finder on the goal's own row) and 42 "Don't be unarmed" (plan <c>[1, 3, 8, 42]</c>, the finder on row 8). The
-/// finders' picks are kept in a serial look for the think to read (a server's: a look round); a goal the chooser starts is acted out by a loot of the
+/// finders' picks are kept for the think to read. A goal the chooser starts is acted out by a loot of the
 /// body or a pick-up of the ground weapon, and is done when that ends.
 /// </summary>
 internal sealed class LootGoals : IRoundLook<LootGoals.LootLook>
@@ -87,10 +87,10 @@ internal sealed class LootGoals : IRoundLook<LootGoals.LootLook>
     internal readonly record struct LootLook(int Body, int Item, int WeaponBody);
 
     /// <summary>
-    /// The finders' look (serial, the carry step), for each character on its slot's turn every <paramref name="every"/> ticks: a member with a
+    /// The finders' look in the carry step, for each character on its slot's turn every <paramref name="every"/> ticks: a member with a
     /// mind of its own (<see cref="AiSystem.WeighsGoal"/>: its role, slave or race list holds the goal in the hour) keeps what 177's finder and,
     /// while it has no weapon, row 8's finder find; the think's desire, finder and states read the picks (engine: the original's finders run at
-    /// each score, so a pick is at most a look period old). A server's look is a look round (<see cref="RunRound"/>).
+    /// each score, so a pick is at most a look period old). In a crowd this is a look round (<see cref="RunRound"/>).
     /// </summary>
     internal void Look(World world, CarrySystem carry, int every)
     {
@@ -284,9 +284,9 @@ internal sealed class LootGoals : IRoundLook<LootGoals.LootLook>
     #region Look round
 
     /// <summary>
-    /// A server's look (docs/simulation.md "Look rounds").
+    /// A loot pick takes nothing from another looter (docs/simulation.md "Look rounds").
     /// </summary>
-    readonly LookRound<LootLook> _round = new(slotsPerJob: 2);
+    readonly LookRound<LootLook> _round = new(slotsPerJob: 2, independent: true);
 
     /// <summary>
     /// The sets the running round's proposals read, collected on the tick thread before them (<see cref="Prepare"/>).
@@ -315,7 +315,7 @@ internal sealed class LootGoals : IRoundLook<LootGoals.LootLook>
     }
 
     /// <summary>
-    /// A server's proposal for <paramref name="slot"/>: its finders' picks (<see cref="Find"/>) from a copy of the collected sets, which it
+    /// The proposal for <paramref name="slot"/>: its finders' picks (<see cref="Find"/>) from a copy of the collected sets, which it
     /// therefore never collects or changes.
     /// </summary>
     void IRoundLook<LootLook>.Propose(World world, int slot, ref LootLook look)

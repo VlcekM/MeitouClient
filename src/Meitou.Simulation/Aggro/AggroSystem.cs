@@ -863,7 +863,7 @@ public sealed class AggroSystem(FactionRelations relations, AggroSettings? setti
         /// <summary>
         /// The characters in a fight this tick (<see cref="VisitFighters"/>); null for a forced sense.
         /// </summary>
-        public List<int>? FighterSlots;
+        public LookCensus? Census;
         /// <summary>
         /// This look also gathers beyond <see cref="GatherNear"/> (<see cref="FarLooks"/>), and the gather is in that far pass.
         /// </summary>
@@ -1110,7 +1110,7 @@ public sealed class AggroSystem(FactionRelations relations, AggroSettings? setti
         scan.PlayerSlots = _census.PlayerSlotsOf(cold.Faction);
         scan.ClanKin = ClanKin(world);
         scan.SharedBudget = world.Settings.Server?.SharedPerLook ?? int.MaxValue;
-        scan.FighterSlots = _census.FighterSlots;
+        scan.Census = _census;
         scan.Spots = _slots[i].Spots;
         scan.Heard = _slots[i].Heard;
         scan.Sightings = effects is null ? null : s_sightings ??= [];
@@ -1590,7 +1590,12 @@ public sealed class AggroSystem(FactionRelations relations, AggroSettings? setti
     /// gather's quota (engine choice), since the block keeps <see cref="SenseBlock.Cap"/> entries whatever is sensed. One up to that size is visited
     /// whole. A battle of thousands otherwise sensed every one of them at every look.
     /// </summary>
-    const int CrowdFrom = 256, CrowdVisits = 64;
+    internal const int CrowdFrom = 256;
+
+    /// <summary>
+    /// How many of a crowd a look visits.
+    /// </summary>
+    const int CrowdVisits = 64;
 
     /// <summary>
     /// The worker thread's selection of the nearest in a crowd (made on its first use).
@@ -1731,7 +1736,7 @@ public sealed class AggroSystem(FactionRelations relations, AggroSettings? setti
     /// </summary>
     static void VisitFighters(ref Scan s)
     {
-        if (s.FighterSlots is not { Count: > 0 } fighters) return;
+        if (s.Census?.FighterSlots is not { Count: > 0 } fighters) return;
 
         var prev = s.Table.Previous;
         float reach = MathF.Max(s.Range, NoiseFar), r2 = reach * reach;
@@ -1784,16 +1789,38 @@ public sealed class AggroSystem(FactionRelations relations, AggroSettings? setti
 
         // From the looker's own opponent on, and round, as the squad's search does.
         int first = Math.Max(0, fighters.BinarySearch(s.FightTarget));
-        for (int k = 0; k < fighters.Count; k++)
-        {
-            int at = first + k, slot = fighters[at < fighters.Count ? at : at - fighters.Count];
-            float d2 = Vector3.DistanceSquared(new Vector3(x[slot], y[slot], z[slot]), s.Eye);
-            if (d2 > reach2 || crowd.Beyond(d2) || s.Squad >= 0 && squads[slot] == s.Squad) continue;
-
-            if (!against.Contains(slot)) crowd.Add(slot, d2);
-        }
+        AddFighters(ref s, crowd, against, reach2, first, fighters.Count);
+        AddFighters(ref s, crowd, against, reach2, 0, first);
 
         return crowd.Nearest();
+    }
+
+    /// <summary>
+    /// Rejects fighters in groups on horizontal distance alone. A hit still takes the full distance test and tie break in the original order.
+    /// </summary>
+    static void AddFighters(ref Scan s, NearestSlots crowd, HashSet<int> against, float reach2, int first, int end)
+    {
+        var census = s.Census!;
+        var x = s.Table.PreviousX;
+        var y = s.Table.PreviousY;
+        var z = s.Table.PreviousZ;
+        var squads = s.Table.SquadColumn;
+
+        for (int at = first; at < end; at += ColumnBits.Word)
+        {
+            int count = Math.Min(ColumnBits.Word, end - at);
+            ulong hits = census.FightersIn(at, count, s.Eye, MathF.Min(reach2, crowd.Limit));
+            for (; hits != 0; hits &= hits - 1)
+            {
+                int slot = census.FighterSlots[at + BitOperations.TrailingZeroCount(hits)];
+                if (s.Squad >= 0 && squads[slot] == s.Squad) continue;
+
+                float d2 = Vector3.DistanceSquared(new Vector3(x[slot], y[slot], z[slot]), s.Eye);
+                if (d2 > reach2 || crowd.Beyond(d2) || against.Contains(slot)) continue;
+
+                crowd.Add(slot, d2);
+            }
+        }
     }
 
     /// <summary>

@@ -134,12 +134,14 @@ sealed class JobModButtons(PlayerInterface player)
     }
 
     /// <summary>
-    /// The screen rectangle of the last widget of <paramref name="path"/>, each placed in fractions of the one before (the first of the screen).
+    /// The screen rectangle of the last widget of <paramref name="path"/>, each placed in fractions of the one before (the first of the screen); the
+    /// HUD's panel, a root's child, where the interface scale puts it (<see cref="PlayerInterface.HudPanelRect"/>).
     /// </summary>
     UiRect ScreenRect(MyGuiWidget[] path)
     {
         var rect = new UiRect(0, 0, player.Width, player.Height);
-        foreach (var w in path) rect = w.Position.RelativeTo(rect, true);
+        for (int i = 0; i < path.Length; i++)
+            rect = i == 1 && player.HudScale != 1 ? player.HudPanelRect(path[i]) : path[i].Position.RelativeTo(rect, true);
         return rect;
     }
 

@@ -113,7 +113,11 @@ sealed class MessageRoller(PlayerInterface player)
         var root = MessageLayout.Roots[0];
         var b = new UiBindings();
         if (player.FaithfulHud.Find("MessagePanel") is { RealPosition: true } slot)
-            b.RelativePositions[root] = root.Position with { X = slot.Position.X, Y = MathF.Max(slot.Position.Y, minY) };
+        {
+            // Its own size at the slot, shrinking with the HUD.
+            var at = player.HudPanelRect(root with { Position = root.Position with { X = slot.Position.X, Y = slot.Position.Y } });
+            b.Positions[root.Name] = at with { Y = MathF.Max(at.Y, MathF.Truncate(minY * player.Height)) };
+        }
         else if (minY > 0f)
             b.RelativePositions[root] = root.Position with { Y = MathF.Max(root.Position.Y, minY) };
         b.Text["MessageTextBox"] = shown.Text;
@@ -135,7 +139,8 @@ sealed class MessageRoller(PlayerInterface player)
             };
         }
 
+        float? scale = player.HudScale != player.InterfaceScale ? player.HudScale : null;
         var arranged = MyGuiPresentation.Arrange(MessageLayout, player.Width, player.Height, b, player.UiResources.Layers);
-        controls.AddRange(arranged.Select(c => c with { Pickable = false }));
+        controls.AddRange(arranged.Select(c => c with { Pickable = false, InterfaceScale = scale }));
     }
 }

@@ -144,6 +144,16 @@ sealed unsafe class GiCache(GpuContext ctx, GiScene scene, GiProbes probes, int 
         /// The per-frame view.
         /// </summary>
         public GiCacheView View;
+
+        /// <summary>
+        /// The traced sun map's eye origin (w: layer count) and per-layer texel sizes, used when <c>uShadowSunMap</c> replaces secondary sun rays.
+        /// </summary>
+        public Vector4 SunMapOrigin, SunMapTexels;
+
+        /// <summary>
+        /// The traced sun map's 3 world-to-layer tile matrices (<see cref="Shadows.ShadowPass.SunMapLookup"/>).
+        /// </summary>
+        public Matrix4x4 SunMapTile0, SunMapTile1, SunMapTile2;
     }
 
     #endregion
@@ -151,9 +161,9 @@ sealed unsafe class GiCache(GpuContext ctx, GiScene scene, GiProbes probes, int 
     #region Passes
 
     /// <summary>
-    /// The trace programs by the frame's options (relocated probes, cloud shadows), made on first use.
+    /// The trace programs by the frame's options (relocated probes, cloud shadows, traced sun map), made on first use.
     /// </summary>
-    readonly Dictionary<(bool Relocate, bool Clouds), (GpuProgram Program, GpuComputePipeline Pipeline)> _traces = [];
+    readonly Dictionary<(bool Relocate, bool Clouds, bool SunMap), (GpuProgram Program, GpuComputePipeline Pipeline)> _traces = [];
 
     /// <summary>
     /// The evict, touch, arguments and gather programs.
@@ -192,21 +202,23 @@ sealed unsafe class GiCache(GpuContext ctx, GiScene scene, GiProbes probes, int 
     readonly GiCachePace _pace = new(1.0);
 
     /// <summary>
-    /// Runs the passes over <paramref name="depth"/> and <paramref name="surface"/> (the scene's, closed). Returns the gathered image (rgb the light,
-    /// a how much to take), or null before the first probe update or the first traced scene.
+    /// Runs the passes over <paramref name="depth"/> and <paramref name="surface"/> (the scene's, closed). When <paramref name="sunMap"/> is set,
+    /// bounce hits sample <c>uShadowSunMap</c> instead of tracing secondary sun rays. Returns the gathered image (rgb the light, a how much to take),
+    /// or null before the first probe update or the first traced scene.
     /// </summary>
-    public GpuTexture? Run(GpuTexture depth, GpuTexture surface, in View v, bool relocate, bool clouds)
+    public GpuTexture? Run(GpuTexture depth, GpuTexture surface, in View v, bool relocate, bool clouds,
+        Shadows.ShadowPass.SunMapLookup? sunMap = null)
     {
         if (scene.Top is null) return null;
 
         var images = stackalloc DescriptorImageInfo[11];
         if (!probes.HitInputs(images, out var probeConstants)) return null;
 
-        var trace = Trace(relocate, clouds);
+        var trace = Trace(relocate, clouds, sunMap is not null);
         MakePasses();
         EnsureOutput(v.Width, v.Height);
         _pace.Next(probes.LightingFast);
-        var view = GiCacheView.For(v, _pace, scene.MovingObjectSpheres);
+        var view = GiCacheView.For(v, _pace, scene.MovingObjectSpheres, probes.LightingFast, probes.ResetCache);
         var data = ctx.Frame.Constants.Write(new ReadOnlySpan<GiCacheView>(in view), 256);
         var viewBinding = GpuBinding.Uniform(8, new GpuBufferBinding(data.Handle, data.Offset, (ulong)sizeof(GiCacheView)));
 
@@ -222,7 +234,7 @@ sealed unsafe class GiCache(GpuContext ctx, GiScene scene, GiProbes probes, int 
         RunArguments(cmd);
         cmd.Order();
         var traced = GiDiagnostics.Begin(ctx, cmd);
-        TraceCells(cmd, trace, images, probeConstants, view, clouds);
+        TraceCells(cmd, trace, images, probeConstants, view, clouds, sunMap);
         GiDiagnostics.End(ctx, traced, GiDiag.GpuGiCacheTrace, cmd);
         cmd.Order();
         RunGather(cmd, viewBinding, depth, surface, v);
@@ -260,11 +272,11 @@ sealed unsafe class GiCache(GpuContext ctx, GiScene scene, GiProbes probes, int 
     bool UseSubgroup32 => ctx.Device.HasWave32Subgroups;
 
     /// <summary>
-    /// The trace for the frame's options (<see cref="GiCacheShaders.Trace(bool, bool, bool)"/>), made on first use.
+    /// The trace for the frame's options (<see cref="GiCacheShaders.Trace(bool, bool, bool, bool)"/>), made on first use.
     /// </summary>
-    (GpuProgram Program, GpuComputePipeline Pipeline) Trace(bool relocate, bool clouds)
+    (GpuProgram Program, GpuComputePipeline Pipeline) Trace(bool relocate, bool clouds, bool sunMap)
     {
-        if (_traces.TryGetValue((relocate, clouds), out var built)) return built;
+        if (_traces.TryGetValue((relocate, clouds, sunMap), out var built)) return built;
 
         bool subgroup32 = UseSubgroup32;
         (uint, DescriptorType)[] set0 =
@@ -277,10 +289,11 @@ sealed unsafe class GiCache(GpuContext ctx, GiScene scene, GiProbes probes, int 
             (13, DescriptorType.StorageBuffer), (14, DescriptorType.StorageBuffer), (17, DescriptorType.StorageBuffer),
             (18, DescriptorType.CombinedImageSampler),
             .. clouds ? new (uint, DescriptorType)[] { (15, DescriptorType.CombinedImageSampler), (16, DescriptorType.CombinedImageSampler) } : [],
+            .. sunMap ? new (uint, DescriptorType)[] { (19, DescriptorType.CombinedImageSampler) } : [],
         ];
-        var source = GiCacheShaders.ForCapacity(GiCacheShaders.Trace(relocate, clouds, subgroup32), capacity);
+        var source = GiCacheShaders.ForCapacity(GiCacheShaders.Trace(relocate, clouds, subgroup32, sunMap), capacity);
         var program = ctx.Shaders.Compute(source, "gi cache trace", set0, subgroup32 ? 32u : 0u, GpuSetLayout.Bindless);
-        return _traces[(relocate, clouds)] = (program, ctx.Pipelines.Get(new ComputePipelineDesc(program, "gi cache trace")));
+        return _traces[(relocate, clouds, sunMap)] = (program, ctx.Pipelines.Get(new ComputePipelineDesc(program, "gi cache trace")));
     }
 
     /// <summary>
@@ -396,10 +409,20 @@ sealed unsafe class GiCache(GpuContext ctx, GiScene scene, GiProbes probes, int 
     /// <paramref name="probeConstants"/>), one workgroup per cell through the indirect arguments.
     /// </summary>
     void TraceCells(CommandList cmd, (GpuProgram Program, GpuComputePipeline Pipeline) trace, DescriptorImageInfo* images,
-        in GiProbes.Constants probeConstants, in GiCacheView view, bool clouds)
+        in GiProbes.Constants probeConstants, in GiCacheView view, bool clouds, Shadows.ShadowPass.SunMapLookup? sunMap)
     {
         var reach = new Vector4(Reach, SampleClamp, scene.FoliageLodParams.Z, ReachCells);
-        var constants = new TraceConstants { Probes = probeConstants, Reach = reach, View = view };
+        var constants = new TraceConstants
+        {
+            Probes = probeConstants,
+            Reach = reach,
+            View = view,
+            SunMapOrigin = sunMap?.Origin ?? default,
+            SunMapTexels = sunMap?.Texels ?? default,
+            SunMapTile0 = sunMap?.Tile0 ?? default,
+            SunMapTile1 = sunMap?.Tile1 ?? default,
+            SunMapTile2 = sunMap?.Tile2 ?? default,
+        };
         var block = ctx.Frame.Constants.Write<TraceConstants>(new ReadOnlySpan<TraceConstants>(&constants, 1), 256);
         var top = scene.Top!.Handle;
         var asWrite = new WriteDescriptorSetAccelerationStructureKHR
@@ -414,7 +437,7 @@ sealed unsafe class GiCache(GpuContext ctx, GiScene scene, GiProbes probes, int 
         buffers[2] = Whole(_active!);
         buffers[3] = Whole(_ring!);
 
-        var writes = stackalloc WriteDescriptorSet[19];
+        var writes = stackalloc WriteDescriptorSet[20];
         var tiles = probes.TileImage;
         writes[0] = new WriteDescriptorSet
         {
@@ -433,6 +456,13 @@ sealed unsafe class GiCache(GpuContext ctx, GiScene scene, GiProbes probes, int 
         if (clouds)
         {
             for (int i = 0; i < 2; i++) writes[count++] = ImageWrite((uint)(15 + i), &images[9 + i]);
+        }
+        DescriptorImageInfo sunMapInfo;
+        if (sunMap is { } sm)
+        {
+            sunMapInfo = new DescriptorImageInfo(ctx.Device.SamplerAt(_nearest.Index), ctx.Device.ViewAt(sm.Texture.View().Index),
+                ImageLayout.General);
+            writes[count++] = ImageWrite(19, &sunMapInfo);
         }
 
         cmd.BindPipeline(trace.Pipeline);

@@ -17,7 +17,7 @@ namespace Meitou.Simulation.Crime;
 /// and its free-cage and town answers for the think; a chosen goal's act-out is the plan's front work on the plan's target, done at that work's end:
 /// the fight (the combat system's, which then holds the guard), the strip or the lift. Each ends the original's plan too, its next row 203 not acting,
 /// and the chooser plans afresh; after the lift the target is no longer the finder's (carried) and the body is the carrier's own goals' (112 / 281
-/// put it in a cage). A server's look is a look round (docs/simulation.md "Look rounds").
+/// put it in a cage). In a crowd this is a look round (docs/simulation.md "Look rounds").
 /// </summary>
 internal sealed class ArrestGoals(ArrestSystem arrests) : IRoundLook<ArrestGoals.ArrestLook>
 {
@@ -231,9 +231,9 @@ internal sealed class ArrestGoals(ArrestSystem arrests) : IRoundLook<ArrestGoals
     #region Look round
 
     /// <summary>
-    /// A server's look (docs/simulation.md "Look rounds").
+    /// The finders read no other guard's pick. A cage search that needs to register fixtures stays on the tick thread.
     /// </summary>
-    readonly LookRound<ArrestLook> _round = new(slotsPerJob: 2);
+    readonly LookRound<ArrestLook> _round = new(slotsPerJob: 2, independent: true);
 
     /// <summary>
     /// The round of the turns taken: what the finders make on first use made on the tick thread, the proposals on the workers, the grants in slot
@@ -246,7 +246,7 @@ internal sealed class ArrestGoals(ArrestSystem arrests) : IRoundLook<ArrestGoals
     }
 
     /// <summary>
-    /// A server's proposal for <paramref name="slot"/>: its look made read-only (<see cref="Find"/>).
+    /// The proposal for <paramref name="slot"/>: its look made read-only (<see cref="Find"/>).
     /// </summary>
     void IRoundLook<ArrestLook>.Propose(World world, int slot, ref ArrestLook look) =>
         look = Find(world, slot, world.Characters.Cold(slot)!, readOnly: true);
@@ -364,8 +364,18 @@ internal sealed class ArrestGoals(ArrestSystem arrests) : IRoundLook<ArrestGoals
             _acting.Remove(slot);
             if (world.Characters.Cold(slot) is { } cold) ArrestSystem.DropStripClip(cold);
 
-            if (act.Lost) _duties!.LostWalk(world, slot, TaskType.HuntBounties, IgnoreKey.Of(act.Target));
-            else _duties!.Done(world, slot, TaskType.HuntBounties);
+            if (act.Lost)
+            {
+                _duties!.LostWalk(world, slot, TaskType.HuntBounties, IgnoreKey.Of(act.Target));
+                continue;
+            }
+
+            _duties!.Done(world, slot, TaskType.HuntBounties);
+
+            // Refresh the carrier's load pick before next tick's think (which runs before TownDutySystem.SlowWorld) so 112/281 is scored live
+            // instead of dropping the body via 69 Putting down.
+            if (act.Work == Work.Lift && world.Characters.Cold(slot)?.Carrying.IsNone == false)
+                arrests.TownDuties(world)?.LookAgain(world, slot);
         }
     }
 

@@ -16101,3 +16101,353 @@ msgstr "Déconnexion près d'ennemis (secondes)"
 
 msgid "How many game seconds an enemy that only stands near keeps a character in the world after its player left (0: as long as it is near)."
 msgstr "Pendant combien de secondes de jeu un ennemi simplement proche garde un personnage dans le monde après le départ de son joueur (0 : tant qu'il est proche)."
+
+msgid "Meitou {1} stopped with an error (exit code {2}) before it could write a log"
+msgstr "Meitou {1} s'est arrêté sur une erreur (code de sortie {2}) avant de pouvoir écrire un journal"
+
+msgid "Meitou could not start"
+msgstr "Meitou n'a pas pu démarrer"
+
+msgid "Open Windows Update"
+msgstr "Ouvrir Windows Update"
+
+msgid "This version of Meitou needs a Windows update that seems to be missing. Install a newer version of Meitou, or install every update Windows offers and restart the computer."
+msgstr "Cette version de Meitou a besoin d'une mise à jour de Windows qui semble manquer. Installez une version plus récente de Meitou, ou installez toutes les mises à jour proposées par Windows et redémarrez l'ordinateur."
+msgid "Highlight toggles"
+msgstr "Surbrillance à bascule"
+
+msgid "A press of the Highlight key lights the signs, outlines the characters and labels the ground items until the next press, instead of while it is held. Stealing, looting and picking locks still need the key held."
+msgstr "Un appui sur la touche de surbrillance éclaire les panneaux, entoure les personnages et étiquette les objets au sol jusqu'à l'appui suivant, au lieu de tant qu'elle est maintenue. Voler, piller et crocheter les serrures demandent toujours la touche maintenue."
+
+msgid "Impostor vegetation"
+msgstr "Impostors : végétation"
+
+msgid "Impostor rocks"
+msgstr "Impostors : rochers"
+
+msgid "Impostor ruins"
+msgstr "Impostors : ruines"
+
+msgid "Impostor debris"
+msgstr "Impostors : débris"
+
+msgid "Impostor resources"
+msgstr "Impostors : ressources"
+
+msgid "Draw distant trees, plants and bushes as baked billboards. Off: keep full 3D vegetation meshes."
+msgstr "Affiche les arbres, plantes et buissons lointains en billboards précalculés. Désactivé : conserve les maillages 3D complets de la végétation."
+
+msgid "Draw distant rocks and natural formations as baked billboards. Off: keep full 3D rock meshes."
+msgstr "Affiche les rochers et formations naturelles lointains en billboards précalculés. Désactivé : conserve les maillages 3D complets des rochers."
+
+msgid "Draw distant ruined building meshes as baked billboards. Off: keep full 3D ruin meshes."
+msgstr "Affiche les bâtiments en ruines lointains en billboards précalculés. Désactivé : conserve les maillages 3D complets des ruines."
+
+msgid "Draw distant debris, wrecks and scenery clutter as baked billboards. Off: keep full 3D debris meshes."
+msgstr "Affiche les débris, épaves et détails lointains en billboards précalculés. Désactivé : conserve les maillages 3D complets des débris."
+
+msgid "Draw distant mineable resource nodes as baked billboards. Off: keep full 3D resource meshes."
+msgstr "Affiche les gisements de ressources lointains en billboards précalculés. Désactivé : conserve les maillages 3D complets des ressources."
+
+msgid "Groups keep to one route"
+msgstr "Les groupes gardent un seul itinéraire"
+
+msgid "Characters who start near each other on the same order share one route all the way, and change it together. In the game each soon finds a route of its own, so a group can split up around an obstacle."
+msgstr "Les personnages qui partent proches les uns des autres sur le même ordre partagent un itinéraire jusqu'au bout et en changent ensemble. Dans le jeu, chacun trouve vite le sien, et un groupe peut se séparer devant un obstacle."
+
+msgid "Groups wait for slow members"
+msgstr "Les groupes attendent les plus lents"
+
+msgid "In Group speed, characters ahead slow down while someone falls behind. In the game a slow starter, such as a Garru, is left behind. Only works while Groups keep to one route is on."
+msgstr "À la vitesse du groupe, les personnages de tête ralentissent tant que quelqu'un prend du retard. Dans le jeu, celui qui démarre lentement, comme un garru, est laissé derrière. Ne fonctionne que si \"Les groupes gardent un seul itinéraire\" est activé."
+
+msgid "Everyone starts and turns alike"
+msgstr "Tous démarrent et tournent pareil"
+
+msgid "Everyone, animals and other factions included, speeds up and turns as quickly as a human does. In the game large animals take far longer to get going and swing wide around corners."
+msgstr "Tous, animaux et autres factions compris, accélèrent et tournent aussi vite qu'un humain. Dans le jeu, les grands animaux mettent bien plus de temps à s'élancer et prennent les virages très larges."
+
+msgid "Check the way ahead"
+msgstr "Vérifier le chemin à l'avance"
+
+msgid "The way ahead is tested for the group's largest member, so a gap too narrow for it is found before the group gets there."
+msgstr "Le chemin à venir est testé pour le plus grand membre du groupe, afin de repérer un passage trop étroit avant d'y arriver."
+
+msgid "Distance checked ahead"
+msgstr "Distance vérifiée à l'avance"
+
+msgid "How far ahead of the group's front its way is tested."
+msgstr "Jusqu'où le chemin est testé devant la tête du groupe."
+
+msgid "Places checked at once"
+msgstr "Points vérifiés à la fois"
+
+msgid "How many places along that distance are tested at the same time. More find a block sooner."
+msgstr "Combien de points de cette distance sont testés en même temps. Avec davantage, un blocage est trouvé plus tôt."
+
+msgid "Remember dead ends"
+msgstr "Retenir les impasses"
+
+msgid "Dead ends a group has found are avoided on later trips too, and kept in your saves."
+msgstr "Les impasses qu'un groupe a trouvées sont aussi évitées lors des trajets suivants et gardées dans vos sauvegardes."
+
+msgid "Slow down from a gap of"
+msgstr "Ralentir à partir d'un écart de"
+
+msgid "The gap to the next character behind at which one starts to slow down."
+msgstr "L'écart avec le personnage suivant, derrière, à partir duquel on commence à ralentir."
+
+msgid "Full speed again at a gap of"
+msgstr "Pleine vitesse à un écart de"
+
+msgid "The gap to the next character behind at which one stops slowing down."
+msgstr "L'écart avec le personnage suivant, derrière, auquel on cesse de ralentir."
+
+msgid "Largest slowdown"
+msgstr "Ralentissement maximal"
+
+msgid "How far below the slowest member's top speed a character ahead may go. At 100% it stops and waits."
+msgstr "De combien un personnage de tête peut descendre sous la vitesse maximale du membre le plus lent. À 100%, il s'arrête et attend."
+
+msgid "Largest slowdown at a gap of"
+msgstr "Ralentissement maximal à un écart de"
+
+msgid "The gap to the next character behind at which the slowdown is largest."
+msgstr "L'écart avec le personnage suivant, derrière, auquel le ralentissement est maximal."
+
+msgid "{1} saved replay(s)"
+msgstr "{1} replay(s) enregistré(s)"
+
+msgid "Back to live"
+msgstr "Retour au direct"
+
+msgid "Cannot open replays folder: {1}"
+msgstr "Impossible d'ouvrir le dossier des replays : {1}"
+
+msgid "Cannot record a replay here."
+msgstr "Impossible d'enregistrer un replay ici."
+
+msgid "Confirm delete"
+msgstr "Confirmer"
+
+msgid "Could not delete replay: {1}"
+msgstr "Impossible de supprimer le replay : {1}"
+
+msgid "Could not open replay: {1}"
+msgstr "Impossible d'ouvrir le replay : {1}"
+
+msgid "Free cam"
+msgstr "Caméra libre"
+
+msgid "Game seconds kept in the rolling instant-replay buffer."
+msgstr "Secondes de jeu conservées dans la mémoire tampon du replay instantané."
+
+msgid "Instant replay"
+msgstr "Replay instantané"
+
+msgid "Instant replay (live)"
+msgstr "Replay instantané (direct)"
+
+msgid "Instant replay buffer is empty."
+msgstr "La mémoire tampon du replay instantané est vide."
+
+msgid "Instant replay buffer: {1} s"
+msgstr "Tampon instantané : {1} s"
+
+msgid "Instant replay length"
+msgstr "Durée du replay instantané"
+
+msgid "Keeps a rolling replay buffer in memory while playing so Photo mode can scrub back and save clips at any moment."
+msgstr "Conserve un tampon de replay en mémoire pendant la partie afin de rembobiner dans le mode Photo et d'enregistrer des clips à tout moment."
+
+msgid "Loop"
+msgstr "Boucle"
+
+msgid "Loop cleared"
+msgstr "Boucle effacée"
+
+msgid "Loop end set"
+msgstr "Fin de boucle définie"
+
+msgid "Loop start set"
+msgstr "Début de boucle défini"
+
+msgid "No saved replays yet. Record during gameplay or save an instant replay clip."
+msgstr "Aucun replay enregistré pour l'instant. Enregistrez en jeu ou sauvegardez un clip instantané."
+
+msgid "Pause"
+msgstr "Pause"
+
+msgid "Play"
+msgstr "Lecture"
+
+msgid "Record replay"
+msgstr "Enregistrer"
+
+msgid "Recording replay..."
+msgstr "Enregistrement du replay..."
+
+msgid "Renamed replay to {1}"
+msgstr "Replay renommé en {1}"
+
+msgid "Replay"
+msgstr "Replay"
+
+msgid "Replay deleted."
+msgstr "Replay supprimé."
+
+msgid "Replay file has no frames."
+msgstr "Le fichier replay ne contient aucune image."
+
+msgid "Replay file not found."
+msgstr "Fichier replay introuvable."
+
+msgid "Replay timeline"
+msgstr "Frise du replay"
+
+msgid "Replays"
+msgstr "Replays"
+
+msgid "REPLAYS"
+msgstr "REPLAYS"
+
+msgid "Save clip"
+msgstr "Sauver le clip"
+
+msgid "Save Instant Replay"
+msgstr "Sauver le replay instantané"
+
+msgid "Save the rolling instant-replay buffer to a .mrep clip file (rebindable)."
+msgstr "Enregistre le tampon du replay instantané dans un fichier .mrep (réassignable)."
+
+msgid "Saved clip: {1}"
+msgstr "Clip enregistré : {1}"
+
+msgid "Saved replay: {1}"
+msgstr "Replay enregistré : {1}"
+
+msgid "Start or stop recording a .mrep replay file (rebindable)."
+msgstr "Démarre ou arrête l'enregistrement d'un fichier replay .mrep (réassignable)."
+
+msgid "Stop recording"
+msgstr "Arrêter l'enregistrement"
+
+msgid "Strategy"
+msgstr "Stratégie"
+
+msgid "Toggle Replay Record"
+msgstr "Basculer l'enregistrement de replay"
+
+msgid "Watch replay"
+msgstr "Regarder"
+
+msgid "Watching a replay"
+msgstr "Regarde un replay"
+
+msgid "Live rewind"
+msgstr "Rembobinage direct"
+
+msgid "Rewind live"
+msgstr "Rembobiner"
+
+msgid "Search replays..."
+msgstr "Rechercher des replays..."
+
+msgid "Newest"
+msgstr "Récents"
+
+msgid "Longest"
+msgstr "Plus longs"
+
+msgid "No preview"
+msgstr "Pas d'aperçu"
+
+msgid "Recorded"
+msgstr "Enregistré"
+
+msgid "Duration"
+msgstr "Durée"
+
+msgid "In-game"
+msgstr "En jeu"
+
+msgid "File size"
+msgstr "Taille"
+
+msgid "{1} clips"
+msgstr "{1} clips"
+
+msgid "No matching replays."
+msgstr "Aucun replay correspondant."
+
+msgid "No replays saved yet."
+msgstr "Aucun replay enregistré."
+
+msgid "No replays saved yet. Start recording or save an instant-replay clip from a live game."
+msgstr "Aucun replay enregistré. Lancez un enregistrement ou sauvegardez un clip depuis une partie en cours."
+
+msgid "{1} chars"
+msgstr "{1} pers."
+
+msgid "Day {1}  {2}"
+msgstr "Jour {1}  {2}"
+
+msgid "Single-player"
+msgstr "Solo"
+
+msgid "Enter or leave live-rewind Replay Mode to scrub recent gameplay with the full game HUD (rebindable)."
+msgstr "Active ou quitte le mode Replay en direct pour rembobiner la partie avec l'interface complète (modifiable)."
+
+msgid "Set start"
+msgstr "Définir début"
+
+msgid "Set end"
+msgstr "Définir fin"
+
+msgid "Clip"
+msgstr "Clip"
+
+msgid "Position"
+msgstr "Position"
+
+msgid "Visibility"
+msgstr "Visibilité"
+
+msgid "Scene"
+msgstr "Scène"
+
+msgid "Active light"
+msgstr "Lumière active"
+
+msgid "Subject & pose"
+msgstr "Sujet et pose"
+
+msgid "Position & facing"
+msgstr "Position et orientation"
+
+msgid "Filter & grading"
+msgstr "Filtre et étalonnage"
+
+msgid "Leave game & watch?"
+msgstr "Quitter la partie et voir ?"
+
+msgid "Disconnect & watch?"
+msgstr "Se déconnecter et voir ?"
+
+msgid "You will leave the multiplayer server."
+msgstr "Vous quitterez le serveur multijoueur."
+
+msgid "Close this replay before modifying it."
+msgstr "Fermez ce replay avant de le modifier."
+
+msgid "Exit Replay Mode first to save or load."
+msgstr "Quittez le mode Replay pour sauvegarder ou charger."
+
+msgid "Incompatible replay version ({1}, current {2})."
+msgstr "Version de replay incompatible ({1}, actuelle {2})."
+
+msgid "Could not decode replay: {1}"
+msgstr "Impossible de décoder le replay : {1}"
+
+msgid "Mod save data could not be read ({1}); the original file is kept unchanged."
+msgstr "Les données de sauvegarde du mod n'ont pas pu être lues ({1}) ; le fichier d'origine est conservé tel quel."

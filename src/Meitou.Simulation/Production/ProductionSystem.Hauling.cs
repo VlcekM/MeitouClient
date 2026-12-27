@@ -134,6 +134,26 @@ public sealed partial class ProductionSystem
             && (job.Option.Item == done.Record || CanFit(inv, job.Option.Item));
 
     /// <summary>
+    /// Before an operator walks to <paramref name="site"/>, starts a fetch (or an unload to make room for it) right away when <paramref name="m"/>
+    /// lacks an input the character does not already carry (#4038: prevents walking from the mine to an empty processor and back for the stone
+    /// just mined).
+    /// </summary>
+    bool FetchBeforeWalk(World world, CharacterCold cold, Vector3 at, BuildSite site, Machine m, bool autoHaul)
+    {
+        if (!Settings.AutoHaul || autoHaul || cold.Inventory is not { } inv) return false;
+        if (m.Inputs.Length == 0 || m.Craft is { NextCraft: null } || Array.Exists(m.Inputs, i => i.Invalid) || IsOutputFull(m)) return false;
+        if (m.Farm is { } farm && (farm.Growth >= 1 || farm.Death >= m.Data.Farm!.DeathThreshold)) return false;
+
+        bool unstocked = !HaulsTo(cold) || m.HasUnstockedInput;
+        foreach (var input in m.Inputs)
+        {
+            if (Refills(input, unstocked) && CarriesLoose(inv, input.Item)) return false;
+        }
+
+        return FetchInput(world, cold, inv, at, site, m, unloaded: false, RunningJobReach(cold));
+    }
+
+    /// <summary>
     /// The fill finder's walk (<see cref="Machine.FillOrder"/>): the first input in list order with a source decides, of the empty ones or, for a
     /// "Hauling to" hauler (<see cref="HaulsTo"/>) at a machine with none empty, of those with room. An operator fetches only for an empty one
     /// (engine choice: the original's operate job fetches nothing). Without room for a unit of it, carried output goes to a storage first (unless

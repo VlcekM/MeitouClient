@@ -249,6 +249,7 @@ sealed class WorldFrameRunner(GameHost host)
     {
         StepSessionRequests(frameDt);
         host.Transitions.StepSceneLoad();   // a server joined or left in this process swaps its session under a scene load
+        host.Replays.StepFrame();
 
         host.AnimSeconds += frameDt;
         host.AnimClock = true;
@@ -267,8 +268,8 @@ sealed class WorldFrameRunner(GameHost host)
         host.News.Pump();
         host.FeedbackCapture.HandleFeedback();   // a replica sends feedback too, the server's save with it
 
-        // Saves, loads and new games are the host's: a replica has no world of its own to save or swap; its main menu leaves the server.
-        if (host.Replica is null)
+        // Saves, loads and new games are the host's: a replica or replay has no world of its own to save or swap; its main menu leaves it.
+        if (host.Session.HasWorld && host.Replica is null)
         {
             host.Saves.HandleSaves(frameDt);   // a quicksave or quickload asked for by a key, the autosave: between ticks, none in flight
             host.NewGame.HandleNewGame();

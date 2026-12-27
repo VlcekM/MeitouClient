@@ -1,6 +1,7 @@
 using Meitou.Content;
 using Meitou.Data;
 using Meitou.Data.Fcs;
+using Meitou.Data.Gameplay.Construction;
 using Meitou.Data.Gameplay.Dialogue;
 
 namespace Meitou.Tests;
@@ -252,6 +253,47 @@ public class GameDatabaseTests
         string[] lines =
         ["A.mod", "", " B.mod ", "B.x.mod", "#C.mod", "/C.mod", ";C.mod", "C.MOD", "C", "rebirth.mod", "Dialogue.mod", "A.mod",];
         Assert.Equal(["A", "B.x", "A"], LoadOrder.ParseModsCfg(lines));
+    }
+
+    [Fact]
+    public void Stock_buildings_scales_unclaimed_tier_five_walls_and_gates_at_default_scale()
+    {
+        var wall = Record("2940-Walls2.mod", New, name: "Defensive Wall V", type: FcsRecordType.Building);
+        wall.Floats["scale"] = 1f;
+        wall.References["wall subsections"] = [new("3017-walls.mod", 0, 0, 0)];
+        var subsection = Record("3017-walls.mod", New, name: "Defensive Wall V Short", type: FcsRecordType.Building);
+        subsection.Floats["scale"] = 1f;
+        var gate = Record("2935-Walls2.mod", New, name: "Defensive Gate V", type: FcsRecordType.Building);
+        gate.Floats["scale"] = 1f;
+        var strongWalls = Record("2996-gamedata.base", New, name: "Strong Defensive Walls", type: FcsRecordType.Research);
+
+        var db = new GameDatabase();
+        db.Apply(File(wall, subsection, gate, strongWalls), "gamedata.base");
+        StockBuildings.Add(db);
+
+        Assert.Equal(0.85f, db.Find("2940-Walls2.mod")!.GetFloat("scale"), 1e-4f);
+        Assert.Equal(0.85f, db.Find("3017-walls.mod")!.GetFloat("scale"), 1e-4f);
+        Assert.Equal(0.85f, db.Find("2935-Walls2.mod")!.GetFloat("scale"), 1e-4f);
+
+        // Claimed by a mod's research: left at 1.
+        var modResearch = Record("1-mod.mod", New, name: "Mod Walls", type: FcsRecordType.Research);
+        modResearch.References["enable buildings"] = [new("2940-Walls2.mod", 0, 0, 0)];
+        var claimedDb = new GameDatabase();
+        claimedDb.Apply(File(wall, subsection, gate, strongWalls, modResearch), "gamedata.base");
+        StockBuildings.Add(claimedDb);
+
+        Assert.Equal(1f, claimedDb.Find("2940-Walls2.mod")!.GetFloat("scale"), 1e-4f);
+        Assert.Equal(1f, claimedDb.Find("3017-walls.mod")!.GetFloat("scale"), 1e-4f);
+        Assert.Equal(0.85f, claimedDb.Find("2935-Walls2.mod")!.GetFloat("scale"), 1e-4f);
+
+        // Custom scale set by data or a mod: left untouched.
+        var customGate = Record("2935-Walls2.mod", New, name: "Defensive Gate V", type: FcsRecordType.Building);
+        customGate.Floats["scale"] = 0.9f;
+        var customDb = new GameDatabase();
+        customDb.Apply(File(customGate, strongWalls), "gamedata.base");
+        StockBuildings.Add(customDb);
+
+        Assert.Equal(0.9f, customDb.Find("2935-Walls2.mod")!.GetFloat("scale"), 1e-4f);
     }
 
     [Fact]

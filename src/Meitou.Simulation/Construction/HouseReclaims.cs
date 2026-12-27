@@ -413,6 +413,36 @@ public sealed class HouseReclaims
         return CompleteNow(world, data, target, CostOf(data, target));
     }
 
+    /// <summary>
+    /// Reclaims every town house <paramref name="faction"/> holds in a town no human faction owns immediately (including any already under town
+    /// reclaim notice), paying compensation and returning each house for sale. Used when every member of a clan is permanently banned.
+    /// </summary>
+    internal int ReclaimBannedFactionNow(World world, PopulationData data, PlayerFaction faction)
+    {
+        var houses = world.Fixtures.TownHouses(world).ToList();
+        int reclaimed = 0;
+        world.RunOperatorStep(() =>
+        {
+            foreach (string building in houses)
+            {
+                if (_pending.TryGetValue(building, out var existing))
+                {
+                    if (!existing.ByAdmin || existing.Holder != faction.Index) continue;
+
+                    _pending.Remove(building);
+                    Revision++;
+                    if (Complete(world, data, building, existing)) reclaimed++;
+                    continue;
+                }
+
+                if (HolderOf(world, building).Holder != faction) continue;
+                if (TargetOf(world, data, building) is not { ByAdmin: true } target) continue;
+                if (CompleteNow(world, data, target, CostOf(data, target))) reclaimed++;
+            }
+        });
+        return reclaimed;
+    }
+
     #endregion
 
     #region Stepping

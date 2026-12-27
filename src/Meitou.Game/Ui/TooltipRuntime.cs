@@ -598,7 +598,7 @@ sealed class TooltipRuntime(PlayerInterface player)
     /// </summary>
     UiRect HudTooltipAnchor() =>
         player.FaithfulHud.Find("TooltipPanel") is { } panel
-            ? panel.Position.RelativeTo(new(0, 0, player.Width, player.Height), true)
+            ? player.HudPanelRect(panel)
             : new(0.319792f * player.Width, 0.712963f * player.Height, 0.208333f * player.Width, 0.0666667f * player.Height);
 
     #endregion

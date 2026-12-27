@@ -89,12 +89,12 @@ public sealed class TerrainStreamer : IDisposable
     /// <summary>
     /// Cells per side of a streamed height window (at least; the starting window's size if larger).
     /// </summary>
-    public const int WindowCells = 1536;
+    public const int WindowCells = 2048;
 
     /// <summary>
     /// The eye may drift this fraction of the window's width from its centre before a new window is read.
     /// </summary>
-    internal const double RecentreFraction = 0.15;
+    internal const double RecentreFraction = 0.125;
 
     /// <summary>
     /// The renderer whose fine window is replaced.

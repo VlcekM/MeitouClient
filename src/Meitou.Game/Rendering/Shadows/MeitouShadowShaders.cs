@@ -140,6 +140,7 @@ static class MeitouShadowShaders
         // Interleaved gradient noise (Jimenez 2014): a per-pixel angle whose neighbours differ, so a few taps look like many.
         float msNoise(vec2 p) { return fract(52.9829189 * fract(dot(p, vec2(0.06711056, 0.00583715)))); }
 
+        #ifndef SHADOW_TRACED_SUN
         // The direction the tile's v runs along light-space y: 1 where it runs with it (Vulkan), -1 where it runs against it (Metal: ShadowPass.ReceiverTile
         // flips v, as its render targets are top-down). Both axes are rows of the matrices, taken in world space, so their dot product has the sign.
         float msTileV(int c)
@@ -222,6 +223,7 @@ static class MeitouShadowShaders
             }
             return lit / {{F(FilterTaps / 2)}};
         }
+        #endif
 
         // The landmarks' shadow beyond the cascades (they draw the near ones): one map along the sun around every landmark drawn, read with
         // the terrain term's fade, the point moved off its surface by the normal offset, a rotated 8-tap disk. Outside the map: lit.
@@ -244,6 +246,7 @@ static class MeitouShadowShaders
             return mix(1.0, lit / 8.0, w);
         }
 
+        #ifndef SHADOW_TRACED_SUN
         // The first cascade whose slice and box hold the point, blended into the next over the last part of its slice; 1 in none. One call of
         // msCascade serves both reads (the next cascade's on the following step): a second call site made the NVIDIA driver compile the
         // filter once more per kenshiShadow call (docs/renderer-native.md "Pipeline creation time").
@@ -268,6 +271,7 @@ static class MeitouShadowShaders
             }
             return s;
         }
+        #endif
 
         float kenshiShadowMeitou(vec3 world, vec3 n)
         {
@@ -294,7 +298,9 @@ static class MeitouShadowShaders
                     if (v >= 0.0) csm = v;
                     else mapDepth = max(depth, uMsFlags.y);
                 }
+                #ifndef SHADOW_TRACED_SUN
                 else csm = msCascades(world, depth, ng, nl, noise);
+                #endif
                 csm = mix(csm, 1.0, smoothstep(uMsParams.z, uMsParams.y, depth));   // no hard edge where the range ends
             }
             return min(csm, min(msTerrain(world, mapDepth), msLandmark(world, ng, mapDepth, noise)));

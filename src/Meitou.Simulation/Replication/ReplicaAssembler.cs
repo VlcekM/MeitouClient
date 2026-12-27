@@ -121,19 +121,27 @@ public sealed class ReplicaAssembler
     /// Applies a frame: its header, then the global segments, the overlays, the zones (keyframes replace a stream, deltas change it) and the zone leaves,
     /// then composes the snapshot.
     /// </summary>
-    public void Apply(ReadOnlySpan<byte> frame)
+    public void Apply(ReadOnlySpan<byte> frame) => Apply(frame, compose: true, includeEvents: true);
+
+    /// <summary>
+    /// Applies a frame with optional snapshot composition and event unpacking (used by <see cref="Replays.ReplayDecoder"/> to skip intermediate
+    /// snapshot composition during random-access seeks).
+    /// </summary>
+    internal void Apply(ReadOnlySpan<byte> frame, bool compose, bool includeEvents)
     {
         if (_frame.Length < frame.Length) _frame = new byte[Math.Max(frame.Length, _frame.Length * 2)];
 
         frame.CopyTo(_frame);
         _segments.Clear();
-        var (epoch, tick, _) = ReplicationFrame.Read(_frame.AsMemory(0, frame.Length), _segments);
+        var (epoch, tick, _) = ReplicationFrame.Read(_frame.AsMemory(0, frame.Length), _segments, includeEvents);
         if (epoch != Epoch) Reset(epoch);
 
         foreach (var kind in ApplyOrder) ApplySegments(kind);
 
-        _looks.Keep(_characters);
         Tick = tick;
+        if (!compose) return;
+
+        _looks.Keep(_characters);
         Current = Compose(tick);
     }
 
@@ -159,6 +167,25 @@ public sealed class ReplicaAssembler
     /// </summary>
     static readonly SegmentKind[] ApplyOrder =
         [SegmentKind.Global, SegmentKind.Faction, SegmentKind.Seat, SegmentKind.BuildingView, SegmentKind.Zone, SegmentKind.ZoneLeave];
+
+    /// <summary>
+    /// Resets the assembled world state before applying a random-access replay keyframe, keeping <see cref="_looks"/> so unchanged appearances are
+    /// reused across seeks.
+    /// </summary>
+    public void ResetForSeek()
+    {
+        Reset(0);
+        Tick = 0;
+        Current = null;
+    }
+
+    /// <summary>
+    /// Serializes the assembler's current state (preserving <see cref="_tables"/> indices so later server deltas still apply) as a self-contained
+    /// keyframe <see cref="ReplicationFrame"/> carrying <paramref name="events"/>.
+    /// </summary>
+    internal byte[] EncodeKeyframe(IReadOnlyList<ReadOnlyMemory<byte>> events) =>
+        ReplicaKeyframeWriter.Write(Epoch, Tick, _tables, _values, _characters, _zoneItems, _buildingView, _machineSites, _factionMachines,
+            _machineChanges, events);
 
     /// <summary>
     /// A new epoch: nothing of the old one is kept.

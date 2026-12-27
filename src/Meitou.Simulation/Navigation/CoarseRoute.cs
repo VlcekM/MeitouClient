@@ -70,7 +70,7 @@ public sealed class CoarseRoute
     /// The eight step directions, k = 0..7 (the first four forward, the next four their reverses). Direction k: (dx, dz). Bits 0..7 of a cell: the
     /// step in direction k is barred. Bit 8: under the water; bits 9..10: then its wet state 1..3 (Speed.WetStateOfDepth).
     /// </summary>
-    static readonly (int Dx, int Dz)[] Directions = [(1, 0), (1, 1), (0, 1), (-1, 1), (-1, 0), (-1, -1), (0, -1), (1, -1)];
+    internal static readonly (int Dx, int Dz)[] Directions = [(1, 0), (1, 1), (0, 1), (-1, 1), (-1, 0), (-1, -1), (0, -1), (1, -1)];
     /// <summary>
     /// The rise over <see cref="SlopeStep"/> of the steepest walkable slope.
     /// </summary>
@@ -219,11 +219,11 @@ public sealed class CoarseRoute
     /// <summary>
     /// The cell column or row of world coordinate <paramref name="v"/>, clamped into the grid.
     /// </summary>
-    static int CellOf(float v) => Math.Clamp((int)MathF.Floor((v - Origin) / Cell), 0, Side - 1);
+    internal static int CellOf(float v) => Math.Clamp((int)MathF.Floor((v - Origin) / Cell), 0, Side - 1);
     /// <summary>
     /// The world X/Z centre of cell (<paramref name="x"/>, <paramref name="z"/>).
     /// </summary>
-    static Vector2 Centre(int x, int z) => new(Origin + (x + 0.5f) * Cell, Origin + (z + 0.5f) * Cell);
+    internal static Vector2 Centre(int x, int z) => new(Origin + (x + 0.5f) * Cell, Origin + (z + 0.5f) * Cell);
 
     /// <summary>
     /// Builds the grid from the slope terrain (barred steps, the border, water depth bits, slope-walkable components) and, from the obstacles,
@@ -486,11 +486,19 @@ public sealed class CoarseRoute
     /// As <see cref="Find(Vector3, Vector3, WaterCost)"/>, round the cells whose centre <paramref name="shut"/> says the walker cannot reach
     /// (<see cref="ShutCost"/>; null: none).
     /// </summary>
-    internal List<Vector3> Find(Vector3 from, Vector3 to, WaterCost water, Func<Vector3, bool>? shut)
+    internal List<Vector3> Find(Vector3 from, Vector3 to, WaterCost water, Func<Vector3, bool>? shut) =>
+        Find(CellOf(from.Z) * Side + CellOf(from.X), CellOf(to.Z) * Side + CellOf(to.X), from, to, water, shut, extraBarred: null);
+
+    /// <summary>
+    /// As <see cref="Find(Vector3, Vector3, WaterCost, Func{Vector3, bool})"/>, from the cell <paramref name="start"/> to <paramref name="goal"/> with
+    /// additional direction bits in <paramref name="extraBarred"/> barred per cell (null: the grid as it is).
+    /// </summary>
+    internal List<Vector3> Find(int start, int goal, Vector3 from, Vector3 to, WaterCost water, Func<Vector3, bool>? shut,
+        IReadOnlyDictionary<int, byte>? extraBarred)
     {
         var grid = CurrentGrid;
-        int sx = CellOf(from.X), sz = CellOf(from.Z), gx = CellOf(to.X), gz = CellOf(to.Z);
-        int start = sz * Side + sx, goal = gz * Side + gx;
+        var cells = grid.Cells;
+        int gx = goal % Side, gz = goal / Side;
 
         var shutCells = shut is null ? null : new ShutCells(shut, _terrain);
 
@@ -499,11 +507,11 @@ public sealed class CoarseRoute
         // exists.
         if (grid.Components[start] == grid.Components[goal])
         {
-            var route = Find(grid.Cells, start, goal, gx, gz, from, to, water, slopes: true, shutCells);
+            var route = Find(cells, start, goal, gx, gz, from, to, water, slopes: true, shutCells, extraBarred);
             if (route.Count > 0) return route;
         }
 
-        return Find(grid.Cells, start, goal, gx, gz, from, to, water, slopes: false, shutCells);
+        return Find(cells, start, goal, gx, gz, from, to, water, slopes: false, shutCells, extraBarred);
     }
 
     /// <summary>
@@ -511,7 +519,7 @@ public sealed class CoarseRoute
     /// set (else at <see cref="SteepCost"/>): the route's turns, empty when the goal is not reached.
     /// </summary>
     List<Vector3> Find(ushort[] map, int start, int goal, int gx, int gz, Vector3 from, Vector3 to, WaterCost water, bool slopes,
-        ShutCells? shut)
+        ShutCells? shut, IReadOnlyDictionary<int, byte>? extraBarred)
     {
         var crossing = Combined(_crossings, _playerCrossings);
         // By wet state 1..3, never below dry ground.
@@ -519,11 +527,11 @@ public sealed class CoarseRoute
         var buffer = Vector2.Distance(new(from.X, from.Z), new(to.X, to.Z)) <= ShortSearch ? Acquire(_shortSearch) : AcquireLong();
         try
         {
-            var cellsOnRoute = SearchCells(buffer, start, goal, gx, gz, map, crossing, waterCost, slopes, shut);
+            var cellsOnRoute = SearchCells(buffer, start, goal, gx, gz, map, crossing, waterCost, slopes, shut, extraBarred);
             if (cellsOnRoute is null) return [];
 
             cellsOnRoute.Reverse();
-            return Turns(from, to, cellsOnRoute, map, crossing, shut);
+            return Turns(from, to, cellsOnRoute, map, crossing, shut, extraBarred);
         }
         finally
         {
@@ -556,7 +564,7 @@ public sealed class CoarseRoute
     /// reached.
     /// </summary>
     static List<int>? SearchCells(SearchBuffer b, int start, int goal, int gx, int gz, ushort[] map, byte[] crossing, Span<float> waterCost,
-        bool slopes, ShutCells? shut)
+        bool slopes, ShutCells? shut, IReadOnlyDictionary<int, byte>? extraBarred)
     {
         int generation = b.Begin();
         var open = b.Open;
@@ -580,6 +588,7 @@ public sealed class CoarseRoute
             if (++expanded > MaxExpanded) break;
             SafePoint.Every(expanded);
             ushort flags = map[cell];
+            if (extraBarred is not null && extraBarred.TryGetValue(cell, out byte extra)) flags |= extra;
             ushort barred = slopes ? flags : Border(cx, cz);
             for (int k = 0; k < 8; k++)
             {
@@ -616,7 +625,8 @@ public sealed class CoarseRoute
     /// <summary>
     /// The route's points: the cells where it turns, with the real ends on it, then smoothed.
     /// </summary>
-    List<Vector3> Turns(Vector3 from, Vector3 to, List<int> cellsOnRoute, ushort[] map, byte[] crossing, ShutCells? shut)
+    List<Vector3> Turns(Vector3 from, Vector3 to, List<int> cellsOnRoute, ushort[] map, byte[] crossing, ShutCells? shut,
+        IReadOnlyDictionary<int, byte>? extraBarred)
     {
         // Keep only the cells where the route turns, then put the real ends on it.
         var route = new List<Vector3> { from };
@@ -630,7 +640,7 @@ public sealed class CoarseRoute
         }
 
         route.Add(to);
-        return Smooth(route, map, crossing, shut);
+        return Smooth(route, map, crossing, shut, extraBarred);
     }
 
     /// <summary>
@@ -652,14 +662,15 @@ public sealed class CoarseRoute
     /// Drops turning points the walker can skip: a straight line between the neighbours that crosses only open, dry cells, no building and
     /// none of the <paramref name="shut"/> cells.
     /// </summary>
-    static List<Vector3> Smooth(List<Vector3> route, ushort[] map, byte[] crossing, ShutCells? shut)
+    static List<Vector3> Smooth(List<Vector3> route, ushort[] map, byte[] crossing, ShutCells? shut,
+        IReadOnlyDictionary<int, byte>? extraBarred)
     {
         if (route.Count <= 2) return route;
         var result = new List<Vector3> { route[0] };
         int anchor = 0;
         for (int i = 2; i < route.Count; i++)
         {
-            if (Clear(route[anchor], route[i], map, crossing, shut)) continue;
+            if (Clear(route[anchor], route[i], map, crossing, shut, extraBarred)) continue;
             result.Add(route[i - 1]);
             anchor = i - 1;
         }
@@ -671,7 +682,7 @@ public sealed class CoarseRoute
     /// Whether the straight line steps only between neighbouring dry cells without a barred step, a building crossing or a
     /// <paramref name="shut"/> cell (walked cell by cell).
     /// </summary>
-    static bool Clear(Vector3 a, Vector3 b, ushort[] map, byte[] crossing, ShutCells? shut)
+    static bool Clear(Vector3 a, Vector3 b, ushort[] map, byte[] crossing, ShutCells? shut, IReadOnlyDictionary<int, byte>? extraBarred)
     {
         int x = CellOf(a.X), z = CellOf(a.Z), tx = CellOf(b.X), tz = CellOf(b.Z);
         float length = Vector2.Distance(new(a.X, a.Z), new(b.X, b.Z));
@@ -683,7 +694,10 @@ public sealed class CoarseRoute
             if (nx == x && nz == z) continue;
             int k = Array.IndexOf(Directions, (Math.Sign(nx - x), Math.Sign(nz - z)));
             if (Math.Abs(nx - x) > 1 || Math.Abs(nz - z) > 1 || k < 0) return false;
-            if ((map[z * Side + x] & (1 << k)) != 0 || (crossing[z * Side + x] & (1 << k)) != 0
+            int fromCell = z * Side + x;
+            ushort cellFlags = map[fromCell];
+            if (extraBarred is not null && extraBarred.TryGetValue(fromCell, out byte extra)) cellFlags |= extra;
+            if ((cellFlags & (1 << k)) != 0 || (crossing[fromCell] & (1 << k)) != 0
                 || (map[nz * Side + nx] & Water) != 0 || shut?.Contains(nz * Side + nx) == true)
                 return false;
             (x, z) = (nx, nz);

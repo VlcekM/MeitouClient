@@ -16093,3 +16093,353 @@ msgstr "敵の近くでのログアウト（秒）"
 
 msgid "How many game seconds an enemy that only stands near keeps a character in the world after its player left (0: as long as it is near)."
 msgstr "プレイヤーが抜けた後、近くにいるだけの敵がキャラクターをワールドに留めるゲーム内秒数（0：近くにいる間ずっと）。"
+
+msgid "Meitou {1} stopped with an error (exit code {2}) before it could write a log"
+msgstr "Meitou {1} はログを書き込む前にエラーで停止しました（終了コード {2}）"
+
+msgid "Meitou could not start"
+msgstr "Meitou を起動できませんでした"
+
+msgid "Open Windows Update"
+msgstr "Windows Update を開く"
+
+msgid "This version of Meitou needs a Windows update that seems to be missing. Install a newer version of Meitou, or install every update Windows offers and restart the computer."
+msgstr "このバージョンの Meitou に必要な Windows の更新プログラムが入っていないようです。新しいバージョンの Meitou をインストールするか、Windows の更新プログラムをすべてインストールしてパソコンを再起動してください。"
+msgid "Highlight toggles"
+msgstr "ハイライトを切り替え"
+
+msgid "A press of the Highlight key lights the signs, outlines the characters and labels the ground items until the next press, instead of while it is held. Stealing, looting and picking locks still need the key held."
+msgstr "ハイライトキーを押し続ける代わりに、一度押すと次に押すまで看板を照らし、キャラクターを縁取り、地面のアイテムに名前を表示します。盗み、略奪、鍵開けには引き続きキーを押し続ける必要があります。"
+
+msgid "Impostor vegetation"
+msgstr "インポスター：植生"
+
+msgid "Impostor rocks"
+msgstr "インポスター：岩"
+
+msgid "Impostor ruins"
+msgstr "インポスター：遺跡"
+
+msgid "Impostor debris"
+msgstr "インポスター：瓦礫"
+
+msgid "Impostor resources"
+msgstr "インポスター：資源"
+
+msgid "Draw distant trees, plants and bushes as baked billboards. Off: keep full 3D vegetation meshes."
+msgstr "遠くの木や植物、茂みをベイク済みビルボードで描画します。オフ：植生の完全な3Dメッシュを維持します。"
+
+msgid "Draw distant rocks and natural formations as baked billboards. Off: keep full 3D rock meshes."
+msgstr "遠くの岩や地形構造をベイク済みビルボードで描画します。オフ：岩の完全な3Dメッシュを維持します。"
+
+msgid "Draw distant ruined building meshes as baked billboards. Off: keep full 3D ruin meshes."
+msgstr "遠くの廃墟建物をベイク済みビルボードで描画します。オフ：遺跡の完全な3Dメッシュを維持します。"
+
+msgid "Draw distant debris, wrecks and scenery clutter as baked billboards. Off: keep full 3D debris meshes."
+msgstr "遠くの瓦礫や残骸、背景小物をベイク済みビルボードで描画します。オフ：瓦礫の完全な3Dメッシュを維持します。"
+
+msgid "Draw distant mineable resource nodes as baked billboards. Off: keep full 3D resource meshes."
+msgstr "遠くの採掘可能な資源ノードをベイク済みビルボードで描画します。オフ：資源の完全な3Dメッシュを維持します。"
+
+msgid "Groups keep to one route"
+msgstr "グループは同じ道を進む"
+
+msgid "Characters who start near each other on the same order share one route all the way, and change it together. In the game each soon finds a route of its own, so a group can split up around an obstacle."
+msgstr "同じ命令で近くから出発したキャラクターは、最後まで一つの道を共有し、道を変えるときも一緒に変えます。ゲームではすぐに各自が別の道を探すため、障害物の前でグループが分かれることがあります。"
+
+msgid "Groups wait for slow members"
+msgstr "グループは遅い仲間を待つ"
+
+msgid "In Group speed, characters ahead slow down while someone falls behind. In the game a slow starter, such as a Garru, is left behind. Only works while Groups keep to one route is on."
+msgstr "グループ速度では、誰かが遅れている間、前のキャラクターが速度を落とします。ゲームではガルのように動き出しの遅い者は置いていかれます。「グループは同じ道を進む」がオンのときだけ働きます。"
+
+msgid "Everyone starts and turns alike"
+msgstr "全員が同じように加速し曲がる"
+
+msgid "Everyone, animals and other factions included, speeds up and turns as quickly as a human does. In the game large animals take far longer to get going and swing wide around corners."
+msgstr "動物や他の勢力も含め、全員が人間と同じ速さで加速し、向きを変えます。ゲームでは大型の動物は走り出すまでにずっと時間がかかり、角を大きく膨らんで曲がります。"
+
+msgid "Check the way ahead"
+msgstr "進む先を確認する"
+
+msgid "The way ahead is tested for the group's largest member, so a gap too narrow for it is found before the group gets there."
+msgstr "グループで最も大きい仲間が通れるかを先に試すため、狭すぎる隙間は着く前に見つかります。"
+
+msgid "Distance checked ahead"
+msgstr "先を確認する距離"
+
+msgid "How far ahead of the group's front its way is tested."
+msgstr "グループの先頭からどこまで先の道を試すかです。"
+
+msgid "Places checked at once"
+msgstr "同時に確認する地点の数"
+
+msgid "How many places along that distance are tested at the same time. More find a block sooner."
+msgstr "その距離のうち何か所を同時に試すかです。多いほど行き止まりが早く見つかります。"
+
+msgid "Remember dead ends"
+msgstr "行き止まりを覚える"
+
+msgid "Dead ends a group has found are avoided on later trips too, and kept in your saves."
+msgstr "グループが見つけた行き止まりは、その後の移動でも避け、セーブにも残ります。"
+
+msgid "Slow down from a gap of"
+msgstr "減速を始める間隔"
+
+msgid "The gap to the next character behind at which one starts to slow down."
+msgstr "すぐ後ろのキャラクターとの間隔がこの距離になると減速を始めます。"
+
+msgid "Full speed again at a gap of"
+msgstr "元の速度に戻る間隔"
+
+msgid "The gap to the next character behind at which one stops slowing down."
+msgstr "すぐ後ろのキャラクターとの間隔がこの距離になると減速をやめます。"
+
+msgid "Largest slowdown"
+msgstr "最大の減速"
+
+msgid "How far below the slowest member's top speed a character ahead may go. At 100% it stops and waits."
+msgstr "前のキャラクターが、最も遅い仲間の最高速度よりどれだけ遅くなれるかです。100%では止まって待ちます。"
+
+msgid "Largest slowdown at a gap of"
+msgstr "減速が最大になる間隔"
+
+msgid "The gap to the next character behind at which the slowdown is largest."
+msgstr "すぐ後ろのキャラクターとの間隔がこの距離になると、減速が最大になります。"
+
+msgid "{1} saved replay(s)"
+msgstr "保存済みリプレイ {1} 件"
+
+msgid "Back to live"
+msgstr "ライブへ戻る"
+
+msgid "Cannot open replays folder: {1}"
+msgstr "リプレイフォルダを開けません: {1}"
+
+msgid "Cannot record a replay here."
+msgstr "ここではリプレイを録画できません。"
+
+msgid "Confirm delete"
+msgstr "削除を確認"
+
+msgid "Could not delete replay: {1}"
+msgstr "リプレイを削除できませんでした: {1}"
+
+msgid "Could not open replay: {1}"
+msgstr "リプレイを開けませんでした: {1}"
+
+msgid "Free cam"
+msgstr "フリーカメラ"
+
+msgid "Game seconds kept in the rolling instant-replay buffer."
+msgstr "インスタントリプレイバッファに保持するゲーム内秒数。"
+
+msgid "Instant replay"
+msgstr "インスタントリプレイ"
+
+msgid "Instant replay (live)"
+msgstr "インスタントリプレイ（ライブ）"
+
+msgid "Instant replay buffer is empty."
+msgstr "インスタントリプレイバッファは空です。"
+
+msgid "Instant replay buffer: {1} s"
+msgstr "インスタントリプレイ: {1} 秒"
+
+msgid "Instant replay length"
+msgstr "インスタントリプレイ長"
+
+msgid "Keeps a rolling replay buffer in memory while playing so Photo mode can scrub back and save clips at any moment."
+msgstr "プレイ中にリプレイバッファをメモリへ常時保持し、フォトモードからいつでも巻き戻しやクリップ保存を行えます。"
+
+msgid "Loop"
+msgstr "ループ"
+
+msgid "Loop cleared"
+msgstr "ループ解除"
+
+msgid "Loop end set"
+msgstr "ループ終了点を設定"
+
+msgid "Loop start set"
+msgstr "ループ開始点を設定"
+
+msgid "No saved replays yet. Record during gameplay or save an instant replay clip."
+msgstr "保存されたリプレイはまだありません。プレイ中に録画するか、インスタントリプレイのクリップを保存してください。"
+
+msgid "Pause"
+msgstr "一時停止"
+
+msgid "Play"
+msgstr "再生"
+
+msgid "Record replay"
+msgstr "録画開始"
+
+msgid "Recording replay..."
+msgstr "リプレイ録画中..."
+
+msgid "Renamed replay to {1}"
+msgstr "リプレイ名を「{1}」に変更しました"
+
+msgid "Replay"
+msgstr "リプレイ"
+
+msgid "Replay deleted."
+msgstr "リプレイを削除しました。"
+
+msgid "Replay file has no frames."
+msgstr "リプレイファイルにフレームがありません。"
+
+msgid "Replay file not found."
+msgstr "リプレイファイルが見つかりません。"
+
+msgid "Replay timeline"
+msgstr "リプレイタイムライン"
+
+msgid "Replays"
+msgstr "リプレイ"
+
+msgid "REPLAYS"
+msgstr "リプレイ"
+
+msgid "Save clip"
+msgstr "クリップ保存"
+
+msgid "Save Instant Replay"
+msgstr "インスタントリプレイを保存"
+
+msgid "Save the rolling instant-replay buffer to a .mrep clip file (rebindable)."
+msgstr "インスタントリプレイバッファを .mrep クリップとして保存します（キー変更可）。"
+
+msgid "Saved clip: {1}"
+msgstr "クリップを保存しました: {1}"
+
+msgid "Saved replay: {1}"
+msgstr "リプレイを保存しました: {1}"
+
+msgid "Start or stop recording a .mrep replay file (rebindable)."
+msgstr ".mrep リプレイの録画を開始または停止します（キー変更可）。"
+
+msgid "Stop recording"
+msgstr "録画停止"
+
+msgid "Strategy"
+msgstr "ストラテジー"
+
+msgid "Toggle Replay Record"
+msgstr "リプレイ録画切替"
+
+msgid "Watch replay"
+msgstr "リプレイを見る"
+
+msgid "Watching a replay"
+msgstr "リプレイ視聴中"
+
+msgid "Live rewind"
+msgstr "ライブ巻き戻し"
+
+msgid "Rewind live"
+msgstr "ライブ巻き戻し"
+
+msgid "Search replays..."
+msgstr "リプレイを検索..."
+
+msgid "Newest"
+msgstr "新着順"
+
+msgid "Longest"
+msgstr "長い順"
+
+msgid "No preview"
+msgstr "プレビューなし"
+
+msgid "Recorded"
+msgstr "録画日時"
+
+msgid "Duration"
+msgstr "再生時間"
+
+msgid "In-game"
+msgstr "ゲーム内時間"
+
+msgid "File size"
+msgstr "ファイルサイズ"
+
+msgid "{1} clips"
+msgstr "{1} 件のクリップ"
+
+msgid "No matching replays."
+msgstr "一致するリプレイがありません。"
+
+msgid "No replays saved yet."
+msgstr "保存されたリプレイはまだありません。"
+
+msgid "No replays saved yet. Start recording or save an instant-replay clip from a live game."
+msgstr "保存されたリプレイはまだありません。プレイ中に録画を開始するか、インスタントリプレイを保存してください。"
+
+msgid "{1} chars"
+msgstr "{1} 人"
+
+msgid "Day {1}  {2}"
+msgstr "{1}日目  {2}"
+
+msgid "Single-player"
+msgstr "シングルプレイ"
+
+msgid "Enter or leave live-rewind Replay Mode to scrub recent gameplay with the full game HUD (rebindable)."
+msgstr "通常のUIを表示したまま直前のプレイを巻き戻せるリプレイモードを切り替えます（変更可能）。"
+
+msgid "Set start"
+msgstr "開始を設定"
+
+msgid "Set end"
+msgstr "終了を設定"
+
+msgid "Clip"
+msgstr "クリップ"
+
+msgid "Position"
+msgstr "位置"
+
+msgid "Visibility"
+msgstr "表示"
+
+msgid "Scene"
+msgstr "シーン"
+
+msgid "Active light"
+msgstr "選択中のライト"
+
+msgid "Subject & pose"
+msgstr "人物とポーズ"
+
+msgid "Position & facing"
+msgstr "位置と向き"
+
+msgid "Filter & grading"
+msgstr "フィルターと色調"
+
+msgid "Leave game & watch?"
+msgstr "ゲームを終了して再生？"
+
+msgid "Disconnect & watch?"
+msgstr "切断して再生？"
+
+msgid "You will leave the multiplayer server."
+msgstr "マルチプレイサーバーから切断します。"
+
+msgid "Close this replay before modifying it."
+msgstr "編集する前にこのリプレイを閉じてください。"
+
+msgid "Exit Replay Mode first to save or load."
+msgstr "セーブやロードを行うにはリプレイモードを終了してください。"
+
+msgid "Incompatible replay version ({1}, current {2})."
+msgstr "リプレイのバージョンに互換性がありません（{1}、現在 {2}）。"
+
+msgid "Could not decode replay: {1}"
+msgstr "リプレイをデコードできませんでした：{1}"
+
+msgid "Mod save data could not be read ({1}); the original file is kept unchanged."
+msgstr "MODのセーブデータを読み込めませんでした（{1}）。元のファイルは変更せずに保持されます。"

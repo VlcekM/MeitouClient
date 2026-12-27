@@ -48,7 +48,15 @@ public class NativeShaderTests
             "#version 450\n" + NativeShaders.Prelude(NativeShaders.MeshPushMembers) + NativeShaders.AtmosphereFunctions + fragment, typeof(MeshPush));
         // The first consumer, the foliage (step O).
         yield return ("foliage mesh", FoliageShaders.MeshVertexNative(), FoliageShaders.MeshFragmentNative(), typeof(MeshPush));
-        yield return ("foliage mesh depth", FoliageShaders.MeshVertexNative(), FoliageShaders.MeshDepthNative(), typeof(MeshPush));
+        yield return ("foliage mesh no-blend resolved", FoliageShaders.MeshVertexNative(),
+            FoliageShaders.MeshFragmentNative(solid: true, feedback: false, groundBlend: false, leafCard: false), typeof(MeshPush));
+        yield return ("foliage mesh leaf", FoliageShaders.MeshVertexNative(),
+            FoliageShaders.MeshFragmentNative(solid: false, feedback: false, groundBlend: false, leafCard: true), typeof(MeshPush));
+        yield return ("foliage mesh prepass", FoliageShaders.MeshPrepassVertexNative(lean: false), FoliageShaders.MeshPrepassNative(),
+            typeof(MeshPush));
+        yield return ("foliage mesh prepass leaf", FoliageShaders.MeshPrepassVertexNative(lean: true), FoliageShaders.MeshPrepassLeafNative(),
+            typeof(MeshPush));
+        yield return ("foliage mesh depth", FoliageShaders.MeshDepthVertexNative(), FoliageShaders.MeshDepthNative(), typeof(MeshPush));
         yield return ("foliage grass", FoliageShaders.GrassVertexNative(), FoliageShaders.GrassFragmentNative(), typeof(GrassPush));
         yield return ("foliage grass motion", FoliageShaders.GrassMotionVertexNative(), FoliageShaders.GrassMotionFragmentNative(),
                 typeof(GrassPush));

@@ -5,6 +5,7 @@ using Meitou.Data.World;
 using Meitou.Simulation.Ai;
 using Meitou.Simulation.Bodies;
 using Meitou.Simulation.Combat;
+using Meitou.Simulation.Movement.GroupTravel;
 using Meitou.Simulation.Factions;
 using Meitou.Simulation.Movement.Formations;
 using Meitou.Simulation.Player;
@@ -1130,6 +1131,7 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
         var table = world.Characters;
         var next = table.Next;
         _groupSpeeds.Gather(world);
+        _groupPace.Gather(world, _groupRoutes.Groups);
         MeasureBodies(table);
         Paths.BeginTick(world.Settings.Server);
         _ = world.Fixtures.DoorPicks;   // the door spots and the doors by building, for the followers of a leader shut in (Think reads them)
@@ -1147,6 +1149,7 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
 
         // The synchronous service has the answers already.
         if (Paths.IsSynchronous) ApplyAnswers(world);
+        _groupRoutes.Tick(world);
     }
 
     /// <summary>
@@ -1182,6 +1185,8 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
     /// </summary>
     void SubmitPath(World world, int slot, ref CharacterHot next, CharacterCold cold)
     {
+        if (_groupRoutes.TakesOver(world, slot, ref next, cold)) return;
+
         // The goal's floor: the height the order was given at (a follower's leader on another storey), else the character's own (a wander or
         // follow goal on its level); the leaf's foot for the leg to a locked door on the way.
         var goal = LegGoal(next, cold);
@@ -1247,7 +1252,7 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
     /// <summary>
     /// Whether <paramref name="cold"/> holds an active road route matching <paramref name="n"/>'s current walk goal.
     /// </summary>
-    static bool HasRoadRoute(in CharacterHot n, CharacterCold cold) =>
+    internal static bool HasRoadRoute(in CharacterHot n, CharacterCold cold) =>
         cold.RoadRoute is { Length: > 0 } && Walks(n.Task) && cold.RoadGoal == LegGoal(n, cold);
 
     /// <summary>
@@ -1261,7 +1266,7 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
     /// the array, or null when no road route applies or the walker is within <see cref="Navigation.NavmeshWalkability.RoadLeaveDistanceSq"/> of
     /// its final goal.
     /// </summary>
-    static RoadWaypoint[]? NextRoadWaypoints(in CharacterHot n, CharacterCold cold, out int startIndex)
+    internal static RoadWaypoint[]? NextRoadWaypoints(in CharacterHot n, CharacterCold cold, out int startIndex)
     {
         startIndex = 0;
         if (!HasRoadRoute(n, cold))
@@ -1316,7 +1321,7 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
     /// NPC buckets striped by slot); in singleplayer direct player orders, autonomous player characters (jobs, followers) and NPCs each take turns so
     /// dense crowds do not starve player orders.
     /// </summary>
-    static int PathOwner(World world, int slot, CharacterCold cold)
+    internal static int PathOwner(World world, int slot, CharacterCold cold)
     {
         if (world.Settings.Server is not null)
             return world.Players.SeatFor(cold)?.Id ?? (PathService.NpcOwner - (slot & (ServerNpcPathBuckets - 1)));
@@ -1332,7 +1337,7 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
     /// not another floor's: where the goal's floor is cut away under a floor above (a row of prisoner cages), the floor above was taken and the walk
     /// ended on it (#1108).
     /// </summary>
-    static float GoalHeight(IWalkability walk, Vector2 goal, float nearY, bool onFloor)
+    internal static float GoalHeight(IWalkability walk, Vector2 goal, float nearY, bool onFloor)
     {
         if (!onFloor) return walk.GroundHeight(goal.X, goal.Y, nearY);
         return walk.TryStand(goal.X, goal.Y, nearY, out float y) ? y : nearY;
@@ -1402,6 +1407,7 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
         }
 
         if (allDone && _pendingRepaths.Count > 0) _pendingRepaths.Clear();
+        _groupRoutes.TakeAnswers(world);
     }
 
     /// <summary>
@@ -2417,7 +2423,7 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
 
     /// <summary>
     /// How near the last point of a path counts as arrived (<b>Verified</b>, the nav agent's <c>FUN_140144440</c>: 0.01 squared Havok units, 1 unit);
-    /// the agent brakes into it (<see cref="PathAcceleration"/>), so a walker stops on its goal rather than a stride short of it.
+    /// the agent brakes into it (<see cref="PathAcceleration(CharacterCold)"/>), so a walker stops on its goal rather than a stride short of it.
     /// </summary>
     public const float FinalArrive = 1;
 
@@ -2434,7 +2440,7 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
     const float CornerMargin = 1, CornerLength = 10;
 
     /// <summary>
-    /// The speed a turn onto a stair is taken at (units/s; engine choice: a turning radius at <see cref="PathAcceleration"/> of a few units, inside
+    /// The speed a turn onto a stair is taken at (units/s; engine choice: a turning radius at <see cref="PathAcceleration(CharacterCold)"/> of a few units, inside
     /// a stair's width).
     /// </summary>
     const float StairTurnSpeed = 30;
@@ -2475,10 +2481,30 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
     readonly GroupSpeeds _groupSpeeds = new();
 
     /// <summary>
+    /// The routes shared by the members of a move order.
+    /// </summary>
+    readonly GroupRoutes _groupRoutes = new(paths);
+
+    /// <summary>
+    /// The pace of those who share one.
+    /// </summary>
+    readonly GroupPace _groupPace = new();
+
+    /// <summary>
+    /// The groups under way (tests and the debug overlay).
+    /// </summary>
+    internal GroupRoutes GroupRoutes => _groupRoutes;
+
+    /// <summary>
     /// One character's step through <see cref="Move"/>, handed from stage to stage.
     /// </summary>
     struct StepState
     {
+        /// <summary>
+        /// The most its speed changes, in units per second squared.
+        /// </summary>
+        public float Acceleration;
+
         /// <summary>
         /// The step's time (seconds).
         /// </summary>
@@ -2663,7 +2689,19 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
     /// units) x 10. A walker's speed moves toward the wanted one by at most this x dt, and near its last point it is held to sqrt(2 x this x the
     /// distance left), so it stops there.
     /// </summary>
-    public static float PathAcceleration(CharacterCold cold) => (cold.Race?.PathfindAcceleration ?? 24) * 10;
+    public static float PathAcceleration(CharacterCold cold) => (cold.Race?.PathfindAcceleration ?? HumanAcceleration) * 10;
+
+    /// <summary>
+    /// The human races' <c>pathfind acceleration</c>, also of a race without one.
+    /// </summary>
+    const float HumanAcceleration = 24;
+
+    /// <summary>
+    /// As <see cref="PathAcceleration(CharacterCold)"/>, a human's for everyone when <paramref name="world"/>'s rules say so
+    /// (<see cref="GroupTravelRules.SameAcceleration"/>; not on a server, whose players' machines foresee the race's own).
+    /// </summary>
+    static float PathAcceleration(World world, CharacterCold cold) =>
+        world.GroupTravel.SameAcceleration && world.Settings.Server is null ? HumanAcceleration * 10 : PathAcceleration(cold);
 
     /// <summary>
     /// The fastest a walker <paramref name="dist"/> from its last point may go this tick and still stop on it at <paramref name="acceleration"/>:
@@ -2715,7 +2753,12 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
         if (HeldStill(world, p, ref n, cold) || OnDeck(p, ref n, cold, dt)) return;
 
         TrackOrderPoints(ref n, cold);
-        var s = new StepState { Dt = dt, Speed = MathF.Sqrt(p.Velocity.X * p.Velocity.X + p.Velocity.Z * p.Velocity.Z) };
+        var s = new StepState
+        {
+            Dt = dt,
+            Acceleration = PathAcceleration(world, cold),
+            Speed = MathF.Sqrt(p.Velocity.X * p.Velocity.X + p.Velocity.Z * p.Velocity.Z),
+        };
         s.Water = WaterStateAt(world.Walkability, p.Position, cold);
         cold.WaterState = (byte)s.Water;
 
@@ -2935,7 +2978,7 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
     void WalkPath(World world, int i, in CharacterHot p, ref CharacterHot n, CharacterCold cold, ref StepState s)
     {
         var walk = world.Walkability;
-        float pass = CornerPass(p, cold);
+        float pass = CornerPass(p, s.Acceleration);
 
         // A waypoint reached is passed in the same tick: the walker heads on for the next one rather than standing a tick at each.
         Vector3 waypoint;
@@ -2970,7 +3013,7 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
             }
             else
             {
-                reached = CornerPassed(walk, p, n, cold, to, dist, near, climbs, pass, s.Dt);
+                reached = CornerPassed(walk, p, n, cold, to, dist, near, climbs, pass, s.Dt, s.Acceleration);
             }
 
             if (reached)
@@ -2995,12 +3038,12 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
             s.Desired = PathSpeed(world, i, p, n, cold);
 
             // Braking into the last point, never past it.
-            if (last) s.Desired = MathF.Min(s.Desired, StopSpeed(dist, PathAcceleration(cold), s.Dt));
+            if (last) s.Desired = MathF.Min(s.Desired, StopSpeed(dist, s.Acceleration, s.Dt));
             else if (!cold.InCombat)
             {
                 if (CornerTested(p, to, dist, cold.Path[n.PathCursor + 1]) is { } tested)
                 {
-                    (s.Dir, s.Desired) = CornerBrake(p.Velocity, tested, s.Dir, s.Desired, PathAcceleration(cold));
+                    (s.Dir, s.Desired) = CornerBrake(p.Velocity, tested, s.Dir, s.Desired, s.Acceleration);
 
                     // A multi-tick far/middle cadence step would otherwise overshoot past a turning waypoint into a wall or oscillate around it.
                     if (world.StepTicks(i) > 1 && s.Dt > 0 && s.Desired * s.Dt > dist) s.Desired = dist / s.Dt;
@@ -3009,11 +3052,11 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
                 // One blocked there, or come past it, that must come right up to its corner brakes into it, or it steps past and back.
                 if ((cold.BlockedRepaths > 0 || BeyondCorner(LegStart(n, cold), waypoint, to)) && dist <= ArriveRadius
                     && WallAhead(walk, p.Position, cold.Path[n.PathCursor + 1]))
-                    s.Desired = MathF.Min(s.Desired, StopSpeed(dist, PathAcceleration(cold), s.Dt));
+                    s.Desired = MathF.Min(s.Desired, StopSpeed(dist, s.Acceleration, s.Dt));
             }
 
             if (!cold.InCombat)
-                s.Desired = MathF.Min(s.Desired, StairEntrySpeed(p, cold, n.PathCursor, dist, PathAcceleration(cold)));
+                s.Desired = MathF.Min(s.Desired, StairEntrySpeed(p, cold, n.PathCursor, dist, s.Acceleration));
         }
 
         // On the provisional part of a long route: ask again (the zones ahead may have loaded), following this one until the answer comes. Once
@@ -3036,7 +3079,7 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
     /// beside a short leg it need not walk (<see cref="ShortLegPassed"/>).
     /// </summary>
     static bool CornerPassed(IWalkability walk, in CharacterHot p, in CharacterHot n, CharacterCold cold, Vector2 to, float dist, bool near,
-        bool climbs, float pass, float dt)
+        bool climbs, float pass, float dt, float acceleration)
     {
         var corner = cold.Path[n.PathCursor];
         var next = cold.Path[n.PathCursor + 1];
@@ -3046,7 +3089,7 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
         return near && (touches || Cuts(walk, p.Position, next, climbs, pass))
             || CarriedPast(walk, p, to, dist, next, climbs, pass)
             || AtFeet(p.Position, next)
-            || PastOnGround(walk, p.Position, LegStart(n, cold), corner, next, dist, OvershootReach(n.MaxSpeed, PathAcceleration(cold)))
+            || PastOnGround(walk, p.Position, LegStart(n, cold), corner, next, dist, OvershootReach(n.MaxSpeed, acceleration))
             || near && ShortLegPassed(walk, p.Position, cold, n.PathCursor, pass);
     }
 
@@ -3168,10 +3211,10 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
     /// and <see cref="CornerMargin"/> when longer, up to <see cref="CornerPassMost"/> (engine choice, #429: passed before <see cref="CornerBrake"/>
     /// engages, a fast walker no longer brakes at every corner it can round).
     /// </summary>
-    static float CornerPass(in CharacterHot p, CharacterCold cold)
+    static float CornerPass(in CharacterHot p, float acceleration)
     {
         float speed2 = p.Velocity.X * p.Velocity.X + p.Velocity.Z * p.Velocity.Z;
-        float stopping = speed2 / (2 * PathAcceleration(cold)) + CornerMargin;
+        float stopping = speed2 / (2 * acceleration) + CornerMargin;
         return Math.Clamp(stopping, ArriveRadius * 0.5f, CornerPassMost);
     }
 
@@ -3214,7 +3257,7 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
         bool groupedFight = n.Task == (byte)CharacterTask.Attack && cold.ModeOverride is null && GroupSpeeds.KeepsCombatPace(world, cold);
         bool runningTogether = mode == SpeedMode.Free && cold.ModeOverride is null && GroupSpeeds.RunsTogether(cold);
         if ((mode == SpeedMode.Group || groupedFight || runningTogether) && cold.SpeedOverride <= 0 && n.Task != (byte)CharacterTask.Follow)
-            desired = MathF.Min(desired, _groupSpeeds.Of(world, i, cold, p.Position));
+            desired = MathF.Min(desired, _groupPace.Of(i, cold) ?? _groupSpeeds.Of(world, i, cold, p.Position));
 
         // A campaign member near its formation's destination keeps to the campaign leader's pace (215, Ai.MissionFormation); a travel step to the
         // functor's speed (Ai.TownTravel).
@@ -3344,7 +3387,7 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
             // (FUN_140147ca0), so a turn costs the speed the change of direction takes; the facing is the path direction, not the velocity's.
             var velocity = new Vector2(p.Velocity.X, p.Velocity.Z);
             var gap = s.Dir * s.Desired - velocity;
-            float change = gap.Length(), most = PathAcceleration(cold) * s.Dt;
+            float change = gap.Length(), most = s.Acceleration * s.Dt;
             velocity = change <= most ? s.Dir * s.Desired : velocity + gap * (most / change);
             s.Speed = cold.AgentSpeed = velocity.Length();
             s.Wanted = s.Dir;
