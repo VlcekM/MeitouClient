@@ -215,6 +215,7 @@ static class WorldShaderPrecompile
             compute.Add(GiCacheShaders.ForCapacity(GiCacheShaders.Touch, cap));
             compute.Add(GiCacheShaders.Arguments);
             compute.Add(GiCacheShaders.ForCapacity(GiCacheShaders.Trace(relocate, clouds, subgroup32), cap));
+            compute.Add(GiCacheShaders.ForCapacity(GiCacheShaders.Trace(relocate, clouds, subgroup32, sunMap: true), cap));
             compute.Add(GiCacheShaders.ForCapacity(GiCacheShaders.Gather, cap));
         }
 
@@ -227,8 +228,12 @@ static class WorldShaderPrecompile
         if (GroundBandShaders.Enabled) compute.Add(GroundSidePass.Trace);
 
         // Traced sun, grass/character ray builders, penumbra filter and lamp shadows.
+        compute.Add(TracedSunShaders.Reset);
+        compute.Add(TracedSunShaders.Arguments);
         compute.Add(TracedSunShaders.Quarter);
+        compute.Add(TracedSunShaders.FillClassify);
         compute.Add(TracedSunShaders.Fill);
+        compute.Add(TracedSunShaders.FillGrass);
         compute.Add(TracedSunVolume.Source);
         compute.Add(TracedGrass.Expand);
         compute.Add(TracedGrass.MarkSource);

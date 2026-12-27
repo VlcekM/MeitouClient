@@ -412,6 +412,7 @@ static partial class WorldFrame
 
         // The traced sun needs the surface target and the rays; without either the cascades light the frame as ever.
         gpu.Traced = giResolve && gpu.Post is { Options.TracedSun: true } && gpu.Gi is not null && gpu.Shadow is { Enabled: true, Meitou: true };
+        post.TracedSunMap = null;
         if (gpu.Post is { } tracedPost)
         {
             bool sunShadowed = gpu.Shadow is { Enabled: true };
@@ -811,7 +812,10 @@ static partial class WorldFrame
                 var focus = gpu.Objects?.GiInteriorFocus(f.Camera.Target);
                 probeGi.Update(f.Eye, gpu.Terrain.Snapshot(), objects, foliage, gpu.Lamps, gpu.FogVolumes, focus, gpu.Characters);
                 if (gpu.Traced && gpu.Shadow is { TracedVolume: not null } volumeShadow)
+                {
                     probeGi.TraceSunVolume(volumeShadow);
+                    f.Post.TracedSunMap = volumeShadow.TracedSunMap;
+                }
                 GiDiagnostics.Lap(ref metal, GiDiag.CpuMetalGi);
                 StageClock.Sub("gi metal");
             }
@@ -907,6 +911,7 @@ static partial class WorldFrame
         var span = GiDiagnostics.Begin(ctx);
         gpu.TracedSunVolume ??= new Gi.TracedSunVolume(volumePost.Gpu);
         gpu.TracedSunVolume.Run(gi, volumeShadow, f.Light.SunDirection);
+        f.Post.TracedSunMap = volumeShadow.TracedSunMap;
         GiDiagnostics.End(ctx, span, GiDiag.GpuSunVolume);
         GiDiagnostics.Lap(ref cpu, GiDiag.CpuSunVolume);
         StageClock.Sub("traced sun volume");

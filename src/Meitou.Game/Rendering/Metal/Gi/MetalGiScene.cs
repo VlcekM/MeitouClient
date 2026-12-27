@@ -1,5 +1,6 @@
 using System.Numerics;
 using System.Runtime.InteropServices;
+using Meitou.Data.World;
 using Meitou.Game.Rendering.Foliage;
 using Meitou.Game.Rendering.Frame;
 using Meitou.Game.Rendering.Gi;
@@ -47,9 +48,9 @@ internal sealed unsafe class MetalGiScene : IDisposable
     const int FrameBlasCostBudget = 65_000;
 
     /// <summary>
-    /// The foliage the probes see: at least this radius, within this range.
+    /// The foliage the probes see: at least this radius (aligned with <see cref="FoliageSizes.LargeFrom"/>), within this range.
     /// </summary>
-    const float FoliageMinSize = 150, FoliageRange = 4000;
+    const float FoliageMinSize = FoliageSizes.LargeFrom, FoliageRange = 4000;
 
     /// <summary>
     /// The top level is built again this many updates after its last build even when its instances are the same.
@@ -71,12 +72,12 @@ internal sealed unsafe class MetalGiScene : IDisposable
     /// <summary>
     /// See <see cref="SmallFoliageMinSize"/>.
     /// </summary>
-    const int SmallFoliageInstances = 5000;
+    const int SmallFoliageInstances = 10000;
 
     /// <summary>
     /// The instances kept for the foliage block.
     /// </summary>
-    const int FoliageReserve = 14336;
+    const int FoliageReserve = 32768;
 
     /// <summary>
     /// The objects' share of the instances: the rest is the foliage's, small foliage included.
@@ -314,6 +315,11 @@ internal sealed unsafe class MetalGiScene : IDisposable
     readonly List<ObjectStreamer.Instance> _nearObjects = [];
 
     /// <summary>
+    /// Reused sort buffer for <see cref="AddObjects"/> when object candidates exceed <see cref="ObjectInstances"/>.
+    /// </summary>
+    readonly List<(ObjectStreamer.Instance Instance, float Key)> _sortedObjects = [];
+
+    /// <summary>
     /// The objects within <see cref="GiScene.ProbeRange"/> of the eye snapped to <see cref="SelectionSnap"/>, while instances and records last.
     /// </summary>
     void AddObjects(Vector3 eye, WorldObjectRenderer objects, WorldLamps? lamps)
@@ -323,17 +329,39 @@ internal sealed unsafe class MetalGiScene : IDisposable
 
         float range = Casters ? MathF.Max(Range, GiScene.ProbeRange) : GiScene.ProbeRange;
         objects.RayInstances(snapped, range + SelectionSnap * 0.87f, _nearObjects);
-        foreach (var inst in _nearObjects)
+        if (_nearObjects.Count > ObjectInstances)
         {
-            if (_instances.Count >= ObjectInstances) break;
-
-            var entry = ObjectEntry(inst.Gpu!);
-            if (entry is null) continue;
-            if (_records.Count + entry.Records.Length > MaxRecords) break;
-
-            entry.LastUsed = _frame;
-            AddObject(inst, entry, objects, lamps);
+            _sortedObjects.Clear();
+            foreach (var inst in _nearObjects)
+            {
+                float surfaceDist = MathF.Max(Vector3.Distance(inst.Centre, snapped) - inst.Radius, 0f);
+                float key = surfaceDist <= GiScene.ProbeRange + SelectionSnap ? surfaceDist * 1e-6f : surfaceDist / MathF.Max(inst.Radius, 1f);
+                _sortedObjects.Add((inst, key));
+            }
+            _sortedObjects.Sort(static (a, b) => a.Key.CompareTo(b.Key));
+            foreach (var (inst, _) in _sortedObjects)
+                if (!TryAddMetalObject(inst, objects, lamps)) break;
+            return;
         }
+
+        foreach (var inst in _nearObjects)
+            if (!TryAddMetalObject(inst, objects, lamps)) break;
+    }
+
+    /// <summary>
+    /// Adds one object instance to the Metal scene while instances and records remain; false when full.
+    /// </summary>
+    bool TryAddMetalObject(ObjectStreamer.Instance inst, WorldObjectRenderer objects, WorldLamps? lamps)
+    {
+        if (_instances.Count >= ObjectInstances) return false;
+
+        var entry = ObjectEntry(inst.Gpu!);
+        if (entry is null) return true;
+        if (_records.Count + entry.Records.Length > MaxRecords) return false;
+
+        entry.LastUsed = _frame;
+        AddObject(inst, entry, objects, lamps);
+        return true;
     }
 
     /// <summary>
