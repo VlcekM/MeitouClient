@@ -426,7 +426,8 @@ sealed class ClanSection(PlayerInterface player)
     {
         string caption = alone ? "Invite to Faction" : Loc.Tr("Invite {1} to Faction", PlayerLabel(seat));
         string action = ActionPrefix + "invite:" + seat.Seat.ToString(CultureInfo.InvariantCulture);
-        return player.ContextMenuWindow.Available(caption, () => Press(action, ""), InviteExpiry(snapshot, seat.Seat) <= snapshot.Tick);
+        return ContextMenuWindow.Faction(
+            player.ContextMenuWindow.Available(caption, () => Press(action, ""), InviteExpiry(snapshot, seat.Seat) <= snapshot.Tick));
     }
 
     /// <summary>

@@ -383,7 +383,7 @@ sealed class DiplomacySection(PlayerInterface player)
         var (caption, verb, _) = PeaceAction(snapshot, other);
         string action = ActionPrefix + verb + ":" + other.ToString(CultureInfo.InvariantCulture);
 
-        return (caption, () => Press(action));
+        return ContextMenuWindow.Faction((caption, () => Press(action)));
     }
 
     /// <summary>

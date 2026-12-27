@@ -134,12 +134,17 @@ internal sealed class MeitouContextMenu
 
         string verbPrefix = prefix + "verb-";
         string chancePrefix = prefix + "chance-";
+        string sepName = prefix + "sep";
         int verbIndex = 0;
 
         for (int i = 0; i < controls.Count; i++)
         {
             var c = controls[i];
-            if (c.Name.StartsWith(verbPrefix, StringComparison.Ordinal))
+            if (c.Name == sepName)
+            {
+                canvas.Rule(c.Bounds.X, c.Bounds.Y, c.Bounds.Width);
+            }
+            else if (c.Name.StartsWith(verbPrefix, StringComparison.Ordinal))
             {
                 if (DrawVerbButton(canvas, c, ptr, verbIndex++, s)) hoveredNow = c.Name;
             }
