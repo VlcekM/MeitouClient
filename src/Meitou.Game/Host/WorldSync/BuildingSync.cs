@@ -491,6 +491,11 @@ sealed class BuildingSync(GameHost host)
         IReadOnlyList<PlacementTown> Towns) _placementTowns = (null, -1, null, null, null, null, []);
 
     /// <summary>
+    /// The footprints the player's picks and placement checks read (<see cref="MakeBuildServices"/>); null before they are made.
+    /// </summary>
+    internal Simulation.Navigation.BuildingFootprints? Footprints { get; private set; }
+
+    /// <summary>
     /// What the player's build mode needs (docs/simulation.md "Buildings", BuildMode): the catalog of BUILDINGs, their texts and parts, the placement
     /// services (terrain, collision footprints) and the ghost drawing. Null without a game database.
     /// </summary>
@@ -499,6 +504,8 @@ sealed class BuildingSync(GameHost host)
         if (host.Scene.Database is not { } db) return null;
         var footprints = new Simulation.Navigation.BuildingFootprints(host.Install, db,
             host.Sandbox.IsSandbox || host.Duel.IsDuel || host.Battle.IsBattle ? null : host.Scene.Objects?.Levels);
+        footprints.Swap(host.TownChanges.SwappedPlacements());
+        Footprints = footprints;
 
         // The walls and posts standing in the water stop the shore waves and the wakes (docs/render-water.md "Shore waves").
         if (host.Gpu?.Water is { } water)
@@ -871,7 +878,7 @@ sealed class BuildingSync(GameHost host)
             var fixtures = (host.Session as WorldSession)?.World.Fixtures;
             var saved = fixtures?.Saved?.GetValueOrDefault(placement.Key);
             var customName = fixtures?.CustomNameOf(placement.Key);
-            var own = building?.Key == placement.Key ? building : null;
+            var own = host.TownChanges.Drawn(placement.Key, building?.Key == placement.Key ? building : null);
             var (name, type) = WorldBuildingName(db, placement, state, saved, own, published, customName);
             var (town, owner) = info is { } t
                 ? (ShownTown(t.Town, t.Site), OwnerName(LiveOwnerOf(live, fixtures, placement.Key, own, t.Site, t.Owner), new FixtureTown(t.Site, -1)))

@@ -948,6 +948,12 @@ has an override world state (its lists are then replaced) or `0-buildinglist` ho
   BUILDING's `hardness` (3093 of 3093, 614 of 614) and `pause<i>` false; `internalbuildings-<k>` naming the generated furniture (43010 of the level states' 43031 such handles
   name no level building); `town` the town the building belongs to (3726 of 6743 name another town than the level state; the town states keep the level `hand`, 304 of 304 in
   two of them). Record flags 0, name "0".
+- Meitou: a replaced town's buildings are written with the targets its faction's swaps gave them ([town overrides](../game/factions-squads-towns.md#town-overrides)),
+  "" for one not made, each changed one with a state made from its level state; the town's state then has `meitou building swaps` (bool). A load takes the
+  targets of a town with it as they are. Without it the buildings that still have the first faction's target are swapped at the load: the own zone's in the
+  original's save, every zone's in an older Meitou one (`meitou seed`), which kept the first faction's buildings everywhere. Zones without a file, and
+  buildings whose target the data lacks (a removed mod's; their entries stay), are swapped from the level files' targets. A house a human faction owns has
+  its file's target, in an imported game's file too.
 - `serialised interior` = 1 stops the building factory (`FUN_14057cc70`) from generating the interior (**Verified** by code); absent or another value, it is generated.
 - A serialised interior's entries (**Verified**, `meitou-tools probe <save> interiors` on one game: Meitou's written states against the save's, 14660 furniture
   entries and 5627 item groups of 283 houses, every key of each; only live state differs: lock rolls, `batterycharge`, a lit campfire, a farm's keys).

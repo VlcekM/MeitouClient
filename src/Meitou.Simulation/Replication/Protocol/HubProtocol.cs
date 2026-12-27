@@ -1029,8 +1029,10 @@ public static class HubProtocol
     /// Version 141 adds the global trading chat channel (<see cref="ChatChannel.Trade"/>).
     /// Version 142 adds private whispers (<see cref="ChatChannel.Whisper"/>, <see cref="ChatLine.Recipient"/>,
     /// <see cref="ChatRefusal.PlayerNotFound"/>, <see cref="ChatRefusal.CannotWhisperSelf"/>).
+    /// Version 143 adds the buildings of replaced towns: <see cref="Locks.RuinedBuilding.Swapped"/>, <see cref="Locks.RuinedBuilding.Gone"/> and
+    /// <see cref="Meitou.Data.World.BuildingPlacement.FurnitureOwner"/>.
     /// </summary>
-    public const int Version = 142;
+    public const int Version = 143;
 
     /// <summary>
     /// Refusal reason when the server has reached <see cref="Hub.HubSettings.MaxPlayers"/> or its login queue is full.

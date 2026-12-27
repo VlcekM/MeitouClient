@@ -169,6 +169,10 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
     /// </summary>
     readonly Dictionary<ZoneCoordinate, long> _loadedUntil = [];
     /// <summary>
+    /// When the zones were first visited, against since when they are asked for.
+    /// </summary>
+    internal ZoneVisits Visits { get; } = new();
+    /// <summary>
     /// The zone the 3 x 3 block round the camera is centred on (null: none yet; recentred when the camera strays).
     /// </summary>
     ZoneCoordinate? _loadCentre;
@@ -1760,6 +1764,7 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
         world.RequestedZones = _active;
         world.ActiveZones = world.LoadedZones;   // the ready ones (RefreshLoaded)
         world.VisitedZones.UnionWith(world.ActiveZones!);
+        Visits.Look(_active, world.ActiveZones!, world.Tick);
     }
 
     /// <summary>
@@ -2307,6 +2312,7 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
             state.SwitchedAway = true;
             ResetZone(world, site);
         }
+        else world.Fixtures.TownKept(world, _data, site.Index);
 
         LogSwitch(site, version, offscreen: true);
         world.TownSwitchObservers.Observe(world, new TownSwitch(world.Tick, site.Index, fromId, version?.Id, [], Offscreen: true));
@@ -2810,7 +2816,12 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
         // docs/formats/save.md "Zone files"), but for the centre zone of another town: a file there would tell the original that town was made, with
         // no residents saved for it.
         foreach (var b in site.Buildings)
-            if (b.Zone == site.Zone || !_centres.Contains(b.Zone)) world.VisitedZones.Add(b.Zone);
+        {
+            if (b.Zone != site.Zone && _centres.Contains(b.Zone)) continue;
+
+            world.VisitedZones.Add(b.Zone);
+            Visits.Visit(b.Zone, world.Tick);
+        }
     }
 
     /// <summary>

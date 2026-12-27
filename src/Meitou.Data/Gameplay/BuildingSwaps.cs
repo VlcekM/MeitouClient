@@ -78,6 +78,19 @@ public sealed class BuildingSwaps
     }
 
     /// <summary>
+    /// Whether <paramref name="factionId"/>'s set for <paramref name="buildingId"/> can answer with that building itself: one that stands there may
+    /// be the pick already.
+    /// </summary>
+    public bool CanAnswer(string factionId, string buildingId) => CanAnswer(factionId, buildingId, buildingId);
+
+    /// <summary>
+    /// Whether <paramref name="factionId"/>'s set for <paramref name="buildingId"/> can answer with <paramref name="answer"/>, whatever the draw.
+    /// </summary>
+    public bool CanAnswer(string factionId, string buildingId, string answer) =>
+        _byFaction.TryGetValue(factionId, out var sets)
+        && Array.Find(sets, set => set.Replace.Contains(buildingId)) is { } holding && Array.Exists(holding.With, w => w.Id == answer);
+
+    /// <summary>
     /// The weighted pick of a set with several replacements: the first entry whose cumulative weight is above the roll's share of the total.
     /// </summary>
     static string WeightedPick((string Id, int Weight)[] with, float roll)

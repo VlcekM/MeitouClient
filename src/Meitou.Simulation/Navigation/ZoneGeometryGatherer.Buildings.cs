@@ -79,6 +79,7 @@ internal sealed partial class ZoneGeometryGatherer
 
             if (b.WithoutInterior) hash = Combine(hash, 0x1e7e1u);   // only then, so the other zones' keys stay as they were
             if (b.PlayerOwned) hash = Combine(hash, 0x9a7e2u);   // its wall top is seeded (AddLinkedWallSeeds)
+            if (b.FurnitureOwner is { } owner) hash = Combine(hash, (uint)Stable(owner));   // a replaced town's: other pieces (LayoutObjects)
         }
         hash = CombineShapes(hash, zone);
         hash = CombineTerrain(hash, zone, margin);

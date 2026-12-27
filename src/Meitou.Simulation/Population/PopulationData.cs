@@ -334,6 +334,7 @@ public sealed record TownSite(int Index, TownData Record, Vector3 Position, Zone
     internal void Replace(TownData? replacement)
     {
         Town = replacement is null ? Record : TakenOver(replacement);
+        SwapsTaken = false;
         Replacement = replacement;
         UnknownReplacement = null;
     }
@@ -431,20 +432,99 @@ public sealed record TownSite(int Index, TownData Record, Vector3 Position, Zone
     }
 
     /// <summary>
-    /// The town's buildings as the boot laid them out (without mutating <see cref="_buildings"/> or <see cref="_booted"/>).
+    /// What the swaps of a town's replacements did to its list (<see cref="Swap"/>): the list <paramref name="Before"/> the first of them, the
+    /// buildings not made since (<see cref="TownStock.Gone"/>), and the keys of those only a swap <paramref name="Made"/>: the boot had none there.
     /// </summary>
-    internal IReadOnlyList<TownBuilding> BootedBuildings() =>
-        _booted.Count == 0 ? _buildings : [.. _buildings.Select(x => _booted.GetValueOrDefault(x.Key, x))];
+    sealed record SwapHistory(IReadOnlyList<TownBuilding> Before, IReadOnlyDictionary<string, TownBuilding> Gone, IReadOnlySet<string> Made);
 
     /// <summary>
-    /// The buildings laid out afresh go back to the boot's (a building the level editor cleared since stays cleared).
+    /// The swaps' history; null while the town has the boot's list. Replaced whole, so a save's or the navmesh's thread reads one state.
     /// </summary>
-    internal void ClearRelays()
-    {
-        if (_booted.Count == 0) return;
+    volatile SwapHistory? _swapped;
 
-        SetBuildings([.. _buildings.Select(x => _booted.GetValueOrDefault(x.Key) is { } old ? old : x)]);
+    /// <summary>
+    /// Whether the buildings are as the swaps of the version in place now left them (<see cref="TownSwaps"/>): a version's are taken once, however
+    /// often its zone is reset.
+    /// </summary>
+    internal bool SwapsTaken { get; set; }
+
+    /// <summary>
+    /// Whether a save's zone files name the buildings this town has, not the level data's: it is or was replaced, or it kept the buildings a
+    /// replacement gave it.
+    /// </summary>
+    internal bool HasOwnSwaps => Replacement is not null || SwapsTaken || _swapped is not null;
+
+    /// <summary>
+    /// The buildings the swaps left out, by key; null while the town has the boot's.
+    /// </summary>
+    internal IReadOnlyDictionary<string, TownBuilding>? SwappedOut => _swapped?.Gone;
+
+    /// <summary>
+    /// The town as its building swaps see it.
+    /// </summary>
+    internal SwappedTown ForSwaps => new(InstanceId, Position, Zone, Town, Record.Faction);
+
+    /// <summary>
+    /// The buildings after a swap take the place of the list; each one's booted building is kept as a relaid one's is.
+    /// </summary>
+    internal void Swap(TownStock stock)
+    {
+        var standing = stock.Standing.ToDictionary(b => b.Key, StringComparer.Ordinal);
+        var before = _swapped?.Before ?? _buildings;
+        var levels = before.Select(b => b.Key).ToHashSet(StringComparer.Ordinal);
+        foreach (var old in _buildings)
+            if (levels.Contains(old.Key) && !ReferenceEquals(standing.GetValueOrDefault(old.Key), old)) _booted.TryAdd(old.Key, old);
+
+        var known = _buildings.Select(b => b.Key).Concat(levels).ToHashSet(StringComparer.Ordinal);
+        var made = standing.Keys.Where(key => !known.Contains(key));
+        _swapped = new(before, stock.Gone, (_swapped?.Made ?? new HashSet<string>()).Concat(made).ToHashSet(StringComparer.Ordinal));
+        SetBuildings(stock.Standing);
+    }
+
+    /// <summary>
+    /// The town's buildings as the boot laid them out (without mutating <see cref="_buildings"/> or <see cref="_booted"/>): a building the level
+    /// editor cleared since stays cleared, one it placed stays, one only a swap made is left out.
+    /// </summary>
+    internal IReadOnlyList<TownBuilding> BootedBuildings()
+    {
+        if (_swapped is not { } swapped) return _booted.Count == 0 ? _buildings : [.. _buildings.Select(Booted)];
+
+        var now = _buildings.ToDictionary(b => b.Key, StringComparer.Ordinal);
+        var before = swapped.Before
+            .Where(b => now.ContainsKey(b.Key) || swapped.Gone.ContainsKey(b.Key))
+            .Select(b => now.GetValueOrDefault(b.Key, b));
+        var levels = swapped.Before.Select(b => b.Key).ToHashSet(StringComparer.Ordinal);
+        var placed = _buildings.Where(b => !levels.Contains(b.Key) && !swapped.Made.Contains(b.Key));
+        return [.. before.Select(Booted), .. placed];
+    }
+
+    /// <summary>
+    /// The building the boot laid out in <paramref name="b"/>'s place.
+    /// </summary>
+    TownBuilding Booted(TownBuilding b) => _booted.GetValueOrDefault(b.Key, b);
+
+    /// <summary>
+    /// The building the boot laid out at <paramref name="key"/>; null when it laid none.
+    /// </summary>
+    internal TownBuilding? BootedAt(string key)
+    {
+        if (_booted.TryGetValue(key, out var booted)) return booted;
+
+        return (_swapped?.Before ?? _buildings).FirstOrDefault(b => b.Key == key);
+    }
+
+    /// <summary>
+    /// The buildings laid out afresh or swapped go back to the boot's (<see cref="BootedBuildings"/>). Whether any was.
+    /// </summary>
+    internal bool ClearRelays()
+    {
+        SwapsTaken = false;
+        if (_booted.Count == 0 && _swapped is null) return false;
+
+        SetBuildings(BootedBuildings());
         _booted.Clear();
+        _swapped = null;
+        return true;
     }
 
     /// <summary>
@@ -814,6 +894,59 @@ public sealed class PopulationData
     }
 
     /// <summary>
+    /// The replaced towns' building swaps; null without level data.
+    /// </summary>
+    public TownSwaps? Swaps { get; set; }
+
+    /// <summary>
+    /// The buildings of town <paramref name="site"/> and those not made there (<see cref="TownSwaps"/>).
+    /// </summary>
+    internal TownStock StockOf(int site)
+    {
+        var town = Sites[site];
+        return town.SwappedOut is { } gone ? new(town.Buildings, gone) : Swaps!.Booted(town.InstanceId, town.Buildings);
+    }
+
+    /// <summary>
+    /// The BUILDING of each building of the replaced towns that the swaps decide (<see cref="TownSwaps.Decides"/>) or have changed, by zone and
+    /// instance id, "" for one not made there now: what a save's zone files name.
+    /// </summary>
+    internal Dictionary<ZoneCoordinate, Dictionary<string, string>> SwapTargets()
+    {
+        var targets = new Dictionary<ZoneCoordinate, Dictionary<string, string>>();
+        foreach (var site in Sites)
+        {
+            if (!site.HasOwnSwaps) continue;
+
+            foreach (var b in site.Buildings)
+            {
+                if (TownSwaps.Decides(site.ForSwaps, b) || site.BootedAt(b.Key)?.BuildingId != b.BuildingId)
+                    Of(b.Zone)[b.InstanceId] = b.BuildingId;
+            }
+
+            foreach (var b in site.SwappedOut?.Values ?? []) Of(b.Zone)[b.InstanceId] = "";
+        }
+
+        return targets;
+
+        Dictionary<string, string> Of(ZoneCoordinate zone)
+        {
+            if (!targets.TryGetValue(zone, out var ofZone)) targets[zone] = ofZone = new(StringComparer.Ordinal);
+            return ofZone;
+        }
+    }
+
+    /// <summary>
+    /// Puts <paramref name="stock"/> in the place of town <paramref name="site"/>'s buildings; the caches of the lists follow.
+    /// </summary>
+    internal void SwapBuildings(int site, TownStock stock)
+    {
+        Sites[site].Swap(stock);
+        lock (_turrets) _turrets.Remove(site);
+        Interlocked.Increment(ref _buildingsRevision);
+    }
+
+    /// <summary>
     /// Lays building <paramref name="b"/> of town <paramref name="site"/>, laid out as a ruin, out standing (<see cref="TownBuildings.Stand"/>): the
     /// new building takes its place in <see cref="TownSite.Buildings"/> and is returned; <paramref name="b"/> itself when it is laid out standing or
     /// there are no layouts.
@@ -872,6 +1005,7 @@ public sealed class PopulationData
         copy._ownSites = true;
         copy._buildingIndex = null;
         copy.Layouts = layouts;
+        copy.Swaps = Swaps?.WithLayouts(layouts);
         return copy;
     }
 
@@ -968,7 +1102,10 @@ public sealed class PopulationData
     /// </summary>
     void ClearRelays()
     {
-        foreach (var s in Sites) s.ClearRelays();
+        bool changed = false;
+        foreach (var s in Sites) changed |= s.ClearRelays();
+        if (changed) Interlocked.Increment(ref _buildingsRevision);   // a list the swaps changed is another one again
+
         _buildingIndex = null;
         lock (_turrets) _turrets.Clear();
     }

@@ -68,7 +68,7 @@ public sealed class NavRuntimeBuildings
 
     /// <summary>
     /// Whether <paramref name="a"/> and <paramref name="b"/> carry the same navmesh inputs (place, record, state, layouts, ruin, interior and
-    /// ownership flags).
+    /// ownership flags, and whose swaps their furniture takes).
     /// </summary>
     public static bool SamePlacement(BuildingPlacement a, BuildingPlacement b) =>
         a.Zone == b.Zone && a.InstanceId == b.InstanceId && a.BuildingId == b.BuildingId
@@ -76,7 +76,7 @@ public sealed class NavRuntimeBuildings
         && a.StateId == b.StateId && a.WorldY == b.WorldY && a.Key == b.Key
         && a.DestroyedOverride == b.DestroyedOverride && a.WithoutInterior == b.WithoutInterior
         && a.PlayerOwned == b.PlayerOwned && a.InteriorLayout == b.InteriorLayout
-        && a.ExteriorLayout == b.ExteriorLayout && a.TargetsZoneRecord == b.TargetsZoneRecord
+        && a.ExteriorLayout == b.ExteriorLayout && a.FurnitureOwner == b.FurnitureOwner && a.TargetsZoneRecord == b.TargetsZoneRecord
         && a.StateZone == b.StateZone;
 
     /// <summary>

@@ -289,7 +289,7 @@ sealed class WorldAudio(GameHost host)
         if (ReferenceEquals(snapshot.Ruins, _housesSeen.Ruins) && ReferenceEquals(snapshot.EmptiedHouses, _housesSeen.Emptied)) return;
 
         _housesSeen = (snapshot.Ruins, snapshot.EmptiedHouses);
-        var changed = snapshot.Ruins.ToDictionary(r => r.Building.Key, r => (r.Building, Ruined: r.Destroyed, Emptied: false),
+        var changed = snapshot.Ruins.ToDictionary(r => r.Building.Key, r => (r.Building, Ruined: r.Destroyed || r.Gone, Emptied: false),
             StringComparer.Ordinal);
         foreach (var b in snapshot.EmptiedHouses)
             changed[b.Key] = changed.TryGetValue(b.Key, out var ruin) ? ruin with { Emptied = true } : (b, false, true);
