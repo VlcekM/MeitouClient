@@ -273,13 +273,6 @@ static class PlayerShops
     internal static string BuildingOf(World world, BuildSite counter) => TownLookup.ParentKeyOf(world, counter) ?? counter.Parent!;
 
     /// <summary>
-    /// <see cref="BuildingOf(World, BuildSite)"/> from a counter's <paramref name="parent"/> and <paramref name="zone"/>, and whether the
-    /// parent is a site's id (<paramref name="parentIsSite"/>); also what the interface keys a counter's building by.
-    /// </summary>
-    internal static string BuildingOf(string parent, ZoneCoordinate zone, bool parentIsSite) =>
-        parent.Contains(':') || parentIsSite ? parent : BuildingKey.Of(zone, parent);
-
-    /// <summary>
     /// The shown name of building <paramref name="building"/> (a shop's <see cref="BuildingOf"/> key, a town house, a built site's id): a town
     /// building's custom name, else its name; a built building's custom name, else its record's shown name.
     /// </summary>

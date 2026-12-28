@@ -434,6 +434,7 @@ Members of a record, class or struct (`RecordShape`):
 - Hand-written codecs (`WireCodecs.Register<T>`): `FcsRecord` (lazy tables and caches), `GameRecord` (written as its string id; the reader finds it through
   `WireReader.Records`, an `IWireRecords` over the replica's own game data, and throws for an id it does not have), `BonePose`, `ModifierTarget`, `InventoryItemToken` (a token made without `Tags` is told from
   one made with them, which `MarksOf` checks differently) and `TerrainPatch` and `MapPatch` (validated immutable grids, read through their constructor).
+- A codec depends on its type, the quantisation and the nullability annotations inside its use (`CodecKey`), never on which use was built first.
 - `WireSchema` describes every named codec as a line (its members in wire order) and hashes them; `CommandWire.SchemaHash` is that of every command, for the handshake.
 
 **Snapshot view types.** The types `WorldSnapshot` reaches (163 classes, records and structs with their Data types) all have a generic codec, and each round-trips with every
@@ -1060,7 +1061,7 @@ world load); `ReplicaLink` drops frames after one it could not apply until the n
 `HubSettings.JoinRate` (`--join-rate`, default 2/s on dedicated servers) or `HubSettings.MaxQueue` (`--max-queue`, default 64 on dedicated servers
 and player-hosted servers with `MaxPlayers > 0`) is above 0. Queued clients are admitted in FIFO order at the configured rate (capped at 0.5/s while `ServerWorkload` is over budget, slowshift or
 `ReduceBackgroundWork` is active) while capacity allows, receiving periodic `ServerMessage.QueueStatus` updates (holding `JoinTimeout` and the
-client's 60 s wait while keep-alives keep the link open). If `Admit` finds the server full while `MaxQueue > 0` and queue space remains, the client is returned to `ClientPhase.Queued` rather than rejected. On the client, waiting in a login queue or receiving a `"the server is full"` refusal opens the join queue UI (`MeitouJoinQueueWindow` in Meitou UI, a live message box in Faithful UI) with position/retry countdown, elapsed time and Cancel; interactive startup `--connect` / invite joins hand off to the title screen when full, queued or refused for the server's password instead of failing with an error box. Once admitted, a proven connection resolves its saved member ("Identity"). A remote seat (1 and up) that holds the member
+client's 60 s wait while keep-alives keep the link open). If `Admit` finds the server full while `MaxQueue > 0` and queue space remains, the client is returned to `ClientPhase.Queued` rather than rejected. On the client, waiting in a login queue or receiving a `"the server is full"` or `"the login queue is full"` refusal (too many players logging in at once, with or without a player limit) opens the join queue UI (`MeitouJoinQueueWindow` in Meitou UI, a live message box in Faithful UI) with position/retry countdown, elapsed time and Cancel; interactive startup `--connect` / invite joins hand off to the title screen when full, queued or refused for the server's password instead of failing with an error box. Once admitted, a proven connection resolves its saved member ("Identity"). A remote seat (1 and up) that holds the member
 is reused on reconnect, closing the old connection and taking the new name. A guest cannot replace a connected host. Otherwise the hub enqueues the host's own `SeatJoinCommand` with that
 `PlayerId` and `PlayerName` (clan id a free `clan_<n>`, clan name the name cut to 32 characters, the start the game was begun with) as seat 0 (docs/simulation.md "Players": in `SharedCoop` the seat plays the player faction, in `FreeClans` a clan is founded and started for it), and seats the client once the roster has it,
 except that the host's connection ("Host and join") on a world loaded from a save names the player faction as its clan id, so in `FreeClans` too the host plays the save's own party
@@ -1845,7 +1846,7 @@ is untested beyond compilation (`-p:MeitouMetal=true`).
 **Engine.** Code: `src/Meitou.Game/Multiplayer/ServerRules.cs` (the table), `ServerRulesPage.cs`.
 
 `ServerRules.All` is the one table of the rules a game hosted from the title can set: each with its launch flag, kind (switch, number, text),
-range, the server's default and its scope. The Server rules page lists it, `ServerRules.Invalid` checks the numbers when Host is pressed (the
+range, the server's default and its scope. The Server rules page lists it, `ServerRules.Invalid` checks the numbers and the `outpostUpkeep` prices when Host is pressed (the
 page opens on the first bad one) and `ServerRules.Arguments` turns the set rules into the server's launch flags. Values are kept by the rule's
 `meitou.server.json` key under `multiplayer.rules` in `meitou.user.json` (a switch `"true"`, a number or text as typed; unset: the server's
 default). The keys older builds kept directly under `multiplayer` (`freezeOffline`, `noOfflineRaids`, `freeCamera`, `mutualWar`, `learnInPlace`,
@@ -1853,10 +1854,10 @@ default). The keys older builds kept directly under `multiplayer` (`freezeOfflin
 
 - **Both modes**: [`spawnTowns`](dedicated-server.md#server-config), `motd`, `noCameraLeash` ("Free camera"), `interactionTime`, `vendorRespawn`, `dailyRestock`,
   `bossRespawn`, `bossLeash`, `bossGuards`, `bossGuardRespawn`, `nestRespawn`, `lootRespawn`, `uniqueRespawn`, `barRecruitRespawn`, `barRecruitDespawn`, `npcRedress`, `blueprintRecovery`, `noTakeovers`, `npcRelationsChange`, `noBossAssassination`, `noRoadBuilding`, `releaseNormalSpeed`, `noVoice`, `voiceRadius`,
-  `noMeitouChatHighlight`, `noFeedbackSaves`, `localRaidSpawns`, [`logoutNearEnemies`](simulation.md#logging-off).
+  `noMeitouChatHighlight`, `noFeedbackSaves`, `localRaidSpawns`, `outpostUpkeep` (0 by default in Co-op), [`logoutNearEnemies`](simulation.md#logging-off).
 - **Clans only** (they act between factions of different players, of which co-op has one): `freezeOffline`, `noOfflineRaids`, `noOfflineBreakIns`, `raidScaling`, `noOfflineWar`, `offlineCagesOpen`,
   `mutualWar`, `pvpZone`, `noSparring`, `sparringXp`, `warOpenReinforcements`, `maxCoalitionFactions`, `bossLootClaimSeconds`, `perPlayerVendorCats`, `noLandlords`,
-  `reclaimNotice`, `maxHousesPerTown`, `noPlayerShops`, `localHiddenSlots`, `sharedHiddenSlots`, `chatLocalRadius`, `learnInPlace`. While the Host page's mode is
+  `reclaimNotice`, `maxHousesPerTown`, `offlineUpkeep`, `noPlayerShops`, `localHiddenSlots`, `sharedHiddenSlots`, `chatLocalRadius`, `learnInPlace`. While the Host page's mode is
   Co-op these are greyed, read "Clans only", keep their values and are not passed to the server. With a clans game's save selected (its clans
   file's mode, `MultiplayerDialog.SaveIsClans`) the Host page's mode is Clans and Co-op is greyed, as the game stays in clans.
 - **Not on the page**: the port, transport, mode, admin password and the character caps (the Host page has them), `pauseWhenEmpty`,
@@ -2260,8 +2261,8 @@ notice.
   server, `ClosedByPeer`: its stop, a cull, another connection of the same id taking the seat, so two games of one name never evict each other in turn) is joined
   again with the same address, name and, for the server this game hosts while it still runs, host token. The world stays shown under a box with the reason, the
   attempt and Cancel; attempts start 1, 2, 4, 8 and 15 s after the loss or the last failure (five). An attempt that seats enters as a join does, the camera where
-  it looked (its heading, pitch, distance), the seat's selection the server kept; a refusal, the hosted server gone or the fifth failure, Cancel and Main menu leave for
-  the title with the reason (a mod refusal with the mod prompt). The control channel's `join` shows `reconnecting`, `join --cancel` stops it.
+  it looked (its heading, pitch, distance), the seat's selection the server kept; a server or login queue that is full counts as a failed attempt; any other refusal,
+  the hosted server gone or the fifth failure, Cancel and Main menu leave for the title with the reason (a mod refusal with the mod prompt). The control channel's `join` shows `reconnecting`, `join --cancel` stops it.
 - **Per server**: the F10 admin login's field, status and answer numbers start over with each connection; a join whose title world another world
   replaced while it connected (a new game, a load) is given up; a join that cannot start says why in the window's status line.
 - **What stays** for the process: the window, the device, the game data, the mods, Steamworks, the log. What still starts the game again: a mod switch or sync (`Relaunch`). A title

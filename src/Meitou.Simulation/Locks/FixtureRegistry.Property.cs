@@ -48,15 +48,36 @@ public sealed partial class FixtureRegistry
         /// <summary>
         /// Whether the player bought it.
         /// </summary>
-        public bool Purchased { get; set; }
+        public bool Purchased
+        {
+            get;
+            set
+            {
+                field = value;
+                WasTaken |= value;
+            }
+        }
         /// <summary>
         /// Whether a code mod gave it to the player with its contents (<see cref="TakeOverBuilding"/>).
         /// </summary>
-        public bool TakenOver { get; set; }
+        public bool TakenOver
+        {
+            get;
+            set
+            {
+                field = value;
+                WasTaken |= value;
+            }
+        }
         /// <summary>
         /// Whether the player bought it or took it over: its residents moved out and its owner is saved.
         /// </summary>
         public bool Taken => Purchased || TakenOver;
+        /// <summary>
+        /// Whether it is or was <see cref="Taken"/>: a save then writes whether it is a ruin, as the takeover dropped the lists that wrote it and its
+        /// record may still say what it was before (#4088). It stays when the house goes back to its city.
+        /// </summary>
+        public bool WasTaken { get; private set; }
         /// <summary>
         /// The construction site the player rebuilds it through (null: none).
         /// </summary>
@@ -993,6 +1014,7 @@ public sealed partial class FixtureRegistry
         SetPublic(key, false);
         RegisterTownConstruction(world, p, ruin);
         DropRuin(key);   // its site shows it now
+        if (!ruin && Saved?.GetValueOrDefault(key) is { } saved) saved.Bools["destroyed"] = false;   // a town override stood it up since the load
     }
 
     /// <summary>
@@ -1349,6 +1371,10 @@ public sealed partial class FixtureRegistry
             state.Bools["pause"] = site.Paused;
             state.Floats["construction progress"] = site.Progress;
             for (int i = 0; i < site.Materials.Length; i++) state.Floats[$"{i}construction mats"] = site.Materials[i].Delivered;
+        }
+        else if (p.WasTaken)
+        {
+            state.Bools["destroyed"] = IsDestroyed(p.Building);
         }
 
         if (!p.Taken && p.Construction is null) return;

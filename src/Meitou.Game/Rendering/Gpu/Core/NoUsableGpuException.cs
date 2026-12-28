@@ -1,15 +1,27 @@
+using Silk.NET.Vulkan;
+
 namespace Meitou.Game.Rendering.Gpu.Core;
 
 /// <summary>
-/// No Vulkan device the game can draw on (docs/renderer-native.md "Which GPU"): none at all, or each one fails a requirement. The message lists
-/// every device with why it was skipped, as log.txt's <c>gpu</c> lines.
+/// No Vulkan device the game can draw on (docs/renderer-native.md "Which GPU"): no driver, no device, or each one fails a requirement. The message
+/// lists every device with why it was skipped, as log.txt's <c>gpu</c> lines.
 /// </summary>
-public sealed class NoUsableGpuException(IReadOnlyList<GpuCandidate> candidates) : VulkanException(Describe(candidates))
+public sealed class NoUsableGpuException : VulkanException
 {
+    /// <summary>
+    /// None of <paramref name="candidates"/> can be used.
+    /// </summary>
+    public NoUsableGpuException(IReadOnlyList<GpuCandidate> candidates) : base(Describe(candidates)) => Candidates = candidates;
+
+    /// <summary>
+    /// There is not even a driver to ask for devices (<paramref name="problem"/>).
+    /// </summary>
+    internal NoUsableGpuException(string problem) : base(problem, Result.ErrorIncompatibleDriver) => Candidates = [];
+
     /// <summary>
     /// Every Vulkan device the instance offered, in the driver's order; empty when it offered none.
     /// </summary>
-    public IReadOnlyList<GpuCandidate> Candidates { get; } = candidates;
+    public IReadOnlyList<GpuCandidate> Candidates { get; }
 
     /// <summary>
     /// The requirement that was not met, then one <see cref="GpuChoice.LogLine"/> per device.

@@ -11165,6 +11165,9 @@ msgstr "运转中机器的嗡嗡声和研磨声的音量：钻机、水井、发
 msgid "Meitou needs a graphics card with Vulkan 1.3 and found none it can use. Update your graphics card's driver; some older cards cannot run Meitou. log.txt lists each graphics device and why it was skipped."
 msgstr "Meitou 需要支持 Vulkan 1.3 的显卡，但没有找到可用的显卡。请更新显卡驱动；部分较旧的显卡无法运行 Meitou。log.txt 列出了每个图形设备及其未被使用的原因。"
 
+msgid "On a laptop with two graphics chips, also update the driver of the one in the processor (AMD or Intel): an old one can keep the game from finding either."
+msgstr "如果是有两个显示芯片的笔记本电脑，也请更新处理器内置显卡（AMD 或 Intel）的驱动：旧驱动可能让游戏两个都找不到。"
+
 msgid "Research town buildings"
 msgstr "城镇建筑可研究"
 
@@ -16860,6 +16863,9 @@ msgstr "第 {1} 位，共 {2} 人"
 msgid "Server is full"
 msgstr "服务器已满"
 
+msgid "Login queue is full"
+msgstr "登录队列已满"
+
 msgid "The server is full. Waiting for a slot to open..."
 msgstr "服务器已满，正在等待空位..."
 
@@ -17292,3 +17298,12 @@ msgstr "正在生成导航网格，您的角色暂时处于休眠状态，请稍
 
 msgid "Gizmo axis"
 msgstr "操作轴方向"
+
+msgid "The cats an outpost pays each day at tiers 0, 1, 2 and 3: four whole numbers separated by commas (0: none)."
+msgstr "前哨在 0、1、2、3 级时每天缴纳的开币：四个整数，用英文逗号分隔（0：无）。"
+
+msgid "Offline upkeep"
+msgstr "离线维护费"
+
+msgid "A clan with no player online pays the daily upkeep of its houses and outposts too."
+msgstr "没有玩家在线的氏族也要缴纳其房产和前哨的每日维护费。"

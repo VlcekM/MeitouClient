@@ -1042,13 +1042,19 @@ public static class HubProtocol
     /// Version 147 adds <see cref="Construction.DebugMoveBuilding"/>, <see cref="Ground.DebugSetMapFeatureZones"/>,
     /// <see cref="Ground.DebugSetFogVolumes"/>, <see cref="WorldSnapshot.MapFeatureEdits"/> and <see cref="WorldSnapshot.FogVolumeEdits"/> for
     /// multiplayer level editor building moves, terrain features and terrain fog.
+    /// Version 148: which strings in lists and tuples may be null is as their members say, not as the first codec built had it.
     /// </summary>
-    public const int Version = 147;
+    public const int Version = 148;
 
     /// <summary>
-    /// Refusal reason when the server has reached <see cref="Hub.HubSettings.MaxPlayers"/> or its login queue is full.
+    /// Refusal reason when the server has reached <see cref="Hub.HubSettings.MaxPlayers"/>.
     /// </summary>
     public const string ServerFullRefusal = "the server is full";
+
+    /// <summary>
+    /// Refusal reason when too many players are logging in at once, on a server with or without a player limit.
+    /// </summary>
+    public const string LoginQueueFullRefusal = "the login queue is full";
 
     /// <summary>
     /// Refusal reason when a server requires a join password and the client sent none.

@@ -57,7 +57,7 @@ sealed class HubInbound(HubSettings settings, HubStats stats, CommandWire wire, 
 
             if (remaining <= 0)
             {
-                connection.Close(HubProtocol.ServerFullRefusal);
+                connection.Close(HubProtocol.LoginQueueFullRefusal);
                 connection.Dispose();
                 continue;
             }
@@ -414,7 +414,7 @@ sealed class HubInbound(HubSettings settings, HubStats stats, CommandWire wire, 
         bool useQueue = !client.IsHost && !client.IsAdmin && (settings.JoinRate > 0 || settings.MaxQueue > 0);
         if (useQueue && settings.MaxQueue > 0 && QueuedCount(client) >= settings.MaxQueue)
         {
-            replies.Reject(client, HubProtocol.ServerFullRefusal);
+            replies.Reject(client, HubProtocol.LoginQueueFullRefusal);
             return;
         }
 

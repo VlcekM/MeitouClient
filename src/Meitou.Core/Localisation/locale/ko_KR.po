@@ -10355,6 +10355,9 @@ msgstr "가동 중인 기계의 웅웅거림과 갈리는 소리의 음량: 드�
 msgid "Meitou needs a graphics card with Vulkan 1.3 and found none it can use. Update your graphics card's driver; some older cards cannot run Meitou. log.txt lists each graphics device and why it was skipped."
 msgstr "Meitou는 Vulkan 1.3을 지원하는 그래픽 카드가 필요하지만 사용할 수 있는 카드를 찾지 못했습니다. 그래픽 카드 드라이버를 업데이트하세요. 일부 오래된 카드에서는 Meitou를 실행할 수 없습니다. log.txt에 각 그래픽 장치와 사용되지 않은 이유가 기록되어 있습니다."
 
+msgid "On a laptop with two graphics chips, also update the driver of the one in the processor (AMD or Intel): an old one can keep the game from finding either."
+msgstr "그래픽 칩이 두 개인 노트북에서는 프로세서에 내장된 칩(AMD 또는 Intel)의 드라이버도 업데이트하세요. 드라이버가 오래되면 게임이 둘 다 찾지 못할 수 있습니다."
+
 msgid "Research town buildings"
 msgstr "마을 건물 연구 가능"
 
@@ -16056,6 +16059,9 @@ msgstr "{2}명 중 {1}번째"
 msgid "Server is full"
 msgstr "서버가 가득 찼습니다"
 
+msgid "Login queue is full"
+msgstr "로그인 대기열이 가득 찼습니다"
+
 msgid "The server is full. Waiting for a slot to open..."
 msgstr "서버가 가득 찼습니다. 빈 자리를 기다리는 중..."
 
@@ -16494,3 +16500,12 @@ msgstr "내비메시를 생성하는 동안 캐릭터가 대기 상태입니다.
 
 msgid "Gizmo axis"
 msgstr "기즈모 축"
+
+msgid "The cats an outpost pays each day at tiers 0, 1, 2 and 3: four whole numbers separated by commas (0: none)."
+msgstr "전초기지가 0, 1, 2, 3등급에서 매일 내는 캣입니다. 정수 4개를 쉼표로 구분하세요(0: 없음)."
+
+msgid "Offline upkeep"
+msgstr "오프라인 유지비"
+
+msgid "A clan with no player online pays the daily upkeep of its houses and outposts too."
+msgstr "접속한 플레이어가 없는 클랜도 집과 전초기지의 일일 유지비를 냅니다."

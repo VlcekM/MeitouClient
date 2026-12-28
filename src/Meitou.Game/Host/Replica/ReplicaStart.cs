@@ -148,8 +148,11 @@ static class ReplicaStart
         var serverMods = connection.ServerManifest;
         bool rejected = connection.State == LinkState.Rejected;
         string? rejectReason = connection.RejectReason;
-        bool serverFull = rejected && string.Equals(rejectReason, HubProtocol.ServerFullRefusal, StringComparison.OrdinalIgnoreCase)
-            || string.Equals(connection.Link.CloseReason, HubProtocol.ServerFullRefusal, StringComparison.OrdinalIgnoreCase);
+        bool RefusedAs(string reason) => rejected && string.Equals(rejectReason, reason, StringComparison.OrdinalIgnoreCase)
+            || string.Equals(connection.Link.CloseReason, reason, StringComparison.OrdinalIgnoreCase);
+
+        bool loginQueueFull = RefusedAs(HubProtocol.LoginQueueFullRefusal);
+        bool serverFull = loginQueueFull || RefusedAs(HubProtocol.ServerFullRefusal);
         connection.Dispose();
         var refusal = serverMods is null
             ? null
@@ -157,7 +160,13 @@ static class ReplicaStart
             ? differs with { Password = game.JoinPassword }
             : null;
         refusal?.Log();
-        return new(null, failure, 3, refusal) { Rejected = rejected, RejectReason = rejectReason, ServerFull = serverFull };
+        return new(null, failure, 3, refusal)
+        {
+            Rejected = rejected,
+            RejectReason = rejectReason,
+            ServerFull = serverFull,
+            LoginQueueFull = loginQueueFull,
+        };
     }
 
     /// <summary>
@@ -371,7 +380,12 @@ sealed record ReplicaAttempt(ReplicaConnection? Connection, string? Failure, int
     public bool PasswordRefused => Rejected && RejectReason is HubProtocol.PasswordRequiredRefusal or HubProtocol.WrongPasswordRefusal;
 
     /// <summary>
-    /// Whether the server rejected or closed the connection because it is full.
+    /// Whether the server rejected or closed the connection because it, or its login queue, is full.
     /// </summary>
     public bool ServerFull { get; init; }
+
+    /// <summary>
+    /// Whether <see cref="ServerFull"/> is about the login queue only.
+    /// </summary>
+    public bool LoginQueueFull { get; init; }
 }

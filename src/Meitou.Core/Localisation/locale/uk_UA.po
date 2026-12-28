@@ -10318,6 +10318,9 @@ msgstr "Гучність гудіння й скреготу працюючих �
 msgid "Meitou needs a graphics card with Vulkan 1.3 and found none it can use. Update your graphics card's driver; some older cards cannot run Meitou. log.txt lists each graphics device and why it was skipped."
 msgstr "Meitou потребує відеокарти з Vulkan 1.3 і не знайшов жодної придатної. Оновіть драйвер відеокарти; деякі старіші карти не можуть запускати Meitou. log.txt перелічує кожен графічний пристрій і причину, чому його пропущено."
 
+msgid "On a laptop with two graphics chips, also update the driver of the one in the processor (AMD or Intel): an old one can keep the game from finding either."
+msgstr "На ноутбуці з двома графічними чипами оновіть і драйвер того, що вбудований у процесор (AMD або Intel): через старий драйвер гра може не знайти жодного з них."
+
 msgid "Research town buildings"
 msgstr "Дослідження міських будівель"
 
@@ -16060,6 +16063,9 @@ msgstr "Позиція {1} з {2}"
 msgid "Server is full"
 msgstr "Сервер переповнений"
 
+msgid "Login queue is full"
+msgstr "Черга входу переповнена"
+
 msgid "The server is full. Waiting for a slot to open..."
 msgstr "Сервер переповнений. Очікування вільного місця..."
 
@@ -16498,3 +16504,12 @@ msgstr "Ваш персонаж призупинений, поки будуєт�
 
 msgid "Gizmo axis"
 msgstr "Вісь маніпулятора"
+
+msgid "The cats an outpost pays each day at tiers 0, 1, 2 and 3: four whole numbers separated by commas (0: none)."
+msgstr "Скільки котів форпост сплачує щодня на рівнях 0, 1, 2 і 3: чотири цілі числа через кому (0: нічого)."
+
+msgid "Offline upkeep"
+msgstr "Утримання не в мережі"
+
+msgid "A clan with no player online pays the daily upkeep of its houses and outposts too."
+msgstr "Клан без жодного гравця в мережі теж сплачує щоденне утримання будинків і форпостів."

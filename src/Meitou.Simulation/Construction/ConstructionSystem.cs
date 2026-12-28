@@ -1587,23 +1587,10 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
     static Vector3? LevelTownOf(World world, string instance, Vector3 near) => NearestLevelBuilding(world, instance, near)?.Town;
 
     /// <summary>
-    /// Of the level buildings with instance id or key <paramref name="instance"/> (instance ids are unique only within a zone), the one nearest
-    /// <paramref name="near"/> (X/Z) with its town's centre; null when no town has one.
+    /// The world's <see cref="PopulationData.NearestBuilding"/>.
     /// </summary>
-    internal static (TownBuilding Building, Vector3 Town)? NearestLevelBuilding(World world, string instance, Vector3 near)
-    {
-        if (world.SystemOf<PopulationSystem>()?.Data is not { } data) return null;
-
-        (TownBuilding, Vector3)? nearest = null;
-        float best = float.MaxValue;
-        foreach (var (building, town) in data.BuildingsNamed(instance))
-        {
-            float d = DistanceXz(building.Position, near);
-            if (d < best) (best, nearest) = (d, (building, town));
-        }
-
-        return nearest;
-    }
+    internal static (TownBuilding Building, Vector3 Town)? NearestLevelBuilding(World world, string instance, Vector3 near) =>
+        world.SystemOf<PopulationSystem>()?.Data?.NearestBuilding(instance, near);
 
     /// <summary>
     /// Whether <paramref name="parent"/>, the building a plan or a moved site stands in at <paramref name="at"/>, is another player's faction's
@@ -1973,12 +1960,12 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
         var walk = world.Walkability;
         var at = site.Position;
         float limit = SiteReach.HeightLimit(HasDoor(world, site), SiteReach.InBuilding(site));
-        bool InRoom(Vector3 spot) => world.Sight.InRoomOfSite(site, world.Sight.PlaceAt(spot));
-        if (SiteReach.SpotOnFloor(walk, Settings.EdgeGap, site, FloorHeight(world, site), limit, reach, from, InRoom) is { } onFloor) return onFloor;
+        var inRoom = world.Sight.InRoomOfSite(site);
+        if (SiteReach.SpotOnFloor(walk, Settings.EdgeGap, site, FloorHeight(world, site), limit, reach, from, inRoom) is { } onFloor) return onFloor;
         if (!SiteReach.OutdoorGround(site)) return at;
 
         float ground = walk.GroundHeight(at.X, at.Z, at.Y);
-        return SiteReach.SpotOnFloor(walk, Settings.EdgeGap, site, ground, limit, reach, from, InRoom) ?? at;
+        return SiteReach.SpotOnFloor(walk, Settings.EdgeGap, site, ground, limit, reach, from, inRoom) ?? at;
     }
 
     /// <summary>

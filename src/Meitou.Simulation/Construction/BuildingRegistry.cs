@@ -253,6 +253,18 @@ public sealed class BuildSite
     internal sealed record KnownDoors(long Revision, Locks.Fixture[] Fixtures);
 
     /// <summary>
+    /// The level building last found for its bare instance id (<see cref="TownLookup.HostKeyOf"/>'s memory: every worker at a machine in a house
+    /// asks each tick).
+    /// </summary>
+    internal KnownHost? Host { get; set; }
+
+    /// <summary>
+    /// The building <paramref name="Key"/> found for <paramref name="Container"/> with the piece at <paramref name="At"/>, at one
+    /// <see cref="Population.PopulationData.BuildingsRevision"/> and <see cref="Locks.FixtureRegistry.IdsRevision"/>.
+    /// </summary>
+    internal sealed record KnownHost(string Container, Vector3 At, int Buildings, long Ids, string Key);
+
+    /// <summary>
     /// The material entries.
     /// </summary>
     public required MaterialSlot[] Materials { get; set; }

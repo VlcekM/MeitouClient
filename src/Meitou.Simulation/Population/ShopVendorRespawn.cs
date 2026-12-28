@@ -616,7 +616,7 @@ internal sealed class ShopVendorRespawn(PopulationSystem population, PopulationD
     /// <summary>
     /// Retires the replaced vendors: each vendor still in the squad (none is on duty: dead, caged or carried off), a living one split off into a
     /// squad of its own where it is (<see cref="PopulationSystem.SplitOffMember"/>); and the vendor that went (<see cref="Shop.MissingVendor"/>) wherever
-    /// it is (<see cref="RetireElsewhere"/>). A squad with no shop noted nobody: every vendor split off it is retired (<see cref="RetireSplit"/>).
+    /// it is (<see cref="RetireElsewhere"/>). A squad with no shop noted nobody: every vendor split off it is retired (<see cref="RetireAway"/>).
     /// </summary>
     void Retire(World world, Squad squad, Shop? shop, IReadOnlyList<VendorPost> posts)
     {
@@ -629,12 +629,18 @@ internal sealed class ShopVendorRespawn(PopulationSystem population, PopulationD
             if (cold.DiedTick < 0 && cold.Medical is not { Dead: true }) population.SplitOffMember(world, squad, id);
         }
 
-        if (shop is null)
-        {
-            foreach (var p in world.Platoons.All)
-                if (SplitFrom(world, p, squad)) RetireSplit(world, p, posts);
-        }
+        if (shop is null) RetireAway(world, squad, posts);
         else if (!shop.MissingVendor.IsNone) RetireElsewhere(world, shop.MissingVendor);
+    }
+
+    /// <summary>
+    /// Retires every vendor of <paramref name="posts"/> in the squads split off <paramref name="squad"/> (<see cref="RetireSplit"/>), a police chief
+    /// the town recovery replaces too (<see cref="TownReplenishment"/>).
+    /// </summary>
+    internal static void RetireAway(World world, Squad squad, IReadOnlyList<VendorPost> posts)
+    {
+        foreach (var p in world.Platoons.All)
+            if (SplitFrom(world, p, squad)) RetireSplit(world, p, posts);
     }
 
     /// <summary>

@@ -178,14 +178,14 @@ sealed class LevelEditorMoves(GameHost host, LevelEditorHost editor)
                 parts.Add(laid);
         }
 
-        AppendChildSitesPreview(objects.Database, placement, snapshot.Buildings, parentPos, invRot, parts);
+        AppendChildSitesPreview(objects.Database, host.PopData, placement, snapshot.Buildings, parentPos, invRot, parts);
     }
 
     /// <summary>
     /// Appends non-level sites parented to <paramref name="placement"/> (and transitively their children) in local building space.
     /// </summary>
-    static void AppendChildSitesPreview(Data.GameDatabase db, BuildingPlacement placement, IReadOnlyList<BuildingSnapshot> buildings,
-        Vector3 parentPos, Quaternion invRot, List<PlacedMesh> parts)
+    static void AppendChildSitesPreview(Data.GameDatabase db, Simulation.Population.PopulationData? data, BuildingPlacement placement,
+        IReadOnlyList<BuildingSnapshot> buildings, Vector3 parentPos, Quaternion invRot, List<PlacedMesh> parts)
     {
         var visited = new HashSet<string>(StringComparer.Ordinal);
         var frontier = new Queue<string>();
@@ -194,7 +194,7 @@ sealed class LevelEditorMoves(GameHost host, LevelEditorHost editor)
             if (site.LevelPlacement is not null || site.Hibernated || site.Stowed || site.Destroyed) continue;
             bool direct = string.Equals(site.Parent, placement.Key, StringComparison.Ordinal)
                 || (string.Equals(site.Parent, placement.InstanceId, StringComparison.Ordinal)
-                    && WorldLayout.ZoneOf(site.Position.X, site.Position.Z) == placement.Zone);
+                    && (data?.NearestBuilding(placement.InstanceId, site.Position)?.Building.Key ?? placement.Key) == placement.Key);
             if (!direct || !visited.Add(site.Id)) continue;
 
             if (db.Find(site.Record) is { } record)

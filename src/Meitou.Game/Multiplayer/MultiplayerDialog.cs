@@ -855,17 +855,20 @@ sealed class MultiplayerDialog(PlayerInterface player)
     }
 
     /// <summary>
-    /// Whether the server takes every rule of the Server rules page; false, with the rule and its range shown, for a number it would refuse (the
-    /// server would only stop with an exit code).
+    /// Whether the server takes every rule of the Server rules page; false, with the rule and what it takes shown, for a value it would refuse
+    /// (the server would only stop with an exit code).
     /// </summary>
     bool CheckRules()
     {
         if (ServerRules.Invalid(Settings, HostedMode) is not { } rule) return true;
 
+        string caption = Loc.Tr(rule.Caption);
         string min = rule.Min.ToString("0.##", CultureInfo.InvariantCulture), max = rule.Max.ToString("0.##", CultureInfo.InvariantCulture);
         Rules.Select(rule.Key);
         _page = MultiplayerPage.Host;
-        SetStatus(Loc.Tr("{1} is a number from {2} to {3}.", Loc.Tr(rule.Caption), min, max), true);
+        SetStatus(rule.Kind == ServerRuleKind.Number
+            ? Loc.Tr("{1} is a number from {2} to {3}.", caption, min, max)
+            : Loc.Tr("{1}: {2}", caption, Loc.Tr(rule.Hint)), true);
         return false;
     }
 

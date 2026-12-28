@@ -18,12 +18,6 @@ public static class TownLookup
     public const int LevelOwned = int.MinValue;
 
     /// <summary>
-    /// Maximum squared horizontal distance from a site to a same-zone property before <see cref="ResolveHostKey"/> falls back to searching all
-    /// towns for a cross-zone level building with the same instance id.
-    /// </summary>
-    const float SameZoneHostRadiusSq = 200f * 200f;
-
-    /// <summary>
     /// The nearest town to <paramref name="at"/> by horizontal distance: a player town's number, a town of the level data <c>-(index + 1)</c> (nests
     /// excluded), 0 when the world has none. A tie goes to the player town, then to the lower index.
     /// </summary>
@@ -199,30 +193,48 @@ public static class TownLookup
     /// zone-qualified <see cref="BuildingKey"/>), or null when <paramref name="site"/> has no container. Furniture placed in Meitou names a level
     /// building by its bare instance id, whereas saves from the original and <see cref="Locks.FixtureRegistry"/> key by <see cref="BuildingKey"/>.
     /// </summary>
-    internal static string? ContainerKeyOf(World world, BuildSite site) => ResolveHostKey(world, site, site.Container);
+    internal static string? ContainerKeyOf(World world, BuildSite site) =>
+        site.Container is { Length: > 0 } container ? HostKeyOf(world, site, container) : null;
 
     /// <summary>
     /// The canonical building key of <paramref name="site"/>'s <see cref="BuildSite.Parent"/> (<see cref="ContainerKeyOf"/>), or null when
     /// <paramref name="site"/> stands outdoors.
     /// </summary>
-    internal static string? ParentKeyOf(World world, BuildSite site) => ResolveHostKey(world, site, site.Parent);
+    internal static string? ParentKeyOf(World world, BuildSite site) =>
+        site.Parent is { Length: > 0 } parent ? HostKeyOf(world, site, parent) : null;
 
     /// <summary>
-    /// Resolves <paramref name="container"/> (<see cref="BuildSite.Parent"/> or <see cref="BuildSite.MountedOn"/>) of <paramref name="site"/> to its
-    /// canonical building key: a full <see cref="BuildingKey"/> or player site id as-is, else a bare level instance id qualified with its building's
-    /// zone (using <paramref name="site"/>'s zone when that property stands nearby, else the nearest matching level town building, else
-    /// <see cref="BuildingKey.Of"/> with <paramref name="site"/>'s zone).
+    /// The one way to read which building <paramref name="container"/> (<see cref="BuildSite.Parent"/> or <see cref="BuildSite.MountedOn"/>) of
+    /// <paramref name="site"/> names, as its canonical key; never qualify the id with the site's own zone directly, as a house on a zone border is
+    /// the next zone's and a building of the site's zone can carry the same id (#4175). A full <see cref="BuildingKey"/> or player site id is taken
+    /// as it is, else a bare level instance id is qualified with the zone of the nearest building with that id
+    /// (<see cref="PopulationData.NearestBuilding"/>, or a property outside the towns), or <paramref name="site"/>'s zone when none is known.
     /// </summary>
-    static string? ResolveHostKey(World world, BuildSite site, string? container)
+    internal static string HostKeyOf(World world, BuildSite site, string container)
     {
-        if (container is not { Length: > 0 }) return null;
         if (container.Contains(':') || world.Buildings.Find(container) is not null) return container;
 
+        int buildings = world.SystemOf<PopulationSystem>()?.Data?.BuildingsRevision ?? -1;
+        long ids = world.Fixtures.IdsRevision;
+        if (site.Host is { } known && known.Container == container && known.At == site.Position && known.Buildings == buildings && known.Ids == ids)
+            return known.Key;
+
+        string key = NearestHostKey(world, site, container);
+        site.Host = new(container, site.Position, buildings, ids, key);
+        return key;
+    }
+
+    /// <summary>
+    /// The key of the building nearest <paramref name="site"/> with instance id <paramref name="container"/> (<see cref="HostKeyOf"/>).
+    /// </summary>
+    static string NearestHostKey(World world, BuildSite site, string container)
+    {
         string sameZone = BuildingKey.Of(site.Zone, container);
-        if (world.Fixtures.PropertyPosition(sameZone) is { } pos && DistanceSquaredXz(pos, site.Position) <= SameZoneHostRadiusSq)
+        if (ConstructionSystem.NearestLevelBuilding(world, container, site.Position)?.Building is not { } nearest || nearest.Key == sameZone)
             return sameZone;
 
-        return ConstructionSystem.NearestLevelBuilding(world, container, site.Position)?.Building.Key ?? sameZone;
+        return world.Fixtures.PropertyPosition(sameZone) is { } pos
+            && DistanceSquaredXz(pos, site.Position) < DistanceSquaredXz(nearest.Position, site.Position) ? sameZone : nearest.Key;
     }
 
     /// <summary>

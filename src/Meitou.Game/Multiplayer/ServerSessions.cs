@@ -63,9 +63,9 @@ sealed class ServerSessions(GameHost host) : IServerJoin
     long _queueStartedAt;
 
     /// <summary>
-    /// Client-side wait-for-slot queue when a server refused with "the server is full"; null when not retrying.
+    /// Client-side wait-for-slot queue when a server refused because it, or its login queue, is full; null when not retrying.
     /// </summary>
-    (PlayedJoin Join, long StartedAt, long NextRetryAt)? _fullQueue;
+    (PlayedJoin Join, long StartedAt, long NextRetryAt, bool LoginQueue)? _fullQueue;
 
     /// <summary>
     /// Faithful UI message box currently showing the join queue; null when not shown.
@@ -222,7 +222,7 @@ sealed class ServerSessions(GameHost host) : IServerJoin
         if (result.ServerFull)
         {
             long started = _fullQueue?.StartedAt ?? (queueStarted > 0 ? queueStarted : Stopwatch.GetTimestamp());
-            _fullQueue = (attempt.Join, started, Due(FullRetryWait));
+            _fullQueue = (attempt.Join, started, Due(FullRetryWait), result.LoginQueueFull);
             SyncQueueUi();
             return;
         }
@@ -275,7 +275,7 @@ sealed class ServerSessions(GameHost host) : IServerJoin
         {
             long started = _fullQueue?.StartedAt ?? Volatile.Read(ref _queueStartedAt);
             int elapsed = started > 0 ? (int)Stopwatch.GetElapsedTime(started, now).TotalSeconds : 0;
-            return new(attempt.Join.Request.Display, serverQueue, Math.Max(0, elapsed), 0);
+            return new(attempt.Join.Request.Display, serverQueue, Math.Max(0, elapsed), 0, false);
         }
 
         if (_fullQueue is not { } full) return null;
@@ -284,7 +284,7 @@ sealed class ServerSessions(GameHost host) : IServerJoin
         int retryIn = _attempt is not null || now >= full.NextRetryAt
             ? 0
             : (int)Math.Ceiling((full.NextRetryAt - now) / (double)Stopwatch.Frequency);
-        return new(full.Join.Request.Display, null, Math.Max(0, waited), retryIn);
+        return new(full.Join.Request.Display, null, Math.Max(0, waited), retryIn, full.LoginQueue);
     }
 
     /// <summary>
@@ -362,8 +362,8 @@ sealed class ServerSessions(GameHost host) : IServerJoin
         string detail = state.ServerQueue is { } queue
             ? FormatQueue(queue)
             : state.RetryInSeconds > 0
-            ? $"{Loc.Tr("Server is full")}\n{Loc.Tr("Waiting for a slot (retrying in {1}s)...", state.RetryInSeconds)}"
-            : $"{Loc.Tr("Server is full")}\n{Loc.Tr("Checking for an open slot...")}";
+            ? $"{state.Refusal}\n{Loc.Tr("Waiting for a slot (retrying in {1}s)...", state.RetryInSeconds)}"
+            : $"{state.Refusal}\n{Loc.Tr("Checking for an open slot...")}";
         string waited = Loc.Tr("Time in queue: {1}", FormatElapsed(state.ElapsedSeconds));
         return $"{state.ServerDisplay}\n\n{detail}\n{waited}";
     }
@@ -752,12 +752,13 @@ sealed class ServerSessions(GameHost host) : IServerJoin
 
     /// <summary>
     /// An attempt to join again failed: a refusal (a kick, a ban, the mods) or a server this game hosts that has stopped gives up, as the last attempt
-    /// does; else the next waits.
+    /// does; else, also while the server or its login queue is full, the next waits.
     /// </summary>
     void RetryFailed(ReplicaAttempt result)
     {
         var reconnect = _reconnect!.Value;
-        bool final = result.Rejected || result.Refusal is not null || _hostedServer is { HasExited: true } || reconnect.Attempts >= RetryWaits.Length;
+        bool final = (result.Rejected && !result.ServerFull) || result.Refusal is not null || _hostedServer is { HasExited: true }
+            || reconnect.Attempts >= RetryWaits.Length;
         if (final)
         {
             GiveUp(result.Failure ?? reconnect.Reason, result.Refusal);

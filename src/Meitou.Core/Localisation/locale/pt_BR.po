@@ -10775,6 +10775,9 @@ msgstr "Volume do zumbido e da moagem das máquinas em funcionamento: brocas, po
 msgid "Meitou needs a graphics card with Vulkan 1.3 and found none it can use. Update your graphics card's driver; some older cards cannot run Meitou. log.txt lists each graphics device and why it was skipped."
 msgstr "O Meitou precisa de uma placa de vídeo com Vulkan 1.3 e não encontrou nenhuma que possa usar. Atualize o driver da sua placa de vídeo; algumas placas mais antigas não conseguem rodar o Meitou. O log.txt lista cada dispositivo gráfico e por que ele foi ignorado."
 
+msgid "On a laptop with two graphics chips, also update the driver of the one in the processor (AMD or Intel): an old one can keep the game from finding either."
+msgstr "Em um notebook com dois chips gráficos, atualize também o driver do que fica no processador (AMD ou Intel): um driver antigo pode impedir que o jogo encontre qualquer um dos dois."
+
 msgid "Research town buildings"
 msgstr "Edifícios de cidade pesquisáveis"
 
@@ -16477,6 +16480,9 @@ msgstr "Posição {1} de {2}"
 msgid "Server is full"
 msgstr "O servidor está cheio"
 
+msgid "Login queue is full"
+msgstr "A fila de login está cheia"
+
 msgid "The server is full. Waiting for a slot to open..."
 msgstr "O servidor está cheio. Aguardando uma vaga abrir..."
 
@@ -16909,3 +16915,12 @@ msgstr "Seu personagem está inativo enquanto a navmesh está sendo gerada. Agua
 
 msgid "Gizmo axis"
 msgstr "Eixo do gizmo"
+
+msgid "The cats an outpost pays each day at tiers 0, 1, 2 and 3: four whole numbers separated by commas (0: none)."
+msgstr "Os cats que um posto paga por dia nos níveis 0, 1, 2 e 3: quatro números inteiros separados por vírgulas (0: nenhum)."
+
+msgid "Offline upkeep"
+msgstr "Manutenção offline"
+
+msgid "A clan with no player online pays the daily upkeep of its houses and outposts too."
+msgstr "Um clã sem jogadores online também paga a manutenção diária de suas casas e postos."

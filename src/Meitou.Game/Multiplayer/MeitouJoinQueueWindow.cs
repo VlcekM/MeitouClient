@@ -154,7 +154,7 @@ internal sealed class MeitouJoinQueueWindow
 
         string headline = state.ServerQueue is { } queue
             ? Loc.Tr("Position {1} of {2}", queue.Position, queue.Total)
-            : Loc.Tr("Server is full");
+            : state.Refusal;
         string detail = FormatDetail(state);
 
         float headPx = 24f * s;
