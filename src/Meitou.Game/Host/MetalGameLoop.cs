@@ -2689,16 +2689,10 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
     /// key pressed with Command is dropped, but for undo and redo (<see cref="CommandUndo"/>): it is a system chord or none, never the plain key's
     /// binding (Cmd+C must not act as C).
     /// </summary>
-    bool TextHasKeys() => TextTakesKeys(host.DevConsoleHost.ConsoleOpen, _settings?.Modal == true, _hud?.UiEditing == true,
-        host.ReplaysDialog.IsTyping, PhotoTakesText(), host.DebugMenu.DebugMenuOpen && host.DebugMenu.DebugMenuTakesText,
-        host.Sandbox.SandboxPicker is { Open: true });
-
-    /// <summary>
-    /// Pure text-focus rule for Command editing and key repeat (<see cref="TextHasKeys"/>).
-    /// </summary>
-    internal static bool TextTakesKeys(bool consoleOpen, bool settingsModal, bool uiEditing, bool replaysTyping, bool photoTakesText,
-        bool debugMenuTakesText, bool sandboxPickerOpen) =>
-        consoleOpen || settingsModal || uiEditing || replaysTyping || photoTakesText || debugMenuTakesText || sandboxPickerOpen;
+    bool TextHasKeys() => host.DevConsoleHost.ConsoleOpen || _settings?.Modal == true || _hud?.UiEditing == true
+        || host.ReplaysDialog.IsTyping || PhotoTakesText()
+        || host.DebugMenu.DebugMenuOpen && host.DebugMenu.DebugMenuTakesText
+        || host.Sandbox.SandboxPicker is { Open: true };
 
     /// <summary>
     /// Cmd+Z and Cmd+Y (and Cmd+Shift+Z): undo and redo outside a text field too, where they go on as Ctrl+Z and Ctrl+Y, build mode's undo

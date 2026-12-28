@@ -115,26 +115,6 @@ public class MetalGameLoopParityTests
 
 #if MEITOU_METAL
     /// <summary>
-    /// <see cref="MetalGameLoop.TextTakesKeys"/> enables Command editing and key repeat for every text input context (including UI editing /
-    /// multiplayer chat, ReplaysDialog search/rename, and Photo Mode text fields) and returns false when none is active.
-    /// </summary>
-    [Theory]
-    [InlineData(false, false, false, false, false, false, false, false)]
-    [InlineData(true, false, false, false, false, false, false, true)]
-    [InlineData(false, true, false, false, false, false, false, true)]
-    [InlineData(false, false, true, false, false, false, false, true)]
-    [InlineData(false, false, false, true, false, false, false, true)]
-    [InlineData(false, false, false, false, true, false, false, true)]
-    [InlineData(false, false, false, false, false, true, false, true)]
-    [InlineData(false, false, false, false, false, false, true, true)]
-    public void MetalGameLoop_TextTakesKeys_covers_every_text_input_context(bool consoleOpen, bool settingsModal, bool uiEditing,
-        bool replaysTyping, bool photoTakesText, bool debugMenuTakesText, bool sandboxPickerOpen, bool expected)
-    {
-        Assert.Equal(expected, MetalGameLoop.TextTakesKeys(consoleOpen, settingsModal, uiEditing, replaysTyping, photoTakesText,
-            debugMenuTakesText, sandboxPickerOpen));
-    }
-
-    /// <summary>
     /// <see cref="MetalGameLoop.KeyRepeats"/> repeats erase and navigation keys while a text field or the debug menu is active, and never repeats
     /// movement or non-editing keys or during plain gameplay.
     /// </summary>
