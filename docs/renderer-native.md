@@ -124,6 +124,11 @@ Metal keeps `discard`.
   characters and cut-out cloth in both shadow modes, and of opaque objects (a barrel, a pole's straps) with the Meitou shadows, whose
   receiver plane (`cross(dFdx(world), dFdy(world))`) is taken after the `discard`; terrain, whose shaders have no `discard`, is clean.
   With FSR every edge kept its render-resolution steps; with TAA edges were smooth.
+- **Observed** (#4114, #4123, #4142, releases 0.54.0–0.55.0, NVIDIA RTX 30/40/50 series on Windows, drivers 610.88–621.47): adding an early
+  `return;` right after `discard` (`{ discard; return; }`) under `DemoteDiscard` in `TerrainShaders.ResolvePartTest` causes
+  `VK_ERROR_DEVICE_LOST` in `'terrain resolve, shading'` (invalid read at `0x0`, NVIDIA Event 13 `Illegal Instruction Encoding` / `PC Overflow`)
+  on zoom-out; plain `discard;` avoids it. Keep `{ discard; return; }` only where a helper lane cannot safely run on (e.g. visibility-buffer
+  empty-id guards with no rasteriser derivatives).
 - **Unknown**: whether that driver renders the demote build correctly (no AMD hardware to test on), and why FSR did not accumulate there.
 
 ### Unculled draws
