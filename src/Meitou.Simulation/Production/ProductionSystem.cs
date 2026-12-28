@@ -958,8 +958,8 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
         float limit = SiteReach.HeightLimit(world.Fixtures.DoorsByBuilding[site.Id].Any(), SiteReach.InBuilding(site));
         if (UseNodeMarker(world, site, from, limit) is { } node) return node;
 
-        bool InRoom(Vector3 at) => world.Sight.InRoomOfSite(site, world.Sight.PlaceAt(at));
-        return SiteReach.WorkSpot(world.Walkability, Settings.EdgeGap, site, site.Position.Y, limit, m.Data.UseRange, from, InRoom);
+        return SiteReach.WorkSpot(world.Walkability, Settings.EdgeGap, site, site.Position.Y, limit, m.Data.UseRange, from,
+            world.Sight.InRoomOfSite(site));
     }
 
     /// <summary>

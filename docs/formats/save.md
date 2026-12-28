@@ -124,7 +124,8 @@ terrain-relative, and reads absolute `world Y pos` back for its own buildings; t
 Its doors get the door keys of [locks](../game/locks.md#save-keys), each door's own `construction progress<i>` and `is complete<i>` among
 them: the original writes every door of every building, unfinished ones too (**Verified**, `FUN_140552320`; its quicksave of an unfinished
 Small Shack holds the door's keys), and loads a door whose `construction progress<i>` is missing at progress 0. Meitou writes a finished
-building's registered doors, and an unfinished one's doors as whole (their target, complete). Meitou-only `meitou parent` (instance id) names a parent the handle cannot; of several level buildings with that id (it is unique only within a zone) the site's own zone's when it stands near, else the nearest (`TownLookup.HostKeyOf`).
+building's registered doors, and an unfinished one's doors as whole (their target, complete). Meitou-only `meitou parent` (instance id) names a parent the handle cannot;
+of several level buildings with that id (it is unique only within a zone) the nearest to the site (`TownLookup.HostKeyOf`).
 
 **Machine inventory sections** (Meitou `Saving/MachineSave`). A building's items lie in one INVENTORY_STATE, in the sections its class makes when
 it is set up from its data (vtable slot 139; **Verified** by decompile, the names from the literals "in" `1416b19dc`, "out" `14168a268`, "in1"
@@ -190,8 +191,8 @@ damage left (`FixtureRegistry.Condition`, [modding](../modding.md) "Damaging tow
 dropped from the others; 0 with `destroyed` true is a ruin a mod made. Bool `meitou stood up` (absent: false) marks a level-file ruin a mod stood up:
 its saved `destroyed` false then holds, as a repair's does (`FixtureRegistry.SavedDestroyed`); dropped when it is ruined again. **Verified** by
 `TownBuildingDamageTests` (save/read round trips). The original ignores both keys.
-**Bought or taken over**: a level building a human faction bought or was given in this or an earlier session is written with `destroyed` as it is now, also once it
-is back with its city: a town override can have stood it up since its record was written.
+**Bought or taken over**: a level building a human faction bought or was given, in this session or an earlier one, is written with `destroyed` as it
+is now, also once it is back with its city: a town override can have stood it up since its record was written.
 
 **Taken over** (Meitou bool `meitou taken over` on a GAMESTATE_BUILDING, absent: none): a code mod gave the player the building with its contents
 (`FixtureRegistry.TakeOverBuilding`, [modding](../modding.md) "Taking over buildings"). Written with the owner, door owners, `sell home` false and a null

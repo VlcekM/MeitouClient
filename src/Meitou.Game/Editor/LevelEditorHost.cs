@@ -222,8 +222,7 @@ sealed class LevelEditorHost(GameHost host)
         var byKey = LevelBuildingsByKey(objects);
         if (byKey.TryGetValue(parentId, out var direct)) return direct.Rotation;
 
-        var zone = WorldLayout.ZoneOf(near.X, near.Z);
-        return byKey.TryGetValue(BuildingKey.Of(zone, parentId), out var inZone) ? inZone.Rotation : null;
+        return byKey.Values.Where(b => b.InstanceId == parentId).MinBy(b => ConstructionSystem.DistanceXz(b.Position, near))?.Rotation;
     }
 
     /// <summary>
@@ -535,36 +534,20 @@ sealed class LevelEditorHost(GameHost host)
         foreach (var b in snapshot.Buildings)
             if (b.Id == parent && b.Owner == playerFaction) return true;
 
-        var zone = WorldLayout.ZoneOf(near.X, near.Z);
-        if (snapshot.OwnedTownBuildings.Contains(parent) || snapshot.OwnedTownBuildings.Contains(BuildingKey.Of(zone, parent)))
-            return true;
+        if (snapshot.OwnedTownBuildings.Contains(parent)) return true;
 
-        if (host.PopData is not { } pop) return false;
+        var pop = host.PopData;
+        if (pop?.NearestBuilding(parent, near)?.Building is not { } house)
+            return snapshot.OwnedTownBuildings.Contains(BuildingKey.Of(WorldLayout.ZoneOf(near.X, near.Z), parent));
 
-        string playerFactionId = playerFaction < pop.Factions.Count ? pop.Factions[playerFaction].Id : "";
-        string? nearestKey = null;
-        string? nearestOwner = null;
-        float bestDist = float.MaxValue;
-        foreach (var site in pop.Sites)
-        {
-            string? townOwner = pop.FactionOfSite(site.Index) is >= 0 and var f && f < pop.Factions.Count
-                ? pop.Factions[f].Id : null;
-            foreach (var b in site.Buildings)
-            {
-                if (b.InstanceId != parent) continue;
-                float d = ConstructionSystem.DistanceXz(b.Position, near);
-                if (d < bestDist)
-                {
-                    bestDist = d;
-                    nearestKey = b.Key;
-                    nearestOwner = b.OwnerFactionId ?? townOwner;
-                }
-            }
-        }
+        if (snapshot.OwnedTownBuildings.Contains(house.Key)) return true;
+        if (playerFaction < 0 || playerFaction >= pop.Factions.Count) return false;
 
-        return nearestKey is not null
-            && (snapshot.OwnedTownBuildings.Contains(nearestKey)
-                || (playerFactionId.Length > 0 && nearestOwner == playerFactionId));
+        string player = pop.Factions[playerFaction].Id;
+        if (house.OwnerFactionId is { } owner) return owner == player;
+
+        var town = pop.Sites.First(s => s.Buildings.Any(b => b.Key == house.Key));
+        return pop.FactionOfSite(town.Index) is >= 0 and var f && f < pop.Factions.Count && pop.Factions[f].Id == player;
     }
 
     /// <summary>

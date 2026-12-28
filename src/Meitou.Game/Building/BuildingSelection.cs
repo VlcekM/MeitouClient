@@ -592,7 +592,7 @@ sealed class BuildingSelection(PlayerInterface player)
         // Opens the counter's management/trade menu (in singleplayer for townsfolk sales and custom prices, and in multiplayer for player trading).
         if (site is not null && player.Build.IsPlayerShopCounter(site))
             stats.Add(new("", Loc.Tr("Trade"), Action: "meitou:building-shop", ButtonWidth: 0.5f));
-        if (playerSite && ShopSignPicker.SpotOf(snapshot, focus.Instance) is not null)
+        if (playerSite && ShopSignPicker.SpotOf(player, focus.Instance) is not null)
             stats.Add(new("", Loc.Tr("Shop sign"), Tooltip: SignTip, Action: "meitou:building-sign", ButtonWidth: 0.5f));
         if (playerSite && site is { Complete: true } && player.UiMode == Data.Ui.UiMode.Meitou) AddPriorityLines(focus, stats);
         var header = HeaderLine(site, detail, rock, mine, inspected, worldInfo.Name, worldInfo.Owner);

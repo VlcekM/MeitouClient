@@ -587,6 +587,24 @@ public sealed class PopulationData
     }
 
     /// <summary>
+    /// The one way to find which level building a bare instance id means: of the buildings with instance id or key <paramref name="instance"/>
+    /// (instance ids are unique only within a zone), the one nearest <paramref name="near"/> (X/Z) with its town's centre; null when no town has one.
+    /// Never qualify the id with the zone <paramref name="near"/> lies in, as a house on a zone border can be the next zone's.
+    /// </summary>
+    internal (TownBuilding Building, Vector3 Town)? NearestBuilding(string instance, Vector3 near)
+    {
+        (TownBuilding, Vector3)? nearest = null;
+        float best = float.MaxValue;
+        foreach (var (building, town) in BuildingsNamed(instance))
+        {
+            float d = Vector2.DistanceSquared(new(building.Position.X, building.Position.Z), new(near.X, near.Z));
+            if (d < best) (best, nearest) = (d, (building, town));
+        }
+
+        return nearest;
+    }
+
+    /// <summary>
     /// Both names accepted by a host lookup, once each.
     /// </summary>
     IEnumerable<(string Name, TownBuilding Building, Vector3 Town)> BuildingNames()
