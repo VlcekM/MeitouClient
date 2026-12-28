@@ -1,10 +1,61 @@
 using System.Globalization;
+using System.Numerics;
+using System.Runtime.InteropServices;
 using System.Text.RegularExpressions;
 using Meitou.Data.World;
 using Meitou.Game.Rendering.Frame;
 using Meitou.Game.Rendering.Sky;
 
 namespace Meitou.Game.Rendering.Gi;
+
+/// <summary>
+/// Per-pass uniform block for <see cref="GiResolveShaders.Denoise"/> (precomputed camera ray basis and à-trous step).
+/// </summary>
+[StructLayout(LayoutKind.Sequential)]
+readonly struct GiDenoiseParams
+{
+    /// <summary>
+    /// Camera ray direction at pixel (0, 0) in <c>xyz</c> and low-target divisor in <c>w</c>.
+    /// </summary>
+    public readonly Vector4 Ray0;
+
+    /// <summary>
+    /// Camera ray step per +X full-resolution pixel in <c>xyz</c> and signed à-trous stride in <c>w</c> (positive: <c>+</c>, negative: <c>x</c>).
+    /// </summary>
+    public readonly Vector4 RayDX;
+
+    /// <summary>
+    /// Camera ray step per +Y full-resolution pixel in <c>xyz</c>.
+    /// </summary>
+    public readonly Vector4 RayDY;
+
+    /// <summary>
+    /// Low-target dimensions in <c>xy</c> and full render dimensions in <c>zw</c>.
+    /// </summary>
+    public readonly Vector4 Sizes;
+
+    /// <summary>
+    /// Creates a parameter block for <see cref="GiResolveShaders.Denoise"/>.
+    /// </summary>
+    GiDenoiseParams(Vector4 ray0, Vector4 rayDX, Vector4 rayDY, Vector4 sizes) =>
+        (Ray0, RayDX, RayDY, Sizes) = (ray0, rayDX, rayDY, sizes);
+
+    /// <summary>
+    /// Builds the precomputed ray basis for the given camera axes, tangents, sizes and stride (<paramref name="flipY"/> true for top-down Metal).
+    /// </summary>
+    public static GiDenoiseParams For(Vector3 right, Vector3 up, Vector3 back, Vector2 tan, int fullW, int fullH, int lowW, int lowH, int divisor,
+        float step, bool flipY = false)
+    {
+        float ndcX0 = 1f / fullW - 1f, ndcXStep = 2f / fullW;
+        float ndcY0 = flipY ? 1f - 1f / fullH : 1f / fullH - 1f;
+        float ndcYStep = flipY ? -2f / fullH : 2f / fullH;
+        Vector3 ray0 = right * (ndcX0 * tan.X) + up * (ndcY0 * tan.Y) - back;
+        Vector3 rayDX = right * (ndcXStep * tan.X);
+        Vector3 rayDY = up * (ndcYStep * tan.Y);
+        return new GiDenoiseParams(new Vector4(ray0, divisor), new Vector4(rayDX, step), new Vector4(rayDY, 0f),
+            new Vector4(lowW, lowH, fullW, fullH));
+    }
+}
 
 /// <summary>
 /// The GI resolve (docs/render-gi.md "Resolve"): the probes read once per pixel of a lower-resolution target after the scene instead of in every
@@ -316,40 +367,40 @@ static partial class GiResolveShaders
         """;
 
     /// <summary>
-    /// Helper reading the representative surface normal and sub-block pixel of a low-res GI texel from the compact 4-byte <c>uLowNormal</c> target
-    /// written by <see cref="Resolve"/> (avoiding scattered 16-byte full-resolution <c>uAlbedo</c> fetches in <see cref="Denoise"/> and
-    /// <see cref="Apply"/>).
+    /// Edge-preserving alternating 5-tap (<c>+</c> / <c>x</c>) à-trous compute filter over the low GI resolve target (<c>uLow</c>): removes
+    /// cell-to-cell radiance cache variance along coplanar surfaces while stopping strictly on interior/exterior boundaries, normal discontinuities
+    /// (90° corners) and geometric plane-distance steps. Positive <c>rayDX.w</c> samples cardinal <c>+</c> pairs; negative <c>rayDX.w</c> samples
+    /// diagonal <c>x</c> pairs, cutting tap count in half while rotating 45° each octave. Opposite offsets at wide strides are paired with
+    /// <c>min(wPos, wNeg)</c> plus a tight luminance-guarded fallback so one-sided taps near silhouettes and corners never bias gradients or echo edges.
     /// </summary>
-    const string LowNormalHelper = """
+    public static readonly string Denoise = """
+        #version 460
+        layout(local_size_x = 8, local_size_y = 8) in;
+        layout(set = 0, binding = 0) uniform sampler2D uLow;
+        layout(set = 0, binding = 1) uniform sampler2D uLowNormal;
+        layout(set = 0, binding = 2, rgba16f) uniform writeonly image2D uDst;
+        layout(set = 0, binding = 3, std140) uniform Params
+        {
+            vec4 ray0;      // xyz ray at pixel (0,0), w divisor
+            vec4 rayDX;     // xyz ray step per +x pixel, w signed step (+ cardinal, - diagonal)
+            vec4 rayDY;     // xyz ray step per +y pixel
+            vec4 sizes;     // xy lowSize, zw fullSize
+        };
+
         vec3 lowNormal(ivec2 coord, out ivec2 px)
         {
             vec4 g = texelFetch(uLowNormal, coord, 0);
             int k = int(g.a * 3.0 + 0.5);
-            int div = int(uDiv);
-            px = min(coord * div + ivec2(k & 1, k >> 1) * (div - 1), ivec2(uFullSize) - 1);
+            int div = int(ray0.w);
+            px = min(coord * div + ivec2(k & 1, k >> 1) * (div - 1), ivec2(sizes.zw) - 1);
             return g.xyz * 2.0 - 1.0;
         }
 
-        """;
-
-    /// <summary>
-    /// Edge-preserving 3×3 à-trous filter over the low GI resolve target (<c>uLow</c>): removes cell-to-cell radiance cache variance along coplanar
-    /// surfaces while stopping strictly on interior/exterior boundaries, normal discontinuities (90° corners) and geometric plane-distance steps.
-    /// Opposite offsets are paired with <c>min(wPos, wNeg)</c> so one-sided taps near silhouettes and corners never bias gradients or echo the edge.
-    /// </summary>
-    public static readonly string Denoise = "#version 330 core\n" + Reconstruct + """
-        in vec2 vUv;
-        out vec4 fragColour;
-        uniform sampler2D uLow, uLowNormal;
-        uniform vec2 uLowSize;
-        uniform float uDiv;
-        uniform float uStep;
-
-        """ + LowNormalHelper + """
-
-        float sampleTap(ivec2 q, ivec2 maxCoord, bool interior, vec3 p0, vec3 n0, float planeScale, float centerLuma, out vec3 rgb)
+        float sampleTap(ivec2 q, ivec2 maxCoord, bool interior, vec3 n0, float nr0, float nrX, float nrY, float np0, float invPlaneScale,
+            float centerLuma, out vec3 rgb, out float luma)
         {
             rgb = vec3(0.0);
+            luma = 0.0;
             if (q.x < 0 || q.y < 0 || q.x > maxCoord.x || q.y > maxCoord.y) return 0.0;
             vec4 t = texelFetch(uLow, q, 0);
             if (t.a == 0.0 || (t.a < 0.0) != interior) return 0.0;
@@ -357,35 +408,34 @@ static partial class GiResolveShaders
             vec3 n1 = lowNormal(q, px1);
             float nd = max(dot(n0, n1), 0.0);
             if (nd < 0.85) return 0.0;
-            vec3 p1 = positionAt(px1, abs(t.a));
-            float plane = abs(dot(n0, p1 - p0));
-            float luma = dot(t.rgb, vec3(0.2126, 0.7152, 0.0722));
-            float wLuma = exp(-abs(luma - centerLuma) / max(0.90 * max(centerLuma, luma), 0.12));
+            float plane = abs((nr0 + float(px1.x) * nrX + float(px1.y) * nrY) * abs(t.a) - np0);
+            float n2 = nd * nd, n4 = n2 * n2, n8 = n4 * n4, n16 = n8 * n8;
+            luma = dot(t.rgb, vec3(0.2126, 0.7152, 0.0722));
+            float wLuma = exp2(-abs(luma - centerLuma) * 1.44269504 / max(0.90 * max(centerLuma, luma), 0.12));
             rgb = t.rgb;
-            return exp(-plane / planeScale) * pow(nd, 32.0) * wLuma;
+            return exp2(-plane * invPlaneScale) * (n16 * n16) * wLuma;
         }
 
-        void addPair(ivec2 coord, ivec2 d, float kWeight, ivec2 maxCoord, bool interior, vec3 p0, vec3 n0, float planeScale, float centerLuma,
-            bool symmetric, inout vec3 sum, inout float total)
+        void addPair(ivec2 coord, ivec2 d, ivec2 maxCoord, bool interior, vec3 n0, float nr0, float nrX, float nrY, float np0, float invPlaneScale,
+            float centerLuma, bool symmetric, inout vec3 sum, inout float total)
         {
             vec3 rgbPos, rgbNeg;
-            float wPos = sampleTap(coord + d, maxCoord, interior, p0, n0, planeScale, centerLuma, rgbPos);
-            float wNeg = sampleTap(coord - d, maxCoord, interior, p0, n0, planeScale, centerLuma, rgbNeg);
+            float lumaPos, lumaNeg;
+            float wPos = sampleTap(coord + d, maxCoord, interior, n0, nr0, nrX, nrY, np0, invPlaneScale, centerLuma, rgbPos, lumaPos);
+            float wNeg = sampleTap(coord - d, maxCoord, interior, n0, nr0, nrX, nrY, np0, invPlaneScale, centerLuma, rgbNeg, lumaNeg);
             if (symmetric)
             {
                 float wSym = min(wPos, wNeg);
-                float lumaPos = dot(rgbPos, vec3(0.2126, 0.7152, 0.0722));
-                float lumaNeg = dot(rgbNeg, vec3(0.2126, 0.7152, 0.0722));
-                float gPos = exp(-abs(lumaPos - centerLuma) / max(0.20 * max(centerLuma, lumaPos), 0.04));
-                float gNeg = exp(-abs(lumaNeg - centerLuma) / max(0.20 * max(centerLuma, lumaNeg), 0.04));
-                float wp = (wSym + (wPos - wSym) * 0.35 * gPos) * kWeight;
-                float wn = (wSym + (wNeg - wSym) * 0.35 * gNeg) * kWeight;
+                float gPos = exp2(-abs(lumaPos - centerLuma) * 1.44269504 / max(0.20 * max(centerLuma, lumaPos), 0.04));
+                float gNeg = exp2(-abs(lumaNeg - centerLuma) * 1.44269504 / max(0.20 * max(centerLuma, lumaNeg), 0.04));
+                float wp = (wSym + (wPos - wSym) * 0.35 * gPos) * 0.1666667;
+                float wn = (wSym + (wNeg - wSym) * 0.35 * gNeg) * 0.1666667;
                 sum += rgbPos * wp + rgbNeg * wn;
                 total += wp + wn;
             }
             else
             {
-                float wp = wPos * kWeight, wn = wNeg * kWeight;
+                float wp = wPos * 0.1666667, wn = wNeg * 0.1666667;
                 sum += rgbPos * wp + rgbNeg * wn;
                 total += wp + wn;
             }
@@ -393,26 +443,31 @@ static partial class GiResolveShaders
 
         void main()
         {
-            ivec2 coord = ivec2(floor(gl_FragCoord.xy));
+            ivec2 coord = ivec2(gl_GlobalInvocationID.xy);
+            ivec2 lowSize = ivec2(sizes.xy);
+            if (coord.x >= lowSize.x || coord.y >= lowSize.y) return;
             vec4 center = texelFetch(uLow, coord, 0);
-            if (center.a == 0.0) { fragColour = center; return; }
+            if (center.a == 0.0) { imageStore(uDst, coord, vec4(0.0)); return; }
             bool interior = center.a < 0.0;
             float z0 = abs(center.a);
             ivec2 px0;
             vec3 n0 = lowNormal(coord, px0);
-            vec3 p0 = positionAt(px0, z0);
-            float planeScale = max(0.012 * z0, 0.35);
+            float nr0 = dot(n0, ray0.xyz), nrX = dot(n0, rayDX.xyz), nrY = dot(n0, rayDY.xyz);
+            float np0 = (nr0 + float(px0.x) * nrX + float(px0.y) * nrY) * z0;
+            float invPlaneScale = 1.44269504 / max(0.012 * z0, 0.35);
             float centerLuma = dot(center.rgb, vec3(0.2126, 0.7152, 0.0722));
-            int stepPx = int(uStep);
-            bool symmetric = uStep > 2.5;
-            ivec2 maxCoord = ivec2(uLowSize) - 1;
-            vec3 sum = center.rgb * 0.25;
-            float total = 0.25;
-            addPair(coord, ivec2(stepPx, 0), 0.125, maxCoord, interior, p0, n0, planeScale, centerLuma, symmetric, sum, total);
-            addPair(coord, ivec2(0, stepPx), 0.125, maxCoord, interior, p0, n0, planeScale, centerLuma, symmetric, sum, total);
-            addPair(coord, ivec2(stepPx, stepPx), 0.0625, maxCoord, interior, p0, n0, planeScale, centerLuma, symmetric, sum, total);
-            addPair(coord, ivec2(stepPx, -stepPx), 0.0625, maxCoord, interior, p0, n0, planeScale, centerLuma, symmetric, sum, total);
-            fragColour = vec4(sum / total, center.a);
+            float stepSigned = rayDX.w;
+            bool diag = stepSigned < 0.0;
+            int stepPx = int(abs(stepSigned));
+            bool symmetric = abs(stepSigned) > 2.5;
+            ivec2 maxCoord = lowSize - 1;
+            vec3 sum = center.rgb * 0.3333333;
+            float total = 0.3333333;
+            ivec2 d0 = diag ? ivec2(stepPx, stepPx) : ivec2(stepPx, 0);
+            ivec2 d1 = diag ? ivec2(stepPx, -stepPx) : ivec2(0, stepPx);
+            addPair(coord, d0, maxCoord, interior, n0, nr0, nrX, nrY, np0, invPlaneScale, centerLuma, symmetric, sum, total);
+            addPair(coord, d1, maxCoord, interior, n0, nr0, nrX, nrY, np0, invPlaneScale, centerLuma, symmetric, sum, total);
+            imageStore(uDst, coord, vec4(sum / total, center.a));
         }
         """;
 
@@ -429,7 +484,6 @@ static partial class GiResolveShaders
         uniform vec2 uLowSize;
         uniform float uDiv;
 
-        {{LowNormalHelper}}
         void main()
         {
             ivec2 px = ivec2(floor(gl_FragCoord.xy));
@@ -452,8 +506,7 @@ static partial class GiResolveShaders
                 if (t.a == 0.0 || (t.a < 0.0) != ((surface.w & 512u) != 0u)) continue;
                 vec3 s = texelFetch(uLowSky, at, 0).rgb;
                 float rel = abs(abs(t.a) - z) / z;
-                ivec2 tapPx;
-                vec3 nTap = lowNormal(at, tapPx);
+                vec3 nTap = texelFetch(uLowNormal, at, 0).xyz * 2.0 - 1.0;
                 float nd = dot(n, nTap);
                 float nw = smoothstep(0.25, 0.70, nd);
                 float weight = (o.x == 1 ? w.x : 1.0 - w.x) * (o.y == 1 ? w.y : 1.0 - w.y) * nw / (rel + 0.01);
@@ -474,8 +527,7 @@ static partial class GiResolveShaders
                         ivec2 at = clamp(center + ivec2(dx, dy), ivec2(0), ivec2(uLowSize) - 1);
                         vec4 t = texelFetch(uLow, at, 0);
                         if (t.a == 0.0 || (t.a < 0.0) != ((surface.w & 512u) != 0u)) continue;
-                        ivec2 tapPx;
-                        float nd = dot(n, lowNormal(at, tapPx));
+                        float nd = dot(n, texelFetch(uLowNormal, at, 0).xyz * 2.0 - 1.0);
                         if (nd < 0.70) continue;
                         float rel = abs(abs(t.a) - z) / z;
                         float score = rel + (1.0 - nd) * 2.0;

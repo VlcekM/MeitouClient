@@ -139,7 +139,11 @@ public sealed unsafe partial class PostProcess : IDisposable, IWorldPostChain
         _smaaPasses.Dispose();
         _smaaLookup.Dispose();
         foreach (var pass in _giResolvePasses) pass?.P.Dispose();
-        _giDenoisePass?.P.Dispose();
+        if (_giDenoiseProgram is { } denoise)
+        {
+            Gpu.Pipelines.Forget(denoise);
+            Gpu.Shaders.Dispose(denoise);
+        }
         _giApplyPass?.P.Dispose();
         _linearMergePass?.P.Dispose();
         _linearLight?.Dispose();
@@ -205,9 +209,14 @@ public sealed unsafe partial class PostProcess : IDisposable, IWorldPostChain
     /// </summary>
     readonly GiResolvePass?[] _giResolvePasses = new GiResolvePass?[4];
     /// <summary>
-    /// The GI resolve's edge-preserving à-trous denoise pass for hybrid radiance cache output, made on first use.
+    /// The GI resolve's compute edge-preserving à-trous denoise program and pipeline for hybrid radiance cache output, made on first use.
     /// </summary>
-    GiDenoisePass? _giDenoisePass;
+    GpuProgram? _giDenoiseProgram;
+
+    /// <summary>
+    /// See <see cref="_giDenoiseProgram"/>.
+    /// </summary>
+    GpuComputePipeline _giDenoisePipeline;
     /// <summary>
     /// The GI resolve's upsample pass, made with the first resolve pass.
     /// </summary>
@@ -632,28 +641,6 @@ public sealed unsafe partial class PostProcess : IDisposable, IWorldPostChain
         public GiResolvePass(GpuContext gpu, bool relocate, bool cache)
             : base(gpu, Gi.GiResolveShaders.ResolveFor(relocate, cache), "post gi resolve") =>
             Cache = cache ? P.Sampler("uGiCache") : default;
-    }
-
-    /// <summary>
-    /// Edge-preserving à-trous spatial filter over the low GI resolve target (<see cref="Gi.GiResolveShaders.Denoise"/>).
-    /// </summary>
-    sealed class GiDenoisePass : GiPass
-    {
-        /// <summary>
-        /// The input low target (<c>uLow</c>) and low-res normal (<c>uLowNormal</c>) samplers.
-        /// </summary>
-        public readonly SamplerSlot Low, LowNormal;
-
-        /// <summary>
-        /// The low target dimensions (<c>uLowSize</c>) and à-trous stride (<c>uStep</c>).
-        /// </summary>
-        public readonly UniformHandle LowSize, Step;
-
-        /// <summary>
-        /// Compiles the pass and resolves its handles.
-        /// </summary>
-        public GiDenoisePass(GpuContext gpu) : base(gpu, Gi.GiResolveShaders.Denoise, "post gi denoise") =>
-            (Low, LowNormal, LowSize, Step) = (P.Sampler("uLow"), P.Sampler("uLowNormal"), P.Uniform("uLowSize"), P.Uniform("uStep"));
     }
 
     /// <summary>
@@ -2940,23 +2927,7 @@ public sealed unsafe partial class PostProcess : IDisposable, IWorldPostChain
         if (cache is not null) r.P.Bind(r.Cache, new SampledTexture(Point(), cache.View()));
         DrawThree(r.P, _giLow, _giLowSky, _giLowNormal);
         if (cache is not null && _giLowScratch is not null)
-        {
-            var d = _giDenoisePass ??= new GiDenoisePass(Gpu);
-            SetGiView(d);
-            Bind(d.P, d.LowNormal, _giLowNormal);
-            d.P.Set(d.LowSize, (float)_giLow.Width, (float)_giLow.Height);
-            float scale = Math.Clamp(_giLow.Height / 540f, 1f, 2f);
-            ReadOnlySpan<float> steps = [1f, MathF.Round(2f * scale), MathF.Round(4f * scale), MathF.Round(8f * scale)];
-            Target2D src = _giLow, dst = _giLowScratch;
-            for (int i = 0; i < steps.Length; i++)
-            {
-                Bind(d.P, d.Low, src);
-                d.P.Set(d.Step, steps[i]);
-                Draw(d.P, dst);
-                (src, dst) = (dst, src);
-            }
-            if (!ReferenceEquals(src, _giLow)) (_giLow, _giLowScratch) = (_giLowScratch, _giLow);
-        }
+            RunGiDenoise();
         Bind(a.P, a.Low, _giLow);
         Bind(a.P, a.LowSky, _giLowSky);
         Bind(a.P, a.LowNormal, _giLowNormal);
@@ -2993,10 +2964,55 @@ public sealed unsafe partial class PostProcess : IDisposable, IWorldPostChain
         }),
             TextureMinFilter.Nearest, TextureMagFilter.Nearest);
         _giLow = Make(batch, (_width + _giDivisor - 1) / _giDivisor, (_height + _giDivisor - 1) / _giDivisor, InternalFormat.Rgba16F,
-            TextureMinFilter.Nearest, "post gi resolve");
-        _giLowScratch = Make(batch, _giLow.Width, _giLow.Height, InternalFormat.Rgba16F, TextureMinFilter.Nearest, "post gi resolve scratch");
+            TextureMinFilter.Nearest, "post gi resolve", storage: true);
+        _giLowScratch = Make(batch, _giLow.Width, _giLow.Height, InternalFormat.Rgba16F, TextureMinFilter.Nearest, "post gi resolve scratch",
+            storage: true);
         _giLowSky = Make(batch, _giLow.Width, _giLow.Height, InternalFormat.Rgba16F, TextureMinFilter.Nearest, "post gi resolve sky");
         _giLowNormal = Make(batch, _giLow.Width, _giLow.Height, InternalFormat.Rgba8, TextureMinFilter.Nearest, "post gi resolve normal");
+    }
+
+    /// <summary>
+    /// Runs the 3-pass alternating <c>+</c>/<c>x</c>/<c>+</c> compute à-trous denoise over <see cref="_giLow"/> inside the active post segment.
+    /// </summary>
+    unsafe void RunGiDenoise()
+    {
+        if (_giDenoiseProgram is null)
+        {
+            _giDenoiseProgram = Gpu.Shaders.Compute(Gi.GiResolveShaders.Denoise, "post gi denoise");
+            _giDenoisePipeline = Gpu.Pipelines.Get(new ComputePipelineDesc(_giDenoiseProgram.Value, "post gi denoise"));
+        }
+
+        float tanY = MathF.Tan(_fovNow * 0.5f);
+        var tan = ViewWindow.Tan(tanY * _aspectNow, tanY);
+        var r = _viewRotation;
+        var right = new Vector3(r.M11, r.M21, r.M31);
+        var up = new Vector3(r.M12, r.M22, r.M32);
+        var back = ViewWindow.BackFor(r, _fovNow, _aspectNow);
+        float scale = Math.Clamp(_giLow!.Height / 540f, 1f, 2f);
+        ReadOnlySpan<float> steps = [1f, -MathF.Round(2.5f * scale), MathF.Round(6f * scale)];
+        uint gx = (uint)((_giLow.Width + 7) / 8), gy = (uint)((_giLow.Height + 7) / 8);
+
+        var cmd = Segment();
+        cmd.Barrier([new GpuDependency(Access.ColourTarget, Access.Sampled)]);
+        var stepSync = new GpuDependency(Access.StorageWrite, Access.Sampled | Access.StorageWrite);
+        cmd.BindPipeline(_giDenoisePipeline);
+        var bindings = stackalloc GpuBinding[4];
+        bindings[1] = GpuBinding.Sampled(1, new SampledTexture(Point(), _giLowNormal!.Texture.View()));
+        Target2D src = _giLow, dst = _giLowScratch!;
+        for (int i = 0; i < steps.Length; i++)
+        {
+            var p = Gi.GiDenoiseParams.For(right, up, back, tan, _width, _height, _giLow.Width, _giLow.Height, _giDivisor, steps[i]);
+            var data = Gpu.Frame.Constants.Write(new ReadOnlySpan<Gi.GiDenoiseParams>(in p), 256);
+            bindings[0] = GpuBinding.Sampled(0, new SampledTexture(Point(), src.Texture.View()));
+            bindings[2] = GpuBinding.StorageImage(2, new SampledTexture(default, dst.Texture.View()));
+            bindings[3] = GpuBinding.Uniform(3, new GpuBufferBinding(data.Handle, data.Offset, (ulong)sizeof(Gi.GiDenoiseParams)));
+            cmd.BindProgramResources(_giDenoiseProgram.Value, 0, new ReadOnlySpan<GpuBinding>(bindings, 4));
+            cmd.Dispatch(gx, gy);
+            cmd.Barrier([i + 1 < steps.Length ? stepSync : new GpuDependency(Access.StorageWrite, Access.Sampled)]);
+            (src, dst) = (dst, src);
+        }
+
+        if (!ReferenceEquals(src, _giLow)) (_giLow, _giLowScratch) = (_giLowScratch, _giLow);
     }
 
     #endregion

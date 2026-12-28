@@ -25,7 +25,7 @@ sealed class LinearLightPass(IGpuContext gpu) : IDisposable
         void main()
         {
             ivec2 px = ivec2(floor(gl_FragCoord.xy));
-            vec3 lamps = texelFetch(uLamps, px, 0).rgb;
+            vec3 lamps = max(texelFetch(uLamps, px, 0).rgb, vec3(0.0));
             if (max(lamps.r, max(lamps.g, lamps.b)) <= 0.0) discard;
             float z = depthAt(px);
             if (z <= 0.0) discard;

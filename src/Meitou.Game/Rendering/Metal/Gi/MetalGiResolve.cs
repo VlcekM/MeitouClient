@@ -10,7 +10,7 @@ namespace Meitou.Game.Rendering.Metal.Gi;
 /// probes' light at 1/divisor of the render size from the scene's surface target, then the depth-aware upsample added to the scene colour. Metal's
 /// targets keep row 0 at the top, so the position reconstruction turns its y round.
 /// </summary>
-sealed class MetalGiResolve(MetalContext ctx) : IDisposable
+sealed unsafe class MetalGiResolve(MetalContext ctx) : IDisposable
 {
     /// <summary>
     /// The reconstruction's line that maps a pixel to NDC (rows bottom-up, as Vulkan's targets).
@@ -30,7 +30,12 @@ sealed class MetalGiResolve(MetalContext ctx) : IDisposable
     /// <summary>
     /// See <see cref="_resolves"/>.
     /// </summary>
-    Pass? _denoise, _apply;
+    Pass? _apply;
+
+    /// <summary>
+    /// The compute à-trous denoise program and pipeline, made on first use.
+    /// </summary>
+    (MetalProgram Program, GpuComputePipeline Pipeline)? _denoise;
 
     /// <summary>
     /// The low targets: the probes' light (alpha the signed view depth), its à-trous scratch target, the share of the sky's ambient taken back and
@@ -91,23 +96,7 @@ sealed class MetalGiResolve(MetalContext ctx) : IDisposable
         FullscreenThree(cmd, r.P, _low!, _lowSky!, _lowNormal!);
 
         if (cache is not null && _lowScratch is not null)
-        {
-            var d = _denoise ??= new Pass(ctx, Flip(GiResolveShaders.Denoise), "metal gi denoise");
-            SetView(d, depth, surface, view, width, height, divisor);
-            d.P.Bind(d.LowNormal, new SampledTexture(_point, _lowNormal!.View()));
-            d.P.Set(d.LowSize, (float)_low!.Desc.Width, (float)_low.Desc.Height);
-            float scale = Math.Clamp(_low.Desc.Height / 540f, 1f, 2f);
-            ReadOnlySpan<float> steps = [1f, MathF.Round(2f * scale), MathF.Round(4f * scale), MathF.Round(8f * scale)];
-            GpuTexture src = _low, dst = _lowScratch;
-            for (int i = 0; i < steps.Length; i++)
-            {
-                d.P.Bind(d.Low, new SampledTexture(_point, src.View()));
-                d.P.Set(d.Step, steps[i]);
-                Fullscreen(cmd, d.P, dst, blend: false);
-                (src, dst) = (dst, src);
-            }
-            if (!ReferenceEquals(src, _low)) (_low, _lowScratch) = (_lowScratch, _low);
-        }
+            RunDenoise(cmd, view, width, height, divisor);
 
         a.P.Bind(a.Low, new SampledTexture(_point, _low!.View()));
         a.P.Bind(a.LowSky, new SampledTexture(_point, _lowSky!.View()));
@@ -162,8 +151,8 @@ sealed class MetalGiResolve(MetalContext ctx) : IDisposable
         if (_low is { } low && low.Desc.Width == w && low.Desc.Height == h) return;
 
         Release();
-        _low = Target(w, h, "metal gi resolve");
-        _lowScratch = Target(w, h, "metal gi resolve scratch");
+        _low = Target(w, h, "metal gi resolve", storage: true);
+        _lowScratch = Target(w, h, "metal gi resolve scratch", storage: true);
         _lowSky = Target(w, h, "metal gi resolve sky");
         _lowNormal = ctx.CreateTexture(new TextureDesc(InternalFormat.Rgba8, w, h, Use: TextureUse.ColourTarget | TextureUse.Sampled,
             Name: "metal gi resolve normal"));
@@ -172,8 +161,53 @@ sealed class MetalGiResolve(MetalContext ctx) : IDisposable
     /// <summary>
     /// A signed half-float colour target.
     /// </summary>
-    GpuTexture Target(int w, int h, string name) =>
-        ctx.CreateTexture(new TextureDesc(InternalFormat.Rgba16F, w, h, Use: TextureUse.ColourTarget | TextureUse.Sampled, Name: name));
+    GpuTexture Target(int w, int h, string name, bool storage = false) =>
+        ctx.CreateTexture(new TextureDesc(InternalFormat.Rgba16F, w, h,
+            Use: TextureUse.ColourTarget | TextureUse.Sampled | (storage ? TextureUse.Storage : 0), Name: name));
+
+    /// <summary>
+    /// Runs the 4-pass alternating <c>+</c>/<c>x</c> compute à-trous denoise over <see cref="_low"/>.
+    /// </summary>
+    void RunDenoise(MetalCommandList cmd, in View view, int width, int height, int divisor)
+    {
+        if (_denoise is null)
+        {
+            var shaders = (MetalShaders)ctx.Shaders;
+            var program = shaders.ComputeDiscrete(GiResolveShaders.Denoise, "metal gi denoise");
+            _denoise = (shaders.Backend(program), ctx.Pipelines.Get(new ComputePipelineDesc(program, "metal gi denoise")));
+        }
+
+        var (programObj, pipeline) = _denoise.Value;
+        float tanY = MathF.Tan(view.FieldOfView * 0.5f);
+        var tan = ViewWindow.Tan(tanY * view.Aspect, tanY);
+        var rot = view.ViewMatrix with { M41 = 0, M42 = 0, M43 = 0 };
+        var right = new Vector3(rot.M11, rot.M21, rot.M31);
+        var up = new Vector3(rot.M12, rot.M22, rot.M32);
+        var back = ViewWindow.BackFor(rot, view.FieldOfView, view.Aspect);
+        int lowW = _low!.Desc.Width, lowH = _low.Desc.Height;
+        float scale = Math.Clamp(lowH / 540f, 1f, 2f);
+        ReadOnlySpan<float> steps = [1f, -MathF.Round(2.5f * scale), MathF.Round(6f * scale)];
+        uint gx = (uint)((lowW + 7) / 8), gy = (uint)((lowH + 7) / 8);
+
+        GpuTexture src = _low, dst = _lowScratch!;
+        for (int i = 0; i < steps.Length; i++)
+        {
+            var p = GiDenoiseParams.For(right, up, back, tan, width, height, lowW, lowH, divisor, steps[i], flipY: true);
+            var slice = ctx.Frame.AllocateConstants((ulong)sizeof(GiDenoiseParams), 256);
+            *(GiDenoiseParams*)slice.Pointer = p;
+            cmd.BindPipeline(pipeline);
+            var e = cmd.ComputeEncoder();
+            programObj.BindSampled(e, 0, ctx.Sampled(new SampledTexture(_point, src.View())));
+            programObj.BindSampled(e, 1, ctx.Sampled(new SampledTexture(_point, _lowNormal!.View())));
+            e.SetTexture(ctx.TextureAt(dst), 2);
+            e.SetBuffer(ctx.BufferAt(slice.Handle), slice.Offset, 3);
+            cmd.Dispatch(gx, gy);
+            cmd.EndCompute();
+            (src, dst) = (dst, src);
+        }
+
+        if (!ReferenceEquals(src, _low)) (_low, _lowScratch) = (_lowScratch, _low);
+    }
 
     /// <summary>
     /// One fullscreen triangle of <paramref name="program"/> into <paramref name="target"/>; <paramref name="blend"/> adds it to the target's red,
@@ -253,7 +287,12 @@ sealed class MetalGiResolve(MetalContext ctx) : IDisposable
     {
         Release();
         foreach (var p in _resolves) p?.P.Dispose();
-        _denoise?.P.Dispose();
+        if (_denoise is { } d)
+        {
+            var prog = d.Pipeline.Desc.Program;
+            ctx.Pipelines.Forget(prog);
+            ctx.Shaders.Dispose(prog);
+        }
         _apply?.P.Dispose();
     }
 

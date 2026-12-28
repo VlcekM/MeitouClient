@@ -208,7 +208,9 @@ static class WorldShaderPrecompile
             compute.Add(GiCacheShaders.ForCapacity(GiCacheShaders.Touch, cap));
             compute.Add(GiCacheShaders.Arguments);
             compute.Add(GiCacheShaders.ForCapacity(GiCacheShaders.Trace(relocate, clouds, subgroup32), cap));
+            compute.Add(GiCacheShaders.ForCapacity(GiCacheShaders.Smooth, cap));
             compute.Add(GiCacheShaders.ForCapacity(GiCacheShaders.Gather, cap));
+            compute.Add(GiResolveShaders.Denoise);
         }
 
         if (world.Probes is not null)

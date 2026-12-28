@@ -15,6 +15,19 @@ static class GiShaders
     internal static string F(float v) => v.ToString("0.0########", System.Globalization.CultureInfo.InvariantCulture);
 
     /// <summary>
+    /// Octahedral mapping about y: the upper hemisphere in the inner diamond.
+    /// </summary>
+    internal const string OctEncode = """
+        vec2 giOct(vec3 d)
+        {
+            d /= abs(d.x) + abs(d.y) + abs(d.z);
+            vec2 p = d.xz;
+            if (d.y < 0.0) p = (1.0 - abs(p.yx)) * vec2(p.x >= 0.0 ? 1.0 : -1.0, p.y >= 0.0 ? 1.0 : -1.0);
+            return p;
+        }
+        """;
+
+    /// <summary>
     /// The direction of an octahedral position (<c>giOct</c>); the surface target stores the normal so.
     /// </summary>
     internal const string OctDirection = """
@@ -93,14 +106,7 @@ static class GiShaders
         const int GI_N = {{GiProbes.Columns}}, GI_NY = {{GiProbes.Layers}}, GI_IRR = {{GiProbes.IrradianceTexels}}, GI_DIST = {{GiProbes.DistanceTexels}}, GI_GRIDS = {{GiProbes.Grids}};
         {{GridLookup}}
         const float GI_MIN_WEIGHT = 0.02;   // the smallest trilinear weight a probe is read at
-        // Octahedral mapping about y: the upper hemisphere in the inner diamond.
-        vec2 giOct(vec3 d)
-        {
-            d /= abs(d.x) + abs(d.y) + abs(d.z);
-            vec2 p = d.xz;
-            if (d.y < 0.0) p = (1.0 - abs(p.yx)) * vec2(p.x >= 0.0 ? 1.0 : -1.0, p.y >= 0.0 ? 1.0 : -1.0);
-            return p;
-        }
+        {{OctEncode}}
         {{OctDirection}}
         // A probe's tile: x its toroidal column, y (cascade · N + toroidal row) · layers + layer; inner texels plus a border of one.
         // oct: the direction's octahedral position in 0..1 (giOct · 0.5 + 0.5); invSize: 1 / the atlas's size.

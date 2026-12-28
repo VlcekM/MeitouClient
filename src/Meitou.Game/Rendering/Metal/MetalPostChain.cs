@@ -666,10 +666,13 @@ sealed class MetalPostChain : IWorldPostChain, IDisposable
         a.Pass.P.Set(a.LampLinear, apart is not null ? Sky.LightModel.LampResponse : 0f);
         a.Pass.P.ApplyGlobals();
         var target = apart ?? _sceneColour!;
-        var floor = _lampFloor ??= resolve.Program(Rendering.Gi.LampShadowShaders.Floor, "metal lamp shadow floor");
         var cmd = (MetalCommandList)_ctx.BeginNative("lamp shadows apply");
         resolve.Fullscreen(cmd, a.Pass.P, target, LampTakeBack, load: true);
-        resolve.Fullscreen(cmd, floor.P, target, LampFloor, load: true);
+        if (apart is null)
+        {
+            var floor = _lampFloor ??= resolve.Program(Rendering.Gi.LampShadowShaders.Floor, "metal lamp shadow floor");
+            resolve.Fullscreen(cmd, floor.P, target, LampFloor, load: true);
+        }
         _ctx.EndNative(cmd);
     }
 
