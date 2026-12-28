@@ -321,8 +321,7 @@ internal sealed class MeitouRelationsWindow
         var dragArea = new UiRect(headR.X, headR.Y, MathF.Max(20f, closeR.X - headR.X - 6f * s), headR.Height);
         MeitouPanelHelpers.BeginHeaderDrag(canvas, IdDrag, dragArea, ref _dragging, _dragOffset, ref _dragStartMouse, ref _dragStartOffset);
 
-        string subjectName = editor.HasValidSubject ? editor.NameOf(editor.Subject) : "";
-        string caption = DebugRelationsLayout.CaptionFor(subjectName);
+        string caption = DebugRelationsLayout.CaptionFor(editor.CaptionSubject());
         float px = 15.5f * s;
         float maxTitleW = MathF.Max(40f, closeR.X - headR.X - 24f * s);
         string fitted = canvas.Renderer.FitText(caption, maxTitleW, px, 0.5f * s, uppercase: true);
@@ -361,9 +360,12 @@ internal sealed class MeitouRelationsWindow
     {
         float headH = 18f * s, searchH = SearchHeight * s, gap = 6f * s;
         var subjects = editor.SubjectFactions;
-        string heading = subjects.Length == editor.TotalSubjects
-            ? $"FACTION ({subjects.Length.ToString(CultureInfo.InvariantCulture)})"
-            : $"FACTION ({subjects.Length.ToString(CultureInfo.InvariantCulture)} / {editor.TotalSubjects.ToString(CultureInfo.InvariantCulture)})";
+        string countPart = subjects.Length == editor.TotalSubjects
+            ? subjects.Length.ToString(CultureInfo.InvariantCulture)
+            : $"{subjects.Length.ToString(CultureInfo.InvariantCulture)} / {editor.TotalSubjects.ToString(CultureInfo.InvariantCulture)}";
+        string heading = editor.SelectedSubjectCount > 1
+            ? $"FACTION ({countPart}) - {editor.SelectedSubjectCount.ToString(CultureInfo.InvariantCulture)} SELECTED"
+            : $"FACTION ({countPart})";
 
         MeitouPanelHelpers.DrawSectionHeader(canvas, heading, new UiRect(r.X, r.Y, r.Width, headH), s);
 
@@ -417,7 +419,7 @@ internal sealed class MeitouRelationsWindow
     void DrawSubjectRow(KitCanvas canvas, DebugRelationsEditor editor, int faction, UiRect rowR, float s)
     {
         var t = canvas.Tokens;
-        bool selected = faction == editor.Subject;
+        bool selected = editor.IsSubjectSelected(faction);
         bool isOwn = faction == editor.OwnFactionIndex;
         string name = editor.NameOf(faction);
 
@@ -458,12 +460,14 @@ internal sealed class MeitouRelationsWindow
 
         if (hovered && fitted != name) canvas.Input.SetTooltip(rowR, name);
 
-        if (clicked && !selected)
+        if (clicked)
         {
+            bool shift = canvas.Input.ShiftHeld;
+            bool ctrl = canvas.Input.CtrlHeld;
             _slidingTarget = -1;
             _editingTarget = -1;
-            editor.SelectSubjectIndex(faction);
-            canvas.Input.SetScroll(IdTargetScroll, 0f);
+            editor.ClickSubject(faction, shift, ctrl);
+            if (!shift && !ctrl) canvas.Input.SetScroll(IdTargetScroll, 0f);
         }
     }
 
@@ -530,9 +534,10 @@ internal sealed class MeitouRelationsWindow
     void DrawTargetRow(KitCanvas canvas, DebugRelationsEditor editor, int other, UiRect rowR, float s)
     {
         var t = canvas.Tokens;
-        var (live, back, known) = editor.LiveRelation(other);
+        var rel = editor.LiveRelation(other);
         bool sliding = _slidingTarget == other;
-        float shown = sliding ? _slidingValue : live;
+        float shown = sliding ? _slidingValue : rel.Towards;
+        bool mixed = !sliding && rel.Mixed;
         bool rowHovered = canvas.Input.Hovers(rowR);
 
         var bg = rowHovered ? UiTokens.Rgba(38, 31, 25, 0.68f) : UiTokens.Rgba(16, 13, 11, 0.45f);
@@ -559,16 +564,39 @@ internal sealed class MeitouRelationsWindow
 
         DrawRowSlider(canvas, editor, other, new UiRect(sliderX, rowR.Y, sliderW, rowR.Height), ref shown, ref sliding, s);
 
-        var valInk = known || sliding ? StandingInk(t, shown) : t.GreyedBright;
-        string displayVal = known || sliding ? DebugRelationsEditor.Format(shown) : "-";
+        var valInk = sliding
+            ? StandingInk(t, shown)
+            : !rel.Known || mixed
+                ? t.GreyedBright
+                : StandingInk(t, shown);
+        string displayVal = sliding
+            ? DebugRelationsEditor.Format(shown)
+            : !rel.Known
+                ? "-"
+                : mixed
+                    ? "~"
+                    : DebugRelationsEditor.Format(shown);
+        string initialEdit = sliding || (rel.Known && !mixed) ? DebugRelationsEditor.Format(shown) : "";
         float boxH = 22f * s;
         var valR = new UiRect(valX, rowR.Y + (rowR.Height - boxH) * 0.5f, valW, boxH);
         ulong valId = KitMotion.Id(RowValueScope, other);
-        if (DrawNumericBox(canvas, valId, valR, displayVal, known || sliding ? displayVal : "", valInk, s))
+        if (DrawNumericBox(canvas, valId, valR, displayVal, initialEdit, valInk, s))
             _editingTarget = other;
 
-        string standing = known || sliding ? DebugRelationsEditor.StandingLabel(shown, sliding ? shown : back) : "Not synced";
-        var standingCol = known || sliding ? StandingBadgeInk(t, shown) : t.GreyedBright;
+        string standing = sliding
+            ? DebugRelationsEditor.StandingLabel(shown, shown)
+            : !rel.Known
+                ? "Not synced"
+                : mixed
+                    ? $"Mixed ({DebugRelationsEditor.Format(rel.Min)}..{DebugRelationsEditor.Format(rel.Max)})"
+                    : DebugRelationsEditor.StandingLabel(shown, rel.Back);
+        var standingCol = sliding
+            ? StandingBadgeInk(t, shown)
+            : !rel.Known
+                ? t.GreyedBright
+                : mixed
+                    ? t.BrassLight
+                    : StandingBadgeInk(t, shown);
         float infoPx = 11.5f * s;
         string fittedInfo = canvas.Renderer.FitText(standing, infoW, infoPx);
         float infoY = rowR.Y + (rowR.Height - canvas.Renderer.LineHeight(infoPx)) * 0.5f;
@@ -680,7 +708,7 @@ internal sealed class MeitouRelationsWindow
 
         float helpY = topY + rowH + 6f * s;
         float helpPx = 11f * s;
-        const string help = "Drag a slider or type -100 to 100 and press Enter to set both ways. Use All factions to set every relation at once.";
+        const string help = "Shift-click or Ctrl-click to select multiple factions, Ctrl+A to select all. Drag a slider or type -100 to 100 and press Enter.";
         string fittedHelp = canvas.Renderer.FitText(help, r.Width, helpPx);
         canvas.Renderer.DrawText(fittedHelp, r.X, helpY, helpPx, t.GreyedBright);
     }

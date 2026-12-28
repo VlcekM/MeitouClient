@@ -3,6 +3,7 @@ using System.Numerics;
 using Meitou.Data.Gameplay;
 using Meitou.Data.Ui;
 using Meitou.Game.Host;
+using Meitou.Game.Host.Input;
 using Meitou.Game.Ui;
 using Meitou.Simulation;
 using Meitou.Simulation.Factions;
@@ -34,6 +35,11 @@ sealed class DebugRelationsEditor(PlayerInterface player)
     /// Extra offscreen rows kept bound above and below the viewport in Faithful mode so scrolling stays seamless.
     /// </summary>
     const int FaithfulRowBuffer = 2;
+
+    /// <summary>
+    /// Aggregated live relation values between the selected subject faction(s) and one target faction.
+    /// </summary>
+    internal readonly record struct RelationSummary(float Towards, float Back, bool Known, bool Mixed, float Min, float Max);
 
     /// <summary>
     /// Cached real faction index and its resolved shown name, kept sorted by name for fast O(N) filtering without re-sorting.
@@ -96,9 +102,14 @@ sealed class DebugRelationsEditor(PlayerInterface player)
     int _totalTargets;
 
     /// <summary>
-    /// Currently selected subject faction index (<c>-1</c> before first open; defaults to the viewer's faction).
+    /// Primary/anchor selected subject faction index (<c>-1</c> before first open; defaults to the viewer's faction).
     /// </summary>
     int _subject = -1;
+
+    /// <summary>
+    /// All currently selected subject faction indices (always contains <see cref="_subject"/> while any valid subject is selected).
+    /// </summary>
+    readonly HashSet<int> _selectedSubjects = [];
 
     /// <summary>
     /// Cached viewer's own faction index, updated whenever the faction cache refreshes.
@@ -141,19 +152,9 @@ sealed class DebugRelationsEditor(PlayerInterface player)
     int _seenFactionCount = -1;
 
     /// <summary>
-    /// Cached replica human faction set and subject-to-other standings, avoiding O(N) scans of treaties/coalitions per row every frame.
+    /// Cached replica human faction set and pairwise human standings, avoiding O(N) scans of treaties/coalitions per row every frame.
     /// </summary>
     WorldSnapshot? _replicaCacheSnapshot;
-
-    /// <summary>
-    /// Subject index <see cref="_replicaHumanStandings"/> was built for.
-    /// </summary>
-    int _replicaCacheSubject = -1;
-
-    /// <summary>
-    /// Whether <see cref="_replicaCacheSubject"/> is a human faction in <see cref="_replicaCacheSnapshot"/>.
-    /// </summary>
-    bool _replicaSubjectIsHuman;
 
     /// <summary>
     /// Set of human faction indices in <see cref="_replicaCacheSnapshot"/>.
@@ -161,9 +162,9 @@ sealed class DebugRelationsEditor(PlayerInterface player)
     readonly HashSet<int> _replicaHumans = [];
 
     /// <summary>
-    /// Replicated treaty/coalition standings for <see cref="_replicaCacheSubject"/> against other human factions.
+    /// Replicated treaty/coalition standings between pairs of human factions in <see cref="_replicaCacheSnapshot"/>, keyed by sorted pair.
     /// </summary>
-    readonly Dictionary<int, float> _replicaHumanStandings = [];
+    readonly Dictionary<(int A, int B), float> _replicaHumanStandings = [];
 
     /// <summary>
     /// Per-row widget names for the currently built Faithful layout.
@@ -203,9 +204,19 @@ sealed class DebugRelationsEditor(PlayerInterface player)
     internal bool HasFactions => LocalRelations is not null || player.Session.CurrentSnapshot.FactionDirectory.Count > 0;
 
     /// <summary>
-    /// Currently selected subject faction index.
+    /// Currently selected primary/anchor subject faction index.
     /// </summary>
     internal int Subject => _subject;
+
+    /// <summary>
+    /// Number of currently selected subject factions.
+    /// </summary>
+    internal int SelectedSubjectCount => _selectedSubjects.Count;
+
+    /// <summary>
+    /// Whether <paramref name="faction"/> is in the current subject selection.
+    /// </summary>
+    internal bool IsSubjectSelected(int faction) => _selectedSubjects.Contains(faction);
 
     /// <summary>
     /// The viewer's own faction index.
@@ -213,9 +224,9 @@ sealed class DebugRelationsEditor(PlayerInterface player)
     internal int OwnFactionIndex => _ownFaction;
 
     /// <summary>
-    /// Whether <see cref="Subject"/> is a valid selectable faction in the current session.
+    /// Whether at least one valid subject faction is currently selected.
     /// </summary>
-    internal bool HasValidSubject => HasLocalSubject(_subject);
+    internal bool HasValidSubject => _selectedSubjects.Count > 0 && HasLocalSubject(_subject);
 
     /// <summary>
     /// Filtered subject faction indices (viewer's own faction first when matching).
@@ -284,7 +295,7 @@ sealed class DebugRelationsEditor(PlayerInterface player)
         _lastFocus = null;
 
         RefreshFactionCache(force: true);
-        if (!HasLocalSubject(_subject)) _subject = _ownFaction;
+        EnsureValidSelection();
 
         RebuildSubjects();
         RebuildTargets(resetScroll: true);
@@ -490,15 +501,145 @@ sealed class DebugRelationsEditor(PlayerInterface player)
     }
 
     /// <summary>
-    /// Selects subject faction <paramref name="picked"/> and rebuilds the target list.
+    /// Selects only subject faction <paramref name="picked"/> and rebuilds the target list.
     /// </summary>
     internal void SelectSubjectIndex(int picked)
     {
-        if (picked == _subject || !HasLocalSubject(picked)) return;
+        if (!HasLocalSubject(picked)) return;
+        if (_selectedSubjects.Count == 1 && _subject == picked) return;
 
         _subject = picked;
-        _replicaCacheSubject = -1;
+        _selectedSubjects.Clear();
+        _selectedSubjects.Add(picked);
+        _subjectsDirty = true;
         RebuildTargets(resetScroll: true);
+    }
+
+    /// <summary>
+    /// Handles a subject row click with optional Shift (range from anchor) and Ctrl (toggle / additive range) modifiers.
+    /// </summary>
+    internal void ClickSubject(int picked, bool shift, bool ctrl)
+    {
+        if (!HasLocalSubject(picked)) return;
+
+        if (shift) SelectSubjectRange(picked, add: ctrl);
+        else if (ctrl) ToggleSubjectIndex(picked);
+        else SelectSubjectIndex(picked);
+    }
+
+    /// <summary>
+    /// Selects the contiguous range in <see cref="_subjectFactions"/> between <see cref="_subject"/> and <paramref name="picked"/>.
+    /// </summary>
+    void SelectSubjectRange(int picked, bool add)
+    {
+        int anchorPos = Array.IndexOf(_subjectFactions, _subject);
+        int pickedPos = Array.IndexOf(_subjectFactions, picked);
+        if (anchorPos < 0 || pickedPos < 0)
+        {
+            SelectSubjectIndex(picked);
+            return;
+        }
+
+        if (!add) _selectedSubjects.Clear();
+
+        int from = Math.Min(anchorPos, pickedPos);
+        int to = Math.Max(anchorPos, pickedPos);
+        for (int i = from; i <= to; i++) _selectedSubjects.Add(_subjectFactions[i]);
+
+        _subjectsDirty = true;
+        RebuildTargets(resetScroll: false);
+    }
+
+    /// <summary>
+    /// Toggles <paramref name="picked"/> in or out of <see cref="_selectedSubjects"/>, keeping at least one faction selected.
+    /// </summary>
+    void ToggleSubjectIndex(int picked)
+    {
+        if (_selectedSubjects.Contains(picked))
+        {
+            if (_selectedSubjects.Count <= 1) return;
+
+            _selectedSubjects.Remove(picked);
+            if (_subject == picked) _subject = FirstSelectedSubject();
+        }
+        else
+        {
+            _selectedSubjects.Add(picked);
+            _subject = picked;
+        }
+
+        _subjectsDirty = true;
+        RebuildTargets(resetScroll: false);
+    }
+
+    /// <summary>
+    /// Selects every currently listed subject faction in <see cref="_subjectFactions"/> (Ctrl+A).
+    /// </summary>
+    internal void SelectAllSubjects()
+    {
+        if (_subjectFactions.Length == 0) return;
+
+        _selectedSubjects.Clear();
+        for (int i = 0; i < _subjectFactions.Length; i++) _selectedSubjects.Add(_subjectFactions[i]);
+        if (!_selectedSubjects.Contains(_subject)) _subject = _subjectFactions[0];
+
+        _subjectsDirty = true;
+        _status = $"Selected {_selectedSubjects.Count.ToString(CultureInfo.InvariantCulture)} factions.";
+        RebuildTargets(resetScroll: false);
+    }
+
+    /// <summary>
+    /// Handles window-level keyboard shortcuts while open (Ctrl+A selects all listed subject factions).
+    /// </summary>
+    internal bool ShortcutKey(Key key, bool ctrl, bool shift)
+    {
+        if (!Shown || !HasFactions) return false;
+        if (ctrl && !shift && key == Key.A)
+        {
+            SelectAllSubjects();
+            return true;
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// Prunes invalid entries from <see cref="_selectedSubjects"/> and ensures at least one valid subject is selected when factions exist.
+    /// </summary>
+    void EnsureValidSelection()
+    {
+        _selectedSubjects.RemoveWhere(f => !HasLocalSubject(f));
+        if (!HasLocalSubject(_subject))
+            _subject = _selectedSubjects.Count > 0 ? FirstSelectedSubject() : _ownFaction;
+
+        if (!HasLocalSubject(_subject) && _sortedFactions.Length > 0)
+            _subject = _ownFaction >= 0 && HasLocalSubject(_ownFaction) ? _ownFaction : _sortedFactions[0].Index;
+
+        if (HasLocalSubject(_subject) && _selectedSubjects.Count == 0) _selectedSubjects.Add(_subject);
+    }
+
+    /// <summary>
+    /// Returns the first selected faction in <see cref="_subjectFactions"/> order, or any remaining selected faction if all are filtered out.
+    /// </summary>
+    int FirstSelectedSubject()
+    {
+        for (int i = 0; i < _subjectFactions.Length; i++)
+        {
+            if (_selectedSubjects.Contains(_subjectFactions[i])) return _subjectFactions[i];
+        }
+
+        foreach (int f in _selectedSubjects) return f;
+        return -1;
+    }
+
+    /// <summary>
+    /// Subject label for the window caption: the single faction's name, or the selected count when multiple are selected.
+    /// </summary>
+    internal string CaptionSubject()
+    {
+        if (!HasValidSubject) return "";
+        if (_selectedSubjects.Count == 1) return NameOf(_subject);
+        return $"{_selectedSubjects.Count.ToString(CultureInfo.InvariantCulture)} factions";
     }
 
     /// <summary>
@@ -528,8 +669,7 @@ sealed class DebugRelationsEditor(PlayerInterface player)
         _subjectFactions = [.. filtered];
         _subjectsDirty = true;
 
-        if (!HasLocalSubject(_subject) && _sortedFactions.Length > 0)
-            _subject = own >= 0 && HasLocalSubject(own) ? own : _sortedFactions[0].Index;
+        EnsureValidSelection();
 
         var screens = player.FaithfulScreens;
         if (!player.NativeMeitouHud && screens.IsRegistered(DebugRelationsLayout.Screen))
@@ -548,7 +688,7 @@ sealed class DebugRelationsEditor(PlayerInterface player)
         _sliding.Clear();
         _rowTexts.Clear();
 
-        if (!HasLocalSubject(_subject))
+        if (!HasValidSubject)
         {
             _targets = [];
             _totalTargets = 0;
@@ -556,12 +696,13 @@ sealed class DebugRelationsEditor(PlayerInterface player)
         else
         {
             string query = _targetQuery;
+            int singleSubject = _selectedSubjects.Count == 1 ? _subject : -1;
             var filtered = new List<int>(_sortedFactions.Length);
             int totalOthers = 0;
             for (int i = 0; i < _sortedFactions.Length; i++)
             {
                 var item = _sortedFactions[i];
-                if (item.Index == _subject) continue;
+                if (item.Index == singleSubject) continue;
 
                 totalOthers++;
                 if (query.Length > 0 && !item.Name.Contains(query, StringComparison.OrdinalIgnoreCase)) continue;
@@ -635,16 +776,57 @@ sealed class DebugRelationsEditor(PlayerInterface player)
     }
 
     /// <summary>
-    /// Reads the live relation pair (towards, back) between <see cref="_subject"/> and <paramref name="other"/>, and whether the value is known
+    /// Reads the live relation summary between the selected subject faction(s) and <paramref name="other"/>.
+    /// </summary>
+    internal RelationSummary LiveRelation(int other)
+    {
+        if (_selectedSubjects.Count <= 1)
+        {
+            var (towards, back, known) = LiveRelationPair(_subject, other);
+            return new(towards, back, known, Mixed: false, towards, towards);
+        }
+
+        int knownCount = 0;
+        float sum = 0f, backSum = 0f;
+        float min = float.PositiveInfinity, max = float.NegativeInfinity;
+        float backMin = float.PositiveInfinity, backMax = float.NegativeInfinity;
+
+        foreach (int subj in _selectedSubjects)
+        {
+            if (subj == other) continue;
+
+            var (towards, back, known) = LiveRelationPair(subj, other);
+            if (!known) continue;
+
+            knownCount++;
+            sum += towards;
+            backSum += back;
+            if (towards < min) min = towards;
+            if (towards > max) max = towards;
+            if (back < backMin) backMin = back;
+            if (back > backMax) backMax = back;
+        }
+
+        if (knownCount == 0) return new(0f, 0f, Known: false, Mixed: false, 0f, 0f);
+
+        bool mixed = max - min > 0.5f;
+        float shown = mixed ? MathF.Round(sum / knownCount) : min;
+        bool backMixed = backMax - backMin > 0.5f;
+        float backShown = backMixed ? MathF.Round(backSum / knownCount) : backMin;
+        return new(shown, backShown, Known: true, mixed, min, max);
+    }
+
+    /// <summary>
+    /// Reads the live relation pair (towards, back) between <paramref name="subj"/> and <paramref name="other"/>, and whether the value is known
     /// (on a multiplayer replica, only the viewer's own faction standings and human-to-human treaties/coalitions are replicated; other pairs show
     /// values sent in this session).
     /// </summary>
-    internal (float Towards, float Back, bool Known) LiveRelation(int other)
+    (float Towards, float Back, bool Known) LiveRelationPair(int subj, int other)
     {
-        if (LocalRelations is { } relations) return (relations.Get(_subject, other), relations.Get(other, _subject), true);
+        if (LocalRelations is { } relations) return (relations.Get(subj, other), relations.Get(other, subj), true);
 
         int own = _ownFaction;
-        if (_subject == own)
+        if (subj == own)
         {
             float standing = player.StandingTo(other).Value;
             return (standing, standing, true);
@@ -652,50 +834,47 @@ sealed class DebugRelationsEditor(PlayerInterface player)
 
         if (other == own)
         {
-            float standing = player.StandingTo(_subject).Value;
+            float standing = player.StandingTo(subj).Value;
             return (standing, standing, true);
         }
 
         var snapshot = player.Session.CurrentSnapshot;
         EnsureReplicaCache(snapshot);
-        if (_replicaSubjectIsHuman && _replicaHumans.Contains(other))
+        var key = subj < other ? (subj, other) : (other, subj);
+        if (_replicaHumans.Contains(subj) && _replicaHumans.Contains(other))
         {
-            float humanRelation = _replicaHumanStandings.GetValueOrDefault(other, 0f);
+            float humanRelation = _replicaHumanStandings.GetValueOrDefault(key, 0f);
             return (humanRelation, humanRelation, true);
         }
 
-        var key = _subject < other ? (_subject, other) : (other, _subject);
         return _replicaSent.TryGetValue(key, out float sent) ? (sent, sent, true) : (0f, 0f, false);
     }
 
     /// <summary>
-    /// Builds the O(1) lookup tables of human factions and <see cref="_subject"/>'s replicated treaties/coalitions for <paramref name="snapshot"/>.
+    /// Builds the O(1) lookup tables of human factions and pairwise replicated treaties/coalitions for <paramref name="snapshot"/>.
     /// </summary>
     void EnsureReplicaCache(WorldSnapshot snapshot)
     {
-        if (ReferenceEquals(_replicaCacheSnapshot, snapshot) && _replicaCacheSubject == _subject) return;
+        if (ReferenceEquals(_replicaCacheSnapshot, snapshot)) return;
 
         _replicaCacheSnapshot = snapshot;
-        _replicaCacheSubject = _subject;
         _replicaHumans.Clear();
         _replicaHumanStandings.Clear();
 
         var humans = snapshot.HumanFactions;
         for (int i = 0; i < humans.Count; i++) _replicaHumans.Add(humans[i].Index);
 
-        _replicaSubjectIsHuman = _replicaHumans.Contains(_subject);
-        if (!_replicaSubjectIsHuman) return;
-
         var coalitions = snapshot.Coalitions;
         for (int i = 0; i < coalitions.Count; i++)
         {
             var members = coalitions[i].Members;
-            if (!members.Contains(_subject)) continue;
-
-            for (int j = 0; j < members.Count; j++)
+            for (int a = 0; a < members.Count; a++)
             {
-                int m = members[j];
-                if (m != _subject) _replicaHumanStandings[m] = 100f;
+                for (int b = a + 1; b < members.Count; b++)
+                {
+                    int first = members[a], second = members[b];
+                    _replicaHumanStandings[first < second ? (first, second) : (second, first)] = 100f;
+                }
             }
         }
 
@@ -704,13 +883,11 @@ sealed class DebugRelationsEditor(PlayerInterface player)
         for (int i = treaties.Count - 1; i >= 0; i--)
         {
             var t = treaties[i];
-            int other;
-            if (t.First == _subject) other = t.Second;
-            else if (t.Second == _subject) other = t.First;
-            else continue;
+            if (t.First == t.Second) continue;
 
-            if (t.Treaty == FactionTreaty.War) _replicaHumanStandings[other] = -100f;
-            else if (t.Treaty == FactionTreaty.Allied) _replicaHumanStandings[other] = 100f;
+            var key = t.First < t.Second ? (t.First, t.Second) : (t.Second, t.First);
+            if (t.Treaty == FactionTreaty.War) _replicaHumanStandings[key] = -100f;
+            else if (t.Treaty == FactionTreaty.Allied) _replicaHumanStandings[key] = 100f;
         }
     }
 
@@ -742,20 +919,21 @@ sealed class DebugRelationsEditor(PlayerInterface player)
         b.WindowPosition = _origin;
         b.Positions[DebugRelationsLayout.Root] = new(0, 0, _size.X, _size.Y);
 
-        bool validSubject = HasLocalSubject(_subject);
-        string subjectName = validSubject ? NameOf(_subject) : "";
-        b.Text[DebugRelationsLayout.Root] = DebugRelationsLayout.CaptionFor(subjectName);
+        bool validSubject = HasValidSubject;
+        b.Text[DebugRelationsLayout.Root] = DebugRelationsLayout.CaptionFor(CaptionSubject());
         b.Text[DebugRelationsLayout.SubjectSearchLabel] = "Search";
         b.Text[DebugRelationsLayout.TargetSearchLabel] = "Search targets";
         b.Text[DebugRelationsLayout.SubjectClearButton] = "CLEAR";
         b.Text[DebugRelationsLayout.TargetClearButton] = "CLEAR";
-        b.Text[DebugRelationsLayout.SubjectsHead] = "FACTION";
+        b.Text[DebugRelationsLayout.SubjectsHead] = _selectedSubjects.Count > 1
+            ? $"FACTION ({_selectedSubjects.Count.ToString(CultureInfo.InvariantCulture)} selected)"
+            : "FACTION";
         b.Text[DebugRelationsLayout.TargetsHead] = TargetsHeading();
         b.Text[DebugRelationsLayout.AllLabel] = "All factions";
         b.Text[DebugRelationsLayout.ApplyAllButton] = "APPLY ALL";
         b.Text[DebugRelationsLayout.StatusText] = _status;
         b.Text[DebugRelationsLayout.HelpText] =
-            "Drag a slider or type -100 to 100 and press Enter to set both ways. Use All factions to set every relation at once.";
+            "Shift-click or Ctrl-click to select multiple factions, Ctrl+A to select all. Drag a slider or type -100 to 100 and press Enter.";
 
         Enable(b, DebugRelationsLayout.SubjectClearButton, DebugRelationsLayout.SubjectClearAction,
             player.FaithfulScreens.GetText(DebugRelationsLayout.Screen, DebugRelationsLayout.SubjectSearchBox).Length > 0);
@@ -787,12 +965,14 @@ sealed class DebugRelationsEditor(PlayerInterface player)
         if (_subjectsDirty)
         {
             _subjectsDirty = false;
+            bool multi = _selectedSubjects.Count > 1;
             var rows = new List<UiListItem>(_subjectFactions.Length);
             for (int i = 0; i < _subjectFactions.Length; i++)
             {
                 int f = _subjectFactions[i];
                 string name = NameOf(f);
                 string caption = f == _ownFaction ? $"{name} (yours)" : name;
+                if (multi && _selectedSubjects.Contains(f)) caption = $"* {caption}";
                 rows.Add(new(f.ToString(CultureInfo.InvariantCulture), caption));
             }
 
@@ -842,18 +1022,29 @@ sealed class DebugRelationsEditor(PlayerInterface player)
             }
 
             int other = _targets[i];
-            var (live, back, known) = LiveRelation(other);
+            var rel = LiveRelation(other);
             bool sliding = _sliding.TryGetValue(i, out float preview);
-            float shown = sliding ? preview : live;
+            float shown = sliding ? preview : rel.Towards;
+            bool mixed = !sliding && rel.Mixed;
 
             b.Text[w.Name] = NameOf(other);
             screens.SetScroll(DebugRelationsLayout.Screen, w.Bar,
                 Math.Clamp(MathF.Round(shown) - DebugRelationsLayout.RelationMin, 0, DebugRelationsLayout.SliderRange - 1));
 
             bool typing = focus is { } f && f.Screen == DebugRelationsLayout.Screen && f.Widget == w.Value;
-            if (!typing) screens.SetText(DebugRelationsLayout.Screen, w.Value, known || sliding ? Format(shown) : "");
+            if (!typing)
+            {
+                string boxText = sliding ? Format(shown) : !rel.Known ? "" : mixed ? "~" : Format(shown);
+                screens.SetText(DebugRelationsLayout.Screen, w.Value, boxText);
+            }
 
-            b.Text[w.Info] = known || sliding ? StandingLabel(shown, sliding ? shown : back) : "Not synced";
+            b.Text[w.Info] = sliding
+                ? StandingLabel(shown, shown)
+                : !rel.Known
+                    ? "Not synced"
+                    : mixed
+                        ? $"Mixed ({Format(rel.Min)}..{Format(rel.Max)})"
+                        : StandingLabel(shown, rel.Back);
         }
     }
 
@@ -992,7 +1183,7 @@ sealed class DebugRelationsEditor(PlayerInterface player)
 
         var moved = _sliding.ToArray();
         _sliding.Clear();
-        if (!Shown || !HasLocalSubject(_subject)) return;
+        if (!Shown || !HasValidSubject) return;
 
         foreach (var (row, value) in moved)
         {
@@ -1023,12 +1214,15 @@ sealed class DebugRelationsEditor(PlayerInterface player)
     }
 
     /// <summary>
-    /// Selects a new subject faction from Faithful <see cref="DebugRelationsLayout.SubjectsList"/> and rebuilds the target rows.
+    /// Selects subject faction(s) from Faithful <see cref="DebugRelationsLayout.SubjectsList"/> using current Shift/Ctrl modifiers.
     /// </summary>
     void SelectSubject(string id)
     {
         if (!int.TryParse(id, NumberStyles.Integer, CultureInfo.InvariantCulture, out int picked)) return;
-        SelectSubjectIndex(picked);
+
+        bool shift = player.HeldModifiers.HasFlag(KeyModifiers.Shift) || player.SlowModifier;
+        bool ctrl = player.HeldModifiers.HasFlag(KeyModifiers.Ctrl) || player.CtrlHeld;
+        ClickSubject(picked, shift, ctrl);
     }
 
     /// <summary>
@@ -1048,7 +1242,7 @@ sealed class DebugRelationsEditor(PlayerInterface player)
     void CommitRowText(int row)
     {
         if (!_rowTexts.Remove(row, out var raw) || raw.Length == 0) return;
-        if (!HasLocalSubject(_subject) || (uint)row >= (uint)_targets.Length) return;
+        if (!HasValidSubject || (uint)row >= (uint)_targets.Length) return;
 
         if (!TryParseRelation(raw, out float value))
         {
@@ -1082,11 +1276,11 @@ sealed class DebugRelationsEditor(PlayerInterface player)
     }
 
     /// <summary>
-    /// Applies <see cref="_allValue"/> to every other faction for the selected subject.
+    /// Applies <see cref="_allValue"/> to every other faction for the selected subject(s).
     /// </summary>
     internal void ApplyAll()
     {
-        if (!HasLocalSubject(_subject)) return;
+        if (!HasValidSubject) return;
         if (_allText is { Length: > 0 } raw)
         {
             if (!TryParseRelation(raw, out float parsed))
@@ -1104,30 +1298,48 @@ sealed class DebugRelationsEditor(PlayerInterface player)
     }
 
     /// <summary>
-    /// Enqueues <see cref="DebugSetRelation"/> for <see cref="_subject"/> and <paramref name="other"/> (null for all factions), stepping once if
+    /// Enqueues <see cref="DebugSetRelation"/> for each selected subject and <paramref name="other"/> (null for all factions), stepping once if
     /// paused so the window reflects the change immediately.
     /// </summary>
     internal void SendRelation(int? other, float value)
     {
+        if (!HasValidSubject) return;
+
         float clamped = Math.Clamp(value, DebugRelationsLayout.RelationMin, DebugRelationsLayout.RelationMax);
-        player.Session.Enqueue(new DebugSetRelation(_subject, other, clamped) { Tick = player.Session.CommandTick });
-        if (LocalRelations is null)
+        long tick = player.Session.CommandTick;
+        int replicaCount = LocalRelations is null ? player.Session.CurrentSnapshot.FactionDirectory.Count : 0;
+
+        foreach (int subj in _selectedSubjects)
         {
-            if (other is { } target)
-                _replicaSent[_subject < target ? (_subject, target) : (target, _subject)] = clamped;
-            else
-            {
-                int count = player.Session.CurrentSnapshot.FactionDirectory.Count;
-                for (int t = 0; t < count; t++)
-                {
-                    if (t != _subject) _replicaSent[_subject < t ? (_subject, t) : (t, _subject)] = clamped;
-                }
-            }
+            if (other is { } target && subj == target) continue;
+
+            player.Session.Enqueue(new DebugSetRelation(subj, other, clamped) { Tick = tick });
+            if (LocalRelations is null) RecordReplicaSent(subj, other, clamped, replicaCount);
         }
 
+        string who = _selectedSubjects.Count == 1
+            ? NameOf(_subject)
+            : $"{_selectedSubjects.Count.ToString(CultureInfo.InvariantCulture)} factions";
         string whom = other is { } targetName ? NameOf(targetName) : "every faction";
-        _status = $"{NameOf(_subject)} and {whom}: {Format(clamped)}";
+        _status = $"{who} and {whom}: {Format(clamped)}";
         DebugWindowParts.ApplyWhilePaused(player.Session);
+    }
+
+    /// <summary>
+    /// Records a relation value sent on a multiplayer replica so non-viewer pairs reflect the edit locally.
+    /// </summary>
+    void RecordReplicaSent(int subj, int? other, float clamped, int factionCount)
+    {
+        if (other is { } target)
+        {
+            _replicaSent[subj < target ? (subj, target) : (target, subj)] = clamped;
+            return;
+        }
+
+        for (int t = 0; t < factionCount; t++)
+        {
+            if (t != subj) _replicaSent[subj < t ? (subj, t) : (t, subj)] = clamped;
+        }
     }
 
     /// <summary>
