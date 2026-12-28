@@ -691,7 +691,8 @@ public sealed unsafe class WorldTextureCache : IDisposable
         t.Number = (uint)_byNumber.Count;
 
         // The game reduces texture fields to the bare file name (runtime-materials.md); a path (including an external test file) still works.
-        t.Path = (Path.IsPathRooted(name) && File.Exists(name)) ? name
+        t.Path = PbrTexturePack.IsPackKey(name) ? name
+            : (Path.IsPathRooted(name) && File.Exists(name)) ? name
             : _assets.Find(Path.GetFileName(name.Replace('\\', '/'))) ?? _assets.Find(name);
         if (t.Path is null)
         {
@@ -771,7 +772,7 @@ public sealed unsafe class WorldTextureCache : IDisposable
             long bytes;
             try
             {
-                bytes = new FileInfo(t.Path!).Length;
+                bytes = PbrTexturePack.IsPackKey(t.Path!) ? PbrTexturePack.EstimateBytes(t.Path!) : new FileInfo(t.Path!).Length;
             }
             catch (IOException)
             {
@@ -1264,6 +1265,9 @@ public sealed unsafe class WorldTextureCache : IDisposable
     static TextureData Load(string path, int dropMips, float need, bool streaming, float perDistance, float bias, int extra, int leanSize = 0,
         float cut = 0, bool compact = false, int targetDrop = -1)
     {
+        if (PbrTexturePack.IsPackKey(path))
+            return new TextureData(PbrTexturePack.LoadOrm(path), null, Swizzled: false);
+
         using var file = File.OpenHandle(Content.GameFiles.Resolve(path), FileMode.Open, FileAccess.Read, FileShare.Read, FileOptions.SequentialScan);
         Span<byte> magic = stackalloc byte[4];
         if (RandomAccess.Read(file, magic, 0) == 4 && System.Buffers.Binary.BinaryPrimitives.ReadUInt32LittleEndian(magic) == DdsReader.Magic)

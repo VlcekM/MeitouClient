@@ -78,19 +78,23 @@ public sealed record SurfaceMaterial
     public string? Metal2 { get; init; }
 
     /// <summary>
-    /// PBR channel packing (<see cref="Frame.PbrLayout"/>): <see cref="Frame.PbrLayout.None"/> for vanilla Kenshi, <see cref="Frame.PbrLayout.Orm"/>
-    /// (R AO, G roughness, B metallic), <see cref="Frame.PbrLayout.Mewa"/> (R metallic, G emissive, B wildcard, A AO), or <see cref="Frame.PbrLayout.Rma"/>
-    /// (R roughness, G metallic, B AO).
+    /// Generic 16-bit PBR channel descriptor (<see cref="Frame.PbrChannels"/>): <see cref="Frame.PbrChannels.None"/> for vanilla Kenshi, or any
+    /// preset/custom channel packing (ORM, ARM, RMA, MRA, MEWA, Unity MetallicSmoothness, or custom manifest <c>"channels"</c>).
     /// </summary>
-    public Frame.PbrLayout PbrLayout { get; init; }
+    public Frame.PbrChannels PbrChannels { get; init; }
 
     /// <summary>
-    /// Whether this material uses a PBR mask layout.
+    /// Whether this material uses PBR channel unpacking.
     /// </summary>
-    public bool IsPbr => PbrLayout != Frame.PbrLayout.None;
+    public bool IsPbr => PbrChannels.IsPbr;
 
     /// <summary>
-    /// Whether this record explicitly opted out to vanilla channels (blocks auto-detected <c>*_orm</c> sidecars).
+    /// Whether this record had an explicit per-record FCS PBR override (takes precedence over auto-detected sidecars).
+    /// </summary>
+    public bool ExplicitFcs { get; init; }
+
+    /// <summary>
+    /// Whether this record explicitly opted out to vanilla channels (blocks auto-detected PBR sidecars).
     /// </summary>
     public bool ExplicitVanilla { get; init; }
 
@@ -410,7 +414,8 @@ public sealed class MaterialResolver
             Normal2 = dual ? Tex(record, "normal map 2") : null,
             Metal = Tex(record, "metalness map"),
             Metal2 = dual ? Tex(record, "metalness map 2") : null,
-            PbrLayout = pbr.Layout,
+            PbrChannels = pbr.Channels,
+            ExplicitFcs = pbr.ExplicitFcs,
             ExplicitVanilla = pbr.ExplicitVanilla,
             OpenGlNormals = pbr.Normals == Frame.NormalSpace.OpenGl,
             EmissiveMult = pbr.EmissiveMult,
@@ -502,7 +507,8 @@ public sealed class MaterialResolver
                         Normal2 = type == 3 ? Tex(spec, "normal map 2") : null,
                         Metal = Tex(spec, "metalness map"),
                         Metal2 = type == 3 ? Tex(spec, "metalness map 2") : null,
-                        PbrLayout = pbr.Layout,
+                        PbrChannels = pbr.Channels,
+                        ExplicitFcs = pbr.ExplicitFcs,
                         ExplicitVanilla = pbr.ExplicitVanilla,
                         OpenGlNormals = pbr.Normals == Frame.NormalSpace.OpenGl,
                         EmissiveMult = pbr.EmissiveMult,
@@ -528,7 +534,8 @@ public sealed class MaterialResolver
                         Diffuse = Tex(spec, "texture map"),
                         Normal = Tex(spec, "normal map"),
                         Metal = Tex(spec, "metalness map"),
-                        PbrLayout = pbr.Layout,
+                        PbrChannels = pbr.Channels,
+                        ExplicitFcs = pbr.ExplicitFcs,
                         ExplicitVanilla = pbr.ExplicitVanilla,
                         OpenGlNormals = pbr.Normals == Frame.NormalSpace.OpenGl,
                         EmissiveMult = pbr.EmissiveMult,
@@ -562,8 +569,9 @@ public sealed class MaterialResolver
             Description = $"{spec.Type} '{spec.Name}' (type {typeName})",
             Diffuse = Tex(spec, "texture map"),
             Normal = Tex(spec, "normal map"),
-            Metal = pbr.Layout == Frame.PbrLayout.Mewa ? Tex(spec, "color map") ?? Tex(spec, "metalness map") : Tex(spec, "metalness map"),
-            PbrLayout = pbr.Layout,
+            Metal = pbr.Channels.HasWildcard ? Tex(spec, "color map") ?? Tex(spec, "metalness map") : Tex(spec, "metalness map"),
+            PbrChannels = pbr.Channels,
+            ExplicitFcs = pbr.ExplicitFcs,
             ExplicitVanilla = pbr.ExplicitVanilla,
             OpenGlNormals = pbr.Normals == Frame.NormalSpace.OpenGl,
             EmissiveMult = pbr.EmissiveMult,

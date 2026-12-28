@@ -789,7 +789,7 @@ static class GraphicsStudio
                     Description = $"ORM Sphere {(metal ? "Metal" : "Dielectric")} r={1f - glossSteps[col]:0.00}",
                     Diffuse = diffName,
                     Metal = ormName,
-                    PbrLayout = PbrLayout.Orm,
+                    PbrChannels = PbrChannels.Orm,
                     SpecularMult = 1f,
                 };
                 AddPart(placed, transforms, materials, synthetic, $"{Key}/sphere", $"{Key}/sphere-r{row}-c{col}",
@@ -809,7 +809,7 @@ static class GraphicsStudio
                 Diffuse = $"{Key}/pbr-orm-charcoal",
                 Metal = $"{Key}/pbr-orm-matte",
                 EmissiveMap = $"{Key}/pbr-rgb-emissive",
-                PbrLayout = PbrLayout.Orm,
+                PbrChannels = PbrChannels.Orm,
                 EmissiveMult = 2.5f,
                 SpecularMult = 1f,
             });
@@ -820,7 +820,7 @@ static class GraphicsStudio
                 Description = "MEWA Emissive G=0.55",
                 Diffuse = $"{Key}/cyan",
                 Metal = $"{Key}/pbr-emissive-mask",
-                PbrLayout = PbrLayout.Mewa,
+                PbrChannels = PbrChannels.Mewa,
                 EmissiveMult = PbrMaterialMode.DefaultEmissiveMult,
                 SpecularMult = 1f,
             });
@@ -831,7 +831,7 @@ static class GraphicsStudio
                 Description = "ORM AO 0.19",
                 Diffuse = $"{Key}/white",
                 Metal = $"{Key}/pbr-orm-ao-dark",
-                PbrLayout = PbrLayout.Orm,
+                PbrChannels = PbrChannels.Orm,
                 SpecularMult = 1f,
             });
     }
@@ -880,25 +880,25 @@ static class GraphicsStudio
         float scale = MathF.Min(62f / height, (options.StudioCompare ? 38f : 62f) / maxHoriz);
         var centre = new Vector3((min.X + max.X) * 0.5f, min.Y, (min.Z + max.Z) * 0.5f);
 
-        PbrLayout layout = PbrMaterialMode.TryParseLayout(options.StudioLayout, out var parsed)
+        PbrChannels channels = PbrChannels.TryParsePreset(options.StudioLayout, out var parsed)
             ? parsed
             : options.StudioOrm is not null
-                ? PbrLayout.Orm
+                ? PbrChannels.Orm
                 : options.StudioMask is not null
-                    ? PbrLayout.Mewa
-                    : PbrLayout.None;
+                    ? PbrChannels.Mewa
+                    : PbrChannels.None;
         string? maskTex = options.StudioOrm ?? options.StudioMask;
         var pedestalMat = MatteMaterial("Studio Pedestal", $"{Key}/pedestal");
         var pbrMat = new SurfaceMaterial
         {
-            Description = $"Studio Asset ({layout})",
+            Description = $"Studio Asset (PBR 0x{channels.Packed:X4})",
             Diffuse = options.StudioDiffuse,
             Normal = options.StudioNormal,
             Metal = maskTex,
             EmissiveMap = options.StudioEmissive,
-            PbrLayout = layout,
-            OpenGlNormals = layout == PbrLayout.Mewa,
-            EmissiveMult = PbrMaterialMode.DefaultEmissiveFor(layout),
+            PbrChannels = channels,
+            OpenGlNormals = channels.HasWildcard,
+            EmissiveMult = PbrMaterialMode.DefaultEmissiveFor(channels),
             Alpha = options.StudioNormal is not null ? AlphaSource.NormalAlpha : AlphaSource.None,
             AlphaThreshold = options.StudioNormal is not null ? 0.5f : 0f,
             SpecularMult = 1f,
@@ -909,7 +909,7 @@ static class GraphicsStudio
             Diffuse = options.StudioDiffuse,
             Normal = options.StudioNormal,
             Metal = null,
-            PbrLayout = PbrLayout.None,
+            PbrChannels = PbrChannels.None,
             ExplicitVanilla = true,
             OpenGlNormals = false,
             Alpha = options.StudioNormal is not null ? AlphaSource.NormalAlpha : AlphaSource.None,

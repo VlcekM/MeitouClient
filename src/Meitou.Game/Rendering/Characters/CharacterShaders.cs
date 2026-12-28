@@ -108,15 +108,15 @@ static class CharacterShaders
     public const uint Glow = 1u << 31;
 
     /// <summary>
-    /// Bit shift in <see cref="CharacterMaterialRecord.VestCount"/> (bits 3..5) marking which vest layers use <see cref="PbrLayout.Mewa"/>.
+    /// Bit shift in <see cref="CharacterMaterialRecord.VestCount"/> (bits 3..5) marking which vest layers use a wildcard PBR mask.
     /// </summary>
-    public const int PbrVestMewaShift = 3;
+    public const int PbrVestWildcardShift = 3;
 
     /// <summary>
-    /// Bit shift in <see cref="CharacterMaterialRecord.VestCount"/> (bits 6..7) holding the 2-bit <see cref="PbrLayout"/> code (0 vanilla, 1 ORM,
-    /// 2 MEWA, 3 RMA).
+    /// Bit 6 of <see cref="CharacterMaterialRecord.VestCount"/> enabling generic PBR channel unpacking (<see cref="PbrChannels"/> stored in
+    /// <c>alphaChannel.w</c> via raw uint bits); bit 7 marks a wildcard mask channel (e.g. MEWA dye/skin-tone in the colour/body/head mask slot).
     /// </summary>
-    public const int PbrModeShift = 6;
+    public const uint IsPbrBit = 1u << 6, PbrHasWildcardBit = 1u << 7;
 
     /// <summary>
     /// Bit 17 of <see cref="CharacterMaterialRecord.VestCount"/> flipping tangent-space normal Y for explicit OpenGL-green-up PBR normal maps.
@@ -577,22 +577,37 @@ static class CharacterShaders
 
         // A clothing "vest" layer drawn on the body (docs/characters.md): the coverage is the vest normal map's alpha (skin: what it leaves bare).
         #ifdef CHAR_PBR_MASKS
-        void vest(uint d, uint nm, uint c, bool coloured, bool vestMewa, bool bodyUnswizzled, bool hasVestMask, float pbrEmMult, vec3 shirt, float layerSheen, vec2 uv,
+        float pbrPick(vec4 m, uint code, float fallback)
+        {
+            if (code == 0u) return fallback;
+            if (code == 9u) return 1.0 - fallback;
+            bool inv = code >= 5u;
+            uint ch = inv ? code - 5u : code - 1u;
+            float v = ch == 0u ? m.r : (ch == 1u ? m.g : (ch == 2u ? m.b : m.a));
+            return inv ? (1.0 - v) : v;
+        }
+        void vest(uint d, uint nm, uint c, bool coloured, bool vestWildcard, uint vestCh, bool bodyUnswizzled, bool hasVestMask, float pbrEmMult, vec3 shirt, float layerSheen, vec2 uv,
             inout vec3 albedo, inout vec4 normalMap, inout float gloss, inout float skin, inout float sheen, inout float vestCover,
             inout float metal, inout float eyeGlow, inout float surfaceAo)
         {
             vec4 v = TEXG(d, uv, vUvGx, vUvGy);
             vec4 vn = TEXG(nm, uv, vUvGx, vUvGy);
-            if (vestMewa)
+            float vGloss = v.a;
+            if (vestWildcard)
             {
                 vec4 vm = hasVestMask ? TEXG(c, uv, vUvGx, vUvGy) : vec4(0.0, 0.0, 0.0, 1.0);
-                if (coloured) v.rgb = mix(v.rgb, shirt * dot(v.rgb, vec3(1.0 / 3.0)), vm.b);
+                float vDye = hasVestMask ? pbrPick(vm, (vestCh >> 13u) & 7u, 0.0) : 0.0;
+                if (coloured) v.rgb = mix(v.rgb, shirt * dot(v.rgb, vec3(1.0 / 3.0)), vDye);
                 albedo = mix(albedo, v.rgb, vn.a);
                 if (bodyUnswizzled) normalMap.rgb = mix(normalMap.rgb, vn.rgb, vn.a);
                 else normalMap.wy = mix(normalMap.wy, vn.xy, vn.a);
-                metal = mix(metal, vm.r, vn.a);
-                eyeGlow = mix(eyeGlow, vm.g * pbrEmMult, vn.a);
-                surfaceAo = mix(surfaceAo, vm.a, vn.a);
+                if (hasVestMask)
+                {
+                    metal = mix(metal, pbrPick(vm, (vestCh >> 3u) & 7u, 0.0), vn.a);
+                    eyeGlow = mix(eyeGlow, pbrPick(vm, (vestCh >> 10u) & 7u, 0.0) * pbrEmMult, vn.a);
+                    surfaceAo = mix(surfaceAo, pbrPick(vm, vestCh & 7u, 1.0), vn.a);
+                    vGloss = pbrPick(vm, (vestCh >> 6u) & 15u, v.a);
+                }
             }
             else
             {
@@ -601,7 +616,7 @@ static class CharacterShaders
                 if (bodyUnswizzled) normalMap.rgb = mix(normalMap.rgb, vn.rgb, vn.a);
                 else normalMap.wy = mix(normalMap.wy, vn.xy, vn.a);
             }
-            gloss = mix(gloss, v.a, vn.a);
+            gloss = mix(gloss, vGloss, vn.a);
             skin *= 1.0 - vn.a;
             sheen = mix(sheen, layerSheen, vn.a);
             vestCover = mix(vestCover, 1.0, vn.a);
@@ -769,10 +784,10 @@ static class CharacterShaders
             float eyeGlow = 0.0;                      // the head mask's green: a race's glowing eyes (character.hlsl "Glowy eyes")
             float sheen = 0.0;                        // how much of it is cloth (chars2): for shading other than hair, diffuseChannel holds PartMaterial.Sheen
             #ifdef CHAR_PBR_MASKS
-            uint pbrMode = (m.vestCount >> {{PbrModeShift}}u) & 3u;
-            bool isPbr = pbrMode != 0u;
-            bool isMewa = pbrMode == 2u;
-            bool isOrmRma = pbrMode == 1u || pbrMode == 3u;
+            bool isPbr = (m.vestCount & {{IsPbrBit}}u) != 0u;
+            bool hasWildcard = (m.vestCount & {{PbrHasWildcardBit}}u) != 0u;
+            uint pbrCh = isPbr ? floatBitsToUint(m.alphaChannel.w) : 0u;
+            uint vestPbrCh = m.shading == 1u ? floatBitsToUint(m.alphaChannel.z) : 0u;
             float pbrEmMult = float(m.vestCount >> {{EmissiveMultShift}}u) * (1.0 / 8.0);
             float surfaceAo = 1.0;
             vec3 emissiveRgb = vec3(0.0);
@@ -802,15 +817,21 @@ static class CharacterShaders
                 if (flag(f, 16u) && flag(f, 2u)) nm += TEXG(m.tex[4], huv, vUvGx, vUvGy);
                 else if (flag(f, 131072u) && uv.y < 0.0) nm = vec4(0.5, 0.5, 1.0, 0.5);
                 float tone;
-                if (isMewa)
+                float bodyPbrGloss = body.a;
+                if (isPbr && hasWildcard)
                 {
-                    vec4 bm = uv.y >= 0.0 ? (flag(f, 64u) ? TEXG(m.tex[6], uv, vUvGx, vUvGy) : vec4(0.0, 0.0, 0.0, 1.0)) : vec4(0.0);
-                    vec4 hm = uv.y < 0.0 ? (flag(f, 32u) ? TEXG(m.tex[5], huv, vUvGx, vUvGy) : vec4(0.0, 0.0, 0.0, 1.0)) : vec4(0.0);
-                    vec4 chMask = bm + hm;
-                    tone = chMask.b;
-                    metal = clamp(chMask.r, 0.0, 1.0);
-                    eyeGlow = chMask.g * pbrEmMult;
-                    surfaceAo = clamp(chMask.a, 0.0, 1.0);
+                    bool hasBodyOrHead = uv.y >= 0.0 ? flag(f, 64u) : flag(f, 32u);
+                    vec4 chMask = uv.y >= 0.0
+                        ? (flag(f, 64u) ? TEXG(m.tex[6], uv, vUvGx, vUvGy) : vec4(0.0, 0.0, 0.0, 1.0))
+                        : (flag(f, 32u) ? TEXG(m.tex[5], huv, vUvGx, vUvGy) : vec4(0.0, 0.0, 0.0, 1.0));
+                    tone = hasBodyOrHead ? pbrPick(chMask, (pbrCh >> 13u) & 7u, 0.0) : 0.0;
+                    if (hasBodyOrHead)
+                    {
+                        metal = clamp(pbrPick(chMask, (pbrCh >> 3u) & 7u, 0.0), 0.0, 1.0);
+                        eyeGlow = pbrPick(chMask, (pbrCh >> 10u) & 7u, 0.0) * pbrEmMult;
+                        surfaceAo = clamp(pbrPick(chMask, pbrCh & 7u, 1.0), 0.0, 1.0);
+                        bodyPbrGloss = clamp(pbrPick(chMask, (pbrCh >> 6u) & 15u, body.a), 0.0, 1.0);
+                    }
                 }
                 else
                 {
@@ -852,17 +873,19 @@ static class CharacterShaders
                 headTone = tone;
                 headGloss = body.a;
                 #ifdef CHAR_PBR_MASKS
-                if (isOrmRma)
+                if (isPbr && hasWildcard) gloss = bodyPbrGloss;
+                else if (isPbr)
                 {
                     if (uv.y >= 0.0)
                     {
                         if ((m.vestCount & {{HasOrmBit}}u) != 0u)
                         {
                             vec4 rawOrm = TEXG(m.tex[{{SlotOrm}}], uv, vUvGx, vUvGy);
-                            vec3 orm = pbrMode == 3u ? rawOrm.brg : rawOrm.rgb;
-                            surfaceAo = orm.r;
-                            gloss = clamp(1.0 - orm.g, 0.0, 1.0);
-                            metal = orm.b;
+                            surfaceAo = clamp(pbrPick(rawOrm, pbrCh & 7u, 1.0), 0.0, 1.0);
+                            gloss = clamp(pbrPick(rawOrm, (pbrCh >> 6u) & 15u, gloss), 0.0, 1.0);
+                            metal = clamp(pbrPick(rawOrm, (pbrCh >> 3u) & 7u, 0.0), 0.0, 1.0);
+                            float emS = pbrPick(rawOrm, (pbrCh >> 10u) & 7u, 0.0);
+                            if (emS > 0.0) eyeGlow = max(eyeGlow, emS * pbrEmMult);
                         }
                         if ((m.vestCount & {{HasEmissiveMapBit}}u) != 0u)
                             emissiveRgb = TEXG(m.tex[{{SlotEmissive}}], uv, vUvGx, vUvGy).rgb * pbrEmMult;
@@ -872,10 +895,11 @@ static class CharacterShaders
                         if ((m.vestCount & {{HasHeadOrmBit}}u) != 0u)
                         {
                             vec4 rawOrm = TEXG(m.tex[{{SlotHeadOrm}}], huv, vUvGx, vUvGy);
-                            vec3 orm = pbrMode == 3u ? rawOrm.brg : rawOrm.rgb;
-                            surfaceAo = orm.r;
-                            gloss = clamp(1.0 - orm.g, 0.0, 1.0);
-                            metal = orm.b;
+                            surfaceAo = clamp(pbrPick(rawOrm, pbrCh & 7u, 1.0), 0.0, 1.0);
+                            gloss = clamp(pbrPick(rawOrm, (pbrCh >> 6u) & 15u, gloss), 0.0, 1.0);
+                            metal = clamp(pbrPick(rawOrm, (pbrCh >> 3u) & 7u, 0.0), 0.0, 1.0);
+                            float emS = pbrPick(rawOrm, (pbrCh >> 10u) & 7u, 0.0);
+                            if (emS > 0.0) eyeGlow = max(eyeGlow, emS * pbrEmMult);
                         }
                         if ((m.vestCount & {{HasHeadEmissiveBit}}u) != 0u)
                             emissiveRgb = TEXG(m.tex[{{SlotHeadEmissive}}], huv, vUvGx, vUvGy).rgb * pbrEmMult;
@@ -889,9 +913,9 @@ static class CharacterShaders
                 // vestCount: a bit per worn layer whose textures are resident (one still streaming in is left out, not drawn black).
                 #ifdef CHAR_PBR_MASKS
                 bool bodyUnswizzled = isPbr && !swizzled;
-                if ((m.vestCount & 1u) != 0u) vest(m.tex[9], m.tex[10], m.tex[11], flag(f, 2048u), (m.vestCount & {{1u << PbrVestMewaShift}}u) != 0u, bodyUnswizzled, (m.vestCount & {{1u << PbrVestMaskShift}}u) != 0u, pbrEmMult, m.shirtColour.rgb, m.diffuseChannel.x, uv, albedo, nm, gloss, skin, sheen, vestCover, metal, eyeGlow, surfaceAo);
-                if ((m.vestCount & 2u) != 0u) vest(m.tex[12], m.tex[13], m.tex[14], flag(f, 4096u), (m.vestCount & {{1u << (PbrVestMewaShift + 1)}}u) != 0u, bodyUnswizzled, (m.vestCount & {{1u << (PbrVestMaskShift + 1)}}u) != 0u, pbrEmMult, m.shirtColour.rgb, m.diffuseChannel.y, uv, albedo, nm, gloss, skin, sheen, vestCover, metal, eyeGlow, surfaceAo);
-                if ((m.vestCount & 4u) != 0u) vest(m.tex[15], m.tex[16], m.tex[17], flag(f, 8192u), (m.vestCount & {{1u << (PbrVestMewaShift + 2)}}u) != 0u, bodyUnswizzled, (m.vestCount & {{1u << (PbrVestMaskShift + 2)}}u) != 0u, pbrEmMult, m.shirtColour.rgb, m.diffuseChannel.z, uv, albedo, nm, gloss, skin, sheen, vestCover, metal, eyeGlow, surfaceAo);
+                if ((m.vestCount & 1u) != 0u) vest(m.tex[9], m.tex[10], m.tex[11], flag(f, 2048u), (m.vestCount & {{1u << PbrVestWildcardShift}}u) != 0u, vestPbrCh, bodyUnswizzled, (m.vestCount & {{1u << PbrVestMaskShift}}u) != 0u, pbrEmMult, m.shirtColour.rgb, m.diffuseChannel.x, uv, albedo, nm, gloss, skin, sheen, vestCover, metal, eyeGlow, surfaceAo);
+                if ((m.vestCount & 2u) != 0u) vest(m.tex[12], m.tex[13], m.tex[14], flag(f, 4096u), (m.vestCount & {{1u << (PbrVestWildcardShift + 1)}}u) != 0u, vestPbrCh, bodyUnswizzled, (m.vestCount & {{1u << (PbrVestMaskShift + 1)}}u) != 0u, pbrEmMult, m.shirtColour.rgb, m.diffuseChannel.y, uv, albedo, nm, gloss, skin, sheen, vestCover, metal, eyeGlow, surfaceAo);
+                if ((m.vestCount & 4u) != 0u) vest(m.tex[15], m.tex[16], m.tex[17], flag(f, 8192u), (m.vestCount & {{1u << (PbrVestWildcardShift + 2)}}u) != 0u, vestPbrCh, bodyUnswizzled, (m.vestCount & {{1u << (PbrVestMaskShift + 2)}}u) != 0u, pbrEmMult, m.shirtColour.rgb, m.diffuseChannel.z, uv, albedo, nm, gloss, skin, sheen, vestCover, metal, eyeGlow, surfaceAo);
                 #else
                 if ((m.vestCount & 1u) != 0u) vest(m.tex[9], m.tex[10], m.tex[11], flag(f, 2048u), m.shirtColour.rgb, m.diffuseChannel.x, uv, albedo, nm, gloss, skin, sheen, vestCover);
                 if ((m.vestCount & 2u) != 0u) vest(m.tex[12], m.tex[13], m.tex[14], flag(f, 4096u), m.shirtColour.rgb, m.diffuseChannel.y, uv, albedo, nm, gloss, skin, sheen, vestCover);
@@ -932,7 +956,8 @@ static class CharacterShaders
                 {
                     float intensity = dot(d.rgb, vec3(1.0 / 3.0));
                     #ifdef CHAR_PBR_MASKS
-                    vec2 dyeMask = isMewa ? (cm.b >= 0.5 ? vec2(0.0, (cm.b - 0.5) * 2.0) : vec2(cm.b * 2.0, 0.0)) : cm.rg;
+                    float wDye = (isPbr && hasWildcard) ? pbrPick(cm, (pbrCh >> 13u) & 7u, 0.0) : 0.0;
+                    vec2 dyeMask = (isPbr && hasWildcard) ? (wDye >= 0.5 ? vec2(0.0, (wDye - 0.5) * 2.0) : vec2(wDye * 2.0, 0.0)) : cm.rg;
                     #else
                     vec2 dyeMask = cm.rg;
                     #endif
@@ -945,26 +970,25 @@ static class CharacterShaders
                 #ifdef CHAR_PBR_MASKS
                 gloss = flag(f, 16384u) && !isPbr ? 0.0 : d.a * m.shirtColour.w;
                 if (flag(f, 16384u) && !flag(f, {{LimbMetal}}u)) wornGlossMap = d.a; else heldGlossMap = flag(f, {{LimbMetal}}u) && d.a > 0.97 ? 0.0 : d.a;
-                if (isMewa)
-                {
-                    metal = cm.r;
-                    eyeGlow = cm.g * pbrEmMult;
-                    surfaceAo = cm.a;
-                }
-                else if (isOrmRma)
+                if (isPbr)
                 {
                     bool hasSlotOrm = (m.vestCount & {{HasOrmBit}}u) != 0u;
-                    if (hasSlotOrm || flag(f, {{MetalMapFlag}}u))
+                    bool hasPbrTex = hasSlotOrm || (hasWildcard ? hasMask : flag(f, {{MetalMapFlag}}u));
+                    if (hasPbrTex)
                     {
-                        vec4 rawOrm = hasSlotOrm ? TEXG(m.tex[{{SlotOrm}}], uv, vUvGx, vUvGy) : cm;
-                        vec3 orm = pbrMode == 3u ? rawOrm.brg : rawOrm.rgb;
-                        surfaceAo = orm.r;
-                        gloss = clamp(1.0 - orm.g, 0.0, 1.0) * m.shirtColour.w;
-                        metal = orm.b;
+                        vec4 rawPbr = hasSlotOrm ? TEXG(m.tex[{{SlotOrm}}], uv, vUvGx, vUvGy) : cm;
+                        surfaceAo = clamp(pbrPick(rawPbr, pbrCh & 7u, 1.0), 0.0, 1.0);
+                        metal = clamp(pbrPick(rawPbr, (pbrCh >> 3u) & 7u, 0.0), 0.0, 1.0);
+                        gloss = clamp(pbrPick(rawPbr, (pbrCh >> 6u) & 15u, d.a), 0.0, 1.0) * m.shirtColour.w;
+                        eyeGlow = pbrPick(rawPbr, (pbrCh >> 10u) & 7u, 0.0) * pbrEmMult;
+                    }
+                    else if (((pbrCh >> 6u) & 15u) == 9u)
+                    {
+                        gloss = clamp(1.0 - d.a, 0.0, 1.0) * m.shirtColour.w;
                     }
                     if ((m.vestCount & {{HasEmissiveMapBit}}u) != 0u)
                         emissiveRgb = TEXG(m.tex[{{SlotEmissive}}], uv, vUvGx, vUvGy).rgb * pbrEmMult;
-                    else if (flag(f, {{Emissive}}u) && flag(f, 2u))
+                    else if (eyeGlow == 0.0 && flag(f, {{Emissive}}u) && flag(f, 2u))
                         eyeGlow = (1.0 - nm.a) * 3.2;
                 }
                 else
@@ -1112,7 +1136,7 @@ static class CharacterShaders
                 if (swizzled) { vec2 xy = vec2(nm.a, nm.g) * 2.0 - 1.0; tn = vec3(xy, sqrt(max(0.0, 1.0 - dot(xy, xy)))); }
                 else tn = nm.xyz * 2.0 - 1.0;
                 #ifdef CHAR_PBR_MASKS
-                if ((m.vestCount & {{PbrOpenGlNormalsBit}}u) != 0u || (isMewa && m.shading == 1u && !swizzled)) tn.y = -tn.y;
+                if ((m.vestCount & {{PbrOpenGlNormalsBit}}u) != 0u || (hasWildcard && m.shading == 1u && !swizzled)) tn.y = -tn.y;
                 #endif
                 n = normalize(t * tn.x + b * tn.y + n * tn.z);
             }

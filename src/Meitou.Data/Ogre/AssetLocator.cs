@@ -195,6 +195,20 @@ public sealed class AssetLocator
         : Find(fcsPath);
 
     /// <summary>
+    /// Unambiguous packed PBR sidecar suffixes paired with their canonical layout preset name (checked in order; never collide with vanilla Kenshi).
+    /// </summary>
+    static readonly (string Suffix, string Preset)[] PackedSidecars =
+    [
+        ("_orm", "orm"),
+        ("_arm", "orm"),
+        ("_rma", "rma"),
+        ("_rmao", "rma"),
+        ("_mra", "mra"),
+        ("_mrao", "mra"),
+        ("_mewa", "mewa"),
+    ];
+
+    /// <summary>
     /// Finds a PBR sidecar texture (<paramref name="suffix"/>, e.g. <c>"_orm"</c> or <c>"_emissive"</c>) paired with <paramref name="diffuseName"/>:
     /// checks <see cref="Configured"/> (requiring <c>sidecarRank &gt;= diffuseRank</c> so an earlier mod's sidecar never attaches to a later mod's
     /// vanilla override, and honouring <see cref="ReKenshiRebinds"/> via <see cref="Find(string)"/>), or a sibling file on disk for rooted paths
@@ -204,6 +218,37 @@ public sealed class AssetLocator
     {
         if (string.IsNullOrWhiteSpace(diffuseName)) return null;
         return _sidecars.GetOrAdd((diffuseName, suffix), key => ResolveSidecar(key.Diffuse, key.Suffix));
+    }
+
+    /// <summary>
+    /// Auto-detects any zero-config PBR sidecar set for <paramref name="diffuseName"/>: first packed sidecars (<c>_orm</c>, <c>_arm</c>,
+    /// <c>_rma</c>, <c>_rmao</c>, <c>_mra</c>, <c>_mrao</c>, <c>_mewa</c>), else separate unpacked PBR maps (<c>_ao</c>/<c>_occlusion</c>,
+    /// <c>_roughness</c>/<c>_gloss</c>, <c>_metallic</c>, plus <c>_metalness</c> only when paired with another PBR map so vanilla Kenshi's
+    /// standalone <c>*_metalness</c> files never trigger PBR), plus optional <c>_emissive</c>.
+    /// </summary>
+    public PbrSidecarSet? FindPbrSidecars(string? diffuseName)
+    {
+        if (string.IsNullOrWhiteSpace(diffuseName)) return null;
+
+        foreach (var (suffix, preset) in PackedSidecars)
+        {
+            if (FindSidecar(diffuseName, suffix) is { } packed)
+                return new PbrSidecarSet(packed, preset, null, null, false, null, FindSidecar(diffuseName, "_emissive"));
+        }
+
+        string? ao = FindSidecar(diffuseName, "_ao") ?? FindSidecar(diffuseName, "_occlusion");
+        string? rough = FindSidecar(diffuseName, "_roughness");
+        bool roughIsGloss = false;
+        if (rough is null && FindSidecar(diffuseName, "_gloss") is { } gloss)
+        {
+            rough = gloss;
+            roughIsGloss = true;
+        }
+        string? metal = FindSidecar(diffuseName, "_metallic");
+        if (ao is null && rough is null && metal is null) return null;
+
+        metal ??= FindSidecar(diffuseName, "_metalness");
+        return new PbrSidecarSet(null, "orm", ao, rough, roughIsGloss, metal, FindSidecar(diffuseName, "_emissive"));
     }
 
     /// <summary>
@@ -256,3 +301,17 @@ public sealed class AssetLocator
         return null;
     }
 }
+
+/// <summary>
+/// Auto-detected PBR sidecar textures for one diffuse map (<see cref="AssetLocator.FindPbrSidecars"/>): either a single <see cref="PackedPath"/>
+/// with its <see cref="Preset"/> (<c>orm</c>, <c>rma</c>, <c>mra</c>, <c>mewa</c>), or separate <see cref="AoPath"/> / <see cref="RoughPath"/> /
+/// <see cref="MetalPath"/> textures to be packed into ORM on load, plus an optional RGB <see cref="EmissivePath"/>.
+/// </summary>
+public sealed record PbrSidecarSet(
+    string? PackedPath,
+    string Preset,
+    string? AoPath,
+    string? RoughPath,
+    bool RoughIsGloss,
+    string? MetalPath,
+    string? EmissivePath);

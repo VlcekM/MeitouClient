@@ -248,7 +248,7 @@ run lists none; only their managed wrapper assemblies are mapped).
 | `--hdr` / `--no-hdr` | | `meitou.user.json` (off) | Enables or disables HDR10 output for this session ([post](render-post.md#hdr-output)). |
 | `--renderer <vulkan\|metal>` | `vulkan` or `metal` | `metal` in the Mac's ARM build, else `vulkan` | Chooses the graphics backend. Metal is macOS only. |
 | `--metal-gpu-budget <MB>` | MB (> 0) | `MEITOU_METAL_GPU_BUDGET_MB`, or 1/3 of Mac RAM (`5120` to `10240`) | Sets Metal's GPU memory guard ceiling for this session. Overrides the environment variable. |
-| `--pbr-masks` | | off | Opts every loaded material into MEWA 4-channel PBR masks (`R` metallic, `G` emissive, `B` wildcard, `A` baked AO; [runtime materials](formats/runtime-materials.md#unified-pbr-materials-orm-sidecars-and-packed-fcs-masks)); without it, `*_orm` sidecars auto-detect and packed masks opt in via `meitou.materials.json` or FCS fields. |
+| `--pbr-masks` | | off | Opts every loaded material into MEWA 4-channel PBR masks (`R` metallic, `G` emissive, `B` wildcard, `A` baked AO; [runtime materials](formats/runtime-materials.md#unified-pbr-materials-zero-config-sidecars-and-generic-channel-manifests)); without it, standard PBR sidecars (`_orm`/`_arm`/`_rma`/`_mra` or separate `_ao`/`_roughness`/`_metallic`) auto-detect and custom packings opt in via `meitou.materials.json` or FCS fields. |
 | `--ui <faithful\|meitou>` | `faithful` or `meitou` | `meitou.user.json` (`meitou`) | Switches UI style independently of graphics settings. |
 | `--ui-showcase` | | off | With `--screenshot`: captures HUD, inventory, stats, map, menus, trade, and dialogue in the active UI style. |
 | `--ui-panel <name>` | panel name | none | With `--screenshot`: opens a specific UI panel (`hud`, `hud-expanded`, `inventory`, `stats`, `overview`, `menu`, `title`, ...). |
@@ -273,7 +273,7 @@ run lists none; only their managed wrapper assemblies are mapped).
 | `--studio-mask <path>` | texture path | none | External PBR mask texture (MEWA, ORM or RMA according to `--studio-layout`) for `--graphics-studio asset`. |
 | `--studio-orm <path>` | texture path | none | External standard ORM texture (`R` AO, `G` roughness, `B` metallic) for `--graphics-studio asset` (implies `--studio-layout orm`). |
 | `--studio-emissive <path>` | texture path | none | External RGB emissive texture for `--graphics-studio asset`. |
-| `--studio-layout <mode>` | `orm`, `mewa`, `rma` | `orm` with `--studio-orm`, else `mewa` | Selects PBR channel packing for `--graphics-studio asset`. |
+| `--studio-layout <mode>` | `orm`, `arm`, `rma`, `mra`, `mewa`, `unity` | `orm` with `--studio-orm`, `mewa` with `--studio-mask`, else auto-sidecar | Selects PBR channel packing for `--graphics-studio asset`. |
 | `--studio-compare` | | off | With `--graphics-studio asset`: places the asset side-by-side (left Vanilla, right PBR). |
 | `--duel [x,z]` | | dune crest | Plays a looping, scripted two-Samurai duel at sunset. Locks time to `22:00` and clear weather unless `--time` or `--weather` is passed. |
 | `--battle <n> <unit> <m> <unit> [rows]` | counts >= 1; `CHARACTER` or `ANIMAL_CHARACTER` name or ID | rows of `25` | Spawns two opposing NPC formations to fight each other. Press Backspace to restart. Incompatible with `--new-game`, `--load`, `--no-population`, `--duel`, and `--sandbox`. |

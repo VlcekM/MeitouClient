@@ -344,7 +344,14 @@ static class BuildingLodShaders
         f = Literal(f, "uniform sampler2D uNormal;\n",
             "uniform sampler2D uNormal;\nuniform sampler2D uMetal;\nuniform uint uMetalMap;\n"
             + "#ifdef OBJ_PBR_MASKS\nuniform sampler2D uMetal2;\nuniform uint uMetalMap2;\nuniform sampler2D uEmissiveTex;\n"
-            + "uniform uint uEmissiveMap;\nuniform uint uPbrMode;\nuniform bool uOpenGlNormals;\nuniform float uEmissiveMult;\n#endif\n");
+            + "uniform uint uEmissiveMap;\nuniform bool uIsPbr;\nuniform uint uPbrChannels;\nuniform bool uOpenGlNormals;\nuniform float uEmissiveMult;\n"
+            + "float pbrPick(vec4 m, uint code, float fallback)\n{\n"
+            + "    if (code == 0u) return fallback;\n"
+            + "    if (code == 9u) return 1.0 - fallback;\n"
+            + "    bool inv = code >= 5u;\n"
+            + "    uint ch = inv ? code - 5u : code - 1u;\n"
+            + "    float v = ch == 0u ? m.r : (ch == 1u ? m.g : (ch == 2u ? m.b : m.a));\n"
+            + "    return inv ? (1.0 - v) : v;\n}\n#endif\n");
         f = Literal(f, "vec3 tn = decodeNormal(nm);",
             "vec3 tn = decodeNormal(nm);\n                #ifdef OBJ_PBR_MASKS\n                if (uOpenGlNormals) tn.y = -tn.y;\n                #endif");
         f = Literal(f, "if (uFogDistance > 0.0 && uAtmoParams.x > 0.5) colour = kenshiLight(albedo, n, v, glossLit, vWorld);\n", "");
@@ -377,27 +384,42 @@ static class BuildingLodShaders
             float pbrAo = 1.0;
             bool hasMask1 = uMetalMap != 0u;
             bool hasMask2 = uHasDual && uMetalMap2 != 0u;
-            if (uPbrMode == 0u)
+            if (!uIsPbr)
             {
                 pbrMetal = hasMask1 ? sampleMap(uMetal, uv, geometricNormal).r : 0.0;
             }
-            else if (hasMask1 || hasMask2)
+            else
             {
-                vec4 pbrDef = uPbrMode == 2u ? vec4(0.0, 0.0, 0.0, 1.0) : (uPbrMode == 3u ? vec4(1.0 - gloss, 0.0, 1.0, 1.0) : vec4(1.0, 1.0 - gloss, 0.0, 1.0));
-                vec4 rawMask = hasMask1 ? sampleMap(uMetal, uv, geometricNormal) : pbrDef;
-                if (uHasDual) rawMask = mix(rawMask, hasMask2 ? sampleMap(uMetal2, uv, geometricNormal) : pbrDef, blend);
-                if (uPbrMode == 2u)
+                uint aoCode = uPbrChannels & 7u;
+                uint metalCode = (uPbrChannels >> 3u) & 7u;
+                uint glossCode = (uPbrChannels >> 6u) & 15u;
+                uint emCode = (uPbrChannels >> 10u) & 7u;
+                if (hasMask1 || hasMask2)
                 {
-                    pbrMetal = rawMask.r;
-                    pbrEmissive = rawMask.g;
-                    pbrAo = rawMask.a;
+                    vec4 raw1 = hasMask1 ? sampleMap(uMetal, uv, geometricNormal) : vec4(0.0, 0.0, 0.0, 1.0);
+                    float m1Ao = hasMask1 ? pbrPick(raw1, aoCode, 1.0) : 1.0;
+                    float m1Met = hasMask1 ? pbrPick(raw1, metalCode, 0.0) : 0.0;
+                    float m1Glo = hasMask1 ? pbrPick(raw1, glossCode, gloss) : (glossCode == 9u ? 1.0 - gloss : gloss);
+                    float m1Em = hasMask1 ? pbrPick(raw1, emCode, 0.0) : 0.0;
+                    if (uHasDual)
+                    {
+                        vec4 raw2 = hasMask2 ? sampleMap(uMetal2, uv, geometricNormal) : vec4(0.0, 0.0, 0.0, 1.0);
+                        pbrAo = mix(m1Ao, hasMask2 ? pbrPick(raw2, aoCode, 1.0) : 1.0, blend);
+                        pbrMetal = mix(m1Met, hasMask2 ? pbrPick(raw2, metalCode, 0.0) : 0.0, blend);
+                        gloss = clamp(mix(m1Glo, hasMask2 ? pbrPick(raw2, glossCode, gloss) : (glossCode == 9u ? 1.0 - gloss : gloss), blend), 0.0, 1.0);
+                        pbrEmissive = mix(m1Em, hasMask2 ? pbrPick(raw2, emCode, 0.0) : 0.0, blend);
+                    }
+                    else
+                    {
+                        pbrAo = m1Ao;
+                        pbrMetal = m1Met;
+                        gloss = clamp(m1Glo, 0.0, 1.0);
+                        pbrEmissive = m1Em;
+                    }
                 }
-                else
+                else if (glossCode == 9u)
                 {
-                    vec3 orm = uPbrMode == 3u ? rawMask.brg : rawMask.rgb;
-                    pbrAo = orm.r;
-                    gloss = clamp(1.0 - orm.g, 0.0, 1.0);
-                    pbrMetal = orm.b;
+                    gloss = clamp(1.0 - gloss, 0.0, 1.0);
                 }
             }
             #endif
@@ -421,7 +443,7 @@ static class BuildingLodShaders
             #ifdef OBJ_PBR_MASKS
             atmoMetalness = pbrMetal;
             atmoAo = pbrAo;
-            bool runMetalHeuristic = (uSurface & 32u) != 0u && uPbrMode == 0u;
+            bool runMetalHeuristic = (uSurface & 32u) != 0u && !uIsPbr;
             #else
             atmoMetalness = uMetalMap != 0u ? sampleMap(uMetal, uv, geometricNormal).r : 0.0;
             bool runMetalHeuristic = (uSurface & 32u) != 0u;
@@ -471,7 +493,7 @@ static class BuildingLodShaders
             #ifdef OBJ_PBR_MASKS
             bool pbrLitOn = !uEmissive || floor(vInterior) < 1.5;
             if (uEmissiveMap != 0u && pbrLitOn) colour += sampleMap(uEmissiveTex, uv, geometricNormal).rgb * uEmissiveMult;
-            else if (uPbrMode == 2u) { if (pbrEmissive > 0.0 && pbrLitOn) colour += baseAlbedo * pbrEmissive * uEmissiveMult; }
+            else if (uIsPbr) { if (pbrEmissive > 0.0 && pbrLitOn) colour += baseAlbedo * pbrEmissive * uEmissiveMult; }
             else if (uEmissive && floor(vInterior) < 1.5) colour += albedo * (1.0 - nm.a) * 3.2;
             #else
             if (uEmissive && floor(vInterior) < 1.5) colour += albedo * (1.0 - nm.a) * 3.2;
@@ -659,9 +681,11 @@ static class BuildingLodShaders
         ["uMetalMap2"] = "(pc.metalMap >> 16u)",
         ["uMetal"] = "textures2D[max(pc.metalMap & 0xFFFFu, 1u) - 1u]",
         ["uMetal2"] = "textures2D[max(pc.metalMap >> 16u, 1u) - 1u]",
+        ["uAlphaChannel"] = "(pc.alphaChannel & 3)",
         ["uEmissiveMap"] = "(uint(pc.fadeMode) >> 16u)",
         ["uEmissiveTex"] = "textures2D[max(uint(pc.fadeMode) >> 16u, 1u) - 1u]",
-        ["uPbrMode"] = "((uint(pc.fadeMode) >> 3u) & 3u)",
+        ["uIsPbr"] = "((pc.fadeMode & 8) != 0)",
+        ["uPbrChannels"] = "(uint(pc.alphaChannel) >> 16u)",
         ["uOpenGlNormals"] = "((pc.fadeMode & 32) != 0)",
         ["uEmissiveMult"] = "(float(pc.spare >> 24u) * (1.0 / 16.0))",
         // The scaffold grid (construction.dds): bits 8..23 of pc.spare hold its bindless index + 1 (WorldObjectRenderer.RecordDraws); read only
