@@ -46,6 +46,9 @@ Level data: [zones](../formats/zones.md). Its Layout window: [interior editor](i
   tool, a right click drops the town, Delete deletes it (`FUN_14092b3c0`), a right button on its line sends the camera there (`FUN_14076c4b0`).
   After a click each building of the loaded zones round it goes to the nearest town that holds it, with its faction, unless Shift is held
   (`FUN_140793040`); nobody is made for the town until a zone loads.
+- **Town markers** (`FUN_14077be90` → `FUN_1409281f0` → each town's slot 0x100, `FUN_140933b90`; **Verified** by decompile): from the editor's opening
+  to its closing, with any tool or none, every town has the marker mesh, a label with its name (the record's in brackets when it is another) and a flat
+  circle of its radius (slot 0x2a0) at its own height: 33 line segments, colour `0xb0b0b0`. There is no switch for them.
 - **Terrain Features** (`FUN_1404e3910`, `FUN_1404d5940`, **Verified** by decompile): a click places the feature on the ground, unturned and at unit
   scale, and selects it; with a modifier key held the tool stays on, and a drag begun with it leaves a copy. Outside the map: "Oi, You can't place that
   there."; dragged into another zone: "Feature changed zones: A -> B". Delete deletes the selected one. The changed list is written to the game's own
@@ -122,6 +125,8 @@ F10 → Tools → "Level editor..." (`LevelEditorHost`, `LevelEditorPanel`, `Bui
   SAVE MOD writes them over the mod's own `leveldata/leveldata.level`. Buildings already drawn keep their town's material, and trees stay as they
   grew, until the game is started again. **Observed** (headless, Sho-Battai): a Barrier Tower placed, moved, saved, loaded, and there after a restart
   with the mod; 83 of the town's 169 buildings went to it; Admag moved there from its own place; Sho-Battai deleted by a save.
+- The limits of every town near the camera are drawn while the editor is open, as the [town range ring](buildings-production.md#town-range-ring), with
+  its switch (`Show town limits`, the build window's LIMITS button). The markers' meshes and names are not drawn.
 - **TERRAIN FEATURES** (`LevelRecordWindow`, `LevelEditorFeatures`, `WorldMapFeatures`): the list, the filter and the clicks are the original's; Ctrl is the modifier. A
   right click, Esc or a click on the picked row lets go of the record. A click on a feature (by its collision, unless a building is nearer) opens the
   [Transform window](#moving) on it, Delete removes it. Edits commit via `DebugSetMapFeatureZones` into `World.MapFeatures`, replicate across

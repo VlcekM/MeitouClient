@@ -642,8 +642,9 @@ It runs once a frame while the held building has sockets, and not at all for any
 
 ### Town range ring
 
-Meitou only (the original draws no town range): when `Show town limits` is on (default, Interface settings and Meitou UI build mode),
-each own or permitted allied outpost in build mode and the town shown by the hovered bottom-right town panel draw their radius
+Meitou only in play; the original circles its towns in the [level editor](level-editor.md) alone. When `Show town limits` is on (default,
+Interface settings and Meitou UI build mode), each own or permitted allied outpost in build mode, every level town whose circle comes
+within 5000 of the camera while the level editor is open, and the town shown by the hovered bottom-right town panel draw their radius
 ([centre and radius](#placement), "Centre, radius and placement-time merge") as a white circle on the ground with a 6-unit inward-fading
 ground strip and a 20-unit tall vertical white gradient wall fading to transparent at the top. In Clans, placing or moving a building adds a red band
 at each nearby foreign outpost's [placement limit](#placement) for that building, including the outer buffer of a permitted ally.
