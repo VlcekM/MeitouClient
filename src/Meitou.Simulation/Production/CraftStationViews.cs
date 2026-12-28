@@ -75,7 +75,7 @@ sealed class CraftStationViews(Func<World, Machine, BuildSite?> standing, Produc
             if (standing(world, m) is not { } site) continue;
 
             var station = new Station(m.Site, site, site.Name, site.Record, site.Owner, site.UseAccess,
-                world.Players.InnRentals.TenantOfSite(site.Id), site.Town);
+                world.Players.InnRentals.TenantOfSite(site.Id), TownLookup.MemberKey(world.Buildings, site));
             if (count >= same || _stations[count] != station)
             {
                 CutAt(count);

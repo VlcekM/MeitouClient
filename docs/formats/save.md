@@ -1393,7 +1393,8 @@ without that, a running Bandit Demands raid was gone after a save and load and i
 not started) and, per campaign platoon, `meitou carry start p<i>` (beside `p<i>`; a cannibal assault's carrier stamp), always, and reads them back
 while the Fixes option **Raids keep their progress** (`PopulationSystem.KeepCampaignClocks`, on by default) is on (the older
 campaign-wide `meitou carry start c<i>` is read onto each platoon and dropped on the next write). A missing key, or every key with the option off, is
-the original's clock after a load: the phase starts at the load's hour, the fight clock is not started (**Verified**, decompile: the campaign load
+the original's clock after a load (the bool `meitou made for p<i>`, a squad made for the campaign and not drafted, which asks the enemy clan's
+[world states](../simulation.md), is no clock and always read): the phase starts at the load's hour, the fight clock is not started (**Verified**, decompile: the campaign load
 `FUN_1409c5b80` sets both the phase start `+0x18` and the fight clock `+0x20` to the current time, and `FUN_1409c70f0` reads the two equal as no
 fight yet); the arrival and announcement hours (Meitou's own, read by nothing but the state hash) and the carry stamps are not started, as a
 new campaign's (**Observed**, decompile: the load reads no other clock, and the original's carry stamp lives in the assault package, which it

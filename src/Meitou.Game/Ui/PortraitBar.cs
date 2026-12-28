@@ -192,6 +192,18 @@ sealed class PortraitBar(PlayerInterface player)
     }
 
     /// <summary>
+    /// <see cref="PortraitRect"/> as texture coordinates of the whole atlas (0 to 1), for the Meitou windows. The one way to read a character's cell
+    /// there: a faithful portrait fills only a quarter of its cell, so never take the whole cell.
+    /// </summary>
+    internal Vector4 PortraitUv(int cell)
+    {
+        int column = cell % CharacterRenderer.PortraitColumns, row = cell / CharacterRenderer.PortraitColumns;
+        float filled = PortraitSize / (float)CharacterRenderer.PortraitCell;
+        return new Vector4(column / (float)CharacterRenderer.PortraitColumns, row / (float)CharacterRenderer.PortraitRows,
+            (column + filled) / CharacterRenderer.PortraitColumns, (row + filled) / CharacterRenderer.PortraitRows);
+    }
+
+    /// <summary>
     /// The player's characters posed every frame however far (<see cref="CharacterInstance.FullRateAnimation"/>) into <paramref name="into"/>: the
     /// first <see cref="FullRateCount"/> of the squad bar and then the other squads in order, and the first selected one.
     /// </summary>

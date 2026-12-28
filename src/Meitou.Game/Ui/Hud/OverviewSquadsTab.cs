@@ -631,12 +631,7 @@ internal sealed class OverviewSquadsTab
 
         if (portraitAtlas is { } tex && atlasCell >= 0 && portraitAtlasW > 0 && portraitAtlasH > 0)
         {
-            const int cellSize = 256;
-            int cols = Math.Max(1, portraitAtlasW / cellSize);
-            int cx = (atlasCell % cols) * cellSize;
-            int cy = (atlasCell / cols) * cellSize;
-            var uv = new Vector4(cx / (float)portraitAtlasW, cy / (float)portraitAtlasH,
-                (cx + cellSize) / (float)portraitAtlasW, (cy + cellSize) / (float)portraitAtlasH);
+            var uv = player.PortraitBar.PortraitUv(atlasCell);
             var inner = new UiRect(frameR.X + 2f, frameR.Y + 2f, frameR.Width - 4f, frameR.Height - 4f);
             var tint = faded ? new Vector4(1f, 1f, 1f, 0.25f) : Vector4.One;
             canvas.Renderer.Texture(tex, inner, uv, tint, 2f * s, flipV: true, bottomFade: 0.10f, sideFade: 0.09f, topFade: 0.05f);

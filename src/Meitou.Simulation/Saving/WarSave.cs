@@ -28,6 +28,10 @@ internal static class WarSave
     const string PhaseStartKey = "meitou phase start c", FightStartKey = "meitou fight start c", ArrivedKey = "meitou arrived c",
         AnnouncedKey = "meitou announced c", CarryStartKey = "meitou carry start c", CarryPlatoonKey = "meitou carry start p";
     /// <summary>
+    /// Meitou's bool of campaign platoon <c>i</c>: it was made for the campaign (<see cref="Platoon.PlannedAgainst"/>), not drafted into it.
+    /// </summary>
+    const string MadeForKey = "meitou made for p";
+    /// <summary>
     /// Extra repeat clocks per known campaign, paired with the stable faction id of each additional clan.
     /// </summary>
     const string ClanKey = "meitou poss clan ", ClanTimeKey = "meitou poss time ";
@@ -222,6 +226,7 @@ internal static class WarSave
             if (m.Actives.FirstOrDefault(a => a.Id == forces) is not { } inst) continue;
 
             p.Campaign = inst;
+            p.PlannedAgainst = war.Bools.GetValueOrDefault(MadeForKey + i) ? inst.Enemy : -1;
             inst.Platoons.Add(p.Id);
             inst.Men += population.LivingOf(world, p);
             double? carry = Clock(war, CarryPlatoonKey + i, population.KeepCampaignClocks);
@@ -432,12 +437,14 @@ internal static class WarSave
                     h.Write(war, $"p{k}");
                     war.Ints[$"forces{k}"] = a.Id;
                     Hour(war, CarryPlatoonKey + k, a.CarryStarts.GetValueOrDefault(id, -1));
+                    if (world.Platoons.Find(id) is { PlannedAgainst: >= 0 }) war.Bools[MadeForKey + k] = true;
+                    else war.Bools.Remove(MadeForKey + k);
                     k++;
                 }
             }
 
             war.Ints["num plats"] = k;
-            for (int i = k; i < old; i++) Remove(war, i, [], ["forces"], [], ["p"], [CarryPlatoonKey]);
+            for (int i = k; i < old; i++) Remove(war, i, [], ["forces"], [MadeForKey], ["p"], [CarryPlatoonKey]);
         }
 
         /// <summary>

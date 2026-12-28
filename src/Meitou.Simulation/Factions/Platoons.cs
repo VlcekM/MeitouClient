@@ -199,6 +199,12 @@ public sealed class Platoon
     /// </summary>
     public CampaignInstance? Campaign { get; set; }
     /// <summary>
+    /// The human faction whose world states its squad was planned with, when it was made for a campaign against that faction; -1 for any other
+    /// platoon, one a campaign drafted too, whose squad is made by the shared states. Saved with the campaign's platoons
+    /// (<see cref="Saving.WarSave"/>).
+    /// </summary>
+    public int PlannedAgainst { get; set; } = -1;
+    /// <summary>
     /// Created to fill a server raid's ranks, eligible for retirement after release.
     /// </summary>
     internal bool RaidReinforcement { get; set; }
@@ -716,6 +722,7 @@ public sealed class PlatoonRegistry
                 h.Add(campaign.Id);
                 h.Add(p.CampaignGoal ?? default);
             }
+            if (p.PlannedAgainst >= 0) h.Add(p.PlannedAgainst);   // only a squad made against a human faction, likewise
             if (p.Saved is { } saved)
             {
                 // Only for a save's platoons, so worlds without them hash as before.

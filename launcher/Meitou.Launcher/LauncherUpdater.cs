@@ -4,7 +4,7 @@ using Velopack.Sources;
 namespace Meitou.Launcher;
 
 /// <summary>
-/// Self-update through Velopack (docs/launcher.md, "Self-update"): the feed of each <c>launcher-v*</c> release, one Velopack channel
+/// Self-update through Velopack (docs/launcher.md, "Self-update"): the feed of the newest <c>launcher-v*</c> release, one Velopack channel
 /// per build family (<see cref="Releases.Channel"/>; an Intel launcher on Apple silicon thereby becomes the ARM build). Only a launcher installed by
 /// its Setup or AppImage can update itself; a build run from anywhere else reports <see cref="IsInstalled"/> false.
 /// </summary>
@@ -52,8 +52,9 @@ public sealed class LauncherUpdater(Releases releases, bool prereleases)
     }
 
     /// <summary>
-    /// Velopack's GitHub source, given only this repository's <c>launcher-v*</c> releases from <see cref="Releases"/>' cached list:
-    /// Velopack's own listing reads only the newest 10 releases, which game releases would soon crowd the launcher's out of.
+    /// Velopack's GitHub source, given only the newest <c>launcher-v*</c> release with a feed for this channel, from <see cref="Releases"/>' cached
+    /// list. Velopack downloads the feed of every release it is given, one after another, and takes the highest version; its own listing reads only
+    /// the newest 10 releases, which game releases would soon crowd the launcher's out of.
     /// </summary>
     sealed class LauncherReleaseSource(Releases releases, bool prereleases)
         : GithubSource($"https://github.com/{Releases.Repository}", null, prereleases)
@@ -61,9 +62,11 @@ public sealed class LauncherUpdater(Releases releases, bool prereleases)
         protected override async Task<GithubRelease[]> GetReleases(bool includePrereleases)
         {
             var (list, _) = await releases.FetchAsync();
-            return [.. list
-                .Where(r => r.Kind == ReleaseKind.Launcher && (includePrereleases || !r.Prerelease))
-                .Select(ToGithubRelease)];
+            string feed = $"releases.{Releases.Channel}.json"; // Velopack's name for a channel's feed
+            var newest = list
+                .Where(r => r.Kind == ReleaseKind.Launcher && (includePrereleases || !r.Prerelease) && r.Assets.Any(a => a.Name == feed))
+                .MaxBy(r => r.Version, Comparer<string>.Create(Releases.CompareVersions));
+            return newest is null ? [] : [ToGithubRelease(newest)];
         }
 
         /// <summary>

@@ -208,9 +208,11 @@ public sealed partial class LockSystem : ITaskOwner, ITaskHandler, IOrderOwner
             case TaskType.PickLockOnShackles or TaskType.CutShackles or TaskType.BruteForceShackles or TaskType.None:
                 c.PickingLock = null;
                 c.Shackles = new ShackleJob(request.Target, (ShackleWork)request.Detail!);
-                if (request.Target != table.IdOf(slot) && !c.IsImprisoned && table.TryResolveNext(request.Target, out int w))
-                    MovementSystem.GoToAt(table, slot, table.Next[w].Position, MoveStart.Start(c));   // a prisoner works where it stands
-
+                if (c.IsImprisoned) break;   // a prisoner works where it stands
+                // isAtLocation asks for one that is not moving (docs/game/locks.md)
+                if (request.Target == table.IdOf(slot)) TaskStart.Stand(table, slot);
+                else if (table.TryResolveNext(request.Target, out int w))
+                    MovementSystem.GoToAt(table, slot, table.Next[w].Position, MoveStart.Start(c));
                 break;
             case TaskType.ReleasePrisoner:
                 ClearWork(c);

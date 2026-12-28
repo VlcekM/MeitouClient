@@ -1167,10 +1167,12 @@ public sealed partial class PopulationSystem
     {
         var customizers = CustomizersOf(world);
         long tick = world.Tick;
+        var states = StatesOf(p);
         for (int t = 0; t < 8; t++)
         {
             ulong key = Rng.Mix(SeedSalts.RoamingPool ^ (ulong)p.Id << 8 ^ (ulong)world.Tick << 24 ^ (ulong)t << 56);
-            var built = BuildRoamer(p.TemplateId, p.Faction, key, world.Seed, p.Position, p.MemberCap, p.SpawnOverrides, p.Origin, customizers, tick);
+            var built = BuildRoamer(p.TemplateId, p.Faction, key, world.Seed, p.Position, p.MemberCap, p.SpawnOverrides, p.Origin, customizers, tick,
+                states);
             if (built is not null) return (built, key);
         }
 

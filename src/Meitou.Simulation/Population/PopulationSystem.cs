@@ -392,6 +392,12 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
     public IWorldStates States => ReferenceEquals(_data.States, IWorldStates.None) ? _live : _data.States;
 
     /// <summary>
+    /// The world states a platoon's squad is made by, the ones it was planned with: for one made for a campaign against a human faction as that
+    /// faction sees them, the same answers that let the campaign start (<see cref="WorldStatesPass"/>); else the shared ones.
+    /// </summary>
+    IWorldStates StatesOf(Platoon p) => IWorldStates.SeenBy(States, p.PlannedAgainst);
+
+    /// <summary>
     /// The live world states take the unique table, the player's faction, the code mods' values and the world's variables (serial; every tick, again
     /// after a look's unique refresh, and before the loading screen's builds).
     /// </summary>

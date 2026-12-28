@@ -275,7 +275,6 @@ internal sealed class SquadDock
                     ? MathF.Max(0f, gridR.Height - contentH)
                     : MathF.Max(0f, (gridR.Height - contentH) * 0.5f);
 
-        int cellSize = player.PortraitBar.PortraitSize;
         var cells = player.PortraitBar.MemberCellsById();
         _drag.Track(canvas.Input);
         for (int i = 0; i < members.Count; i++)
@@ -299,9 +298,7 @@ internal sealed class SquadDock
             SampledTexture? tex = null;
             if (portraitAtlas is { } atlas && atlasW > 0 && atlasH > 0 && cells.TryGetValue(m.Id, out int cell))
             {
-                int px = cell % CharacterRenderer.PortraitColumns * CharacterRenderer.PortraitCell;
-                int py = cell / CharacterRenderer.PortraitColumns * CharacterRenderer.PortraitCell;
-                uv = new Vector4(px / (float)atlasW, py / (float)atlasH, (px + cellSize) / (float)atlasW, (py + cellSize) / (float)atlasH);
+                uv = player.PortraitBar.PortraitUv(cell);
                 tex = atlas;
             }
 

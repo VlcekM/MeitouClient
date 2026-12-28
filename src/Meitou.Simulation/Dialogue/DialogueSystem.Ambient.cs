@@ -210,11 +210,11 @@ public sealed partial class DialogueSystem
     /// talking or caged; what it was saying is dropped without the end step (no counter), as the original overwrites the state (a character in the
     /// open player conversation is still refused: engine choice). <paramref name="checkRoot"/>: the root itself must first pass the line check, its
     /// <c>repetition limit</c> included, as the arrival banter's <c>scoreCustomDialog</c> (<c>FUN_14067e060</c>) runs it on the DIALOGUE.
-    /// <paramref name="side"/>: <see cref="Conversation.Side"/>.
+    /// <paramref name="side"/>: <see cref="Conversation.Side"/>. <paramref name="ended"/>: <see cref="DialogueEvent.EndedContract"/>.
     /// </summary>
     internal bool StartBubbles(
         World world, CharacterId npc, CharacterId whom, DialogueNode root, int ev, bool now = true, bool force = false, bool checkRoot = false,
-        PlayerFaction? side = null)
+        PlayerFaction? side = null, string? ended = null)
     {
         if (!world.Characters.TryResolveNext(npc, out int n)) return false;
         if (force)
@@ -223,7 +223,7 @@ public sealed partial class DialogueSystem
             DropBubbles(npc);
         }
         else if (!Awake(world.Characters, n) || BubbleOf(npc)) return false;
-        var c = new Conversation { Npc = npc, Player = whom, Event = ev, Root = root, Side = side };
+        var c = new Conversation { Npc = npc, Player = whom, Event = ev, Root = root, Side = side, EndedContract = ended };
         IReadOnlyList<DialogueNode> from = checkRoot ? [root] : root.Children;
         if (Pick(world, c, from) is not { } first) return false;
 

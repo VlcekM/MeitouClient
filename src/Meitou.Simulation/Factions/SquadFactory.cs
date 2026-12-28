@@ -42,6 +42,29 @@ public interface IWorldStates
         db.Find(worldStateId) is not { Type: FcsRecordType.WorldEventState } || states.IsTrue(worldStateId, playerFaction) == (v0 == 1);
 
     /// <summary>
+    /// The states as one human faction sees them, for a squad made for a campaign against it: a shared query is answered for that faction.
+    /// The states themselves with no faction (-1).
+    /// </summary>
+    internal static IWorldStates SeenBy(IWorldStates states, int playerFaction) =>
+        playerFaction < 0 ? states : new FactionStates(states, playerFaction);
+
+    /// <summary>
+    /// The answer of <see cref="SeenBy"/>. Holds no state of its own, so any thread may ask.
+    /// </summary>
+    sealed class FactionStates(IWorldStates states, int faction) : IWorldStates
+    {
+        /// <summary>
+        /// The state's answer for the faction.
+        /// </summary>
+        public bool IsTrue(string worldStateId) => states.IsTrue(worldStateId, faction);
+
+        /// <summary>
+        /// The state's answer for the faction asked for, else for this one.
+        /// </summary>
+        public bool IsTrue(string worldStateId, int playerFaction) => states.IsTrue(worldStateId, playerFaction < 0 ? faction : playerFaction);
+    }
+
+    /// <summary>
     /// The answer of <see cref="None"/>: no state holds.
     /// </summary>
     sealed class NoStates : IWorldStates

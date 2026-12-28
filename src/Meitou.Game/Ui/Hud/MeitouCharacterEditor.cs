@@ -1054,7 +1054,7 @@ internal sealed class MeitouCharacterEditor
             var item = filtered[i];
             var cellR = new UiRect(cx, cy, cellW, cellH);
             bool active = item.Index == selectedIdx;
-            if (DrawGridCell(canvas, panel, session, draft, item, cellR, active, supports3dPreview, ownAppearance,
+            if (DrawGridCell(canvas, player, panel, session, draft, item, cellR, active, supports3dPreview, ownAppearance,
                 portraitAtlas, portraitAtlasW, portraitAtlasH, s))
             {
                 ApplyGridSelection(panel, session, draft, item);
@@ -1095,8 +1095,8 @@ internal sealed class MeitouCharacterEditor
     /// <summary>
     /// Draws one card inside the Grid Picker dialog and returns <see langword="true"/> when clicked.
     /// </summary>
-    bool DrawGridCell(KitCanvas canvas, CharacterEditorPanel panel, CharacterEditorPanel.EditorSession session, CharacterDraft draft,
-        GridPickerItem item, UiRect cellR, bool active, bool supports3dPreview, CharacterAppearance? ownAppearance,
+    bool DrawGridCell(KitCanvas canvas, PlayerInterface player, CharacterEditorPanel panel, CharacterEditorPanel.EditorSession session,
+        CharacterDraft draft, GridPickerItem item, UiRect cellR, bool active, bool supports3dPreview, CharacterAppearance? ownAppearance,
         SampledTexture? portraitAtlas, int portraitAtlasW, int portraitAtlasH, float s)
     {
         var (hov, _, click, _, _) = canvas.Input.Interact(KitMotion.Id(0x7EB0u, item.Index), cellR, item.Tooltip, focusable: false);
@@ -1121,7 +1121,7 @@ internal sealed class MeitouCharacterEditor
             if (cell >= 0 && portraitAtlas is { } atlas && portraitAtlasW > 0 && portraitAtlasH > 0)
             {
                 var innerPortR = new UiRect(portR.X + 1f, portR.Y + 1f, portR.Width - 2f, portR.Height - 2f);
-                var uv = PortraitCellUvCover(cell, innerPortR.Width, innerPortR.Height, zoom: 1.04f);
+                var uv = PortraitUvCover(player.PortraitBar.PortraitUv(cell), innerPortR.Width, innerPortR.Height, zoom: 1.04f);
                 canvas.Renderer.Texture(atlas, innerPortR, uv, Vector4.One, radius: 2f * s, flipV: true);
             }
 
@@ -1265,17 +1265,17 @@ internal sealed class MeitouCharacterEditor
     }
 
     /// <summary>
-    /// Computes aspect-ratio-preserving cover UV bounds for square cell <paramref name="cell"/> inside
-    /// <see cref="CharacterRenderer.PortraitAtlas"/> mapped onto <paramref name="destW"/> × <paramref name="destH"/> with zero stretching
+    /// Computes aspect-ratio-preserving cover UV bounds inside the square portrait <paramref name="portrait"/> (<see cref="PortraitBar.PortraitUv"/>)
+    /// mapped onto <paramref name="destW"/> × <paramref name="destH"/> with zero stretching
     /// (remembering <c>flipV: true</c> maps <c>v1</c> to visual top and <c>v0</c> to visual bottom).
     /// </summary>
-    static Vector4 PortraitCellUvCover(int cell, float destW, float destH, float zoom)
+    static Vector4 PortraitUvCover(Vector4 portrait, float destW, float destH, float zoom)
     {
-        float cw = 1f / CharacterRenderer.PortraitColumns;
-        float ch = 1f / CharacterRenderer.PortraitRows;
+        float cw = portrait.Z - portrait.X;
+        float ch = portrait.W - portrait.Y;
         float aspect = MathF.Max(0.25f, destW / MathF.Max(1f, destH));
 
-        // Keep uvW / uvH == destW / destH so the square 256x256 cell renders with exact 1:1 aspect ratio.
+        // Keep uvW / uvH == destW / destH so the square portrait renders with exact 1:1 aspect ratio.
         float uvW = Math.Clamp(1f / zoom, 0.25f, 1f);
         float uvH = uvW / aspect;
         if (uvH > 1f)
@@ -1289,9 +1289,7 @@ internal sealed class MeitouCharacterEditor
         float topMargin = MathF.Min(0.08f, (1f - uvH) * 0.40f);
         float bottomMargin = 1f - uvH - topMargin;
 
-        float baseU = (cell % CharacterRenderer.PortraitColumns) * cw;
-        float baseV = (cell / CharacterRenderer.PortraitColumns) * ch;
-        return new Vector4(baseU + cw * padX, baseV + ch * bottomMargin, baseU + cw * (1f - padX), baseV + ch * (1f - topMargin));
+        return new Vector4(portrait.X + cw * padX, portrait.Y + ch * bottomMargin, portrait.X + cw * (1f - padX), portrait.Y + ch * (1f - topMargin));
     }
 
     /// <summary>
