@@ -2935,7 +2935,17 @@ sealed class BuildMode(PlayerInterface player)
     void AddMachineVerbs(List<(string, Action)> verbs, BuildingSnapshot site, IReadOnlyList<CharacterId> selection,
         Simulation.Production.MachineSnapshot machine, bool own)
     {
-        if (IsPlayerShopCounter(site)) verbs.Add(("Trade", () => OpenShopCounter(site)));
+        if (IsPlayerShopCounter(site))
+        {
+            verbs.Add(("Trade", () => OpenShopCounter(site)));
+            if (own && selection.Count > 0)
+            {
+                verbs.Add(("Man Counter", () => player.Say(player.SlowModifier
+                    ? (SimCommand)new Simulation.Production.AddJob(selection, Data.Gameplay.Ai.TaskType.OperateMachinery, site.Id)
+                        { Tick = player.Session.CommandTick }
+                    : new Simulation.Production.OperateOrder(selection, site.Id) { Tick = player.Session.CommandTick })));
+            }
+        }
 
         if (machine.IsStorageBuilding || machine.Furnace is not null)
             // Order 124: one haul trip, with Shift the Hauling to job (FUN_1407fa650; FurnaceBuilding inherits StorageBuilding so vfunc 0x2f8 holds).
@@ -3098,6 +3108,15 @@ sealed class BuildMode(PlayerInterface player)
         _sitePending = null;
         if (IsPlayerShopCounter(pending.Site))
         {
+            if (player.SlowModifier && pending.Site.Complete && pending.Site.Owner == player.Viewer.Faction && player.SelectedIds().Count > 0)
+            {
+                player.Say(new Simulation.Production.AddJob(player.SelectedIds(), Data.Gameplay.Ai.TaskType.OperateMachinery, pending.Site.Id)
+                {
+                    Tick = player.Session.CommandTick,
+                });
+                return;
+            }
+
             OpenShopCounter(pending.Site);
             return;
         }

@@ -488,8 +488,8 @@ next rent is due, `warned` the tenant was told it is overdue, `endsAt` the hour 
 town house). Optional arrays `innRates` (`{ site, rent }`), `innLinks` (`{ chest, bed }`) and `innLeases`
 (`{ site, name, landlord, tenant, rent, due, warned?, endsAt? }`) persist per-bed, per-chest and bed+chest combo
 [inn rentals](../simulation.md#inn-rentals). An optional array `counters` holds the terms of the player shop counters: `{ site, owner, open?, sellToTownsfolk?,
-prices?, orders? }`, `open` its Trade switch (visiting players), `sellToTownsfolk` whether NPC townsfolk may buy from it (default false), a price `{ item, price, grade?, exact? }` (`grade` the quality 0 to 5, left out for any/default; `exact` only that grade), a buy order `{ item, price, count, grade?, exact? }` (`grade` the quality
-asked for, 0 to 5, left out for any; `exact` only that grade); one whose site is gone or no longer `owner`'s is dropped. Buy-order last-activity Unix
+prices?, orders? }`, `open` its Trade switch (visiting players), `sellToTownsfolk` whether NPC townsfolk may buy from it (default false), a price `{ item, price, grade?, exact? }` (`grade` the quality 0 to 5, left out for any/default; `exact` only that grade), a buy order `{ item, price, count, grade?, exact?, permanent? }` (`grade` the quality
+asked for, 0 to 5, left out for any; `exact` only that grade; `permanent` true: stays open without decrementing until storage is full or funds run out); one whose site is gone or no longer `owner`'s is dropped. Buy-order last-activity Unix
 timestamps persist separately on each counter's `GAMESTATE_BUILDING` (or clan site state) under `meitou shop order times` as a JSON array of
 `[record, grade, exact, utcSeconds]` entries; absent entries indicate legacy orders. An optional object `upkeep` (`{ lastDay, carries?, accounts?, ledger? }`) stores dedicated-server [property upkeep](../simulation.md#property-upkeep)
 billing state: `lastDay` is the last initialized or billed in-game day index (`floor(gameHours / 24)`), and `carries` maps faction string ids to

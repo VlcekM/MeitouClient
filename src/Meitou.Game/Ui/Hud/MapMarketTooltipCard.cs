@@ -207,7 +207,9 @@ internal static class MapMarketTooltipCard
             canvas.Renderer.Rect(iconR, Vector4.Zero, 3f * s, MeitouInventoryWindows.ItemQualityColour(order.QualityGrade) with { W = 0.78f }, 1.2f);
 
         // Quantity pill pinned to the bottom-right corner of the icon slot.
-        string qtyText = "x" + order.Count.ToString(CultureInfo.InvariantCulture);
+        string qtyText = order.Permanent
+            ? order.Count < int.MaxValue ? "x" + order.Count.ToString(CultureInfo.InvariantCulture) : Loc.Tr("Perm")
+            : "x" + order.Count.ToString(CultureInfo.InvariantCulture);
         float qtyPx = 9.5f * s;
         float qtyPadX = 3.5f * s;
         float qtyPadY = 1.5f * s;

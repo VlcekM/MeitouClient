@@ -11667,6 +11667,9 @@ msgstr "Défi en attente"
 msgid "Spar until knockout"
 msgstr "Duel amical jusqu’au K.-O."
 
+msgid "Sparring"
+msgstr "Duel amical"
+
 msgid "{1} vs. {2}"
 msgstr "{1} contre {2}"
 
@@ -16729,11 +16732,21 @@ msgstr "Désinstallation des anciennes versions..."
 msgid "Uninstalled versions: {1}."
 msgstr "Versions désinstallées : {1}."
 
-msgid "Town guards protect resident shops"
-msgstr "Les gardes protègent les boutiques locales"
 
-msgid "Town guards defend non-hostile resident shops of another faction (such as Skeleton Doctors in Mongrel and United Cities), witness crimes against them, answer their alarms, and neighbouring shops treat goods stolen from them as local. In the game, guards ignore them and neighbouring shops fence their goods at 100% chance."
-msgstr "Les gardes de la ville défendent les boutiques résidentes non hostiles d'une autre faction (comme les médecins squelettes à Mongrel et dans les Cités Unies), constatent les crimes commis contre elles, répondent à leurs alarmes, et les boutiques voisines traitent les objets qui y sont volés comme locaux. Dans le jeu, les gardes les ignorent et les boutiques voisines recèlent leurs marchandises à 100% de chances."
+msgid "Assets"
+msgstr "Biens"
+
+msgid "All technologies"
+msgstr "Toutes les technologies"
+
+msgid "{1} new"
+msgstr "{1} nouvelles"
+
+msgid "No offerable technologies."
+msgstr "Aucune technologie à proposer."
+
+msgid "No technologies match your search."
+msgstr "Aucune technologie ne correspond à votre recherche."
 
 msgid "{1} offers you {2}. Accept or decline on the Members tab."
 msgstr "{1} vous propose {2}. Acceptez ou refusez dans l'onglet Membres."
@@ -16992,3 +17005,60 @@ msgstr "Un nouveau titre est disponible dans /titles."
 
 msgid "/granttitle or /revoketitle <veteran|distinguished-veteran> <player>"
 msgstr "/granttitle ou /revoketitle <veteran|distinguished-veteran> <joueur>"
+
+msgid "Town guards protect resident shops"
+msgstr "Les gardes protègent les boutiques locales"
+
+msgid "Town guards defend non-hostile resident shops of another faction (such as Skeleton Doctors in Mongrel and United Cities), witness crimes against them, answer their alarms, and neighbouring shops treat goods stolen from them as local. In the game, guards ignore them and neighbouring shops fence their goods at 100% chance."
+msgstr "Les gardes de la ville défendent les boutiques résidentes non hostiles d'une autre faction (comme les médecins squelettes à Mongrel et dans les Cités Unies), constatent les crimes commis contre elles, répondent à leurs alarmes, et les boutiques voisines traitent les objets qui y sont volés comme locaux. Dans le jeu, les gardes les ignorent et les boutiques voisines recèlent leurs marchandises à 100% de chances."
+
+msgid "Permanent"
+msgstr "Permanent"
+
+msgid "Perm"
+msgstr "Perm."
+
+msgid "storage full"
+msgstr "stockage plein"
+
+msgid "Cycle"
+msgstr "Changer"
+
+msgid "Buy all"
+msgstr "Tout acheter"
+
+msgid "Buy x{1}"
+msgstr "Acheter x{1}"
+
+msgid "Sell all"
+msgstr "Tout vendre"
+
+msgid "Sell x{1}"
+msgstr "Vendre x{1}"
+
+msgid "Trade all available units per click."
+msgstr "Échanger toutes les unités disponibles par clic."
+
+msgid "Trade up to {1} units per click."
+msgstr "Échanger jusqu'à {1} unités par clic."
+
+msgid "Use each item's default game value when setting sell prices or buy orders."
+msgstr "Utiliser la valeur par défaut du jeu de chaque objet lors de la fixation des prix de vente ou des ordres d'achat."
+
+msgid "Keep this buy order open continuously until storage is full or funds run out."
+msgstr "Maintenir cet ordre d'achat ouvert en continu jusqu'à ce que le stockage soit plein ou que les fonds soient épuisés."
+
+msgid "Post a permanent buy order for {1} ({2}) at c.{3} each."
+msgstr "Publier un ordre d'achat permanent pour {1} ({2}) à c.{3} l'unité."
+
+msgid "Post a permanent buy order for {1} at c.{2} each."
+msgstr "Publier un ordre d'achat permanent pour {1} à c.{2} l'unité."
+
+msgid "Search items in storage..."
+msgstr "Rechercher des objets en stock..."
+
+msgid "Count grade"
+msgstr "Compter la qualité"
+
+msgid "Man Counter"
+msgstr "Tenir le comptoir"

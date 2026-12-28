@@ -11661,6 +11661,9 @@ msgstr "Sparring angefragt"
 msgid "Spar until knockout"
 msgstr "Sparring bis zum K. o."
 
+msgid "Sparring"
+msgstr "Sparring"
+
 msgid "{1} vs. {2}"
 msgstr "{1} gegen {2}"
 
@@ -16730,11 +16733,21 @@ msgstr "Ältere Versionen werden deinstalliert..."
 msgid "Uninstalled versions: {1}."
 msgstr "Deinstallierte Versionen: {1}."
 
-msgid "Town guards protect resident shops"
-msgstr "Stadtwachen schützen ansässige Läden"
 
-msgid "Town guards defend non-hostile resident shops of another faction (such as Skeleton Doctors in Mongrel and United Cities), witness crimes against them, answer their alarms, and neighbouring shops treat goods stolen from them as local. In the game, guards ignore them and neighbouring shops fence their goods at 100% chance."
-msgstr "Stadtwachen verteidigen nicht-feindliche ansässige Läden anderer Fraktionen (wie Skelett-Ärzte in Mongrel und den Vereinigten Städten), melden Verbrechen an ihnen, reagieren auf ihre Alarme, und benachbarte Läden behandeln dort gestohlene Waren als lokal. Im Spiel ignorieren Wachen sie, und benachbarte Läden nehmen ihre gestohlenen Waren mit 100% Chance an."
+msgid "Assets"
+msgstr "Güter"
+
+msgid "All technologies"
+msgstr "Alle Technologien"
+
+msgid "{1} new"
+msgstr "{1} neu"
+
+msgid "No offerable technologies."
+msgstr "Keine anbietbaren Technologien."
+
+msgid "No technologies match your search."
+msgstr "Keine Technologien entsprechen deiner Suche."
 
 msgid "{1} offers you {2}. Accept or decline on the Members tab."
 msgstr "{1} bietet dir {2} an. Nimm auf dem Reiter „Mitglieder“ an oder lehne ab."
@@ -16993,3 +17006,60 @@ msgstr "Unter /titles ist ein neuer Titel verfügbar."
 
 msgid "/granttitle or /revoketitle <veteran|distinguished-veteran> <player>"
 msgstr "/granttitle oder /revoketitle <veteran|distinguished-veteran> <Spieler>"
+
+msgid "Town guards protect resident shops"
+msgstr "Stadtwachen schützen ansässige Läden"
+
+msgid "Town guards defend non-hostile resident shops of another faction (such as Skeleton Doctors in Mongrel and United Cities), witness crimes against them, answer their alarms, and neighbouring shops treat goods stolen from them as local. In the game, guards ignore them and neighbouring shops fence their goods at 100% chance."
+msgstr "Stadtwachen verteidigen nicht-feindliche ansässige Läden anderer Fraktionen (wie Skelett-Ärzte in Mongrel und den Vereinigten Städten), melden Verbrechen an ihnen, reagieren auf ihre Alarme, und benachbarte Läden behandeln dort gestohlene Waren als lokal. Im Spiel ignorieren Wachen sie, und benachbarte Läden nehmen ihre gestohlenen Waren mit 100% Chance an."
+
+msgid "Permanent"
+msgstr "Dauerhaft"
+
+msgid "Perm"
+msgstr "Dauer."
+
+msgid "storage full"
+msgstr "Lager voll"
+
+msgid "Cycle"
+msgstr "Wechseln"
+
+msgid "Buy all"
+msgstr "Alle kaufen"
+
+msgid "Buy x{1}"
+msgstr "Kaufen x{1}"
+
+msgid "Sell all"
+msgstr "Alle verkaufen"
+
+msgid "Sell x{1}"
+msgstr "Verkaufen x{1}"
+
+msgid "Trade all available units per click."
+msgstr "Alle verfügbaren Einheiten pro Klick handeln."
+
+msgid "Trade up to {1} units per click."
+msgstr "Bis zu {1} Einheiten pro Klick handeln."
+
+msgid "Use each item's default game value when setting sell prices or buy orders."
+msgstr "Beim Festlegen von Verkaufspreisen oder Kaufaufträgen den Standardwert jedes Gegenstands verwenden."
+
+msgid "Keep this buy order open continuously until storage is full or funds run out."
+msgstr "Diesen Kaufauftrag dauerhaft offen halten, bis das Lager voll ist oder das Geld ausgeht."
+
+msgid "Post a permanent buy order for {1} ({2}) at c.{3} each."
+msgstr "Einen dauerhaften Kaufauftrag für {1} ({2}) zu je c.{3} einstellen."
+
+msgid "Post a permanent buy order for {1} at c.{2} each."
+msgstr "Einen dauerhaften Kaufauftrag für {1} zu je c.{2} einstellen."
+
+msgid "Search items in storage..."
+msgstr "Gegenstände im Lager suchen..."
+
+msgid "Count grade"
+msgstr "Qualität zählen"
+
+msgid "Man Counter"
+msgstr "Tresen besetzen"

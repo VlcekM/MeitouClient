@@ -1,11 +1,14 @@
+using System.Globalization;
 using System.Runtime.InteropServices;
+using Meitou.Simulation.Items;
+using Meitou.Simulation.Trading;
 
 namespace Meitou.Simulation.Production;
 
 /// <summary>
 /// Stock held by machines in a settlement, including input sections, storage and finished output.
 /// </summary>
-sealed class CraftStock(IReadOnlyDictionary<string, int> previous)
+sealed class CraftStock(IReadOnlyDictionary<string, int> previous, IReadOnlyDictionary<string, int>? previousGraded = null)
 {
     /// <summary>
     /// Totals before capping, so removing units from a stack above the bill limit restores the correct quantity.
@@ -13,14 +16,29 @@ sealed class CraftStock(IReadOnlyDictionary<string, int> previous)
     readonly Dictionary<string, long> _counts = new(StringComparer.Ordinal);
 
     /// <summary>
+    /// Graded totals for weapons, armour, crossbows and limbs, keyed by <see cref="GradeKey"/>.
+    /// </summary>
+    readonly Dictionary<string, long> _gradedCounts = new(StringComparer.Ordinal);
+
+    /// <summary>
     /// Positive stacks in machine order. Slots, item quantities and the lists themselves can change between checks without a version bump.
     /// </summary>
     readonly List<(string Record, int Count)> _stacks = [];
 
     /// <summary>
+    /// Positive graded stacks in machine order.
+    /// </summary>
+    readonly List<(string Key, int Count)> _gradedStacks = [];
+
+    /// <summary>
     /// The next positive stack of this pass.
     /// </summary>
     int _seen;
+
+    /// <summary>
+    /// The next positive graded stack of this pass.
+    /// </summary>
+    int _seenGraded;
 
     /// <summary>
     /// A stack appeared, disappeared or changed record. Rebuild in first-occurrence order for the next published dictionary.
@@ -33,6 +51,16 @@ sealed class CraftStock(IReadOnlyDictionary<string, int> previous)
     bool _changed;
 
     /// <summary>
+    /// A graded stack appeared, disappeared or changed key.
+    /// </summary>
+    bool _rebuildGraded;
+
+    /// <summary>
+    /// A graded stack quantity changed.
+    /// </summary>
+    bool _changedGraded;
+
+    /// <summary>
     /// The machines in this settlement that can contribute stock, in registry order.
     /// </summary>
     internal List<Machine> Machines { get; } = [];
@@ -43,19 +71,32 @@ sealed class CraftStock(IReadOnlyDictionary<string, int> previous)
     internal IReadOnlyDictionary<string, int> Totals { get; private set; } = previous;
 
     /// <summary>
+    /// The last published graded totals, keyed by <see cref="GradeKey"/>, shared by the settlement's benches until a graded quantity changes.
+    /// </summary>
+    internal IReadOnlyDictionary<string, int> GradedTotals { get; private set; } = previousGraded ?? new Dictionary<string, int>();
+
+    /// <summary>
+    /// Key combining an item record id with its <see cref="ShopQuality"/> grade (<c>0..5</c>).
+    /// </summary>
+    internal static string GradeKey(string record, int grade) => record + "|" + grade.ToString(CultureInfo.InvariantCulture);
+
+    /// <summary>
     /// The slots and inventories counted by <see cref="AddMachine"/> are fixed at machine creation.
     /// </summary>
     internal static bool CanHoldStock(Machine machine) =>
         machine.Inputs.Length != 0 || machine.Output is not null || machine.Storage is not null || machine.Craft is not null;
 
     /// <summary>
-    /// Reads the current quantities and publishes a new dictionary only when they differ.
+    /// Reads the current quantities and publishes new dictionaries only when they differ.
     /// </summary>
     internal void Recount()
     {
         _seen = 0;
+        _seenGraded = 0;
         _rebuild = false;
         _changed = false;
+        _rebuildGraded = false;
+        _changedGraded = false;
 
         foreach (var machine in Machines) AddMachine(machine);
 
@@ -65,13 +106,29 @@ sealed class CraftStock(IReadOnlyDictionary<string, int> previous)
             _rebuild = true;
         }
 
+        if (_seenGraded < _gradedStacks.Count)
+        {
+            _gradedStacks.RemoveRange(_seenGraded, _gradedStacks.Count - _seenGraded);
+            _rebuildGraded = true;
+        }
+
         if (_rebuild) Rebuild();
-        if (SameCounts()) return;
+        if (!SameCounts(_counts, Totals, _rebuild, _changed))
+        {
+            var totals = new Dictionary<string, int>(_counts.Count, StringComparer.Ordinal);
+            foreach (var (item, count) in _counts) totals.Add(item, Capped(count));
 
-        var totals = new Dictionary<string, int>(_counts.Count, StringComparer.Ordinal);
-        foreach (var (item, count) in _counts) totals.Add(item, Capped(count));
+            Totals = totals;
+        }
 
-        Totals = totals;
+        if (_rebuildGraded) RebuildGraded();
+        if (!SameCounts(_gradedCounts, GradedTotals, _rebuildGraded, _changedGraded))
+        {
+            var graded = new Dictionary<string, int>(_gradedCounts.Count, StringComparer.Ordinal);
+            foreach (var (key, count) in _gradedCounts) graded.Add(key, Capped(count));
+
+            GradedTotals = graded;
+        }
     }
 
     /// <summary>
@@ -84,16 +141,25 @@ sealed class CraftStock(IReadOnlyDictionary<string, int> previous)
     }
 
     /// <summary>
-    /// Whether every positive quantity matches the previous count.
+    /// Rebuilds the graded counts from <see cref="_gradedStacks"/>.
     /// </summary>
-    bool SameCounts()
+    void RebuildGraded()
     {
-        if (_counts.Count != Totals.Count) return false;
-        if (!_rebuild && !_changed) return true;
+        _gradedCounts.Clear();
+        foreach (var (key, count) in _gradedStacks) CollectionsMarshal.GetValueRefOrAddDefault(_gradedCounts, key, out _) += count;
+    }
 
-        foreach (var (item, count) in _counts)
+    /// <summary>
+    /// Whether every positive quantity matches the previous published dictionary.
+    /// </summary>
+    static bool SameCounts(Dictionary<string, long> counts, IReadOnlyDictionary<string, int> published, bool rebuild, bool changed)
+    {
+        if (counts.Count != published.Count) return false;
+        if (!rebuild && !changed) return true;
+
+        foreach (var (item, count) in counts)
         {
-            if (Totals.GetValueOrDefault(item) != Capped(count)) return false;
+            if (published.GetValueOrDefault(item) != Capped(count)) return false;
         }
 
         return true;
@@ -114,13 +180,25 @@ sealed class CraftStock(IReadOnlyDictionary<string, int> previous)
 
         if (machine.Storage is { } storage)
         {
-            foreach (var item in storage.Items) Add(item.Record, item.Quantity);
+            foreach (var item in storage.Items) AddItem(item);
         }
 
         if (machine.Craft is { } craft)
         {
-            foreach (var item in craft.Done) Add(item.Record, item.Quantity);
+            foreach (var item in craft.Done) AddItem(item);
         }
+    }
+
+    /// <summary>
+    /// Counts an inventory or finished item toward both total record stock and, for graded gear, its broad quality grade.
+    /// </summary>
+    void AddItem(ItemInstance item)
+    {
+        Add(item.Record, item.Quantity);
+        if (item.Quantity <= 0 || item.Record.Length == 0 || !ShopQuality.HasQuality(item.Type)) return;
+
+        int grade = ShopQuality.GradeOf(item.Type, item.GearLevel);
+        if (grade >= 0) AddGraded(GradeKey(item.Record, grade), item.Quantity);
     }
 
     /// <summary>
@@ -148,6 +226,31 @@ sealed class CraftStock(IReadOnlyDictionary<string, int> previous)
 
         CollectionsMarshal.GetValueRefOrNullRef(_counts, record) += count - old.Count;
         _changed = true;
+    }
+
+    /// <summary>
+    /// Tracks graded gear stacks with the same stability optimization as <see cref="Add"/>.
+    /// </summary>
+    void AddGraded(string key, int count)
+    {
+        int index = _seenGraded++;
+        if (index == _gradedStacks.Count)
+        {
+            _gradedStacks.Add((key, count));
+            _rebuildGraded = true;
+            return;
+        }
+
+        var old = _gradedStacks[index];
+        bool same = old.Key == key;
+        if (same && old.Count == count) return;
+
+        _gradedStacks[index] = (key, count);
+        if (!same) _rebuildGraded = true;
+        if (_rebuildGraded) return;
+
+        CollectionsMarshal.GetValueRefOrNullRef(_gradedCounts, key) += count - old.Count;
+        _changedGraded = true;
     }
 
     /// <summary>

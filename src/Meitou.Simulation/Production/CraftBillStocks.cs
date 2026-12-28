@@ -110,7 +110,7 @@ sealed class CraftBillStocks(ProductionSystem production)
             var key = SettlementOf(world, machine);
             if (!_groups.TryGetValue(key, out var stock))
             {
-                stock = _previous.GetValueOrDefault(key) ?? new CraftStock(machine.Craft!.BillStock);
+                stock = _previous.GetValueOrDefault(key) ?? new CraftStock(machine.Craft!.BillStock, machine.Craft.GradedBillStock);
                 stock.Machines.Clear();
                 _groups.Add(key, stock);
                 _jobs.Add(stock);

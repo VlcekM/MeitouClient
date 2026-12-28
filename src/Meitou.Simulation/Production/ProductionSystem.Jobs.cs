@@ -1352,6 +1352,8 @@ public sealed partial class ProductionSystem
                 ? Nothing
                 : null;
         }
+        if (IsShopCounter(m))
+            return OperatorsOf(world, id) - (OperatesAt(cold, id, m) ? 1 : 0) >= 1 ? Nothing : null;
         if (!m.Data.Operable) return Nothing;
         if (Staffed(world, slot, site, id, m, cold)) return Stuck(JobStuckKind.InUse);
         if (!HasWorkingArm(cold)) return Stuck(JobStuckKind.NoArm);

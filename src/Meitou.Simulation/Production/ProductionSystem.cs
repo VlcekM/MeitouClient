@@ -734,7 +734,7 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
                             break;
                         }
 
-                        if (!(machine.Data.Operable || machine.Data.IsTraining || IsSeat(machine))) break;
+                        if (!(machine.Data.Operable || machine.Data.IsTraining || IsSeat(machine) || IsShopCounter(machine))) break;
                         var row = OperateRow(machine);
                         foreach (var id in world.Ordered(order, order.Characters))
                         {
@@ -893,7 +893,8 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
             return OrderCheck.Blocked(JobStuck.StateLine(StateType.MachineHasEmptyInputs));
         if (OperatesAt(cold, id, m)) return OrderCheck.Run;
         if (order.Row == TaskType.UseTurret ? !AbleToMan(cold) : !Able(cold)) return OrderCheck.Blocked();
-        if ((IsSeat(m) && !world.Furniture.IsSharedSeat(site.Record) && SeatOccupied(world, site)) || OperatorsOf(world, id) >= m.Data.MaxOperators
+        int maxOperators = IsShopCounter(m) ? 1 : m.Data.MaxOperators;
+        if ((IsSeat(m) && !world.Furniture.IsSharedSeat(site.Record) && SeatOccupied(world, site)) || OperatorsOf(world, id) >= maxOperators
             || !HasFurnitureSpot(world, slot, site, m))
             return OrderCheck.Blocked($"{world.ShownName("place", site.Record, site.Name)} is already in use.", posted: true);
         return Unpowered(world, order, site, m) ? OrderCheck.Blocked(Loc.Tr("It needs electricity.")) : OrderCheck.Run;
@@ -997,6 +998,7 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
         }
 
         if (_naturalBounds.ContainsKey(site.Id)) return RockGoal(world.Walkability, site.Position, from);
+        if (IsShopCounter(m)) return ShopCounterPose(world, site).Position;
 
         float limit = SiteReach.HeightLimit(world.Fixtures.DoorsByBuilding[site.Id].Any(), SiteReach.InBuilding(site));
         if (UseNodeMarker(world, site, from, limit) is { } node) return node;
@@ -1362,8 +1364,63 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
         // where the original's iron miner arrives by that use range (50, doubled once stopped).
         if (_naturalBounds.TryGetValue(site.Id, out var rock))
             return SiteReach.Within(n, rock.Gap(n.Position), RockReach) || AtRockWalkEnd(n, site);
+        if (IsShopCounter(m)) return AtShopCounter(world, slot, in n, site);
 
         return AtMachine(world, n, site, m, slot);
+    }
+
+    /// <summary>
+    /// Standing offset (world units) behind a player shop counter (<c>3469-otto.mod</c>, verified against <c>interiors.level</c>
+    /// <c>Node Shopkeeper</c> placements on the local <c>-Z</c> side while customer stools stand on <c>+Z</c>).
+    /// </summary>
+    const float ShopCounterClerkOffset = 9.0f;
+
+    /// <summary>
+    /// Stopped arrival tolerance (world units) when a character finishes walking to a shop counter's clerk spot.
+    /// </summary>
+    const float ShopCounterStoppedReach = 4.5f;
+
+    /// <summary>
+    /// Whether <paramref name="m"/> is a shop counter (<see cref="TownBuildings.ShopFunction"/>).
+    /// </summary>
+    static bool IsShopCounter(Machine m) => m.Data.Function == Meitou.Data.World.TownBuildings.ShopFunction;
+
+    /// <summary>
+    /// Standing position and outward facing yaw for a character manning shop counter <paramref name="site"/>: prefers the rear (<c>-Z</c>) side
+    /// facing <c>+Z</c>, falling back to the <c>+Z</c> side facing <c>-Z</c> when the rear side is off the walkable floor (e.g. flush against a wall).
+    /// </summary>
+    static (Vector3 Position, float Yaw) ShopCounterPose(World world, BuildSite site)
+    {
+        var q = site.Rotation.LengthSquared() > 1e-6f ? Quaternion.Normalize(site.Rotation) : Quaternion.Identity;
+        float forwardYaw = Meitou.Data.World.TownBuildings.YawOf(site.Rotation);
+        float limit = SiteReach.HeightLimit(door: false, SiteReach.InBuilding(site));
+
+        var backRaw = site.Position + Vector3.Transform(new Vector3(0f, 0f, -ShopCounterClerkOffset), q);
+        if (SiteReach.OnFloor(world.Walkability, backRaw.X, backRaw.Z, site.Position.Y, limit, out float backY))
+            return (new Vector3(backRaw.X, backY, backRaw.Z), forwardYaw);
+
+        var frontRaw = site.Position + Vector3.Transform(new Vector3(0f, 0f, ShopCounterClerkOffset), q);
+        if (SiteReach.OnFloor(world.Walkability, frontRaw.X, frontRaw.Z, site.Position.Y, limit, out float frontY))
+            return (new Vector3(frontRaw.X, frontY, frontRaw.Z), MathF.IEEERemainder(forwardYaw + MathF.PI, MathF.Tau));
+
+        return (new Vector3(backRaw.X, SpotHeight(world, site, backRaw), backRaw.Z), forwardYaw);
+    }
+
+    /// <summary>
+    /// Whether operator <paramref name="n"/> stands at shop counter <paramref name="site"/>'s clerk spot on the right floor and in the same room.
+    /// </summary>
+    static bool AtShopCounter(World world, int slot, in CharacterHot n, BuildSite site)
+    {
+        var (spot, _) = ShopCounterPose(world, site);
+        bool onFloor = (SiteReach.OutdoorGround(site) && (slot < 0 || world.Sight.Outdoors(slot)))
+            || SiteReach.AtHeight(n, site, spot.Y, door: false);
+        if (!onFloor) return false;
+        if (SiteReach.InBuilding(site) && !InWorkRoom(world, site, n.Position, spot)) return false;
+
+        float gap = Gap(n.Position, spot);
+        if (gap <= DirectSpotReach) return true;
+
+        return (n.Flags & (ushort)MoveFlags.OnItsWay) == 0 && gap <= ShopCounterStoppedReach;
     }
 
     /// <summary>
@@ -2277,9 +2334,26 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
             return true;
         }
 
-        // A chair or throne (an order or an implicit job): sat on, no work; its stat used trains as at any machine (mods' gym seats).
+        // A chair, throne, or shop counter: no machine work.
         if (!m.Data.Operable)
         {
+            if (IsShopCounter(m))
+            {
+                if (m.Operators >= 1)
+                {
+                    End(world, i);
+                    return true;
+                }
+
+                var (clerkPos, clerkYaw) = ShopCounterPose(world, site);
+                if (Gap(n.Position, clerkPos) <= DirectSpotReach) n.Position = clerkPos;
+                n.Velocity = default;
+                n.Yaw = clerkYaw;
+                cold.OperateToolHeld = false;
+                CountOperators(m, m.Operators + 1);
+                return true;
+            }
+
             if (IsSeat(m) && spot is null && SeatOccupied(world, site))
             {
                 End(world, i);

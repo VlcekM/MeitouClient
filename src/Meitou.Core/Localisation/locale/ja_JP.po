@@ -11663,6 +11663,9 @@ msgstr "模擬戦の返答待ち"
 msgid "Spar until knockout"
 msgstr "気絶するまで手合わせ"
 
+msgid "Sparring"
+msgstr "手合わせ"
+
 msgid "{1} vs. {2}"
 msgstr "{1} 対 {2}"
 
@@ -16721,6 +16724,22 @@ msgstr "古いバージョンをアンインストール中..."
 msgid "Uninstalled versions: {1}."
 msgstr "アンインストールしたバージョン数：{1}。"
 
+
+msgid "Assets"
+msgstr "資産"
+
+msgid "All technologies"
+msgstr "すべてのテクノロジー"
+
+msgid "{1} new"
+msgstr "新規 {1}件"
+
+msgid "No offerable technologies."
+msgstr "提示できるテクノロジーがありません。"
+
+msgid "No technologies match your search."
+msgstr "検索に一致するテクノロジーがありません。"
+
 msgid "Town guards protect resident shops"
 msgstr "街の衛兵が常駐店舗を保護"
 
@@ -16984,3 +17003,54 @@ msgstr "/titles で新しい称号を選べます。"
 
 msgid "/granttitle or /revoketitle <veteran|distinguished-veteran> <player>"
 msgstr "/granttitle または /revoketitle <veteran|distinguished-veteran> <プレイヤー>"
+
+msgid "Permanent"
+msgstr "常設"
+
+msgid "Perm"
+msgstr "常設"
+
+msgid "storage full"
+msgstr "保管庫満杯"
+
+msgid "Cycle"
+msgstr "切替"
+
+msgid "Buy all"
+msgstr "すべて購入"
+
+msgid "Buy x{1}"
+msgstr "購入 x{1}"
+
+msgid "Sell all"
+msgstr "すべて売却"
+
+msgid "Sell x{1}"
+msgstr "売却 x{1}"
+
+msgid "Trade all available units per click."
+msgstr "クリックごとに取引可能な全数量を売買します。"
+
+msgid "Trade up to {1} units per click."
+msgstr "クリックごとに最大 {1} 個まで売買します。"
+
+msgid "Use each item's default game value when setting sell prices or buy orders."
+msgstr "販売価格や買取注文を設定する際、各アイテムの標準価値を使用します。"
+
+msgid "Keep this buy order open continuously until storage is full or funds run out."
+msgstr "保管庫がいっぱいになるか資金が尽きるまで、この買取注文を継続的に有効にします。"
+
+msgid "Post a permanent buy order for {1} ({2}) at c.{3} each."
+msgstr "{1} ({2}) の常設買取注文を単価 c.{3} で掲載します。"
+
+msgid "Post a permanent buy order for {1} at c.{2} each."
+msgstr "{1} の常設買取注文を単価 c.{2} で掲載します。"
+
+msgid "Search items in storage..."
+msgstr "保管中のアイテムを検索..."
+
+msgid "Count grade"
+msgstr "対象等級"
+
+msgid "Man Counter"
+msgstr "カウンターに立つ"

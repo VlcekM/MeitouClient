@@ -1731,11 +1731,13 @@ deal state (offered, negotiating, waiting for partner, partner accepted), and an
 `ExchangeWindow` in the faithful UI). A deal the other faction opens chimes once ([audio](audio.md#interface)). Opening it shows a standalone floating trade window (`MeitouExchangeWindow` / `OverviewExchangePanel`
 in the Meitou UI, `ExchangeWindow` / `ExchangePanel` in the faithful UI), keeping the Clan tab free. Closing the window hides it locally
 without cancelling the deal so the notification widget can reopen it. The left
-column sets offered cats and groups available characters and items (one unit per click). Only owners and leaders can offer houses,
-plots or outposts and approve giving them away. Any member can accept incoming property. The right column lists each
+column sets offered cats and groups available characters, items (one unit per click), properties, and completed technologies unknown to the partner
+(either specific technologies or All technologies, searchable in the Meitou UI). Only owners and leaders can offer houses,
+plots, outposts, or technologies and approve giving them away. Any member can accept incoming property or technologies. Settled technologies merge
+into the recipient faction's `ResearchState` (`ResearchState.Merge`) while the offering faction keeps its own research. The right column lists each
 faction's contributions and readiness, with Remove, Decline and Accept controls. Accept toggles readiness and each change clears both
-approvals. Settlement rechecks both signers' authority, squad control for outgoing items, balances, property fingerprints, faction
-limits and ownership. Both offers leave inventory before placement, so a backpack being traded away cannot receive goods.
+approvals. Settlement rechecks both signers' authority, squad control for outgoing items, balances, property fingerprints, offered technologies,
+faction limits and ownership. Both offers leave inventory before placement, so a backpack being traded away cannot receive goods.
 Each stack goes to the first eligible character in range with room (selection, active squad, then faction), excluding outgoing members;
 if no grid has room, a single unit equips into a free matching equipment or bag slot (`InventoryCommands.AddOrEquip`).
 If any stack fails, both inventories are restored before money, members or property change hands.
@@ -1744,15 +1746,22 @@ sellable item (including the owner's list, grouped per record and grade tier), a
 its inventory cell shows (`ExchangeRow.Item`, `ExchangeTerm.Item`), in both UI styles.
 
 Select or right-click a completed indoor Shop Counter to trade (hovering shows the `talk` pointer with or without a selection, quick right-click
-opens its trade menu, and holding right-click still offers `Trade`, `Inventory`, and own `Dismantle`); owners can open their counter in both
+opens its trade menu, Shift+right-click on an owned counter with characters selected assigns an `OperateMachinery` job to stand behind the counter
+facing outward, and holding right-click offers `Trade`, own `Man Counter`, `Inventory`, and own `Dismantle`; **Verified** against `interiors.level`
+`Node Shopkeeper` placements on `3469-otto.mod`, the keeper stands 9 units behind the counter on its local `-Z` side facing `+Z`, falling back to `+Z`
+when `-Z` is off the walkable floor). Owners can open their counter in both
 singleplayer (for townsfolk sales and custom prices) and multiplayer (for player trading as well). The faction's owner and leaders enable it,
 toggle `Sell to townsfolk` (off by default), and set per-item, per-quality sale prices (exact quality wins, then highest matching minimum grade,
-then any-quality fallback; the quality picker defaults to `Exact only` and toggles to `or higher`) and buy limits from sample goods in the counter,
-selected inventories, or the all-items catalog; active sale prices
+then any-quality fallback; the quality picker defaults to `Exact only` and toggles to `or higher`, and a `Default` toggle prices each item at its
+default game value via `Market.UnitValue` / `ShopQuality.DefaultValue`) and buy limits — or `Permanent` buy orders that stay open without
+decrementing until storage is full or funds run out (`SavedShopOrder.Permanent`, paused on the Market and customer views when linked storages have no
+room via `Counter.HasSpaceFor`) — from sample goods in the counter and selected inventories (searchable and grouped by `MarketCategory` in the Meitou
+UI) or the all-items catalog; active sale prices
 (each counting the stocked units that resolve to it) and buy orders are listed in the right column with Clear / Remove actions, sorted A-Z by item name
 and highest quality first (as are the owner's item list and customer rows). Zero stops a listing. When `Sell to townsfolk` is enabled, NPC shoppers
 (`NpcTrade`) buy from the counter and its linked shop-stock storages and pay the counter's custom quality-specific sale price (falling back to the
-built-in market price when unpriced). Customers in reach buy or sell one unit per click, including at closed outposts: the first selected
+built-in market price when unpriced). Customers in reach buy or sell one or multiple units per click (`1`, `5`, `10`, or `All`, via `ExchangeCommand.Count`
+in `Counter.Fill`), including at closed outposts: the first selected
 character with an open inventory in [trading range](game/economy.md#trading-range) of the counter (40 of its footprint or 60 of its position, as an
 item moved by hand in or out of another faction's building) that holds the item in its inventory or worn backpack
 (`Counter.CarriedGoods`, selling) or has room for it (buying, falling back to a free matching equipment or bag slot via
@@ -1760,13 +1769,14 @@ item moved by hand in or out of another faction's building) that holds the item 
 trades nothing posts the customer's faction a message saying why (`Counter.Terms`, `Counter.Hand`, `Exchange.Apply`): the shop is closed; the
 offer is no longer open (the menu, price or order changed since it was shown, the counter sold out, or no one in reach holds the item); the
 buyer or shopkeeper can't afford it; no character selected; it is too far away; or no room. A click from a menu
-that an earlier click just replaced trades the same offer at the same terms in the new menu, so quick clicks each trade a unit or get the same
+that an earlier click just replaced trades the same offer at the same terms in the new menu, so quick clicks each trade or get the same
 refusal (`Exchange.Panel.Finds`, #3660).
 The counter holds stock and deliveries. The faction treasury pays and receives cats.
 The counter's Trade switch, Sell to townsfolk setting, sale prices and buy orders are saved with the game (`Exchange.Snapshot`, `counters` of the
 [house market sidecar](formats/save.md#house-market)) and end when its building changes hands; barter offers last for the current world session.
 [Server option](launch-options.md) `--no-player-shops` disables counter transactions between players. The trade window of a counter is titled
-with its shop's name (`PlayerShops.NameOf`): the building's custom name, which its owner sets with the building panel's Rename, else its name.
+with its shop's name (`PlayerShops.NameOf`): the building's custom name, which its owner sets with the building panel's Rename, else its name;
+each `MarketOrderEntry` also carries `ShopName` so multi-shop outposts and towns identify which building holds each listing.
 
 #### Player shops in town
 
@@ -1823,7 +1833,10 @@ into the building (#2687). Stationhouse has no other spot of that family, so the
 family the building has a spot for (No sign first): a grid at the screen's top right in the Meitou UI (hovering a cell hangs that sign meanwhile), a non-modal list window there in the faithful one.
 **Verified** (base game and installed mods, 2026-12-14, by listing `interiors.level`): the player-buildable houses with doors (`Outpost s-I` to `s-V`,
 Old House, Moor Tower, Watchtower and the Swamp ones but Swamp Store) and 28 town house types have signs in their exterior layouts; Broken Watchtower
-and Swamp Store have none. `WorldSnapshot.ShopSigns` publishes each building's spots and sign; the renderer hangs a chosen sign at its family's spot as
+and Swamp Store have none. Because wall brackets (`data/buildings/signs`) and banners (`furniture/new_furniture01`) share the same outward +X
+orientation, any building with a wall bracket spot and no banner spot (including `Swamp House` and `Swamp Shack`) also shares that spot for banners,
+and `Swamp Store` (`5237-D-TwoStorey.mod`) uses fallback spots beside and above its front doorframe (`Rebel_H_DOORFRAME.mesh`, Z = +60.7, **Verified**
+against `RebelStore_LightNode013`/`014`). `WorldSnapshot.ShopSigns` publishes each building's spots and sign; the renderer hangs a chosen sign at its family's spot as
 a runtime placement keyed `<building>/shop sign`, kept out of the navmesh, so the Highlight key lights it as it does the towns' signs. It keeps its
 spot's layout floor (`floornum`; Outpost s-III's Bar Sign spot is on floor 2), so the floor view hides it above the viewed floor as it hides a
 town's layout sign (#2524); floor 0 is never hidden.

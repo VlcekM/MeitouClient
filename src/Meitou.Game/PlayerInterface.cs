@@ -2051,6 +2051,8 @@ sealed partial class PlayerInterface(ClientSession session, Func<float, float, f
         }
 
         if (!IsViewers(c) && PointerPanel.Hostile(c)) return HostileQuickOrder(c, selection, lead, doer, loot, animalsOnly, sneak);
+        if (!IsViewers(c) && !down && Ui.CarryOfferBanner.ActiveSparFighter(Session.CurrentSnapshot, selection, id) is { } sparFighter)
+            return ("attk", id, AttackClick(c, [sparFighter], lead, tick));
         if (animalsOnly) return null;
         if (IsViewers(c))
         {

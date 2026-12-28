@@ -699,6 +699,8 @@ sealed class ContextMenuWindow(PlayerInterface player)
             || !fighter.CarriedBy.IsNone)
             return null;
 
+        if (CarryOfferBanner.IsSparring(snapshot, fighter.Id) || CarryOfferBanner.IsSparring(snapshot, target.Id)) return null;
+
         if (player.CarryOffers.OutgoingFor(snapshot, target.Id, sparring: true) is { } open && open.Carrier == fighter.Id)
             return (Loc.Mark("Withdraw offer"), () => player.CarryOffers.Decline(open));
 

@@ -237,6 +237,7 @@ sealed class MachineViewCache
     {
         Number(craft.QueueRevision);
         Ref(craft.BillStock);
+        Ref(craft.GradedBillStock);
         Number(craft.Queue.Count);
         foreach (var job in craft.Queue)
         {

@@ -217,14 +217,26 @@ internal sealed class ShopSigns
     const float MirrorTolerance = 0.1f;
 
     /// <summary>
+    /// Sign families sharing the wall-bracket outward +X mounting orientation (<see cref="SignFamilies"/>).
+    /// </summary>
+    const string WallSignsFamily = "data/buildings/signs", BannersFamily = "data/buildings/furniture/new_furniture01",
+        SignboardsFamily = "data/buildings/misc";
+
+    /// <summary>
+    /// Swamp Store (<c>5237-D-TwoStorey.mod</c>), the only enclosed Swamp building with no exterior layouts in <c>interiors.level</c>.
+    /// </summary>
+    const string SwampStoreId = "5237-D-TwoStorey.mod";
+
+    /// <summary>
     /// A shop building as its sign spot needs it: its record, where it stands and how it is turned, and the exterior layout it shows ("" none).
     /// </summary>
     readonly record struct Frame(GameRecord Record, Vector3 Position, Quaternion Rotation, string Layout);
 
     /// <summary>
     /// Where the building hangs a sign of each family: per family, the first sign of its exterior layouts (by layout name) whose place no sign of
-    /// the layout it shows takes, else the first, turned out of the building when it faces both ways (<see cref="Outward"/>). Empty when no
-    /// exterior layout of it has a sign with a mesh.
+    /// the layout it shows takes, else the first, turned out of the building when it faces both ways (<see cref="Outward"/>). Buildings with a wall
+    /// bracket spot and no banner spot also share that spot for banners (both reach outward along +X); Swamp Store, which has no exterior layouts,
+    /// uses verified spots beside and above its front doorframe.
     /// </summary>
     static List<ShopSignSpot> Spots(GameDatabase db, BuildingLayouts layouts, ISightSource? sight, Frame frame)
     {
@@ -240,15 +252,49 @@ internal sealed class ShopSigns
             else if (held.Free is null && free) byFamily[family] = held with { Free = item };
         }
 
-        var spots = new List<ShopSignSpot>(byFamily.Count);
+        var spots = new List<ShopSignSpot>(byFamily.Count + 1);
+        ShopSignSpot? wallSpot = null;
         foreach (var (family, (first, free)) in byFamily)
         {
             var item = Outward(sight, free ?? first);
             var (at, rotation) = BuildingLayouts.Place(frame.Position, frame.Rotation, item);
-            spots.Add(new(family, at, rotation) { Floor = item.Floor });
+            var spot = new ShopSignSpot(family, at, rotation) { Floor = item.Floor };
+            spots.Add(spot);
+            if (family == WallSignsFamily) wallSpot = spot;
         }
 
+        if (wallSpot is not null && !byFamily.ContainsKey(BannersFamily))
+            spots.Add(wallSpot with { Family = BannersFamily });
+
+        if (spots.Count == 0 && frame.Record.StringId == SwampStoreId) AddSwampStoreSpots(frame, spots);
+
         return spots;
+    }
+
+    /// <summary>
+    /// Fallback sign spots for Swamp Store (<c>5237-D-TwoStorey.mod</c>), verified against <c>Rebel_H_DOORFRAME.mesh</c> (front face at Z = +60.4,
+    /// X in [-16.6, +26.1]) and <c>RebelStore_LightNode013</c> / <c>014</c> at (31.5, 41.1, 60.7) and (6.2, 54.1, 60.7).
+    /// </summary>
+    static void AddSwampStoreSpots(Frame frame, List<ShopSignSpot> spots)
+    {
+        var bracketRot = Quaternion.CreateFromAxisAngle(Vector3.UnitY, -MathF.PI * 0.5f);
+        var (wallAt, wallRot) = PlaceLocal(frame, new(31.5f, 40f, 60.7f), bracketRot);
+        spots.Add(new(WallSignsFamily, wallAt, wallRot));
+        spots.Add(new(BannersFamily, wallAt, wallRot));
+
+        var (boardAt, boardRot) = PlaceLocal(frame, new(6.2f, 47f, 60.7f), Quaternion.Identity);
+        spots.Add(new(SignboardsFamily, boardAt, boardRot));
+    }
+
+    /// <summary>
+    /// Transforms a building-local spot (<paramref name="localPos"/>, <paramref name="localRot"/>) into world space using <paramref name="frame"/>.
+    /// </summary>
+    static (Vector3 Position, Quaternion Rotation) PlaceLocal(Frame frame, Vector3 localPos, Quaternion localRot)
+    {
+        var q = frame.Rotation.LengthSquared() > 1e-6f ? Quaternion.Normalize(frame.Rotation) : Quaternion.Identity;
+        var pos = frame.Position + Vector3.Transform(localPos, q);
+        var rot = Quaternion.Normalize(q * localRot);
+        return (pos, rot);
     }
 
     /// <summary>

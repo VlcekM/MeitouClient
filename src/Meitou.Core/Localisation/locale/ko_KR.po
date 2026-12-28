@@ -11663,6 +11663,9 @@ msgstr "대련 신청 중"
 msgid "Spar until knockout"
 msgstr "기절할 때까지 대련"
 
+msgid "Sparring"
+msgstr "대련"
+
 msgid "{1} vs. {2}"
 msgstr "{1} 대 {2}"
 
@@ -16721,6 +16724,22 @@ msgstr "이전 버전을 제거하는 중..."
 msgid "Uninstalled versions: {1}."
 msgstr "제거한 버전 수: {1}."
 
+
+msgid "Assets"
+msgstr "자산"
+
+msgid "All technologies"
+msgstr "모든 기술"
+
+msgid "{1} new"
+msgstr "신규 {1}개"
+
+msgid "No offerable technologies."
+msgstr "제안할 수 있는 기술이 없습니다."
+
+msgid "No technologies match your search."
+msgstr "검색과 일치하는 기술이 없습니다."
+
 msgid "Town guards protect resident shops"
 msgstr "마을 경비병이 입주 상점 보호"
 
@@ -16984,3 +17003,54 @@ msgstr "/titles에서 새 칭호를 선택할 수 있습니다."
 
 msgid "/granttitle or /revoketitle <veteran|distinguished-veteran> <player>"
 msgstr "/granttitle 또는 /revoketitle <veteran|distinguished-veteran> <플레이어>"
+
+msgid "Permanent"
+msgstr "상시"
+
+msgid "Perm"
+msgstr "상시"
+
+msgid "storage full"
+msgstr "보관함 가득 참"
+
+msgid "Cycle"
+msgstr "변경"
+
+msgid "Buy all"
+msgstr "모두 구매"
+
+msgid "Buy x{1}"
+msgstr "구매 x{1}"
+
+msgid "Sell all"
+msgstr "모두 판매"
+
+msgid "Sell x{1}"
+msgstr "판매 x{1}"
+
+msgid "Trade all available units per click."
+msgstr "클릭당 거래 가능한 모든 수량을 거래합니다."
+
+msgid "Trade up to {1} units per click."
+msgstr "클릭당 최대 {1}개까지 거래합니다."
+
+msgid "Use each item's default game value when setting sell prices or buy orders."
+msgstr "판매 가격이나 구매 주문을 설정할 때 각 아이템의 기본 게임 가치를 사용합니다."
+
+msgid "Keep this buy order open continuously until storage is full or funds run out."
+msgstr "보관함이 가득 차거나 자금이 바닥날 때까지 이 구매 주문을 계속 유지합니다."
+
+msgid "Post a permanent buy order for {1} ({2}) at c.{3} each."
+msgstr "{1} ({2}) 상시 구매 주문을 개당 c.{3}에 등록합니다."
+
+msgid "Post a permanent buy order for {1} at c.{2} each."
+msgstr "{1} 상시 구매 주문을 개당 c.{2}에 등록합니다."
+
+msgid "Search items in storage..."
+msgstr "보관 중인 아이템 검색..."
+
+msgid "Count grade"
+msgstr "집계 등급"
+
+msgid "Man Counter"
+msgstr "카운터 지키기"

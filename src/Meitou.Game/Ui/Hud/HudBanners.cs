@@ -985,7 +985,7 @@ internal sealed class HudBanners
     {
         var snap = player.Session.CurrentSnapshot;
         if (_dismissedCarryOffers.Count > 0) _dismissedCarryOffers.RemoveWhere(k => k.Expires <= snap.Tick);
-        if (_announcedCarryOffers.Count > 0) _announcedCarryOffers.RemoveWhere(k => k.Expires <= snap.Tick);
+        CarryOfferBanner.PruneAnnounced(snap, _announcedCarryOffers);
 
         int shown = 0;
         foreach (var offer in player.CarryOffers.Visible(snap))
@@ -1010,7 +1010,7 @@ internal sealed class HudBanners
     {
         var (title, detail) = player.CarryOffers.Describe(snap, offer);
         var (action, canDecline) = CarryOfferBanner.Actions(snap, offer);
-        var banner = new OfferBanner(title, detail, action, canDecline, player.CarryOffers.Remaining(snap, offer));
+        var banner = new OfferBanner(title, detail, action, canDecline, player.CarryOffers.Remaining(snap, offer), Closeable: !offer.IsActiveSpar());
         var (press, nextY) = DrawOfferBanner(canvas, banner, CarryOfferScope, index, centerX, cursorY, viewportW, s, avoid);
 
         if (press == OfferPress.Close) _dismissedCarryOffers.Add((offer.Carrier, offer.Target, offer.Expires, offer.Sparring));

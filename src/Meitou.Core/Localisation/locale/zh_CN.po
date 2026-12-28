@@ -12473,6 +12473,9 @@ msgstr "等待切磋回应"
 msgid "Spar until knockout"
 msgstr "切磋至一方昏迷"
 
+msgid "Sparring"
+msgstr "切磋"
+
 msgid "{1} vs. {2}"
 msgstr "{1} 对阵 {2}"
 
@@ -17519,6 +17522,22 @@ msgstr "正在卸载旧版本..."
 msgid "Uninstalled versions: {1}."
 msgstr "已卸载版本数：{1}。"
 
+
+msgid "Assets"
+msgstr "资产"
+
+msgid "All technologies"
+msgstr "所有科技"
+
+msgid "{1} new"
+msgstr "{1} 项新科技"
+
+msgid "No offerable technologies."
+msgstr "没有可提供的科技。"
+
+msgid "No technologies match your search."
+msgstr "没有符合搜索条件的科技。"
+
 msgid "Town guards protect resident shops"
 msgstr "城镇守卫保护常驻商店"
 
@@ -17782,3 +17801,54 @@ msgstr "可在 /titles 中选择新头衔。"
 
 msgid "/granttitle or /revoketitle <veteran|distinguished-veteran> <player>"
 msgstr "/granttitle 或 /revoketitle <veteran|distinguished-veteran> <玩家>"
+
+msgid "Permanent"
+msgstr "长期"
+
+msgid "Perm"
+msgstr "长期"
+
+msgid "storage full"
+msgstr "仓储已满"
+
+msgid "Cycle"
+msgstr "切换"
+
+msgid "Buy all"
+msgstr "全部购买"
+
+msgid "Buy x{1}"
+msgstr "购买 x{1}"
+
+msgid "Sell all"
+msgstr "全部出售"
+
+msgid "Sell x{1}"
+msgstr "出售 x{1}"
+
+msgid "Trade all available units per click."
+msgstr "每次点击交易全部可用数量。"
+
+msgid "Trade up to {1} units per click."
+msgstr "每次点击最多交易 {1} 件。"
+
+msgid "Use each item's default game value when setting sell prices or buy orders."
+msgstr "设置售价或收购单时，使用每件物品的默认游戏价值。"
+
+msgid "Keep this buy order open continuously until storage is full or funds run out."
+msgstr "持续保持此收购单开启，直到仓储已满或资金耗尽。"
+
+msgid "Post a permanent buy order for {1} ({2}) at c.{3} each."
+msgstr "以每件 c.{3} 发布 {1} ({2}) 的长期收购单。"
+
+msgid "Post a permanent buy order for {1} at c.{2} each."
+msgstr "以每件 c.{2} 发布 {1} 的长期收购单。"
+
+msgid "Search items in storage..."
+msgstr "搜索库存物品..."
+
+msgid "Count grade"
+msgstr "计入品级"
+
+msgid "Man Counter"
+msgstr "看守柜台"

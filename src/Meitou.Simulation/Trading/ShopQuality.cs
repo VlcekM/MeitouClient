@@ -1,4 +1,6 @@
+using Meitou.Data;
 using Meitou.Data.Fcs;
+using Meitou.Data.Gameplay.Economy;
 using Meitou.Simulation.Combat;
 using Meitou.Simulation.Items;
 
@@ -10,6 +12,15 @@ namespace Meitou.Simulation.Trading;
 /// </summary>
 public static class ShopQuality
 {
+    /// <summary>
+    /// Representative weapon model levels for grades <c>0..5</c> (<see cref="WeaponGrade"/>), used when estimating default item value from a grade.
+    /// </summary>
+    static readonly int[] WeaponGradeLevels = [10, 25, 43, 58, 73, 90];
+
+    /// <summary>
+    /// Default quality tier (Standard / Catun) used when computing a graded item's default value for <see cref="Any"/>.
+    /// </summary>
+    const int DefaultValueGrade = 2;
     /// <summary>
     /// Sentinel grade meaning any item quality is accepted (no filter).
     /// </summary>
@@ -143,5 +154,28 @@ public static class ShopQuality
         string armour = Loc.Tr(ArmourTooltip.GradeNames[Math.Clamp((int)grade, 0, MaxGrade)]) + suffix;
         string weapon = WeaponGradeName(grade) + suffix;
         return armour + " / " + weapon;
+    }
+
+    /// <summary>
+    /// Computes the default game value in cats of <paramref name="record"/> at <paramref name="qualityGrade"/> (using Standard / Catun when
+    /// <paramref name="qualityGrade"/> is <see cref="Any"/> on graded gear), returning 0 when the record has no positive value.
+    /// </summary>
+    public static int DefaultValue(GameDatabase db, GameRecord record, sbyte qualityGrade) =>
+        DefaultValue(db, record, qualityGrade, PriceConstants.FromDatabase(db));
+
+    /// <summary>
+    /// Computes the default game value in cats of <paramref name="record"/> at <paramref name="qualityGrade"/> using cached
+    /// <paramref name="constants"/>.
+    /// </summary>
+    public static int DefaultValue(GameDatabase db, GameRecord record, sbyte qualityGrade, PriceConstants constants)
+    {
+        float quality = 0f;
+        if (HasQuality(record.Type))
+        {
+            int tier = qualityGrade >= 0 ? Math.Clamp((int)qualityGrade, 0, MaxGrade) : DefaultValueGrade;
+            quality = record.Type == FcsRecordType.Weapon ? WeaponGradeLevels[tier] : ArmourTooltip.GradeQualities[tier];
+        }
+
+        return Math.Max(0, ItemValue.Of(db, record, quality, applyCategoryMult: true, constants));
     }
 }

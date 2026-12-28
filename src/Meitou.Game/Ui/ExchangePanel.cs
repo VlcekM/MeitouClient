@@ -22,6 +22,21 @@ sealed class ExchangePanel(PlayerInterface player)
     int _count = 1;
 
     /// <summary>
+    /// Whether shop listings use each item's default game value instead of <see cref="_price"/>.
+    /// </summary>
+    bool _useDefaultPrice;
+
+    /// <summary>
+    /// Whether new buy orders stay open permanently until storage is full or funds run out.
+    /// </summary>
+    bool _permanentOrder;
+
+    /// <summary>
+    /// Bulk trade quantity selected in customer view (<c>0</c> trades all available units).
+    /// </summary>
+    int _tradeQty = 1;
+
+    /// <summary>
     /// Quality tier staged for the next Sell or Buy order click (<see cref="ShopQuality.Any"/> for any quality, or <c>0..5</c>).
     /// </summary>
     sbyte _qualityGrade = ShopQuality.Any;
@@ -55,6 +70,9 @@ sealed class ExchangePanel(PlayerInterface player)
         _page = 0;
         _terms = 0;
         _count = 1;
+        _useDefaultPrice = false;
+        _permanentOrder = false;
+        _tradeQty = 1;
         _qualityGrade = ShopQuality.Any;
         _exactQuality = true;
     }
@@ -113,6 +131,7 @@ sealed class ExchangePanel(PlayerInterface player)
         AppendGroup(list, view, ExchangeRowKind.OfferMember, Loc.Tr("Characters"));
         AppendGroup(list, view, ExchangeRowKind.OfferItem, Loc.Tr("Items"));
         AppendGroup(list, view, ExchangeRowKind.OfferProperty, Loc.Tr("Property"));
+        AppendGroup(list, view, ExchangeRowKind.OfferTech, Loc.Tr("Technology"));
         if (list.Count == 0) list.Add(new(Loc.Tr("Select characters to offer them or their items."), "", PlayerInterface.GreyColour));
 
         return list;
@@ -141,11 +160,18 @@ sealed class ExchangePanel(PlayerInterface player)
                 lines.Add(Button(Loc.Tr("Sell to townsfolk"), view.SellToTownsfolk ? Loc.Tr("Townsfolk: On") : Loc.Tr("Townsfolk: Off"),
                     view.Revision + ":" + townsfolkRow));
 
-            lines.Add(new("---" + Loc.Tr("Price") + ": c." + _price.ToString(CultureInfo.InvariantCulture) + "---", "", PlayerInterface.GreyColour));
+            string priceHeading = _useDefaultPrice
+                ? "---" + Loc.Tr("Price") + ": " + Loc.Tr("Default") + "---"
+                : "---" + Loc.Tr("Price") + ": c." + _price.ToString(CultureInfo.InvariantCulture) + "---";
+            lines.Add(new(priceHeading, "", PlayerInterface.GreyColour));
+            lines.Add(Button(Loc.Tr("Default"), _useDefaultPrice ? Loc.Tr("On") : Loc.Tr("Off"), "price:-1"));
             AddSteps(lines, "price");
 
-            lines.Add(new("---" + Loc.Tr("Quantity") + ": " + _count.ToString(CultureInfo.InvariantCulture) + "---", "",
-                PlayerInterface.GreyColour));
+            string qtyHeading = _permanentOrder
+                ? "---" + Loc.Tr("Quantity") + ": " + Loc.Tr("Permanent") + "---"
+                : "---" + Loc.Tr("Quantity") + ": " + _count.ToString(CultureInfo.InvariantCulture) + "---";
+            lines.Add(new(qtyHeading, "", PlayerInterface.GreyColour));
+            lines.Add(Button(Loc.Tr("Permanent"), _permanentOrder ? Loc.Tr("On") : Loc.Tr("Off"), "count:-1"));
             AddSteps(lines, "count");
 
             string qualLabel = ShopQuality.CombinedSelectorLabel(_qualityGrade, _exactQuality);
@@ -155,6 +181,11 @@ sealed class ExchangePanel(PlayerInterface player)
             lines.Add(Button("", "›", "qual:1"));
             if (_qualityGrade >= 0 && _qualityGrade < ShopQuality.MaxGrade)
                 lines.Add(Button("", _exactQuality ? Loc.Tr("Exact only") : Loc.Tr("or higher"), "qual:2"));
+        }
+        else if (view.Ready)
+        {
+            string qtyText = _tradeQty == 0 ? Loc.Tr("All") : _tradeQty.ToString(CultureInfo.InvariantCulture);
+            lines.Add(Button(Loc.Tr("Qty") + ": " + qtyText, Loc.Tr("Cycle"), "qty:1"));
         }
 
         var items = BuildShopActionLines(view);
@@ -236,7 +267,9 @@ sealed class ExchangePanel(PlayerInterface player)
         for (int i = 0; i < view.Rows.Count; i++)
         {
             var row = view.Rows[i];
-            if (row.Kind is not (ExchangeRowKind.RemoveMember or ExchangeRowKind.RemoveItem or ExchangeRowKind.RemoveProperty)) continue;
+            if (row.Kind is not (ExchangeRowKind.RemoveMember or ExchangeRowKind.RemoveItem or ExchangeRowKind.RemoveProperty
+                or ExchangeRowKind.RemoveTech))
+                continue;
 
             myEmpty = false;
             if (row.Button.Length > 0) body.Add(Button(row.Label, row.Button, view.Revision + ":" + i) with { Item = row.Item });
@@ -394,10 +427,23 @@ sealed class ExchangePanel(PlayerInterface player)
                 _terms++;
                 break;
             case "price":
-                _price = n == 0 ? 0 : Math.Min(1_000_000_000, _price + n);
+                if (n < 0) _useDefaultPrice = !_useDefaultPrice;
+                else
+                {
+                    _useDefaultPrice = false;
+                    _price = n == 0 ? 0 : Math.Min(1_000_000_000, _price + n);
+                }
                 break;
             case "count":
-                _count = n == 0 ? 0 : Math.Min(1_000_000_000, _count + n);
+                if (n < 0) _permanentOrder = !_permanentOrder;
+                else
+                {
+                    _permanentOrder = false;
+                    _count = n == 0 ? 0 : Math.Min(1_000_000_000, _count + n);
+                }
+                break;
+            case "qty":
+                _tradeQty = _tradeQty switch { 1 => 5, 5 => 10, 10 => 0, _ => 1 };
                 break;
             case "qual":
                 if (n == 0) _qualityGrade = ShopQuality.Any;
@@ -407,14 +453,55 @@ sealed class ExchangePanel(PlayerInterface player)
             default:
                 if (!int.TryParse(parts[0], out int revision)) return;
 
-                player.Say(new ExchangeCommand(-1, "", revision, n, _price, _count)
+                var view = player.Session.CurrentSnapshot.Viewer.Exchange;
+                int sendPrice = _price;
+                int sendCount = _count;
+                bool sendPermanent = false;
+                if (view is { Shop: true } && n >= 0 && n < view.Rows.Count)
+                {
+                    var row = view.Rows[n];
+                    if (row.Kind is ExchangeRowKind.ShopBuy or ExchangeRowKind.ShopSell)
+                    {
+                        sendCount = _tradeQty == 0 ? int.MaxValue : _tradeQty;
+                    }
+                    else if (row.Kind is ExchangeRowKind.ShopSellPrice or ExchangeRowKind.ShopBuyOrder)
+                    {
+                        if (_useDefaultPrice)
+                        {
+                            sendPrice = ResolveDefaultPrice(row);
+                            if (sendPrice <= 0) return;
+                        }
+
+                        if (row.Kind == ExchangeRowKind.ShopBuyOrder && _permanentOrder)
+                        {
+                            sendCount = 1;
+                            sendPermanent = true;
+                        }
+                    }
+                }
+
+                player.Say(new ExchangeCommand(-1, "", revision, n, sendPrice, sendCount)
                 {
                     Tick = player.Session.CommandTick,
                     QualityGrade = _qualityGrade,
                     ExactQuality = _exactQuality,
+                    Permanent = sendPermanent,
                 });
                 break;
         }
+    }
+
+    /// <summary>
+    /// Computes the default game value for <paramref name="row"/> using its exact item price when matching or the database fallback for the staged
+    /// quality grade.
+    /// </summary>
+    int ResolveDefaultPrice(ExchangeRow row)
+    {
+        if (row.DefaultPrice > 0 && (_qualityGrade < 0 || _qualityGrade == row.QualityGrade)) return row.DefaultPrice;
+        if (player.GameDb?.Invoke() is not { } db || db.Find(row.Record) is not { } rec) return row.DefaultPrice;
+
+        sbyte grade = _qualityGrade >= 0 ? _qualityGrade : row.QualityGrade;
+        return ShopQuality.DefaultValue(db, rec, grade);
     }
 
     #endregion

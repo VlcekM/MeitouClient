@@ -11671,6 +11671,9 @@ msgstr "Ожидание ответа на вызов"
 msgid "Spar until knockout"
 msgstr "Спарринг до нокаута"
 
+msgid "Sparring"
+msgstr "Спарринг"
+
 msgid "{1} vs. {2}"
 msgstr "{1} против {2}"
 
@@ -16737,6 +16740,22 @@ msgstr "Удаление старых версий..."
 msgid "Uninstalled versions: {1}."
 msgstr "Удалено версий: {1}."
 
+
+msgid "Assets"
+msgstr "Активы"
+
+msgid "All technologies"
+msgstr "Все технологии"
+
+msgid "{1} new"
+msgstr "{1} новых"
+
+msgid "No offerable technologies."
+msgstr "Нет технологий для предложения."
+
+msgid "No technologies match your search."
+msgstr "Нет технологий, соответствующих поиску."
+
 msgid "Town guards protect resident shops"
 msgstr "Городская стража защищает местные лавки"
 
@@ -17000,3 +17019,54 @@ msgstr "В меню /titles доступен новый титул."
 
 msgid "/granttitle or /revoketitle <veteran|distinguished-veteran> <player>"
 msgstr "/granttitle или /revoketitle <veteran|distinguished-veteran> <игрок>"
+
+msgid "Permanent"
+msgstr "Постоянно"
+
+msgid "Perm"
+msgstr "Пост."
+
+msgid "storage full"
+msgstr "склад полон"
+
+msgid "Cycle"
+msgstr "Сменить"
+
+msgid "Buy all"
+msgstr "Купить всё"
+
+msgid "Buy x{1}"
+msgstr "Купить x{1}"
+
+msgid "Sell all"
+msgstr "Продать всё"
+
+msgid "Sell x{1}"
+msgstr "Продать x{1}"
+
+msgid "Trade all available units per click."
+msgstr "Торговать всеми доступными единицами за один клик."
+
+msgid "Trade up to {1} units per click."
+msgstr "Торговать до {1} ед. за один клик."
+
+msgid "Use each item's default game value when setting sell prices or buy orders."
+msgstr "Использовать базовую игровую цену каждого предмета при установке цен продажи и заказов на покупку."
+
+msgid "Keep this buy order open continuously until storage is full or funds run out."
+msgstr "Держать этот заказ на покупку открытым постоянно, пока склад не заполнится или не закончатся каты."
+
+msgid "Post a permanent buy order for {1} ({2}) at c.{3} each."
+msgstr "Разместить постоянный заказ на покупку {1} ({2}) по c.{3} за шт."
+
+msgid "Post a permanent buy order for {1} at c.{2} each."
+msgstr "Разместить постоянный заказ на покупку {1} по c.{2} за шт."
+
+msgid "Search items in storage..."
+msgstr "Поиск предметов на складе..."
+
+msgid "Count grade"
+msgstr "Учитывать класс"
+
+msgid "Man Counter"
+msgstr "Встать за прилавок"

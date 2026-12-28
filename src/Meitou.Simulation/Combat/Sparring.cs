@@ -41,10 +41,22 @@ internal sealed class Sparring
     internal bool Enabled { get; private set; }
 
     /// <summary>
-    /// Offers for both HUDs.
+    /// Pending offers and active matches for both HUDs.
     /// </summary>
-    internal IReadOnlyList<CarryOffer> Banners(IReadOnlyList<CarryOffer> lifts, int faction) =>
-        _offers.Pending.Count == 0 ? lifts : [.. lifts, .. _offers.Involving(faction)];
+    internal IReadOnlyList<CarryOffer> Banners(IReadOnlyList<CarryOffer> lifts, int faction)
+    {
+        if (_offers.Pending.Count == 0 && _active.Count == 0) return lifts;
+
+        var result = new List<CarryOffer>(lifts.Count + _offers.Pending.Count + _active.Count);
+        result.AddRange(lifts);
+        foreach (var offer in _offers.Involving(faction)) result.Add(offer);
+        foreach (var pair in _active)
+        {
+            if (pair.CarrierFaction == faction || pair.TargetFaction == faction) result.Add(pair);
+        }
+
+        return result;
+    }
 
     /// <summary>
     /// The only fighter this participant can engage.
@@ -68,7 +80,7 @@ internal sealed class Sparring
         Opponent(a) == b ? world.Settings.Server?.SparringXp ?? ServerScaling.DefaultSparringXp : 1;
 
     /// <summary>
-    /// Drop invalid invitations and end both attacks on knockout or interruption.
+    /// Drop invalid invitations, end knocked-out or invalid matches, and re-engage any active fighter whose queue emptied.
     /// </summary>
     internal void Step(World world, CombatSystem combat)
     {
@@ -76,6 +88,12 @@ internal sealed class Sparring
         if (_offers.Pending.Count > 0) _offers.Expire(world.Tick, pair => !Valid(world, pair));
 
         FinishInterrupted(world, combat);
+        for (int i = 0; i < _active.Count; i++)
+        {
+            var pair = _active[i];
+            ResumeIfIdle(world, combat, pair.Carrier, pair.Target);
+            ResumeIfIdle(world, combat, pair.Target, pair.Carrier);
+        }
     }
 
     /// <summary>
@@ -86,26 +104,14 @@ internal sealed class Sparring
         for (int i = _active.Count - 1; i >= 0; i--)
         {
             var pair = _active[i];
-            if (Valid(world, pair) && Fighting(world, pair.Carrier, pair.Target) && Fighting(world, pair.Target, pair.Carrier)) continue;
+            if (Valid(world, pair)) continue;
 
             End(world, combat, pair);
         }
     }
 
     /// <summary>
-    /// Ends any active match involving <paramref name="slot"/> before a replacement order starts.
-    /// </summary>
-    internal void Interrupt(World world, CombatSystem combat, int slot)
-    {
-        for (int i = _active.Count - 1; i >= 0; i--)
-        {
-            var pair = _active[i];
-            if (pair.Carrier.Slot == slot || pair.Target.Slot == slot) End(world, combat, pair);
-        }
-    }
-
-    /// <summary>
-    /// Only the challenger can propose and only the challenged character's controller can answer.
+    /// Only the challenger can propose and only the challenged character's controller can answer; either side may cancel an active match.
     /// </summary>
     internal void Handle(World world, CombatSystem combat, SparCommand command)
     {
@@ -131,6 +137,14 @@ internal sealed class Sparring
             return;
         }
 
+        if (command.Accept is false && command.Expires == 0)
+        {
+            if (FindActive(from, target) is { } active && seat.Faction.Index == (sender ? active.CarrierFaction : active.TargetFaction))
+                End(world, combat, active);
+
+            return;
+        }
+
         if (_offers.Find(from, target) is not { } pair || pair.Expires != command.Expires) return;
         if (seat.Faction.Index != (sender ? pair.CarrierFaction : pair.TargetFaction)) return;
 
@@ -148,14 +162,28 @@ internal sealed class Sparring
         var table = world.Characters;
         int a = pair.Carrier.Slot;
         int b = pair.Target.Slot;
+        var active = pair with { Expires = 0 };
 
-        _active.Add(pair);
+        _active.Add(active);
         _offers.Expire(world.Tick, other => !Free(other));
         PlayerOrders.Stop(world, a, table.Cold(a)!);
         PlayerOrders.Stop(world, b, table.Cold(b)!);
 
-        if (!combat.OrderSpar(world, a, pair.Target) || !combat.OrderSpar(world, b, pair.Carrier))
-            End(world, combat, pair);
+        if (!combat.OrderSpar(world, a, active.Target) || !combat.OrderSpar(world, b, active.Carrier))
+            End(world, combat, active);
+    }
+
+    /// <summary>
+    /// The active match matching <paramref name="from"/> and <paramref name="target"/>, or null.
+    /// </summary>
+    CarryOffer? FindActive(CharacterId from, CharacterId target)
+    {
+        foreach (var pair in _active)
+        {
+            if (pair.Carrier == from && pair.Target == target) return pair;
+        }
+
+        return null;
     }
 
     /// <summary>
@@ -181,10 +209,15 @@ internal sealed class Sparring
         && cold.Faction == faction && !Bodies.CharacterFacts.Down(cold);
 
     /// <summary>
-    /// Whether <paramref name="id"/> is still running its uninterrupted sparring attack order against <paramref name="other"/>.
+    /// Re-engages <paramref name="id"/> on <paramref name="opponent"/> once its order queue empties after a movement or stop.
     /// </summary>
-    static bool Fighting(World world, CharacterId id, CharacterId other) =>
-        InSparFight(world, id, other) && CombatSystem.HasSparOrder(world.Characters.Cold(id.Slot)!, other);
+    static void ResumeIfIdle(World world, CombatSystem combat, CharacterId id, CharacterId opponent)
+    {
+        if (!world.Characters.TryResolveNext(id, out int slot)) return;
+        if (world.Characters.Cold(slot) is not { OrderQueue.Count: 0 } || InSparFight(world, id, opponent)) return;
+
+        combat.OrderSpar(world, slot, opponent);
+    }
 
     /// <summary>
     /// Whether <paramref name="id"/> is currently in its sparring fight task against <paramref name="other"/>.

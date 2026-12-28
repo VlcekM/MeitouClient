@@ -161,6 +161,11 @@ public sealed record CraftView(IReadOnlyList<(string Key, string Name, float Pro
     public IReadOnlyDictionary<string, int> BaseStock { get; init; } = new Dictionary<string, int>();
 
     /// <summary>
+    /// Quantities of graded gear stored in this bench's settlement, keyed by <see cref="CraftStock.GradeKey"/>.
+    /// </summary>
+    public IReadOnlyDictionary<string, int> GradedStock { get; init; } = new Dictionary<string, int>();
+
+    /// <summary>
     /// The bill at the queue index, if this row represents a bill.
     /// </summary>
     public CraftBill? BillAt(int index) => (uint)index < (uint)Bills.Count ? Bills[index] : null;
@@ -699,6 +704,7 @@ public sealed record MachineSnapshot(string Site, string Record, IReadOnlyList<M
             QueueRevision = c.QueueRevision,
             Bills = [.. c.Queue.Select(job => job.Bill)],
             BaseStock = c.BillStock,
+            GradedStock = c.GradedBillStock,
             OutputWidth = m.Data.Craft?.OutputWidth ?? 1,
             OutputHeight = m.Data.Craft?.OutputHeight ?? 1,
             FrontWidth = c.NextCraft is { } front ? items.Info(front.Option.Item)?.Width ?? 1 : 1,

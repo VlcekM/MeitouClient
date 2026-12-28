@@ -124,9 +124,9 @@ internal sealed class MarketBrowserCatalog
     const int FunctionFirstAid = 1, FunctionSplint = 2, FunctionFood = 3, FunctionBlueprint = 11, FunctionRobotRepair = 12, FunctionRawFood = 15;
 
     /// <summary>
-    /// Ordered categories displayed in the left-hand item browser.
+    /// Ordered categories displayed in the left-hand item browser and shop counter panel.
     /// </summary>
-    static readonly MarketCategory[] CategoryOrder =
+    internal static readonly MarketCategory[] CategoryOrder =
     [
         MarketCategory.Weapons,
         MarketCategory.Crossbows,
@@ -321,18 +321,25 @@ internal sealed class MarketBrowserCatalog
                     ordersByItem[order.ItemRecord] = list;
                 }
 
-                list.Add(new(outpost, order, title, subtitle, isTown, dist));
+                string rowTitle = title;
+                string rowSubtitle = subtitle;
+                if (order.ShopName.Length > 0 && !string.Equals(order.ShopName, title, StringComparison.OrdinalIgnoreCase))
+                {
+                    rowTitle = title + " · " + order.ShopName;
+                }
+
+                list.Add(new(outpost, order, rowTitle, rowSubtitle, isTown, dist));
 
                 tallies.TryGetValue(order.ItemRecord, out var tally);
                 if (order.IsBuyOrder)
                 {
                     tally.BuyOrders++;
-                    tally.BuyUnits += order.Count;
+                    if (!order.Permanent) tally.BuyUnits = (int)Math.Min(int.MaxValue, (long)tally.BuyUnits + order.Count);
                 }
                 else
                 {
                     tally.SellOrders++;
-                    tally.SellUnits += order.Count;
+                    tally.SellUnits = (int)Math.Min(int.MaxValue, (long)tally.SellUnits + order.Count);
                 }
 
                 if (string.IsNullOrEmpty(tally.FallbackName)) tally.FallbackName = order.ItemName;
@@ -428,7 +435,7 @@ internal sealed class MarketBrowserCatalog
     /// <summary>
     /// Classifies an FCS item record into a <see cref="MarketCategory"/>.
     /// </summary>
-    static MarketCategory CategoryOf(GameRecord record) => record.Type switch
+    internal static MarketCategory CategoryOf(GameRecord record) => record.Type switch
     {
         FcsRecordType.Weapon => MarketCategory.Weapons,
         FcsRecordType.Crossbow => MarketCategory.Crossbows,

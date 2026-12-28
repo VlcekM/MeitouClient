@@ -141,9 +141,9 @@ internal sealed class MarketShopDialog
         float colW = (innerW - colGap) * 0.5f;
 
         var (saleOrders, buyOrders) = PartitionOrders(listing.Orders, _search.Trim());
-        DrawOrderColumn(canvas, player, Loc.Tr("For sale"), canvas.Tokens.Good, saleOrders, isBuyOrder: false,
+        DrawOrderColumn(canvas, player, Loc.Tr("For sale"), canvas.Tokens.Good, saleOrders, isBuyOrder: false, title,
             new UiRect(winR.X + pad, colsY, colW, colsH), BaseId + 0x100u, s);
-        DrawOrderColumn(canvas, player, Loc.Tr("Buy orders"), canvas.Tokens.BrassLight, buyOrders, isBuyOrder: true,
+        DrawOrderColumn(canvas, player, Loc.Tr("Buy orders"), canvas.Tokens.BrassLight, buyOrders, isBuyOrder: true, title,
             new UiRect(winR.X + pad + colW + colGap, colsY, colW, colsH), BaseId + 0x200u, s);
 
         canvas.Renderer.PopOpacity();
@@ -218,7 +218,7 @@ internal sealed class MarketShopDialog
     /// Draws one scrollable category panel (either For sale or Buy orders) inside <paramref name="r"/>.
     /// </summary>
     void DrawOrderColumn(KitCanvas canvas, PlayerInterface player, string heading, Vector4 headingCol, List<MarketOrderEntry> orders,
-        bool isBuyOrder, UiRect r, uint scrollBaseId, float s)
+        bool isBuyOrder, string listingTitle, UiRect r, uint scrollBaseId, float s)
     {
         MeitouPanelHelpers.DrawWarmWell(canvas, r, 4f);
 
@@ -260,7 +260,7 @@ internal sealed class MarketShopDialog
             if (rowR.Y + rowR.Height < innerR.Y || rowR.Y > innerR.Y + innerR.Height) continue;
 
             if ((i & 1) == 1) canvas.Renderer.Rect(rowR, new Vector4(1f, 1f, 1f, 0.025f), 2f);
-            DrawOrderRow(canvas, player, orders[i], isBuyOrder, rowR, s);
+            DrawOrderRow(canvas, player, orders[i], isBuyOrder, listingTitle, rowR, s);
         }
 
         canvas.Renderer.PopClip();
@@ -270,7 +270,8 @@ internal sealed class MarketShopDialog
     /// <summary>
     /// Draws a single item row inside the For sale or Buy orders column.
     /// </summary>
-    static void DrawOrderRow(KitCanvas canvas, PlayerInterface player, MarketOrderEntry order, bool isBuyOrder, UiRect rowR, float s)
+    static void DrawOrderRow(KitCanvas canvas, PlayerInterface player, MarketOrderEntry order, bool isBuyOrder, string listingTitle, UiRect rowR,
+        float s)
     {
         float iconSz = 28f * s;
         var iconR = new UiRect(rowR.X + 2f * s, rowR.Y + (rowR.Height - iconSz) * 0.5f, iconSz, iconSz);
@@ -281,9 +282,7 @@ internal sealed class MarketShopDialog
         float px = 12f * s;
         float ty = rowR.Y + (rowR.Height - canvas.Renderer.LineHeight(px)) * 0.5f;
         string priceText = "c." + order.Price.ToString("N0", CultureInfo.InvariantCulture);
-        string qtyText = isBuyOrder
-            ? "x " + order.Count.ToString(CultureInfo.InvariantCulture)
-            : "(" + Loc.Tr("x{1}", order.Count) + ")";
+        string qtyText = OverviewMarketTab.FormatOrderQuantity(order);
 
         float qtyW = canvas.Renderer.MeasureText(qtyText, px);
         float priceW = canvas.Renderer.MeasureText(priceText, px);
@@ -294,6 +293,9 @@ internal sealed class MarketShopDialog
         float nameX = iconR.X + iconSz + 8f * s;
         float nameW = MathF.Max(20f, priceX - nameX - 10f * s);
         string itemText = order.QualityTag.Length > 0 ? order.ItemName + " [" + order.QualityTag + "]" : order.ItemName;
+        if (order.ShopName.Length > 0 && !string.Equals(order.ShopName, listingTitle, StringComparison.OrdinalIgnoreCase))
+            itemText += " · " + order.ShopName;
+
         var itemCol = order.QualityGrade >= 0 ? MeitouInventoryWindows.ItemQualityColour(order.QualityGrade) : canvas.Tokens.Main;
 
         canvas.Renderer.DrawText(canvas.Renderer.FitText(itemText, nameW, px), nameX, ty, px, itemCol);
@@ -341,7 +343,8 @@ internal sealed class MarketShopDialog
             var o = orders[i];
             if (needle.Length > 0
                 && !o.ItemName.Contains(needle, StringComparison.OrdinalIgnoreCase)
-                && !o.QualityTag.Contains(needle, StringComparison.OrdinalIgnoreCase))
+                && !o.QualityTag.Contains(needle, StringComparison.OrdinalIgnoreCase)
+                && !o.ShopName.Contains(needle, StringComparison.OrdinalIgnoreCase))
                 continue;
 
             if (o.IsBuyOrder) buy.Add(o);

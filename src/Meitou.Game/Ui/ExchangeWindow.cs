@@ -252,7 +252,8 @@ sealed class ExchangeWindow(PlayerInterface player)
 
         for (int i = 0; i < deal.Rows.Count; i++)
         {
-            if (deal.Rows[i].Kind is ExchangeRowKind.RemoveMember or ExchangeRowKind.RemoveItem or ExchangeRowKind.RemoveProperty)
+            if (deal.Rows[i].Kind is ExchangeRowKind.RemoveMember or ExchangeRowKind.RemoveItem or ExchangeRowKind.RemoveProperty
+                or ExchangeRowKind.RemoveTech)
                 return true;
         }
 

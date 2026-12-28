@@ -173,6 +173,7 @@ public sealed partial class ProductionSystem
         {
             var craft = machine.Craft!;
             craft.BillStock = stock.Totals;
+            craft.GradedBillStock = stock.GradedTotals;
 
             var before = craft.NextCraft;
             bool latchChanged = false;
@@ -180,7 +181,9 @@ public sealed partial class ProductionSystem
             {
                 if (job.Bill is not { } bill) continue;
 
-                var updated = bill.WithStock(craft.BillStock.GetValueOrDefault(job.Option.Item));
+                int current = CraftBillSettings.CountStock(craft.BillStock, craft.GradedBillStock, job.Option.Kind, job.Option.Item,
+                    job.Option.Level, bill.Settings);
+                var updated = bill.WithStock(current);
                 if (updated == bill) continue;
 
                 job.Bill = updated;

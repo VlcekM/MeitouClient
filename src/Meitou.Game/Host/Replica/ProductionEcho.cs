@@ -260,6 +260,7 @@ sealed class ProductionEcho
             Bills = bills ?? predicted.Bills,
             Done = server.Done,
             BaseStock = server.BaseStock,
+            GradedStock = server.GradedStock,
         };
 
         return WithRunningCraft(merged, server, site, snapshot);
@@ -645,7 +646,11 @@ sealed class ProductionEcho
         {
             if (craft.BillIndex(bill.Id) >= 0) return false;
 
-            if (option.Product is { } item) bill = bill.WithStock(craft.BaseStock.GetValueOrDefault(item.Record));
+            if (option.Product is { } item)
+            {
+                int stock = CraftBillSettings.CountStock(craft.BaseStock, craft.GradedStock, option.Kind, item.Record, option.Level, bill.Settings);
+                bill = bill.WithStock(stock);
+            }
             craft = craft with { Repeat = false };
         }
 

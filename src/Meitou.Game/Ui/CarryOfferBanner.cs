@@ -63,11 +63,16 @@ sealed class CarryOfferBanner(PlayerInterface player)
     #region Queries & commands
 
     /// <summary>
-    /// Incoming invitations take priority over outgoing challenges in the limited banner space.
+    /// Active sparring matches first, then incoming invitations, then outgoing challenges in the limited banner space.
     /// </summary>
     internal IEnumerable<CarryOffer> Visible(WorldSnapshot snapshot)
     {
         int own = snapshot.Viewer.Faction;
+        foreach (var offer in snapshot.Viewer.CarryOffers)
+        {
+            if (offer.IsActiveSpar() && (offer.CarrierFaction == own || offer.TargetFaction == own)) yield return offer;
+        }
+
         foreach (var offer in snapshot.Viewer.CarryOffers)
         {
             if (offer.TargetFaction == own && offer.Expires > snapshot.Tick) yield return offer;
@@ -75,7 +80,7 @@ sealed class CarryOfferBanner(PlayerInterface player)
 
         foreach (var offer in snapshot.Viewer.CarryOffers)
         {
-            if (offer.Sparring && offer.CarrierFaction == own && offer.Expires > snapshot.Tick) yield return offer;
+            if (offer.Sparring && !offer.IsActiveSpar() && offer.CarrierFaction == own && offer.Expires > snapshot.Tick) yield return offer;
         }
     }
 
@@ -92,13 +97,67 @@ sealed class CarryOfferBanner(PlayerInterface player)
     }
 
     /// <summary>
-    /// Fraction of a pick-up or sparring offer left on the server clock.
+    /// Fraction of a pick-up or sparring offer left on the server clock; 0 for ongoing sparring matches.
     /// </summary>
     internal float Remaining(WorldSnapshot snapshot, CarryOffer offer)
     {
+        if (offer.IsActiveSpar()) return 0;
+
         long ticks = CarryOffers.LifeTicks(player.Session.Simulation.TickSeconds);
 
         return OfferCountdown.Fraction(offer.Expires, snapshot.Tick, ticks);
+    }
+
+    /// <summary>
+    /// Whether <paramref name="id"/> is currently in an active sparring match visible to the viewer.
+    /// </summary>
+    internal static bool IsSparring(WorldSnapshot snapshot, CharacterId id)
+    {
+        foreach (var offer in snapshot.Viewer.CarryOffers)
+        {
+            if (offer.IsActiveSpar() && (offer.Carrier == id || offer.Target == id)) return true;
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// The first character in <paramref name="selection"/> actively sparring <paramref name="target"/>, or null.
+    /// </summary>
+    internal static CharacterId? ActiveSparFighter(WorldSnapshot snapshot, IReadOnlyList<CharacterId> selection, CharacterId target)
+    {
+        foreach (var offer in snapshot.Viewer.CarryOffers)
+        {
+            if (!offer.IsActiveSpar()) continue;
+
+            CharacterId? fighter = offer.Carrier == target ? offer.Target : offer.Target == target ? offer.Carrier : null;
+            if (fighter is { } match && selection.Contains(match)) return match;
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// Drops expired pending keys and ended active-spar keys from <paramref name="announced"/>.
+    /// </summary>
+    internal static void PruneAnnounced(WorldSnapshot snapshot, HashSet<(CharacterId Carrier, CharacterId Target, long Expires, bool Sparring)> announced)
+    {
+        if (announced.Count == 0) return;
+
+        announced.RemoveWhere(k => k.Expires > 0 ? k.Expires <= snapshot.Tick : !HasActiveSpar(snapshot, k.Carrier, k.Target));
+    }
+
+    /// <summary>
+    /// Whether <paramref name="snapshot"/> currently carries an active sparring banner for <paramref name="carrier"/> and <paramref name="target"/>.
+    /// </summary>
+    static bool HasActiveSpar(WorldSnapshot snapshot, CharacterId carrier, CharacterId target)
+    {
+        foreach (var offer in snapshot.Viewer.CarryOffers)
+        {
+            if (offer.IsActiveSpar() && offer.Carrier == carrier && offer.Target == target) return true;
+        }
+
+        return false;
     }
 
     /// <summary>
@@ -116,10 +175,12 @@ sealed class CarryOfferBanner(PlayerInterface player)
     }
 
     /// <summary>
-    /// The requester can only withdraw. The recipient can also decline.
+    /// Active spars show Cancel; the requester can only withdraw; the recipient can accept or decline.
     /// </summary>
     internal static (string Action, bool CanDecline) Actions(WorldSnapshot snapshot, CarryOffer offer) =>
-        offer.CarrierFaction == snapshot.Viewer.Faction ? (Loc.Tr("Withdraw offer"), false) : (Loc.Tr("Accept"), true);
+        offer.IsActiveSpar() ? (Loc.Tr("Cancel"), false)
+        : offer.CarrierFaction == snapshot.Viewer.Faction ? (Loc.Tr("Withdraw offer"), false)
+        : (Loc.Tr("Accept"), true);
 
     /// <summary>
     /// Title and detail line for an <paramref name="offer"/> banner.
@@ -130,7 +191,8 @@ sealed class CarryOfferBanner(PlayerInterface player)
         string target = CharacterName(snapshot, offer.Target, offer.TargetName);
         if (offer.Sparring)
         {
-            string title = offer.CarrierFaction == snapshot.Viewer.Faction ? Loc.Tr("Spar request pending") : Loc.Tr("Spar until knockout");
+            string title = offer.IsActiveSpar() ? Loc.Tr("Sparring")
+                : offer.CarrierFaction == snapshot.Viewer.Faction ? Loc.Tr("Spar request pending") : Loc.Tr("Spar until knockout");
 
             return (title, Loc.Tr("{1} vs. {2}", carrier, target));
         }
@@ -169,11 +231,11 @@ sealed class CarryOfferBanner(PlayerInterface player)
         player.Say(new ReleaseCarriedCommand(carried) { Tick = player.Session.CommandTick });
 
     /// <summary>
-    /// Withdraws a sent challenge or accepts an incoming offer.
+    /// Cancels an active spar, withdraws a sent challenge, or accepts an incoming offer.
     /// </summary>
     internal void Primary(CarryOffer offer)
     {
-        if (offer.CarrierFaction == player.Session.CurrentSnapshot.Viewer.Faction) Decline(offer);
+        if (offer.IsActiveSpar() || offer.CarrierFaction == player.Session.CurrentSnapshot.Viewer.Faction) Decline(offer);
         else Accept(offer);
     }
 
@@ -211,7 +273,7 @@ sealed class CarryOfferBanner(PlayerInterface player)
     {
         _bannerActions.Clear();
         var snapshot = player.Session.CurrentSnapshot;
-        if (_announced.Count > 0) _announced.RemoveWhere(k => k.Expires <= snapshot.Tick);
+        PruneAnnounced(snapshot, _announced);
 
         AddOfferBanners(controls, snapshot, ref nextY);
         AddCarriedBanners(controls, snapshot, ref nextY);

@@ -1081,8 +1081,14 @@ public static class HubProtocol
     /// Version 153 adds permanent title awards, two moderation requests and a third badge ID bit.
     /// Version 154 sends the active town radius multiplier in each published site.
     /// Version 155 adds the admin Hub tier command and its server permission in the progression view.
+    /// Version 156 adds technology trading to multiplayer barter (<see cref="Trading.ExchangeRowKind.OfferTech"/>,
+    /// <see cref="Trading.ExchangeRowKind.RemoveTech"/>) and shop QoL / craft-to grade fields (<see cref="Trading.ExchangeRow.DefaultPrice"/>,
+    /// <see cref="Trading.ExchangeCommand.Permanent"/>, <see cref="Trading.ShopOrderCommand.Permanent"/>,
+    /// <see cref="Trading.MarketOrderEntry.ShopName"/>, <see cref="Trading.MarketOrderEntry.Permanent"/>,
+    /// <see cref="Production.CraftBillSettings.StockGrade"/>, <see cref="Production.CraftBillSettings.ExactGrade"/>,
+    /// <see cref="Production.CraftView.GradedStock"/>).
     /// </summary>
-    public const int Version = 155;
+    public const int Version = 156;
 
     /// <summary>
     /// Refusal reason when the server has reached <see cref="Hub.HubSettings.MaxPlayers"/>.

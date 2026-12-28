@@ -647,7 +647,7 @@ internal sealed class OverviewMarketTab
         for (int i = 0; i < orders.Count; i++)
         {
             var o = orders[i].Order;
-            int qty = Math.Max(1, o.Count);
+            int qty = o.Permanent ? 1 : Math.Max(1, o.Count);
             if (o.IsBuyOrder)
             {
                 buySum += (long)o.Price * qty;
@@ -838,7 +838,9 @@ internal sealed class OverviewMarketTab
             : canvas.Tokens.GreyedBright with { W = 0.65f };
         canvas.Renderer.DrawText(canvas.Renderer.FitText(qualText, cols.QualityW - 6f * s, px), cols.QualityX, midY, px, qualCol);
 
-        string qtyText = Loc.Tr("x{1}", order.Count);
+        string qtyText = order.Permanent
+            ? order.Count < int.MaxValue ? Loc.Tr("Permanent") + " (" + Loc.Tr("x{1}", order.Count) + ")" : Loc.Tr("Permanent")
+            : Loc.Tr("x{1}", order.Count);
         canvas.Renderer.DrawText(canvas.Renderer.FitText(qtyText, cols.QtyW - 4f * s, px), cols.QtyX, midY, px, canvas.Tokens.Main);
 
         string priceText = "c." + order.Price.ToString("N0", CultureInfo.InvariantCulture);
@@ -1097,15 +1099,32 @@ internal sealed class OverviewMarketTab
     }
 
     /// <summary>
-    /// Formats a tooltip describing one market order's item name, quality, kind, price, and quantity.
+    /// Formats a compact quantity label for <paramref name="order"/> (handling permanent buy orders without showing sentinel counts).
+    /// </summary>
+    internal static string FormatOrderQuantity(MarketOrderEntry order)
+    {
+        if (order.Permanent)
+        {
+            return order.Count < int.MaxValue
+                ? Loc.Tr("Permanent") + " (" + Loc.Tr("x{1}", order.Count) + ")"
+                : Loc.Tr("Permanent");
+        }
+
+        return order.IsBuyOrder
+            ? "x " + order.Count.ToString(CultureInfo.InvariantCulture)
+            : "(" + Loc.Tr("x{1}", order.Count) + ")";
+    }
+
+    /// <summary>
+    /// Formats a tooltip describing one market order's item name, quality, shop building, kind, price, and quantity.
     /// </summary>
     internal static string OrderTooltip(MarketOrderEntry order)
     {
         string name = order.QualityTag.Length > 0 ? order.ItemName + " [" + order.QualityTag + "]" : order.ItemName;
+        if (order.ShopName.Length > 0) name += " · " + order.ShopName;
+
         string kind = order.IsBuyOrder ? Loc.Tr("Buy order") : Loc.Tr("For sale");
-        string qty = order.IsBuyOrder
-            ? "x " + order.Count.ToString(CultureInfo.InvariantCulture)
-            : "(" + Loc.Tr("x{1}", order.Count) + ")";
+        string qty = FormatOrderQuantity(order);
         return name + "\n" + kind + ": c." + order.Price.ToString("N0", CultureInfo.InvariantCulture) + " " + qty;
     }
 

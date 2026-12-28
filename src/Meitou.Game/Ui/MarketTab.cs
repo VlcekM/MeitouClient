@@ -220,9 +220,16 @@ sealed class MarketTab(PlayerInterface player)
             foreach (var order in matching)
             {
                 string detail = buyOrders
-                    ? "c." + order.Price.ToString(CultureInfo.InvariantCulture) + " x " + order.Count.ToString(CultureInfo.InvariantCulture)
+                    ? order.Permanent
+                        ? "c." + order.Price.ToString(CultureInfo.InvariantCulture) + " · "
+                            + (order.Count < int.MaxValue
+                                ? Loc.Tr("Permanent") + " (x" + order.Count.ToString(CultureInfo.InvariantCulture) + ")"
+                                : Loc.Tr("Permanent"))
+                        : "c." + order.Price.ToString(CultureInfo.InvariantCulture) + " x " + order.Count.ToString(CultureInfo.InvariantCulture)
                     : "c." + order.Price.ToString(CultureInfo.InvariantCulture) + " (x" + order.Count.ToString(CultureInfo.InvariantCulture) + ")";
                 if (order.QualityTag.Length > 0) detail += " · " + order.QualityTag;
+                if (order.ShopName.Length > 0 && !string.Equals(order.ShopName, outpost.OutpostName, StringComparison.OrdinalIgnoreCase))
+                    detail += " · " + order.ShopName;
 
                 lines.Add(new("  " + order.ItemName, detail));
             }

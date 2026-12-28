@@ -581,8 +581,11 @@ public sealed partial class CombatSystem : ITickSystem, IStateHashed, ITaskOwner
                 {
                     if (!order.Queued && world.Players.Sparring.Opponent(a) is { } opponent)
                     {
-                        if (!order.Unprovoked && table.TryResolveNext(order.Target, out int target) && target == opponent) continue;
-                        world.Players.Sparring.Interrupt(world, this, a);
+                        if (!order.Unprovoked && table.TryResolveNext(order.Target, out int target) && target == opponent
+                            && !HasSparOrder(table.Cold(a)!, order.Target))
+                            OrderSpar(world, a, order.Target);
+
+                        continue;
                     }
 
                     var row = order.All ? TaskType.AttackEnemies
@@ -1166,7 +1169,7 @@ public sealed partial class CombatSystem : ITickSystem, IStateHashed, ITaskOwner
     }
 
     /// <summary>
-    /// Release both sparring partners on a replacement order, even if movement has already ended the mover's attack task.
+    /// Takes a character out of its fight when it is in one or still has a target.
     /// </summary>
     void LeaveFight(World world, CharacterId id, bool force = false)
     {
@@ -1174,8 +1177,6 @@ public sealed partial class CombatSystem : ITickSystem, IStateHashed, ITaskOwner
         if (!table.TryResolveNext(id, out int slot)) return;
 
         if (force || table.Cold(slot)!.InCombat || _read[slot].TargetSlot >= 0) Disengage(world, slot);
-
-        world.Players.Sparring.Interrupt(world, this, slot);
     }
 
     /// <summary>

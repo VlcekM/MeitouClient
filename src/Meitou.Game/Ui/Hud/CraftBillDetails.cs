@@ -1,9 +1,13 @@
 using System.Globalization;
 using System.Numerics;
+using Meitou.Data.Fcs;
+using Meitou.Data.Gameplay.Construction;
 using Meitou.Data.Ui;
 using Meitou.Game.Ui.Kit;
 using Meitou.Simulation;
+using Meitou.Simulation.Combat;
 using Meitou.Simulation.Production;
+using Meitou.Simulation.Trading;
 
 namespace Meitou.Game.Ui.Hud;
 
@@ -98,6 +102,17 @@ internal sealed class CraftBillDetails
     bool _useResume;
 
     /// <summary>
+    /// Draft broad grade filter for stock-target bills (<see cref="CraftBillSettings.DefaultStockGrade"/>,
+    /// <see cref="CraftBillSettings.AnyStockGrade"/>, or <c>0..5</c>).
+    /// </summary>
+    sbyte _stockGrade = CraftBillSettings.DefaultStockGrade;
+
+    /// <summary>
+    /// Whether the draft grade filter requires an exact broad grade match rather than that grade or higher.
+    /// </summary>
+    bool _exactGrade;
+
+    /// <summary>
     /// Stable identity of the bill being edited.
     /// </summary>
     public Guid? BillId { get; private set; }
@@ -115,6 +130,8 @@ internal sealed class CraftBillDetails
         _resume = _initial.ResumeAt ?? 0;
         _stockMode = _initial.StockTarget.HasValue;
         _useResume = _initial.ResumeAt.HasValue;
+        _stockGrade = _initial.StockGrade;
+        _exactGrade = _initial.ExactGrade;
         canvas.Input.SetScroll(ItemScrollId, 0);
         canvas.Input.SetScroll(IngredientScrollId, 0);
         canvas.Input.SetScroll(TotalsScrollId, 0);
@@ -162,7 +179,11 @@ internal sealed class CraftBillDetails
         bool preserve = _fixed == _initial.Remaining;
         int remaining = preserve ? bill.Settings.Remaining : _fixed;
         var settings = new CraftBillSettings(_name, remaining, _stockMode ? _target : null,
-            _stockMode && _target > 0 && _useResume ? _resume : null);
+            _stockMode && _target > 0 && _useResume ? _resume : null)
+        {
+            StockGrade = _stockGrade,
+            ExactGrade = _exactGrade,
+        };
         if (settings != bill.Settings)
             player.Say(new EditCraftBill(site, id, settings) { PreserveRemaining = preserve, Tick = player.Session.CommandTick });
         Close(canvas);
@@ -256,8 +277,9 @@ internal sealed class CraftBillDetails
     bool DrawSettings(KitCanvas canvas, PlayerInterface player, CraftView craft, CraftBill bill, CraftOptionView? option, UiRect r, float s)
     {
         float footer = r.Y + r.Height - 28f * s;
-        float settingsContent = (_stockMode ? option?.Product is null ? 148f : 170f : 119f) * s;
-        float settingsHeight = MathF.Min(settingsContent, MathF.Max(0f, (footer - r.Y) * 0.52f));
+        bool hasGrade = option is not null && CraftBillSettings.SupportsGradeFilter(option.Kind);
+        float settingsContent = (_stockMode ? (option?.Product is null ? 148f : 170f) + (hasGrade ? 52f : 0f) : 119f) * s;
+        float settingsHeight = MathF.Min(settingsContent, MathF.Max(0f, (footer - r.Y) * 0.56f));
         var settings = r with { Height = settingsHeight };
         DrawBillControls(canvas, craft, option, settings, settingsContent, s);
 
@@ -320,9 +342,18 @@ internal sealed class CraftBillDetails
             if (_useResume && _target > 0) _resume = Number(canvas, ResumeId, amount with { Y = y }, _resume, _target - 1, s);
 
             y += 29f * s;
+            if (option is not null && CraftBillSettings.SupportsGradeFilter(option.Kind))
+                y += DrawGradeFilter(canvas, option, new UiRect(r.X + 4f * s, y, r.Width - 8f * s, 46f * s), s) + 6f * s;
+
             if (option?.Product is { } product)
             {
-                string stock = Loc.Tr("In stock: {1,num}", craft.BaseStock.GetValueOrDefault(product.Record));
+                var preview = new CraftBillSettings(_name, _fixed, _target, _useResume ? _resume : null)
+                {
+                    StockGrade = _stockGrade,
+                    ExactGrade = _exactGrade,
+                };
+                int count = CraftBillSettings.CountStock(craft.BaseStock, craft.GradedStock, option.Kind, product.Record, option.Level, preview);
+                string stock = Loc.Tr("In stock: {1,num}", count);
                 canvas.Renderer.DrawText(stock, r.X + 4f * s, y, 12f * s, canvas.Tokens.Main);
             }
         }
@@ -330,6 +361,101 @@ internal sealed class CraftBillDetails
         canvas.Renderer.PopClip();
         canvas.Input.BlockedByWindow = blocked;
         canvas.Scrollbar(SettingsScrollId, viewport, contentHeight, viewport.Height, insetRight: 4f, padY: 4f);
+    }
+
+    /// <summary>
+    /// Draws the broad-grade filter row for graded gear stock-target bills (weapons, armour, crossbows, limbs) and returns the height consumed.
+    /// </summary>
+    float DrawGradeFilter(KitCanvas canvas, CraftOptionView option, UiRect r, float s)
+    {
+        var (effGrade, effExact) = CraftBillSettings.EffectiveGradeFilter(option.Kind, option.Level, _stockGrade, _exactGrade);
+        var itemType = option.Kind switch
+        {
+            CraftKind.Weapon => FcsRecordType.Weapon,
+            CraftKind.Armour => FcsRecordType.Armour,
+            CraftKind.Crossbow => FcsRecordType.Crossbow,
+            _ => FcsRecordType.LimbReplacement,
+        };
+
+        float headH = 20f * s;
+        float btnH = 22f * s;
+        float px = 11f * s;
+        float ty = r.Y + (headH - canvas.Renderer.LineHeight(px)) * 0.5f;
+        string label = Loc.Tr("Count grade") + ":";
+        float labelW = canvas.Renderer.DrawText(label, r.X, ty, px, canvas.Tokens.GreyedBright);
+
+        string summary = effGrade < 0 ? Loc.Tr("Any") : ShopQuality.FilterLabel(itemType, effGrade, effExact);
+        var summaryCol = effGrade >= 0 ? MeitouInventoryWindows.ItemQualityColour(effGrade) : canvas.Tokens.Main;
+        float sumX = r.X + labelW + 6f * s;
+
+        bool canToggleExact = effGrade >= 0 && effGrade < ShopQuality.MaxGrade;
+        float toggleW = canToggleExact ? 78f * s : 0f;
+        float sumMaxW = MathF.Max(20f, r.X + r.Width - toggleW - (canToggleExact ? 6f * s : 0f) - sumX);
+        canvas.Renderer.DrawText(canvas.Renderer.FitText(summary, sumMaxW, px), sumX, ty, px, summaryCol);
+
+        if (canToggleExact)
+        {
+            var toggleR = new UiRect(r.X + r.Width - toggleW, r.Y, toggleW, headH);
+            string modeLabel = effExact ? Loc.Tr("Exact only") : Loc.Tr("or higher");
+            if (canvas.ForgedButton(KitMotion.Id(0x74F8u), toggleR, modeLabel, selected: effExact, fontSize: 10f, uppercase: false))
+            {
+                _stockGrade = effGrade;
+                _exactGrade = !effExact;
+            }
+        }
+
+        float rowY = r.Y + headH + 3f * s;
+        const int tierCount = 7;
+        float gap = 3f * s;
+        float btnW = (r.Width - gap * (tierCount - 1)) / tierCount;
+        float btnPx = 9.5f * s;
+        var tokens = canvas.Tokens;
+
+        for (int i = 0; i < tierCount; i++)
+        {
+            sbyte grade = (sbyte)(i - 1);
+            var btnR = new UiRect(r.X + i * (btnW + gap), rowY, btnW, btnH);
+            string text = grade < 0
+                ? Loc.Tr("Any")
+                : itemType == FcsRecordType.Weapon ? ShopQuality.WeaponGradeName(grade) : Loc.Tr(ArmourTooltip.GradeNames[grade]);
+            var (hovered, _, clicked, _, _) = canvas.Input.Interact(KitMotion.Id(0x74FAu, i), btnR, text);
+            if (clicked)
+            {
+                if (grade < 0)
+                {
+                    _stockGrade = CraftBillSettings.AnyStockGrade;
+                    _exactGrade = false;
+                }
+                else
+                {
+                    _stockGrade = grade;
+                    _exactGrade = option.Kind == CraftKind.Weapon || effExact;
+                }
+            }
+
+            bool active = effGrade == grade;
+            var accent = grade >= 0 ? MeitouInventoryWindows.ItemQualityColour(grade) : tokens.PaperLight;
+            var fill = active
+                ? Vector4.Lerp(tokens.Plate, accent, 0.24f) with { W = 0.94f }
+                : hovered
+                    ? Vector4.Lerp(tokens.Plate, tokens.Paper, 0.22f) with { W = 0.85f }
+                    : tokens.WellFill with { W = 0.72f };
+            var rim = active
+                ? accent with { W = 0.90f }
+                : hovered
+                    ? tokens.BrassLight with { W = 0.65f }
+                    : tokens.PlateRim with { W = 0.50f };
+            var ink = active
+                ? accent
+                : hovered
+                    ? tokens.PaperLight
+                    : grade >= 0 ? Vector4.Lerp(tokens.GreyedBright, accent, 0.55f) : tokens.GreyedBright;
+
+            canvas.Renderer.Rect(btnR, fill, 3f * s, rim);
+            canvas.DrawCenteredText(canvas.Renderer.FitText(text, MathF.Max(8f, btnR.Width - 4f * s), btnPx), btnR, btnPx, ink);
+        }
+
+        return headH + 3f * s + btnH;
     }
 
     /// <summary>
@@ -350,7 +476,14 @@ internal sealed class CraftBillDetails
     /// </summary>
     void DrawTotals(KitCanvas canvas, PlayerInterface player, CraftView craft, CraftBill bill, CraftOptionView? option, UiRect r, float s)
     {
-        int currentStock = option?.Product is { } product ? craft.BaseStock.GetValueOrDefault(product.Record) : 0;
+        var preview = new CraftBillSettings(_name, _fixed, _stockMode ? _target : null, _useResume ? _resume : null)
+        {
+            StockGrade = _stockGrade,
+            ExactGrade = _exactGrade,
+        };
+        int currentStock = option?.Product is { } product
+            ? CraftBillSettings.CountStock(craft.BaseStock, craft.GradedStock, option.Kind, product.Record, option.Level, preview)
+            : 0;
         int units = RemainingUnits(_stockMode, _fixed, _initial.Remaining, bill.Settings.Remaining, _target, currentStock);
         string title = Loc.Tr("Bill total ({1,num})", units);
         MeitouPanelHelpers.DrawSectionHeader(canvas, title, new UiRect(r.X, r.Y, r.Width, 21f * s), s);

@@ -359,6 +359,9 @@ public static class MachineSave
             state.Ints["meitou bill remaining " + n] = bill.Settings.Remaining;
             state.Ints["meitou bill target " + n] = bill.Settings.StockTarget ?? -1;
             state.Ints["meitou bill resume " + n] = bill.Settings.ResumeAt ?? -1;
+            if (bill.Settings.StockGrade != CraftBillSettings.DefaultStockGrade)
+                state.Ints["meitou bill grade " + n] = bill.Settings.StockGrade;
+            if (bill.Settings.ExactGrade) state.Ints["meitou bill exact " + n] = 1;
             state.Ints["meitou bill paused " + n] = bill.StockPaused ? 1 : 0;
         }
 
@@ -610,8 +613,14 @@ public static class MachineSave
 
         int target = state.Ints.GetValueOrDefault("meitou bill target " + index, -1);
         int resume = state.Ints.GetValueOrDefault("meitou bill resume " + index, -1);
+        sbyte grade = (sbyte)state.Ints.GetValueOrDefault("meitou bill grade " + index, CraftBillSettings.DefaultStockGrade);
+        bool exact = state.Ints.GetValueOrDefault("meitou bill exact " + index) != 0;
         var settings = new CraftBillSettings(state.Strings.GetValueOrDefault("meitou bill name " + index, ""), remaining,
-            target >= 0 ? target : null, resume >= 0 ? resume : null);
+            target >= 0 ? target : null, resume >= 0 ? resume : null)
+        {
+            StockGrade = grade,
+            ExactGrade = exact,
+        };
         return new(id, settings.Normalize(), state.Ints.GetValueOrDefault("meitou bill paused " + index) != 0);
     }
 

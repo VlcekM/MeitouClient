@@ -32,6 +32,16 @@ public sealed record MarketOrderEntry(string ItemRecord, string ItemName, int Pr
     /// Preformatted quality badge (e.g. <c>Specialist+</c>, <c>Edge Type 3</c>, <c>Meitou</c>), or empty when ungraded / any quality is accepted.
     /// </summary>
     public string QualityTag { get; init; } = "";
+
+    /// <summary>
+    /// Shown name of the shop building holding the counter that posted this order (<see cref="PlayerShops.NameOf"/>); empty when omitted.
+    /// </summary>
+    public string ShopName { get; init; } = "";
+
+    /// <summary>
+    /// Whether this buy order stays open continuously without decrementing its count until storage is full or funds run out.
+    /// </summary>
+    public bool Permanent { get; init; }
 }
 
 /// <summary>
@@ -155,7 +165,8 @@ internal static class MarketListings
                 group.Visibility = effectiveVis;
             }
 
-            var orders = CollectOrders(data, counter, stockIndex.StockOf(world, site, stock), group, hideUnfunded, now, expiryDays);
+            string shopName = PlayerShops.NameOf(world, PlayerShops.BuildingOf(world, site));
+            var orders = CollectOrders(data, counter, stockIndex.StockOf(world, site, stock), group, hideUnfunded, now, expiryDays, shopName);
             if (orders.Count == 0 && !group.HasOrders) groups.Remove(key);
             else group.AddRange(orders);
         }
@@ -213,13 +224,15 @@ internal static class MarketListings
     /// quality-specific price and claiming each (inventory, item record) once per counter within the settlement group.
     /// </summary>
     static List<MarketOrderEntry> CollectOrders(PopulationData data, Counter counter,
-        List<(Items.Inventory Grid, Production.Machine? Storage)> stocks, GroupBuilder group, bool hideUnfunded, long now, float expiryDays)
+        List<(Items.Inventory Grid, Production.Machine? Storage)> stocks, GroupBuilder group, bool hideUnfunded, long now, float expiryDays,
+        string shopName)
     {
         var list = new List<MarketOrderEntry>();
 
         foreach (var (key, bid) in counter.Orders)
         {
             if (Counter.IsExpired(bid, now, expiryDays)) continue;
+            if (bid.Permanent && !Counter.HasSpaceFor(data.Db, stocks, key.Record, bid.Type)) continue;
 
             int count = Counter.EffectiveOrderCount(bid, counter.Owner, hideUnfunded);
             if (count <= 0) continue;
@@ -230,6 +243,8 @@ internal static class MarketListings
                 QualityGrade = key.QualityGrade,
                 ExactQuality = key.ExactQuality,
                 QualityTag = tag,
+                ShopName = shopName,
+                Permanent = bid.Permanent,
             });
         }
 
@@ -246,6 +261,7 @@ internal static class MarketListings
                 {
                     QualityGrade = quality.Grade,
                     QualityTag = quality.Tag,
+                    ShopName = shopName,
                 });
             }
         }
@@ -293,10 +309,10 @@ internal static class MarketListings
         public bool HasOrders => _orders.Count > 0;
 
         /// <summary>
-        /// Merged orders keyed by (record, price, isBuyOrder, qualityGrade, exactQuality, qualityTag) so multiple counters stack cleanly without
-        /// collapsing distinct weapon models or grades.
+        /// Merged orders keyed by (record, price, isBuyOrder, qualityGrade, exactQuality, qualityTag, shopName) so multiple counters in the same
+        /// building stack cleanly without collapsing distinct shop buildings, weapon models, or grades.
         /// </summary>
-        readonly Dictionary<(string Record, int Price, bool IsBuy, sbyte Grade, bool Exact, string Tag), MarketOrderEntry> _orders = [];
+        readonly Dictionary<(string Record, int Price, bool IsBuy, sbyte Grade, bool Exact, string Tag, string ShopName), MarketOrderEntry> _orders = [];
 
         /// <summary>
         /// Counter that first claimed each (inventory, item record) so a shared shop-stock storage is not double-counted across counters while one
@@ -318,16 +334,27 @@ internal static class MarketListings
         }
 
         /// <summary>
-        /// Adds <paramref name="entries"/>, summing quantities for identical item/price/kind/quality orders.
+        /// Adds <paramref name="entries"/>, summing quantities for identical item/price/kind/quality/shop orders.
         /// </summary>
         public void AddRange(List<MarketOrderEntry> entries)
         {
             foreach (var e in entries)
             {
-                var k = (e.ItemRecord, e.Price, e.IsBuyOrder, e.QualityGrade, e.ExactQuality, e.QualityTag);
-                int count = _orders.TryGetValue(k, out var existing)
-                    ? (int)Math.Min(int.MaxValue, (long)existing.Count + e.Count)
-                    : e.Count;
+                var k = (e.ItemRecord, e.Price, e.IsBuyOrder, e.QualityGrade, e.ExactQuality, e.QualityTag, e.ShopName);
+                bool permanent = e.Permanent;
+                int count;
+                if (_orders.TryGetValue(k, out var existing))
+                {
+                    permanent |= existing.Permanent;
+                    count = permanent
+                        ? int.MaxValue
+                        : (int)Math.Min(int.MaxValue, (long)existing.Count + e.Count);
+                }
+                else
+                {
+                    count = e.Count;
+                }
+
                 if (e.IsBuyOrder && fundsOwner is not null)
                     count = Counter.CapToFunds(count, e.Price, fundsOwner);
 
@@ -337,7 +364,7 @@ internal static class MarketListings
                     continue;
                 }
 
-                _orders[k] = e with { Count = count };
+                _orders[k] = e with { Count = count, Permanent = permanent };
             }
         }
 

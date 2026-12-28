@@ -30,6 +30,11 @@ public readonly record struct CarryOffer(
     /// The banner asks for a sparring match instead of a lift.
     /// </summary>
     public bool Sparring { get; init; }
+
+    /// <summary>
+    /// Whether this entry represents an ongoing sparring match (no expiry) rather than a pending offer.
+    /// </summary>
+    public bool IsActiveSpar() => Sparring && Expires == 0;
 }
 
 /// <summary>

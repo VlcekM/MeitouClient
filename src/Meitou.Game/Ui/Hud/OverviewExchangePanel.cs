@@ -56,6 +56,46 @@ sealed class OverviewExchangePanel
     int _count = 1;
 
     /// <summary>
+    /// Whether shop listings use each item's default game value instead of the manual <see cref="_price"/> field.
+    /// </summary>
+    bool _useDefaultPrice;
+
+    /// <summary>
+    /// Whether new buy orders stay open permanently until storage is full or funds run out.
+    /// </summary>
+    bool _permanentOrder;
+
+    /// <summary>
+    /// Bulk trade quantity selected in the customer shop view (<c>0</c> trades all available units).
+    /// </summary>
+    int _tradeQty = 1;
+
+    /// <summary>
+    /// Live search query for the shop owner's local storage &amp; bags item list.
+    /// </summary>
+    string _localSearch = "";
+
+    /// <summary>
+    /// Categories collapsed by the user in the shop owner's local storage &amp; bags list.
+    /// </summary>
+    readonly HashSet<MarketCategory> _collapsedLocalCategories = [];
+
+    /// <summary>
+    /// Categories expanded by the user in the shop owner's all-items catalog list.
+    /// </summary>
+    readonly HashSet<MarketCategory> _expandedCatalogCategories = [];
+
+    /// <summary>
+    /// Database instance <see cref="_priceConstants"/> was read from.
+    /// </summary>
+    GameDatabase? _constantsDb;
+
+    /// <summary>
+    /// Cached economy price constants for default item value calculations.
+    /// </summary>
+    PriceConstants? _priceConstants;
+
+    /// <summary>
     /// Selected quality grade filter for shop sale prices and buy orders (<see cref="ShopQuality.Any"/> for any quality, or <c>0..5</c>).
     /// </summary>
     sbyte _qualityGrade = ShopQuality.Any;
@@ -92,14 +132,29 @@ sealed class OverviewExchangePanel
     bool _sent;
 
     /// <summary>
-    /// Currently inspected character stats or building info text shown in the barter inspection strip; empty when hidden.
+    /// Currently inspected character stats, building info, or technology info text shown in the barter inspection strip; empty when hidden.
     /// </summary>
     string _inspectedInfo = "";
 
     /// <summary>
+    /// True when the barter left column is browsing offerable technologies; false for characters, items, and property.
+    /// </summary>
+    bool _browseTechs;
+
+    /// <summary>
+    /// Live search query for the barter technology list.
+    /// </summary>
+    string _techSearch = "";
+
+    /// <summary>
     /// One tradeable item in the all-items buy order catalog.
     /// </summary>
-    readonly record struct CatalogItem(string Record, string Name, string Category, FcsRecordType Type);
+    readonly record struct CatalogItem(string Record, string Name, string Category, MarketCategory MarketCategory, FcsRecordType Type);
+
+    /// <summary>
+    /// One flattened row rendered in the categorized local storage or catalog list.
+    /// </summary>
+    readonly record struct ShopListRow(bool IsCategory, MarketCategory Category, int ItemCount, bool Expanded, int ItemIndex);
 
     #endregion
 
@@ -135,7 +190,7 @@ sealed class OverviewExchangePanel
     /// Sends a single revision-bound exchange command if none has been sent this frame.
     /// </summary>
     void Send(PlayerInterface player, ExchangeView view, int row, int price = 0, int count = 0, sbyte qualityGrade = ShopQuality.Any,
-        bool exactQuality = false)
+        bool exactQuality = false, bool permanent = false)
     {
         if (_sent) return;
 
@@ -145,6 +200,7 @@ sealed class OverviewExchangePanel
             Tick = player.Session.CommandTick,
             QualityGrade = qualityGrade,
             ExactQuality = exactQuality,
+            Permanent = permanent,
         });
     }
 
@@ -152,7 +208,7 @@ sealed class OverviewExchangePanel
     /// Sends a direct catalog shop order command for any item record if no command was sent this frame.
     /// </summary>
     void SendCatalogOrder(PlayerInterface player, ExchangeView view, string itemRecord, int price, int count, bool buyOrder,
-        sbyte qualityGrade = ShopQuality.Any, bool exactQuality = false)
+        sbyte qualityGrade = ShopQuality.Any, bool exactQuality = false, bool permanent = false)
     {
         if (_sent || string.IsNullOrEmpty(view.Site)) return;
 
@@ -162,6 +218,7 @@ sealed class OverviewExchangePanel
             Tick = player.Session.CommandTick,
             QualityGrade = qualityGrade,
             ExactQuality = exactQuality,
+            Permanent = permanent,
         });
     }
 
@@ -184,7 +241,7 @@ sealed class OverviewExchangePanel
     }
 
     /// <summary>
-    /// Draws the left barter column: cats input with balance and grouped offerable assets (characters, items, property).
+    /// Draws the left barter column: cats input with balance, Assets / Technology mode tabs, and offerable assets or searchable technologies.
     /// </summary>
     void DrawBarterLeft(KitCanvas canvas, PlayerInterface player, WorldSnapshot snapshot, ExchangeView view, UiRect r, float s)
     {
@@ -202,18 +259,38 @@ sealed class OverviewExchangePanel
         float ruleY = moneyBarR.Y + barH + 8f * s;
         canvas.Rule(wellR.X + pad, ruleY, wellR.Width - pad * 2f, soft: true);
 
+        float tabY = ruleY + 6f * s;
+        float tabH = 26f * s;
+        float tabGap = 6f * s;
+        float contentW = wellR.Width - pad * 2f;
+        float tabW = MathF.Round((contentW - tabGap) * 0.5f);
+        if (canvas.ForgedButton(KitMotion.Id(BaseId + 17u), new UiRect(wellR.X + pad, tabY, tabW, tabH), Loc.Tr("Assets"),
+            selected: !_browseTechs, fontSize: 11f, uppercase: false))
+            _browseTechs = false;
+
+        if (canvas.ForgedButton(KitMotion.Id(BaseId + 18u), new UiRect(wellR.X + pad + tabW + tabGap, tabY, contentW - tabW - tabGap, tabH),
+            Loc.Tr("Technology"), selected: _browseTechs, fontSize: 11f, uppercase: false))
+            _browseTechs = true;
+
+        float bodyTop = tabY + tabH + 6f * s;
+        if (_browseTechs)
+        {
+            var techWellR = new UiRect(wellR.X, bodyTop, wellR.Width, MathF.Max(20f, wellR.Y + wellR.Height - bodyTop));
+            DrawOfferableTechList(canvas, player, view, techWellR, s);
+            return;
+        }
+
         float hintH = 20f * s;
         bool holding = player.InventoryWindows.Held is not null;
         string hintText = holding
             ? Loc.Tr("Drop item here to add it to your offer.")
             : Loc.Tr("Drag and drop items from your inventory here to offer them.");
         float hintPx = 11f * s;
-        float hintY = ruleY + 5f * s;
         var hintCol = holding ? canvas.Tokens.BrassLight : canvas.Tokens.GreyedBright;
-        canvas.Renderer.DrawText(canvas.Renderer.FitText(hintText, wellR.Width - pad * 2f, hintPx), wellR.X + pad,
-            hintY + (hintH - canvas.Renderer.LineHeight(hintPx)) * 0.5f, hintPx, hintCol);
+        canvas.Renderer.DrawText(canvas.Renderer.FitText(hintText, contentW, hintPx), wellR.X + pad,
+            bodyTop + (hintH - canvas.Renderer.LineHeight(hintPx)) * 0.5f, hintPx, hintCol);
 
-        float listTop = hintY + hintH + 3f * s;
+        float listTop = bodyTop + hintH + 3f * s;
         var listWellR = new UiRect(wellR.X, listTop, wellR.Width, MathF.Max(20f, wellR.Y + wellR.Height - listTop));
         DrawOfferableList(canvas, player, view, listWellR, s);
     }
@@ -301,6 +378,70 @@ sealed class OverviewExchangePanel
 
         canvas.Renderer.PopClip();
         canvas.Scrollbar(scrollId, area, contentH, innerR.Height, insetRight: 4f, padY: 5f);
+    }
+
+    /// <summary>
+    /// Draws the searchable list of offerable completed technologies (including All technologies) in <paramref name="area"/>.
+    /// </summary>
+    void DrawOfferableTechList(KitCanvas canvas, PlayerInterface player, ExchangeView view, UiRect area, float s)
+    {
+        float pad = 10f * s;
+        float searchH = 26f * s;
+        var searchBoxR = new UiRect(area.X + pad, area.Y + 2f * s, area.Width - pad * 2f, searchH);
+        _techSearch = MeitouPanelHelpers.DrawSearchBox(canvas, KitMotion.Id(BaseId + 19u), KitMotion.Id(BaseId + 20u),
+            searchBoxR, _techSearch, Loc.Tr("Search..."), s);
+
+        var listArea = new UiRect(area.X, searchBoxR.Y + searchH + 6f * s, area.Width,
+            MathF.Max(10f, area.Y + area.Height - (searchBoxR.Y + searchH + 6f * s)));
+        var innerR = new UiRect(listArea.X + pad, listArea.Y, listArea.Width - pad * 2f - 10f * s, MathF.Max(10f, listArea.Height - pad));
+
+        bool anyTech = false;
+        string needle = _techSearch.Trim();
+        var rows = new List<int>();
+        for (int i = 0; i < view.Rows.Count; i++)
+        {
+            var row = view.Rows[i];
+            if (row.Kind != ExchangeRowKind.OfferTech) continue;
+
+            anyTech = true;
+            if (needle.Length > 0
+                && !row.Label.Contains(needle, StringComparison.OrdinalIgnoreCase)
+                && !row.Detail.Contains(needle, StringComparison.OrdinalIgnoreCase))
+                continue;
+
+            rows.Add(i);
+        }
+
+        if (!anyTech)
+        {
+            DrawMutedHint(canvas, Loc.Tr("No offerable technologies."), innerR, s);
+            return;
+        }
+
+        if (rows.Count == 0)
+        {
+            DrawMutedHint(canvas, Loc.Tr("No technologies match your search."), innerR, s);
+            return;
+        }
+
+        float rowH = 30f * s;
+        float contentH = rows.Count * rowH;
+        ulong scrollId = KitMotion.Id(BaseId + 0x17u);
+        float scroll = canvas.Input.Scroll(scrollId, listArea, contentH, viewHeight: innerR.Height, barPadY: 5f * s, barHitW: 14f * s);
+
+        canvas.Renderer.PushClip(innerR);
+        for (int i = 0; i < rows.Count; i++)
+        {
+            var rowR = new UiRect(innerR.X, innerR.Y - scroll + i * rowH, innerR.Width, rowH);
+            if (rowR.Y + rowR.Height < innerR.Y || rowR.Y > innerR.Y + innerR.Height) continue;
+
+            var row = view.Rows[rows[i]];
+            if (DrawBarterOfferRow(canvas, player, i, rowR, row.Label, row.Detail, row.Button, row.Record, row.Info, row.Kind, s, row.Item))
+                Send(player, view, rows[i]);
+        }
+
+        canvas.Renderer.PopClip();
+        canvas.Scrollbar(scrollId, listArea, contentH, innerR.Height, insetRight: 4f, padY: 5f);
     }
 
     /// <summary>
@@ -513,7 +654,9 @@ sealed class OverviewExchangePanel
         for (int i = 0; i < view.Rows.Count; i++)
         {
             var row = view.Rows[i];
-            if (row.Kind is not (ExchangeRowKind.RemoveMember or ExchangeRowKind.RemoveItem or ExchangeRowKind.RemoveProperty)) continue;
+            if (row.Kind is not (ExchangeRowKind.RemoveMember or ExchangeRowKind.RemoveItem or ExchangeRowKind.RemoveProperty
+                or ExchangeRowKind.RemoveTech))
+                continue;
 
             myEmpty = false;
             string tag = AssetTag(row.Kind, row.Detail);
@@ -704,8 +847,55 @@ sealed class OverviewExchangePanel
             int townsfolkRow = FindRow(view, ExchangeRowKind.ShopTownsfolkToggle);
             if (townsfolkRow >= 0) rightEdge = DrawTownsfolkCheckbox(canvas, player, view, townsfolkRow, rightEdge, r, s) - gap * 1.5f;
         }
+        else
+        {
+            rightEdge = DrawCustomerBulkPicker(canvas, rightEdge, r, s) - gap * 1.5f;
+        }
 
         MeitouPanelHelpers.DrawSectionHeader(canvas, Loc.Tr("Shop counter"), new UiRect(r.X, r.Y, MathF.Max(40f, rightEdge - r.X), r.Height), s);
+    }
+
+    /// <summary>
+    /// Draws bulk Buy/Sell quantity pills (<c>1</c>, <c>5</c>, <c>10</c>, <c>All</c>) right-aligned before <paramref name="rightEdge"/> in the
+    /// customer top bar; returns the left X consumed.
+    /// </summary>
+    float DrawCustomerBulkPicker(KitCanvas canvas, float rightEdge, UiRect r, float s)
+    {
+        ReadOnlySpan<(int Qty, string Label, float W)> options =
+        [
+            (1, "1", 30f * s),
+            (5, "5", 30f * s),
+            (10, "10", 34f * s),
+            (0, Loc.Tr("All"), 42f * s),
+        ];
+
+        float gap = 4f * s;
+        float totalW = 0f;
+        for (int i = 0; i < options.Length; i++) totalW += options[i].W + (i > 0 ? gap : 0f);
+
+        string qtyLabel = Loc.Tr("Qty") + ":";
+        float px = 11f * s;
+        float labelW = canvas.Renderer.MeasureText(qtyLabel, px);
+        float startX = rightEdge - totalW - labelW - 6f * s;
+        float ty = r.Y + (r.Height - canvas.Renderer.LineHeight(px)) * 0.5f;
+        canvas.Renderer.DrawText(qtyLabel, startX, ty, px, canvas.Tokens.GreyedBright);
+
+        float x = startX + labelW + 6f * s;
+        for (int i = 0; i < options.Length; i++)
+        {
+            var (qty, label, w) = options[i];
+            var btnR = new UiRect(x, r.Y + 3f * s, w, r.Height - 6f * s);
+            string tip = qty == 0
+                ? Loc.Tr("Trade all available units per click.")
+                : Loc.Tr("Trade up to {1} units per click.", qty);
+            if (canvas.ForgedButton(KitMotion.Id(BaseId + 0x20u, i), btnR, label, selected: _tradeQty == qty, fontSize: 10.5f,
+                uppercase: false, tooltip: tip))
+                _tradeQty = qty;
+
+            x += w + gap;
+        }
+
+        return startX;
     }
 
     /// <summary>
@@ -786,9 +976,14 @@ sealed class OverviewExchangePanel
         float btnH = 22f * s;
         float stepY = r.Y + topH + 5f * s;
 
+        int prevPrice = _price;
         DrawNumberField(canvas, KitMotion.Id(BaseId + 8u), new UiRect(r.X, r.Y, halfW, topH), Loc.Tr("Unit price"), ref _price, 0, s);
+        if (_price != prevPrice) _useDefaultPrice = false;
+
+        int prevCount = _count;
         DrawNumberField(canvas, KitMotion.Id(BaseId + 9u), new UiRect(r.X + halfW + gap, r.Y, r.Width - halfW - gap, topH),
             Loc.Tr("Quantity"), ref _count, 1, s);
+        if (_count != prevCount) _permanentOrder = false;
 
         DrawPriceSteps(canvas, new UiRect(r.X, stepY, halfW, btnH), s);
         DrawQtySteps(canvas, new UiRect(r.X + halfW + gap, stepY, r.Width - halfW - gap, btnH), s);
@@ -876,112 +1071,304 @@ sealed class OverviewExchangePanel
     }
 
     /// <summary>
-    /// Draws compact quick-step buttons under the Price input (+10, +100, +1000, Clear).
+    /// Draws compact quick-step buttons under the Price input (+10, +100, +1k, 0) plus a Default value toggle.
     /// </summary>
     void DrawPriceSteps(KitCanvas canvas, UiRect r, float s)
     {
         ReadOnlySpan<(string Label, int Delta)> steps = [("+10", 10), ("+100", 100), ("+1k", 1000), ("0", 0)];
-        float gap = 4f * s;
-        float btnW = (r.Width - gap * (steps.Length - 1)) / steps.Length;
+        float gap = 3f * s;
+        float defaultW = MathF.Round(r.Width * 0.28f);
+        float stepsW = r.Width - defaultW - gap;
+        float btnW = (stepsW - gap * (steps.Length - 1)) / steps.Length;
         for (int i = 0; i < steps.Length; i++)
         {
             var btnR = new UiRect(r.X + i * (btnW + gap), r.Y, btnW, r.Height);
-            if (canvas.ForgedButton(KitMotion.Id(BaseId + 0x30u, i), btnR, steps[i].Label, fontSize: 10.5f, uppercase: false))
+            if (canvas.ForgedButton(KitMotion.Id(BaseId + 0x30u, i), btnR, steps[i].Label, fontSize: 10f, uppercase: false))
+            {
+                _useDefaultPrice = false;
                 _price = steps[i].Delta == 0 ? 0 : Math.Min(1_000_000_000, _price + steps[i].Delta);
+            }
         }
+
+        var defR = new UiRect(r.X + stepsW + gap, r.Y, defaultW, r.Height);
+        string defTip = Loc.Tr("Use each item's default game value when setting sell prices or buy orders.");
+        if (canvas.ForgedButton(KitMotion.Id(BaseId + 0x36u), defR, Loc.Tr("Default"), selected: _useDefaultPrice, fontSize: 10f,
+            uppercase: false, tooltip: defTip))
+            _useDefaultPrice = !_useDefaultPrice;
     }
 
     /// <summary>
-    /// Draws compact quick-step buttons under the Quantity input (-1, +1, +5, +10).
+    /// Draws compact quick-step buttons under the Quantity input (-1, +1, +5, +10) plus a Permanent buy-order toggle.
     /// </summary>
     void DrawQtySteps(KitCanvas canvas, UiRect r, float s)
     {
         ReadOnlySpan<(string Label, int Delta)> steps = [("-1", -1), ("+1", 1), ("+5", 5), ("+10", 10)];
-        float gap = 4f * s;
-        float btnW = (r.Width - gap * (steps.Length - 1)) / steps.Length;
+        float gap = 3f * s;
+        float permW = MathF.Round(r.Width * 0.30f);
+        float stepsW = r.Width - permW - gap;
+        float btnW = (stepsW - gap * (steps.Length - 1)) / steps.Length;
         for (int i = 0; i < steps.Length; i++)
         {
             var btnR = new UiRect(r.X + i * (btnW + gap), r.Y, btnW, r.Height);
-            if (canvas.ForgedButton(KitMotion.Id(BaseId + 0x38u, i), btnR, steps[i].Label, fontSize: 10.5f, uppercase: false))
+            if (canvas.ForgedButton(KitMotion.Id(BaseId + 0x38u, i), btnR, steps[i].Label, fontSize: 10f, uppercase: false))
+            {
+                _permanentOrder = false;
                 _count = Math.Clamp(_count + steps[i].Delta, 1, 1_000_000);
+            }
         }
+
+        var permR = new UiRect(r.X + stepsW + gap, r.Y, permW, r.Height);
+        string permTip = Loc.Tr("Keep this buy order open continuously until storage is full or funds run out.");
+        if (canvas.ForgedButton(KitMotion.Id(BaseId + 0x3Eu), permR, Loc.Tr("Permanent"), selected: _permanentOrder, fontSize: 10f,
+            uppercase: false, tooltip: permTip))
+            _permanentOrder = !_permanentOrder;
     }
 
     /// <summary>
-    /// Draws the list of items currently in the shop counter or selected characters' bags, with icons, stock badges, and Sell / Buy order buttons.
+    /// Resolves the unit price to submit for <paramref name="record"/>: the manual <see cref="_price"/> when custom pricing is active, or the
+    /// item's default game value when <see cref="_useDefaultPrice"/> is toggled on.
+    /// </summary>
+    int EffectivePrice(GameDatabase? db, string record, int rowDefaultPrice, sbyte itemGrade)
+    {
+        if (!_useDefaultPrice) return _price;
+
+        bool matchInstance = rowDefaultPrice > 0 && (_qualityGrade < 0 || _qualityGrade == itemGrade);
+        if (matchInstance) return rowDefaultPrice;
+        if (db is null || db.Find(record) is not { } rec) return rowDefaultPrice;
+
+        if (!ReferenceEquals(_constantsDb, db) || _priceConstants is null)
+        {
+            _constantsDb = db;
+            _priceConstants = PriceConstants.FromDatabase(db);
+        }
+
+        sbyte targetGrade = _qualityGrade >= 0 ? _qualityGrade : itemGrade;
+        return ShopQuality.DefaultValue(db, rec, targetGrade, _priceConstants);
+    }
+
+    /// <summary>
+    /// Draws the searchable, categorized list of items currently in the shop counter or selected characters' bags, with icons, stock badges, and
+    /// Sell / Buy order buttons.
     /// </summary>
     void DrawShopLocalList(KitCanvas canvas, PlayerInterface player, ExchangeView view, UiRect area, float s)
     {
         var pairs = PairShopItems(view);
         float pad = 10f * s;
-        var innerR = new UiRect(area.X + pad, area.Y + 2f * s, area.Width - pad * 2f - 10f * s, MathF.Max(10f, area.Height - pad - 2f * s));
         if (pairs.Count == 0)
         {
-            DrawEmptyShopGuide(canvas, innerR, s);
+            var emptyR = new UiRect(area.X + pad, area.Y + 2f * s, area.Width - pad * 2f - 10f * s, MathF.Max(10f, area.Height - pad - 2f * s));
+            DrawEmptyShopGuide(canvas, emptyR, s);
             return;
         }
 
-        float rowH = 34f * s;
-        float contentH = pairs.Count * rowH;
-        ulong scrollId = KitMotion.Id(BaseId + 0x12u);
-        float scroll = canvas.Input.Scroll(scrollId, area, contentH, viewHeight: innerR.Height, barPadY: 5f * s, barHitW: 14f * s);
+        float searchH = 26f * s;
+        var searchBoxR = new UiRect(area.X + pad, area.Y + 2f * s, area.Width - pad * 2f, searchH);
+        _localSearch = MeitouPanelHelpers.DrawSearchBox(canvas, KitMotion.Id(BaseId + 17u), KitMotion.Id(BaseId + 18u),
+            searchBoxR, _localSearch, Loc.Tr("Search items in storage..."), s);
 
-        bool validPrice = _price > 0;
-        bool validOrder = _price > 0 && _count > 0;
-        string needPriceTip = Loc.Tr("Set a unit price above 0 first.");
+        var listArea = new UiRect(area.X, searchBoxR.Y + searchH + 6f * s, area.Width,
+            MathF.Max(10f, area.Y + area.Height - (searchBoxR.Y + searchH + 6f * s)));
+        var innerR = new UiRect(listArea.X + pad, listArea.Y, listArea.Width - pad * 2f - 10f * s, MathF.Max(10f, listArea.Height - pad));
+
         var db = player.GameDb?.Invoke();
+        string needle = _localSearch.Trim();
+        var rows = BuildCategorizedLocalRows(db, pairs, needle);
+        if (rows.Count == 0)
+        {
+            DrawMutedHint(canvas, Loc.Tr("No items match your search."), innerR, s);
+            return;
+        }
+
+        float catH = 26f * s;
+        float rowH = 34f * s;
+        float contentH = MeasureShopRows(rows, catH, rowH);
+        ulong scrollId = KitMotion.Id(BaseId + 0x12u);
+        float scroll = canvas.Input.Scroll(scrollId, listArea, contentH, viewHeight: innerR.Height, barPadY: 5f * s, barHitW: 14f * s);
+        string needPriceTip = Loc.Tr("Set a unit price above 0 first.");
 
         canvas.Renderer.PushClip(innerR);
-        for (int i = 0; i < pairs.Count; i++)
+        float y = innerR.Y - scroll;
+        for (int i = 0; i < rows.Count; i++)
         {
-            var rowR = new UiRect(innerR.X, innerR.Y - scroll + i * rowH, innerR.Width, rowH);
+            var entry = rows[i];
+            float h = entry.IsCategory ? catH : rowH;
+            var rowR = new UiRect(innerR.X, y, innerR.Width, h);
+            y += h;
             if (rowR.Y + rowR.Height < innerR.Y || rowR.Y > innerR.Y + innerR.Height) continue;
 
-            var pair = pairs[i];
-            float buyBtnW = 84f * s;
-            float sellBtnW = 68f * s;
-            float gap = 6f * s;
-            float x = rowR.X;
-            DrawOptionalIcon(canvas, player, pair.Record, rowR, ref x, s);
+            if (entry.IsCategory)
+            {
+                if (DrawCategoryHeader(canvas, KitMotion.Id(BaseId + 0x2C0u, (int)entry.Category), rowR, entry.Category, entry.ItemCount,
+                    entry.Expanded, s) && needle.Length == 0)
+                {
+                    if (!_collapsedLocalCategories.Add(entry.Category)) _collapsedLocalCategories.Remove(entry.Category);
+                }
 
-            float textRight = rowR.X + rowR.Width - buyBtnW - sellBtnW - gap * 2f - 6f * s;
-            string stockTag = pair.Stock > 0 ? Loc.Tr("x{1} stocked", pair.Stock) : Loc.Tr("In bag");
-            float px = 12f * s;
-            float ty = rowR.Y + (rowR.Height - canvas.Renderer.LineHeight(px)) * 0.5f;
-            var nameCol = pair.QualityGrade >= 0 ? MeitouInventoryWindows.ItemQualityColour(pair.QualityGrade) : canvas.Tokens.Main;
-            var tagCol = pair.Stock > 0 ? canvas.Tokens.Good : canvas.Tokens.GreyedBright;
-            MeitouPanelHelpers.DrawLabelValue(canvas, pair.Name, stockTag, nameCol, tagCol, x, MathF.Max(40f, textRight - x), ty, px, s);
-            canvas.Input.SetItemTooltip(rowR with { Width = MathF.Max(0f, textRight - rowR.X) }, pair.Name, pair.Item);
+                continue;
+            }
 
-            var rec = db?.Find(pair.Record);
-            string bareName = rec is { Name.Length: > 0 } ? rec.Name : pair.Name;
-            string qualTag = rec is not null
-                ? ShopQuality.FilterLabel(rec.Type, _qualityGrade, _exactQuality)
-                : _qualityGrade >= 0 ? ShopQuality.CombinedSelectorLabel(_qualityGrade, _exactQuality) : "";
-
-            var sellR = new UiRect(rowR.X + rowR.Width - buyBtnW - gap - sellBtnW, rowR.Y + 3f * s, sellBtnW, rowR.Height - 6f * s);
-            string sellTip = !validPrice
-                ? needPriceTip
-                : qualTag.Length > 0
-                    ? Loc.Tr("Sell {1} ({2}) at c.{3} each from this counter's storage.", bareName, qualTag, _price)
-                    : Loc.Tr("Sell {1} at c.{2} each from this counter's storage.", bareName, _price);
-            if (canvas.ForgedButton(KitMotion.Id(BaseId + 0x100u, i), sellR, Loc.Tr("Set sell"), disabled: !validPrice, fontSize: 10.5f,
-                uppercase: false, tooltip: sellTip))
-                Send(player, view, pair.SellRow, price: _price, qualityGrade: _qualityGrade, exactQuality: _exactQuality);
-
-            var buyR = new UiRect(rowR.X + rowR.Width - buyBtnW, rowR.Y + 3f * s, buyBtnW, rowR.Height - 6f * s);
-            string buyTip = !validOrder
-                ? needPriceTip
-                : qualTag.Length > 0
-                    ? Loc.Tr("Post a buy order for {1} x {2} ({3}) at c.{4} each.", bareName, _count, qualTag, _price)
-                    : Loc.Tr("Post a buy order for {1} x {2} at c.{3} each.", bareName, _count, _price);
-            if (canvas.ForgedButton(KitMotion.Id(BaseId + 0x140u, i), buyR, Loc.Tr("Buy order"), disabled: !validOrder, fontSize: 10.5f,
-                uppercase: false, tooltip: buyTip))
-                Send(player, view, pair.BuyRow, price: _price, count: _count, qualityGrade: _qualityGrade, exactQuality: _exactQuality);
+            DrawShopLocalItemRow(canvas, player, view, db, pairs[entry.ItemIndex], entry.ItemIndex, rowR, needPriceTip, s);
         }
 
         canvas.Renderer.PopClip();
-        canvas.Scrollbar(scrollId, area, contentH, innerR.Height, insetRight: 4f, padY: 5f);
+        canvas.Scrollbar(scrollId, listArea, contentH, innerR.Height, insetRight: 4f, padY: 5f);
+    }
+
+    /// <summary>
+    /// Draws a single local storage/bag item row with icon, stock badge, and Set sell / Buy order buttons.
+    /// </summary>
+    void DrawShopLocalItemRow(KitCanvas canvas, PlayerInterface player, ExchangeView view, GameDatabase? db,
+        (string Name, string Record, int Stock, int SellRow, int BuyRow, sbyte QualityGrade, InventoryItemView? Item, int DefaultPrice) pair,
+        int index, UiRect rowR, string needPriceTip, float s)
+    {
+        int effPrice = EffectivePrice(db, pair.Record, pair.DefaultPrice, pair.QualityGrade);
+        bool validPrice = effPrice > 0;
+        bool validOrder = effPrice > 0 && (_permanentOrder || _count > 0);
+        int sendCount = _permanentOrder ? 1 : _count;
+
+        float buyBtnW = 84f * s;
+        float sellBtnW = 68f * s;
+        float gap = 6f * s;
+        float x = rowR.X;
+        DrawOptionalIcon(canvas, player, pair.Record, rowR, ref x, s);
+
+        float textRight = rowR.X + rowR.Width - buyBtnW - sellBtnW - gap * 2f - 6f * s;
+        string stockTag = pair.Stock > 0 ? Loc.Tr("x{1} stocked", pair.Stock) : Loc.Tr("In bag");
+        float px = 12f * s;
+        float ty = rowR.Y + (rowR.Height - canvas.Renderer.LineHeight(px)) * 0.5f;
+        var nameCol = pair.QualityGrade >= 0 ? MeitouInventoryWindows.ItemQualityColour(pair.QualityGrade) : canvas.Tokens.Main;
+        var tagCol = pair.Stock > 0 ? canvas.Tokens.Good : canvas.Tokens.GreyedBright;
+        MeitouPanelHelpers.DrawLabelValue(canvas, pair.Name, stockTag, nameCol, tagCol, x, MathF.Max(40f, textRight - x), ty, px, s);
+        canvas.Input.SetItemTooltip(rowR with { Width = MathF.Max(0f, textRight - rowR.X) }, pair.Name, pair.Item);
+
+        var rec = db?.Find(pair.Record);
+        string bareName = rec is { Name.Length: > 0 } ? rec.Name : pair.Name;
+        string qualTag = rec is not null
+            ? ShopQuality.FilterLabel(rec.Type, _qualityGrade, _exactQuality)
+            : _qualityGrade >= 0 ? ShopQuality.CombinedSelectorLabel(_qualityGrade, _exactQuality) : "";
+
+        var sellR = new UiRect(rowR.X + rowR.Width - buyBtnW - gap - sellBtnW, rowR.Y + 3f * s, sellBtnW, rowR.Height - 6f * s);
+        string sellTip = !validPrice
+            ? needPriceTip
+            : qualTag.Length > 0
+                ? Loc.Tr("Sell {1} ({2}) at c.{3} each from this counter's storage.", bareName, qualTag, effPrice)
+                : Loc.Tr("Sell {1} at c.{2} each from this counter's storage.", bareName, effPrice);
+        if (canvas.ForgedButton(KitMotion.Id(BaseId + 0x100u, index), sellR, Loc.Tr("Set sell"), disabled: !validPrice, fontSize: 10.5f,
+            uppercase: false, tooltip: sellTip))
+            Send(player, view, pair.SellRow, price: effPrice, qualityGrade: _qualityGrade, exactQuality: _exactQuality);
+
+        var buyR = new UiRect(rowR.X + rowR.Width - buyBtnW, rowR.Y + 3f * s, buyBtnW, rowR.Height - 6f * s);
+        string buyTip = !validOrder
+            ? needPriceTip
+            : _permanentOrder
+                ? qualTag.Length > 0
+                    ? Loc.Tr("Post a permanent buy order for {1} ({2}) at c.{3} each.", bareName, qualTag, effPrice)
+                    : Loc.Tr("Post a permanent buy order for {1} at c.{2} each.", bareName, effPrice)
+                : qualTag.Length > 0
+                    ? Loc.Tr("Post a buy order for {1} x {2} ({3}) at c.{4} each.", bareName, _count, qualTag, effPrice)
+                    : Loc.Tr("Post a buy order for {1} x {2} at c.{3} each.", bareName, _count, effPrice);
+        if (canvas.ForgedButton(KitMotion.Id(BaseId + 0x140u, index), buyR, Loc.Tr("Buy order"), disabled: !validOrder, fontSize: 10.5f,
+            uppercase: false, tooltip: buyTip))
+            Send(player, view, pair.BuyRow, price: effPrice, count: sendCount, qualityGrade: _qualityGrade, exactQuality: _exactQuality,
+                permanent: _permanentOrder);
+    }
+
+    /// <summary>
+    /// Groups <paramref name="pairs"/> into collapsible <see cref="MarketCategory"/> sections filtered by <paramref name="needle"/>.
+    /// </summary>
+    List<ShopListRow> BuildCategorizedLocalRows(GameDatabase? db,
+        List<(string Name, string Record, int Stock, int SellRow, int BuyRow, sbyte QualityGrade, InventoryItemView? Item, int DefaultPrice)> pairs,
+        string needle)
+    {
+        var buckets = new Dictionary<MarketCategory, List<int>>();
+        for (int i = 0; i < pairs.Count; i++)
+        {
+            var rec = db?.Find(pairs[i].Record);
+            var cat = rec is not null ? MarketBrowserCatalog.CategoryOf(rec) : MarketCategory.Items;
+            if (needle.Length > 0
+                && !pairs[i].Name.Contains(needle, StringComparison.OrdinalIgnoreCase)
+                && !MarketBrowserCatalog.CategoryLabel(cat).Contains(needle, StringComparison.OrdinalIgnoreCase))
+                continue;
+
+            if (!buckets.TryGetValue(cat, out var list)) buckets[cat] = list = [];
+            list.Add(i);
+        }
+
+        var rows = new List<ShopListRow>();
+        foreach (var cat in MarketBrowserCatalog.CategoryOrder)
+        {
+            if (!buckets.TryGetValue(cat, out var indices) || indices.Count == 0) continue;
+
+            bool expanded = needle.Length > 0 || !_collapsedLocalCategories.Contains(cat);
+            rows.Add(new(true, cat, indices.Count, expanded, -1));
+            if (!expanded) continue;
+
+            for (int j = 0; j < indices.Count; j++) rows.Add(new(false, cat, 0, true, indices[j]));
+        }
+
+        return rows;
+    }
+
+    /// <summary>
+    /// Groups catalog <paramref name="matches"/> into collapsible <see cref="MarketCategory"/> sections.
+    /// </summary>
+    List<ShopListRow> BuildCategorizedCatalogRows(List<CatalogItem> matches, bool searching)
+    {
+        var buckets = new Dictionary<MarketCategory, List<int>>();
+        for (int i = 0; i < matches.Count; i++)
+        {
+            var cat = matches[i].MarketCategory;
+            if (!buckets.TryGetValue(cat, out var list)) buckets[cat] = list = [];
+            list.Add(i);
+        }
+
+        var rows = new List<ShopListRow>();
+        int shownItems = 0;
+        foreach (var cat in MarketBrowserCatalog.CategoryOrder)
+        {
+            if (!buckets.TryGetValue(cat, out var indices) || indices.Count == 0) continue;
+
+            bool expanded = searching || _expandedCatalogCategories.Contains(cat);
+            rows.Add(new(true, cat, indices.Count, expanded, -1));
+            if (!expanded) continue;
+
+            for (int j = 0; j < indices.Count && shownItems < MaxCatalogRows; j++)
+            {
+                rows.Add(new(false, cat, 0, true, indices[j]));
+                shownItems++;
+            }
+        }
+
+        return rows;
+    }
+
+    /// <summary>
+    /// Computes total content height of flattened category and item rows.
+    /// </summary>
+    static float MeasureShopRows(List<ShopListRow> rows, float catH, float rowH)
+    {
+        float h = 0f;
+        for (int i = 0; i < rows.Count; i++) h += rows[i].IsCategory ? catH : rowH;
+        return h;
+    }
+
+    /// <summary>
+    /// Draws a clickable collapsible category header row and returns true when toggled.
+    /// </summary>
+    static bool DrawCategoryHeader(KitCanvas canvas, ulong id, UiRect rowR, MarketCategory category, int count, bool expanded, float s)
+    {
+        var (hovered, _, clicked, _, _) = canvas.Input.Interact(id, rowR);
+        var bg = hovered ? canvas.Tokens.Plate with { W = 0.72f } : canvas.Tokens.Plate with { W = 0.44f };
+        canvas.Renderer.Rect(rowR with { Height = rowR.Height - 2f * s }, bg, 3f * s, canvas.Tokens.PlateRimSoft with { W = 0.45f }, 1f);
+
+        float px = 11f * s;
+        float ty = rowR.Y + (rowR.Height - 2f * s - canvas.Renderer.LineHeight(px)) * 0.5f;
+        string arrow = expanded ? "v " : "> ";
+        string title = arrow + MarketBrowserCatalog.CategoryLabel(category);
+        string badge = count.ToString(CultureInfo.InvariantCulture);
+        MeitouPanelHelpers.DrawLabelValue(canvas, title, badge, canvas.Tokens.BrassLight, canvas.Tokens.GreyedBright,
+            rowR.X + 7f * s, MathF.Max(20f, rowR.Width - 14f * s), ty, px, s);
+        return clicked;
     }
 
     /// <summary>
@@ -1000,7 +1387,7 @@ sealed class OverviewExchangePanel
     }
 
     /// <summary>
-    /// Draws the searchable all-items catalog so the shop owner can post a buy order for any tradeable item in the game.
+    /// Draws the searchable, categorized all-items catalog so the shop owner can post a buy order or sale price for any tradeable item in the game.
     /// </summary>
     void DrawShopCatalogList(KitCanvas canvas, PlayerInterface player, ExchangeView view, UiRect area, float s)
     {
@@ -1010,35 +1397,61 @@ sealed class OverviewExchangePanel
         _catalogSearch = MeitouPanelHelpers.DrawSearchBox(canvas, KitMotion.Id(BaseId + 12u), KitMotion.Id(BaseId + 13u),
             searchBoxR, _catalogSearch, Loc.Tr("Search any item to place a buy order..."), s);
 
-        var listArea = new UiRect(area.X, searchBoxR.Y + searchH + 6f * s, area.Width, MathF.Max(10f, area.Y + area.Height - (searchBoxR.Y + searchH + 6f * s)));
+        var listArea = new UiRect(area.X, searchBoxR.Y + searchH + 6f * s, area.Width,
+            MathF.Max(10f, area.Y + area.Height - (searchBoxR.Y + searchH + 6f * s)));
         var innerR = new UiRect(listArea.X + pad, listArea.Y, listArea.Width - pad * 2f - 10f * s, MathF.Max(10f, listArea.Height - pad));
 
-        var matches = QueryCatalog(player.GameDb?.Invoke(), _catalogSearch);
+        var db = player.GameDb?.Invoke();
+        var matches = QueryCatalog(db, _catalogSearch);
         if (matches.Count == 0)
         {
             DrawMutedHint(canvas, Loc.Tr("No items match your search."), innerR, s);
             return;
         }
 
-        int shown = Math.Min(matches.Count, MaxCatalogRows);
-        bool hasMore = matches.Count > shown;
-        int totalRows = shown + (hasMore ? 1 : 0);
+        bool searching = _catalogSearch.Trim().Length > 0;
+        var rows = BuildCategorizedCatalogRows(matches, searching);
+        int shownItems = 0;
+        for (int i = 0; i < rows.Count; i++)
+        {
+            if (!rows[i].IsCategory) shownItems++;
+        }
+
+        bool hasMore = searching && matches.Count > shownItems;
+        float catH = 26f * s;
         float rowH = 34f * s;
-        float contentH = totalRows * rowH;
+        float contentH = MeasureShopRows(rows, catH, rowH) + (hasMore ? rowH : 0f);
         ulong scrollId = KitMotion.Id(BaseId + 0x16u);
         float scroll = canvas.Input.Scroll(scrollId, listArea, contentH, viewHeight: innerR.Height, barPadY: 5f * s, barHitW: 14f * s);
-
-        bool validPrice = _price > 0;
-        bool validOrder = _price > 0 && _count > 0;
         string needPriceTip = Loc.Tr("Set a unit price above 0 first.");
 
         canvas.Renderer.PushClip(innerR);
-        for (int i = 0; i < shown; i++)
+        float y = innerR.Y - scroll;
+        for (int i = 0; i < rows.Count; i++)
         {
-            var rowR = new UiRect(innerR.X, innerR.Y - scroll + i * rowH, innerR.Width, rowH);
+            var entry = rows[i];
+            float h = entry.IsCategory ? catH : rowH;
+            var rowR = new UiRect(innerR.X, y, innerR.Width, h);
+            y += h;
             if (rowR.Y + rowR.Height < innerR.Y || rowR.Y > innerR.Y + innerR.Height) continue;
 
-            var item = matches[i];
+            if (entry.IsCategory)
+            {
+                if (DrawCategoryHeader(canvas, KitMotion.Id(BaseId + 0x2E0u, (int)entry.Category), rowR, entry.Category, entry.ItemCount,
+                    entry.Expanded, s) && !searching)
+                {
+                    if (!_expandedCatalogCategories.Add(entry.Category)) _expandedCatalogCategories.Remove(entry.Category);
+                }
+
+                continue;
+            }
+
+            var item = matches[entry.ItemIndex];
+            int effPrice = EffectivePrice(db, item.Record, 0, ShopQuality.Any);
+            bool validPrice = effPrice > 0;
+            bool validOrder = effPrice > 0 && (_permanentOrder || _count > 0);
+            int sendCount = _permanentOrder ? 1 : _count;
+
             float buyBtnW = 84f * s;
             float sellBtnW = 68f * s;
             float gap = 6f * s;
@@ -1055,27 +1468,32 @@ sealed class OverviewExchangePanel
             string sellTip = !validPrice
                 ? needPriceTip
                 : qualTag.Length > 0
-                    ? Loc.Tr("Sell {1} ({2}) at c.{3} each from this counter's storage.", item.Name, qualTag, _price)
-                    : Loc.Tr("Sell {1} at c.{2} each from this counter's storage.", item.Name, _price);
-            if (canvas.ForgedButton(KitMotion.Id(BaseId + 0x280u, i), sellR, Loc.Tr("Set sell"), disabled: !validPrice, fontSize: 10.5f,
-                uppercase: false, tooltip: sellTip))
-                SendCatalogOrder(player, view, item.Record, _price, 0, buyOrder: false, qualityGrade: _qualityGrade, exactQuality: _exactQuality);
+                    ? Loc.Tr("Sell {1} ({2}) at c.{3} each from this counter's storage.", item.Name, qualTag, effPrice)
+                    : Loc.Tr("Sell {1} at c.{2} each from this counter's storage.", item.Name, effPrice);
+            if (canvas.ForgedButton(KitMotion.Id(BaseId + 0x280u, entry.ItemIndex), sellR, Loc.Tr("Set sell"), disabled: !validPrice,
+                fontSize: 10.5f, uppercase: false, tooltip: sellTip))
+                SendCatalogOrder(player, view, item.Record, effPrice, 0, buyOrder: false, qualityGrade: _qualityGrade, exactQuality: _exactQuality);
 
             var btnR = new UiRect(rowR.X + rowR.Width - buyBtnW, rowR.Y + 3f * s, buyBtnW, rowR.Height - 6f * s);
             string tip = !validOrder
                 ? needPriceTip
-                : qualTag.Length > 0
-                    ? Loc.Tr("Post a buy order for {1} x {2} ({3}) at c.{4} each.", item.Name, _count, qualTag, _price)
-                    : Loc.Tr("Post a buy order for {1} x {2} at c.{3} each.", item.Name, _count, _price);
-            if (canvas.ForgedButton(KitMotion.Id(BaseId + 0x240u, i), btnR, Loc.Tr("Buy order"), disabled: !validOrder, fontSize: 10.5f,
-                uppercase: false, tooltip: tip))
-                SendCatalogOrder(player, view, item.Record, _price, _count, buyOrder: true, qualityGrade: _qualityGrade, exactQuality: _exactQuality);
+                : _permanentOrder
+                    ? qualTag.Length > 0
+                        ? Loc.Tr("Post a permanent buy order for {1} ({2}) at c.{3} each.", item.Name, qualTag, effPrice)
+                        : Loc.Tr("Post a permanent buy order for {1} at c.{2} each.", item.Name, effPrice)
+                    : qualTag.Length > 0
+                        ? Loc.Tr("Post a buy order for {1} x {2} ({3}) at c.{4} each.", item.Name, _count, qualTag, effPrice)
+                        : Loc.Tr("Post a buy order for {1} x {2} at c.{3} each.", item.Name, _count, effPrice);
+            if (canvas.ForgedButton(KitMotion.Id(BaseId + 0x240u, entry.ItemIndex), btnR, Loc.Tr("Buy order"), disabled: !validOrder,
+                fontSize: 10.5f, uppercase: false, tooltip: tip))
+                SendCatalogOrder(player, view, item.Record, effPrice, sendCount, buyOrder: true, qualityGrade: _qualityGrade,
+                    exactQuality: _exactQuality, permanent: _permanentOrder);
         }
 
         if (hasMore)
         {
-            var moreR = new UiRect(innerR.X, innerR.Y - scroll + shown * rowH, innerR.Width, rowH);
-            DrawMutedHint(canvas, Loc.Tr("{1} more items: type to filter.", matches.Count - shown), moreR, s);
+            var moreR = new UiRect(innerR.X, y, innerR.Width, rowH);
+            DrawMutedHint(canvas, Loc.Tr("{1} more items: type to filter.", matches.Count - shownItems), moreR, s);
         }
 
         canvas.Renderer.PopClip();
@@ -1094,7 +1512,11 @@ sealed class OverviewExchangePanel
             _catalogDb = db;
             _catalogItems = [.. db.Records.Values
                 .Where(r => VendorList.IsItemType(r.Type) && !string.IsNullOrWhiteSpace(r.Name) && r.GetInt("item function") != 11)
-                .Select(r => new CatalogItem(r.StringId, r.Name, CategoryOf(r.Type), r.Type))
+                .Select(r =>
+                {
+                    var cat = MarketBrowserCatalog.CategoryOf(r);
+                    return new CatalogItem(r.StringId, r.Name, MarketBrowserCatalog.CategoryLabel(cat), cat, r.Type);
+                })
                 .OrderBy(e => e.Name, StringComparer.OrdinalIgnoreCase)];
         }
 
@@ -1105,20 +1527,6 @@ sealed class OverviewExchangePanel
             e.Name.Contains(needle, StringComparison.OrdinalIgnoreCase)
             || e.Category.Contains(needle, StringComparison.OrdinalIgnoreCase))];
     }
-
-    /// <summary>
-    /// Short localized category label for a tradeable FCS record type.
-    /// </summary>
-    static string CategoryOf(Data.Fcs.FcsRecordType type) => type switch
-    {
-        Data.Fcs.FcsRecordType.Weapon => Loc.Tr("Weapon"),
-        Data.Fcs.FcsRecordType.Crossbow => Loc.Tr("Crossbow"),
-        Data.Fcs.FcsRecordType.Armour => Loc.Tr("Armour"),
-        Data.Fcs.FcsRecordType.Container => Loc.Tr("Bag"),
-        Data.Fcs.FcsRecordType.LimbReplacement => Loc.Tr("Limb"),
-        Data.Fcs.FcsRecordType.MapItem => Loc.Tr("Map"),
-        _ => Loc.Tr("Item"),
-    };
 
     /// <summary>
     /// Draws a labeled numeric edit well in <paramref name="r"/> and updates <paramref name="value"/> on commit.
@@ -1255,6 +1663,10 @@ sealed class OverviewExchangePanel
         ulong scrollId = KitMotion.Id(BaseId + 0x14u);
         float scroll = canvas.Input.Scroll(scrollId, wellR, contentH, viewHeight: innerR.Height, barPadY: 5f * s, barHitW: 14f * s);
 
+        int tradeCount = _tradeQty == 0 ? int.MaxValue : _tradeQty;
+        string buyButton = _tradeQty == 0 ? Loc.Tr("Buy all") : _tradeQty > 1 ? Loc.Tr("Buy x{1}", _tradeQty) : Loc.Tr("Buy");
+        float buyBtnW = _tradeQty == 1 ? 74f * s : 86f * s;
+
         canvas.Renderer.PushClip(innerR);
         for (int i = 0; i < rows.Count; i++)
         {
@@ -1262,9 +1674,9 @@ sealed class OverviewExchangePanel
             if (rowR.Y + rowR.Height < innerR.Y || rowR.Y > innerR.Y + innerR.Height) continue;
 
             var row = view.Rows[rows[i]];
-            if (DrawActionRow(canvas, player, KitMotion.Id(BaseId + 0x1C0u, i), rowR, row.Label, row.Detail, row.Button, row.Record, 74f * s, s,
+            if (DrawActionRow(canvas, player, KitMotion.Id(BaseId + 0x1C0u, i), rowR, row.Label, row.Detail, buyButton, row.Record, buyBtnW, s,
                 row.QualityGrade, row.Item))
-                Send(player, view, rows[i]);
+                Send(player, view, rows[i], count: tradeCount);
         }
 
         canvas.Renderer.PopClip();
@@ -1332,9 +1744,12 @@ sealed class OverviewExchangePanel
 
             if (entry.RowIndex >= 0)
             {
-                if (DrawActionRow(canvas, player, KitMotion.Id(BaseId + 0x200u, i), rowR, entry.Label, entry.Detail, entry.Button, entry.Record,
-                    74f * s, s, entry.Grade, view.Rows[entry.RowIndex].Item))
-                    Send(player, view, entry.RowIndex);
+                int tradeCount = _tradeQty == 0 ? int.MaxValue : _tradeQty;
+                string sellButton = _tradeQty == 0 ? Loc.Tr("Sell all") : _tradeQty > 1 ? Loc.Tr("Sell x{1}", _tradeQty) : entry.Button;
+                float sellBtnW = _tradeQty == 1 ? 74f * s : 86f * s;
+                if (DrawActionRow(canvas, player, KitMotion.Id(BaseId + 0x200u, i), rowR, entry.Label, entry.Detail, sellButton, entry.Record,
+                    sellBtnW, s, entry.Grade, view.Rows[entry.RowIndex].Item))
+                    Send(player, view, entry.RowIndex, count: tradeCount);
             }
             else
             {
@@ -1355,16 +1770,16 @@ sealed class OverviewExchangePanel
     /// <summary>
     /// Pairs consecutive <see cref="ExchangeRowKind.ShopSellPrice"/> and <see cref="ExchangeRowKind.ShopBuyOrder"/> rows for each item.
     /// </summary>
-    static List<(string Name, string Record, int Stock, int SellRow, int BuyRow, sbyte QualityGrade, InventoryItemView? Item)> PairShopItems(
-        ExchangeView view)
+    static List<(string Name, string Record, int Stock, int SellRow, int BuyRow, sbyte QualityGrade, InventoryItemView? Item, int DefaultPrice)>
+        PairShopItems(ExchangeView view)
     {
-        var pairs = new List<(string, string, int, int, int, sbyte, InventoryItemView?)>();
+        var pairs = new List<(string, string, int, int, int, sbyte, InventoryItemView?, int)>();
         for (int i = 0; i + 1 < view.Rows.Count; i++)
         {
             if (view.Rows[i].Kind == ExchangeRowKind.ShopSellPrice && view.Rows[i + 1].Kind == ExchangeRowKind.ShopBuyOrder)
             {
                 var row = view.Rows[i];
-                pairs.Add((row.Label, row.Record, row.Stock, i, i + 1, row.QualityGrade, row.Item));
+                pairs.Add((row.Label, row.Record, row.Stock, i, i + 1, row.QualityGrade, row.Item, row.DefaultPrice));
                 i++;
             }
         }
@@ -1445,6 +1860,7 @@ sealed class OverviewExchangePanel
         ExchangeRowKind.OfferMember or ExchangeRowKind.RemoveMember => detail.Length > 0 ? detail : Loc.Tr("Character"),
         ExchangeRowKind.OfferItem or ExchangeRowKind.RemoveItem => detail.Length > 0 ? Loc.Tr("Item") + ": " + detail : Loc.Tr("Item"),
         ExchangeRowKind.OfferProperty or ExchangeRowKind.RemoveProperty => detail.Length > 0 ? detail : Loc.Tr("Property"),
+        ExchangeRowKind.OfferTech or ExchangeRowKind.RemoveTech => detail.Length > 0 ? detail : Loc.Tr("Technology"),
         _ => detail,
     };
 
