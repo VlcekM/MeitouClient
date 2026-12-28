@@ -906,7 +906,12 @@ its door 70 in from the hull's edge, behind an open passage, past the 32 of the 
 **Door painters** (engine choice): in an interior a door painter that does not reach `DoorHullDepth` (4) into the hull is swept toward the door's inner
 marker, at most `DoorHullReach` (12), until it does (`ZoneGeometryGatherer.ReachIntoHull`; the original shifts its painters 5 along one local axis, Generator below). **Observed** (`meitou-tools navmesh`): Heft's bar, the Outpost s-III `47.16:241-Newwworld-INGAME`, has its
 leaf 2..3 outside the hull; its interior had no door polygons and no join, an island (issue #130), and now paths from the street reach its ramp and
-upper floor. Polygon winding (`NavGeometry.SignedArea`) is summed in double from the first vertex: in float at world coordinates the products round by
+upper floor.
+When the way of the markers never gets there, it is swept across the leaf instead (its footprint's thinnest side): a mod's door whose `door navmesh
+axis` names the leaf's thickness has its markers beside the leaf, not before and behind it. The original's stitch asks for no
+door faces (Generator, "Stitch"). **Observed** (#4099, `meitou-tools navmesh`, zone 26.9 with Genesis): the Headquarters 2 `11312-Genesis-INGAME`, its leaf 3 outside the
+hull, had no door polygons and no way out; now paths lead out to the street.
+Polygon winding (`NavGeometry.SignedArea`) is summed in double from the first vertex: in float at world coordinates the products round by
 more than a painter's area, so a painter's winding came out at random and its own door polygons fell 16..19 "outside" it, without a door, hence no join
 (Sho-Battai Longhouses `43.11:12-`, `5563-`, `5565-`; Storm House Lagoon `48.45:9-`). Left unjoined in 18.35, 19.29, 20.32, 23.22, 26.13, 43.11,
 47.16, 48.13, 48.45, 50.33 (`door ... joins nothing` in `--verbose`): the pitched Small Shack `48.13:12-rebirth-INGAME`, as in the original;
