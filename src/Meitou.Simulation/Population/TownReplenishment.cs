@@ -125,10 +125,13 @@ internal sealed class TownReplenishment(PopulationSystem population, PopulationD
             var squad = housed.Find(s => !PopulationSystem.AllDead(world, s)) ?? housed.FirstOrDefault();
             if (squad is not null) present.Remove(squad);
 
-            bool isTrader = template.IsTrader || vendors.KeepsTrader(world, template.Id);
+            var plan = SquadFactory.Plan(data.Db, template, population.Settings.SquadSizeMultiplier, world.Seed, key, population.States);
+
+            // A police chief trades in his talk too, but his station is no shop: the vendor respawn never fills it.
+            bool isTrader = template.IsTrader || vendors.KeepsTrader(world, template.Id)
+                && !plan.Members.Any(m => bosses.PoliceDesk(world, m.RecordId, template.Id, m.Role));
             if (isTrader && squad is null) continue;
 
-            var plan = SquadFactory.Plan(data.Db, template, population.Settings.SquadSizeMultiplier, world.Seed, key, population.States);
             var household = new Household(home, template, squad);
             foreach (var member in Deficit(world, plan, squad))
             {
@@ -139,7 +142,9 @@ internal sealed class TownReplenishment(PopulationSystem population, PopulationD
     }
 
     /// <summary>
-    /// Count living members, including incapacitated and captive residents. Random alternatives count toward the same population cap.
+    /// Count living members, including incapacitated and captive residents. Random alternatives count toward the same population cap. A record the
+    /// squad always has (its leader, a post in its lists) is missing when none of it lives, however many others do: the squad may have been rolled
+    /// larger than the plan is now, and a chief is not made up for by one more guard.
     /// </summary>
     IEnumerable<MemberPlan> Deficit(World world, SquadPlan plan, Squad? squad)
     {
@@ -158,16 +163,18 @@ internal sealed class TownReplenishment(PopulationSystem population, PopulationD
 
         foreach (var member in plan.Members)
         {
-            if (room <= 0) yield break;
             if (counts.GetValueOrDefault(member.RecordId) > 0)
             {
                 counts[member.RecordId]--;
                 continue;
             }
 
+            if (room <= 0 && (counts.ContainsKey(member.RecordId) || plan.Template.ChooseFrom.Any(c => c.Id == member.RecordId))) continue;
             if (member.IsAnimal || data.Db.Find(member.RecordId) is not { } record || UniqueCharacters.IsUnique(record)) continue;
             if (SquadFactory.Gated(data.Db, population.States, member.RecordId)) continue;
 
+            // Over the plan only one of the record comes, not each the plan has.
+            if (room <= 0) counts[member.RecordId] = 0;
             room--;
             yield return member;
         }
@@ -192,7 +199,8 @@ internal sealed class TownReplenishment(PopulationSystem population, PopulationD
     }
 
     /// <summary>
-    /// Start a missing squad with just the eligible member. Later arrivals join the same squad.
+    /// Start a missing squad with just the eligible member. Later arrivals join the same squad. A police chief taken from the squad alive (in a
+    /// cage elsewhere) does not come back to the post he is replaced at, as a shop's vendor does not.
     /// </summary>
     bool Replace(World world, TownSite site, Vacancy gap)
     {
@@ -205,6 +213,9 @@ internal sealed class TownReplenishment(PopulationSystem population, PopulationD
         }
 
         population.AdoptSaved(world, squad);
+        if (bosses.PoliceDesk(world, member.RecordId, household.Template.Id, member.Role))
+            ShopVendorRespawn.RetireAway(world, squad, [new VendorPost(member.RecordId, member.Role)]);
+
         population.SpawnResident(world, squad, member.RecordId, member.Role, atHome: true,
             spawnKind: CharacterSpawnKind.PlatoonRegenerate, isRespawn: true);
         return true;
