@@ -263,14 +263,34 @@ internal static class MetalShaderLayout
     /// <summary>
     /// Whether translated MSL <paramref name="msl"/> calls <c>isnan(</c> or <c>isinf(</c>, which Metal's fast-math folds to <c>false</c>.
     /// </summary>
-    internal static bool MslUsesFiniteChecks(string msl) =>
-        msl.Contains("isnan(", StringComparison.Ordinal) || msl.Contains("isinf(", StringComparison.Ordinal);
+    internal static bool MslUsesFiniteChecks(string msl) => ContainsCall(msl, "isnan(") || ContainsCall(msl, "isinf(");
 
     /// <summary>
     /// Whether a Metal stage translated from <paramref name="spirv"/> to <paramref name="msl"/> needs <c>FastMathEnabled = false</c> so NaN/Inf
     /// guards and GLSL <c>precise</c> (<c>NoContraction</c>) arithmetic are preserved, while leaving fast-math on for stages that do not use them.
     /// </summary>
     internal static bool NeedsStrictMath(byte[] spirv, string msl) => SpirvNeedsStrictMath(spirv) || MslUsesFiniteChecks(msl);
+
+    /// <summary>
+    /// Whether <paramref name="msl"/> contains a standalone call to <paramref name="call"/> (not preceded by an identifier character).
+    /// </summary>
+    static bool ContainsCall(string msl, string call)
+    {
+        int at = 0;
+
+        while ((at = msl.IndexOf(call, at, StringComparison.Ordinal)) >= 0)
+        {
+            if (at == 0 || !IsIdentChar(msl[at - 1])) return true;
+            at += call.Length;
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// Whether <paramref name="c"/> can precede a function name as part of a larger MSL identifier.
+    /// </summary>
+    static bool IsIdentChar(char c) => char.IsAsciiLetterOrDigit(c) || c == '_';
 
     #endregion
 }
