@@ -36,6 +36,31 @@ sealed class ClanProjects
     internal bool TitlesEnabled(World world) => Rules(world)?.Titles == true;
 
     /// <summary>
+    /// Called only by the authorized moderation route. Removing a badge blocks its use even before the next menu update.
+    /// </summary>
+    internal void SetAward(string identity, int badge, bool grant)
+    {
+        var state = _state ??= new();
+        int flags = state.Awards.GetValueOrDefault(identity);
+        int bit = ChatBadge.AwardBit(badge);
+        int next = grant ? flags | bit : flags & ~bit;
+        if (next == 0) state.Awards.Remove(identity);
+        else state.Awards[identity] = next;
+    }
+
+    /// <summary>
+    /// Current rights, checked on the server for every chat line including whispers.
+    /// </summary>
+    internal byte Style(World world, PlayerSeat seat)
+    {
+        if (!TitlesEnabled(world) || seat.Projects is not { Titles: true, Badge: > 0 } view) return 0;
+        bool active = ChatBadge.IsAward(view.Badge)
+            ? (_state!.Awards.GetValueOrDefault(seat.MemberKey) & ChatBadge.AwardBit(view.Badge)) != 0
+            : view.Until > DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+        return active ? view.Style : (byte)0;
+    }
+
+    /// <summary>
     /// Capture an immutable copy on the game thread.
     /// </summary>
     internal string? Capture() => _state is null ? null : JsonSerializer.Serialize(_state);
@@ -115,11 +140,12 @@ sealed class ClanProjects
             }
 
             var member = titles ? Member(seat) : null;
-            bool pure = member is not null && BadgeRentals.Check(world, population.Data, seat, member, now, _previous);
-            bool shown = member is { Hidden: false } && member.Until > now && (member.Badge != 1 || pure);
+            int awards = titles ? state.Awards.GetValueOrDefault(seat.MemberKey) : 0;
+            bool pure = member is not null && BadgeRentals.Check(world, population.Data, seat, member, awards, now, _previous);
+            bool shown = member is { Hidden: false, Badge: > 0 } && (member.Badge != 1 || pure);
             seat.Projects = new(hub && _works.Available, titles, state.Tier, state.Due, hub ? _works.Costs : [],
                 shown ? member!.Badge : 0, member?.Badge ?? 0, member?.Ink ?? 0, member?.Terms ?? default, member?.Renew ?? false, pure, member?.Cpu ?? false,
-                member?.Donations ?? 0, member?.Noble ?? false, member?.Defended ?? false, state.Contributors.Count);
+                member?.Donations ?? 0, member?.Noble ?? false, member?.Defended ?? false, state.Contributors.Count) { Awards = awards };
         }
 
         _previous = now;

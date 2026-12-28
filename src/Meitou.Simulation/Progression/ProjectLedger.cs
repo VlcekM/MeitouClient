@@ -41,6 +41,11 @@ sealed class ProjectLedger
     public long TitlePause { get; set; }
 
     /// <summary>
+    /// Permanent admin awards by server identity, independent of clan membership.
+    /// </summary>
+    public Dictionary<string, int> Awards { get; init; } = [];
+
+    /// <summary>
     /// Proofs and display settings by faction and player.
     /// </summary>
     public Dictionary<string, Charter> Members { get; init; } = [];

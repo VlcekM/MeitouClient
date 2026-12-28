@@ -16769,3 +16769,30 @@ msgstr "Хаб отримав {1} × {2}."
 
 msgid "Tier {1} · {2} guards · {3} homes · {4} merchants"
 msgstr "Рівень {1} · Варта {2} · Будинки {3} · Торговці {4}"
+
+msgid "Veteran"
+msgstr "Ветеран"
+
+msgid "Distinguished Veteran"
+msgstr "Заслужений ветеран"
+
+msgid "Awarded by a server admin."
+msgstr "Присвоєно адміністратором сервера."
+
+msgid "Rented faction title."
+msgstr "Орендований титул фракції."
+
+msgid "This title sets the name color."
+msgstr "Цей титул визначає колір імені."
+
+msgid "The player chose this name color."
+msgstr "Гравець сам обрав колір імені."
+
+msgid "Title updated."
+msgstr "Титул оновлено."
+
+msgid "A new title is available in /titles."
+msgstr "У меню /titles доступний новий титул."
+
+msgid "/granttitle or /revoketitle <veteran|distinguished-veteran> <player>"
+msgstr "/granttitle або /revoketitle <veteran|distinguished-veteran> <гравець>"

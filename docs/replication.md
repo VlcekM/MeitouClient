@@ -2034,11 +2034,17 @@ name, the channel tooltip and Metal have not run against a live server; the cont
 
 ### Chat badges
 
-**Engine** (Meitou only). [Clans progression](dedicated-server.md#clans-progression) uses protocol 151. Seat command 309 requests a delivery,
-charter or style change. Only the current seat receives its `ProgressionView`. One byte after chat flags carries the server's emblem (low two bits)
+**Engine** (Meitou only). [Clans progression](dedicated-server.md#clans-progression) uses protocol 152. Seat command 309 requests a delivery,
+charter or style change. Only the current seat receives its `ProgressionView`. One byte after chat flags carries the server's emblem (low three bits)
 and color index. The HUD draws the icon before the unmodified name. Orange server, blue admin and yellow Meitou names retain priority.
 
-`/titles` rents each badge for 24 hours per member and clan. Leaders spend clan funds. Switch freely between paid badges.
+Admins grant or revoke **Veteran** (cyan chevron) and **Distinguished Veteran** (amber star and double chevron) using
+`/granttitle veteran Player Name` or `/revoketitle distinguished-veteran Player Name`. Both commands accept either title key,
+a unique connected name or an explicit player identity. The server checks admin rights, the Clans mode and `chatTitles`.
+Awards are free, bound to the identity in this world's save and independent of clan membership. Granting leaves the current
+selection alone. Pick or hide a title in `/titles`. Hovering the badge or name explains the title and name color in either HUD.
+
+`/titles` rents each faction badge for 24 hours per member and clan. Leaders spend clan funds. Switch freely between paid badges.
 Switching or hiding cancels renewal without losing paid time. Only the selected badge can renew, by opt-in, one day at a time
 while present, with no arrears. Badges give no gameplay privileges.
 
@@ -2052,7 +2058,7 @@ while present, with no arrears. Badges give no gameplay privileges.
 **Verified** in the base game by following the holy, empire and Shek banner swaps through the building parts to the material
 texture maps and inspecting their decoded DDS channels. The marks in `data/buildings/materials/banners_{holy,empire,bone}_diffuse.dds`
 are painted into the color channels. The first two are light on dark fabric and the Shek mark is dark on light fabric.
-**Engine**. The client embeds the three small SVG adaptations in `assets/badges`. `BadgeGlyphs` rasterizes them at the current
+**Engine**. The client embeds the three banner designs and two service awards as SVGs in `assets/badges`. `BadgeGlyphs` rasterizes them at the current
 font size for both UI styles. They use the same color as the player's name.
 
 ### Chat translation

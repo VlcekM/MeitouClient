@@ -17563,3 +17563,30 @@ msgstr "枢纽城收到 {1} × {2}。"
 
 msgid "Tier {1} · {2} guards · {3} homes · {4} merchants"
 msgstr "第 {1} 级 · {2} 名守卫 · {3} 栋房屋 · {4} 名商人"
+
+msgid "Veteran"
+msgstr "老兵"
+
+msgid "Distinguished Veteran"
+msgstr "功勋老兵"
+
+msgid "Awarded by a server admin."
+msgstr "由服务器管理员授予。"
+
+msgid "Rented faction title."
+msgstr "租用的阵营头衔。"
+
+msgid "This title sets the name color."
+msgstr "此头衔决定了名字的颜色。"
+
+msgid "The player chose this name color."
+msgstr "此名字颜色由玩家自行选择。"
+
+msgid "Title updated."
+msgstr "头衔已更新。"
+
+msgid "A new title is available in /titles."
+msgstr "可在 /titles 中选择新头衔。"
+
+msgid "/granttitle or /revoketitle <veteran|distinguished-veteran> <player>"
+msgstr "/granttitle 或 /revoketitle <veteran|distinguished-veteran> <玩家>"

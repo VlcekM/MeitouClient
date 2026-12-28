@@ -57,12 +57,19 @@ static class BadgeRentals
     /// <summary>
     /// No catch-up payments after absence or downtime. Losing eligibility cancels consent without erasing the proof.
     /// </summary>
-    internal static bool Check(World world, PopulationData data, PlayerSeat seat, Charter member, long now, long previous)
+    internal static bool Check(World world, PopulationData data, PlayerSeat seat, Charter member, int awards, long now, long previous)
     {
         bool pure = Pure(world, data, seat);
         if (!Leadership.Leads(seat) || member.Badge == 1 && !pure) member.Renew = false;
         long until = member.Until;
         member.Terms = member.Terms.Advance(now);
+        if (ChatBadge.IsAward(member.Badge))
+        {
+            member.Renew = false;
+            if ((awards & ChatBadge.AwardBit(member.Badge)) == 0) member.Badge = 0;
+            return pure;
+        }
+
         if (until > now) return pure;
 
         int price = ProgressionView.Rent(member.Badge);
@@ -100,6 +107,13 @@ static class BadgeRentals
             case ProjectAction.Wear when order.Value == 0:
                 member.Hidden = true;
                 member.Renew = false;
+                break;
+            case ProjectAction.Wear when ChatBadge.IsAward(order.Value):
+                if ((state.Awards.GetValueOrDefault(seat.MemberKey) & ChatBadge.AwardBit(order.Value)) == 0) return;
+
+                member.Renew = false;
+                member.Badge = order.Value;
+                member.Hidden = false;
                 break;
             case ProjectAction.Wear when order.Value is >= 1 and <= 3:
                 Wear(world, data, seat, member, order, now);

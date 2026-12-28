@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text;
 using Meitou.Data.Ui;
+using Meitou.Simulation.Progression;
 using Meitou.Simulation.Replication.Protocol;
 
 namespace Meitou.Game.Multiplayer;
@@ -53,7 +54,17 @@ static class ChatInk
     /// <summary>
     /// Only approved player colors. Zero keeps the unmodified name color.
     /// </summary>
-    internal static string BadgeInk(byte style) => (style >> 2) switch
+    internal static string BadgeInk(byte style) => ChatBadge.Id(style) switch
+    {
+        ChatBadge.Veteran => "0.44 0.87 0.95",
+        ChatBadge.Distinguished => "1 0.69 0.36",
+        _ => RentalInk(ChatBadge.Ink(style)),
+    };
+
+    /// <summary>
+    /// Colors a rental can choose.
+    /// </summary>
+    static string RentalInk(int ink) => ink switch
     {
         1 => "0.95 0.62 0.56",
         2 => "0.78 0.65 0.92",
@@ -64,7 +75,7 @@ static class ChatInk
     };
 
     /// <summary>
-    /// Holy Nation, United Cities or Shek banner mark. A rank name never appears in the chat line.
+    /// Faction banner mark or service award. A rank name never appears in the chat line.
     /// </summary>
     internal static string Insignia(int badge) => Rendering.Ui.BadgeGlyphs.Prefix(badge);
 
@@ -77,15 +88,30 @@ static class ChatInk
         string? admin = entry.IsAdmin && !entry.IsServer ? Loc.Tr("This player is an admin of this server") : null;
         string? meitou = entry.HasMeitou ? Loc.Tr("This player is carrying a Meitou weapon") : null;
         string? who = admin is not null && meitou is not null ? admin + "\n" + meitou : admin ?? meitou;
-        if ((entry.BadgeStyle & 3) is > 0 and var badge)
+        int badge = ChatBadge.Id(entry.BadgeStyle);
+        if (badge is > 0 and <= ChatBadge.Distinguished && !entry.IsServer && !(entry.IsOwn && entry.Channel == ChatChannel.Whisper))
         {
-            string rank = ProjectMenu.Name(badge);
-            who = who is null ? rank : who + "\n" + rank;
+            string title = BadgeTooltip(entry, badge);
+            who = who is null ? title : who + "\n" + title;
         }
 
         if (TranslationTooltip(entry) is not { } translated) return who;
 
         return who is null ? translated : who + "\n" + translated;
+    }
+
+    /// <summary>
+    /// Explain the badge and its color without crediting it for a higher-priority admin or Meitou highlight.
+    /// </summary>
+    static string BadgeTooltip(ChatEntry entry, int badge)
+    {
+        string title = ProjectMenu.Name(badge);
+        bool award = ChatBadge.IsAward(badge);
+        string reason = award ? Loc.Tr("Awarded by a server admin.") : Loc.Tr("Rented faction title.");
+        if (entry.IsAdmin && !entry.PlainAdminName || entry.HasMeitou || NameOf(entry) == Name) return title + "\n" + reason;
+
+        string color = award ? Loc.Tr("This title sets the name color.") : Loc.Tr("The player chose this name color.");
+        return title + "\n" + reason + "\n" + color;
     }
 
     /// <summary>

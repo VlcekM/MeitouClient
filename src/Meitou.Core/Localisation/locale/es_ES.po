@@ -16773,3 +16773,30 @@ msgstr "El Nexo recibió {1} × {2}."
 
 msgid "Tier {1} · {2} guards · {3} homes · {4} merchants"
 msgstr "Nivel {1} · {2} guardias · {3} casas · {4} comerciantes"
+
+msgid "Veteran"
+msgstr "Veterano"
+
+msgid "Distinguished Veteran"
+msgstr "Veterano distinguido"
+
+msgid "Awarded by a server admin."
+msgstr "Concedido por un administrador del servidor."
+
+msgid "Rented faction title."
+msgstr "Título de facción alquilado."
+
+msgid "This title sets the name color."
+msgstr "Este título determina el color del nombre."
+
+msgid "The player chose this name color."
+msgstr "El jugador eligió este color para su nombre."
+
+msgid "Title updated."
+msgstr "Título actualizado."
+
+msgid "A new title is available in /titles."
+msgstr "Hay un título nuevo en /titles."
+
+msgid "/granttitle or /revoketitle <veteran|distinguished-veteran> <player>"
+msgstr "/granttitle o /revoketitle <veteran|distinguished-veteran> <jugador>"

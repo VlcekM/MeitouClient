@@ -1,11 +1,12 @@
 using System.Globalization;
 using System.Xml.Linq;
+using Meitou.Simulation.Progression;
 using static StbTrueTypeSharp.StbTrueType;
 
 namespace Meitou.Game.Rendering.Ui;
 
 /// <summary>
-/// Small vector versions of the faction banner symbols, shared by the picker and both chat panels.
+/// Small vector versions of the banner symbols and service awards, shared by the picker and both chat panels.
 /// </summary>
 static class BadgeGlyphs
 {
@@ -15,19 +16,21 @@ static class BadgeGlyphs
     internal const int First = 0xEAE1;
 
     /// <summary>
-    /// The square viewBox of the three icons in assets/badges.
+    /// The square viewBox of the icons in assets/badges.
     /// </summary>
     const float Side = 48;
 
     /// <summary>
     /// Embedded paths in wire order, loaded once when a font first draws a badge.
     /// </summary>
-    static readonly Lazy<stbtt_vertex[][]> Outlines = new(() => [Load("HolyNation"), Load("UnitedCities"), Load("ShekKingdom")]);
+    static readonly Lazy<stbtt_vertex[][]> Outlines = new(() =>
+        [Load("HolyNation"), Load("UnitedCities"), Load("ShekKingdom"), Load("Veteran"), Load("DistinguishedVeteran")]);
 
     /// <summary>
     /// Prefix only a recognized badge.
     /// </summary>
-    internal static string Prefix(int style) => (style & 3) is > 0 and var badge ? char.ConvertFromUtf32(First + badge - 1) + " " : "";
+    internal static string Prefix(int style) =>
+        ChatBadge.Id(style) is > 0 and <= ChatBadge.Distinguished and var badge ? char.ConvertFromUtf32(First + badge - 1) + " " : "";
 
     /// <summary>
     /// Each bundled SVG has one filled path with space-separated absolute M, L, Q and Z commands and integer coordinates.

@@ -33,6 +33,11 @@ sealed class ChatBox(PlayerInterface player)
     readonly StringBuilder _draft = new();
 
     /// <summary>
+    /// Last server award flags, for notifying a player about a new title.
+    /// </summary>
+    int _awards;
+
+    /// <summary>
     /// Where the caret is in the draft (a UTF-16 index, never inside a surrogate pair).
     /// </summary>
     int _caret;
@@ -308,6 +313,7 @@ sealed class ChatBox(PlayerInterface player)
         if (ViewTopic is { } view && !IsTopicAvailable(view)) SetViewTopic(null);
 
         Log.Poll(connection);
+        ShowAwards(player.Viewer.Projects?.Awards ?? 0);
         int arrived = Log.Received - before;
         if (arrived > 0)
         {
@@ -335,12 +341,24 @@ sealed class ChatBox(PlayerInterface player)
     }
 
     /// <summary>
+    /// Tell the recipient how to equip an award. The selected badge stays their choice.
+    /// </summary>
+    void ShowAwards(int awards)
+    {
+        if (_awards == awards) return;
+
+        if ((awards & ~_awards) != 0) Log.Notice(Loc.Tr("A new title is available in /titles."));
+        _awards = awards;
+    }
+
+    /// <summary>
     /// Resets cached custom channel state when disconnecting or switching servers.
     /// </summary>
     void ResetChannels()
     {
         _roster = new(ChatServerFlags.GlobalJoined, []);
         _optOutsSyncedConnection = null;
+        _awards = 0;
         _joinedCustom.Clear();
         _globalWasJoined = true;
         _sawHiddenCustom = false;
@@ -1225,6 +1243,15 @@ sealed class ChatBox(PlayerInterface player)
         string rest = parts.Length > 1 ? parts[1] : "";
         switch (cmd)
         {
+            case "/granttitle" or "/revoketitle":
+                if (Connection is not { IsAdmin: true } admin) Log.Notice(Loc.Tr("Only the server's host and its admins can do this."));
+                else if (player.Viewer.Projects is not { Titles: true }) Log.Notice(Loc.Tr("Disabled"));
+                else
+                {
+                    var kind = cmd == "/granttitle" ? HostRequestKind.GrantTitle : HostRequestKind.RevokeTitle;
+                    if (!admin.SendHostRequest(kind, rest)) Log.Notice(Loc.Tr("Disabled"));
+                }
+                return true;
             case "/hub":
             case "/titles":
                 if (player.Viewer.Projects is { } view) new ProjectMenu(player, view).Open(cmd);
@@ -1245,6 +1272,7 @@ sealed class ChatBox(PlayerInterface player)
             case "/help":
                 if (player.Viewer.Projects is { Hub: true }) Log.Guide(Loc.Tr("/hub opens the restoration board."));
                 if (player.Viewer.Projects is { Titles: true }) Log.Guide(Loc.Tr("/titles opens chat badges."));
+                if (player.Viewer.Projects is { Titles: true } && Connection?.IsAdmin == true) Log.Guide(ChatLog.TitleUsage);
                 foreach (string line in ChatHelp.Lines(Connection?.IsAdmin == true)) Log.Guide(line);
                 return true;
             case "/ignore" when rest.Length > 0:

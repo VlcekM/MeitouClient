@@ -76,7 +76,7 @@ sealed class HubChat(HubSettings settings, HubModeration moderation, HubStats st
         {
             Speaker = speaker?.Id ?? CharacterId.None,
             IsAdmin = client.IsAdmin,
-            BadgeStyle = seat.Projects is { Titles: true } view && view.Until > DateTimeOffset.UtcNow.ToUnixTimeSeconds() ? view.Style : (byte)0,
+            BadgeStyle = world.Projects.Style(world, seat),
             PlainAdminName = client.IsAdmin && !client.BlueAdminName,
             HasMeitou = hasMeitou,
             CustomChannelId = custom?.Id ?? 0,

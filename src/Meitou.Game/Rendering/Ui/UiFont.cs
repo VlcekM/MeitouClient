@@ -434,7 +434,7 @@ internal sealed unsafe class UiFont : IDisposable
         // join or restyle its emoji have no glyph.
         if (codePoint < 0x20 || !_faithful && codePoint is >= 0x200B and <= 0x200F or 0xFEFF or >= 0xFE00 and <= 0xFE0F) return default;
         if (UiEmoji.IsSequencePart(codePoint)) return default;
-        if ((uint)(codePoint - BadgeGlyphs.First) < 3) return Badge(codePoint);
+        if ((uint)(codePoint - BadgeGlyphs.First) < Simulation.Progression.ChatBadge.Distinguished) return Badge(codePoint);
         uint index;
         lock (FreeTypeFace.Gate) index = Index(codePoint);
         if (index != 0) return ForIndex(index, phase);

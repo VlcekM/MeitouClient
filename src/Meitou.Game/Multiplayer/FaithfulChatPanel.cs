@@ -154,6 +154,30 @@ sealed class FaithfulChatPanel(PlayerInterface player)
     }
 
     /// <summary>
+    /// Match the painted text run to the name and badge only. Wrapped lines, escaped color tags and prior notices contribute to the offset.
+    /// </summary>
+    internal string? NameTip(UiControl control)
+    {
+        if (player.UiPainter?.ChatRunAt(control.Caption, player.Mouse) is not { } offset) return null;
+
+        foreach (var entry in player.Chat.ShownEntries)
+        {
+            int length = MyGuiTextTags.Strip(Caption(entry).Replace("\\n", "\n", StringComparison.Ordinal)).Length;
+            if (offset >= length)
+            {
+                offset -= length + 1;
+                continue;
+            }
+
+            if (entry.Topic is not { } topic) return null;
+            int start = ChatInk.Letter(topic, entry.CustomChannelName).Length + ChatInk.TimePrefix(entry).Length;
+            return offset >= start && offset < start + ChatInk.NameLabel(entry).Length ? ChatInk.NameTooltip(entry) : null;
+        }
+
+        return null;
+    }
+
+    /// <summary>
     /// Adds the public channels popup above the HUD and banners (whether typing or not).
     /// </summary>
     public void AddPopup(List<UiControl> controls)

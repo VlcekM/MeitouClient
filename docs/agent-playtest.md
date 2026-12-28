@@ -223,6 +223,7 @@ print one line every 5 s (seated, refused, closed, frames, KB/s a bot, failed fr
 | `server-ban` | `server-ban <identity> <minutes\|0> [reason...]` |
 | `server-bans` | `server-bans [search]` |
 | `server-kick` | `server-kick <identity>` |
+| `server-granttitle`, `server-revoketitle` | `<veteran or distinguished-veteran> <name or identity>` ([chat badges](replication.md#chat-badges)) |
 | `server-mute` | `server-mute <identity>` |
 | `server-players` | `server-players` |
 | `server-say` | `server-say <text...>` (announces the text to every player as the server: a chat line and a message on screen) |

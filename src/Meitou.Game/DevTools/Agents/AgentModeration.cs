@@ -30,6 +30,10 @@ sealed class AgentModeration(GameHost host)
             "bans the identity (and its IP by default) for the minutes given (0: for good), written to the server's moderation file before the player "
             + "is disconnected", ControlBan);
         add("server-unban", "server-unban <identity>", "lifts the identity's ban", Request(HostRequestKind.Unban));
+        add("server-granttitle", "server-granttitle <veteran|distinguished-veteran> <player|identity>", "award a permanent chat badge",
+            (args, con) => Carry(con, HostRequestKind.GrantTitle, string.Join(' ', args)));
+        add("server-revoketitle", "server-revoketitle <veteran|distinguished-veteran> <player|identity>", "remove a permanent chat badge",
+            (args, con) => Carry(con, HostRequestKind.RevokeTitle, string.Join(' ', args)));
         add("server-mute", "server-mute <identity>", "mutes the identity in the chat", Request(HostRequestKind.Mute));
         add("server-unmute", "server-unmute <identity>", "lifts the identity's mute", Request(HostRequestKind.Unmute));
         add("server-say", "server-say <text...>", "announces the text to every player as the server: a line in the chat no player can ignore and "

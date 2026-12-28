@@ -16773,3 +16773,30 @@ msgstr "Le Hub a reçu {1} × {2}."
 
 msgid "Tier {1} · {2} guards · {3} homes · {4} merchants"
 msgstr "Niveau {1} · {2} gardes · {3} maisons · {4} marchands"
+
+msgid "Veteran"
+msgstr "Vétéran"
+
+msgid "Distinguished Veteran"
+msgstr "Vétéran émérite"
+
+msgid "Awarded by a server admin."
+msgstr "Décerné par un administrateur du serveur."
+
+msgid "Rented faction title."
+msgstr "Titre de faction loué."
+
+msgid "This title sets the name color."
+msgstr "Ce titre détermine la couleur du nom."
+
+msgid "The player chose this name color."
+msgstr "Le joueur a choisi cette couleur pour son nom."
+
+msgid "Title updated."
+msgstr "Titre mis à jour."
+
+msgid "A new title is available in /titles."
+msgstr "Un nouveau titre est disponible dans /titles."
+
+msgid "/granttitle or /revoketitle <veteran|distinguished-veteran> <player>"
+msgstr "/granttitle ou /revoketitle <veteran|distinguished-veteran> <joueur>"

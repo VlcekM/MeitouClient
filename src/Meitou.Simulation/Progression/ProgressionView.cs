@@ -72,7 +72,12 @@ public sealed record ProgressionView(bool Hub, bool Titles, int Tier, long Due, 
     int Badge, int Leased, int Ink, BadgeTerms Terms, bool Renew, bool Pure, bool Cpu, int Donations, bool Noble, bool Defended, int Contributors)
 {
     /// <summary>
-    /// Deadline of the selected badge.
+    /// Permanent awards for the viewer's server identity.
+    /// </summary>
+    public int Awards { get; init; }
+
+    /// <summary>
+    /// Deadline of the selected badge. Awards and plain chat have no deadline.
     /// </summary>
     public long Until => Terms.End(Leased);
 
@@ -99,5 +104,5 @@ public sealed record ProgressionView(bool Hub, bool Titles, int Tier, long Due, 
     /// <summary>
     /// Badge and approved palette index, zero for plain chat.
     /// </summary>
-    public byte Style => Badge == 0 ? (byte)0 : (byte)(Badge | Ink << 2);
+    public byte Style => Badge == 0 ? (byte)0 : ChatBadge.Style(Badge, Ink);
 }

@@ -87,13 +87,16 @@ sealed class ProjectMenu(PlayerInterface player, ProgressionView view)
     }
 
     /// <summary>
-    /// Localized names appear only in the picker.
+    /// The picker and hover text use the same localized names.
     /// </summary>
     internal static string Name(int badge) => badge switch
     {
         1 => Loc.Tr("Inquisitor"),
         2 => Loc.Tr("Noble"),
-        _ => Loc.Tr("Unbroken"),
+        3 => Loc.Tr("Unbroken"),
+        ChatBadge.Veteran => Loc.Tr("Veteran"),
+        ChatBadge.Distinguished => Loc.Tr("Distinguished Veteran"),
+        _ => "",
     };
 
     /// <summary>
@@ -111,10 +114,20 @@ sealed class ProjectMenu(PlayerInterface player, ProgressionView view)
             _rows.Add((label, () => Select(badge)));
         }
 
-        if (view.Leased != 0)
+        foreach (int badge in new[] { ChatBadge.Veteran, ChatBadge.Distinguished })
         {
-            _rows.Add((Loc.Tr("Name color"), Colors));
-            _rows.Add((Loc.Tr("Hide badge"), () => Send(ProjectAction.Wear, 0)));
+            if ((view.Awards & ChatBadge.AwardBit(badge)) == 0) continue;
+
+            string label = ChatInk.Insignia(badge) + Name(badge) + (view.Badge == badge ? " ✓" : "");
+            var color = ChatRows.Ink(ChatInk.BadgeInk((byte)badge));
+            _rows.Add(Ui.ContextMenuWindow.Inked((label, () => Send(ProjectAction.Wear, badge)), color));
+        }
+
+        bool rental = view.Leased != 0 && !ChatBadge.IsAward(view.Leased);
+        if (rental) _rows.Add((Loc.Tr("Name color"), Colors));
+        if (view.Leased != 0) _rows.Add((Loc.Tr("Hide badge"), () => Send(ProjectAction.Wear, 0)));
+        if (rental)
+        {
             string renew = Loc.Tr("Daily renewal") + "  ·  " + (view.Renew ? Loc.Tr("On") : Loc.Tr("Off"));
             _rows.Add((renew, () => Renew()));
         }
@@ -130,7 +143,7 @@ sealed class ProjectMenu(PlayerInterface player, ProgressionView view)
         foreach (int ink in Enumerable.Range(0, 6))
         {
             string label = ChatInk.Insignia(view.Leased) + Name(view.Leased) + (view.Ink == ink ? " ✓" : "");
-            var color = ChatRows.Ink(ChatInk.BadgeInk((byte)(ink << 2)));
+            var color = ChatRows.Ink(ChatInk.BadgeInk(ChatBadge.Style(view.Leased, ink)));
             _rows.Add(Ui.ContextMenuWindow.Inked((label, () => Send(ProjectAction.Ink, ink)), color));
         }
 

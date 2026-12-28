@@ -16765,3 +16765,30 @@ msgstr "ハブに{2}を{1}個届けました。"
 
 msgid "Tier {1} · {2} guards · {3} homes · {4} merchants"
 msgstr "段階{1}・衛兵{2}人・住宅{3}軒・商人{4}人"
+
+msgid "Veteran"
+msgstr "古参兵"
+
+msgid "Distinguished Veteran"
+msgstr "勲功の古参兵"
+
+msgid "Awarded by a server admin."
+msgstr "サーバー管理者から授与された称号です。"
+
+msgid "Rented faction title."
+msgstr "レンタル中の勢力称号です。"
+
+msgid "This title sets the name color."
+msgstr "名前の色はこの称号で決まります。"
+
+msgid "The player chose this name color."
+msgstr "プレイヤーが選んだ名前の色です。"
+
+msgid "Title updated."
+msgstr "称号を更新しました。"
+
+msgid "A new title is available in /titles."
+msgstr "/titles で新しい称号を選べます。"
+
+msgid "/granttitle or /revoketitle <veteran|distinguished-veteran> <player>"
+msgstr "/granttitle または /revoketitle <veteran|distinguished-veteran> <プレイヤー>"

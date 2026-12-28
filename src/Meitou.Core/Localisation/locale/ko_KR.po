@@ -16765,3 +16765,30 @@ msgstr "허브에 {2} {1}개를 전달했습니다."
 
 msgid "Tier {1} · {2} guards · {3} homes · {4} merchants"
 msgstr "{1}단계 · 경비병 {2}명 · 주택 {3}채 · 상인 {4}명"
+
+msgid "Veteran"
+msgstr "베테랑"
+
+msgid "Distinguished Veteran"
+msgstr "공훈 베테랑"
+
+msgid "Awarded by a server admin."
+msgstr "서버 관리자가 수여한 칭호입니다."
+
+msgid "Rented faction title."
+msgstr "대여 중인 세력 칭호입니다."
+
+msgid "This title sets the name color."
+msgstr "이 칭호에 따라 이름 색상이 정해집니다."
+
+msgid "The player chose this name color."
+msgstr "플레이어가 직접 선택한 이름 색상입니다."
+
+msgid "Title updated."
+msgstr "칭호를 변경했습니다."
+
+msgid "A new title is available in /titles."
+msgstr "/titles에서 새 칭호를 선택할 수 있습니다."
+
+msgid "/granttitle or /revoketitle <veteran|distinguished-veteran> <player>"
+msgstr "/granttitle 또는 /revoketitle <veteran|distinguished-veteran> <플레이어>"

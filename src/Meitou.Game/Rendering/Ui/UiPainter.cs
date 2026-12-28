@@ -384,6 +384,16 @@ public sealed partial class UiPainter : IDisposable
         string Align, UiRect TextArea, string Text, IReadOnlyList<string> Lines, float[] Widths, bool Wrap);
 
     /// <summary>
+    /// Screen positions of the Faithful chat's last painted color runs, indexed in the caption without markup.
+    /// </summary>
+    readonly List<(UiRect Bounds, int Start)> _chatRuns = [];
+
+    /// <summary>
+    /// Only match hover text to the exact caption we painted.
+    /// </summary>
+    string? _chatCaption;
+
+    /// <summary>
     /// The edit boxes the last <see cref="Draw"/> laid out: where each one's text starts and how it was measured, for <see cref="EditCaretAt"/>.
     /// </summary>
     readonly List<EditBoxLayout> _editBoxes = [];
@@ -1138,6 +1148,13 @@ public sealed partial class UiPainter : IDisposable
     /// </summary>
     void PaintCaptionLines(UiControl c, TextLayout laid, CaptionFrame frame, float y, string align)
     {
+        bool chat = c.Name == Multiplayer.FaithfulChatPanel.LinesBox;
+        if (chat)
+        {
+            _chatCaption = c.Caption;
+            _chatRuns.Clear();
+        }
+
         var (text, runs, lines) = (laid.Text, laid.Runs, laid.Lines);
         var (font, scale, textColour) = (frame.Font, frame.Scale, frame.TextColour);
         int cursor = 0;
@@ -1151,7 +1168,7 @@ public sealed partial class UiPainter : IDisposable
                 if (c.Properties.GetValueOrDefault("TextShadow") == "true")
                     font.TextScaled(line, x + 1, y + 1, new(0, 0, 0, textColour.W), scale, shadow: true);
                 if (runs.Count == 0) font.TextScaled(line, x, y, textColour, scale);
-                else DrawRuns(font, text, line, ref cursor, runs, x, y, textColour, scale);
+                else DrawRuns(font, text, line, ref cursor, runs, x, y, textColour, scale, chat ? _chatRuns : null);
             }
             else if (runs.Count > 0 && text.IndexOf(line, cursor, StringComparison.Ordinal) is >= 0 and int at) cursor = at + line.Length;
             y += font.LineHeight * scale;
@@ -1222,7 +1239,7 @@ public sealed partial class UiPainter : IDisposable
     /// text, then past it; a line not found there (shortened) starts at it.
     /// </summary>
     static void DrawRuns(DebugOverlay font, string text, string line, ref int cursor, IReadOnlyList<TextColourRun> runs, float x, float y,
-        Vector4 colour, float scale)
+        Vector4 colour, float scale, List<(UiRect Bounds, int Start)>? hits)
     {
         int at = text.IndexOf(line, cursor, StringComparison.Ordinal);
         if (at < 0) at = cursor;
@@ -1234,10 +1251,24 @@ public sealed partial class UiPainter : IDisposable
             int end = run + 1 < runs.Count ? Math.Clamp(runs[run + 1].Start - at, start + 1, line.Length) : line.Length;
             string piece = line[start..end];
             font.TextScaled(piece, x, y, run < 0 ? colour : new(runs[run].Colour, colour.W), scale);
-            x += font.MeasureText(piece, scale);
+            float width = font.MeasureText(piece, scale);
+            hits?.Add((new(x, y, width, font.LineHeight * scale), at + start));
+            x += width;
             start = end;
             while (run + 1 < runs.Count && runs[run + 1].Start <= at + start) run++;
         }
+    }
+
+    /// <summary>
+    /// Offset of the wrapped run under the pointer. The caller checks the widget's visible bounds first.
+    /// </summary>
+    internal int? ChatRunAt(string caption, Vector2 mouse)
+    {
+        if (_chatCaption != caption) return null;
+        foreach (var run in _chatRuns)
+            if (run.Bounds.Contains(mouse.X, mouse.Y)) return run.Start;
+
+        return null;
     }
 
     /// <summary>
