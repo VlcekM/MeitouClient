@@ -1153,7 +1153,6 @@ static class LampShadowShaders
             uvec4 surface = texelFetch(uAlbedo, px, 0);
             lampBody = (surface.w & 524288u) != 0u;
             lampWorn = lampBody && (surface.w >> 28) == 0u && (surface.w & 1048576u) != 0u;
-            lampSkinOf(surface);
             float z = (surface.w & LAMP_RECEIVER) == 0u ? 0.0 : depthAt(px);
             int lamp = int(uRayMask.y);
             if (z > 0.0)

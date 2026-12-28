@@ -4,6 +4,7 @@ using Meitou.Game;
 using Meitou.Game.Host;
 using Meitou.Game.Rendering.Frame;
 using Meitou.Game.Settings;
+using Meitou.Platform;
 using Meitou.Settings;
 
 namespace Meitou.Tests.Gameplay;
@@ -16,6 +17,16 @@ public class LauncherSchemaTests
 {
     static readonly SettingsSchema Schema = LauncherSchema.Create();
     static IEnumerable<SettingDescription> All => Schema.Sections.SelectMany(s => s.Settings);
+
+    [Fact]
+    public void MacMemory_CanUseHighBudget_keeps_unknown_zero_conservative()
+    {
+        Assert.False(MacMemory.CanUseHighBudget(0));
+        Assert.False(MacMemory.CanUseHighBudget((16UL << 30) - 1));
+        Assert.False(MacMemory.CanUseHighBudget(8UL << 30));
+        Assert.True(MacMemory.CanUseHighBudget(16UL << 30));
+        Assert.True(MacMemory.CanUseHighBudget(32UL << 30));
+    }
 
     [Fact]
     public void Vulkan_frame_generation_provider_choices_match_the_in_game_choices()
