@@ -507,14 +507,19 @@
                   </DockPanel>
                 </Border>
 
-                <!-- Segmented release filter track -->
-                <Border DockPanel.Dock="Top" Classes="tab-track" Margin="0,0,0,10">
-                  <StackPanel Orientation="Horizontal" Spacing="3">
-                    <ToggleButton x:Name="ReleaseTabAll" Classes="tab" Content="All" Click="ReleaseTab_Click" />
-                    <ToggleButton x:Name="ReleaseTabNightly" Classes="tab" Content="Nightly" Click="ReleaseTab_Click" />
-                    <ToggleButton x:Name="ReleaseTabStable" Classes="tab" Content="Stable" Click="ReleaseTab_Click" />
-                  </StackPanel>
-                </Border>
+                <!-- Release filters and action for all installed versions -->
+                <DockPanel DockPanel.Dock="Top" Margin="0,0,0,10">
+                  <Button x:Name="UninstallOlderVersionsButton" DockPanel.Dock="Right" Classes="danger"
+                          Content="Uninstall older versions" Click="UninstallOlderVersions_Click" IsEnabled="False"
+                          ToolTip.Tip="Keep the latest installed version." ToolTip.ShowOnDisabled="True" VerticalAlignment="Center" />
+                  <Border Classes="tab-track">
+                    <StackPanel Orientation="Horizontal" Spacing="3">
+                      <ToggleButton x:Name="ReleaseTabAll" Classes="tab" Content="All" Click="ReleaseTab_Click" />
+                      <ToggleButton x:Name="ReleaseTabNightly" Classes="tab" Content="Nightly" Click="ReleaseTab_Click" />
+                      <ToggleButton x:Name="ReleaseTabStable" Classes="tab" Content="Stable" Click="ReleaseTab_Click" />
+                    </StackPanel>
+                  </Border>
+                </DockPanel>
 
                 <!-- Bottom version action dock -->
                 <Border DockPanel.Dock="Bottom" Classes="warm-well" Padding="10,8" Margin="0,10,0,0">

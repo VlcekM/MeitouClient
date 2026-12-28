@@ -16570,3 +16570,27 @@ msgstr "Unirse a la facción"
 
 msgid "Join {1}? All your characters, cats, properties and research will be merged into this faction, and your current allies and coalition settings will be lost."
 msgstr "¿Unirte a {1}? Todos tus personajes, cats, propiedades e investigación se fusionarán con esta facción, y perderás tus aliados y ajustes de coalición actuales."
+
+msgid "Uninstall older versions"
+msgstr "Desinstalar versiones anteriores"
+
+msgid "Keep the latest installed version."
+msgstr "Conservar la última versión instalada."
+
+msgid "• Keep: {1}"
+msgstr "• Conservar: {1}"
+
+msgid "• Versions to uninstall: {1}"
+msgstr "• Versiones que se desinstalarán: {1}"
+
+msgid "• Saves and settings stay."
+msgstr "• Se conservarán las partidas guardadas y los ajustes."
+
+msgid "Installed versions changed. Try again."
+msgstr "Las versiones instaladas han cambiado. Inténtalo de nuevo."
+
+msgid "Uninstalling older versions..."
+msgstr "Desinstalando versiones anteriores..."
+
+msgid "Uninstalled versions: {1}."
+msgstr "Versiones desinstaladas: {1}."

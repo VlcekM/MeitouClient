@@ -16578,3 +16578,27 @@ msgstr "Вступить во фракцию"
 
 msgid "Join {1}? All your characters, cats, properties and research will be merged into this faction, and your current allies and coalition settings will be lost."
 msgstr "Вступить в {1}? Все ваши персонажи, каты, недвижимость и исследования будут объединены с этой фракцией, а текущие союзники и настройки коалиции будут потеряны."
+
+msgid "Uninstall older versions"
+msgstr "Удалить старые версии"
+
+msgid "Keep the latest installed version."
+msgstr "Сохранить последнюю установленную версию."
+
+msgid "• Keep: {1}"
+msgstr "• Оставить: {1}"
+
+msgid "• Versions to uninstall: {1}"
+msgstr "• Количество удаляемых версий: {1}"
+
+msgid "• Saves and settings stay."
+msgstr "• Сохранения и настройки останутся."
+
+msgid "Installed versions changed. Try again."
+msgstr "Список установленных версий изменился. Повторите попытку."
+
+msgid "Uninstalling older versions..."
+msgstr "Удаление старых версий..."
+
+msgid "Uninstalled versions: {1}."
+msgstr "Удалено версий: {1}."

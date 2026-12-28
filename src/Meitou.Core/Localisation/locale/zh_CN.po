@@ -17360,3 +17360,27 @@ msgstr "加入派系"
 
 msgid "Join {1}? All your characters, cats, properties and research will be merged into this faction, and your current allies and coalition settings will be lost."
 msgstr "要加入 {1} 吗？你的所有角色、开币、房产与研究都将并入该派系，且你当前的盟友与联盟设置将会丢失。"
+
+msgid "Uninstall older versions"
+msgstr "卸载旧版本"
+
+msgid "Keep the latest installed version."
+msgstr "保留已安装的最新版本。"
+
+msgid "• Keep: {1}"
+msgstr "• 保留：{1}"
+
+msgid "• Versions to uninstall: {1}"
+msgstr "• 要卸载的版本数：{1}"
+
+msgid "• Saves and settings stay."
+msgstr "• 存档和设置将保留。"
+
+msgid "Installed versions changed. Try again."
+msgstr "已安装的版本发生变化，请重试。"
+
+msgid "Uninstalling older versions..."
+msgstr "正在卸载旧版本..."
+
+msgid "Uninstalled versions: {1}."
+msgstr "已卸载版本数：{1}。"

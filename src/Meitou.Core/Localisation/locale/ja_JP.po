@@ -16562,3 +16562,27 @@ msgstr "勢力に参加"
 
 msgid "Join {1}? All your characters, cats, properties and research will be merged into this faction, and your current allies and coalition settings will be lost."
 msgstr "{1}に参加しますか？すべてのキャラクター、キャット、物件、研究がこの勢力に統合され、現在の同盟や連合の設定は失われます。"
+
+msgid "Uninstall older versions"
+msgstr "古いバージョンをアンインストール"
+
+msgid "Keep the latest installed version."
+msgstr "インストール済みの最新バージョンを残します。"
+
+msgid "• Keep: {1}"
+msgstr "• {1} を残します"
+
+msgid "• Versions to uninstall: {1}"
+msgstr "• アンインストールするバージョン数：{1}"
+
+msgid "• Saves and settings stay."
+msgstr "• セーブデータと設定は保持されます。"
+
+msgid "Installed versions changed. Try again."
+msgstr "インストール済みのバージョンが変更されました。もう一度お試しください。"
+
+msgid "Uninstalling older versions..."
+msgstr "古いバージョンをアンインストール中..."
+
+msgid "Uninstalled versions: {1}."
+msgstr "アンインストールしたバージョン数：{1}。"

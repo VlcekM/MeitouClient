@@ -16562,3 +16562,27 @@ msgstr "세력 합류"
 
 msgid "Join {1}? All your characters, cats, properties and research will be merged into this faction, and your current allies and coalition settings will be lost."
 msgstr "{1}에 합류하시겠습니까? 모든 캐릭터, 캣, 부동산 및 연구가 이 세력으로 통합되며, 현재 동맹과 연합 설정은 사라집니다."
+
+msgid "Uninstall older versions"
+msgstr "이전 버전 제거"
+
+msgid "Keep the latest installed version."
+msgstr "설치된 최신 버전을 유지합니다."
+
+msgid "• Keep: {1}"
+msgstr "• {1}은 유지합니다"
+
+msgid "• Versions to uninstall: {1}"
+msgstr "• 제거할 버전 수: {1}"
+
+msgid "• Saves and settings stay."
+msgstr "• 저장 데이터와 설정은 유지됩니다."
+
+msgid "Installed versions changed. Try again."
+msgstr "설치된 버전이 변경되었습니다. 다시 시도하세요."
+
+msgid "Uninstalling older versions..."
+msgstr "이전 버전을 제거하는 중..."
+
+msgid "Uninstalled versions: {1}."
+msgstr "제거한 버전 수: {1}."

@@ -16571,3 +16571,27 @@ msgstr "Fraktion beitreten"
 
 msgid "Join {1}? All your characters, cats, properties and research will be merged into this faction, and your current allies and coalition settings will be lost."
 msgstr "{1} beitreten? Alle deine Charaktere, Cats, Besitztümer und Forschung werden mit dieser Fraktion zusammengelegt, und deine aktuellen Verbündeten sowie Koalitionseinstellungen gehen verloren."
+
+msgid "Uninstall older versions"
+msgstr "Ältere Versionen deinstallieren"
+
+msgid "Keep the latest installed version."
+msgstr "Neueste installierte Version behalten."
+
+msgid "• Keep: {1}"
+msgstr "• Behalten: {1}"
+
+msgid "• Versions to uninstall: {1}"
+msgstr "• Zu deinstallierende Versionen: {1}"
+
+msgid "• Saves and settings stay."
+msgstr "• Spielstände und Einstellungen bleiben erhalten."
+
+msgid "Installed versions changed. Try again."
+msgstr "Die installierten Versionen haben sich geändert. Versuche es erneut."
+
+msgid "Uninstalling older versions..."
+msgstr "Ältere Versionen werden deinstalliert..."
+
+msgid "Uninstalled versions: {1}."
+msgstr "Deinstallierte Versionen: {1}."
