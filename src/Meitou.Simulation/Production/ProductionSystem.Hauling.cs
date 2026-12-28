@@ -534,7 +534,12 @@ public sealed partial class ProductionSystem
     /// <summary>
     /// Whether <paramref name="i"/> is a loose stack of a character's main grid or backpack: not locked on and no container.
     /// </summary>
-    internal static bool IsLoose(ItemInstance i) => InventoryCommands.IsGridSection(i.Section) && !i.LockedOn && i.Contents is null;
+    internal static bool IsLoose(ItemInstance i) => InGrid(i) && i.Contents is null;
+
+    /// <summary>
+    /// Whether <paramref name="i"/> lies in a character's main grid or backpack and is not locked on, a backpack in it whatever that holds.
+    /// </summary>
+    internal static bool InGrid(ItemInstance i) => InventoryCommands.IsGridSection(i.Section) && !i.LockedOn;
 
     /// <summary>
     /// The loose stacks in a character's main grid and backpack of what machine <paramref name="m"/> makes (<see cref="Makes"/>).
