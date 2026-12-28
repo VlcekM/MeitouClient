@@ -3028,13 +3028,9 @@ sealed class GameLoop(GameHost host)
     void SaveSettings()
     {
         host.Modding.FlushLuaSettings();
-        if (_display.VSync != _savedVSync) host.Config.VSync = _display.VSync;
-        if (_fpsLimit != _initialFpsLimit) host.Config.FpsLimit = _fpsLimit;
         bool fullScreen = Mac?.FullScreenChosen ?? FullScreenOn();
-        if (fullScreen != _savedFullScreen) host.Config.FullScreen = fullScreen;
-        _savedVSync = _display.VSync;
-        _savedFullScreen = fullScreen;
-        _initialFpsLimit = _fpsLimit;
+        SettingsLink.SaveDisplayChoices(host.Config, _display.VSync, ref _savedVSync, _fpsLimit, ref _initialFpsLimit, fullScreen,
+            ref _savedFullScreen);
         if (_panel is not null && !_lowEnd)
         {
             foreach (var slider in _panel.Sliders)

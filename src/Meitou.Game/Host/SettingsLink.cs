@@ -201,6 +201,18 @@ static class SettingsLink
     }
 
     /// <summary>
+    /// Writes display choices that changed during the run into <paramref name="config"/> and updates the saved baseline, leaving command-line
+    /// overrides (<c>--no-vsync</c>, <c>--fps-limit</c>, <c>--windowed</c>, <c>--headless</c>) for this run alone.
+    /// </summary>
+    internal static void SaveDisplayChoices(UserConfig config, bool vsync, ref bool savedVSync, int fpsLimit, ref int initialFpsLimit,
+        bool fullScreen, ref bool savedFullScreen)
+    {
+        if (vsync != savedVSync) config.VSync = savedVSync = vsync;
+        if (fpsLimit != initialFpsLimit) config.FpsLimit = initialFpsLimit = fpsLimit;
+        if (fullScreen != savedFullScreen) config.FullScreen = savedFullScreen = fullScreen;
+    }
+
+    /// <summary>
     /// The tutorial state file in <see cref="DataFolder.Root"/>; copies an existing legacy file from the working directory or next to the
     /// executable into it on first use (skipped when <paramref name="readOnly"/>).
     /// </summary>

@@ -5,7 +5,6 @@ using System.Diagnostics;
 using System.Globalization;
 using System.Numerics;
 using System.Runtime;
-using Meitou.Data.Save;
 using Meitou.Data.Textures;
 using Meitou.Data.World;
 using Meitou.Game.DevTools;
@@ -36,7 +35,6 @@ using Meitou.Game.Title;
 using Meitou.Game.Tutorials;
 using Meitou.Game.Ui;
 using Meitou.Simulation;
-using Meitou.Simulation.Saving;
 using Meitou.Simulation.Session;
 using Silk.NET.Maths;
 using Silk.NET.Windowing;
@@ -74,6 +72,16 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
     /// The frame cap without vsync (0: none), changed live by the settings' Frame limit.
     /// </summary>
     int _fpsLimit;
+
+    /// <summary>
+    /// The frame cap the run started with (then the one last saved), so <c>--fps-limit</c> and <c>--headless</c> do not overwrite the saved value.
+    /// </summary>
+    int _initialFpsLimit;
+
+    /// <summary>
+    /// The vsync state the run started with (then the one last saved), so <c>--no-vsync</c> and <c>--headless</c> do not overwrite the saved value.
+    /// </summary>
+    bool _savedVSync;
 
     /// <summary>
     /// The GPU allocation the memory guard keeps the caches under.
@@ -277,6 +285,7 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
         _headless = host.WorldOptions.Headless;
         bool vsync = !_headless && (host.GameOptions.VSync ?? host.Config.VSync);
         _fpsLimit = host.GameOptions.FpsLimit ?? (_headless ? HeadlessFpsLimit : host.Config.FpsLimit);
+        _initialFpsLimit = _fpsLimit;
         _sceneRead = host.LoadScene is { } readScene ? Task.Run(readScene) : null;
         _display = new MetalDisplay(WindowOptions.Default with
         {
@@ -287,10 +296,15 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
             FramesPerSecond = 0,
             UpdatesPerSecond = 0,
         }, vsync);
+        _savedVSync = _display.VSync;
 
         _runFullScreen = StartsFullScreen();
         if (_headless) ShowNothing();
-        else _display.MacWindow.Show(host.WorldOptions.Background, _runFullScreen);
+        else
+        {
+            _windowFocused = !host.WorldOptions.Background;
+            _display.MacWindow.Show(host.WorldOptions.Background, _runFullScreen);
+        }
         WindowKeepAlive.Use(KeepWindowAlive);
         if (host.WorldOptions.Screenshot is null && host.GameOptions.Benchmark is null && !_headless) _display.MacWindow.LoadProgress = LoadFraction;
         return _display;
@@ -679,6 +693,16 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
     {
         _bench.Finish(host.GameOptions.Benchmark is null ? _window.FramebufferSize : new Vector2D<int>(_ctx.SceneWidth, _ctx.SceneHeight));
 
+        // A save still being written finishes before the game closes (the original's quit waits while its save manager is busy, FUN_14082b6e0,
+        // Verified).
+        try
+        {
+            host.Saves.SaveWrite?.Wait();
+        }
+        catch (AggregateException)
+        {
+        }
+
         // Let the queue finish before the renderers release views, buffers and bindless entries; a quit during a
         // streaming upload otherwise freed resources the GPU was still reading and could fault on the way out.
         host.TitleScreen.RememberPlace();
@@ -991,23 +1015,19 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
     void CreateCharacters()
     {
         // Characters: WorldFrame.CreateGpu already made the `--crowd` harness; otherwise the live loop supplies the
-        // simulation's snapshot list. The player interface is not booted here, so the source has no editor previews.
+        // simulation's snapshot list. The player interface is not booted yet, so the source starts without editor previews.
         _characters = _worldGpu.Characters;
         if (_characters is not null) Console.WriteLine($"metal     crowd ready ({_characters.Assets} appearances)");
-        else if (host.Scene.Database is { } characterDb && !host.GameOptions.NoPopulation)
+        else
         {
-            _characters = new CharacterRenderer(_ctx, host.Install, characterDb, host.Assets, host.CharacterRigs, _worldGpu.TexFeedback)
+            host.BootHost.CreateCharacterRenderer(_ctx);
+            _characters = _worldGpu.Characters;
+            if (_characters is not null)
             {
-                DrawDistance = GameplaySettings.NpcRange(host.Install),
-                Source = host.Characters.FillWorldDrawList, SettleFirst = true, GeneratedLod = host.WorldOptions.CharacterLod,
-                SkinShading = host.WorldOptions.SkinShading, SkinRaces = host.Config.SkinRaces, EnhancedIcons = host.WorldOptions.MeitouIcons,
-                PoseClock = () => host.RealTime.Elapsed.TotalSeconds,
-                PoseModifiers = host.Modding?.Mods?.PoseModifiers,
-                SoakClock = () => host.Session.ShownGameSeconds,
-                MotionClock = () => host.Session.ShownGameSeconds + (host.Photo?.MotionSeconds ?? 0),
-            };
-            _worldGpu.Characters = _characters;
-            Console.WriteLine("metal     characters ready (population draw list)");
+                _characters.Source = host.Characters.FillWorldDrawList;
+                _characters.SettleFirst = true;
+                Console.WriteLine("metal     characters ready (population draw list)");
+            }
         }
         host.KeepMetalCharacters(_characters);
         if (_characters is not null)
@@ -1242,8 +1262,9 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
     }
 
     /// <summary>
-    /// Photo mode's press: the panel takes the left button (the right one steps a choice back), a left click on the picture sets the focus point; no
-    /// click reaches the world (no selecting, no orders), the camera sees the other buttons.
+    /// Photo mode's press: the panel takes the left button (the right one steps a choice back), a left click on the picture chooses or drags a
+    /// character, light or gizmo handle (or sets the focus point with Ctrl); no click reaches the world (no selecting, no orders), the camera sees
+    /// the other buttons.
     /// </summary>
     void PhotoPointerDown(PhotoMode photo, EngineButton button, Vector2 at)
     {
@@ -1260,10 +1281,10 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
             return;
         }
 
-        // A click on the picture is where the lens focuses.
+        // A click on the picture chooses or drags a character, light or gizmo handle, or sets the focus point when Ctrl is held.
         var pixels = _window.FramebufferSize;
         var (width, height) = _upscaling.UiSize(pixels.X, pixels.Y);
-        photo.FocusAt(new Vector2(at.X / Math.Max(width, 1), at.Y / Math.Max(height, 1)));
+        photo.PicturePress(at, new Vector2(width, height), Ctrl());
     }
 
     /// <summary>
@@ -1311,45 +1332,12 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
     /// </summary>
     void CreateInterface(DebugOverlay overlay)
     {
-        // Picks against the drawn terrain (the streamed fine window): the boot window's heights fall back to a 144-unit grid away from the start.
-        _hud = new PlayerInterface(host.Session, _worldGpu.Terrain.HeightAt, host.Characters.DrawnPosition)
-        {
-            SpeedUnit = host.Config.SpeedUnit,
-            Floaters = host.Config.Floaters,
-            GreyUnavailableVerbs = host.Config.GreyUnavailableVerbs,
-            NoAnimations = host.Config.NoAnimations,
-            FixLockpickLabel = host.Config.FixLockpickLabel,
-            FixDyingLabel = host.Config.FixDyingLabel,
-            FormationDrag = host.Config.FormationDrag,
-            SquadFormations = host.Config.SquadFormations,
-            LimitBuildMoveDistance = host.Config.LimitBuildMoveDistance,
-            FixBuildingWindowClear = host.Config.FixBuildingWindowClear,
-            FixFloaterRange = host.Config.FixFloaterRange,
-            FixReplaceTargetWindow = host.Config.FixReplaceTargetWindow,
-            FeedbackButtonInPlay = host.Config.FeedbackButton,
-            AdminHelpButtonInPlay = host.Config.AdminHelpButton,
-            FeedbackCheckActivity = host.Config.FeedbackCheckActivity,
-            PlayerTagRange = host.Config.PlayerTagRange,
-            PlayerTagDots = host.Config.PlayerTagDots,
-            ItemComparison = host.Config.ItemComparison,
-            ItemComparisonDeltas = host.Config.ItemComparisonDeltas,
-            ShowWorldRoads = host.Config.ShowWorldRoads,
-            ShowTownLimits = host.Config.ShowTownLimits,
-        };
-        _hud.MemoryWarning.GuardActive = () => _memoryGuard?.Active == true;
-        _hud.MemoryWarning.Enabled = host.Config.MemoryWarning;
-        _hud.Chat.Pings.Enabled = host.Config.ChatPings;
-        _hud.PortraitBar.HighlightIdlePortraits = host.Config.HighlightIdlePortraits;
-        host.Player = _hud;
+        host.BootHost.CreatePlayer();
+        _hud = host.Player;
         _hud.AdvancedOptions.NewGameOptions = host.Saves.Difficulty;
-        _hud.LoadUi(host.GameOptions.UiMode ?? host.Config.UiMode, host.Assets.Find);
-        _hud.MeitouMainMenu = host.GameOptions.MeitouMainMenu ?? host.Config.MeitouMainMenu;
         _hud.CreateUiPainter(overlay, host.Assets.Find);
         if (_hud.HudComposer is { } hudComposer) hudComposer.Config = host.Config;
         host.InterfaceServices.Configure(_hud);
-        if (host.Sandbox.IsSandbox)
-            _hud.ReservedKeys.UnionWith([Meitou.Game.Host.Input.Key.Z, Meitou.Game.Host.Input.Key.X, Meitou.Game.Host.Input.Key.C,
-                Meitou.Game.Host.Input.Key.Y, Meitou.Game.Host.Input.Key.P, Meitou.Game.Host.Input.Key.G]);
         ConnectFlights(_hud);
         ConnectInterface(_hud);
         CreateMarkers(_hud);
@@ -1407,10 +1395,7 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
             hud.SetUiTexture(PortraitBar.PortraitTexture, atlas, sampled);
         }
         host.ItemIconFiles.ConnectItemIcons();
-        hud.Frontend.ConfigureFrontend(host.Scene.Database,
-            () => SaveCatalog.Scan(QuickSave.DefaultRoot, [host.Install.SaveDirectory, .. host.Install.UserSaveDirectories]),
-            host.Assets.Find("credits.txt") is { } creditsFile ? File.ReadAllText(creditsFile) : "",
-            () => host.Config.ContinueFolder(host.Install));
+        host.BootHost.ConfigureFrontendData();
         // The picks the interface asks the host for: the drawn character meshes, the buildings' floors and their closed shells.
         hud.Picking.MeshHit = (id, origin, direction) => _characters?.RayHit(host.Characters.DrawKey(id), origin, direction);
         hud.Floor = (() => host.Interiors.ViewedFloorValue, host.Interiors.StepFloor, () => host.Interiors.FloorBounds);
@@ -1934,11 +1919,8 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
     void SaveSettings()
     {
         host.Modding.FlushLuaSettings();
-        host.Config.VSync = _display.VSync;
-        host.Config.FpsLimit = _fpsLimit;
-
-        // --windowed is this run's alone, as on Vulkan: the setting is written only when the player changed the state the run started in.
-        if (_display.MacWindow.FullScreenChosen != _runFullScreen) host.Config.FullScreen = _runFullScreen = _display.MacWindow.FullScreenChosen;
+        SettingsLink.SaveDisplayChoices(host.Config, _display.VSync, ref _savedVSync, _fpsLimit, ref _initialFpsLimit,
+            _display.MacWindow.FullScreenChosen, ref _runFullScreen);
         if (_upscaling.Enabled) host.Config.MetalRenderScale = _ctx.RenderScale;   // without the upscaler it renders by the division
         if (_hud is not null && (!host.GameOptions.LowEnd || _hud.UiMode != Meitou.Data.Ui.UiMode.Faithful))
             host.Config.UiMode = _hud.UiMode;   // --low-end's Faithful UI is for the run
@@ -1985,8 +1967,13 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
     bool _debugMenuClick;
 
     /// <summary>
-    /// Silk raises KeyDown once per press (no OS key repeat), so a held Up or Down in the debug menu, or an erase or caret key in the dev console,
-    /// repeats here, to scroll its lists and edit its line: after 0.5 s, then 30 times a second (the Windows defaults). No other key repeats.
+    /// The window has the focus: the highlight shows only then.
+    /// </summary>
+    bool _windowFocused = true;
+
+    /// <summary>
+    /// Silk raises KeyDown once per press (no OS key repeat), so a held erase or caret key in a text field, or an arrow in the debug menu, repeats
+    /// here: after 0.5 s, then 30 times a second (the Windows defaults). Typed characters already repeat through KeyChar.
     /// </summary>
     (Silk.NET.Input.IKeyboard Keyboard, SilkKey Key, long Next)? _heldMenuKey;
 
@@ -2091,15 +2078,20 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
     }
 
     /// <summary>
-    /// Whether a held key repeats: the debug menu's arrows (its list scrolls with them), or the dev console's erase, caret and history keys.
+    /// Whether a held key repeats: a text field's erase and caret keys, or the debug menu's arrows (its list scrolls with them).
     /// </summary>
-    bool Repeats(SilkKey key) => key is SilkKey.Up or SilkKey.Down && host.DebugMenu.DebugMenuOpen
-        || key is SilkKey.Backspace or SilkKey.Delete or SilkKey.Left or SilkKey.Right or SilkKey.Up or SilkKey.Down
-            && host.DevConsoleHost.ConsoleOpen;
+    bool Repeats(SilkKey key) => KeyRepeats(key, TextHasKeys(), host.DebugMenu.DebugMenuOpen);
 
     /// <summary>
-    /// Repeats a held key (<see cref="_heldMenuKey"/>): when its time has come, again 30 times a second; a release or the menu or console
-    /// closing stops it.
+    /// Pure key-repeat rule: erase and caret keys repeat whenever a text field has focus or the debug menu is open.
+    /// </summary>
+    internal static bool KeyRepeats(SilkKey key, bool textHasKeys, bool debugMenuOpen) =>
+        key is SilkKey.Backspace or SilkKey.Delete or SilkKey.Left or SilkKey.Right or SilkKey.Up or SilkKey.Down
+            && (textHasKeys || debugMenuOpen);
+
+    /// <summary>
+    /// Repeats a held key (<see cref="_heldMenuKey"/>): when its time has come, again 30 times a second; a release or the field or menu closing
+    /// stops it.
     /// </summary>
     void RepeatMenuKey()
     {
@@ -2387,8 +2379,8 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
             if (host.Replays.Bar.Wheel(wheelAt, wheel.Y)) return;
             if (_photo is { Active: true } photo)
             {
-                // Over the panel the wheel steps the setting under it; over the picture it zooms, or sets the fly speed with Ctrl.
-                if (!photo.Panel.Wheel(wheelAt, wheel.Y)) photo.Wheel(wheel.Y, Ctrl());
+                // Over the panel the wheel steps the setting under it; over the picture it zooms, or sets the fly speed with Alt.
+                if (!photo.Panel.Wheel(wheelAt, wheel.Y)) photo.Wheel(wheel.Y, Alt());
                 return;
             }
             var at = wheelAt;
@@ -2501,6 +2493,12 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
         if (_photo is { Active: true } photo)
         {
             photo.Panel.MouseUp(at, mapped);
+            if (mapped == EngineButton.Left)
+            {
+                photo.Poses.Release();
+                photo.Lights.Release();
+                photo.Gizmo.Release();
+            }
             host.Session.Input.SetMouseButton(mapped, false);
             return;
         }
@@ -2521,7 +2519,14 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
         if (host.ReplaysDialog.MouseMove(at)) return true;
         if (_settings?.MouseMove(at) == true) return true;
         if (!host.Input.OrbitHeld() && host.Replays.Bar.MouseMove(at)) return true;
-        if (_photo is { Active: true } photo && !host.Input.OrbitHeld() && photo.Panel.MouseMove(at)) return true;
+        if (_photo is { Active: true } photo)
+        {
+            if (photo.Poses.Dragging) photo.Poses.Drag(at);
+            if (_hud is not null && photo.Lights.Dragging) photo.Lights.Drag(_hud, at);
+            if (_hud is not null && photo.Gizmo.Dragging) photo.Gizmo.Drag(_hud, at);
+            if (!host.Input.OrbitHeld() && (photo.Poses.Dragging || photo.Lights.Dragging || photo.Gizmo.Dragging || photo.Panel.MouseMove(at)))
+                return true;
+        }
 
         return false;
     }
@@ -2588,7 +2593,7 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
             return;
         }
         host.Input.SharedPointerMove(Pixels(p));
-        bool hold = _lastMouse is not null && host.Input.MouseLook();
+        bool hold = _windowFocused && _lastMouse is not null && host.Input.MouseLook();
         _hud?.MouseMove(Pixels(hold ? _lastMouse!.Value : p));
         // The panels and their drags own the pointer: the camera must not also turn under them.
         if (_hud is { UiCapturesPointer: true })
@@ -2606,15 +2611,20 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
     }
 
     /// <summary>
-    /// Losing the focus lets go of every key and button.
+    /// Losing the focus lets go of every key and button and hides the highlight.
     /// </summary>
     void OnFocusChanged(bool focused)
     {
+        _windowFocused = focused;
         if (focused) return;
         _hud?.Highlight.CancelHold();
         host.Input.CancelSharedPress();
         host.Session.Input.ReleaseAll();
-        if (_hud is not null) _hud.SlowModifier = false;
+        if (_hud is not null)
+        {
+            _hud.SlowModifier = false;
+            _hud.GroundItemPicks.LabelPress = null;
+        }
         _shiftDown = false;
         _lastMouse = null;
     }
@@ -2668,14 +2678,27 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
     bool Command() => Held(SilkKey.SuperLeft, SilkKey.SuperRight);
 
     /// <summary>
-    /// A text field or a window with text fields has the keyboard: the dev console, the settings dialog (its search and number fields), an
-    /// edit box or the chat, the debug menu's text or the sandbox picker. There Command edits as in every Mac app (Cmd+C, X, V, A, Z, and
-    /// Cmd+F for the settings' search): the key goes on as with Ctrl, which keeps working too. Anywhere else a key pressed with Command is
-    /// dropped, but for undo and redo (<see cref="CommandUndo"/>): it is a system chord or none, never the plain key's binding (Cmd+C must
-    /// not act as C).
+    /// Whether photo mode has a text field open (preset naming, typed slider value, or the pose list's filter).
     /// </summary>
-    bool TextHasKeys() => host.DevConsoleHost.ConsoleOpen || _settings?.Modal == true || _hud?.UiEditing == true
-        || host.DebugMenu.DebugMenuOpen && host.DebugMenu.DebugMenuTakesText || host.Sandbox.SandboxPicker is { Open: true };
+    bool PhotoTakesText() => _photo is { Active: true } && (_photo.Naming is not null || _photo.Typing is not null || _photo.Poses.ListOpen);
+
+    /// <summary>
+    /// A text field or a window with text fields has the keyboard: the dev console, the settings dialog (its search and number fields), an
+    /// edit box or the chat, the replays dialog, photo mode's text fields, the debug menu's text or the sandbox picker. There Command edits as in
+    /// every Mac app (Cmd+C, X, V, A, Z, and Cmd+F for the settings' search): the key goes on as with Ctrl, which keeps working too. Anywhere else a
+    /// key pressed with Command is dropped, but for undo and redo (<see cref="CommandUndo"/>): it is a system chord or none, never the plain key's
+    /// binding (Cmd+C must not act as C).
+    /// </summary>
+    bool TextHasKeys() => TextTakesKeys(host.DevConsoleHost.ConsoleOpen, _settings?.Modal == true, _hud?.UiEditing == true,
+        host.ReplaysDialog.IsTyping, PhotoTakesText(), host.DebugMenu.DebugMenuOpen && host.DebugMenu.DebugMenuTakesText,
+        host.Sandbox.SandboxPicker is { Open: true });
+
+    /// <summary>
+    /// Pure text-focus rule for Command editing and key repeat (<see cref="TextHasKeys"/>).
+    /// </summary>
+    internal static bool TextTakesKeys(bool consoleOpen, bool settingsModal, bool uiEditing, bool replaysTyping, bool photoTakesText,
+        bool debugMenuTakesText, bool sandboxPickerOpen) =>
+        consoleOpen || settingsModal || uiEditing || replaysTyping || photoTakesText || debugMenuTakesText || sandboxPickerOpen;
 
     /// <summary>
     /// Cmd+Z and Cmd+Y (and Cmd+Shift+Z): undo and redo outside a text field too, where they go on as Ctrl+Z and Ctrl+Y, build mode's undo
@@ -3259,8 +3282,12 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
     /// </summary>
     bool AdvanceWorld(double dt)
     {
-        // F7 and the agent channel's `hud hide` hide the interface, as on Vulkan; --no-population has none to show.
-        if (_hud is not null) _hud.UiVisible = !host.AgentChannel.InterfaceHidden && !host.GameOptions.NoPopulation;
+        if (_hud is not null)
+        {
+            // F7 and the agent channel's `hud hide` hide the interface, as on Vulkan; --no-population has none to show.
+            _hud.UiVisible = !host.AgentChannel.InterfaceHidden && !host.GameOptions.NoPopulation;
+            host.Session.StorageLevelsApply = _hud.UiMode == Meitou.Data.Ui.UiMode.Meitou;   // the storages' own levels are the Meitou UI's
+        }
         AdvanceSession(dt);
         FollowWithCamera(dt);
         _bench.Lap(3);
@@ -3269,7 +3296,7 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
         bool ctrlHeld = Ctrl();
         bool altHeld = host.Input.HighlightHeld();
         if (host.TitleScreen.TitleVisible) _hud?.Highlight.Reset();
-        bool allowed = !host.Transitions.Covered && !host.TitleScreen.TitleVisible && _hud is { UiVisible: true } &&
+        bool allowed = _windowFocused && !host.Transitions.Covered && !host.TitleScreen.TitleVisible && _hud is { UiVisible: true } &&
             _settings?.Modal != true && !host.Session.Camera.IsFree;
         bool highlighting = _hud is null ? altHeld && allowed : _hud.Highlight.Update(altHeld, host.Config.HighlightToggles, allowed);
         if (_hud is not null)
@@ -3290,10 +3317,12 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
     /// </summary>
     void AdvanceSession(double dt)
     {
-        if (host.ReplaysDialog.IsOpen)
+        if (_settings?.Modal == true || host.ReplaysDialog.IsOpen)
         {
             host.Input.CancelSharedPress();
             foreach (var key in Enum.GetValues<EngineKey>()) host.Session.Input.SetKey(key, false);
+            foreach (var button in Enum.GetValues<EngineButton>()) host.Session.Input.SetMouseButton(button, false);
+            host.Session.Input.Consume();
         }
 
         // Edge scrolling only while the world owns the pointer (the interface is visible and not dragging a panel).
@@ -3526,7 +3555,11 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
             }
         }
         // Saved pictures have neither the ground items' labels nor the hover and building outlines.
-        if (_shotFrame && _hud is not null) _hud.GroundItemPicks.HighlightFocus = null;
+        if (_hud is not null)
+        {
+            _hud.GroundItemPicks.SavedPicture = _shotFrame;
+            if (_shotFrame) _hud.GroundItemPicks.HighlightFocus = null;
+        }
         var hoverKeys = new List<(long Key, Vector4 Colour)>();
         bool outlines = !host.Session.Camera.IsFree && _hud is { UiVisible: true } && !host.Transitions.Covered && _settings?.Modal != true
             && !_shotFrame;
@@ -3539,6 +3572,10 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
             else if (_hud!.PointerPanel.HoverTarget is { } hover)
                 hoverKeys.Add((host.Characters.DrawKey(hover.Id), hover.Colour));
         }
+        // Photo mode's Pose tab outlines the chosen character (never in a saved picture).
+        if (_photo is { Active: true, PanelShown: true } && _photo.Panel.Group == PhotoMode.PoseGroup
+                && _photo.Poses.Selected is { } chosen && !_shotFrame)
+            hoverKeys = [(host.Characters.DrawKey(chosen), PhotoPanel.ChosenOutline)];
         host.Gpu.HoverKeys = hoverKeys;
         if (host.ActiveObjects is { } objs) objs.MeitouGhosts = _hud?.NativeMeitouHud == true;
         var outlined = outlines && host.Config.BuildingOutline ? _hud!.BuildingSelection.OutlinedBuildings(hover: true) : [];
