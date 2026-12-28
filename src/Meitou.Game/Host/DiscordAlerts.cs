@@ -104,9 +104,8 @@ sealed class DiscordAlerts : IDisposable
             try
             {
                 string target = Target(notice)!;
-                string message = Format(notice);
-                if (target == "outbox") SaveForBot(message);
-                else await Post(target, message);
+                if (target == "outbox") SaveForBot(ModerationText(notice));
+                else await Post(target, WebhookBody(notice));
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException or HttpRequestException or OperationCanceledException)
             {
@@ -128,10 +127,8 @@ sealed class DiscordAlerts : IDisposable
     /// <summary>
     /// Retry an explicit rate refusal once. Ambiguous delivery failures are not replayed.
     /// </summary>
-    static async Task Post(string url, string message)
+    static async Task Post(string url, object body)
     {
-        // Suppress link previews for untrusted player names and moderation reasons.
-        var body = new { content = message, flags = 4, allowed_mentions = new { parse = Array.Empty<string>() } };
         for (int attempt = 0; attempt < 2; attempt++)
         {
             using var response = await Http.PostAsJsonAsync(url, body);
@@ -161,13 +158,30 @@ sealed class DiscordAlerts : IDisposable
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.NonBacktracking);
 
     /// <summary>
-    /// Only the number of a ticket leaves the server.
+    /// Ticket alerts contain no player data. Suppress link previews only on moderation messages with user-supplied text.
     /// </summary>
-    string Format(ServerNotice notice)
+    object WebhookBody(ServerNotice notice)
+    {
+        var mentions = new { parse = Array.Empty<string>() };
+        if (notice.TicketId <= 0) return new { content = ModerationText(notice), flags = 4, allowed_mentions = mentions };
+
+        var ticket = new
+        {
+            title = FormattableString.Invariant($"New ticket #{notice.TicketId}"),
+            description = "Log in with **F10**, then open **Esc → Tickets** to reply in game.",
+            color = 0xD6A54A,
+            footer = new { text = PrivateText.Replace(_server, "[redacted]") },
+            timestamp = notice.At.ToUniversalTime(),
+        };
+        return new { embeds = new[] { ticket }, allowed_mentions = mentions };
+    }
+
+    /// <summary>
+    /// Shared text for the moderation webhook and bot relay.
+    /// </summary>
+    string ModerationText(ServerNotice notice)
     {
         string header = FormattableString.Invariant($"{Plain(_server)} · {notice.At:yyyy-MM-dd HH:mm} UTC");
-        if (notice.TicketId > 0) return $"{header} · New ticket #{notice.TicketId}";
-
         string action = notice.BanMinutes switch
         {
             null => "Warning",
