@@ -343,13 +343,15 @@ sealed class ServerSessions(GameHost host) : IServerJoin
     }
 
     /// <summary>
-    /// Closes the Faithful UI queue message box when open.
+    /// Closes the Faithful UI queue message box when open. A run that ends before it has an interface (no usable GPU) never opened one.
     /// </summary>
     void CloseQueueBox()
     {
         _shownQueueBox = null;
-        host.Player.CloseMessageBox(_queueBox);
+        if (_queueBox is not { } box) return;
+
         _queueBox = null;
+        host.Player.CloseMessageBox(box);
     }
 
     /// <summary>
