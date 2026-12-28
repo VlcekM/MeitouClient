@@ -2727,7 +2727,8 @@ which an order's hold refuses. The chain's rows and states are in [AI tasks](gam
   a booking or a witnessed crime; engine: the countdown), else after 45 s of being seen (engine: one meter per target,
   rate not decoded); only the nearest free police-like looker acts. MILITARY threshold: engine 2000 (original 4000 or 2000);
   the police-like NPCs of the five towns `CrimeInstallTests` loads are MILITARY (**Observed**). A MILITARY NPC is police-like only while it stands in
-  its squad's home town (`FUN_140599600`, **Verified**; `CrimeSystem.StandsInHomeTown`), a LAW_ENFORCEMENT one anywhere.
+  its squad's home town (`FUN_140599600`, **Verified**; `CrimeSystem.StandsInHomeTown`; a roaming squad's is the town the maker gave it,
+  `FUN_1408f8060`, **Verified**), a LAW_ENFORCEMENT one anywhere.
   An escaped prisoner (`CharacterCold.Escaped`) that a disguise does not hide (`EscapeShows`) gets event 45 from the sight pass (`Perception.SightCrimes`,
   [sight](game/dialogue.md#ambient-conversations)); without it (no dialogue events) a police-like NPC in its own town that sees it arrests it (engine). `AggroSystem` no longer
   attacks wanted characters.

@@ -1376,7 +1376,6 @@ public sealed partial class PopulationSystem : IStateHashed
             ForgetSquad(squad.Id);
             _outsideSince.Remove(squad.Id);
             _homelessPatrols.Remove(squad.Id);
-            _homelessHomes.Remove(squad.Id);
             squad.PatrolPoint = null;
             squad.PlatoonId = p.Id;
             world.Platoons.Add(p);

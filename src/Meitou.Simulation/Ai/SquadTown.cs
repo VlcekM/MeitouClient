@@ -161,7 +161,8 @@ internal static class SquadTown
     /// <summary>
     /// The platoon's Ownerships home town (<c>+0x30</c>): the squad's site or outpost (<see cref="Blackboard.HomeTown"/>), else the nest a nest squad
     /// was made for (its save's <c>hometown</c> is the nest, <b>Observed</b>); none without either. A squad the AI does not run has no board (null):
-    /// its own <see cref="Squad.Town"/>, which a board starts with.
+    /// its own <see cref="Squad.Town"/>, which a board starts with. Crimes, trespass, relations and the sale of stolen goods ask
+    /// <see cref="OwnedHome"/>, which knows a roaming squad's home too.
     /// </summary>
     public static CampaignTown Home(World world, Squad squad, Blackboard? board)
     {
@@ -170,5 +171,17 @@ internal static class SquadTown
 
         int nest = world.SystemOf<PopulationSystem>()?.NestSiteOf(squad.Id) ?? -1;
         return nest >= 0 ? CampaignTown.OfNest(nest) : CampaignTown.None;
+    }
+
+    /// <summary>
+    /// The one way for the rules about a character's own town to read its squad's home town (Ownerships <c>+0x30</c>); never compare
+    /// <see cref="Squad.Town"/> with a site: <see cref="Home"/>, else the town a squad that roams out from one was given as home
+    /// (<c>FUN_1408f8060</c> to <c>FUN_1407ec8d0</c>, <b>Verified</b>; <see cref="PopulationSystem.KeptHomeTown"/>). None without one; null when its
+    /// home is a nest the population does not name, which is no town a rule can compare. Pure: safe in parallel phases.
+    /// </summary>
+    public static CampaignTown? OwnedHome(World world, Squad squad)
+    {
+        var home = Home(world, squad, squad.Ai);
+        return home.IsNone && world.SystemOf<PopulationSystem>() is { } population ? population.KeptHomeTown(squad.Id) : home;
     }
 }
