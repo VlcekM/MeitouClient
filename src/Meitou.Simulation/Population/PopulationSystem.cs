@@ -2717,8 +2717,8 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
     }
 
     /// <summary>
-    /// Gives a squad its first platoon (a town squad when its town leaves, or a homeless squad a
-    /// campaign drafts): homed at <paramref name="site"/>, at <paramref name="at"/>, running <paramref name="package"/>, with the squad's money, size
+    /// Gives a squad its first platoon (a town squad when its town leaves, or a homeless squad a campaign or a code mod drafts): homed at
+    /// <paramref name="site"/> (-1: no home), at <paramref name="at"/>, running <paramref name="package"/>, with the squad's money, size
     /// and intact flag; key 0, as it is never rolled anew. The caller links the squad and adds the platoon.
     /// </summary>
     Platoon SquadPlatoon(World world, Squad squad, int site, Vector2 at, string? package, StoredSquad? stored, bool loaded) => new()
@@ -2739,7 +2739,7 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
         SlaveCreated = squad.SlaveCreated,
         State = loaded ? PlatoonState.Loaded : PlatoonState.Unloaded,
         SquadId = loaded ? squad.Id : -1,
-        BaseTown = TownIdOf(_data.Sites[site]),
+        BaseTown = site >= 0 ? TownIdOf(_data.Sites[site]) : null,
         MovedOut = squad.MovedOut,
     };
 

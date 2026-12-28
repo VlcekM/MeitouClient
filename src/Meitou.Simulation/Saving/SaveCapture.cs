@@ -1801,7 +1801,8 @@ public static partial class SaveCapture
             if (!sp.Touched)
             {
                 // A wild or load-repaired stand-in whose anchor moved without activating still updates its record position (#3790).
-                if (p is { State: PlatoonState.Unloaded }
+                // A code mod's drafted one is not among the travellers either, whose places are written while their characters are made too.
+                if (p is { State: PlatoonState.Unloaded } or { State: PlatoonState.Activating, ModDrafted: true }
                     && Vector2.DistanceSquared(p.Position, new Vector2(platoon.Position.X, platoon.Position.Z)) > 1)
                     platoon.Position = Ground(world, p.Position);
 
@@ -1981,9 +1982,9 @@ public static partial class SaveCapture
 
     /// <summary>
     /// An unloaded guest's <see cref="SavedPlatoon.GuestAnchorKey"/>: the platoon place its members' saved places belong to (at its old town), so
-    /// the load moves them to the host with it.
+    /// the load moves them to the host with it. Also a drafted squad's (<see cref="ModPlatoonSave.Write"/>).
     /// </summary>
-    static void WriteGuestAnchor(FcsRecord record, Vector2 anchor) =>
+    internal static void WriteGuestAnchor(FcsRecord record, Vector2 anchor) =>
         record.Vector3S[SavedPlatoon.GuestAnchorKey] = new Vector3(anchor.X, 0, anchor.Y);
 
     /// <summary>
@@ -2373,11 +2374,19 @@ public static partial class SaveCapture
             && faction >= 0 && faction < _data.Factions.Count && faction != _data.PlayerFaction;
 
         /// <summary>
+        /// A homeless squad a code mod drafted this session (<c>PopulationSystem.DraftSquad</c>): written townless, and loads as a homeless platoon.
+        /// </summary>
+        bool TownlessDraft(Platoon? platoon, int faction) =>
+            platoon is { Saved: null, ModDrafted: true }
+            && faction >= 0 && faction < _data.Factions.Count && faction != _data.PlayerFaction;
+
+        /// <summary>
         /// Whether a squad of the town, platoon and faction is written here (<see cref="Writable"/>, <see cref="MadeWild"/>,
-        /// <see cref="TownlessCaptive"/>, <see cref="TownlessWild"/>).
+        /// <see cref="TownlessCaptive"/>, <see cref="TownlessWild"/>, <see cref="TownlessDraft"/>).
         /// </summary>
         bool Written(int town, Platoon? platoon, int faction) =>
-            Writable(town, faction) || MadeWild(platoon, faction) || TownlessCaptive(platoon, faction) || TownlessWild(platoon, faction);
+            Writable(town, faction) || MadeWild(platoon, faction) || TownlessCaptive(platoon, faction) || TownlessWild(platoon, faction)
+            || TownlessDraft(platoon, faction);
 
         /// <summary>
         /// The squads in the world (not a save's platoon), with their dead; one wiped out is written only as the original would
@@ -2632,7 +2641,7 @@ public static partial class SaveCapture
         void SetTown(FcsRecord record, int town, string templateId, bool roaming, TownBuilding? homeBuilding, string? package, bool slaveCreated,
             bool canRegenerate)
         {
-            // A townless platoon (TownlessCaptive, or an ungrouped slave platoon): the roaming pool, kept only as its platoon says.
+            // A townless platoon (TownlessCaptive, TownlessDraft, or an ungrouped slave platoon): the roaming pool, kept only as its platoon says.
             if (town < 0)
             {
                 record.Ints["sqt"] = 2;
