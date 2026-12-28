@@ -272,7 +272,7 @@ The turning parts are the BUILDING_PART records with `rotation function` 5 (ROTA
 3 `Harpoon_Turret`, fcs.def default 3) and sets the `Weapons` switch on the building's object to that name; a shot (`FUN_14043a730`) posts `Attack`
 on the building's object. **Unknown:** the
 idle behaviour of a manned turret without a target. **Meitou:** the simulation fires turrets and publishes who mans which turret and its aim point (`CharacterSnapshot.Turret`, outside the hash).
-`TurretAudio` keeps a display-only copy of each manned turret's parts within 4000 units (stretched by the Sound range, [hearing range](#hearing-range)), turned toward that aim point by the rule above in game time at efficiency 1 (`TurretSounds`, `TurretRig`),
+`TurretAudio` keeps a display-only copy of each manned turret's parts within 4000 units (stretched by the Sound range, [hearing range](#hearing-range)), turned toward that aim point by the rule above in game time at efficiency 1, the turret taken as upright (engine choice: a lean changes only how long the sound runs) (`TurretSounds`, `TurretRig`),
 and posts the two events on an object of its own at the turret (a start beyond 3000 units from the eye is dropped; **engine choice**). The gun mesh turns with the simulation's angles ([render-objects](render-objects.md#turrets)). A shot
 (`SoundKind.TurretShot`) posts `Attack` with `Weapons` set from the gun's `shoot sound` on a pooled object at the muzzle (**engine choice**);
 a GUN_DATA's `meitou shoot sound` and code mods' filters can replace it ([shot sounds](modding.md#shot-sounds)).

@@ -133,6 +133,12 @@ public readonly record struct TurretPost(Vector3 Position, float Yaw, float UseR
     public Vector3? UseNode { get; init; }
 
     /// <summary>
+    /// The building's whole placed rotation, its lean included (a turret on a Watchtower's roof leans 45 degrees), a unit quaternion; null for one
+    /// standing upright at <see cref="Yaw"/>.
+    /// </summary>
+    public Quaternion? Rotation { get; init; }
+
+    /// <summary>
     /// The yaw of its usage node's back (its -Z), the side of the node the original's gunners stand on (docs/game/combat.md "Manning").
     /// </summary>
     public float NodeBackYaw { get; init; }
@@ -746,8 +752,13 @@ public static class TownBuildings
     /// </summary>
     public static float YawOf(Quaternion rotation)
     {
-        var q = rotation.LengthSquared() < 1e-12f ? Quaternion.Identity : Quaternion.Normalize(rotation);
-        var forward = Vector3.Transform(Vector3.UnitZ, q);
+        var forward = Vector3.Transform(Vector3.UnitZ, UnitOf(rotation));
         return StrictMathF.Atan2(forward.X, forward.Z);
     }
+
+    /// <summary>
+    /// A placed rotation at unit length; the identity for a near-zero one.
+    /// </summary>
+    public static Quaternion UnitOf(Quaternion rotation) =>
+        rotation.LengthSquared() < 1e-12f ? Quaternion.Identity : Quaternion.Normalize(rotation);
 }

@@ -893,7 +893,7 @@ waits silently until it is up; one with a provider is a step the act-out carries
   joins the fight) and does not follow again (`PlayerOrders.FollowRowRuns`; the guards' fight and the fight-step provenance are only for a follow job, or a follow
   order given while its target is already threatened, whose fight is the step before its row; that order leaves once the fight is over if its target went down meanwhile);
   a running one ends its task (`TaskEnd.Done`) when its row is done or cannot run, while a desire of 0 leaves the act-out to its own end. The decision step tests this on every
-  tick a character with a front steps (`PlayerOrders.PopsNow`) and decides it then. So a pick order on a lock already open leaves at once. A move leaves within 12 of its point
+  tick a character with a front steps (`PlayerOrders.PopsNow`) and decides it then; the desire of Attack All (16), which runs its finder, only on the think's turn. So a pick order on a lock already open leaves at once. A move leaves within 12 of its point
   and its walk goes on (`Task_Move`'s end stops the mover only once it is done), so the next order or job takes the walk over there.
 - `PlayerOrders.Holds` (a pure read): the character holds an order, running, waiting or queued (the original's count `+0x60`; a front whose task ended is not counted). The
   implicit ditch job 242 runs only without one ([perma-jobs](game/ai-tasks.md#perma-jobs)). `PlayerOrders.Wins` (pure): the front runs or can start, so source 1 wins.
@@ -1274,7 +1274,8 @@ Implemented (`PopulationRoaming.cs`):
 - **Hand-off**: a stand-in that travelled comes back on the nearest walkable point (`WalkableSpots.Nearest`: rings of 4 to 128 units, eight
   directions each). If those miss, `ActivationSpot` tries the stranded walker's nearest polygon within 600, accepting only ground level.
   Its kept characters keep their offsets round it, each moved to a walkable point within 32 if needed, else onto it, and each
-  stands on the surface at terrain level there, not a ruin's upper floor or a wall's top over it (`WalkableSpots.Moved`, #731; engine choice), kept
+  stands on the surface at terrain level there, not a ruin's upper floor or a wall's top over it, and in a building sunk into a hill on its lowest
+  floor, not on the hill hidden in the room (#4187) (`WalkableSpots.Moved`, #731; engine choice), kept
   squads and a save's platoons alike. A town's
   own or wild platoon, or one that did not move, keeps its characters' exact places. The original (**Verified**): the activation
   (`FUN_1407ebdf0`) hands the active platoon the unloaded one's travel (its mover place +0x64 less +0x80, its place at the unload, which its
@@ -2727,7 +2728,8 @@ which an order's hold refuses. The chain's rows and states are in [AI tasks](gam
   a booking or a witnessed crime; engine: the countdown), else after 45 s of being seen (engine: one meter per target,
   rate not decoded); only the nearest free police-like looker acts. MILITARY threshold: engine 2000 (original 4000 or 2000);
   the police-like NPCs of the five towns `CrimeInstallTests` loads are MILITARY (**Observed**). A MILITARY NPC is police-like only while it stands in
-  its squad's home town (`FUN_140599600`, **Verified**; `CrimeSystem.StandsInHomeTown`), a LAW_ENFORCEMENT one anywhere.
+  its squad's home town (`FUN_140599600`, **Verified**; `CrimeSystem.StandsInHomeTown`; a roaming squad's is the town the maker gave it,
+  `FUN_1408f8060`, **Verified**), a LAW_ENFORCEMENT one anywhere.
   An escaped prisoner (`CharacterCold.Escaped`) that a disguise does not hide (`EscapeShows`) gets event 45 from the sight pass (`Perception.SightCrimes`,
   [sight](game/dialogue.md#ambient-conversations)); without it (no dialogue events) a police-like NPC in its own town that sees it arrests it (engine). `AggroSystem` no longer
   attacks wanted characters.
@@ -3681,8 +3683,10 @@ crafting benches, generators and batteries. Facts: [production](game/buildings-p
     first aid need is 0 (`WantsBed`, [the original's test](game/ai-tasks.md#perma-jobs); engine choice: a part within half a point of its maximum counts
     as full, as the treated pool can leave a hundredth unhealed, #500) lies in the bed the bed search finds, a `BedSystem` trip (task Sleep, the bed
     id in `OperateSite`), until its rested level passes 0.9; job lists are then looked at even with no machine; 257 gets up a rested player sleeper with no order and no job
-    too, such as one loaded asleep: `GetsUpHealed`), Sit when idle (275: the nearest free player chair or
-    throne within `SeatRange` 600 that is public itself, `BuildSite.Public`; a seat closed that way is left, and a sitter on it gets up;
+    too, such as one loaded asleep: `GetsUpHealed`), Sit when idle (275: the nearest free chair or
+    throne of the player town the character stands in, anywhere in it within the bound of a job's walk ([the original's finder](game/ai-tasks.md#town-goals)
+    takes the whole town's), or any other it may use within `SeatRange` 600 (engine choice), and none it found no way to, or whose walk ended
+    short of it (`WalkEndedShort`), in the last 20 s (`FindSeat`); only one that is public itself, `BuildSite.Public`; a seat closed that way is left, and a sitter on it gets up;
     not while selected). The one running is kept while it holds; any list job preempts it, but not a bed trip or sleep while its commitment
     runs (`BedCommitted`: 2 + r x 8 game hours from the job's start, `CharacterCold.ImplicitCommitUntil`, not saved, as the original saves no current goal; over once rested or when the bed is gone; orders,
     urgent jobs and the priority-3 goals still take over, #1034). A sitter commits too (`SitCommitted`: 0.2 + r x 0.8 game hours from the job's start):

@@ -255,6 +255,7 @@ public sealed partial class NavmeshWalkability : IWalkability
     {
         var w = _world;
         if (!TryStand(w, x, z, y, out _, out bool stands) || stands) return null;
+        if (WalkableSpots.HiddenHillFloor(this, new Vector3(x, y, z)) is { } floor) return floor;
 
         var heights = s_scratch!;
         heights.Clear();
@@ -469,13 +470,21 @@ public sealed partial class NavmeshWalkability : IWalkability
         // A walker on the ground along the foot of a raised top whose edge the snap took (nothing is over the spot): the ground, when the mesh is
         // within the terrain snap's reach of it (Observed: a top at 560 over ground at 537 west of Black Desert City, a polygon at 550 by its foot,
         // stopping walkers there).
-        if (beside && MathF.Abs(t - nearY) <= StandRise && MathF.Abs(t - h) <= TerrainSnapRange) return t;
+        if (beside && MathF.Abs(t - nearY) <= StandRise && MathF.Abs(t - h) <= TerrainSnapRange && !HiddenGround(w, x, z, h, t)) return t;
 
         // A walker on bare ground over a polygon sagging under it however far (a polygon is planar between its corners and spans the terrain's
         // humps): the ground (Observed: 31 under a hillside west of the Hub, zone 19.34, where the original's polygon sags 28 too).
         bool onGround = t <= nearY + StandRise && t >= nearY - StandDrop;
-        return !surface && onGround && h < t ? t : s;
+        return !surface && onGround && h < t && !HiddenGround(w, x, z, h, t) ? t : s;
     }
+
+    /// <summary>
+    /// Whether the terrain at height <paramref name="t"/> is a hill hidden inside a building: more than <see cref="StandRise"/> over an interior's
+    /// polygon at height <paramref name="h"/>. An interior's mesh holds no terrain, so such a polygon is a floor and never ground that sags. Nobody
+    /// stands on that hill (Observed: Bark's bar, floor at 174, terrain up to 222 in the room, where drifters walked through the air, #4187).
+    /// </summary>
+    static bool HiddenGround(NavWorld w, float x, float z, float h, float t) =>
+        t - h > StandRise && w.IsInteriorNear(x, z, h, EdgeTolerance, EdgeHeightSlack);
 
     /// <summary>
     /// The real surface a mesh height <paramref name="h"/> stands for: the walkable collision surface nearest it within <see cref="SnapRange"/>

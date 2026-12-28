@@ -673,25 +673,24 @@ sealed class BuildingSync(GameHost host)
             });
         }
         foreach (var site in data?.Sites ?? []) towns.Add(new PlacementTown(site.Town, new Vector2(site.Position.X, site.Position.Z)));
-        if (sites is not null) AddReplicaTowns(towns, sites);
+        if (sites is not null)
+            towns.AddRange(ReplicaTowns(sites).Select(t => new PlacementTown(t.Town, new Vector2(t.Site.Position.X, t.Site.Position.Z))));
 
         _placementTowns = (data, player, outposts, sites, treaties, coalitions, clans, towns);
         return towns;
     }
 
     /// <summary>
-    /// A replica's (no population data) level towns for <see cref="PlacementTowns"/>: each of the snapshot's towns with its TOWN record read from
-    /// the game data; a town whose record is not there is left out.
+    /// The one way to read a replica's (no population data) level towns: each of the snapshot's towns with its place in that list and its TOWN record
+    /// read from the game data; a town whose record is not there is left out.
     /// </summary>
-    void AddReplicaTowns(List<PlacementTown> towns, IReadOnlyList<SiteView> sites)
+    internal IEnumerable<(int Index, SiteView Site, Data.Gameplay.TownData Town)> ReplicaTowns(IReadOnlyList<SiteView> sites)
     {
-        if (host.Scene.Database is not { } db) return;
+        if (host.Scene.Database is not { } db) yield break;
 
-        foreach (var site in sites)
+        for (int i = 0; i < sites.Count; i++)
         {
-            if (db.Find(site.Id) is not { Type: Data.Fcs.FcsRecordType.Town } record) continue;
-
-            towns.Add(new PlacementTown(Data.Gameplay.TownData.From(record), new Vector2(site.Position.X, site.Position.Z)));
+            if (db.Find(sites[i].Id) is { Type: Data.Fcs.FcsRecordType.Town } record) yield return (i, sites[i], Data.Gameplay.TownData.From(record));
         }
     }
 

@@ -131,14 +131,18 @@ public static class TurretRig
     /// <summary>
     /// Turns every part toward <paramref name="aim"/> by at most <paramref name="step"/> radians: each, in order, takes the aim point into its own
     /// frame (its parent's orientation, then its own turn so far); a yaw part's error is <c>atan2(x, z)</c>, a pitch part's <c>atan2(-y, √(x² +
-    /// z²))</c>. Returns the largest error in degrees before turning (the exe's <c>+0x448</c>), -99 without parts.
+    /// z²))</c>. Returns the largest error in degrees before turning (the exe's <c>+0x448</c>), -99 without parts. <paramref name="rotation"/> is
+    /// the building's whole turn, its lean included (a unit quaternion): the exe measures in the part node's derived orientation
+    /// (<c>FUN_1409b2fc0</c>, <c>FUN_1409b3090</c>, <b>Verified</b>), so a turret that leans (on a Watchtower's roof, on a wall pitched with the
+    /// ground) still points at its target.
     /// </summary>
-    public static float Turn(IReadOnlyList<TurretPart> parts, float[] angles, Vector3 position, float yaw, float scale, Vector3 aim, float step)
+    public static float Turn(IReadOnlyList<TurretPart> parts, float[] angles, Vector3 position, Quaternion rotation, float scale, Vector3 aim,
+        float step)
     {
         float worst = -99;
         for (int k = 0; k < parts.Count; k++)
         {
-            var (at, orientation) = Derived(parts, angles, position, yaw, scale, k);
+            var (at, orientation) = Derived(parts, angles, position, rotation, scale, k);
             var local = Vector3.Transform(aim - at, Quaternion.Inverse(orientation));
             float flat = MathF.Sqrt(local.X * local.X + local.Z * local.Z);
             float error = parts[k].Yaw ? StrictMathF.Atan2(local.X, local.Z) : StrictMathF.Atan2(-local.Y, flat);
@@ -150,40 +154,62 @@ public static class TurretRig
     }
 
     /// <summary>
-    /// The world place and orientation of part <paramref name="k"/>'s node: the building's, then each part down the chain (its offset in the parent's
-    /// frame, scaled, and its own turn about its axis).
+    /// The turning of the parts of an upright turret facing <paramref name="yaw"/>.
+    /// </summary>
+    public static float Turn(IReadOnlyList<TurretPart> parts, float[] angles, Vector3 position, float yaw, float scale, Vector3 aim, float step) =>
+        Turn(parts, angles, position, Upright(yaw), scale, aim, step);
+
+    /// <summary>
+    /// The rotation of a building standing upright and facing <paramref name="yaw"/>.
+    /// </summary>
+    public static Quaternion Upright(float yaw) => SimRotation.AroundAxis(Vector3.UnitY, yaw);
+
+    /// <summary>
+    /// The world place and orientation of part <paramref name="k"/>'s node: the building's (<paramref name="rotation"/>, its lean included), then
+    /// each part down the chain (its offset in the parent's frame, scaled, and its own turn about its axis).
     /// </summary>
     public static (Vector3 Position, Quaternion Orientation) Derived(
-        IReadOnlyList<TurretPart> parts, float[] angles, Vector3 position, float yaw, float scale, int k)
+        IReadOnlyList<TurretPart> parts, float[] angles, Vector3 position, Quaternion rotation, float scale, int k)
     {
         var part = parts[k];
-        var (at, orientation) = part.Parent < 0
-            ? (position, SimRotation.AroundAxis(Vector3.UnitY, yaw))
-            : Derived(parts, angles, position, yaw, scale, part.Parent);
+        var (at, orientation) = part.Parent < 0 ? (position, rotation) : Derived(parts, angles, position, rotation, scale, part.Parent);
         var turn = SimRotation.AroundAxis(part.Yaw ? Vector3.UnitY : Vector3.UnitX, angles[k]);
         return (at + Vector3.Transform(part.Offset * scale, orientation), orientation * turn);
     }
 
     /// <summary>
+    /// The node of part <paramref name="k"/> of an upright turret facing <paramref name="yaw"/>.
+    /// </summary>
+    public static (Vector3 Position, Quaternion Orientation) Derived(
+        IReadOnlyList<TurretPart> parts, float[] angles, Vector3 position, float yaw, float scale, int k) =>
+        Derived(parts, angles, position, Upright(yaw), scale, k);
+
+    /// <summary>
     /// The muzzle and the barrel's direction (gun slots 9 and 12, <c>FUN_140434fc0</c>, <c>FUN_140434f40</c>): the barrel node's place + its
     /// orientation x (0, <c>barrel pos Y</c>, <c>barrel pos Z</c>) and its local +Z. The barrel node is the last turning part (<b>engine choice</b>:
-    /// the exe takes the node of its gun entity, <c>+0x4a0</c>); without parts the building's own.
+    /// the exe takes the node of its gun entity, <c>+0x4a0</c>); without parts the building's own (<paramref name="rotation"/>, its lean included).
     /// </summary>
-    public static (Vector3 Muzzle, Vector3 Forward) Barrel(TurretGun turret, float[] angles, Vector3 position, float yaw)
+    public static (Vector3 Muzzle, Vector3 Forward) Barrel(TurretGun turret, float[] angles, Vector3 position, Quaternion rotation)
     {
-        var (at, orientation) = Node(turret, angles, position, yaw);
+        var (at, orientation) = Node(turret, angles, position, rotation);
         var muzzle = at + Vector3.Transform(new Vector3(0, turret.Gun.BarrelY, turret.Gun.BarrelZ) * turret.Scale, orientation);
         return (muzzle, Vector3.Normalize(Vector3.Transform(Vector3.UnitZ, orientation)));
     }
+
+    /// <summary>
+    /// The muzzle and barrel direction of an upright turret facing <paramref name="yaw"/>.
+    /// </summary>
+    public static (Vector3 Muzzle, Vector3 Forward) Barrel(TurretGun turret, float[] angles, Vector3 position, float yaw) =>
+        Barrel(turret, angles, position, Upright(yaw));
 
     /// <summary>
     /// Where a line of fire that met the building the turret is mounted on starts again (gun slot 10, <c>FUN_140435040</c>, with
     /// <see cref="RecastReach"/>): the barrel node's place + its orientation x the unit (0, <c>barrel pos Y</c>, <c>barrel pos Z</c>) x
     /// <see cref="RecastReach"/>, unscaled (the node itself when both are 0).
     /// </summary>
-    public static Vector3 RecastFrom(TurretGun turret, float[] angles, Vector3 position, float yaw)
+    public static Vector3 RecastFrom(TurretGun turret, float[] angles, Vector3 position, Quaternion rotation)
     {
-        var (at, orientation) = Node(turret, angles, position, yaw);
+        var (at, orientation) = Node(turret, angles, position, rotation);
         var barrel = new Vector3(0, turret.Gun.BarrelY, turret.Gun.BarrelZ);
         if (barrel.LengthSquared() < 1e-12f) return at;
 
@@ -191,12 +217,18 @@ public static class TurretRig
     }
 
     /// <summary>
+    /// The recast point of an upright turret facing <paramref name="yaw"/>.
+    /// </summary>
+    public static Vector3 RecastFrom(TurretGun turret, float[] angles, Vector3 position, float yaw) =>
+        RecastFrom(turret, angles, position, Upright(yaw));
+
+    /// <summary>
     /// The barrel node's world place and orientation: the last turning part's (<see cref="Derived"/>), without parts the building's own.
     /// </summary>
-    static (Vector3 Position, Quaternion Orientation) Node(TurretGun turret, float[] angles, Vector3 position, float yaw) =>
+    static (Vector3 Position, Quaternion Orientation) Node(TurretGun turret, float[] angles, Vector3 position, Quaternion rotation) =>
         turret.Parts.Count > 0
-            ? Derived(turret.Parts, angles, position, yaw, turret.Scale, turret.Parts.Count - 1)
-            : (position, SimRotation.AroundAxis(Vector3.UnitY, yaw));
+            ? Derived(turret.Parts, angles, position, rotation, turret.Scale, turret.Parts.Count - 1)
+            : (position, rotation);
 }
 
 /// <summary>

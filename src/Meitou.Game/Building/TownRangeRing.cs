@@ -1,13 +1,15 @@
 using System.Numerics;
 using Meitou.Data.Gameplay.Construction;
+using Meitou.Game.Host;
 using Meitou.Game.Rendering.Overlays;
 
 namespace Meitou.Game.Building;
 
 /// <summary>
-/// Meitou only (docs/game/buildings-production.md "Town range ring"): draws player town limits as a white ground circle with a 20-unit tall
-/// fading gradient wall in build mode and while hovering the town panel when <see cref="PlayerInterface.ShowTownLimits"/> is on (or as the
-/// red band while holding a building when it is off). With limits on, nearby foreign clan build limits appear in red. Nearby roads
+/// The town limits (docs/game/buildings-production.md "Town range ring"): with <see cref="PlayerInterface.ShowTownLimits"/> on, a white ground
+/// circle with a 20-unit tall fading gradient wall round the player's towns in build mode, round the town of the hovered town panel, and round
+/// every town near the camera while the level editor is open (as the original's editor circles its towns; the rest is Meitou's own). With it
+/// off, the red band while holding a building. With limits on, nearby foreign clan build limits appear in red. Nearby roads
 /// (with red clearance strips when <c>--no-road-building</c> is active) are
 /// drawn whenever the player turns on the world-roads overlay (<see cref="PlayerInterface.ShowWorldRoads"/>), turns on build mode's Roads
 /// toggle (<see cref="BuildMode.ShowRoads"/>) while in build mode, or holds an exterior building under <c>--no-road-building</c>. Drawn by
@@ -68,6 +70,16 @@ sealed class TownRangeRing(GameHost host)
     (int Number, Vector3 Position, float Radius)[]? _shownRed;
 
     /// <summary>
+    /// The level's towns with a radius (number, centre, radius), and the snapshot's list of towns they were read with.
+    /// </summary>
+    (int Number, Vector3 Position, float Radius)[] _levelTowns = [];
+
+    /// <summary>
+    /// See <see cref="_levelTowns"/>.
+    /// </summary>
+    IReadOnlyList<Simulation.Publishing.SiteView>? _levelTownsOf;
+
+    /// <summary>
     /// The coarse road-corridor view state (enabled, clearance margin, cell X, cell Z) the mesh was last built for.
     /// </summary>
     (bool Active, float Margin, int CellX, int CellZ) _shownRoads;
@@ -88,7 +100,7 @@ sealed class TownRangeRing(GameHost host)
         var current = buildMode ? host.Player.Build.CurrentBuilding() : null;
         var target = host.Session.Camera.Current.Target;
         bool showLimits = host.Player.ShowTownLimits;
-        var limitTowns = showLimits ? LimitTowns(buildMode) : [];
+        var limitTowns = showLimits ? LimitTowns(buildMode, target) : [];
         var redTowns = RedTowns(current, target, buildMode);
 
         var roads = host.PopData?.Roads ?? host.Nav.Walkability.Roads;
@@ -141,23 +153,54 @@ sealed class TownRangeRing(GameHost host)
     }
 
     /// <summary>
-    /// The towns drawn with the white ground circle and fading vertical wall: buildable outposts in build mode plus the hovered town-panel town
-    /// when not already included.
+    /// The towns drawn with the white ground circle and fading vertical wall: buildable outposts in build mode, those and the level's towns near
+    /// <paramref name="target"/> while the level editor is open, plus the hovered town-panel town when not already included.
     /// </summary>
-    (int Number, Vector3 Position, float Radius)[] LimitTowns(bool buildMode)
+    (int Number, Vector3 Position, float Radius)[] LimitTowns(bool buildMode, Vector3 target)
     {
         var hovered = host.Player.TownPanel.PanelHovered ? host.Player.TownPanel.ActiveTown() : null;
-        if (!buildMode)
+        bool editor = host.Player.LevelEditorPanel.LevelEditor;
+        if (!buildMode && !editor)
         {
             return hovered is { Radius: > 0 }
                 ? [(hovered.Number, hovered.Position, hovered.Radius)]
                 : [];
         }
 
-        var towns = PlayerTowns();
-        if (hovered is not { Radius: > 0 } || towns.Any(t => t.Number == hovered.Number)) return towns;
+        // The editor's own town stands for its twin.
+        var towns = editor ? [.. PlayerTowns(twins: false), .. LevelTowns(target)] : PlayerTowns();
+        if (hovered is not { Radius: > 0 } || (editor && hovered.Twin) || towns.Any(t => t.Number == hovered.Number)) return towns;
 
         return [.. towns, (hovered.Number, hovered.Position, hovered.Radius)];
+    }
+
+    /// <summary>
+    /// The level's towns whose circle comes within <see cref="ViewExtent"/> of <paramref name="target"/>. Nest markers and towns the editor
+    /// deleted have no radius.
+    /// </summary>
+    IEnumerable<(int Number, Vector3 Position, float Radius)> LevelTowns(Vector3 target)
+    {
+        var sites = host.Session.CurrentSnapshot.Sites;
+        if (!ReferenceEquals(sites, _levelTownsOf))
+        {
+            _levelTownsOf = sites;
+            _levelTowns = [.. ReadLevelTowns(sites).Where(t => t.Radius > 0)];
+        }
+
+        var at = new Vector2(target.X, target.Z);
+        return _levelTowns.Where(t => MathF.Abs(Vector2.Distance(at, new(t.Position.X, t.Position.Z)) - t.Radius) <= ViewExtent);
+    }
+
+    /// <summary>
+    /// The level's towns, numbered as the town panel does (<see cref="Simulation.Production.OutpostSnapshot.Number"/>: below 0, so none is taken for
+    /// an outpost): the running world's, or on a client those of the snapshot with the radius of their TOWN record.
+    /// </summary>
+    IEnumerable<(int Number, Vector3 Position, float Radius)> ReadLevelTowns(IReadOnlyList<Simulation.Publishing.SiteView> sites)
+    {
+        if (host.Session is WorldSession && host.PopData is { } data)
+            return data.Sites.Select(s => (-(s.Index + 1), s.Position, s.Town.Radius));
+
+        return host.BuildingSync.ReplicaTowns(sites).Select(t => (-(t.Index + 1), t.Site.Position, t.Site.Name.Length > 0 ? t.Town.Radius : 0));
     }
 
     /// <summary>
@@ -195,13 +238,13 @@ sealed class TownRangeRing(GameHost host)
     /// <summary>
     /// The player faction's outposts and any allied outposts permitting the viewer to build in the latest snapshot.
     /// </summary>
-    (int Number, Vector3 Position, float Radius)[] PlayerTowns()
+    (int Number, Vector3 Position, float Radius)[] PlayerTowns(bool twins = true)
     {
         var snapshot = host.Session.CurrentSnapshot;
         return
         [
             .. snapshot.Outposts
-                .Where(o => o.Radius > 0 && Ui.DiplomacySection.CanBuildInOutpost(snapshot, o))
+                .Where(o => o.Radius > 0 && (twins || !o.Twin) && Ui.DiplomacySection.CanBuildInOutpost(snapshot, o))
                 .Select(o => (o.Number, o.Position, o.Radius))
         ];
     }

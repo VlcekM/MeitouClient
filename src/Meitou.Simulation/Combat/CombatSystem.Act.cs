@@ -626,6 +626,7 @@ public sealed partial class CombatSystem
 
         bool order = cold.Running is { Source: Ai.TaskSource.Order };
         var target = s.TaskSlot >= 0 && table.TryResolveNext(new CharacterId(s.TaskSlot, s.TaskGeneration), out int t) ? table.Cold(t) : null;
+        // An order's fight goes on while only the fighter itself swims (FightSwimBarred).
         if (!SwimBarred(cold, target, s.Picked || order)) return false;
 
         if (order)

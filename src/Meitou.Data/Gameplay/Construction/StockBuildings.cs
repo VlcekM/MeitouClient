@@ -9,9 +9,9 @@ namespace Meitou.Data.Gameplay.Construction;
 /// and more), each listed in a research of the game's own tree that unlocks the player's buildings of its size or use. Where the game's record carries
 /// a price in line with the player's buildings, the record itself is listed, so its upgrade chain still works; where its price is a placeholder no player
 /// ever paid (50 Building Material on a hut, 300 on a partition) or it needs a name, a built-in copy with a new price is listed instead. The game's
-/// records are not changed except for tier V defensive wall and gate scale (<see cref="FixTierFiveWalls"/>), so towns, their prices for sale and
-/// their names stay as the game has them, and the World's <c>StockBuildings</c> switch (off by default) decides whether the build menu offers any of
-/// them.
+/// records are not changed except for tier V defensive wall and gate scale and vertex colours (<see cref="FixTierFiveWalls"/>), so towns, their
+/// prices for sale and their names stay as the game has them, and the World's <c>StockBuildings</c> switch (off by default) decides whether the build
+/// menu offers any of them.
 /// <para>
 /// A building that any research already lists, from any data file or code mod's data phase, is left wholly to that mod: it is listed in no further
 /// research (a copy is still made, so a save that holds one built keeps it). The pass runs after every data file and every code mod's data phase
@@ -348,6 +348,12 @@ public static class StockBuildings
     const float TierFiveWallScale = 0.85f;
 
     /// <summary>
+    /// The bool of a MATERIAL_SPEC (Meitou's own) that draws its meshes without their vertex colours, which the game multiplies every building's
+    /// texture by.
+    /// </summary>
+    public const string NoVertexColours = "meitou no vertex colours";
+
+    /// <summary>
     /// Adds a copy of each copied table building to <paramref name="db"/> and lists each table building, copy or town record, in its research's
     /// <c>enable buildings</c> (<see cref="Listed"/>); a town building that is gone, or a copy id a mod already defines, is left out. A copy's
     /// references to another copied town building (the doorway plugs' <c>snaps to</c> the hut) point at that building's copy. Every listed building
@@ -384,7 +390,8 @@ public static class StockBuildings
     /// gate when they still carry the unfinished stock value 1. Tiers III, IV and Ramp V all use 0.85 with the same <c>link length</c> (300, 47, 255)
     /// and unscaled mesh length, so upgrading IV to V at scale 1 stretches each segment 45 units past its slot and overlaps the next segment (#4050).
     /// No vanilla zone file places these records; records claimed by a mod's research, and any whose <c>scale</c> a mod set, are untouched. Each
-    /// changed record keeps a copy at scale 1, listed nowhere, for the walls already built at that size (#4113).
+    /// changed record keeps a copy at scale 1, listed nowhere, for the walls already built at that size (#4113). Their meshes' vertex colours, left
+    /// black as unfinished, are not drawn (<see cref="LeaveOutVertexColours"/>).
     /// </summary>
     static void FixTierFiveWalls(GameDatabase db, HashSet<string> listed)
     {
@@ -398,9 +405,24 @@ public static class StockBuildings
 
         if (listed.Contains(DefensiveGateV) && db.Find(DefensiveGateV) is { Type: FcsRecordType.Building } gate) records.Add(gate);
 
+        LeaveOutVertexColours(db, records);
         records.RemoveWhere(r => MathF.Abs(r.GetFloat("scale") - 1f) >= 1e-4f);
         AddFullSize(db, records);
         foreach (var record in records) record.FloatTable["scale"] = TierFiveWallScale;
+    }
+
+    /// <summary>
+    /// Marks the materials of <paramref name="records"/> and their parts with <see cref="NoVertexColours"/> (engine choice, #4188): the tier V
+    /// meshes run from black to white along each piece and have a black walkway, which tiers III and IV do not.
+    /// </summary>
+    static void LeaveOutVertexColours(GameDatabase db, HashSet<GameRecord> records)
+    {
+        foreach (var record in records)
+        {
+            var parts = record.GetReferences("parts").Select(p => db.Find(p.TargetStringId)).OfType<GameRecord>();
+            foreach (var material in parts.Prepend(record).SelectMany(r => r.GetReferences("material")))
+                if (db.Find(material.TargetStringId) is { Type: FcsRecordType.MaterialSpec } spec) spec.BoolTable[NoVertexColours] = true;
+        }
     }
 
     /// <summary>

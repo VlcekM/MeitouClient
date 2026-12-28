@@ -1376,7 +1376,6 @@ public sealed partial class PopulationSystem : IStateHashed
             ForgetSquad(squad.Id);
             _outsideSince.Remove(squad.Id);
             _homelessPatrols.Remove(squad.Id);
-            _homelessHomes.Remove(squad.Id);
             squad.PatrolPoint = null;
             squad.PlatoonId = p.Id;
             world.Platoons.Add(p);
@@ -1911,7 +1910,7 @@ public sealed partial class PopulationSystem : IStateHashed
         var centre = CentreOf(world, raid.Target);
         var approach = CentreOf(world, raid.Home) - centre;
         float radius = RadiusOf(world, raid.Target) + CampaignSpawnRadius;
-        var rally = RaidRally(world.Walkability, centre, approach, radius);
+        var rally = RaidRally(world, raid.Target, centre, approach, radius);
 
         foreach (int id in raid.Platoons)
         {
@@ -1928,20 +1927,53 @@ public sealed partial class PopulationSystem : IStateHashed
     }
 
     /// <summary>
-    /// Prefer the side facing home, then search around the perimeter for walkable ground.
+    /// Prefer the side facing home, then search around the perimeter for walkable ground. A spot where the force would stand in another town is
+    /// taken only when the whole perimeter has nothing else.
     /// </summary>
-    static Vector2 RaidRally(IWalkability walk, Vector2 centre, Vector2 approach, float radius)
+    Vector2 RaidRally(World world, CampaignTown target, Vector2 centre, Vector2 approach, float radius)
     {
+        var walk = world.Walkability;
         var direction = approach == Vector2.Zero ? Vector2.UnitX : Vector2.Normalize(approach);
+        Vector2? inTown = null;
         for (int i = 0; i < 16; i++)
         {
             float angle = i * MathF.PI / 8;
             var offset = direction * StrictMathF.Cos(angle) + new Vector2(-direction.Y, direction.X) * StrictMathF.Sin(angle);
             var point = centre + offset * radius;
-            if (WalkableSpots.Nearest(walk, point, out var spot) && WalkableSpots.GroundLevel(walk, spot) is not null) return spot;
+            if (!WalkableSpots.Nearest(walk, point, out var spot) || WalkableSpots.GroundLevel(walk, spot) is null) continue;
+            if (!RaidReachesTown(world, target, spot)) return spot;
+
+            inTown ??= spot;
         }
 
-        return ActivationSpot(walk, centre + direction * radius);
+        return inTown ?? ActivationSpot(walk, centre + direction * radius);
+    }
+
+    /// <summary>
+    /// Whether a raid gathered at <paramref name="rally"/> would stand partly in a town other than its target: a placed one or any outpost. Its
+    /// squads spread over half of <see cref="CampaignSpawnRadius"/> (<see cref="DeployRaid"/>).
+    /// </summary>
+    bool RaidReachesTown(World world, CampaignTown target, Vector2 rally)
+    {
+        foreach (var site in _data.Sites)
+        {
+            if (site.Town.Type is TownType.NestMarker or TownType.Null || site.Town.Radius <= 0) continue;
+            if (Reaches(SiteCentre(site.Index), site.Town.Radius)) return true;
+        }
+
+        foreach (var town in world.Buildings.Towns)
+        {
+            if (town.Number == target.PlayerTown || !Construction.TownLookup.IsActiveOutpost(world, town)) continue;
+            if (Reaches(new Vector2(town.Position.X, town.Position.Z), town.Radius)) return true;
+        }
+
+        return false;
+
+        bool Reaches(Vector2 at, float radius)
+        {
+            float reach = radius + CampaignSpawnRadius / 2;
+            return Vector2.DistanceSquared(at, rally) < reach * reach;
+        }
     }
 
     /// <summary>

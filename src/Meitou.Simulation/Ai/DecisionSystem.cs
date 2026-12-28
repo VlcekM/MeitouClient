@@ -550,7 +550,7 @@ public sealed class DecisionSystem
                 if (Stepping(world, i) is not { } cold) continue;
                 if (Decides(cold) && Saving.OrderSave.Pending(cold)) Saving.OrderSave.Restore(world, i, cold);
                 if (!Concerns(cold)) continue;
-                bool asked = Asked(world, i, cold);
+                bool asked = Asked(world, i, cold, every);
                 if (!asked && !Turn(world, i, cold, every)) continue;
 
                 MakeRow(world, i, cold, asked);
@@ -658,14 +658,14 @@ public sealed class DecisionSystem
     /// Whether the chooser is asked for the character outside its think's turn, as the original's update replans: its replan bit or its mind's, an
     /// order that held it, the plan step on a running follow (<see cref="FollowDefence.Due"/>), the end of the jobs' wait after an inventory window
     /// closed (<see cref="InventoryPause.WaitOver"/>), the order step's own asks
-    /// (<see cref="Ai.OrderStep.Asks"/>).
+    /// (<see cref="Ai.OrderStep.Asks"/>), a front that leaves at this update (<see cref="PlayerOrders.PopsNow"/>).
     /// </summary>
-    static bool Asked(World world, int slot, CharacterCold cold)
+    static bool Asked(World world, int slot, CharacterCold cold, int every)
     {
         if (cold.OrderWins || NeedsReplan(cold)) return true;
         if (FollowDefence.Due(world, slot, cold) || InventoryPause.WaitOver(world, cold)) return true;
 
-        return Ai.OrderStep.Asks(world, slot, cold, paused: false);
+        return Ai.OrderStep.Asks(world, slot, cold) || PlayerOrders.PopsNow(world, slot, world.ThinkTurn(slot, every));
     }
 
     /// <summary>
@@ -1122,7 +1122,7 @@ public sealed class DecisionSystem
     /// <summary>
     /// Whether the order step is asked between ticks: the replan bit, or a front not tried yet or whose task ended.
     /// </summary>
-    static bool PausedDue(World world, int slot, CharacterCold cold) => cold.Replan || Ai.OrderStep.Asks(world, slot, cold, paused: true);
+    static bool PausedDue(World world, int slot, CharacterCold cold) => cold.Replan || Ai.OrderStep.Asks(world, slot, cold);
 
     /// <summary>
     /// The order step run serially: its pops (<see cref="PlayerOrders.Prepare"/>), then the order sources in order, the first that can run started

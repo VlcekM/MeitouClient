@@ -2736,16 +2736,10 @@ public sealed class TradeSystem : ITickSystem, ITradeSource
     }
 
     /// <summary>
-    /// The home town of a robbed character's squad (<c>Ownerships::_homeTown</c>): its town, else what the population knows of a homeless squad's
-    /// (<see cref="PopulationSystem.KeptHomeTown"/>); null for a place that is no trader's town.
+    /// The home town of a robbed character's squad (<see cref="SquadTown.OwnedHome"/>); null for a place that is no trader's town.
     /// </summary>
-    static CampaignTown? OwnersHome(World world, int squadId)
-    {
-        if (world.Squads.Find(squadId) is not { } squad) return CampaignTown.None;
-        if (squad.Town >= 0) return CampaignTown.OfSite(squad.Town);
-
-        return world.SystemOf<PopulationSystem>() is { } population ? population.KeptHomeTown(squad.Id) : CampaignTown.None;
-    }
+    static CampaignTown? OwnersHome(World world, int squadId) =>
+        world.Squads.Find(squadId) is { } squad ? SquadTown.OwnedHome(world, squad) : CampaignTown.None;
 
     /// <summary>
     /// Rolls the fence test of selling a stolen <paramref name="item"/> (<see cref="FenceOdds"/>) and trains the seller's thievery; true when the

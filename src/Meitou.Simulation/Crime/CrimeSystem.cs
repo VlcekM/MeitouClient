@@ -85,8 +85,8 @@ public sealed partial class CrimeSystem(FactionRelations relations, CrimeSetting
 
     /// <summary>
     /// Police-like (the game's <c>FUN_140599600</c>, <b>Verified</b>): never of a BANDIT-type faction; <c>NPC class</c> LAW_ENFORCEMENT anywhere;
-    /// MILITARY only while it stands in its squad's home town (<see cref="StandsInHomeTown"/>), so a town's soldier out in the wild and a squad with
-    /// no home town (an army on patrol, a noble's hunt) are not. The player's characters never are (engine choice).
+    /// MILITARY only while it stands in its squad's home town (<see cref="StandsInHomeTown"/>), so a town's soldier out in the wild is not, and a
+    /// roaming army or a noble's hunt is in the town it was given as home alone. The player's characters never are (engine choice).
     /// </summary>
     public bool IsPoliceLike(World world, CharacterCold c)
     {
@@ -95,8 +95,8 @@ public sealed partial class CrimeSystem(FactionRelations relations, CrimeSetting
     }
 
     /// <summary>
-    /// The character's status town (<c>+0x88</c>) is set and is its squad's home town (Ownerships <c>+0x30</c>, <see cref="Ai.SquadTown.Home"/>, a
-    /// nest too): the test of the police-like soldier (<c>FUN_140599600</c>), of dialogue action 29 and of event 45. The one way to ask it; never
+    /// The character's status town (<c>+0x88</c>) is set and is its squad's home town (Ownerships <c>+0x30</c>, <see cref="Ai.SquadTown.OwnedHome"/>,
+    /// a nest too): the test of the police-like soldier (<c>FUN_140599600</c>), of dialogue action 29 and of event 45. The one way to ask it; never
     /// compare <see cref="Squad.Town"/> with a site. Without town data nobody has a status town: <b>engine</b> stand-in, any member of a town's own
     /// squad. Pure: safe in parallel phases.
     /// </summary>
@@ -105,8 +105,7 @@ public sealed partial class CrimeSystem(FactionRelations relations, CrimeSetting
         if (c.SquadId < 0 || world.Squads.Find(c.SquadId) is not { } squad) return false;
         if (TownData(world) is not { } towns) return squad.TownOwn;
 
-        var home = SquadTown.Home(world, squad, squad.Ai);
-        return !home.IsNone && world.Characters.TryResolveNext(c.Id, out int slot)
+        return SquadTown.OwnedHome(world, squad) is { IsNone: false } home && world.Characters.TryResolveNext(c.Id, out int slot)
             && AiSystem.HeldStatusTown(towns, world, c, world.Characters.Next[slot].Position) == home;
     }
 
@@ -963,15 +962,15 @@ public sealed partial class CrimeSystem(FactionRelations relations, CrimeSetting
 
     /// <summary>
     /// The resident case of <see cref="Trespasses"/>: not a target chained to the looker, nor one of the looker's home town (ownerships
-    /// <c>+0x30</c>, <see cref="Ai.SquadTown.Home"/>; none for both counts as the same) of NPC class LAW_ENFORCEMENT, MILITARY or DIPLOMAT; else
+    /// <c>+0x30</c>, <see cref="Ai.SquadTown.OwnedHome"/>; none for both counts as the same) of NPC class LAW_ENFORCEMENT, MILITARY or DIPLOMAT; else
     /// the residents have locked up and the home is not <see cref="Premises.Open"/>.
     /// </summary>
     static bool Resident(World world, CharacterId looker, Squad home, CharacterCold c, Premises house)
     {
         if (ChainedTo(world, looker, c)) return false;
 
-        var theirs = c.SquadId >= 0 && world.Squads.Find(c.SquadId) is { } q ? SquadTown.Home(world, q, q.Ai) : CampaignTown.None;
-        bool sameTown = SquadTown.Home(world, home, home.Ai) == theirs;
+        var theirs = c.SquadId >= 0 && world.Squads.Find(c.SquadId) is { } q ? SquadTown.OwnedHome(world, q) : CampaignTown.None;
+        bool sameTown = theirs is not null && SquadTown.OwnedHome(world, home) == theirs;
         if (sameTown && c.NpcClass is FundamentalType.LawEnforcement or FundamentalType.Military or FundamentalType.Diplomat) return false;
 
         return house.LockedUp && !house.Open(world.Hour);

@@ -2975,26 +2975,36 @@ public sealed class AggroSystem(FactionRelations relations, AggroSettings? setti
     }
 
     /// <summary>
-    /// A loaded 16 entry's score in the second list (<c>FUN_14060fd80</c>, <b>Verified</b>): row 16's desire (<see cref="WantsToAttack"/>: 1, else
-    /// 0) times its finder's value (<c>FUN_14059f3a0</c>: 1 with an enemy taken, else 0; <see cref="AttackEntryPick"/>).
+    /// The score of a 16 entry, a loaded one's in the second list and Attack All's in the queue (<c>FUN_14060fd80</c>, <b>Verified</b>): row 16's
+    /// desire (<see cref="WantsToAttack"/>: 1, else 0) times its finder's value (<c>FUN_14059f3a0</c>: 1 with an enemy taken, else 0;
+    /// <see cref="AttackEntryPick"/>).
     /// </summary>
     internal float AttackEntryScore(World world, int slot) =>
         WantsToAttack(world.Characters.Cold(slot)!) && !AttackEntryPick(world, slot).IsNone ? 1 : 0;
 
     /// <summary>
-    /// Whether a loaded 16 entry can start, as the job 16 can (<see cref="AttackJob"/>): free of another fight, a flight, a cage and a turret, with
-    /// an enemy the finder takes (row 16's plan fights the finder's pick, not the saved hand).
+    /// Whether 16 entry <paramref name="order"/> can start: out of a cage, with an enemy the finder takes (row 16's plan fights the finder's pick,
+    /// not the saved hand) that the melee row can fight (<see cref="CombatSystem.CanEngage"/>; an animal's 227 nobody in a cage, state 78); else its
+    /// plan fails and it waits. An animal farther than 227 reaches (state 41) walks there first, as its plan does. The queue's front replaces
+    /// whatever runs (<c>addOrder</c> asks a replan, whose update ends the running task and plans the front from its start, <c>FUN_1405d20d0</c>,
+    /// <c>FUN_140511130</c>, <b>Verified</b>); a loaded entry in the second list starts as the job 16
+    /// does (<see cref="AttackJob"/>), free of another fight, a flight and a turret.
     /// </summary>
-    internal OrderCheck AttackEntryCheck(World world, int slot)
+    internal OrderCheck AttackEntryCheck(World world, int slot, OrderEntry order)
     {
         var cold = world.Characters.Cold(slot)!;
-        if (cold is not { InCombat: false, Fleeing: false, IsImprisoned: false, Gunning: null }) return OrderCheck.Blocked();
+        if (cold.IsImprisoned) return OrderCheck.Blocked();
+        if (cold.OrderQueue.Front != order && cold is not { InCombat: false, Fleeing: false, Gunning: null }) return OrderCheck.Blocked();
 
-        return AttackEntryPick(world, slot).IsNone ? OrderCheck.Blocked() : OrderCheck.Run;
+        var foe = AttackEntryPick(world, slot);
+        bool fights = !foe.IsNone && !(SquadRegistry.IsAnimal(cold) && world.Characters.Cold(foe.Slot) is { IsImprisoned: true })
+            && CombatSystem.CanEngage(world, slot, foe, world.Tick, finder: true);
+
+        return fights ? OrderCheck.Run : OrderCheck.Blocked();
     }
 
     /// <summary>
-    /// Row 16's finder for a loaded entry: goal 16's (<see cref="FindFoe"/> with <see cref="FoeFinder.Enemies"/>).
+    /// Row 16's finder for a 16 entry: goal 16's (<see cref="FindFoe"/> with <see cref="FoeFinder.Enemies"/>).
     /// </summary>
     internal CharacterId AttackEntryPick(World world, int slot) => FindFoe(world, slot, FoeFinder.Enemies);
 

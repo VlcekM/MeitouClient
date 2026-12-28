@@ -131,8 +131,7 @@ static class SightCrimes
     {
         if (lc.SquadId < 0 || world.Squads.Find(lc.SquadId) is not { } squad) return false;
 
-        var home = Ai.SquadTown.Home(world, squad, squad.Ai);
-        if (home.Site < 0 || home.Site >= data.Sites.Count || TownOf(world, data, t, tc) != home) return false;
+        if (Ai.SquadTown.OwnedHome(world, squad) is not { } home || home.Site < 0 || home.Site >= data.Sites.Count || TownOf(world, data, t, tc) != home) return false;
         if (TownTwins.PublicOf(world.Buildings.Towns, data, data.Sites[home.Site])) return false;
         if (world.SystemOf<LockSystem>()?.Regions?.CodeAt(world.Characters.Next[t].Position) is 0) return false;
 

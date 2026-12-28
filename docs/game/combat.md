@@ -524,6 +524,15 @@ Meitou (`CombatSystem.HasSlot` / `MayJoin`, `Fighting.Steer`):
 - **Ask while defending** (`CombatSystem.Open`, `ReactionEnds`): only a defence still active this tick grants a free attack, and only to another than the
   target's opponent: that one gets it only while a blow is coming at the target (+0x240), so not against a dodge played out after its own swing.
   When the last blow frees a slot and the block ends, the next attacker contests initiative even during the defender's 0.2 s wait.
+- **Attack All** (menu verb 16): the order 16 Attacking enemies in the queue (`FUN_1407fa650` gives the menu's verb with its target, **Verified**), scored by its desire times its
+  finder ([ai-tasks](ai-tasks.md#combat-goals)); it fights the finder's pick, not the clicked character, and stays until the finder takes nobody. Meitou: `AttackOrder.All`,
+  the entry kept by `IOrderOwner.Repeats`. Given in a fight it ends that fight and picks anew, as any order's replan plans the front from its start
+  (`FUN_1405d20d0`, `FUN_140511130`, **Verified**). When the melee row cannot fight the pick (deep water, [melee row gates](ai-tasks.md#combat-goals)), the plan fails and the
+  order waits queued, though a lower scored enemy stands on land: the finder has no water test (`FUN_14059f3a0`, **Verified**); `AggroSystem.AttackEntryCheck`.
+  A fighter that is in deep water itself goes on under any order (`CombatSystem.FightSwimBarred`): engine choice, as the original's row 4 is read to end the fight of a
+  swimming fighter (state 139), which was not seen in the game, and an army sent across a river would stop in the middle of it. An animal fights the pick with
+  its own melee row 227.
+  As a goal's fight, which it was before, the character's own mind ended it at once when it had no combat goal of its own (#4097).
 - **Player's pick**: a target the player picked (right click, Attack Target, Attack Unprovoked; not Attack All) is kept: the winner of a
   roll does not turn on the asker while that target stands (engine choice; without it a losing old foe re-yields every exchange and the
   order never sticks). The original lets the swap happen and returns to the focused target at the next pick (above).
@@ -1015,7 +1024,10 @@ values; trajectory, aim timing and obstruction uncertainties remain labelled.
   target). Starting a reload sets the current target to the finder's pick (`FUN_1404374d0` with no current); finishing one halts the movement (`CharMovement::halt`).
 - **Turning** (`TurretBuilding::vfunc_28` `140434b70`, `RotatingEnt::vfunc_2`, **Verified**): `+0x448` = −99, then while `+0x464` > 0 and someone operates, each `rotation function` 5
   part turns toward `+0x4a8` by its error (yaw about Y or pitch) limited to ± `+0x464` × frame time, down the part chain; `+0x448` = the largest error (degrees,
-  `FUN_1404cc0d0`). So an unpowered turret does not turn and its error −99 passes the 1° test: it fires where it points. Sounds: [audio.md](../audio.md#other-world-side-events).
+  `FUN_1404cc0d0`). So an unpowered turret does not turn and its error −99 passes the 1° test: it fires where it points. The error is taken in the part
+  node's derived orientation (`FUN_1409b2fc0` yaw, `FUN_1409b3090` pitch, **Verified**), which holds the building's whole turn, so a turret that leans
+  (45 degrees on a [Watchtower's roof node](buildings-production.md#snapping-to-a-building), or on a pitched wall) points at its target all the same.
+  Meitou: `TurretRig` works from the placed rotation (`TurretPost.Rotation`, a site's `Rotation`), not its yaw alone. Sounds: [audio.md](../audio.md#other-world-side-events).
 - **Shot** (`FUN_14043a730`): muzzle = barrel node + orientation × (0, `barrel pos Y`, `barrel pos Z`), past the mount when the line of fire met it
   ([turret's mount](#line-of-fire-and-the-hit-shape)); direction = barrel +Z tilted by `randomDeviant(rand × max(0, lerp(0.005 (skill +
   perception), deviation, 0)))`; harpoon damage = U[min, max] × P × hM, range = P × range × hM, speed = shot speed × (0.8 P hM + 0.2), h = height factor from the muzzle; friendly

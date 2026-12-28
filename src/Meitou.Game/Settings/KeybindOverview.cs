@@ -395,7 +395,7 @@ sealed class KeybindOverview(SettingsMenu menu)
     {
         var canvas = menu.Canvas;
         float width = menu.ContentWidth;
-        bool assignable = usage != KeybindUsage.Locked;
+        bool assignable = usage != KeybindUsage.Locked && Takers(selected).Any();
         bool occupied = assignable && _model.Assignments(selected).Any(a => a.Binding == selected);
         float right = assignable ? width - (occupied ? 308 : 210) : width;
         float statusX = right - 160;
@@ -420,13 +420,20 @@ sealed class KeybindOverview(SettingsMenu menu)
     }
 
     /// <summary>
+    /// The actions that can take this combination and do not have it yet: one at most for a modifier key on its own
+    /// (<see cref="SettingsMenu.LoneModifierAction"/>).
+    /// </summary>
+    IEnumerable<InputAction> Takers(Binding binding) =>
+        menu.Bindings.Actions.Where(SettingsMenu.CanEditBinding)
+            .Where(a => !menu.Bindings.Get(a).Contains(binding))
+            .Where(a => SettingsMenu.RefusedBinding(a, binding, menu.Bindings.ModAction(a) is not null) is null);
+
+    /// <summary>
     /// The existing settings choice popup lists the actions that can take this combination, including unbound mod actions.
     /// </summary>
     void ChooseAction(Binding binding, UiRect anchor, bool share = false)
     {
-        var actions = menu.Bindings.Actions.Where(SettingsMenu.CanEditBinding)
-            .Where(a => !menu.Bindings.Get(a).Contains(binding))
-            .Where(a => SettingsMenu.RefusedBinding(a, binding, menu.Bindings.ModAction(a) is not null) is null).ToArray();
+        var actions = Takers(binding).ToArray();
         if (actions.Length == 0) return;
 
         var labels = actions.Select(a => menu.Bindings.ModAction(a) is { } mod

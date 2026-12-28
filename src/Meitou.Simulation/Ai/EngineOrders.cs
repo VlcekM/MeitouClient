@@ -19,16 +19,21 @@ sealed class EngineOrders(AiSystem ai, PopulationData data) : IOrderOwner
     #region Checks
 
     /// <summary>
-    /// The order's check: a fight needs a fighter able to fight (else it waits queued) and a member its finder picks (else it leaves the queue); a
-    /// move to a character needs it there and not the character itself; a leader's patrol waits queued until the squad's first point is drawn
-    /// (<see cref="Squad.PatrolPoint"/>, by the population's patrol step), since an order that starts nothing leaves the queue.
+    /// The order's check: a fight needs a member its finder picks (else it leaves the queue) and a fighter able to fight that one
+    /// (<see cref="CombatSystem.CanEngage"/>, deep water among its tests; else it waits queued); a move to a character needs it there and
+    /// not the character itself; a leader's patrol waits queued until the squad's first point is drawn (<see cref="Squad.PatrolPoint"/>, by the
+    /// population's patrol step), since an order that starts nothing leaves the queue.
     /// </summary>
     OrderCheck IOrderOwner.CanRun(World world, int slot, OrderEntry order)
     {
         if (Fights(order.Row))
         {
-            if (Pick(world, slot, order).IsNone) return OrderCheck.Gone;
-            return Able(world.Characters.Cold(slot)!) ? OrderCheck.Run : OrderCheck.Blocked();
+            var pick = Pick(world, slot, order);
+            if (pick.IsNone) return OrderCheck.Gone;
+
+            bool fights = world.Characters.Cold(slot) is { Fighter.CanAttack: true }
+                && CombatSystem.CanEngage(world, slot, pick, world.Tick, finder: true);
+            return fights ? OrderCheck.Run : OrderCheck.Blocked();
         }
 
         if (order.Row == TaskType.Patrol && AwaitsPoint(world, slot)) return OrderCheck.Blocked();
@@ -37,6 +42,12 @@ sealed class EngineOrders(AiSystem ai, PopulationData data) : IOrderOwner
         bool there = world.Characters.TryResolveNext(order.Target, out int t) && t != slot;
         return there ? OrderCheck.Run : OrderCheck.Gone;
     }
+
+    /// <summary>
+    /// A fight goes on until deep water bars it (<see cref="CombatSystem.FightSwimBarred"/>): the order then waits queued.
+    /// </summary>
+    bool IOrderOwner.StillHolds(World world, int slot, OrderEntry order) =>
+        !Fights(order.Row) || !CombatSystem.FightSwimBarred(world, slot);
 
     /// <summary>
     /// Whether the character leads a squad that has no patrol point yet.
@@ -67,12 +78,6 @@ sealed class EngineOrders(AiSystem ai, PopulationData data) : IOrderOwner
         var squad = world.Squads.Find(world.Characters.Cold(slot)!.SquadId);
         return ai.AssaultTargetFor(world, slot, squad?.Ai, order.Target);
     }
-
-    /// <summary>
-    /// Whether the character can fight: a fighter with a body, awake and not carried.
-    /// </summary>
-    static bool Able(CharacterCold cold) =>
-        cold is { Fighter.CanAttack: true, Stats: not null, Race: not null, Medical.Incapacitated: false } && cold.CarriedBy.IsNone;
 
     #endregion
 

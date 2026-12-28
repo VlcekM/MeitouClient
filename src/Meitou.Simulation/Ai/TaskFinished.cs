@@ -154,7 +154,7 @@ public static class TaskFinished
         if (TaskFinishes.Of(planned) == TaskFinish.Melee) return planned;
         if (world.SystemOf<CombatSystem>()?.StateOf(world.Characters.IdOf(slot)).Ranged == true) return TaskType.RangedAttack;
 
-        return cold is not null && SquadRegistry.IsAnimal(cold) ? TaskType.MeleeAttackAnimal : TaskType.MeleeAttack;
+        return cold is not null ? CombatSystem.MeleeRow(cold) : TaskType.MeleeAttack;
     }
 
     /// <summary>

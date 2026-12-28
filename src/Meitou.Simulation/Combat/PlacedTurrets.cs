@@ -90,6 +90,7 @@ internal sealed class PlacedTurrets
 
         var post = new TurretPost(site.Position, StrictMathF.Atan2(forward.X, forward.Z), fn.GetFloat("use range", 10), gun, null)
         {
+            Rotation = TownBuildings.UnitOf(site.Rotation),
             Floor = site.Floor,
             Contained = site.Container is not null,
         };
