@@ -128,7 +128,7 @@ Set it to `false` to require a current mesh on first load.
 Set `"navZoneBudget": 3072` or `--nav-zone-budget 3072` to hold the [navmesh eviction threshold](simulation.md#server-scaling) at 3,072 zones
 across heap sizes. Omit it for automatic sizing. Zones still needed by players or routes stay loaded even above the threshold.
 
-Keys: `listen`, `listenBind`, `transport`, `playerMode`, `maxPlayers`, `joinRate`, `maxQueue`, `public`, `serverName`, `publicPort`, `publicHost`,
+Keys: [`clanProgression`, `hubRestoration`, `chatTitles`, `hubCosts`](#clans-progression), `listen`, `listenBind`, `transport`, `playerMode`, `maxPlayers`, `joinRate`, `maxQueue`, `public`, `serverName`, `publicPort`, `publicHost`,
 `pauseWhenEmpty`, `adminPauseKey`, `releaseNormalSpeed`, `slowshift`, `sendRate`, `adaptiveSendRate`, `motd`, `freezeOffline`,
 `allowNonLatinNames`, `noOfflineRaids`, `adaptivePatrolSpawns`, `raidBudget`, `noOfflineBreakIns`, `localRaidSpawns`, `raidScaling`, `noOfflineWar`, `offlineCagesOpen`, `forceCameraLeash`, `noCameraLeash`, `freeBuildingMoves`, `localHiddenSlots`, `sharedHiddenSlots`, `dyeAllGear`, `mutualWar`, `pvpZone`, `learnInPlace`,
 `interactionTime`, `navPrebake`, `navPrebakeRadius`, `navZoneBudget`, `navBackgroundRebuild`, `ragdollProxy`, `animationProxy`, `simThreads`, `pinCores`, `hugePages`, `vendorRespawn`, `dailyRestock`,
@@ -160,6 +160,44 @@ New clans inherit the starting faction?s bandit looting setting. Saved clans kee
 **Verified** (2026-12-13, a `--server --no-gpu` start in an empty working directory): the file's options applied (its `listen` and `maxPlayers` opened the
 hub's port with that limit); `--listen` and `--interaction-time` on the command line replaced the file's keys, an out-of-range file value among them; an unknown key
 and a string for a switch ended the start with exit code 2; with `--stop-with-host` the file was not read.
+
+### Clans progression
+
+**Engine** (Meitou only, `Simulation/Progression`). The running world must be Clans. Set `clanProgression` to true to opt in.
+`hubRestoration` and `chatTitles` default on behind that switch and can be disabled independently. Restart to apply changes.
+
+```json
+{
+  "playerMode": "clans",
+  "clanProgression": true,
+  "hubRestoration": true,
+  "chatTitles": true,
+  "hubCosts": {
+    "1": { "cats": 100000, "580-gamedata.base": 12000, "42159-gamedata.base": 4000 },
+    "2": { "cats": 250000, "580-gamedata.base": 24000, "42159-gamedata.base": 8000 },
+    "3": { "cats": 450000, "580-gamedata.base": 36000, "42159-gamedata.base": 16000 },
+    "4": { "cats": 750000, "580-gamedata.base": 54000, "42159-gamedata.base": 28000 },
+    "5": { "cats": 1450000, "580-gamedata.base": 74000, "42159-gamedata.base": 44000 }
+  }
+}
+```
+
+The example shows the defaults. Omit `hubCosts` to use them. Each supplied tier **replaces its whole bill**. Keys are `cats` or
+inventory record IDs from the active load order, including mods. Use up to 64 nonnegative integer quantities with at least one positive.
+For example, `"hubCosts": {"2":{"42159-gamedata.base":500}}` charges just 500 Iron Plates at tier II.
+Unfinished quotas keep delivered counts by ID. Funded construction keeps its deadline. Completed tiers stay complete.
+
+**Verified** by looking up the records in the base game load order with `GameDatabase`. Building Materials use `580-gamedata.base`,
+Iron Plates use `42159-gamedata.base`, CPU Unit uses `43394-changes_otto.mod` and The Hub uses `18919-Newwworld.mod`.
+
+- `/hub` shows the next tier's bill. Select a carrier in The Hub and pick an amount. Materials come from that character's inventory and bags.
+  Leaders can pay cats from clan funds. The server caps each delivery at the balance still required.
+- A funded tier takes 24 real hours. The five tiers target 4/6/8/12/16 guards and 0/2/2/5/7 restored houses.
+  Only available, unoccupied sale ruins are restored. Existing owners and the normal house cap are preserved.
+  Tiers III–V add material, medical and mechanical merchants and broaden the next building shop restock.
+- `/titles` opens [chat badges](replication.md#chat-badges). Disabling a module freezes its timers and cancels automatic rental renewal
+  for disabled titles. Completed homes and spawned NPCs stay in the world. The server stops new deliveries and staffing while restoration is off.
+  The save keeps the ledger in `meitou-house-market.json` under `projects`.
 
 ### Server database
 

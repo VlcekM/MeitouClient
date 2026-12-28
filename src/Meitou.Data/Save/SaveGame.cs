@@ -31,6 +31,11 @@ public sealed class SaveGame
     /// </summary>
     public const string HouseMarketName = "meitou-house-market.json";
 
+    /// <summary>
+    /// Captured Clans state, owned by Simulation.
+    /// </summary>
+    public string? ClanProjects { get; set; }
+
     #region Views and loading
 
     /// <summary>

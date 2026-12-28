@@ -1225,6 +1225,11 @@ sealed class ChatBox(PlayerInterface player)
         string rest = parts.Length > 1 ? parts[1] : "";
         switch (cmd)
         {
+            case "/hub":
+            case "/titles":
+                if (player.Viewer.Projects is { } view) new ProjectMenu(player, view).Open(cmd);
+                else Log.Notice(Loc.Tr("Disabled"));
+                return true;
             case "/players":
                 player.Players.Open();
                 return true;
@@ -1238,6 +1243,8 @@ sealed class ChatBox(PlayerInterface player)
                 player.Frontend.RequestUnstuck();
                 return true;
             case "/help":
+                if (player.Viewer.Projects is { Hub: true }) Log.Guide(Loc.Tr("/hub opens the restoration board."));
+                if (player.Viewer.Projects is { Titles: true }) Log.Guide(Loc.Tr("/titles opens chat badges."));
                 foreach (string line in ChatHelp.Lines(Connection?.IsAdmin == true)) Log.Guide(line);
                 return true;
             case "/ignore" when rest.Length > 0:

@@ -1474,6 +1474,7 @@ public sealed class TradeSystem : ITickSystem, ITradeSource
         // (only an open container window in the building still waits, so looted containers are not cleared under an open window).
         if (shop.Fills > 0 && (world.DailyRestock ? ContainerOpenIn(world, squad.HomeBuilding.Key) : squad.HomeInteriorShown)) return false;
 
+        template = world.Projects.Stock(world, squad.Town, template);
         var usable = OpenBoxes(world, boxes, template, shop.Terms.Faction);
         bool clearAll = world.ShopRestockClearFix && shop.Fills > 0;
         if (clearAll) ClearBoxes(world, boxes);

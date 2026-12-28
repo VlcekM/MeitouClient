@@ -301,6 +301,7 @@ static class HouseMarketFile
         }
 
         game.PropertyUpkeep = ReadUpkeep(root);
+        if (root.TryGetProperty("projects", out var projects)) game.ClanProjects = projects.GetRawText();
     }
 
     /// <summary>
@@ -545,7 +546,7 @@ static class HouseMarketFile
     public static bool IsEmpty(SaveGame game) =>
         game.HouseListings.Count == 0 && game.HouseDeeds.Count == 0 && game.HouseReclaims.Count == 0 && game.HousePlots.Count == 0
         && game.HouseLeases.Count == 0 && game.InnRates.Count == 0 && game.InnLinks.Count == 0 && game.InnLeases.Count == 0
-        && game.ShopCounters.Count == 0 && game.PropertyUpkeep is null;
+        && game.ShopCounters.Count == 0 && game.PropertyUpkeep is null && game.ClanProjects is null;
 
     /// <summary>
     /// The sidecar's bytes for <paramref name="game"/>.
@@ -566,6 +567,12 @@ static class HouseMarketFile
             if (game.InnLinks.Count > 0) WriteInnLinks(w, game.InnLinks);
             if (game.InnLeases.Count > 0) WriteInnLeases(w, game.InnLeases);
             if (game.ShopCounters.Count > 0) WriteCounters(w, game.ShopCounters);
+            if (game.ClanProjects is { } projects)
+            {
+                w.WritePropertyName("projects");
+                w.WriteRawValue(projects);
+            }
+
             if (game.PropertyUpkeep is { } upkeep) WriteUpkeep(w, upkeep);
             w.WriteEndObject();
         }

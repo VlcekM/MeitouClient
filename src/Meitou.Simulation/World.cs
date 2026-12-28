@@ -1393,6 +1393,11 @@ public sealed partial class World : IDisposable
     public Construction.HouseMarket HouseMarket { get; } = new();
 
     /// <summary>
+    /// Clans public works and badge rentals.
+    /// </summary>
+    internal Progression.ClanProjects Projects { get; } = new();
+
+    /// <summary>
     /// The player shops published to every viewer (<see cref="Trading.PlayerShopListings"/>).
     /// </summary>
     internal Trading.PlayerShopListings ShopListings { get; } = new();
@@ -2132,6 +2137,7 @@ public sealed partial class World : IDisposable
         SystemOf<Construction.ConstructionSystem>()?.CheckExpiry(this, now);
         _infrastructure.StepRealTime(this, now);
         Players.Exchange.Maintain(this, now);
+        Projects.Maintain(this, now);
     }
 
     /// <summary>

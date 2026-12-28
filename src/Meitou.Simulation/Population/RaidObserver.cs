@@ -79,10 +79,12 @@ sealed class RaidObservers : IHookHolder
     /// </summary>
     internal void Ended(World world, CampaignInstance campaign, RaidOutcome outcome)
     {
-        if (!_hooks.Active || campaign.Target.PlayerTown <= 0) return;
+        if (campaign.Target.PlayerTown <= 0) return;
+        if (!_hooks.Active && !world.Projects.TitlesEnabled(world)) return;
 
         var raid = new RaidEnd(world.Tick, campaign.Target, campaign.Faction, campaign.Id, campaign.CampaignId,
             outcome, campaign.Reached, campaign.FoughtPlayer);
+        world.Projects.RaidEnded(world, raid);
         _hooks.Notify(world, raid, static (hook, w, in value) => hook.RaidEnded(w, value));
     }
 }

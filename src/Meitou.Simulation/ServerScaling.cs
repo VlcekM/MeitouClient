@@ -31,6 +31,11 @@ public enum RaidScaling
 public sealed record ServerScaling
 {
     /// <summary>
+    /// Optional Clans progression rules.
+    /// </summary>
+    public Progression.ProgressionRules Progression { get; init; } = new();
+
+    /// <summary>
     /// Suspend offline factions and protect their characters and buildings.
     /// </summary>
     public bool FreezeOffline { get; init; }

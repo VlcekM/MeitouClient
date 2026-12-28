@@ -17512,3 +17512,54 @@ msgstr "正在卸载旧版本..."
 
 msgid "Uninstalled versions: {1}."
 msgstr "已卸载版本数：{1}。"
+
+msgid "/hub opens the restoration board."
+msgstr "/hub 打开重建公告板。"
+
+msgid "/titles opens chat badges."
+msgstr "/titles 打开聊天徽章。"
+
+msgid "Select a carrier in The Hub. Only leaders can spend clan funds."
+msgstr "在枢纽城选择搬运者。只有首领可以动用氏族资金。"
+
+msgid "{1} clans"
+msgstr "{1} 个氏族"
+
+msgid "Donate up to {1} × {2}?"
+msgstr "最多捐献 {1} × {2}？"
+
+msgid "Inquisitor"
+msgstr "审判官"
+
+msgid "Noble"
+msgstr "贵族"
+
+msgid "Unbroken"
+msgstr "不屈者"
+
+msgid "Name color"
+msgstr "名字颜色"
+
+msgid "Hide badge"
+msgstr "隐藏徽章"
+
+msgid "Daily renewal"
+msgstr "每日续租"
+
+msgid "Survive a victorious defense of your outpost."
+msgstr "成功守卫自己的前哨站并活下来。"
+
+msgid "Holy Nation +50. No Skeletons or fitted prosthetics in the clan."
+msgstr "圣国关系达到 +50。氏族中不能有骨人或装配义肢的成员。"
+
+msgid "Give {1} to the Slave Traders for free? Bring another recruit and stand near a slave trader."
+msgstr "将 {1} 无偿交给奴隶商人？请带上另一名新兵，站在奴隶商人附近。"
+
+msgid "The Hub has reached tier {1}."
+msgstr "枢纽城已升至 {1} 级。"
+
+msgid "The Hub received {1} × {2}."
+msgstr "枢纽城收到 {1} × {2}。"
+
+msgid "Tier {1} · {2} guards · {3} homes · {4} merchants"
+msgstr "第 {1} 级 · {2} 名守卫 · {3} 栋房屋 · {4} 名商人"

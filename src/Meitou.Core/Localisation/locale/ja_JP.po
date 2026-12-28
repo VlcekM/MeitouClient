@@ -16714,3 +16714,54 @@ msgstr "古いバージョンをアンインストール中..."
 
 msgid "Uninstalled versions: {1}."
 msgstr "アンインストールしたバージョン数：{1}。"
+
+msgid "/hub opens the restoration board."
+msgstr "/hub で復興掲示板を開きます。"
+
+msgid "/titles opens chat badges."
+msgstr "/titles でチャットバッジを開きます。"
+
+msgid "Select a carrier in The Hub. Only leaders can spend clan funds."
+msgstr "ハブで運び手を選択してください。クランの資金を使えるのはリーダーだけです。"
+
+msgid "{1} clans"
+msgstr "クラン数 {1}"
+
+msgid "Donate up to {1} × {2}?"
+msgstr "{2}を最大{1}個寄付しますか？"
+
+msgid "Inquisitor"
+msgstr "審問官"
+
+msgid "Noble"
+msgstr "貴族"
+
+msgid "Unbroken"
+msgstr "不屈の者"
+
+msgid "Name color"
+msgstr "名前の色"
+
+msgid "Hide badge"
+msgstr "バッジを隠す"
+
+msgid "Daily renewal"
+msgstr "毎日更新"
+
+msgid "Survive a victorious defense of your outpost."
+msgstr "前哨基地を守り抜いて生き残ってください。"
+
+msgid "Holy Nation +50. No Skeletons or fitted prosthetics in the clan."
+msgstr "ホーリーネーションとの関係が+50以上。クラン内にスケルトンや義肢の装着者がいないこと。"
+
+msgid "Give {1} to the Slave Traders for free? Bring another recruit and stand near a slave trader."
+msgstr "{1}を奴隷商に無償で引き渡しますか？別の仲間と一緒に奴隷商のそばに立ってください。"
+
+msgid "The Hub has reached tier {1}."
+msgstr "ハブが段階{1}に到達しました。"
+
+msgid "The Hub received {1} × {2}."
+msgstr "ハブに{2}を{1}個届けました。"
+
+msgid "Tier {1} · {2} guards · {3} homes · {4} merchants"
+msgstr "段階{1}・衛兵{2}人・住宅{3}軒・商人{4}人"

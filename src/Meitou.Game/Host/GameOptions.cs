@@ -53,6 +53,11 @@ sealed class GameOptions
     public Simulation.RaidScaling RaidScaling { get; set; } = Simulation.ServerScaling.Default.RaidScaling;
 
     /// <summary>
+    /// Optional shared construction and chat rentals.
+    /// </summary>
+    public Simulation.Progression.ProgressionRules Progression { get; set; } = new();
+
+    /// <summary>
     /// Prevent declaring war on offline human factions (<c>--no-offline-war</c>, with <c>--server</c>;
     /// <see cref="Simulation.ServerScaling.NoOfflineWar"/>).
     /// </summary>
@@ -1178,6 +1183,10 @@ sealed class GameOptions
           --adaptive-send-rate <on|off>  dedicated server: send twice per three ticks under pressure on the 15 TPS budget (default on)
           --freeze-offline           Suspend offline factions and protect their characters and buildings.
           --local-raid-spawns [on|off]  Spawn raids outside player outposts after the countdown (default on in clans only).
+          --clan-progression <on|off>  Enable Clans progression (default off).
+          --hub-restoration <on|off>  Enable Hub projects under Clans progression (default on).
+          --chat-titles <on|off>  Enable rented chat badges under Clans progression (default on).
+          --hub-costs <json>  Replacement tier bills keyed by tier number then item ID or cats.
           --raid-scaling <outposts|tier|off>  Clans: scale raid size by outpost count (default), by target tier or leave it unchanged.
           --adaptive-patrol-spawns <on|off>  Allow closer wild patrol spawns away from cameras when crowded (default on).
           --raid-budget <n>          Maximum concurrent raids across the server (default 20, 0 queues all).
@@ -1627,6 +1636,18 @@ sealed class GameOptions
             case "--local-raid-spawns":
                 // The original bare flag also overrides an explicit off in the server file.
                 g.LocalRaidSpawns = !HasOptionalValue(args, i) || ParseOnOff(Next(), a);
+                break;
+            case "--clan-progression":
+                g.Progression = g.Progression with { Enabled = ParseOnOff(Next(), a) };
+                break;
+            case "--hub-restoration":
+                g.Progression = g.Progression with { Hub = ParseOnOff(Next(), a) };
+                break;
+            case "--chat-titles":
+                g.Progression = g.Progression with { Titles = ParseOnOff(Next(), a) };
+                break;
+            case "--hub-costs":
+                g.Progression = g.Progression with { Costs = Simulation.Progression.ProgressionRules.Parse(Next()) };
                 break;
             case "--raid-scaling":
                 g.RaidScaling = ParseRaidScaling(Next());
@@ -2335,6 +2356,7 @@ sealed class GameOptions
             RaidBudget = RaidBudget,
             NoOfflineBreakIns = NoOfflineBreakIns,
             LocalRaidSpawnsOverride = LocalRaidSpawns,
+            Progression = Progression,
             RaidScaling = RaidScaling,
             NoOfflineWar = NoOfflineWar,
             OfflineCagesOpen = OfflineCagesOpen,

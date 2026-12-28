@@ -495,6 +495,7 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
             else if (c is DebugResetPopulation) _resetAsked = true;
             else if (SessionCommands.Is(c)) SessionCommands.Apply(world, this, _data, c);
             else if (c is ClanCommand clan) ClanMembership.Apply(world, _data, clan);
+            else if (c is Progression.ProjectOrder project) world.Projects.Apply(world, this, project);
             else if (c is Trading.ExchangeCommand trade) world.Players.Exchange.Apply(world, _data, trade);
             else if (c is Trading.ShopOrderCommand shopOrder) world.Players.Exchange.ApplyOrder(world, _data, shopOrder);
             else if (c is Trading.SetShopSign sign) Trading.ShopSigns.Set(world, _data, sign);

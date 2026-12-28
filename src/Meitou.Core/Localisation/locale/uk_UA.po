@@ -16718,3 +16718,54 @@ msgstr "Видалення старих версій..."
 
 msgid "Uninstalled versions: {1}."
 msgstr "Видалено версій: {1}."
+
+msgid "/hub opens the restoration board."
+msgstr "/hub відкриває дошку відбудови."
+
+msgid "/titles opens chat badges."
+msgstr "/titles відкриває значки чату."
+
+msgid "Select a carrier in The Hub. Only leaders can spend clan funds."
+msgstr "Виберіть носія в Хабі. Лише лідери можуть витрачати кошти клану."
+
+msgid "{1} clans"
+msgstr "Кланів {1}"
+
+msgid "Donate up to {1} × {2}?"
+msgstr "Пожертвувати до {1} × {2}?"
+
+msgid "Inquisitor"
+msgstr "Інквізитор"
+
+msgid "Noble"
+msgstr "Шляхтич"
+
+msgid "Unbroken"
+msgstr "Незламний"
+
+msgid "Name color"
+msgstr "Колір імені"
+
+msgid "Hide badge"
+msgstr "Сховати значок"
+
+msgid "Daily renewal"
+msgstr "Щоденне поновлення"
+
+msgid "Survive a victorious defense of your outpost."
+msgstr "Відбийте напад на свій форпост і виживіть."
+
+msgid "Holy Nation +50. No Skeletons or fitted prosthetics in the clan."
+msgstr "Свята Нація +50. У клані не має бути скелетів і персонажів із протезами."
+
+msgid "Give {1} to the Slave Traders for free? Bring another recruit and stand near a slave trader."
+msgstr "Безкоштовно віддати {1} работорговцям? Підійдіть до работорговця з іншим бійцем."
+
+msgid "The Hub has reached tier {1}."
+msgstr "Хаб досяг рівня {1}."
+
+msgid "The Hub received {1} × {2}."
+msgstr "Хаб отримав {1} × {2}."
+
+msgid "Tier {1} · {2} guards · {3} homes · {4} merchants"
+msgstr "Рівень {1} · Варта {2} · Будинки {3} · Торговці {4}"

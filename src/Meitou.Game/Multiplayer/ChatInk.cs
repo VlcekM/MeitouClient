@@ -48,7 +48,25 @@ static class ChatInk
     public static string NameOf(ChatEntry entry) => entry.IsServer ? ServerName
         : entry.IsAdmin && !entry.PlainAdminName ? AdminTag
         : entry.HasMeitou ? MeitouHolder
-        : Name;
+        : BadgeInk(entry.BadgeStyle);
+
+    /// <summary>
+    /// Only approved player colors. Zero keeps the unmodified name color.
+    /// </summary>
+    internal static string BadgeInk(byte style) => (style >> 2) switch
+    {
+        1 => "0.95 0.62 0.56",
+        2 => "0.78 0.65 0.92",
+        3 => "0.56 0.81 0.71",
+        4 => "0.92 0.65 0.79",
+        5 => "0.91 0.89 0.78",
+        _ => Name,
+    };
+
+    /// <summary>
+    /// Phoenix, crown or horned mask. A rank name never appears in the chat line.
+    /// </summary>
+    internal static string Insignia(int badge) => Rendering.Ui.BadgeGlyphs.Prefix(badge);
 
     /// <summary>
     /// The tooltip of the name of <paramref name="entry"/>'s sender, which says why it is coloured (<see cref="NameOf"/>): an admin, a player
@@ -59,6 +77,12 @@ static class ChatInk
         string? admin = entry.IsAdmin && !entry.IsServer ? Loc.Tr("This player is an admin of this server") : null;
         string? meitou = entry.HasMeitou ? Loc.Tr("This player is carrying a Meitou weapon") : null;
         string? who = admin is not null && meitou is not null ? admin + "\n" + meitou : admin ?? meitou;
+        if ((entry.BadgeStyle & 3) is > 0 and var badge)
+        {
+            string rank = ProjectMenu.Name(badge);
+            who = who is null ? rank : who + "\n" + rank;
+        }
+
         if (TranslationTooltip(entry) is not { } translated) return who;
 
         return who is null ? translated : who + "\n" + translated;
@@ -69,14 +93,15 @@ static class ChatInk
     /// </summary>
     public static string NameLabel(ChatEntry entry)
     {
+        string sender = Insignia(entry.BadgeStyle) + entry.Sender;
         if (entry.Channel == ChatChannel.Whisper)
         {
             if (entry.IsOwn) return Loc.Tr("To {1}: ", entry.Recipient);
 
-            return entry.Original is null ? Loc.Tr("From {1}: ", entry.Sender) : Loc.Tr("From {1} (translated): ", entry.Sender);
+            return entry.Original is null ? Loc.Tr("From {1}: ", sender) : Loc.Tr("From {1} (translated): ", sender);
         }
 
-        return entry.Original is null ? entry.Sender + ": " : Loc.Tr("{1} (translated): ", entry.Sender);
+        return entry.Original is null ? sender + ": " : Loc.Tr("{1} (translated): ", sender);
     }
 
     /// <summary>

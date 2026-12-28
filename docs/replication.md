@@ -2032,6 +2032,23 @@ by a local control command; and a `--low-end` client for the Faithful UI): the `
 sender's name, and a click on the mark opened the pin editor prefilled. The rest is only built (Release, and the `MeitouMetal` build): an admin's blue
 name, the channel tooltip and Metal have not run against a live server; the control channel's only chat command is `server-say`.
 
+### Chat badges
+
+**Engine** (Meitou only). [Clans progression](dedicated-server.md#clans-progression) uses protocol 151. Seat command 309 requests a delivery,
+charter or style change. Only the current seat receives its `ProgressionView`. One byte after chat flags carries the server's emblem (low two bits)
+and color index. The HUD draws the icon before the unmodified name. Orange server, blue admin and yellow Meitou names retain priority.
+
+`/titles` rents each badge for 24 hours per member and clan. Leaders spend clan funds. Switch freely between paid badges.
+Switching or hiding cancels renewal without losing paid time. Only the selected badge can renew, by opt-in, one day at a time
+while present, with no arrears. Badges give no gameplay privileges.
+
+- Inquisitor (phoenix, 2,500 cats) requires +50 Holy Nation relations, one CPU Unit once and no living clan member matching
+  `DialogueSystem.HasRobotLimbs` (robot race or fitted prosthetic). Losing eligibility suppresses the icon and cancels renewal.
+- Noble (crown, 5,000 cats) requires ten distinct unpaid recruit transfers and a one-time 250,000 cats. Select the recruit
+  near a Slave Trader with another free clan member present. Each transfer needs confirmation. Lasting IDs prevent reuse.
+- Unbroken (horned mask, 2,500 cats) requires a hostile raid reaching the clan outpost, fighting players and ending in defeat.
+  A surviving controlled character must be in the outpost and fighting or within two simulation minutes of combat.
+
 ### Chat translation
 
 Meitou's own, off by default; the server's admin picks a service and pays for it ([machine translation](formats/localisation.md#machine-translation)).

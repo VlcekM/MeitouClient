@@ -65,6 +65,11 @@ public sealed record SeatView
     public Trading.ExchangeView? Exchange { get; init; }
 
     /// <summary>
+    /// The viewing member’s Clans menus.
+    /// </summary>
+    public Progression.ProgressionView? Projects { get; init; }
+
+    /// <summary>
     /// Server shop restriction.
     /// </summary>
     public bool NoPlayerShops { get; init; }
@@ -282,6 +287,7 @@ public sealed record SeatView
                 && kept.Mode == roster.Mode
                 && kept.DepartedJoined == departedJoined
                 && invitesEq
+                && kept.Projects == seat.Projects
                 && kept.NoPlayerShops == roster.Exchange.Disabled
                 && EqualityComparer<Trading.ExchangeView?>.Default.Equals(kept.Exchange, exchange)
                 && propEq
@@ -342,6 +348,7 @@ public sealed record SeatView
             Mode = roster.Mode,
             DepartedJoined = departedJoined,
             Invites = invites,
+            Projects = seat.Projects,
             NoPlayerShops = roster.Exchange.Disabled,
             Exchange = exchange,
             PropertyOffers = propertyOffers,

@@ -17129,3 +17129,54 @@ msgstr "Desinstalando versões antigas..."
 
 msgid "Uninstalled versions: {1}."
 msgstr "Versões desinstaladas: {1}."
+
+msgid "/hub opens the restoration board."
+msgstr "/hub abre o quadro de reconstrução."
+
+msgid "/titles opens chat badges."
+msgstr "/titles abre os emblemas do chat."
+
+msgid "Select a carrier in The Hub. Only leaders can spend clan funds."
+msgstr "Selecione um carregador no Hub. Só líderes podem gastar fundos do clã."
+
+msgid "{1} clans"
+msgstr "Clãs {1}"
+
+msgid "Donate up to {1} × {2}?"
+msgstr "Doar até {1} × {2}?"
+
+msgid "Inquisitor"
+msgstr "Inquisidor"
+
+msgid "Noble"
+msgstr "Nobre"
+
+msgid "Unbroken"
+msgstr "Inabalável"
+
+msgid "Name color"
+msgstr "Cor do nome"
+
+msgid "Hide badge"
+msgstr "Ocultar emblema"
+
+msgid "Daily renewal"
+msgstr "Renovação diária"
+
+msgid "Survive a victorious defense of your outpost."
+msgstr "Defenda seu posto com sucesso e sobreviva."
+
+msgid "Holy Nation +50. No Skeletons or fitted prosthetics in the clan."
+msgstr "Nação Sagrada +50. Nenhum esqueleto ou prótese equipada no clã."
+
+msgid "Give {1} to the Slave Traders for free? Bring another recruit and stand near a slave trader."
+msgstr "Entregar {1} de graça aos escravistas? Aproxime-se de um escravista com outro recruta."
+
+msgid "The Hub has reached tier {1}."
+msgstr "O Hub atingiu o nível {1}."
+
+msgid "The Hub received {1} × {2}."
+msgstr "O Hub recebeu {1} × {2}."
+
+msgid "Tier {1} · {2} guards · {3} homes · {4} merchants"
+msgstr "Nível {1} · {2} guardas · {3} casas · {4} comerciantes"
