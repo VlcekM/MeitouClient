@@ -5,6 +5,67 @@ notes and refuses to release a version without one: add a `## vX.Y.Z` section be
 `### Category` subheadings (as in `v0.37.0`, e.g. `### Multiplayer`, `### Gameplay and controls`, `### Graphics and loading`) rather
 than inline `Category:` prefixes.
 
+## v0.56.0
+
+### Multiplayer
+
+- Added a verified shield badge and tooltip for the official Meitou Community Server in the server browser.
+- Advertised verified DNS names in the server browser and kept favorites across server IP changes.
+- Remembered dedicated server F10 admin logins across reconnects and restarts, and added a persistent F10 switch for blue admin chat names.
+- Applied server squad caps in Clans mode and aligned the Host dialog squad cap row (#4041, #4200).
+- Added outpost upkeep and offline upkeep options to the Server rules page (#3938).
+- Fixed joining from the title screen sometimes being refused due to mismatched type ordering (#4189).
+- Ignored names and translated texts when comparing code-mod data changes on join so players in different languages can play together (#4080).
+- Showed a login queue full message when only the queue is full (#4102).
+- Enforced max squad size on squad swaps, required clan leadership to list or unlist rentals, and kept shared clan treasury while offline members remain (#4204).
+- Respected offline freeze on forced lock orders and cancelled queued or active dismantles when building ownership or lease changes (#4204).
+- Restricted standing player inventory access and held-character handoffs to your own faction, blocked machine transfers on locked containers, and fixed trade/inventory overflow (#4199).
+- Respawned missing police chiefs on dedicated servers instead of treating police stations as shops (#4180).
+- Formatted new admin ticket Discord webhook alerts as embeds with in-game reply instructions.
+
+### Gameplay and controls
+
+- Kept Attack All orders active instead of dropping them on combat start (#4097).
+- Allowed characters with Sit when idle enabled to use any free seat in their outpost, not only nearby ones (#4182).
+- Made characters stop walking before picking their own shackles (#4160).
+- Stood sneaking animals back up on recovery so they follow again (#4093).
+- Stopped expiring escort contracts from restarting on their closing line (#4054).
+- Kept paid plastic surgeon changes when either character walks away (#4155).
+- Counted roaming town squads as town law enforcement while inside their town (#4184).
+- Planned clan raid campaigns using the target clan's world states so raids spawn reliably (#4140).
+- Gathered raids starting beside a player outpost clear of nearby towns (#4192).
+- Aligned leaning turret aim and visuals along the same line (#4162).
+- Continued hauling remaining items to the next matching machine or storage (#4040).
+- Restricted town storage deposits and ruin finds to items on that storage's allowed list (#4169).
+- Listed all usable allied benches in the crafting tab, accepted their orders, and counted indoor benches toward outpost crafting stock (#4024, #4163).
+- Matched furniture in zone-border houses to the right house so it builds properly (#4175).
+- Kept bought town houses standing after reload when an earlier town state had them ruined (#4088).
+- Restored pre-v0.54.0 tier V wall and gate scale on load so existing walls leave no gaps (#4113).
+- Allowed exterior building doors to lead inside even when their record names the wrong axis (#4099).
+- Brought characters down onto a building's floor when hills protrude inside it (#4187).
+- Allowed binding Alt to Highlight and Left Ctrl to Orbit on both Controls views (#4193).
+- Played sounds, messages and floating text immediately while paused when instant replay is on (#4120).
+
+### Level editor
+
+- Added multiplayer map feature and fog volume support, axis modes, undo/redo, feature scaling, smooth GI-free ghosts, and nest-camp moves (#4130).
+- Showed which `.mod` file defines or places a building in level editor tooltips (#4201).
+- Showed accurate town range rings for edited towns (#4179).
+
+### Interface and graphics
+
+- Improved hybrid GI stability, soft lamp shadows and SSAO grazing-wall normals, and fixed Vulkan GI clear ordering and shutdown cleanup (#4198).
+- Removed black model artifacts from tier V walls, gates and ramps (#4188).
+- Filled portrait frames with original post-processing in dialogue, character editor and squad panels (#4109).
+- Removed the unused Extras button from the main menu.
+- Hid the menu bar and title bar in macOS native full screen and synced window state (#4185).
+- Fell back to the install folder instead of crashing when saving screenshots to Pictures is blocked (#4086).
+- Reported startup failures cleanly without crashing on exit, and prompted to update graphics drivers when no Vulkan GPU or driver is found (#4174).
+
+## v0.55.1
+
+- Fixed a Vulkan GPU device-lost crash on NVIDIA graphics cards when zooming out in terrain shading (#4114, #4123, #4142, #4151).
+
 ## v0.55.0
 
 ### Multiplayer
