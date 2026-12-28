@@ -467,9 +467,9 @@ sealed class GameBoot(GameHost host, NewGameStart? start) : IDisposable
     bool BoundOnlyTo(InputAction action, Binding binding) => host.Session.Bindings.Get(action).SequenceEqual([binding]);
 
     /// <summary>
-    /// Makes the player's interface with the config's settings.
+    /// Makes the player's interface with the config's settings (shared by Vulkan, headless and Metal).
     /// </summary>
-    void CreatePlayer()
+    internal void CreatePlayer()
     {
         // Picks against the drawn terrain (the streamed fine window): the boot window's heights fall back to a 144-unit grid away from the start.
         // Without the renderer, the host's ground (the whole heightmap, --no-gpu).
@@ -565,9 +565,9 @@ sealed class GameBoot(GameHost host, NewGameStart? start) : IDisposable
     }
 
     /// <summary>
-    /// The title and menus: the save list, the credits, the data problems and mod list, and the title itself when the run opens on it.
+    /// The menus' data: the sandbox keys, the save list, the credits, the data problems and the mod list (shared by Vulkan, headless and Metal).
     /// </summary>
-    void ConfigureFrontend(bool interactive)
+    internal void ConfigureFrontendData()
     {
         if (host.Sandbox.IsSandbox) host.Player.ReservedKeys.UnionWith([Key.Z, Key.X, Key.C, Key.Y, Key.P, Key.G]);
 
@@ -583,7 +583,14 @@ sealed class GameBoot(GameHost host, NewGameStart? start) : IDisposable
             host.Player.TitleMenu.Mods = ModReport.Build(host.Install, db, host.Modding.Mods?.Refused, host.Loader.Pictures);
             LogMods(host.Player.TitleMenu.Mods);
         }
+    }
 
+    /// <summary>
+    /// The title and menus: the save list, the credits, the data problems and mod list, and the title itself when the run opens on it.
+    /// </summary>
+    void ConfigureFrontend(bool interactive)
+    {
+        ConfigureFrontendData();
         if (host.OpensOnTitle(interactive)) host.Player.Frontend.ShowTitle();
     }
 
@@ -649,9 +656,9 @@ sealed class GameBoot(GameHost host, NewGameStart? start) : IDisposable
     }
 
     /// <summary>
-    /// Makes the character renderer (with population data and none yet).
+    /// Makes the character renderer (with population data and none yet), shared by Vulkan and Metal.
     /// </summary>
-    void CreateCharacterRenderer(GpuContext context)
+    internal void CreateCharacterRenderer(IGpuContext context)
     {
         if (host.Scene.Database is not { } characterDb || host.GameOptions.NoPopulation || host.Gpu.Characters is not null) return;
 
