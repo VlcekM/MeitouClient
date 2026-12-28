@@ -1530,39 +1530,35 @@ public sealed unsafe partial class WorldObjectRenderer : IObjectSpace, IDisposab
     }
 
     /// <summary>
-    /// Resolves auto-detected standard PBR sidecars (<c>*_orm</c>, plus <c>*_emissive</c> when <c>*_orm</c> or an explicit ORM/RMA manifest is
-    /// active) for one resolved <see cref="SurfaceMaterial"/>. Explicit vanilla opt-outs and <see cref="PbrLayout.Mewa"/> records keep their own
-    /// channels untouched.
+    /// Resolves auto-detected zero-config PBR sidecars (<c>*_orm</c>, <c>*_arm</c>, <c>*_rma</c>, <c>*_mra</c>, <c>*_mewa</c>, or separate unpacked
+    /// <c>*_ao</c>/<c>*_roughness</c>/<c>*_gloss</c>/<c>*_metallic</c> + <c>*_emissive</c>) for one <see cref="SurfaceMaterial"/>. Explicit sidecars
+    /// override a mod-wide manifest per asset (so mixed formats coexist inside one mod), while explicit per-record FCS fields win over everything.
     /// </summary>
     SurfaceMaterial? ApplySidecarPbr(SurfaceMaterial? m)
     {
         if (m is null || m.ExplicitVanilla || m.Diffuse is null) return m;
         if (!PbrMaterialMode.AnyObjectPbr) return m;
 
-        if (m.PbrLayout == PbrLayout.None)
+        if (!m.ExplicitFcs && _assets.FindPbrSidecars(m.Diffuse) is { } sidecar
+            && PbrChannels.TryParsePreset(sidecar.Preset, out var sidecarCh))
         {
-            string? orm = _assets.FindSidecar(m.Diffuse, "_orm");
-            if (orm is null) return m;
-
-            string? orm2 = m.Diffuse2 is null ? null : _assets.FindSidecar(m.Diffuse2, "_orm");
-            string? em = m.EmissiveMap ?? _assets.FindSidecar(m.Diffuse, "_emissive");
+            string? mask1 = PbrTexturePack.KeyFor(sidecar);
+            string? mask2 = m.Diffuse2 is null ? m.Metal2 : PbrTexturePack.KeyFor(_assets.FindPbrSidecars(m.Diffuse2)) ?? m.Metal2;
+            string? em = m.EmissiveMap ?? sidecar.EmissivePath;
             return m with
             {
-                PbrLayout = PbrLayout.Orm,
-                Metal = orm,
-                Metal2 = orm2 ?? m.Metal2,
+                PbrChannels = sidecarCh,
+                Metal = mask1 ?? m.Metal,
+                Metal2 = mask2,
                 EmissiveMap = em,
-                EmissiveMult = PbrMaterialMode.DefaultRgbEmissiveMult,
+                EmissiveMult = PbrMaterialMode.DefaultEmissiveFor(sidecarCh),
             };
         }
 
-        if (m.PbrLayout is PbrLayout.Orm or PbrLayout.Rma)
+        if (m.IsPbr && !m.PbrChannels.HasWildcard)
         {
-            string? mask1 = m.Metal ?? _assets.FindSidecar(m.Diffuse, "_orm");
-            string? mask2 = m.Metal2 ?? (m.Diffuse2 is null ? null : _assets.FindSidecar(m.Diffuse2, "_orm"));
             string? em = m.EmissiveMap ?? _assets.FindSidecar(m.Diffuse, "_emissive");
-            if (mask1 == m.Metal && mask2 == m.Metal2 && em == m.EmissiveMap) return m;
-            return m with { Metal = mask1, Metal2 = mask2, EmissiveMap = em };
+            if (em != m.EmissiveMap) return m with { EmissiveMap = em };
         }
 
         return m;
@@ -3405,8 +3401,8 @@ public sealed unsafe partial class WorldObjectRenderer : IObjectSpace, IDisposab
 
         // The cut-out and emissive masks are the normal map's alpha: sampled whenever the map exists (the lighting checks for tangents itself).
         bool cut = alpha == AlphaSource.NormalAlpha;
-        var pbrLayout = m?.PbrLayout ?? PbrLayout.None;
-        bool pbrMask = pbrLayout != PbrLayout.None;
+        var pbrChannels = m?.PbrChannels ?? PbrChannels.None;
+        bool pbrMask = pbrChannels.IsPbr;
         bool emissive = textured && (pbrMask || normalId != 0) && (m?.Emissive ?? false);
         var tile = m?.Tile ?? Vector2.One;
         ref var pc = ref d.Push;
@@ -3417,14 +3413,14 @@ public sealed unsafe partial class WorldObjectRenderer : IObjectSpace, IDisposab
         pc.Triplanar = textured && (m?.Triplanar ?? false) ? 1u : 0u;
         pc.Tile = tile;
         pc.AlphaSource = (int)alpha;
-        pc.AlphaChannel = Math.Clamp(m?.AlphaChannel ?? 3, 0, 3);
+        pc.AlphaChannel = Math.Clamp(m?.AlphaChannel ?? 3, 0, 3) | (pbrChannels.Packed << 16);
         pc.GreyChannel = textured ? m?.GreyChannel ?? -1 : -1;
         pc.Tint = m?.Tint ?? Vector3.One;
         pc.AlphaThreshold = alpha is AlphaSource.None or AlphaSource.Opacity ? 0f : m!.AlphaThreshold;
         pc.Emissive = emissive ? 1u : 0u;
         pc.UseVertexColour = gp.HasColours && (m?.VertexColours ?? false) ? 1u : 0u;
         pc.Specular = textured ? m?.SpecularMult ?? 1 : 0.3f;
-        pc.FadeMode |= ((int)pbrLayout << 3) | (m?.OpenGlNormals ?? false ? 32 : 0);
+        pc.FadeMode |= (pbrMask ? 8 : 0) | (m?.OpenGlNormals ?? false ? 32 : 0);
         uint emissiveMultBits = PbrMaterialMode.PackEmissiveMult8(m?.EmissiveMult ?? PbrMaterialMode.DefaultRgbEmissiveMult) << 24;
         pc.Spare = emissiveMultBits | (pm.Dust ? MeshSurface.Dust : 0u) | (m?.Foliage ?? false ? MeshSurface.Foliage : 0u)
             | (m?.Dust ?? false ? MeshSurface.TriplanarDust : 0u)

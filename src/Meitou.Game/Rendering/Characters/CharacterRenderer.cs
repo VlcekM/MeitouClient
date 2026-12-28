@@ -2807,16 +2807,18 @@ internal sealed unsafe partial class CharacterRenderer : IDisposable
         bool colouriseAll = _colouriseAll && m.IsPlayer;
         uint flags = MaterialFlags(m, has, colouriseAll);
         uint vests = 0;
-        uint vestMewa = 0;
+        uint vestWildcard = 0;
         uint vestMasks = 0;
+        uint vestPbrChannels = 0;
         for (int i = 0; i < 3; i++)
         {
             int s = CharacterShaders.SlotVest + 3 * i;
             if (has[s] && has[s + 1]) vests |= 1u << i;
             if (m.VestColoured[i] && (!m.VestExempt[i] || colouriseAll) && has[s + 2]) flags |= CharacterShaders.Vest0Coloured << i;
-            if (m.VestPbr[i] == Frame.PbrLayout.Mewa)
+            if (m.VestPbr[i].HasWildcard)
             {
-                vestMewa |= 1u << (CharacterShaders.PbrVestMewaShift + i);
+                vestWildcard |= 1u << (CharacterShaders.PbrVestWildcardShift + i);
+                if (vestPbrChannels == 0) vestPbrChannels = m.VestPbr[i].Packed;
                 if (has[s + 2]) vestMasks |= 1u << (CharacterShaders.PbrVestMaskShift + i);
             }
         }
@@ -2824,9 +2826,10 @@ internal sealed unsafe partial class CharacterRenderer : IDisposable
         r.Shading = m.Shading;
         r.Flags = flags;
         uint hook = (uint)Math.Clamp(m.SurfaceHook, 0, (int)CharacterSurfaceHooks.HookMask) << (int)CharacterSurfaceHooks.HookShift;
-        uint pbrBits = ((uint)m.PbrLayout << CharacterShaders.PbrModeShift)
+        uint pbrBits = (m.PbrChannels.IsPbr ? CharacterShaders.IsPbrBit : 0u)
+            | (m.PbrChannels.HasWildcard ? CharacterShaders.PbrHasWildcardBit : 0u)
             | (m.OpenGlNormals ? CharacterShaders.PbrOpenGlNormalsBit : 0u)
-            | vestMewa | vestMasks
+            | vestWildcard | vestMasks
             | (has[CharacterShaders.SlotOrm] ? CharacterShaders.HasOrmBit : 0u)
             | (has[CharacterShaders.SlotEmissive] ? CharacterShaders.HasEmissiveMapBit : 0u)
             | (has[CharacterShaders.SlotHeadOrm] ? CharacterShaders.HasHeadOrmBit : 0u)
@@ -2841,7 +2844,11 @@ internal sealed unsafe partial class CharacterRenderer : IDisposable
         r.HairMult = m.HairMult;
         r.BeardAlpha = m.BeardAlpha;
         r.DiffuseChannel = m.Shading == CharacterShaders.ShadeHair ? m.DiffuseChannel : m.Sheen;
-        r.AlphaChannel = m.AlphaChannel;
+        r.AlphaChannel = m.Shading == CharacterShaders.ShadeHair
+            ? m.AlphaChannel
+            : new Vector4(m.AlphaChannel.X, m.AlphaChannel.Y,
+                BitConverter.UInt32BitsToSingle(vestPbrChannels),
+                BitConverter.UInt32BitsToSingle(m.PbrChannels.Packed));
         r.Colour1 = m.Colour1;
         r.Colour2 = m.Colour2;
 
