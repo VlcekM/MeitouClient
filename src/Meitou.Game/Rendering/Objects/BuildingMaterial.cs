@@ -1,5 +1,6 @@
 using System.Numerics;
 using Meitou.Data;
+using Meitou.Data.Gameplay.Construction;
 
 namespace Meitou.Game.Rendering.Objects;
 
@@ -37,7 +38,7 @@ static class BuildingMaterial
             Emissive = type == 4,
             Tile = new Vector2(spec.GetFloat("tile X", 1), spec.GetFloat("tile Y", 1)) is var t && t.X != 0 && t.Y != 0 ? t : Vector2.One,
             SpecularMult = spec.GetFloat("specular mult", 1),
-            VertexColours = true,
+            VertexColours = !spec.GetBool(StockBuildings.NoVertexColours),
         };
     }
 

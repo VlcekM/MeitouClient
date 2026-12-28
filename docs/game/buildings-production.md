@@ -1093,7 +1093,7 @@ building, 300 on a stool or a partition, 120 on a fence).
   instead, id `<town id>.STOCK`, with every field of the record and its instances (snap nodes, use nodes, lights), a new price and, where it
   referred to another copied building, that building's copy (the Hive doorway plugs' `snaps to` the hut). A house's price is set against the player's houses by walkable floor area (Small Shack 5 Building
   Material, Storm House 16, Longhouse 24, L-House 35, Snailhouse 40); furniture, cages and machines copy the price of the player's piece of the same
-  use. Records are never changed, so towns and their sale prices stay as the game has them, except tier V defensive wall and gate scale:
+  use. Records are never changed, so towns and their sale prices stay as the game has them, except tier V defensive wall and gate scale and vertex colours:
   **Verified** (`gamedata.base` and all 701 vanilla `*.zone` files), `Defensive Wall V` (`2940-Walls2.mod`), its Short/Connector/Wedge subsections
   (`3017/3020/3021-walls.mod`), and `Defensive Gate V` (`2935-Walls2.mod`) keep the same `link length` as tiers III and IV (300, 47, 255;
   `Wall5.mesh` Z length 300.0, `Wall5_Section1.mesh` 47.5 vs `Wall4.mesh` 304.8, `Wall4_Section01.mesh` 47.6) and appear in 0 of 701 zone files, but
@@ -1102,7 +1102,10 @@ building, 300 on a stool or a partition, 120 on a fence).
   by a mod's research or given another scale untouched. Lines built as tier V before v0.54.0 have their pieces 300 apart, so each changed record keeps
   a copy at scale 1 (`<id>.FULLSIZE`, in no research or menu; ramps snap to it too) and `FullSizeWalls` loads those walls as it: a wall whose end meets the
   next one only at full size, the wall that continues it, and the short pieces, connectors and wedges at its joints (#4113). A save names the game's
-  own record, with the size in a [Meitou key](../formats/save.md).
+  own record, with the size in a [Meitou key](../formats/save.md). The tier V meshes also have vertex colours nobody finished: each wall piece runs
+  from black at one end to white at the other, and walkway, gate and ramp are mostly black (tiers III and IV have none of it). The original multiplies
+  the texture by them ([materials](../formats/runtime-materials.md)), so a row of walls would show a dark end at every joint. Engine choice (#4188):
+  `StockBuildings` marks the materials of the walls it lists with the bool `meitou no vertex colours`, and `BuildingMaterial` draws those without them.
 - A building some research already lists, from a data file or a code mod's data phase, is left to that mod: nothing more lists it, nor anything of the
   table that refers to it unless that is a mod's unlock too; its copy is still made, so a save holding one keeps it.
 - Setting "Research town buildings" (Advanced, off by default, `World.StockBuildings`): off, the build menu, placement, wall pieces and upgrades leave
