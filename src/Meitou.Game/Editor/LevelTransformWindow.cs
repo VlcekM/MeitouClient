@@ -13,8 +13,9 @@ namespace Meitou.Game.Editor;
 /// <summary>
 /// The level editor's Transform window (the original's <c>TransformWindow</c>, docs/game/level-editor.md "Moving"): with no tool on, a click on a
 /// building opens it, captioned with the building's name. Its lines: where the building comes from (the state, and Meitou's own two: the file that
-/// placed it and the one that defines its record), POSITION / ORIENTATION, GLOBAL / LOCAL, the three values (typed ones apply on Enter), RESET and REVERT. A gizmo stands on the building: arrows in POSITION mode, a ring about each
-/// axis in ORIENTATION mode; a drag shows the building's ghost where it goes, and the release moves it there.
+/// placed it and the one that defines its record), POSITION / ORIENTATION, GLOBAL / LOCAL, the three values (typed ones apply on Enter), RESET and
+/// REVERT. A gizmo stands on the building: arrows in POSITION mode, a ring about each axis in ORIENTATION mode; a drag shows the building's ghost
+/// where it goes, and the release moves it there.
 /// </summary>
 sealed class LevelTransformWindow(PlayerInterface player, LevelEditorPanel panel)
 {

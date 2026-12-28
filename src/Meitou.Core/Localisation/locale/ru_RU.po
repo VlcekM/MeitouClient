@@ -16512,10 +16512,10 @@ msgid "Gizmo axis"
 msgstr "Ось гизмо"
 
 msgid "Placed by: {1}"
-msgstr "Размещено: {1}"
+msgstr "Размещено файлом: {1}"
 
-msgid "Placed by: {1}, changed by: {2}"
-msgstr "Размещено: {1}, изменения: {2}"
+msgid "Placed by: {1}, also in: {2}"
+msgstr "Размещено файлом: {1}, также в: {2}"
 
 msgid "Defined in: {1}"
 msgstr "Определено в: {1}"

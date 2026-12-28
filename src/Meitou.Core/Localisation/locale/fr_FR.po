@@ -16506,8 +16506,8 @@ msgstr "Axe du gizmo"
 msgid "Placed by: {1}"
 msgstr "Placé par : {1}"
 
-msgid "Placed by: {1}, changed by: {2}"
-msgstr "Placé par : {1}, modifié par : {2}"
+msgid "Placed by: {1}, also in: {2}"
+msgstr "Placé par : {1}, aussi dans : {2}"
 
 msgid "Defined in: {1}"
 msgstr "Défini dans : {1}"

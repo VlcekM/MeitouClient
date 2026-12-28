@@ -16498,8 +16498,8 @@ msgstr "기즈모 축"
 msgid "Placed by: {1}"
 msgstr "배치한 파일: {1}"
 
-msgid "Placed by: {1}, changed by: {2}"
-msgstr "배치한 파일: {1}, 변경한 파일: {2}"
+msgid "Placed by: {1}, also in: {2}"
+msgstr "배치한 파일: {1}, 이 배치가 있는 다른 파일: {2}"
 
 msgid "Defined in: {1}"
 msgstr "정의한 파일: {1}"

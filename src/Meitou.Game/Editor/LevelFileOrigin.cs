@@ -17,11 +17,12 @@ public sealed record LevelFileOrigin(string File, IReadOnlyList<string> ChangedB
         new(record.DefinedBy, [.. record.ModifiedBy.Where(file => !db.Translations.Contains(file)).Distinct()]);
 
     /// <summary>
-    /// The line of a placement's files.
+    /// The line of a placement's files. A later file that lists the placement may hold it unchanged (saved again with its zone), so it is named as
+    /// having it too, not as changing it.
     /// </summary>
     public string PlacedText() => ChangedBy.Count == 0
         ? Loc.Tr("Placed by: {1}", File)
-        : Loc.Tr("Placed by: {1}, changed by: {2}", File, string.Join(", ", ChangedBy));
+        : Loc.Tr("Placed by: {1}, also in: {2}", File, string.Join(", ", ChangedBy));
 
     /// <summary>
     /// The line of a record's files.

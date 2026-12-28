@@ -16500,10 +16500,10 @@ msgid "Gizmo axis"
 msgstr "Вісь маніпулятора"
 
 msgid "Placed by: {1}"
-msgstr "Розміщено: {1}"
+msgstr "Розміщено файлом: {1}"
 
-msgid "Placed by: {1}, changed by: {2}"
-msgstr "Розміщено: {1}, змінено: {2}"
+msgid "Placed by: {1}, also in: {2}"
+msgstr "Розміщено файлом: {1}, також у: {2}"
 
 msgid "Defined in: {1}"
 msgstr "Визначено в: {1}"

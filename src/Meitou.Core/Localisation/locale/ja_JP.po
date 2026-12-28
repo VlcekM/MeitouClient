@@ -16498,8 +16498,8 @@ msgstr "ギズモ軸"
 msgid "Placed by: {1}"
 msgstr "配置元：{1}"
 
-msgid "Placed by: {1}, changed by: {2}"
-msgstr "配置元：{1}、変更元：{2}"
+msgid "Placed by: {1}, also in: {2}"
+msgstr "配置元：{1}、他の記載ファイル：{2}"
 
 msgid "Defined in: {1}"
 msgstr "定義元：{1}"
