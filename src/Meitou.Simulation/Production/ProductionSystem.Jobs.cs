@@ -1739,7 +1739,7 @@ public sealed partial class ProductionSystem
     /// A loose stack (not the character's own kit) the storage takes, room aside.
     /// </summary>
     static bool Accepted(Machine store, Items.ItemInstance item) =>
-        item.Section is "main" or "backpack_content" && !item.LockedOn && item.Contents is null && !store.Closed
+        IsLoose(item) && !store.Closed
             && (store.Data.IsFurnace ? item.ItemFunction == SeveredLimbFunction : store.Data.Accepts(item.Record, item.Type));
 
     /// <summary>
@@ -1751,15 +1751,17 @@ public sealed partial class ProductionSystem
             && store.Storage is { } grid && Fits(grid, item);
 
     /// <summary>
-    /// Whether 184 Ditching loot moves the item out of where its carrier has it (#3578). Into a <paramref name="general"/> storage (function 13) also
-    /// what the carrier wears: its mover <c>FUN_140340da0</c> goes over the finder's own list (<c>FUN_140748bc0</c>), worn weapons and armour
-    /// included. Into a function 2 one (<c>FUN_140343780</c>) no item whose worn flag (<c>+0x129</c>) is set, but where it holds weapons
-    /// (<paramref name="type"/>) also the one on the back (<c>FUN_140747e00</c>). <b>Verified</b>. The original does not ask whether that one is
-    /// stolen; here only stolen ones are asked about (engine choice), and a fitted limb stays on.
+    /// Whether 184 Ditching loot moves the item out of where its carrier has it (#3578). Into a <paramref name="general"/> storage (function 13)
+    /// also what the carrier wears: its mover <c>FUN_140340da0</c> goes over the finder's own list (<c>FUN_140748bc0</c>,
+    /// <see cref="Kidnap.TownDutySystem.LootOf"/>), worn weapons and armour included. A bag goes whole with what it holds: neither the list, the
+    /// mover nor the store's add (<c>FUN_140745c80</c>) asks for its contents. Into a function 2 one (<c>FUN_140343780</c>) no item whose worn flag
+    /// (<c>+0x129</c>) is set, but where it holds weapons (<paramref name="type"/>) also the one on the back (<c>FUN_140747e00</c>).
+    /// <b>Verified</b>. The original does not ask whether that one is stolen; here only stolen ones are asked about (engine choice), and a fitted
+    /// limb stays on.
     /// </summary>
     internal static bool MovesLoot(Items.ItemInstance item, bool general, FcsRecordType type) =>
-        !item.LockedOn && item.Contents is null
-            && (IsLoose(item) || (general ? !InventoryCommands.IsLimbSection(item.Section)
+        !item.LockedOn
+            && (InventoryCommands.IsGridSection(item.Section) || (general ? !InventoryCommands.IsLimbSection(item.Section)
                 : type == FcsRecordType.Weapon && item.Section == "back"));
 
     /// <summary>

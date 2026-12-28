@@ -1061,8 +1061,9 @@ public static class HubProtocol
     /// Version 149 adds the admin chat colour switch and chat flag.
     /// Version 150 sends <see cref="CharacterSnapshot.JobsStuck"/>, <see cref="CharacterSnapshot.HeldFloor"/> and
     /// <see cref="WorldSnapshot.TownBuildingConditions"/>, which had no bucket and so never reached a client.
+    /// Version 151 adds <see cref="CharacterSnapshot.BedPosition"/>.
     /// </summary>
-    public const int Version = 150;
+    public const int Version = 151;
 
     /// <summary>
     /// Refusal reason when the server has reached <see cref="Hub.HubSettings.MaxPlayers"/>.

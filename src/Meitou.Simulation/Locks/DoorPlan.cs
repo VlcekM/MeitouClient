@@ -62,7 +62,7 @@ sealed class DoorPlan : IPlanWorld
     /// </summary>
     DoorSpot _spot;
     /// <summary>
-    /// The character's desire to bash the door (<see cref="AggressiveTowards"/>).
+    /// The character's desire to bash the door (<see cref="BashDesire"/>).
     /// </summary>
     float _aggressive;
     /// <summary>
@@ -128,7 +128,7 @@ sealed class DoorPlan : IPlanWorld
     {
         (_world, _combat, _me, _destination, _building, _door, _spot, _locks) = (w, fights, s, to, shutIn, mainDoor, mainSpot, gates);
         _cold = w.Characters.Cold(s)!;
-        _aggressive = AggressiveTowards(w, fights, _cold, shutIn, mainSpot.Centre);
+        _aggressive = BashDesire(w, fights, _cold, mainDoor, mainSpot.Centre);
         if (TaskDataTable.Of(goal) is not { } row) return Entry.Blocked;
         var target = new PlanTarget(Foe, to);
         if (TaskPlanner.Local.Plan(row, 1, target, this, [], _plan) <= 0) return Entry.Blocked;
@@ -136,6 +136,16 @@ sealed class DoorPlan : IPlanWorld
             if (step.Type is TaskType.BashDoor or TaskType.BashDoorHere) return Entry.Bash;
         return Entry.Walk;
     }
+
+    /// <summary>
+    /// The desire to bash a building's <paramref name="door"/>: the aggression towards the building (<see cref="AggressiveTowards"/>), but none for an
+    /// animal at a house door that is not locked. No plan of an animal's attack bashes a house door in the original; Meitou lets it bash a locked
+    /// one (engine choice, docs/game/locks.md "Animals").
+    /// </summary>
+    internal static float BashDesire(World world, CombatSystem? combat, CharacterCold cold, Fixture door, Vector3 at) =>
+        !door.IsGate && door.Lock is not { EffectivelyLocked: true } && LockSystem.OpensNoDoor(world, cold)
+            ? 0
+            : AggressiveTowards(world, combat, cold, door.Building, at);
 
     /// <summary>
     /// <c>AI::scoreAggressiveAction</c> for the building (docs/game/locks.md "Bash door", <b>Observed</b>): 0 in the basher's home town; a bandit

@@ -304,14 +304,7 @@ sealed class BuildingSync(GameHost host)
                 current[site.Id] = site;   // a ruin the level already draws as one needs no overlay
         }
         foreach (var site in snapshot.NestBuildings) current[site.Id] = site;   // the loaded nests' buildings, complete
-        foreach (string id in ShownBuildings.Keys.Where(id => !current.ContainsKey(id)).ToArray())
-        {
-            host.ObjectSpace?.RemoveRuntime(id);
-            if (_navBuildings.Remove(id)) navRemoves.Add(id);
-            if (_litBuildings.Remove(id)) host.ActiveLamps?.RemoveRuntime(id);
-            if (_effectBuildings.Remove(id)) host.ActiveEffects?.RemoveBuildingEffects(id);
-            ShownBuildings.Remove(id);
-        }
+        foreach (string id in ShownBuildings.Keys.Where(id => !current.ContainsKey(id)).ToArray()) Hide(id, navRemoves);
         foreach (var site in current.Values)
         {
             var placement = Placement(site);
@@ -336,6 +329,22 @@ sealed class BuildingSync(GameHost host)
         }
 
         host.Nav?.UpdateRuntimeBuildings(navRemoves, navAdds);
+    }
+
+    /// <summary>
+    /// Takes a building that is gone out of the renderer, the navmesh (into <paramref name="navRemoves"/>), the lamps and the effects, unless it is a
+    /// town house the ruins or the bought houses draw now (their overlays are updated first, under the same key).
+    /// </summary>
+    void Hide(string id, List<string> navRemoves)
+    {
+        ShownBuildings.Remove(id);
+        bool walked = _navBuildings.Remove(id), lit = _litBuildings.Remove(id), effects = _effectBuildings.Remove(id);
+        if (host.TownChanges.ShownRuins.ContainsKey(id) || host.TownChanges.IsEmptied(id)) return;
+
+        host.ObjectSpace?.RemoveRuntime(id);
+        if (walked) navRemoves.Add(id);
+        if (lit) host.ActiveLamps?.RemoveRuntime(id);
+        if (effects) host.ActiveEffects?.RemoveBuildingEffects(id);
     }
 
     /// <summary>

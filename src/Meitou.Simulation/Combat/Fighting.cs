@@ -112,8 +112,8 @@ public sealed class PursuitSystem(CombatSystem combat) : ITickSystem
     /// the check plans no bash the lock system gives the target up (<see cref="GiveUp"/>). The same goes for a target shut in a house
     /// (<see cref="Locks.LockSystem.ShutInHouse"/>): row 4 needs 59 DESTINATION_IS_ACCESSIBLE too, so the plan breaks the door first (85, 81) and a
     /// target behind it is never marked unreachable (<b>Verified</b>, TaskData; <c>FUN_140597030</c>, <c>FUN_14050d970</c>). The animals' row 227
-    /// needs 59 as well, but 85 is not in their repertoire: here they break the door as a person does (<b>engine choice</b>, docs/game/locks.md
-    /// "Animals").
+    /// needs 59 as well, but 85 is not in their repertoire: here they break a locked door as a person does (<b>engine choice</b>, docs/game/locks.md
+    /// "Animals") and give up a target behind a closed unlocked one.
     /// </summary>
     internal static bool BashesFirst(World world, CombatSystem combat, CharacterCold? self, in CombatSlot st, int s, int t) =>
         self is not null && combat.Locks is { } locks

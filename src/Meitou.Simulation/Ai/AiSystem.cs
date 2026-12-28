@@ -4328,7 +4328,7 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
 
     /// <summary>
     /// Sends it walking (or running) to a point, unless it is going there already (<see cref="TaskStart.StartOwn"/>, as <see cref="Become"/>). A
-    /// walk out of a building shut by locked doors it has no way through is not planned (state 60, <see cref="Locks.LockSystem.CanLeave"/>): it
+    /// walk out of a building shut to it that it has no way out of is not planned (state 60, <see cref="Locks.LockSystem.CanLeave"/>): it
     /// stands, the walk neither arrived nor failed, so the next act-out asks again.
     /// </summary>
     internal static void WalkTo(World world, int slot, Vector2 to, byte mode)
@@ -5653,10 +5653,12 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
     }
 
     /// <summary>
-    /// Whether a human faction's ownership keeps a resident of another faction out of building <paramref name="key"/> of town <paramref name="town"/>
-    /// (<see cref="FixtureRegistry.HumansKeepResidentsOut"/>).
+    /// Whether building <paramref name="key"/> of town <paramref name="town"/> is no home for a town's squad: a human faction's ownership keeps a
+    /// resident of another faction out (<see cref="FixtureRegistry.HumansKeepResidentsOut"/>), or a code mod took it over or ruined it
+    /// (<see cref="FixtureRegistry.IsLostToMod"/>).
     /// </summary>
-    bool KeepsResidentsOut(World world, int town, string key) => world.Fixtures.HumansKeepResidentsOut(world, data, town, key);
+    bool KeepsResidentsOut(World world, int town, string key) =>
+        world.Fixtures.IsLostToMod(key) || world.Fixtures.HumansKeepResidentsOut(world, data, town, key);
 
     /// <summary>
     /// Whether building <paramref name="key"/> is for sale to a faction a human plays (<see cref="FixtureRegistry.SalePrice"/>).
@@ -5707,13 +5709,13 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
         bool players = world.Players.IsPlayed(squad.Faction);
         if (squad.HomeBuilding is { } given)
         {
+            bool lostToMod = world.Fixtures.IsLostToMod(given.Key);
             if (players || !KeepsResidentsOut(world, squad.Town, given.Key)) return given;
 
-            // Bought before the squad came into the world, or in a save from before a bought house's squads moved out; taken over by a code mod, it is
-            // given another house as Evict gives one.
-            bool takenOver = world.Fixtures.IsTakenOver(given.Key);
-            Rehome(world, squad, takenOver ? HouseForSale(world, squad, given.Key) : null);
-            if (takenOver) Trading.TradeSystem.LoseBuilding(world, given.Key);
+            // Bought before the squad came into the world, or in a save from before a bought house's squads moved out; taken over or ruined by a code
+            // mod, it is given another house as Evict gives one.
+            Rehome(world, squad, lostToMod ? HouseForSale(world, squad, given.Key) : null);
+            if (lostToMod) Trading.TradeSystem.LoseBuilding(world, given.Key);
             return squad.HomeBuilding;
         }
 
@@ -5825,7 +5827,8 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
 
     /// <summary>
     /// The home a squad moving out of a building a code mod took over or ruined is given (engine API, not in the original): one of its town's houses
-    /// that is for sale (<see cref="Locks.FixtureRegistry.SalePrice"/>), at random, never <paramref name="leaving"/>; null when there is none.
+    /// that is for sale (<see cref="Locks.FixtureRegistry.SalePrice"/>), at random, never <paramref name="leaving"/>, one a mod took over, a ruin or
+    /// one still being rebuilt; null when there is none.
     /// The original's purchase looks for one too and never finds it: its finder (<c>FUN_14099e6e0</c> through <c>FUN_1409fc2e0</c>) takes the house
     /// function's number 19 as a bit mask and so asks for BF_ANY, MINE and REFINERY, and a house, function 19 also without a functionality, is
     /// in none of them (<b>Verified</b>, docs/game/ui-screens.md).
@@ -5833,8 +5836,9 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
     TownBuilding? HouseForSale(World world, Squad squad, string leaving)
     {
         if ((uint)squad.Town >= (uint)data.Sites.Count) return null;
+        var fixtures = world.Fixtures;
         var houses = data.Sites[squad.Town].Buildings
-            .Where(b => b.Key != leaving && ForSaleToPlayers(world, b.Key)).ToList();
+            .Where(b => b.Key != leaving && !fixtures.IsLostToMod(b.Key) && !fixtures.RuinOrUnfinished(b) && ForSaleToPlayers(world, b.Key)).ToList();
 
         if (houses.Count == 0) return null;
         ulong roll = Rng.Hash(world.Seed, (ulong)squad.Id, RngPurpose.Think, SeedSalts.AiRehome ^ (ulong)world.Tick << 8);

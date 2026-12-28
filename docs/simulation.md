@@ -2638,7 +2638,8 @@ finds no door to open and clears the house flag of a shop that is still locked, 
   the walker's height from the
   leaf's foot (`DoorSpot.Foot`, the box's bottom; within 40): measured from its centre, tall gates (Stack's leaf centre is 45 up) were never opened and walked through shut.
   Engine stand-in for the original's door faces, closed until `doa` 0.6 ([locks](game/locks.md#doors) "Navigation"): every tick a door less than 0.6 open is solid
-  (`HoldAtLeaves`), so a character that moved into or through its leaf from one side within its width is put back at its footprint radius and waits while the leaf opens
+  (`HoldAtLeaves`), so a character that moved into or through its leaf from one side within its width is put back at its footprint radius and waits while the leaf opens;
+  one already nearer (it came along the wall, or the door closed on it) gets no nearer, never through, and is put half its radius off the leaf (engine choice)
   (**Observed**, real-data probe 2026-10-21: a walker at a Stack gate waits about 3 s and passes at 0.62). A door a walker opened stays open, as the
   original closes no door behind a walker ([locks](game/locks.md#doors)).
   The player's finished buildings register their doors (`RegisterPlayerBuilding`, site -1, unregistered when no longer finished;
@@ -3082,7 +3083,7 @@ Facts: [ai-tasks](game/ai-tasks.md) "Finders of the jobs", [carry-loot 3.2](game
   `FUN_140610250`): the looter carries the store's output item, never for a container.
 - **184 Ditching loot** (desire 2.0, list A `!121`, plan `[1, 93, 184]`; `FUN_14059b040`, [rules](game/ai-tasks.md#arrest-and-prison-rows)): carrying an item stolen for it (state
   121: inventory or worn backpack; none for a lawless faction), the nearest storage (function 2 or 13) of its town within 6517 that takes one (function 2 by its `itemtype limit` and list, function 13
-  anything a player could put in, so a town chest takes stolen armour, #1713, and what the member wears of it, #3578), where every stolen item that fits goes in. A member with a home town standing in a TOWN-type town reads the home town's storages, any owner; else the current town's, owned by its faction or the town's.
+  anything a player could put in, so a town chest takes stolen armour, #1713, what the member wears of it, #3578, and a bag lying in its grid with what it holds, never the worn backpack), where every stolen item that fits goes in. A member with a home town standing in a TOWN-type town reads the home town's storages, any owner; else the current town's, owned by its faction or the town's.
   Engine choice: only the stolen items go in, and the stolen mark stays on them.
 - **212 Confiscating goods** (plan `[1, 3, 212]`; `AI::findPrisonerWithContraband`): in its own town, the first occupied cage (list order) whose prisoner's inventory holds an item
   stolen for it; at the cage it waits 0.8 s and confiscates as a police looter does ([NPC looting](#carrying-rescue-and-looting)).
@@ -3279,9 +3280,9 @@ abandoned holdings according to `ServerScaling`:
   many game hours pass since first observation, unless currently being bashed.
 - **NPC doors** (`--npc-door-repair`, default `on`): destroyed or damaged non-gate static-town doors repair once each game day when crossing 03:00,
   unless currently being bashed.
-- **NPC buildings** (`--npc-building-repair`, default `24` game hours to full, `0` disables): damaged or destroyed NPC-owned `BuildSite`s (and
-  non-ruined static-town buildings with `BuildingConditions` between `0` and `1`) repair gradually while no living character is in combat within
-  60 m (600 world units) and nobody is bashing them.
+- **NPC buildings** (`--npc-building-repair`, default `24` game hours to full, `0` disables): damaged or destroyed NPC-owned `BuildSite`s, houses
+  sold back half rebuilt (and non-ruined static-town buildings with `BuildingConditions` between `0` and `1`) repair gradually while no living
+  character is in combat within 60 m (600 world units) and nobody is bashing them.
 - **NPC turrets** (`--npc-turret-repair`, default `48` game hours, `0` disables): broken NPC-owned turret `BuildSite`s repair after that many
   game hours while out of combat. Static `TownBuilding` turrets have no damage or broken state.
 - **Abandoned city houses** (`--abandoned-house-reclaim`, default `14` real days, `0` disables): player-owned houses in towns no human faction owns
@@ -3911,7 +3912,8 @@ In **Properties**, faction leaders may confirm a return of an owned house, inclu
 Unlist it first and resolve any pending reclaim, house lease or active inn rental. The server rechecks ownership, recipient and price.
 
 - **Sell back to city** returns a purchased NPC-town house to its city and makes it available for purchase again.
-  `townHouseBuyback` defaults to 75% of the current city price, including the faction multiplier and ruin discount, rounded down to whole cats.
+  `townHouseBuyback` defaults to 75% of the current city price, including the faction multiplier and the ruin discount (a ruin's, and one's that is not
+  rebuilt yet), rounded down to whole cats. The city sells it on at its state then, the same before and after a save.
   Zero disables city buybacks. The ledger records a house sale and the Economy dashboard records a `city_buyback` inflow.
 - **Return to owner** gives a house in another player's outpost back to its current owner for free, independently of the city setting.
 

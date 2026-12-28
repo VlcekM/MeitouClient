@@ -156,7 +156,7 @@ public static class SaveNavSeed
             var buildings = stock?.Standing ?? site.BootedBuildings();
             var swapped = SwappedKeys(site, stock, placements);
             var relaid = CollectSaveLayouts(data, buildings, states, savedZones, resident, playerIndex);
-            var ruins = CollectSaveRuins(data, buildings, states, playerIndex);
+            var ruins = CollectSaveRuins(data, buildings, states, playerIndex, playerId);
             if (hasReplacement)
                 ApplyReplacementRuins(data, site, effectiveTown, townFaction, buildings, states, guests, playerIndex, playerId, relaid, ruins);
 
@@ -287,14 +287,17 @@ public static class SaveNavSeed
         PopulationData data,
         IReadOnlyList<TownBuilding> buildings,
         Dictionary<string, FcsRecord> states,
-        int playerIndex)
+        int playerIndex,
+        string? playerId)
     {
         var ruins = new Dictionary<string, bool>(StringComparer.Ordinal);
         foreach (var b in buildings)
         {
             if (states.GetValueOrDefault(b.Key) is not { } saved || IsPlayerSaved(data, b, states, playerIndex)) continue;
 
-            if (!b.Destroyed && saved.Bools.GetValueOrDefault("destroyed") && !FixtureRegistry.SavedLevelRuin(b, saved))
+            if (FixtureRegistry.HasRebuildSite(saved))
+                ruins[b.Key] = FixtureRegistry.SavedDestroyed(b, saved, playerId);
+            else if (!b.Destroyed && saved.Bools.GetValueOrDefault("destroyed") && !FixtureRegistry.SavedLevelRuin(b, saved))
                 ruins[b.Key] = true;
             else if (FixtureRegistry.SavedStanding(data.Db, b, saved))
                 ruins[b.Key] = false;
@@ -364,6 +367,8 @@ public static class SaveNavSeed
                 else
                     RecordRelay(relaid, b, b.LevelLayouts.Interior, b.LevelLayouts.Exterior);
             }
+
+            if (FixtureRegistry.HasRebuildSite(saved)) continue;   // left since the replacement (FixtureRegistry.ChangedSince)
 
             bool ruined = home && ResidentRuins.Ruins(data.Db, template!, b);
             if (inOwnZone) ruins[b.Key] = home ? ruined : b.LevelDestroyed;
@@ -454,7 +459,7 @@ public static class SaveNavSeed
         bool complete = SavedBool(saved, b.LevelState, "is complete", true);
         float progress = Math.Clamp(SavedFloat(saved, b.LevelState, "construction progress", build.Target), 0, build.Target);
         bool isSite = destroyed || !complete || progress < build.Target || b.Destroyed
-            || saved?.Bools.GetValueOrDefault("meitou town construction") == true;
+            || FixtureRegistry.HasRebuildSite(saved);
 
         if (isSite)
         {

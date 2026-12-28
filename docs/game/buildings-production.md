@@ -238,7 +238,10 @@ materials for four game hours. A player machine with two or more use nodes is me
 passed over), and its operator or hauler walks to that node; for a machine inside a building the worker must also stand on that building's
 floor, as the node does (`IWalkability.InteriorNear`, engine choice). **Observed** (original 1.0.68, #1180: a Copper Alloy Bench against a
 Storm House's inner wall, a worker on its operate job standing against the wall outside, about 33 from the nearest node, within the reach
-rule above once stopped): the worker walked round through the door and worked the bench from inside.
+rule above once stopped): the worker walked round through the door and worked the bench from inside. The arrival rule is one for a bench and a
+storage (**Verified**: every Building slot `FUN_14059c6d0` asks is the same function in the vtables of `CraftingBuilding`, `StorageBuilding` and
+`UseableStuff`), so a machine inside a building with fewer than two use nodes is not worked through its wall either, nor is a site built
+(`SiteReach.ThroughWall`, engine choice: the worker stands in the room, within 2 of it at the machine's height, or on a building's floor).
 A rock's operator walks to the original's point above (`ProductionSystem.RockGoal`: `RefitSnap` with cube 150 and extent 10 where the
 walkability knows its faces, else the closest walkable point in X/Z) and faces the rock's bounds centre (a rock's origin can lie off its pile).
 It has arrived within 10 (20 once stopped) of its mesh's footprint (the convex hull of its vertices as the instance places them, seen from
@@ -661,7 +664,10 @@ dispatch to slots 75 / 76 through `FUN_140313d50` / `FUN_140313d90`).
   and an owner, and the target is in the research manager's set at +0x130 (`FUN_14082ea60`; taken to be the unlocked
   buildings, **Observed**). **Downgrade target** (slot 78): the first BUILDING whose `upgrades to` names this record.
 - **Upgrade** (slot 75): record := target, the name-dirty byte +0x19f set, complete and paused cleared (+0x160/+0x161),
-  progress capped at 50 material units (`FUN_1402a49e0`), the new record's construction state applied, then each material
+  progress capped at 50 material units (`FUN_1402a49e0`), the new record's construction state applied (`FUN_14055ba20`: every entry's
+  required amount set anew, 0 for an item the new record does not list, its delivered amount never touched, so materials beyond a lower record's
+  need count again on the next upgrade and in the refund; a save holds the delivered amounts by entry index and a load fills only the entries of
+  the current record, `FUN_140555650`), then each material
   still owed (`FUN_14054a450` lists the entries with required - delivered > 0) is taken from the building's own inventory, int(required - delivered)
   units each, one item destroyed per unit, doors given the new record's `doors` record,
   mesh, physics and window rebuilt, an outdoor building's navmesh area rebuilt. Nothing completes it there (slot 64 `FUN_1405609e0` completes only a
@@ -682,8 +688,8 @@ dispatch to slots 75 / 76 through `FUN_140313d50` / `FUN_140313d90`).
   then its bounds are queued for navmesh regeneration (`FUN_1404d2c80`). A piece without a target keeps its record. Slots
   76/78 are generic, but the panel offers no downgrade ([ui](ui-screens.md)).
 - Meitou (`UpgradeSite` / `DowngradeSite`, `ConstructionSystem.CanUpgrade` / `CanDowngrade`, chain lookup
-  `BuildingUpgrades`): the site's record, name, rate, target and materials swapped, delivered amounts carried over per item
-  (engine reading of the re-applied state), complete and paused cleared, progress capped at 50 / 80; a downgrade whose
+  `BuildingUpgrades`): the site's record, name, rate, target and materials swapped, delivered amounts carried over in full per
+  item (`CarriedOver`), complete and paused cleared, progress capped at 50 / 80; a downgrade whose
   delivered materials cover the lower record finishes at once. An upgrade then pulls what is still owed from its own stock
   (`PullOwn`: the machine's storage, then input and output stock). A machine gets a new one for the new record that keeps the
   stock of the same items, storage items that fit, a farm's crop, a bench's queue and the power switches. The rest drops at the

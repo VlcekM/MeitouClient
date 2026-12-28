@@ -277,7 +277,7 @@ public sealed class FcsRecord
     /// <summary>
     /// Deep-copies this record in memory, sharing immutable strings and allocating only the tables that hold entries.
     /// </summary>
-    internal FcsRecord Clone()
+    public FcsRecord Clone()
     {
         var copy = new FcsRecord
         {

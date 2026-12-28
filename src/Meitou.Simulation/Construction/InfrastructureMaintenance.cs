@@ -255,8 +255,7 @@ sealed class InfrastructureMaintenance
             }
             else if (site.Destroyed && site.Progress > 0)
             {
-                site.Destroyed = false;
-                site.Ruined = false;
+                StandUp(world, site);
                 site.Complete = true;
                 world.Buildings.ChangedSite(site);
             }
@@ -303,16 +302,28 @@ sealed class InfrastructureMaintenance
     {
         site.Progress = site.Target;
         site.Complete = true;
-        site.Destroyed = false;
-        site.Ruined = false;
+        StandUp(world, site);
         world.Buildings.ChangedSite(site);
     }
 
     /// <summary>
-    /// Whether <paramref name="site"/> is an NPC-owned completed or destroyed site needing repair.
+    /// Ends a site's ruin; a town building's rebuild site gets its doors and indoor sight back, as when a player's builders start on it.
+    /// </summary>
+    static void StandUp(World world, BuildSite site)
+    {
+        bool shell = site.Destroyed && site.LevelPlacement is not null;
+        site.Destroyed = false;
+        site.Ruined = false;
+        if (shell) world.Fixtures.RestoreTownShell(world, site);
+    }
+
+    /// <summary>
+    /// Whether <paramref name="site"/> is an NPC-owned completed or destroyed site needing repair, or a town house an earlier owner left half
+    /// rebuilt.
     /// </summary>
     static bool NeedsNpcRepair(World world, BuildSite site) =>
-        site.Owner >= 0 && world.Players.Of(site.Owner) is null && site.NeedsWork && (site.Destroyed || site.Complete);
+        site.Owner >= 0 && world.Players.Of(site.Owner) is null && site.NeedsWork
+        && (site.Destroyed || site.Complete || site.LevelPlacement is not null);
 
     /// <summary>
     /// Whether <paramref name="record"/> defines a turret building (cached per record id).

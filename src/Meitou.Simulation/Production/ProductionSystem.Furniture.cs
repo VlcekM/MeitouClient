@@ -180,9 +180,9 @@ public sealed partial class ProductionSystem
     /// </summary>
     static bool InWorkRoom(World world, BuildSite site, Vector3 worker, Vector3 spot)
     {
-        string? spotInterior = world.Walkability.InteriorNear(spot, RoomFaceReach);
+        string? spotInterior = world.Walkability.InteriorNear(spot, SiteReach.RoomFaceReach);
         if (spotInterior is not null)
-            return string.Equals(world.Walkability.InteriorNear(worker, RoomFaceReach), spotInterior, StringComparison.Ordinal);
+            return string.Equals(world.Walkability.InteriorNear(worker, SiteReach.RoomFaceReach), spotInterior, StringComparison.Ordinal);
 
         return world.Sight.InRoomOfSite(site, world.Sight.PlaceAt(worker));
     }

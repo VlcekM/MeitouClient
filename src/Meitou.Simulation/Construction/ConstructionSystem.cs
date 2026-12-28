@@ -1097,28 +1097,18 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
 
     /// <summary>
     /// Makes a site the BUILDING <paramref name="record"/> in place (Building slots 75 / 76, docs/game/buildings-production.md "Upgrades"): no longer
-    /// complete or paused, progress capped at <paramref name="cap"/>, the new record's materials with what was delivered of each item carried over
-    /// (engine reading of the re-applied state), the name the new record's. An <paramref name="upgrade"/> then takes each material still owed from
+    /// complete or paused, progress capped at <paramref name="cap"/>, the new record's materials with everything delivered so far
+    /// (<see cref="CarriedOver"/>), the name the new record's. An <paramref name="upgrade"/> then takes each material still owed from
     /// the building's own stock, one unit at a time (<see cref="PullOwn"/>); a downgrade whose delivered materials already cover the new record is
     /// finished at once. Its doors stay while it is built (<see cref="BuildSite.Upgrading"/>).
     /// </summary>
     void Swap(World world, BuildSite site, string record, float cap, bool upgrade)
     {
         var data = Data(record)!;
-        var had = new Dictionary<string, float>(StringComparer.Ordinal);
-        foreach (var m in site.Materials) had[m.Item] = had.GetValueOrDefault(m.Item) + m.Delivered;
-        var materials = new MaterialSlot[data.Materials.Count];
-        for (int i = 0; i < materials.Length; i++)
-        {
-            var cost = data.Materials[i];
-            float delivered = MathF.Min(had.GetValueOrDefault(cost.Item), cost.Required);
-            had[cost.Item] = had.GetValueOrDefault(cost.Item) - delivered;
-            materials[i] = new MaterialSlot(cost.Item, cost.Required) { Delivered = delivered };
-        }
+        site.Materials = CarriedOver(site.Materials, data.Materials);
 
         site.Record = data.Id;
         site.Name = data.Name;
-        site.Materials = materials;
         site.Target = data.Target;
         site.Rate = data.Rate;
         site.Complete = false;
@@ -1129,6 +1119,36 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
         if (!upgrade && site.Deliverable >= site.Target) Finish(world, site);
         else world.Buildings.ChangedSite(site);
         SyncChildren(world, site);
+    }
+
+    /// <summary>
+    /// The material entries of a site whose record is swapped for one costing <paramref name="costs"/>: one per cost, with all that was
+    /// <paramref name="delivered"/> of the item even where it is more than the new record needs, then an entry of 0 required for each other item
+    /// that was delivered (<b>Verified</b>, <c>FUN_14055ba20</c>: only the required amounts are set anew), so a later upgrade or the refund still
+    /// has them.
+    /// </summary>
+    static MaterialSlot[] CarriedOver(MaterialSlot[] delivered, IReadOnlyList<MaterialCost> costs)
+    {
+        var slots = new List<MaterialSlot>(costs.Count);
+        foreach (var cost in costs) slots.Add(new MaterialSlot(cost.Item, cost.Required));
+        foreach (var had in delivered)
+        {
+            if (had.Delivered <= 0) continue;
+
+            var last = slots.FindLast(s => s.Item == had.Item);
+            if (last is null) slots.Add(last = new MaterialSlot(had.Item, 0));
+            float left = had.Delivered;
+            foreach (var slot in slots)
+            {
+                if (slot.Item != had.Item) continue;
+
+                float given = slot == last ? left : Math.Clamp(slot.Required - slot.Delivered, 0, left);
+                slot.Delivered += given;
+                left -= given;
+            }
+        }
+
+        return [.. slots];
     }
 
     /// <summary>
@@ -1907,7 +1927,8 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
 
     /// <summary>
     /// Whether the worker is near enough its goal (<see cref="SiteReach.Within"/>): a site by its footprint, a ground item by its position (within
-    /// <see cref="PickUps.PickUpReach"/>, twice that once stopped); for a site also on its floor (<see cref="OnSiteFloor"/>).
+    /// <see cref="PickUps.PickUpReach"/>, twice that once stopped); for a site also on its floor (<see cref="OnSiteFloor"/>)
+    /// and not through its building's wall (<see cref="SiteReach.ThroughWall"/>).
     /// </summary>
     bool Arrived(World world, int slot, in CharacterHot n, (Vector3 At, BuildSite? Site, float Reach) goal)
     {
@@ -1915,8 +1936,10 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
             return SiteReach.Within(n, Vector2.Distance(new(n.Position.X, n.Position.Z), new(goal.At.X, goal.At.Z)), goal.Reach);
 
         // The footprint hull only from the site's room (Perception.SightMap.InRoomOfSite, #2038).
-        var edge = world.Sight.InRoomOfSite(site, world.Sight.LocationOf(slot)) ? Settings.EdgeGap : null;
-        return SiteReach.Within(n, SiteReach.Gap(edge, site, n.Position), goal.Reach) && OnSiteFloor(world, slot, n, site);
+        bool inRoom = world.Sight.InRoomOfSite(site, world.Sight.LocationOf(slot));
+        if (!SiteReach.Within(n, SiteReach.Gap(inRoom ? Settings.EdgeGap : null, site, n.Position), goal.Reach)) return false;
+
+        return OnSiteFloor(world, slot, n, site) && (inRoom || !SiteReach.ThroughWall(world, site, n.Position));
     }
 
     /// <summary>

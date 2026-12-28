@@ -327,6 +327,7 @@ public static partial class SaveCapture
         var buildings = HeldSave.BuildingStates(game);
         WriteLocks(game, world, buildings, options.Levels);
         world.Fixtures.WriteResets(buildings);
+        world.Fixtures.WriteEndedRebuilds(data, buildings);
         world.Fixtures.WriteResidents(data, buildings);
         world.Fixtures.WriteOwners(data, buildings);
         world.Fixtures.WriteCustomNames(buildings);
@@ -1924,24 +1925,27 @@ public static partial class SaveCapture
     }
 
     /// <summary>
-    /// A save's platoon whose saved home is a house the player has bought or taken over since: the purchase moved it out
-    /// (<see cref="Ai.AiSystem.Evict"/>, again at each load), so it is written as the original's purchase leaves it (<b>Observed</b>,
+    /// A save's platoon that moved out of its saved home since, or whose saved home is a house the player has bought or a code mod took over or
+    /// ruined (<see cref="Ai.AiSystem.Evict"/>, again at each load): written as the original's purchase leaves it (<b>Observed</b>,
     /// ShopCounterSold, docs/formats/save.md "NPC platoons"): <c>homebuilding</c> its new home, else the null handle; that entry of its owned list
     /// (<c>owned stuff count</c>, <c>owned&lt;k&gt;</c>) replaced by the new home, else dropped; <c>persistent</c> false when it has no home, but for
-    /// a squad of a house taken over that is still to be given another when it comes back (<see cref="Platoon.MovedOut"/> not set).
-    /// <c>is resident</c>, <c>sqt</c> and <c>hometown</c> stay.
+    /// a squad of a house a mod took over or ruined that is still to be given another when it comes back (<see cref="Platoon.MovedOut"/> not set).
+    /// One that moved keeps to that also when the house stands again or went back to its city since. <c>is resident</c>, <c>sqt</c> and
+    /// <c>hometown</c> stay.
     /// </summary>
     static void WriteMovedOut(SaveGame game, World world, PopulationData data, FcsRecord record, SavedPlatoon sp, Platoon p, Squad? squad)
     {
         if ((uint)p.Origin >= (uint)data.Sites.Count || SavedCharacters.SavedHome(world, sp, data.Sites[p.Origin]) is not { } old) return;
-        if (!world.Fixtures.IsEmptied(old.Key) && !world.Fixtures.IsTakenOver(old.Key)) return;
 
-        var oldHand = Hand.Read(record, "homebuilding");
+        bool lostToMod = world.Fixtures.IsLostToMod(old.Key);
         var home = squad is not null ? squad.HomeBuilding : p.Stored?.HomeBuilding;
         var hand = home is not null && home.Key != old.Key ? HomeHandle(game, home) : null;
+        if (hand is null && !p.MovedOut && !lostToMod && !world.Fixtures.IsEmptied(old.Key)) return;
+
+        var oldHand = Hand.Read(record, "homebuilding");
         (hand ?? Hand.Null).Write(record, "homebuilding");
         WriteOwned(record, oldHand, hand);
-        if (hand is null && (p.MovedOut || !world.Fixtures.IsTakenOver(old.Key))) record.Bools["persistent"] = false;
+        if (hand is null && (p.MovedOut || !lostToMod)) record.Bools["persistent"] = false;
     }
 
     /// <summary>

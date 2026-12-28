@@ -1909,8 +1909,7 @@ public sealed partial class PopulationSystem : IStateHashed
     {
         var centre = CentreOf(world, raid.Target);
         var approach = CentreOf(world, raid.Home) - centre;
-        float radius = RadiusOf(world, raid.Target) + CampaignSpawnRadius;
-        var rally = RaidRally(world, raid.Target, centre, approach, radius);
+        var rally = RaidRally(world, raid.Target, centre, approach);
 
         foreach (int id in raid.Platoons)
         {
@@ -1927,33 +1926,83 @@ public sealed partial class PopulationSystem : IStateHashed
     }
 
     /// <summary>
-    /// Prefer the side facing home, then search around the perimeter for walkable ground. A spot where the force would stand in another town is
-    /// taken only when the whole perimeter has nothing else.
+    /// Prefer the side facing home, then search around the perimeter for walkable ground. The spot lies outside the outpost's walls, which may stand
+    /// far beyond its radius (<see cref="WallReach"/>). A spot where the force would stand in another town is taken only when the whole perimeter
+    /// has nothing else.
     /// </summary>
-    Vector2 RaidRally(World world, CampaignTown target, Vector2 centre, Vector2 approach, float radius)
+    Vector2 RaidRally(World world, CampaignTown target, Vector2 centre, Vector2 approach)
     {
         var walk = world.Walkability;
+        var walls = OutpostWalls(world);
+        float radius = RadiusOf(world, target);
         var direction = approach == Vector2.Zero ? Vector2.UnitX : Vector2.Normalize(approach);
         Vector2? inTown = null;
         for (int i = 0; i < 16; i++)
         {
             float angle = i * MathF.PI / 8;
-            var offset = direction * StrictMathF.Cos(angle) + new Vector2(-direction.Y, direction.X) * StrictMathF.Sin(angle);
-            var point = centre + offset * radius;
+            var side = direction * StrictMathF.Cos(angle) + new Vector2(-direction.Y, direction.X) * StrictMathF.Sin(angle);
+            var point = Outside(side);
             if (!WalkableSpots.Nearest(walk, point, out var spot) || WalkableSpots.GroundLevel(walk, spot) is null) continue;
-            if (!RaidReachesTown(world, target, spot)) return spot;
+            if (!RaidReachesTown(world, target, spot, walls)) return spot;
 
             inTown ??= spot;
         }
 
-        return inTown ?? ActivationSpot(walk, centre + direction * radius);
+        return inTown ?? ActivationSpot(walk, Outside(direction));
+
+        Vector2 Outside(Vector2 side) =>
+            centre + side * (MathF.Max(radius, WallReach(walls, target.PlayerTown, centre, side)) + CampaignSpawnRadius);
     }
 
     /// <summary>
-    /// Whether a raid gathered at <paramref name="rally"/> would stand partly in a town other than its target: a placed one or any outpost. Its
-    /// squads spread over half of <see cref="CampaignSpawnRadius"/> (<see cref="DeployRaid"/>).
+    /// The finished walls of the player outposts, each by its outpost's number and its two ends (XZ).
     /// </summary>
-    bool RaidReachesTown(World world, CampaignTown target, Vector2 rally)
+    static List<(int Town, Vector2 Start, Vector2 End)> OutpostWalls(World world)
+    {
+        var walls = new List<(int Town, Vector2 Start, Vector2 End)>();
+        if (world.SystemOf<Construction.ConstructionSystem>() is not { } construction) return walls;
+
+        foreach (var site in world.Buildings.All)
+        {
+            if (!site.Complete || construction.Data(site.Record) is not { LinksTogether: true } wall) continue;
+            if (Construction.TownLookup.KeyOf(world, site) is not (> 0 and var town)) continue;
+
+            var (start, end) = Construction.ConstructionSystem.LinkEnds(wall, site);
+            walls.Add((town, new Vector2(start.X, start.Z), new Vector2(end.X, end.Z)));
+        }
+
+        return walls;
+    }
+
+    /// <summary>
+    /// How far from <paramref name="centre"/> the walls of outpost <paramref name="town"/> reach toward <paramref name="side"/> (a unit vector),
+    /// over the width a raid's squads spread to (<see cref="DeployRaid"/>); 0 with none there. An outpost's radius leaves its walls out
+    /// (<see cref="Construction.TownRefit"/>), so a wide ring stands outside it.
+    /// </summary>
+    static float WallReach(List<(int Town, Vector2 Start, Vector2 End)> walls, int town, Vector2 centre, Vector2 side)
+    {
+        const float halfWidth = CampaignSpawnRadius / 2;
+        var across = new Vector2(-side.Y, side.X);
+        float reach = 0;
+        foreach (var wall in walls)
+        {
+            if (wall.Town != town) continue;
+
+            Vector2 start = wall.Start - centre, end = wall.End - centre;
+            float a = Vector2.Dot(start, across), b = Vector2.Dot(end, across);
+            if (MathF.Min(a, b) > halfWidth || MathF.Max(a, b) < -halfWidth) continue;
+
+            reach = MathF.Max(reach, MathF.Max(Vector2.Dot(start, side), Vector2.Dot(end, side)));
+        }
+
+        return reach;
+    }
+
+    /// <summary>
+    /// Whether a raid gathered at <paramref name="rally"/> would stand partly in a town other than its target: a placed one or any outpost, with
+    /// the <paramref name="walls"/> round it. Its squads spread over half of <see cref="CampaignSpawnRadius"/> (<see cref="DeployRaid"/>).
+    /// </summary>
+    bool RaidReachesTown(World world, CampaignTown target, Vector2 rally, List<(int Town, Vector2 Start, Vector2 End)> walls)
     {
         foreach (var site in _data.Sites)
         {
@@ -1964,7 +2013,10 @@ public sealed partial class PopulationSystem : IStateHashed
         foreach (var town in world.Buildings.Towns)
         {
             if (town.Number == target.PlayerTown || !Construction.TownLookup.IsActiveOutpost(world, town)) continue;
-            if (Reaches(new Vector2(town.Position.X, town.Position.Z), town.Radius)) return true;
+
+            var at = new Vector2(town.Position.X, town.Position.Z);
+            if (Reaches(at, town.Radius)) return true;
+            if (at != rally && Reaches(at, WallReach(walls, town.Number, at, Vector2.Normalize(rally - at)))) return true;
         }
 
         return false;

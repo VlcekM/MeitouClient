@@ -20,7 +20,7 @@ as the member's default). An overlay lists only the characters (and the views) w
 the default, the note says so (`Activity`, `IsTrader`). `CharacterSnapshot.CloneNeutral` is the one place that resets a snapshot's non-public
 members to neutral; the fills that follow write every non-public member again.
 
-Counts: `CharacterSnapshot` 132 members (Public 87, Faction 4, Seat 37, Derived 3, Host 1); `WorldSnapshot` 132 (Public 71, Faction 27, Seat 33, Derived 0, Host 1), `Tick` and `Characters` included. Every member is
+Counts: `CharacterSnapshot` 133 members (Public 88, Faction 4, Seat 37, Derived 3, Host 1); `WorldSnapshot` 132 (Public 71, Faction 27, Seat 33, Derived 0, Host 1), `Tick` and `Characters` included. Every member is
 classified: one without a bucket, or a public character member without its unit in `PublicUnits`, stops the lists of what is sent from being made
 (`SnapshotBucketAttribute.Of`), so it can't go missing on clients unnoticed.
 
@@ -1700,6 +1700,7 @@ Whatever the rules, the characters of players who are not there leave the world 
 - `noOfflineBreakIns` (`--no-offline-break-ins [on|off]`, default on) stops NPCs from bashing doors, gates or walls, or picking or cutting locks, to enter an offline faction's buildings or outposts. It also stops goal `270` from targeting an offline outpost's fortifications. Players are not blocked by this rule; `freezeOffline` still blocks both.
 - `localRaidSpawns` (default Clans only, overridable in both modes) places hostile raids just outside the targeted player outpost when the countdown ends.
   They gather on the side facing their home, or at the next walkable spot round the outpost that keeps them out of every other town and outpost.
+  The spot is always outside the outpost's walls, which its radius does not count, so nobody appears inside a closed ring of walls.
   Upcoming Events names the target outpost. Scheduled delays stand.
   Territorial rolls and immediate requests count down the straight-line trip from home at the campaign leader's unloaded speed.
   The final approach, gate fights and retreat run normally. Friendly visits and raids already marching are unchanged.

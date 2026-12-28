@@ -1564,14 +1564,21 @@ public sealed class TownDutySystem(PopulationData data, PopulationSystem populat
 
     /// <summary>
     /// What state 121 CARRYING_EXCESS_LOOT counts (<c>FUN_14059b7b0</c>): the items of the character's inventory and worn backpack that are stolen
-    /// for it (<c>FUN_14079e550</c>, docs/game/carry-loot.md "Stolen ownership"); none for a lawless holder (the predicate's own exemption).
+    /// for it (<c>FUN_14079e550</c>, docs/game/carry-loot.md "Stolen ownership"); none for a lawless holder (the predicate's own exemption). The
+    /// worn backpack itself is not listed (its section is a container slot, <c>FUN_140749720</c>); a bag lying in a grid is, as one item: what it
+    /// holds is not. <b>Verified</b>.
     /// </summary>
     public static IEnumerable<ItemInstance> LootOf(World world, CharacterCold c)
     {
         if (c.Inventory is not { } inv || world.SystemOf<Crime.CrimeSystem>()?.Factions.Lawless(c.Faction) == true)
             yield break;
 
-        foreach (var item in inv.All())
+        var worn = inv.Backpack;
+        foreach (var item in inv.Items)
+            if (item != worn && item.IsStolenFor(c.Faction, null)) yield return item;
+        if (worn?.Contents is not { } bag) yield break;
+
+        foreach (var item in bag.Items)
             if (item.IsStolenFor(c.Faction, null)) yield return item;
     }
 
@@ -2089,7 +2096,7 @@ public sealed class TownDutySystem(PopulationData data, PopulationSystem populat
         {
             if (!PutsIn(machine, box, item, loot: !ditch)) continue;   // the items before it took the room
 
-            undressed |= !ProductionSystem.IsLoose(item);
+            undressed |= !InventoryCommands.IsGridSection(item.Section);
             inv.Remove(item);
             if (store.Add(item)) continue;
             if (!inv.Add(item)) world.GroundItems.Drop(item, at, 0);

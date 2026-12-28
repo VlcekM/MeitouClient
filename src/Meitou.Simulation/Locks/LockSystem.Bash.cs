@@ -287,11 +287,11 @@ public sealed partial class LockSystem
 
     /// <summary>
     /// A planner basher's door stands unlocked and closed: the planner replans, and only an aggressive character (desire over 72's 1, a bandit) still
-    /// bashes it (<see cref="DoorPlan"/>).
+    /// bashes it, no animal (<see cref="DoorPlan.BashDesire"/>).
     /// </summary>
     bool PlanDropped(World world, Fixture door, CharacterCold c) =>
         !c.BashOrdered && !c.BashErrand && door.Lock is not { EffectivelyLocked: true }
-        && DoorPlan.AggressiveTowards(world, Combat, c, door.Building, door.Position) <= 1;
+        && DoorPlan.BashDesire(world, Combat, c, door, door.Position) <= 1;
 
     /// <summary>
     /// Whether a fight's basher at a gate or wall is attacked: rows 123, 290 and 272 need no melee threat in reach (list B's
@@ -396,36 +396,53 @@ public sealed partial class LockSystem
 
     /// <summary>
     /// The check of <see cref="FindBashers"/> for the one in <paramref name="s"/>. Whoever is given a gate or door leaves its chase
-    /// (<see cref="PursuitSystem.DropChase"/>): a path to the target that failed before must not cost the target once the door is open.
+    /// (<see cref="PursuitSystem.DropChase"/>): a path to the target that failed before must not cost the target once the door is open. True when it
+    /// was given one, or gave its target up.
     /// </summary>
-    void FindBasher(World world, int s)
+    bool FindBasher(World world, int s)
     {
         var table = world.Characters;
         var next = table.Next;
-        if (!next[s].Alive || next[s].Task != (byte)CharacterTask.Attack) return;
+        if (!next[s].Alive || next[s].Task != (byte)CharacterTask.Attack) return false;
         if (table.Cold(s) is not { IsPlayer: false, Bashing: null, IsImprisoned: false, Medical.Incapacitated: false, Carrying.IsNone: true,
                 Fighter: not null } c)
-            return;
+            return false;
 
         var st = Combat!.StateOf(table.IdOf(s));
         int t = st.TargetSlot;
-        if (t < 0 || t >= table.HighWater || !next[t].Alive || next[t].Generation != st.TargetGeneration) return;
+        if (t < 0 || t >= table.HighWater || !next[t].Alive || next[t].Generation != st.TargetGeneration) return false;
 
         if (FindGateBasher(world, s, t, c)) PursuitSystem.DropChase(ref next[s], c);
-        else if (PlanFails(world, s, t, c, st)) return;
+        else if (PlanFails(world, s, t, c, st)) return true;
         else if (FindDoorBasher(world, s, t, c)) PursuitSystem.DropChase(ref next[s], c);
         else if (PursuitSystem.PlansThroughDoors(c, st) && ShutInHouse(world, s, t))
             PursuitSystem.GiveUp(world, c, new CharacterId(t, next[t].Generation));
+        else return false;
+
+        return true;
     }
 
     /// <summary>
-    /// Whether target <paramref name="t"/> is in a house whose doors are all locked, and <paramref name="s"/> is not in it: state 59
+    /// Whether target <paramref name="t"/> is in a house shut to <paramref name="s"/> (<see cref="IsShutTo"/>), who is not in it: state 59
     /// DESTINATION_IS_ACCESSIBLE fails, so a melee fight starts only once a door is open (<see cref="PursuitSystem.BashesFirst"/>). A closed
-    /// unlocked door is opened on the chase's own way, and a gate has its own test (<see cref="BlockedForFight(World, int, int, CharacterCold)"/>).
+    /// unlocked door is opened on a person's own way, and a gate has its own test (<see cref="BlockedForFight(World, int, int, CharacterCold)"/>).
     /// </summary>
     internal static bool ShutInHouse(World world, int s, int t) =>
         world.Sight.LocationBuildingOf(t) is { } building && building != world.Sight.LocationBuildingOf(s)
-        && world.Fixtures.IsShut(building) && FirstDoor(world, building) is { IsGate: false };
+        && FirstDoor(world, building) is { IsGate: false } && world.Characters.Cold(s) is { } c && IsShutTo(world, c, building);
+
+    /// <summary>
+    /// Whether no door of the house <paramref name="building"/> lets <paramref name="c"/> through: all are locked, or all are closed and it opens none
+    /// (<see cref="OpensNoDoor"/>).
+    /// </summary>
+    internal static bool IsShutTo(World world, CharacterCold c, string building) =>
+        world.Fixtures.IsShut(building) || !world.Fixtures.HasOpenDoor(building) && OpensNoDoor(world, c);
+
+    /// <summary>
+    /// Whether <paramref name="c"/> is an animal by its repertoire, which has no row that opens a door (72 and 74, <b>Verified</b>, row table;
+    /// docs/game/locks.md "Navigation"). A person who cannot open one just now, caged or kept in bed, is not meant.
+    /// </summary>
+    internal static bool OpensNoDoor(World world, CharacterCold c) => Repertoire.Of(world, c) == Repertoire.Animal;
 
     /// <summary>
     /// Gives the attacker in <paramref name="s"/> the main door (<see cref="MainGateDoor"/>) of the building its target <paramref name="t"/> is in
@@ -594,23 +611,23 @@ public sealed partial class LockSystem
 
     /// <summary>
     /// State 60 LOCATION_IS_ACCESSIBLE with its providers (<c>FUN_1405a2710</c>, <b>Verified</b>): a walk to <paramref name="to"/> can be planned
-    /// unless the character stands in a building shut by locked doors (a closed unlocked door is opened on the way, 74) that does not cover the
-    /// point, and has no way out through its doors (<see cref="WayOut"/>).
+    /// unless the character stands in a building shut to it (<see cref="IsShutTo"/>; a person opens a closed unlocked door on the way, 74) that does
+    /// not cover the point, and has no way out through its doors (<see cref="WayOut"/>).
     /// </summary>
     public bool CanLeave(World world, int s, Vector2 to)
     {
-        if (world.Sight.BuildingOf(s) is not { } building || !world.Fixtures.IsShut(building) || world.Sight.Covers(building, to.X, to.Y))
+        var c = world.Characters.Cold(s)!;
+        if (world.Sight.BuildingOf(s) is not { } building || !IsShutTo(world, c, building) || world.Sight.Covers(building, to.X, to.Y))
             return true;
 
-        var c = world.Characters.Cold(s)!;
         return c.IsImprisoned || world.Players.InnRentals.HasTenantInBuilding(world, building, c.Faction)
             || WayThrough(world, s, building) != DoorWayKind.None;
     }
 
     /// <summary>
     /// State 59 DESTINATION_IS_ACCESSIBLE with its providers (<c>FUN_140597030</c>, <b>Verified</b>): a walk to <paramref name="to"/> can be planned
-    /// unless the point lies in another building shut by locked doors and the walker has no way in through them (<see cref="WayIn"/>). Asked for a
-    /// player's move order, so the restricted rows are offered.
+    /// unless the point lies in another building shut to it (<see cref="IsShutTo"/>) and the walker has no way in through
+    /// its doors (<see cref="WayIn"/>). Asked for a player's move order, so the restricted rows are offered.
     /// </summary>
     public bool CanEnter(World world, int s, Vector3 to)
     {
@@ -618,8 +635,9 @@ public sealed partial class LockSystem
         if (place < 0) return true;
 
         string building = world.Sight.PlaceKey(place);
-        if (building == world.Sight.BuildingOf(s) || !world.Fixtures.IsShut(building)) return true;
-        if (world.Characters.Cold(s) is { } c && world.Players.InnRentals.HasTenantInBuilding(world, building, c.Faction)) return true;
+        var c = world.Characters.Cold(s)!;
+        if (building == world.Sight.BuildingOf(s) || !IsShutTo(world, c, building)) return true;
+        if (world.Players.InnRentals.HasTenantInBuilding(world, building, c.Faction)) return true;
         return WayThrough(world, s, building, order: true) != DoorWayKind.None;
     }
 

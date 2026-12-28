@@ -240,7 +240,7 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
 
     /// <summary>
     /// A move order (29) needs an awake character (one out cold keeps it queued, and the wake's get-up order wipes it, <see cref="Combat.BodyOrders"/>);
-    /// out of a building shut by locked doors, a way
+    /// out of a building shut to it (<see cref="Locks.LockSystem.IsShutTo"/>), a way
     /// out (state 60, <see cref="Locks.LockSystem.CanLeave"/>: "I can't get out of here."), and into one, a way in (state 59,
     /// <see cref="Locks.LockSystem.CanEnter"/>: "I can't get there."), the states' failure texts in the condition table <c>FUN_140610250</c>, in the
     /// order the move row lists them; a follow order (31, 45) a target that is there, and an awake, free character (not caged or carried).
@@ -2252,20 +2252,20 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
         20 + 20 * Rng.Float(Rng.Hash(seed, Rng.Key(self), RngPurpose.Formation, Rng.Key(target)));
 
     /// <summary>
-    /// Where a squad mate waits while its leader is inside a building it cannot enter (engine choice: every door of the building locked and whole;
-    /// the original's door aim in <c>1403335c0</c> is an animal's that may not enter, <see cref="AnimalDoorAim"/>): outside the door
-    /// nearest to it, A + (A − B) × 1.1 with A the door's outer point and B its inner. Null when the leader is not shut in from it.
+    /// Where a squad mate waits while its leader is inside a building that is shut to it (engine choice, <see cref="Locks.LockSystem.IsShutTo"/>; the
+    /// original's door aim in <c>1403335c0</c> is an animal's that may not enter, <see cref="AnimalDoorAim"/>): outside the door nearest to it,
+    /// A + (A − B) × 1.1 with A the door's outer point and B its inner. Null when the leader is not shut in from it.
     /// </summary>
     static Vector2? ShutOutAim(World world, int leader, int self, Vector3 leaderAt, Vector3 at)
     {
         if (world.Sight.BuildingOf(leader) is not { } inside || world.Sight.BuildingOf(self) == inside) return null;
+        if (!Locks.LockSystem.IsShutTo(world, world.Characters.Cold(self)!, inside)) return null;
 
         Locks.Fixture? nearest = null;
         float best = float.MaxValue;
 
         foreach (var door in world.Fixtures.DoorsByBuilding[inside])
         {
-            if (door.Lock is not { EffectivelyLocked: true } || door.DoorBroken) return null;   // a way in
             if (door.Spot is not { } spot) continue;
 
             float d = Vector3.DistanceSquared(spot.Centre, at);
