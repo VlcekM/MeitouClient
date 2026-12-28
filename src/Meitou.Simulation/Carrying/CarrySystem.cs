@@ -2291,12 +2291,7 @@ public sealed partial class CarrySystem(GameConstants constants, BodyOptions opt
             public int Found;
 
             /// <summary>
-            /// Whether <see cref="CarrySystem.HasRescueBed(World, int, HashSet{int}, List{int}?, out int)"/> succeeded.
-            /// </summary>
-            public bool RescueHasBed;
-
-            /// <summary>
-            /// Rescue body slot (-1 when none).
+            /// Rescue body slot (-1 when no patient or no bed).
             /// </summary>
             public int RescueBody;
 
@@ -2425,7 +2420,7 @@ public sealed partial class CarrySystem(GameConstants constants, BodyOptions opt
             if ((wants & RescueBit) != 0 && CanCarry(world, cold, TaskType.FindAndRescueIfTheresBeds) && Rescuing(cold))
             {
                 proposal.Found |= RescueBit;
-                proposal.RescueHasBed = owner.HasRescueBed(world, slot, _taken, _downBodies, out proposal.RescueBody);
+                proposal.RescueBody = owner.RescueJobTarget(world, slot, _taken, _downBodies);
             }
 
             if ((wants & ForageBit) != 0 && CanCarry(world, cold, TaskType.LootAnimalsJob) && cold.Inventory is not null)
@@ -2475,12 +2470,11 @@ public sealed partial class CarrySystem(GameConstants constants, BodyOptions opt
             }
             else if (_answers.TryGetValue(slot, out var cached) && (cached.Found & RescueBit) != 0)
             {
-                if (!cached.RescueHasBed) return DecisionCheck.No("nobody found");
                 body = cached.RescueBody;
             }
-            else if (!owner.HasRescueBed(world, slot, out body))
+            else
             {
-                return DecisionCheck.No("nobody found");
+                body = owner.RescueJobTarget(world, slot, Lifting(table), null);
             }
 
             if (body < 0) return DecisionCheck.No("nobody found");
@@ -2537,20 +2531,31 @@ public sealed partial class CarrySystem(GameConstants constants, BodyOptions opt
     }
 
     /// <summary>
+    /// Slots marked unconscious but not dead in the live medical columns, in slot order.
+    /// </summary>
+    static ColdBitSlots UnconsciousSlots(CharacterTable table) =>
+        table.MaskSlots(ColdColumn.Posture, (byte)PostureBits.Incapacitated, (byte)PostureBits.Unconscious);
+
+    /// <summary>
     /// Collects all alive, unconscious, liftable, non-animal body slots not in <paramref name="taken"/> in ascending slot order.
     /// </summary>
     internal static void CollectDownBodies(CharacterTable table, HashSet<int> taken, List<int> bodies)
     {
         bodies.Clear();
         var next = table.Next;
-        foreach (int s in table.MaskSlots(ColdColumn.Posture, (byte)PostureBits.Incapacitated, (byte)PostureBits.Unconscious))
+        foreach (int s in UnconsciousSlots(table))
         {
             if (!next[s].Alive || taken.Contains(s)) continue;
-            if (table.Cold(s) is { Medical: { Unconscious: true, Dead: false }, InSomething: Locks.HeldState.None } other
-                && other.Fighter is not { IsAnimal: true } && other.Appearance?.Animal is null && CanBeLifted(other))
-                bodies.Add(s);
+            if (table.Cold(s) is { } other && RescueBody(other)) bodies.Add(s);
         }
     }
+
+    /// <summary>
+    /// The common rescue gates for a visible or remembered ally, independent of the rescuer.
+    /// </summary>
+    static bool RescueBody(CharacterCold other) =>
+        other is { Medical: { Unconscious: true, Dead: false }, InSomething: Locks.HeldState.None }
+        && other.Fighter is not { IsAnimal: true } && other.Appearance?.Animal is null && CanBeLifted(other);
 
     /// <summary>
     /// Resolves <see cref="_beds"/> and warms <see cref="Locks.FixtureRegistry.PrepareBedSearches"/> on the tick thread before parallel rescue lookups.
@@ -2565,18 +2570,30 @@ public sealed partial class CarrySystem(GameConstants constants, BodyOptions opt
     /// The desire of 148 Find and rescue if there's beds (<c>FUN_1405994c0</c>, <b>Verified</b>) needs a bed for the rescuer.
     /// With only a repair bed available, the optional fix allows a robot to be rescued. Also gates the one-shot Rescue order.
     /// </summary>
-    bool HasRescueBed(World world, int slot, out int patient) => HasRescueBed(world, slot, Lifting(world.Characters), null, out patient);
+    bool HasRescueBed(World world, int slot, out int patient) =>
+        HasRescueBed(world, slot, Lifting(world.Characters), null, out patient, job: false);
 
     /// <summary>
-    /// <see cref="HasRescueBed(World, int, out int)"/> reusing precomputed <paramref name="taken"/> and <paramref name="candidates"/>.
+    /// A rescue job needs both a bed and a patient. A one-shot order reports the bed check even when nobody needs rescuing.
     /// </summary>
-    bool HasRescueBed(World world, int slot, HashSet<int> taken, List<int>? candidates, out int patient)
+    int RescueJobTarget(World world, int slot, HashSet<int> taken, List<int>? candidates) =>
+        HasRescueBed(world, slot, taken, candidates, out int patient, job: true) ? patient : -1;
+
+    /// <summary>
+    /// A job without bed hooks can skip the bed search when there is nobody to lift. A repair bed can change the choice to a farther robot.
+    /// </summary>
+    bool HasRescueBed(World world, int slot, HashSet<int> taken, List<int>? candidates, out int patient, bool job)
     {
-        patient = -1;
+        bool patientFirst = job && !world.BedFilters.Active && !world.Furniture.HasRegistered;
+        patient = patientFirst ? FindRescue(world, slot, taken, candidates, robotsOnly: false) : -1;
+        if (patientFirst && patient < 0) return false;
+
         bool regular = world.Fixtures.FindBed(world, slot, Relations) is not null;
         if (!regular && !world.RepairBedsFix) return false;
 
-        patient = FindRescue(world, slot, taken, candidates, robotsOnly: !regular);
+        if (!patientFirst || !regular && world.Characters.Cold(patient)?.Race is not { IsRobot: true })
+            patient = FindRescue(world, slot, taken, candidates, robotsOnly: !regular);
+
         return regular || patient >= 0 && RescueBed(world, slot, patient) is not null;
     }
 
@@ -2607,44 +2624,47 @@ public sealed partial class CarrySystem(GameConstants constants, BodyOptions opt
         var here = new Vector2(next[i].Position.X, next[i].Position.Z);
         float range = AggroSystem.RangeOf(cold, Settings.Sight), sight2 = range * range, best2 = float.MaxValue;
         int best = -1;
-        bool Qualifies(int s) =>
-            s != i && table.Next[s].Alive && !taken.Contains(s)
-            && table.Cold(s) is { Medical: { Unconscious: true, Dead: false } } other && other.InSomething == Locks.HeldState.None
-            && (!robotsOnly || other.Race is { IsRobot: true })
-            && other.Fighter is not { IsAnimal: true } && other.Appearance?.Animal is null && Rescues(world, cold, other) && CanBeLifted(other);
-        void Consider(int s, Vector2 at)
+
+        void Consider(int s, Vector2 at, float maxDistance2)
         {
             float d2 = Vector2.DistanceSquared(here, at);
-            if (d2 < best2 || d2 == best2 && best >= 0 && s < best)
+            if (!(d2 <= maxDistance2 && (d2 < best2 || d2 == best2 && best >= 0 && s < best))) return;
+
+            if (s == i || !table.Next[s].Alive || taken.Contains(s)) return;
+            if (table.Cold(s) is not { } other || !RescueBody(other) || robotsOnly && other.Race is not { IsRobot: true }) return;
+            if (!Rescues(world, cold, other)) return;
+
+            best = s;
+            best2 = d2;
+        }
+
+        // A remembered ally is considered at its last sensed position, regardless of the rescuer's sight radius.
+        if (CharacterFacts.Senses(world, i) is { } senses)
+        {
+            foreach (var e in senses.Entries)
             {
-                best = s;
-                best2 = d2;
+                if ((e.Tags & SenseTag.Ally) == 0 || (uint)e.Target >= (uint)table.HighWater) continue;
+                if (table.Next[e.Target].Generation != e.Generation) continue;
+
+                Consider(e.Target, new Vector2(e.Place.X, e.Place.Z), float.MaxValue);
             }
         }
-        if (CharacterFacts.Senses(world, i) is { } senses)
-            foreach (var e in senses.Entries)
-                if ((e.Tags & SenseTag.Ally) != 0 && (uint)e.Target < (uint)table.HighWater
-                    && table.Next[e.Target].Generation == e.Generation && Qualifies(e.Target))
-                    Consider(e.Target, new Vector2(e.Place.X, e.Place.Z));
+
+        void Nearby(int s)
+        {
+            var position = table.Next[s].Position;
+            Consider(s, new Vector2(position.X, position.Z), sight2);
+        }
+
         if (candidates is not null)
         {
-            for (int k = 0; k < candidates.Count; k++)
-            {
-                int s = candidates[k];
-                if (!Qualifies(s)) continue;
-                var at = new Vector2(next[s].Position.X, next[s].Position.Z);
-                if (Vector2.DistanceSquared(here, at) <= sight2) Consider(s, at);
-            }
-
-            return best;
+            foreach (int s in candidates) Nearby(s);
         }
-
-        foreach (int s in table.MaskSlots(ColdColumn.Posture, (byte)PostureBits.Incapacitated, (byte)PostureBits.Unconscious))
+        else
         {
-            if (!Qualifies(s)) continue;
-            var at = new Vector2(next[s].Position.X, next[s].Position.Z);
-            if (Vector2.DistanceSquared(here, at) <= sight2) Consider(s, at);
+            foreach (int s in UnconsciousSlots(table)) Nearby(s);
         }
+
         return best;
     }
 
@@ -2715,8 +2735,9 @@ public sealed partial class CarrySystem(GameConstants constants, BodyOptions opt
     /// </summary>
     internal static bool AnyDown(CharacterTable table)
     {
-        for (int s = 0; s < table.HighWater; s++)
-            if (table.Next[s].Alive && table.Cold(s) is { Medical: { Unconscious: true, Dead: false } }) return true;
+        foreach (int s in UnconsciousSlots(table))
+            if (table.Next[s].Alive) return true;
+
         return false;
     }
 

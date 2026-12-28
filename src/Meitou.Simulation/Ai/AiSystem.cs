@@ -1,4 +1,5 @@
 using System.Numerics;
+using System.Runtime.InteropServices;
 using Meitou.Data;
 using Meitou.Data.Fcs;
 using Meitou.Data.Gameplay;
@@ -450,8 +451,18 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
     /// </summary>
     void RevalidateSeats(World world, int turns, int turn)
     {
-        world.IdleSeats.StampOperators(world);
-        StampJobWork(world);
+        // Shared furniture can call mod policies while reserving nodes. Finish that pass before reading the operators back.
+        if (world.Furniture.HasSharedSeats)
+        {
+            world.IdleSeats.StampOperators(world);
+            StampJobWork(world);
+        }
+        else
+        {
+            _liveJobWork.Clear();
+            world.IdleSeats.StampOperators(world, this);
+        }
+
         _claims.RevalidateSeats(world, turns, turn);
         if (world.Furniture.HasSharedSeats) world.Furniture.RefreshSeatClocks(world);
     }
@@ -2313,16 +2324,20 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
         _liveJobWork.Clear();
         if (world.Machines.Count == 0) return;
 
-        Production.ProductionSystem.ForEachJobOperator(world, this, static (ai, site) => ai.CountLiveJobWork(site));
+        Production.ProductionSystem.ForEachJobOperator(world, this, static (ai, site) =>
+        {
+            ai.CountLiveJobWork(Production.ProductionSystem.WorkplaceKey(site));
+        });
     }
 
     /// <summary>
-    /// Adds one explicit operator at <paramref name="site"/> to <see cref="_liveJobWork"/> when it names a known town or outpost workplace.
+    /// Adds one explicit operator to <see cref="_liveJobWork"/> when its workplace key names a known town or outpost workplace.
     /// </summary>
-    void CountLiveJobWork(string site)
+    internal void CountLiveJobWork(string key)
     {
-        if (_townPlaces.FindWorkplace(Production.ProductionSystem.WorkplaceKey(site)) is { } b)
-            _liveJobWork[b] = _liveJobWork.GetValueOrDefault(b) + 1;
+        if (_townPlaces.FindWorkplace(key) is not { } building) return;
+
+        CollectionsMarshal.GetValueRefOrAddDefault(_liveJobWork, building, out _)++;
     }
 
     /// <summary>

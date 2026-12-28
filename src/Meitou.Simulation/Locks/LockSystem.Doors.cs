@@ -88,9 +88,9 @@ public sealed partial class LockSystem
     public const float OpenReach = 40, LockedReach = 15, DoorSlack = 6, DoorDepth = 12, DoorHeight = 40;
 
     /// <summary>
-    /// The building registry revision the player's doors were last registered at (-1: never).
+    /// Reconciles the fixtures of the player's buildings before stepping any doors.
     /// </summary>
-    long _buildingsRevision = -1;
+    readonly PlayerBuildingFixtures _playerBuildings = new();
 
     /// <summary>
     /// Scratch list of candidate closed doors near walkers or characters, sorted by registration order before running exact grid scans.
@@ -495,73 +495,12 @@ public sealed partial class LockSystem
     /// </summary>
     void Doors(World world)
     {
-        SyncPlayerBuildings(world);
+        _playerBuildings.Sync(world);
         world.Fixtures.StepDoors(world.TickSeconds);
         HoldAtLeaves(world);
         DoorWalkers(world);
         if (world.Tick % WalkerEveryTicks == 0) OpenForWalkers(world);
         _closeBehind.Step(world);
-    }
-
-    /// <summary>
-    /// Door state saved while a standing building is hibernated off-map, restored on wake.
-    /// </summary>
-    readonly Dictionary<string, Fixture[]> _hibernatedDoors = new(StringComparer.Ordinal);
-
-    /// <summary>
-    /// The player's finished buildings have their doors registered; a building no longer finished (dismantled, ruined) loses them, whoever is held in
-    /// it let out first (<see cref="FixtureRegistry.LetAllOut"/>), except a machine being dismantled (its broken flag,
-    /// docs/game/buildings-production.md "Broken machines"), which the original keeps standing: a cage or safe of it stays, its lock counting as
-    /// broken.
-    /// </summary>
-    void SyncPlayerBuildings(World world)
-    {
-        var reg = world.Buildings;
-        if (reg.Revision == _buildingsRevision) return;
-        _buildingsRevision = reg.Revision;
-        var fixtures = world.Fixtures;
-        bool Standing(Construction.BuildSite site) => site.Complete || site.Upgrading || world.Machines.Find(site.Id)?.Broken == true;
-
-        // An upgraded or downgraded building keeps its doors while it is built, and gets the new record's: their state carries over by door index.
-        var carried = new Dictionary<string, Fixture[]>(StringComparer.Ordinal);
-        var data = world.Systems.OfType<PopulationSystem>().FirstOrDefault()?.Data;
-        foreach (var b in fixtures.Buildings.ToArray())
-        {
-            if (fixtures.OfBuilding(b) is [{ Site: -1, Nest: false, Wild: < 0 } first, ..] list)
-            {
-                var site = reg.Find(b);
-                // A building a carrier carries has none meanwhile, and gets them again where it stands once it is let go. One without doors
-                // that is stowed keeps them (a bed is still lain in on a closed floor; the carrier's mod moves them, RelocateBuilding).
-                bool kept = site is { Hibernated: false, Stowed: false, Carried: null }
-                    || site is { Hibernated: false, Stowed: true } && fixtures.Doorless(data, site);
-                if (kept && site is { Destroyed: false } && Standing(site) && first.HostRecordId == site.Record) continue;
-                if (site is { Destroyed: false, Upgrading: true } or { Destroyed: false, Complete: true })
-                {
-                    if (site.Hibernated) _hibernatedDoors[b] = [.. list];
-                    else carried[b] = [.. list];
-                }
-                else fixtures.LetAllOut(world, b);
-
-                fixtures.Unregister(world, b);
-            }
-        }
-
-        if (_hibernatedDoors.Count > 0)
-        {
-            foreach (var id in _hibernatedDoors.Keys.ToArray())
-                if (reg.Find(id) is not { Destroyed: false }) _hibernatedDoors.Remove(id);
-        }
-
-        if (reg.Count == 0 || data is null) return;
-        foreach (var site in reg.All)
-        {
-            if (Standing(site) && !site.Destroyed && !site.Hibernated && (!site.Stowed || fixtures.Doorless(data, site)))
-            {
-                fixtures.RegisterPlayerBuilding(world, data, site);
-                if (carried.Remove(site.Id, out var old)) fixtures.CarryDoors(site.Id, old);
-                else if (_hibernatedDoors.Remove(site.Id, out var hibOld)) fixtures.CarryDoors(site.Id, hibOld);
-            }
-        }
     }
 
     /// <summary>

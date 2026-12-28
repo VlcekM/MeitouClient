@@ -1127,7 +1127,7 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
         site.Progress = MathF.Min(site.Progress, MathF.Min(cap, site.Target));
         if (upgrade) PullOwn(world, site);
         if (!upgrade && site.Deliverable >= site.Target) Finish(world, site);
-        else world.Buildings.Changed();
+        else world.Buildings.ChangedSite(site);
         SyncChildren(world, site);
     }
 
@@ -1857,7 +1857,7 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
             if (c.Complete == parent.Complete) continue;
             c.Complete = parent.Complete;
             if (c.Complete) c.Destroyed = c.Ruined = false;
-            reg.Changed();
+            reg.ChangedSite(c);
         }
     }
 
@@ -2305,7 +2305,7 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
                 s.Destroyed = s.Ruined = false;
                 s.Complete = wall.Complete;
                 s.Progress = Share(wall, s);
-                reg.Changed();
+                reg.ChangedSite(s);
             }
         }
     }
@@ -2449,7 +2449,7 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
         site.Destroyed = false;
         site.Upgrading = false;
         site.Ruined = false;
-        world.Buildings.Changed();
+        world.Buildings.ChangedSite(site);
         SyncChildren(world, site);
         SetBroken(world, site, false);
 
@@ -2506,7 +2506,7 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
             site.Materials[i].Delivered = MathF.Floor(site.Materials[i].Delivered * u + 0.5f);
         }
 
-        world.Buildings.Changed();
+        world.Buildings.ChangedSite(site);
     }
 
     #endregion
@@ -3187,7 +3187,7 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
             // A complete building drops to target - 1 first and stops being complete.
             site.Complete = false;
             site.Progress = MathF.Min(site.Progress, MathF.Max(site.Target - 1, 0));
-            world.Buildings.Changed();
+            world.Buildings.ChangedSite(site);
         }
 
         float amount = dt * Lerp(0.05f, 4f, Math.Clamp(Engineering(cold), 0, 100) / 100) * 4;

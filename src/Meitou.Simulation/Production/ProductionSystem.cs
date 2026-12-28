@@ -205,7 +205,8 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
     static readonly HashSet<string> WarmPowerMethods = new(StringComparer.Ordinal)
     {
         "PowerTick", "FormGrids", "CountOccupants", "JoinGrids", "FindGridRows", "GridRowOf", "KnownPowerTown", "KnownGrid",
-        "PowerModeOf", "RegisterInGrid", "JoinGridStatePass", "JoinGridState", "ShareTowns", "NpcGeneration", "Share", "ConsumerOrder",
+        "PowerModeOf", "RegisterInGrid", "JoinGridStatePass", "JoinGridState", "ShareTowns", "NpcGeneration",
+        "ShareGrids", "ShareGrid", "Share", "MeasureGrid", "SetGridLoads", "ConsumerOrder",
         "ShareOut", "TopUpFromBatteries", "RecordPseudoGrants", "ChargeFromSurplus", "ChargeBatteries", "BurnGenerators", "PowerStatePass",
         "PowerState", "GridFlows", "PanelPower", "Wanted", "Users", "Satisfaction", "Efficiency", "TownHasPower", "HasPower", "Output",
         "Capacity", "Rated", "NpcOutput", "NpcOutputNow", "FillNpcDraws", "LayoutOutput", "AddTownlessDraws",
@@ -264,17 +265,15 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
         bool hadDemand1 = _pseudoByDemand.TryGetValue((dummyGrid, 1f), out float prevDemand1);
         bool hadDemand2 = _pseudoByDemand.TryGetValue((dummyGrid, 2f), out float prevDemand2);
 
-        _npcDrawScratch.Add(new PseudoDraw(dummyKey, 1f, true));
-        _npcDrawScratch.Add(new PseudoDraw(dummyKey, 2f, false));
-        var order = ConsumerOrder(_shareConsumers, _npcDrawScratch);
+        var grid = new PowerGrid(dummyGrid);
+        grid.Draws.Add(new PseudoDraw(dummyKey, 1f, true));
+        grid.Draws.Add(new PseudoDraw(dummyKey, 2f, false));
+        var order = ConsumerOrder(grid);
         float supply = 1;
         int @short = ShareOut(order, ref supply);
         float bat = 1;
         TopUpFromBatteries(order, ref bat, @short);
-        RecordPseudoGrants(dummyGrid, _npcDrawScratch);
-        _npcDrawScratch.Clear();
-        _npcSort.Clear();
-        _shareOrder.Clear();
+        RecordPseudoGrants(dummyGrid, grid.Draws);
 
         if (hadGrant) _pseudoGrants[dummyKey] = prevGrant;
         else _pseudoGrants.Remove(dummyKey);
@@ -309,10 +308,25 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
     (World? World, long Sites, long Machines) _settledSites;
 
     /// <summary>
-    /// The world, building registry revision, machine removal count and human faction count of the last pass of <see cref="Sync"/>'s site creation
-    /// scan (no world: none yet). While all four stand, no site can newly qualify for a machine.
+    /// The inputs that trigger a creation pass and the roster version at that pass. Reindexing factions can change eligibility even if the
+    /// number of factions stays the same, so the next pass then needs every site.
     /// </summary>
-    (World? World, long Buildings, long MachineRemovals, int Factions) _syncedBuildings;
+    (World? World, long Buildings, long MachineRemovals, int Factions, int Roster) _syncedBuildings;
+
+    /// <summary>
+    /// Structural edits since the last building revision processed by the machine creation pass.
+    /// </summary>
+    readonly SiteChanges _machineSites = new();
+
+    /// <summary>
+    /// Machines to check for swaps and removals after a local change, sorted back into machine order.
+    /// </summary>
+    readonly List<Machine> _changedMachines = [];
+
+    /// <summary>
+    /// A pending rock can appear without advancing any revision. Include it in the next pass even when only unrelated buildings changed.
+    /// </summary>
+    readonly List<string> _pendingMachineSites = [];
 
     /// <summary>
     /// Per-slot cache of <see cref="AtSite"/> within a tick, so an operator that did not move between <see cref="Schedule"/> and
@@ -394,28 +408,12 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
     /// </summary>
     void Sync(World world)
     {
-        var reg = world.Buildings;
-        int factions = world.Players.Factions.Count;
-        if (_syncedBuildings != (world, reg.Revision, world.Machines.Removals, factions))
-        {
-            foreach (var site in reg.All)
-            {
-                if (site.WallParent is null && world.Machines.Find(site.Id) is null && Data(site.Record) is { } data
-                    && GetsMachine(world, site, data))
-                {
-                    if (site.Complete) Ensure(world, site);
-                    else if (PanelsUnfinished(data)) Unfinished(world, site);
-                }
-            }
-
-            _syncedBuildings = (world, reg.Revision, world.Machines.Removals, factions);
-        }
-
+        var candidates = SyncBuildings(world);
         if (world.Machines.Count == 0 || SitesSettled(world)) return;
 
         // One pass finds both the swapped and the gone machines; only a rebuild in between makes the gone ones worth finding again.
         long stamp = SiteStamp(world);
-        var (swapped, gone) = SwappedAndGone(world);
+        var (swapped, gone) = SwappedAndGone(world, candidates);
         if (swapped is null && gone is null)
         {
             Settle(world, stamp);
@@ -439,6 +437,55 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
     }
 
     /// <summary>
+    /// Creates machines in building order and selects the machines to check. A removal or a new human faction can make an unchanged site eligible.
+    /// The journal advances only on a building revision so edits made since the last revision survive an intervening faction scan.
+    /// </summary>
+    IReadOnlyList<Machine> SyncBuildings(World world)
+    {
+        var reg = world.Buildings;
+        var machines = world.Machines;
+        int factions = world.Players.Factions.Count;
+        var previous = _syncedBuildings;
+        bool revision = previous.World != world || previous.Buildings != reg.Revision;
+        bool sameSet = previous.MachineRemovals == machines.Removals && previous.Factions == factions;
+        if (!revision && sameSet) return machines.All;
+
+        bool local = revision && _machineSites.Read(reg, _pendingMachineSites)
+            && previous.World == world && sameSet && previous.Roster == world.Players.Version;
+
+        // Only a previously clean machine set can be checked locally. Any fixture or own-site change needs a full pass too.
+        long stamp = SiteStamp(world);
+        long previousStamp = stamp - reg.Revision + previous.Buildings;
+        bool settled = local && _settledSites == (world, previousStamp, machines.Revision);
+
+        foreach (var site in local ? _machineSites.Sites : reg.All) EnsureBuilding(world, site);
+
+        _syncedBuildings = (world, reg.Revision, machines.Removals, factions, world.Players.Version);
+        if (!settled || SiteStamp(world) != stamp) return machines.All;
+
+        _changedMachines.Clear();
+        foreach (string id in _machineSites.Ids)
+        {
+            if (machines.Find(id) is { } machine) _changedMachines.Add(machine);
+        }
+
+        _changedMachines.Sort(static (a, b) => a.ListIndex.CompareTo(b.ListIndex));
+        return _changedMachines;
+    }
+
+    /// <summary>
+    /// Adds the machine of one eligible site, including the switched-off panels of unfinished power buildings.
+    /// </summary>
+    void EnsureBuilding(World world, BuildSite site)
+    {
+        if (site.WallParent is not null || world.Machines.Find(site.Id) is not null) return;
+        if (Data(site.Record) is not { } data || !GetsMachine(world, site, data)) return;
+
+        if (site.Complete) Ensure(world, site);
+        else if (PanelsUnfinished(data)) Unfinished(world, site);
+    }
+
+    /// <summary>
     /// Whether a site gets a machine without anybody using it: a human faction's always; one the level editor placed as a town's
     /// (<see cref="BuildSite.TownBuilt"/>) when it is part of the power frame, which registers a building whatever its owner (the power switch
     /// <c>FUN_1402973f0</c> and the registration <c>FUN_14092da80</c>, <b>Verified</b>). A town's consumer that holds goods is left out (engine
@@ -452,13 +499,15 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
     /// The machines whose site now stands as another building (not a rock), with that site, and the machines whose site is gone
     /// (<see cref="Gone"/>), each site resolved once; null for none.
     /// </summary>
-    (List<(Machine, BuildSite)>? Swapped, List<Machine>? Gone) SwappedAndGone(World world)
+    (List<(Machine, BuildSite)>? Swapped, List<Machine>? Gone) SwappedAndGone(World world, IReadOnlyList<Machine> candidates)
     {
         List<(Machine, BuildSite)>? swapped = null;
         List<Machine>? gone = null;
-        foreach (var m in world.Machines.All)
+        _pendingMachineSites.Clear();
+        foreach (var m in candidates)
         {
             var site = Site(world, m);
+            if (RockPending(m.Site)) _pendingMachineSites.Add(m.Site);
             if (site is { } s && s.Record != m.Data.Id && !IsNatural(s.Id)) (swapped ??= []).Add((m, s));
             if (Gone(m, site)) (gone ??= []).Add(m);
         }
@@ -1073,7 +1122,7 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
     /// </summary>
     int OperatorsOf(World world, string site)
     {
-        if (_roundOperators is { } counts && DummyAt(world, site) is null) return counts.GetValueOrDefault(site);
+        if (_roundOperators is { } counts && DummyAt(world, site) is null) return counts.Count(site);
 
         return CountOperators(world, site);
     }
@@ -1146,14 +1195,17 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
     /// Whether a resident stands at layout piece workstation <paramref name="site"/> pretend-operating it (<see cref="HomePretenders"/>).
     /// </summary>
     static bool PretendsAtPiece(in CharacterHot n, CharacterCold cold, string site) =>
-        IsTownWork(site)
-        && cold.Ai is
+        IsTownWork(site) && PretendPiece(in n, cold) is { } piece && site.AsSpan(TownWorkPrefix.Length).SequenceEqual(piece);
+
+    /// <summary>
+    /// Unprefixed key of the layout workstation the resident pretends to operate, if any.
+    /// </summary>
+    static string? PretendPiece(in CharacterHot n, CharacterCold cold) =>
+        (CharacterTask)n.Task == CharacterTask.Idle && cold.Ai is
         {
             PretendAt: { Kind: Meitou.Data.World.HomeSpotKind.Workstation, Piece: { } piece },
             Behaviour: Ai.AiBehaviour.Sit or Ai.AiBehaviour.Relax,
-        }
-        && (CharacterTask)n.Task == CharacterTask.Idle
-        && site.AsSpan(TownWorkPrefix.Length).SequenceEqual(piece);
+        } ? piece : null;
 
     /// <summary>
     /// Whether a character on the operate task works machine <paramref name="m"/> at <paramref name="site"/> (<see cref="OperatesAt"/>); null

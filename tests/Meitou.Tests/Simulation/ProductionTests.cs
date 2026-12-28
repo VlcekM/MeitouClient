@@ -597,6 +597,47 @@ public class ProductionTests
         Assert.Equal(charge - ticks * rig.World.TickSeconds, battery.Charge, 0.01f);
     }
 
+    /// <summary>
+    /// Two towns share power each tick. The batteries of every town still integrate each tick, including after a battery joins another grid.
+    /// </summary>
+    [Fact]
+    public void Parallel_town_power_matches_serial_through_a_battery_move()
+    {
+        Assert.Equal(PowerRounds(1), PowerRounds(4));
+    }
+
+    /// <summary>
+    /// Thirty-one towns with sixty-four machines per pair exercise concurrent sharing, mixed supplies and a cursor wrap.
+    /// </summary>
+    static (ulong Charged, ulong Moved) PowerRounds(int threads)
+    {
+        const int machines = 32;
+        string[] group = [Generator, Lamp, BigLamp, Battery];
+        var records = new string[31 * machines];
+        for (int i = 0; i < records.Length; i++) records[i] = group[i % group.Length];
+
+        using var rig = new Rig(Database(), Constants, records, threads, spacing: 1);
+        var world = rig.World;
+        for (int i = 0; i < records.Length; i++) world.Buildings.Find(rig.Sites[i])!.Town = i / machines + 1;
+
+        world.RunTick();
+        for (int i = 0; i < records.Length; i += group.Length)
+            if (i / machines % 2 == 0) rig.Machine(i).Inputs[0].Count = 10;
+
+        world.RunTicks(32);
+        var battery = rig.Machine(3);
+        Assert.True(battery.Charge > 0);
+        Assert.Equal(0f, rig.Machine(machines + 3).Charge);
+        ulong charged = world.StateHash();
+
+        world.Buildings.Find(battery.Site)!.Town = 2;
+        world.RunTicks(64);
+        Assert.Equal(0f, battery.Charge);
+        Assert.True(rig.Machine(7).Charge > 0);
+
+        return (charged, world.StateHash());
+    }
+
     // ------------------------------------------------------------------ ore
 
     sealed class Rocks(params ResourceNode[] nodes) : IResourceNodes
@@ -1032,6 +1073,73 @@ public class ProductionTests
         Assert.Equal(1 + 2f / 48, dry.Farm!.Growth, 4);
         Assert.Equal(0.0395f, dry.Farm.Death, 4);
         Assert.Equal(0, dry.Inputs[0].Level);
+    }
+
+    /// <summary>
+    /// A structural edit can replace an id, upgrade a record, add a machine and retire a different one between two sync passes.
+    /// </summary>
+    [Fact]
+    public void Machine_sync_keeps_registry_order_and_forgets_replaced_sites()
+    {
+        using var rig = new Rig(Database(), Constants, [Well, Well, Well, Well]);
+        var world = rig.World;
+        var sites = world.Buildings;
+        world.RunTick();
+        var kept = rig.Machine(0);
+        var resolution = kept.Resolved;
+        Assert.NotNull(resolution);
+        var reused = rig.Machine(1);
+        var original = sites.Find(reused.Site)!;
+        Assert.Same(original, rig.Production.RegisteredSite(world, reused));
+
+        var extra = new BuildSite { Id = "extra", Record = Well, Position = At, Owner = PlayerFaction, Materials = [], Complete = true };
+        var replacement = new BuildSite
+        {
+            Id = reused.Site, Record = Well, Position = original.Position, Owner = PlayerFaction, Materials = [], Complete = true,
+        };
+        sites.Add(extra);
+        sites.Remove(sites.Find(rig.Sites[3])!);
+        sites.Find(rig.Sites[2])!.Record = Tank;
+        sites.Remove(original);
+        sites.Add(replacement);
+        world.RunTick();
+
+        Assert.Equal(new[] { rig.Sites[0], reused.Site, rig.Sites[2], extra.Id }, world.Machines.All.Select(machine => machine.Site));
+        Assert.Same(kept, rig.Machine(0));
+        Assert.Same(resolution, kept.Resolved);
+        Assert.Same(reused, rig.Machine(1));
+        Assert.Same(replacement, rig.Production.RegisteredSite(world, reused));
+        Assert.Equal(Tank, rig.Machine(2).Data.Id);
+    }
+
+    /// <summary>
+    /// Earlier rock matches displaced by a record edit win again when they return. A removed match reveals the next candidate, then the natural id.
+    /// </summary>
+    [Fact]
+    public void Rock_lookup_updates_previous_hits_and_misses_in_site_order()
+    {
+        using var rig = new Rig(Database(), Constants, [Well, Well], spacing: 0);
+        var world = rig.World;
+        var sites = world.Buildings;
+        var first = sites.Find(rig.Sites[0])!;
+        var second = sites.Find(rig.Sites[1])!;
+        string id = ProductionSystem.NaturalId(Well, At);
+        Assert.Equal(first.Id, rig.Production.CanonicalSiteId(world, id));
+
+        first.Record = Tank;
+        sites.ChangedSite(first);
+        Assert.Equal(second.Id, rig.Production.CanonicalSiteId(world, id));
+
+        first.Record = Well;
+        sites.ChangedSite(first);
+        Assert.Equal(first.Id, rig.Production.CanonicalSiteId(world, id));
+
+        sites.Remove(first);
+        Assert.Equal(second.Id, rig.Production.CanonicalSiteId(world, id));
+        sites.Remove(second);
+        Assert.Equal(id, rig.Production.CanonicalSiteId(world, id));
+        sites.Add(first);
+        Assert.Equal(first.Id, rig.Production.CanonicalSiteId(world, id));
     }
 
     /// <summary>

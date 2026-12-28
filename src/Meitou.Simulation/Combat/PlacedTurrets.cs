@@ -22,6 +22,26 @@ internal sealed class PlacedTurrets
     int _moves = -1;
 
     /// <summary>
+    /// The list depends on turret records and the layout of the nearest towns.
+    /// </summary>
+    (BuildingRegistry Registry, GameDatabase Database, int Version, long Towns) _source;
+
+    /// <summary>
+    /// Changes since the last frame that rebuilt or patched this list.
+    /// </summary>
+    readonly SiteChanges _changes = new();
+
+    /// <summary>
+    /// Ids in the published array. An unrelated edit need not copy or inspect any of the current turret posts.
+    /// </summary>
+    readonly HashSet<string> _ids = new(StringComparer.Ordinal);
+
+    /// <summary>
+    /// Scratch space for collecting replacement posts before publishing an immutable array.
+    /// </summary>
+    readonly List<Entry> _found = [];
+
+    /// <summary>
     /// The turret sites in the registry's order.
     /// </summary>
     Entry[] _all = [];
@@ -42,14 +62,43 @@ internal sealed class PlacedTurrets
     public void Refresh(World world, GameDatabase db)
     {
         var reg = world.Buildings;
-        if (reg.Revision == _revision && reg.Moves == _moves) return;
+        if (_source.Registry == reg && reg.Revision == _revision && reg.Moves == _moves) return;
 
         (_revision, _moves) = (reg.Revision, reg.Moves);
-        var found = new List<Entry>();
-        foreach (var site in reg.All)
-            if (PostOf(db, site) is { } post) found.Add(new Entry(site, post, TownOf(reg, site)));
+        var source = (reg, db, db.Version, reg.TownsRevision);
+        bool patch = _changes.Read(reg) && _source == source;
+        _source = source;
 
-        _all = [.. found];
+        foreach (var site in patch ? _changes.Sites : reg.All)
+        {
+            if (PostOf(db, site) is { } post) _found.Add(new Entry(site, post, TownOf(reg, site)));
+        }
+
+        if (patch)
+        {
+            if (_found.Count == 0 && !_ids.Overlaps(_changes.Ids)) return;
+
+            KeepUnchanged(reg);
+        }
+
+        _all = [.. _found];
+        _ids.Clear();
+        foreach (var entry in _all) _ids.Add(entry.Site.Id);
+        _found.Clear();
+    }
+
+    /// <summary>
+    /// Pure removals preserve order. Interleave replacement posts with the retained ones in registry order.
+    /// </summary>
+    void KeepUnchanged(BuildingRegistry reg)
+    {
+        int added = _found.Count;
+        foreach (var entry in _all)
+        {
+            if (!_changes.Ids.Contains(entry.Site.Id)) _found.Add(entry);
+        }
+
+        if (added > 0 && _found.Count > added) _found.Sort((a, b) => reg.CompareOrder(a.Site, b.Site));
     }
 
     /// <summary>

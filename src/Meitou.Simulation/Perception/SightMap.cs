@@ -165,9 +165,10 @@ public sealed class SightMap
     readonly record struct SiteRoom(int Room, string Record, Vector3 Position, Quaternion Rotation, bool Live);
 
     /// <summary>
-    /// A player building's lights, and what they were made from: its record, place and whether it stands indoors.
+    /// A player building's lights, what they were made from (record, place and whether it stands indoors) and their position in registry order.
     /// </summary>
-    readonly record struct SiteLightsRead(string Record, Vector3 Position, Quaternion Rotation, bool Indoors, IReadOnlyList<WorldLight> Lights);
+    readonly record struct SiteLightsRead(string Record, Vector3 Position, Quaternion Rotation, bool Indoors, IReadOnlyList<WorldLight> Lights,
+        long Order);
 
     /// <summary>
     /// The player buildings' lights as last read, by site id: placing one building changes no other's, and reading thousands takes tens of
@@ -213,9 +214,13 @@ public sealed class SightMap
     /// </summary>
     readonly List<Lamp> _siteLamps = [];
     /// <summary>
-    /// Each completed player building that has a lamp, with its lights, read when the building registry changed; a change of rooms alone reuses them.
+    /// Each completed player building that has a lamp. Keep registry order across upgrades and removals so the light sum rounds identically.
     /// </summary>
-    readonly List<(Construction.BuildSite Site, IReadOnlyList<WorldLight> Lights)> _siteSources = [];
+    readonly SortedList<long, (Construction.BuildSite Site, IReadOnlyList<WorldLight> Lights)> _siteSources = [];
+    /// <summary>
+    /// Structural edits since the last registry pass, independent of the host's snapshot cadence.
+    /// </summary>
+    readonly Construction.SiteChanges _siteChanges = new();
     /// <summary>
     /// The completed player buildings' lamps whose radius overlaps each cell.
     /// </summary>
@@ -964,7 +969,7 @@ public sealed class SightMap
     static bool Clocked(ISightSource source, WorldLight light) => light.Rule == WorldLightRule.Night && source.IsLightBuilding(light.BuildingId);
 
     /// <summary>
-    /// Rebuilds the completed player buildings' rooms and lamps when the building registry changed (a level-placed building bought is a town
+    /// Updates the completed player buildings' rooms and lamps when the building registry changed (a level-placed building bought is a town
     /// building, already counted), and their lamps when a room comes or goes. The source is the population's own until a town building brings one,
     /// so a base with no town loaded near it has its rooms and lamps too. Per registry or room change, serial.
     /// </summary>
@@ -990,19 +995,65 @@ public sealed class SightMap
     /// </summary>
     void ReadSites(World world)
     {
-        var lights = new Dictionary<string, SiteLightsRead>(_siteLights.Count, StringComparer.Ordinal);
-        _siteSources.Clear();
-        foreach (var site in world.Buildings.All)
+        var registry = world.Buildings;
+        bool incremental = _siteChanges.Read(registry);
+        var sites = incremental ? _siteChanges.Sites : registry.All;
+        var lights = incremental ? _siteLights : new Dictionary<string, SiteLightsRead>(_siteLights.Count, StringComparer.Ordinal);
+
+        if (incremental) ForgetSources();
+        else _siteSources.Clear();
+
+        foreach (var site in sites)
         {
-            if (!site.Complete || site.Destroyed || site.LevelPlacement is not null) continue;
-            var read = lights[site.Id] = LightsOf(site);
-            if (read.Lights.Any(Lights)) _siteSources.Add((site, read.Lights));
+            if (!Standing(site)) continue;
+
+            var read = LightsOf(site, registry.OrderOf(site));
+            lights[site.Id] = read;
+            if (read.Lights.Any(Lights)) _siteSources.Add(read.Order, (site, read.Lights));
+
             ShowSiteRoom(site);
         }
 
-        _siteLights = lights;
-        var gone = _siteRooms.Where(e => e.Value.Live && !lights.ContainsKey(e.Key)).ToList();
-        foreach (var (id, room) in gone) SiteRoomCells(id, room, live: false);
+        // Hide rooms after allocating the new ones, keeping each site's place number even if it is later restored.
+        if (incremental)
+        {
+            foreach (string id in _siteChanges.Ids)
+            {
+                if (Standing(registry.Find(id))) continue;
+
+                lights.Remove(id);
+                HideSiteRoom(id);
+            }
+        }
+        else
+        {
+            foreach (string id in _siteLights.Keys)
+                if (!lights.ContainsKey(id)) HideSiteRoom(id);
+
+            _siteLights = lights;
+        }
+    }
+
+    /// <summary>
+    /// An existing town placement bought by a player keeps its town room and lamps.
+    /// </summary>
+    static bool Standing(Construction.BuildSite? site) => site is { Complete: true, Destroyed: false, LevelPlacement: null };
+
+    /// <summary>
+    /// A replacement may reuse an id at a different registry position. Keep the cached lights until we know if their inputs changed.
+    /// </summary>
+    void ForgetSources()
+    {
+        foreach (string id in _siteChanges.Ids)
+            if (_siteLights.TryGetValue(id, out var read)) _siteSources.Remove(read.Order);
+    }
+
+    /// <summary>
+    /// A removed or no longer standing player building loses its room.
+    /// </summary>
+    void HideSiteRoom(string id)
+    {
+        if (_siteRooms.TryGetValue(id, out var room) && room.Live) SiteRoomCells(id, room, live: false);
     }
 
     /// <summary>
@@ -1013,16 +1064,16 @@ public sealed class SightMap
     /// <summary>
     /// The lights of <paramref name="site"/>: those read before when it still is what they were read from.
     /// </summary>
-    SiteLightsRead LightsOf(Construction.BuildSite site)
+    SiteLightsRead LightsOf(Construction.BuildSite site, long order)
     {
         bool indoors = site.Parent is not null && !site.Outside;
         if (_siteLights.TryGetValue(site.Id, out var had)
             && (had.Record, had.Position, had.Rotation, had.Indoors) == (site.Record, site.Position, site.Rotation, indoors))
         {
-            return had;
+            return had with { Order = order };
         }
 
-        return new SiteLightsRead(site.Record, site.Position, site.Rotation, indoors, _source!.SiteLights(site));
+        return new SiteLightsRead(site.Record, site.Position, site.Rotation, indoors, _source!.SiteLights(site), order);
     }
 
     /// <summary>
@@ -1078,7 +1129,7 @@ public sealed class SightMap
     {
         _siteLamps.Clear();
         _siteCells.Clear();
-        foreach (var (site, lights) in _siteSources)
+        foreach (var (site, lights) in _siteSources.Values)
         {
             int room = RoomOfLamp(site);
             foreach (var placed in lights)

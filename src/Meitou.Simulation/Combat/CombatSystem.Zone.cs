@@ -289,7 +289,7 @@ public sealed partial class CombatSystem
             line.Progress = 0;
             line.Destroyed = true;
             world.EmitSound(SoundKind.WallBroken, attacker, line.Position);
-            world.Buildings.Changed();
+            world.Buildings.ChangedSite(line);
             return true;
         }
 

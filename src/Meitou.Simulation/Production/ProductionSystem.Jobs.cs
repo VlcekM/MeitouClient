@@ -1,4 +1,5 @@
 using System.Numerics;
+using System.Runtime.InteropServices;
 using Meitou.Data.Fcs;
 using Meitou.Data.Gameplay;
 using Meitou.Data.Gameplay.Ai;
@@ -42,12 +43,12 @@ public sealed partial class ProductionSystem
     /// Cached operator counts by site during an open <see cref="ProductionJobRound"/> (null outside a round), built once per look in
     /// <see cref="PrepareJobChecks"/> so worker checks avoid rescanning <see cref="ColdColumn.Operator"/> per job.
     /// </summary>
-    Dictionary<string, int>? _roundOperators;
+    OperatorCounts? _roundOperators;
 
     /// <summary>
-    /// Reused dictionary backing <see cref="_roundOperators"/> across look rounds.
+    /// Reused index backing <see cref="_roundOperators"/> across look rounds.
     /// </summary>
-    readonly Dictionary<string, int> _roundOperatorPool = new(StringComparer.Ordinal);
+    readonly OperatorCounts _roundOperatorPool = new();
 
     /// <summary>
     /// Gives each player character named a job of the order's type on its site (when the site exists); a type a code mod offers on buildings goes
@@ -711,47 +712,94 @@ public sealed partial class ProductionSystem
     /// </summary>
     void BuildRoundOperators(World world)
     {
-        var counts = _roundOperatorPool;
-        counts.Clear();
-        var table = world.Characters;
-        foreach (int i in table.Slots(ColdColumn.Operator))
-        {
-            ref readonly var n = ref table.Next[i];
-            if (!n.Alive || table.Cold(i) is not { } cold) continue;
-
-            string? s1 = cold.OperateSite is { } opSite && OnOperateTask(in n, cold, opSite, world.Machines.Find(opSite)) ? opSite : null;
-            string? s2 = null, s3 = null, s4 = null;
-            if (cold.Ai is { } mind)
-            {
-                if (mind.WorkPost is { } post) s2 = WorkSiteId(post);
-                if (mind.WorkOperate is { } op) s3 = WorkSiteId(op);
-                if (mind.PretendAt is { Kind: Meitou.Data.World.HomeSpotKind.Workstation, Piece: { } piece }
-                    && mind.Behaviour is Ai.AiBehaviour.Sit or Ai.AiBehaviour.Relax
-                    && (CharacterTask)n.Task == CharacterTask.Idle)
-                {
-                    s4 = TownWorkPrefix + piece;
-                }
-            }
-
-            if (s1 is not null) IncrementOperator(counts, s1);
-            if (s2 is not null && !string.Equals(s2, s1, StringComparison.Ordinal)) IncrementOperator(counts, s2);
-            if (s3 is not null && !string.Equals(s3, s1, StringComparison.Ordinal) && !string.Equals(s3, s2, StringComparison.Ordinal))
-                IncrementOperator(counts, s3);
-            if (s4 is not null && !string.Equals(s4, s1, StringComparison.Ordinal) && !string.Equals(s4, s2, StringComparison.Ordinal)
-                && !string.Equals(s4, s3, StringComparison.Ordinal))
-            {
-                IncrementOperator(counts, s4);
-            }
-        }
-
-        _roundOperators = counts;
+        _roundOperatorPool.Gather(world);
+        _roundOperators = _roundOperatorPool;
     }
 
     /// <summary>
-    /// Increments the operator count for <paramref name="site"/> in <paramref name="counts"/>.
+    /// Operators per site for a single read-only sweep. Keep town keys separate so an AI workstation or layout piece needs no prefixed string.
     /// </summary>
-    static void IncrementOperator(Dictionary<string, int> counts, string site) =>
-        counts[site] = counts.GetValueOrDefault(site) + 1;
+    internal sealed class OperatorCounts
+    {
+        /// <summary>
+        /// Player-built sites, indexed by site id.
+        /// </summary>
+        readonly Dictionary<string, (int Last, int Count)> _sites = new(StringComparer.Ordinal);
+
+        /// <summary>
+        /// Town workplaces and pieces, indexed by their unprefixed keys.
+        /// </summary>
+        readonly Dictionary<string, (int Last, int Count)> _town = new(StringComparer.Ordinal);
+
+        /// <summary>
+        /// Operators counted for a site, excluding the additional pretend users of training dummies, which are checked live.
+        /// </summary>
+        public int Count(string site)
+        {
+            if (!IsTownWork(site)) return _sites.GetValueOrDefault(site).Count;
+
+            var key = site.AsSpan(TownWorkPrefix.Length);
+            return _town.GetAlternateLookup<ReadOnlySpan<char>>().TryGetValue(key, out var entry) ? entry.Count : 0;
+        }
+
+        /// <summary>
+        /// Each character contributes once to every site it works, even when it also holds that site as an AI post.
+        /// </summary>
+        public void Gather(World world)
+        {
+            _sites.Clear();
+            _town.Clear();
+
+            var table = world.Characters;
+            foreach (int i in table.Slots(ColdColumn.Operator))
+            {
+                ref readonly var next = ref table.Next[i];
+                if (!next.Alive || table.Cold(i) is not { } cold) continue;
+
+                if (next.Task == (byte)CharacterTask.Operate && cold.OperateSite is { } site)
+                {
+                    var machine = world.Machines.Find(site);
+                    if (OnOperateTask(in next, cold, site, machine)) AddSite(i, site, machine);
+                }
+
+                if (cold.Ai is not { } mind) continue;
+
+                if (mind.WorkPost is { } post) AddWorkplace(i, post);
+                if (mind.WorkOperate is { } work && !ReferenceEquals(work, mind.WorkPost)) AddWorkplace(i, work);
+                if (PretendPiece(in next, cold) is { } piece) Add(_town, piece, i);
+            }
+        }
+
+        /// <summary>
+        /// Counts a work post or an AI's current workplace under the same id as <see cref="WorkSiteId"/>.
+        /// </summary>
+        void AddWorkplace(int slot, TownBuilding building)
+        {
+            if (building.RuntimeKey is { } site) AddSite(slot, site, null);
+            else Add(_town, building.Key, slot);
+        }
+
+        /// <summary>
+        /// Uses a machine's cached key when it has one. A workplace can be held before its machine exists.
+        /// </summary>
+        void AddSite(int slot, string site, Machine? machine)
+        {
+            if (IsTownWork(site)) Add(_town, machine?.Place ?? WorkplaceKey(site), slot);
+            else Add(_sites, site, slot);
+        }
+
+        /// <summary>
+        /// Within a single slot's turn, a second mention of the same key counts no extra operator.
+        /// </summary>
+        static void Add(Dictionary<string, (int Last, int Count)> counts, string key, int slot)
+        {
+            ref var entry = ref CollectionsMarshal.GetValueRefOrAddDefault(counts, key, out bool exists);
+            if (exists && entry.Last == slot) return;
+
+            entry.Last = slot;
+            entry.Count++;
+        }
+    }
 
     /// <summary>
     /// The training dummy's gain per second of the continuous entry (<b>Verified</b>, <c>UseableStuff</c> vfunc 0x4b0: <c>FUN_1408c64f0</c> with

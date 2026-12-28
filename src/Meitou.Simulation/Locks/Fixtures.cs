@@ -370,6 +370,12 @@ public sealed class Fixture
     /// The town site it was registered with, and the owner faction (a position in the data's factions; -1 none).
     /// </summary>
     public int Site { get; init; } = -1;
+
+    /// <summary>
+    /// The registration order of this fixture's building, stable when earlier buildings leave the registry.
+    /// </summary>
+    internal long BuildingOrder { get; set; }
+
     /// <summary>
     /// The owner faction (a position in the data's factions; -1 none; see <see cref="Site"/>).
     /// </summary>

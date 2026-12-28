@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices;
 using Meitou.Data.World;
 using Meitou.Simulation.Construction;
 using Meitou.Simulation.Locks;
@@ -46,14 +47,9 @@ sealed class IdleSeatPolicy : IHookHolder
     readonly HashSet<string> _modOperators = new(StringComparer.Ordinal);
 
     /// <summary>
-    /// Layout piece keys (<see cref="HomeSpot.Piece"/>) whose town machines are at <c>max operators</c> from explicit operators.
+    /// Explicit operator count and capacity per layout piece key (<see cref="HomeSpot.Piece"/>) during <see cref="StampOperators"/>.
     /// </summary>
-    readonly HashSet<string> _fullWorkstations = new(StringComparer.Ordinal);
-
-    /// <summary>
-    /// Scratch counter of explicit operators per <c>townwork:</c> site during <see cref="StampOperators"/>.
-    /// </summary>
-    readonly Dictionary<string, int> _workstationCounts = new(StringComparer.Ordinal);
+    readonly Dictionary<string, (int Count, int Capacity)> _workstations = new(StringComparer.Ordinal);
 
     /// <summary>
     /// Registers a system that implements the filter.
@@ -66,39 +62,39 @@ sealed class IdleSeatPolicy : IHookHolder
     public void HashFaults(ref StateHasher hash) => _hooks.HashFaults(ref hash);
 
     /// <summary>
-    /// Stamps operators once in the serial schedule, including those still walking to their site.
+    /// Stamps operators once in the serial schedule, including those still walking to their site. The AI can tally workers in this same pass.
     /// </summary>
-    internal void StampOperators(World world)
+    internal void StampOperators(World world, AiSystem? ai = null)
     {
         _operators.Clear();
         _modOperators.Clear();
-        _fullWorkstations.Clear();
+        _workstations.Clear();
+
         bool sharedSeats = world.Furniture.HasSharedSeats;
         if (world.Machines.Count == 0 && !sharedSeats) return;
 
-        _workstationCounts.Clear();
         var table = world.Characters;
         foreach (int i in table.Slots(ColdColumn.Operator))
         {
-            if (!table.Next[i].Alive || table.Next[i].Task != (byte)CharacterTask.Operate
-                || table.Cold(i) is not { OperateSite: { } site } cold)
-                continue;
+            ref readonly var next = ref table.Next[i];
+            if (!next.Alive || next.Task != (byte)CharacterTask.Operate) continue;
+            if (table.Cold(i) is not { OperateSite: { } site } cold) continue;
 
             _operators.Add(site);
             if (cold.Running is { } run && (int)run.Row >= SimulationExtensions.FirstModCode) _modOperators.Add(site);
             if (sharedSeats) world.Furniture.ReserveOperatorSeat(world, i, site);
 
-            if (Production.ProductionSystem.IsTownWork(site)
-                && Production.ProductionSystem.OnOperateTask(in table.Next[i], cold, site, world.Machines.Find(site)))
-            {
-                _workstationCounts[site] = _workstationCounts.GetValueOrDefault(site) + 1;
-            }
-        }
+            // A hauler filling inputs holds the seat but takes no working place.
+            var machine = world.Machines.Find(site);
+            if (!Production.ProductionSystem.OnOperateTask(in next, cold, site, machine)) continue;
 
-        foreach (var (site, count) in _workstationCounts)
-        {
-            int max = world.Machines.Find(site)?.Data.MaxOperators ?? 1;
-            if (count >= max) _fullWorkstations.Add(Production.ProductionSystem.WorkplaceKey(site));
+            string key = machine?.Place ?? Production.ProductionSystem.WorkplaceKey(site);
+            ai?.CountLiveJobWork(key);
+            if (!Production.ProductionSystem.IsTownWork(site)) continue;
+
+            ref var use = ref CollectionsMarshal.GetValueRefOrAddDefault(_workstations, key, out _);
+            use.Count++;
+            use.Capacity = machine?.Data.MaxOperators ?? 1;
         }
     }
 
@@ -121,7 +117,7 @@ sealed class IdleSeatPolicy : IHookHolder
     internal bool Allows(World world, CharacterId character, TownBuilding building, in HomeSpot spot)
     {
         if (spot.Kind == HomeSpotKind.Workstation)
-            return spot.Piece is not { } piece || _fullWorkstations.Count == 0 || !_fullWorkstations.Contains(piece);
+            return spot.Piece is not { } piece || !_workstations.TryGetValue(piece, out var use) || use.Count < use.Capacity;
         if (spot.Kind is not (HomeSpotKind.Chair or HomeSpotKind.ThroneSeat or HomeSpotKind.Training)) return true;
         bool sharedSeat = spot.Kind is HomeSpotKind.Chair or HomeSpotKind.ThroneSeat && world.Furniture.IsSharedSeat(spot.Record);
         if (building.RuntimeKey is { } key && !BuiltSeatFree(world, key, sharedSeat)) return false;

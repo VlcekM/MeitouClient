@@ -1,3 +1,4 @@
+using System.Numerics;
 using Meitou.Data.Gameplay.Ai;
 using Meitou.Simulation.Movement;
 using Meitou.Simulation.Player;
@@ -488,9 +489,9 @@ public sealed class DecisionSystem
     readonly List<int> _roundSlots = [];
 
     /// <summary>
-    /// One flag per awake slot, written in disjoint blocks before any job contributors run.
+    /// One bit per awake slot. Each worker returns one ordered block of candidates for the job contributors.
     /// </summary>
-    bool[] _roundEligible = [];
+    ulong[] _roundEligible = [];
     /// <summary>
     /// The job contributors whose look round is open (<see cref="BeginRounds"/> to <see cref="EndRounds"/>).
     /// </summary>
@@ -545,11 +546,14 @@ public sealed class DecisionSystem
         try
         {
             if (round) BeginRounds(world, every, awake);
+
+            // The input already contains only stepping, awake slots. Orders and jobs can have changed since the workers looked.
             foreach (int i in awake.Span)
             {
-                if (Stepping(world, i) is not { } cold) continue;
+                if (table.Cold(i) is not { } cold) continue;
                 if (Decides(cold) && Saving.OrderSave.Pending(cold)) Saving.OrderSave.Restore(world, i, cold);
                 if (!Concerns(cold)) continue;
+
                 bool asked = Asked(world, i, cold, every);
                 if (!asked && !Turn(world, i, cold, every)) continue;
 
@@ -606,25 +610,38 @@ public sealed class DecisionSystem
 
         if (_roundSources.Count == 0) return;
 
-        _roundSlots.Clear();
-        if (_roundEligible.Length < awake.Length) Array.Resize(ref _roundEligible, Math.Max(awake.Length, _roundEligible.Length * 2));
+        GatherTurns(world, every, awake);
+        foreach (var round in _roundSources) round.BeginLook(world, _roundSlots);
+    }
 
-        const int block = 64;
-        world.ParallelFor((awake.Length + block - 1) / block, parallelFrom: 2, job =>
+    /// <summary>
+    /// Compacts only the characters the look rounds may ask. The serial look still checks every awake character for off-turn requests.
+    /// </summary>
+    void GatherTurns(World world, int every, ReadOnlyMemory<int> awake)
+    {
+        int blocks = (awake.Length + ColumnBits.Word - 1) / ColumnBits.Word;
+        if (_roundEligible.Length < blocks) Array.Resize(ref _roundEligible, Math.Max(blocks, _roundEligible.Length * 2));
+
+        world.ParallelFor(blocks, parallelFrom: 2, job =>
         {
-            var slots = awake.Span;
-            int end = Math.Min((job + 1) * block, slots.Length);
-            for (int k = job * block; k < end; k++)
+            int start = job * ColumnBits.Word;
+            var slots = awake.Span.Slice(start, Math.Min(ColumnBits.Word, awake.Length - start));
+            ulong bits = 0;
+            for (int k = 0; k < slots.Length; k++)
             {
                 int i = slots[k];
-                _roundEligible[k] = world.ThinkTurn(i, every) && world.Characters.Cold(i) is { } cold && Concerns(cold);
+                if (world.ThinkTurn(i, every) && world.Characters.Cold(i) is { } cold && Concerns(cold)) bits |= 1UL << k;
             }
+
+            _roundEligible[job] = bits;
         });
 
-        for (int k = 0; k < awake.Length; k++)
-            if (_roundEligible[k]) _roundSlots.Add(awake.Span[k]);
-
-        foreach (var round in _roundSources) round.BeginLook(world, _roundSlots);
+        _roundSlots.Clear();
+        for (int job = 0; job < blocks; job++)
+        {
+            for (ulong bits = _roundEligible[job]; bits != 0; bits &= bits - 1)
+                _roundSlots.Add(awake.Span[job * ColumnBits.Word + BitOperations.TrailingZeroCount(bits)]);
+        }
     }
 
     /// <summary>
@@ -643,9 +660,9 @@ public sealed class DecisionSystem
     /// </summary>
     static bool Concerns(CharacterCold cold)
     {
-        if (!TakesOrders(cold)) return false;
+        if (!Decides(cold) && !Ai.OrderStep.Concerns(cold) && cold.Jobs.Count == 0) return false;
 
-        return Decides(cold) || Ai.OrderStep.Concerns(cold) || cold.Jobs.Count > 0;
+        return TakesOrders(cold);
     }
 
     /// <summary>
@@ -1222,7 +1239,7 @@ public sealed class DecisionSystem
                     if (!primaryUrgent && !AnyUrgent(extras, world, slot, k)) continue;
                 }
 
-                var check = Check(world, slot, cold, k, primaryUrgent, out var winner);
+                var check = Check(world, slot, cold, k, primary, extras, primaryUrgent, out var winner);
                 if (owner.Tracing)
                 {
                     string verdict = check.Can ? check.Running ? "runs" : "starts" : check.Why ?? "cannot run";
@@ -1257,6 +1274,18 @@ public sealed class DecisionSystem
             var primary = owner._jobs.GetValueOrDefault(type);
             var extras = owner._extraJobs.GetValueOrDefault(type);
             if (primary is null && extras is null) return DecisionCheck.No("no contributor");
+
+            return Check(world, slot, cold, k, primary, extras, primaryUrgent, out winner);
+        }
+
+        /// <summary>
+        /// Runs the checks with the contributors already resolved by the job list walk.
+        /// </summary>
+        DecisionCheck Check(World world, int slot, CharacterCold cold, int k, IJobSource? primary, List<IJobSource>? extras,
+            bool primaryUrgent, out IJobSource? winner)
+        {
+            winner = null;
+            var type = cold.Jobs[k].Type;
             if (!Production.PermaJobs.SwitchLets(world, cold, type)) return DecisionCheck.No("jobs switch off");
             if (!TaskStart.Eligible(world, cold, type)) return DecisionCheck.No("not in its repertoire");
             if (ListTests.JobSkipped(world, slot, cold.Jobs[k], out var why)) return DecisionCheck.No(why);

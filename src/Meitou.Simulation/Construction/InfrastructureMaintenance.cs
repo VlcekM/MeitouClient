@@ -258,7 +258,7 @@ sealed class InfrastructureMaintenance
                 site.Destroyed = false;
                 site.Ruined = false;
                 site.Complete = true;
-                world.Buildings.Changed();
+                world.Buildings.ChangedSite(site);
             }
             else
             {
@@ -305,7 +305,7 @@ sealed class InfrastructureMaintenance
         site.Complete = true;
         site.Destroyed = false;
         site.Ruined = false;
-        world.Buildings.Changed();
+        world.Buildings.ChangedSite(site);
     }
 
     /// <summary>

@@ -79,6 +79,11 @@ public sealed partial class FixtureRegistry
     readonly List<string> _buildings = [];
 
     /// <summary>
+    /// Fixture registration changes outside the player-building pass also have to be checked at the next structural revision.
+    /// </summary>
+    internal Construction.SiteJournal BuildingChanges { get; } = new();
+
+    /// <summary>
     /// The sites whose buildings are registered.
     /// </summary>
     readonly HashSet<int> _sites = [];
@@ -1328,8 +1333,10 @@ public sealed partial class FixtureRegistry
     {
         _byBuilding[building] = list;
         _buildings.Add(building);
+        BuildingChanges.Note(building);
         foreach (var f in list)
         {
+            f.BuildingOrder = IdsRevision;
             _all.Add(f);
             _byId[f.Id] = f;
         }
@@ -2000,6 +2007,7 @@ public sealed partial class FixtureRegistry
     {
         if (!_byBuilding.Remove(buildingInstance, out var list)) return;
         _buildings.Remove(buildingInstance);
+        BuildingChanges.Note(buildingInstance);
         RemoveSeats(world, buildingInstance);
         foreach (var f in list)
         {
