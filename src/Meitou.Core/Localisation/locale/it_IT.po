@@ -16698,3 +16698,27 @@ msgstr "Questo ticket è già stato risolto."
 msgctxt "admin"
 msgid "Could not save reply."
 msgstr "Impossibile salvare la risposta."
+
+msgid "Uninstall older versions"
+msgstr "Disinstalla le versioni precedenti"
+
+msgid "Keep the latest installed version."
+msgstr "Mantieni l'ultima versione installata."
+
+msgid "• Keep: {1}"
+msgstr "• Mantieni: {1}"
+
+msgid "• Versions to uninstall: {1}"
+msgstr "• Versioni da disinstallare: {1}"
+
+msgid "• Saves and settings stay."
+msgstr "• I salvataggi e le impostazioni verranno conservati."
+
+msgid "Installed versions changed. Try again."
+msgstr "Le versioni installate sono cambiate. Riprova."
+
+msgid "Uninstalling older versions..."
+msgstr "Disinstallazione delle versioni precedenti..."
+
+msgid "Uninstalled versions: {1}."
+msgstr "Versioni disinstallate: {1}."

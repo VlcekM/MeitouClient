@@ -16690,3 +16690,27 @@ msgstr "이 티켓은 이미 처리 완료되었습니다."
 msgctxt "admin"
 msgid "Could not save reply."
 msgstr "답변을 저장할 수 없습니다."
+
+msgid "Uninstall older versions"
+msgstr "이전 버전 제거"
+
+msgid "Keep the latest installed version."
+msgstr "설치된 최신 버전을 유지합니다."
+
+msgid "• Keep: {1}"
+msgstr "• {1}은 유지합니다"
+
+msgid "• Versions to uninstall: {1}"
+msgstr "• 제거할 버전 수: {1}"
+
+msgid "• Saves and settings stay."
+msgstr "• 저장 데이터와 설정은 유지됩니다."
+
+msgid "Installed versions changed. Try again."
+msgstr "설치된 버전이 변경되었습니다. 다시 시도하세요."
+
+msgid "Uninstalling older versions..."
+msgstr "이전 버전을 제거하는 중..."
+
+msgid "Uninstalled versions: {1}."
+msgstr "제거한 버전 수: {1}."

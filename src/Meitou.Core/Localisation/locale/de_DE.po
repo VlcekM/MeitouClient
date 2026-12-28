@@ -16699,3 +16699,27 @@ msgstr "Dieses Ticket wurde bereits erledigt."
 msgctxt "admin"
 msgid "Could not save reply."
 msgstr "Antwort konnte nicht gespeichert werden."
+
+msgid "Uninstall older versions"
+msgstr "Ältere Versionen deinstallieren"
+
+msgid "Keep the latest installed version."
+msgstr "Neueste installierte Version behalten."
+
+msgid "• Keep: {1}"
+msgstr "• Behalten: {1}"
+
+msgid "• Versions to uninstall: {1}"
+msgstr "• Zu deinstallierende Versionen: {1}"
+
+msgid "• Saves and settings stay."
+msgstr "• Spielstände und Einstellungen bleiben erhalten."
+
+msgid "Installed versions changed. Try again."
+msgstr "Die installierten Versionen haben sich geändert. Versuche es erneut."
+
+msgid "Uninstalling older versions..."
+msgstr "Ältere Versionen werden deinstalliert..."
+
+msgid "Uninstalled versions: {1}."
+msgstr "Deinstallierte Versionen: {1}."

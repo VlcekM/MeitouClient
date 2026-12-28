@@ -16706,3 +16706,27 @@ msgstr "Это обращение уже решено."
 msgctxt "admin"
 msgid "Could not save reply."
 msgstr "Не удалось сохранить ответ."
+
+msgid "Uninstall older versions"
+msgstr "Удалить старые версии"
+
+msgid "Keep the latest installed version."
+msgstr "Сохранить последнюю установленную версию."
+
+msgid "• Keep: {1}"
+msgstr "• Оставить: {1}"
+
+msgid "• Versions to uninstall: {1}"
+msgstr "• Количество удаляемых версий: {1}"
+
+msgid "• Saves and settings stay."
+msgstr "• Сохранения и настройки останутся."
+
+msgid "Installed versions changed. Try again."
+msgstr "Список установленных версий изменился. Повторите попытку."
+
+msgid "Uninstalling older versions..."
+msgstr "Удаление старых версий..."
+
+msgid "Uninstalled versions: {1}."
+msgstr "Удалено версий: {1}."

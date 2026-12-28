@@ -17488,3 +17488,27 @@ msgstr "此工单已解决。"
 msgctxt "admin"
 msgid "Could not save reply."
 msgstr "无法保存回复。"
+
+msgid "Uninstall older versions"
+msgstr "卸载旧版本"
+
+msgid "Keep the latest installed version."
+msgstr "保留已安装的最新版本。"
+
+msgid "• Keep: {1}"
+msgstr "• 保留：{1}"
+
+msgid "• Versions to uninstall: {1}"
+msgstr "• 要卸载的版本数：{1}"
+
+msgid "• Saves and settings stay."
+msgstr "• 存档和设置将保留。"
+
+msgid "Installed versions changed. Try again."
+msgstr "已安装的版本发生变化，请重试。"
+
+msgid "Uninstalling older versions..."
+msgstr "正在卸载旧版本..."
+
+msgid "Uninstalled versions: {1}."
+msgstr "已卸载版本数：{1}。"
