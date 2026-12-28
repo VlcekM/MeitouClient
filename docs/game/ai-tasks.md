@@ -1803,8 +1803,11 @@ passing false: the failed flag's handler `FUN_14050d080`, `underMeleeAttack` `FU
     to a post runs a move task; `Task_StandAtNode` starts within about 10 of the post, and a guard whose post is held goes Aimless about 25
     frames later, then takes 38 again after 0.0 to 0.08 h at the post nearest a new stranger. Holders keep a post for 0.1 to 0.6 h, the
     commitment, then go Aimless and choose again. Most of the squad keeps walking between posts, often 6 or 7 at one post at once.
+  - **Towns without door posts** (**Observed**, harness, 1.0.65, the Hive Village at -109295, 10387 in Vain, whose buildings have no doors;
+    midday and morning, 24 soldiers): 157 was never a soldier's goal, though `Guard town` lists it; they patrolled on 36.
   - Meitou: 157 holds a guard post of its town, or keeps the gate post a gate member held on 38, as findGuardNodeForTown keeps a current
-    node ([simulation](../simulation.md#ai)); 38 and 268 choose a guard post nobody stands on (for 38, with fewer than two free in the home,
+    node ([simulation](../simulation.md#ai)), and finds nothing when the town has no free one; 38 and 268
+    choose a guard post nobody stands on (for 38, with fewer than two free in the home,
     also one off its doors; falling back to a general node when every guard post is held) on the package cadence and keep it while the goal
     runs, and hold it once within the arrival reach of it while nobody else does; one that arrives at a held post loses it and its goal
     ends (`TownPlaceClaims.ClaimHomeGuardPosts`, `AiMind.HomeGuardHeld`,

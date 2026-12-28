@@ -966,8 +966,7 @@ sealed class TownPlaceClaims(PopulationData data)
     /// a town post or one of its home gate's (the original keeps a current target that is still a node, so a member switching from 38 keeps its gate
     /// post: <see cref="KeepsGatePost"/>), else reclaims a free post it already stands on or draws uniformly among its town's guard posts no one
     /// holds (as the original's draw over the town's nodes held by no one else). A member on another goal, outside 157's hours, or whose home spots
-    /// kept failing, lets its post go. None free: it holds none and stands where the home node goals stand (engine choice: the original's goal then
-    /// finds nothing).
+    /// kept failing, lets its post go. None free: it holds none and its goal finds nothing (<see cref="AiSystem.NodeGoalFindsNothing"/>).
     /// </summary>
     public void ClaimTownPosts(World world, Blackboard board, Squad squad, TownPlaceIndex places)
     {
@@ -1237,6 +1236,17 @@ sealed class TownPlaceClaims(PopulationData data)
         {
             if (building.Spots[i].Kind == kind && (taken is null || !taken.Contains(i))) return true;
         }
+
+        return false;
+    }
+
+    /// <summary>
+    /// Whether no one holds at least one of a town's <paramref name="posts"/>. Read-only in parallel think, as <see cref="HasFreeSpot"/>.
+    /// </summary>
+    public bool HasFreePost(IReadOnlyList<SeatClaim> posts)
+    {
+        for (int i = 0; i < posts.Count; i++)
+            if (!PostHeld(posts[i])) return true;
 
         return false;
     }

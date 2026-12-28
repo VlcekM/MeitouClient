@@ -1229,6 +1229,7 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
         if (mind.Goal is not { } current || !PlanContext.Stepped(current)) return;
         if (Displaced(world, slot, mind)
             || current.Task.Type is TaskType.StandAtGuardNodeHomebuilding or TaskType.StandAtGuardNodeHomebuildingIndoorsOnly
+                or TaskType.StandAtGuardNodeHometownOutside
             && (mind.HomeGuardPostLost || NodeGoalFindsNothing(mind, board, current.Task.Type)))
         {
             mind.HomeGuardPostLost = false;
@@ -3830,7 +3831,8 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
             return (mind.Squad.HomeCentre, true, null, null, false);
         }
 
-        // 157 Static town guard: the post of its town it holds (ClaimTownPosts).
+        // 157 Static town guard: the post of its town it holds (ClaimTownPosts). One that just took the goal has none until the next claims and
+        // makes for its home's nodes meanwhile (engine choice).
         if (type == TaskType.StandAtGuardNodeHometownOutside && !mind.HomeUnreachable && mind.TownPost is { Spot: var post })
             return (Flat(post.Position), true, post.Position.Y, post.Yaw, true);
 
@@ -3975,11 +3977,12 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
     /// Whether a node goal finds no node: the character has no home building, or its home has none of the goal's type (a guard post retries with
     /// general nodes, nothing else does; 38 / 268 also find none when every guard and general node of the home is held by others, so
     /// <c>FUN_14099e920</c> returns null and <c>FUN_14050f800</c> refuses the plan). A character whose home is out of reach keeps its post. 157
-    /// Static town guard is left out: it draws a post of any building of its town (<see cref="TownPlaceClaims.ClaimTownPosts"/>), not of its home.
+    /// Static town guard looks in its town, not its home (<see cref="TownGuardFindsNothing"/>).
     /// </summary>
     bool NodeGoalFindsNothing(AiMind mind, Blackboard board, TaskType type)
     {
-        if (!IsNodeGoal(type) || type == TaskType.StandAtGuardNodeHometownOutside || mind.HomeUnreachable) return false;
+        if (type == TaskType.StandAtGuardNodeHometownOutside) return TownGuardFindsNothing(mind, board);
+        if (!IsNodeGoal(type) || mind.HomeUnreachable) return false;
         if (board.Home is not { } home) return true;
         if (GuardsGatePost(board, type)) return mind.GatePost is null && board.GatePostsFree <= 0;
         if (type is TaskType.StandAtGuardNodeHomebuilding or TaskType.StandAtGuardNodeHomebuildingIndoorsOnly)
@@ -3988,6 +3991,15 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
         var kind = type == TaskType.StandAtShopkeeperNode ? HomeSpotKind.Shopkeeper : HomeSpotKind.General;
         return Pick(home, kind, 0) is null;
     }
+
+    /// <summary>
+    /// Whether 157 Static town guard finds no post (<c>FUN_14099f1a0</c>): the character holds none, of its town or of its home gate, and its town
+    /// has none free, as a town whose buildings have no doors (a Hive Village: its soldiers went home on 157 instead of patrolling, #4126).
+    /// </summary>
+    bool TownGuardFindsNothing(AiMind mind, Blackboard board) =>
+        mind.TownPost is null
+        && GateSpot(board, mind, TaskType.StandAtGuardNodeHometownOutside) is null
+        && !_claims.HasFreePost(_townPlaces.Of(board.HomeTown).Posts);
 
     /// <summary>
     /// The <paramref name="index"/>-th spot of a kind (null: any node, <see cref="HomeSpot.IsNode"/>, shopkeeper nodes left out with

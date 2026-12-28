@@ -220,31 +220,31 @@ public class AiTests
     #region Goal plans and schedules
 
     /// <summary>
-    /// #2498: Staying home (43) only scores active for members that claimed a piece of staying furniture in the home; seatless squadmates fall
-    /// through to patrolling/wandering instead of clumping idle at the building origin.
+    /// Three members of a squad at home in <see cref="WithHomes"/>'s house at noon, whose urgent goal is <paramref name="urgent"/> and whose other is
+    /// patrolling the town, after two seconds. The house has a chair with <paramref name="chair"/>, and <paramref name="doors"/> doors.
     /// </summary>
-    [Fact]
-    public void StayInHome_without_claimed_furniture_falls_through_to_patrol()
+    static SimWorld HomeSquad(TaskType urgent, out Squad squad, bool chair = false, int doors = 0)
     {
-        var stay = Task("106-t", TaskType.StayInHome, TaskPriority.Urgent);
+        var goal = Task("106-t", urgent, TaskPriority.Urgent);
         var pkg = Rec("200-t", FcsRecordType.AiPackage, "hive-test");
         pkg.References["Squad AI Goals"] = [Ref("106-t", 0, 0, 100), Ref("101-t", 0, 0, 100)];
         pkg.References["Leader AI Goals"] = [Ref("106-t", 0, 0, 100), Ref("101-t", 0, 0, 100)];
         var template = Rec("201-t", FcsRecordType.SquadTemplate, "hive-workers");
         template.References["AI packages"] = [Ref("200-t", 0)];
+        var building = Rec("b-house", FcsRecordType.Building, "House");
+        building.References["doors"] = [.. Enumerable.Range(0, doors).Select(i => Ref($"door{i}-t"))];
 
         var db = Database();
         var extra = new FcsFile();
-        extra.Records.AddRange([stay, pkg, template]);
-        db.Apply(extra, "stay-test.mod");
+        extra.Records.AddRange([goal, pkg, template, building]);
+        db.Apply(extra, "home-squad.mod");
 
-        var data = WithHomes(db, out _, out var house, chair: true);
-        var walk = new OpenGroundWalkability(Ground);
-        var ai = new AiSystem(data);
-        using var world = new SimWorld(new WorldSettings { Seed = 5, StartHours = 12, MinPartitionSize = 1 }, walk,
-            [new PlayerSystem(), ai, new MovementSystem(new PathService(walk, true))]);
+        var data = WithHomes(db, out _, out var house, chair: chair);
+        var walk = new DoorGround();
+        var world = new SimWorld(new WorldSettings { Seed = 5, StartHours = 12, MinPartitionSize = 1 }, walk,
+            [new PlayerSystem(), new AiSystem(data), new MovementSystem(new PathService(walk, true))]);
 
-        var squad = new Squad
+        squad = new Squad
         {
             Id = 1, TemplateId = template.StringId, Faction = data.FactionIndex("10-t"), Town = 0, HomeBuilding = house, Position = house.Position,
         };
@@ -259,17 +259,42 @@ public class AiTests
         world.Squads.Add(squad);
 
         world.RunTicks(60);
+        return world;
+    }
 
-        int staying = 0, patrolling = 0;
-        foreach (var id in squad.Members)
-        {
-            var goal = world.Characters.Cold(id.Slot)!.Ai?.Goal?.Task.Type;
-            if (goal == TaskType.StayInHome) staying++;
-            else if (goal == TaskType.PatrolTown) patrolling++;
-        }
+    /// <summary>
+    /// How many of <paramref name="squad"/>'s members have the goal <paramref name="type"/>.
+    /// </summary>
+    static int OnGoal(SimWorld world, Squad squad, TaskType type) =>
+        squad.Members.Count(id => world.Characters.Cold(id.Slot)!.Ai?.Goal?.Task.Type == type);
 
-        Assert.Equal(1, staying);
-        Assert.Equal(2, patrolling);
+    /// <summary>
+    /// #2498: Staying home (43) only scores active for members that claimed a piece of staying furniture in the home; seatless squadmates fall
+    /// through to patrolling/wandering instead of clumping idle at the building origin.
+    /// </summary>
+    [Fact]
+    public void StayInHome_without_claimed_furniture_falls_through_to_patrol()
+    {
+        using var world = HomeSquad(TaskType.StayInHome, out var squad, chair: true);
+
+        Assert.Equal(1, OnGoal(world, squad, TaskType.StayInHome));
+        Assert.Equal(2, OnGoal(world, squad, TaskType.PatrolTown));
+    }
+
+    /// <summary>
+    /// #4126: Static town guard (157) is only for members with a guard post of the town, two off each door: in a town without doors (a Hive
+    /// Village) everyone patrols instead of going home, and with one door the third guard does.
+    /// </summary>
+    [Theory]
+    [InlineData(0, 0)]
+    [InlineData(1, 2)]
+    public void Town_guards_without_a_free_post_patrol(int doors, int guarding)
+    {
+        using var world = HomeSquad(TaskType.StandAtGuardNodeHometownOutside, out var squad, doors: doors);
+
+        Assert.Equal(guarding, OnGoal(world, squad, TaskType.StandAtGuardNodeHometownOutside));
+        Assert.Equal(guarding, squad.Members.Count(id => world.Characters.Cold(id.Slot)!.Ai?.TownPost is not null));
+        Assert.Equal(3 - guarding, OnGoal(world, squad, TaskType.PatrolTown));
     }
 
     #endregion
