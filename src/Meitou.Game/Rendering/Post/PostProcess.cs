@@ -3043,7 +3043,7 @@ public sealed unsafe partial class PostProcess : IDisposable, IWorldPostChain
 
         var cmd = Segment();
         cmd.Barrier([new GpuDependency(Access.ColourTarget, Access.Sampled)]);
-        var stepSync = new GpuDependency(Access.StorageWrite, Access.Sampled | Access.StorageWrite);
+        var stepSync = new GpuDependency(Access.StorageWrite | Access.Sampled, Access.Sampled | Access.StorageWrite);
         cmd.BindPipeline(_giDenoisePipeline);
         var bindings = stackalloc GpuBinding[4];
         bindings[1] = GpuBinding.Sampled(1, new SampledTexture(Point(), _giLowNormal!.Texture.View()));

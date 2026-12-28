@@ -60,6 +60,7 @@ static class GiCacheShaders
         // Shared exponent, 9 bits a channel (as E5B9G9R9): a subset's or smoothed cell's light in one word.
         uint packLight(vec3 c)
         {
+            if (any(isnan(c)) || any(isinf(c))) return 0u;
             c = clamp(c, vec3(0.0), vec3(65408.0));
             float m = max(c.r, max(c.g, c.b));
             if (m < 1.0 / 16384.0) return 0u;
@@ -355,6 +356,7 @@ static class GiCacheShaders
             if (unseen > age)
             {
                 keys[slot] = 0u;
+                cells[slot].light = vec4(0.0);
                 cells[slot].normal.w = 0.0;
                 cells[slot].smoothRgb = 0u;
                 atomicAdd(control[4], 0xffffffffu);
@@ -639,6 +641,7 @@ static class GiCacheShaders
             """;
         string reduceLoop = subgroup32 ? $$"""
                     vec3 sampleLight = rayLight(world, dir, max(cacheReach.x, cacheReach.w * s), axis < 6, cacheReach.z / max(dot(n, dir), 0.2), overlay, n);
+                    if (any(isnan(sampleLight)) || any(isinf(sampleLight))) sampleLight = vec3(0.0);
                     vec3 sumLight = subgroupAdd(sampleLight);
                     if (i == 0u)
                     {
@@ -648,7 +651,8 @@ static class GiCacheShaders
                     }
                     mask |= 1u << k;
             """ : $$"""
-                    partial[i] = rayLight(world, dir, max(cacheReach.x, cacheReach.w * s), axis < 6, cacheReach.z / max(dot(n, dir), 0.2), overlay, n);
+                    vec3 sampleLight = rayLight(world, dir, max(cacheReach.x, cacheReach.w * s), axis < 6, cacheReach.z / max(dot(n, dir), 0.2), overlay, n);
+                    partial[i] = any(isnan(sampleLight)) || any(isinf(sampleLight)) ? vec3(0.0) : sampleLight;
                     barrier();
                     for (uint step = gl_WorkGroupSize.x / 2u; step > 0u; step >>= 1u)
                     {
@@ -883,18 +887,20 @@ static class GiCacheShaders
             vec3 total = vec3(0.0);
             for (uint k = 0u; k < RING; k++)
                 if ((mask & (1u << k)) != 0u) total += unpackLight(ring[slot * RING + k]);
-            float valid = float(bitCount(mask));
+            float valid = max(float(bitCount(mask)), 1.0);
             vec3 meanLight = total / valid;
+            if (any(isnan(meanLight)) || any(isinf(meanLight))) meanLight = vec3(0.0);
             // Smooth updates in linear light to damp Monte Carlo variance: brand-new or jump-cleared cells (cell.light.a == 0) snap immediately,
             // local resets damp raw 128-ray noise (0.70), global lighting jumps react quickly (0.75), mover-touching cells trace 2 subsets/frame
             // with 0.30 EMA, and static cells tracing every frame near a mover use 0.20 EMA to eliminate single-frame corner/crevice shimmer.
-            if (cell.light.a > 0.0)
+            if (cell.light.a > 0.0 && !(any(isnan(cell.light.rgb)) || any(isinf(cell.light.rgb))))
             {
                 bool nearMover = !touchingMover && vMoverCount.x > 0u && moverNear(point, s);
                 float ema = warming ? 0.70 : vFrame.z <= vFrame.w ? 0.75 : touchingMover ? 0.30 : nearMover ? 0.20 : 0.40;
                 meanLight = mix(giDecode(cell.light.rgb), meanLight, ema);
             }
-            cells[slot].light = vec4(giEncode(meanLight), valid / float(RING));
+            if (any(isnan(meanLight)) || any(isinf(meanLight))) meanLight = vec3(0.0);
+            cells[slot].light = vec4(giEncode(max(meanLight, vec3(0.0))), valid / float(RING));
             cells[slot].point = point;
             cells[slot].coord.w = level | (axis << 8) | (int(min(kept + 1.0, 64.0)) << 16);
             cells[slot].normal = vec4(normalSum, cellState(mask, quiet, (phase + 1u) & (RING - 1u)));
@@ -949,7 +955,7 @@ static class GiCacheShaders
             uint slot = touched[idx];
             if (slot >= CAPACITY || keys[slot] == 0u) return;
             vec4 selfLight = cells[slot].light;
-            if (selfLight.a <= 0.0) { cells[slot].smoothRgb = 0u; return; }
+            if (selfLight.a <= 0.0 || any(isnan(selfLight.rgb)) || any(isinf(selfLight.rgb))) { cells[slot].smoothRgb = 0u; return; }
 
             ivec4 selfCoord = cells[slot].coord;
             ivec3 coord = selfCoord.xyz;
@@ -973,7 +979,7 @@ static class GiCacheShaders
                 uint nSlot = cacheFind(nc, level, axis);
                 if (nSlot == NONE) continue;
                 vec4 nl = cells[nSlot].light;
-                if (nl.a <= 0.0) continue;
+                if (nl.a <= 0.0 || any(isnan(nl.rgb)) || any(isinf(nl.rgb))) continue;
                 vec3 np = cells[nSlot].point, nm = cells[nSlot].normal.xyz;
                 float plane = abs(dot(n0, np - p0));
                 if (plane > 0.35 * s) continue;
@@ -1032,6 +1038,7 @@ static class GiCacheShaders
                 Cell cell = cells[slot];
                 if (cell.light.a <= 0.0) continue;
                 vec3 rgb = cell.smoothRgb != 0u ? unpackLight(cell.smoothRgb) : cell.light.rgb;
+                if (any(isnan(rgb)) || any(isinf(rgb))) continue;
                 vec3 q = cell.point, m = cell.normal.xyz;
                 float facing = dot(m, m) > 1e-8 ? max(dot(n, normalize(m)), 0.0) : 0.0, f2 = facing * facing, f4 = f2 * f2;
                 float baseW = trilin * exp2(-abs(dot(n, q - p)) * invHalfS) * f4;
@@ -1098,6 +1105,11 @@ static class GiCacheShaders
                 int k = int((packed >> 1) & 3u);
                 ivec2 px = min(low * div + ivec2(k & 1, k >> 1) * (div - 1), ivec2(vSize.zw) - 1);
                 float z = depthAt(px);
+                if (z <= 0.0)
+                {
+                    imageStore(uOut, low, vec4(0.0));
+                    return;
+                }
                 vec2 oct = vec2(float((packed >> 5) & 8191u), float((packed >> 18) & 8191u)) / 8191.0 * 2.0 - 1.0;
                 n = giOctDir(oct);
                 p = positionAt(px, z) + n * 0.02;
@@ -1135,6 +1147,8 @@ static class GiCacheShaders
                 if (wTot > 1e-6)
                     result = vec4((gRgb * wG + fRgb * wF) / wTot, fade * clamp(wTot, 0.0, 1.0));
             }
+            if (any(isnan(result)) || any(isinf(result))) result = vec4(0.0);
+            result = vec4(clamp(result.rgb, vec3(0.0), vec3(65000.0)), clamp(result.a, 0.0, 1.0));
             imageStore(uOut, low, result);
         }
         """;
