@@ -16056,6 +16056,9 @@ msgstr "{2}人中 {1}番目"
 msgid "Server is full"
 msgstr "サーバーが満員です"
 
+msgid "Login queue is full"
+msgstr "ログイン待機列が満員です"
+
 msgid "The server is full. Waiting for a slot to open..."
 msgstr "サーバーが満員です。空き枠を待っています..."
 

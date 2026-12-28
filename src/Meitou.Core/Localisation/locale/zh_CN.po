@@ -16860,6 +16860,9 @@ msgstr "第 {1} 位，共 {2} 人"
 msgid "Server is full"
 msgstr "服务器已满"
 
+msgid "Login queue is full"
+msgstr "登录队列已满"
+
 msgid "The server is full. Waiting for a slot to open..."
 msgstr "服务器已满，正在等待空位..."
 

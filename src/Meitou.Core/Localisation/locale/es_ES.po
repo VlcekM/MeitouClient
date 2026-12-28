@@ -16064,6 +16064,9 @@ msgstr "Posición {1} de {2}"
 msgid "Server is full"
 msgstr "El servidor está lleno"
 
+msgid "Login queue is full"
+msgstr "La cola de inicio de sesión está llena"
+
 msgid "The server is full. Waiting for a slot to open..."
 msgstr "El servidor está lleno. Esperando a que se libere un espacio..."
 

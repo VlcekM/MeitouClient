@@ -16056,6 +16056,9 @@ msgstr "{2}명 중 {1}번째"
 msgid "Server is full"
 msgstr "서버가 가득 찼습니다"
 
+msgid "Login queue is full"
+msgstr "로그인 대기열이 가득 찼습니다"
+
 msgid "The server is full. Waiting for a slot to open..."
 msgstr "서버가 가득 찼습니다. 빈 자리를 기다리는 중..."
 

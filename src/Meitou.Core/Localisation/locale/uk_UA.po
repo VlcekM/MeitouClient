@@ -16060,6 +16060,9 @@ msgstr "Позиція {1} з {2}"
 msgid "Server is full"
 msgstr "Сервер переповнений"
 
+msgid "Login queue is full"
+msgstr "Черга входу переповнена"
+
 msgid "The server is full. Waiting for a slot to open..."
 msgstr "Сервер переповнений. Очікування вільного місця..."
 
