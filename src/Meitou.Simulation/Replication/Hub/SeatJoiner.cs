@@ -81,21 +81,30 @@ sealed class SeatJoiner(HubSettings settings, HubReplies replies, HubModeration 
     }
 
     /// <summary>
-    /// Admits queued clients in FIFO order at the configured (or load-reduced) join rate while capacity allows, and sends updated
-    /// <see cref="QueueStatus"/> messages to those still waiting.
+    /// Admits queued clients in FIFO order at the configured (or load-reduced) join rate while capacity allows (host and admins bypass immediately),
+    /// and sends updated <see cref="QueueStatus"/> messages to those still waiting.
     /// </summary>
     void StepQueue(World world, IReadOnlyList<HubClient> clients, bool overloaded)
     {
         _queued.Clear();
+        long now = 0;
         for (int i = 0; i < clients.Count; i++)
         {
             var c = clients[i];
-            if (c.Phase == ClientPhase.Queued && c.Connection.IsOpen) _queued.Add(c);
+            if (c.Phase != ClientPhase.Queued || !c.Connection.IsOpen) continue;
+            if (c.IsHost || c.IsAdmin)
+            {
+                if (now == 0) now = Stopwatch.GetTimestamp();
+                AdmitFromQueue(c, now);
+                continue;
+            }
+
+            _queued.Add(c);
         }
 
         if (_queued.Count == 0) return;
 
-        long now = Stopwatch.GetTimestamp();
+        if (now == 0) now = Stopwatch.GetTimestamp();
         // A fixed 15 Hz clock alone says nothing about spare time. The host still reports actual overload.
         bool shifted = world.Settings.Server?.FixedSlowshift != true && world.TickSeconds > world.Settings.TickSeconds;
         bool busy = overloaded || world.ReduceBackgroundWork || shifted;
@@ -122,9 +131,7 @@ sealed class SeatJoiner(HubSettings settings, HubReplies replies, HubModeration 
                 break;
             }
 
-            client.Phase = ClientPhase.Joining;
-            client.JoiningSince = now;
-            client.LastQueueSent = null;
+            AdmitFromQueue(client, now);
             _lastAdmitAt = now;
             firstWaiting++;
             if (interval > 0) break;
@@ -145,6 +152,16 @@ sealed class SeatJoiner(HubSettings settings, HubReplies replies, HubModeration 
                 replies.QueueStatus(client, status);
             }
         }
+    }
+
+    /// <summary>
+    /// Moves a queued client into <see cref="ClientPhase.Joining"/> and resets its join timer and queue notice state.
+    /// </summary>
+    static void AdmitFromQueue(HubClient client, long now)
+    {
+        client.Phase = ClientPhase.Joining;
+        client.JoiningSince = now;
+        client.LastQueueSent = null;
     }
 
     /// <summary>
@@ -192,7 +209,7 @@ sealed class SeatJoiner(HubSettings settings, HubReplies replies, HubModeration 
 
     /// <summary>
     /// Whether seating <paramref name="client"/> would go beyond <see cref="HubSettings.MaxPlayers"/>: the other players, seated or with their join
-    /// asked for, its own identity left out (a reconnect while its dropped connection lingers), already fill it. Never for the host.
+    /// asked for, its own identity left out (a reconnect while its dropped connection lingers), already fill it. Never for the host or an admin.
     /// </summary>
     bool Full(HubClient client, IReadOnlyList<HubClient> clients) => FullFor(client, client.MemberId, clients);
 
@@ -201,7 +218,7 @@ sealed class SeatJoiner(HubSettings settings, HubReplies replies, HubModeration 
     /// </summary>
     bool FullFor(HubClient client, string? memberId, IReadOnlyList<HubClient> clients)
     {
-        if (settings.MaxPlayers <= 0 || client.IsHost) return false;
+        if (settings.MaxPlayers <= 0 || client.IsHost || client.IsAdmin) return false;
 
         int players = clients
             .Where(c => c != client && c.MemberId != memberId && Counted(c))
