@@ -369,6 +369,13 @@ public sealed partial class FixtureRegistry
     public bool IsTakenOver(string building) => _properties.TryGetValue(building, out var p) && p.TakenOver;
 
     /// <summary>
+    /// Whether a code mod took the building from its residents: given to the player (<see cref="TakeOverBuilding"/>) or made a ruin
+    /// (<see cref="SetRuined"/>, condition 0). Its squads moved out to another house of their town, else to none
+    /// (<see cref="MoveResidentsOut"/>), and one that comes into the world later does too.
+    /// </summary>
+    internal bool IsLostToMod(string building) => IsTakenOver(building) || _conditions.Of(building) <= 0;
+
+    /// <summary>
     /// Whether a loaded save names the building as taken over (<see cref="TakenOverKey"/>).
     /// </summary>
     bool SavedTakenOver(string building) => Saved?.GetValueOrDefault(building)?.Bools.GetValueOrDefault(TakenOverKey) == true;

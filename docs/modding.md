@@ -2938,9 +2938,10 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
 - **Damaging town buildings** (engine API, not in the original; serial phases): `world.Fixtures.DamageBuilding(world, building, amount, attacker)`
   lowers a town building's condition (its key; 0 to 1 of whole, `Condition(building)`, 1 when none is kept) by `amount` for faction `attacker` (-1
   none); at 0 it becomes a ruin. `SetRuined(world, building, destroyed)` ruins one at once (condition 0) or stands a ruin up whole (a level-file
-  ruin too, and a house an earlier owner left half rebuilt), registered again with its doors, fixtures and item slots. The squads living in a ruin a mod makes move out as from a building the
-  player takes over (another house of their town for sale, never the ruin, else none), and a shop over its stock containers moves to their new
-  home's, else to a squad stock, keeping its fill count and restock time. A ruin goes as an override's does
+  ruin too, and a house an earlier owner left half rebuilt), registered again with its doors, fixtures and item slots. The squads living in a ruin a
+  mod makes move out as from a building the player takes over (another house of their town for sale, never a ruin, else none), and a shop over its
+  stock containers moves to their new home's, else to a squad stock, keeping its fill count and restock time; a squad away from the world then moves
+  out when it comes back, and a save keeps who moved out and where to. A ruin goes as an override's does
   ([buildings](game/buildings-production.md#ruined-by-residents): its doors, furniture and item slots with what they hold; drawn, pathed and lit
   as a ruin). `CanRuin(world, building)` says which they take: a building of a registered town that is not the player's and has a ruin (a
   `destroyed mesh`, or a wall gate); the calls return false, changing nothing, for any other, in a parallel phase, for a ruin (damage) or one
