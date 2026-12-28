@@ -1,6 +1,27 @@
 namespace Meitou.Simulation.Session;
 
 /// <summary>
+/// What runs a server's clock instead of the speed its players ask for (<see cref="ClockMode.Hold"/>).
+/// </summary>
+public enum ClockHold : byte
+{
+    /// <summary>
+    /// Nothing: the players' votes or an admin's forced speed, and any speed of one's own game.
+    /// </summary>
+    None,
+
+    /// <summary>
+    /// The server's operator set the speed, over every vote.
+    /// </summary>
+    Operator,
+
+    /// <summary>
+    /// The server's load keeps the clock under the speed asked for.
+    /// </summary>
+    Load,
+}
+
+/// <summary>
 /// What the host's clocks say besides the game hours the world counts itself (<see cref="World.ClockMode"/>): the speed, the pause, the loading hold,
 /// the speed buttons and the day's shape. An input of the world like <see cref="World.GameHours"/>: not hashed, not saved. The host sets it before
 /// each tick (<see cref="Of"/>) and keeps the same object while nothing in it moves.
@@ -31,6 +52,11 @@ public sealed record ClockMode
     /// The game is held while the zones round the camera load (<see cref="SimulationClock.LoadingHold"/>).
     /// </summary>
     public bool LoadingHold { get; init; }
+
+    /// <summary>
+    /// What runs the clock instead of the votes (<see cref="SimulationClock.Hold"/>).
+    /// </summary>
+    public ClockHold Hold { get; init; }
 
     /// <summary>
     /// The speed buttons' speeds (<see cref="SimulationClock.Speeds"/>).
@@ -80,6 +106,7 @@ public sealed record ClockMode
             LastSpeed = simulation.LastNonZeroSpeed,
             RequestedPause = simulation.RequestedPause,
             LoadingHold = simulation.LoadingHold,
+            Hold = simulation.Hold,
             Speeds = [.. simulation.Speeds],
             Sunrise = clock.Sunrise,
             Sunset = clock.Sunset,
@@ -92,7 +119,7 @@ public sealed record ClockMode
     /// </summary>
     static bool Matches(ClockMode mode, SimulationClock simulation, GameClock clock) =>
         mode.Speed == simulation.Speed && mode.LastSpeed == simulation.LastNonZeroSpeed && mode.RequestedPause == simulation.RequestedPause
-        && mode.LoadingHold == simulation.LoadingHold && mode.Speeds.SequenceEqual(simulation.Speeds)
+        && mode.LoadingHold == simulation.LoadingHold && mode.Hold == simulation.Hold && mode.Speeds.SequenceEqual(simulation.Speeds)
         && mode.Sunrise == clock.Sunrise && mode.Sunset == clock.Sunset && mode.DaysPerYear == clock.DaysPerYear;
 }
 

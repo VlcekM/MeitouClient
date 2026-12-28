@@ -8260,6 +8260,15 @@ msgstr "Запит від {1}"
 msgid "Speed forced by admin {1}"
 msgstr "Швидкість примусово задав адміністратор {1}"
 
+msgid "The server's owner has set the speed"
+msgstr "Швидкість задав власник сервера"
+
+msgid "The slowest speed asked for counts"
+msgstr "Враховується найповільніша з обраних швидкостей"
+
+msgid "The server is too busy to run faster than {1}x"
+msgstr "Сервер надто завантажений, щоб іти швидше за {1}x"
+
 msgid "Shift+click: force it for everyone (again to release)"
 msgstr "Shift+клік: примусово для всіх (ще раз, щоб відпустити)"
 

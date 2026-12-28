@@ -8276,6 +8276,15 @@ msgstr "Gewünscht von {1}"
 msgid "Speed forced by admin {1}"
 msgstr "Geschwindigkeit vom Admin {1} erzwungen"
 
+msgid "The server's owner has set the speed"
+msgstr "Der Betreiber des Servers hat die Geschwindigkeit festgelegt"
+
+msgid "The slowest speed asked for counts"
+msgstr "Es zählt die langsamste gewünschte Geschwindigkeit"
+
+msgid "The server is too busy to run faster than {1}x"
+msgstr "Der Server ist zu ausgelastet, um schneller als {1}x zu laufen"
+
 msgid "Shift+click: force it for everyone (again to release)"
 msgstr "Umschalt+Klick: für alle erzwingen (erneut zum Aufheben)"
 

@@ -44,6 +44,11 @@ sealed class LoadSpeedLimit
     bool _slowshift;
 
     /// <summary>
+    /// Whether the clock is held under the speed it was asked for.
+    /// </summary>
+    public bool Holds => _asked > 0;
+
+    /// <summary>
     /// The clock was set from outside (a vote, a pause, the operator): what it runs at now is what was asked, and is weighed at once.
     /// </summary>
     public void Forget() => (_asked, _held, _pending) = (0, 0, SettleSeconds);
