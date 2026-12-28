@@ -690,6 +690,8 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
         host.DebugMenu.Profiler?.Dispose();
         host.DebugMenu.Profiler = null;
         _profilerFace?.Dispose();
+        _worldSnapshot?.Dispose();
+        _worldSnapshot = null;
         _overlay?.Dispose();
         host.TitleScreen.DisposeTitleScene();   // its particles' buffers are this context's, released before it goes (as on Vulkan)
         // The shared world owns terrain (and its textures), sky, weather surfaces, particles, lamps, objects, foliage,
@@ -936,8 +938,8 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
     /// </summary>
     void StartPlayerSquad()
     {
-        // The saved key bindings feed the same settings dialog and camera/order input as Vulkan.
-        GameBoot.UseSavedBindings(host.Session.Bindings, host.Install, host.Config, host.Modding.KeyActions);
+        // The saved key bindings (with legacy key migrations) feed the same settings dialog and camera/order input as Vulkan.
+        host.BootHost.MigrateBindings();
         // The game's new-game shortcut: the player's squad in the simulation, which the world draw list then shows.
         if (start is not null && host.Population is not null)
         {
@@ -2933,6 +2935,11 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
     DebugOverlay? _profilerFace;
 
     /// <summary>
+    /// Clean world copy captured before <see cref="DrawOverlays"/> when a save screenshot or replay thumbnail is requested (made on first use).
+    /// </summary>
+    GpuTexture? _worldSnapshot;
+
+    /// <summary>
     /// The size <see cref="_profilerFace"/>'s glyphs are baked at.
     /// </summary>
     float _profilerFacePixels;
@@ -3141,6 +3148,8 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
         if (editorBarFrame is { } barFrame) host.CharacterEditor.Bar.EndEditorBar(barFrame, worldSize.X, worldSize.Y);
         host.Saves.ScreenshotCaptureAvailable = !_still;
         var shown = ShowPicture(picture);
+        // Capture the clean world before DrawOverlays paints HUD, Save Dialog, ReplayBar and cursor onto shown.
+        GpuTexture? worldSnapshot = host.Saves.SaveScreenshotRequested || host.Replays.ThumbnailRequested ? SnapshotWorld(shown) : null;
         // The feedback screenshot: the frame without the menus, the settings, the debug overlays and the pointer (FeedbackCapture).
         bool feedbackShot = host.FeedbackCapture.FeedbackShotRequested && _hud is not null && !_still;
         if (_hud is not null) _hud.FeedbackPanel.ShotWithoutMenus = feedbackShot;
@@ -3150,7 +3159,7 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
         _bench.FramePresented(_lastRecord);
         if (!_bench.Active) host.DebugMenu.Profiler?.EndFrame();
         TrimManagedHeap(now);
-        SavePictures(shown, feedbackShot);
+        SavePictures(shown, worldSnapshot, feedbackShot);
         if (!CaptureStill(shown)) return false;
         UpdateTitle(dt);
         double period = FramePeriod();
@@ -3969,9 +3978,29 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
     }
 
     /// <summary>
-    /// The pictures asked of this frame: the screenshot, the dev console's <c>studio shot</c> and the feedback shot.
+    /// Copies the clean world frame (<paramref name="source"/>, before overlays draw onto it) into <see cref="_worldSnapshot"/> for save and
+    /// replay thumbnails.
     /// </summary>
-    void SavePictures(GpuTexture backbuffer, bool feedbackShot)
+    GpuTexture SnapshotWorld(GpuTexture source)
+    {
+        if (_worldSnapshot is not { } snap || snap.Desc.Width != source.Desc.Width || snap.Desc.Height != source.Desc.Height)
+        {
+            _worldSnapshot?.Dispose();
+            _worldSnapshot = _ctx.CreateTexture(new TextureDesc(InternalFormat.Rgba8, source.Desc.Width, source.Desc.Height,
+                Use: TextureUse.TransferDst | TextureUse.Sampled, Name: "world snapshot"));
+        }
+
+        var cmd = (MetalCommandList)_ctx.BeginNative("world snapshot");
+        cmd.CopyTextureRegion(source, 0, _worldSnapshot, 0, new PixelRect(0, 0, (uint)source.Desc.Width, (uint)source.Desc.Height));
+        _ctx.EndNative(cmd);
+        return _worldSnapshot;
+    }
+
+    /// <summary>
+    /// The pictures asked of this frame: the screenshot, the dev console's <c>studio shot</c>, the feedback shot and clean-world save/replay
+    /// thumbnails.
+    /// </summary>
+    void SavePictures(GpuTexture backbuffer, GpuTexture? worldSnapshot, bool feedbackShot)
     {
         if (_shotFrame) SaveShot(backbuffer);
         if (host.CharacterEditor.TakeStudioShot() is { } studio) Capture(_ctx, studio.Picture, studio.Path);
@@ -3983,9 +4012,10 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
         }
         if (host.Saves.SaveScreenshotRequested || host.Replays.ThumbnailRequested)
         {
-            var worldPixels = OpaquePixels(_ctx, backbuffer);
-            if (host.Saves.SaveScreenshotRequested) host.Saves.CompleteSaveScreenshot(worldPixels, backbuffer.Desc.Width, backbuffer.Desc.Height);
-            if (host.Replays.ThumbnailRequested) host.Replays.CompleteThumbnail(worldPixels, backbuffer.Desc.Width, backbuffer.Desc.Height);
+            var world = worldSnapshot ?? backbuffer;
+            var worldPixels = OpaquePixels(_ctx, world);
+            if (host.Saves.SaveScreenshotRequested) host.Saves.CompleteSaveScreenshot(worldPixels, world.Desc.Width, world.Desc.Height);
+            if (host.Replays.ThumbnailRequested) host.Replays.CompleteThumbnail(worldPixels, world.Desc.Width, world.Desc.Height);
         }
     }
 

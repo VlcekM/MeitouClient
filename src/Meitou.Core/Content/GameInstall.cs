@@ -121,19 +121,52 @@ public sealed class GameInstall
 
     /// <summary>
     /// Steam workshop items of Kenshi (app 233860) in the same Steam library, if the install is a Steam one:
-    /// <c>steamapps/workshop/content/233860</c> next to <c>steamapps/common/&lt;install&gt;</c>. An install outside a Steam library on macOS (Kenshi
-    /// has no Mac build, so it is a copy) uses the macOS Steam client's own folder, where the client downloads the account's items
-    /// (<see cref="Steam.MacSteam.WorkshopContentDirectory"/>). Null when the folder does not exist.
+    /// <c>steamapps/workshop/content/233860</c> next to <c>steamapps/common/&lt;install&gt;</c>. On macOS, where Kenshi has no Mac build and
+    /// Workshop Sync downloads through the native macOS Steam client (<see cref="Steam.MacSteam.WorkshopContentDirectory"/>), an install outside a
+    /// Steam library — or inside a Wine/CrossOver bottle whose own workshop folder is missing or empty — falls back to the macOS Steam folder.
+    /// Null when neither folder exists.
     /// </summary>
     public string? WorkshopDirectory =>
-        WorkshopDirectoryPath is { } dir && Directory.Exists(dir) ? dir : null;
+        ResolveWorkshopDirectory(SteamAppsWorkshopDirectory, Steam.MacSteam.WorkshopContentDirectory);
 
     /// <summary>
     /// Where Steam keeps the Workshop items, including before the first download creates the directory.
     /// </summary>
-    internal string? WorkshopDirectoryPath => SteamAppsDirectory is { } steamapps
-        ? Path.Combine(steamapps, "workshop", "content", "233860")
-        : Steam.MacSteam.WorkshopContentDirectory;
+    internal string? WorkshopDirectoryPath => SteamAppsWorkshopDirectory ?? Steam.MacSteam.WorkshopContentDirectory;
+
+    /// <summary>
+    /// The Workshop content folder next to this install's <c>steamapps/common</c> folder, or null when outside a Steam library.
+    /// </summary>
+    string? SteamAppsWorkshopDirectory =>
+        SteamAppsDirectory is { } steamapps ? Path.Combine(steamapps, "workshop", "content", "233860") : null;
+
+    /// <summary>
+    /// Picks the active Workshop directory: <paramref name="steamAppsWorkshop"/> when it exists and (when a macOS Steam folder also exists)
+    /// contains at least one item subfolder; otherwise <paramref name="macSteamWorkshop"/> when it exists.
+    /// </summary>
+    internal static string? ResolveWorkshopDirectory(string? steamAppsWorkshop, string? macSteamWorkshop)
+    {
+        bool hasLocal = steamAppsWorkshop is not null && Directory.Exists(steamAppsWorkshop);
+        bool hasMac = macSteamWorkshop is not null && Directory.Exists(macSteamWorkshop);
+        if (hasLocal && (!hasMac || HasSubdirectories(steamAppsWorkshop!))) return steamAppsWorkshop;
+        if (hasMac) return macSteamWorkshop;
+        return null;
+    }
+
+    /// <summary>
+    /// Whether <paramref name="directory"/> contains at least one subfolder; false when unreadable.
+    /// </summary>
+    static bool HasSubdirectories(string directory)
+    {
+        try
+        {
+            return Directory.EnumerateDirectories(directory).Any();
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            return false;
+        }
+    }
 
     /// <summary>
     /// The Steam library's <c>steamapps</c> folder when the install sits in its <c>common</c> folder, else null.

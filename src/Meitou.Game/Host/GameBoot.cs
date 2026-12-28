@@ -431,7 +431,7 @@ sealed class GameBoot(GameHost host, NewGameStart? start) : IDisposable
     /// Takes the install's controls.cfg and the config's bindings, then moves those of older saved configs off the keys the game has since given
     /// to other actions.
     /// </summary>
-    void MigrateBindings()
+    internal void MigrateBindings()
     {
         var bindings = host.Session.Bindings;
         UseSavedBindings(bindings, host.Install, host.Config, host.Modding.KeyActions);

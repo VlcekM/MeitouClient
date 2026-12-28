@@ -96,7 +96,7 @@ static class MacSupport
     /// <summary>
     /// The 8 GB Metal budget preset is offered on 16 GB machines and larger; an unknown size stays conservative.
     /// </summary>
-    public static bool CanUseHighBudget => PhysicalMemoryBytes is 0 or >= 16UL << 30;
+    public static bool CanUseHighBudget => PhysicalMemoryBytes >= 16UL << 30;
 
     /// <summary>
     /// The command that installs MoltenVK and the Vulkan loader with Homebrew; shown and copied for the player, never run by the launcher.
