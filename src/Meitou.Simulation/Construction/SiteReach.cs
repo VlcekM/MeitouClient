@@ -89,6 +89,21 @@ public static class SiteReach
         && !world.Sight.NearRoomOfSite(site, at with { Y = site.Position.Y }, Locks.FixtureRegistry.StoreRoomMargin)
         && world.Walkability.InteriorNear(at, RoomFaceReach) is null;
 
+    /// <summary>
+    /// <see cref="ThroughWall(World, BuildSite, Vector3)"/> for a piece of a town house or camp, or a workplace, standing at
+    /// <paramref name="piece"/>: the building is the one whose room holds it (<see cref="Perception.SightMap.PlaceAt"/>, looked for just over its
+    /// origin, which can lie a hair under the floor); never for one outside any room, nor for a workplace whose own room that is
+    /// (<paramref name="self"/>, its building key): its walls are not round it, and its use node can stand outside.
+    /// </summary>
+    internal static bool ThroughWall(World world, Vector3 piece, Vector3 at, string? self = null)
+    {
+        var over = piece with { Y = piece.Y + RoomFloorTolerance };
+        return world.Sight.PlaceAt(over) is >= 0 and var room
+            && (self is null || world.Sight.PlaceKey(room) != self)
+            && !world.Sight.NearRoom(room, at with { Y = over.Y }, Locks.FixtureRegistry.StoreRoomMargin)
+            && world.Walkability.InteriorNear(at, RoomFaceReach) is null;
+    }
+
     #endregion
 
     #region Work spot

@@ -776,8 +776,7 @@ sealed class BuildingSync(GameHost host)
                 if (owners?.TryGetValue(b.Key, out var level) == true)
                 {
                     bool owned = ownedTown.Contains(b.Key) || player.Length > 0 && level.Owner == player;
-                    bool destroyed = host.TownChanges.ShownRuins.TryGetValue(b.Key, out var ruin) ? ruin.Destroyed
-                        : SavedLevelDestroyed(b.Key, level.Destroyed);
+                    bool destroyed = RuinShown(b.Key) ?? SavedLevelDestroyed(b.Key, level.Destroyed);
                     bool ownerNotReal = level.Owner is not { } owner || real is null || !real.Contains(owner);
                     snapHostsScratch.Add((b.Key, b.Record, b.Position, b.Rotation,
                         new Building.SnapHost(b.Key, level.Instance, true, owned, destroyed, ownerNotReal)));
@@ -886,16 +885,19 @@ sealed class BuildingSync(GameHost host)
         room.SurfaceUnder(at)?.Y ?? (room.InteriorTerrain ? host.ActiveGround(at.X, at.Z) : null);
 
     /// <summary>
-    /// Whether a level building is drawn as a ruin: a town's override, else the placement's own flag or its level state's (as the object renderer
-    /// reads them).
+    /// Whether a level building is drawn as a ruin: as the world has changed it (<see cref="RuinShown"/>), else the placement's own flag or its
+    /// level state's (as the object renderer reads them).
     /// </summary>
-    internal bool LevelDestroyed(BuildingPlacement placement)
-    {
-        if (host.TownChanges.ShownRuins.TryGetValue(placement.Key, out var ruin)) return ruin.Destroyed;
-        if (placement.DestroyedOverride is { } destroyed) return destroyed;
+    internal bool LevelDestroyed(BuildingPlacement placement) =>
+        RuinShown(placement.Key) ?? placement.DestroyedOverride ?? LevelState(placement)?.GetBool("destroyed") ?? false;
 
-        return LevelState(placement)?.GetBool("destroyed") ?? false;
-    }
+    /// <summary>
+    /// Whether the town house <paramref name="key"/> is a ruin as the world has changed it: by its player site (a ruin the player repaired stands),
+    /// else by <see cref="TownChanges.ShownRuins"/>; null when neither shows it, so it is as its save or the level data has it.
+    /// </summary>
+    bool? RuinShown(string key) =>
+        ShownBuildings.TryGetValue(key, out var site) && site.LevelPlacement is not null ? site.Destroyed
+            : host.TownChanges.ShownRuins.TryGetValue(key, out var ruin) ? ruin.Destroyed : null;
 
     /// <summary>
     /// A level building's state record (<see cref="BuildingPlacement.StateIn"/>), null while no world is loaded.
@@ -943,8 +945,7 @@ sealed class BuildingSync(GameHost host)
             var (town, owner) = info is { } t
                 ? (ShownTown(t.Town, t.Site), OwnerName(LiveOwnerOf(live, fixtures, placement.Key, own, t.Site, t.Owner), new FixtureTown(t.Site, -1)))
                 : (null, null);
-            bool destroyed = host.TownChanges.ShownRuins.TryGetValue(placement.Key, out var ruin) ? ruin.Destroyed
-                : placement.DestroyedOverride ?? state?.GetBool("destroyed") ?? false;
+            bool destroyed = RuinShown(placement.Key) ?? placement.DestroyedOverride ?? state?.GetBool("destroyed") ?? false;
             var pieces = destroyed || host.TownChanges.IsEmptied(placement.Key) ? null
                 : host.TownChanges.Drawn(placement.Key, own)?.Pieces;
             bool machine = own is not null && TownMachine(db, machines, own.BuildingId);
@@ -1145,7 +1146,7 @@ sealed class BuildingSync(GameHost host)
     Building.GhostFloor GhostFloorOf(InteriorVolume room, int floor)
     {
         if (ShownBuildings.TryGetValue(room.PlacementId, out var shown) && shown.LevelPlacement is null)
-            return new(room.PlacementId, room.Footprint, floor);
+            return new(room.PlacementId, room.Footprint, floor) { Destroyed = shown.Destroyed };
         if (LevelOwners()?.TryGetValue(room.PlacementId, out var level) != true)
             return new(room.PlacementId, room.Footprint, floor, room.PlacementId) { OwnerNotReal = true };
 
@@ -1153,8 +1154,7 @@ sealed class BuildingSync(GameHost host)
         bool owned = host.Session.CurrentSnapshot.OwnedTownBuildings.Contains(room.PlacementId) || player.Length > 0 && level.Owner == player;
         return new(room.PlacementId, room.Footprint, floor, level.Instance, owned)
         {
-            Destroyed = host.TownChanges.ShownRuins.TryGetValue(room.PlacementId, out var ruin) ? ruin.Destroyed
-                : SavedLevelDestroyed(room.PlacementId, level.Destroyed),
+            Destroyed = RuinShown(room.PlacementId) ?? SavedLevelDestroyed(room.PlacementId, level.Destroyed),
             OwnerNotReal = !IsRealFaction(level.Owner),
         };
     }

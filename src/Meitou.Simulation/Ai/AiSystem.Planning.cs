@@ -1081,17 +1081,10 @@ public sealed partial class AiSystem
         }
 
         /// <summary>
-        /// Whether the bound character is at its claimed pretended piece (a workstation or training dummy): within the piece's reach of its marker,
-        /// on the marker's floor, the reach <c>AiSystem.AtPiece</c> uses (docs/game/ai-tasks.md "Town goals").
+        /// Whether the bound character is at its claimed pretended piece (a workstation or training dummy): the test the act-out uses
+        /// (<see cref="ReachesPiece"/>, docs/game/ai-tasks.md "Town goals").
         /// </summary>
-        bool AtPretendedSeat(Data.World.HomeSpot piece)
-        {
-            var p = Me.Position;
-            var marker = _system._work.PieceMarkerOf(piece, p, _world.Walkability);
-            float reach = _system._work.PieceRangeOf(piece);
-            return MathF.Abs(p.Y - marker.Y) < Construction.SiteReach.HeightLimit(false, piece.Piece is not null)
-                && AtWork(in Me, marker, reach);
-        }
+        bool AtPretendedSeat(Data.World.HomeSpot piece) => _system.ReachesPiece(_world, in Me, piece);
 
         /// <summary>
         /// A spot as the act-out walks to it: one on a floor over a hole furniture cuts is at the nearest floor point (<see cref="GoToSpot"/>).

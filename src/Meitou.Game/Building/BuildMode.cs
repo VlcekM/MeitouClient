@@ -763,7 +763,7 @@ sealed class BuildMode(PlayerInterface player)
         var nextBoxes = Boxes(old.Building, position, rotation);
         int nextFloor = floor?.Floor ?? old.Floor;
         string? nextParent = floor?.Parent ?? old.Parent;
-        bool nextOutside = floor is not null ? !floor.Covered : old.Outside;
+        bool nextOutside = floor is not null ? floor.Outside : old.Outside;
         BuildQueue[index] = new QueuedGhost(old.Building, position, rotation, nextFloor, nextHull, nextParent, nextOutside)
         {
             Boxes = nextBoxes,
@@ -1995,9 +1995,9 @@ sealed class BuildMode(PlayerInterface player)
     string? GhostParent => Ghost?.On?.Parent ?? _ghostSnappedOn?.Parent;
 
     /// <summary>
-    /// Whether the held building sits outside a covered interior (open roof or exterior snap attachment).
+    /// Whether the held building sits outside a covered interior (<see cref="GhostFloor.Outside"/>, or an exterior snap attachment).
     /// </summary>
-    bool GhostOutside => Ghost is { } g && (g.On is { Covered: false } || (g.On is null && _ghostSnappedOn is not null));
+    bool GhostOutside => Ghost is { } g && (g.On is { Outside: true } || (g.On is null && _ghostSnappedOn is not null));
 
     /// <summary>
     /// The preview at the cursor and any wall pieces along the current line.
@@ -2777,12 +2777,13 @@ sealed class BuildMode(PlayerInterface player)
 
         // A tilted site's collision stands with its whole turn, as the original's shapes hang on the building's node: picked by it alone, the
         // upright prism around the footprint not holding it (#1334: a wall ramp placed at a slope).
-        if (bounds is not null && WorldPicking.Tilted(site.Rotation) && player.Picking.TiltedBuildingRayT(ray, site.Record, site.Position, site.Rotation) is { } t)
+        if (bounds is not null && WorldPicking.Tilted(site.Rotation)
+            && player.Picking.TiltedBuildingRayT(ray, site.Record, site.Position, site.Rotation, site.Destroyed) is { } t)
             return t;
 
         return bounds is { } footprint
             ? player.Picking.BuildingRayT(ray, footprint.Place(site.Position, yaw), footprint.YMin, footprint.YMax, site.Record, site.Position,
-                site.Position.Y, yaw)
+                site.Position.Y, yaw, site.Destroyed)
             : host.Placement.Plot(site.Record) is { } plot
                 ? WorldPicking.PlotT(ray, plot.Place(site.Position, yaw), terrain, site.Parent is null ? null : site.Position.Y)
                 : WorldPicking.RaySegment(ray.Origin, ray.Direction, site.Position, site.Position + new Vector3(0, 16, 0), 12);

@@ -1718,14 +1718,15 @@ public sealed partial class ProductionSystem
     /// nearest loose item of it (<see cref="LooseSource.Nearest"/> from <paramref name="at"/>), while a unit fits the hauler's main grid (row 92
     /// Collecting resource needs state 82, room for it). Engine choices: an item another faction owns is never picked up, so a hauler steals
     /// nothing (the ownership test alone lets one in a player town take such an item, which marks it stolen); a storage for one kind of gear
-    /// (<see cref="MachineData.HaulsAnyOfType"/>) takes the nearest loose item of its type; any other storage with no <c>limit inventory</c>
-    /// wants nothing from the ground.
+    /// (<see cref="MachineData.HaulsAnyOfType"/>) takes the nearest loose item of its type, but no backpack somebody put down with things in it; any
+    /// other storage with no <c>limit inventory</c> wants nothing from the ground.
     /// </summary>
     GroundItem? LooseFor(World world, CharacterCold cold, Vector3 at, Machine store)
     {
         if (store.Storage is not { } grid || store.Closed || cold.Inventory is not { } inv) return null;
         if (store.Data.IsFurnace || store.Data.HaulsAnyOfType)
-            return LooseSource.Nearest(world, _towns, cold, at, g => StoresLoose(store, g.Item) && Fits(inv, g.Item), ownOnly: true);
+            return LooseSource.Nearest(world, _towns, cold, at,
+                g => g.Item.Contents is not { Items.Count: > 0 } && StoresLoose(store, g.Item) && Fits(inv, g.Item), ownOnly: true);
 
         foreach (string record in store.Data.StorageLimit)
         {
@@ -1740,10 +1741,10 @@ public sealed partial class ProductionSystem
     /// <summary>
     /// A loose item on the ground the storage takes and has room for. Its section is not asked: a loose item keeps the one it was saved or dropped
     /// with (<b>Observed</b>, the owner's save: an item spawned on the ground has an empty section; one taken off the body keeps its equipment
-    /// section), and picking it up puts it in <c>main</c>.
+    /// section), and picking it up puts it in <c>main</c>. A backpack goes with what it holds, as in <see cref="Accepted"/>.
     /// </summary>
     static bool StoresLoose(Machine store, Items.ItemInstance item) =>
-        !item.LockedOn && item.Contents is null && !store.Closed
+        !item.LockedOn && !store.Closed
             && (store.Data.IsFurnace ? item.ItemFunction == SeveredLimbFunction : store.Data.Accepts(item.Record, item.Type))
             && store.Storage is { } grid && Fits(grid, item);
 
@@ -1753,10 +1754,12 @@ public sealed partial class ProductionSystem
     internal static bool Stores(Machine store, Items.ItemInstance item) => Accepted(store, item) && store.Storage is { } grid && Fits(grid, item);
 
     /// <summary>
-    /// A loose stack (not the character's own kit) the storage takes, room aside.
+    /// A loose stack (not the character's own kit) the storage takes, room aside. A backpack in the main grid goes whole with what it holds: the
+    /// original's movers (<see cref="MachineData.Accepts(FcsRecordType, IReadOnlyList{string}, string, FcsRecordType)"/>) never ask for the contents
+    /// (<c>FUN_140340f10</c> the record, <c>FUN_140343780</c> the record type and the worn flag; <b>Verified</b>).
     /// </summary>
     static bool Accepted(Machine store, Items.ItemInstance item) =>
-        IsLoose(item) && !store.Closed
+        InGrid(item) && !store.Closed
             && (store.Data.IsFurnace ? item.ItemFunction == SeveredLimbFunction : store.Data.Accepts(item.Record, item.Type));
 
     /// <summary>
@@ -1777,9 +1780,8 @@ public sealed partial class ProductionSystem
     /// limb stays on.
     /// </summary>
     internal static bool MovesLoot(Items.ItemInstance item, bool general, FcsRecordType type) =>
-        !item.LockedOn
-            && (InventoryCommands.IsGridSection(item.Section) || (general ? !InventoryCommands.IsLimbSection(item.Section)
-                : type == FcsRecordType.Weapon && item.Section == "back"));
+        InGrid(item)
+            || !item.LockedOn && (general ? !InventoryCommands.IsLimbSection(item.Section) : type == FcsRecordType.Weapon && item.Section == "back");
 
     /// <summary>
     /// The record the storage filters are asked about for a ditch trip: the one every ditchable item shares, else null; none without a filter.

@@ -2178,10 +2178,19 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
 
     /// <summary>
     /// A worker is at its workplace: within the building's work range of its marker from where the worker stands (<see cref="WorkMarker"/>,
-    /// <see cref="AtWork"/>).
+    /// <see cref="AtWork"/>), no wall between (<see cref="BehindWall"/>).
     /// </summary>
     internal bool AtWorkplace(World world, in CharacterHot n, TownBuilding b) =>
-        AtWork(in n, WorkMarker(world, b, n.Position), WorkRangeOf(b));
+        AtWork(in n, WorkMarker(world, b, n.Position), WorkRangeOf(b)) && !BehindWall(world, b, n.Position);
+
+    /// <summary>
+    /// Whether the wall of the house workplace <paramref name="b"/> stands in is between it and a worker at <paramref name="at"/>
+    /// (<see cref="Construction.SiteReach.ThroughWall(World, Construction.BuildSite, Vector3)"/>; an outpost's machine by its site).
+    /// </summary>
+    static bool BehindWall(World world, TownBuilding b, Vector3 at) =>
+        b.RuntimeKey is { } id && world.Buildings.Find(id) is { } site
+            ? Construction.SiteReach.ThroughWall(world, site, at)
+            : Construction.SiteReach.ThroughWall(world, b.Position, at, b.Key);
 
     /// <summary>
     /// A worker is within <paramref name="reach"/> of <paramref name="point"/>, or twice that once it has stopped (the original's arrival doubles
@@ -2194,6 +2203,16 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
         bool stopped = n.Velocity.X * n.Velocity.X + n.Velocity.Z * n.Velocity.Z <= 1;
         float r = stopped ? 2 * reach : reach;
         return dx * dx + dz * dz <= r * r;
+    }
+
+    /// <summary>
+    /// Whether a worker walking or standing is so near <paramref name="point"/> that it could work from there (<see cref="AtWork"/> at a standstill):
+    /// the wall between is asked for only then, not on the way across the town.
+    /// </summary>
+    static bool NearWork(in CharacterHot n, Vector3 point, float reach)
+    {
+        float dx = n.Position.X - point.X, dz = n.Position.Z - point.Z;
+        return dx * dx + dz * dz <= 4 * reach * reach;
     }
 
     /// <summary>
@@ -3477,6 +3496,12 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
 
         // It walks to the building's use node nearest it, and its reach is measured from there (getPositionMarker).
         var marker = aimed is null ? workAt : WorkMarker(world, aimed, n.Position);
+        if (aimed is not null && NearWork(in n, marker, mind.WorkRange) && BehindWall(world, aimed, n.Position))
+        {
+            GoRoundTo(world, slot, mind, marker, GiveUp.Target);
+            return;
+        }
+
         if (!ArrivedAtWork(in n, mind, marker) && !GoToSpot(world, slot, mind, Flat(marker), GiveUp.Target, SpeedMode.Walk, mind.WorkRange))
             return;
 
@@ -3749,18 +3774,23 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
     /// Walks to a workstation or training dummy it pretend-operates; true once there, then facing it. Row 221 runs <c>Task_OperateMachine</c> as 87
     /// does, so it stands as a town worker at a workplace (docs/game/buildings-production.md "Work distance"): it walks to the piece's use node
     /// nearest it (the piece's origin without one) and is there within the functionality's <c>use range</c> of it, twice that once stopped, at the
-    /// piece's height; not on the origin, where it stood in a campfire (#1151).
+    /// piece's height and with no wall between (<see cref="ReachesPiece"/>); not on the origin, where it stood in a campfire (#1151).
     /// </summary>
     bool AtPiece(World world, int slot, AiMind mind, HomeSpot piece)
     {
         ref var n = ref world.Characters.Next[slot];
-        var marker = _work.PieceMarkerOf(piece, n.Position, world.Walkability);
-        float reach = _work.PieceRangeOf(piece);
-        bool level = MathF.Abs(n.Position.Y - marker.Y) < Construction.SiteReach.HeightLimit(false, piece.Piece is not null);
+        if (!ReachesPiece(world, in n, piece))
+        {
+            var marker = _work.PieceMarkerOf(piece, n.Position, world.Walkability);
+            float reach = _work.PieceRangeOf(piece);
+            if (NearWork(in n, marker, reach) && Construction.SiteReach.ThroughWall(world, piece.Position, n.Position))
+            {
+                GoRoundTo(world, slot, mind, marker, GiveUp.Seat);
+                return false;
+            }
 
-        bool there = level && AtWork(in n, marker, reach)
-            || GoToSpot(world, slot, mind, Flat(marker), GiveUp.Seat, SpeedMode.Walk, reach, marker.Y, reach);
-        if (!there) return false;
+            if (!GoToSpot(world, slot, mind, Flat(marker), GiveUp.Seat, SpeedMode.Walk, reach, marker.Y, reach)) return false;
+        }
 
         mind.Walking = false;
         mind.FailedWalks = 0;
@@ -3768,6 +3798,26 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
         if (face.X * face.X + face.Z * face.Z > 1e-4f) n.Yaw = StrictMathF.Atan2(face.X, face.Z);
         return true;
     }
+
+    /// <summary>
+    /// Whether a character is where it pretend-operates <paramref name="piece"/> from: within the piece's reach of its marker (<see cref="AtWork"/>),
+    /// at the piece's height, and not outside the wall of the house it stands in
+    /// (<see cref="Construction.SiteReach.ThroughWall(World, Vector3, Vector3)"/>).
+    /// </summary>
+    bool ReachesPiece(World world, in CharacterHot n, HomeSpot piece)
+    {
+        var marker = _work.PieceMarkerOf(piece, n.Position, world.Walkability);
+        return MathF.Abs(n.Position.Y - marker.Y) < Construction.SiteReach.HeightLimit(false, piece.Piece is not null)
+            && AtWork(in n, marker, _work.PieceRangeOf(piece))
+            && !Construction.SiteReach.ThroughWall(world, piece.Position, n.Position);
+    }
+
+    /// <summary>
+    /// Walks a worker outside a house's wall to <paramref name="marker"/> inside, onto the spot itself: a walk that may end anywhere within the
+    /// work reach would end at the wall. One that ended short of the spot counts as failed (<see cref="GoToSpot"/>).
+    /// </summary>
+    void GoRoundTo(World world, int slot, AiMind mind, Vector3 marker, GiveUp giveUp) =>
+        GoToSpot(world, slot, mind, Flat(marker), giveUp, SpeedMode.Walk, height: marker.Y, reach: MovementSystem.SpotArrive);
 
     /// <summary>
     /// A turret guard: runs to the gun of the turret its squad claimed for it, facing its way; without one it stands. The move-task start

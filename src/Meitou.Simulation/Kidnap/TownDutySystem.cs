@@ -1610,13 +1610,13 @@ public sealed class TownDutySystem(PopulationData data, PopulationSystem populat
     }
 
     /// <summary>
-    /// Whether a container's record takes <paramref name="item"/> at all: it is a store, the item lies loose in a carrier's grid, and its type and
-    /// the store's list allow it.
+    /// Whether a container's record takes <paramref name="item"/> at all: it is a store, the item lies in a carrier's grid
+    /// (<see cref="ProductionSystem.InGrid"/>), and its type and the store's list allow it.
     /// </summary>
     bool Accepts(Fixture f, ItemInstance item)
     {
         var facts = StorageOf(f);
-        return facts.Storage && f.Contents is not null && ProductionSystem.IsLoose(item) && facts.Lists(item);
+        return facts.Storage && f.Contents is not null && ProductionSystem.InGrid(item) && facts.Lists(item);
     }
 
     /// <summary>
@@ -1657,9 +1657,9 @@ public sealed class TownDutySystem(PopulationData data, PopulationSystem populat
         loot ? ProductionSystem.StoresLoot(m, item) : m.Data.IsStorageBuilding && ProductionSystem.Stores(m, item);
 
     /// <summary>
-    /// A container takes a loose stack (<c>StorageBuilding</c> slot 0x4a0, <c>FUN_1402988c0</c>, <b>Observed</b>): the item's type is the container's
-    /// <c>itemtype limit</c> and, when it has a <c>limit inventory</c> list, the item is in it, and there is room (a stack of it with space, or a
-    /// free cell). Same test as <see cref="Production.ProductionSystem.Stores"/> for a machine; a building shop's stock containers hold its goods, so
+    /// A container takes a loose stack (<c>StorageBuilding</c> slot 0x4a0, <c>FUN_1402988c0</c>, <b>Observed</b>): its <c>itemtype limit</c> and
+    /// <c>limit inventory</c> list allow the item (<see cref="StorageFacts.Lists"/>) and there is room (a stack of it with space, or a free cell).
+    /// Same test as <see cref="Production.ProductionSystem.Stores"/> for a machine; a building shop's stock containers hold its goods, so
     /// what goes into one is for sale. Never a function 13 store: the finders that ask it (the storage pick <c>FUN_14059acd0</c>, the ditch finder
     /// <c>FUN_1405a59a0</c>, the fetch count <c>FUN_140356db0</c>) cast each building through vfunc <c>0x2f8</c>, null for a plain
     /// <c>UseableStuff</c> (<c>FUN_1402adb10</c>, <b>Verified</b>), so a Secure Wooden Chest or a barrel is no candidate.
@@ -2752,7 +2752,8 @@ public sealed class TownDutySystem(PopulationData data, PopulationSystem populat
 readonly record struct StorageFacts(bool Storage, bool General, Data.Fcs.FcsRecordType Type, string[] Limit)
 {
     /// <summary>
-    /// Whether <paramref name="item"/> is of the store's type and, when the store has a list, on it.
+    /// Whether the store takes <paramref name="item"/> by its type and list, as a player's storage does
+    /// (<see cref="Data.Gameplay.Construction.MachineData.Accepts(Data.Fcs.FcsRecordType, IReadOnlyList{string}, string, Data.Fcs.FcsRecordType)"/>).
     /// </summary>
-    public bool Lists(ItemInstance item) => item.Type == Type && (Limit.Length == 0 || Array.IndexOf(Limit, item.Record) >= 0);
+    public bool Lists(ItemInstance item) => Data.Gameplay.Construction.MachineData.Accepts(Type, Limit, item.Record, item.Type);
 }

@@ -1010,7 +1010,9 @@ has an override world state (its lists are then replaced) or `0-buildinglist` ho
   saves); its `internalbuildings-<k>` handles may name objects that are gone, their slots kept in the slot list
   ([ruins](../game/buildings-production.md#ruined-by-residents)). Meitou (`Saving/RuinSave`): a capture removes each entry inside a town building the
   world holds as a ruin, writes `destroyed` and is no human faction's, with its GAMESTATE_BUILDING and listed INVENTORY_STATE and items; the
-  handles and slots stay. **Observed** (headless): an unchanged capture of two original games or four Meitou-written saves removes none; the Stack's Power Station shack set destroyed removes its 7 entries,
+  handles and slots stay. A piece the player placed in such a ruin is a site of the world, not the house's furniture, and stays (engine reading:
+  the original lets one be placed there, and no original save with one was seen).
+  **Observed** (headless): an unchanged capture of two original games or four Meitou-written saves removes none; the Stack's Power Station shack set destroyed removes its 7 entries,
   Battery Bank `10406-zone20.28-INGAME` among them, the Stationhouse its 170 with 46 inventory and item records. Every saved ruin state
   without `serialised interior` (a zone file Meitou made) gets it as 1, as the original's ruins all have it: without it the factory would
   make a ruin's interior from its layout name. A house a town override reset that stands with an interior layout placing objects, and has no

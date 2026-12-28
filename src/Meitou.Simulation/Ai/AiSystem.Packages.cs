@@ -1053,7 +1053,7 @@ public sealed partial class AiSystem
         }
 
         return world.Buildings.All
-            .Where(b => b.Complete && b.Town == t.PlayerTown)
+            .Where(b => b.Complete && Construction.TownLookup.MemberKey(world.Buildings, b) == t.PlayerTown)
             .Select(static b => b.Position);
     }
 
@@ -1105,7 +1105,8 @@ public sealed partial class AiSystem
     {
         if (town.Site >= 0) return f.Site == town.Site;
 
-        return world.Buildings.Find(f.Building) is { Complete: true } site && site.Town == town.PlayerTown;
+        return world.Buildings.Find(f.Building) is { Complete: true } site
+            && Construction.TownLookup.MemberKey(world.Buildings, site) == town.PlayerTown;
     }
 
     /// <summary>

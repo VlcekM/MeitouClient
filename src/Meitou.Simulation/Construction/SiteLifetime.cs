@@ -56,7 +56,7 @@ static class SiteLifetime
     /// Whether <paramref name="site"/> is a standalone camp item or one-off furniture piece outside any building and outside any outpost.
     /// </summary>
     internal static bool IsOneOffFurniture(BuildSite site, BuildingBuildData? data) =>
-        site.Parent is null
+        site.Container is null
         && site.WallParent is null
         && site.Town == 0
         && IsExpiringKind(data, site.Record);

@@ -73,22 +73,35 @@ public static class TownLookup
         !town.Twin && !world.Buildings.IsTownHibernated(town.Number);
 
     /// <summary>
-    /// The town a building belongs to: its <see cref="BuildSite.Town"/> while that outpost exists; a building of the level data without one is
-    /// <see cref="LevelOwned"/> (its level town's, by its saved handle in the original), and so is a building whose saved handle names a live town that
-    /// is no player outpost (<see cref="BuildSite.ForeignTown"/>: a level town or NO_TOWN); any other building (a handle that is null or dangling, as
-    /// after an overlapping outpost was removed on load) takes the nearest town (<see cref="NearestKey"/>).
+    /// The town a building belongs to: its outpost (<see cref="MemberKey"/>: its own, else its root building's, as furniture and mounted turrets
+    /// can be saved without one) while that exists; a building of the level data without one is <see cref="LevelOwned"/> (its level town's, by its
+    /// saved handle in the original), and so is one whose saved handle names a live town that is no player outpost
+    /// (<see cref="BuildSite.ForeignTown"/>: a level town or NO_TOWN), its root's counting as its own; any other building (a handle that is null or
+    /// dangling, as after an overlapping outpost was removed on load) takes the town nearest its root (<see cref="NearestKey"/>).
     /// </summary>
     public static int KeyOf(World world, BuildSite site)
     {
         if (site.Town != 0 && world.Buildings.FindTown(site.Town) is not null) return site.Town;
 
-        return site.LevelPlacement is not null || site.ForeignTown is not null ? LevelOwned : NearestKey(world, site.Position);
+        var root = world.Buildings.TownRoot(site);
+        if (site.Town == 0 && root.Town != 0 && world.Buildings.FindTown(root.Town) is not null) return root.Town;
+
+        return root.LevelPlacement is not null || (site.ForeignTown ?? root.ForeignTown) is not null
+            ? LevelOwned
+            : NearestKey(world, root.Position);
     }
 
     /// <summary>
-    /// The town <paramref name="site"/> belongs to (<see cref="KeyOf"/>) as a <see cref="CampaignTown"/> (<see cref="TownOfKey"/>).
+    /// The town <paramref name="site"/> belongs to (<see cref="KeyOf"/>) as a <see cref="CampaignTown"/> (<see cref="TownOfKey"/>): a house of the
+    /// level data the player holds, and what stands in it, that house's level town (<see cref="Locks.FixtureRegistry.LevelTownOf"/>).
     /// </summary>
-    public static CampaignTown TownOf(World world, BuildSite site) => TownOfKey(KeyOf(world, site));
+    public static CampaignTown TownOf(World world, BuildSite site)
+    {
+        int key = KeyOf(world, site);
+        return key == LevelOwned && world.Buildings.TownRoot(site) is { LevelPlacement: not null } house
+            ? world.Fixtures.LevelTownOf(house.Id)
+            : TownOfKey(key);
+    }
 
     /// <summary>
     /// A town key of <see cref="KeyOf"/> or <see cref="NearestKey"/> as a <see cref="CampaignTown"/>: a player outpost, a town of the level data; none

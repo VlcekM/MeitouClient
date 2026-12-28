@@ -242,6 +242,8 @@ rule above once stopped): the worker walked round through the door and worked th
 storage (**Verified**: every Building slot `FUN_14059c6d0` asks is the same function in the vtables of `CraftingBuilding`, `StorageBuilding` and
 `UseableStuff`), so a machine inside a building with fewer than two use nodes is not worked through its wall either, nor is a site built
 (`SiteReach.ThroughWall`, engine choice: the worker stands in the room, within 2 of it at the machine's height, or on a building's floor).
+The same holds for townspeople, at a workplace (`AiSystem.AtWorkplace`) and at a workstation or training dummy of their home
+(`AiSystem.ReachesPiece`): one outside the wall walks onto the spot inside rather than to within the reach of it.
 A rock's operator walks to the original's point above (`ProductionSystem.RockGoal`: `RefitSnap` with cube 150 and extent 10 where the
 walkability knows its faces, else the closest walkable point in X/Z) and faces the rock's bounds centre (a rock's origin can lie off its pile).
 It has arrived within 10 (20 once stopped) of its mesh's footprint (the convex hull of its vertices as the instance places them, seen from
@@ -419,7 +421,10 @@ shows the first failing message in this order (**Verified** unless marked):
   outpost) resolves to the nearest non-nest town, any owner and no distance cap, for refit, emptiness,
   reassessment and power. A live level-town or NO_TOWN handle keeps that membership instead. Meitou preserves
   it through `BuildSite.ForeignTown`, with `InNoTown` for NO_TOWN; `TownLookup.KeyOf` excludes it from player
-  refits and `ProductionSystem.PowerTown` excludes NO_TOWN from grids. `BuildingSave` recognizes the canonical
+  refits and `ProductionSystem.PowerTown` excludes NO_TOWN from grids. The original writes a null handle for
+  furniture in a player's house and for turrets mounted on a building (218 of the 362 pieces of one base,
+  **Observed**); their town is their root building's, so a reader asks `TownLookup.MemberKey` (membership) or
+  `KeyOf` (with the nearest-town fallback, from the root), never `BuildSite.Town` alone. `BuildingSave` recognizes the canonical
   NO_TOWN handle even in a new save with no faction-less building carrying it, and writes it back unchanged.
   A loaded null/dangling handle keeps `Town=0` and the nearest-town fallback; it remains distinct from a new
   townless placement. **Observed**, original save and dismantle result: excluding generator 1099 reproduces
@@ -602,7 +607,9 @@ shows the first failing message in this order (**Verified** unless marked):
   such as Ore Drills so they tilt to the slope and check `max slope`, and keeps an unsnapped snapping ghost upright, failed only by the margins
   and the steepness test outdoors), its host building does not block it, and an
   exterior snap attachment records its parent while staying outside (`Outside` / `flags` bit 0) so it remains visible and lit outdoors when the
-  house's interior is closed. While a ghost with a snap node type is held, the nodes of that type on player sites and owned buildings (all
+  house's interior is closed. The original sets that flag from a ray straight up from the ghost: nothing over it, or a building under it that is a
+  ruin (`FUN_1404d72a0`, **Verified** by decompile, mask `0x8079e00`). Meitou: `GhostFloor.Outside`, by `GhostFloor.Covered` and
+  `GhostFloor.Destroyed` (a town ruin the player repaired is none). While a ghost with a snap node type is held, the nodes of that type on player sites and owned buildings (all
   non-destroyed buildings in the level editor) show blue node spheres (`unit_sphere.mesh` scaled 5), and unsnapped placement fails with
   `NeedsSnapNode` unless the building has a `gun turret`. Resources (`is foliage`, e.g. Ore Drill -> Iron Resource) are not searched. A ghost over
   a raised walkable surface outside the rooms (a wall top, `InteriorView.SurfaceMoveHit`) stands on it level, with that height as its ground, and
@@ -1665,9 +1672,14 @@ Water Tower takes only Water and `Storage: Ore` only Raw Iron, both with mult 10
 storage` (function 2); Large Barrels also hold Water. Other `itemtype limit`s (**Verified**, merged game data): ARMOUR
 (Armour Storage, Armour Stand), WEAPON (weapon stands, cabinets, display boards), CROSSBOW (Crossbow Locker); none takes
 CONTAINER (backpacks). Shop counters (function 9) have no type limit in Meitou (`IsStorage` is functions 2 and 13 only).
-Two acceptance rules (**Verified**, decompile): the AI's storage finder (`StorageBuilding` slot `0x4a0`, `FUN_1402988c0`) needs the item's record
-type to equal `itemtype limit` (and the item in `limit inventory` when listed); the player's hand (drag or put, refusal "Invalid container type.",
-code 6 of `FUN_140713d20`) asks the inventory section (`FUN_14074bc30`), which the building gives type 7 "any" unless `itemtype limit` is WEAPON
+Two acceptance rules (**Verified**, decompile): the AI's storage finder (`StorageBuilding` slot `0x4a0`, `FUN_1402988c0`) needs the item in
+`limit inventory` when the storage has that list, whatever the item's type, else the item's record type to equal `itemtype limit`; the deposit
+(`FUN_140344510`) then takes the listed records of any type into an ITEM storage (`FUN_140340f10`), but only items of the storage's own type into any
+other (`FUN_140343780`). Every list of the base data names items of its storage's own type. None of the three asks what a backpack holds, so a mod's
+storage for backpacks gets a carried one whole. Meitou's haulers start no trip with a listed item the deposit would leave (engine choice), and one
+for a storage without a list leaves a filled backpack on the ground (engine choice, as fetching from the ground for it at all is); the player's hand
+(drag or put, refusal "Invalid container type.", code 6 of `FUN_140713d20`) asks the inventory section (`FUN_14074bc30`), which the building gives
+type 7 "any" unless `itemtype limit` is WEAPON
 (Meitou reads it as the item being a weapon) (`FUN_140554530`), and a
 `limit inventory` list restricts it to the listed items. So a General Storage Chest (ITEM) takes armour and weapons by hand while haulers never fill
 it with them. A town's container of either function has the same section, so a ruin's copper alloy storage takes nothing but its plates, from the player or from the

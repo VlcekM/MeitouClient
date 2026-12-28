@@ -52,7 +52,9 @@ sealed class TownMachinePieces(GameHost host, Data.GameDatabase db)
             _byHouse[key] = made = (building, MachinesIn(building));
         if (made.Machines.Count == 0) return [];
 
-        return host.TownChanges.IsEmptied(key) || host.BuildingSync.LevelDestroyed(house) ? [] : made.Machines;
+        bool bought = host.TownChanges.IsEmptied(key)
+            || host.BuildingSync.ShownBuildings.TryGetValue(key, out var site) && site.LevelPlacement is { WithoutInterior: true };
+        return bought || host.BuildingSync.LevelDestroyed(house) ? [] : made.Machines;
     }
 
     /// <summary>

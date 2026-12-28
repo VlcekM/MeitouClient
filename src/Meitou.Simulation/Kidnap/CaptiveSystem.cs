@@ -1153,8 +1153,8 @@ public sealed partial class CaptiveSystem(PopulationData data, CombatSystem? com
 
     /// <summary>
     /// The town a cage's building belongs to (<c>FUN_1400f6c20</c>, <see cref="Construction.TownLookup.KeyOf"/>): a placed town's cage its town, a
-    /// nest camp's its nest, a player-built one its outpost or the placed town its key names (by handle, else the nearest town); none when Meitou
-    /// cannot name it (a level building's <see cref="Construction.TownLookup.LevelOwned"/>).
+    /// nest camp's its nest, a player-built one its outpost, the town of the house it stands in, or the nearest one
+    /// (<see cref="Construction.TownLookup.TownOf"/>); none when Meitou cannot name it.
     /// </summary>
     static CampaignTown CageTown(World world, Fixture f)
     {

@@ -793,24 +793,29 @@ sealed class WorldPicking(PlayerInterface player)
     /// Where the ray meets building record <paramref name="record"/>'s collision placed at <paramref name="position"/> with its whole
     /// <paramref name="rotation"/>; null when it has none or the ray misses it.
     /// </summary>
-    internal float? TiltedBuildingRayT((Vector3 Origin, Vector3 Direction) ray, string record, Vector3 position, Quaternion rotation)
+    internal float? TiltedBuildingRayT((Vector3 Origin, Vector3 Direction) ray, string record, Vector3 position, Quaternion rotation,
+        bool destroyed = false)
     {
-        var mesh = CollisionMeshOf(record, destroyed: false);
+        var mesh = CollisionMeshOf(record, destroyed);
         return mesh.Count == 0 ? null : RayMesh(ray, mesh, position, rotation);
     }
 
     /// <summary>
     /// Where the ray meets a building: its hull prism first (null: no hit), then, when the record has collision triangles, the nearest of those
-    /// (null: the ray passes through the prism without touching the building). <paramref name="y"/> is the building's base height.
+    /// (null: the ray passes through the prism without touching the building). <paramref name="y"/> is the building's base height. A
+    /// <paramref name="destroyed"/> one is met by its ruin's collision: a click where a lost wall stood goes on past it.
     /// </summary>
     internal float? BuildingRayT((Vector3 Origin, Vector3 Direction) ray, Vector2[] hull, float yMin, float yMax, string? record, Vector3 position,
-        float y, Quaternion rotation)
+        float y, Quaternion rotation, bool destroyed = false)
     {
         if (BuildMode.RayPrism(ray.Origin, ray.Direction, hull, y + yMin, y + yMax) is not { } prism) return null;
         if (record is null) return prism;
 
-        var mesh = CollisionMeshOf(record, destroyed: false);
-        return mesh.Count == 0 ? prism : RayMesh(ray, mesh, new Vector3(position.X, y, position.Z), rotation);
+        var mesh = CollisionMeshOf(record, destroyed);
+        if (mesh.Count > 0) return RayMesh(ray, mesh, new Vector3(position.X, y, position.Z), rotation);
+
+        // A ruin that keeps none of its collision is met nowhere.
+        return destroyed && CollisionMeshOf(record, destroyed: false).Count > 0 ? null : prism;
     }
 
     /// <summary>

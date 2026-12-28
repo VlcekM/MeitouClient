@@ -73,7 +73,7 @@ public sealed record GhostFloor(string Building, Vector2[] Footprint, int Floor,
     internal BuildGrid Grid { get; init; } = BuildGrid.World;
 
     /// <summary>
-    /// A level building that is a ruin now.
+    /// The building is a ruin now.
     /// </summary>
     public bool Destroyed { get; init; }
 
@@ -92,6 +92,12 @@ public sealed record GhostFloor(string Building, Vector2[] Footprint, int Floor,
     /// roof or roofless deck. Defaults to true when unknown.
     /// </summary>
     public bool Covered { get; init; } = true;
+
+    /// <summary>
+    /// Whether a piece placed on this floor point is outside (<see cref="Simulation.Construction.BuildSite.Outside"/>): nothing over it, or the
+    /// building is a ruin, where the original sets the flag whatever is over it (docs/game/buildings-production.md "Snapping to a building").
+    /// </summary>
+    internal bool Outside => !Covered || Destroyed;
 
     /// <summary>
     /// The floor surface's upward normal under the ghost's origin (the original's one indoor slope ray); null when it is not known.

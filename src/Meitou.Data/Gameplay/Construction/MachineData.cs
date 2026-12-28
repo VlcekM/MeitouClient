@@ -194,10 +194,20 @@ public sealed record MachineData
         or ItemFurnaceFunction or RainCollectorFunction;
 
     /// <summary>
-    /// Whether the storage takes an item of this record and type when the AI looks for a storage to fill or haul to (<c>FUN_1402988c0</c>,
-    /// <b>Verified</b>): the record type is <see cref="ItemTypeLimit"/>, and the item is listed when there is a <see cref="StorageLimit"/>.
+    /// Whether the storage takes an item of this record and type from a hauler (<see cref="Accepts(FcsRecordType, IReadOnlyList{string}, string,
+    /// FcsRecordType)"/>).
     /// </summary>
-    public bool Accepts(string item, FcsRecordType type) => type == ItemTypeLimit && (StorageLimit.Count == 0 || StorageLimit.Contains(item));
+    public bool Accepts(string item, FcsRecordType type) => Accepts(ItemTypeLimit, StorageLimit, item, type);
+
+    /// <summary>
+    /// Whether a storage of type <paramref name="limit"/> with the list <paramref name="listed"/> (empty: none) takes an item of this record and
+    /// type when a character hauls to it: without a list one of its type, with one a listed item, of any type when the storage's is ITEM and of its
+    /// own type otherwise. <b>Verified</b>: the finder (<c>FUN_1402988c0</c>) asks the list alone, but the deposit (<c>FUN_140344510</c>) takes the
+    /// listed records only into an ITEM storage (<c>FUN_140340f10</c>) and gathers the items of the storage's type for any other
+    /// (<c>FUN_140343780</c>). Engine choice: the trip the original's finder starts with an item the deposit then leaves is not started.
+    /// </summary>
+    public static bool Accepts(FcsRecordType limit, IReadOnlyList<string> listed, string item, FcsRecordType type) =>
+        listed.Count == 0 ? type == limit : (limit == FcsRecordType.Item || type == limit) && listed.Contains(item);
 
     /// <summary>
     /// Whether a "Hauling to" job fills the storage with any item of its <see cref="ItemTypeLimit"/>: a storage for one kind of gear (ARMOUR,
