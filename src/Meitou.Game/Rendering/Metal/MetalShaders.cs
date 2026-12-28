@@ -213,8 +213,9 @@ public sealed class MetalShaders : IGpuShaders
     #region Programs
 
     /// <summary>
-    /// Diagnostic A/B: Metal's fast-math compile option (<c>MEITOU_METAL_FAST_MATH</c>). Unset (null) leaves Metal's default (which is fast math on);
-    /// 1 and 0 force it on or off. The default must not be changed until the terrain and scene pictures have been compared.
+    /// Diagnostic A/B: Metal's fast-math compile option (<c>MEITOU_METAL_FAST_MATH</c>). Unset (null) leaves Metal's default (fast-math on,
+    /// except for stages that require strict math via <see cref="MetalShaderLayout.NeedsStrictMath"/>); 1 and 0 force it on or off for every
+    /// stage.
     /// </summary>
     static readonly bool? FastMath = Environment.GetEnvironmentVariable("MEITOU_METAL_FAST_MATH") switch
     {
@@ -308,7 +309,7 @@ public sealed class MetalShaders : IGpuShaders
             File.WriteAllText(Path.Combine(dump, $"{name}.vert.msl"), vertexMsl);
             File.WriteAllText(Path.Combine(dump, $"{name}.frag.msl"), fragmentMsl);
         }
-        var program = new MetalProgram(info, Stage(vertexMsl, "vertex_main", name), vertexMsl, Stage(fragmentMsl, "fragment_main", name),
+        var program = new MetalProgram(info, Stage(v, vertexMsl, "vertex_main", name), vertexMsl, Stage(f, fragmentMsl, "fragment_main", name),
             fragmentMsl, false);
         if (BiasFreeSource(fragmentGlsl) is { } biasFree)
         {
@@ -345,7 +346,7 @@ public sealed class MetalShaders : IGpuShaders
             Console.WriteLine($"metal     {name}: the caster stage without its bias write binds other resources; it keeps the write");
             return null;
         }
-        return Stage(msl, "fragment_main", name + " bias-free");
+        return Stage(spirv, msl, "fragment_main", name + " bias-free");
     }
 
     /// <summary>
@@ -388,7 +389,7 @@ public sealed class MetalShaders : IGpuShaders
             File.WriteAllText(Path.Combine(dump, $"{name}.comp.msl"), t.Msl);
         }
 
-        var program = new MetalProgram(info, Stage(t.Msl, "compute_main", name), t.Msl, LocalSize(glsl))
+        var program = new MetalProgram(info, Stage(t.Code, t.Msl, "compute_main", name), t.Msl, LocalSize(glsl))
         {
             SamplerSlots = t.SamplerSlots, PlainBindings = t.PlainBindings,
         };
@@ -454,7 +455,7 @@ public sealed class MetalShaders : IGpuShaders
             File.WriteAllText(Path.Combine(dump, $"{name}.vert.msl"), vertexMsl);
             File.WriteAllText(Path.Combine(dump, $"{name}.frag.msl"), fragmentMsl);
         }
-        var program = new MetalProgram(info, Stage(vertexMsl, "vertex_main", name), vertexMsl, Stage(fragmentMsl, "fragment_main", name),
+        var program = new MetalProgram(info, Stage(v, vertexMsl, "vertex_main", name), vertexMsl, Stage(f, fragmentMsl, "fragment_main", name),
             fragmentMsl, bindless);
         if (BiasFreeSource(fs) is { } biasFree)
         {
@@ -542,10 +543,12 @@ public sealed class MetalShaders : IGpuShaders
     }
 
     /// <summary>
-    /// A stage of the program <paramref name="name"/>: its MSL compiles into a library in the background (with the fast-math override); the
-    /// stage's entry point throws Metal's error when it did not compile, or when the MSL has no <paramref name="entry"/>.
+    /// A stage of the program <paramref name="name"/>: its MSL compiles into a library in the background (with the fast-math override, or strict
+    /// math when <paramref name="spirv"/>/<paramref name="msl"/> require it); the stage's entry point throws Metal's error when it did not
+    /// compile, or when the MSL has no <paramref name="entry"/>.
     /// </summary>
-    MetalStage Stage(string msl, string entry, string name) => new(_device, msl, entry, name, FastMath);
+    MetalStage Stage(byte[] spirv, string msl, string entry, string name) =>
+        new(_device, msl, entry, name, FastMath, MetalShaderLayout.NeedsStrictMath(spirv, msl));
 
     #endregion
 }

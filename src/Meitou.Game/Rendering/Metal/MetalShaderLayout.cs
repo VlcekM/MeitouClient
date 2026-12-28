@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices;
 using Meitou.Game.Rendering.Gpu;
 using Meitou.Game.Rendering.Gpu.Shaders;
 using Silk.NET.SPIRV;
@@ -221,6 +222,48 @@ internal static class MetalShaderLayout
         if (r.Samplers.Count(s => s.Set == 0) > 16)
             throw new InvalidOperationException("a compute kernel has more than Metal's 16 samplers in its plain set");
     }
+
+    #endregion
+
+    #region Compile options
+
+    /// <summary>
+    /// SPIR-V opcodes and decorations that require Metal's fast-math to stay off for a stage: <c>OpDecorate</c> (71) with <c>NoContraction</c>
+    /// (42, GLSL <c>precise</c>), <c>OpIsNan</c> (156) and <c>OpIsInf</c> (157).
+    /// </summary>
+    const uint OpDecorate = 71, DecorationNoContraction = 42, OpIsNan = 156, OpIsInf = 157;
+
+    /// <summary>
+    /// Whether SPIR-V <paramref name="spirv"/> carries operations that Metal's default fast-math (<c>-ffast-math</c> / <c>-ffinite-math-only</c>)
+    /// breaks: <c>OpIsNan</c>/<c>OpIsInf</c> (folded to <c>false</c>) or <c>OpDecorate ... NoContraction</c> (GLSL <c>precise</c>, which
+    /// spirv-cross drops and fast-math contracts into FMA).
+    /// </summary>
+    internal static bool SpirvNeedsStrictMath(byte[] spirv)
+    {
+        var words = MemoryMarshal.Cast<byte, uint>(spirv);
+        for (int i = 5; i < words.Length;)
+        {
+            uint opcode = words[i] & 0xFFFF, count = words[i] >> 16;
+            if (count == 0 || count > (uint)(words.Length - i)) return false;
+            if (opcode is OpIsNan or OpIsInf) return true;
+            if (opcode == OpDecorate && count >= 3 && words[i + 2] == DecorationNoContraction) return true;
+            i += (int)count;
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// Whether translated MSL <paramref name="msl"/> calls <c>isnan(</c> or <c>isinf(</c>, which Metal's fast-math folds to <c>false</c>.
+    /// </summary>
+    internal static bool MslUsesFiniteChecks(string msl) =>
+        msl.Contains("isnan(", StringComparison.Ordinal) || msl.Contains("isinf(", StringComparison.Ordinal);
+
+    /// <summary>
+    /// Whether a Metal stage translated from <paramref name="spirv"/> to <paramref name="msl"/> needs <c>FastMathEnabled = false</c> so NaN/Inf
+    /// guards and GLSL <c>precise</c> (<c>NoContraction</c>) arithmetic are preserved, while leaving fast-math on for stages that do not use them.
+    /// </summary>
+    internal static bool NeedsStrictMath(byte[] spirv, string msl) => SpirvNeedsStrictMath(spirv) || MslUsesFiniteChecks(msl);
 
     #endregion
 }
