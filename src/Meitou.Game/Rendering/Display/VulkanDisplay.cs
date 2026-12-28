@@ -258,7 +258,7 @@ public sealed unsafe class VulkanDisplay : IDisposable
     /// </summary>
     IWindow OpenWindow(WindowOptions options, VulkanDeviceOptions deviceOptions)
     {
-        VulkanDevice.RequireMacLoader();
+        VulkanDevice.RequireLoader();
         GlfwStartup.Prepare();
         var window = Silk.NET.Windowing.Window.Create(options with { API = GraphicsAPI.DefaultVulkan, VSync = false });
         WaylandDesktop.Initialize(window);

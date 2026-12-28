@@ -10359,6 +10359,9 @@ msgstr "Volumen del zumbido y el chirrido de las máquinas en marcha: taladros, 
 msgid "Meitou needs a graphics card with Vulkan 1.3 and found none it can use. Update your graphics card's driver; some older cards cannot run Meitou. log.txt lists each graphics device and why it was skipped."
 msgstr "Meitou necesita una tarjeta gráfica con Vulkan 1.3 y no ha encontrado ninguna que pueda usar. Actualiza el controlador de tu tarjeta gráfica; algunas tarjetas antiguas no pueden ejecutar Meitou. log.txt enumera cada dispositivo gráfico y por qué se ha descartado."
 
+msgid "On a laptop with two graphics chips, also update the driver of the one in the processor (AMD or Intel): an old one can keep the game from finding either."
+msgstr "En un portátil con dos chips gráficos, actualiza también el controlador del que está en el procesador (AMD o Intel): uno antiguo puede impedir que el juego encuentre cualquiera de los dos."
+
 msgid "Research town buildings"
 msgstr "Edificios de ciudad investigables"
 

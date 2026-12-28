@@ -10363,6 +10363,9 @@ msgstr "Громкость гула и скрежета работающих м�
 msgid "Meitou needs a graphics card with Vulkan 1.3 and found none it can use. Update your graphics card's driver; some older cards cannot run Meitou. log.txt lists each graphics device and why it was skipped."
 msgstr "Meitou нужна видеокарта с Vulkan 1.3, но подходящей не нашлось. Обновите драйвер видеокарты; на некоторых старых видеокартах Meitou не запустится. В log.txt перечислены все графические устройства и причины, по которым они не подошли."
 
+msgid "On a laptop with two graphics chips, also update the driver of the one in the processor (AMD or Intel): an old one can keep the game from finding either."
+msgstr "На ноутбуке с двумя графическими чипами обновите и драйвер того, что встроен в процессор (AMD или Intel): из-за старого драйвера игра может не найти ни одного из них."
+
 msgid "Research town buildings"
 msgstr "Городские постройки через исследования"
 

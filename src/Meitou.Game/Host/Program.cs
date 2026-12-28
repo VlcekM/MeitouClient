@@ -472,7 +472,9 @@ static class Program
         {
             splash.Dispose();
             GameConsole.ShowErrorBox(Loc.Tr("Meitou needs a graphics card with Vulkan 1.3 and found none it can use. Update your graphics card's "
-                + "driver; some older cards cannot run Meitou. log.txt lists each graphics device and why it was skipped."));
+                + "driver; some older cards cannot run Meitou. log.txt lists each graphics device and why it was skipped.")
+                + "\n\n" + Loc.Tr("On a laptop with two graphics chips, also update the driver of the one in the processor (AMD or Intel): an old one can keep "
+                    + "the game from finding either."));
         }
 
         return 1;
