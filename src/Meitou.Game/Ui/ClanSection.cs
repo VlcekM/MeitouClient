@@ -288,14 +288,14 @@ sealed class ClanSection(PlayerInterface player)
         && snapshot.Players.Count(p => p.Faction == snapshot.Viewer.Faction) <= 1;
 
     /// <summary>
-    /// Accepts <paramref name="invite"/>: immediately when solo (bringing all characters and assets automatically), or by opening the two-column
+    /// Accepts <paramref name="invite"/>: asks for confirmation when solo (bringing all characters and assets automatically), or opens the two-column
     /// character picker on the Clan tab when leaving a shared faction.
     /// </summary>
-    internal void AcceptInvite(WorldSnapshot snapshot, ClanInvite invite, long tick)
+    internal void AcceptInvite(WorldSnapshot snapshot, ClanInvite invite)
     {
         if (IsSolo(snapshot))
         {
-            player.Say(new ClanAcceptCommand(invite.From, []) { Tick = tick });
+            ConfirmSoloJoin(invite);
             return;
         }
 
@@ -303,6 +303,28 @@ sealed class ClanSection(PlayerInterface player)
         player.FaithfulScreens.SetText("overview", LeaveSearchBox, "");
         player.FaithfulScreens.Open("overview");
         player.FaithfulScreens.SetTab("overview", "TabsMain", ClanTab.Index);
+    }
+
+    /// <summary>
+    /// Opens a confirmation dialog before merging a solo player's faction into <paramref name="invite"/>'s target faction.
+    /// </summary>
+    void ConfirmSoloJoin(ClanInvite invite)
+    {
+        string body = Loc.Tr(
+            "Join {1}? All your characters, cats, properties and research will be merged into this faction, and your current allies and coalition settings will be lost.",
+            FactionLabel(invite.Faction));
+        player.Confirm("Join faction", body, () => SendAccept(invite.From), yes: "Join", cancel: "Cancel");
+    }
+
+    /// <summary>
+    /// Sends <see cref="ClanAcceptCommand"/> for <paramref name="fromSeat"/> if the viewer is still solo.
+    /// </summary>
+    void SendAccept(int fromSeat)
+    {
+        var snap = player.Session.CurrentSnapshot;
+        if (!IsSolo(snap)) return;
+
+        player.Say(new ClanAcceptCommand(fromSeat, []) { Tick = player.Session.CommandTick });
     }
 
     /// <summary>
@@ -526,7 +548,7 @@ sealed class ClanSection(PlayerInterface player)
             case "accept" when number >= 0:
                 var snap = player.Session.CurrentSnapshot;
                 var invite = snap.Viewer.Invites.FirstOrDefault(i => i.To == snap.Viewer.SeatId && i.From == number && i.Expires > snap.Tick);
-                if (invite.Expires > snap.Tick) AcceptInvite(snap, invite, tick);
+                if (invite.Expires > snap.Tick) AcceptInvite(snap, invite);
                 break;
             case "decline" when number >= 0:
                 player.Say(new ClanDeclineCommand(number) { Tick = tick });

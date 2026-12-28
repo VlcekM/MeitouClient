@@ -16556,3 +16556,9 @@ msgstr "업데이트 확인"
 
 msgid "Launcher is up to date."
 msgstr "런처가 최신 상태입니다."
+
+msgid "Join faction"
+msgstr "세력 합류"
+
+msgid "Join {1}? All your characters, cats, properties and research will be merged into this faction, and your current allies and coalition settings will be lost."
+msgstr "{1}에 합류하시겠습니까? 모든 캐릭터, 캣, 부동산 및 연구가 이 세력으로 통합되며, 현재 동맹과 연합 설정은 사라집니다."

@@ -896,7 +896,7 @@ internal sealed class HudBanners
 
         if (press == OfferPress.Close) _dismissedInvites.Add((invite.From, invite.Expires));
         else if (press == OfferPress.Decline) player.Say(new ClanDeclineCommand(invite.From) { Tick = player.Session.CommandTick });
-        else if (press == OfferPress.Accept) player.FactionWindow.Clans.AcceptInvite(snap, invite, player.Session.CommandTick);
+        else if (press == OfferPress.Accept) player.FactionWindow.Clans.AcceptInvite(snap, invite);
 
         return nextY;
     }

@@ -16572,3 +16572,9 @@ msgstr "Проверить обновления"
 
 msgid "Launcher is up to date."
 msgstr "Лаунчер обновлён до последней версии."
+
+msgid "Join faction"
+msgstr "Вступить во фракцию"
+
+msgid "Join {1}? All your characters, cats, properties and research will be merged into this faction, and your current allies and coalition settings will be lost."
+msgstr "Вступить в {1}? Все ваши персонажи, каты, недвижимость и исследования будут объединены с этой фракцией, а текущие союзники и настройки коалиции будут потеряны."

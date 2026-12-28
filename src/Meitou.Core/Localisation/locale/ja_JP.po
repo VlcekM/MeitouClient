@@ -16556,3 +16556,9 @@ msgstr "更新を確認"
 
 msgid "Launcher is up to date."
 msgstr "ランチャーは最新です。"
+
+msgid "Join faction"
+msgstr "勢力に参加"
+
+msgid "Join {1}? All your characters, cats, properties and research will be merged into this faction, and your current allies and coalition settings will be lost."
+msgstr "{1}に参加しますか？すべてのキャラクター、キャット、物件、研究がこの勢力に統合され、現在の同盟や連合の設定は失われます。"

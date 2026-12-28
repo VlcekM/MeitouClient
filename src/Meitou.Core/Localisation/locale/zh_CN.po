@@ -17354,3 +17354,9 @@ msgstr "检查更新"
 
 msgid "Launcher is up to date."
 msgstr "启动器已是最新版本。"
+
+msgid "Join faction"
+msgstr "加入派系"
+
+msgid "Join {1}? All your characters, cats, properties and research will be merged into this faction, and your current allies and coalition settings will be lost."
+msgstr "要加入 {1} 吗？你的所有角色、开币、房产与研究都将并入该派系，且你当前的盟友与联盟设置将会丢失。"

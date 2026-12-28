@@ -16564,3 +16564,9 @@ msgstr "Buscar actualizaciones"
 
 msgid "Launcher is up to date."
 msgstr "El lanzador está actualizado."
+
+msgid "Join faction"
+msgstr "Unirse a la facción"
+
+msgid "Join {1}? All your characters, cats, properties and research will be merged into this faction, and your current allies and coalition settings will be lost."
+msgstr "¿Unirte a {1}? Todos tus personajes, cats, propiedades e investigación se fusionarán con esta facción, y perderás tus aliados y ajustes de coalición actuales."
