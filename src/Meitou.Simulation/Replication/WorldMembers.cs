@@ -147,7 +147,7 @@ internal static class WorldMembers
     /// Whether the property is in a bucket the replication sends (not host-only or derived).
     /// </summary>
     static bool IsSent(PropertyInfo property) =>
-        property.GetCustomAttribute<SnapshotBucketAttribute>() is { Bucket: not (SnapshotBucket.Host or SnapshotBucket.Derived) };
+        SnapshotBucketAttribute.Of(property) is not (SnapshotBucket.Host or SnapshotBucket.Derived);
 
     /// <summary>
     /// Finds the members.
@@ -193,7 +193,7 @@ internal static class WorldMembers
         return new WorldMember
         {
             Property = property,
-            Bucket = property.GetCustomAttribute<SnapshotBucketAttribute>()!.Bucket,
+            Bucket = SnapshotBucketAttribute.Of(property),
             Get = get,
             Write = (w, value) => WriteValue(w, codec, reference, value),
             Read = r => ReadValue(r, codec, reference),

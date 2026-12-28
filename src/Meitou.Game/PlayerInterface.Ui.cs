@@ -1318,6 +1318,18 @@ sealed partial class PlayerInterface
     int _topControlsStart;
 
     /// <summary>
+    /// With the classic HUD, where the open chat and the notices and banners at the top, which are drawn over the open windows, begin in the
+    /// arranged controls list (<see cref="NoticeAt"/>; unused while a modal dialog is open).
+    /// </summary>
+    int _noticesStart;
+
+    /// <summary>
+    /// The end of the controls that begin at <see cref="_noticesStart"/>; the same index with the native Meitou HUD, which paints its own notices
+    /// under the windows.
+    /// </summary>
+    int _noticesEnd;
+
+    /// <summary>
     /// With the native Meitou HUD, the end index in <see cref="_uiBase"/> of the Back and Hud mod overlay controls, which lead it, under the
     /// screens, and are drawn over the HUD's docks and under its windows (<see cref="DrawGameUi"/>); 0 otherwise.
     /// </summary>
@@ -1618,10 +1630,12 @@ sealed partial class PlayerInterface
     void AddFrameControls(List<UiControl> controls, bool hud)
     {
         if (hud) TutorialWindow.AddTutorialHighlight(controls);
+        _noticesStart = controls.Count;
         if (!NativeMeitouHud && Chat.Typing) ChatPanel.Add(controls);
         if (!NativeMeitouHud)
         {
             float nextY = FaithfulBannerStartY(controls);
+            int banners = controls.Count;
             if (hud)
             {
                 ChristmasNotice?.AddBanner(this, controls, ref nextY);
@@ -1632,8 +1646,10 @@ sealed partial class PlayerInterface
                 CarryOffers.AddBanner(controls, ref nextY);
             }
 
+            MoveUnderModals(controls, banners);
             MessageRoller.AddNotice(controls, nextY);
         }
+        _noticesEnd = controls.Count;
         InventoryWindows.AddInventoryDrag(controls);
         ItemsWindow.AddDrag(controls);
         OrdersPanel.AddJobDrag(controls);
@@ -1648,6 +1664,20 @@ sealed partial class PlayerInterface
         if (!NativeMeitouHud) ChatPanel.AddPopup(controls);
         FeedbackPanel.AddShortcuts(controls);
         MemoryWarning.AddMemoryWarning(controls);
+    }
+
+    /// <summary>
+    /// Moves the banners, <paramref name="controls"/> from <paramref name="start"/> on, under the first modal dialog while one is open: the dialog
+    /// takes every press then, so nothing of theirs may show over it.
+    /// </summary>
+    void MoveUnderModals(List<UiControl> controls, int start)
+    {
+        int modal = _modalControlsStart;
+        if (!ModalOpen || modal < 0 || modal >= start || start == controls.Count) return;
+
+        var banners = controls.GetRange(start, controls.Count - start);
+        controls.RemoveRange(start, banners.Count);
+        controls.InsertRange(modal, banners);
     }
 
     /// <summary>
@@ -1696,7 +1726,12 @@ sealed partial class PlayerInterface
         _nameTagLayer.AddRange(_dialogLayer);
         _underHudLayer.Clear();
         if (NativeMeitouHud) _underHudLayer.AddRange(_nameTagLayer);
-        else controls.InsertRange(0, _nameTagLayer);
+        else
+        {
+            controls.InsertRange(0, _nameTagLayer);
+            _noticesStart += _nameTagLayer.Count;
+            _noticesEnd += _nameTagLayer.Count;
+        }
         _nameTagLayer.Clear();
         _dialogLayer.Clear();
     }
@@ -1825,6 +1860,23 @@ sealed partial class PlayerInterface
             ? c : null;
 
     /// <summary>
+    /// The control of the classic HUD's open chat, notices and banners under <paramref name="p"/> when it is the topmost there and no modal dialog
+    /// is open; null otherwise. They are drawn over the open windows, so a press on them is theirs, not the window's under them.
+    /// </summary>
+    UiControl? NoticeAt(IReadOnlyList<UiControl> controls, Vector2 p)
+    {
+        if (ModalOpen || _noticesStart == _noticesEnd) return null;
+
+        int top = MyGuiPresentation.HitIndex(controls, p.X, p.Y);
+        return top >= _noticesStart && top < _noticesEnd ? controls[top] : null;
+    }
+
+    /// <summary>
+    /// Whether <paramref name="p"/> lies over the open chat, a notice or a banner of the classic HUD (<see cref="NoticeAt"/>).
+    /// </summary>
+    internal bool OverNotice(Vector2 p) => UiVisible && !NativeMeitouHud && NoticeAt(ArrangeUi(), p) is not null;
+
+    /// <summary>
     /// Whether the native Meitou HUD composer may take pointer or wheel input at <paramref name="p"/>: always over an active native frontend modal
     /// dialog or floating overlay layer, otherwise only when no faithful screen, popup mod overlay or mod overlay drawn over the HUD
     /// (<see cref="ModOverlayOverHud"/>) covers <paramref name="p"/>: input follows what is drawn on top.
@@ -1919,6 +1971,11 @@ sealed partial class PlayerInterface
         if (InventoryWindows.Held is null && TutorialOverlayAt(controls, p) is { } tutorial)
         {
             PressHudControl(tutorial, p);
+            return true;
+        }
+        if (InventoryWindows.Held is null && NoticeAt(controls, p) is { } notice)
+        {
+            PressHudControl(notice, p);
             return true;
         }
         if (ModScreenPointerDown(p, MouseButton.Left)) return true;

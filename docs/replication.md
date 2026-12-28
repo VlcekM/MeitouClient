@@ -20,8 +20,9 @@ as the member's default). An overlay lists only the characters (and the views) w
 the default, the note says so (`Activity`, `IsTrader`). `CharacterSnapshot.CloneNeutral` is the one place that resets a snapshot's non-public
 members to neutral; the fills that follow write every non-public member again.
 
-Counts: `CharacterSnapshot` 118 members (Public 79, Faction 2, Seat 34, Derived 2, Host 1); `WorldSnapshot` 98 (Public 53, Faction 19, Seat 25, Derived 0, Host 1), `Tick` and `Characters` included. Every member is
-classified.
+Counts: `CharacterSnapshot` 132 members (Public 87, Faction 4, Seat 37, Derived 3, Host 1); `WorldSnapshot` 132 (Public 71, Faction 27, Seat 33, Derived 0, Host 1), `Tick` and `Characters` included. Every member is
+classified: one without a bucket, or a public character member without its unit in `PublicUnits`, stops the lists of what is sent from being made
+(`SnapshotBucketAttribute.Of`), so it can't go missing on clients unnoticed.
 
 **Verified** by a headless server world loaded from a mid-game save with 7 seats (the host's and 6 clan seats; a selection on every seat, a pointed NPC,
 and on some seats an inspected NPC, an open loot, a pinned window or shown machines; one unconscious NPC inside a building of the first player's

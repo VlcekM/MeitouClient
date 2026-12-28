@@ -68,6 +68,12 @@ public sealed class Squad
     int _faction = -1;
 
     /// <summary>
+    /// The tick until which a sighting asks no squad mate to think again (<see cref="Aggro.AggroSystem"/>): they were asked within the look's turn.
+    /// Hashed once set; not saved.
+    /// </summary>
+    internal long SightingQuietUntil { get; set; }
+
+    /// <summary>
     /// Moves the squad to another faction (<see cref="SquadRegistry.SetFaction"/>, the one caller).
     /// </summary>
     internal void SetFaction(int faction) => _faction = faction;
@@ -902,6 +908,7 @@ public sealed class SquadRegistry
                 hasher.Add(Rng.StableHash(tag));
             }
             if (s.OwnPurse) hasher.Add(0x50757273);
+            if (s.SightingQuietUntil != 0) hasher.Add(s.SightingQuietUntil);   // nothing for a squad that sighted no enemy
             if (s.PurseOwner is { } purseOwner) hasher.Add(Rng.StableHash(purseOwner));
             if (s.Dormant) hasher.Add(0x446F726D);
             if (s.DormantOwner is { } dormantOwner) hasher.Add(Rng.StableHash(dormantOwner));

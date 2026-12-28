@@ -149,7 +149,7 @@ sealed class FaithfulChatPanel(PlayerInterface player)
         {
             if (c.Name == RootName) LastBounds = c.Bounds;
             if (c.Name == ChannelsButton) _lastPlusRect = c.Bounds;
-            controls.Add(c with { Pickable = IsInteractive(c.Name) });
+            controls.Add(c with { Pickable = IsInteractive(c.Name) || c.Name == RootName && chat.Typing });
         }
     }
 

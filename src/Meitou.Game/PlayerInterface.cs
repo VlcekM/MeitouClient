@@ -1797,9 +1797,10 @@ sealed partial class PlayerInterface(ClientSession session, Func<float, float, f
         if (button == MouseButton.Right && !OverHud(p) && Build.BuildDiscard()) return true;
         if (button == MouseButton.Right && !OverHud(p) && Build.BuildPickUp(p)) return true;
         if (button == MouseButton.Left) return LeftDown(p, alt, ctrl, shift);
-        if (!overPopup && button == MouseButton.Right && WorldMap.InventoryRightClick(p, shift)) return true;
+        bool overNotice = button == MouseButton.Right && OverNotice(p);
+        if (!overPopup && !overNotice && button == MouseButton.Right && WorldMap.InventoryRightClick(p, shift)) return true;
         if (button == MouseButton.Right && ContextMenuWindow.CloseContextMenu()) return true;
-        if (overPopup) return true;
+        if (overPopup || overNotice) return true;
         if (button == MouseButton.Right && WorldMap.MapRightDown(p)) return true;
 
         // A right press on a squad portrait (the classic bar's or the Meitou HUD dock's) held 0.25 s opens the member's context menu; a quicker

@@ -184,9 +184,23 @@ public sealed class SquadMemory
     /// </summary>
     public void ClearShort(int squad, CharacterId who, int tag)
     {
-        if (squad < 0 || (uint)tag > 31 || !_index.TryGetValue((squad, who), out var e) || (e.Short >> tag & 1) == 0) return;
-        e.Short &= ~(1u << tag);
-        if (tag == MemoryTag.TempEnemy && !_entries.Any(kv => kv.Key.Squad == squad && (kv.Value.Short >> MemoryTag.TempEnemy & 1) != 0))
+        if ((uint)tag <= 31) ClearShorts(squad, who, 1u << tag);
+    }
+
+    /// <summary>
+    /// Clears every short-term tag on the character's own entry (<c>FUN_1406787d0</c>, <b>Verified</b>); the time, the long-term tags and the squad's
+    /// player flag stay.
+    /// </summary>
+    public void ClearShort(int squad, CharacterId who) => ClearShorts(squad, who, uint.MaxValue);
+
+    /// <summary>
+    /// Clears the short-term tags in <paramref name="tags"/> on the character's own entry, keeping <see cref="AnyTempEnemy"/> right.
+    /// </summary>
+    void ClearShorts(int squad, CharacterId who, uint tags)
+    {
+        if (squad < 0 || !_index.TryGetValue((squad, who), out var e) || (e.Short & tags) is not (not 0 and var held)) return;
+        e.Short &= ~tags;
+        if ((held >> MemoryTag.TempEnemy & 1) != 0 && !_entries.Any(kv => kv.Key.Squad == squad && (kv.Value.Short >> MemoryTag.TempEnemy & 1) != 0))
             _tempEnemySquads.Remove(squad);
     }
 
@@ -206,17 +220,29 @@ public sealed class SquadMemory
     /// </summary>
     public void ClearShortOfFaction(World world, int squad, int faction, int tag)
     {
-        if (squad < 0 || (uint)tag > 31) return;
+        foreach (var who in Tagged(squad, tag))
+            if (world.Characters.TryResolveNext(who, out int s) && world.Characters.Cold(s)?.Faction == faction) ClearShort(squad, who, tag);
+    }
 
-        List<CharacterId>? tagged = null;
+    /// <summary>
+    /// Clears a short-term tag on every character the squad remembers (<c>FUN_140671e70</c>, <b>Verified</b>; <see cref="ClearShort"/> on each).
+    /// </summary>
+    public void ClearShortOfAll(int squad, int tag)
+    {
+        foreach (var who in Tagged(squad, tag)) ClearShort(squad, who, tag);
+    }
+
+    /// <summary>
+    /// The characters the squad holds short-term <paramref name="tag"/> on, in a list of their own.
+    /// </summary>
+    List<CharacterId> Tagged(int squad, int tag)
+    {
+        List<CharacterId> tagged = [];
+        if (squad < 0 || (uint)tag > 31) return tagged;
+
         foreach (var ((q, who), e) in _entries)
-        {
-            if (q != squad || (e.Short >> tag & 1) == 0) continue;
-            if (world.Characters.TryResolveNext(who, out int s) && world.Characters.Cold(s)?.Faction == faction) (tagged ??= []).Add(who);
-        }
-
-        if (tagged is null) return;
-        foreach (var who in tagged) ClearShort(squad, who, tag);
+            if (q == squad && (e.Short >> tag & 1) != 0) tagged.Add(who);
+        return tagged;
     }
 
     /// <summary>

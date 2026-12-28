@@ -91,7 +91,7 @@ public sealed partial class World
 
     /// <summary>
     /// Applies the interface's commands between ticks while paused, without advancing time or running simulation phases:
-    /// selection, order toggles, job lists, crafting and research queues, squads, inventory, open-shop transactions, building settings,
+    /// selection, order toggles, job lists, crafting and research queues, squads, inventory, open-shop transactions, building and town settings,
     /// the terrain and map patches (<see cref="Ground.SetTerrainPatch"/>, <see cref="Ground.SetMapPatch"/>), the script mods' changes
     /// (<see cref="Scripting.ScriptCommand"/>), the Stop order and every order (<see cref="OrderCommand"/>: each goes into
     /// its characters' queues through the one order path, <see cref="PlayerOrders.Give"/>, and sets their tasks; nobody moves or fights until
@@ -260,7 +260,8 @@ public sealed partial class World
             or Production.MoveResearch
             or Items.CloseContainer or Locks.BuyBuilding or Construction.UpgradeSite or Construction.DowngradeSite or Construction.SetBuildingPublic
             or Construction.SetSitePublicUse or Construction.SetSiteAccessTier or Construction.SetTownAllyBuildAccess
-            or Production.SetStoragePriority or Production.SetStorageShopStock
+            or Construction.RenameTown or Construction.SetTownPublic or Construction.SetTownTradeVisibility
+            or Production.SetStoragePriority or Production.SetStorageShopStock or Production.SetMachinePower or Production.IncinerateFurnace
             or InspectCommand or InspectBuildingCommand or ShowInventoryCommand or Items.HeldCommand or Items.QuickMoveItem or Items.ReadMapItem
             or Items.SetItemDye
             or Items.SetSlotHidden
@@ -275,7 +276,7 @@ public sealed partial class World
             or Construction.RenameSite or Trading.SetShopSign or Construction.MoveBuilding or Construction.DebugMoveBuilding
             or Construction.DebugPlacePlayerBuildings or Construction.DebugRemovePlayerBuilding
             or Editing.EditCharacter or Editing.FinishCreation or Editing.InPlayEditorOpened
-            or Locks.ToggleDoorsOrder or Locks.ToggleDoorLocksOrder or DebugGiveItem or DebugPlaceItem or DebugAnimalAge
+            or Locks.ToggleDoorsOrder or Locks.ToggleDoorLocksOrder or DebugGiveItem or DebugPlaceItem or DebugAnimalAge or DebugStripItems
             or DebugPlaceBuilding or DebugClearBuilding or DebugSetRoads
             or Ground.SetTerrainPatch or Ground.RemoveTerrainPatch or Ground.SetMapPatch or Ground.RemoveMapPatch or Ground.SetMapOrigin
             or Ground.DebugSetMapFeatureZones or Ground.DebugSetFogVolumes
@@ -302,8 +303,8 @@ public sealed partial class World
     /// </summary>
     void DispatchPausedInputs(IReadOnlyList<SimCommand> due)
     {
-        // The population takes only the host's session commands and the debug spawns here: the rest of its inputs (towns, roamers, the wild) waits
-        // for a tick.
+        // The population takes only the host's session commands, the debug spawns and the shop signs here: the rest of its inputs (towns, roamers,
+        // the wild) waits for a tick.
         foreach (var population in _systems.OfType<Population.PopulationSystem>()) population.ApplySessionCommands(this, due);
 
         // The systems that take these commands: every order's owner, and the others' handlers.

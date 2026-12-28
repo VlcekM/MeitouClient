@@ -942,7 +942,7 @@ public sealed partial class CrimeSystem(FactionRelations relations, CrimeSetting
     /// <summary>
     /// Whether the looker in slot <paramref name="w"/> calls the character in slot <paramref name="t"/> a trespasser (<c>FUN_140852350</c>,
     /// <b>Verified</b>): never outdoors or in premises nobody lives in (<see cref="PremisesOf"/>), never when the looker regards it as friendly
-    /// (slot 126) or it is an animal (the access pass tested next is never given, docs/game/economy.md 11.2). In the looker's own home
+    /// (slot 126), it is an animal or it holds a live access pass, whoever gave it (<see cref="CharacterCold.AccessPassUntil"/>). In the looker's own home
     /// (<see cref="Resident"/>), else in another's building: a police-like looker, residents whose faction does not regard the target's as an
     /// ally and whose leader does not regard the target as friendly; then when the residents have locked up, or the building is not public and the
     /// target has a slave state. No hour test there.
@@ -951,7 +951,7 @@ public sealed partial class CrimeSystem(FactionRelations relations, CrimeSetting
     {
         var table = world.Characters;
         if (PremisesOf(world, t) is not { } house || table.Cold(w) is not { } wc || table.Cold(t) is not { } c) return false;
-        if (RegardsFriendly(world, w, t) || SquadRegistry.IsAnimal(c)) return false;
+        if (RegardsFriendly(world, w, t) || SquadRegistry.IsAnimal(c) || HoldsAccessPass(world, c)) return false;
         if (wc.SquadId >= 0 && world.Squads.Find(wc.SquadId) is { } squad && HomeKey(squad) == house.Key)
             return Resident(world, table.IdOf(w), squad, c, house);
 
@@ -959,6 +959,12 @@ public sealed partial class CrimeSystem(FactionRelations relations, CrimeSetting
         if (table.TryResolveNext(house.Leader, out int leader) && RegardsFriendly(world, leader, t)) return false;
         return house.LockedUp || !house.Public && c.SlaveState != 0;
     }
+
+    /// <summary>
+    /// Whether the character's access pass is live (<c>hasAccessPass</c> <c>FUN_140851ae0</c>, <b>Verified</b>: the faction it is asked for is not
+    /// read).
+    /// </summary>
+    internal static bool HoldsAccessPass(World world, CharacterCold c) => c.AccessPassUntil > 0 && world.GameHours <= c.AccessPassUntil;
 
     /// <summary>
     /// The resident case of <see cref="Trespasses"/>: not a target chained to the looker, nor one of the looker's home town (ownerships

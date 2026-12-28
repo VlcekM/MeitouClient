@@ -521,9 +521,11 @@ with the amount and no faction row, and has the entry until it expires or the ga
   stamped with the time) the long-term tag 1 MY_INTRUDER ([dialogue](dialogue.md#enums), DC 23); no base-game line reads that tag
   (**Verified** by probe). Not tested when the witness regards the target as an enemy (Character `vfunc 125`, in the caller) or as friendly
   (`vfunc 126`), when the target is in a code-0xb place (outdoors), is an animal, or holds a live access pass. The **access pass** (BountyManager
-  at Character `+0xf0`: `+0x138` the faction, `+0x140` the expiry; names from KenshiLib, **Observed**) is never given: the Character constructor
-  (`FUN_1406223f0`) zeroes it, and its only setter `giveAccessPass` (`FUN_140337c20`) has no caller (**Verified**, a rel32, rip-relative,
-  pointer and image-relative scan of 1.0.68 `kenshi_x64.exe` finds only its unreferenced jump thunk), so the test always passes. Two cases:
+  at Character `+0xf0`: `+0x138` the faction, `+0x140` the expiry; names from KenshiLib, **Observed**) comes from a release only: `Task_ReleasePrisoner`
+  `FUN_1403570a0` writes both for every prisoner it lets out, the releaser's faction and now + 1.0 game hour (`giveAccessPass`
+  `FUN_140337c20` built into it; the function itself has no caller), and the test (`hasAccessPass`, `FUN_140851ae0`) does not read the faction, so
+  for that hour nobody calls the freed prisoner a trespasser or an intruder (the two routines below test it too; **Verified**, decompile). The ledger's savers do not write it; Meitou keeps it over a
+  save (`meitou access pass`, engine choice). Meitou `CharacterCold.AccessPassUntil`, `CrimeSystem.Trespasses`. Two cases:
   the **resident** case (the target is in the witness's own home, ownerships `+0x38`): never a target chained to the witness
   (`FUN_14032e1e0`: target `+0x320` "chained mode" and the chain's hand id = the witness's), nor one of the witness's ownership town (`+0x30`;
   none for both counts as the same) of NPC class 1, 2 or 5; else the residents' **"house locked"** flag (the witness's platoon AI `+0xe8`,
@@ -535,8 +537,8 @@ with the amount and no faction row, and has the entry until it expires or the ga
   event 17 and MY_INTRUDER without a crime at any target (not only the player's) standing in the witness's ownership town (status `+0x88`)
   inside its walls (`amInsideTownWalls` not 0), when that town is not public (Town vfunc `0x298` `isPublic`: a Town's `+0x380`, from TOWN
   `is public`, player towns 0; TownBase, Nest and TownNull 1), the target is no slave (state 1), does not look like one (`FUN_1405a6bb0`) and
-  is not caged. `FUN_1408525c0` cuts in event 9 at a player character standing in the witness's home that is not public, not chained to it,
-  not friendly, no animal and in no bed or cage. Each ends the reaction ([sight](dialogue.md#ambient-conversations)). **Verified** (probe of
+  is not caged and holds no live access pass. `FUN_1408525c0` cuts in event 9 at a player character standing in the witness's home that is not public, not chained to it,
+  not friendly, no animal, in no bed or cage and without a live access pass. Each ends the reaction ([sight](dialogue.md#ambient-conversations)). **Verified** (probe of
   the base data): 36 TOWN records have `is public` false (Black Dog HQ, Cannibal Village, Tengu's Vault, Watchtower, Fort Mirage, ...), 310 true.
   Meitou: `SightCrimes`, `CrimeSystem.Trespasses` (the designation from the building record). What follows is the
   event-17 lines' data (**Verified** by probe: "Intruder!" with DA 6, "Leave my abode" with DA 12 then DA 33/34, "/GUARDS/!" with DA 33).
@@ -606,12 +608,15 @@ arrested, attacking them is still no crime, and the turn-in line is still offere
   (non-`+0x40` player faction), the prisoner says `EV_UNLOCK_MY_CAGE_OR_SHACKLES`. In those two cases the prisoner gets 133
   `GET_OUT_OF_CAGE_LEGIT` (queue cleared; **Verified**, disassembly of the call), which finds the hold cleared by the release that follows and does nothing ([locks](locks.md#cages-and-beds); so the release writes
   no escaped flag, **Verified**). Meitou `LockSystem.FreeBy` does the mark and both events for the Set Free walk and the goal-211 rounds alike (the mark is set for every prisoner, a kidnapped one included, **Verified** `FUN_1403570a0`: byte `+0xea` set with no test; the status update clears it outside towns). Always: the restraint is freed; "{1} has been released from prison." for a player-faction prisoner of status type 0 (not a slave, `FUN_1405c8aa0`; **Verified**). Only this task posts it: bail, trade, recruiting and liberators do not (Meitou `FixtureRegistry.Release` with `jailer`).
-  **Verified** (1.0.68, `FUN_1403570a0`, `FUN_140859680`, `FUN_140852350`): release grants no access pass. The trespass rules in 11.2
-  still apply to a freed character inside a locked home. **Observed** on a Meitou server in Heng after midnight: the same officer gave event 46
-  and then event 17 to the released player 29 ticks later.
+  The prisoner's squad drops its TEMP_ENEMY tags on everyone (`FUN_140671e70`), the releaser's squad every short-term tag on the prisoner
+  (`FUN_1406787d0`), and the prisoner gets an access pass of one game hour, so a jail
+  whose residents have locked up does not charge it with Trespassing on its way out ([11.2](#112-how-a-bounty-is-gained)) (**Verified**, `FUN_1403570a0`).
   Meitou **Release outside locked jails** (`FixJailExit`, on by default): on release by the jail's booking faction or bail,
   a non-slave player character steps outside the first door of an NPC jail if the residents consider it locked or all doors block paths.
   The ordinary cage exit applies if the door has no geometry or no landing is found. Locks and access rules are unchanged.
+- **Caged by oneself** (**Verified**, `FUN_140358040`, `FUN_1408cf3c0`, `FUN_140854d10`): a wanted character that gets into a cage itself has no
+  sentence, so it counts as served and the jailer lets it out, erasing its bounty; the crime it did is still pending until its timer runs out, and
+  a witness that sees it before then has it arrested again (#4206).
 - **Bail** (dialogue action 43 `CHOOSE_PRISONER_BAIL` opens `CharacterTrading_PrisonerBailout` `FUN_1406ab890`, "Pay Bounty", **Observed**): the list
   is the living occupants of `BF_CAGE` furniture in the speaker's home town's buildings that are player-faction, or not hostile to
   the speaker under further tests (`FUN_1405995d0`, `FUN_140599590`, `FUN_14059a920 < 36`; Meitou `ArrestSystem.BailOffers` matches the cage building's town site, no radius: Rebirth's police station is ~1300 from the town centre, #1966). Price `2 * bounty` with a zero faction,
