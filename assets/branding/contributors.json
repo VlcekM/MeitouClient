@@ -1,6 +1,6 @@
 {
   "doublevoid": {
-    "commits": 46,
+    "commits": 48,
     "areas": "Navmesh, Tests, Docs, Ragdoll collision"
   },
   "asc3ns10n": {
@@ -24,11 +24,11 @@
     "areas": "Metal, Shaders, Seats"
   },
   "crockmr": {
-    "commits": 51,
-    "areas": "Slaves, Squads, Saves"
+    "commits": 70,
+    "areas": "Slaves, Squads, Multiplayer, Saves"
   },
   "dmlen": {
-    "commits": 10,
+    "commits": 13,
     "areas": "Benchmarks, Crossbow bolt tracers"
   },
   "lucasskrewer": {
@@ -52,28 +52,28 @@
     "areas": "UI scaling, Inventory rendering"
   },
   "deseven": {
-    "commits": 90,
-    "areas": "Metal, macOS, debug menu, presets"
+    "commits": 114,
+    "areas": "Metal, macOS, ocean waves, presets"
   },
   "mattresspad": {
     "commits": 3,
     "areas": "Benchmarks, Homepage"
   },
   "pza-mods-bot": {
-    "commits": 45,
-    "areas": "Meitou.Lua, settings, armour clipping"
+    "commits": 59,
+    "areas": "Meitou.Lua, mod hooks, armour clipping"
   },
   "dk853": {
     "commits": 3,
-    "areas": ""
+    "areas": "Doors, faction relations"
   },
   "protocol-nyx": {
     "commits": 1,
     "areas": "Monitor start option"
   },
   "theivorydisaster": {
-    "commits": 43,
-    "areas": "Pathing, formations, builders, locks"
+    "commits": 85,
+    "areas": "Formations, mod hooks, chat translation"
   },
   "leviathanu158": {
     "commits": 1,
@@ -89,7 +89,7 @@
   },
   "maybe1026": {
     "commits": 2,
-    "areas": ""
+    "areas": "Bodyguards, Chinese translation"
   },
   "theonlyjoeenderman": {
     "commits": 17,
@@ -104,8 +104,8 @@
     "areas": "Rock tessellation"
   },
   "aaallleeeccc": {
-    "commits": 3,
-    "areas": "Bounties, crime outcomes"
+    "commits": 6,
+    "areas": "Bounties, crime outcomes, slaves"
   },
   "ether-step": {
     "commits": 10,
@@ -113,18 +113,114 @@
   },
   "depressoexpressomusic-star": {
     "commits": 1,
-    "areas": "No listed commits"
+    "areas": "Mod lifecycle observers"
   },
   "alexnidhogg": {
     "commits": 1,
     "areas": "Stealth KO, Looting"
   },
   "dausthekaus": {
-    "commits": 1,
-    "areas": "Build preview"
+    "commits": 3,
+    "areas": "Crafting bills, build mode"
   },
   "serif-7": {
     "commits": 2,
     "areas": "Meitou UI, Vulkan HUD"
+  },
+  "david-pili": {
+    "commits": 63,
+    "areas": "Global illumination, foliage, FSR 4"
+  },
+  "adianaloveless": {
+    "commits": 14,
+    "areas": "Storage capacity, item icons"
+  },
+  "varinus": {
+    "commits": 12,
+    "areas": "Item comparison, particles, food"
+  },
+  "noneinside": {
+    "commits": 8,
+    "areas": "Crafting recipe search"
+  },
+  "thethag": {
+    "commits": 7,
+    "areas": "Low-end GPU performance"
+  },
+  "sbdg-0": {
+    "commits": 7,
+    "areas": "Keybind overview, mod endorsements"
+  },
+  "dimencia": {
+    "commits": 6,
+    "areas": "Repairs, mining, inventory icons"
+  },
+  "fjf": {
+    "commits": 5,
+    "areas": "Multiplayer quicksave commands"
+  },
+  "cobbleduels": {
+    "commits": 5,
+    "areas": "Weather shelter hook"
+  },
+  "jordan-dimitrov": {
+    "commits": 3,
+    "areas": "Clans, launcher, dialogue"
+  },
+  "k1ngofpentacles": {
+    "commits": 2,
+    "areas": "Dismissed squads, mod interface"
+  },
+  "ultracaine": {
+    "commits": 2,
+    "areas": "FSR, Vulkan memory"
+  },
+  "at67": {
+    "commits": 2,
+    "areas": "Weather, lighting settings"
+  },
+  "ian-cardona": {
+    "commits": 2,
+    "areas": "Clan saves, macOS setup"
+  },
+  "xecular": {
+    "commits": 1,
+    "areas": "Modded button skins"
+  },
+  "balalals": {
+    "commits": 1,
+    "areas": "Server dashboard localisation"
+  },
+  "theykeeponrising": {
+    "commits": 1,
+    "areas": "Shadow shaders"
+  },
+  "technobecet": {
+    "commits": 1,
+    "areas": "Mod save files"
+  },
+  "the-acronyx": {
+    "commits": 1,
+    "areas": "Puddle reflections"
+  },
+  "strawma": {
+    "commits": 1,
+    "areas": "Terrain shaders"
+  },
+  "collettiquette": {
+    "commits": 1,
+    "areas": "Metal terrain shaders"
+  },
+  "joeyxmonkey": {
+    "commits": 1,
+    "areas": "macOS full screen"
+  },
+  "excelred": {
+    "commits": 1,
+    "areas": "Group movement"
+  },
+  "abelsromero": {
+    "commits": 1,
+    "areas": "Linux Steam overlay"
   }
 }
