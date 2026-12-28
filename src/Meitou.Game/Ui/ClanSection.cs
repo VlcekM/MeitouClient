@@ -222,6 +222,8 @@ sealed class ClanSection(PlayerInterface player)
         if (!OwnsFaction(snapshot)) return [];
 
         var viewer = snapshot.Viewer;
+
+        // The viewer first (true sorts last, so descending); the rest keep their order.
         var members = snapshot.Players
             .Where(p => p.Faction == viewer.Faction)
             .OrderByDescending(p => p.Seat == viewer.SeatId)
