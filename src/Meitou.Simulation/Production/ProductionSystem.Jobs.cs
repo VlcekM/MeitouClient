@@ -282,9 +282,14 @@ public sealed partial class ProductionSystem
                 return DecisionCheck.Blocked("blocked", default);
 
             if (PermaJobs.Follows(type)) return FollowCheck(world, slot, cold, k, runs);
+
+            // The engineer job goes on with the work it is on, whatever its finder would pick from here. When that work is out of range the job
+            // plans again, so it starts on the finder's pick.
+            bool replans = runs && type == TaskType.JobBuilder;
+            if (replans && owner.EngineerGoesOn(world, slot, cold)) return DecisionCheck.Runs;
             if (!owner.Runnable(world, slot, cold, k, out var stuck)) return DecisionCheck.Blocked("blocked", stuck);
 
-            return runs ? DecisionCheck.Runs : DecisionCheck.Run;
+            return runs && !replans ? DecisionCheck.Runs : DecisionCheck.Run;
         }
 
         /// <summary>
@@ -1246,7 +1251,8 @@ public sealed partial class ProductionSystem
                 return false;
             }
 
-            // A pick whose plan fails on state 82 (no room for the material to fetch) fails the job (ConstructionSystem.EngineerPlans).
+            // The job starts on the finder's pick (EngineerGoesOn keeps one at work). A pick whose plan fails on state 82 (no room for the
+            // material to fetch) fails the job (ConstructionSystem.EngineerPlans).
             return Construction?.EngineerWork(world, slot) is { } pick
                 && Vector3.DistanceSquared(at, pick.Position) < JobRangeSq && Construction.EngineerPlans(world, slot, pick);
         }
@@ -1266,6 +1272,15 @@ public sealed partial class ProductionSystem
         stuck = cause;
         return false;
     }
+
+    /// <summary>
+    /// Whether the engineer job the character is on goes on with its work (<b>Verified</b>, <c>FUN_140510650</c> with <c>FUN_140506c00</c>:
+    /// docs/game/ai-tasks.md "Pick"): the pick keeps the running goal while its finder's score is above 0, whatever it would pick now, and plans
+    /// nothing again. The walk under way needs state 27 on its own target, so the character is not getting up and has the target in range.
+    /// </summary>
+    bool EngineerGoesOn(World world, int slot, CharacterCold cold) =>
+        Construction is { } sites && ConstructionSystem.HasWorkingArm(cold) && !CharacterFacts.GettingUp(cold, world.Tick)
+            && sites.EngineerTargetInRange(world, slot, cold) && sites.EngineerHasWork(world, slot, cold);
 
     /// <summary>
     /// A blocked job with no cause to show.

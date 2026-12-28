@@ -3735,7 +3735,9 @@ crafting benches, generators and batteries. Facts: [production](game/buildings-p
     it fetches that item (`StartHaul`), so its hauler tops a machine up as soon as it has used a unit.
   - 125 Engineer (ordered as 2 Build or 95 Repair; Shift + quick right click on an unfinished site): builds the site or repairs the door of
     `ConstructionSystem.EngineerWork`'s pick, whatever the job's target ([buildings](#buildings)); its tasks are *Build*, *DeliverMaterials* and
-    *FetchMaterials*. Blocked with nothing to work.
+    *FetchMaterials*. Blocked with nothing to work. The range and the room for the material are tested on the pick only when the job starts;
+    once at work it goes on with its site, whatever the finder would pick from where the builder now stands (`EngineerGoesOn`), while the finder
+    has any work and the builder's own target is in range (out of range, it starts anew on the pick).
   - Implicit jobs (`ImplicitPick`, `ImplicitJobs`, the decision step's step 5 after the list): with no list job to run, the switch on, not sneaking and not a slave (Sleep and Sit also not while holding position), the squad AI options (`PlayerState.SquadAi`, the
     overview's AI tab, on by default) start, in this order: Ditch items (242: carried ITEMs of function 0 or 15, and food but the first, go to the nearest
     function 2 storage within the 4.246733e7 bound (3D) of the character that takes them (finder `FUN_1405a59a0`, **Verified**; `ProductionSystem.TakesDitched`), as a Haul trip; only with no queued orders; re-tested every pass, so a trip whose storage no longer takes a carried item, or that gained a queued order, drops out or re-picks at once, **Verified** `FUN_14050e5b0`), Sleep when injured (153: a character in a player town or a player building whose rested level is at most 0.9 and whose organic

@@ -3578,6 +3578,38 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
     public EngineerTarget? EngineerWork(World world, int slot) => EngineerPick(world, slot).Work;
 
     /// <summary>
+    /// Whether the finder of the character's running engineer job still has any work for it (its score above 0). The site it is on answers
+    /// first, as any candidate scores above 0; the whole search runs only when that site is none.
+    /// </summary>
+    internal bool EngineerHasWork(World world, int slot, CharacterCold cold)
+    {
+        MaterialSearch? sources = null;
+        if (cold.BuildSite is { } id && Root(world.Buildings, world.Buildings.Find(id)) is { NeedsWork: true } site
+            && site.Owner == WorkOwner(cold) && EngineerCandidate(world, cold, site) && HasMaterial(world, slot, cold, site, ref sources))
+            return true;
+
+        return EngineerWork(world, slot) is not null;
+    }
+
+    /// <summary>
+    /// Whether what a character on the engineer job walks to or works at (its door, its site, or the source it fetches from) lies within
+    /// <see cref="Production.ProductionSystem.JobRangeSq"/>. True on the trip that makes room and for a target that is gone, which the work's own
+    /// step ends.
+    /// </summary>
+    internal bool EngineerTargetInRange(World world, int slot, CharacterCold cold)
+    {
+        if (cold.BuildSite is not { } id) return true;
+
+        ref readonly var hot = ref world.Characters.Next[slot];
+        Vector3 target;
+        if (world.Fixtures.Find(id) is { Kind: Locks.FixtureKind.Door } door) target = DoorAt(world, door);
+        else if (Root(world.Buildings, world.Buildings.Find(id)) is { } site && Goal(world, cold, hot.Task, site) is { } goal) target = goal.At;
+        else return true;
+
+        return Vector3.DistanceSquared(hot.Position, target) < Production.ProductionSystem.JobRangeSq;
+    }
+
+    /// <summary>
     /// A loaded 125 Engineer entry's score in the second list (<c>FUN_14060fd80</c>, <b>Verified</b>): row 125's desire (AI slot 19, 1; its stub
     /// jumps through the AI vtable at <c>+0x98</c>) times its finder's value (<c>FUN_140999060</c>, the pick's score of <see cref="EngineerWork"/>;
     /// 0 with none).
@@ -3728,13 +3760,18 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
     void WeighSite(World world, int slot, CharacterCold cold, BuildSite site, ref MaterialSearch? sources,
         ref EngineerSearch search)
     {
-        if (Stalled(world, site) && !Carries(cold, site))
-        {
-            sources ??= new MaterialSearch();
-            if (Source(world, slot, cold, site, search: sources) is null) return;
-        }
+        if (HasMaterial(world, slot, cold, site, ref sources)) search.Weigh(site.Id, site.Position, site);
+    }
 
-        search.Weigh(site.Id, site.Position, site);
+    /// <summary>
+    /// Whether the character can go on building the site: it is not stalled, the character carries a material for it or a source has one.
+    /// </summary>
+    bool HasMaterial(World world, int slot, CharacterCold cold, BuildSite site, ref MaterialSearch? sources)
+    {
+        if (!Stalled(world, site) || Carries(cold, site)) return true;
+
+        sources ??= new MaterialSearch();
+        return Source(world, slot, cold, site, search: sources) is not null;
     }
 
     /// <summary>
@@ -3750,10 +3787,14 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
             var door = fixtures[i];
             if (door.Kind != Locks.FixtureKind.Door || !DoorNeedsWork(door) || IsUnreachable(world, cold, door.Id)) continue;
 
-            var at = world.Fixtures.DoorSpotOf(door)?.Centre ?? door.Position;
-            search.Weigh(door.Id, at, null);
+            search.Weigh(door.Id, DoorAt(world, door), null);
         }
     }
+
+    /// <summary>
+    /// Where a door's work is scored and its job range measured from: its leaf, else its fixture's position.
+    /// </summary>
+    static Vector3 DoorAt(World world, Locks.Fixture door) => world.Fixtures.DoorSpotOf(door)?.Centre ?? door.Position;
 
     /// <summary>
     /// One engineer's choice. Count the other builders only if there is a candidate, and only for this pick. A later order in the same tick
