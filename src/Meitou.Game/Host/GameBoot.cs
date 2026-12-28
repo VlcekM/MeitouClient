@@ -477,42 +477,50 @@ sealed class GameBoot(GameHost host, NewGameStart? start) : IDisposable
         host.Player = new PlayerInterface(host.Session, pickGround, host.Characters.DrawnPosition);
         host.Player.LoadUi(host.GameOptions.UiMode ?? host.Config.UiMode, host.Assets.Find);
         host.Player.MeitouMainMenu = host.GameOptions.MeitouMainMenu ?? host.Config.MeitouMainMenu;
-        host.Player.SpeedUnit = host.Config.SpeedUnit;
-        host.Player.ShowNames = host.Config.ShowNames;
-        host.Player.ShowModInformation = host.Config.ShowModInformation;
-        host.Player.ItemComparison = host.Config.ItemComparison;
-        host.Player.ItemComparisonDeltas = host.Config.ItemComparisonDeltas;
-        host.Player.ShowWorldRoads = host.Config.ShowWorldRoads;
-        host.Player.ShowTownLimits = host.Config.ShowTownLimits;
-        host.Player.WorldMap.SingleplayerMapPins = host.Config.SingleplayerMapPins;
-        host.Player.PlayerTagRange = host.Config.PlayerTagRange;
-        host.Player.PlayerTagDots = host.Config.PlayerTagDots;
-        host.Player.PortraitBar.HighlightIdlePortraits = host.Config.HighlightIdlePortraits;
-        host.Player.Floaters = host.Config.Floaters;
-        host.Player.GreyUnavailableVerbs = host.Config.GreyUnavailableVerbs;
-        host.Player.NoAnimations = host.Config.NoAnimations;
-        host.Player.FixLockpickLabel = host.Config.FixLockpickLabel;
-        host.Player.FixDyingLabel = host.Config.FixDyingLabel;
-        host.Player.FormationDrag = host.Config.FormationDrag;
-        host.Player.SquadFormations = host.Config.SquadFormations;
-        host.Player.LimitBuildMoveDistance = host.Config.LimitBuildMoveDistance;
-        host.Player.FixBuildingWindowClear = host.Config.FixBuildingWindowClear;
-        host.Player.FixFloaterRange = host.Config.FixFloaterRange;
-        host.Player.FixReplaceTargetWindow = host.Config.FixReplaceTargetWindow;
-        host.Player.FeedbackButtonInPlay = host.Config.FeedbackButton;
-        host.Player.AdminHelpButtonInPlay = host.Config.AdminHelpButton;
-        host.Player.FeedbackCheckActivity = host.Config.FeedbackCheckActivity;
-        host.Player.MemoryWarning.GuardActive = () => host.Gpu?.Guard?.Active == true;
-        host.Player.MemoryWarning.Enabled = host.Config.MemoryWarning;
-        host.Player.Chat.Pings.Enabled = host.Config.ChatPings;
-        host.Player.Frontend.FixLoadButton = host.Config.FixLoadButton;
-        host.Player.BuildingSelection.DeselectBuildings = host.Config.DeselectBuildings;
-        host.Player.BoxSelectInspects = host.Config.BoxSelectInspects;
-        host.Player.AttackMove = host.Config.AttackMove;
-        host.Player.InventoryWindows.AutoOpenBags = host.Config.AutoOpenBags;
-        GearBlood.KeptStains = host.Config.KeptStains;
-        BigHeadMode.Enabled = host.Config.BigHeadMode;
-        BigHeadMode.Wobble = host.Config.BobbleheadWobble;
+        ApplyPlayerConfig(host.Player, host.Config, () => host.Gpu?.Guard?.Active == true);
+    }
+
+    /// <summary>
+    /// Applies the user config's gameplay and interface settings to <paramref name="player"/> and the shared static visual toggles.
+    /// </summary>
+    internal static void ApplyPlayerConfig(PlayerInterface player, UserConfig config, Func<bool>? guardActive = null)
+    {
+        player.SpeedUnit = config.SpeedUnit;
+        player.ShowNames = config.ShowNames;
+        player.ShowModInformation = config.ShowModInformation;
+        player.ItemComparison = config.ItemComparison;
+        player.ItemComparisonDeltas = config.ItemComparisonDeltas;
+        player.ShowWorldRoads = config.ShowWorldRoads;
+        player.ShowTownLimits = config.ShowTownLimits;
+        player.WorldMap.SingleplayerMapPins = config.SingleplayerMapPins;
+        player.PlayerTagRange = config.PlayerTagRange;
+        player.PlayerTagDots = config.PlayerTagDots;
+        player.PortraitBar.HighlightIdlePortraits = config.HighlightIdlePortraits;
+        player.Floaters = config.Floaters;
+        player.GreyUnavailableVerbs = config.GreyUnavailableVerbs;
+        player.NoAnimations = config.NoAnimations;
+        player.FixLockpickLabel = config.FixLockpickLabel;
+        player.FixDyingLabel = config.FixDyingLabel;
+        player.FormationDrag = config.FormationDrag;
+        player.SquadFormations = config.SquadFormations;
+        player.LimitBuildMoveDistance = config.LimitBuildMoveDistance;
+        player.FixBuildingWindowClear = config.FixBuildingWindowClear;
+        player.FixFloaterRange = config.FixFloaterRange;
+        player.FixReplaceTargetWindow = config.FixReplaceTargetWindow;
+        player.FeedbackButtonInPlay = config.FeedbackButton;
+        player.AdminHelpButtonInPlay = config.AdminHelpButton;
+        player.FeedbackCheckActivity = config.FeedbackCheckActivity;
+        if (guardActive is not null) player.MemoryWarning.GuardActive = guardActive;
+        player.MemoryWarning.Enabled = config.MemoryWarning;
+        player.Chat.Pings.Enabled = config.ChatPings;
+        player.Frontend.FixLoadButton = config.FixLoadButton;
+        player.BuildingSelection.DeselectBuildings = config.DeselectBuildings;
+        player.BoxSelectInspects = config.BoxSelectInspects;
+        player.AttackMove = config.AttackMove;
+        player.InventoryWindows.AutoOpenBags = config.AutoOpenBags;
+        GearBlood.KeptStains = config.KeptStains;
+        BigHeadMode.Enabled = config.BigHeadMode;
+        BigHeadMode.Wobble = config.BobbleheadWobble;
     }
 
     /// <summary>

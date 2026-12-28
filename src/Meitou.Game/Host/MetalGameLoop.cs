@@ -1919,11 +1919,8 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
     void SaveSettings()
     {
         host.Modding.FlushLuaSettings();
-        if (_display.VSync != _savedVSync) host.Config.VSync = _savedVSync = _display.VSync;
-        if (_fpsLimit != _initialFpsLimit) host.Config.FpsLimit = _initialFpsLimit = _fpsLimit;
-
-        // --windowed is this run's alone, as on Vulkan: the setting is written only when the player changed the state the run started in.
-        if (_display.MacWindow.FullScreenChosen != _runFullScreen) host.Config.FullScreen = _runFullScreen = _display.MacWindow.FullScreenChosen;
+        SettingsLink.SaveDisplayChoices(host.Config, _display.VSync, ref _savedVSync, _fpsLimit, ref _initialFpsLimit,
+            _display.MacWindow.FullScreenChosen, ref _runFullScreen);
         if (_upscaling.Enabled) host.Config.MetalRenderScale = _ctx.RenderScale;   // without the upscaler it renders by the division
         if (_hud is not null && (!host.GameOptions.LowEnd || _hud.UiMode != Meitou.Data.Ui.UiMode.Faithful))
             host.Config.UiMode = _hud.UiMode;   // --low-end's Faithful UI is for the run
@@ -2083,8 +2080,14 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
     /// <summary>
     /// Whether a held key repeats: a text field's erase and caret keys, or the debug menu's arrows (its list scrolls with them).
     /// </summary>
-    bool Repeats(SilkKey key) => key is SilkKey.Backspace or SilkKey.Delete or SilkKey.Left or SilkKey.Right or SilkKey.Up or SilkKey.Down
-        && (TextHasKeys() || host.DebugMenu.DebugMenuOpen);
+    bool Repeats(SilkKey key) => KeyRepeats(key, TextHasKeys(), host.DebugMenu.DebugMenuOpen);
+
+    /// <summary>
+    /// Pure key-repeat rule: erase and caret keys repeat whenever a text field has focus or the debug menu is open.
+    /// </summary>
+    internal static bool KeyRepeats(SilkKey key, bool textHasKeys, bool debugMenuOpen) =>
+        key is SilkKey.Backspace or SilkKey.Delete or SilkKey.Left or SilkKey.Right or SilkKey.Up or SilkKey.Down
+            && (textHasKeys || debugMenuOpen);
 
     /// <summary>
     /// Repeats a held key (<see cref="_heldMenuKey"/>): when its time has come, again 30 times a second; a release or the field or menu closing
@@ -2686,9 +2689,16 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
     /// key pressed with Command is dropped, but for undo and redo (<see cref="CommandUndo"/>): it is a system chord or none, never the plain key's
     /// binding (Cmd+C must not act as C).
     /// </summary>
-    bool TextHasKeys() => host.DevConsoleHost.ConsoleOpen || _settings?.Modal == true || _hud?.UiEditing == true
-        || host.ReplaysDialog.IsTyping || PhotoTakesText()
-        || host.DebugMenu.DebugMenuOpen && host.DebugMenu.DebugMenuTakesText || host.Sandbox.SandboxPicker is { Open: true };
+    bool TextHasKeys() => TextTakesKeys(host.DevConsoleHost.ConsoleOpen, _settings?.Modal == true, _hud?.UiEditing == true,
+        host.ReplaysDialog.IsTyping, PhotoTakesText(), host.DebugMenu.DebugMenuOpen && host.DebugMenu.DebugMenuTakesText,
+        host.Sandbox.SandboxPicker is { Open: true });
+
+    /// <summary>
+    /// Pure text-focus rule for Command editing and key repeat (<see cref="TextHasKeys"/>).
+    /// </summary>
+    internal static bool TextTakesKeys(bool consoleOpen, bool settingsModal, bool uiEditing, bool replaysTyping, bool photoTakesText,
+        bool debugMenuTakesText, bool sandboxPickerOpen) =>
+        consoleOpen || settingsModal || uiEditing || replaysTyping || photoTakesText || debugMenuTakesText || sandboxPickerOpen;
 
     /// <summary>
     /// Cmd+Z and Cmd+Y (and Cmd+Shift+Z): undo and redo outside a text field too, where they go on as Ctrl+Z and Ctrl+Y, build mode's undo
