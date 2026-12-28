@@ -16730,3 +16730,9 @@ msgstr "Удаление старых версий..."
 
 msgid "Uninstalled versions: {1}."
 msgstr "Удалено версий: {1}."
+
+msgid "Town guards protect resident shops"
+msgstr "Городская стража защищает местные лавки"
+
+msgid "Town guards defend non-hostile resident shops of another faction (such as Skeleton Doctors in Mongrel and United Cities), witness crimes against them, answer their alarms, and neighbouring shops treat goods stolen from them as local. In the game, guards ignore them and neighbouring shops fence their goods at 100% chance."
+msgstr "Городская стража защищает невраждебные постоянные лавки других фракций (например, врачей-скелетов в Монгреле и Союзных городах), фиксирует преступления против них и реагирует на их тревоги, а соседние лавки считают украденные у них товары местными. В оригинальной игре стража их игнорирует, а соседние лавки скупают их украденные товары со 100% шансом."

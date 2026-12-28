@@ -821,6 +821,13 @@ public sealed partial class World : IDisposable
     /// </summary>
     public bool LeftoverSkipFix { get; set; } = true;
     /// <summary>
+    /// Town guards defend non-hostile resident shops of another faction in their own town, witness crimes against them, answer their alarms, and
+    /// neighbouring shops treat goods stolen from them as local (Fixes settings, Meitou); off, guards ignore them and neighbouring shops fence their
+    /// goods at 100% chance when the shop's faction is <c>Adventurer</c>, as in the game
+    /// (docs/optional-fixes.md "Town guards ignore resident shops of another faction").
+    /// </summary>
+    public bool TownProtectsShopsFix { get; set; } = true;
+    /// <summary>
     /// Multiplayer's Learn in place (the server's <c>--learn-in-place</c>, Meitou, off by default; docs/game/loot-recovery.md "Learn in place"): a blueprint or map item is read
     /// where it lies, for the reader's faction, and never moves (<see cref="Trading.BlueprintReading"/>); off, they are taken and read as in the game.
     /// </summary>

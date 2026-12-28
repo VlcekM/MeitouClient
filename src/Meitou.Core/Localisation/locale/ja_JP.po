@@ -16714,3 +16714,9 @@ msgstr "古いバージョンをアンインストール中..."
 
 msgid "Uninstalled versions: {1}."
 msgstr "アンインストールしたバージョン数：{1}。"
+
+msgid "Town guards protect resident shops"
+msgstr "街の衛兵が常駐店舗を保護"
+
+msgid "Town guards defend non-hostile resident shops of another faction (such as Skeleton Doctors in Mongrel and United Cities), witness crimes against them, answer their alarms, and neighbouring shops treat goods stolen from them as local. In the game, guards ignore them and neighbouring shops fence their goods at 100% chance."
+msgstr "街の衛兵は他派閥の非敵対的な常駐店舗（モングレルや都市連合のスケルトン・ドクターなど）を防衛し、その店に対する犯罪を目撃・通報し、警報に応答します。また近隣の店はそこから盗まれた品を地元の品として扱います。元のゲームでは衛兵がそれらを無視し、近隣の店で100%の確率で売却できてしまいます。"

@@ -207,6 +207,11 @@ public sealed record WorldRules
     public bool HungerFloorFix { get; init; }
 
     /// <summary>
+    /// <see cref="World.TownProtectsShopsFix"/>.
+    /// </summary>
+    public bool TownProtectsShopsFix { get; init; }
+
+    /// <summary>
     /// <see cref="World.CounterTalk"/>.
     /// </summary>
     public bool CounterTalk { get; init; }
@@ -380,6 +385,7 @@ public sealed record WorldRules
         TalkOverStarterFix = world.TalkOverStarterFix,
         FreedThanksFix = world.FreedThanksFix,
         HungerFloorFix = world.HungerFloorFix,
+        TownProtectsShopsFix = world.TownProtectsShopsFix,
         CounterTalk = world.CounterTalk,
         AnimalsEatLimbs = world.AnimalsEatLimbs,
         FullHaulLoads = world.FullHaulLoads,

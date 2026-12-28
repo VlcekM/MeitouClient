@@ -353,6 +353,23 @@ original's behaviour), or is to get one.
   passes over a wanted item the worker has no room for and, with none left it can take, takes the finished item before another leftover, so the
   bench gets room. Off keeps the original's choice.
 
+## Town guards ignore resident shops of another faction
+
+- **Original** (**Verified**, merged base data `rebirth.mod` and decompile/simulation rules): `mini robot workshop adv` (Mongrel, `95790-rebirth.mod`)
+  and `mini robot workshop expensive` (Heng and Heft, `64665-rebirth.mod`) spawn with `faction = Skeletons` (`42088-rebirth.mod`) and a single
+  `Skeleton Doctor` with no shop guards. `Skeletons` has relation 0 with `Mongrel` and `United Cities`, `fundamental type = 9` (`Adventurer`), no
+  `legal system`, and `offers bounties = false`. Because the shop is not allied (`< 50`) with the host town, guards ignore theft, looting, fencing
+  and kidnapping against it (`CrimeSystem.React`, `cares = Friendly(wf, vf)`), alarm investigators skip its suspects (`CrimeSystem.LookForSuspects`),
+  `Protect allies` (`15`/`288`) does not defend it (`AiSystem.ScanAllies`), and neighbouring shops in the same town bypass the fence roll
+  (`TradeSystem.FenceOdds`, `FundamentalType.Adventurer` returning 100% fence chance before the same-town check). Neutral guest shops such as
+  Tech Hunters' `Adventure shop` (`64655-rebirth.mod`) in Shek and United Cities towns are similarly unprotected by city guards.
+- **Fix** (Fixes setting "Town guards protect resident shops", `World.TownProtectsShopsFix`, on by default): `CrimeSystem.IsProtectedTownShop`
+  treats any housed, non-hostile, non-bandit, real resident trader squad that does not buy stolen goods as protected by its own town. Town guards
+  (`LawEnforcement` or `Military` standing in their own home town) witness crimes against those shops (`CrimeSystem.React`), answer alarms
+  against their thieves (`CrimeSystem.LookForSuspects`) and defend them under `Protect allies` (`AiSystem.ScanAllies`), and neighbouring
+  non-fence shops in the same town apply the same-faction fence penalty (`TradeSystem.FenceOdds`) instead of the `Adventurer` bypass. Off keeps
+  the original faction-only checks.
+
 ## Groups split up and leave slow members behind
 
 - **Original** (**Observed** in play): each character of a move order searches for itself, so a group can take different ways round an obstacle.

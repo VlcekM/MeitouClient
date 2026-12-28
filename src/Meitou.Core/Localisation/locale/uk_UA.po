@@ -16718,3 +16718,9 @@ msgstr "Видалення старих версій..."
 
 msgid "Uninstalled versions: {1}."
 msgstr "Видалено версій: {1}."
+
+msgid "Town guards protect resident shops"
+msgstr "Міська варта захищає місцеві крамниці"
+
+msgid "Town guards defend non-hostile resident shops of another faction (such as Skeleton Doctors in Mongrel and United Cities), witness crimes against them, answer their alarms, and neighbouring shops treat goods stolen from them as local. In the game, guards ignore them and neighbouring shops fence their goods at 100% chance."
+msgstr "Міська варта захищає неворожі постійні крамниці інших фракцій (як-от лікарів-скелетів у Монгрелі та Об'єднаних містах), фіксує злочини проти них і реагує на їхні тривоги, а сусідні крамниці вважають викрадені в них товари місцевими. У грі варта їх ігнорує, а сусідні крамниці скуповують їхні крадені товари зі 100% шансом."

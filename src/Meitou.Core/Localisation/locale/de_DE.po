@@ -16723,3 +16723,9 @@ msgstr "Ältere Versionen werden deinstalliert..."
 
 msgid "Uninstalled versions: {1}."
 msgstr "Deinstallierte Versionen: {1}."
+
+msgid "Town guards protect resident shops"
+msgstr "Stadtwachen schützen ansässige Läden"
+
+msgid "Town guards defend non-hostile resident shops of another faction (such as Skeleton Doctors in Mongrel and United Cities), witness crimes against them, answer their alarms, and neighbouring shops treat goods stolen from them as local. In the game, guards ignore them and neighbouring shops fence their goods at 100% chance."
+msgstr "Stadtwachen verteidigen nicht-feindliche ansässige Läden anderer Fraktionen (wie Skelett-Ärzte in Mongrel und den Vereinigten Städten), melden Verbrechen an ihnen, reagieren auf ihre Alarme, und benachbarte Läden behandeln dort gestohlene Waren als lokal. Im Spiel ignorieren Wachen sie, und benachbarte Läden nehmen ihre gestohlenen Waren mit 100% Chance an."

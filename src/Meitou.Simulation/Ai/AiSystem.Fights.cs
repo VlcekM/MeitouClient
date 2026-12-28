@@ -597,15 +597,25 @@ public sealed partial class AiSystem
         var table = world.Characters;
         var prev = table.Previous;
         bool player = me.IsPlayer || data.IsPlayerFaction(world, me.Faction);
+        var guardTown = world.TownProtectsShopsFix && !player
+            ? Crime.CrimeSystem.GuardHomeTown(world, data.Relations, data, me, prev[slot].Position)
+            : CampaignTown.None;
         int best = -1;
         float value = 0, first = 0;
         bool slaveChecked = false, slaveAllowed = false;
         foreach (var e in senses.Entries)
         {
             int a = e.Target;
-            if (a == slot || !e.Now || (e.Tags & (SenseTag.Ally | SenseTag.Ko | SenseTag.Imprisoned)) != SenseTag.Ally || (uint)a >= (uint)prev.Length
+            if (a == slot || !e.Now || (e.Tags & (SenseTag.Ko | SenseTag.Imprisoned)) != 0 || (uint)a >= (uint)prev.Length
                 || !prev[a].Alive || prev[a].Generation != e.Generation || table.Cold(a) is not { } ally)
                 continue;
+
+            bool isAlly = (e.Tags & SenseTag.Ally) != 0;
+            if (!isAlly && (guardTown.IsNone || (e.Tags & SenseTag.Enemy) != 0
+                || !Crime.CrimeSystem.TownProtectsCharacter(world, data.Relations, data, ally, guardTown, me.Faction)))
+            {
+                continue;
+            }
 
             if (ally.SlaveState is 1 or 2)
             {

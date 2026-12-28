@@ -2711,6 +2711,7 @@ public sealed class TradeSystem : ITickSystem, ITradeSource
         var table = world.Characters;
         int from = item.StolenFrom;
         CampaignTown? home = null;
+        Squad? ownerSquad = null;
 
         if (item.Mark.KnowsOwner)
         {
@@ -2718,28 +2719,31 @@ public sealed class TradeSystem : ITickSystem, ITradeSource
             if (item.OwnerSquad == table.Cold(seller)!.SquadId) return 1;
 
             from = owner.Faction;
-            home = OwnersHome(world, owner.SquadId);
+            ownerSquad = world.Squads.Find(owner.SquadId);
+            home = ownerSquad is not null ? SquadTown.OwnedHome(world, ownerSquad) : CampaignTown.None;
         }
 
         int shopFaction = shopSquad.Faction;
 
         if (from != shopFaction && from >= 0)
         {
-            if (!Fences(item, shopSquad, terms)
-                || _data.Relations.Record(from).FundamentalType is FundamentalType.Bandit or FundamentalType.Adventurer)
+            if (!Fences(item, shopSquad, terms)) return 1;
+
+            var traderTown = AiSystem.HeldStatusTown(_data, world, trader);
+            if (ownerSquad is not null
+                && Crime.CrimeSystem.IsProtectedTownShop(world, _data.Relations, _data, ownerSquad, traderTown, shopFaction))
+            {
+                return FenceChance(thievery, stolenFromShopFaction: true);
+            }
+
+            if (_data.Relations.Record(from).FundamentalType is FundamentalType.Bandit or FundamentalType.Adventurer)
                 return 1;
-            if (!Allied(shopFaction, from) && home != AiSystem.HeldStatusTown(_data, world, trader))
+            if (!Allied(shopFaction, from) && home != traderTown)
                 return NeverCaught;
         }
 
         return FenceChance(thievery, from == shopFaction, item.OwnerSquad >= 0 && item.OwnerSquad == shopSquad.Id);
     }
-
-    /// <summary>
-    /// The home town of a robbed character's squad (<see cref="SquadTown.OwnedHome"/>); null for a place that is no trader's town.
-    /// </summary>
-    static CampaignTown? OwnersHome(World world, int squadId) =>
-        world.Squads.Find(squadId) is { } squad ? SquadTown.OwnedHome(world, squad) : CampaignTown.None;
 
     /// <summary>
     /// Rolls the fence test of selling a stolen <paramref name="item"/> (<see cref="FenceOdds"/>) and trains the seller's thievery; true when the

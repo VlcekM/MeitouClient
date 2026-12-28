@@ -214,6 +214,12 @@ sealed class WorldSwitch(Func<UserConfig, bool> setting, Action<UserConfig, bool
         w => w.LeftoverSkipFix, (w, on) => w.LeftoverSkipFix = on);
 
     /// <summary>
+    /// "Town guards protect resident shops" (<see cref="UserConfig.FixTownProtectsShops"/>, <see cref="World.TownProtectsShopsFix"/>).
+    /// </summary>
+    internal static readonly WorldSwitch TownProtectsShops = new(c => c.FixTownProtectsShops, (c, on) => c.FixTownProtectsShops = on,
+        w => w.TownProtectsShopsFix, (w, on) => w.TownProtectsShopsFix = on);
+
+    /// <summary>
     /// "Talk across shop counters" (<see cref="UserConfig.CounterTalk"/>, <see cref="World.CounterTalk"/>).
     /// </summary>
     internal static readonly WorldSwitch CounterTalk = new(c => c.CounterTalk, (c, on) => c.CounterTalk = on,
@@ -287,7 +293,8 @@ sealed class WorldSwitch(Func<UserConfig, bool> setting, Action<UserConfig, bool
         BenchFacing, SeatBeds, BedNodes, WokenCarry, KidnapRescue, FollowerDefence, PrisonPose, CagedAnimals, BagSearch, CaptiveLeader,
         PickUpTheft, MissingMaterials, FetchAll, KeepMaterials, CoveredUpgrade, FreedSlaves,
         SleepersStay, RepairBeds, ResearchOrder, AnimalStayClose, AnimalBed, RelaxWithLeader, TalkOverStarter, RobotReply, FreedThanks, HungerFloor, ShopRestockClear,
-        SlaveSale, StealthKoRetaliation, HungryRobotsEat, FullBagStoreEat, LimbUnarmedDamage, DogPlayLeash, LeftoverSkip, CounterTalk,
+        SlaveSale, StealthKoRetaliation, HungryRobotsEat, FullBagStoreEat, LimbUnarmedDamage, DogPlayLeash, LeftoverSkip, TownProtectsShops,
+        CounterTalk,
         AnimalsEatLimbs, KeepGroupSpeedInCombat,
         TakeIntoBackpack, DropFromLoot, RotateItems, FullHaulLoads,
         CarryUnstoredOutput, CopperDrills, StockBuildings, Luckyren,

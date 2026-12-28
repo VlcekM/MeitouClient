@@ -1177,6 +1177,12 @@ sealed class GamePages(SettingsMenu menu)
             "When guards release you or someone pays your bail, you leave a locked jail outside its door to avoid a trespassing charge.",
             Toggle: new("Release outside locked jails", () => menu.WorldConfig.FixJailExit,
                 v => menu.SetWorldSetting(nameof(UserConfig.FixJailExit), c => c.FixJailExit = v), Remaster: true, OnOff: true)));
+        result.Add(new("Town guards protect resident shops",
+            "Town guards defend non-hostile resident shops of another faction (such as Skeleton Doctors in Mongrel and United Cities), witness "
+            + "crimes against them, answer their alarms, and neighbouring shops treat goods stolen from them as local. "
+            + "In the game, guards ignore them and neighbouring shops fence their goods at 100% chance.",
+            Toggle: new("Town guards protect resident shops", () => menu.WorldConfig.FixTownProtectsShops,
+                v => menu.SetWorldSwitch(WorldSwitch.TownProtectsShops, v), Remaster: true, OnOff: true)));
         result.Add(new("Door break sound",
             "Doors and gates make their breaking sound when they are bashed or broken open. "
             + "The game never picks which breaking sound to play, so it plays none.",

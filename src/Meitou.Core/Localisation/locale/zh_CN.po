@@ -17512,3 +17512,9 @@ msgstr "正在卸载旧版本..."
 
 msgid "Uninstalled versions: {1}."
 msgstr "已卸载版本数：{1}。"
+
+msgid "Town guards protect resident shops"
+msgstr "城镇守卫保护常驻商店"
+
+msgid "Town guards defend non-hostile resident shops of another faction (such as Skeleton Doctors in Mongrel and United Cities), witness crimes against them, answer their alarms, and neighbouring shops treat goods stolen from them as local. In the game, guards ignore them and neighbouring shops fence their goods at 100% chance."
+msgstr "城镇守卫会保护其他非敌对派系的常驻商店（如蒙格勒和联合城市的骨人医生），目击针对它们的犯罪并响应其警报，附近商店也会将从它们处偷来的物品视为本地赃物。在原版游戏中，守卫会无视它们，附近商店也会以100%的概率收购其赃物。"

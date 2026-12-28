@@ -16714,3 +16714,9 @@ msgstr "이전 버전을 제거하는 중..."
 
 msgid "Uninstalled versions: {1}."
 msgstr "제거한 버전 수: {1}."
+
+msgid "Town guards protect resident shops"
+msgstr "마을 경비병이 입주 상점 보호"
+
+msgid "Town guards defend non-hostile resident shops of another faction (such as Skeleton Doctors in Mongrel and United Cities), witness crimes against them, answer their alarms, and neighbouring shops treat goods stolen from them as local. In the game, guards ignore them and neighbouring shops fence their goods at 100% chance."
+msgstr "마을 경비병이 다른 세력의 비적대적 입주 상점(몽그렐과 연합 도시의 스켈레톤 의사 등)을 방어하고, 이들에 대한 범죄를 목격하며 경보에 대응합니다. 또한 이웃 상점은 거기서 훔친 물건을 같은 마을의 물건으로 취급합니다. 원작에서는 경비병이 이를 무시하고 이웃 상점이 100% 확률로 장물을 매입합니다."

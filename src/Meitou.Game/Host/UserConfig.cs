@@ -1301,6 +1301,14 @@ sealed class UserConfig
     [WorldSetting]
     public bool FixLeftoverSkip { get; set; } = true;
     /// <summary>
+    /// Town guards defend non-hostile resident shops of another faction in their own town, witness crimes against them, answer their alarms, and
+    /// neighbouring shops treat goods stolen from them as local (Fixes settings, <see cref="Simulation.World.TownProtectsShopsFix"/>; off: guards
+    /// ignore them and neighbouring shops fence their goods at 100% chance when the shop's faction is <c>Adventurer</c>, as in the game;
+    /// docs/optional-fixes.md "Town guards ignore resident shops of another faction").
+    /// </summary>
+    [WorldSetting]
+    public bool FixTownProtectsShops { get; set; } = true;
+    /// <summary>
     /// A shopkeeper at its counter is talked to from the counter's front (Gameplay settings, Meitou; off: the game's talk reach, so the customer
     /// walks round behind the counter; <c>World.CounterTalk</c>).
     /// </summary>
