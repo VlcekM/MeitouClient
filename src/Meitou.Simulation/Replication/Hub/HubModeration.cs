@@ -180,12 +180,7 @@ sealed class HubModeration(HubSettings settings, HubReplies replies)
         var parts = text.Split(' ', 2, StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
         if (parts.Length != 2) return HostResult.BadText;
 
-        int badge = parts[0].ToLowerInvariant() switch
-        {
-            "veteran" => ChatBadge.Veteran,
-            "distinguished-veteran" => ChatBadge.Distinguished,
-            _ => 0,
-        };
+        int badge = ChatBadge.ParseKey(parts[0]);
         if (badge == 0) return HostResult.BadText;
 
         string? identity = JoinProof.IsIdentity(parts[1]) ? parts[1] : HubChat.FindSeatedByName(clients, parts[1])?.PlayerId;

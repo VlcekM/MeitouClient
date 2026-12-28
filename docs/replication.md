@@ -1065,7 +1065,7 @@ world load); `ReplicaLink` drops frames after one it could not apply until the n
 
 **Joining** (`SeatJoiner`, on the tick thread in `ReplicationHub.Frame`). A proven non-host, non-admin connection enters `ClientPhase.Queued` when
 `HubSettings.JoinRate` (`--join-rate`, default 2/s on dedicated servers) or `HubSettings.MaxQueue` (`--max-queue`, default 64 on dedicated servers
-and player-hosted servers with `MaxPlayers > 0`) is above 0. Queued clients are admitted in FIFO order at the configured rate (capped at 0.5/s while `ServerWorkload` is over budget, slowshift or
+and player-hosted servers with `MaxPlayers > 0`) is above 0. Remembered admins and the host bypass the login queue and `HubSettings.MaxPlayers`; a queued client that proves `AdminAuth` is admitted immediately on the next step without consuming the join-rate slot. Queued clients are admitted in FIFO order at the configured rate (capped at 0.5/s while `ServerWorkload` is over budget, slowshift or
 `ReduceBackgroundWork` is active) while capacity allows, receiving periodic `ServerMessage.QueueStatus` updates (holding `JoinTimeout` and the
 client's 60 s wait while keep-alives keep the link open). If `Admit` finds the server full while `MaxQueue > 0` and queue space remains, the client is returned to `ClientPhase.Queued` rather than rejected. On the client, waiting in a login queue or receiving a `"the server is full"` or `"the login queue is full"` refusal (too many players logging in at once, with or without a player limit) opens the join queue UI (`MeitouJoinQueueWindow` in Meitou UI, a live message box in Faithful UI) with position/retry countdown, elapsed time and Cancel; interactive startup `--connect` / invite joins hand off to the title screen when full, queued or refused for the server's password instead of failing with an error box. Once admitted, a proven connection resolves its saved member ("Identity"). A remote seat (1 and up) that holds the member
 is reused on reconnect, closing the old connection and taking the new name. A guest cannot replace a connected host. Otherwise the hub enqueues the host's own `SeatJoinCommand` with that
@@ -1073,7 +1073,7 @@ is reused on reconnect, closing the old connection and taking the new name. A gu
 except that the host's connection ("Host and join") on a world loaded from a save names the player faction as its clan id, so in `FreeClans` too the host plays the save's own party
 as it stands, with no creation (a binding from an earlier session still wins);
 replying with the `Welcome`. A client not seated within `JoinTimeout` (15 s outside recovery) of its proof is rejected. With a positive
-[player limit](dedicated-server.md#server-config) (`HubSettings.MaxPlayers`), a client other than the host's is rejected
+[player limit](dedicated-server.md#server-config) (`HubSettings.MaxPlayers`), a client other than the host or an admin is rejected
 ("the server is full") when that many other players (members seated, waiting for recovery or with a seat requested) are already in, its own identity left out: a reconnect
 takes its seat back while its dropped connection still holds it, and two new players in one pump cannot both take the last place. The replica shows the refusal and does not
 retry. With a player limit the hub caps all connections at that limit plus the queue limit and 16 handshake slots.
@@ -2042,11 +2042,12 @@ Seat command 309 requests a delivery,
 charter or style change. Only the current seat receives its `ProgressionView`. One byte after chat flags carries the server's emblem (low three bits)
 and color index. The HUD draws the icon before the unmodified name. Orange server, blue admin and yellow Meitou names retain priority.
 
-Admins grant or revoke **Veteran** (cyan chevron) and **Distinguished Veteran** (amber star and double chevron) using
-`/granttitle veteran Player Name` or `/revoketitle distinguished-veteran Player Name`. Both commands accept either title key,
-a unique connected name or an explicit player identity. The server checks admin rights, the Clans mode and `chatTitles`.
+Admins grant or revoke any title (**Inquisitor**, **Noble**, **Unbroken**, **Veteran**, **Distinguished Veteran**) from
+F10 → Tools → `/titles...`, or with `/granttitle <title> <player>` and `/revoketitle <title> <player>` (and matching RCON commands).
+Commands accept `inquisitor`, `noble`, `unbroken`, `veteran`, or `distinguished-veteran` with a unique connected name or explicit player identity.
+The server checks admin rights, the Clans mode and `chatTitles`.
 Awards are free, bound to the identity in this world's save and independent of clan membership. Granting leaves the current
-selection alone. Pick or hide a title in `/titles`. Hovering the badge or name explains the title and name color in either HUD.
+selection alone; revoking clears any active lease or selection of that badge. Pick or hide a title in `/titles`. Hovering the badge or name explains the title and name color in either HUD.
 
 `/titles` rents each faction badge for 24 hours per member and clan. Leaders spend clan funds. Switch freely between paid badges.
 Switching or hiding cancels renewal without losing paid time. Only the selected badge can renew, by opt-in, one day at a time

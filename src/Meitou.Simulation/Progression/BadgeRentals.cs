@@ -63,10 +63,11 @@ static class BadgeRentals
         if (!Leadership.Leads(seat) || member.Badge == 1 && !pure) member.Renew = false;
         long until = member.Until;
         member.Terms = member.Terms.Advance(now);
-        if (ChatBadge.IsAward(member.Badge))
+        bool granted = ChatBadge.HasAward(awards, member.Badge);
+        if (ChatBadge.IsAward(member.Badge) || granted)
         {
             member.Renew = false;
-            if ((awards & ChatBadge.AwardBit(member.Badge)) == 0) member.Badge = 0;
+            if (!granted) member.Badge = 0;
             return pure;
         }
 
@@ -108,11 +109,10 @@ static class BadgeRentals
                 member.Hidden = true;
                 member.Renew = false;
                 break;
-            case ProjectAction.Wear when ChatBadge.IsAward(order.Value):
-                if ((state.Awards.GetValueOrDefault(seat.MemberKey) & ChatBadge.AwardBit(order.Value)) == 0) return;
-
+            case ProjectAction.Wear when ChatBadge.HasAward(state.Awards.GetValueOrDefault(seat.MemberKey), order.Value):
                 member.Renew = false;
                 member.Badge = order.Value;
+                if (member.Ink == 0 && !ChatBadge.IsAward(order.Value)) member.Ink = order.Value;
                 member.Hidden = false;
                 break;
             case ProjectAction.Wear when order.Value is >= 1 and <= 3:

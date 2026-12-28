@@ -46,6 +46,26 @@ sealed class ClanProjects
         int next = grant ? flags | bit : flags & ~bit;
         if (next == 0) state.Awards.Remove(identity);
         else state.Awards[identity] = next;
+
+        if (!grant) ClearMemberBadge(state, identity, badge);
+    }
+
+    /// <summary>
+    /// Clears any active lease or selection of <paramref name="badge"/> for <paramref name="identity"/> when revoked.
+    /// </summary>
+    static void ClearMemberBadge(ProjectLedger state, string identity, int badge)
+    {
+        string suffix = "/" + identity;
+        foreach (var (key, member) in state.Members)
+        {
+            if (!key.EndsWith(suffix, StringComparison.Ordinal)) continue;
+
+            member.Terms = member.Terms.Paid(badge, 0);
+            if (member.Badge != badge) continue;
+
+            member.Badge = 0;
+            member.Renew = false;
+        }
     }
 
     /// <summary>
@@ -54,9 +74,8 @@ sealed class ClanProjects
     internal byte Style(World world, PlayerSeat seat)
     {
         if (!TitlesEnabled(world) || seat.Projects is not { Titles: true, Badge: > 0 } view) return 0;
-        bool active = ChatBadge.IsAward(view.Badge)
-            ? (_state!.Awards.GetValueOrDefault(seat.MemberKey) & ChatBadge.AwardBit(view.Badge)) != 0
-            : view.Until > DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+        bool active = ChatBadge.HasAward(_state!.Awards.GetValueOrDefault(seat.MemberKey), view.Badge)
+            || (!ChatBadge.IsAward(view.Badge) && view.Until > DateTimeOffset.UtcNow.ToUnixTimeSeconds());
         return active ? view.Style : (byte)0;
     }
 
@@ -162,7 +181,8 @@ sealed class ClanProjects
             var member = titles ? Member(seat) : null;
             int awards = titles ? state.Awards.GetValueOrDefault(seat.MemberKey) : 0;
             bool pure = member is not null && BadgeRentals.Check(world, population.Data, seat, member, awards, now, _previous);
-            bool shown = member is { Hidden: false, Badge: > 0 } && (member.Badge != 1 || pure);
+            bool granted = member is { Badge: > 0 } && ChatBadge.HasAward(awards, member.Badge);
+            bool shown = member is { Hidden: false, Badge: > 0 } && (granted || member.Badge != ChatBadge.Inquisitor || pure);
             seat.Projects = new(hub && _works.Available, titles, state.Tier, state.Due, hub ? _works.Costs : [],
                 shown ? member!.Badge : 0, member?.Badge ?? 0, member?.Ink ?? 0, member?.Terms ?? default, member?.Renew ?? false, pure, member?.Cpu ?? false,
                 member?.Donations ?? 0, member?.Noble ?? false, member?.Defended ?? false, state.Contributors.Count)

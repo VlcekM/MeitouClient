@@ -415,6 +415,7 @@ sealed class DebugMenu(GameHost host)
             }
             _category = -1;
             DebugParts = null;
+            if (OnServer && host.Session.MayCheat) host.Replica?.AskHostPlayers();
         }
     }
 
@@ -639,6 +640,18 @@ sealed class DebugMenu(GameHost host)
     }
 
     /// <summary>
+    /// Closes F10 and opens the admin title picker to grant or revoke any progression badge.
+    /// </summary>
+    void OpenAdminTitles()
+    {
+        if (!host.Session.MayCheat || host.Player.Viewer.Projects is not { Titles: true }) return;
+
+        DebugMenuOpen = false;
+        host.Replica?.AskHostPlayers();
+        Multiplayer.AdminTitleMenu.Open(host.Player, host.Replica);
+    }
+
+    /// <summary>
     /// Admin-only seasonal vehicle management. The world independently validates the pilot and calendar.
     /// </summary>
     void SetSleigh(bool spawn)
@@ -673,6 +686,8 @@ sealed class DebugMenu(GameHost host)
         new("Tools", "Rebuild navmesh zone", "", () => "", RebuildNavZone),
         new("Tools", "/hub " + Loc.Tr("Tier"), "0-5", () => host.Player.Viewer.Projects?.Tier.ToString() ?? "", () => StepHub(1))
             { ServerAdmin = true, Offered = () => host.Session.MayCheat && host.Player.Viewer.Projects?.AdminHubTier == true, Step = StepHub },
+        new("Tools", "/titles...", "", () => "", OpenAdminTitles)
+            { ServerAdmin = true, Offered = () => host.Session.MayCheat && host.Player.Viewer.Projects?.Titles == true },
         new("Tools", "Log out of admin", "", () => "", LogOutAdmin) { ServerAdmin = true, LoggedInOnly = true },
         new("Tools", "Blue admin name in chat", "", () => OnOff(host.Replica?.BlueAdminName == true), ToggleAdminColour)
             { ServerAdmin = true, LoggedInOnly = true, IsSwitch = true },

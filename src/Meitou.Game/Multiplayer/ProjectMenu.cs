@@ -104,27 +104,32 @@ sealed class ProjectMenu(PlayerInterface player, ProgressionView view)
     /// </summary>
     void Badges()
     {
-        foreach (int badge in new[] { 1, 2, 3 })
+        foreach (int badge in new[] { ChatBadge.Inquisitor, ChatBadge.Noble, ChatBadge.Unbroken })
         {
+            bool granted = ChatBadge.HasAward(view.Awards, badge);
             string label = ChatInk.Insignia(badge) + Name(badge);
             if (view.Badge == badge) label += " ✓";
-            if (view.Terms.End(badge) > 0) label += "  ·  " + Deadline(view.Terms.End(badge));
-            else label += "  ·  " + ProgressionView.Rent(badge) + " " + Loc.Tr("Cats") + " / 24 h";
+            if (!granted)
+            {
+                if (view.Terms.End(badge) > 0) label += "  ·  " + Deadline(view.Terms.End(badge));
+                else label += "  ·  " + ProgressionView.Rent(badge) + " " + Loc.Tr("Cats") + " / 24 h";
+            }
 
-            _rows.Add((label, () => Select(badge)));
+            _rows.Add((label, granted ? () => Send(ProjectAction.Wear, badge) : () => Select(badge)));
         }
 
         foreach (int badge in new[] { ChatBadge.Veteran, ChatBadge.Distinguished })
         {
-            if ((view.Awards & ChatBadge.AwardBit(badge)) == 0) continue;
+            if (!ChatBadge.HasAward(view.Awards, badge)) continue;
 
             string label = ChatInk.Insignia(badge) + Name(badge) + (view.Badge == badge ? " ✓" : "");
             var color = ChatRows.Ink(ChatInk.BadgeInk((byte)badge));
             _rows.Add(Ui.ContextMenuWindow.Inked((label, () => Send(ProjectAction.Wear, badge)), color));
         }
 
-        bool rental = view.Leased != 0 && !ChatBadge.IsAward(view.Leased);
-        if (rental) _rows.Add((Loc.Tr("Name color"), Colors));
+        bool faction = view.Leased != 0 && !ChatBadge.IsAward(view.Leased);
+        bool rental = faction && !ChatBadge.HasAward(view.Awards, view.Leased);
+        if (faction) _rows.Add((Loc.Tr("Name color"), Colors));
         if (view.Leased != 0) _rows.Add((Loc.Tr("Hide badge"), () => Send(ProjectAction.Wear, 0)));
         if (rental)
         {
