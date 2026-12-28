@@ -2,6 +2,7 @@ using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Globalization;
 using System.Numerics;
+using System.Runtime.InteropServices;
 using Meitou.Data;
 using Meitou.Data.Characters;
 using Meitou.Data.Fcs;
@@ -212,7 +213,7 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
     /// <summary>
     /// A town site's resident state: its status, the tick it unloads at, its load number and its squads.
     /// </summary>
-    sealed class SiteState
+    sealed class SiteState(WildSquadSites? wild = null, int site = -1)
     {
         /// <summary>
         /// Where its residents are in their life.
@@ -229,7 +230,7 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
         /// <summary>
         /// Its resident squads' ids.
         /// </summary>
-        public readonly List<int> Squads = [];
+        public readonly SiteSquads Squads = new(wild, site);
         /// <summary>
         /// A nest's top-up is being built.
         /// </summary>
@@ -1458,7 +1459,7 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
         List<ZoneCoordinate>? gone = null;
         foreach (var (zone, t) in _loadedUntil) if (t < now) (gone ??= []).Add(zone);
         if (gone is not null) foreach (var zone in gone) _loadedUntil.Remove(zone);
-        world.LoadedZones = Ready(world, _loadedUntil.Keys);
+        world.LoadedZones = ReadyZones(world);
 
         // The requested zones, not only the loaded ones: the original keeps a building's collision while its zone is requested or loaded, and a
         // requested zone's gather dropped to make room could be gathered again at each look and never load, its characters frozen (#1860).
@@ -1558,7 +1559,16 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
     /// loaded flags only once every zone of the load list is accepted, state 4 to 5, <b>Verified</b>). Characters, corpses and zone content follow
     /// this set; the squads' own relevance and the host's navmesh loading follow the requested one.
     /// </summary>
-    HashSet<ZoneCoordinate> Ready(World world, IEnumerable<ZoneCoordinate> requested) => [.. requested.Where(z => Accepted(world, z))];
+    HashSet<ZoneCoordinate> ReadyZones(World world)
+    {
+        var ready = new HashSet<ZoneCoordinate>(_loadedUntil.Count);
+        foreach (var zone in _loadedUntil.Keys)
+        {
+            if (Accepted(world, zone)) ready.Add(zone);
+        }
+
+        return ready;
+    }
 
     /// <summary>
     /// Whether a requested zone is ready: the host's navmesh for it exists (<see cref="ZoneGate"/>; none set: yes) and its buildings', map
@@ -1611,7 +1621,9 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
     void Ask(ZoneCoordinate zone, long until)
     {
         if (!zone.IsInsideGrid) return;
-        if (!_loadedUntil.TryGetValue(zone, out long was) || was < until) _loadedUntil[zone] = until;
+
+        ref long deadline = ref CollectionsMarshal.GetValueRefOrAddDefault(_loadedUntil, zone, out bool found);
+        if (!found || deadline < until) deadline = until;
     }
 
     /// <summary>

@@ -31,9 +31,9 @@ internal sealed class FactionsMet
     const float CrowdReach = 250;
 
     /// <summary>
-    /// The characters on their turn one job looks at.
+    /// Each turn searches a whole sight radius. A few turns can cover hundreds of grid columns even when few player slots are due.
     /// </summary>
-    const int TurnsPerJob = 32;
+    const int TurnsPerJob = 2;
 
     #endregion
 
@@ -105,21 +105,25 @@ internal sealed class FactionsMet
         /// </summary>
         public static void Visit(int slot, ref Around state)
         {
+            int faction = state.Table.FactionColumn[slot];
+            bool unknown = faction >= 0 && !state.Known.Contains(faction);
+
+            // An already known neighbour matters only until the crowded sense can no longer extend the range.
+            if (!unknown && (state.Range2 >= state.Reach2 || state.InRange >= CrowdCount)) return;
+
             var pos = state.Table.Previous[slot].Position;
             float d2 = Vector2.DistanceSquared(state.At, new Vector2(pos.X, pos.Z));
             if (d2 >= state.Reach2) return;
 
             if (d2 < state.Range2) state.InRange++;
-
-            int faction = state.Table.Cold(slot)?.Faction ?? -1;
-            if (faction >= 0 && !state.Known.Contains(faction)) state.Unknown.Add((slot, d2, faction));
+            if (unknown) state.Unknown.Add((slot, d2, faction));
         }
     }
 
     /// <summary>
     /// Player character slots due on the current tick, collected before any parallel work so ticks with no due players return immediately.
     /// </summary>
-    readonly List<int> _dueSlots = [];
+    readonly List<(int Slot, CharacterCold Cold, PlayerFaction Side)> _dueSlots = [];
 
     /// <summary>
     /// The jobs' scratch, one per job of the pass (a job runs on one thread).
@@ -156,14 +160,13 @@ internal sealed class FactionsMet
         int first = (int)(world.Tick % every);
         var table = world.Characters;
         var prev = table.Previous;
-        _dueSlots.Clear();
         foreach (int slot in table.Slots(ColdColumn.Player))
         {
             if (slot >= prev.Length || slot % every != first) continue;
             if (!prev[slot].Alive || table.Cold(slot) is not { } cold || !PopulationSystem.MeetsFactions(cold)) continue;
-            if (world.Players.OfCharacter(cold) is not { InCreation: false }) continue;
+            if (world.Players.OfCharacter(cold) is not { InCreation: false } side) continue;
 
-            _dueSlots.Add(slot);
+            _dueSlots.Add((slot, cold, side));
         }
 
         if (_dueSlots.Count == 0) return;
@@ -175,6 +178,7 @@ internal sealed class FactionsMet
         world.ParallelFor(jobs, World.ParallelFromJobs, Look);
         for (int j = 0; j < jobs; j++) Meet(_jobs[j]);
 
+        _dueSlots.Clear();
         _world = null;
     }
 
@@ -194,6 +198,7 @@ internal sealed class FactionsMet
     static void Meet(Job job)
     {
         foreach (var (side, faction) in job.Meetings) side.Meet(faction);
+        job.Meetings.Clear();
     }
 
     #endregion
@@ -207,22 +212,22 @@ internal sealed class FactionsMet
     {
         var world = _world!;
         var job = _jobs[j];
-        job.Meetings.Clear();
         int start = j * TurnsPerJob;
         int end = Math.Min(start + TurnsPerJob, _dueSlots.Count);
         for (int k = start; k < end; k++)
-            LookFrom(world, job, _dueSlots[k]);
+        {
+            var (slot, cold, side) = _dueSlots[k];
+            LookFrom(world, job, slot, cold, side);
+        }
     }
 
     /// <summary>
     /// The character at slot <paramref name="i"/> on its turn: its unknown factions round it, then its fight target's.
     /// </summary>
-    void LookFrom(World world, Job job, int i)
+    void LookFrom(World world, Job job, int i, CharacterCold cold, PlayerFaction side)
     {
         var table = world.Characters;
         var prev = table.Previous;
-        if (!prev[i].Alive || table.Cold(i) is not { } cold || !PopulationSystem.MeetsFactions(cold)) return;
-        if (world.Players.OfCharacter(cold) is not { InCreation: false } side) return;
 
         float range = SightRange(world, cold, prev[i].Position);
         LookAround(world, job, side, i, new Vector2(prev[i].Position.X, prev[i].Position.Z), range);

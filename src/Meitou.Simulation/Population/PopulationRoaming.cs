@@ -37,9 +37,9 @@ public sealed partial class PopulationSystem
     /// </summary>
     readonly ConcurrentQueue<BuiltRoamer> _builtRoamers = new();
     /// <summary>
-    /// The registry's platoons copied for <see cref="StepPlatoons"/> (a step may remove a platoon).
+    /// A server's roster by id slice, rebuilt on additions and removals.
     /// </summary>
-    readonly List<Platoon> _platoonBuffer = [];
+    readonly PlatoonSlices _slices = new();
     /// <summary>
     /// The player characters' places (XZ) for <see cref="FillPools"/>, listed once per look.
     /// </summary>
@@ -157,7 +157,7 @@ public sealed partial class PopulationSystem
     void StepSquads(World world)
     {
         MoveStandIns(world);
-        StepPlatoons(world, slice: 0, slices: 1);
+        StepPlatoons(world, world.Platoons.All);
     }
 
     /// <summary>
@@ -171,7 +171,7 @@ public sealed partial class PopulationSystem
             if (!world.Beat(_settings.CheckEveryTicks, TickPhases.ServerSquads + slice * TickPhases.ServerSquadGap)) continue;
 
             if (slice == 0) MoveStandIns(world);
-            StepPlatoons(world, slice, TickPhases.ServerSquadSlices);
+            StepPlatoons(world, _slices.Of(world.Platoons, slice));
         }
     }
 
@@ -181,14 +181,13 @@ public sealed partial class PopulationSystem
     void MoveStandIns(World world)
     {
         float dt = _settings.CheckEveryTicks * world.TickSeconds;
-        _platoonBuffer.Clear();
-        _platoonBuffer.AddRange(world.Platoons.All);
+        var platoons = world.Platoons.All;
 
         // The off-screen step (docs/simulation.md "Off-screen tier"): every travelling stand-in moves on, in parallel; each changes only its own
         // platoon and reads nothing another one changes, so the result does not depend on the order. What changes the registry or the world follows,
         // serially, in id order.
         _movers.Clear();
-        foreach (var p in _platoonBuffer)
+        foreach (var p in platoons)
         {
             // a campaign's are moved by it (they follow their leader, StandIn); its orphan timer counts here; a town's own moves only when hired
             if (p.State == PlatoonState.Unloaded && (!p.Pinned || PlatoonContracts.ContractOf(world, p) is not null)) _movers.Add(p);
@@ -198,25 +197,21 @@ public sealed partial class PopulationSystem
         {
             for (int i = job * MoversPerJob, end = Math.Min(_movers.Count, i + MoversPerJob); i < end; i++) StepOffscreen(world, _movers[i], dt);
         });
-        FollowMasters(world, dt);
-        foreach (var p in _platoonBuffer)
+        FollowMasters(world, platoons, dt);
+        foreach (var p in platoons)
         {
             if (p.Held) StepModHold(world, p);
         }
     }
 
     /// <summary>
-    /// The registry's part of the roaming step, in id order, for the platoons of <paramref name="slice"/> (id modulo <paramref name="slices"/>):
-    /// arrivals, loading and unloading.
+    /// Processes arrivals, loading and unloading in id order over a stable roster. A step can change the registry.
     /// </summary>
-    void StepPlatoons(World world, int slice, int slices)
+    void StepPlatoons(World world, IEnumerable<Platoon> platoons)
     {
         float dt = _settings.CheckEveryTicks * world.TickSeconds;
-        _platoonBuffer.Clear();
-        foreach (var p in world.Platoons.All)
-            if (p.Id % slices == slice) _platoonBuffer.Add(p);
 
-        foreach (var p in _platoonBuffer)
+        foreach (var p in platoons)
         {
             if (RaidRetirement.Due(world, p) && RetireRaidSquad(world, p, world.Grid, false)) continue;
 
@@ -518,9 +513,9 @@ public sealed partial class PopulationSystem
     /// activated again (serial: reads the master platoon's updated position). Clears <see cref="Platoon.MasterPlatoon"/> once the master is gone or
     /// no living slave in the platoon still obeys it.
     /// </summary>
-    void FollowMasters(World world, float dt)
+    void FollowMasters(World world, IEnumerable<Platoon> platoons, float dt)
     {
-        foreach (var sp in _platoonBuffer)
+        foreach (var sp in platoons)
         {
             if (sp.MasterPlatoon < 0 || world.Platoons.Find(sp.Id) is null) continue;
 

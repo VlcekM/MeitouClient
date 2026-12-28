@@ -112,6 +112,12 @@ public sealed partial class PopulationSystem
     /// Each wild site's state, by wild site.
     /// </summary>
     SiteState[] _wildStates = [];
+
+    /// <summary>
+    /// The wild sites a squad belongs to, maintained even when a sector refiles its residents.
+    /// </summary>
+    readonly WildSquadSites _wildMembership = new();
+
     /// <summary>
     /// The wild sites by the zone they are in.
     /// </summary>
@@ -355,7 +361,7 @@ public sealed partial class PopulationSystem
         _wildCentres = new Vector2?[_wildSites.Count];
         _wildCentresRevision++;
         _placedNests = null;
-        for (int i = 0; i < _wildStates.Length; i++) _wildStates[i] = new SiteState();
+        for (int i = 0; i < _wildStates.Length; i++) _wildStates[i] = new SiteState(_wildMembership, i);
         foreach (var site in _wildSites)
         {
             if (!_wildByZone.TryGetValue(site.Zone, out var list)) _wildByZone[site.Zone] = list = [];
@@ -1012,7 +1018,7 @@ public sealed partial class PopulationSystem
             Array.Resize(ref _wildStates, _wildSites.Count);
             Array.Resize(ref _wildCentres, _wildSites.Count);
             _wildCentresRevision++;
-            for (int i = old; i < _wildStates.Length; i++) _wildStates[i] = new SiteState();
+            for (int i = old; i < _wildStates.Length; i++) _wildStates[i] = new SiteState(_wildMembership, i);
         }
     }
 
@@ -1254,7 +1260,7 @@ public sealed partial class PopulationSystem
             if (vetoed.Exists(m => ObeysMaster(world, squad, m)) || VetoKeeps(world, squad)) vetoed.Add(squad.Id);
         }
 
-        kept.Squads.AddRange(vetoed);
+        foreach (int id in vetoed) kept.Squads.Add(id);
     }
 
     /// <summary>

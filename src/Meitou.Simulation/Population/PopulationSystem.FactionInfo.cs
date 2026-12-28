@@ -29,11 +29,12 @@ public sealed partial class PopulationSystem
             if (war.Actives.Count == 0 && war.Requests.Count == 0) continue;
 
             int heading = lines.Count;
-            lines.Add(new(FactionInfoKind.Heading, "-" + (factionName(war.Faction) ?? "") + "-"));
+            string? name = factionName(war.Faction);
             AddRunningEvents(world, factionName, player, war, lines);
             AddQueuedEvents(world, player, clans, war, lines);
 
-            if (clans && lines.Count == heading + 1) lines.RemoveAt(heading);
+            // Keep the name callbacks in order, but format a heading only for a war this seat sees.
+            if (!clans || lines.Count > heading) lines.Insert(heading, new(FactionInfoKind.Heading, "-" + name + "-"));
         }
 
         return lines;

@@ -301,9 +301,9 @@ public sealed partial class PopulationSystem
         if (_wildSites is null) return -1;
         if (p is { Saved: { Wild: WildKind.Nest, WildSite: >= 0 } sp } && sp.WildSite < _wildSites.Count) return sp.WildSite;
 
-        foreach (int i in _wildLoaded)
+        foreach (int i in _wildMembership.Of(squad.Id))
         {
-            if (_wildSites[i].Kind == WildKind.Nest && _wildStates[i].Squads.Contains(squad.Id)) return i;
+            if (_wildSites[i].Kind == WildKind.Nest && _wildLoaded.Contains(i)) return i;
         }
 
         return -1;
@@ -1503,9 +1503,9 @@ public sealed partial class PopulationSystem
     /// </summary>
     internal void ForgetSquad(int id)
     {
-        if (_wildStates is null) return;
-
-        foreach (var state in _wildStates) state.Squads.Remove(id);
+        // Removing the squad also removes its filing, so consume the sites backwards.
+        var sites = _wildMembership.Of(id);
+        for (int i = sites.Count - 1; i >= 0; i--) _wildStates[sites[i]].Squads.Remove(id);
     }
 
     /// <summary>

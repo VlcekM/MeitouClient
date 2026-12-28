@@ -277,7 +277,11 @@ public sealed partial class PopulationSystem
     /// </summary>
     void KeepSectorSquads(World world, int site, SiteState state)
     {
-        state.Squads.RemoveAll(id => world.Squads.Find(id) is null);
+        for (int i = state.Squads.Count - 1; i >= 0; i--)
+        {
+            if (world.Squads.Find(state.Squads[i]) is null) state.Squads.RemoveAt(i);
+        }
+
         foreach (int id in state.Squads.ToArray())
         {
             // A slave squad whose master is filed here goes with him, in his turn.
