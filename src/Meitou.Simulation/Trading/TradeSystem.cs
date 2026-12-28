@@ -2886,7 +2886,8 @@ public sealed class TradeSystem : ITickSystem, ITradeSource
             : section == "backpack_content" ? root.Backpack?.Contents
             : null;
 
-        if (grid is not null && x >= 0 && y >= 0 && x + copy.Width <= grid.Width && y + copy.Height <= grid.Height && units <= grid.LimitOf(copy)
+        if (grid is not null && copy.Width > 0 && copy.Height > 0 && x >= 0 && y >= 0
+            && x <= grid.Width - copy.Width && y <= grid.Height - copy.Height && units <= grid.LimitOf(copy)
             && grid.IsFree(section, x, y, copy.Width, copy.Height))
         {
             copy.Section = section;
