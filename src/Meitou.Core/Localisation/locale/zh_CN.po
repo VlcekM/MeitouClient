@@ -17292,3 +17292,21 @@ msgstr "正在生成导航网格，您的角色暂时处于休眠状态，请稍
 
 msgid "Gizmo axis"
 msgstr "操作轴方向"
+
+msgid "Placed by: {1}"
+msgstr "放置者：{1}"
+
+msgid "Placed by: {1}, changed by: {2}"
+msgstr "放置者：{1}，修改者：{2}"
+
+msgid "Defined in: {1}"
+msgstr "定义于：{1}"
+
+msgid "Defined in: {1}, changed by: {2}"
+msgstr "定义于：{1}，修改者：{2}"
+
+msgid "The file whose level data puts this object here."
+msgstr "其关卡数据将此物体放置在这里的文件。"
+
+msgid "The file that adds this type of object to the game."
+msgstr "将此类物体加入游戏的文件。"

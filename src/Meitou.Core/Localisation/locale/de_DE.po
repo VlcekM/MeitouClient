@@ -16503,3 +16503,21 @@ msgstr "Dein Charakter ist inaktiv, während das Navmesh erstellt wird. Bitte wa
 
 msgid "Gizmo axis"
 msgstr "Gizmo-Achse"
+
+msgid "Placed by: {1}"
+msgstr "Platziert von: {1}"
+
+msgid "Placed by: {1}, changed by: {2}"
+msgstr "Platziert von: {1}, geändert von: {2}"
+
+msgid "Defined in: {1}"
+msgstr "Definiert in: {1}"
+
+msgid "Defined in: {1}, changed by: {2}"
+msgstr "Definiert in: {1}, geändert von: {2}"
+
+msgid "The file whose level data puts this object here."
+msgstr "Die Datei, deren Leveldaten dieses Objekt hier platzieren."
+
+msgid "The file that adds this type of object to the game."
+msgstr "Die Datei, die diesen Objekttyp ins Spiel bringt."

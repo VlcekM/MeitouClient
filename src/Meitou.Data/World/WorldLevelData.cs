@@ -294,7 +294,7 @@ public sealed class WorldLevelData
     public static WorldLevelData Load(string directory, IEnumerable<LoadOrderEntry> loadOrder, bool includeInteriors = false)
     {
         var world = new WorldLevelData();
-        world.Layers.Add(new WorldLevelLayer("", directory));
+        world.Layers.Add(new WorldLevelLayer("", directory) { FileName = LoadOrder.BaseFiles[0] });
         foreach (var entry in loadOrder)
         {
             // A core .mod or a mod the game failed to load has no layer; gamedata.base keeps the base folder's (docs/formats/zones.md "Mods").
@@ -306,7 +306,7 @@ public sealed class WorldLevelData
                 ? Path.Combine(directory, name)
                 : GameFiles.Resolve(Path.Combine(Path.GetDirectoryName(entry.Path)!, ModDirectory));
             if (Directory.Exists(sub))
-                world.Layers.Add(new WorldLevelLayer(name, sub));
+                world.Layers.Add(new WorldLevelLayer(name, sub) { FileName = entry.Name });
         }
 
         if (includeInteriors) world.Interiors = new GameDatabase { LocalRecords = true };
@@ -674,6 +674,11 @@ public sealed class WorldLevelLayer(string name, string directory)
     /// Game-data file name without extension, or "" for the base folder.
     /// </summary>
     public string Name { get; } = name;
+
+    /// <summary>
+    /// The game-data file the layer belongs to, with its extension (<c>gamedata.base</c> for the base folder).
+    /// </summary>
+    public string FileName { get; init; } = name;
 
     /// <summary>
     /// The folder's path.

@@ -266,6 +266,10 @@ decompile (1.0.68 `TransformWindow` `FUN_14096f5c0`, its update `FUN_14096e060`,
   an entry at the earlier transform (the mod keeps an entry for it).
 - State lines: NEW for a session building, CHANGED for one moved in the session, else from the layers (`WorldLevelData.LayerEntries`) against
   the chosen mod's place in the load order (after every layer while it is not active).
+- **File lines** (Meitou's own, in both UIs): "Placed by" names the file of the first layer that lists the placement and the later ones that list it
+  too (`WorldLevelData.LayerEntries`); "Defined in" the file that makes its record and those that change it (`LevelFileOrigin`). Two buildings on one
+  spot are told apart by "Placed by". The tooltip holds the whole line. "Placed by" is hidden where no level file places the object: placed or moved
+  into another zone in this session, a layout's piece, a map feature, a non-level site.
 - Clearing a moved building clears it where the level data had it. A world replaced takes the moves back out of the level data, as the other edits.
 - The window is a panel: Esc passes it by and closes the bar (and the window with it); its X closes it, and the next click on a building opens it.
 - Unlike the original, the furniture of the building's layouts moves with it (the renderer lays them out with the building), and moving a level

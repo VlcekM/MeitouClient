@@ -16494,3 +16494,21 @@ msgstr "내비메시를 생성하는 동안 캐릭터가 대기 상태입니다.
 
 msgid "Gizmo axis"
 msgstr "기즈모 축"
+
+msgid "Placed by: {1}"
+msgstr "배치한 파일: {1}"
+
+msgid "Placed by: {1}, changed by: {2}"
+msgstr "배치한 파일: {1}, 변경한 파일: {2}"
+
+msgid "Defined in: {1}"
+msgstr "정의한 파일: {1}"
+
+msgid "Defined in: {1}, changed by: {2}"
+msgstr "정의한 파일: {1}, 변경한 파일: {2}"
+
+msgid "The file whose level data puts this object here."
+msgstr "레벨 데이터로 이 오브젝트를 여기에 배치한 파일입니다."
+
+msgid "The file that adds this type of object to the game."
+msgstr "이 종류의 오브젝트를 게임에 추가한 파일입니다."

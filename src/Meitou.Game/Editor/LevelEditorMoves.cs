@@ -27,6 +27,11 @@ public sealed record LevelTransform(string Name, string BuildingId, Vector3 Posi
     /// The object's XYZ scale when scale editing is supported (map features); null otherwise.
     /// </summary>
     public Vector3? Scale { get; init; }
+
+    /// <summary>
+    /// The files that place the object in the world; null when no level file does (placed in this session, a layout's piece, a player's site).
+    /// </summary>
+    public LevelFileOrigin? Placement { get; init; }
 }
 
 /// <summary>
@@ -96,11 +101,12 @@ sealed class LevelEditorMoves(GameHost host, LevelEditorHost editor)
         if (edits.IsAdded(key))
             return new(name, placement.BuildingId, world, placement.Rotation, LevelObjectState.New, false) { ParentRotation = parentRotation };
 
-        var (state, modChanged, earlier) = Provenance(objects.Levels, placement);
+        var (state, modChanged, earlier, files) = Provenance(objects.Levels, placement);
         if (edits.IsMoved(key)) state = LevelObjectState.Changed;
         return new(name, placement.BuildingId, world, placement.Rotation, state, earlier && (modChanged || edits.IsMoved(key)))
         {
             ParentRotation = parentRotation,
+            Placement = files,
         };
     }
 
@@ -273,16 +279,18 @@ sealed class LevelEditorMoves(GameHost host, LevelEditorHost editor)
 
     /// <summary>
     /// The state of a level building relative to the editor's mod (the original compares the layer that made it and the last one that changed it
-    /// with the active mod's): whether the editor's mod changed it, and whether an earlier layer made it. The editor's mod is the layer of
+    /// with the active mod's): whether the editor's mod changed it, whether an earlier layer made it, and the files of the layers that place it (null
+    /// when none lists it). The editor's mod is the layer of
     /// <see cref="LevelEditorMod.Name"/>, after every layer while it is not loaded.
     /// </summary>
-    (LevelObjectState State, bool ModChanged, bool Earlier) Provenance(WorldLevelData levels, BuildingPlacement placement)
+    (LevelObjectState State, bool ModChanged, bool Earlier, LevelFileOrigin? Files) Provenance(WorldLevelData levels,
+        BuildingPlacement placement)
     {
         int mod = levels.Layers.FindIndex(l => l.Name == editor.Mod.Name);
         if (mod < 0) mod = levels.Layers.Count;
 
         var entries = levels.LayerEntries(placement.Zone, placement.InstanceId);
-        if (entries.Count == 0) return (LevelObjectState.None, false, false);
+        if (entries.Count == 0) return (LevelObjectState.None, false, false, null);
 
         int made = entries[0].Layer, last = entries[^1].Layer;
         bool modChanged = entries.Any(e => e.Layer == mod);
@@ -290,7 +298,8 @@ sealed class LevelEditorMoves(GameHost host, LevelEditorHost editor)
             : made == mod ? LevelObjectState.Owned
             : modChanged ? LevelObjectState.Modified
             : LevelObjectState.None;
-        return (state, modChanged, made < mod);
+        var files = entries.ConvertAll(e => levels.Layers[e.Layer].FileName);
+        return (state, modChanged, made < mod, new LevelFileOrigin(files[0], files[1..]));
     }
 
     #endregion

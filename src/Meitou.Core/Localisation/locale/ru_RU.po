@@ -16510,3 +16510,21 @@ msgstr "Ваш персонаж приостановлен, пока строи�
 
 msgid "Gizmo axis"
 msgstr "Ось гизмо"
+
+msgid "Placed by: {1}"
+msgstr "Размещено: {1}"
+
+msgid "Placed by: {1}, changed by: {2}"
+msgstr "Размещено: {1}, изменения: {2}"
+
+msgid "Defined in: {1}"
+msgstr "Определено в: {1}"
+
+msgid "Defined in: {1}, changed by: {2}"
+msgstr "Определено в: {1}, изменения: {2}"
+
+msgid "The file whose level data puts this object here."
+msgstr "Файл, данные уровня которого размещают здесь этот объект."
+
+msgid "The file that adds this type of object to the game."
+msgstr "Файл, который добавляет в игру этот тип объекта."

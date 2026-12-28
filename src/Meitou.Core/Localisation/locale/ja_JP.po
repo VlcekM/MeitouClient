@@ -16494,3 +16494,21 @@ msgstr "ナビメッシュを構築しているため、キャラクターは一
 
 msgid "Gizmo axis"
 msgstr "ギズモ軸"
+
+msgid "Placed by: {1}"
+msgstr "配置元：{1}"
+
+msgid "Placed by: {1}, changed by: {2}"
+msgstr "配置元：{1}、変更元：{2}"
+
+msgid "Defined in: {1}"
+msgstr "定義元：{1}"
+
+msgid "Defined in: {1}, changed by: {2}"
+msgstr "定義元：{1}、変更元：{2}"
+
+msgid "The file whose level data puts this object here."
+msgstr "レベルデータでこのオブジェクトをここに配置しているファイルです。"
+
+msgid "The file that adds this type of object to the game."
+msgstr "この種類のオブジェクトをゲームに追加しているファイルです。"
