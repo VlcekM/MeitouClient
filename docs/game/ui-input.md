@@ -506,7 +506,7 @@ interior-mask hulls); the hits are sorted nearest first (**Verified**, comparato
 | 2, 6, 14 (terrain, foliage) | ground: ends the walk. With no building taken yet, only where the hit point lies in no building (`FUN_1409b2ba0`, the building holding a point) or in one with `interior terrain` (Building +0xc1); in any other building the walk goes on past it (**Verified**, decompile). Meitou (`WorldPicking.PickReach`): the picks of sites, level buildings, town pieces, town machines and town turrets end at the terrain hit, or where the ray leaves the room's box when that building's interior mask cuts the terrain there (the movement pick's `CutGroundReach`; **Verified** headless on the #1049 save, `probe pick`: a bench in a Longhouse dug into a hillside is met at 148.1, behind the cut terrain at 135.7) |
 | 0, 1, 3, 4 (characters, ragdolls) | that character if visible (`FUN_1407fb410`); behind an already taken building only when the building hit was a passable part (23..26) |
 | 3, 4, 28..31 with an item object | that item if visible (`FUN_1407fc440`); behind a taken building only when inside the building's bounding box |
-| 5 (doors) | the door, by its collision (group 5, on the door's own node, [collision](../formats/collision.md#placement-and-groups)); it ends the walk with no visibility or floor test of its own (**Verified**, decompile: the group-5 arm takes the hit's object, `FUN_1409f8f20`, and stops). When a building was taken first, that building. Meitou: the same, by the door's collision with the leaf where it has slid to (`PickDoorAt`, `NavDoorGeometry.Shape`) |
+| 5 (doors) | the door, by its collision (group 5, on the door's own node, [collision](../formats/collision.md#placement-and-groups)); it ends the walk with no visibility or floor test of its own (**Verified**, decompile: the group-5 arm takes the hit's object, `FUN_1409f8f20`, and stops). When a building was taken first, that building. Meitou: the same, by the door's collision with the leaf where it has slid to (`PickDoorAt`, `NavDoorGeometry.Shape`); a left click on a leaf nearer than any building or furniture selects the door's house (`BuildingSelection.PickBuildingAt`) |
 | 9..12, 15..31 (building parts) | building candidate, rules below |
 
 - A building must be visible (**Verified**, `FUN_140800250`, `FUN_140547140`): its flag (+0x19d) is set, and its floor (+0xa4) is not above
@@ -534,7 +534,8 @@ interior-mask hulls); the hits are sorted nearest first (**Verified**, comparato
   interior of the player's, above), so nothing behind or below a shown floor or wall is taken. Meitou: `Hidden` leaves out what lies past one of a building in the interior view
   (`WorldObjectRenderer.ShownInteriorHit`, every shown collision part up to the viewed floor: walls, floors, roofs and undersides, met
   on its front: a face seen [from behind](../formats/collision.md#rays-and-back-faces) hides nothing, as in the original). A level building is
-  still hit by its whole collision, roof included; a player site behind that hit, inside its hull, not `Hidden` and not above the viewed floor,
+  still hit by its whole collision, roof included, and a ruin (a player's too) by its ruin's (`WorldPicking.BuildingRayT`), so a click where a lost
+  wall stood goes on past it; a player site behind that hit, inside its hull, not `Hidden` and not above the viewed floor,
   takes the click instead (furniture in a bought house, #320). A player site without rooms is hidden by a closed building only when it
   stands outside that building's mask (`PlayerInterface.ObscuredOwn`): one inside a closed house is picked from outside, as the original's whole-shown
   interior exception (#3042).

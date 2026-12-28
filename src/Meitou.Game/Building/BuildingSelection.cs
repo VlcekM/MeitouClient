@@ -192,23 +192,24 @@ sealed class BuildingSelection(PlayerInterface player)
     /// </summary>
     internal Vector3? SelectHouse(string instance, Vector3 position)
     {
-        if (player.Session.CurrentSnapshot.Buildings.FirstOrDefault(s => s.Id == instance) is { } site)
-        {
-            var selected = SiteBuilding(site);
-            SetBuilding(selected);
-            return selected.Position;
-        }
+        if (HouseAt(instance, position) is not { } selected) return null;
 
-        if (player.Build.Services is { } host
+        SetBuilding(selected);
+        return selected.Position;
+    }
+
+    /// <summary>
+    /// The player site or level-data house <paramref name="instance"/> standing near <paramref name="position"/>; null when neither is there.
+    /// </summary>
+    SelectedBuilding? HouseAt(string instance, Vector3 position)
+    {
+        if (player.Session.CurrentSnapshot.Buildings.FirstOrDefault(s => s.Id == instance) is { } site) return SiteBuilding(site);
+
+        return player.Build.Services is { } host
             && host.Placement.StaticPlacementsAround(new Vector2(position.X, position.Z), HouseReach)
-                .FirstOrDefault(p => p.Key == instance) is { } placement)
-        {
-            var selected = LevelBuilding(host, placement);
-            SetBuilding(selected);
-            return selected.Position;
-        }
-
-        return null;
+                .FirstOrDefault(p => p.Key == instance) is { } placement
+            ? LevelBuilding(host, placement)
+            : null;
     }
 
     #endregion
@@ -222,7 +223,8 @@ sealed class BuildingSelection(PlayerInterface player)
     const float HouseReach = 400;
 
     /// <summary>
-    /// The nearest building under the pixel, a site of the player's or a level-data one, when the ray meets it before the ground.
+    /// The nearest building under the pixel, a site of the player's or a level-data one, when the ray meets it before the ground. A door's leaf
+    /// met before any of them ends the look, as in the original (docs/game/ui-input.md "Building picking and selection"); Meitou takes its house.
     /// </summary>
     internal SelectedBuilding? PickBuilding(Vector2 pixel) => PickBuildingAt(pixel)?.Building;
 
@@ -232,7 +234,10 @@ sealed class BuildingSelection(PlayerInterface player)
     internal (SelectedBuilding Building, float T)? PickBuildingAt(Vector2 pixel)
     {
         if (player.Ray(pixel) is not { } ray) return null;
-        if (PickFurnitureAt(pixel) is { } furniture) return furniture;
+
+        var door = player.Furniture.PickDoorAt(pixel);
+        float leaf = door?.T ?? float.MaxValue;
+        if (PickFurnitureAt(pixel) is { } furniture && furniture.T <= leaf) return furniture;
 
         var (limit, terrain) = player.Picking.PickReach(ray.Origin, ray.Direction);
         float bestT = limit;
@@ -257,7 +262,7 @@ sealed class BuildingSelection(PlayerInterface player)
                 float? hit = candidate.Plot
                     ? WorldPicking.PlotT(ray, hull, terrain)
                     : player.Picking.BuildingRayT(ray, hull, candidate.Footprint.YMin, candidate.Footprint.YMax,
-                        b.BuildingId, b.Position, y, b.Rotation);
+                        b.BuildingId, b.Position, y, b.Rotation, host.Placement.LevelDestroyed(b));
                 if (hit is not { } t || t >= bestT) continue;
 
                 bestT = t;
@@ -277,6 +282,9 @@ sealed class BuildingSelection(PlayerInterface player)
 
         if (player.Furniture.PickRockAt(pixel) is { } rock && rock.T < bestT)
             (best, bestT) = (player.Furniture.RockBuilding(rock.Rock), rock.T);
+
+        if (leaf < bestT && door is { } shut && HouseAt(shut.Pick.Door.Building, shut.Pick.Door.Origin) is { } house)
+            (best, bestT) = (house, leaf);
 
         return best is { } found ? (found, bestT) : null;
     }
