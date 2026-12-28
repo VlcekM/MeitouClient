@@ -1042,8 +1042,10 @@ public static class HubProtocol
     /// Version 147 adds <see cref="Construction.DebugMoveBuilding"/>, <see cref="Ground.DebugSetMapFeatureZones"/>,
     /// <see cref="Ground.DebugSetFogVolumes"/>, <see cref="WorldSnapshot.MapFeatureEdits"/> and <see cref="WorldSnapshot.FogVolumeEdits"/> for
     /// multiplayer level editor building moves, terrain features and terrain fog.
+    /// Version 148 makes <see cref="Meitou.Simulation.Session.WorldRules.CoopMaxSquadSize"/> and
+    /// <see cref="Meitou.Simulation.Session.WorldRules.CoopMaxSquads"/> apply in Clans mode as well as Co-op.
     /// </summary>
-    public const int Version = 147;
+    public const int Version = 148;
 
     /// <summary>
     /// Refusal reason when the server has reached <see cref="Hub.HubSettings.MaxPlayers"/> or its login queue is full.

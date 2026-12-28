@@ -1195,12 +1195,13 @@ public sealed record ServerScaling
     public const int DefaultCoopMaxFactionSize = 30;
 
     /// <summary>
-    /// Default squad member limit in Co-op mode (<see cref="CoopMaxSquadSize"/>), matching Kenshi's base <c>max squad size</c>.
+    /// Default squad member limit on a server in both Clans and Co-op modes (<see cref="CoopMaxSquadSize"/>), matching Kenshi's base
+    /// <c>max squad size</c>.
     /// </summary>
     public const int DefaultCoopMaxSquadSize = 20;
 
     /// <summary>
-    /// Default squad count limit in Co-op mode (<see cref="CoopMaxSquads"/>), matching Kenshi's base <c>max squads</c>.
+    /// Default squad count limit on a server in both Clans and Co-op modes (<see cref="CoopMaxSquads"/>), matching Kenshi's base <c>max squads</c>.
     /// </summary>
     public const int DefaultCoopMaxSquads = 10;
 
@@ -1215,12 +1216,14 @@ public sealed record ServerScaling
     public int CoopMaxFactionSize { get; init; } = DefaultCoopMaxFactionSize;
 
     /// <summary>
-    /// Maximum members in one squad in Co-op mode (<c>--coop-squad-size</c>; default 20).
+    /// Maximum members in one squad on a server in both Clans and Co-op modes (<c>--coop-squad-size</c>; default 20); the name is kept for API and
+    /// protocol compatibility.
     /// </summary>
     public int CoopMaxSquadSize { get; init; } = DefaultCoopMaxSquadSize;
 
     /// <summary>
-    /// Maximum squads the shared faction may create in Co-op mode (<c>--coop-max-squads</c>; default 10).
+    /// Maximum squads a human faction may create on a server in both Clans and Co-op modes (<c>--coop-max-squads</c>; default 10); the name is kept
+    /// for API and protocol compatibility.
     /// </summary>
     public int CoopMaxSquads { get; init; } = DefaultCoopMaxSquads;
 

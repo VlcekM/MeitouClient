@@ -86,12 +86,12 @@ public sealed record HostGameRequest(string? SaveFolder, string? StartName, int 
     public int CoopFactionSize { get; init; } = Simulation.ServerScaling.DefaultCoopMaxFactionSize;
 
     /// <summary>
-    /// Maximum members in one squad in Co-op mode (<c>--coop-squad-size</c>).
+    /// Maximum members in one squad in Clans and Co-op modes (<c>--coop-squad-size</c>).
     /// </summary>
     public int CoopSquadSize { get; init; } = Simulation.ServerScaling.DefaultCoopMaxSquadSize;
 
     /// <summary>
-    /// Maximum squads the shared faction may create in Co-op mode (<c>--coop-max-squads</c>).
+    /// Maximum squads a human faction may create in Clans and Co-op modes (<c>--coop-max-squads</c>).
     /// </summary>
     public int CoopMaxSquads { get; init; } = Simulation.ServerScaling.DefaultCoopMaxSquads;
 

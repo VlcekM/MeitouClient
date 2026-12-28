@@ -568,9 +568,9 @@ sealed class ManagementEcho
     /// </summary>
     bool ApplyNewSquad(uint ping, long now, WorldSnapshot shown)
     {
-        int maxSquads = shown.Viewer.Mode == PlayerMode.SharedCoop && shown.Rules.CoopMaxSquads > 0
+        int maxSquads = shown.Rules.CoopMaxSquads > 0
             ? shown.Rules.CoopMaxSquads
-            : shown.Rules.Body?.MaxSquads ?? 10;
+            : shown.Rules.Body?.MaxSquads ?? ServerScaling.DefaultCoopMaxSquads;
         if (shown.PlayerSquads.Count >= maxSquads) return false;
 
         string factionName = shown.Viewer.FactionName is { Length: > 0 } fn ? fn : "Nameless";
@@ -660,9 +660,9 @@ sealed class ManagementEcho
 
         var source = shown.PlayerSquads[sourceIdx];
         var target = shown.PlayerSquads[targetIdx];
-        int maxSize = shown.Viewer.Mode == PlayerMode.SharedCoop && shown.Rules.CoopMaxSquadSize > 0
+        int maxSize = shown.Rules.CoopMaxSquadSize > 0
             ? shown.Rules.CoopMaxSquadSize
-            : shown.Rules.Body?.MaxSquadSize ?? 20;
+            : shown.Rules.Body?.MaxSquadSize ?? ServerScaling.DefaultCoopMaxSquadSize;
 
         bool atMember = move.Index >= 0 && move.Index < target.Members.Count;
         if (!move.Swap && sourceIdx != targetIdx && target.Members.Count >= maxSize) return false;

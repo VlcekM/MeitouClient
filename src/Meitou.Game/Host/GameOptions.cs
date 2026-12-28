@@ -446,13 +446,13 @@ sealed class GameOptions
     public int? CoopFactionSize { get; set; }
 
     /// <summary>
-    /// Maximum members in one squad in Co-op mode (<c>--coop-squad-size</c>, with <c>--server</c>;
+    /// Maximum members in one squad in Clans and Co-op modes (<c>--coop-squad-size</c>, with <c>--server</c>;
     /// <see cref="Simulation.ServerScaling.CoopMaxSquadSize"/>); null: the default (20).
     /// </summary>
     public int? CoopSquadSize { get; set; }
 
     /// <summary>
-    /// Maximum squads the shared faction may create in Co-op mode (<c>--coop-max-squads</c>, with <c>--server</c>;
+    /// Maximum squads a human faction may create in Clans and Co-op modes (<c>--coop-max-squads</c>, with <c>--server</c>;
     /// <see cref="Simulation.ServerScaling.CoopMaxSquads"/>); null: the default (10).
     /// </summary>
     public int? CoopMaxSquads { get; set; }
@@ -1149,8 +1149,8 @@ sealed class GameOptions
           --max-houses-per-town <n>  with --server: the most houses one clan may own or rent in one town, 0-1000 (default 1, 0: no cap)
           --characters-per-player <n> with --server: characters per player in a faction in Clans mode, 1-2048 (default 10)
           --coop-faction-size <n>    with --server: total character limit of the shared faction in Co-op mode, 1-2048 (default 30)
-          --coop-squad-size <n>      with --server: maximum members in one squad in Co-op mode, 1-2048 (default 20)
-          --coop-max-squads <n>      with --server: maximum squads in Co-op mode, 1-2048 (default 10)
+          --coop-squad-size <n>      with --server: maximum members in one squad in Clans and Co-op modes, 1-2048 (default 20)
+          --coop-max-squads <n>      with --server: maximum squads a human faction may create in Clans and Co-op modes, 1-2048 (default 10)
           --chat-local-radius <units> with --listen: how far Local chat carries from the speaker, 1-100000 world units (default 2250, the camera leash)
           --chat-translation <service> with --listen: machine-translate chat between players' languages: off, libretranslate, google or azure
                                      (default off; the key goes in meitou.server.json chatTranslationKey or MEITOU_CHAT_TRANSLATION_KEY)
