@@ -1,3 +1,4 @@
+using Meitou.Simulation.Construction;
 using Meitou.Simulation.Production;
 
 namespace Meitou.Simulation.Kidnap;
@@ -73,7 +74,7 @@ internal sealed class TownCropTargets
     internal void EndLook() => _checked.Clear();
 
     /// <summary>
-    /// Collects a completed site's own town, even when the parent has a different town.
+    /// Collects the completed farms under the town each belongs to (<see cref="TownLookup.MemberKey"/>): its own, else its house's.
     /// </summary>
     void Index(World world, TownMachineLayout stamp)
     {
@@ -82,9 +83,10 @@ internal sealed class TownCropTargets
 
         foreach (var machine in world.Machines.Steppable)
         {
-            if (machine.Farm is null || world.Buildings.Find(machine.Site) is not { Complete: true, Town: > 0 } site) continue;
+            if (machine.Farm is null || world.Buildings.Find(machine.Site) is not { Complete: true } site) continue;
+            if (TownLookup.MemberKey(world.Buildings, site) is not (> 0 and var town)) continue;
 
-            if (!_groups.TryGetValue(site.Town, out var group)) _groups.Add(site.Town, group = new Group());
+            if (!_groups.TryGetValue(town, out var group)) _groups.Add(town, group = new Group());
 
             group.Farms.Add(machine);
         }

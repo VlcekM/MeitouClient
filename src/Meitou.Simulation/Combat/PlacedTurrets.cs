@@ -102,12 +102,16 @@ internal sealed class PlacedTurrets
     }
 
     /// <summary>
-    /// The player town of a placed building: the one it names, else (a loaded building that names none) the nearest one whose radius holds it;
-    /// 0 with none.
+    /// The player town of a placed building: the one it or the building it is mounted on names (<see cref="TownLookup.MemberKey"/>), else (a
+    /// loaded building that names none) the nearest one whose radius holds it; 0 with none.
     /// </summary>
     static int TownOf(BuildingRegistry reg, BuildSite site)
     {
-        if (site.Town > 0 || site.InNoTown) return site.Town;
+        if (site.Town > 0) return site.Town;
+
+        var root = reg.TownRoot(site);
+        if (root.Town > 0) return root.Town;
+        if (site.InNoTown || root.InNoTown) return 0;
 
         int closest = 0;
         float best = float.MaxValue;

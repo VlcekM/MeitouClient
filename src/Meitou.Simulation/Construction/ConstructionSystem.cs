@@ -1531,7 +1531,7 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
             if (d < best) { best = d; near = s; }
         }
 
-        return near is { Town: > 0 } && best < JoinBuildingRange ? near.Town : 0;
+        return near is not null && best < JoinBuildingRange ? Math.Max(0, TownLookup.MemberKey(reg, near)) : 0;
     }
 
     /// <summary>
@@ -1727,7 +1727,7 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
     /// </summary>
     public static void LeaveTown(World world, BuildSite site)
     {
-        var town = world.Buildings.FindTown(site.Town);
+        var town = TownLookup.MemberTown(world, site);
         LeaveForNoTown(site);
         if (town is not null) ReassessTown(world, town);
     }

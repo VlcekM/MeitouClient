@@ -127,7 +127,7 @@ public static class TownReport
         foreach (var m in world.Machines.All)
         {
             var site = reg.Find(m.Site);
-            if (town is not null && (town.Outpost is null || site?.Town != town.Outpost.Number)) continue;
+            if (town is not null && (town.Outpost is null || site is null || TownLookup.MemberKey(reg, site) != town.Outpost.Number)) continue;
 
             rows.Add((m, site));
         }
@@ -229,7 +229,7 @@ public static class TownReport
             return;
         }
 
-        var own = world.Buildings.All.Where(s => s.Town == o.Number).ToList();
+        var own = world.Buildings.All.Where(s => TownLookup.MemberKey(world.Buildings, s) == o.Number).ToList();
         w.WriteNumber("sites", own.Count);
         w.WriteNumber("complete", own.Count(s => s.Complete));
     }
@@ -265,7 +265,7 @@ public static class TownReport
         w.WriteStartArray("buildings");
         if (e.Outpost is { } o)
         {
-            foreach (var s in world.Buildings.All.Where(s => s.Town == o.Number))
+            foreach (var s in world.Buildings.All.Where(s => TownLookup.MemberKey(world.Buildings, s) == o.Number))
             {
                 w.WriteStartObject();
                 w.WriteString("id", s.Id);
@@ -316,8 +316,8 @@ public static class TownReport
         w.WriteString("site", m.Site);
         w.WriteString("building", site?.Record);
         w.WriteString("name", m.Data.Name);
-        w.WriteNumber("town", site?.Town ?? 0);
-        w.WriteString("townName", site is { } s && world.Buildings.FindTown(s.Town) is { } t ? t.Name : null);
+        w.WriteNumber("town", site is null ? 0 : TownLookup.MemberKey(world.Buildings, site));
+        w.WriteString("townName", site is null ? null : TownLookup.MemberTown(world, site)?.Name);
         if (onGrid) w.WriteNumber("grid", world.SystemOf<ProductionSystem>()?.GridOf(world, site!) ?? site!.Town);
         else w.WriteNull("grid");
         w.WriteString("kind", m.Data.IsBattery ? "battery" : m.Data.IsGenerator ? "generator" : m.Data.IsConsumer ? "consumer" : "none");

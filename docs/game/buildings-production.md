@@ -419,7 +419,10 @@ shows the first failing message in this order (**Verified** unless marked):
   outpost) resolves to the nearest non-nest town, any owner and no distance cap, for refit, emptiness,
   reassessment and power. A live level-town or NO_TOWN handle keeps that membership instead. Meitou preserves
   it through `BuildSite.ForeignTown`, with `InNoTown` for NO_TOWN; `TownLookup.KeyOf` excludes it from player
-  refits and `ProductionSystem.PowerTown` excludes NO_TOWN from grids. `BuildingSave` recognizes the canonical
+  refits and `ProductionSystem.PowerTown` excludes NO_TOWN from grids. The original writes a null handle for
+  furniture in a player's house and for turrets mounted on a building (218 of the 362 pieces of one base,
+  **Observed**); their town is their root building's, so a reader asks `TownLookup.MemberKey` (membership) or
+  `KeyOf` (with the nearest-town fallback, from the root), never `BuildSite.Town` alone. `BuildingSave` recognizes the canonical
   NO_TOWN handle even in a new save with no faction-less building carrying it, and writes it back unchanged.
   A loaded null/dangling handle keeps `Town=0` and the nearest-town fallback; it remains distinct from a new
   townless placement. **Observed**, original save and dismantle result: excluding generator 1099 reproduces
