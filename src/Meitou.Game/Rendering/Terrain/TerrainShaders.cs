@@ -2703,7 +2703,7 @@ static partial class TerrainShaders
                     }
                     #endif
                     #ifdef RELIEF_PASS
-                    { discard; return; }   // not marched: the resolve reads nothing here
+                    discard;   // not marched: the resolve reads nothing here
                     #endif
                     // The ground side (resolveGroundSide): beside an object the relief fades out to the band's unmarched ground.
                     relief.ground *= groundSideKeep;
@@ -2896,7 +2896,7 @@ static partial class TerrainShaders
                 else albedo = vec4(uHasMaps ? colour.rgb / 1.2 : heightTint(vWorld.y), 0.2);
             }
             #ifdef RELIEF_PASS
-            { discard; return; }   // the layers are not shaded here: nothing marched
+            discard;   // the layers are not shaded here: nothing marched
             #endif
             if (nearWeight < 1.0)
             {
@@ -3596,14 +3596,14 @@ static partial class TerrainShaders
         ivec2 resolvePixel = ivec2(gl_FragCoord.xy);
             #ifdef RESOLVE_DEPTH_ONLY
             float resolveG0 = texelFetch(uResolveG, resolvePixel, 0).r;
-            if (resolveG0 == 0.0) { discard; return; }   // no patch drew here
+            if (resolveG0 == 0.0) discard;   // no patch drew here
             float resolveDepth = texelFetch(uResolveDepth, resolvePixel, 0).r;
-            if (resolveDepth != resolveG0) { discard; return; }   // something nearer was drawn over the patch
+            if (resolveDepth != resolveG0) discard;   // something nearer was drawn over the patch
             #else
             vec4 resolveG0 = texelFetch(uResolveG, resolvePixel, 0);
-            if (resolveG0.w == 0.0) { discard; return; }   // no patch drew here
+            if (resolveG0.w == 0.0) discard;   // no patch drew here
             float resolveDepth = texelFetch(uResolveDepth, resolvePixel, 0).r;
-            if (resolveDepth != resolveG0.w) { discard; return; }   // something nearer was drawn over the patch
+            if (resolveDepth != resolveG0.w) discard;   // something nearer was drawn over the patch
             #endif
             resolveSize = textureSize(uResolveDepth, 0);
             vec2 resolveInvSize2 = 2.0 / vec2(resolveSize);
@@ -3705,7 +3705,7 @@ static partial class TerrainShaders
     /// The relief pass's test in the resolve's prelude: a pixel beyond the march's reach is discarded before its steps to the neighbours are read,
     /// by the condition both marches take (the cache's and the layers'), so the pass writes the same pixels (docs/render-terrain.md "Relief pass").
     /// </summary>
-    const string ReliefReachTest = "if (!(uParallax > 0.0 && length(vWorld - uEye) < uParallaxEnd)) { discard; return; }   // not marched: nothing written";
+    const string ReliefReachTest = "if (!(uParallax > 0.0 && length(vWorld - uEye) < uParallaxEnd)) discard;   // not marched: nothing written";
 
     /// <summary>
     /// <see cref="Fragment"/> with its point rebuilt per pixel (<see cref="ResolveFragmentNative(bool, bool?, int?, bool, ResolvePart, bool, bool)"/>).
@@ -3765,7 +3765,10 @@ static partial class TerrainShaders
         f = ResolvePatch(f, "texWorld = uHeightNormals ? vNormal : vWorld;", ResolvePrelude);
         f = ResolvePatch(f, "texDx = dFdxCoarse(texWorld);", "texDx = resolveWorldDx + resolveShiftDx;");
         f = ResolvePatch(f, "texDy = dFdyCoarse(texWorld);", "texDy = resolveWorldDy + resolveShiftDy;");
-        f = ResolvePatch(f, "cross(dFdx(world), dFdy(world))", "cross(resolveWorldDx, resolveWorldDy)");
+        // Both places that take the shadow plane: kenshiLight's (msPlane) and kenshiShadowMeitou's fallback.
+        f = ResolvePatchAll(f, "cross(dFdx(world), dFdy(world))", "cross(resolveWorldDx, resolveWorldDy)");
+        f = ResolvePatch(f, "max(length(dFdx(vWorld.xz)), length(dFdy(vWorld.xz)))",
+            "max(length(resolveWorldDx.xz), length(resolveWorldDy.xz))");
         f = ResolvePatch(f, "vec2 w = fwidth(vWorld.xz);", "vec2 w = abs(resolveWorldDx.xz) + abs(resolveWorldDy.xz);");
         return f;
     }
@@ -3810,6 +3813,20 @@ static partial class TerrainShaders
         }
 
         return text.Remove(at, from.Length).Insert(at, to);
+    }
+
+    /// <summary>
+    /// <paramref name="text"/> with every <paramref name="from"/> replaced by <paramref name="to"/>; throws when it is not there.
+    /// </summary>
+    static string ResolvePatchAll(string text, string from, string to)
+    {
+        if (!text.Contains(from, StringComparison.Ordinal))
+        {
+            throw new InvalidOperationException(
+                $"TerrainShaders.ResolveFragmentNative: '{from}' not found in the terrain fragment shader; update the patch.");
+        }
+
+        return text.Replace(from, to, StringComparison.Ordinal);
     }
 
     /// <summary>
