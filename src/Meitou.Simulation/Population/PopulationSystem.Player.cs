@@ -288,7 +288,7 @@ public sealed partial class PopulationSystem
 
     /// <summary>
     /// Makes one planned start squad at <paramref name="at"/> in <paramref name="faction"/>: its members numbered in creation order, the first
-    /// leading when none is (each template keeps its own layout), each with its rolled look.
+    /// leading when none is (each template keeps its own layout), each with its rolled look and the server's <see cref="StartStats"/>.
     /// </summary>
     Squad SpawnStartGroup(World world, NewGameStart start, ulong key, Vector2 at, float radius, StartGroup group, int faction)
     {
@@ -318,8 +318,11 @@ public sealed partial class PopulationSystem
         int count = Math.Min(squad.Members.Count, group.Members.Count);
         for (int i = 0; i < count; i++)
         {
-            if (start.KitFor(group.Members[i].Serial) is { } kit && world.Characters.Cold(squad.Members[i].Slot) is { } cold)
-                FinishKit(world, squad.Members[i], cold, kit);
+            var id = squad.Members[i];
+            if (world.Characters.Cold(id.Slot) is not { } cold) continue;
+
+            world.Settings.Server?.StartStats?.Apply(cold, world.Seed, Rng.Key(id));
+            if (start.KitFor(group.Members[i].Serial) is { } kit) FinishKit(world, id, cold, kit);   // a custom start's own levels win
         }
 
         return squad;
