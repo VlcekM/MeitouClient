@@ -82,6 +82,8 @@ static class MacSupport
     {
         get
         {
+            if (!OperatingSystem.IsMacOS()) return 0;
+
             try
             {
                 ulong value = 0, length = sizeof(ulong);

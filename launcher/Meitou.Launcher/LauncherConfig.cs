@@ -154,7 +154,7 @@ public sealed partial class LauncherConfig
                 _metalMemoryBudget = 0;
                 return;
             }
-            _metalMemoryBudget = value == 8120 && !MacSupport.CanUseHighBudget ? 5120 : value;
+            _metalMemoryBudget = value == 8120 && OperatingSystem.IsMacOS() && !MacSupport.CanUseHighBudget ? 5120 : value;
         }
     }
 

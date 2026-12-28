@@ -95,6 +95,8 @@ public class MetalComputeKernelTests
             GiCacheShaders.ForCapacity(GiCacheShaders.Trace(relocate: false, clouds: false, subgroup32: false, sunMap: false), GiCache.Capacity), 0u);
         yield return ("GiCacheShaders.Trace(true,true,false,true)",
             GiCacheShaders.ForCapacity(GiCacheShaders.Trace(relocate: true, clouds: true, subgroup32: false, sunMap: true), GiCache.Capacity), 0u);
+        yield return ("GiCacheShaders.Trace(true,true,true,true)",
+            GiCacheShaders.ForCapacity(GiCacheShaders.Trace(relocate: true, clouds: true, subgroup32: true, sunMap: true), GiCache.Capacity), 0u);
         yield return ("GiShaders.ProbeTrace(64,false,false)", GiShaders.ProbeTrace(64, relocate: false, clouds: false), 0u);
         yield return ("GiShaders.ProbeTrace(64,true,true)", GiShaders.ProbeTrace(64, relocate: true, clouds: true), 0u);
         yield return ("GiShaders.ProbeBlend(64)", GiShaders.ProbeBlend(64), 0u);

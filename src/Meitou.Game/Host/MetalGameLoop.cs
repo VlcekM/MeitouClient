@@ -2952,7 +2952,7 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
     DebugOverlay? _profilerFace;
 
     /// <summary>
-    /// Clean world copy captured before <see cref="DrawOverlays"/> when a save screenshot or replay thumbnail is requested (made on first use).
+    /// Clean world copy captured before <see cref="DrawOverlays"/> when a save screenshot or replay thumbnail is requested; disposed after readback.
     /// </summary>
     GpuTexture? _worldSnapshot;
 
@@ -4041,12 +4041,24 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
             var picture = OpaquePixels(_ctx, backbuffer);
             host.FeedbackCapture.FeedbackCaptured(picture, backbuffer.Desc.Width, backbuffer.Desc.Height);
         }
-        if (host.Saves.SaveScreenshotRequested || host.Replays.ThumbnailRequested)
+        if (worldSnapshot is not null)
         {
-            var world = worldSnapshot ?? backbuffer;
-            var worldPixels = OpaquePixels(_ctx, world);
-            if (host.Saves.SaveScreenshotRequested) host.Saves.CompleteSaveScreenshot(worldPixels, world.Desc.Width, world.Desc.Height);
-            if (host.Replays.ThumbnailRequested) host.Replays.CompleteThumbnail(worldPixels, world.Desc.Width, world.Desc.Height);
+            try
+            {
+                if (host.Saves.SaveScreenshotRequested || host.Replays.ThumbnailRequested)
+                {
+                    var worldPixels = OpaquePixels(_ctx, worldSnapshot);
+                    if (host.Saves.SaveScreenshotRequested)
+                        host.Saves.CompleteSaveScreenshot(worldPixels, worldSnapshot.Desc.Width, worldSnapshot.Desc.Height);
+                    if (host.Replays.ThumbnailRequested)
+                        host.Replays.CompleteThumbnail(worldPixels, worldSnapshot.Desc.Width, worldSnapshot.Desc.Height);
+                }
+            }
+            finally
+            {
+                _worldSnapshot?.Dispose();
+                _worldSnapshot = null;
+            }
         }
     }
 
