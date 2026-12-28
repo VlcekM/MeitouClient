@@ -1185,7 +1185,7 @@ sealed class GameOptions
           --local-raid-spawns [on|off]  Spawn raids outside player outposts after the countdown (default on in clans only).
           --clan-progression <on|off>  Enable Clans progression (default off).
           --hub-restoration <on|off>  Enable Hub projects under Clans progression (default on).
-          --admin-hub-tier <on|off>  Allow admins to change the Hub tier in F10 (default on).
+          --admin-hub-tier <on|off>  Allow admins to change the Hub tier in F10 (default off).
           --chat-titles <on|off>  Enable rented chat badges under Clans progression (default on).
           --hub-costs <json>  Replacement tier bills keyed by tier number then item ID or cats.
           --raid-scaling <outposts|tier|off>  Clans: scale raid size by outpost count (default), by target tier or leave it unchanged.

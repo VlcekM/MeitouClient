@@ -171,7 +171,7 @@ and a string for a switch ended the start with exit code 2; with `--stop-with-ho
   "playerMode": "clans",
   "clanProgression": true,
   "hubRestoration": true,
-  "adminHubTier": true,
+  "adminHubTier": false,
   "chatTitles": true,
   "hubCosts": {
     "1": { "cats": 100000, "580-gamedata.base": 12000, "42159-gamedata.base": 4000 },
@@ -193,7 +193,7 @@ Iron Plates use `42159-gamedata.base`, CPU Unit uses `43394-changes_otto.mod` an
 
 - F10 → Tools → `/hub` lets an admin cycle tiers 0–5 with Left and Right. Changes affect the shared town and persist in saves.
   Each tier keeps its own contributions and remaining construction time. Lowering a tier preserves purchased homes.
-  Set `adminHubTier` to false or pass `--admin-hub-tier off` to hide the control and reject changes without disabling donations.
+  Default off; set `adminHubTier` to true or pass `--admin-hub-tier on` to show the control and allow admin tier changes.
 - `/hub` shows the next tier's bill. Select a carrier in The Hub and pick an amount. Materials come from that character's inventory and bags.
   Leaders can pay cats from clan funds. The server caps each delivery at the balance still required.
 - A funded tier takes 24 real hours. Each tier extends the eastern wall, moves the outer gate, furnishes the streets and adds
