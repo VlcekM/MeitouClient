@@ -451,6 +451,14 @@ static class GiShaders
             vec4 amHit = ambientMap(hit);
             vec3 l = lightDir.xyz;
             float nl = max(dot(n, l), 0.0);
+            vec3 shadowN = n;
+            // Cut-out foliage leaves transmit direct sunlight through their sunlit upper face when hit from underneath, so sunlit canopies bounce
+            // leaf-tinted light onto trunks and ground below instead of acting as opaque black slabs.
+            if (nl <= 0.0 && g.kind == {{GeometryRecord.Foliage}}u && g.alphaThreshold > 0.0)
+            {
+                nl = max(dot(-n, l), 0.0) * 0.45;
+                shadowN = -n;
+            }
             vec3 sun = vec3(0.0);
             if (nl > 0.0)
             {
@@ -458,13 +466,13 @@ static class GiShaders
                 {
                     rayQueryEXT shadow;
                     rayQueryInitializeEXT(shadow, uScene, gl_RayFlagsTerminateOnFirstHitEXT | gl_RayFlagsCullBackFacingTrianglesEXT, {{TracedSunShaders.GiMask}},
-                        hit - origin.xyz + n * (0.5 + t * 0.001), 0.0, l, 1e5);
+                        hit - origin.xyz + shadowN * (0.5 + t * 0.001), 0.0, l, 1e5);
                     TRACE(shadow)
                     sunClear = rayQueryGetIntersectionTypeEXT(shadow, true) == gl_RayQueryCommittedIntersectionNoneEXT;
                 }
                 if (sunClear)
                     sun = {{F(MathF.PI * (1 - Meitou.Data.World.KenshiLighting.DielectricSpecular))}} * nl * sunLight.rgb * amHit.a * 2.0;
-                if (sun.r + sun.g + sun.b > 0.0) sun *= SUN_MOVER_SHADOW(hit, n, l);
+                if (sun.r + sun.g + sun.b > 0.0) sun *= SUN_MOVER_SHADOW(hit, shadowN, l);
             }
             vec4 bounce = giIrradiance(hit, n, -dir, HIT_INTERIOR);
             vec3 ambient = giHitAmbient(skyIrradiance(n) * {{F(1 - Meitou.Data.World.KenshiLighting.DielectricSpecular)}} * amHit.rgb * env, bounce, HIT_INTERIOR);
@@ -636,7 +644,10 @@ static class GiShaders
             int record = rayQueryGetIntersectionInstanceCustomIndexEXT(rq, true) + rayQueryGetIntersectionGeometryIndexEXT(rq, true);
             Geometry g = geometries[record];
             // The back of an object is inside it (dark; the blend counts these). Foliage is open and double-sided: its back is a surface.
-            if (!rayQueryGetIntersectionFrontFaceEXT(rq, true) && g.kind != {{GeometryRecord.Foliage}}u)
+            // Outdoor cascade probes (c < GI_ROOM) hitting interior surfaces are trapped inside a room: mark them negative as well so ProbeBlend
+            // invalidates them instead of leaking indoor lamp light out through walls and roofs into outdoor surfaces or GiCache miss rays.
+            if ((!rayQueryGetIntersectionFrontFaceEXT(rq, true) && g.kind != {{GeometryRecord.Foliage}}u)
+                || (c < {{GiProbes.RoomGrid}} && (g.interior & 1u) != 0u))
             {
                 rays[slot] = vec4(0.0, 0.0, 0.0, -0.2 * t);
                 return;

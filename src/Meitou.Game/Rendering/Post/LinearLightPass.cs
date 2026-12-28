@@ -74,7 +74,7 @@ sealed class LinearLightPass(IGpuContext gpu) : IDisposable
         if (_light is { } l && l.Desc.Width == width && l.Desc.Height == height) return l;
 
         Free();
-        _light = gpu.CreateTexture(new TextureDesc(InternalFormat.R11FG11FB10F, width, height,
+        _light = gpu.CreateTexture(new TextureDesc(InternalFormat.Rgba16F, width, height,
             Use: TextureUse.ColourTarget | TextureUse.Sampled, Name: "linear lamps")
         {
             Transient = new TransientLifetime(TransientPhase.OpaqueScene, TransientPhase.FogAndAo),

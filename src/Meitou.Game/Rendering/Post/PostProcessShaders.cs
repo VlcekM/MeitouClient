@@ -96,10 +96,20 @@ static class PostProcessShaders
         """;
 
     /// <summary>
-    /// Interleaved gradient noise (Jimenez): a cheap per-pixel value in 0..1.
+    /// Interleaved gradient noise (Jimenez): a cheap per-pixel value in 0..1, plus a per-channel exact triangular-PDF 8-bit dither in
+    /// <c>[-1, +1] / 255</c> with prime-offset decorrelated channels (avoiding the correlated <c>ign(p) + ign(p + 17)</c> clipping at ±0.74).
     /// </summary>
-    const string Noise = """
+    internal const string Noise = """
         float ign(vec2 p) { return fract(52.9829189 * fract(dot(p, vec2(0.06711056, 0.00583715)))); }
+        float ditherTri(vec2 p)
+        {
+            float u = ign(p);
+            return u < 0.5 ? sqrt(2.0 * u) - 1.0 : 1.0 - sqrt(2.0 - 2.0 * u);
+        }
+        vec3 ditherRgb(vec2 p)
+        {
+            return vec3(ditherTri(p), ditherTri(p + vec2(17.0, 31.0)), ditherTri(p + vec2(43.0, 13.0))) / 255.0;
+        }
         """;
 
     /// <summary>
@@ -277,7 +287,7 @@ static class PostProcessShaders
             vec3 dx = abs(r.z - p.z) < abs(p.z - l.z) ? r - p : p - l;
             vec3 dy = abs(u.z - p.z) < abs(p.z - b.z) ? u - p : p - b;
             vec3 n = normalize(cross(dx, dy));
-            if (n.z < 0.0) n = -n;
+            if (dot(n, -p) < 0.0) n = -n;   // orient toward the eye (-p), not +Z: a wall parallel to the view axis has n.z == 0 and flips under jitter
 
             float radius = max(uRadius, 0.03 * z); // world radius, at least a few percent of the distance so far objects still get contact shading
             vec2 radiusUv = 0.5 * radius / (uTan * z);
@@ -348,7 +358,7 @@ static class PostProcessShaders
                 vec3 dx = abs(r.z - p.z) < abs(p.z - l.z) ? r - p : p - l;
                 vec3 dy = abs(u.z - p.z) < abs(p.z - b.z) ? u - p : p - b;
                 n = normalize(cross(dx, dy));
-                if (n.z < 0.0) n = -n;
+                if (dot(n, -p) < 0.0) n = -n;
                 vec3 sun = normalize(vec3(dot(uAtmoLight.xyz, uRight), dot(uAtmoLight.xyz, uUp), dot(uAtmoLight.xyz, uBack)));
                 if (dot(n, sun) > 0.0) hit = uContact.x * contactHit(p, sun, n, z) * (1.0 - smoothstep(0.6 * uContact.w, uContact.w, z));
             }
@@ -1601,7 +1611,7 @@ static class PostProcessShaders
                 float l = clamp(dot(c, LUM601), 0.0, 1.0);
                 c = clamp(c + n * uGrain.x * 0.2 * (0.3 + 2.8 * l * (1.0 - l)), 0.0, top);
             }
-            if (uDither != 0) c += (ign(gl_FragCoord.xy) + ign(gl_FragCoord.xy + 17.0) - 1.0) / 255.0;
+            if (uDither != 0) c = clamp(c + ditherRgb(gl_FragCoord.xy), 0.0, top);
             fragColour = vec4(c, 1.0);
         }
         """;

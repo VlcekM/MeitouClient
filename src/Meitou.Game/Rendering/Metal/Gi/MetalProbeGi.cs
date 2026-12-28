@@ -195,6 +195,11 @@ internal sealed unsafe class MetalProbeGi : IProbeGi
     int _fastFrames;
 
     /// <summary>
+    /// True on the exact frame a sudden sun or lamp jump occurred (<see cref="GiProbes.LightingJump"/>).
+    /// </summary>
+    internal bool LightingJump { get; private set; }
+
+    /// <summary>
     /// Whether the sun or sky lighting is changing rapidly (hour jump or time acceleration).
     /// </summary>
     internal bool LightingFast { get; private set; }
@@ -636,8 +641,9 @@ internal sealed unsafe class MetalProbeGi : IProbeGi
         var sunLight = Read<Vector3>(g, "uAtmoSunLight");
         var lightDir = Read<Vector4>(g, "uAtmoLight");
         float perFrame = GiProbes.AdaptiveHysteresis(Hysteresis, Phases, sunLight, new Vector3(lightDir.X, lightDir.Y, lightDir.Z),
-            ref _lastSunLight, ref _lastLightDir, ref _fastFrames, out bool fast);
+            ref _lastSunLight, ref _lastLightDir, ref _fastFrames, out bool fast, out bool jump, lamps?.LightingChanged ?? false);
         LightingFast = fast;
+        LightingJump = jump;
         var constants = new GiProbes.Constants
         {
             Params = new Vector4(1, phase, Phases, GiProbes.UpdateHysteresis(perFrame, Phases)),

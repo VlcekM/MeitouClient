@@ -41,9 +41,11 @@ unsafe struct GiCacheView
     /// </summary>
     public static GiCacheView For(in GiCache.View v, GiCachePace pace, ReadOnlySpan<(Vector3 Centre, float Radius)> movers)
     {
+        var jitterNdc = new Vector2(2f * v.JitterPixels.X / Math.Max(v.FullWidth, 1), 2f * v.JitterPixels.Y / Math.Max(v.FullHeight, 1));
         var view = new GiCacheView
         {
-            Eye = new Vector4(v.Eye, v.Divisor), Right = new Vector4(v.Right, 0), Up = new Vector4(v.Up, 0), Back = new Vector4(v.Back, 0),
+            Eye = new Vector4(v.Eye, v.Divisor),
+            Right = new Vector4(v.Right, jitterNdc.X), Up = new Vector4(v.Up, jitterNdc.Y), Back = new Vector4(v.Back, 0),
             Planes = new Vector4(v.Planes, v.Tan.X, v.Tan.Y),
             Size = new Vector4(v.Width, v.Height, v.FullWidth, v.FullHeight),
             Cells = new Vector4(GiCache.FinestCell, 2 * v.TanY / GiCache.CellsPerHeight, GiCache.Range, GiCache.LevelBlend),
@@ -117,9 +119,11 @@ sealed class GiCachePace(double ringSeconds)
     public uint Longest { get; private set; } = 1;
 
     /// <summary>
-    /// Counts a frame and picks its pace; with <paramref name="lightingFast"/> (<see cref="GiProbes.LightingFast"/>) every cell is traced every frame.
+    /// Counts a frame and picks its pace; with <paramref name="lightingFast"/> (<see cref="GiProbes.LightingFast"/>) every cell is traced every
+    /// frame, and with <paramref name="lightingJump"/> (<see cref="GiProbes.LightingJump"/>) <see cref="Longest"/> is set to 0 for that single
+    /// frame so <see cref="GiCacheShaders.Evict"/> resets all active cells in unison.
     /// </summary>
-    public void Next(bool lightingFast)
+    public void Next(bool lightingFast, bool lightingJump = false)
     {
         Frame++;
         long now = Stopwatch.GetTimestamp();
@@ -130,6 +134,6 @@ sealed class GiCachePace(double ringSeconds)
         double wanted = ringSeconds / (GiCache.Ring * _frameSeconds);
         if (lightingFast) Stride = 1;
         else if (wanted < Stride - 0.25 || wanted > Stride + 1.25) Stride = (uint)Math.Clamp((int)wanted, 1, 4);
-        Longest = lightingFast ? 1 : Stride * LongestTurns;
+        Longest = lightingJump ? 0u : lightingFast ? 1u : Stride * LongestTurns;
     }
 }

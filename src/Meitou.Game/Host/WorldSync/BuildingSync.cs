@@ -92,7 +92,7 @@ sealed class BuildingSync(GameHost host)
     {
         // Wait while a scene load is in flight: between SwapInSave and SettleNewWorld the new world's snapshot is still empty, and during navmesh
         // staging the runtime overlay already belongs to the incoming world.
-        if (host.Transitions.ActiveSceneLoad is not null) return;
+        if (host.Transitions.ActiveSceneLoad is not null || host.GameOptions.GraphicsStudio is not null) return;
 
         if (_buildingsWorld != host.Session.Epoch)
         {

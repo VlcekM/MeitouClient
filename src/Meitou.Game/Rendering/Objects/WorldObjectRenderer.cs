@@ -210,6 +210,27 @@ public sealed unsafe partial class WorldObjectRenderer : IObjectSpace, IDisposab
     }
 
     /// <summary>
+    /// Optional synthetic indoor room volume for the graphics test studio (<see cref="Scenarios.GraphicsStudio"/>): supplies <see cref="InteriorFor"/>
+    /// and <see cref="GiInteriorFocus"/> so DDGI room probes and traced indoor lamps operate inside the Cornell Box.
+    /// </summary>
+    internal InteriorVolume? StudioRoom { get; set; }
+
+    /// <summary>
+    /// Optional explicit material overrides for synthetic/studio placements, keyed by placement id or mesh path.
+    /// </summary>
+    internal Dictionary<string, SurfaceMaterial>? StudioMaterials { get; set; }
+
+    /// <summary>
+    /// The object mesh cache (exposed for registering procedural studio meshes).
+    /// </summary>
+    internal ObjectMeshCache MeshCache => _meshes;
+
+    /// <summary>
+    /// The object texture cache (exposed for registering procedural studio textures).
+    /// </summary>
+    internal WorldTextureCache TextureCache => _textureCache;
+
+    /// <summary>
     /// Finds the textures of a mesh's parts (the <see cref="DebrisRenderer"/> shares it).
     /// </summary>
     public MaterialResolver Resolver => _resolver;
@@ -1399,9 +1420,11 @@ public sealed unsafe partial class WorldObjectRenderer : IObjectSpace, IDisposab
 
         // A part's look comes from the material the layout chose (which differs per town), else from the resolver's candidates.
         var key = inst.Placed.MeshPath;
-        var mkey = inst.Placed.Material is { } spec
-            ? (key.ToLowerInvariant(), inst.Placed.FarmPlant ? "farm" : "spec", spec.StringId)
-            : (key.ToLowerInvariant(), inst.Placed.Source.StringId, inst.Placed.Owner.StringId);
+        var mkey = StudioMaterials is { } sm && sm.ContainsKey(inst.Placed.PlacementId)
+            ? (key.ToLowerInvariant(), "studio", inst.Placed.PlacementId)
+            : inst.Placed.Material is { } spec
+                ? (key.ToLowerInvariant(), inst.Placed.FarmPlant ? "farm" : "spec", spec.StringId)
+                : (key.ToLowerInvariant(), inst.Placed.Source.StringId, inst.Placed.Owner.StringId);
         bool made = !_materialSets.TryGetValue(mkey, out var set);
         if (made) _materialSets[mkey] = set = MakeMaterials(inst.Placed, gpu);
         inst.Materials = set!;
@@ -1423,11 +1446,14 @@ public sealed unsafe partial class WorldObjectRenderer : IObjectSpace, IDisposab
     {
         var result = new ObjectPartMaterial[gpu.Parts.Count];
         string source = $"'{placed.Source.Name}'", owner = $"'{placed.Owner.Name}'";
-        var chosen = placed.Material is not { } spec
+        SurfaceMaterial? studio = null;
+        if (StudioMaterials is { } sm)
+            _ = sm.TryGetValue(placed.PlacementId, out studio) || sm.TryGetValue(placed.MeshPath, out studio);
+        var chosen = studio ?? (placed.Material is not { } spec
             ? null
             : placed.FarmPlant
                 ? BuildingMaterial.FromFarmSpec(spec)
-                : BuildingMaterial.FromSpec(spec);
+                : BuildingMaterial.FromSpec(spec));
         for (int i = 0; i < gpu.Parts.Count; i++)
         {
             var m = chosen ?? _resolver.Candidates(placed.MeshPath, new OgreSubMesh { MaterialName = gpu.Parts[i].MaterialName })
@@ -1903,12 +1929,14 @@ public sealed unsafe partial class WorldObjectRenderer : IObjectSpace, IDisposab
     /// <summary>
     /// The loaded mask of a building or one of its layout objects (building id / item id).
     /// </summary>
-    public InteriorVolume? InteriorFor(string placementId) => _streamer.Rooms.For(placementId);
+    public InteriorVolume? InteriorFor(string placementId) =>
+        StudioRoom is { } sr && placementId.StartsWith(sr.PlacementId, StringComparison.Ordinal) ? sr : _streamer.Rooms.For(placementId);
 
     /// <summary>
     /// The loaded mask of a building or one of its layout objects (building id / item id); includes ruins when <paramref name="ruins"/> is set.
     /// </summary>
-    public InteriorVolume? InteriorFor(string placementId, bool ruins) => _streamer.Rooms.For(placementId, ruins);
+    public InteriorVolume? InteriorFor(string placementId, bool ruins) =>
+        StudioRoom is { } sr && placementId.StartsWith(sr.PlacementId, StringComparison.Ordinal) ? sr : _streamer.Rooms.For(placementId, ruins);
 
     /// <summary>
     /// The loaded mask of the building a placed fixture names as its parent: a site's id or a level building's bare instance id (what a fixture in
@@ -1978,6 +2006,7 @@ public sealed unsafe partial class WorldObjectRenderer : IObjectSpace, IDisposab
     /// </summary>
     internal Vector3? GiInteriorFocus(Vector3 target)
     {
+        if (StudioRoom is { } sr) return new Vector3(target.X, Math.Clamp(target.Y, sr.YMin, sr.YMax), target.Z);
         if (InteriorView.Count == 0) return null;
         foreach (var zone in _streamer.AllZones)
             foreach (var room in zone.Interiors)
@@ -2179,7 +2208,8 @@ public sealed unsafe partial class WorldObjectRenderer : IObjectSpace, IDisposab
     /// Whether building <paramref name="placementId"/> is currently closed (not in <see cref="InteriorView"/> and not an open construction site).
     /// </summary>
     internal bool IsClosedBuilding(string placementId) =>
-        !InteriorView.ContainsKey(placementId) && _construction?.ContainsKey(placementId) != true;
+        (StudioRoom is null || placementId != StudioRoom.PlacementId)
+        && !InteriorView.ContainsKey(placementId) && _construction?.ContainsKey(placementId) != true;
 
     /// <summary>
     /// Whether a building placed inside another (<see cref="PlacedMesh.Contained"/>) is hidden: the building whose hull holds it shows its outside
@@ -2275,7 +2305,8 @@ public sealed unsafe partial class WorldObjectRenderer : IObjectSpace, IDisposab
     /// id,
     /// <see cref="PlacedMesh.ContainerId"/>) when its volume is one of those containing the point.
     /// </summary>
-    InteriorVolume? InteriorAt(Vector3 p, float margin, string? prefer) => _streamer.Rooms.At(p, margin, prefer);
+    InteriorVolume? InteriorAt(Vector3 p, float margin, string? prefer) =>
+        StudioRoom is { } sr && sr.Contains(p, margin) ? sr : _streamer.Rooms.At(p, margin, prefer);
 
     /// <summary>
     /// Whether the interior view leaves a building part out: an interior part (or inside-only furniture) of a building seen from outside, or, in the
@@ -2286,6 +2317,7 @@ public sealed unsafe partial class WorldObjectRenderer : IObjectSpace, IDisposab
     bool InteriorHidden(PlacedMesh p)
     {
         if (OutOfIsolation(p)) return true;
+        if (StudioRoom is { } sr && (p.ParentPlacementId ?? p.PlacementId).StartsWith(sr.PlacementId, StringComparison.Ordinal)) return false;
         if (InteriorDebug.HideMesh is { } hide && p.Kind == PlacedKind.BuildingPart && p.MeshPath.Contains(hide, StringComparison.OrdinalIgnoreCase))
             return true;
         if (p.Kind != PlacedKind.BuildingPart) return false;
@@ -2381,7 +2413,9 @@ public sealed unsafe partial class WorldObjectRenderer : IObjectSpace, IDisposab
     /// What <see cref="InteriorHidden"/> leaves out whatever the viewed floor: an interior part of a building not in the interior view.
     /// </summary>
     bool OutsideHidden(PlacedMesh p) =>
-        OutOfIsolation(p) || p.Kind == PlacedKind.BuildingPart && p.Interior && !InteriorView.ContainsKey(p.ParentPlacementId ?? p.PlacementId);
+        OutOfIsolation(p) || p.Kind == PlacedKind.BuildingPart && p.Interior
+        && (StudioRoom is null || !(p.ParentPlacementId ?? p.PlacementId).StartsWith(StudioRoom.PlacementId, StringComparison.Ordinal))
+        && !InteriorView.ContainsKey(p.ParentPlacementId ?? p.PlacementId);
 
     /// <summary>
     /// A point's last <see cref="InteriorAt(Vector3, ref InteriorMemo)"/> answer, kept by the asker (a character): good while the interiors are the

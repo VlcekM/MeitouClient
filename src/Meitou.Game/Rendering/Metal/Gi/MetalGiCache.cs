@@ -32,15 +32,15 @@ sealed unsafe class MetalGiCache(MetalContext ctx, MetalProbeGi probes, int capa
     readonly Dictionary<(bool Relocate, bool Clouds), (MetalProgram Program, GpuComputePipeline Pipeline)> _traces = [];
 
     /// <summary>
-    /// The evict, touch, arguments and gather passes (made with the buffers on first use).
+    /// The evict, touch, arguments, smooth and gather passes (made with the buffers on first use).
     /// </summary>
-    (MetalProgram Program, GpuComputePipeline Pipeline) _evict, _touch, _arguments, _gather;
+    (MetalProgram Program, GpuComputePipeline Pipeline) _evict, _touch, _arguments, _smooth, _gather;
 
     /// <summary>
-    /// The table's keys and touch stamps, the cells' frame sums, the cells, their ring of subsets, the control words (this frame's cells, the trace's
-    /// dispatch, the cells held) and this frame's list of cells.
+    /// The table's keys and touch stamps, the cells' frame sums, the cells, their spatially smoothed light, their ring of subsets, the control words
+    /// (this frame's cells, the trace's dispatch, the cells held) and this frame's list of cells.
     /// </summary>
-    MTLBuffer _keys, _stamps, _sums, _cells, _ring, _control, _active;
+    MTLBuffer _keys, _stamps, _sums, _cells, _smoothed, _ring, _control, _active;
 
     /// <summary>
     /// Whether the passes and buffers were made.
@@ -98,7 +98,7 @@ sealed unsafe class MetalGiCache(MetalContext ctx, MetalProbeGi probes, int capa
         MakePasses();
         EnsureOutput(v.Width, v.Height);
         var trace = Trace(relocate, clouds);
-        _pace.Next(probes.LightingFast);
+        _pace.Next(probes.LightingFast, probes.LightingJump);
         var view = GiCacheView.For(v, _pace, []);   // the Metal scene holds no moving objects
         var viewBuffer = Upload(view);
         var traceBuffer = Upload(new TraceConstants
@@ -114,6 +114,8 @@ sealed unsafe class MetalGiCache(MetalContext ctx, MetalProbeGi probes, int capa
         Arguments(cmd);
         cmd.EndCompute();
         TraceCells(cmd, trace, traceBuffer);
+        cmd.EndCompute();
+        Smooth(cmd, viewBuffer);
         cmd.EndCompute();
         Gather(cmd, viewBuffer, depth, surface, v);
         cmd.EndCompute();
@@ -202,6 +204,21 @@ sealed unsafe class MetalGiCache(MetalContext ctx, MetalProbeGi probes, int capa
     }
 
     /// <summary>
+    /// The world-space coplanar cell filter, a thread per slot.
+    /// </summary>
+    void Smooth(MetalCommandList cmd, (MTLBuffer Buffer, ulong Offset) view)
+    {
+        cmd.BindPipeline(_smooth.Pipeline);
+        var e = cmd.ComputeEncoder();
+        e.SetBuffer(_keys, 0, 0);
+        e.SetBuffer(_stamps, 0, 1);
+        e.SetBuffer(_cells, 0, 2);
+        e.SetBuffer(_smoothed, 0, 3);
+        e.SetBuffer(view.Buffer, view.Offset, 8);
+        cmd.Dispatch((uint)(capacity / 64));
+    }
+
+    /// <summary>
     /// The gather pass into <see cref="_output"/>, a thread per low texel.
     /// </summary>
     void Gather(MetalCommandList cmd, (MTLBuffer Buffer, ulong Offset) view, GpuTexture depth, GpuTexture surface, in GiCache.View v)
@@ -212,6 +229,7 @@ sealed unsafe class MetalGiCache(MetalContext ctx, MetalProbeGi probes, int capa
         e.SetBuffer(_keys, 0, 2);
         e.SetBuffer(_cells, 0, 5);
         e.SetTexture(ctx.TextureAt(_output!), 6);
+        e.SetBuffer(_smoothed, 0, 7);
         e.SetBuffer(view.Buffer, view.Offset, 8);
         cmd.Dispatch((uint)((v.Width + 7) / 8), (uint)((v.Height + 7) / 8));
     }
@@ -250,11 +268,13 @@ sealed unsafe class MetalGiCache(MetalContext ctx, MetalProbeGi probes, int capa
         _evict = Pass(GiCacheShaders.Evict, "metal gi cache evict");
         _touch = Pass(GiCacheShaders.Touch, "metal gi cache touch");
         _arguments = Pass(GiCacheShaders.Arguments, "metal gi cache arguments");
+        _smooth = Pass(GiCacheShaders.Smooth, "metal gi cache smooth");
         _gather = Pass(GiCacheShaders.Gather, "metal gi cache gather");
         _keys = Buffer((ulong)capacity * 4, "metal gi cache keys");
         _stamps = Buffer((ulong)capacity * 4, "metal gi cache stamps");
         _sums = Buffer((ulong)capacity * 32, "metal gi cache sums");
         _cells = Buffer((ulong)capacity * 64, "metal gi cache cells");
+        _smoothed = Buffer((ulong)capacity * 16, "metal gi cache smoothed");
         _ring = Buffer((ulong)capacity * GiCache.Ring * 4, "metal gi cache ring");
         _active = Buffer((ulong)capacity * 4, "metal gi cache list");
         _control = Buffer(32, "metal gi cache control");
@@ -304,9 +324,9 @@ sealed unsafe class MetalGiCache(MetalContext ctx, MetalProbeGi probes, int capa
         if (_output is { } output) ctx.ReleaseTexture(output);
         if (!_made) return;
 
-        foreach (var b in (ReadOnlySpan<MTLBuffer>)[_keys, _stamps, _sums, _cells, _ring, _control, _active]) b.Dispose();
+        foreach (var b in (ReadOnlySpan<MTLBuffer>)[_keys, _stamps, _sums, _cells, _smoothed, _ring, _control, _active]) b.Dispose();
         foreach (var p in _traces.Values) ReleaseProgram(p.Pipeline);
-        foreach (var p in new[] { _evict, _touch, _arguments, _gather }) ReleaseProgram(p.Pipeline);
+        foreach (var p in new[] { _evict, _touch, _arguments, _smooth, _gather }) ReleaseProgram(p.Pipeline);
     }
 
     /// <summary>

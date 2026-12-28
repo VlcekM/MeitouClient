@@ -960,8 +960,8 @@ sealed class GameLoop(GameHost host)
     void OnTicked(ActionState actions)
     {
         _highlightHeld = host.Input.HighlightHeld();
-        // The duel is for filming: Esc must not close it. The terrain sandbox has no game menu: Esc opens the settings (close the window to leave).
-        if (actions.Pressed(InputAction.Quit) && host.GameOptions.TerrainSandbox is not null)
+        // The duel is for filming: Esc must not close it. The terrain sandbox and graphics studio have no game menu: Esc opens the settings.
+        if (actions.Pressed(InputAction.Quit) && (host.GameOptions.TerrainSandbox is not null || host.GameOptions.GraphicsStudio is not null))
         {
             if (_panel is not null) _panel.Visible = true;
         }

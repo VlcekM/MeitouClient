@@ -965,16 +965,18 @@ sealed unsafe class LampShadowPass : IDisposable
     /// </summary>
     int GatherNearMovers(ref ClassifyParams parameters, WorldLight l, Vector3 eye)
     {
+        float source = LampTiles.SourceRadius(l);
         int near = 0;
         foreach (var (centre, radius) in _movers)
         {
-            if (Vector3.Distance(centre, l.Position) > l.Radius + radius) continue;
+            float padded = radius + source;
+            if (Vector3.Distance(centre, l.Position) > l.Radius + padded) continue;
 
             if (near < ClassifyMovers)
             {
                 var at = centre - eye;
                 int k = near * 4;
-                (parameters.Movers[k], parameters.Movers[k + 1], parameters.Movers[k + 2], parameters.Movers[k + 3]) = (at.X, at.Y, at.Z, radius);
+                (parameters.Movers[k], parameters.Movers[k + 1], parameters.Movers[k + 2], parameters.Movers[k + 3]) = (at.X, at.Y, at.Z, padded);
             }
 
             near++;
@@ -1011,15 +1013,18 @@ sealed unsafe class LampShadowPass : IDisposable
         // The movers' cells and the grass's are kept apart: the classification asks the movers only in theirs (the shadow boxes Cover finds) and the
         // grass only in its own; asked over the grass's whole reach, the movers' test kept 2.5 times the cells in a lit hall.
         uint[]? cells = null, grass = null;
+        float source = LampTiles.SourceRadius(l);
         foreach (var (centre, radius) in _movers)
         {
-            // Cover's own first test, before its call: hundreds of lamps by a hundred movers.
-            float reach = l.Radius + radius;
+            // Cover's own first test, before its call: hundreds of lamps by a hundred movers. Pad the mover by the lamp's area-light
+            // source radius so soft penumbra tails never clip against a 64x64 cell boundary.
+            float padded = radius + source;
+            float reach = l.Radius + padded;
             if (Vector3.DistanceSquared(centre, l.Position) > reach * reach) continue;
 
             // Each mover apart: one whose shadow stays off the screen must not stretch the lamp's area across it.
             Vector4 own = new(float.MaxValue, float.MaxValue, float.MinValue, float.MinValue);
-            if (!Cover(l, centre, radius, view, toClip, ref own) || OffScreen(own, view.Size)) continue;
+            if (!Cover(l, centre, padded, view, toClip, ref own) || OffScreen(own, view.Size)) continue;
 
             box = new Vector4(MathF.Min(box.X, own.X), MathF.Min(box.Y, own.Y), MathF.Max(box.Z, own.Z), MathF.Max(box.W, own.W));
             MarkCells(cells ??= NextCells(), own, view.Size);

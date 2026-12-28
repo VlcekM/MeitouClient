@@ -730,12 +730,81 @@ sealed unsafe class ObjectMeshCache(IGpuContext gpuContext, AssetLocator assets,
         }
     }
 
+    /// <summary>
+    /// Registers a procedural <paramref name="model"/> synchronously under <paramref name="key"/> as an immediately resident mesh (with ray-tracing
+    /// buffer usage when supported) for isolated test scenes such as <see cref="Scenarios.GraphicsStudio"/>.
+    /// </summary>
+    public ObjectMesh RegisterSynthetic(string key, Model model)
+    {
+        var m = Get(key);
+        if (m.Status == ObjectMesh.State.Resident && m.Gpu is not null) return m;
+
+        Vector3 min = new(float.MaxValue), max = new(float.MinValue);
+        foreach (var part in model.Parts)
+            foreach (var v in part.Vertices)
+            {
+                min = Vector3.Min(min, v.Position);
+                max = Vector3.Max(max, v.Position);
+            }
+        var centre = (min + max) * 0.5f;
+        float radius = MathF.Max((max - min).Length() * 0.5f, 1e-3f);
+        var gpu = new GpuObjectMesh
+        {
+            Distances = [0f],
+            Curve = LodCurve.Of([0f]),
+            Manual = [null],
+            Centre = centre,
+            Radius = radius,
+            Top = max.Y,
+            Min = min,
+            Max = max,
+            MinLevel = 0,
+        };
+        gpuContext.EnsureFrame();
+        using (var batch = gpuContext.Uploads.Begin())
+        {
+            foreach (var part in model.Parts)
+            {
+                int vBytes = part.Vertices.Length * GpuVertex.ObjectSize;
+                int iBytes = part.Indices.Length * 4;
+                var packed = new byte[vBytes];
+                GpuVertex.PackObject(part.Vertices, packed);
+                var vb = DeviceBuffer.Create(gpuContext, GpuVertex.ObjectBufferSize(vBytes), BufferUse.Vertex | RayInput, AllocationName);
+                var ib = DeviceBuffer.Create(gpuContext, (ulong)iBytes, BufferUse.Index | RayInput, AllocationName);
+                batch.Write(vb, 0, packed);
+                batch.Write(ib, 0, System.Runtime.InteropServices.MemoryMarshal.AsBytes(part.Indices.AsSpan()));
+                gpu.Parts.Add(new GpuObjectPart
+                {
+                    SubMeshIndex = part.SubMeshIndex,
+                    MaterialName = part.MaterialName,
+                    HasTangents = part.HasTangents,
+                    HasColours = part.HasColours,
+                    Vertices = vb,
+                    Indices = ib,
+                    Offset = [0],
+                    Count = [part.Indices.Length],
+                    UvScale = MeshTexelScale.Of(part),
+                    Attributes = part.Vertices.Length > 0 ? GpuVertex.ObjectAttributes(vb) : [],
+                });
+                gpu.Bytes += vBytes + iBytes;
+            }
+        }
+        m.Gpu = gpu;
+        m.Status = ObjectMesh.State.Resident;
+        m.Bytes = gpu.Bytes;
+        m.LastUsed = Environment.TickCount64;
+        m.EverLoaded = true;
+        Bytes += gpu.Bytes;
+        return m;
+    }
+
     /// <param name="near">How near the mesh is wanted, for the finest LOD level worth holding (<see cref="LevelFor"/>): the camera's distance to the
     /// nearest placement (<paramref name="nearIsPlacement"/>: the mesh's size is not known yet, six radii are taken off) or, else, the nearest LOD
     /// value (before the LOD bias). Infinity: every level.</param>
     DecodedObjectMesh? Decode(string name, bool distant, int depth, bool keep, float near, bool nearIsPlacement, float lodBias)
     {
-        var path = assets.Find(name) ?? assets.Find(Path.GetFileName(name.Replace('\\', '/')));
+        var path = (Path.IsPathRooted(name) && File.Exists(name)) ? name
+            : assets.Find(name) ?? assets.Find(Path.GetFileName(name.Replace('\\', '/')));
         if (path is null)
         {
             lock (Messages) Messages.Add($"mesh not found: {name}");
@@ -1359,6 +1428,7 @@ sealed class ObjectPartMaterial(SurfaceMaterial? material, WorldTexture? diffuse
         normal?.Offer(need);
         diffuse2?.Offer(need);
         normal2?.Offer(need);
+        MetalMap?.Offer(need);
     }
 
     /// <summary>
@@ -1371,13 +1441,15 @@ sealed class ObjectPartMaterial(SurfaceMaterial? material, WorldTexture? diffuse
         normal?.OfferNow(need);
         diffuse2?.OfferNow(need);
         normal2?.OfferNow(need);
+        MetalMap?.OfferNow(need);
     }
 
     /// <summary>
     /// Every texture is resident or known to be missing (a picture drawn now will not change as textures arrive).
     /// </summary>
     public bool TexturesSettled =>
-        WorldTexture.Settled(diffuse) && WorldTexture.Settled(normal) && WorldTexture.Settled(diffuse2) && WorldTexture.Settled(normal2);
+        WorldTexture.Settled(diffuse) && WorldTexture.Settled(normal) && WorldTexture.Settled(diffuse2) && WorldTexture.Settled(normal2)
+        && WorldTexture.Settled(MetalMap);
 }
 
 /// <summary>
@@ -1411,6 +1483,6 @@ sealed class ObjectMaterialSet(ObjectPartMaterial[] parts)
     /// </summary>
     public void Touch()
     {
-        foreach (var p in parts) _ = (p.Diffuse, p.Normal, p.Diffuse2, p.Normal2);
+        foreach (var p in parts) _ = (p.Diffuse, p.Normal, p.Diffuse2, p.Normal2, p.Metal);
     }
 }

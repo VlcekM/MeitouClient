@@ -139,6 +139,7 @@ public sealed unsafe partial class PostProcess : IDisposable, IWorldPostChain
         _smaaPasses.Dispose();
         _smaaLookup.Dispose();
         foreach (var pass in _giResolvePasses) pass?.P.Dispose();
+        _giDenoisePass?.P.Dispose();
         _giApplyPass?.P.Dispose();
         _linearMergePass?.P.Dispose();
         _linearLight?.Dispose();
@@ -203,6 +204,10 @@ public sealed unsafe partial class PostProcess : IDisposable, IWorldPostChain
     /// cache.
     /// </summary>
     readonly GiResolvePass?[] _giResolvePasses = new GiResolvePass?[4];
+    /// <summary>
+    /// The GI resolve's edge-preserving à-trous denoise pass for hybrid radiance cache output, made on first use.
+    /// </summary>
+    GiDenoisePass? _giDenoisePass;
     /// <summary>
     /// The GI resolve's upsample pass, made with the first resolve pass.
     /// </summary>
@@ -630,14 +635,36 @@ public sealed unsafe partial class PostProcess : IDisposable, IWorldPostChain
     }
 
     /// <summary>
+    /// Edge-preserving à-trous spatial filter over the low GI resolve target (<see cref="Gi.GiResolveShaders.Denoise"/>).
+    /// </summary>
+    sealed class GiDenoisePass : GiPass
+    {
+        /// <summary>
+        /// The input low target (<c>uLow</c>) and low-res normal (<c>uLowNormal</c>) samplers.
+        /// </summary>
+        public readonly SamplerSlot Low, LowNormal;
+
+        /// <summary>
+        /// The low target dimensions (<c>uLowSize</c>) and à-trous stride (<c>uStep</c>).
+        /// </summary>
+        public readonly UniformHandle LowSize, Step;
+
+        /// <summary>
+        /// Compiles the pass and resolves its handles.
+        /// </summary>
+        public GiDenoisePass(GpuContext gpu) : base(gpu, Gi.GiResolveShaders.Denoise, "post gi denoise") =>
+            (Low, LowNormal, LowSize, Step) = (P.Sampler("uLow"), P.Sampler("uLowNormal"), P.Uniform("uLowSize"), P.Uniform("uStep"));
+    }
+
+    /// <summary>
     /// The depth-aware upsample of the resolve added to the scene (<see cref="Gi.GiResolveShaders.Apply"/>).
     /// </summary>
     sealed class GiApplyPass : GiPass
     {
         /// <summary>
-        /// The program's samplers <c>uLow</c> and <c>uLowSky</c>.
+        /// The program's samplers <c>uLow</c>, <c>uLowSky</c> and <c>uLowNormal</c>.
         /// </summary>
-        public readonly SamplerSlot Low, LowSky;
+        public readonly SamplerSlot Low, LowSky, LowNormal;
         /// <summary>
         /// The program's uniform <c>uLowSize</c>.
         /// </summary>
@@ -646,7 +673,7 @@ public sealed unsafe partial class PostProcess : IDisposable, IWorldPostChain
         /// Compiles the program and resolves its handles.
         /// </summary>
         public GiApplyPass(GpuContext gpu) : base(gpu, Gi.GiResolveShaders.Apply, "post gi apply") =>
-            (Low, LowSky, LowSize) = (P.Sampler("uLow"), P.Sampler("uLowSky"), P.Uniform("uLowSize"));
+            (Low, LowSky, LowNormal, LowSize) = (P.Sampler("uLow"), P.Sampler("uLowSky"), P.Sampler("uLowNormal"), P.Uniform("uLowSize"));
     }
 
     /// <summary>
@@ -803,7 +830,7 @@ public sealed unsafe partial class PostProcess : IDisposable, IWorldPostChain
                 _ldr, _ldrFxaa, _smaaEdges, _smaaWeights, _luminance, _adaptA, _adaptB, _lowTargets[0].Accum, _lowTargets[0].Depth,
                 _lowTargets[0].Soft, _lowTargets[0].AccumFar, _lowTargets[0].DepthFar, _lowTargets[0].SoftFar, _lowTargets[1].Accum,
                 _lowTargets[1].Depth, _lowTargets[1].Soft, _lowTargets[1].AccumFar, _lowTargets[1].DepthFar, _lowTargets[1].SoftFar, _softDepth,
-                _fogRate.Distance, _fogRate.Image, _fogRate.Neutral, _giAlbedo, _giLow, _giLowSky, _ssrLowSky, _shafts.Injected, _shafts.Light,
+                _fogRate.Distance, _fogRate.Image, _fogRate.Neutral, _giAlbedo, _giLow, _giLowScratch, _giLowSky, _giLowNormal, _ssrLowSky, _shafts.Injected, _shafts.Light,
                 _shafts.Scatter, _shafts.Raw, _shafts.History, _gtaoPacked, _gtaoGuideTarget, _terrainResolve, _terrainReliefA, _terrainReliefB, _lampLost, _ssrHit,
                 _ssrLow, _tracedTerm, _tracedMask, _tracedScratch, _lampScratch, _lampFiltered, _lampTotal, _lampTotal1, _characterVisibility,
                 _modNormals }
@@ -822,7 +849,7 @@ public sealed unsafe partial class PostProcess : IDisposable, IWorldPostChain
         _gtaoPacked = _gtaoGuideTarget = _terrainResolve = _terrainReliefA = _terrainReliefB = null;
         _ldr = _ldrFxaa = _smaaEdges = _smaaWeights = _luminance = _adaptA = _adaptB = null;
         foreach (var l in _lowTargets) l.Accum = l.Depth = l.Soft = l.AccumFar = l.DepthFar = l.SoftFar = null;
-        _giAlbedo = _giLow = _giLowSky = _ssrLowSky = _softDepth = _modNormals = null;
+        _giAlbedo = _giLow = _giLowScratch = _giLowSky = _giLowNormal = _ssrLowSky = _softDepth = _modNormals = null;
         _tracedTerm = _tracedMask = _tracedScratch = _lampScratch = _lampFiltered = _lampTotal = _lampTotal1 = null;
         _lampLost = _ssrHit = _ssrLow = null;
         _characterVisibility = null;
@@ -2340,7 +2367,7 @@ public sealed unsafe partial class PostProcess : IDisposable, IWorldPostChain
     /// <summary>
     /// The pass pipelines made so far, by program, colour and depth format and state.
     /// </summary>
-    readonly Dictionary<(LegacyProgram, InternalFormat, InternalFormat, InternalFormat, DrawState), GpuPipeline> _pipelines = [];
+    readonly Dictionary<(LegacyProgram, InternalFormat, InternalFormat, InternalFormat, InternalFormat, DrawState), GpuPipeline> _pipelines = [];
 
     /// <summary>
     /// The open native segment of the chain (one is begun when none is open: VkGl's pass ends, a full barrier is placed).
@@ -2370,6 +2397,13 @@ public sealed unsafe partial class PostProcess : IDisposable, IWorldPostChain
     /// </summary>
     internal void DrawBoth(LegacyProgram p, Target2D first, Target2D second) => DrawPass(p, first.Attachment, first.Format, default,
         InternalFormat.None, first.Width, first.Height, first.Width, first.Height, null, second.Attachment, second.Format);
+
+    /// <summary>
+    /// As <see cref="DrawBoth"/> into three colour attachments (locations 0, 1 and 2, of the same size) at once.
+    /// </summary>
+    internal void DrawThree(LegacyProgram p, Target2D first, Target2D second, Target2D third) => DrawPass(p, first.Attachment, first.Format, default,
+        InternalFormat.None, first.Width, first.Height, first.Width, first.Height, null, second.Attachment, second.Format, third.Attachment,
+        third.Format);
 
     /// <summary>
     /// As <see cref="Draw(LegacyProgram, Target2D)"/> into <paramref name="colour"/>, with a viewport and an optional state.
@@ -2406,21 +2440,22 @@ public sealed unsafe partial class PostProcess : IDisposable, IWorldPostChain
     /// </summary>
     void DrawPass(LegacyProgram p, RenderTarget colour, InternalFormat format, RenderTarget depth, InternalFormat depthFormat, int targetWidth,
         int targetHeight, int viewportWidth, int viewportHeight, DrawState? state, RenderTarget extra = default,
-        InternalFormat extraFormat = InternalFormat.None)
+        InternalFormat extraFormat = InternalFormat.None, RenderTarget extra2 = default, InternalFormat extra2Format = InternalFormat.None)
     {
         var cmd = Segment();
         cmd.BeginLabel(p.Name);   // each pass its own range in a GPU trace (the segment is "post")
-        cmd.BeginRendering(new RenderingDesc(colour, depth, targetWidth, targetHeight, Extra: extra));
+        cmd.BeginRendering(new RenderingDesc(colour, depth, targetWidth, targetHeight, Extra: extra, Extra2: extra2));
         var s = state ?? PassState;
         cmd.SetViewport(new PixelViewport(0, 0, viewportWidth, viewportHeight, 0, 1));
         cmd.SetScissor(new PixelRect(0, 0, (uint)targetWidth, (uint)targetHeight));
         cmd.SetRaster(s.Cull, s.Front);
         cmd.SetDepth(s.DepthTest, s.DepthWrite, s.Compare);
         cmd.SetDepthBias(s.BiasEnable, s.BiasConstant, s.BiasSlope);
-        if (!_pipelines.TryGetValue((p, format, depthFormat, extraFormat, s), out var pipeline))
+        if (!_pipelines.TryGetValue((p, format, depthFormat, extraFormat, extra2Format, s), out var pipeline))
         {
-            _pipelines[(p, format, depthFormat, extraFormat, s)] = pipeline = Gpu.Pipelines.Get(s.Pipeline(p.Program, p.VertexLayout([]),
-                PrimitiveType.Triangles, new AttachmentFormats(format, depthFormat, Extra: extraFormat), p.Name));
+            _pipelines[(p, format, depthFormat, extraFormat, extra2Format, s)] = pipeline = Gpu.Pipelines.Get(s.Pipeline(p.Program,
+                p.VertexLayout([]), PrimitiveType.Triangles,
+                new AttachmentFormats(format, depthFormat, Extra: extraFormat, Extra2: extra2Format), p.Name));
         }
         cmd.BindPipeline(pipeline);
         p.Flush(cmd);
@@ -2435,9 +2470,9 @@ public sealed unsafe partial class PostProcess : IDisposable, IWorldPostChain
     /// </summary>
     internal void WarmPass(LegacyProgram p, InternalFormat format, DrawState state)
     {
-        if (_pipelines.ContainsKey((p, format, InternalFormat.None, InternalFormat.None, state))) return;
+        if (_pipelines.ContainsKey((p, format, InternalFormat.None, InternalFormat.None, InternalFormat.None, state))) return;
 
-        _pipelines[(p, format, InternalFormat.None, InternalFormat.None, state)] = Gpu.Pipelines.Get(
+        _pipelines[(p, format, InternalFormat.None, InternalFormat.None, InternalFormat.None, state)] = Gpu.Pipelines.Get(
             state.Pipeline(p.Program, p.VertexLayout([]), PrimitiveType.Triangles, new AttachmentFormats(format, InternalFormat.None), p.Name));
     }
 
@@ -2745,7 +2780,7 @@ public sealed unsafe partial class PostProcess : IDisposable, IWorldPostChain
     /// <summary>
     /// The GI resolve (docs/render-gi.md "Resolve"): the lit fragments' albedo, the probes' light at 1/giDivisor of the render size.
     /// </summary>
-    Target2D? _giAlbedo, _giLow, _giLowSky;
+    Target2D? _giAlbedo, _giLow, _giLowScratch, _giLowSky, _giLowNormal;
     /// <summary>
     /// The divisor the GI targets were made for.
     /// </summary>
@@ -2814,7 +2849,8 @@ public sealed unsafe partial class PostProcess : IDisposable, IWorldPostChain
         var up = new Vector3(rot.M12, rot.M22, rot.M32);
         var back = ViewWindow.BackFor(rot, _fovNow, _aspectNow);
         var tan = ViewWindow.Tan(tanY * _aspectNow, tanY);
-        var view = new Gi.GiCache.View(_eyeNow, right, up, back, tan, _planes, _giLow!.Width, _giLow.Height, _giDivisor, _width, _height, tanY);
+        var view = new Gi.GiCache.View(_eyeNow, right, up, back, tan, _planes, _giLow!.Width, _giLow.Height, _giDivisor, _width, _height, tanY,
+            JitterPixels);
         return cache.Run(_sceneDepth!.Texture, _giAlbedo!.Texture, view, Options.GiRelocating, Options.GiCloudShadowing);
     }
 
@@ -2883,8 +2919,8 @@ public sealed unsafe partial class PostProcess : IDisposable, IWorldPostChain
     /// </summary>
     public void RunGiResolve(bool early = false)
     {
-        if (_giResolved || GiResolve <= 0 || !GiShade || _giAlbedo is null || _giLow is null || _giLowSky is null || _sceneColour is null
-            || !_haveScene)
+        if (_giResolved || GiResolve <= 0 || !GiShade || _giAlbedo is null || _giLow is null || _giLowSky is null || _giLowNormal is null
+            || _sceneColour is null || !_haveScene)
         {
             return;
         }
@@ -2902,9 +2938,28 @@ public sealed unsafe partial class PostProcess : IDisposable, IWorldPostChain
         foreach (var g in (ReadOnlySpan<GiPass>)[r, a]) SetGiView(g);
         r.P.ApplyGlobals();   // the atmosphere's and the probes' uniforms, through the frame globals
         if (cache is not null) r.P.Bind(r.Cache, new SampledTexture(Point(), cache.View()));
-        DrawBoth(r.P, _giLow, _giLowSky);
+        DrawThree(r.P, _giLow, _giLowSky, _giLowNormal);
+        if (cache is not null && _giLowScratch is not null)
+        {
+            var d = _giDenoisePass ??= new GiDenoisePass(Gpu);
+            SetGiView(d);
+            Bind(d.P, d.LowNormal, _giLowNormal);
+            d.P.Set(d.LowSize, (float)_giLow.Width, (float)_giLow.Height);
+            float scale = Math.Clamp(_giLow.Height / 540f, 1f, 2f);
+            ReadOnlySpan<float> steps = [1f, MathF.Round(2f * scale), MathF.Round(4f * scale), MathF.Round(8f * scale)];
+            Target2D src = _giLow, dst = _giLowScratch;
+            for (int i = 0; i < steps.Length; i++)
+            {
+                Bind(d.P, d.Low, src);
+                d.P.Set(d.Step, steps[i]);
+                Draw(d.P, dst);
+                (src, dst) = (dst, src);
+            }
+            if (!ReferenceEquals(src, _giLow)) (_giLow, _giLowScratch) = (_giLowScratch, _giLow);
+        }
         Bind(a.P, a.Low, _giLow);
         Bind(a.P, a.LowSky, _giLowSky);
+        Bind(a.P, a.LowNormal, _giLowNormal);
         a.P.Set(a.LowSize, (float)_giLow.Width, (float)_giLow.Height);
         a.P.ApplyGlobals();   // the atmosphere's uniforms: each pixel's own sky ambient
         Draw(a.P, _sceneColour.Attachment, _sceneColour.Format, _width, _height, _width, _height, GiAddState);
@@ -2923,7 +2978,9 @@ public sealed unsafe partial class PostProcess : IDisposable, IWorldPostChain
 
         _giAlbedo?.Texture.Dispose();
         _giLow?.Texture.Dispose();
+        _giLowScratch?.Texture.Dispose();
         _giLowSky?.Texture.Dispose();
+        _giLowNormal?.Texture.Dispose();
         _giDivisor = divisor;
         using var batch = Gpu.Uploads.Begin();
 
@@ -2937,7 +2994,9 @@ public sealed unsafe partial class PostProcess : IDisposable, IWorldPostChain
             TextureMinFilter.Nearest, TextureMagFilter.Nearest);
         _giLow = Make(batch, (_width + _giDivisor - 1) / _giDivisor, (_height + _giDivisor - 1) / _giDivisor, InternalFormat.Rgba16F,
             TextureMinFilter.Nearest, "post gi resolve");
+        _giLowScratch = Make(batch, _giLow.Width, _giLow.Height, InternalFormat.Rgba16F, TextureMinFilter.Nearest, "post gi resolve scratch");
         _giLowSky = Make(batch, _giLow.Width, _giLow.Height, InternalFormat.Rgba16F, TextureMinFilter.Nearest, "post gi resolve sky");
+        _giLowNormal = Make(batch, _giLow.Width, _giLow.Height, InternalFormat.Rgba8, TextureMinFilter.Nearest, "post gi resolve normal");
     }
 
     #endregion

@@ -509,12 +509,12 @@ internal sealed unsafe class GiProbes : IDisposable
     }
 
     /// <summary>
-    /// Tracks sudden sun/hour jumps and fast time acceleration from <paramref name="sunLight"/> and <paramref name="lightDir"/>, returning the
-    /// per-frame hysteresis to use (normal <paramref name="baseHysteresis"/> when still or at 1x speed, lower during jumps/fast-forward) and setting
-    /// <paramref name="fast"/> when caches should trace every frame.
+    /// Tracks sudden sun/hour jumps, lamp changes and fast time acceleration from <paramref name="sunLight"/> and <paramref name="lightDir"/>,
+    /// returning the per-frame hysteresis to use (normal <paramref name="baseHysteresis"/> when still or at 1x speed, lower during jumps/fast-forward)
+    /// and setting <paramref name="fast"/> when caches should trace every frame and <paramref name="jump"/> on the exact frame a jump occurred.
     /// </summary>
     internal static float AdaptiveHysteresis(float baseHysteresis, int phases, Vector3 sunLight, Vector3 lightDir, ref Vector3 lastSun,
-        ref Vector3 lastDir, ref int fastFrames, out bool fast)
+        ref Vector3 lastDir, ref int fastFrames, out bool fast, out bool jump, bool lampsChanged = false)
     {
         bool had = lastDir.LengthSquared() > 0.5f;
         float sunScale = MathF.Max(MathF.Max(sunLight.Length(), lastSun.Length()), 0.1f);
@@ -522,12 +522,13 @@ internal sealed unsafe class GiProbes : IDisposable
         float dirStep = had ? 1f - MathF.Max(Vector3.Dot(lightDir, lastDir), 0f) : 0f;
         (lastSun, lastDir) = (sunLight, lightDir);
 
-        if (sunStep > 0.05f || dirStep > 0.002f) fastFrames = Math.Max(fastFrames, phases * 3);
+        jump = sunStep > 0.05f || dirStep > 0.002f || lampsChanged;
+        if (jump) fastFrames = Math.Max(fastFrames, phases * 4);
         if (fastFrames > 0)
         {
             fastFrames--;
             fast = true;
-            return MathF.Min(baseHysteresis, 0.55f);
+            return MathF.Min(baseHysteresis, 0.25f);
         }
 
         fast = sunStep > 0.003f || dirStep > 0.00004f;
@@ -556,6 +557,11 @@ internal sealed unsafe class GiProbes : IDisposable
     /// See <see cref="_lastSunLight"/>.
     /// </summary>
     int _fastFrames;
+
+    /// <summary>
+    /// True on the exact frame a sudden sun or lamp jump occurred so <see cref="GiCache"/> resets all active cells in unison.
+    /// </summary>
+    internal bool LightingJump { get; private set; }
 
     /// <summary>
     /// Whether the sun or sky lighting is changing rapidly (hour jump or time acceleration), so probes and <see cref="GiCache"/> converge cleanly.
@@ -765,8 +771,9 @@ internal sealed unsafe class GiProbes : IDisposable
         var sunLight = Read<Vector3>(g, "uAtmoSunLight");
         var lightDir = Read<Vector4>(g, "uAtmoLight");
         float perFrame = AdaptiveHysteresis(Hysteresis, phases, sunLight, new Vector3(lightDir.X, lightDir.Y, lightDir.Z),
-            ref _lastSunLight, ref _lastLightDir, ref _fastFrames, out bool fast);
+            ref _lastSunLight, ref _lastLightDir, ref _fastFrames, out bool fast, out bool jump, lamps?.LightingChanged ?? false);
         LightingFast = fast;
+        LightingJump = jump;
         var constants = new Constants
         {
             // The hysteresis per update, so that a probe settles in as many frames whatever the phases.

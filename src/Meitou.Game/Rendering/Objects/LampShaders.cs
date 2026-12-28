@@ -66,11 +66,16 @@ static class LampShaders
             float l11 = step(receiver, texelFetch(uLampTiles, corner + ivec2(r.x, r.y), 0).r);
             return mix(mix(l00, l10, f.x), mix(l01, l11, f.x), f.y);
         }
+        // Projective receiver depth at angular offset r texels (capped so wide spirals on coarse moving-lamp tiles never push the depth past solid walls).
+        float lampTileRecv(float d, float margin, float r, float slopeStep, float reach)
+        {
+            return max(d / (1.0 + min(r * slopeStep, 0.25)) - margin, 0.0) / reach;
+        }
         float lampTileVisibility(int lamp, vec3 toLamp, float d, vec3 n)
         {
             vec4 t = texelFetch(uLightData, ivec2(4, lamp), 0);
             int side = int(abs(t.w));
-            if (side < 1) return 1.0;
+            if (side < 1) return t.w < 0.0 ? 0.0 : 1.0;
             vec4 m = texelFetch(uLightData, ivec2(5, lamp), 0);
             float reach = texelFetch(uLightData, ivec2(0, lamp), 0).w, radius = m.x;
             vec3 l = toLamp / max(d, 1e-4);
@@ -93,7 +98,7 @@ static class LampShaders
             }
             float texel = texelPerDepth * d;
             float nl = clamp(dot(n, l), 0.03, 1.0);
-            float slope = min(sqrt(1.0 - nl * nl) / nl, 3.0), margin = 0.5 + texel * (1.0 + slope);
+            float slope = min(sqrt(1.0 - nl * nl) / nl, 3.0), margin = 0.5 + texel * (1.0 + slope), slopeStep = texelPerDepth * slope;
             int place = int(t.z), row = place / 128;
             ivec2 corner = ivec2(place - row * 128, row) * LAMP_TILE_UNIT;
             vec2 st = uv * float(side);
@@ -112,11 +117,14 @@ static class LampShaders
                 float a = float(k) * 2.39996323, r = sqrt((float(k) + 0.5) / 48.0) * search;
                 vec2 p = st + vec2(cos(a), sin(a)) * r;
                 float v = lampTileAt(corner, side, ivec2(floor(p)));
-                if (v < 0.9999 && v < (d - margin - r * texel * slope) / reach) { sum += v; held += 1.0; }
+                if (v < 0.9999 && v < lampTileRecv(d, margin, r, slopeStep, reach)) { sum += v; held += 1.0; }
             }
             if (held < 0.5) return 1.0;
             float blocker = sum / held * reach;
-            float spread = clamp(radius * max(d - blocker, 0.0) / max(blocker, 1.0) / texel, 1.5, 64.0);
+            // A blocker grazing the lamp source (e.g. a carried lantern brushing a pillar) cannot widen the PCSS spiral across solid walls or past a
+            // small fraction of a coarse octahedral tile.
+            float maxSpread = min(64.0, min(max(search * 1.5, 6.0), float(side) * 0.05));
+            float spread = clamp(radius * max(d - blocker, 0.0) / max(blocker, max(radius * 4.0, 6.0)) / texel, 1.5, maxSpread);
             // Every lookup of the search blocked, and the penumbra no wider than the search: the lamp's whole disc is hidden. The filter would read 16 to
             // 256 more texels to say so, for every fragment in a building's shadow.
             if (held > 47.5 && spread <= search) return 0.0;
@@ -129,7 +137,7 @@ static class LampShaders
                 for (int k = 0; k < 12; k++)
                 {
                     float a = float(k) * 2.39996323, r = sqrt((float(k) + 0.5) / 12.0) * spread;
-                    lit += lampTileLit(corner, side, st + vec2(cos(a), sin(a)) * r, (d - margin - r * texel * slope) / reach);
+                    lit += lampTileLit(corner, side, st + vec2(cos(a), sin(a)) * r, lampTileRecv(d, margin, r, slopeStep, reach));
                 }
                 return lit / 12.0;
             }
@@ -140,14 +148,14 @@ static class LampShaders
                 for (int k = 0; k < 64; k++)
                 {
                     float a = float(k) * 2.39996323, r = sqrt((float(k) + 0.5) / 64.0) * spread;
-                    lit += lampTileLit(corner, side, st + vec2(cos(a), sin(a)) * r, (d - margin - r * texel * slope) / reach);
+                    lit += lampTileLit(corner, side, st + vec2(cos(a), sin(a)) * r, lampTileRecv(d, margin, r, slopeStep, reach));
                 }
                 return lit / 64.0;
             }
             for (int k = 0; k < 32; k++)
             {
                 float a = float(k) * 2.39996323, r = sqrt((float(k) + 0.5) / 32.0) * spread;
-                lit += lampTileLit(corner, side, st + vec2(cos(a), sin(a)) * r, (d - margin - r * texel * slope) / reach);
+                lit += lampTileLit(corner, side, st + vec2(cos(a), sin(a)) * r, lampTileRecv(d, margin, r, slopeStep, reach));
             }
             return lit / 32.0;
         }

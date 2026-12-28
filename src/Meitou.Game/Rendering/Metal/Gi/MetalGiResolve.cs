@@ -30,17 +30,18 @@ sealed class MetalGiResolve(MetalContext ctx) : IDisposable
     /// <summary>
     /// See <see cref="_resolves"/>.
     /// </summary>
-    Pass? _apply;
+    Pass? _denoise, _apply;
 
     /// <summary>
-    /// The low targets: the probes' light (alpha the signed view depth) and the share of the sky's ambient taken back.
+    /// The low targets: the probes' light (alpha the signed view depth), its à-trous scratch target, the share of the sky's ambient taken back and
+    /// the compact low-resolution normal/corner target (<c>uLowNormal</c>).
     /// </summary>
-    GpuTexture? _low, _lowSky;
+    GpuTexture? _low, _lowScratch, _lowSky, _lowNormal;
 
     /// <summary>
     /// The pipelines by program and target format.
     /// </summary>
-    readonly Dictionary<(GpuProgram, InternalFormat, InternalFormat, BlendState?), GraphicsPipelineDesc> _pipelines = [];
+    readonly Dictionary<(GpuProgram, InternalFormat, InternalFormat, InternalFormat, BlendState?), GraphicsPipelineDesc> _pipelines = [];
 
     /// <summary>
     /// The nearest clamped sampler every input is read with.
@@ -48,9 +49,10 @@ sealed class MetalGiResolve(MetalContext ctx) : IDisposable
     readonly GpuSampler _point = ctx.Samplers.Get(SamplerDesc.Clamped(TextureMinFilter.Nearest, TextureMagFilter.Nearest));
 
     /// <summary>
-    /// The camera the surfaces were drawn from: eye, view matrix, vertical field of view, aspect and the depth's planes.
+    /// The camera the surfaces were drawn from: eye, view matrix, vertical field of view, aspect, depth planes and the frame's sub-pixel jitter.
     /// </summary>
-    public readonly record struct View(Vector3 Eye, Matrix4x4 ViewMatrix, float FieldOfView, float Aspect, float Near, float Far);
+    public readonly record struct View(Vector3 Eye, Matrix4x4 ViewMatrix, float FieldOfView, float Aspect, float Near, float Far,
+        Vector2 JitterPixels = default);
 
     /// <summary>
     /// The radiance cache's view of <paramref name="view"/> over a scene of <paramref name="width"/> x <paramref name="height"/> resolved at
@@ -65,7 +67,8 @@ sealed class MetalGiResolve(MetalContext ctx) : IDisposable
         var back = ViewWindow.BackFor(rot, view.FieldOfView, view.Aspect);
         var tan = ViewWindow.Tan(tanY * view.Aspect, tanY);
         int w = (width + divisor - 1) / divisor, h = (height + divisor - 1) / divisor;
-        return new GiCache.View(view.Eye, right, up, back, tan, new Vector2(view.Near, view.Far), w, h, divisor, width, height, tanY);
+        return new GiCache.View(view.Eye, right, up, back, tan, new Vector2(view.Near, view.Far), w, h, divisor, width, height, tanY,
+            view.JitterPixels);
     }
 
     /// <summary>
@@ -85,10 +88,30 @@ sealed class MetalGiResolve(MetalContext ctx) : IDisposable
 
         var cmd = (MetalCommandList)ctx.BeginNative("gi resolve");
         r.P.ApplyGlobals();
-        FullscreenBoth(cmd, r.P, _low!, _lowSky!);
+        FullscreenThree(cmd, r.P, _low!, _lowSky!, _lowNormal!);
+
+        if (cache is not null && _lowScratch is not null)
+        {
+            var d = _denoise ??= new Pass(ctx, Flip(GiResolveShaders.Denoise), "metal gi denoise");
+            SetView(d, depth, surface, view, width, height, divisor);
+            d.P.Bind(d.LowNormal, new SampledTexture(_point, _lowNormal!.View()));
+            d.P.Set(d.LowSize, (float)_low!.Desc.Width, (float)_low.Desc.Height);
+            float scale = Math.Clamp(_low.Desc.Height / 540f, 1f, 2f);
+            ReadOnlySpan<float> steps = [1f, MathF.Round(2f * scale), MathF.Round(4f * scale), MathF.Round(8f * scale)];
+            GpuTexture src = _low, dst = _lowScratch;
+            for (int i = 0; i < steps.Length; i++)
+            {
+                d.P.Bind(d.Low, new SampledTexture(_point, src.View()));
+                d.P.Set(d.Step, steps[i]);
+                Fullscreen(cmd, d.P, dst, blend: false);
+                (src, dst) = (dst, src);
+            }
+            if (!ReferenceEquals(src, _low)) (_low, _lowScratch) = (_lowScratch, _low);
+        }
 
         a.P.Bind(a.Low, new SampledTexture(_point, _low!.View()));
         a.P.Bind(a.LowSky, new SampledTexture(_point, _lowSky!.View()));
+        a.P.Bind(a.LowNormal, new SampledTexture(_point, _lowNormal!.View()));
         a.P.Set(a.LowSize, (float)_low.Desc.Width, (float)_low.Desc.Height);
         a.P.ApplyGlobals();
         Fullscreen(cmd, a.P, scene, blend: true);
@@ -140,7 +163,10 @@ sealed class MetalGiResolve(MetalContext ctx) : IDisposable
 
         Release();
         _low = Target(w, h, "metal gi resolve");
+        _lowScratch = Target(w, h, "metal gi resolve scratch");
         _lowSky = Target(w, h, "metal gi resolve sky");
+        _lowNormal = ctx.CreateTexture(new TextureDesc(InternalFormat.Rgba8, w, h, Use: TextureUse.ColourTarget | TextureUse.Sampled,
+            Name: "metal gi resolve normal"));
     }
 
     /// <summary>
@@ -161,24 +187,31 @@ sealed class MetalGiResolve(MetalContext ctx) : IDisposable
     /// written as it is).
     /// </summary>
     internal void Fullscreen(MetalCommandList cmd, LegacyProgram program, GpuTexture target, BlendState? blend, bool load) =>
-        Draw(cmd, program, target, null, blend, load);
+        Draw(cmd, program, target, null, null, blend, load);
 
     /// <summary>
     /// One fullscreen triangle of <paramref name="program"/> into <paramref name="first"/> (location 0) and <paramref name="second"/> (location 1,
     /// of the same size) at once: a shader with two outputs, written as they are.
     /// </summary>
     internal void FullscreenBoth(MetalCommandList cmd, LegacyProgram program, GpuTexture first, GpuTexture second) =>
-        Draw(cmd, program, first, second, null, false);
+        Draw(cmd, program, first, second, null, null, false);
 
     /// <summary>
-    /// One fullscreen triangle of <paramref name="program"/> into <paramref name="target"/> and, when given, <paramref name="second"/> at location 1,
-    /// with <paramref name="blend"/> on their red, green and blue (none: written as they are).
+    /// One fullscreen triangle of <paramref name="program"/> into three same-size targets (locations 0, 1 and 2) at once.
     /// </summary>
-    void Draw(MetalCommandList cmd, LegacyProgram program, GpuTexture target, GpuTexture? second, BlendState? blend, bool load)
+    internal void FullscreenThree(MetalCommandList cmd, LegacyProgram program, GpuTexture first, GpuTexture second, GpuTexture third) =>
+        Draw(cmd, program, first, second, third, null, false);
+
+    /// <summary>
+    /// One fullscreen triangle of <paramref name="program"/> into <paramref name="target"/> and optional <paramref name="second"/> (location 1) and
+    /// <paramref name="third"/> (location 2), with <paramref name="blend"/> on their red, green and blue (none: written as they are).
+    /// </summary>
+    void Draw(MetalCommandList cmd, LegacyProgram program, GpuTexture target, GpuTexture? second, GpuTexture? third, BlendState? blend, bool load)
     {
         int w = target.Desc.Width, h = target.Desc.Height;
-        var formats = new AttachmentFormats(target.Desc.Format, InternalFormat.None, Extra: second?.Desc.Format ?? InternalFormat.None);
-        var key = (program.Program, formats.Colour, formats.Extra, blend);
+        var formats = new AttachmentFormats(target.Desc.Format, InternalFormat.None, Extra: second?.Desc.Format ?? InternalFormat.None,
+            Extra2: third?.Desc.Format ?? InternalFormat.None);
+        var key = (program.Program, formats.Colour, formats.Extra, formats.Extra2, blend);
         if (!_pipelines.TryGetValue(key, out var desc))
         {
             var state = DrawState.For(formats, false);
@@ -188,7 +221,8 @@ sealed class MetalGiResolve(MetalContext ctx) : IDisposable
 
         var loadOp = blend is not null || load ? LoadOp.Load : LoadOp.DontCare;
         var extra = second is null ? default : new RenderTarget(second.Attachment(), loadOp, default);
-        cmd.BeginRendering(new RenderingDesc(new RenderTarget(target.Attachment(), loadOp, default), default, w, h, Extra: extra));
+        var extra2 = third is null ? default : new RenderTarget(third.Attachment(), loadOp, default);
+        cmd.BeginRendering(new RenderingDesc(new RenderTarget(target.Attachment(), loadOp, default), default, w, h, Extra: extra, Extra2: extra2));
         cmd.SetViewport(new PixelViewport(0, 0, w, h, 0, 1));
         cmd.SetScissor(new PixelRect(0, 0, (uint)w, (uint)h));
         cmd.SetRaster(CullMode.None, FrontFaceDirection.Ccw);
@@ -206,8 +240,10 @@ sealed class MetalGiResolve(MetalContext ctx) : IDisposable
     void Release()
     {
         if (_low is { } low) ctx.DeferDelete(() => ctx.ReleaseTexture(low));
+        if (_lowScratch is { } scratch) ctx.DeferDelete(() => ctx.ReleaseTexture(scratch));
         if (_lowSky is { } sky) ctx.DeferDelete(() => ctx.ReleaseTexture(sky));
-        _low = _lowSky = null;
+        if (_lowNormal is { } normal) ctx.DeferDelete(() => ctx.ReleaseTexture(normal));
+        _low = _lowScratch = _lowSky = _lowNormal = null;
     }
 
     /// <summary>
@@ -217,6 +253,7 @@ sealed class MetalGiResolve(MetalContext ctx) : IDisposable
     {
         Release();
         foreach (var p in _resolves) p?.P.Dispose();
+        _denoise?.P.Dispose();
         _apply?.P.Dispose();
     }
 
@@ -246,14 +283,14 @@ sealed class MetalGiResolve(MetalContext ctx) : IDisposable
         public readonly LegacyProgram P;
 
         /// <summary>
-        /// The samplers: the scene depth, the surface, the two low targets (the apply's).
+        /// The samplers: the scene depth, the surface, the low targets (light, sky and normal) and the radiance cache.
         /// </summary>
-        public readonly SamplerSlot NearDepth, Albedo, Low, LowSky, Cache;
+        public readonly SamplerSlot NearDepth, Albedo, Low, LowSky, LowNormal, Cache;
 
         /// <summary>
-        /// The uniforms of the reconstruction and the apply's low size.
+        /// The uniforms of the reconstruction, the apply's low size and the denoise à-trous step.
         /// </summary>
-        public readonly UniformHandle NearPlanes, Tan, Right, Up, Back, Eye, FullSize, Div, LowSize;
+        public readonly UniformHandle NearPlanes, Tan, Right, Up, Back, Eye, FullSize, Div, LowSize, Step;
 
         /// <summary>
         /// Compiles <paramref name="fragment"/> with the post chain's fullscreen vertex shader and looks its handles up.
@@ -261,11 +298,12 @@ sealed class MetalGiResolve(MetalContext ctx) : IDisposable
         public Pass(MetalContext ctx, string fragment, string name)
         {
             P = LegacyProgram.Create(ctx, Post.PostProcessShaders.Vertex, fragment, name);
-            (NearDepth, Albedo, Low, LowSky) = (P.Sampler("uNearDepth"), P.Sampler("uAlbedo"), P.Sampler("uLow"), P.Sampler("uLowSky"));
+            (NearDepth, Albedo, Low, LowSky, LowNormal) = (P.Sampler("uNearDepth"), P.Sampler("uAlbedo"), P.Sampler("uLow"), P.Sampler("uLowSky"),
+                P.Sampler("uLowNormal"));
             Cache = P.Sampler("uGiCache");
             (NearPlanes, Tan, Right) = (P.Uniform("uNearPlanes"), P.Uniform("uTan"), P.Uniform("uRight"));
             (Up, Back) = (P.Uniform("uUp"), P.Uniform("uBack"));
-            (Eye, FullSize, Div, LowSize) = (P.Uniform("uGiEye"), P.Uniform("uFullSize"), P.Uniform("uDiv"), P.Uniform("uLowSize"));
+            (Eye, FullSize, Div, LowSize, Step) = (P.Uniform("uGiEye"), P.Uniform("uFullSize"), P.Uniform("uDiv"), P.Uniform("uLowSize"), P.Uniform("uStep"));
         }
     }
 }
