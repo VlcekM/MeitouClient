@@ -768,6 +768,7 @@ public sealed class CharacterSnapshot
     /// <summary>
     /// Each job's stuck cause, aligned with <see cref="Jobs"/> (<see cref="CharacterCold.StuckJobs"/>); empty when none is shown.
     /// </summary>
+    [SnapshotBucket(SnapshotBucket.Public)]
     public IReadOnlyList<Production.JobStuck> JobsStuck { get; internal set; } = [];
     /// <summary>
     /// The path being followed from the next waypoint, for selected and inspected characters only (the host's F11 path view draws it).
@@ -1035,6 +1036,7 @@ public sealed class CharacterSnapshot
     /// The floor of the bed or cage it is in, when that stores one (<see cref="Locks.Fixture.Floor"/>): the original gives a character held in one
     /// that building's floor (docs/formats/collision.md "Floor number"); null otherwise.
     /// </summary>
+    [SnapshotBucket(SnapshotBucket.Public)]
     public Locks.FixtureFloor? HeldFloor { get; internal set; }
     /// <summary>
     /// Imprisoned in a cage whose lock is open (unlocked, broken or level 0): the escape tutorial's success.
@@ -1632,6 +1634,7 @@ public sealed record WorldSnapshot(
     /// <summary>
     /// The town buildings' conditions below whole that code mods' damage left (<see cref="Locks.FixtureRegistry.Condition"/>), by building key.
     /// </summary>
+    [SnapshotBucket(SnapshotBucket.Public)]
     public IReadOnlyDictionary<string, float> TownBuildingConditions { get; init; } =
         System.Collections.ObjectModel.ReadOnlyDictionary<string, float>.Empty;
     /// <summary>

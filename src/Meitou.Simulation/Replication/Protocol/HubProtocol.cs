@@ -1059,8 +1059,10 @@ public static class HubProtocol
     /// multiplayer level editor building moves, terrain features and terrain fog.
     /// Version 148: which strings in lists and tuples may be null is as their members say, not as the first codec built had it.
     /// Version 149 adds the admin chat colour switch and chat flag.
+    /// Version 150 sends <see cref="CharacterSnapshot.JobsStuck"/>, <see cref="CharacterSnapshot.HeldFloor"/> and
+    /// <see cref="WorldSnapshot.TownBuildingConditions"/>, which had no bucket and so never reached a client.
     /// </summary>
-    public const int Version = 149;
+    public const int Version = 150;
 
     /// <summary>
     /// Refusal reason when the server has reached <see cref="Hub.HubSettings.MaxPlayers"/>.

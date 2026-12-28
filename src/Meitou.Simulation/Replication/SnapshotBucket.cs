@@ -1,3 +1,5 @@
+using System.Reflection;
+
 namespace Meitou.Simulation.Replication;
 
 /// <summary>
@@ -45,4 +47,11 @@ public sealed class SnapshotBucketAttribute(SnapshotBucket bucket) : Attribute
     /// The member's bucket.
     /// </summary>
     public SnapshotBucket Bucket { get; } = bucket;
+
+    /// <summary>
+    /// The one way to read a snapshot member's bucket. A member without one would silently never reach a client, so it is an error here, where the
+    /// lists of what is sent are made.
+    /// </summary>
+    internal static SnapshotBucket Of(PropertyInfo member) => member.GetCustomAttribute<SnapshotBucketAttribute>()?.Bucket
+        ?? throw new InvalidOperationException($"{member.DeclaringType?.Name}.{member.Name} has no SnapshotBucket: say who it is the same for.");
 }
