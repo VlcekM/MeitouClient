@@ -1220,7 +1220,8 @@ The Meitou Crafting overview queues one bill per recipe click. A fixed bill star
 in its queue position at zero. A stock bill pauses at its target and resumes below the target, or at or below its optional unpause threshold.
 The bench works the first runnable row and shows its output and progress. When none can run, operators stop and haulers stop fetching inputs.
 Stock counts use the selected bench's settlement and owner, including machine inputs, storage and
-finished output. An isolated bench uses its own premises. Character inventories and items on the ground are excluded.
+finished output, indoors and out (a bench or storage in a building belongs to the building's outpost).
+An isolated bench uses its own premises. Character inventories and items on the ground are excluded.
 
 **Details** edits the bill and lists the output's unlocks, record source and ingredient quantities. Its output previews show armour on a compatible
 body or other items in their ground pose, alongside the inventory icon. The scrollable per-item and bill-total ingredient lists share inventory icons.
