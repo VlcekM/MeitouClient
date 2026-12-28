@@ -160,6 +160,18 @@ sealed class HubReplies : IDisposable
         _writer.Reset();
         HubProtocol.WriteAdminGrant(_writer, answer);
         client.Connection.TrySend(_writer.Written);
+        if (answer == AdminAnswer.Granted && !client.BlueAdminName) AdminColour(client);
+    }
+
+    /// <summary>
+    /// Echo the sender's own chat preference to their F10 menu.
+    /// </summary>
+    public void AdminColour(HubClient client)
+    {
+        _writer.Reset();
+        _writer.WriteByte((byte)ServerMessage.AdminColour);
+        _writer.WriteByte(client.BlueAdminName ? (byte)1 : (byte)0);
+        client.Connection.TrySend(_writer.Written);
     }
 
     /// <summary>

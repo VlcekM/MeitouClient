@@ -2146,7 +2146,11 @@ Meitou's own, off by default; the server's admin picks a service and pays for it
   client F10 opens a login instead of the debug menu: the password, typed as stars, is proven in `AdminAuth` as the host token is (HMAC-SHA256 over `Meitou admin proof\0`
   and the connection's challenge, after its `Proof`); the hub makes the connection an admin's when the answer is right and answers `AdminGrant` with an `AdminAnswer` (`Granted`,
   `Wrong`, `NoPassword`, `LockedOut`); the server logs each login's name, short identity, address and answer. Five wrong passwords from one address (the remote end without
-  its port, so a new connection or key does not start over) lock it out for 5 minutes. The host's connection is an admin's too. The flag is the connection's.
+  its port, so a new connection or key does not start over) lock it out for 5 minutes. The host's connection is an admin's too. Dedicated servers remember successful logins in
+  `server.sqlite3` by proven login and signing key. Restoration follows the join password and moderation checks. Changing or removing the
+  configured admin password on restart invalidates remembered access. Explicit logout revokes the remembered login before confirming.
+  **Observed** in `HubAdmins` and `ChatInk`. F10 → Tools → Blue admin name in chat toggles the sender's colour on future lines.
+  Protocol 149 uses `ToggleAdminColour` (38), `AdminColour` (36) and chat flag bit 4 for a plain name. Admin status and pings stay unchanged.
   The admin menu's Tools > Log out of admin (offered to a logged-in admin, not the host) sends `AdminLogout`: the hub clears the flag (the host's stays), withdraws the seat's
   clock request when only an admin could make it (a forced speed, a pause on a clans server), logs the logout and answers `AdminGrant` `LoggedOut`, after which F10 shows the login again with "Logged out of admin.".
 - **Cheats on a server** (`DebugMenu`, `ReplicaSession.Enqueue`): an admin's client sends the debug menu's `Debug` commands with its seat; a non-admin's are not sent. The menu

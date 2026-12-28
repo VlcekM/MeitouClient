@@ -142,6 +142,11 @@ public enum ClientMessage : byte
     /// (<see cref="JoinProof.PasswordAnswer"/>; a length, then its bytes), never the password itself.
     /// </summary>
     PasswordAuth = 37,
+
+    /// <summary>
+    /// Toggle the authenticated sender's blue name on new chat lines.
+    /// </summary>
+    ToggleAdminColour = 38,
 }
 
 /// <summary>
@@ -505,6 +510,11 @@ public enum ServerMessage : byte
     /// The answer to a <see cref="ClientMessage.AdminAuth"/> or <see cref="ClientMessage.AdminLogout"/>: an <see cref="AdminAnswer"/>.
     /// </summary>
     AdminGrant = 35,
+
+    /// <summary>
+    /// Current admin name colour, one byte, nonzero for blue.
+    /// </summary>
+    AdminColour = 36,
 }
 
 /// <summary>
@@ -742,6 +752,11 @@ public sealed record ChatLine(ChatChannel Channel, string Sender, string SenderT
     /// Whether the sender's connection is an admin's (the host's is) when the hub delivered the line; the chat shows the name in blue.
     /// </summary>
     public bool IsAdmin { get; init; }
+
+    /// <summary>
+    /// Suppress only the blue name, preserving admin mentions and permissions.
+    /// </summary>
+    public bool PlainAdminName { get; init; }
 
     /// <summary>
     /// Whether the sender had a Meitou-grade weapon in any of their characters' inventories when the hub delivered the line (when the server's
@@ -1043,8 +1058,9 @@ public static class HubProtocol
     /// <see cref="Ground.DebugSetFogVolumes"/>, <see cref="WorldSnapshot.MapFeatureEdits"/> and <see cref="WorldSnapshot.FogVolumeEdits"/> for
     /// multiplayer level editor building moves, terrain features and terrain fog.
     /// Version 148: which strings in lists and tuples may be null is as their members say, not as the first codec built had it.
+    /// Version 149 adds the admin chat colour switch and chat flag.
     /// </summary>
-    public const int Version = 148;
+    public const int Version = 149;
 
     /// <summary>
     /// Refusal reason when the server has reached <see cref="Hub.HubSettings.MaxPlayers"/>.
@@ -1515,7 +1531,8 @@ public static class HubProtocol
         writer.WriteString(line.Sender);
         writer.WriteString(line.SenderTag);
         writer.WriteString(line.Text);
-        writer.WriteByte((byte)((line.IsAdmin ? 1 : 0) | (line.HasMeitou ? 2 : 0) | (line.IsAnnouncement ? 4 : 0) | (line.MayTranslate ? 8 : 0)));
+        int flags = (line.IsAdmin ? 1 : 0) | (line.HasMeitou ? 2 : 0) | (line.IsAnnouncement ? 4 : 0) | (line.MayTranslate ? 8 : 0);
+        writer.WriteByte((byte)(flags | (line.PlainAdminName ? 16 : 0)));
         writer.WriteCharacterId(line.Speaker);
         if (line.Channel == ChatChannel.Custom)
         {
@@ -1542,6 +1559,7 @@ public static class HubProtocol
         line = line with
         {
             IsAdmin = (flags & 1) != 0,
+            PlainAdminName = (flags & 16) != 0,
             HasMeitou = (flags & 2) != 0,
             IsAnnouncement = (flags & 4) != 0,
             MayTranslate = (flags & 8) != 0,

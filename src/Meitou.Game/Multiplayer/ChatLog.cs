@@ -25,6 +25,11 @@ sealed record ChatEntry(ChatChannel? Channel, string Sender, string SenderTag, s
     public bool IsAdmin { get; init; }
 
     /// <summary>
+    /// The sender disabled the admin colour when sending this message.
+    /// </summary>
+    public bool PlainAdminName { get; init; }
+
+    /// <summary>
     /// Whether the sender carried a Meitou-grade weapon when they said it (<see cref="ChatLine.HasMeitou"/>).
     /// </summary>
     public bool HasMeitou { get; init; }
@@ -476,6 +481,7 @@ sealed class ChatLog(Action<string> announce)
         return new ChatEntry(line.Channel, sender, line.SenderTag, text, Stopwatch.GetTimestamp())
         {
             IsAdmin = line.IsAdmin,
+            PlainAdminName = line.PlainAdminName,
             HasMeitou = line.HasMeitou,
             IsServer = server,
             IsOwn = own,

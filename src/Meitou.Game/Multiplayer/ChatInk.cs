@@ -46,7 +46,7 @@ static class ChatInk
     /// admin, yellow for a player carrying a Meitou-grade weapon (<see cref="MeitouHolder"/>), else <see cref="Name"/>.
     /// </summary>
     public static string NameOf(ChatEntry entry) => entry.IsServer ? ServerName
-        : entry.IsAdmin ? AdminTag
+        : entry.IsAdmin && !entry.PlainAdminName ? AdminTag
         : entry.HasMeitou ? MeitouHolder
         : Name;
 

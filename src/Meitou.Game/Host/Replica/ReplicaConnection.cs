@@ -636,6 +636,16 @@ public sealed class ReplicaConnection : IDisposable
     public bool SendAdminLogout() => _link.SendAdminLogout();
 
     /// <summary>
+    /// Server-confirmed display of this admin's chat name.
+    /// </summary>
+    public bool BlueAdminName => _link.BlueAdminName;
+
+    /// <summary>
+    /// Change how other players see this admin's name on future lines.
+    /// </summary>
+    public bool ToggleAdminColour() => _link.ToggleAdminColour();
+
+    /// <summary>
     /// An admin login or logout was answered (receive thread).
     /// </summary>
     void OnAdminAnswered(AdminAnswer answer) => LastAdminAnswer = new(answer, Interlocked.Increment(ref _adminAnswers));

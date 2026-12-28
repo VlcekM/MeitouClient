@@ -338,7 +338,20 @@ sealed class DebugMenu(GameHost host)
     /// </summary>
     void LogOutAdmin()
     {
-        bool sent = host.Replica?.SendAdminLogout() == true;
+        SendAdminAction(logout: true);
+    }
+
+    /// <summary>
+    /// Changes the chat name colour without affecting privileges.
+    /// </summary>
+    void ToggleAdminColour() => SendAdminAction(logout: false);
+
+    /// <summary>
+    /// Both actions wait for the hub to confirm their new state.
+    /// </summary>
+    void SendAdminAction(bool logout)
+    {
+        bool sent = (logout ? host.Replica?.SendAdminLogout() : host.Replica?.ToggleAdminColour()) == true;
         _debugStatus = sent ? "" : Tr("The connection to the server is down.");
     }
 
@@ -646,6 +659,8 @@ sealed class DebugMenu(GameHost host)
         new("Tools", "Teleport on map...", "", () => OnOff(host.Player.WorldMap.MapPickSticky), ToggleMapTeleport) { IsSwitch = true },
         new("Tools", "Rebuild navmesh zone", "", () => "", RebuildNavZone),
         new("Tools", "Log out of admin", "", () => "", LogOutAdmin) { ServerAdmin = true, LoggedInOnly = true },
+        new("Tools", "Blue admin name in chat", "", () => OnOff(host.Replica?.BlueAdminName == true), ToggleAdminColour)
+            { ServerAdmin = true, LoggedInOnly = true, IsSwitch = true },
         new("Overlays", "Navmesh view", "Shift+F11", () => host.DebugOverlays.NavViewMode.ToString().ToLowerInvariant(),
             host.DebugOverlays.ToggleNavOverlay),
         new("Overlays", "Frame statistics", "F11", () => OnOff(StatsVisible),

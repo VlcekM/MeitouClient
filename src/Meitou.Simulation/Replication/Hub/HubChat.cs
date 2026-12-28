@@ -76,6 +76,7 @@ sealed class HubChat(HubSettings settings, HubModeration moderation, HubStats st
         {
             Speaker = speaker?.Id ?? CharacterId.None,
             IsAdmin = client.IsAdmin,
+            PlainAdminName = client.IsAdmin && !client.BlueAdminName,
             HasMeitou = hasMeitou,
             CustomChannelId = custom?.Id ?? 0,
             CustomChannelName = custom?.Name ?? "",

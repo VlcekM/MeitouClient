@@ -129,9 +129,11 @@ sealed class ServerHubHost : IDisposable
     {
         var listener = OpenListener(options, port);
         bool dedicated = !options.StopWithHost;
+        string? adminPassword = ResolveAdminPassword(options);
+
         try
         {
-            if (dedicated || File.Exists(ServerFiles.Database)) _database = new();
+            if (dedicated || File.Exists(ServerFiles.Database)) _database = new(adminPassword, dedicated);
         }
         catch (Exception e)
         {
@@ -155,9 +157,10 @@ sealed class ServerHubHost : IDisposable
             ModParity = parity,
             HostToken = ResolveHostToken(options),
             LocalSteamId = options.StopWithHost && SteamTransports.Wanted(options) ? SteamSession.Current?.Online?.LocalSteamId ?? 0 : 0,
-            AdminPassword = ResolveAdminPassword(options),
+            AdminPassword = adminPassword,
             ServerPassword = password,
             Store = _database,
+            RememberAdmins = dedicated,
             TicketFile = dedicated ? ServerFiles.Database : null,
             Notify = _alerts is null ? null : _alerts.Enqueue,
             ModerationFile = _database is null ? ServerFiles.Moderation : ServerFiles.Database,

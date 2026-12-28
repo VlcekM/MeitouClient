@@ -153,6 +153,12 @@ and receive no further updates. Keep them private and archive them after checkin
 Stop the server before copying or restoring the database. Keep backups private. Restore the database if lost, since starting
 without it can import stale JSON. Server settings, `rules.txt`, the optional bot outbox and the existing history databases stay separate.
 
+### Remembered admin access
+
+**Observed** in `HubAdmins` and `ServerTables`. After a successful F10 login, the server remembers the player login and key across reconnects and
+restarts. Protect `multiplayer/player.key`. On shared machines use **F10 → Tools → Log out of admin** before leaving. Changing or removing the
+admin password and restarting revokes all remembered logins. **Blue admin name in chat** below logout defaults on and persists independently.
+
 ### Admin tickets and Discord
 
 **Observed** in `FeedbackPanel.AddShortcuts`. On multiplayer servers offering tickets, **Admin help** (**Tickets** for admins)

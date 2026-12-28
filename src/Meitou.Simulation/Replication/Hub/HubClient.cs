@@ -254,6 +254,11 @@ sealed class HubClient(IConnection connection)
     public bool IsAdmin { get; set; }
 
     /// <summary>
+    /// Colour of this admin's future chat lines, independent of permissions.
+    /// </summary>
+    public bool BlueAdminName { get; set; } = true;
+
+    /// <summary>
     /// Ticket selected in this connection's inbox, zero for the default.
     /// </summary>
     public int TicketId { get; set; }

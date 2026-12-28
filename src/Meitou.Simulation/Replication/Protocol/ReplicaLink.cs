@@ -205,6 +205,16 @@ public sealed class ReplicaLink : IDisposable
     bool _adminGranted;
 
     /// <summary>
+    /// Last confirmed chat colour for this connection.
+    /// </summary>
+    volatile bool _blueAdminName = true;
+
+    /// <summary>
+    /// Whether this admin's new chat lines use the blue name.
+    /// </summary>
+    public bool BlueAdminName => _blueAdminName;
+
+    /// <summary>
     /// Raised on the pumping thread when the server answered an admin login.
     /// </summary>
     public event Action<AdminAnswer>? AdminAnswered;
@@ -461,6 +471,9 @@ public sealed class ReplicaLink : IDisposable
                     return false;
                 case ServerMessage.HostResult:
                     HostAnswered?.Invoke((HostRequestKind)_reader.ReadByte(), (HostResult)_reader.ReadByte());
+                    return false;
+                case ServerMessage.AdminColour:
+                    _blueAdminName = _reader.ReadByte() != 0;
                     return false;
                 case ServerMessage.AdminGrant:
                     AdminGranted((AdminAnswer)_reader.ReadByte());
@@ -770,6 +783,11 @@ public sealed class ReplicaLink : IDisposable
     /// <see cref="AdminAnswered"/>; the host's connection stays an admin's).
     /// </summary>
     public bool SendAdminLogout() => SendBare(ClientMessage.AdminLogout);
+
+    /// <summary>
+    /// Ask the server to change the chat name colour without dropping admin access.
+    /// </summary>
+    public bool ToggleAdminColour() => IsAdmin && SendBare(ClientMessage.ToggleAdminColour);
 
     /// <summary>
     /// The server answered an admin login or logout (pumping thread).

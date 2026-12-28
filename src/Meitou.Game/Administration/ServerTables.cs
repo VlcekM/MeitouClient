@@ -1,3 +1,4 @@
+using System.Security.Cryptography;
 using Meitou.Simulation.Replication.Hub;
 using Meitou.Simulation.Replication.Protocol;
 using Microsoft.Data.Sqlite;
@@ -88,6 +89,45 @@ internal sealed class ServerTables(SqliteConnection connection, SqliteTransactio
             default_joined INTEGER NOT NULL, opt_out INTEGER NOT NULL, invite_only INTEGER NOT NULL, salt TEXT NOT NULL, password_hash TEXT NOT NULL);
         CREATE TABLE channel_members(channel INTEGER NOT NULL, kind TEXT NOT NULL, player TEXT NOT NULL, PRIMARY KEY(channel,kind,player));
         """);
+
+    #endregion
+
+    #region Admin access
+
+    /// <summary>
+    /// Invalidate remembered access before accepting connections after a password change. The server checks its own configuration once per start.
+    /// </summary>
+    internal void CheckAdminPassword(string? password)
+    {
+        var saved = Rows("SELECT salt,verifier FROM admin_password", r => (Salt: (byte[])r[0], Verifier: (byte[])r[1])).SingleOrDefault();
+        if (!string.IsNullOrEmpty(password) && saved.Salt is not null &&
+            CryptographicOperations.FixedTimeEquals(saved.Verifier, Verifier(password, saved.Salt))) return;
+
+        Execute("UPDATE admin_logins SET granted=0 WHERE granted<>0");
+        Execute("DELETE FROM admin_password");
+        if (string.IsNullOrEmpty(password)) return;
+
+        byte[] salt = RandomNumberGenerator.GetBytes(16);
+        Execute("INSERT INTO admin_password VALUES($p0,$p1)", salt, Verifier(password, salt));
+    }
+
+    /// <summary>
+    /// Salted password change detector, independent of the network challenge.
+    /// </summary>
+    static byte[] Verifier(string password, byte[] salt) => Rfc2898DeriveBytes.Pbkdf2(password, salt, 600_000, HashAlgorithmName.SHA256, 32);
+
+    /// <summary>
+    /// A first login needs authentication and starts with blue enabled.
+    /// </summary>
+    internal (bool Granted, bool Blue) Admin(string login, string key)
+    {
+        using var command = Command("SELECT granted,blue FROM admin_logins WHERE login=$login AND signing_key=$key");
+        command.Parameters.AddWithValue("$login", login);
+        command.Parameters.AddWithValue("$key", key);
+        using var reader = command.ExecuteReader();
+
+        return reader.Read() ? (reader.GetBoolean(0), reader.GetBoolean(1)) : (false, true);
+    }
 
     #endregion
 

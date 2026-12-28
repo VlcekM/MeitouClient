@@ -264,6 +264,9 @@ sealed class HubInbound(HubSettings settings, HubStats stats, CommandWire wire, 
             case ClientMessage.AdminAuth:
                 AdminAuth(client);
                 break;
+            case ClientMessage.ToggleAdminColour:
+                admins.ToggleColour(client);
+                break;
             case ClientMessage.AdminLogout:
                 admins.LogOut(world, client, _clients);
                 break;
@@ -411,6 +414,7 @@ sealed class HubInbound(HubSettings settings, HubStats stats, CommandWire wire, 
     /// </summary>
     void EnterJoinOrQueue(HubClient client, string identity)
     {
+        admins.Restore(client, identity);
         bool useQueue = !client.IsHost && !client.IsAdmin && (settings.JoinRate > 0 || settings.MaxQueue > 0);
         if (useQueue && settings.MaxQueue > 0 && QueuedCount(client) >= settings.MaxQueue)
         {

@@ -24,7 +24,7 @@ internal sealed class ServerDatabase : IServerStore, IDisposable
     /// <summary>
     /// Opens the store before admitting players. Never start with empty moderation on an import failure.
     /// </summary>
-    internal ServerDatabase()
+    internal ServerDatabase(string? password, bool dedicated)
     {
         Directory.CreateDirectory(Path.GetDirectoryName(ServerFiles.Database)!);
         _connection = new(new SqliteConnectionStringBuilder
@@ -37,7 +37,11 @@ internal sealed class ServerDatabase : IServerStore, IDisposable
         try
         {
             _connection.Open();
-            Write(Initialize);
+            Write(t =>
+            {
+                Initialize(t);
+                if (dedicated) t.CheckAdminPassword(password);
+            });
         }
         catch
         {
@@ -52,9 +56,23 @@ internal sealed class ServerDatabase : IServerStore, IDisposable
     static void Initialize(ServerTables tables)
     {
         long version = tables.Number("PRAGMA user_version");
-        if (version == 1) return;
-        if (version != 0) throw new IOException("Unsupported server.sqlite3 version.");
+        if (version == 2) return;
+        if (version == 0) Import(tables);
+        else if (version != 1) throw new IOException("Unsupported server.sqlite3 version.");
 
+        tables.Execute("""
+            CREATE TABLE admin_password(salt BLOB NOT NULL, verifier BLOB NOT NULL);
+            CREATE TABLE admin_logins(login TEXT NOT NULL, signing_key TEXT NOT NULL, granted INTEGER NOT NULL, blue INTEGER NOT NULL,
+                PRIMARY KEY(login, signing_key));
+            PRAGMA user_version = 2;
+            """);
+    }
+
+    /// <summary>
+    /// Import the legacy files only on a fresh database.
+    /// </summary>
+    static void Import(ServerTables tables)
+    {
         var tickets = Legacy<List<SupportTicket>>(ServerFiles.Tickets);
         var moderation = Legacy<ModerationFile.Content>(ServerFiles.Moderation, ModerationFile.Options);
         var channels = Legacy<ChatChannelsFile.Content>(ServerFiles.Channels, ChatChannelsFile.Options);
@@ -68,7 +86,22 @@ internal sealed class ServerDatabase : IServerStore, IDisposable
 
         tables.Moderate(new(), moderation);
         tables.SaveChannels(channels);
-        tables.Execute("PRAGMA user_version = 1");
+    }
+
+    /// <summary>
+    /// Read only the proven identity's settings.
+    /// </summary>
+    public (bool Granted, bool Blue) Admin(string login, string key) => Run(t => t.Admin(login, key));
+
+    /// <summary>
+    /// Keep login and colour changes independent.
+    /// </summary>
+    public void SetAdmin(string login, string key, bool? granted, bool? blue)
+    {
+        Write(t => t.Execute("""
+            INSERT INTO admin_logins VALUES($p0,$p1,coalesce($p2,0),coalesce($p3,1))
+            ON CONFLICT(login,signing_key) DO UPDATE SET granted=coalesce($p2,granted),blue=coalesce($p3,blue)
+            """, login, key, granted, blue));
     }
 
     /// <summary>
