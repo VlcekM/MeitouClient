@@ -83,7 +83,7 @@ public sealed unsafe class MacWindow : IMacWindow
         var glfw = NativeLibrary.Load("libglfw.3.dylib");
         var getCocoaWindow = (delegate* unmanaged<WindowHandle*, IntPtr>)NativeLibrary.GetExport(glfw, "glfwGetCocoaWindow");
         Handle = getCocoaWindow((WindowHandle*)window.Native!.Glfw!.Value);
-        SendUInteger(Handle, CollectionBehaviorSelector.SelPtr, FullScreenPrimaryBehavior);
+        EnsureFullScreenBehavior();
         FullScreenTransitions.Observe(Handle);
 
         // Black, not AppKit's grey, wherever the layer has no picture yet: the moment between the window showing and its first frame, and the
@@ -138,7 +138,8 @@ public sealed unsafe class MacWindow : IMacWindow
             HandleEvents("the full-screen transition");
             Thread.Sleep(5);
         }
-        Console.WriteLine($"window    full-screen transition over after {watch.ElapsedMilliseconds} ms");
+        string outcome = ActualFullScreen ? "over" : "did not complete";
+        Console.WriteLine($"window    full-screen transition {outcome} after {watch.ElapsedMilliseconds} ms");
     }
 
     /// <summary>
@@ -245,12 +246,11 @@ public sealed unsafe class MacWindow : IMacWindow
     bool _fullScreenWhenActivated;
 
     /// <summary>
-    /// Whether the window is in native macOS full screen, its own Space: the state last asked for while the animation into or out of it runs,
-    /// then AppKit's, which the green button and Ctrl+Cmd+F also change.
+    /// Whether the window is in native macOS full screen, its own Space: the state last asked for only while AppKit's transition is still in
+    /// flight (<see cref="FullScreenTransitioning"/>), otherwise AppKit's actual <c>styleMask</c>, which the green button and Ctrl+Cmd+F also
+    /// change.
     /// </summary>
-    public bool FullScreen => _fullScreenAskedStamp != 0 && Stopwatch.GetElapsedTime(_fullScreenAskedStamp) < FullScreenTransition
-        ? _fullScreenWanted
-        : (ObjectiveC.ulong_objc_msgSend(Handle, "styleMask") & FullScreenStyleMask) != 0;
+    public bool FullScreen => FullScreenTransitioning ? _fullScreenWanted : ActualFullScreen;
 
     /// <summary>
     /// The full-screen state the player has chosen: <see cref="FullScreen"/>, or full screen still owed to a window waiting behind the others
@@ -267,16 +267,40 @@ public sealed unsafe class MacWindow : IMacWindow
 
     /// <summary>
     /// Enters or leaves native macOS full screen. A Space of its own, not a window covering the monitor: Cmd+Tab and Ctrl+Left/Right switch
-    /// away from it, and AppKit hides the menu bar and the Dock itself. A window that is not shown yet ignores the request.
+    /// away from it, and AppKit hides the menu bar and the Dock itself. A window that is not shown yet, or whose transition is still running,
+    /// ignores the request rather than desynchronising the reported state from AppKit's.
     /// </summary>
     public void SetFullScreen(bool on)
     {
-        if (on == FullScreen) return;
+        if (FullScreenTransitioning || FullScreenTransitions.IsActive(FullScreenTransition)) return;
+        if (!Visible || on == ActualFullScreen) return;
+
+        EnsureFullScreenBehavior();
         _fullScreenWanted = on;
         _fullScreenAskedStamp = Stopwatch.GetTimestamp();
         _transitionsAtRequest = FullScreenTransitions.Count;
         MsgSendPtr(Handle, ToggleFullScreenSelector.SelPtr, IntPtr.Zero);
         Console.WriteLine($"window    {(on ? "entering" : "leaving")} native full screen");
+    }
+
+    /// <summary>
+    /// Whether the window is currently in native macOS full screen according to AppKit's <c>styleMask</c>.
+    /// </summary>
+    bool ActualFullScreen => (ObjectiveC.ulong_objc_msgSend(Handle, "styleMask") & FullScreenStyleMask) != 0;
+
+    /// <summary>
+    /// Whether AppKit considers the window visible (ordered in on screen).
+    /// </summary>
+    bool Visible => ObjectiveC.bool_objc_msgSend(Handle, "isVisible");
+
+    /// <summary>
+    /// Ensures <see cref="FullScreenPrimaryBehavior"/> is included in the window's collection behavior without clearing existing flags.
+    /// </summary>
+    void EnsureFullScreenBehavior()
+    {
+        ulong behavior = ObjectiveC.ulong_objc_msgSend(Handle, "collectionBehavior");
+        if ((behavior & FullScreenPrimaryBehavior) != FullScreenPrimaryBehavior)
+            SendUInteger(Handle, CollectionBehaviorSelector.SelPtr, behavior | FullScreenPrimaryBehavior);
     }
 
     #endregion
