@@ -110,8 +110,8 @@ static unsafe class FullScreenTransitions
 
         // NSWindow caches delegate selector availability in setDelegate:; re-bind while retained so AppKit sees the added method.
         ObjectiveC.IntPtr_objc_msgSend(windowDelegate, "retain");
-        MsgSendPtr(nsWindow, SetDelegate.SelPtr, IntPtr.Zero);
-        MsgSendPtr(nsWindow, SetDelegate.SelPtr, windowDelegate);
+        SendPtr(nsWindow, SetDelegate.SelPtr, IntPtr.Zero);
+        SendPtr(nsWindow, SetDelegate.SelPtr, windowDelegate);
         ObjectiveC.objc_msgSend(windowDelegate, "release");
     }
 
@@ -190,10 +190,10 @@ static unsafe class FullScreenTransitions
     static extern IntPtr ObjectGetClass(IntPtr obj);
 
     /// <summary>
-    /// <c>objc_msgSend</c> with one pointer argument, returning a pointer.
+    /// <c>objc_msgSend</c> with one pointer argument (for <c>setDelegate:</c>).
     /// </summary>
     [DllImport(ObjC, EntryPoint = "objc_msgSend")]
-    static extern IntPtr MsgSendPtr(IntPtr receiver, IntPtr selector, IntPtr arg);
+    static extern void SendPtr(IntPtr receiver, IntPtr selector, IntPtr arg);
 
     /// <summary>
     /// The runtime's <c>objc_allocateClassPair</c>.

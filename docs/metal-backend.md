@@ -1046,9 +1046,15 @@ Metal path's own, or the one GLFW makes for the Vulkan surface. Change these onl
   the window cannot be moved, focused or switched away from cleanly meanwhile.
 - Full screen is native (`NSWindow toggleFullScreen:`, the window has `FullScreenPrimary`): a Space of its own, so Cmd+Tab and
   Ctrl+Left/Right switch away and AppKit hides the menu bar and the Dock. There is no borderless or exclusive mode here.
+  `FullScreenTransitions` adds `window:willUseFullScreenPresentationOptions:` to GLFW's delegate class (re-binding `setDelegate:` to refresh
+  `NSWindow`'s selector cache) returning `HideDock | HideMenuBar | FullScreen` (`0x40A`), so the menu bar and `NSToolbarFullScreenWindow` stay
+  hidden even when system menu-bar auto-hide overrides `AutoHideMenuBar` (**Observed**, Apple Silicon, macOS 27.3.1, via
+  `CGWindowListCopyWindowInfo`); edge hover does not reveal them, while Cmd+Tab, Ctrl+Left/Right, Option+Return and Ctrl+Cmd+F still work.
 - The change into or out of the Space is an animation (~0.6 s) that runs only while events are handled; a held thread leaves the Space showing
-  the window's last picture. AppKit ignores the request for a window that is not on screen. `NSWindowDidEnterFullScreenNotification` /
-  `...DidExit...` say when it ended (`FullScreenTransitions`).
+  the window's last picture. AppKit ignores the request for a window that is not on screen. `FullScreenTransitions` observes
+  `NSWindowWillEnterFullScreenNotification` / `...WillExit...` and `NSWindowDidEnterFullScreenNotification` / `...DidExit...`, so
+  `MacWindow.SetFullScreen` ignores requests while any transition (including the green button or Ctrl+Cmd+F) is in flight and `MacWindow.FullScreen`
+  reads `styleMask` as soon as the transition ends.
 - The Space is made from a window that is on screen: the transition is window to Space, and there is no way to open in the Space directly.
 - A window not on screen gives no drawable, nor does the first `nextDrawable` after it shows; the window's black background fills that moment.
 - Activating the app is taking the focus from whatever the user is doing.
@@ -1085,8 +1091,8 @@ from another app or Space. When the load ends while the game is not the active a
 a run started with `--background`, which asked not to draw attention. Not for a still or the launcher benchmark. **Observed** (2026-12-14,
 macOS 27.2, a `--background` run): the bar drawn by a stock `NSProgressIndicator` shows on the icon and goes when the world is up.
 
-**Log lines:** `window    on screen after N ms`, `window    entering native full screen` and `full-screen transition over after N ms` belong at the top of the log, before
-`game data`. `window    events not handled for N ms during <what>` reports every gap over 1 s between two `HandleEvents` calls: a new one, or
+**Log lines:** `window    on screen after N ms`, `window    entering native full screen` and `full-screen transition over after N ms` (or
+`did not complete`) belong at the top of the log, before `game data`. `window    events not handled for N ms during <what>` reports every gap over 1 s between two `HandleEvents` calls: a new one, or
 one near 2000 ms, is a regression to fix by rule 5. `loading   no frame for N ms in the step <step>` is the loading frames' own gap (over 250 ms).
 
 **Observed** (2026-12-14, Apple silicon, macOS 27.2, a 3840x2160 Retina screen, a save loaded at start, from the run's log): the window on
