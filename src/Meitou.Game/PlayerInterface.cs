@@ -1881,22 +1881,19 @@ sealed partial class PlayerInterface(ClientSession session, Func<float, float, f
     }
 
     /// <summary>
-    /// A right press on the world: the Alt / Ctrl orders on a downed character, else the click on what is under the cursor; always taken.
+    /// A right press on the world: the Ctrl orders on a downed character, else the click on what is under the cursor; always taken.
     /// </summary>
     bool WorldRightDown(Vector2 p, bool shift, bool ctrl, bool alt)
     {
         if (!alt && !ctrl && SleighPanel.Menu(this, p)) return true;
 
-        // Alt + right click on a downed or dead character, not a living one of the player's (TakesAll): the nearest selected loots it (take all).
-        // Ctrl + right click: picks it up, or puts it down when a selected character carries it. A plain right click on one of your own downed
-        // characters that needs no first aid picks it up too (the original's quick right click). A name label Highlight shows is drawn over
-        // everything: a click on it is the item's, never the body lying beside it.
-        var downed = (alt || ctrl) && GroundItemPicks.HighlightLabelAt(p) is null ? Picking.PickDowned(p) : null;
-        if (alt && downed is { } loot && TakesAll(loot) && SelectedIds() is { Count: > 0 })
-            Say(new Simulation.Carrying.LootOrder([], loot) { Tick = Session.CommandTick });
-        else if (ctrl && downed is { } body && OrderTakers().Where(c => c.Carrying == body).Select(c => c.Id).ToArray() is { Length: > 0 } carriers)
+        // Ctrl + right click on a downed or dead character picks it up, or puts it down when a selected character carries it. A plain right click
+        // on one of your own downed characters that needs no first aid picks it up too (the original's quick right click). A name label Highlight
+        // shows is drawn over everything: a click on it is the item's, never the body lying beside it.
+        var downed = ctrl && GroundItemPicks.HighlightLabelAt(p) is null ? Picking.PickDowned(p) : null;
+        if (downed is { } body && OrderTakers().Where(c => c.Carrying == body).Select(c => c.Id).ToArray() is { Length: > 0 } carriers)
             Say(new Simulation.Carrying.PutDownOrder(carriers) { Tick = Session.CommandTick });
-        else if (ctrl && downed is { } lift && SelectedIds() is { Count: > 0 })
+        else if (downed is { } lift && SelectedIds() is { Count: > 0 })
         {
             if (Session.CurrentSnapshot.Characters.FirstOrDefault(c => c.Id == lift) is { } liftTarget
                 && ContextMenuWindow.NeedsPickUpOffer(liftTarget))
@@ -2323,14 +2320,6 @@ sealed partial class PlayerInterface(ClientSession session, Func<float, float, f
     /// (<c>FUN_1407f9000</c>, <c>FUN_1407f7f20</c>, docs/game/ui-input.md "Selection").
     /// </summary>
     bool DeadOwn(CharacterId id) => Session.CurrentSnapshot.Characters.FirstOrDefault(c => c.Id == id) is { Body.Dead: true };
-
-    /// <summary>
-    /// Whether Alt + right click on downed <paramref name="id"/> is the take-all (Meitou's binding): anyone's but a living one of the player's. The
-    /// original reads no Alt on a character click (<c>FUN_1407fb410</c>), so there the click stays the plain one (first aid, lift); a take-all would
-    /// butcher a downed animal of the player's by taking its death items (docs/game/animals.md "Death items", #2641).
-    /// </summary>
-    internal bool TakesAll(CharacterId id) =>
-        Session.CurrentSnapshot.Characters.FirstOrDefault(c => c.Id == id) is not { } c || !IsViewers(c) || c.Body is { Dead: true };
 
     /// <summary>
     /// Whether the character is selectable by the viewer: one of the player's that the player leads (a member of an independent squad is clicked as
