@@ -32,10 +32,10 @@ public enum EditKind : byte
 /// <summary>
 /// The character editor's result for one character: its new look (a CHARACTER_APPEARANCE, normally a <see cref="CharacterDraft"/> of its current one)
 /// and name. Validated when applied (<see cref="CharacterEditing.Apply"/>): a player character (any with <see cref="AnyCharacter"/>); at creation
-/// only for the local start, a cooperative server's creating seat, or the seat's first clan character, in surgery only beside the <see cref="Surgeon"/> and with the
-/// race and gender unchanged. A null look renames only: an animal's page in the editor offers its name and nothing else (docs/characters.md
-/// "Character editor"). Allowed in every kind: a bought animal is named through the in-play (Recruit) editor; only a creation rename needs the
-/// creation to be open.
+/// only for the local start, a cooperative server's creating seat, or the seat's first clan character, in surgery only with the race and gender
+/// unchanged and, unless it is <see cref="Paid"/>, beside the <see cref="Surgeon"/>. A null look renames only: an animal's page in the editor
+/// offers its name and nothing else (docs/characters.md "Character editor"). Allowed in every kind: a bought animal is named through the in-play
+/// (Recruit) editor; only a creation rename needs the creation to be open.
 /// </summary>
 public sealed record EditCharacter(CharacterId Character, FcsRecord? Appearance, string Name, EditKind Kind) : SimCommand
 {
@@ -188,8 +188,9 @@ public static class CharacterEditing
 
     /// <summary>
     /// Whether the edit of <paramref name="faction"/> may be made: at creation only while the editor is open and to a playable race; the debug
-    /// menu's Edit characters window may change gender and switch to any playable race; a recruit and a surgeon keep race and gender; a surgeon
-    /// must stand by and be paid by the faction (taken here when the dialogue has not taken it).
+    /// menu's Edit characters window may change gender and switch to any playable race; a recruit and a surgeon keep race and gender. An unpaid
+    /// surgeon must stand by and is paid here. Surgery the dialogue took the money for is not refused for where the surgeon is now: the original's
+    /// CONFIRM looks at neither the surgeon nor the money (<c>FUN_1405e9f40</c>).
     /// </summary>
     static bool Admit(World world, PlayerFaction faction, PopulationData data, EditCharacter edit, FcsRecord appearance, int slot,
         CharacterAppearance look, GameRecord proposedRace)
@@ -212,6 +213,15 @@ public static class CharacterEditing
             return true;
         }
 
+        if (!sameRace || !sameSex)
+        {
+            world.Post(faction, "A surgeon cannot change race or gender.");
+            return false;
+        }
+
+        // Paid for before the editor opened: a world that runs on meanwhile (a server's) may have parted the two or killed the surgeon.
+        if (edit.Paid) return true;
+
         if (!table.TryResolveNext(edit.Surgeon, out int surgeon) || !table.IsAlive(edit.Surgeon)
             || System.Numerics.Vector3.Distance(table.Next[surgeon].Position, table.Next[slot].Position) > SurgeonReach)
         {
@@ -219,8 +229,7 @@ public static class CharacterEditing
             return false;
         }
 
-        int? known = edit.Paid ? 0 : SurgeryCost(world, data.Surgeons, edit.Surgeon, table.Cold(surgeon)!);
-        if (known is not { } cost)
+        if (SurgeryCost(world, data.Surgeons, edit.Surgeon, table.Cold(surgeon)!) is not { } cost)
         {
             world.Post(faction, "That is not a surgeon.");
             return false;
@@ -230,12 +239,6 @@ public static class CharacterEditing
         if (cost > 0 && faction.Money <= cost)
         {
             world.Post(faction, $"Surgery costs c.{cost}: not enough money.");
-            return false;
-        }
-
-        if (!sameRace || !sameSex)
-        {
-            world.Post(faction, "A surgeon cannot change race or gender.");
             return false;
         }
 

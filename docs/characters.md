@@ -557,10 +557,10 @@ exe decompile unless marked; Meitou: `CharacterDraft` (data), `EditCharacter` / 
   applies it; the edited look keeps stumps and prosthetics), then validates each human's inventory sections for its race (**Verified**, `FUN_1405f5d10`:
   worn hats, shirts and shoes of a race that closes them are removed, [disabled slots](game/ui-screens.md); Meitou: `CharacterEditing.EndCreation`).
 - **Meitou validation** (`CharacterEditing.Apply`, `CharacterDraft.Sanitize`): player character with a person's look; creation only while
-  `PlayerState.InCreation` (new game until CONFIRM) and within the start's force races; surgery needs the surgeon alive within 60 units
-  (engine choice), the same race and gender, money > price, and takes the price. Head/hair/beard must be the race's, sliders and poses are
-  clamped to the limits, the name to 30 characters. **Verified** by a scratch round trip on a test save: edit, capture, load gives the edited
-  values with the original key set.
+  `PlayerState.InCreation` (new game until CONFIRM) and within the start's force races; surgery needs the same race and gender, and, when the
+  dialogue has not taken the money yet, the surgeon alive within 60 units (engine choice) and money > price, which it takes.
+  Head/hair/beard must be the race's, sliders and poses are clamped to the limits, the name to 30
+  characters. **Verified** by a scratch round trip on a test save: edit, capture, load gives the edited values with the original key set.
 
 ### Import and export
 
