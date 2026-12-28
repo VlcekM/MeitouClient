@@ -5,15 +5,17 @@ using Meitou.Game.Building;
 using Meitou.Game.Rendering.Objects;
 using Meitou.Game.Rendering.Overlays;
 using Meitou.Game.Ui;
+using Meitou.Localisation;
 using Meitou.Simulation.Construction;
 
 namespace Meitou.Game.Editor;
 
 /// <summary>
 /// The level editor's Transform window (the original's <c>TransformWindow</c>, docs/game/level-editor.md "Moving"): with no tool on, a click on a
-/// building opens it, captioned with the building's name. Its lines: where the building comes from (the state), POSITION / ORIENTATION, GLOBAL /
-/// LOCAL, the three values (typed ones apply on Enter), RESET and REVERT. A gizmo stands on the building: arrows in POSITION mode, a ring about each
-/// axis in ORIENTATION mode; a drag shows the building's ghost where it goes, and the release moves it there.
+/// building opens it, captioned with the building's name. Its lines: where the building comes from (the state, and Meitou's own two: the file that
+/// placed it and the one that defines its record), POSITION / ORIENTATION, GLOBAL / LOCAL, the three values (typed ones apply on Enter), RESET and
+/// REVERT. A gizmo stands on the building: arrows in POSITION mode, a ring about each axis in ORIENTATION mode; a drag shows the building's ghost
+/// where it goes, and the release moves it there.
 /// </summary>
 sealed class LevelTransformWindow(PlayerInterface player, LevelEditorPanel panel)
 {
@@ -31,6 +33,11 @@ sealed class LevelTransformWindow(PlayerInterface player, LevelEditorPanel panel
         RevertButton = "Revert";
 
     /// <summary>
+    /// Meitou's lines naming the file that placed the object and the file that defines its record.
+    /// </summary>
+    const string PlacedLine = "PlacedBy", DefinedLine = "DefinedIn";
+
+    /// <summary>
     /// The three values' labels and boxes.
     /// </summary>
     static readonly string[] Labels = ["LabelX", "LabelY", "LabelZ"], Fields = ["FieldX", "FieldY", "FieldZ"];
@@ -43,7 +50,7 @@ sealed class LevelTransformWindow(PlayerInterface player, LevelEditorPanel panel
     /// <summary>
     /// The window's size in layout pixels (at a 1080 line screen), and its top-left corner (right of an open tool's window).
     /// </summary>
-    static readonly Vector2 WindowSize = new(320, 330), WindowCorner = new(24, 120);
+    static readonly Vector2 WindowSize = new(320, 400), WindowCorner = new(24, 120);
 
     /// <summary>
     /// The original's tooltips of RESET and REVERT (exe strings).
@@ -397,15 +404,17 @@ sealed class LevelTransformWindow(PlayerInterface player, LevelEditorPanel panel
     static MyGuiLayout Layout() => MyGuiReader.ParseLayout($"""
         <MyGUI type="Layout">
           <Widget type="Window" skin="Kenshi_WindowCX" position_real="0 0 0.17 0.3" layer="Window" name="{Root}">
-            {Text(StateLabel, "0.05 0.02 0.3 0.11", "Left VCenter")}
-            {Text(StateValue, "0.36 0.02 0.6 0.11", "Left VCenter")}
-            {Button(ModeButton, "0.05 0.15 0.9 0.12")}
-            {Button(AxisButton, "0.05 0.29 0.9 0.12")}
-            {Row(0, "0.45")}
-            {Row(1, "0.58")}
-            {Row(2, "0.71")}
-            {Button(ResetButton, "0.05 0.85 0.43 0.12")}
-            {Button(RevertButton, "0.52 0.85 0.43 0.12")}
+            {Text(StateLabel, "0.05 0.02 0.3 0.09", "Left VCenter")}
+            {Text(StateValue, "0.36 0.02 0.6 0.09", "Left VCenter")}
+            {Text(PlacedLine, "0.05 0.11 0.9 0.09", "Left VCenter")}
+            {Text(DefinedLine, "0.05 0.2 0.9 0.09", "Left VCenter")}
+            {Button(ModeButton, "0.05 0.3 0.9 0.1")}
+            {Button(AxisButton, "0.05 0.415 0.9 0.1")}
+            {Row(0, "0.54")}
+            {Row(1, "0.645")}
+            {Row(2, "0.75")}
+            {Button(ResetButton, "0.05 0.87 0.43 0.1")}
+            {Button(RevertButton, "0.52 0.87 0.43 0.1")}
           </Widget>
         </MyGUI>
         """);
@@ -428,8 +437,8 @@ sealed class LevelTransformWindow(PlayerInterface player, LevelEditorPanel panel
     /// A value's line at <paramref name="top"/>: its label and its box.
     /// </summary>
     static string Row(int n, string top) => $"""
-        {Text(Labels[n], "0.05 " + top + " 0.22 0.11", "Left VCenter")}
-        <Widget type="EditBox" skin="Kenshi_EditBox" position_real="0.28 {top} 0.67 0.11" name="{Fields[n]}">
+        {Text(Labels[n], "0.05 " + top + " 0.22 0.09", "Left VCenter")}
+        <Widget type="EditBox" skin="Kenshi_EditBox" position_real="0.28 {top} 0.67 0.09" name="{Fields[n]}">
           <Property key="MaxTextLength" value="16"/><Property key="TextAlign" value="Left VCenter"/><Property key="SubmitAction" value="{FieldSubmit}"/>
         </Widget>
         """;
@@ -466,6 +475,7 @@ sealed class LevelTransformWindow(PlayerInterface player, LevelEditorPanel panel
         b.Text[Root] = _caption.Length > 0 ? _caption : shown.Name;
         ClampModes();
         BindState(b, shown.State);
+        BindFiles(b, shown);
         BindButtons(b, shown.CanRevert);
         b.Text[ModeButton] = _mode switch
         {
@@ -498,6 +508,35 @@ sealed class LevelTransformWindow(PlayerInterface player, LevelEditorPanel panel
             [UiTooltips.Type] = "0",
             [UiTooltips.Text] = tip,
         };
+    }
+
+    /// <summary>
+    /// The lines naming the files the object comes from. The two differ when a mod places a building another file defines, so of two buildings
+    /// standing in one place the first line tells which file put each there.
+    /// </summary>
+    void BindFiles(UiBindings b, LevelTransform shown)
+    {
+        var db = player.GameDb?.Invoke();
+        var defined = db?.Find(shown.BuildingId) is { } record ? LevelFileOrigin.OfRecord(db, record) : null;
+
+        BindFileLine(b, PlacedLine, shown.Placement?.PlacedText(), Loc.Tr("The file whose level data puts this object here."));
+        BindFileLine(b, DefinedLine, defined?.DefinedText(), Loc.Tr("The file that adds this type of object to the game."));
+    }
+
+    /// <summary>
+    /// One file line, cut short with an ellipsis where it is too long, its tooltip holding the whole of it over <paramref name="tip"/>; hidden
+    /// without a text.
+    /// </summary>
+    static void BindFileLine(UiBindings b, string line, string? text, string tip)
+    {
+        if (text is null)
+        {
+            b.Hidden.Add(line);
+            return;
+        }
+
+        b.Text[line] = text;
+        b.Properties[line] = new Dictionary<string, string>(Tip(text + "\n" + tip)) { ["Ellipsize"] = "true" };
     }
 
     /// <summary>

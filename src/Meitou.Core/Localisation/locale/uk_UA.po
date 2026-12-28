@@ -16513,3 +16513,21 @@ msgstr "Утримання не в мережі"
 
 msgid "A clan with no player online pays the daily upkeep of its houses and outposts too."
 msgstr "Клан без жодного гравця в мережі теж сплачує щоденне утримання будинків і форпостів."
+
+msgid "Placed by: {1}"
+msgstr "Розміщено файлом: {1}"
+
+msgid "Placed by: {1}, also in: {2}"
+msgstr "Розміщено файлом: {1}, також у: {2}"
+
+msgid "Defined in: {1}"
+msgstr "Визначено в: {1}"
+
+msgid "Defined in: {1}, changed by: {2}"
+msgstr "Визначено в: {1}, змінено: {2}"
+
+msgid "The file whose level data puts this object here."
+msgstr "Файл, дані рівня якого розміщують тут цей об’єкт."
+
+msgid "The file that adds this type of object to the game."
+msgstr "Файл, який додає до гри цей тип об’єкта."

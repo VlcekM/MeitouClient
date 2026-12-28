@@ -16517,3 +16517,21 @@ msgstr "Manutenzione offline"
 
 msgid "A clan with no player online pays the daily upkeep of its houses and outposts too."
 msgstr "Anche un clan senza giocatori online paga la manutenzione giornaliera di case e avamposti."
+
+msgid "Placed by: {1}"
+msgstr "Posizionato da: {1}"
+
+msgid "Placed by: {1}, also in: {2}"
+msgstr "Posizionato da: {1}, anche in: {2}"
+
+msgid "Defined in: {1}"
+msgstr "Definito in: {1}"
+
+msgid "Defined in: {1}, changed by: {2}"
+msgstr "Definito in: {1}, modificato da: {2}"
+
+msgid "The file whose level data puts this object here."
+msgstr "Il file i cui dati di livello posizionano qui questo oggetto."
+
+msgid "The file that adds this type of object to the game."
+msgstr "Il file che aggiunge questo tipo di oggetto al gioco."

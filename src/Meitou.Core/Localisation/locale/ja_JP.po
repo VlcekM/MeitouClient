@@ -16509,3 +16509,21 @@ msgstr "オフライン中の維持費"
 
 msgid "A clan with no player online pays the daily upkeep of its houses and outposts too."
 msgstr "オンラインのプレイヤーがいないクランも、家と拠点の毎日の維持費を支払います。"
+
+msgid "Placed by: {1}"
+msgstr "配置元：{1}"
+
+msgid "Placed by: {1}, also in: {2}"
+msgstr "配置元：{1}、他の記載ファイル：{2}"
+
+msgid "Defined in: {1}"
+msgstr "定義元：{1}"
+
+msgid "Defined in: {1}, changed by: {2}"
+msgstr "定義元：{1}、変更元：{2}"
+
+msgid "The file whose level data puts this object here."
+msgstr "レベルデータでこのオブジェクトをここに配置しているファイルです。"
+
+msgid "The file that adds this type of object to the game."
+msgstr "この種類のオブジェクトをゲームに追加しているファイルです。"

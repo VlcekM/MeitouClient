@@ -16509,3 +16509,21 @@ msgstr "오프라인 유지비"
 
 msgid "A clan with no player online pays the daily upkeep of its houses and outposts too."
 msgstr "접속한 플레이어가 없는 클랜도 집과 전초기지의 일일 유지비를 냅니다."
+
+msgid "Placed by: {1}"
+msgstr "배치한 파일: {1}"
+
+msgid "Placed by: {1}, also in: {2}"
+msgstr "배치한 파일: {1}, 이 배치가 있는 다른 파일: {2}"
+
+msgid "Defined in: {1}"
+msgstr "정의한 파일: {1}"
+
+msgid "Defined in: {1}, changed by: {2}"
+msgstr "정의한 파일: {1}, 변경한 파일: {2}"
+
+msgid "The file whose level data puts this object here."
+msgstr "레벨 데이터로 이 오브젝트를 여기에 배치한 파일입니다."
+
+msgid "The file that adds this type of object to the game."
+msgstr "이 종류의 오브젝트를 게임에 추가한 파일입니다."
