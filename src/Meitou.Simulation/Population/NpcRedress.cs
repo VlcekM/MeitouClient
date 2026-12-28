@@ -10,7 +10,7 @@ namespace Meitou.Simulation.Population;
 /// <see cref="World.BossRegearHours"/>; Meitou, not in the original, where a stripped character stays so; docs/simulation.md "NPC redress"):
 /// an NPC or unique boss whose worn gear a player took (all or part of it) gets new gear of its record in the emptied sections that many game
 /// hours after a player last took from it or gave to it (<see cref="CharacterCold.Stripped"/>, saved), unless kidnapped, imprisoned, enslaved,
-/// dead, down or fighting.
+/// dead, down or fighting. One taken away from its squad waits until it is back (<see cref="PopulationSystem.AwayFromSquad"/>).
 /// Runs on the population's roam check, serial.
 /// </summary>
 internal sealed class NpcRedress(PopulationSystem population, PopulationData data, CharacterAssembly assembly)
@@ -68,7 +68,7 @@ internal sealed class NpcRedress(PopulationSystem population, PopulationData dat
                 continue;
             }
 
-            if (world.GameHours - stripped.Since < hours || !Ready(cold)) continue;
+            if (world.GameHours - stripped.Since < hours || !Ready(cold) || population.AwayFromSquad(world, cold)) continue;
             if (PopulationSystem.PlayerNear(world, table.Next[i].Position, NearRange)) continue;
 
             // One recruited since: not this rule's.

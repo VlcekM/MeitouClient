@@ -94,19 +94,38 @@ internal sealed class TownWatchFinders(PopulationData data)
         FindTarget(world, squad, slot, locks, readOnly: false);
 
     /// <summary>
-    /// The ransack search, sharing the town's houses during a server's read-only proposals.
+    /// The ransack search, sharing the town's houses during a server's read-only proposals. The houses are drawn one by one and the first with a way
+    /// in is taken: the same even odds as a draw among all with one, without planning the way into each house of a big outpost for every raider.
     /// </summary>
     internal (string Key, Vector3 At, string? Door)? FindTarget(World world, Squad squad, int slot, LockSystem? locks, bool readOnly)
     {
         var town = SquadTown(world, squad, slot);
         if (town.IsNone) return null;
 
-        var rooms = WaysIn(world, slot, Houses(world, town, readOnly), locks);
-        if (rooms.Count == 0) return null;
+        var houses = Houses(world, town, readOnly);
+        var left = s_undrawn ??= [];
+        left.Clear();
+        for (int i = 0; i < houses.Count; i++) left.Add(i);
 
-        var roll = Rng.Hash(world.Seed, (ulong)Rng.Key(world.Characters.IdOf(slot)) ^ (ulong)world.Tick, RngPurpose.Slow, RansackSalt);
-        return rooms[Rng.Int(roll, rooms.Count)];
+        ulong who = (ulong)Rng.Key(world.Characters.IdOf(slot)) ^ (ulong)world.Tick;
+        while (left.Count > 0)
+        {
+            int draw = Rng.Int(Rng.Hash(world.Seed, who, RngPurpose.Slow, RansackSalt + (ulong)left.Count), left.Count);
+            var (key, at) = houses[left[draw]];
+            if (WayIn(world, slot, key, at, locks) is { } door) return (key, at, door.Length == 0 ? null : door);
+
+            left[draw] = left[^1];
+            left.RemoveAt(left.Count - 1);
+        }
+
+        return null;
     }
+
+    /// <summary>
+    /// The houses of the running ransack search not drawn yet, by their place in the town's list (<see cref="FindTarget"/>).
+    /// </summary>
+    [ThreadStatic]
+    static List<int>? s_undrawn;
 
     /// <summary>
     /// The squad's town as <c>FUN_140269cd0</c> gives it, when it resolves (<c>FUN_1409f9100</c>): the override's mission town (a campaign's war
@@ -223,21 +242,15 @@ internal sealed class TownWatchFinders(PopulationData data)
     }
 
     /// <summary>
-    /// The houses the member gets into, each with the door (or gate) it bashes first.
+    /// How the member gets to and into the house <paramref name="key"/>: the id of the gate or door it bashes first, "" to walk in, null when a gate
+    /// blocks it or the planner finds no way in (<see cref="EntryTo"/>).
     /// </summary>
-    List<(string Key, Vector3 At, string? Door)> WaysIn(World world, int slot, List<(string Key, Vector3 At)> houses, LockSystem? locks)
+    string? WayIn(World world, int slot, string key, Vector3 at, LockSystem? locks)
     {
-        var from = world.Characters.Next[slot].Position;
-        var rooms = new List<(string, Vector3, string?)>();
-        foreach (var (key, at) in houses)
-        {
-            var gate = locks?.GateEntry(world, slot, from, at) ?? (DoorPlan.Entry.Walk, null);
-            if (gate.Entry == DoorPlan.Entry.Blocked) continue;
-            if (gate.Door is not null) rooms.Add((key, at, gate.Door));   // the gate is bashed first (rows 123 / 290)
-            else if (EntryTo(world, slot, key, locks) is { } door) rooms.Add((key, at, door.Length == 0 ? null : door));
-        }
+        var gate = locks?.GateEntry(world, slot, world.Characters.Next[slot].Position, at) ?? (DoorPlan.Entry.Walk, null);
+        if (gate.Entry == DoorPlan.Entry.Blocked) return null;
 
-        return rooms;
+        return gate.Door ?? EntryTo(world, slot, key, locks);   // the gate is bashed first (rows 123 / 290)
     }
 
     /// <summary>

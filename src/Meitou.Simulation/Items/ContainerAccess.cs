@@ -199,6 +199,12 @@ public static class ContainerAccess
             seat.OpeningContainer = null;
         else if (InReach(world, s, wanted, table.Next[s].Position, place))
         {
+            if (Factions.ClanShield.ShieldsLoot(world, s, wanted))
+            {
+                seat.OpeningContainer = null;   // the order step says why
+                return;
+            }
+
             if (table.Next[s].Task == (byte)CharacterTask.GoTo || WalkEnded(table.Cold(s)!, wanted)) Arrive(table, s, wanted);
             Open(world, seat, s, wanted);
         }

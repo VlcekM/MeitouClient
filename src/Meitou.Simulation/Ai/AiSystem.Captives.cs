@@ -167,7 +167,7 @@ public sealed partial class AiSystem
     /// The nearest placed town or nest of <paramref name="faction"/> that is not a nest marker (<c>FUN_140927bb0</c>, <b>Verified</b>: scans both
     /// the placed-towns list <c>+0x58</c> and the nests list <c>+0x88</c>); <see cref="CampaignTown.None"/> when none exists.
     /// </summary>
-    CampaignTown NearestTownOrNestOf(World world, Vector3 at, int faction)
+    internal CampaignTown NearestTownOrNestOf(World world, Vector3 at, int faction)
     {
         var here = Flat(at);
         var best = CampaignTown.None;

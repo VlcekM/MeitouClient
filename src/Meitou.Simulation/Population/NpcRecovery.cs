@@ -106,11 +106,12 @@ internal sealed class NpcRecovery(PopulationSystem population, PopulationData da
         (uint)faction < (uint)data.Factions.Count && data.Factions[faction].BaseName == HolyNationName;
 
     /// <summary>
-    /// Fit through the normal inventory and limb change path, leaving occupied slots alone.
+    /// Fit through the normal inventory and limb change path, leaving occupied slots alone. Not on one taken away from its squad.
     /// </summary>
     bool Fit(World world, CharacterCold cold, int limb)
     {
         if (cold.InCombat || !cold.CarriedBy.IsNone || cold.InSomething != Locks.HeldState.None || cold.SlaveState != 0) return false;
+        if (population.AwayFromSquad(world, cold)) return false;
 
         _limbs ??= data.Db.OfType(FcsRecordType.LimbReplacement)
             .Where(LimbReplacement.IsProsthetic)

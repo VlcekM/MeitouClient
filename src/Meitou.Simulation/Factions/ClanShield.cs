@@ -60,6 +60,37 @@ static class ClanShield
     }
 
     /// <summary>
+    /// Whether war rules keep the character in <paramref name="slot"/>, where it stands now, from what the container or machine
+    /// <paramref name="site"/> holds: the loot order's rule (<see cref="Refusal"/>), asked again where the goods are reached, as the walk there can
+    /// leave the PvP zone it began in.
+    /// </summary>
+    internal static bool ShieldsLoot(World world, int slot, string site)
+    {
+        if (world.Characters.Cold(slot) is not { } actor || !SiteHarm(world, actor, site, TaskType.LootTarget)) return false;
+
+        return ShieldsProperty(world, actor, SiteOwner(world, site), world.Characters.Next[slot].Position);
+    }
+
+    /// <summary>
+    /// The one test of whether what a holder has stays with it, for every hand that takes something out: a container's or machine's while its base is
+    /// suspended (<see cref="OfflineProtection.FrozenSite(World, string)"/>) or by <see cref="ShieldsLoot"/>, another character's by
+    /// <see cref="ShieldsNonCombat"/>.
+    /// </summary>
+    internal static bool KeepsGoods(World world, CharacterId taker, Items.ItemOwner holder)
+    {
+        if (!world.Characters.TryResolveNext(taker, out int slot)) return false;
+
+        return holder.Holder switch
+        {
+            Items.ItemHolder.Site => world.Offline.FrozenSite(world, holder.Site) || world.Offline.Frozen(SiteOwner(world, holder.Site))
+                || ShieldsLoot(world, slot, holder.Site),
+            Items.ItemHolder.Character => holder.Character != taker && world.Characters.TryResolveNext(holder.Character, out int body)
+                && ShieldsNonCombat(world, slot, body),
+            _ => false,
+        };
+    }
+
+    /// <summary>
     /// Whether war rules keep <paramref name="actor"/> from looting or harming <paramref name="target"/> outside combat without a war (both mutual
     /// war and Open War in free clans; lifted when both stand in the PvP zone).
     /// </summary>

@@ -161,7 +161,7 @@ public sealed partial class FixtureRegistry
     /// <summary>
     /// The search area of the towns of <paramref name="towns"/>, both registered first.
     /// </summary>
-    TownArea GatherArea(World world, PopulationData data, (CampaignTown Town, CampaignTown Home) towns)
+    internal TownArea GatherArea(World world, PopulationData data, (CampaignTown Town, CampaignTown Home) towns)
     {
         _usableData ??= data;
         var (town, home) = towns;

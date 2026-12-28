@@ -390,6 +390,10 @@ public sealed class Fixture
     /// </summary>
     public int Wild { get; set; } = -1;
     /// <summary>
+    /// A camp's piece that stands on its residents' building (<see cref="NestPiece.OnHome"/>), so inside another building.
+    /// </summary>
+    internal bool OnHome { get; set; }
+    /// <summary>
     /// Backing fields for <see cref="Position"/>, <see cref="Yaw"/> and <see cref="Rotation"/> so a moved player building updates its fixtures in
     /// place (<see cref="MoveTo"/>).
     /// </summary>

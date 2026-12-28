@@ -246,6 +246,7 @@ sealed class HeldItems(PopulationData? data)
     {
         var t = lift.Item;
         if (CharacterWindow(world, seat, lift.From.Character, lift.Actor, out var cold) is not { } root) return;
+        if (Factions.ClanShield.KeepsGoods(world, lift.Actor, lift.From)) return;
         var item = Find(root.All(), t);
         if (item is null || !(InventoryCommands.IsMovableSection(item.Section) || InventoryCommands.IsLimbSection(item.Section))
                 || HolderOf(root, item) is not { } holder)
@@ -293,14 +294,15 @@ sealed class HeldItems(PopulationData? data)
     {
         var t = lift.Item;
         string site = lift.From.Site;
+        bool shielded = Factions.ClanShield.KeepsGoods(world, lift.Actor, lift.From);
         if (ContainerSections.Find(world, site, t.Section) is { } spot)
         {
-            LiftFromSection(world, seat, lift, spot);
+            if (!shielded) LiftFromSection(world, seat, lift, spot);
             return;
         }
         if (ContainerAccess.ContainerFor(world, site, lift.Actor, out var opener) is { } container)
         {
-            if (opener is null || seat.OpenContainer != site) return;
+            if (opener is null || shielded || seat.OpenContainer != site) return;
             var grid = container.Contents!;
             var item = Find(grid.Items, t, section: false);
             if (item is null || ContainerSections.Find(world, site, item.Section) is not null) return;
@@ -318,11 +320,11 @@ sealed class HeldItems(PopulationData? data)
         }
 
         if (world.SystemOf<Production.ProductionSystem>() is not { } production) return;
-        if (production.Reach(world, lift.Actor, site, fromSite: true, out _, quiet: true) is { } near)
+        if (!shielded && production.Reach(world, lift.Actor, site, fromSite: true, out _, quiet: true) is { } near)
             LiftFromMachine(world, seat, lift, near, forTrade: false);
         else if (world.SystemOf<Trading.TradeSystem>()?.TradesAt(world, seat, site, quiet: true) is { } trading)
             LiftFromMachine(world, seat, lift, trading, forTrade: true);
-        else production.Reach(world, lift.Actor, site, fromSite: true, out _);   // says why
+        else if (!shielded) production.Reach(world, lift.Actor, site, fromSite: true, out _);   // says why
     }
 
     /// <summary>
@@ -669,11 +671,12 @@ sealed class HeldItems(PopulationData? data)
         into.Holder == ItemHolder.Site && target.Section == ContainerSections.MainGrid ? target.Container : null;
 
     /// <summary>
-    /// Why <paramref name="kept"/>, the item under a placement that a swap would take out, stays in: its mod container's rule for its section
-    /// or its main grid; null when it may come out.
+    /// Why <paramref name="kept"/>, the item under a placement that a swap would take out, stays in: the rules between human factions
+    /// (<see cref="Factions.ClanShield.KeepsGoods"/>), or its mod container's rule for its section or its main grid; null when it may come out.
     /// </summary>
     static string? SwapRefusal(World world, HeldItem held, Target target, ItemOwner into, ItemInstance kept)
     {
+        if (!held.ForTrade && Factions.ClanShield.KeepsGoods(world, held.Actor, into)) return "";
         if (target.Mod is { } spot) return ContainerSections.TakeRefusal(world, spot, kept, held.Actor);
 
         return ModGrid(target, into) is { } box ? ContainerSections.GridRefusal(world, into.Site, box, kept, held.Actor, StorageUse.Take) : null;

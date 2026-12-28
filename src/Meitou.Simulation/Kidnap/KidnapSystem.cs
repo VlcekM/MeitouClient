@@ -116,13 +116,23 @@ public sealed class KidnapSystem : ITickSystem, IStateHashed, IDutyGoalOwner
     public bool IsVictim(World world, int slot, int faction)
     {
         var table = world.Characters;
-        if (!table.Next[slot].Alive || table.Cold(slot) is not { Race: { Carriable: true, IsRobot: false }, Medical: { Dead: false } medical } c)
-            return false;
+        if (!table.Next[slot].Alive || table.Cold(slot) is not { Medical: { Dead: false } medical } c || !IsVictimKind(c, faction)) return false;
 
-        if (c.IsImprisoned || !c.CarriedBy.IsNone || c.Fighter is { IsAnimal: true }) return false;
+        if (c.IsImprisoned || !c.CarriedBy.IsNone) return false;
         if (c.InSomething == HeldState.Bed ? !CarrySystem.CanBeKidnapped(table, slot) && !medical.Incapacitated : !medical.Incapacitated
                 || c.InSomething != HeldState.None)
             return false;
+
+        return true;
+    }
+
+    /// <summary>
+    /// The half of <see cref="IsVictim"/> that no state changes: of a carriable race that is not a robot, not an animal, and not of
+    /// <paramref name="faction"/> or an ally of it.
+    /// </summary>
+    internal bool IsVictimKind(CharacterCold c, int faction)
+    {
+        if (c is not { Race: { Carriable: true, IsRobot: false } } || c.Fighter is { IsAnimal: true }) return false;
 
         var relations = _data.Relations;
         return c.Faction != faction && !(relations.Knows(faction) && relations.Knows(c.Faction) && relations.IsAlly(faction, c.Faction));
@@ -146,6 +156,47 @@ public sealed class KidnapSystem : ITickSystem, IStateHashed, IDutyGoalOwner
     /// </summary>
     public bool HasCage(World world, Vector3 at, CharacterCold carrier) =>
         world.Fixtures.FindCageAmong(world, carrier, at, FixtureRegistry.HomeOf(world, carrier), _data) is not null;
+
+    /// <summary>
+    /// Whether a victim lifted at <paramref name="at"/> has nowhere to go: the cages <paramref name="carrier"/> may use in its squad's home town or
+    /// nest and in its faction's nearest, where a retreat takes the victim (<see cref="AiSystem.NearestTownOrNestOf"/>), are all taken
+    /// (<see cref="AllTaken"/>). Engine choice (#4202, as #339 for arrests), with the Fixes option <see cref="Crime.ArrestSettings.LiftFix"/>: the
+    /// original holds back a cannibal patrol so (CAGES_ARE_ALL_FULL, <see cref="CaptiveSystem.CagesFull(World, PopulationData, int)"/>) but no
+    /// other squad. By the decompiled rules those lift anyway: the retreat ends at the full nest, the leader wanders off with the victim still
+    /// carried and the retreat starts again, without end. Never for a raid's assault, whose phase ends by its carriers.
+    /// </summary>
+    internal bool NowhereToTake(World world, Squad squad, Blackboard board, Vector3 at, CharacterCold carrier)
+    {
+        if (world.SystemOf<Crime.ArrestSystem>() is { LiftFix: false } || world.SystemOf<AiSystem>() is not { } ai) return false;
+        if (board.CurrentClass is PackageClass.WarAssault or PackageClass.WarAssaultCannibal) return false;
+
+        var nearest = ai.NearestTownOrNestOf(world, at, carrier.Faction);
+        if (nearest.IsNone || !AllTaken(world, nearest, carrier)) return false;
+
+        var home = SquadTown.Home(world, squad, board);
+        return home.IsNone || home == nearest || AllTaken(world, home, carrier);
+    }
+
+    /// <summary>
+    /// Whether <paramref name="town"/> has cages of the carrier's faction and its cage finder would take none of the town's
+    /// (<see cref="FixtureRegistry.AnyCageOf"/>; a lost walk's ignored cage counts as free, as it is one again soon). False while no such cage is
+    /// known in the town itself, as in a nest not loaded yet: the cages of the squad's home, which the finder also takes, do not count for it.
+    /// </summary>
+    bool AllTaken(World world, CampaignTown town, CharacterCold carrier)
+    {
+        var cages = world.Fixtures.CagesAround(world, _data, carrier, town);
+        var area = world.Fixtures.GatherArea(world, _data, (town, CampaignTown.None));
+        bool own = false;
+        foreach (var cage in cages) own |= cage.Owner == carrier.Faction && area.Contains(cage.Position);
+
+        return own && !world.Fixtures.AnyCageOf(world, carrier, cages, ignores: false, null);
+    }
+
+    /// <summary>
+    /// Whether goal 254 would lift the body the character in <paramref name="slot"/> carries again, were it laid down
+    /// (<see cref="KidnapGoals.WantsAgain"/>).
+    /// </summary>
+    internal bool WantsAgain(World world, int slot, CharacterCold cold) => _goals.WantsAgain(world, slot, cold);
 
     #endregion
 

@@ -1567,6 +1567,7 @@ public sealed partial class FixtureRegistry
         {
             f.Nest = site < 0;
             f.Wild = wild;
+            f.OnHome = piece.OnHome;
         }
         IndexBuilding(piece.Id, list);
     }
@@ -2690,9 +2691,19 @@ public sealed partial class FixtureRegistry
 
     /// <summary>
     /// The height difference below which a character is on a cage's floor when it is not on the same floor number (<c>AI::isWithinChoppingRange</c>:
-    /// 15 for a building with a containing building; the 45 of an outdoor one is not modelled).
+    /// 15 for a building with a containing building).
     /// </summary>
     public const float WorkHeight = 15;
+
+    /// <summary>
+    /// <see cref="WorkHeight"/> of a building outside any other one (<c>DAT_1416a1b84</c>, <c>AI::isWithinChoppingRange</c>, <b>Verified</b>).
+    /// </summary>
+    const float OutdoorWorkHeight = 45;
+
+    /// <summary>
+    /// The height limit of <paramref name="f"/>: <see cref="WorkHeight"/> in or on another building, <see cref="OutdoorWorkHeight"/> outside.
+    /// </summary>
+    static float WorkHeightOf(Fixture f) => f.Floor is null && !f.OnHome ? OutdoorWorkHeight : WorkHeight;
 
     /// <summary>
     /// How far (X/Z) the bed search looks: the original takes the beds of the character's town, or of the nearest town within this distance
@@ -2774,23 +2785,23 @@ public sealed partial class FixtureRegistry
 
     /// <summary>
     /// The level half of <c>AI::isWithinChoppingRange</c> for a cage (<c>FUN_14059c6d0</c>, <b>Verified</b>: the same floor, or less than
-    /// <see cref="WorkHeight"/> apart). Engine stand-in for the floor number: <paramref name="at"/> is within <see cref="WorkHeight"/> of the floor
+    /// <see cref="WorkHeightOf"/> apart). Engine stand-in for the floor number: <paramref name="at"/> is within that height of the floor
     /// under the cage's use node nearest it (<see cref="FloorMarker"/>; its origin when no node has a floor), not of the cage's origin, which can
     /// stand 17 to 19 over that floor (rebirth's Storm House cages, <b>Observed</b>, #1383).
     /// </summary>
     public bool OnCageFloor(Fixture cage, Vector3 at, IWalkability walk)
     {
         float floor = FloorMarker(cage.Id, at, walk)?.Y ?? cage.Position.Y;
-        return MathF.Abs(at.Y - floor) < WorkHeight;
+        return MathF.Abs(at.Y - floor) < WorkHeightOf(cage);
     }
 
     /// <summary>
     /// Whether a character is at a bed or a storage container to use it (<c>isAtLocation</c> for a building, <c>AI::isWithinChoppingRange</c>
-    /// <c>FUN_14059c6d0</c>, <b>Verified</b>): within its reach (<see cref="InReach"/>) and less than <see cref="WorkHeight"/> above or below its
+    /// <c>FUN_14059c6d0</c>, <b>Verified</b>): within its reach (<see cref="InReach"/>) and less than <see cref="WorkHeightOf"/> above or below its
     /// origin.
     /// </summary>
     public static bool AtFixture(Fixture f, Vector3 character, bool moving) =>
-        InReach(f, character, moving) && MathF.Abs(character.Y - f.Position.Y) < WorkHeight;
+        InReach(f, character, moving) && MathF.Abs(character.Y - f.Position.Y) < WorkHeightOf(f);
 
     /// <summary>
     /// The flat half of <c>AI::isWithinChoppingRange</c> for furniture: the flat distance to its position below its <c>use range</c>, doubled while
@@ -2896,12 +2907,18 @@ public sealed partial class FixtureRegistry
     /// <summary>
     /// <see cref="AnyCage"/> over the carrier's <see cref="CageCandidates"/> when <paramref name="towns"/> is given, else over every cage.
     /// </summary>
-    internal bool AnyCageAmong(World world, CharacterCold carrier, Vector3 at, PopulationData? towns, Func<Fixture, bool>? skip)
+    internal bool AnyCageAmong(World world, CharacterCold carrier, Vector3 at, PopulationData? towns, Func<Fixture, bool>? skip) =>
+        AnyCageOf(world, carrier, CagesInReach(world, towns, carrier, at), towns is not null, skip);
+
+    /// <summary>
+    /// <see cref="AnyCage"/> over <paramref name="cages"/>, without those in the carrier's ignore map when <paramref name="ignores"/>.
+    /// </summary>
+    internal bool AnyCageOf(World world, CharacterCold carrier, IReadOnlyList<Fixture> cages, bool ignores, Func<Fixture, bool>? skip)
     {
         (string? Building, bool Closed) doors = default;
-        foreach (var f in CagesInReach(world, towns, carrier, at))
+        foreach (var f in cages)
         {
-            if (towns is not null && carrier.IsUnreachable(f.Id, world.Tick)) continue;
+            if (ignores && carrier.IsUnreachable(f.Id, world.Tick)) continue;
             if (Admits(world, carrier, f, occupied: false, skip, ref doors)) return true;
         }
 
