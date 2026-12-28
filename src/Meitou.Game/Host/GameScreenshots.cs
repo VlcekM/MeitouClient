@@ -1,4 +1,5 @@
 using System.Globalization;
+using Meitou.Data.Textures;
 
 namespace Meitou.Game.Host;
 
@@ -55,6 +56,61 @@ static class GameScreenshots
     /// in <paramref name="root"/> with <c>screens.cfg</c>'s <c>count</c> raised.
     /// </summary>
     public static string Next(string root) => PicturesFolder() is { } folder ? TimestampedPath(folder) : NextInInstall(root);
+
+    /// <summary>
+    /// Creates the parent folder of <paramref name="path"/> and writes RGBA8 <paramref name="pixels"/> as a PNG.
+    /// </summary>
+    public static void WritePng(string path, int width, int height, byte[] pixels)
+    {
+        var dir = Path.GetDirectoryName(Path.GetFullPath(path));
+        if (dir is not null) Directory.CreateDirectory(dir);
+        PngWriter.Write(path, width, height, pixels);
+    }
+
+    /// <summary>
+    /// Writes a screenshot using <paramref name="write"/> into <see cref="PicturesFolder"/>, falling back to <paramref name="root"/>'s
+    /// <c>_screens</c> folder when the OS pictures folder is missing or blocked (such as Windows Controlled folder access). Returns the saved path,
+    /// or null after logging when both locations fail (#4086).
+    /// </summary>
+    public static string? Save(string root, Action<string> write) => Save(root, write, PicturesFolder);
+
+    /// <summary>
+    /// <see cref="Save(string, Action{string})"/> with an injectable <paramref name="picturesFolder"/> lookup.
+    /// </summary>
+    internal static string? Save(string root, Action<string> write, Func<string?> picturesFolder)
+    {
+        if (picturesFolder() is { } folder)
+        {
+            string primary = TimestampedPath(folder);
+            if (TryWrite(primary, write, out var error)) return primary;
+
+            Console.WriteLine($"shot      failed to write {primary} ({error!.Message}); trying install folder");
+        }
+
+        string fallback = NextInInstall(root);
+        if (TryWrite(fallback, write, out var fallbackError)) return fallback;
+
+        Console.WriteLine($"shot      failed to write {fallback} ({fallbackError!.Message})");
+        return null;
+    }
+
+    /// <summary>
+    /// Runs <paramref name="write"/> for <paramref name="path"/>, capturing filesystem I/O and permission errors.
+    /// </summary>
+    static bool TryWrite(string path, Action<string> write, out Exception? error)
+    {
+        try
+        {
+            write(path);
+            error = null;
+            return true;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            error = ex;
+            return false;
+        }
+    }
 
     /// <summary>
     /// The fallback path in <paramref name="root"/>'s <c>_screens</c> folder; the count in <c>screens.cfg</c> is raised (as the original does).
