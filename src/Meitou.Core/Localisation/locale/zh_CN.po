@@ -17328,3 +17328,9 @@ msgstr "此文件将该类物体加入游戏。"
 
 msgid "This is the official Meitou Community Server"
 msgstr "这是 Meitou 官方社区服务器。"
+
+msgid "Check for updates"
+msgstr "检查更新"
+
+msgid "Launcher is up to date."
+msgstr "启动器已是最新版本。"

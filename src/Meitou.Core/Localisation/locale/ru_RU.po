@@ -16546,3 +16546,9 @@ msgstr "Файл, который добавляет в игру этот тип 
 
 msgid "This is the official Meitou Community Server"
 msgstr "Это официальный сервер сообщества Meitou."
+
+msgid "Check for updates"
+msgstr "Проверить обновления"
+
+msgid "Launcher is up to date."
+msgstr "Лаунчер обновлён до последней версии."

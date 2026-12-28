@@ -16530,3 +16530,9 @@ msgstr "이 종류의 오브젝트를 게임에 추가한 파일입니다."
 
 msgid "This is the official Meitou Community Server"
 msgstr "Meitou 공식 커뮤니티 서버입니다."
+
+msgid "Check for updates"
+msgstr "업데이트 확인"
+
+msgid "Launcher is up to date."
+msgstr "런처가 최신 상태입니다."

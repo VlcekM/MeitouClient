@@ -288,9 +288,7 @@ public sealed partial class MainWindow : Window
     void ShowBuiltTexts()
     {
         DataFolderText.Text = Tr("Meitou's settings, saves and caches: {1}", LauncherConfig.DataDirectory);
-        LauncherAbout.Text = Tr(_updater.IsInstalled
-            ? "Version {1} for {2}. Updates itself from GitHub."
-            : "Version {1} for {2}. Not installed by its Setup, so updates open the release page.", LauncherVersion, Releases.OwnChannel);
+        ShowLauncherAbout();
         if (_launcherUpdateVersion is { } version)
         {
             LauncherUpdateButton.Content = Tr(_updater.IsInstalled ? "Update to {1}" : "Get launcher {1}", version);
@@ -298,6 +296,14 @@ public sealed partial class MainWindow : Window
         }
         UpdateMetalBudgetHint();
     }
+
+    /// <summary>
+    /// The Settings row's version line for the running launcher.
+    /// </summary>
+    void ShowLauncherAbout() =>
+        LauncherAbout.Text = Tr(_updater.IsInstalled
+            ? "Version {1} for {2}. Updates itself from GitHub."
+            : "Version {1} for {2}. Not installed by its Setup, so updates open the release page.", LauncherVersion, Releases.OwnChannel);
 
     /// <summary>
     /// Sets a text block to <paramref name="text"/> translated, as an inline (a language pass then leaves it alone).
@@ -3459,7 +3465,7 @@ public sealed partial class MainWindow : Window
     /// <summary>
     /// At startup (updateLauncher) an installed launcher also applies its own update and restarts into it, unless turned off in Settings.
     /// </summary>
-    async Task RefreshReleasesAsync(bool updateLauncher = false)
+    async Task RefreshReleasesAsync(bool updateLauncher = false, bool reportUpToDate = false)
     {
         Status("Checking GitHub for releases...");
         var (list, problem) = await _releases.FetchAsync();
@@ -3467,7 +3473,9 @@ public sealed partial class MainWindow : Window
         ShowReleases();
         if (BenchmarkPage.IsVisible) BenchmarkPage.Shown();
         Status(problem ?? "");
-        await ShowLauncherUpdateAsync();   // after: its "Launcher … is available" line must not be cleared
+        bool checkedOk = await ShowLauncherUpdateAsync();   // after: its "Launcher … is available" line must not be cleared
+        if (reportUpToDate && problem is null && checkedOk && _launcherUpdateVersion is null)
+            Status("Launcher is up to date.");
         if (updateLauncher && _config.AutoUpdateLauncher && _updater.IsInstalled && LauncherUpdateButton.IsVisible)
             await UpdateLauncherAsync();
     }
@@ -3861,9 +3869,9 @@ public sealed partial class MainWindow : Window
 
     /// <summary>
     /// Installed by its Setup or AppImage: Velopack finds, downloads and applies the update. Run from anywhere else (a build, a copied
-    /// folder): the newest launcher-v* release's page.
+    /// folder): the newest launcher-v* release's page. Returns false when the update check throws.
     /// </summary>
-    async Task ShowLauncherUpdateAsync()
+    async Task<bool> ShowLauncherUpdateAsync()
     {
         string? version;
         if (_updater.IsInstalled)
@@ -3875,8 +3883,9 @@ public sealed partial class MainWindow : Window
             catch (Exception ex)
             {
                 LauncherAbout.Text = Tr("Version {1}. The update check failed: {2}", LauncherVersion, ex.Message);
-                return;
+                return false;
             }
+            ShowLauncherAbout();
             LauncherUpdateButton.Tag = null;
         }
         else
@@ -3894,6 +3903,23 @@ public sealed partial class MainWindow : Window
         string updateTip = _updater.IsInstalled ? "Download the new launcher and restart into it" : "Open the launcher's release page";
         ToolTip.SetTip(TitleLauncherUpdateButton, updateTip);
         if (version is not null) Status(Tr("Launcher {1} is available.", version));
+        return true;
+    }
+
+    /// <summary>
+    /// Manually checks GitHub for newer game and launcher releases from Settings.
+    /// </summary>
+    async void CheckUpdates_Click(object? sender, RoutedEventArgs e)
+    {
+        CheckUpdatesButton.IsEnabled = false;
+        try
+        {
+            await RefreshReleasesAsync(reportUpToDate: true);
+        }
+        finally
+        {
+            CheckUpdatesButton.IsEnabled = true;
+        }
     }
 
     /// <summary>
@@ -3966,7 +3992,7 @@ public sealed partial class MainWindow : Window
     /// </summary>
     async Task UpdateLauncherAsync()
     {
-        LauncherUpdateButton.IsEnabled = TitleLauncherUpdateButton.IsEnabled = false;
+        LauncherUpdateButton.IsEnabled = TitleLauncherUpdateButton.IsEnabled = CheckUpdatesButton.IsEnabled = false;
         try
         {
             StatusProgress.Value = 0;
@@ -3977,7 +4003,7 @@ public sealed partial class MainWindow : Window
         {
             StatusProgress.IsVisible = false;
             Status(Tr("Launcher update failed: {1}", ex.Message));
-            LauncherUpdateButton.IsEnabled = TitleLauncherUpdateButton.IsEnabled = true;
+            LauncherUpdateButton.IsEnabled = TitleLauncherUpdateButton.IsEnabled = CheckUpdatesButton.IsEnabled = true;
         }
     }
 

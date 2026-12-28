@@ -16539,3 +16539,9 @@ msgstr "Die Datei, die diesen Objekttyp zum Spiel hinzufügt."
 
 msgid "This is the official Meitou Community Server"
 msgstr "Dies ist der offizielle Community-Server von Meitou."
+
+msgid "Check for updates"
+msgstr "Nach Updates suchen"
+
+msgid "Launcher is up to date."
+msgstr "Der Launcher ist auf dem neuesten Stand."

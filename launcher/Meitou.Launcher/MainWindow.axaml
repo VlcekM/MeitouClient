@@ -735,7 +735,10 @@
                               <TextBlock Classes="name" Text="Launcher" />
                               <TextBlock x:Name="LauncherAbout" Classes="desc" />
                             </StackPanel>
-                            <Button Grid.Column="1" x:Name="LauncherUpdateButton" Classes="update" Click="LauncherUpdate_Click" IsVisible="False" />
+                            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                              <Button x:Name="CheckUpdatesButton" Content="Check for updates" Click="CheckUpdates_Click" />
+                              <Button x:Name="LauncherUpdateButton" Classes="update" Click="LauncherUpdate_Click" IsVisible="False" />
+                            </StackPanel>
                           </Grid>
                         </Border>
                         <Border Classes="row">
