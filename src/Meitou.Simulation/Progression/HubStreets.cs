@@ -10,7 +10,7 @@ namespace Meitou.Simulation.Progression;
 /// <summary>
 /// Furnishes the eastern terrace and extends the two returns from the old wall to the new outer gate.
 /// </summary>
-sealed class HubStreets(World world, TownSite site, TownSwaps swaps, List<TownBuilding> additions)
+sealed class HubStreets(World world, TownSite site, TownSwaps swaps, List<TownBuilding> additions, int selected)
 {
     #region Street furniture
 
@@ -22,35 +22,35 @@ sealed class HubStreets(World world, TownSite site, TownSwaps swaps, List<TownBu
     /// <summary>
     /// One cluster of street furniture per completed tier. Offsets leave the road and the shop approaches open.
     /// </summary>
-    internal void Furnish(int tier)
+    internal void Furnish()
     {
         Place("west-light", Torch, 713, -55);
         Place("watch-light", Torch, 995, -360);
         Place("watch-seat", Bench, 709, -137, 1.65f);
         Place("watch-tent", StallB, 779, 512, -1.2f);
         Place("watch-water", "12840-nodes_otto.mod", 801, 603);
-        if (tier < 2) return;
+        if (selected < 2) return;
 
         Place("yard-light", Torch, 1050, 332);
         Place("yard-dummy", "898-gamedata.base", 1135, 355, 0.3f);
         Place("yard-dummy-b", "898-gamedata.base", 1140, 305, -0.3f);
         Place("yard-bench", Bench, 1095, 335, 3.2f);
         Place("yard-tank", "12840-nodes_otto.mod", 1235, 170);
-        if (tier < 3) return;
+        if (selected < 3) return;
 
         Place("market-light", Torch, 1395, -5);
         Place("market-a", StallA, 1260, 76, 1.41f);
         Place("market-b", StallB, 1370, 79, 1.57f);
         Place("market-c", "5253-TwoStorey.mod", 1465, 77, 1.8f);
         Place("market-seat", Bench, 1530, -57, -1.3f);
-        if (tier < 4) return;
+        if (selected < 4) return;
 
         Place("clinic-light", Torch, 1595, 125);
         Place("clinic-shade", "18026-small_changes_otto.mod", 1637, 152, 1.7f);
         Place("clinic-bench", Bench, 1637, 155, -1.4f);
         Place("clinic-tank", "12840-nodes_otto.mod", 1554, 134);
         Place("clinic-light-b", Torch, 1580, -355);
-        if (tier < 5) return;
+        if (selected < 5) return;
 
         Place("east-light", Torch, 2060, 338);
         Place("east-tent", StallA, 1835, 366, -2.7f);
@@ -80,28 +80,31 @@ sealed class HubStreets(World world, TownSite site, TownSwaps swaps, List<TownBu
     static readonly int[] Front = [0, 1040, 1320, 1580, 1850, 2150];
 
     /// <summary>
-    /// Prefix of the temporary outer face, including its gate.
+    /// Street furniture, gates and walls in the selected layout. Public halls have numeric keys and are managed separately.
     /// </summary>
-    const string Outer = HubDistrict.Prefix + "front-";
+    readonly HashSet<string> _wanted = new(StringComparer.Ordinal);
 
     /// <summary>
-    /// The new movable face's key. Leave the old one up if the wall records are unavailable.
+    /// Remove only project structures outside the selected tier, including the previous outer face.
     /// </summary>
-    string? _face;
+    internal bool Retire(TownBuilding building)
+    {
+        if (!HubDistrict.IsPublic(building)) return false;
 
-    /// <summary>
-    /// Only remove the superseded front, never existing town walls or player buildings.
-    /// </summary>
-    internal bool Retire(TownBuilding building) => _face is not null && building.InstanceId.StartsWith(Outer, StringComparison.Ordinal)
-        && !building.InstanceId.StartsWith(_face, StringComparison.Ordinal);
+        string key = building.InstanceId;
+        if (int.TryParse(key.AsSpan(HubDistrict.Prefix.Length), out int tier)) return tier > selected;
+
+        return !_wanted.Contains(key);
+    }
 
     /// <summary>
     /// Use the same level IV pieces and snapped terrain profiles as player construction. Extend each side in stable sections.
     /// </summary>
-    internal void Enclose(ConstructionSystem construction, int tier)
+    internal void Enclose(ConstructionSystem construction)
     {
         if (construction.Data("2939-Walls2.mod") is not { } wall || construction.Data("2934-Walls2.mod") is not { } gate) return;
 
+        int tier = selected;
         var south = Gate("south", gate, 455, -582, Vector3.UnitX);
         var north = Gate("north", gate, 772, 690, -Vector3.UnitX);
         Run("sw", wall, construction, Point(221, -318), south.Start);
@@ -120,7 +123,6 @@ sealed class HubStreets(World world, TownSite site, TownSwaps swaps, List<TownBu
         }
 
         string face = "front-" + tier + "-";
-        _face = HubDistrict.Prefix + face;
         var east = Gate(face + "gate", gate, Front[tier], tier == 5 ? 19 : -104, Vector3.UnitZ);
         Run(face + "se", wall, construction, lower, east.Start);
         Run(face + "ne", wall, construction, east.End, upper);
@@ -190,6 +192,7 @@ sealed class HubStreets(World world, TownSite site, TownSwaps swaps, List<TownBu
     void Add(string key, string model, Vector3 at, Quaternion rotation)
     {
         string id = HubDistrict.Prefix + key;
+        _wanted.Add(id);
         if (_existing.Contains(id)) return;
 
         var zone = WorldLayout.ZoneOf(at.X, at.Z);

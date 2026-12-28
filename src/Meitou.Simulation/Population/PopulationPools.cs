@@ -885,6 +885,46 @@ public sealed partial class PopulationSystem
     internal IReadOnlyList<int> TownSquads(int siteIndex) => siteIndex >= 0 && siteIndex < _states.Length ? _states[siteIndex].Squads : [];
 
     /// <summary>
+    /// Stand down the overflow watch and staff whose civic building is being removed. Include saved platoons still waiting to load.
+    /// </summary>
+    internal void WithdrawResidents(World world, TownSite site, string watch, int tier)
+    {
+        var local = _states[site.Index].Squads;
+        foreach (var p in world.Platoons.All.ToArray())
+        {
+            if (p.Origin != site.Index || !p.Pinned || p.Wild) continue;
+            var home = p.State == PlatoonState.Loaded ? world.Squads.Find(p.SquadId)?.HomeBuilding : HomeOf(world, p, site);
+            if (!Retire(home, p.TemplateId)) continue;
+
+            local.Remove(p.SquadId);
+            Despawn(world, p);
+        }
+
+        foreach (int id in local.ToArray())
+        {
+            if (world.Squads.Find(id) is not { } squad || !Retire(squad.HomeBuilding, squad.TemplateId)) continue;
+
+            foreach (var member in squad.Members)
+            {
+                Trading.ItemsGone.Note(world, member);
+                RemoveMember(world, member);
+            }
+
+            world.Squads.Remove(id);
+            ForgetSquad(id);
+            local.Remove(id);
+        }
+
+        bool Retire(TownBuilding? home, string template)
+        {
+            if (home is null) return template == watch;
+
+            return Progression.HubDistrict.IsPublic(home)
+                && int.TryParse(home.InstanceId.AsSpan(Progression.HubDistrict.Prefix.Length), out int post) && post > tier;
+        }
+    }
+
+    /// <summary>
     /// Count a town's residents once, including pinned platoons restored from a save or a previous visit. Those can load after the town itself.
     /// </summary>
     internal int LivingResidents(World world, TownSite site, string template, string? home = null)

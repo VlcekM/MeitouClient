@@ -21,6 +21,11 @@ sealed class ProjectLedger
     public Dictionary<string, int> Paid { get; init; } = [];
 
     /// <summary>
+    /// Contributions and remaining build time parked while an administrator visits another tier.
+    /// </summary>
+    public Dictionary<int, ParkedBill> Parked { get; init; } = [];
+
+    /// <summary>
     /// Distinct participating factions across the project.
     /// </summary>
     public HashSet<string> Contributors { get; init; } = [];
@@ -117,3 +122,8 @@ sealed class Charter
     /// </summary>
     public bool Renew { get; set; }
 }
+
+/// <summary>
+/// A tier's suspended project balance and seconds left on a funded build.
+/// </summary>
+sealed record ParkedBill(Dictionary<string, int> Paid, long Remaining);

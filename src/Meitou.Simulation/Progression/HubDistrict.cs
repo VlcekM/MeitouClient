@@ -114,7 +114,7 @@ sealed class HubDistrict
     /// </summary>
     internal void Expand(World world, PopulationData data, TownSite site, ProjectLedger state)
     {
-        if (state.Tier is < 1 or > 5 || site.Replacement is not null || data.Swaps is not { } swaps) return;
+        if (state.Tier is < 0 or > 5 || site.Replacement is not null || data.Swaps is not { } swaps) return;
         float multiplier = site.Record.TownRadiusMult * (1 + state.Tier * 0.1f);
         if (_applied == state.Tier && site.Town.TownRadiusMult == multiplier) return;
 
@@ -122,12 +122,38 @@ sealed class HubDistrict
         var construction = world.SystemOf<ConstructionSystem>();
         construction?.RefreshTowns();
 
+        if (state.Tier < _applied) WithdrawPlots(world, site, construction, state);
+
         var buildings = LayPlots(world, site, swaps, construction, state);
-        var streets = new HubStreets(world, site, swaps, buildings);
-        streets.Furnish(state.Tier);
-        if (construction is not null) streets.Enclose(construction, state.Tier);
+        var streets = new HubStreets(world, site, swaps, buildings, state.Tier);
+        if (state.Tier > 0)
+        {
+            streets.Furnish();
+            if (construction is not null) streets.Enclose(construction);
+        }
         world.Fixtures.ExtendTown(world, data, site.Index, buildings, streets.Retire);
         _applied = state.Tier;
+    }
+
+    /// <summary>
+    /// Withdraw only vacant project homes still owned by the town. Keep occupied plots in the ledger to avoid rebuilding over them.
+    /// </summary>
+    void WithdrawPlots(World world, TownSite site, ConstructionSystem? construction, ProjectLedger state)
+    {
+        Array.Clear(_halls, state.Tier + 1, _halls.Length - state.Tier - 1);
+        if (construction is null) return;
+
+        int first = state.Tier * (HomesPerTier + 1);
+        foreach (int i in state.Plots.Where(i => i >= first && i < Plots.Length).ToArray())
+        {
+            var plot = Plots[i];
+            var at = site.Position + new Vector3(plot.X, 0, plot.Z);
+            var house = world.Buildings.All.FirstOrDefault(b => b.TownBuilt && b.TownSiteIndex == site.Index && b.Record == plot.Model
+                && ConstructionSystem.DistanceXz(b.Position, at) < 1);
+            if (house is not null && !construction.WithdrawHome(world, site, house)) continue;
+
+            state.Plots.Remove(i);
+        }
     }
 
     /// <summary>

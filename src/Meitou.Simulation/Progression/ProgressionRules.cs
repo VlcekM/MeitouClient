@@ -18,6 +18,11 @@ public sealed record ProgressionRules
     public bool Hub { get; init; } = true;
 
     /// <summary>
+    /// Allow administrators to change the Hub tier from F10 while restoration is active.
+    /// </summary>
+    public bool AdminHubTier { get; init; } = true;
+
+    /// <summary>
     /// Faction proofs, rentals and chat styling.
     /// </summary>
     public bool Titles { get; init; } = true;

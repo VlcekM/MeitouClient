@@ -1080,8 +1080,9 @@ public static class HubProtocol
     /// Version 152 adds the Clans progression seat view, command 309 and one server-selected chat style byte.
     /// Version 153 adds permanent title awards, two moderation requests and a third badge ID bit.
     /// Version 154 sends the active town radius multiplier in each published site.
+    /// Version 155 adds the admin Hub tier command and its server permission in the progression view.
     /// </summary>
-    public const int Version = 154;
+    public const int Version = 155;
 
     /// <summary>
     /// Refusal reason when the server has reached <see cref="Hub.HubSettings.MaxPlayers"/>.

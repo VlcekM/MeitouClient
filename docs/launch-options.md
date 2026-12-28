@@ -52,6 +52,7 @@ Parsed in `src/Meitou.Game/Host/GameOptions.cs` and `Program.cs`. Any flags not 
 | `--freeze-offline` | | off | Suspend offline factions' characters and bases, including in loaded zones. See [server rules](replication.md#server-rules). |
 | `--local-raid-spawns [on\|off]` | `on`, `off` | on in clans, off in co-op | [Spawn hostile raids outside player outposts after the countdown](replication.md#server-rules). |
 | `--clan-progression <on/off>` | switch value | `off` | [Clans progression](dedicated-server.md#clans-progression) master switch. |
+| `--admin-hub-tier <on/off>` | switch value | `on` | Allow admins to change the active Hub restoration tier from F10. |
 | `--hub-restoration <on/off>` | switch value | `on` | Allow Hub projects when progression is enabled. |
 | `--chat-titles <on/off>` | switch value | `on` | Allow faction badge rentals when progression is enabled. |
 | `--hub-costs <json>` | object | [tier bills](dedicated-server.md#clans-progression) | Replace selected bills. The flag replaces the file's entire `hubCosts` object. |

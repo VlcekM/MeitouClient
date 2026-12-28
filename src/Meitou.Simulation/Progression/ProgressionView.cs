@@ -1,6 +1,11 @@
 namespace Meitou.Simulation.Progression;
 
 /// <summary>
+/// An authenticated admin's requested Hub tier. A stale selection must not undo a concurrent upgrade.
+/// </summary>
+public sealed record DebugHubTier(int From, int To) : SimCommand;
+
+/// <summary>
 /// Server-defined actions in the two menus.
 /// </summary>
 public enum ProjectAction : byte
@@ -71,6 +76,11 @@ public readonly record struct BadgeTerms(long Inquisitor, long Noble, long Unbro
 public sealed record ProgressionView(bool Hub, bool Titles, int Tier, long Due, IReadOnlyList<ProjectCost> Costs,
     int Badge, int Leased, int Ink, BadgeTerms Terms, bool Renew, bool Pure, bool Cpu, int Donations, bool Noble, bool Defended, int Contributors)
 {
+    /// <summary>
+    /// Whether the server offers the F10 tier control to administrators.
+    /// </summary>
+    public bool AdminHubTier { get; init; }
+
     /// <summary>
     /// Permanent awards for the viewer's server identity.
     /// </summary>

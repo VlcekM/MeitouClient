@@ -54,6 +54,11 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
     SiteState[] _states;
 
     /// <summary>
+    /// Apply the last admin selection in the slow world, where withdrawing residents is safe.
+    /// </summary>
+    Progression.DebugHubTier? _hubTier;
+
+    /// <summary>
     /// The zones the towns are centred in (a town is made when its zone is active).
     /// </summary>
     readonly HashSet<ZoneCoordinate> _centres;
@@ -495,6 +500,7 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
             else if (c is DebugResetPopulation) _resetAsked = true;
             else if (SessionCommands.Is(c)) SessionCommands.Apply(world, this, _data, c);
             else if (c is ClanCommand clan) ClanMembership.Apply(world, _data, clan);
+            else if (c is Progression.DebugHubTier tier) _hubTier = tier;
             else if (c is Progression.ProjectOrder project) world.Projects.Apply(world, this, project);
             else if (c is Trading.ExchangeCommand trade) world.Players.Exchange.Apply(world, _data, trade);
             else if (c is Trading.ShopOrderCommand shopOrder) world.Players.Exchange.ApplyOrder(world, _data, shopOrder);
@@ -702,6 +708,11 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
 
         if (_resetAsked) ResetPopulation(world);
         _resetAsked = false;
+        if (_hubTier is { } tier)
+        {
+            _hubTier = null;
+            world.Projects.SetTier(world, this, tier);
+        }
 
         MeetFactions(world);
         TopUpNest(world);

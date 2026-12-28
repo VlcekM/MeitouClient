@@ -77,6 +77,65 @@ sealed class HubWorks
     }
 
     /// <summary>
+    /// Visit another tier without spending the town's donations. Rebuild only the affected part of the district.
+    /// </summary>
+    internal bool SetTier(World world, PopulationSystem population, ProjectLedger state, int tier, long now)
+    {
+        if (_site is null || !Available || population.Data.Swaps is null) return false;
+
+        if (state.Paid.Count > 0 || state.Due > 0)
+            state.Parked[state.Tier] = new(new(state.Paid), state.Due > 0 ? Math.Max(1, state.Due - now) : 0);
+
+        if (tier < state.Tier)
+        {
+            population.WithdrawResidents(world, _site, Watch, tier);
+            WithdrawRepairs(world, state, _site, tier);
+        }
+
+        ChangeBill(world, state, tier, now);
+        _staffed = 0;
+        _district.Expand(world, population.Data, _site, state);
+        return true;
+    }
+
+    /// <summary>
+    /// Return to the destination tier's own bill, whether reached through F10 or normal funding.
+    /// </summary>
+    void ChangeBill(World world, ProjectLedger state, int tier, long now)
+    {
+        state.Tier = tier;
+        state.Paid.Clear();
+        state.Due = 0;
+        Costs = [];
+        if (state.Parked.Remove(tier, out var bill))
+        {
+            foreach (var (id, amount) in bill.Paid) state.Paid[id] = amount;
+            if (bill.Remaining > 0) state.Due = now + bill.Remaining;
+        }
+
+        world.PostAll(Loc.Tr("The Hub has reached tier {1}.", tier));
+    }
+
+    /// <summary>
+    /// Vanilla ruins repaired alongside the new plots.
+    /// </summary>
+    static int Repairs(int tier) => tier switch { 2 or 3 => 2, 4 => 5, 5 => 7, _ => 0 };
+
+    /// <summary>
+    /// Undo only surplus repairs on empty, unclaimed ruins.
+    /// </summary>
+    static void WithdrawRepairs(World world, ProjectLedger state, TownSite site, int tier)
+    {
+        foreach (var key in state.Homes.Reverse().ToArray())
+        {
+            if (state.Homes.Count <= Repairs(tier)) break;
+            if (world.Fixtures.OwnedByHuman(world, key) || world.Fixtures.HasContents(key)) continue;
+            if (!site.Buildings.Any(b => b.Key == key && b.CanHouse && !b.IsShop && !b.IsBar)) continue;
+            if (world.Fixtures.SetRuined(world, key, true)) state.Homes.Remove(key);
+        }
+    }
+
+    /// <summary>
     /// Advance the funded bill and reconcile active NPCs only when their town is loaded.
     /// </summary>
     internal void Step(World world, PopulationSystem population, ProjectLedger state, ProgressionRules rules, long now)
@@ -86,11 +145,7 @@ sealed class HubWorks
 
         if (state.Due > 0 && state.Due <= now && state.Tier < 5)
         {
-            state.Tier++;
-            world.PostAll(Loc.Tr("The Hub has reached tier {1}.", state.Tier));
-            state.Due = 0;
-            state.Paid.Clear();
-            Costs = [];
+            ChangeBill(world, state, state.Tier + 1, now);
         }
 
         if (Costs.Length == 0 && state.Tier < 5)
@@ -127,7 +182,7 @@ sealed class HubWorks
     /// </summary>
     static void RestoreHomes(World world, PopulationSystem population, ProjectLedger state, TownSite site)
     {
-        int target = state.Tier switch { 2 or 3 => 2, 4 => 5, 5 => 7, _ => 0 };
+        int target = Repairs(state.Tier);
         if (state.Homes.Count >= target) return;
 
         foreach (var b in site.Buildings)

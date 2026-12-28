@@ -538,8 +538,6 @@ public sealed partial class FixtureRegistry
     /// </summary>
     internal void ExtendTown(World world, PopulationData data, int site, List<TownBuilding> buildings, Predicate<TownBuilding> retire)
     {
-        if (buildings.Count == 0) return;
-
         var was = data.StockOf(site);
         var now = was with { Standing = [.. was.Standing.Where(b => !retire(b)), .. buildings] };
         TakeStock(world, data, site, was, now, static _ => false);

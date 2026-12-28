@@ -106,6 +106,18 @@ sealed class ClanProjects
     }
 
     /// <summary>
+    /// The debug command gate checks the admin connection. Recheck server policy and the current tier here.
+    /// </summary>
+    internal void SetTier(World world, PopulationSystem population, DebugHubTier order)
+    {
+        if (Rules(world) is not { Hub: true, AdminHubTier: true } || _state is not { } state) return;
+        if (order.To is < 0 or > 5 || order.From != state.Tier || order.To == state.Tier) return;
+
+        long now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+        if (_works.SetTier(world, population, state, order.To, now)) Maintain(world, now);
+    }
+
+    /// <summary>
     /// Commands are executed serially in the population input phase.
     /// </summary>
     internal void Apply(World world, PopulationSystem population, ProjectOrder order)
@@ -153,7 +165,11 @@ sealed class ClanProjects
             bool shown = member is { Hidden: false, Badge: > 0 } && (member.Badge != 1 || pure);
             seat.Projects = new(hub && _works.Available, titles, state.Tier, state.Due, hub ? _works.Costs : [],
                 shown ? member!.Badge : 0, member?.Badge ?? 0, member?.Ink ?? 0, member?.Terms ?? default, member?.Renew ?? false, pure, member?.Cpu ?? false,
-                member?.Donations ?? 0, member?.Noble ?? false, member?.Defended ?? false, state.Contributors.Count) { Awards = awards };
+                member?.Donations ?? 0, member?.Noble ?? false, member?.Defended ?? false, state.Contributors.Count)
+            {
+                Awards = awards,
+                AdminHubTier = hub && rules!.AdminHubTier && _works.Available,
+            };
         }
 
         _previous = now;

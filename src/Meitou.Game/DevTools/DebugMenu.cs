@@ -16,6 +16,7 @@ using Meitou.Simulation;
 using Meitou.Simulation.Bodies;
 using Meitou.Simulation.Dialogue;
 using Meitou.Simulation.Editing;
+using Meitou.Simulation.Progression;
 using EngineKey = Meitou.Game.Host.Input.Key;
 
 using Meitou.Game.Host;
@@ -331,7 +332,8 @@ sealed class DebugMenu(GameHost host)
     /// Whether a server admin's menu offers <paramref name="tool"/>: a <see cref="DebugTool.ServerAdmin"/> one, a
     /// <see cref="DebugTool.LoggedInOnly"/> one not to the host's connection.
     /// </summary>
-    bool OffersServerTool(DebugTool tool) => tool.ServerAdmin && (!tool.LoggedInOnly || host.Replica is { IsHost: false });
+    bool OffersServerTool(DebugTool tool) =>
+        tool.ServerAdmin && tool.Offered?.Invoke() != false && (!tool.LoggedInOnly || host.Replica is { IsHost: false });
 
     /// <summary>
     /// Asks the server to take the admin's flag from this connection; once it answers, F10 shows the login again, which says so.
@@ -626,6 +628,17 @@ sealed class DebugMenu(GameHost host)
     };
 
     /// <summary>
+    /// Left and Right cycle between the original town and the five completed tiers.
+    /// </summary>
+    void StepHub(int delta)
+    {
+        if (!host.Session.MayCheat || host.Player.Viewer.Projects is not { AdminHubTier: true } view) return;
+
+        int next = (view.Tier + delta + 6) % 6;
+        host.Session.Enqueue(new DebugHubTier(view.Tier, next) { Tick = host.Session.CommandTick });
+    }
+
+    /// <summary>
     /// Admin-only seasonal vehicle management. The world independently validates the pilot and calendar.
     /// </summary>
     void SetSleigh(bool spawn)
@@ -658,6 +671,8 @@ sealed class DebugMenu(GameHost host)
         new("Tools", "Action log (log_actions.txt)", "", () => host.ActionLogs.Scope.ToString().ToLowerInvariant(), host.ActionLogs.Cycle),
         new("Tools", "Teleport on map...", "", () => OnOff(host.Player.WorldMap.MapPickSticky), ToggleMapTeleport) { IsSwitch = true },
         new("Tools", "Rebuild navmesh zone", "", () => "", RebuildNavZone),
+        new("Tools", "/hub " + Loc.Tr("Tier"), "0-5", () => host.Player.Viewer.Projects?.Tier.ToString() ?? "", () => StepHub(1))
+            { ServerAdmin = true, Offered = () => host.Session.MayCheat && host.Player.Viewer.Projects?.AdminHubTier == true, Step = StepHub },
         new("Tools", "Log out of admin", "", () => "", LogOutAdmin) { ServerAdmin = true, LoggedInOnly = true },
         new("Tools", "Blue admin name in chat", "", () => OnOff(host.Replica?.BlueAdminName == true), ToggleAdminColour)
             { ServerAdmin = true, LoggedInOnly = true, IsSwitch = true },

@@ -1185,6 +1185,7 @@ sealed class GameOptions
           --local-raid-spawns [on|off]  Spawn raids outside player outposts after the countdown (default on in clans only).
           --clan-progression <on|off>  Enable Clans progression (default off).
           --hub-restoration <on|off>  Enable Hub projects under Clans progression (default on).
+          --admin-hub-tier <on|off>  Allow admins to change the Hub tier in F10 (default on).
           --chat-titles <on|off>  Enable rented chat badges under Clans progression (default on).
           --hub-costs <json>  Replacement tier bills keyed by tier number then item ID or cats.
           --raid-scaling <outposts|tier|off>  Clans: scale raid size by outpost count (default), by target tier or leave it unchanged.
@@ -1642,6 +1643,9 @@ sealed class GameOptions
                 break;
             case "--hub-restoration":
                 g.Progression = g.Progression with { Hub = ParseOnOff(Next(), a) };
+                break;
+            case "--admin-hub-tier":
+                g.Progression = g.Progression with { AdminHubTier = ParseOnOff(Next(), a) };
                 break;
             case "--chat-titles":
                 g.Progression = g.Progression with { Titles = ParseOnOff(Next(), a) };

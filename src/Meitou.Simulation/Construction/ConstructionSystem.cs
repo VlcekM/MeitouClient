@@ -752,6 +752,19 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
     }
 
     /// <summary>
+    /// Preserve homes with a clan owner, contents or attached improvements when an administrator lowers the Hub tier.
+    /// </summary>
+    internal bool WithdrawHome(World world, TownSite site, BuildSite house)
+    {
+        if (_data is null || house.Owner != _data.FactionOfSite(site.Index) || world.Players.IsPlayed(house.Owner)) return false;
+        if (world.Fixtures.HasContents(house.Id) || world.Buildings.All.Any(b => b.Container == house.Id)) return false;
+
+        Remove(world, house);
+        world.Buildings.Touch();
+        return true;
+    }
+
+    /// <summary>
     /// A completed, purchasable town house. An adjacent settlement cannot receive a project house.
     /// </summary>
     internal bool AddTownHome(World world, TownSite site, PlannedBuilding plan)
