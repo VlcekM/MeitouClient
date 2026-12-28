@@ -84,6 +84,16 @@ public sealed class WorldTexture
     internal string? Path;
 
     /// <summary>
+    /// Separate material maps after the worker has measured them. Reused for all subsequent level changes.
+    /// </summary>
+    internal PbrTexturePack? Pack;
+
+    /// <summary>
+    /// The first job for a generated mask reads its headers, before asking the guard for the measured image.
+    /// </summary>
+    internal bool NeedsPackHeaders => Pack is null && PbrTexturePack.IsPackKey(Path);
+
+    /// <summary>
     /// When something last read <see cref="Key"/>, <see cref="Environment.TickCount64"/>.
     /// </summary>
     internal long LastUsed;
@@ -94,7 +104,7 @@ public sealed class WorldTexture
     internal long Bytes;
 
     /// <summary>
-    /// The file size counted as in flight while the texture loads (<see cref="WorldTextureCache.MayStart"/>), 0 when not counted.
+    /// Bytes reserved while the texture loads (<see cref="WorldTextureCache.MayStart"/>), 0 when not counted.
     /// </summary>
     internal long InFlight;
 
@@ -368,7 +378,7 @@ public sealed unsafe class WorldTextureCache : IDisposable
         this._gpu = gpu;
         this._assets = assets;
         _allocationName = name;
-        _governor = new MipGovernor(this, assets);
+        _governor = new MipGovernor(this);
     }
 
     /// <summary>
@@ -659,7 +669,7 @@ public sealed unsafe class WorldTextureCache : IDisposable
     #region Lookup
 
     /// <summary>
-    /// The file sizes counted as in flight across the loading textures (<see cref="WorldTexture.InFlight"/>), for the guard's room.
+    /// The bytes counted as in flight across the loading textures (<see cref="WorldTexture.InFlight"/>), for the guard's room.
     /// </summary>
     long _inFlight;
 
@@ -753,31 +763,27 @@ public sealed unsafe class WorldTextureCache : IDisposable
     }
 
     /// <summary>
-    /// Whether the guard lets another image of this resident texture be made now: not under pressure, and the file's size (the image is no larger)
-    /// fits the room left (<see cref="VramGuard.Allows(ulong, ulong)"/>; for a <paramref name="sharper"/> one, <see cref="VramGuard.AllowsSharper"/>).
+    /// Whether another image fits the room left under the guard, using the requested mip chain for a generated mask.
     /// </summary>
-    internal bool MayStart(WorldTexture t, bool sharper = false) => MayStart(t, out _, wanted: false, sharper);
+    internal bool MayStart(WorldTexture t, bool sharper = false, int targetDrop = -1) =>
+        MayStart(t, out _, wanted: false, sharper, targetDrop);
 
     /// <summary>
-    /// <see cref="MayStart(WorldTexture, bool)"/> for a texture something reads now: refused the whole image, it may still load <paramref name="lean"/>
+    /// An image something reads now can still load <paramref name="lean"/> if the guard refuses its requested levels
     /// (top side at most <see cref="LeanSize"/>) while that fits under the guard's <see cref="VramGuard.AllowsLean"/>, so what is drawn is never left
     /// without one.
     /// </summary>
-    bool MayStart(WorldTexture t, out bool lean, bool wanted = true, bool sharper = false)
+    bool MayStart(WorldTexture t, out bool lean, bool wanted = true, bool sharper = false, int targetDrop = -1)
     {
         lean = false;
         if (Guard is not { } guard) return true;
+
+        // A separate-map set first reads only headers. Its second trip here reserves the image before decoding any pixels.
+        if (t.NeedsPackHeaders) return true;
+
         if (guard.Streaming)
         {
-            long bytes;
-            try
-            {
-                bytes = PbrTexturePack.IsPackKey(t.Path!) ? PbrTexturePack.EstimateBytes(t.Path!) : new FileInfo(t.Path!).Length;
-            }
-            catch (IOException)
-            {
-                bytes = 4 << 20;
-            }
+            long bytes = EstimateBytes(t, targetDrop);
 
             // What is loading is not in the guard's sample yet (the image is made when its decode lands): it counts against the room too.
             if (sharper ? guard.AllowsSharper((ulong)bytes, (ulong)_inFlight) : guard.Allows((ulong)bytes, (ulong)_inFlight))
@@ -789,6 +795,29 @@ public sealed unsafe class WorldTextureCache : IDisposable
         if (!wanted || t.KeepAllMips || !guard.AllowsLean((ulong)LeanBytes, (ulong)_inFlight)) return false;
         (t.InFlight, _inFlight, lean) = (LeanBytes, _inFlight + LeanBytes, true);
         return true;
+    }
+
+    /// <summary>
+    /// A generated ORM uses RGBA8 even for a single BC4 or PNG source. Its allocation includes every level down to 1x1.
+    /// </summary>
+    long EstimateBytes(WorldTexture t, int targetDrop)
+    {
+        if (t.Pack is { } pack)
+        {
+            int quality = QualityDrop(t, TextureQuality.LevelOf(Category));
+            int drop = Request(t, quality, false, targetDrop).Drop(pack.Width, pack.Height);
+            var (width, height) = pack.SizeAt(drop);
+            return ChainBytes(InternalFormat.Rgba8, width, height, FullChain(width, height));
+        }
+
+        try
+        {
+            return new FileInfo(t.Path!).Length;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            return 4 << 20;
+        }
     }
 
     /// <summary>
@@ -841,63 +870,86 @@ public sealed unsafe class WorldTextureCache : IDisposable
     public bool Urgent { get; set; }
 
     /// <summary>
+    /// The generated ORM has a full mip chain and follows the quality rule of a normal ORM DDS, regardless of its source extensions.
+    /// </summary>
+    internal int QualityDrop(WorldTexture t, int level)
+    {
+        if (t.Pack is { } pack)
+        {
+            int levels = FullChain(pack.Width, pack.Height);
+            return Math.Min(TextureQuality.LevelsToDrop("orm.dds", "General", level), levels - 1);
+        }
+
+        if (t.NeedsPackHeaders) return 0;
+        return TextureQuality.LevelsToDrop(Path.GetFileName(t.Path!), _assets.Configured.GroupOfFile(t.Path!), level);
+    }
+
+    /// <summary>
+    /// Captures the same texture quality and camera inputs for the VRAM reservation and the worker.
+    /// </summary>
+    MipRequest Request(WorldTexture t, int quality, bool lean, int targetDrop) =>
+        new(quality, t.KeepAllMips ? float.PositiveInfinity : t.Need, Mips.Enabled, Mips.PixelsPerDistance, Mips.Bias, Mips.Extra,
+            lean ? LeanSize : 0, Mips.Compact, targetDrop);
+
+    /// <summary>
     /// Starts loading <paramref name="t"/>: adopts a shared image of the same file when one fits, else decodes it on a streaming thread (<paramref
     /// name="replacing"/>: as a replacement while the old image is drawn; <paramref name="lean"/>: at most <see cref="LeanSize"/>).
     /// </summary>
     internal void Start(WorldTexture t, bool replacing = false, bool lean = false, int targetDrop = -1)
     {
-        string path = t.Path!, name = t.Name;
-
-        // The levels dropped on top of the quality setting's are decided on the worker once the file's size is known, from what the owner says
-        // about how near the texture is used now.
-        int level = TextureQuality.LevelOf(Category);
-        int quality = TextureQuality.LevelsToDrop(Path.GetFileName(path), _assets.Configured.GroupOfFile(path), Category);
-        t.QualityDrop = quality;
-        t.QualityLevel = level;
-        float need = t.KeepAllMips ? float.PositiveInfinity : t.Need;
+        t.QualityLevel = TextureQuality.LevelOf(Category);
+        t.QualityDrop = QualityDrop(t, t.QualityLevel);
+        var request = Request(t, t.QualityDrop, lean, targetDrop);
         t.Lean = false;   // an image taken from another cache is not lean
-        if (!replacing && Shared(t, need, exact: false, targetDrop) is { } shared)
+        if (!t.NeedsPackHeaders && !replacing && Shared(t, request.Need, exact: false, targetDrop) is { } shared)
         {
             Adopt(t, shared);
             return;
         }
 
-        bool enabled = Mips.Enabled, compact = Mips.Compact;
-        float perDistance = Mips.PixelsPerDistance, bias = Mips.Bias;
-        int extra = Mips.Extra, leanSize = lean ? LeanSize : 0;
-        float cut = t.Cut;
         t.Lean = lean;
         if (replacing) t.Replacing = true;
         else t.State = WorldTexture.Residency.Loading;
-        Func<TextureData?> load = () =>
-        {
-            TextureData data;
-            try
-            {
-                data = Load(path, quality, need, enabled, perDistance, bias, extra, leanSize, cut, compact, targetDrop);
-            }
-            catch (Exception e) when (e is DdsFormatException or InvalidOperationException or IOException or ArgumentException
-                or InvalidDataException or UnauthorizedAccessException or OverflowException)
-            {
-                lock (Messages) Messages.Add($"texture {name}: {e.Message}");
-                return null;
-            }
 
-            // The image is made here too: a large one gets memory of its own (given back the moment it is unloaded, so it leaves no hole), and
-            // vkAllocateMemory takes from 0.3 ms to 50, which on the render thread would be a frame's.
-            try
-            {
-                data.Image = _gpu.CreateTextureOffThread(DescOf(path, data));
-            }
-            catch (VulkanException)
-            {
-                // no memory now: the render thread makes it (or fails) as it did
-            }
+        TextureData? LoadTexture() => Decode(t, request);
 
-            return data;
-        };
-        t.Pending = Urgent ? BackgroundWork.RunUrgent(load) : BackgroundWork.Run(load);
+        t.Pending = Urgent ? BackgroundWork.RunUrgent(LoadTexture) : BackgroundWork.Run(LoadTexture);
         _pending.Add(t);
+    }
+
+    /// <summary>
+    /// Measures separate maps or decodes the chosen levels. A missing or malformed source leaves the texture unavailable.
+    /// </summary>
+    TextureData? Decode(WorldTexture t, MipRequest request)
+    {
+        string path = t.Path!;
+        TextureData data;
+        try
+        {
+            if (t.NeedsPackHeaders) return new TextureData(null, null) { PreparedPack = new PbrTexturePack(path) };
+
+            data = t.Pack is { } pack
+                ? pack.LoadOrm(request.Drop(pack.Width, pack.Height))
+                : Load(path, request, t.Cut);
+        }
+        catch (Exception e) when (e is DdsFormatException or InvalidOperationException or IOException or ArgumentException
+            or InvalidDataException or UnauthorizedAccessException or OverflowException)
+        {
+            lock (Messages) Messages.Add($"texture {t.Name}: {e.Message}");
+            return null;
+        }
+
+        // A large image gets memory of its own, returned at unload. vkAllocateMemory takes from 0.3 ms to 50, which could cost a frame.
+        try
+        {
+            data.Image = _gpu.CreateTextureOffThread(DescOf(path, data));
+        }
+        catch (VulkanException)
+        {
+            // No memory now. The render thread retries at upload.
+        }
+
+        return data;
     }
 
     /// <summary>
@@ -1111,29 +1163,8 @@ public sealed unsafe class WorldTextureCache : IDisposable
             for (int i = 0; i < _pending.Count && found < 0; i++)
                 if (wait || _pending[i].Pending!.IsCompleted) found = i;
             if (found < 0 || (!wait && (started >= max || watch.Elapsed.TotalMilliseconds >= budgetMs))) break;
-            var t = _pending[found];
-            var data = t.Pending!.Result;
-            if (data is not null) QueueUpload(t, data);
-            else if (t.Replacing)
-            {
-                // the old image stays
-                if (t.Refine)
-                {
-                    t.Refine = false;
-                    _governor.Refining--;
-                }
-                t.Replacing = false;
-                t.CannotDrop = true;
-                Landed(t);
-            }
-            else
-            {
-                t.State = WorldTexture.Residency.Missing;
-                Landed(t);
-            }
 
-            t.Pending = null;
-            _pending.RemoveAt(found);
+            FinishPending(found);
             started++;
         }
         if (!wait)
@@ -1147,6 +1178,47 @@ public sealed unsafe class WorldTextureCache : IDisposable
             if (trim.Elapsed.TotalMilliseconds > 3)
                 SpikeLog.Note("slow texture trim", ms: trim.Elapsed.TotalMilliseconds);
         }
+    }
+
+    /// <summary>
+    /// A header result can now ask the guard for the measured allocation. A completed decode is uploaded, or its failure recorded.
+    /// </summary>
+    void FinishPending(int index)
+    {
+        var t = _pending[index];
+        var data = t.Pending!.Result;
+        t.Pending = null;
+        _pending.RemoveAt(index);
+
+        if (data?.PreparedPack is { } pack)
+        {
+            t.Pack = pack;
+            t.State = WorldTexture.Residency.Unloaded;
+            Reload(t);
+            return;
+        }
+
+        if (data is not null)
+        {
+            QueueUpload(t, data);
+            return;
+        }
+
+        if (t.Replacing)
+        {
+            // A failed replacement leaves the old image in use.
+            if (t.Refine)
+            {
+                t.Refine = false;
+                _governor.Refining--;
+            }
+
+            t.Replacing = false;
+            t.CannotDrop = true;
+        }
+        else t.State = WorldTexture.Residency.Missing;
+
+        Landed(t);
     }
 
     /// <summary>
@@ -1258,75 +1330,94 @@ public sealed unsafe class WorldTextureCache : IDisposable
     const int SlabBytes = 512 << 10;
 
     /// <summary>
+    /// Inputs held fixed while a texture loads. The same calculation selects stored DDS levels and the top level of a generated ORM.
+    /// </summary>
+    readonly record struct MipRequest(int Quality, float Need, bool Streaming, float PerDistance, float Bias, int Extra, int LeanSize,
+        bool Compact, int Target)
+    {
+        /// <summary>
+        /// The number of top levels to skip for the quality setting, camera footprint and memory pressure.
+        /// </summary>
+        public int Drop(int width, int height)
+        {
+            int streamed = Target >= 0 ? Target : MipStreaming.Drop(width, height, Need, Streaming, PerDistance, Bias, Extra, Compact);
+            int drop = Math.Max(Math.Max(Quality, streamed), LevelsAbove(width, height, LeanSize));
+            return Math.Min(drop, FullChain(width, height) - 1);
+        }
+    }
+
+    /// <summary>
     /// Reads and decodes the file at <paramref name="path"/>: DDS textures in BC1, BC2, BC3, BC4 or BC5 with a full mip chain go to the GPU as they
     /// are stored (BC4 through a swizzle that shows it as grey; BC5 with red into alpha and <c>Swizzled</c> set so normal decoding rebuilds Z instead
     /// of reading a zero blue channel as -1); the rest is decoded to RGBA8 on the CPU.
     /// </summary>
-    /// <param name="leanSize">0, or the largest top side to keep (a lean load under the guard's pressure).</param>
-    static TextureData Load(string path, int dropMips, float need, bool streaming, float perDistance, float bias, int extra, int leanSize = 0,
-        float cut = 0, bool compact = false, int targetDrop = -1)
+    static TextureData Load(string path, MipRequest request, float cut)
     {
-        if (PbrTexturePack.IsPackKey(path))
-            return new TextureData(PbrTexturePack.LoadOrm(path), null, Swizzled: false);
-
-        using var file = File.OpenHandle(Content.GameFiles.Resolve(path), FileMode.Open, FileAccess.Read, FileShare.Read, FileOptions.SequentialScan);
+        string resolved = Content.GameFiles.Resolve(path);
+        using var file = File.OpenHandle(resolved, FileMode.Open, FileAccess.Read, FileShare.Read, FileOptions.SequentialScan);
         Span<byte> magic = stackalloc byte[4];
-        if (RandomAccess.Read(file, magic, 0) == 4 && System.Buffers.Binary.BinaryPrimitives.ReadUInt32LittleEndian(magic) == DdsReader.Magic)
+        if (RandomAccess.Read(file, magic, 0) != 4 || System.Buffers.Binary.BinaryPrimitives.ReadUInt32LittleEndian(magic) != DdsReader.Magic)
         {
-            // GpuTexture quality: the game drops top mips as it loads (docs/formats/settings.md); mip streaming drops more where nothing near uses
-            // them. Only the mips that are kept are read: a dropped top level is three quarters of the file, and was read, held and thrown away
-            // (docs/renderer-native.md 8.14). The file's bytes are pooled (docs/engine.md, pooled buffers): an RGBA8 decode returns them here, a
-            // stored upload after its last step.
-            var dds = DdsReader.ReadKept(file, w => TextureQuality.DropTopMips(w, Math.Max(Math.Max(dropMips, targetDrop >= 0 ? targetDrop
-                : MipStreaming.Drop(w.Width, w.Height, need, streaming, perDistance, bias, extra, compact)),
-                LevelsAbove(w.Width, w.Height, leanSize))), out var whole, Data.BoundedBytePool.Streaming);
-            bool handedOver = false;
-            try
-            {
-                int dropped = whole.MipCount - dds.MipCount;
-                AlphaCover.Apply(path, dds, whole, cut);   // before anything reads the levels: a cut-out's mips keep its cover
-                bool droppable = TextureQuality.DropTopMips(whole, 1).MipCount < whole.MipCount;
-                if (CanUploadCompressed(dds))
-                {
-                    // BC5 stores only X and Y (no blue channel): map red into alpha and mark swizzled so decodeNormal rebuilds unit Z.
-                    bool bc5 = dds.Format == DdsFormat.Bc5;
-                    bool swizzled = bc5;
-                    if (!bc5)
-                    {
-                        // Only the level the swizzle test looks at is decoded on the CPU into a pooled buffer.
-                        int level = 0;
-                        for (int s = 0; s < dds.Surfaces.Count; s++)
-                        {
-                            if (dds.Surfaces[s].Width <= 256 && dds.Surfaces[s].Height <= 256)
-                            {
-                                level = s;
-                                break;
-                            }
-                        }
-                        swizzled = TestSwizzled(dds, level);
-                    }
-                    var viewSwizzle = dds.Format switch
-                    {
-                        DdsFormat.Bc4 => GpuSwizzle.RrrOne,
-                        DdsFormat.Bc5 => GpuSwizzle.RgZeroR,
-                        _ => default,
-                    };
-                    var compressed = new TextureData(null, dds, dropped, whole.Width, whole.Height, droppable, swizzled, viewSwizzle);
-                    handedOver = true;
-                    return compressed;
-                }
-                var loaded = TextureLoader.FromDds(dds) with { Source = null };
-                bool isBc5 = dds.Format == DdsFormat.Bc5;
-                return new TextureData(loaded, null, dropped, whole.Width, whole.Height, droppable,
-                    isBc5 || TextureData.ComputeSwizzled(loaded), isBc5 ? GpuSwizzle.RgZeroR : default);
-            }
-            finally
-            {
-                if (!handedOver) Data.BoundedBytePool.Streaming.Return(dds.Data);
-            }
+            var rgba = new LoadedTexture([TextureLoader.LoadImageFile(resolved)], null);
+            return new TextureData(rgba, null, Swizzled: TextureData.ComputeSwizzled(rgba));
         }
-        var rgba = new LoadedTexture([TextureLoader.LoadImageFile(Content.GameFiles.Resolve(path))], null);
-        return new TextureData(rgba, null, Swizzled: TextureData.ComputeSwizzled(rgba));
+
+        // The game drops top mips for quality (docs/formats/settings.md). Streaming can drop more. Reading only the kept mips skips
+        // three quarters of the file per dropped level (docs/renderer-native.md 8.14). Pooled bytes return here or after the last stored upload.
+        DdsFile Keep(DdsFile whole) => TextureQuality.DropTopMips(whole, request.Drop(whole.Width, whole.Height));
+        var dds = DdsReader.ReadKept(file, Keep, out var whole, Data.BoundedBytePool.Streaming);
+        bool handedOver = false;
+        try
+        {
+            int dropped = whole.MipCount - dds.MipCount;
+            AlphaCover.Apply(path, dds, whole, cut);   // before anything reads the levels: a cut-out's mips keep its cover
+            bool droppable = TextureQuality.DropTopMips(whole, 1).MipCount < whole.MipCount;
+            if (CanUploadCompressed(dds))
+            {
+                var compressed = StoredTexture(dds, whole, dropped, droppable);
+                handedOver = true;
+                return compressed;
+            }
+
+            var loaded = TextureLoader.FromDds(dds) with { Source = null };
+            bool bc5 = dds.Format == DdsFormat.Bc5;
+            return new TextureData(loaded, null, dropped, whole.Width, whole.Height, droppable,
+                bc5 || TextureData.ComputeSwizzled(loaded), bc5 ? GpuSwizzle.RgZeroR : default);
+        }
+        finally
+        {
+            if (!handedOver) Data.BoundedBytePool.Streaming.Return(dds.Data);
+        }
+    }
+
+    /// <summary>
+    /// BC5 stores only X and Y. Map red into alpha and mark it swizzled so decodeNormal rebuilds unit Z.
+    /// </summary>
+    static TextureData StoredTexture(DdsFile dds, DdsFile whole, int dropped, bool droppable)
+    {
+        bool swizzled = dds.Format == DdsFormat.Bc5;
+        if (!swizzled)
+        {
+            // Only the level the swizzle test looks at is decoded on the CPU into a pooled buffer.
+            int level = 0;
+            for (int s = 0; s < dds.Surfaces.Count; s++)
+            {
+                if (dds.Surfaces[s].Width > 256 || dds.Surfaces[s].Height > 256) continue;
+
+                level = s;
+                break;
+            }
+
+            swizzled = TestSwizzled(dds, level);
+        }
+
+        var viewSwizzle = dds.Format switch
+        {
+            DdsFormat.Bc4 => GpuSwizzle.RrrOne,
+            DdsFormat.Bc5 => GpuSwizzle.RgZeroR,
+            _ => default,
+        };
+        return new TextureData(null, dds, dropped, whole.Width, whole.Height, droppable, swizzled, viewSwizzle);
     }
 
     /// <summary>
@@ -1496,12 +1587,8 @@ public sealed unsafe class WorldTextureCache : IDisposable
         }
         _steps.Enqueue(() =>
         {
-            long bytes = tex.Levels.Sum(l => (long)l.Width * l.Height * 4);
-            if (generate)
-            {
-                GenerateMipmaps(_gpu, texture!);
-                bytes = bytes * 4 / 3;   // the full chain the blits made
-            }
+            if (generate) GenerateMipmaps(_gpu, texture!);
+            long bytes = ChainBytes(InternalFormat.Rgba8, top.Width, top.Height, chain);
             Publish(t, texture!, data, generate ? chain : uploaded, data.ViewSwizzle, bytes);
         });
     }
@@ -1566,7 +1653,9 @@ public sealed unsafe class WorldTextureCache : IDisposable
             t.Bytes = 0;
             if (t.State == WorldTexture.Residency.Resident) Swaps++;
         }
-        if (replaced && dropped == t.Dropped) t.CannotDrop = true;   // nothing changed: do not ask again
+
+        // A generated mask may stay at the same effective size after a quality change while the distance still limits it.
+        if (replaced && dropped == t.Dropped && t.Pack is null) t.CannotDrop = true;
         t.CannotDrop |= !droppable;
         if (t.Refine)
         {
@@ -1628,6 +1717,11 @@ public sealed unsafe class WorldTextureCache : IDisposable
 sealed record TextureData(LoadedTexture? Rgba, DdsFile? Compressed, int Dropped = 0, int FileWidth = 0, int FileHeight = 0, bool Droppable = false,
     bool Swizzled = false, GpuSwizzle ViewSwizzle = default)
 {
+    /// <summary>
+    /// Header-only result for a separate-map set, before any pixels or GPU image have been allocated.
+    /// </summary>
+    public PbrTexturePack? PreparedPack { get; init; }
+
     /// <summary>
     /// The image the worker made for it (<see cref="IGpuContext.CreateTextureOffThread"/>), until the upload takes it; null: made on the render
     /// thread.

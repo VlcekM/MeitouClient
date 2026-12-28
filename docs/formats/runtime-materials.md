@@ -115,7 +115,8 @@ descriptor (`PbrChannels` / `PbrMaterialMode`) without altering vanilla Kenshi m
        `*_mra` / `*_mrao` (`R` metallic, `G` roughness, `B` AO), `*_mewa` (`R` metallic, `G` emissive, `B` wildcard, `A` AO; diffuse alpha gloss).
      - **Separate unpacked maps**: `*_ao` / `*_occlusion`, `*_roughness` (or `*_gloss`), and `*_metallic` (plus `*_metalness` only when paired with
        another PBR map so vanilla Kenshi's standalone `*_metalness` files never trigger PBR) — packed asynchronously into one ORM texture on load by
-       `PbrTexturePack`.
+       `PbrTexturePack`. The cache budgets the generated RGBA8 mip chain and applies quality, streaming and memory-pressure limits.
+       Unreadable companion maps are reported as missing textures.
      - **Emissive (`*_emissive`, when paired with any PBR sidecar or non-wildcard manifest)**: full RGB emissive (`emissive.rgb * emissiveMult`,
        default `3.2`).
    - Vanilla `color map` stays untouched for Kenshi faction dyeing. On character bodies, head UVs (`v ∈ [-1, 0]`) use dedicated head ORM/emissive

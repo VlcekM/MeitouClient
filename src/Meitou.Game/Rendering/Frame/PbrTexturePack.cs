@@ -1,3 +1,4 @@
+using System.Buffers.Binary;
 using Meitou.Content;
 using Meitou.Data.Ogre;
 using Meitou.Data.Textures;
@@ -5,21 +6,25 @@ using Meitou.Data.Textures;
 namespace Meitou.Game.Rendering.Frame;
 
 /// <summary>
-/// Packs separate unpacked standard PBR textures (<c>*_ao</c>/<c>*_occlusion</c>, <c>*_roughness</c> or <c>*_gloss</c>, and
-/// <c>*_metallic</c>/<c>*_metalness</c>) into one RGBA8 ORM texture (<c>R</c> = AO, <c>G</c> = Roughness, <c>B</c> = Metallic, <c>A</c> = 255) on
-/// a <see cref="WorldTextureCache"/> worker thread so separate-map exports from Blender/Substance/PolyHaven share the exact same GPU ORM slot with
-/// zero extra shader binds or variants.
+/// A set of separate PBR maps that share one RGBA8 ORM texture. Workers read the headers first so the cache can reserve the output mip chain
+/// before allocating it, then decode one source at a time into the requested level.
 /// </summary>
-static class PbrTexturePack
+sealed class PbrTexturePack
 {
-    /// <summary>Synthetic cache-key prefix recognized by <see cref="WorldTextureCache"/>.</summary>
-    public const string Prefix = "meitou:pbr-pack|";
+    #region Cache keys
 
-    /// <summary>Whether <paramref name="name"/> is a packed separate-map PBR texture key.</summary>
+    /// <summary>
+    /// Synthetic cache-key prefix recognized by <see cref="WorldTextureCache"/>.
+    /// </summary>
+    const string Prefix = "meitou:pbr-pack|";
+
+    /// <summary>
+    /// Whether <paramref name="name"/> is a packed separate-map PBR texture key.
+    /// </summary>
     public static bool IsPackKey(string? name) => name is not null && name.StartsWith(Prefix, StringComparison.Ordinal);
 
     /// <summary>
-    /// Builds the cache/load key for a set of separate PBR maps (or returns <see cref="PbrSidecarSet.PackedPath"/> directly when already packed).
+    /// Builds the cache key for separate maps, returning a ready-made mask directly.
     /// </summary>
     public static string? KeyFor(PbrSidecarSet? set)
     {
@@ -30,86 +35,216 @@ static class PbrTexturePack
         return $"{Prefix}{set.AoPath ?? ""}|{set.RoughPath ?? ""}|{(set.RoughIsGloss ? "1" : "0")}|{set.MetalPath ?? ""}";
     }
 
-    /// <summary>Estimates file bytes of all constituent maps for <see cref="WorldTextureCache"/> VRAM guard accounting.</summary>
-    public static long EstimateBytes(string packKey)
-    {
-        var (ao, rough, _, metal) = Parse(packKey);
-        long total = 0;
-        if (ao is not null && File.Exists(ao)) total += new FileInfo(ao).Length;
-        if (rough is not null && File.Exists(rough)) total += new FileInfo(rough).Length;
-        if (metal is not null && File.Exists(metal)) total += new FileInfo(metal).Length;
-        return Math.Max(total, 64 * 1024);
-    }
+    #endregion
 
-    /// <summary>Decodes each present map on a worker thread and packs them into one RGBA8 ORM <see cref="LoadedTexture"/>.</summary>
-    public static LoadedTexture LoadOrm(string packKey)
-    {
-        var (aoPath, roughPath, roughIsGloss, metalPath) = Parse(packKey);
-        var aoImg = DecodeSingle(aoPath);
-        var roughImg = DecodeSingle(roughPath);
-        var metalImg = DecodeSingle(metalPath);
+    #region Source headers
 
-        int w = Math.Max(1, Math.Max(aoImg?.Width ?? 0, Math.Max(roughImg?.Width ?? 0, metalImg?.Width ?? 0)));
-        int h = Math.Max(1, Math.Max(aoImg?.Height ?? 0, Math.Max(roughImg?.Height ?? 0, metalImg?.Height ?? 0)));
-        var dst = new byte[w * h * 4];
+    /// <summary>
+    /// Maximum side of a generated 2D mask. The source and destination RGBA8 byte counts must also fit a managed array.
+    /// </summary>
+    const int MaxSide = 16384;
 
-        for (int y = 0; y < h; y++)
-        {
-            for (int x = 0; x < w; x++)
-            {
-                int o = (y * w + x) * 4;
-                dst[o] = aoImg is null ? (byte)255 : SampleRed(aoImg, x, y, w, h);
-                byte rVal = roughImg is null ? (byte)204 : SampleRed(roughImg, x, y, w, h);
-                dst[o + 1] = roughIsGloss && roughImg is not null ? (byte)(255 - rVal) : rVal;
-                dst[o + 2] = metalImg is null ? (byte)0 : SampleRed(metalImg, x, y, w, h);
-                dst[o + 3] = 255;
-            }
-        }
+    /// <summary>
+    /// A resolved source file and its DDS surface offsets when available.
+    /// </summary>
+    sealed record Source(string Path, DdsFile? Layout);
 
-        return new LoadedTexture([new RgbaImage(w, h, dst)], null);
-    }
+    /// <summary>
+    /// AO, roughness or gloss, and metallic in output channel order.
+    /// </summary>
+    readonly Source?[] _maps = new Source?[3];
 
-    /// <summary>Parses a <see cref="Prefix"/> key back into its three optional file paths and gloss flag.</summary>
-    static (string? Ao, string? Rough, bool RoughIsGloss, string? Metal) Parse(string key)
+    /// <summary>
+    /// A gloss map has to be inverted to give roughness.
+    /// </summary>
+    readonly bool _roughIsGloss;
+
+    /// <summary>
+    /// Largest source width before texture quality and streaming.
+    /// </summary>
+    public int Width { get; private set; }
+
+    /// <summary>
+    /// Largest source height before texture quality and streaming.
+    /// </summary>
+    public int Height { get; private set; }
+
+    /// <summary>
+    /// Reads the source dimensions without decoding pixels or reading complete files.
+    /// </summary>
+    public PbrTexturePack(string key)
     {
         string[] parts = key[Prefix.Length..].Split('|');
-        string? ao = parts.Length > 0 && parts[0].Length > 0 ? parts[0] : null;
-        string? rough = parts.Length > 1 && parts[1].Length > 0 ? parts[1] : null;
-        bool isGloss = parts.Length > 2 && parts[2] == "1";
-        string? metal = parts.Length > 3 && parts[3].Length > 0 ? parts[3] : null;
-        return (ao, rough, isGloss, metal);
+        if (parts.Length != 4) throw new InvalidDataException("Invalid PBR texture key.");
+
+        _maps[0] = ReadSource(parts[0]);
+        _maps[1] = ReadSource(parts[1]);
+        _roughIsGloss = parts[2] == "1";
+        _maps[2] = ReadSource(parts[3]);
+        if (Width == 0) throw new InvalidDataException("Empty PBR texture set.");
     }
 
-    /// <summary>Decodes one DDS, PNG or TGA file into RGBA8 level-0 pixels (null when absent).</summary>
-    static RgbaImage? DecodeSingle(string? path)
+    /// <summary>
+    /// DDS files are recognized by their magic, as in the regular world texture loader. PNG and TGA use the image decoder's header reader.
+    /// </summary>
+    Source? ReadSource(string name)
     {
-        if (path is null) return null;
-        string resolved = GameFiles.Resolve(path);
-        using var file = File.OpenHandle(resolved, FileMode.Open, FileAccess.Read, FileShare.Read, FileOptions.SequentialScan);
+        if (name.Length == 0) return null;
+
+        string path = GameFiles.Resolve(name);
+        using var file = File.OpenRead(path);
         Span<byte> magic = stackalloc byte[4];
-        if (RandomAccess.Read(file, magic, 0) == 4
-            && System.Buffers.Binary.BinaryPrimitives.ReadUInt32LittleEndian(magic) == DdsReader.Magic)
+        file.ReadExactly(magic);
+        DdsFile? layout = null;
+        int width, height;
+
+        if (BinaryPrimitives.ReadUInt32LittleEndian(magic) == DdsReader.Magic)
         {
-            var dds = DdsReader.ReadKept(file, static w => w, out _, Data.BoundedBytePool.Streaming);
-            try
-            {
-                var loaded = TextureLoader.FromDds(dds, allMips: false);
-                return loaded.Levels.Count > 0 ? loaded.Levels[0] : null;
-            }
-            finally
-            {
-                Data.BoundedBytePool.Streaming.Return(dds.Data);
-            }
+            layout = DdsReader.ReadLayout(file.SafeFileHandle);
+            if (layout.IsVolume || layout.IsCubemap || layout.ImageCount != 1)
+                throw new InvalidDataException("Expected a single 2D PBR texture.");
+
+            (width, height) = (layout.Width, layout.Height);
+        }
+        else
+        {
+            file.Position = 0;
+            var info = StbImageSharp.ImageInfo.FromStream(file) ?? throw new InvalidDataException("Invalid PBR image header.");
+            (width, height) = (info.Width, info.Height);
         }
 
-        return TextureLoader.LoadImageFile(resolved);
+        if (width is <= 0 or > MaxSide || height is <= 0 or > MaxSide)
+            throw new InvalidDataException($"Invalid PBR map dimensions {width}x{height}.");
+
+        Width = Math.Max(width, Width);
+        Height = Math.Max(height, Height);
+        return new Source(path, layout);
     }
 
-    /// <summary>Reads the red/greyscale channel of <paramref name="mip"/> at normalized pixel <c>(x/w, y/h)</c>.</summary>
-    static byte SampleRed(RgbaImage mip, int x, int y, int dstW, int dstH)
+    #endregion
+
+    #region Packing
+
+    /// <summary>
+    /// A 4K RGBA8 source alone takes 64 MiB. Keep large decodes to two workers, including PNG and TGA sources needed at lean quality.
+    /// The VRAM reservation bounds the destination, which can be much smaller than the source.
+    /// </summary>
+    static readonly SemaphoreSlim LargeDecodes = new(2, 2);
+
+    /// <summary>
+    /// The output size at the top level selected by the cache.
+    /// </summary>
+    public (int Width, int Height) SizeAt(int drop) => (Math.Max(1, Width >> drop), Math.Max(1, Height >> drop));
+
+    /// <summary>
+    /// Packs the requested level on a worker. Missing channels default to full AO, roughness 0.8 and no metal. Alpha is opaque.
+    /// </summary>
+    public TextureData LoadOrm(int drop)
     {
-        int sx = mip.Width == dstW ? x : (int)((long)x * mip.Width / dstW);
-        int sy = mip.Height == dstH ? y : (int)((long)y * mip.Height / dstH);
-        return mip.Pixels[(sy * mip.Width + sx) * 4];
+        if (Width * Height < 4096 * 4096) return Pack(drop);
+
+        LargeDecodes.Wait();
+        try
+        {
+            return Pack(drop);
+        }
+        finally
+        {
+            LargeDecodes.Release();
+        }
     }
+
+    /// <summary>
+    /// Fills one channel at a time so each source can be collected before the next decode.
+    /// </summary>
+    TextureData Pack(int drop)
+    {
+        var (w, h) = SizeAt(drop);
+        byte[] pixels = new byte[checked(w * h * 4)];
+        var destination = new RgbaImage(w, h, pixels);
+        for (int i = 0; i < pixels.Length; i += 4)
+        {
+            pixels[i] = 255;
+            pixels[i + 1] = 204;
+            pixels[i + 3] = 255;
+        }
+
+        for (int c = 0; c < _maps.Length; c++)
+        {
+            if (_maps[c] is { } source) CopyChannel(source, destination, c, c == 1 && _roughIsGloss);
+        }
+
+        var image = new LoadedTexture([destination], null);
+        return new TextureData(image, null, drop, Width, Height, Droppable: Width > 1 || Height > 1);
+    }
+
+    /// <summary>
+    /// Only one decoded source is live alongside the destination. A source may be smaller than the other two maps.
+    /// </summary>
+    static void CopyChannel(Source source, RgbaImage dst, int channel, bool invert)
+    {
+        var src = source.Layout is { } layout
+            ? ReadMip(source.Path, layout, dst.Width, dst.Height)
+            : TextureLoader.LoadImageFile(source.Path);
+
+        int offset = channel;
+        for (int y = 0; y < dst.Height; y++)
+        {
+            for (int x = 0; x < dst.Width; x++)
+            {
+                byte red = SampleRed(src, x, y, dst.Width, dst.Height);
+                dst.Pixels[offset] = invert ? (byte)(255 - red) : red;
+                offset += 4;
+            }
+        }
+    }
+
+    /// <summary>
+    /// Reads only the smallest stored DDS level that covers the destination, or the top level when already smaller.
+    /// </summary>
+    static RgbaImage ReadMip(string path, DdsFile layout, int width, int height)
+    {
+        var surface = layout.Surface(0, 0);
+        foreach (var level in layout.Surfaces)
+        {
+            if (level.Width < width || level.Height < height) break;
+            surface = level;
+        }
+
+        using var file = File.OpenRead(path);
+        file.Position = surface.Offset;
+        byte[] bytes = Data.BoundedBytePool.Streaming.Rent(surface.Length);
+        try
+        {
+            var data = bytes.AsSpan(0, surface.Length);
+            file.ReadExactly(data);
+            var image = new RgbaImage(surface.Width, surface.Height);
+            DdsDecoder.Decode(layout.Format, layout.Masks, data, surface.Width, surface.Height, image.Pixels);
+            return image;
+        }
+        finally
+        {
+            Data.BoundedBytePool.Streaming.Return(bytes);
+        }
+    }
+
+    /// <summary>
+    /// Takes the red or greyscale channel, averaging the covered texels when a source has no suitable stored mip.
+    /// </summary>
+    static byte SampleRed(RgbaImage src, int x, int y, int width, int height)
+    {
+        if (src.Width == width && src.Height == height) return src.Pixels[(y * width + x) * 4];
+
+        int x0 = x * src.Width / width, x1 = Math.Max(x0 + 1, (x + 1) * src.Width / width);
+        int y0 = y * src.Height / height, y1 = Math.Max(y0 + 1, (y + 1) * src.Height / height);
+        long sum = 0;
+        for (int row = y0; row < y1; row++)
+        {
+            for (int col = x0; col < x1; col++) sum += src.Pixels[(row * src.Width + col) * 4];
+        }
+
+        return (byte)(sum / ((y1 - y0) * (x1 - x0)));
+    }
+
+    #endregion
 }

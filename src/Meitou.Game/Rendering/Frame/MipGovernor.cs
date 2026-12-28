@@ -1,4 +1,3 @@
-using Meitou.Data.Ogre;
 using Meitou.Data.Textures;
 
 namespace Meitou.Game.Rendering.Frame;
@@ -7,7 +6,7 @@ namespace Meitou.Game.Rendering.Frame;
 /// A <see cref="WorldTextureCache"/>'s replacements: resident images reloaded with more top levels (something came near), fewer (nothing near needs
 /// them) or at a new texture quality, a few at a time, the old image drawn until the new one is in; and the counts of what it replaced.
 /// </summary>
-sealed class MipGovernor(WorldTextureCache cache, AssetLocator assets)
+sealed class MipGovernor(WorldTextureCache cache)
 {
     /// <summary>
     /// The <see cref="TextureQuality.Level"/> every resident image has been brought to (-1: not checked yet).
@@ -112,7 +111,7 @@ sealed class MipGovernor(WorldTextureCache cache, AssetLocator assets)
                 continue;
             }
 
-            int drop = TextureQuality.LevelsToDrop(Path.GetFileName(t.Path!), assets.Configured.GroupOfFile(t.Path!), level);
+            int drop = cache.QualityDrop(t, level);
             if (drop == t.QualityDrop || t.CannotDrop)
             {
                 t.QualityLevel = level;   // this file drops as many levels at the new setting (an _HI or _LO name, an exempt group)
@@ -280,7 +279,7 @@ sealed class MipGovernor(WorldTextureCache cache, AssetLocator assets)
     {
         t.TooFineSince = 0;
         if (pass.Pressure || pass.Replacing + pass.Refused >= MaxRefines || pass.Now < t.RefineAgainAt) return;
-        if (!cache.MayStart(t, sharper: true))
+        if (!cache.MayStart(t, sharper: true, targetDrop: target))
         {
             pass.Refused++;
             t.RefineAgainAt = pass.Now + RefusedWaitMs;
@@ -311,6 +310,7 @@ sealed class MipGovernor(WorldTextureCache cache, AssetLocator assets)
         }
 
         if (pass.Replacing >= pass.Coarsens) return;
+        if (t.Pack is not null && !cache.MayStart(t, targetDrop: target)) return;
 
         Coarsened++;
         cache.Start(t, replacing: true, targetDrop: target);
