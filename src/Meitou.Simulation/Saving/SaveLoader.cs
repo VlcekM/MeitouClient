@@ -1045,8 +1045,8 @@ public static class SaveLoader
     static bool IsBaseTown(TownSite site, string baseTown) => site.Record.Id == baseTown || site.Replacement?.Id == baseTown;
 
     /// <summary>
-    /// The platoon place a saved platoon's members' places belong to: its own, or for a guest moved while unloaded the place at its old town
-    /// (<see cref="SavedPlatoon.GuestAnchorKey"/>), so its members follow it to the host.
+    /// The platoon place a saved platoon's members' places belong to: its own, or for a guest moved, or a squad a code mod drafted that travelled,
+    /// while unloaded the place it left (<see cref="SavedPlatoon.GuestAnchorKey"/>), so its members follow it.
     /// </summary>
     static Vector2 AnchorOf(SavePlatoon platoon)
     {
@@ -1208,8 +1208,9 @@ public static class SaveLoader
 
     /// <summary>
     /// A wild platoon (docs/formats/save.md "Wild and nest platoons"): one whose <c>hometown</c> names a nest of the save is that nest's, one with no
-    /// home town and no placed <c>basetown</c> is homeless. Either becomes a stand-in at its saved place that never travels; the population binds it
-    /// to its nest or its sector, which make that much less of their own. False when it is neither (the caller notes it).
+    /// home town and no placed <c>basetown</c> is homeless. Either becomes a stand-in at its saved place that travels only for a code mod;
+    /// the population binds it to its nest or its sector, which make that much less of their own. One a code mod drafted brings its characters along
+    /// from where they left (<see cref="SavedPlatoon.GuestAnchorKey"/>). False when it is neither (the caller notes it).
     /// </summary>
     static bool LoadWildPlatoon(World world, SavePlatoon platoon, GameRecord templateRecord, PopulationData data, LoadedSave loaded,
         SavedPopulation context)
@@ -1237,8 +1238,18 @@ public static class SaveLoader
             return true;   // nothing to make: it stays in the save as it is
 
         var kind = nest is null ? WildKind.Sector : WildKind.Nest;
-        var anchor = new Vector2(platoon.Position.X, platoon.Position.Z);
-        if (context.MeitouWritten && hasCharacters && DivergedWildAnchor(platoon, anchor) is { } repaired) anchor = repaired;
+        var place = new Vector2(platoon.Position.X, platoon.Position.Z);
+        var anchor = AnchorOf(platoon);
+        if (platoon.Record.Vector3S.ContainsKey(SavedPlatoon.GuestAnchorKey))
+        {
+            // A version that does not know it leaves the key on a squad that has come back since, whose characters then stand at the platoon's place.
+            if (platoon.Characters.Count(c => Nearer(c.Position, place, anchor)) * 2 > platoon.Characters.Count)
+                anchor = place;
+        }
+        else if (context.MeitouWritten && hasCharacters && DivergedWildAnchor(platoon, place) is { } repaired)
+        {
+            place = anchor = repaired;
+        }
 
         var sp = new SavedPlatoon { Source = platoon, Pinned = false, Wild = kind, Nest = nest, Anchor = anchor };
         foreach (var sc in platoon.Characters) sp.Members.Add(new SavedMember { Source = sc });
@@ -1254,7 +1265,7 @@ public static class SaveLoader
             Faction = faction,
             Key = KeyOf(platoon),
             Size = Math.Max(platoon.CharCount, platoon.Characters.Count),
-            Position = anchor,
+            Position = place,
             State = PlatoonState.Unloaded,
             Package = package?.Id,
             Job = job,
@@ -1337,6 +1348,12 @@ public static class SaveLoader
 
         return -1;
     }
+
+    /// <summary>
+    /// Whether <paramref name="at"/> is nearer <paramref name="a"/> than <paramref name="b"/> on the ground plane.
+    /// </summary>
+    static bool Nearer(Vector3 at, Vector2 a, Vector2 b) =>
+        Vector2.DistanceSquared(new Vector2(at.X, at.Z), a) < Vector2.DistanceSquared(new Vector2(at.X, at.Z), b);
 
     /// <summary>
     /// Repairs a Meitou-written wild platoon whose saved PLATOON anchor diverged far from all of its living members (e.g. an escaped slave saved

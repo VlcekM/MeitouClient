@@ -1298,7 +1298,7 @@ Implemented (`PopulationRoaming.cs`):
   stands on the surface at terrain level there, not a ruin's upper floor or a wall's top over it, and in a building sunk into a hill on its lowest
   floor, not on the hill hidden in the room (#4187) (`WalkableSpots.Moved`, #731; engine choice), kept
   squads and a save's platoons alike. A town's
-  own or wild platoon, or one that did not move, keeps its characters' exact places. The original (**Verified**): the activation
+  own or wild platoon (but one a code mod drafted), or one that did not move, keeps its characters' exact places. The original (**Verified**): the activation
   (`FUN_1407ebdf0`) hands the active platoon the unloaded one's travel (its mover place +0x64 less +0x80, its place at the unload, which its
   constructor `FUN_1407ef040` sets once; disassembly) and its spawn place (the mover's); loading the characters (`FUN_140795b30`) makes each at its record's own place, whatever
   place the loader passes (`FUN_140581770` takes the record's), and moves each one of a kept platoon (`FUN_1407ec570`) by that travel
@@ -1306,7 +1306,7 @@ Implemented (`PopulationRoaming.cs`):
   others at the unload comes back as far from them (#1702); one inside walls goes to the spawn place (`FUN_1404ffad0`). A save writes an unloaded platoon's mover place (`FUN_140372ef0`) and its
   characters' records as they left (`FUN_14036bad0`), and the load makes the platoon at that saved place (`FUN_1407f85f0`): active with no travel when its
   zone is loaded or requested, it is the player's, or it is neither a campaign's nor kept, else unloaded from there (`FUN_1407ef4b0`), so only the travel after the load moves them. Meitou the same: `SaveCapture` writes a travelled stand-in's place and its
-  characters where they left.
+  characters where they left; a squad a code mod drafted, and a mod's guest, take theirs along (`meitou guest anchor`).
 - **Cost** (**Observed**, headless, a test save with 2000 extra travelling stand-ins, warm): the step 0.08-0.1 ms per look at 1 or 8 threads (too little
   work for the threads to pay), pools and fights 0.23-0.26 ms per look (fights run every 4th look), about 0.03 ms a tick in all; the save alone
   0.08-0.1 ms per look. Not measured in the viewer's bench harness, which does not run the population.
@@ -1384,7 +1384,7 @@ the player has one and stands in it; requests (victory/loss chains, ally help) c
   A drafted homeless squad leaves its sector only once the start goes, as a loaded platoon of
   its home town (a home-less one: the campaign's home, engine stand-in), written so in a save; released while loaded, it is a homeless squad of the
   loaded sector it stands in again. A cancelled start frees its platoons, the new ones included. Not drafted: a town's own squads (residents, bar
-  squads) and a save's homeless platoons. After the campaign a platoon is a roaming squad again, whose stand-in heads home off screen and whose loaded squad acts out its package:
+  squads), a save's homeless platoons and a squad a code mod drafted (`DraftSquad`, [modding](modding.md#registration-surface)). After the campaign a platoon is a roaming squad again, whose stand-in heads home off screen and whose loaded squad acts out its package:
   Meitou (`KeepRoamers`) with its people, Faithful under the normal despawn.
 - **Phases** off screen as the original (0.8 × radius arrival, 4 / 12 / 1 h, the 20 % rule, 3 h removal); the leader travels to the target
   and the others to it at the `travel speed unloaded` speeds (serial, outside the parallel movers). With `OffscreenFights` (Meitou) campaign

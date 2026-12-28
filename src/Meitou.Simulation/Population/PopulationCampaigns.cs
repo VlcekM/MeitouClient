@@ -1250,7 +1250,8 @@ public sealed partial class PopulationSystem : IStateHashed
     /// <summary>
     /// The <c>special leader</c>'s platoon, joined whatever it is doing; or the first template naming one leader, made near the faction's town
     /// nearest the target. With <see cref="World.CaptiveLeaderFix"/> (Meitou) a leader who is a prisoner is passed over; without, he leads from his
-    /// cage and the new squads are made round it, as in the original, which reads no state here (<c>FUN_1409c5040</c>, <b>Observed</b>).
+    /// cage and the new squads are made round it, as in the original, which reads no state here (<c>FUN_1409c5040</c>, <b>Observed</b>). One in a
+    /// squad a code mod drafted (<see cref="Platoon.ModDrafted"/>) is passed over too.
     /// </summary>
     void GatherLeader(World world, WarManager m, CampaignData c, CampaignInstance inst, Vector2 targetAt)
     {
@@ -1260,6 +1261,8 @@ public sealed partial class PopulationSystem : IStateHashed
 
             if (FindUniquePlatoon(world, leader) is { } p)
             {
+                if (p.ModDrafted) continue;   // the mod's, not the faction's
+
                 // Concurrent campaigns against different clans must not take each other's leader.
                 if (p.Campaign is { } other && WarManager.Scope(world, other.Enemy) != WarManager.Scope(world, inst.Enemy))
                     continue;
@@ -1350,7 +1353,7 @@ public sealed partial class PopulationSystem : IStateHashed
     /// <summary>
     /// A loaded platoon for a drafted homeless squad (<see cref="SquadPlatoon"/>), not yet linked or registered: homed at <paramref name="home"/>,
     /// its home town, or for a home-less one the campaign's (engine stand-in: ours needs a home should it leave the world, and is written with it,
-    /// <see cref="Saving.SaveCapture"/>), its package the one it runs.
+    /// <see cref="Saving.SaveCapture"/>), or none (-1) for a code mod's (<see cref="DraftSquad"/>); its package the one it runs.
     /// </summary>
     Platoon DraftedPlatoon(World world, Squad squad, int home)
     {
@@ -1371,17 +1374,120 @@ public sealed partial class PopulationSystem : IStateHashed
     {
         foreach (var p in _drafting)
         {
-            if (world.Squads.Find(p.SquadId) is not { } squad) continue;
-
-            ForgetSquad(squad.Id);
-            _outsideSince.Remove(squad.Id);
-            _homelessPatrols.Remove(squad.Id);
-            squad.PatrolPoint = null;
-            squad.PlatoonId = p.Id;
-            world.Platoons.Add(p);
+            if (world.Squads.Find(p.SquadId) is { } squad) Enlist(world, squad, p);
         }
 
         _drafting.Clear();
+    }
+
+    /// <summary>
+    /// A homeless squad leaves its sector and is linked to the platoon drafted for it (<see cref="DraftedPlatoon"/>), which is registered.
+    /// </summary>
+    void Enlist(World world, Squad squad, Platoon p)
+    {
+        ForgetSquad(squad.Id);
+        _outsideSince.Remove(squad.Id);
+        _homelessPatrols.Remove(squad.Id);
+        squad.PatrolPoint = null;
+        squad.PlatoonId = p.Id;
+        world.Platoons.Add(p);
+    }
+
+    /// <summary>
+    /// A code mod drafts the homeless squad <paramref name="member"/> is in (engine API, not in the original): it leaves its sector for a platoon
+    /// with no home, as a save's homeless squad has, its characters untouched; from then on it is kept off screen as a mod's spawn is
+    /// (<see cref="Platoon.ModSpawned"/>) and never put back in a sector. A save's homeless squad has its platoon already, which becomes the mod's.
+    /// Returns the platoon's id, again for a squad drafted before. Else -1, with nothing changed: a character not in the world, a squad that is not
+    /// a loaded sector's homeless one (a town's, a nest's, a roaming or campaign's platoon, members split off another squad) or is still being made,
+    /// one a mod may not take (<see cref="Draftable"/>), the parallel phase, and while the off-screen fights are settled. Serial phases only.
+    /// </summary>
+    public int DraftSquad(World world, CharacterId member)
+    {
+        if (_fighting || world.Characters.Phase == TablePhase.Parallel) return -1;
+        if (!world.Characters.TryResolveNext(member, out int slot) || world.Characters.Cold(slot) is not { } cold) return -1;
+        if (world.Squads.Find(cold.SquadId) is not { } squad) return -1;
+
+        var own = world.Platoons.Find(squad.PlatoonId);
+        if (own is { ModDrafted: true }) return own.Id;
+        if (!Draftable(world, squad, own)) return -1;
+
+        if (own is not null)
+        {
+            if (own is not { State: PlatoonState.Loaded, Saved.Wild: WildKind.Sector, Campaign: null, Origin: < 0, Pinned: false, Dead: false }
+                || SplitOff(own))
+                return -1;
+
+            own.ModSpawned = true;
+            return own.Id;
+        }
+
+        if (squad.PlatoonId >= 0 || !InSector(squad)) return -1;
+
+        own = DraftedPlatoon(world, squad, home: -1);
+        own.ModSpawned = true;
+        Enlist(world, squad, own);
+        return own.Id;
+    }
+
+    /// <summary>
+    /// Whether a code mod may draft the squad, whatever holds it: of a faction (one of none is never saved) that is not a player's, with someone
+    /// alive who is no captive, occupying no town, and neither a slave squad nor one with slaves, who would be left behind.
+    /// </summary>
+    bool Draftable(World world, Squad squad, Platoon? own)
+    {
+        if (squad.SlaveCreated || own is { SlaveCreated: true }) return false;   // a load marks the platoon only
+        if ((uint)squad.Faction >= (uint)_data.Factions.Count || _data.IsPlayerFaction(world, squad.Faction) || Occupying(squad))
+            return false;
+        if (!squad.Members.Any(m => Living(world, m) && world.Characters.Cold(m.Slot) is { } c && !IsCaptive(world, c)))
+            return false;
+
+        return !squad.Members.Any(m => Living(world, m) && world.Characters.Cold(m.Slot) is { SlaveState: 1 }) && !HasSlaves(world, squad, own);
+    }
+
+    /// <summary>
+    /// Whether anyone living obeys the squad, of platoon <paramref name="own"/>, as a slave: in the world, kept out of it, or in a save's platoon.
+    /// One not made since the load, or still waiting for the owner its save names, goes by that owner's platoon
+    /// (<see cref="Crime.ArrestSystem.SavedOwnerPlatoon"/>).
+    /// </summary>
+    bool HasSlaves(World world, Squad squad, Platoon? own)
+    {
+        foreach (var other in world.Squads.All)
+        {
+            if (other.Id != squad.Id && other.Members.Any(m => Living(world, m) && Obeys(world.Characters.Cold(m.Slot))))
+                return true;
+        }
+
+        foreach (var stored in StoredSquads(world))
+            if (stored.Members.Any(m => Obeys(m.Cold))) return true;
+
+        foreach (var p in world.Platoons.All)
+        {
+            if (p is { State: not PlatoonState.Loaded, Stored: null, Saved: { } sp } && sp.Members.Any(ObeysInSave))
+                return true;
+        }
+
+        return false;
+
+        bool ObeysInSave(Saving.SavedMember m)
+        {
+            if (m.IsDead || m.Gone) return false;
+            if (m.Cold is { } made) return Obeys(made);
+            return own is not null && m.Source.GameState?.Ints.GetValueOrDefault(Saving.SlaveSave.StateKey) == 1
+                && Saving.SlaveSave.OwnerPlatoon(world, m) == own;
+        }
+
+        bool Obeys(CharacterCold? c) => c is { SlaveState: 1 } && (c.SlaveMaster == squad.Id
+            || c.SlaveMaster < 0 && own is not null && Crime.ArrestSystem.SavedOwnerPlatoon(world, c) == own);
+    }
+
+    /// <summary>
+    /// Whether a loaded sector holds the squad (not a nest).
+    /// </summary>
+    bool InSector(Squad squad)
+    {
+        foreach (int i in _wildLoaded)
+            if (_wildSites![i].Kind == WildKind.Sector && _wildStates[i].Squads.Contains(squad.Id)) return true;
+        return false;
     }
 
     /// <summary>

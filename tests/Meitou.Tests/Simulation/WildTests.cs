@@ -2,6 +2,7 @@ using System.Numerics;
 using Meitou.Data;
 using Meitou.Data.Fcs;
 using Meitou.Data.Gameplay;
+using Meitou.Data.Gameplay.Ai;
 using Meitou.Data.Save;
 using Meitou.Data.World;
 using Meitou.Simulation;
@@ -12,6 +13,7 @@ using Meitou.Simulation.Crime;
 using Meitou.Simulation.Factions;
 using Meitou.Simulation.Items;
 using Meitou.Simulation.Population;
+using Meitou.Simulation.Locks;
 using Meitou.Simulation.Saving;
 using Meitou.Simulation.Trading;
 using Meitou.Tests.Save;
@@ -73,9 +75,10 @@ public class WildTests
     static readonly Vector3 Origin = new(0, 300, 0);   // the corner of four zones: all four are active
 
     static (SimWorld World, PopulationSystem Population) WildWorld(PopulationData data, int threads,
-            StandardParts parts = StandardParts.Population | StandardParts.Movement, ulong seed = 3, params ITickSystem[] extra)
+            StandardParts parts = StandardParts.Population | StandardParts.Movement, ulong seed = 3, Func<float, float, float>? ground = null,
+            params ITickSystem[] extra)
     {
-        var walk = new OpenGroundWalkability(SyntheticTown.Ground);
+        var walk = new OpenGroundWalkability(ground ?? SyntheticTown.Ground);
         var systems = StandardSystems.Build(data, walk, new StandardSystemOptions
         {
             Parts = parts, SynchronousPaths = true,
@@ -300,6 +303,270 @@ public class WildTests
         var character = world.LastingIds.Find(id);
         Assert.False(character.IsNone);
         return world.Squads.All.First(s => s.Members.Contains(character));
+    }
+
+    // ---- a code mod drafting a homeless squad (PopulationSystem.DraftSquad) ----
+
+    /// <summary>
+    /// The Testfolk's sector squad nearest the origin, with the lasting id of its leader.
+    /// </summary>
+    static (int Site, Squad Squad, LastingId Id) Draftee(SimWorld world, PopulationSystem population)
+    {
+        var (site, squad) = LoadedSquads(world, population, faction: true).Where(x => x.Squad.TemplateId == "10-t")
+            .MinBy(x => world.Characters.Previous[x.Squad.Leader.Slot].Position.LengthSquared());
+        return (site, squad, world.LastingIds.GetOrGive(squad.Leader));
+    }
+
+    /// <summary>
+    /// A drafted homeless squad is a loaded platoon of the mod's with the same characters where they stood, filed in no sector; the mod may hold and
+    /// send it; it leaves the world as a stand-in that travels, with kept wild squads and roamers off too, and comes back as the same characters
+    /// where it was sent. Catches a mod's squad that stays tied to its sector, or is dropped or replaced off screen.
+    /// </summary>
+    [Fact]
+    public void A_drafted_homeless_squad_travels_off_screen_and_comes_back_itself()
+    {
+        var (world, population) = WildWorld(FactionWildData(), 1);
+        using var __ = world;
+        population.KeepWild = false;
+        population.KeepRoamers = false;
+        world.RunTicks(300);
+        var (site, squad, id) = Draftee(world, population);
+        var members = squad.Members.Select(m => world.LastingIds.GetOrGive(m)).ToArray();
+        var stood = squad.Members.Select(m => world.Characters.Previous[m.Slot].Position).ToArray();
+
+        int platoon = population.DraftSquad(world, squad.Leader);
+
+        var p = world.Platoons.Find(platoon)!;
+        Assert.Equal((PlatoonState.Loaded, squad.Id, -1, squad.Faction), (p.State, p.SquadId, p.Origin, p.Faction));
+        Assert.True(p.ModSpawned);
+        Assert.Equal(platoon, squad.PlatoonId);
+        Assert.DoesNotContain(squad.Id, population.WildSquadsOf(site));
+        Assert.Equal(stood, squad.Members.Select(m => world.Characters.Previous[m.Slot].Position));
+        Assert.Equal(platoon, population.DraftSquad(world, squad.Members[^1]));
+
+        Assert.True(PopulationSystem.HoldPlatoon(world, platoon, "test.mod", true));
+        Look(world, FarAway);
+        Assert.Equal(PlatoonState.Unloaded, p.State);
+        Assert.Empty(population.KeptWildOf(site));
+        var from = p.Position;
+        var goal = from + new Vector2(20000, 0);
+        Assert.True(PopulationSystem.SendPlatoon(world, platoon, "test.mod", goal));
+        world.RunTicks(3000);
+        Assert.Same(p, world.Platoons.Find(platoon));
+        Assert.True(Vector2.Distance(p.Position, goal) < Vector2.Distance(from, goal) - 500, $"{from} to {p.Position}");
+
+        // let go, it stays where it is
+        Assert.True(PopulationSystem.SendPlatoon(world, platoon, "test.mod", null));
+        Assert.True(PopulationSystem.HoldPlatoon(world, platoon, "test.mod", false));
+        var let = p.Position;
+        world.RunTicks(3000);
+        Assert.Equal(let, p.Position);
+
+        Look(world, new Vector3(p.Position.X, 300, p.Position.Y));
+        Assert.Equal(PlatoonState.Loaded, p.State);
+        Assert.Equal(members, SquadOf(world, id).Members.Select(m => world.LastingIds.GetOrGive(m)));
+    }
+
+    /// <summary>
+    /// A drafted squad, new or a save's own, saved while it is on its way goes on from where it was, its characters with it, and comes into the
+    /// world there on ground it can walk on. Catches a load that puts it, or its characters, back where it set out, or stands them in a lake.
+    /// </summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_drafted_squad_saved_on_its_way_goes_on_from_there(bool saves)
+    {
+        const float lakeRadius = 40;
+        Vector2? lake = null;
+        float Ground(float x, float z) =>
+            lake is { } l && Vector2.Distance(l, new Vector2(x, z)) < lakeRadius ? WorldWater.Height - 100 : SyntheticTown.Ground(x, z);
+        var (world, population) = WildWorld(FactionWildData(), 1);
+        using var __ = world;
+        world.RunTicks(300);
+        var (_, _, id) = Draftee(world, population);
+
+        if (saves) Loaded(world, population, null, (again, wild, save) => Sent(again, wild, save));
+        else Sent(world, population, null);
+
+        void Sent(SimWorld first, PopulationSystem wild, LoadedSave? save)
+        {
+            wild.KeepWild = false;
+            first.RunTicks(300);
+            var squad = SquadOf(first, id);
+            int own = squad.PlatoonId;
+            var members = squad.Members.Select(m => first.LastingIds.GetOrGive(m)).ToArray();
+            var p = first.Platoons.Find(wild.DraftSquad(first, squad.Leader))!;
+            Assert.Equal(saves, p.Id == own);   // a save's squad keeps the platoon it has
+            Assert.True(PopulationSystem.HoldPlatoon(first, p.Id, "test.mod", true));
+            Look(first, FarAway);
+            Assert.Equal(PlatoonState.Unloaded, p.State);
+            var from = p.Position;
+            var goal = from + new Vector2(20000, 0);
+            Assert.True(PopulationSystem.SendPlatoon(first, p.Id, "test.mod", goal));
+            first.RunTicks(3000);
+            var at = p.Position;
+            Assert.True(at.X > from.X + 500, $"{from} to {at}");
+
+            Loaded(first, wild, save, (second, wild2, save2) =>
+            {
+                Look(second, FarAway, 1);
+                var on = Drafted(second);
+                Assert.True(Vector2.Distance(at, on.Position) < 1, $"{at} saved, {on.Position} loaded");
+                second.RunTicks(3000);
+                Assert.True(on.Position.X > at.X + 500, $"{at} to {on.Position}");
+                at = on.Position;
+
+                // and once more, from a save that was itself loaded on the way
+                Loaded(second, wild2, save2, (third, wild3, save3) =>
+                {
+                    var last = Drafted(third);
+                    Assert.True(Vector2.Distance(at, last.Position) < 1, $"{at} saved, {last.Position} loaded");
+                    Assert.True(PopulationSystem.SendPlatoon(third, last.Id, "test.mod", null));
+                    lake = at;
+                    Look(third, new Vector3(at.X, 300, at.Y));
+
+                    var back = SquadOf(third, id);
+                    Assert.Equal(last.Id, back.PlatoonId);
+                    Assert.Equal(members, back.Members.Select(m => third.LastingIds.GetOrGive(m)));
+                    var stood = Places(third, back);
+                    foreach (var place in stood)
+                        Assert.True(Vector2.Distance(at, place) is >= lakeRadius - 1 and < 400, $"{place}, sent to {at}");
+
+                    // saved where it stands now, it is there again
+                    Loaded(third, wild3, save3, (fourth, _, _) =>
+                    {
+                        Look(fourth, new Vector3(at.X, 300, at.Y), 1);
+                        for (int i = 0; i < 900 && Drafted(fourth).State != PlatoonState.Loaded; i++) fourth.RunTicks(1);
+                        fourth.RunTicks(2);   // its members can be found by their ids
+                        foreach (var (was, now) in stood.Zip(Places(fourth, SquadOf(fourth, id))))
+                            Assert.True(Vector2.Distance(was, now) < 60, $"{was} saved, {now} loaded");   // the first steps it takes
+                    }, ground: Ground, edit: g => Assert.DoesNotContain(g.Platoons, x => x.Record.Vector3S.ContainsKey(SavedPlatoon.GuestAnchorKey)));
+                }, ground: Ground);
+            });
+        }
+
+        static Vector2[] Places(SimWorld w, Squad squad) =>
+            [.. squad.Members.Select(m => w.Characters.Previous[m.Slot].Position).Select(p => new Vector2(p.X, p.Z))];
+
+        Platoon Drafted(SimWorld w) => Assert.Single(w.Platoons.All, x => x.Saved?.Members.Any(m => w.LastingIds.IdOf(m) == id) == true);
+    }
+
+    /// <summary>
+    /// Each squad a mod may not draft is refused with the world as it was (the same state hash). Catches a refusal that leaves a squad half taken.
+    /// </summary>
+    [Fact]
+    public void A_refused_draft_changes_nothing()
+    {
+        var (world, population) = WildWorld(FactionWildData(), 1);
+        using var __ = world;
+        world.RunTicks(300);
+        var loaded = LoadedSquads(world, population, faction: true);
+        var (squad, other) = (loaded[0].Squad, loaded[1].Squad);
+        var town = world.Squads.All.First(s => s.Town >= 0 && s.Members.Count > 0);
+        var nest = population.WildSites.Where(s => s.Kind == WildKind.Nest).SelectMany(s => population.WildSquadsOf(s.Index))
+            .Select(i => world.Squads.Find(i)!).First(s => s.Members.Count > 0);
+
+        void Refused(CharacterId member)
+        {
+            ulong before = world.StateHash();
+            Assert.Equal(-1, population.DraftSquad(world, member));
+            Assert.Equal(before, world.StateHash());
+        }
+
+        Refused(CharacterId.None);
+        Refused(town.Leader);
+        Refused(nest.Leader);
+
+        Enslave(world, other, squad);
+        Refused(squad.Leader);   // a master
+        Refused(other.Leader);   // his slaves
+        foreach (var m in other.Members) (world.Characters.Cold(m.Slot)!.SlaveState, world.Characters.Cold(m.Slot)!.SlaveMaster) = (0, -1);
+
+        other.SlaveCreated = true;
+        Refused(other.Leader);   // his slaves' squad, though set free
+        other.SlaveCreated = false;
+
+        var board = squad.Ai;
+        squad.Ai = new Blackboard([new(0, new AiPackage { Id = "p", Name = "occupy", Signal = 30, Roles = [[], [], [], [], []] })]);
+        squad.Ai.Update();
+        Assert.Equal(PackageClass.OccupyTown, squad.Ai.CurrentClass);
+        Refused(squad.Leader);
+        squad.Ai = board;
+
+        foreach (var m in other.Members) world.Characters.Cold(m.Slot)!.InSomething = HeldState.Imprisoned;
+        Refused(other.Leader);   // nobody in it is free to go
+        foreach (var m in other.Members) world.Characters.Cold(m.Slot)!.InSomething = HeldState.None;
+
+        Kill(world, other);
+        Refused(other.Leader);
+
+        var phase = world.Characters.Phase;
+        world.Characters.Phase = TablePhase.Parallel;
+        Assert.Equal(-1, population.DraftSquad(world, squad.Leader));
+        world.Characters.Phase = phase;
+        Assert.NotEqual(-1, population.DraftSquad(world, squad.Leader));
+
+        // One of no faction is never saved: it would be gone after a load.
+        var (plain, wild) = WildWorld(WildData(), 1);
+        using var ___ = plain;
+        plain.RunTicks(300);
+        var lone = LoadedSquads(plain, wild).First(x => x.Squad.Faction < 0).Squad;
+        ulong hash = plain.StateHash();
+        Assert.Equal(-1, wild.DraftSquad(plain, lone.Leader));
+        Assert.Equal(hash, plain.StateHash());
+    }
+
+    /// <summary>
+    /// A drafted squad may change faction, one a save brought back too, and keeps it through the next save. Catches a rule for the squads of wild
+    /// sites that still binds a mod's.
+    /// </summary>
+    [Fact]
+    public void A_saves_drafted_squad_may_defect()
+    {
+        var (world, population) = WildWorld(FactionWildData(), 1);
+        using var __ = world;
+        world.RunTicks(300);
+        var (_, _, id) = Draftee(world, population);
+
+        Loaded(world, population, null, (again, wild, save) =>
+        {
+            again.RunTicks(300);
+            var squad = SquadOf(again, id);
+            int to = wild.Data.FactionIndex("53-t");
+            Assert.False(wild.DefectSquad(again, squad.Id, to));   // a sector's
+            Assert.NotEqual(-1, wild.DraftSquad(again, squad.Leader));
+            Assert.True(wild.DefectSquad(again, squad.Id, to));
+
+            Loaded(again, wild, save, (last, _, _) => Assert.Equal(to, Assert.Single(last.Platoons.All, x => x.ModSpawned).Faction));
+        });
+    }
+
+    /// <summary>
+    /// Saves <paramref name="world"/> over <paramref name="loaded"/>, the save it came from (null: a new game), and hands <paramref name="check"/>
+    /// a new world that loaded it, with its save, its data <see cref="FactionWildData"/> or with <paramref name="changePatrol"/>
+    /// or <paramref name="data"/>. <paramref name="edit"/> changes the save first.
+    /// </summary>
+    static void Loaded(SimWorld world, PopulationSystem population, LoadedSave? loaded,
+            Action<SimWorld, PopulationSystem, LoadedSave> check, Action<FcsRecord>? changePatrol = null, Func<float, float, float>? ground = null,
+            Func<PopulationData>? data = null, Action<SaveGame>? edit = null)
+    {
+        string root = SaveSamples.Temp("wild-draft");
+        try
+        {
+            string folder = Path.Combine(root, QuickSave.Name);
+            SaveCapture.Capture(world, population.Data, new SaveClock(1, 13, 0), loaded).Write(folder);
+            var content = data is not null ? data() : changePatrol is null ? FactionWildData() : WildData(changePatrol);
+            var (again, wild) = WildWorld(content, 1, ground: ground);
+            using var __ = again;
+            var game = SaveGame.Load(folder);
+            edit?.Invoke(game);
+            var save = SaveLoader.Load(again, game, wild.Data, new SaveLoadOptions { ApplyRelations = false });
+            check(again, wild, save);
+        }
+        finally
+        {
+            Directory.Delete(root, true);
+        }
     }
 
     /// <summary>
