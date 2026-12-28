@@ -13433,6 +13433,12 @@ msgstr "Бонус беззбройної шкоди протезів"
 msgid "Fitted prosthetics add their unarmed damage bonus to martial arts attacks. In the game the stat is shown on the item tooltip but never applied."
 msgstr "Встановлені протези додають свій бонус беззбройної шкоди до атак бойовими мистецтвами. У грі ця характеристика показується у підказці предмета, але ніколи не застосовується."
 
+msgid "Removing a prosthetic leg doesn't knock you out"
+msgstr "Зняття протеза ноги не позбавляє свідомості"
+
+msgid "Taking off or swapping a prosthetic leg while standing drops the character straight into crawling instead of knocking them unconscious for 3 seconds. In the game the 3-second knockout triggers playing dead near enemies, allowing repeated Toughness XP without fighting."
+msgstr "Зняття або заміна протеза ноги стоячи одразу переводить персонажа в повзання замість втрати свідомості на 3 секунди. У грі ця 3-секундна втрата свідомості запускає прикидання мертвим поруч із ворогами, дозволяючи багаторазово отримувати досвід витривалості без бою."
+
 msgid "Player dogs play near their squad and obey Hold"
 msgstr "Собаки гравця граються біля загону й слухаються ТРИМАТИ"
 

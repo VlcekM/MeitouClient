@@ -13428,6 +13428,12 @@ msgstr "의체 맨손 피해 보너스"
 msgid "Fitted prosthetics add their unarmed damage bonus to martial arts attacks. In the game the stat is shown on the item tooltip but never applied."
 msgstr "장착한 의체의 맨손 피해 보너스를 무술 공격에 더합니다. 원본 게임에서는 아이템 툴팁에만 표시되고 실제로는 적용되지 않습니다."
 
+msgid "Removing a prosthetic leg doesn't knock you out"
+msgstr "의족을 벗어도 기절하지 않음"
+
+msgid "Taking off or swapping a prosthetic leg while standing drops the character straight into crawling instead of knocking them unconscious for 3 seconds. In the game the 3-second knockout triggers playing dead near enemies, allowing repeated Toughness XP without fighting."
+msgstr "서 있는 상태에서 의족을 벗거나 교체하면 3초간 기절하는 대신 바로 기어가는 상태가 됩니다. 원작 게임에서는 이 3초 기절로 적 근처에서 죽은 척하기가 발동해 전투 없이 강인함 XP를 반복해서 얻을 수 있습니다."
+
 msgid "Player dogs play near their squad and obey Hold"
 msgstr "플레이어의 개가 부대 근처에서 놀고 대기를 따름"
 

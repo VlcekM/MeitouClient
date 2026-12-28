@@ -331,6 +331,18 @@ original's behaviour), or is to get one.
   splitting cut and blunt, and applying multipliers (used by combat hits, executions, door bashes and the HUD damage figure). Off leaves the bonus
   unused, as in the game.
 
+## Removing a prosthetic leg knocks the character out
+
+- **Original** (**Verified**, decompile of `FUN_140649320` and `FUN_1405c7e20`, [cut-off and leg loss](game/character-stats.md#cut-off-and-leg-loss)):
+  whenever a standing character (`PS_NORMAL`, posture 0) has a leg at collapse stage > 0 (stump, crushed or under the KO point), `reassessCollapseMode`
+  transitions posture 0 to 2 and `setProneState` unconditionally writes 3.0 to `knockoutTimer`. Unequipping a fitted prosthetic leg leaves a stump
+  while posture is still 0, so the next medical tick knocks the character unconscious for 3 s; waking near enemies with no conscious ally enters
+  playing dead, and ordering get-up after refitting the leg pays Toughness XP repeatedly without taking a hit.
+- **Fix** (Fixes setting "Removing a prosthetic leg doesn't knock you out", `World.ProstheticLegKoFix`, on by default): `MedicalState.RemoveReplacement`
+  marks a removed leg (`MedicalContext.NoProstheticLegKo`) so `MedicalState.LegCollapse` transitions straight to crawling (posture 2) without writing
+  the 3 s knock-out timer, including when a standing character swaps in a damaged prosthetic leg. Combat blows, dismemberment, wounds and rack damage
+  to a leg still apply the 3 s knock-out. Off keeps the original 3 s knock-out on prosthetic leg removal.
+
 ## Dogs run off with limbs (#3726, #3935)
 
 - **Original** (**Verified**, decompile of 1.0.68 `kenshi_x64.exe`): a dog with a severed limb in its mouth plays in random legs of 1000 to 1400

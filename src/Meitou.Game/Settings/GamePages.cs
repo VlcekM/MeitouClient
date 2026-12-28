@@ -1422,6 +1422,12 @@ sealed class GamePages(SettingsMenu menu)
             + "In the game the stat is shown on the item tooltip but never applied.",
             Toggle: new("Prosthetic unarmed damage bonus", () => menu.WorldConfig.FixLimbUnarmedDamage,
                 v => menu.SetWorldSwitch(WorldSwitch.LimbUnarmedDamage, v), Remaster: true, OnOff: true)));
+        result.Add(new("Removing a prosthetic leg doesn't knock you out",
+            "Taking off or swapping a prosthetic leg while standing drops the character straight into crawling instead of knocking them "
+            + "unconscious for 3 seconds. In the game the 3-second knockout triggers playing dead near enemies, allowing repeated Toughness XP "
+            + "without fighting.",
+            Toggle: new("Removing a prosthetic leg doesn't knock you out", () => menu.WorldConfig.FixProstheticLegKo,
+                v => menu.SetWorldSwitch(WorldSwitch.ProstheticLegKo, v), Remaster: true, OnOff: true)));
         result.Add(new("Player dogs play near their squad and obey Hold",
             "Your dogs run in short legs round the nearest squad mate when they play with a severed limb, and on Hold they leave limbs alone. "
             + "In the game they run off far with a limb, whatever their orders.",

@@ -136,6 +136,12 @@ public readonly struct MedicalContext(GameConstants constants, BodyOptions optio
     public bool HoldHungerFloor { get; init; }
 
     /// <summary>
+    /// Whether taking off or swapping a prosthetic leg while standing skips the 3 s leg-collapse knock-out timer
+    /// (<see cref="World.ProstheticLegKoFix"/>; docs/optional-fixes.md "Removing a prosthetic leg knocks the character out").
+    /// </summary>
+    public bool NoProstheticLegKo { get; init; }
+
+    /// <summary>
     /// Whether hunger stands still: neither drained nor fed. Set for a character left in a server's world while no player who commands its squad
     /// is there (<see cref="Population.OfflineDepartures.Unattended"/>, <b>engine</b>).
     /// </summary>

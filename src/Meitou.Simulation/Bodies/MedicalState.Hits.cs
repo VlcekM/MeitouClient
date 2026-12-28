@@ -195,7 +195,7 @@ public sealed partial class MedicalState
 
         CheckPart(part, ctx, events, inHitPath: true, LimbCause.Blow);
         CheckBlood(ctx, events);
-        LegCollapse(events);
+        LegCollapse(events, suppressKo: ctx.NoProstheticLegKo && _prostheticLegRemoved);
     }
 
     /// <summary>
@@ -365,6 +365,18 @@ public sealed partial class MedicalState
     PostureState _posture;
 
     /// <summary>
+    /// A prosthetic leg was taken off since the last <see cref="Tick"/> (<see cref="RemoveReplacement"/>): with
+    /// <see cref="MedicalContext.NoProstheticLegKo"/>, <see cref="LegCollapse"/> drops the character straight into crawling without writing the 3 s
+    /// knock-out timer. Cleared on the next tick or when a working leg leaves no legs down. Not saved.
+    /// </summary>
+    bool _prostheticLegRemoved;
+
+    /// <summary>
+    /// Whether a prosthetic leg was removed since the last tick (<see cref="_prostheticLegRemoved"/>), for state hashing (<see cref="BodyHash"/>).
+    /// </summary>
+    internal bool ProstheticLegRemoved => _prostheticLegRemoved;
+
+    /// <summary>
     /// Whether the posture is normal: the last tick's, or <see cref="Standing"/> while it is unknown.
     /// </summary>
     bool PostureNormal => _posture == PostureState.Unknown ? Standing : _posture == PostureState.Normal;
@@ -373,13 +385,14 @@ public sealed partial class MedicalState
     /// The posture setter's 0 -> 2 change (<c>FUN_140649320</c> then <c>FUN_1405c7e20</c>, <b>Verified</b> decompile): a leg down (stump, crushed or
     /// under the KO point, <see cref="HealthPart.LegDown"/>) while the posture is 0 sets posture 2 and writes <see cref="LegLossKoSeconds"/> to the
     /// KO timer, over any running knock-out, and the character is out until it runs down. Cut off or not, standing or already knocked out by a vital
-    /// part since the last update.
+    /// part since the last update. With <paramref name="suppressKo"/> (Meitou, <see cref="MedicalContext.NoProstheticLegKo"/>), posture 2 is entered
+    /// without writing the knock-out timer.
     /// </summary>
-    void LegCollapse(List<MedicalEvent>? events)
+    void LegCollapse(List<MedicalEvent>? events, bool suppressKo = false)
     {
         if (Dead || !PostureNormal || !LegsDown) return;
         _posture = PostureState.Other;
-        RestartKo(LegLossKoSeconds, events);
+        if (!suppressKo) RestartKo(LegLossKoSeconds, events);
     }
 
     /// <summary>
@@ -415,6 +428,7 @@ public sealed partial class MedicalState
         float top = p.MaxHp;
         p.Flesh = MathF.Min(top - damage, top);
         p.WasDown = p.IsDown;
+        if (p.IsLeg && _legKoKnown && !LegsDown) _prostheticLegRemoved = false;
         return true;
     }
 
@@ -435,6 +449,7 @@ public sealed partial class MedicalState
         p.Stun = 0;
         p.Flesh = 5;
         p.WasDown = p.IsDown;
+        if (p.IsLeg) _prostheticLegRemoved = true;
         return item;
     }
 

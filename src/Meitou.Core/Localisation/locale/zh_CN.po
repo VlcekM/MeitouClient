@@ -14235,6 +14235,12 @@ msgstr "义肢徒手伤害加成"
 msgid "Fitted prosthetics add their unarmed damage bonus to martial arts attacks. In the game the stat is shown on the item tooltip but never applied."
 msgstr "装配的义肢会将其徒手伤害加成计入武术攻击。原版游戏中该属性会显示在物品提示里，但从未生效。"
 
+msgid "Removing a prosthetic leg doesn't knock you out"
+msgstr "卸下义腿不会昏迷"
+
+msgid "Taking off or swapping a prosthetic leg while standing drops the character straight into crawling instead of knocking them unconscious for 3 seconds. In the game the 3-second knockout triggers playing dead near enemies, allowing repeated Toughness XP without fighting."
+msgstr "站立时卸下或更换义腿会让角色直接转为爬行，而不会昏迷3秒。在原版游戏中，这3秒昏迷会在敌人附近触发装死，从而无需战斗即可反复刷取韧性经验。"
+
 msgid "Player dogs play near their squad and obey Hold"
 msgstr "玩家的狗在小队附近玩耍并遵守原地命令"
 

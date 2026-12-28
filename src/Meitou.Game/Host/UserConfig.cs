@@ -1287,6 +1287,13 @@ sealed class UserConfig
     [WorldSetting]
     public bool FixLimbUnarmedDamage { get; set; } = true;
     /// <summary>
+    /// Taking off or swapping a prosthetic leg while standing drops the character straight into crawling without the 3 s knock-out timer (Fixes
+    /// settings, <see cref="Simulation.World.ProstheticLegKoFix"/>; off: posture 0 to 2 writes the 3 s knock-out, as in the game;
+    /// docs/optional-fixes.md "Removing a prosthetic leg knocks the character out").
+    /// </summary>
+    [WorldSetting]
+    public bool FixProstheticLegKo { get; set; } = true;
+    /// <summary>
     /// The player's dogs play with severed limbs near their squad and leave them alone on Hold (Fixes settings,
     /// <see cref="Simulation.World.DogPlayLeashFix"/>; off: they run off far with a limb whatever their orders, as in the game;
     /// docs/optional-fixes.md "Dogs run off with limbs").

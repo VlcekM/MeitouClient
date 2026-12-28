@@ -13436,6 +13436,12 @@ msgstr "Bonificación de daño sin armas de prótesis"
 msgid "Fitted prosthetics add their unarmed damage bonus to martial arts attacks. In the game the stat is shown on the item tooltip but never applied."
 msgstr "Las prótesis equipadas añaden su bonificación de daño sin armas a los ataques de artes marciales. En el juego, la estadística se muestra en la descripción del objeto pero nunca se aplica."
 
+msgid "Removing a prosthetic leg doesn't knock you out"
+msgstr "Quitarse una prótesis de pierna no deja inconsciente"
+
+msgid "Taking off or swapping a prosthetic leg while standing drops the character straight into crawling instead of knocking them unconscious for 3 seconds. In the game the 3-second knockout triggers playing dead near enemies, allowing repeated Toughness XP without fighting."
+msgstr "Quitarse o cambiar una prótesis de pierna estando de pie hace que el personaje pase directamente a arrastrarse en lugar de quedar inconsciente durante 3 segundos. En el juego, esa inconsciencia de 3 segundos activa el hacerse el muerto cerca de enemigos y permite ganar EXP de resistencia repetidamente sin combatir."
+
 msgid "Player dogs play near their squad and obey Hold"
 msgstr "Tus perros juegan cerca del grupo y obedecen MANTENER"
 

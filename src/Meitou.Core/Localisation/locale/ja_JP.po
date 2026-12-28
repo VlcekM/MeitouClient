@@ -13428,6 +13428,12 @@ msgstr "義肢の素手ダメージボーナス"
 msgid "Fitted prosthetics add their unarmed damage bonus to martial arts attacks. In the game the stat is shown on the item tooltip but never applied."
 msgstr "装着した義肢の素手ダメージボーナスを武術攻撃に加算します。元のゲームではアイテムのツールチップに表示されるだけで、実際には適用されません。"
 
+msgid "Removing a prosthetic leg doesn't knock you out"
+msgstr "義脚を外しても気絶しない"
+
+msgid "Taking off or swapping a prosthetic leg while standing drops the character straight into crawling instead of knocking them unconscious for 3 seconds. In the game the 3-second knockout triggers playing dead near enemies, allowing repeated Toughness XP without fighting."
+msgstr "立った状態で義脚を外したり付け替えたりすると、3秒間気絶する代わりにそのまま這い状態になります。元のゲームではこの3秒間の気絶により敵の近くで死んだふりが発生し、戦闘せずに打たれ強さXPを繰り返し稼げてしまいます。"
+
 msgid "Player dogs play near their squad and obey Hold"
 msgstr "味方の犬は部隊の近くで遊び、待機に従う"
 

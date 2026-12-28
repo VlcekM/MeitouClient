@@ -49,7 +49,7 @@ static class HostRuledRows
         "Animal bodyguards keep following", "Animals get out of bed to fight", "Squads relax with their leader", "Talk past ambient speech",
         "Hide robot replies from organics", "Freed prisoners always thank you", "Steady slave hunger",
         "Shop restock clears all containers", "Slavers pay for slaves", "Failed stealth KO provokes retaliation", "Hive Queens can eat",
-        "Eat from a food store with a full bag", "Prosthetic unarmed damage bonus",
+        "Eat from a food store with a full bag", "Prosthetic unarmed damage bonus", "Removing a prosthetic leg doesn't knock you out",
         "Player dogs play near their squad and obey Hold", "Workers skip leftovers that don't fit",
         "Guards spare their own",
         "Attackers per target", "Harpoon limit", "Keep group speed in combat",

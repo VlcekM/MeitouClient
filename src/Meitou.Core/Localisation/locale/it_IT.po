@@ -13436,6 +13436,12 @@ msgstr "Bonus danno senz'armi delle protesi"
 msgid "Fitted prosthetics add their unarmed damage bonus to martial arts attacks. In the game the stat is shown on the item tooltip but never applied."
 msgstr "Le protesi installate aggiungono il loro bonus al danno senz'armi agli attacchi di arti marziali. Nel gioco il valore è mostrato nel tooltip dell'oggetto ma non viene mai applicato."
 
+msgid "Removing a prosthetic leg doesn't knock you out"
+msgstr "Togliere una protesi alla gamba non fa svenire"
+
+msgid "Taking off or swapping a prosthetic leg while standing drops the character straight into crawling instead of knocking them unconscious for 3 seconds. In the game the 3-second knockout triggers playing dead near enemies, allowing repeated Toughness XP without fighting."
+msgstr "Togliere o sostituire una protesi alla gamba da in piedi fa passare il personaggio direttamente a strisciare invece di renderlo incosciente per 3 secondi. Nel gioco lo svenimento di 3 secondi attiva il fingersi morto vicino ai nemici, permettendo di ottenere ESP resistenza ripetutamente senza combattere."
+
 msgid "Player dogs play near their squad and obey Hold"
 msgstr "I tuoi cani giocano vicino alla squadra e rispettano MANTIENI"
 

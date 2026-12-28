@@ -309,6 +309,7 @@ public sealed partial class MedicalState
 
         if (ctx.RepairRate <= 0 && _wounds.Count == 0 && !Unconscious && !BloodKo && !Coma && !reassessed && PartsPristineAbove(LegKoPoint))
         {
+            _prostheticLegRemoved = false;
             TickBloodPristine(medicalTime * ctx.BodyTimeScale, ctx);
             TickHunger(hours, ctx);
             CheckBlood(ctx, events);
@@ -337,7 +338,8 @@ public sealed partial class MedicalState
         if (freshStump) BloodKo = true;
         CheckBlood(ctx, events);
         if (Dead) return;
-        LegCollapse(events);   // after the blood rule, as after a blow: the posture's 3 s is the timer a leg going down leaves
+        LegCollapse(events, suppressKo: ctx.NoProstheticLegKo && _prostheticLegRemoved);   // after the blood rule, as after a blow: the posture's 3 s is the timer a leg going down leaves
+        _prostheticLegRemoved = false;
 
         // Hunger below 0 kills, a strict test as the blood one (FUN_140652000 at 140652490, Verified disassembly). Not while being eaten: a vampiric
         // meal drains the hunger level to -0.5 before it kills (whether the original's own update lets it pass 0 is Unknown).

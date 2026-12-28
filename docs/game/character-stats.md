@@ -314,7 +314,9 @@ below the threshold (0, -25 with `+0x163`) and was not below it before this step
   argument), a blunt one too. Blunt damage lands in stun (`blunt permanent organ damage` 0), so a limb cut off by stun keeps its flesh
   ([stumps](#first-aid-update)).
 - Meitou: `MedicalState.ApplyHit`, `CheckPart`, `Sever`, `LegCollapse` (after a blow, the tick's part loop and a bite; `LegLossKoSeconds`), the posture of the last
-  tick's end (`Standing` then; not saved, the live `Standing` before the first tick).
+  tick's end (`Standing` then; not saved, the live `Standing` before the first tick). With Fixes "Removing a prosthetic leg doesn't knock you out"
+  (`World.ProstheticLegKoFix`, on by default, [optional fixes](../optional-fixes.md#removing-a-prosthetic-leg-knocks-the-character-out)),
+  `RemoveReplacement` suppresses the 3 s knock-out on that transition so removing or swapping a prosthetic leg drops straight to crawling.
 
 ### Decapitation (Meitou)
 

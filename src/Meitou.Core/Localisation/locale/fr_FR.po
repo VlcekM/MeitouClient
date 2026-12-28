@@ -13436,6 +13436,12 @@ msgstr "Bonus de dégâts à mains nues des prothèses"
 msgid "Fitted prosthetics add their unarmed damage bonus to martial arts attacks. In the game the stat is shown on the item tooltip but never applied."
 msgstr "Les prothèses équipées ajoutent leur bonus de dégâts à mains nues aux attaques d'arts martiaux. Dans le jeu, cette statistique apparaît dans l'infobulle de l'objet mais n'est jamais appliquée."
 
+msgid "Removing a prosthetic leg doesn't knock you out"
+msgstr "Retirer une prothèse de jambe ne met pas KO"
+
+msgid "Taking off or swapping a prosthetic leg while standing drops the character straight into crawling instead of knocking them unconscious for 3 seconds. In the game the 3-second knockout triggers playing dead near enemies, allowing repeated Toughness XP without fighting."
+msgstr "Retirer ou remplacer une prothèse de jambe debout fait passer le personnage directement en position rampante au lieu de le rendre inconscient pendant 3 secondes. Dans le jeu, cet évanouissement de 3 secondes déclenche le fait de faire le mort près des ennemis, permettant de gagner de l'EXP d'endurance à répétition sans combattre."
+
 msgid "Player dogs play near their squad and obey Hold"
 msgstr "Vos chiens jouent près de l'escouade et respectent TENIR"
 

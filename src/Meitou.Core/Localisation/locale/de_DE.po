@@ -13437,6 +13437,12 @@ msgstr "Waffenloser Schadensbonus von Prothesen"
 msgid "Fitted prosthetics add their unarmed damage bonus to martial arts attacks. In the game the stat is shown on the item tooltip but never applied."
 msgstr "Angelegte Prothesen fügen ihren waffenlosen Schadensbonus zu Kampfkunst-Angriffen hinzu. Im Spiel wird dieser Wert im Gegenstands-Tooltip angezeigt, aber nie angewendet."
 
+msgid "Removing a prosthetic leg doesn't knock you out"
+msgstr "Abnehmen einer Beinprothese macht nicht bewusstlos"
+
+msgid "Taking off or swapping a prosthetic leg while standing drops the character straight into crawling instead of knocking them unconscious for 3 seconds. In the game the 3-second knockout triggers playing dead near enemies, allowing repeated Toughness XP without fighting."
+msgstr "Beim Abnehmen oder Wechseln einer Beinprothese im Stehen geht der Charakter direkt ins Kriechen über, statt für 3 Sekunden bewusstlos zu werden. Im Spiel löst die 3-Sekunden-Bewusstlosigkeit in der Nähe von Feinden das Totstellen aus und ermöglicht wiederholte Zähigkeit-EP ohne Kampf."
+
 msgid "Player dogs play near their squad and obey Hold"
 msgstr "Eigene Hunde spielen beim Trupp und befolgen HALTEN"
 

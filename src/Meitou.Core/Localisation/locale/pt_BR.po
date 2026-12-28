@@ -13852,6 +13852,12 @@ msgstr "Bônus de dano desarmado de próteses"
 msgid "Fitted prosthetics add their unarmed damage bonus to martial arts attacks. In the game the stat is shown on the item tooltip but never applied."
 msgstr "Próteses instaladas somam seu bônus de dano desarmado aos ataques de artes marciais. No jogo, o atributo aparece na dica do item, mas nunca é aplicado."
 
+msgid "Removing a prosthetic leg doesn't knock you out"
+msgstr "Remover uma prótese de perna não nocauteia"
+
+msgid "Taking off or swapping a prosthetic leg while standing drops the character straight into crawling instead of knocking them unconscious for 3 seconds. In the game the 3-second knockout triggers playing dead near enemies, allowing repeated Toughness XP without fighting."
+msgstr "Tirar ou trocar uma prótese de perna enquanto está de pé faz o personagem passar direto a rastejar em vez de ficar inconsciente por 3 segundos. No jogo, o nocaute de 3 segundos ativa o fingir de morto perto de inimigos, permitindo ganhar XP de resistência repetidamente sem lutar."
+
 msgid "Player dogs play near their squad and obey Hold"
 msgstr "Seus cães brincam perto do esquadrão e obedecem MANTER"
 
