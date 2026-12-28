@@ -85,7 +85,15 @@ public static class SpirvPatch
     /// <paramref name="otherBase"/> (0). Push constants carry no binding and stay untouched (they take
     /// <see cref="Metal.MslTranslator.PushConstantBinding"/>).
     /// </summary>
-    public static byte[] RemapBindings(byte[] spirv, uint bufferBase, uint otherBase, uint stride)
+    public static byte[] RemapBindings(byte[] spirv, uint bufferBase, uint otherBase, uint stride) =>
+        RemapBindings(spirv, bufferBase, otherBase, stride, 0);
+
+    /// <summary>
+    /// Flattens a module's (set, binding) pairs onto one binding table, subtracting <paramref name="set0Subtract"/> from set-0 bindings first
+    /// (used by Metal's legacy fragment stages, whose compiler offsets set 0 by <see cref="Metal.MetalShaderLayout.LegacyFragmentBase"/> to keep
+    /// vertex and fragment bindings disjoint in <see cref="LegacyProgram"/>).
+    /// </summary>
+    internal static byte[] RemapBindings(byte[] spirv, uint bufferBase, uint otherBase, uint stride, uint set0Subtract)
     {
         var copy = (byte[])spirv.Clone();
         var w = MemoryMarshal.Cast<byte, uint>(copy.AsSpan());
@@ -113,7 +121,9 @@ public static class SpirvPatch
             // A decorated variable is Uniform (2) or StorageBuffer (12) for buffers, UniformConstant (0) for images and samplers.
             uint sc = storage.GetValueOrDefault(variable);
             uint baseBinding = sc is 2 or 12 ? bufferBase : otherBase;
-            w[at] = baseBinding + sets.GetValueOrDefault(variable) * stride + w[at];
+            uint set = sets.GetValueOrDefault(variable);
+            uint binding = set == 0 ? checked(w[at] - set0Subtract) : w[at];
+            w[at] = baseBinding + set * stride + binding;
         }
         return copy;
     }

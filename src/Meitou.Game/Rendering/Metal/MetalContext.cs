@@ -1780,26 +1780,31 @@ public sealed unsafe class MetalContext : IGpuContext, IDisposable
         };
 
         // A cube's six faces are its type's slices, not array layers: Layers is 1 for a plain cube (CreateTexture sets
-        // ArrayLength 1), and GpuTexture.View asks for all six slices.
-        int layers = 1;
-        var texture = CreateTexture(new TextureDesc(format, 1, 1, Layers: layers, Kind: slot == 2 ? TextureKind.Cube : TextureKind.Texture2D,
+        // ArrayLength 1), and GpuTexture.View asks for all six slices. Match StandInTextures for 2D, 2DArray and Cube.
+        var kind = slot == 2 ? TextureKind.Cube : slot == 1 ? TextureKind.Texture2DArray : TextureKind.Texture2D;
+        var texture = CreateTexture(new TextureDesc(format, 1, 1, Layers: 1, Kind: kind,
             Use: TextureUse.Sampled | TextureUse.TransferDst, Name: "dummy texture"));
 
         // Shared storage: the CPU writes the texel where it is (a blit would need a command buffer of its own).
+        // Use the slice overload across every slice (6 cube faces, 1 for 2D/2DArray) so Metal validation accepts non-2D textures.
         var image = _textures[texture.Index]!.Image;
         var region = new MTLRegion { origin = new MTLOrigin(), size = new MTLSize { width = 1, height = 1, depth = 1 } };
+        ulong slices = slot == 2 ? 6ul : 1ul;
 
         if (sampler.Depth)
         {
             float one = 1f;
-            image.ReplaceRegion(region, 0, (nint)(&one), 4);
+            for (ulong slice = 0; slice < slices; slice++) image.ReplaceRegion(region, 0, slice, (nint)(&one), 4, 0);
         }
         else
         {
             // The texel value is the R component (the other channels come from the format): 0, as GL's default texture is (0, 0, 0, 1).
             Span<byte> texel = [0, 0, 0, 255];
             if (sampler.SampledKind is ScalarKind.UInt or ScalarKind.Int) texel = new byte[4];
-            fixed (byte* p = texel) image.ReplaceRegion(region, 0, (nint)p, 4);
+            fixed (byte* p = texel)
+            {
+                for (ulong slice = 0; slice < slices; slice++) image.ReplaceRegion(region, 0, slice, (nint)p, 4, 0);
+            }
         }
 
         var view = texture.View();

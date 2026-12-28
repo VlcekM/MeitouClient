@@ -29,6 +29,13 @@ internal static class MetalShaderLayout
     internal const uint VertexBlockBase = 16;
 
     /// <summary>
+    /// The set-0 binding base glslang assigns to a legacy fragment stage (<see cref="ShaderCompileOptions.FragmentBindingBase"/>): keeps vertex
+    /// (0..31) and fragment (32..) set-0 bindings disjoint in <see cref="LegacyProgram"/>'s flat binding list, while Metal's fragment SPIR-V and
+    /// encoder binds shift set-0 bindings back to 0 so they fit within Metal's 16-sampler table.
+    /// </summary>
+    internal const uint LegacyFragmentBase = 32;
+
+    /// <summary>
     /// A slot's index in its stage's MSL table. The bases are per kind (Metal has one table per kind and only the
     /// buffer tables carry the vertex buffers): a vertex module's buffers shift by <see cref="VertexBlockBase"/>, its images
     /// and samplers — and the fragment stage's everything — flatten from 0.

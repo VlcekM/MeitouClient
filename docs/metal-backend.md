@@ -68,9 +68,11 @@ Three facts about the translation:
   or `OpDecorate ... NoContraction` or whose MSL calls `isnan(`/`isinf(`, keeping fast-math on for
   hot world shaders that do not use them (`MEITOU_METAL_FAST_MATH=0|1` overrides every stage).
 
-On Metal the stages have their own binding tables, so the Vulkan scheme (the fragment stage's
-bindings at 32, to keep them apart from the vertex stage's) is not needed: the fragment stage's
-bindings start at 0.
+On Metal the stages have their own binding tables, so the fragment stage's MSL bindings start at 0.
+`MetalShaders.Compiler` still compiles legacy programs with Vulkan's 32 fragment binding base
+(`MetalShaderLayout.LegacyFragmentBase`) so vertex and fragment set-0 slots stay disjoint in
+`LegacyProgram`'s flat binding list, then shifts fragment set-0 bindings back down to 0 in the
+fragment SPIR-V (`MetalShaders.RemapLegacyFragment`) and in `MetalCommandList.BindSlot`.
 
 ### Half precision
 
@@ -229,7 +231,7 @@ operation a later pass needs first throws (`InvalidOperationException` naming it
   set's slots bind straight onto the encoder at the SPIR-V binding numbers (the MSL is compiled
   with `MslEnableDecorationBinding`), so no argument buffer exists yet and none is needed - a
   texture at [[texture(n)]], its sampler at [[sampler(n)]], a block at [[buffer(n)]] per stage.
-- The services: `MetalShaders` (the engine's compiler, fragment bindings at 0; the MSL per stage),
+- The services: `MetalShaders` (the engine's compiler, legacy fragment set 0 shifted from 32 back to 0 for MSL; the MSL per stage),
   `MetalPipelines` (an `MTLRenderPipelineState` per description; depth clip mode is the *encoder's*
   on Metal, set when the pipeline binds), `MetalSamplers` (Metal's sampler has no LOD bias; the
   description's is applied at bind, as clamps), `MetalUploads` (a batch is its own command buffer:
