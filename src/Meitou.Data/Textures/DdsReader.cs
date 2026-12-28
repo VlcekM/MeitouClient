@@ -282,7 +282,11 @@ public static class DdsReader
     /// </summary>
     static List<DdsSurface> LayOutSurfaces(in Header header, long fileLength)
     {
-        var surfaces = new List<DdsSurface>(header.Images * header.MipCount);
+        // Check the declared count before sizing the list. Even a one-pixel uncompressed surface needs a byte.
+        long count = (long)header.Images * header.MipCount;
+        if (count < 1 || count > fileLength - header.HeaderEnd) throw new DdsFormatException("Bad DDS surface count.");
+
+        var surfaces = new List<DdsSurface>((int)count);
         long offset = header.HeaderEnd;
         for (int image = 0; image < header.Images; image++)
             for (int level = 0; level < header.MipCount; level++)

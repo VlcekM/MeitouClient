@@ -876,7 +876,8 @@ public sealed unsafe class WorldTextureCache : IDisposable
             {
                 data = Load(path, quality, need, enabled, perDistance, bias, extra, leanSize, cut, compact, targetDrop);
             }
-            catch (Exception e) when (e is DdsFormatException or InvalidOperationException or IOException or ArgumentException)
+            catch (Exception e) when (e is DdsFormatException or InvalidOperationException or IOException or ArgumentException
+                or InvalidDataException or UnauthorizedAccessException or OverflowException)
             {
                 lock (Messages) Messages.Add($"texture {name}: {e.Message}");
                 return null;
