@@ -73,6 +73,27 @@ public sealed record SurfaceMaterial
     public string? Metal { get; init; }
 
     /// <summary>
+    /// The second set's metalness / PBR mask map (<c>metalness map 2</c>; BuildingShader.DUAL).
+    /// </summary>
+    public string? Metal2 { get; init; }
+
+    /// <summary>
+    /// Opt-in 4-channel PBR mask layout (<see cref="Frame.PbrMaterialMode"/>): <see cref="Metal"/> (and <see cref="Metal2"/>) carries
+    /// R = metalness, G = emissive, B = height, A = baked ambient occlusion.
+    /// </summary>
+    public bool PbrMask { get; init; }
+
+    /// <summary>
+    /// Emissive intensity multiplier when <see cref="PbrMask"/> is set (default <see cref="Frame.PbrMaterialMode.DefaultEmissiveMult"/>).
+    /// </summary>
+    public float EmissiveMult { get; init; } = Frame.PbrMaterialMode.DefaultEmissiveMult;
+
+    /// <summary>
+    /// Normal map is authored with OpenGL green-up convention (flips the tangent-space green channel when decoding).
+    /// </summary>
+    public bool OpenGlNormals { get; init; }
+
+    /// <summary>
     /// A see-through item's opacity map (MATERIAL_SPECS_CLOTHING <c>opacity map</c>, Meitou's own field: red 1 solid, 0 clear); null: none.
     /// </summary>
     public string? Opacity { get; init; }
@@ -362,6 +383,7 @@ public sealed class MaterialResolver
     {
         // MapFeatureMode { UV_MAPPED, TRIPLANAR, TERRAIN, DUAL_TEXTURE, FOLIAGE, DUAL_TRIPLANAR, EMISSIVE }
         bool dual = mode is 3 or 5;
+        bool pbr = Frame.PbrMaterialMode.IsPbrMask(record);
         return new SurfaceMaterial
         {
             Description = $"{via} (texture map, mode {MapFeatureModeName(mode)})",
@@ -370,6 +392,9 @@ public sealed class MaterialResolver
             Diffuse2 = dual ? Tex(record, "texture map 2") : null,
             Normal2 = dual ? Tex(record, "normal map 2") : null,
             Metal = Tex(record, "metalness map"),
+            Metal2 = dual ? Tex(record, "metalness map 2") : null,
+            PbrMask = pbr,
+            EmissiveMult = pbr ? Frame.PbrMaterialMode.EmissiveMultOf(record) : 3.2f,
             Triplanar = mode is 1 or 5,
             Dust = mode is 1 or 5,
             Foliage = mode == 4,
@@ -447,6 +472,7 @@ public sealed class MaterialResolver
                 {
                     // BuildingShader { DEFAULT, ALPHA, FOLIAGE, DUAL, EMISSIVE }
                     int type = spec.GetInt("material type");
+                    bool pbr = Frame.PbrMaterialMode.IsPbrMask(spec);
                     yield return new SurfaceMaterial
                     {
                         Description = $"{name} (type " +
@@ -456,6 +482,9 @@ public sealed class MaterialResolver
                         Diffuse2 = type == 3 ? Tex(spec, "texture map 2") : null,
                         Normal2 = type == 3 ? Tex(spec, "normal map 2") : null,
                         Metal = Tex(spec, "metalness map"),
+                        Metal2 = type == 3 ? Tex(spec, "metalness map 2") : null,
+                        PbrMask = pbr,
+                        EmissiveMult = pbr ? Frame.PbrMaterialMode.EmissiveMultOf(spec) : 3.2f,
                         Alpha = type is 1 or 2 ? AlphaSource.NormalAlpha : AlphaSource.None,
                         AlphaThreshold = type is 1 or 2 ? 0.5f : 0,
                         DoubleSided = type == 2,
@@ -470,14 +499,20 @@ public sealed class MaterialResolver
                 yield return Clothing(spec);
                 break;
             case FcsRecordType.MaterialSpecsWeapon:
-                yield return new SurfaceMaterial
                 {
-                    Description = name,
-                    Diffuse = Tex(spec, "texture map"),
-                    Normal = Tex(spec, "normal map"),
-                    SpecularMult = spec.GetFloat("specular mult", 1),
-                };
-                break;
+                    bool pbr = Frame.PbrMaterialMode.IsPbrMask(spec);
+                    yield return new SurfaceMaterial
+                    {
+                        Description = name,
+                        Diffuse = Tex(spec, "texture map"),
+                        Normal = Tex(spec, "normal map"),
+                        Metal = Tex(spec, "metalness map"),
+                        PbrMask = pbr,
+                        EmissiveMult = pbr ? Frame.PbrMaterialMode.EmissiveMultOf(spec) : 3.2f,
+                        SpecularMult = spec.GetFloat("specular mult", 1),
+                    };
+                    break;
+                }
         }
     }
 
@@ -491,6 +526,7 @@ public sealed class MaterialResolver
         int type = spec.GetInt("material type");
         string? opacity = Tex(spec, Frame.OpacityDither.MapField);
         bool cut = type == 1 && opacity is null;
+        bool pbr = Frame.PbrMaterialMode.IsPbrMask(spec);
         string typeName = type switch { 0 => "DEFAULT", 1 => "ALPHA", 2 => "DOUBLE_SIDED", _ => type.ToString() };
         var alpha = opacity is not null
             ? AlphaSource.Opacity
@@ -503,6 +539,9 @@ public sealed class MaterialResolver
             Description = $"{spec.Type} '{spec.Name}' (type {typeName})",
             Diffuse = Tex(spec, "texture map"),
             Normal = Tex(spec, "normal map"),
+            Metal = pbr ? Tex(spec, "color map") ?? Tex(spec, "metalness map") : Tex(spec, "metalness map"),
+            PbrMask = pbr,
+            EmissiveMult = pbr ? Frame.PbrMaterialMode.EmissiveMultOf(spec) : 3.2f,
             Opacity = opacity,
             Alpha = alpha,
             AlphaThreshold = cut ? 0.5f : 0,

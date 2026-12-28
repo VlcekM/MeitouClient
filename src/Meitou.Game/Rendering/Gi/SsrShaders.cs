@@ -279,6 +279,15 @@ static class SsrShaders
             vec3 transmittance = atmoTransmittance(uGiEye, p);
             float occlusion = ssrOcclusion(cell, n, transmittance, ambient);
             vec4 seen = vec4(0.0, 0.0, 0.0, occlusion);
+            // Rough metals (below ssrWeight's gloss ramp) have little or no diffuse albedo and rely on hemisphere indirect reflection;
+            // without GI irradiance here, rough iron/steel indoors or at night falls back to a dark sky cubemap and turns black.
+            if (uHasGi > 0.5 && (surface.w & 268435456u) != 0u)
+            {
+                vec3 invT = 1.0 / max(transmittance, vec3(1e-3));
+                vec3 giBounce = max(texelFetch(uGiLow, cell, 0).rgb * invT, vec3(0.0)) / {{F(1 - KenshiLighting.DielectricSpecular)}};
+                float skyKept = clamp(1.0 + dot(texelFetch(uGiLowSky, cell, 0).rgb * invT, vec3(0.2126, 0.7152, 0.0722)), 0.0, 1.0);
+                seen = vec4(giBounce, occlusion * skyKept);
+            }
             if (ssrWeight(gloss) > 0.0) seen = mix(seen, ssrCone(cell, p, n, z, gloss, occlusion), ssrWeight(gloss));
             float signedZ = (surface.w & 512u) != 0u ? -z : z;
             fragColour = vec4(seen.rgb * transmittance, signedZ);

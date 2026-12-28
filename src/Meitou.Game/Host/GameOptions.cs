@@ -906,7 +906,11 @@ sealed class GameOptions
     /// </summary>
     public bool SandboxAnimals;
     /// <summary>
-    /// <c>--graphics-studio [cornell|dynamic|stress]</c>: launches the isolated Cornell Box GI, dynamic GI and multi-room stress test studio.
+    /// <c>--pbr-masks</c>: opt every loaded material into the 4-channel RGBA PBR mask layout (<see cref="Rendering.Frame.PbrMaterialMode"/>).
+    /// </summary>
+    public bool PbrMasks;
+    /// <summary>
+    /// <c>--graphics-studio [cornell|pbr|asset|dynamic|stress]</c>: launches the isolated Cornell Box GI, PBR and dynamic GI test studio.
     /// </summary>
     public string? GraphicsStudio;
     /// <summary>
@@ -914,6 +918,26 @@ sealed class GameOptions
     /// (null: live clock, or multi-phase capture under <c>--screenshot</c>).
     /// </summary>
     public double? StudioTime;
+    /// <summary>
+    /// <c>--studio-mesh &lt;path&gt;</c>: external <c>.mesh</c> file(s) loaded into the graphics studio's asset inspector.
+    /// </summary>
+    public List<string> StudioMeshes = [];
+    /// <summary>
+    /// <c>--studio-diffuse &lt;path&gt;</c>: external diffuse+gloss texture for the graphics studio's asset inspector.
+    /// </summary>
+    public string? StudioDiffuse;
+    /// <summary>
+    /// <c>--studio-normal &lt;path&gt;</c>: external normal+opacity texture for the graphics studio's asset inspector.
+    /// </summary>
+    public string? StudioNormal;
+    /// <summary>
+    /// <c>--studio-mask &lt;path&gt;</c>: external 4-channel PBR mask texture (R metal, G emissive, B wildcard, A AO) for the asset inspector.
+    /// </summary>
+    public string? StudioMask;
+    /// <summary>
+    /// <c>--studio-compare</c>: places the studio asset side-by-side (left Vanilla, right PBR Mask).
+    /// </summary>
+    public bool StudioCompare;
     /// <summary>
     /// <c>--terrain-sandbox [x,z]</c>: the empty world round a flat spot whose ground is a field of tiles, one per ground texture
     /// (GroundRelief.FieldCentre).
@@ -2632,14 +2656,34 @@ sealed class GameOptions
             case "--sandbox-animals":
                 g.SandboxAnimals = true;
                 break;
+            case "--pbr-masks":
+                g.PbrMasks = true;
+                break;
             case "--graphics-studio":
                 g.GraphicsStudio = "cornell";
-                if (i + 1 < args.Length && args[i + 1] is "cornell" or "dynamic" or "stress")
+                if (i + 1 < args.Length && args[i + 1] is "cornell" or "pbr" or "asset" or "dynamic" or "stress")
                     g.GraphicsStudio = args[++i];
                 break;
             case "--studio-time":
                 if (double.TryParse(Next(), NumberStyles.Float, CultureInfo.InvariantCulture, out double studioSec))
                     g.StudioTime = studioSec;
+                break;
+            case "--studio-mesh":
+                foreach (var p in Next().Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+                    g.StudioMeshes.Add(p);
+                g.GraphicsStudio ??= "asset";
+                break;
+            case "--studio-diffuse":
+                g.StudioDiffuse = Next();
+                break;
+            case "--studio-normal":
+                g.StudioNormal = Next();
+                break;
+            case "--studio-mask":
+                g.StudioMask = Next();
+                break;
+            case "--studio-compare":
+                g.StudioCompare = true;
                 break;
             case "--terrain-sandbox":
                 g.TerrainSandbox = TerrainSandboxSpot;

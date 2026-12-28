@@ -1519,6 +1519,7 @@ public sealed unsafe partial class WorldObjectRenderer : IObjectSpace, IDisposab
                     && !placed.FarmPlant && !placed.Interior
                     && !(m?.Foliage ?? false) && !(m?.Emissive ?? false) && m?.Alpha != AlphaSource.Opacity,
                 MetalMap = m?.Metal is null ? null : _textureCache.Get(m.Metal, border, deferred: true),
+                MetalMap2 = wantSecond && m?.Metal2 is not null ? _textureCache.Get(m.Metal2, border, deferred: true) : null,
             };
         }
         return new ObjectMaterialSet(result);
@@ -3354,17 +3355,19 @@ public sealed unsafe partial class WorldObjectRenderer : IObjectSpace, IDisposab
         d.Diffuse2 = dual || seeThrough ? diffuse2 : 0;
         d.Normal2 = dual ? pm.Normal2 : 0;
         d.Metal = textured ? pm.Metal : 0;
+        d.Metal2 = dual ? pm.Metal2 : 0;
         bool noCutMap = alpha == AlphaSource.NormalAlpha && normalId == 0 || alpha == AlphaSource.Opacity && !seeThrough;
         if (!textured || noCutMap) alpha = AlphaSource.None;
 
         // The cut-out and emissive masks are the normal map's alpha: sampled whenever the map exists (the lighting checks for tangents itself).
         bool cut = alpha == AlphaSource.NormalAlpha;
-        bool emissive = textured && normalId != 0 && (m?.Emissive ?? false);
+        bool pbrMask = m?.PbrMask ?? false;
+        bool emissive = textured && (pbrMask || normalId != 0) && (m?.Emissive ?? false);
         var tile = m?.Tile ?? Vector2.One;
         ref var pc = ref d.Push;
         pc.NormalSwizzled = pm.Swizzled ? 1u : 0u;
         pc.HasDiffuse = textured ? 1u : 0u;
-        pc.HasNormal = normal || cut || emissive ? 1u : 0u;
+        pc.HasNormal = normal || cut || (emissive && !pbrMask) ? 1u : 0u;
         pc.HasDual = dual ? 1u : 0u;
         pc.Triplanar = textured && (m?.Triplanar ?? false) ? 1u : 0u;
         pc.Tile = tile;
@@ -3376,6 +3379,7 @@ public sealed unsafe partial class WorldObjectRenderer : IObjectSpace, IDisposab
         pc.Emissive = emissive ? 1u : 0u;
         pc.UseVertexColour = gp.HasColours && (m?.VertexColours ?? false) ? 1u : 0u;
         pc.Specular = textured ? m?.SpecularMult ?? 1 : 0.3f;
+        pc.FadeMode |= (pbrMask ? 8 : 0) | (m?.OpenGlNormals ?? false ? 16 : 0);
         pc.Spare = (pm.Dust ? MeshSurface.Dust : 0u) | (m?.Foliage ?? false ? MeshSurface.Foliage : 0u)
             | (m?.Dust ?? false ? MeshSurface.TriplanarDust : 0u)
             | (textured && MetalTextures.Enabled && MetalTextures.Holds(m?.Diffuse) ? MeshSurface.MetalByTexture : 0u)
@@ -3446,7 +3450,7 @@ public sealed unsafe partial class WorldObjectRenderer : IObjectSpace, IDisposab
             pc.Normal = Texture(d.Normal);
             pc.Diffuse2 = Texture(d.Diffuse2);
             pc.Normal2 = Texture(d.Normal2);
-            pc.MetalMap = d.Metal == 0 ? 0 : Texture(d.Metal) + 1;
+            pc.MetalMap = PackMetalMaps(d.Metal, d.Metal2);
             pc.Spare = (pc.Spare & 0xFFu) | (_scaffoldGrid is { Key: not 0 } grid ? (Texture(grid.Key) + 1) << 8 : 0);
             var part = d.Part;
             bool solid = d.Solid && solidSegment != 0;
@@ -3689,10 +3693,10 @@ public sealed unsafe partial class WorldObjectRenderer : IObjectSpace, IDisposab
         public uint FirstInstance, Instances;
 
         /// <summary>
-        /// The texture keys (<see cref="WorldTexture.Key"/>, 0: none) of the diffuse and normal maps, of the second set and of the metalness map;
+        /// The texture keys (<see cref="WorldTexture.Key"/>, 0: none) of the diffuse and normal maps, of the second set and of the metalness maps;
         /// <see cref="RecordDraws"/> turns them into bindless indices.
         /// </summary>
-        public uint Diffuse, Normal, Diffuse2, Normal2, Metal;
+        public uint Diffuse, Normal, Diffuse2, Normal2, Metal, Metal2;
 
         /// <summary>
         /// The push constants (the texture indices patched in when recorded).
@@ -4024,6 +4028,17 @@ public sealed unsafe partial class WorldObjectRenderer : IObjectSpace, IDisposab
     }
 
     /// <summary>
+    /// Packs the primary and dual-texture metalness/PBR mask bindless indices into one 32-bit push word (low 16 bits = metal1 + 1, high 16 bits
+    /// = metal2 + 1; 0 means unbound).
+    /// </summary>
+    uint PackMetalMaps(uint metal, uint metal2)
+    {
+        uint lo = metal == 0 ? 0u : (Texture(metal) + 1u) & 0xFFFFu;
+        uint hi = metal2 == 0 ? 0u : (Texture(metal2) + 1u) & 0xFFFFu;
+        return lo | (hi << 16);
+    }
+
+    /// <summary>
     /// Whether held draw <paramref name="d"/> is drawn as glass this frame: a glass bottle with the scene's copy.
     /// </summary>
     bool DrawnAsGlass(in ObjDraw d) => IsGlass(d) && _glassSceneIndex is not null;
@@ -4057,7 +4072,7 @@ public sealed unsafe partial class WorldObjectRenderer : IObjectSpace, IDisposab
         pc.Normal = Texture(d.Normal);
         pc.Diffuse2 = Texture(d.Diffuse2);
         pc.Normal2 = glass ? _glassSceneIndex!.Value : Texture(d.Normal2);
-        pc.MetalMap = d.Metal == 0 ? 0 : Texture(d.Metal) + 1;
+        pc.MetalMap = PackMetalMaps(d.Metal, d.Metal2);
         pc.Spare &= glass ? 0xFFu : 0xFFu & ~MeshSurface.Glass;
 
         var part = d.Part;

@@ -276,6 +276,11 @@ internal sealed class PartMaterial
     /// </summary>
     public float AlphaThreshold;
     /// <summary>
+    /// Opt-in 4-channel PBR mask layout (<see cref="Frame.PbrMaterialMode"/>): R = metalness, G = emissive, B = two-tone dye / skin tone, A = AO;
+    /// active worn gloss and unswizzled OpenGL RGB body normals.
+    /// </summary>
+    public bool PbrMask;
+    /// <summary>
     /// Hair's attachment <c>specular</c>, or an item's gloss multiplier (an icon's material <c>specular mult</c>); 1 for the others.
     /// </summary>
     public float GlossMult = 1;
@@ -3004,7 +3009,9 @@ internal sealed class CharacterContent : IDisposable
             SkinDefault = CharacterRenderer.SkinByDefault(c.Race),
             Race = c.Race.StringId,
             Tints = c.Tints,
+            PbrMask = Frame.PbrMaterialMode.IsPbrMask(c.Race),
         };
+        if (m.PbrMask) Frame.PbrMaterialMode.MarkCharacterPbr();
 
         if (c.BodyTexture is null) WarnUntextured(c);
 
@@ -3204,7 +3211,14 @@ internal sealed class CharacterContent : IDisposable
         // A weapon of a generated loadout: its manufacturer's model.
         if (part.Material is { Type: FcsRecordType.MaterialSpecsWeapon } model && Tex(model, "texture map") is { } modelTexture)
         {
+            bool pbr = Frame.PbrMaterialMode.IsPbrMask(model) || Frame.PbrMaterialMode.IsPbrMask(item);
             m.Description = $"MATERIAL_SPECS_WEAPON '{model.Name}' (loadout model)";
+            m.PbrMask = pbr;
+            if (pbr)
+            {
+                Frame.PbrMaterialMode.MarkCharacterPbr();
+                m.GlossMult = model.GetFloat("specular mult", 1f);
+            }
             m.Tex[CharacterShaders.SlotDiffuse] = Texture(modelTexture, false);
             m.Tex[CharacterShaders.SlotNormal] = Texture(Tex(model, "normal map"), false);
             SetMetalMap(m, Tex(model, "metalness map"));
@@ -3215,6 +3229,12 @@ internal sealed class CharacterContent : IDisposable
         var candidate = loaded.FirstMaterialName is null ? null : _resolver.Candidates(path,
             new OgreSubMesh { MaterialName = loaded.FirstMaterialName }).FirstOrDefault();
         m.Description = candidate?.Description ?? "untextured";
+        m.PbrMask = candidate?.PbrMask ?? Frame.PbrMaterialMode.IsPbrMask(item);
+        if (m.PbrMask)
+        {
+            Frame.PbrMaterialMode.MarkCharacterPbr();
+            if (candidate is not null) m.GlossMult = candidate.SpecularMult;
+        }
         m.Tex[CharacterShaders.SlotDiffuse] = Texture(candidate?.Diffuse, false);
         m.Tex[CharacterShaders.SlotNormal] = Texture(candidate?.Normal, false);
         SetMetalMap(m, candidate?.Metal);
@@ -3279,19 +3299,29 @@ internal sealed class CharacterContent : IDisposable
     PartMaterial SpecMaterial(PartMaterial m, CharacterPart part, GameRecord item, GameRecord spec, bool worn)
     {
         var dye = part.Colour;
-        bool dyed = dye is not null && Tex(spec, "color map") is not null;
+        bool pbr = Frame.PbrMaterialMode.IsPbrMask(spec) || Frame.PbrMaterialMode.IsPbrMask(item);
+        string? colourMap = Tex(spec, "color map");
+        bool dyed = dye is not null && colourMap is not null;
         m.Description = $"{spec.Type} '{spec.Name}'" + (dyed ? $", dye '{dye!.Name}'" : "");
+        m.PbrMask = pbr;
+        if (pbr) Frame.PbrMaterialMode.MarkCharacterPbr();
         m.Tex[CharacterShaders.SlotDiffuse] = Texture(Tex(spec, "texture map"), false);
         m.Tex[CharacterShaders.SlotNormal] = Texture(Tex(spec, "normal map"), false);
         if (dyed)
         {
             // Paint factors (the colours' alpha): the item's record, not the material; 0 when unset (docs/characters.md "Clothing colours").
-            m.Tex[CharacterShaders.SlotColourMap] = Texture(Tex(spec, "color map"), false);
+            m.Tex[CharacterShaders.SlotColourMap] = Texture(colourMap, false);
             m.Dyed = true;
             m.DyeExempt = part.DyeEnabled != true && ItemColours.HasDontColorise(item);
             m.Colour1 = new Vector4(CharacterAppearance.Rgb(dye!.GetInt("color 1")), item.GetFloat("paint factor 1"));
             m.Colour2 = new Vector4(CharacterAppearance.Rgb(dye.GetInt("color 2")), item.GetFloat("paint factor 2"));
         }
+        else if (pbr)
+        {
+            // PBR armour binds its mask texture (color map or metalness map) even when undyed so metalness, emissive and AO still apply.
+            SetMetalMap(m, colourMap ?? Tex(spec, "metalness map"));
+        }
+        if (pbr) m.GlossMult = spec.GetFloat("specular mult", 1f);
 
         bool emissive = spec.Type == FcsRecordType.MaterialSpec && spec.GetInt("material type") == 4;
         m.Emissive = emissive;
@@ -3363,22 +3393,30 @@ internal sealed class CharacterContent : IDisposable
         var m = new PartMaterial { Shading = CharacterShaders.ShadeItem, VertexColoured = loaded.Gpu.Parts[0].HasColours };
         if (spec is not null)
         {
+            bool pbr = Frame.PbrMaterialMode.IsPbrMask(spec) || Frame.PbrMaterialMode.IsPbrMask(item);
+            string? colourMap = Tex(spec, "color map");
             m.Description = $"icon {spec.Type} '{spec.Name}'";
+            m.PbrMask = pbr;
+            if (pbr) Frame.PbrMaterialMode.MarkCharacterPbr();
             m.GlossMult = spec.GetFloat("specular mult", 1);
             m.Tex[CharacterShaders.SlotDiffuse] = Texture(Tex(spec, "texture map"), false);
             m.Tex[CharacterShaders.SlotNormal] = Texture(Tex(spec, "normal map"), false);
             m.ClipOnNormalAlpha = Tex(spec, "normal map") is not null;
             m.DoubleSided = spec.GetInt("material type") == 2;
             SetOpacityMap(m, spec);
-            if (dye is { Type: FcsRecordType.ColorData } && Tex(spec, "color map") is not null)
+            if (dye is { Type: FcsRecordType.ColorData } && colourMap is not null)
             {
                 m.Description += $", dye '{dye.Name}'";
-                m.Tex[CharacterShaders.SlotColourMap] = Texture(Tex(spec, "color map"), false);
+                m.Tex[CharacterShaders.SlotColourMap] = Texture(colourMap, false);
                 m.Dyed = true;
 
                 // The icon's dye has no paint factor: the game's colour alpha is the COLOR_DATA's top byte, 0 in every record.
                 m.Colour1 = new Vector4(CharacterAppearance.Rgb(dye.GetInt("color 1")), 0);
                 m.Colour2 = new Vector4(CharacterAppearance.Rgb(dye.GetInt("color 2")), 0);
+            }
+            else if (pbr)
+            {
+                SetMetalMap(m, colourMap ?? Tex(spec, "metalness map"));
             }
         }
         else
@@ -3386,6 +3424,12 @@ internal sealed class CharacterContent : IDisposable
             var candidate = loaded.FirstMaterialName is null ? null : _resolver.Candidates(path,
                 new OgreSubMesh { MaterialName = loaded.FirstMaterialName }).FirstOrDefault();
             m.Description = candidate?.Description ?? "untextured";
+            m.PbrMask = candidate?.PbrMask ?? Frame.PbrMaterialMode.IsPbrMask(item);
+            if (m.PbrMask)
+            {
+                Frame.PbrMaterialMode.MarkCharacterPbr();
+                if (candidate?.Metal is not null) SetMetalMap(m, candidate.Metal);
+            }
             m.Tex[CharacterShaders.SlotDiffuse] = Texture(candidate?.Diffuse, false);
             m.Tex[CharacterShaders.SlotNormal] = Texture(candidate?.Normal, false);
             m.ClipOnNormalAlpha = candidate?.Normal is not null;

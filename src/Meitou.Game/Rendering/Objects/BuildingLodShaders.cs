@@ -96,6 +96,8 @@ static class BuildingLodShaders
     {
         string f = Shaders.MeshFragment;
         f = WithInstanceInputs(f);
+        if (PbrMaterialMode.AnyObjectPbr)
+            f = f.Insert(f.IndexOf('\n') + 1, "#define OBJ_PBR_MASKS\n" + PbrMaterialMode.EmissiveMultDefine);
         if (worldOnly) f = f.Insert(f.IndexOf('\n') + 1, "#define OBJ_WORLD_ONLY\n");
         else f = WithStudio(f);
         f = WithDitherAndCut(f, solid, blended);
@@ -339,7 +341,11 @@ static class BuildingLodShaders
     static string WithGameLighting(string f)
     {
         // The viewer's plain lighting is overwritten by the game sky's lighting: compute it only where it is used (the same values).
-        f = Literal(f, "uniform sampler2D uNormal;\n", "uniform sampler2D uNormal;\nuniform sampler2D uMetal;\nuniform uint uMetalMap;\n");
+        f = Literal(f, "uniform sampler2D uNormal;\n",
+            "uniform sampler2D uNormal;\nuniform sampler2D uMetal;\nuniform uint uMetalMap;\n"
+            + "#ifdef OBJ_PBR_MASKS\nuniform sampler2D uMetal2;\nuniform uint uMetalMap2;\nuniform bool uPbrMask;\nuniform bool uOpenGlNormals;\n#endif\n");
+        f = Literal(f, "vec3 tn = decodeNormal(nm);",
+            "vec3 tn = decodeNormal(nm);\n                #ifdef OBJ_PBR_MASKS\n                if (uOpenGlNormals) tn.y = -tn.y;\n                #endif");
         f = Literal(f, "if (uFogDistance > 0.0 && uAtmoParams.x > 0.5) colour = kenshiLight(albedo, n, v, glossLit, vWorld);\n", "");
         // Compute room membership before the weather block so terrain-object blend never creeps onto opened interior floors.
         f = Literal(f, "float glossLit = gloss * uSpecular;", """
@@ -378,9 +384,19 @@ static class BuildingLodShaders
             """, """
             vec3 v = normalize(uEye - vWorld);
             vec3 colour;
-            // The game's metalness map (objects.hlsl), then the named metal textures (MetalTextures): what has no colour of its own; rust and paint are saturated.
+            // The game's metalness map (objects.hlsl), or opt-in 4-channel PBR mask (R metal, G emissive, B height, A baked AO),
+            // then the named metal textures (MetalTextures): what has no colour of its own; rust and paint are saturated.
+            #ifdef OBJ_PBR_MASKS
+            vec4 pbrMask = uMetalMap != 0u ? texture(uMetal, uv) : vec4(0.0, 0.0, 0.0, 1.0);
+            if (uHasDual && uMetalMap2 != 0u) pbrMask = mix(pbrMask, texture(uMetal2, uv), blend);
+            atmoMetalness = pbrMask.r;
+            atmoAo = uPbrMask ? pbrMask.a : 1.0;
+            bool runMetalHeuristic = (uSurface & 32u) != 0u && !uPbrMask;
+            #else
             atmoMetalness = uMetalMap != 0u ? texture(uMetal, uv).r : 0.0;
-            if ((uSurface & 32u) != 0u)
+            bool runMetalHeuristic = (uSurface & 32u) != 0u;
+            #endif
+            if (runMetalHeuristic)
             {
                 float top = max(baseAlbedo.r, max(baseAlbedo.g, baseAlbedo.b));
                 float baseLow = min(baseAlbedo.r, min(baseAlbedo.g, baseAlbedo.b));
@@ -398,11 +414,17 @@ static class BuildingLodShaders
                 float diff = max(dot(n, l), 0.0);
                 float hemi = 0.5 + 0.5 * n.y;
                 vec3 ambient = mix(vec3(0.22, 0.20, 0.18), vec3(0.42, 0.45, 0.50), hemi);
+                #ifdef OBJ_PBR_MASKS
+                ambient *= atmoAo;
+                #endif
                 vec3 h = normalize(l + v);
                 float spec = pow(max(dot(n, h), 0.0), 8.0 + 56.0 * gloss) * gloss * uSpecular * 0.5;
                 vec3 sunLight = vec3(1.0, 0.97, 0.92);
                 colour = albedo * (ambient + diff * sunLight) + spec * diff * sunLight;
             }
+            #ifdef OBJ_PBR_MASKS
+            atmoAo = 1.0;
+            #endif
             """);
 
         return f;
@@ -414,9 +436,15 @@ static class BuildingLodShaders
     static string WithEmissiveAndGhost(string f)
     {
         // An EMISSIVE material glows only while its building's lights are on (the instance's spare component carries 2 when they are off,
-        // WorldObjectRenderer.Emit).
-        f = Literal(f, "if (uEmissive) colour += albedo * (1.0 - nm.a) * 3.2;",
-            "if (uEmissive && floor(vInterior) < 1.5) colour += albedo * (1.0 - nm.a) * 3.2;");
+        // WorldObjectRenderer.Emit). Under opt-in PBR mask mode, mask.g drives emissive on every object (modulated by lights-on when EMISSIVE).
+        f = Literal(f, "if (uEmissive) colour += albedo * (1.0 - nm.a) * 3.2;", """
+            #ifdef OBJ_PBR_MASKS
+            if (uPbrMask) { if (pbrMask.g > 0.0 && (!uEmissive || floor(vInterior) < 1.5)) colour += baseAlbedo * pbrMask.g * PBR_EMISSIVE_MULT; }
+            else if (uEmissive && floor(vInterior) < 1.5) colour += albedo * (1.0 - nm.a) * 3.2;
+            #else
+            if (uEmissive && floor(vInterior) < 1.5) colour += albedo * (1.0 - nm.a) * 3.2;
+            #endif
+            """);
 
         // The placement ghost (docs/render-objects.md "Placement ghost"): positive uFlatColour applies the Faithful colour tint; negative x selects
         // Meitou's normal-colour modes (-1 active placing with white highlight sheen, -2 blocked with subtle red rim, -3 settled queued ghost).
@@ -593,10 +621,14 @@ static class BuildingLodShaders
         ["uCutPlanes"] = "view.cutPlanes",
         ["uSkinned"] = "false",
         ["uHasHead"] = "false",
-        // The wireframe is bit 64 of the push spare; its member holds the game's metalness map (its bindless index + 1, 0: none).
+        // The wireframe is bit 64 of the push spare; metalMap packs metal1 + 1 in the low 16 bits and metal2 + 1 (DUAL) in the high 16 bits.
         ["uWireframe"] = "((pc.spare & 64u) != 0u)",
-        ["uMetalMap"] = "pc.metalMap",
-        ["uMetal"] = "textures2D[max(pc.metalMap, 1u) - 1u]",
+        ["uMetalMap"] = "(pc.metalMap & 0xFFFFu)",
+        ["uMetalMap2"] = "(pc.metalMap >> 16u)",
+        ["uMetal"] = "textures2D[max(pc.metalMap & 0xFFFFu, 1u) - 1u]",
+        ["uMetal2"] = "textures2D[max(pc.metalMap >> 16u, 1u) - 1u]",
+        ["uPbrMask"] = "((pc.fadeMode & 8) != 0)",
+        ["uOpenGlNormals"] = "((pc.fadeMode & 16) != 0)",
         // The scaffold grid (construction.dds): the push spare's upper bits hold its bindless index + 1 (WorldObjectRenderer.RecordDraws); read only
         // when not 0.
         ["uScaffold"] = "textures2D[max(pc.spare >> 8u, 1u) - 1u]",

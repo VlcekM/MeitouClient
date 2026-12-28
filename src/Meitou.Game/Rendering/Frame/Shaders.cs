@@ -683,7 +683,9 @@ static class Shaders
                         if (uHasDual) recordTexSlot(pc.normal2, fbReq);
                     }
                     #ifdef TEXTURE_FEEDBACK_METAL
-                    if (pc.metalMap > 0u) recordTexSlot(pc.metalMap - 1u, fbReq);
+                    uint fbM1 = pc.metalMap & 0xFFFFu, fbM2 = pc.metalMap >> 16u;
+                    if (fbM1 > 0u) recordTexSlot(fbM1 - 1u, fbReq);
+                    if (uHasDual && fbM2 > 0u) recordTexSlot(fbM2 - 1u, fbReq);
                     #endif
                 }
             }

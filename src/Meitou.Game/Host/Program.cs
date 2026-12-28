@@ -399,6 +399,7 @@ static class Program
                 + "(--battle-map sandbox is its flat floor).");
             return 2;
         }
+        if (game.PbrMasks) Rendering.Frame.PbrMaterialMode.Global = true;
         if (game.GraphicsStudio is not null) return RunGraphicsStudio(install, game, rest, world, config, splash);
         if (game.Sandbox > 0 || game.Battle is not null && game.BattleFlat) return RunFlatSandbox(install, game, world, config, splash);
         if (game.TerrainSandbox is { } field && PlaceTerrainSandbox(game, field, rest, world) is { } terrainExit) return terrainExit;
@@ -489,6 +490,8 @@ static class Program
     {
         var dataPhase = new ModDataPhase(install, includeServerOnly: true, pluginsDirectory: game.EffectivePluginsDir());
         var db = dataPhase.LoadData();
+        Rendering.Frame.PbrMaterialMode.Configure(install, db);
+        if (game.GraphicsStudio is "pbr" or "asset") Rendering.Frame.PbrMaterialMode.MarkObjectPbr();
         game.NoPopulation = true;
         (world.NoTextures, world.NoObjects, world.NoFoliage, world.NoWater, world.NoFogFeatures,
             world.WaterReflection, world.DistantZones) = (false, false, true, true, true, 0, 0);
@@ -523,6 +526,7 @@ static class Program
         // animations.
         var dataPhase = new ModDataPhase(install, includeServerOnly: true, pluginsDirectory: game.EffectivePluginsDir());
         var db = dataPhase.LoadData();
+        Rendering.Frame.PbrMaterialMode.Configure(install, db);
         (world.NoTextures, world.NoObjects, world.NoFoliage, world.NoWater, world.NoFogFeatures,
             world.WaterReflection, world.DistantZones) = (true, true, true, true, true, 0, 0);
         world.Post.Ssao = false;   // SSAO bands a perfectly flat floor; the Tab panel can turn it back on

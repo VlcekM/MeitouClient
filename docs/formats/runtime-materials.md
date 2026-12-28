@@ -102,6 +102,30 @@ collection and one entry is picked by val0 weight. Meitou: `WorldObjectLayout.Fa
 | Farm plants | FUN_1400e70a0 | `FarmPlants` | 0, plus shared parameters `FarmParams<n>` (`plantData`); the template's own fragment program stays (flags 0 replace nothing): `Object_DoubleSided_Coloured_FP`, TRANSPARENCY and COLOURING (DX11 `DOUBLESIDED2`, which `objects.hlsl` never tests; GLSL `DOUBLESIDED`), so any `material type` is cut out and two-sided; `threshold` is still set from `alpha threshold` (**Verified**, `foliage.material`, `objects.program`, FUN_140841a50) |
 | Inventory icons (render to texture) | FUN_140846060 | `RTTIcons_Base`, `RTTIcons_Coloured` (mesh with vertex colours) or `RTTIcons_DXT5N` (one item kind, 0x11) | 0x10 if ItemShader is DOUBLE_SIDED |
 
+### Opt-in 4-channel PBR masks
+
+Meitou supports an opt-in 3-texture metallic-gloss PBR layout (`PbrMaterialMode`) without altering vanilla Kenshi materials or vanilla shader
+SPIR-V budgets. Enabled via:
+
+- Per-mod manifest `meitou.materials.json` beside the mod's `.mod` file: `{ "pbrMasks": "mod" | "all", "emissiveMult": 4.8 }` (`"mod"` or
+  `true` opts in records defined/modified by that mod; `"all"` opts in all loaded materials for total-conversion overhauls).
+- Per-record FCS fields `pbr mask` (bool/int) and `emissive mult` (float, default `4.8`) on `MATERIAL_SPEC`, `MATERIAL_SPECS_CLOTHING`,
+  `MATERIAL_SPECS_WEAPON`, `MAP_FEATURES`, `FOLIAGE_MESH`, `ARMOUR` or `RACE` ([FCS fields](fcs-mod.md#fields-meitou-adds)).
+- Global session flag `--pbr-masks`.
+
+Channel layout:
+
+- **Base (`texture map`)**: `RGB` albedo, `A` gloss (`1 - roughness`; active on worn armour too, multiplied by `specular mult`).
+- **Normal (`normal map`)**: `RGB` tangent-space normal (DirectX on objects/buildings; unswizzled OpenGL green-flipped on PBR armour and character bodies/vests), `A` opacity/cutout.
+- **Mask (`metalness map` / `metalness map 2` on objects and weapons; `color map` bound even undyed on armour, vests and icons; `body_mask` / `head_mask` on characters)**:
+  - `R`: metallic (`[0, 1]`; skips Meitou's heuristic metal estimator on PBR records; rough metallic surfaces below SSR's gloss ramp receive GI irradiance fallback so rough steel indoors/at night never turns black).
+  - `G`: emissive intensity (`baseAlbedo * G * emissiveMult`, gated by lights-on when the material also carries `EMISSIVE`).
+  - `B`: wildcard — armour 2-tone dye (`< 0.5` selects `color1` at `B * 2`, `>= 0.5` selects `color2` at `(B - 0.5) * 2`), vest dye mask, character skin-tone mask, or building height.
+  - `A`: baked ambient occlusion (scales indirect diffuse, GI resolve and IBL specular occlusion; defaults to `1.0` when unbound).
+
+Shader paths are compiled behind `#ifdef OBJ_PBR_MASKS` and `#ifdef CHAR_PBR_MASKS` (scanned once when `GameDatabase` loads, before shader
+precompilation), keeping vanilla SPIR-V instruction and texture-sample counts unchanged.
+
 ## Evidence index
 
 Evidence scopes below apply only to their named sources/checks.
