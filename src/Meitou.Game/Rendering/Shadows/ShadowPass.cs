@@ -121,7 +121,8 @@ public sealed unsafe partial class ShadowPass : IDisposable
         if (Meitou && Traced)
         {
             RenderTraced(view, Vector3.Normalize(toSun), landmarks);
-            System.Diagnostics.Debug.Assert(Cascades is null, "SHADOW_TRACED_SUN omits msCascades and assumes zero shadow cascades are drawn");
+            System.Diagnostics.Debug.Assert(Cascades is not { Length: > 0 },
+                "SHADOW_TRACED_SUN omits msCascades and assumes zero shadow cascades are drawn");
             return;
         }
 
