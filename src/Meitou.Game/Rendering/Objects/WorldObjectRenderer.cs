@@ -2048,8 +2048,7 @@ public sealed unsafe partial class WorldObjectRenderer : IObjectSpace, IDisposab
             foreach (var v in zone.Interiors)
             {
                 bool used = MaskUsed(v);
-                bool held = !used && heldGround is not null && !v.IsGateway
-                    && ((KeepHeldGround && v.MaskHoldsGround) || v.UnmaskedTerrain);
+                bool held = !used && heldGround is not null && !v.IsGateway && KeepHeldGround && v.MaskHoldsGround;
                 if ((!used && !held) || v.Footprint.Length == 0) continue;
                 float nearest = float.MaxValue;
                 foreach (var p in v.Footprint) nearest = MathF.Min(nearest, Vector2.DistanceSquared(p, q));
