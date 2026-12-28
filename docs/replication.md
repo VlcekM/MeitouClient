@@ -750,7 +750,7 @@ An event goes to every addressed client unless its position falls outside that c
 `Wanted | LocalWanted` (the hub sets `Wanted` to the or of its clients' streams; a stream nobody wants records nothing, as a queue left null does) and always takes the
 notices. `World.RunTick` calls `EventCollector?.EndTick` after the table's end: the queues are emptied into one immutable list stamped **`world.Tick + 1`**, the tick of
 the first snapshot that shows the outcome, with each event placed and addressed at that moment (a spark or a mod's sound on a character takes the character's place; one whose
-character is gone is dropped). What is posted between ticks (a mod's sound, a message of a paused game) is swept by `Seal()` and stamped with the tick the world shows. `Log`
+character is gone is dropped). What is posted between ticks (a mod's sound, a message of a paused game) is swept by every paused step (`WorldSession.RunPausedStep`) and by `Seal()`, and stamped with the tick the world shows. `Log`
 keeps the newest 1024 tick lists, numbered and never reused. **Nothing else may drain those queues of a world that has a collector**: `WorldSessionEvents` reads the log instead.
 
 A mod's posted sound gets a playback number: the collector binds a stopper to its `SoundHandle` (as the host's audio does), so a later `Stop` becomes a `SoundStop` event; a sound

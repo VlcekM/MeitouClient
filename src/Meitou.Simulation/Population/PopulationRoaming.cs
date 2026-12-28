@@ -1639,7 +1639,7 @@ public sealed partial class PopulationSystem
         var customizers = CustomizersOf(world);
         long tick = world.Tick;
         int siteIndex = p.Origin;
-        var states = StatesAgainst(world, p.Campaign?.Enemy ?? -1);
+        var states = StatesOf(p);
         if (_work is null)
         {
             var built = BuildRoamer(p.TemplateId, p.Faction, p.Key, seed, position, p.MemberCap, overrides, siteIndex, customizers, tick, states);

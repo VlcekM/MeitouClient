@@ -1577,6 +1577,7 @@ public sealed partial class DialogueSystem : ITickSystem, IStateHashed, IDialogu
             hasher.Add(Rng.StableHash(b.Line.StringId));
             hasher.Add(b.DueTick);
             hasher.Add(b.Said);
+            if (b.C.EndedContract is { } ended) hasher.Add(Rng.StableHash(ended));   // only until the first line is said
         }
         foreach (var ((npc, ev), until) in _eventCooldown)
         {

@@ -124,7 +124,7 @@ sealed class CraftBillStocks(ProductionSystem production)
         {
             // Furniture of a loaded save names no town of its own: it is in its building's.
             if (TownLookup.MemberKey(world.Buildings, site) is > 0 and var town) return new(site.Owner, town, null, null);
-            if (world.Buildings.TownRoot(site).LevelTown is { Id: { } level }) return new(site.Owner, 0, level, null);
+            if ((site.LevelTown ?? world.Buildings.TownRoot(site).LevelTown) is { Id: { } level }) return new(site.Owner, 0, level, null);
         }
 
         return new(site?.Owner ?? -1, 0, null, site?.Parent ?? machine.Site);

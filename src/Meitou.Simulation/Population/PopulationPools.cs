@@ -1167,7 +1167,7 @@ public sealed partial class PopulationSystem
     {
         var customizers = CustomizersOf(world);
         long tick = world.Tick;
-        var states = StatesAgainst(world, p.Campaign?.Enemy ?? -1);
+        var states = StatesOf(p);
         for (int t = 0; t < 8; t++)
         {
             ulong key = Rng.Mix(SeedSalts.RoamingPool ^ (ulong)p.Id << 8 ^ (ulong)world.Tick << 24 ^ (ulong)t << 56);

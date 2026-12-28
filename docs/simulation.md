@@ -1402,7 +1402,8 @@ the player has one and stands in it; requests (victory/loss chains, ally help) c
   initial alive state before evaluating [the record and its required value](game/factions-squads-towns.md#campaigns). The first capture records
   the carrier or cage owner. A player kill takes precedence. Release or revival clears attribution. An older player flag without a faction
   implicates nobody. NPC-only events remain global unless the record requires player involvement. The squads made for a campaign against a clan
-  are gated by that clan's answers too, so a raid that may start also has its men. Untargeted speech, other spawns, town overrides and special
+  are gated by that clan's answers too (`Platoon.PlannedAgainst`), so one that lets the raid start does not leave its squads without men; a town's
+  patrol drafted into it keeps the shared answers it was planned with. Untargeted speech, other spawns, town overrides and special
   leader availability use the shared world.
 - **Save**: WAR_SAVESTATE read and written with the original's keys (unknown keys kept; numbered keys past the new counts removed); a
   characterless campaign stand-in is written as a PLATOON with content file `platoon/` so `p<i>` resolves; a loaded campaign platoon travels.

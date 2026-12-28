@@ -4,7 +4,7 @@ using Velopack.Sources;
 namespace Meitou.Launcher;
 
 /// <summary>
-/// Self-update through Velopack (docs/launcher.md, "Self-update"): the feed of each <c>launcher-v*</c> release, one Velopack channel
+/// Self-update through Velopack (docs/launcher.md, "Self-update"): the feed of the newest <c>launcher-v*</c> release, one Velopack channel
 /// per build family (<see cref="Releases.Channel"/>; an Intel launcher on Apple silicon thereby becomes the ARM build). Only a launcher installed by
 /// its Setup or AppImage can update itself; a build run from anywhere else reports <see cref="IsInstalled"/> false.
 /// </summary>

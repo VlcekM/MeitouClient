@@ -192,7 +192,7 @@ sealed class PortraitBar(PlayerInterface player)
     }
 
     /// <summary>
-    /// <see cref="PortraitRect"/> as texture coordinates of the whole atlas (0 to 1), for the Meitou windows. The one way to read a portrait's cell
+    /// <see cref="PortraitRect"/> as texture coordinates of the whole atlas (0 to 1), for the Meitou windows. The one way to read a character's cell
     /// there: a faithful portrait fills only a quarter of its cell, so never take the whole cell.
     /// </summary>
     internal Vector4 PortraitUv(int cell)
