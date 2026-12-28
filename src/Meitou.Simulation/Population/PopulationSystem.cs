@@ -809,9 +809,9 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
     }
 
     /// <summary>
-    /// Applies the host's session commands and the debug spawns among <paramref name="commands"/>, in their order, and nothing else of the
-    /// population's inputs: the paused interface step's part (<see cref="World.ApplyPausedInterfaceCommands"/>, which takes no spawns) and an
-    /// operator's (<see cref="World.ApplyOperatorCommands"/>).
+    /// Applies the host's session commands, the debug spawns and the chosen shop signs among <paramref name="commands"/>, in their order, and
+    /// nothing else of the population's inputs: the paused interface step's part (<see cref="World.ApplyPausedInterfaceCommands"/>, which takes no
+    /// spawns) and an operator's (<see cref="World.ApplyOperatorCommands"/>).
     /// </summary>
     internal void ApplySessionCommands(World world, IReadOnlyList<SimCommand> commands)
     {
@@ -820,6 +820,7 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
             if (SessionCommands.Is(command)) SessionCommands.Apply(world, this, _data, command);
             else if (command is DebugSpawn spawn) SpawnDebug(world, spawn);
             else if (command is DebugSpawnSquad squad) SpawnDebugSquad(world, squad);
+            else if (command is Trading.SetShopSign sign) Trading.ShopSigns.Set(world, _data, sign);
         }
     }
 
