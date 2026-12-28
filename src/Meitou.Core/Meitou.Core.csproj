@@ -4,8 +4,10 @@
     <IsAotCompatible>true</IsAotCompatible>
   </PropertyGroup>
   <ItemGroup>
-    <!-- The C library's environment (Libc), which the FSR 4 library's variable goes through too. -->
+    <!-- The C library's environment (Libc), which the FSR 4 library's variable goes through too, plus launcher/test access to internal helpers. -->
     <InternalsVisibleTo Include="MeitouClient" />
+    <InternalsVisibleTo Include="meitou-launcher" />
+    <InternalsVisibleTo Include="Meitou.Tests" />
   </ItemGroup>
   <ItemGroup>
     <!-- Meitou's own texts per language (docs/formats/localisation.md), read by the game and the launcher. -->

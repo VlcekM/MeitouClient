@@ -72,4 +72,27 @@ public sealed class GameInstallSourcesTests : IDisposable
         Assert.Equal(Path.Combine(bare, "drive_c", "GOG Games", "Kenshi"), GameInstallSources.ToUnixPath(bare, @"C:\GOG Games\Kenshi"));
         Assert.Null(GameInstallSources.ToUnixPath(prefix, "not a windows path"));
     }
+
+    [Fact]
+    public void ResolveWorkshopDirectory_handles_bottle_and_macos_steam_fallback()
+    {
+        var bottleWorkshop = Path.Combine(_home, "bottle", "steamapps", "workshop", "content", "233860");
+        var macWorkshop = Path.Combine(_home, "mac-steam", "steamapps", "workshop", "content", "233860");
+        Directory.CreateDirectory(macWorkshop);
+
+        // Non-macOS (macSteamWorkshop null): missing returns null, existing returns bottleWorkshop.
+        Assert.Null(GameInstall.ResolveWorkshopDirectory(bottleWorkshop, null));
+
+        // Missing bottle folder falls back to macOS Steam folder.
+        Assert.Equal(macWorkshop, GameInstall.ResolveWorkshopDirectory(bottleWorkshop, macWorkshop));
+
+        // Empty bottle folder still falls back to macOS Steam folder, while non-macOS keeps the existing empty folder.
+        Directory.CreateDirectory(bottleWorkshop);
+        Assert.Equal(bottleWorkshop, GameInstall.ResolveWorkshopDirectory(bottleWorkshop, null));
+        Assert.Equal(macWorkshop, GameInstall.ResolveWorkshopDirectory(bottleWorkshop, macWorkshop));
+
+        // Populated bottle folder (contains an item subfolder) stays preferred over macOS Steam.
+        Directory.CreateDirectory(Path.Combine(bottleWorkshop, "123456789"));
+        Assert.Equal(bottleWorkshop, GameInstall.ResolveWorkshopDirectory(bottleWorkshop, macWorkshop));
+    }
 }
