@@ -201,8 +201,9 @@ Same targets as picking; Task_CutLock / Task_BruteForceLock share the shackle ta
   - Meitou ([simulation](../simulation.md#cages-beds-and-locks)): `DoorPlan` runs this search for NPC attackers whose target is shut in.
   - **Animals**: an animal's attack 227 (0x20) needs 59 too (**Verified**, row table), but the only provider of 59, row 85, is registered 0x41, so
     no plan of its attack bashes a house door, although 81 / 226 / 287 (0x21) are in its repertoire. Gates are another chain (90: 122, 121, 123, all with
-    0x20). Not checked in the running original. Meitou (engine choice): an NPC animal bashes a house door as a person does. Played with the row table's
-    rule, four Bonedogs stood at their place in the fight for as long as the door held.
+    0x20). Not checked in the running original. Meitou (engine choice): an NPC animal bashes a locked house door as a person does. Played with the row table's
+    rule, four Bonedogs stood at their place in the fight for as long as the door held. A closed unlocked door it neither opens nor bashes, as in the
+    original (`DoorPlan.BashDesire`): it gives the target behind it up.
   - **Gates** (123/290 Bashing gate, [table](ai-tasks.md)). Every walk row (1, 29, 67, 82, 163, 199) needs
     `DESTINATION_NOT_BLOCKED_BY_FORTIFICATIONS` (90; **Verified**, registered by name in the condition table `FUN_140610250`, evaluator
     `FUN_140597160` via `FUN_1405a28a0`): true when the walker's gate code (`amInsideTownWalls`, slot 0x118) equals the destination's, or
@@ -292,6 +293,8 @@ damaged one (`DoorView.Damaged`: progress below 1, not broken) Repair before Unl
   **Verified** (1.0.68, [task rows](ai-tasks.md) and repertoire selection `FUN_14060e840`): 84/85 and 74/72 register for 0x41, excluding
   the animal repertoire (0x20). Walking through a shut door cannot open it for an animal. Bash rows 81/226/287 include animals (0x21).
   Meitou checks row 72 in `LockSystem.ScanWalker` and `WayThrough`, including at gates and inn doors (#3372).
+  Meitou's paths know locked doors only, so an animal's path may lead through a closed unlocked house door: `ScanWalker` stops it there as at a
+  locked one, and a closed house counts as shut to it for its fights and orders (`LockSystem.IsShutTo`, #4207). At a gate it is only held by the leaf.
   Meitou's accessibility checks and navmesh share `FixtureRegistry.BlocksPaths`: a locked leaf already open to the threshold permits passage.
   **Observed** (#1512 save, headless): the player shop's door was fully open with its lock still set. Lord Nagata stayed inside before the fix
   and walked out toward his bed with the shared check.

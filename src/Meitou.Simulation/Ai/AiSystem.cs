@@ -4328,7 +4328,7 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
 
     /// <summary>
     /// Sends it walking (or running) to a point, unless it is going there already (<see cref="TaskStart.StartOwn"/>, as <see cref="Become"/>). A
-    /// walk out of a building shut by locked doors it has no way through is not planned (state 60, <see cref="Locks.LockSystem.CanLeave"/>): it
+    /// walk out of a building shut to it that it has no way out of is not planned (state 60, <see cref="Locks.LockSystem.CanLeave"/>): it
     /// stands, the walk neither arrived nor failed, so the next act-out asks again.
     /// </summary>
     internal static void WalkTo(World world, int slot, Vector2 to, byte mode)
