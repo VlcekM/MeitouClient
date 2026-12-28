@@ -127,26 +127,30 @@ public static class SquadManagement
     public static List<Squad> PlayerSquads(World world, PlayerFaction faction)
     {
         var list = new List<Squad>();
-        if (!faction.Exists) return list;
-        foreach (var s in world.Squads.All)
-            if (Mine(faction, s)) list.Add(s);
-        InOrder(list);
+        if (faction.Exists) CollectSquads(world, faction.Index, list);
+
         return list;
     }
 
     /// <summary>
-    /// Fills <paramref name="lists"/> (by human faction index, each list empty) with <see cref="PlayerSquads(World, PlayerFaction)"/> of the faction
-    /// of each index, from one pass over the world's squads where asking each faction alone walks them all for every faction: each squad a faction
-    /// may own (<see cref="OwnKind"/>) into its faction's list in the world's order, then each list put <see cref="InOrder"/>.
+    /// Fills each empty list with the player squads of its faction index.
     /// </summary>
     internal static void SortOut(World world, Dictionary<int, List<Squad>> lists)
     {
-        foreach (var squad in world.Squads.All)
+        foreach (var (index, list) in lists) CollectSquads(world, index, list);
+    }
+
+    /// <summary>
+    /// Collects only the requested faction's squads from the registry index and puts them in the player's order.
+    /// </summary>
+    static void CollectSquads(World world, int index, List<Squad> list)
+    {
+        foreach (var squad in world.Squads.OfFaction(index))
         {
-            if (OwnKind(squad) && lists.TryGetValue(squad.Faction, out var list)) list.Add(squad);
+            if (OwnKind(squad)) list.Add(squad);
         }
 
-        foreach (var list in lists.Values) InOrder(list);
+        InOrder(list);
     }
 
     /// <summary>
@@ -179,8 +183,7 @@ public static class SquadManagement
     internal static int SquadsInUse(World world, PlayerFaction faction) => LedSquads(world, faction).Count(static s => s.InUse);
 
     /// <summary>
-    /// <see cref="LedSquads(World, PlayerFaction)"/> of the factions of <paramref name="seats"/>, by faction index, from one pass over the squads
-    /// (<see cref="SortOut"/>).
+    /// <see cref="LedSquads(World, PlayerFaction)"/> of the factions of <paramref name="seats"/>, by faction index.
     /// </summary>
     static Dictionary<int, List<Squad>> LedSquadsOf(World world, List<(PlayerSeat Seat, bool Controlled)> seats)
     {
@@ -220,15 +223,18 @@ public static class SquadManagement
     /// The human faction the living player character in <paramref name="slot"/> is counted for by <see cref="FactionHeads(World, PlayerFaction)"/>
     /// (null: none, not alive, or not a player's); <paramref name="cold"/> is its row.
     /// </summary>
-    internal static PlayerFaction? HeadOf(World world, int slot, out CharacterCold? cold)
+    static PlayerFaction? HeadOf(World world, int slot, out CharacterCold? cold)
     {
         var table = world.Characters;
-        cold = null;
-        if (!table.Next[slot].Alive || table.Cold(slot) is not { IsPlayer: true, DiedTick: < 0 } row) return null;
+        cold = table.Cold(slot);
 
-        cold = row;
-        return world.Players.OfCharacter(row);
+        return IsHead(table.Next[slot].Alive, cold) ? world.Players.OfCharacter(cold) : null;
     }
+
+    /// <summary>
+    /// Whether a character counts as a living player in the current state.
+    /// </summary>
+    internal static bool IsHead(bool alive, CharacterCold? cold) => alive && cold is { IsPlayer: true, DiedTick: < 0 };
 
     /// <summary>
     /// The player's characters alive that CONSTANTS <c>max faction size</c> counts: <see cref="FactionHeads"/> without the members of squads a code

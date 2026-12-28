@@ -244,9 +244,14 @@ public sealed class ReplicationParts
     List<CharacterSnapshot>? _humans;
 
     /// <summary>
-    /// What <see cref="CountFactions"/> counted, by faction (null: not asked; <see cref="FactionOf"/> counts the one faction it makes).
+    /// What <see cref="CountFactions"/> counted, by faction. An empty set until the first request.
     /// </summary>
-    Dictionary<PlayerFaction, FactionCensus>? _censuses;
+    Dictionary<PlayerFaction, FactionCensus> _censuses = [];
+
+    /// <summary>
+    /// Player slots present in either state for this batch's factions and their allies, by faction index.
+    /// </summary>
+    readonly Dictionary<int, List<int>> _playerSlotsByFaction = [];
 
     /// <summary>
     /// The shopkeepers by the faction their shop is open to, made on first use (<see cref="ShopKeepers"/>).
@@ -290,10 +295,9 @@ public sealed class ReplicationParts
     }
 
     /// <summary>
-    /// Counts the squads and characters of <paramref name="factions"/> in one pass each, for the parts <see cref="PrepareFactions"/> and
-    /// <see cref="FactionOf"/> make next.
+    /// Counts the squads and characters of <paramref name="factions"/> for the next faction parts and groups player slots on the same pass.
     /// </summary>
-    public void CountFactions(IEnumerable<PlayerFaction> factions) => _censuses = FactionCensus.Of(_world, factions);
+    public void CountFactions(IEnumerable<PlayerFaction> factions) => _censuses = FactionCensus.Of(_world, factions, _playerSlotsByFaction);
 
     /// <summary>
     /// Makes the parts of <paramref name="factions"/> that are not made yet, one per <see cref="PlayerFaction.Index"/>: each faction's views whose
@@ -331,6 +335,9 @@ public sealed class ReplicationParts
         var pending = new PendingFaction[wanted.Length];
         if (wanted.Length == 0) return pending;
 
+        // A direct FactionOf request may ask for a faction outside the send's census.
+        if (wanted.Any(f => !_censuses.ContainsKey(f))) CountFactions(wanted);
+
         _world.ViewBatch.Open();
         try
         {
@@ -350,7 +357,7 @@ public sealed class ReplicationParts
     /// </summary>
     PendingFaction StartFaction(PlayerFaction faction)
     {
-        var census = _censuses is not null && _censuses.TryGetValue(faction, out var counted) ? counted : FactionCensus.Of(_world, [faction])[faction];
+        var census = _censuses[faction];
         var views = _world.CachedFactionViewsOf(faction, census);
         var relations = _facts.Population?.Relations;
         bool hostileToAll = relations is null || faction.Index < 0;
@@ -358,12 +365,6 @@ public sealed class ReplicationParts
 
         return new PendingFaction(faction, census, views, hostileToAll, hostileRow);
     }
-
-    /// <summary>
-    /// Living player character slots grouped by faction index, built once per capture in <see cref="MakeShared"/> so faction scans do not rescan
-    /// all player characters per faction.
-    /// </summary>
-    Dictionary<int, List<int>>? _playerSlotsByFaction;
 
     /// <summary>
     /// Makes every part made on first use that <see cref="FinishFaction"/> reads (the public machines, their owners and public-use marks, the
@@ -376,7 +377,6 @@ public sealed class ReplicationParts
 
         FindMachineOwners(production);
         _world.FactionParts.NoteMachines(PublicMachines, _machineOwners);
-        _ = PlayerSlotsByFaction();
         _ = ShopKeepers();
         _ = SleepersIn();
         _ = Fighters();
@@ -384,31 +384,6 @@ public sealed class ReplicationParts
         _ = Wearers();
 
         return production;
-    }
-
-    /// <summary>
-    /// Groups living player character slots by faction index in a single pass over <see cref="ColdColumn.Player"/>.
-    /// </summary>
-    Dictionary<int, List<int>> PlayerSlotsByFaction()
-    {
-        if (_playerSlotsByFaction is not null) return _playerSlotsByFaction;
-
-        var table = _world.Characters;
-        var prev = table.Previous;
-        var next = table.Next;
-        var roster = _world.Players;
-        var byFaction = new Dictionary<int, List<int>>(roster.Factions.Count);
-        int fallbackFaction = roster.Factions[0].Index;
-        foreach (int slot in table.Slots(ColdColumn.Player))
-        {
-            if ((!prev[slot].Alive && !next[slot].Alive) || table.Cold(slot) is not { IsPlayer: true } cold) continue;
-
-            int faction = roster.Of(cold.Faction)?.Index ?? fallbackFaction;
-            if (!byFaction.TryGetValue(faction, out var list)) byFaction[faction] = list = [];
-            list.Add(slot);
-        }
-
-        return _playerSlotsByFaction = byFaction;
     }
 
     /// <summary>

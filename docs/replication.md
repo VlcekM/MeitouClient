@@ -75,11 +75,10 @@ for five. A seat command other than view updates or a repeated publish bypasses 
 answers for 6–11 ticks across dialogue or money changes. Seats without a target reuse the sorted view of those nearby facts.
 Pointed and inspected NPCs still get fresh checks.
 
-A send makes the parts of all its seats together (`ReplicationParts.CountFactions`, `PrepareSeats`, `PrepareFactions`, called by `ReplicationCapture.Take`) instead of one
-`FactionOf` and `SeatOf` at a time. **Faction parts**: the squads and the two head counts of every faction come from one pass over the squads and one over
-the characters (`FactionCensus`, with the predicates `SquadManagement.PlayerSquads`, `FactionHeads` and `CappedHeads` use: the single player's publish counts
-its one faction through it too), the faction shops' keepers (`TradeSystem.FactionShopOf`) and the sleepers in each faction's buildings are grouped once per
-publish instead of tested for every faction. `FactionViewCache` refreshes hostility and standings in one pass per affected row.
+**Faction parts**. **Observed** in `ReplicationCapture.Take`. A send prepares its seats together. `FactionCensus` reads each faction's squads
+from the registry index and counts living and capped heads in one pass over player characters. The same pass groups slots present in
+either state for the receiving factions' tutorials and their allies' map pins. Shopkeepers and sleepers are grouped once per publish.
+`FactionViewCache` checks the roster's dissolution revision for known factions and refreshes hostility and standings per affected row.
 Each array stays shared until its values change. Relation edits invalidate the source and mirrored human row, treaties both sides,
 coalition changes the affected members, and a reset or faction roster change all rows.
 **Observed** in `ReplicationParts.PrepareFactions`. The tick thread opens a `FactionViewBatch` and prepares craft stations, market settlements,
@@ -89,11 +88,15 @@ sooner on an edit. The tick thread then prepares shared inputs for `FinishFactio
 scans, character fills and machine selection on workers. Results are
 collected in faction order. Below `World.ParallelFromJobs` the tick thread does the work.
 
-`CraftStationViews` groups stations by owner, use tier and tenant. `MachineOwnershipCache` keeps the same groups across revisions
+**Observed** in `ProductionSystem.GroupBenches` and `CraftStationViews`. Research benches stay grouped by owner across sends while
+machines, building layout and roster match. Focus zones and stock are checked separately. Crafting groups also track names, use tiers,
+towns and tenants. Both recheck sites outside the registry, including unresolved sites. Crafting also rechecks town ruins and modded names.
+`MachineOwnershipCache` keeps the same groups across revisions
 when the owner and use tier at each published position still match. It rechecks unresolved sites even without a revision change.
 A faction reuses its choices until the groups or its relevant standings, treaties or coalitions change. Consecutive `MachinePicks`
 with the same positions tell the encoder which views changed. A skipped list falls back to comparing the whole selection.
-`MarketListingCache` refreshes settlements at most every 15 server ticks. Research reuse follows
+`MarketListingCache` refreshes settlements every 30 server ticks or on a shop or tracked funds change. A repeated tick also refreshes.
+`ShopStockIndex` checks only owners with an eligible counter, in building registry order. Research reuse follows
 [`RecordResearchInputs`](simulation.md#threading).
 
 **Seat parts**: the seats' facts, trades and views are made in parallel on the world's workers (`PrepareSeats`), so what they read must be safe on any

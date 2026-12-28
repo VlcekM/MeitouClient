@@ -111,11 +111,15 @@ static class PlayerShops
         TownsfolkSellers(world, building, player).Select(static s => (s.Site, s.Storage));
 
     /// <summary>
-    /// Single-pass index of complete standing shop-stock storages (<see cref="Machine.ShopStock"/>) grouped by owner, building, and outpost so
-    /// <see cref="MarketListings.All"/> does not scan every building in the world per shop counter.
+    /// Groups complete standing shop-stock storages by building and outpost, once per owner with an open counter in <see cref="MarketListings.All"/>.
     /// </summary>
     internal sealed class ShopStockIndex
     {
+        /// <summary>
+        /// Owners whose buildings this market refresh has already checked, including those with no shop stock.
+        /// </summary>
+        readonly HashSet<int> _indexed = [];
+
         /// <summary>
         /// Shop-stock storages indexed by (owner, building key).
         /// </summary>
@@ -127,13 +131,13 @@ static class PlayerShops
         readonly Dictionary<(int Owner, int Town), List<(BuildSite Site, Machine Machine)>> _byTown = [];
 
         /// <summary>
-        /// Indexes every standing shop-stock storage in <paramref name="world"/> in one pass.
+        /// Visits only this owner's buildings, in registry order so each counter draws on storages in the same order as before.
         /// </summary>
-        internal ShopStockIndex(World world)
+        void IndexOwner(World world, int owner)
         {
-            foreach (var site in world.Buildings.All)
+            foreach (var site in world.Buildings.OwnedBy(owner))
             {
-                if (site.Owner < 0 || ShopStorageMachineOf(world, site, site.Owner) is not { } machine) continue;
+                if (ShopStorageMachineOf(world, site, owner) is not { } machine) continue;
 
                 if (site.Parent is not null)
                 {
@@ -157,6 +161,8 @@ static class PlayerShops
         /// </summary>
         internal List<(Inventory Grid, Machine? Storage)> StockOf(World world, BuildSite counter, Inventory counterStock)
         {
+            if (_indexed.Add(counter.Owner)) IndexOwner(world, counter.Owner);
+
             var list = new List<(Inventory, Machine?)> { (counterStock, null) };
             string building = BuildingOf(world, counter);
             int shopTown = TownLookup.MemberKey(world.Buildings, counter);
@@ -200,7 +206,7 @@ static class PlayerShops
         string building = BuildingOf(world, counter);
         int shopTown = TownLookup.MemberKey(world.Buildings, counter);
 
-        foreach (var site in world.Buildings.All)
+        foreach (var site in world.Buildings.OwnedBy(counter.Owner))
         {
             if (site == counter || ShopStorageMachineOf(world, site, counter.Owner) is not { } machine) continue;
 

@@ -139,7 +139,7 @@ internal static class MarketListings
             if (world.Buildings.Find(site.Id) != site) continue;
             if (PlayerShops.CounterOf(world, site, site.Owner) is not { } stock) continue;
 
-            stockIndex ??= new PlayerShops.ShopStockIndex(world);
+            stockIndex ??= new PlayerShops.ShopStockIndex();
             var place = ResolvePlace(world, data, site);
             var effectiveVis = CombineVisibility(place.Visibility, site.TradeAccess);
             var key = (counter.Owner.Index, place.Number, place.Name);

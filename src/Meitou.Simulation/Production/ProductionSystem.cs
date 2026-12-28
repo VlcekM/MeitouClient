@@ -2882,7 +2882,7 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
     const int ResearchRefreshTicks = 30;
 
     /// <summary>
-    /// Batch number <see cref="_batchFocusZones"/> and <see cref="_batchBenches"/> were built for.
+    /// Batch number <see cref="_batchFocusZones"/> and <see cref="_batchBenches"/> were prepared for.
     /// </summary>
     long _researchBatch;
 
@@ -2892,9 +2892,19 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
     readonly Dictionary<int, List<Meitou.Data.World.ZoneCoordinate>> _batchFocusZones = [];
 
     /// <summary>
-    /// Per-faction research benches built once per <see cref="World.ViewBatch"/>.
+    /// Research benches grouped by their owner's ordinal, in machine order. Their stock and the seats' focus zones are read separately.
     /// </summary>
     readonly Dictionary<int, List<Machine>> _batchBenches = [];
+
+    /// <summary>
+    /// The inputs to bench ownership for registered sites. A layout edit includes a change of owner or completion.
+    /// </summary>
+    (long World, long Machines, long Layout, int Roster) _benchStamp;
+
+    /// <summary>
+    /// Benches without a registered building, including sites still to be resolved. Their owner is checked on every batch.
+    /// </summary>
+    readonly List<(Machine Bench, PlayerFaction? Owner)> _otherBenches = [];
 
     /// <summary>
     /// The research facts of the record <paramref name="id"/> (null: not research), cached.
@@ -3243,22 +3253,23 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
         while (_heldOutposts.Count <= maxOrdinal) _heldOutposts.Add(new HeldOutpostViews());
         while (_ownedTowns.Count <= maxOrdinal) _ownedTowns.Add(new OwnedTownViews());
 
-        PrepareOutposts(world, maxOrdinal);
+        PrepareOutposts(world, factions);
         for (int i = 0; i < factions.Count; i++) PrepareUnframedPower(world, factions[i]);
     }
 
     /// <summary>
-    /// Makes the shared outpost list (<see cref="OutpostView"/>) when a faction up to <paramref name="maxOrdinal"/> holds a house in another's
-    /// outpost or looks for one now, and the plots' outposts for the looks that are due.
+    /// Prepares the shared outpost list for factions in this batch that hold a plot or are due to look for one. Unused ordinal slots have
+    /// never looked and would otherwise trigger a refresh on every send.
     /// </summary>
-    void PrepareOutposts(World world, int maxOrdinal)
+    void PrepareOutposts(World world, IReadOnlyList<PlayerFaction> factions)
     {
         bool look = false;
         bool held = false;
-        for (int i = 0; i <= maxOrdinal; i++)
+        for (int i = 0; i < factions.Count; i++)
         {
-            look |= _heldOutposts[i].NeedsLook(world);
-            held |= _heldOutposts[i].HoldsAny;
+            var views = _heldOutposts[factions[i].Ordinal];
+            look |= views.NeedsLook(world);
+            held |= views.HoldsAny;
         }
 
         _plotOutposts.Step(world);
@@ -3275,29 +3286,59 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
         if (world.ViewBatch.Holds(_researchBatch)) return;
 
         _researchBatch = world.ViewBatch.Current;
+        GroupBenches(world);
         _batchFocusZones.Clear();
-        _batchBenches.Clear();
 
-        if (world.Settings.Server is not null)
+        if (world.Settings.Server is null) return;
+
+        foreach (var seat in world.Players.Seats)
         {
-            foreach (var seat in world.Players.Seats)
-            {
-                if (seat.Id == 0 || seat.Away || !_seatFocus.TryGetValue(seat.Id, out var pos)) continue;
+            if (seat.Id == 0 || seat.Away || !_seatFocus.TryGetValue(seat.Id, out var pos)) continue;
 
-                var z = Meitou.Data.World.WorldLayout.ZoneOf(pos.X, pos.Z);
-                if (!_batchFocusZones.TryGetValue(seat.Faction.Ordinal, out var list))
-                    _batchFocusZones[seat.Faction.Ordinal] = list = [];
-                if (!list.Contains(z)) list.Add(z);
-            }
+            var z = Meitou.Data.World.WorldLayout.ZoneOf(pos.X, pos.Z);
+            if (!_batchFocusZones.TryGetValue(seat.Faction.Ordinal, out var list))
+                _batchFocusZones[seat.Faction.Ordinal] = list = [];
+
+            if (!list.Contains(z)) list.Add(z);
         }
+    }
 
+    /// <summary>
+    /// Reuses the grouping while the same complete benches belong to the same players.
+    /// </summary>
+    void GroupBenches(World world)
+    {
+        var stamp = (world.Epoch, world.Machines.Revision, world.Buildings.LayoutRevision, world.Players.Version);
+        if (_benchStamp == stamp && OtherBenchesMatch(world)) return;
+
+        _batchBenches.Clear();
+        _otherBenches.Clear();
         foreach (var m in world.Machines.ResearchBenches)
         {
-            if (m.Storage is null || BenchOwner(world, m) is not { } owner) continue;
+            if (m.Storage is null) continue;
+
+            var owner = BenchOwner(world, m);
+            if (RegisteredSite(world, m) is null) _otherBenches.Add((m, owner));
+            if (owner is null) continue;
 
             if (!_batchBenches.TryGetValue(owner.Ordinal, out var list)) _batchBenches[owner.Ordinal] = list = [];
             list.Add(m);
         }
+
+        _benchStamp = stamp;
+    }
+
+    /// <summary>
+    /// Whether each bench outside the building registry still has its previous owner.
+    /// </summary>
+    bool OtherBenchesMatch(World world)
+    {
+        foreach (var (bench, owner) in _otherBenches)
+        {
+            if (BenchOwner(world, bench) != owner) return false;
+        }
+
+        return true;
     }
 
     /// <summary>

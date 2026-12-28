@@ -131,7 +131,7 @@ internal sealed class FactionViewCache(World world)
             {
                 foreach (var id in squad.Members)
                 {
-                    if (table.TryResolveNext(id, out int slot) && table.Next[slot].Alive && table.Cold(slot) is { IsPlayer: true, DiedTick: < 0 })
+                    if (table.TryResolveNext(id, out int slot) && SquadManagement.IsHead(table.Next[slot].Alive, table.Cold(slot)))
                         entry.Heads++;
                 }
             }
@@ -405,24 +405,25 @@ internal sealed class FactionViewCache(World world)
     #region Known factions
 
     /// <summary>
-    /// Each human faction's published known factions, by its index: the met set and the count of dissolved clans they were made from.
+    /// Each human faction's published known factions, keyed by its index and checked against the met set and the roster's dissolution revision.
     /// </summary>
-    readonly ConcurrentDictionary<int, (IReadOnlySet<int> Met, int Dissolved, IReadOnlySet<int> Known)> _known = [];
+    readonly ConcurrentDictionary<int, (IReadOnlySet<int> Met, long Revision, IReadOnlySet<int> Known)> _known = [];
 
     /// <summary>
     /// The factions <paramref name="faction"/> has met (<see cref="PlayerFaction.KnownFactions"/>) but the dissolved clans
-    /// (<see cref="Factions.ClanDissolution"/>), which leave the faction tab's list: a restart's new clan takes its old one's name. The same set while
-    /// neither changes (a clan never comes back from dissolving, so their count tells).
+    /// (<see cref="Factions.ClanDissolution"/>), which leave the faction tab's list as a restart's new clan takes its old one's name.
+    /// Until the first dissolution the met set needs no filtering.
     /// </summary>
-    public IReadOnlySet<int> KnownOf(PlayerFaction faction, int dissolved)
+    public IReadOnlySet<int> KnownOf(PlayerFaction faction)
     {
         var met = faction.KnownFactions;
-        if (_known.TryGetValue(faction.Index, out var made) && ReferenceEquals(made.Met, met) && made.Dissolved == dissolved)
+        var players = world.Players;
+        long revision = players.DissolvedRevision;
+        if (_known.TryGetValue(faction.Index, out var made) && ReferenceEquals(made.Met, met) && made.Revision == revision)
             return made.Known;
 
-        var players = world.Players;
-        IReadOnlySet<int> known = dissolved == 0 ? met : new HashSet<int>(met.Where(f => players.Of(f) is not { Dissolved: true }));
-        _known[faction.Index] = (met, dissolved, known);
+        IReadOnlySet<int> known = revision == 0 ? met : new HashSet<int>(met.Where(f => players.Of(f) is not { Dissolved: true }));
+        _known[faction.Index] = (met, revision, known);
         return known;
     }
 

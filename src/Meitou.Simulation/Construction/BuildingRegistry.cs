@@ -833,11 +833,17 @@ public sealed partial class BuildingRegistry
     internal long LayoutRevision => Revision + Moves + _layoutEdits;
 
     /// <summary>
+    /// In-place edits reported by registered sites, including names and access tiers that do not change the layout.
+    /// </summary>
+    internal long SiteEdits { get; private set; }
+
+    /// <summary>
     /// A registered site's fields changed in place. Some layout fields, including TownSiteIndex, affect a property without ever appearing in
     /// a building snapshot.
     /// </summary>
     void SiteChanged(BuildSite site, bool layout)
     {
+        SiteEdits++;
         if (layout)
         {
             _layoutEdits++;

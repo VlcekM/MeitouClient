@@ -6,8 +6,7 @@ namespace Meitou.Simulation.Factions;
 /// What a publish counts of the squads and characters for each human faction it publishes views of (<see cref="World.FactionViewsOf"/>): the player's
 /// squads in order (<see cref="SquadManagement.PlayerSquads(World, PlayerFaction)"/>), the characters alive and those the faction size cap counts
 /// (<see cref="SquadManagement.FactionHeads(World, PlayerFaction)"/>, <see cref="SquadManagement.CappedHeads(World, PlayerFaction)"/>). Made for any
-/// number of factions in one pass over the squads and one over the characters, with the same predicates, where asking each faction alone scans both
-/// for every faction and every figure.
+/// number of factions from the squad registry's faction index and one pass over the player characters.
 /// </summary>
 internal sealed class FactionCensus
 {
@@ -37,22 +36,40 @@ internal sealed class FactionCensus
     public int Capped { get; private set; }
 
     /// <summary>
-    /// The roster-wide count shared by every known-faction view in this capture.
+    /// The census of <paramref name="factions"/>, by faction. When supplied, fills <paramref name="slots"/> for these factions and their
+    /// tactical allies, including allies without a seat in this send.
     /// </summary>
-    public int Dissolved { get; private init; }
-
-    /// <summary>
-    /// The census of <paramref name="factions"/>, by faction.
-    /// </summary>
-    public static Dictionary<PlayerFaction, FactionCensus> Of(World world, IEnumerable<PlayerFaction> factions)
+    public static Dictionary<PlayerFaction, FactionCensus> Of(
+        World world, IEnumerable<PlayerFaction> factions, Dictionary<int, List<int>>? slots = null)
     {
-        int dissolved = world.Players.Factions.Count(static f => f.Dissolved);
-        var counted = factions.Distinct().ToDictionary(static f => f, _ => new FactionCensus { Dissolved = dissolved });
+        var counted = factions.Distinct().ToDictionary(static f => f, static _ => new FactionCensus());
 
         CountSquads(world, counted);
-        CountHeads(world, counted);
+        if (slots is not null) PrepareSlots(world, counted.Keys, slots);
+        CountHeads(world, counted, slots);
 
         return counted;
+    }
+
+    /// <summary>
+    /// Only factions in this send need their tutorial slots. The map also reads their allies' slots.
+    /// </summary>
+    static void PrepareSlots(World world, IReadOnlyCollection<PlayerFaction> factions, Dictionary<int, List<int>> slots)
+    {
+        slots.Clear();
+        slots.EnsureCapacity(factions.Count);
+
+        var relations = world.SystemOf<Population.PopulationSystem>()?.Data?.Relations;
+        foreach (var faction in factions)
+        {
+            slots.TryAdd(faction.Index, []);
+            if (relations is null) continue;
+
+            foreach (int ally in relations.TacticalAlliesOf(faction.Index))
+            {
+                if (!slots.ContainsKey(ally)) slots.Add(ally, []);
+            }
+        }
     }
 
     /// <summary>
@@ -70,16 +87,24 @@ internal sealed class FactionCensus
     }
 
     /// <summary>
-    /// Counts each faction's characters.
+    /// Groups slots present in either state for the map and tutorial. Only living players in the current state count toward the census.
     /// </summary>
-    static void CountHeads(World world, Dictionary<PlayerFaction, FactionCensus> counted)
+    static void CountHeads(World world, Dictionary<PlayerFaction, FactionCensus> counted, Dictionary<int, List<int>>? slots)
     {
-        foreach (int i in world.Characters.Slots(ColdColumn.Player))
+        var table = world.Characters;
+        foreach (int i in table.Slots(ColdColumn.Player))
         {
-            if (SquadManagement.HeadOf(world, i, out var cold) is not { } faction || !counted.TryGetValue(faction, out var census)) continue;
+            bool alive = table.Next[i].Alive;
+            if (!alive && (slots is null || !table.Previous[i].Alive)) continue;
+            if (table.Cold(i) is not { IsPlayer: true } cold) continue;
+
+            var faction = world.Players.OfOrFirst(cold);
+            if (slots is not null && slots.TryGetValue(faction.Index, out var list)) list.Add(i);
+
+            if (!SquadManagement.IsHead(alive, cold) || !counted.TryGetValue(faction, out var census)) continue;
 
             census.Heads++;
-            if (SquadManagement.IsCapped(world, cold!)) census.Capped++;
+            if (SquadManagement.IsCapped(world, cold)) census.Capped++;
         }
     }
 }

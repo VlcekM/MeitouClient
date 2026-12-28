@@ -6,9 +6,8 @@ namespace Meitou.Simulation.Production;
 
 /// <summary>
 /// The crafting stations each human faction's Craft tab lists (<see cref="ProductionSystem.CraftStationsView(World, PlayerFaction)"/>). The
-/// standing stations are found once for a batch of faction views (<see cref="Publishing.FactionViewBatch"/>; on every call outside one), whoever
-/// may list them, as a site's owner, name and public-use mark have no change count. Each faction's list is picked out of them in the machines'
-/// order, and handed out again while neither the stations nor the faction's allies changed.
+/// standing stations are shared across a batch of faction views (<see cref="Publishing.FactionViewBatch"/>). Each faction's list is picked out
+/// of them in the machines' order and handed out again while neither the stations nor the faction's allies changed.
 /// </summary>
 /// <param name="standing">The site of a crafting machine's station while it stands, else null.</param>
 /// <param name="production">The source of the faction's allies and their standings.</param>
@@ -26,6 +25,16 @@ sealed class CraftStationViews(Func<World, Machine, BuildSite?> standing, Produc
     /// The batch <see cref="_stations"/> was found in (0: outside any, so found again at the next call).
     /// </summary>
     long _batch;
+
+    /// <summary>
+    /// Inputs shared by the registered stations. Site edits include changes of name, use access, owner and town, including a parent's town.
+    /// </summary>
+    (long World, long Machines, long Buildings, long Edits, long Tenants) _stamp;
+
+    /// <summary>
+    /// Unregistered or unresolved sites and town machines whose building can be ruined outside the registry.
+    /// </summary>
+    readonly List<(Machine Machine, Station? Last)> _other = [];
 
     /// <summary>
     /// The standing crafting stations, in the machines' order.
@@ -48,18 +57,28 @@ sealed class CraftStationViews(Func<World, Machine, BuildSite?> standing, Produc
     readonly List<CraftStationView?> _views = [];
 
     /// <summary>
+    /// Whether all views have been made for parallel reads since the last regrouping.
+    /// </summary>
+    bool _prepared;
+
+    /// <summary>
     /// Prepares what the factions share and room for their lists, for ordinals up to <paramref name="maxOrdinal"/>, on the tick thread before
     /// parallel <see cref="Of"/> calls run across distinct factions.
     /// </summary>
     public void PrepareBatch(World world, int maxOrdinal)
     {
         Find(world);
-        for (int i = 0; i < _stations.Count; i++) _ = ViewOf(i);
+        if (!_prepared)
+        {
+            for (int i = 0; i < _stations.Count; i++) _ = ViewOf(i);
+            _prepared = true;
+        }
+
         while (_lists.Count <= maxOrdinal) _lists.Add(null);
     }
 
     /// <summary>
-    /// Finds the standing stations again unless the open batch found them already.
+    /// Checks the registered stations together and rechecks the other machines individually before reusing a previous grouping.
     /// </summary>
     void Find(World world)
     {
@@ -68,14 +87,21 @@ sealed class CraftStationViews(Func<World, Machine, BuildSite?> standing, Produc
         _batch = world.ViewBatch.Current;
 
         // The mods' text sources may answer another name at any time.
-        int same = ShownText.Any ? 0 : _stations.Count;
+        bool dynamicNames = ShownText.Any;
+        var buildings = world.Buildings;
+        var stamp = (world.Epoch, world.Machines.Revision, buildings.Revision, buildings.SiteEdits, world.Players.InnRentals.TenantRevision);
+        if (!dynamicNames && _stamp == stamp && OthersMatch(world)) return;
+
+        _other.Clear();
+        int same = dynamicNames ? 0 : _stations.Count;
         int count = 0;
         foreach (var m in world.Machines.CraftStations)
         {
-            if (standing(world, m) is not { } site) continue;
+            var current = StationOf(world, m);
+            if (ProductionSystem.IsTownWork(m.Site) || production.RegisteredSite(world, m) is null)
+                _other.Add((m, current));
+            if (current is not { } station) continue;
 
-            var station = new Station(m.Site, site, site.Name, site.Record, site.Owner, site.UseAccess,
-                world.Players.InnRentals.TenantOfSite(site.Id), TownLookup.MemberKey(world.Buildings, site));
             if (count >= same || _stations[count] != station)
             {
                 CutAt(count);
@@ -86,10 +112,35 @@ sealed class CraftStationViews(Func<World, Machine, BuildSite?> standing, Produc
             count++;
         }
 
+        _stamp = stamp;
         if (count == same && count == _stations.Count) return;
 
         CutAt(count);
         Regroup();
+    }
+
+    /// <summary>
+    /// Whether all stations outside the registry's change tracking still match, including those absent on the last pass.
+    /// </summary>
+    bool OthersMatch(World world)
+    {
+        foreach (var (machine, last) in _other)
+        {
+            if (StationOf(world, machine) != last) return false;
+        }
+
+        return true;
+    }
+
+    /// <summary>
+    /// The fields that affect the existence, visibility and presentation of a station.
+    /// </summary>
+    Station? StationOf(World world, Machine machine)
+    {
+        if (standing(world, machine) is not { } site) return null;
+
+        return new Station(machine.Site, site, site.Name, site.Record, site.Owner, site.UseAccess,
+            world.Players.InnRentals.TenantOfSite(site.Id), TownLookup.MemberKey(world.Buildings, site));
     }
 
     /// <summary>
@@ -106,6 +157,7 @@ sealed class CraftStationViews(Func<World, Machine, BuildSite?> standing, Produc
     void Regroup()
     {
         _found++;
+        _prepared = false;
         _groups.Clear();
         _views.Clear();
         for (int i = 0; i < _stations.Count; i++)
