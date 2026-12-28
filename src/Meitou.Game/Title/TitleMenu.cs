@@ -52,7 +52,7 @@ sealed class TitleMenu(PlayerInterface player)
     [
         ("ContinueButton", "Continue"), ("NewGameButton", "New game"), ("LoadGameButton", "Load game"), ("ImportGameButton", "Import game"),
         (Multiplayer.MultiplayerLayouts.TitleButton, "Multiplayer (experimental)"), ("ReplaysButton", "Replays"), ("OptionsButton", "Options"),
-        ("ExtrasButton", "Extras"), ("CreditsButton", "Credits"), ("ExitButton", "Exit"),
+        ("CreditsButton", "Credits"), ("ExitButton", "Exit"),
     ];
 
     /// <summary>
@@ -74,7 +74,7 @@ sealed class TitleMenu(PlayerInterface player)
         ("ImportGameButton", "IMPORT GAME", new(73, 88, 32, 32)),   // pic_PointerPickupItem
         (Multiplayer.MultiplayerLayouts.TitleButton, "MULTIPLAYER (EXPERIMENTAL)", new(165, 0, 31, 36)),
         ("ReplaysButton", "REPLAYS", new(80, 120, 38, 32)),
-        ("OptionsButton", "OPTIONS", new(146, 88, 34, 37)), ("ExtrasButton", "EXTRAS", new(108, 88, 33, 37)),
+        ("OptionsButton", "OPTIONS", new(146, 88, 34, 37)),
         ("CreditsButton", "CREDITS", new(49, 0, 44, 36)),
         ("ExitButton", "EXIT", new(202, 126, 30, 36)),
     ];

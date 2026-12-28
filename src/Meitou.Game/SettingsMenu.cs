@@ -62,7 +62,7 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
     internal const int ModsPageIndex = 8;
 
     /// <summary>
-    /// Dedicated destination for the main menu's Extras button.
+    /// The Extras page: seasonal decorations and optional character effects.
     /// </summary>
     internal const int ExtrasPageIndex = 9;
     /// <summary>
@@ -449,16 +449,6 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
     /// </summary>
     internal string PageName => Page == GraphicsPageIndex ? "graphics:" + GraphicsPages[GraphicsPage].ToLowerInvariant()
         : Page == ControlsPageIndex ? (KeybindOverview.Open ? "controls:overview" : "controls:bindings") : Pages[Page].ToLowerInvariant();
-
-    /// <summary>
-    /// Open Extras directly and keep the normal Options entry on a settings page.
-    /// </summary>
-    internal void OpenFromMenu(string widget)
-    {
-        Visible = true;
-        if (widget == "ExtrasButton") Navigate(ExtrasPageIndex);
-        else if (Page == ExtrasPageIndex) Navigate(0);
-    }
 
     /// <summary>
     /// Switches to a page by name (see <see cref="PageNames"/>); false when there is none.

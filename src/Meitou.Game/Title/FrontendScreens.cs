@@ -735,7 +735,6 @@ sealed class FrontendScreens(PlayerInterface player)
                 }
 
                 break;
-            case "ExtrasButton":
             case "OptionsButton": player.RaiseScreenAction(e); break;
             case Multiplayer.MultiplayerLayouts.TitleButton: player.MultiplayerDialog.Open(); break;
             case "ReplaysButton":
@@ -1126,7 +1125,7 @@ sealed class FrontendScreens(PlayerInterface player)
             return;
         }
 
-        Enable(b, "ExitButton", "ExtrasButton", "CreditsButton", "ReplaysButton", Multiplayer.MultiplayerLayouts.TitleButton);
+        Enable(b, "ExitButton", "CreditsButton", "ReplaysButton", Multiplayer.MultiplayerLayouts.TitleButton);
         bool mergedImport = player.MeitouMainMenu && player.NativeMeitouHud;
         if (mergedImport)
         {
