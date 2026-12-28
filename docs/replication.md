@@ -2042,12 +2042,18 @@ and color index. The HUD draws the icon before the unmodified name. Orange serve
 Switching or hiding cancels renewal without losing paid time. Only the selected badge can renew, by opt-in, one day at a time
 while present, with no arrears. Badges give no gameplay privileges.
 
-- Inquisitor (phoenix, 2,500 cats) requires +50 Holy Nation relations, one CPU Unit once and no living clan member matching
+- Inquisitor (flame, 2,500 cats) requires +50 Holy Nation relations, one CPU Unit once and no living clan member matching
   `DialogueSystem.HasRobotLimbs` (robot race or fitted prosthetic). Losing eligibility suppresses the icon and cancels renewal.
-- Noble (crown, 5,000 cats) requires ten distinct unpaid recruit transfers and a one-time 250,000 cats. Select the recruit
+- Noble (wing, 5,000 cats) requires ten distinct unpaid recruit transfers and a one-time 250,000 cats. Select the recruit
   near a Slave Trader with another free clan member present. Each transfer needs confirmation. Lasting IDs prevent reuse.
-- Unbroken (horned mask, 2,500 cats) requires a hostile raid reaching the clan outpost, fighting players and ending in defeat.
+- Unbroken (Shek circle, 2,500 cats) requires a hostile raid reaching the clan outpost, fighting players and ending in defeat.
   A surviving controlled character must be in the outpost and fighting or within two simulation minutes of combat.
+
+**Verified** in the base game by following the holy, empire and Shek banner swaps through the building parts to the material
+texture maps and inspecting their decoded DDS channels. The marks in `data/buildings/materials/banners_{holy,empire,bone}_diffuse.dds`
+are painted into the color channels. The first two are light on dark fabric and the Shek mark is dark on light fabric.
+**Engine**. The client embeds the three small SVG adaptations in `assets/badges`. `BadgeGlyphs` rasterizes them at the current
+font size for both UI styles. They use the same color as the player's name.
 
 ### Chat translation
 

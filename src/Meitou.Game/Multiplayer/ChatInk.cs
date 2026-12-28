@@ -64,7 +64,7 @@ static class ChatInk
     };
 
     /// <summary>
-    /// Phoenix, crown or horned mask. A rank name never appears in the chat line.
+    /// Holy Nation, United Cities or Shek banner mark. A rank name never appears in the chat line.
     /// </summary>
     internal static string Insignia(int badge) => Rendering.Ui.BadgeGlyphs.Prefix(badge);
 

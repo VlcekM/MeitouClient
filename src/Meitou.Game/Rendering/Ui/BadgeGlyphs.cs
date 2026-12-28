@@ -1,7 +1,11 @@
+using System.Globalization;
+using System.Xml.Linq;
+using static StbTrueTypeSharp.StbTrueType;
+
 namespace Meitou.Game.Rendering.Ui;
 
 /// <summary>
-/// Small monochrome faction emblems shared by the picker and both chat panels. Private-use characters keep their size in text layout.
+/// Small vector versions of the faction banner symbols, shared by the picker and both chat panels.
 /// </summary>
 static class BadgeGlyphs
 {
@@ -11,63 +15,14 @@ static class BadgeGlyphs
     internal const int First = 0xEAE1;
 
     /// <summary>
-    /// Pixel width and height at the design size.
+    /// The square viewBox of the three icons in assets/badges.
     /// </summary>
-    internal const int Side = 15;
+    const float Side = 48;
 
     /// <summary>
-    /// Phoenix with spread wings, jeweled crown and horned warrior mask.
+    /// Embedded paths in wire order, loaded once when a font first draws a badge.
     /// </summary>
-    static readonly string[] Masks =
-    [
-        "#.............#" +
-        "##.....##....##" +
-        "###...####..###" +
-        ".###...#...###." +
-        "..###..#..###.." +
-        "#..#########..#" +
-        ".###.#####.###." +
-        "..###########.." +
-        "....#######...." +
-        "...##.###.##..." +
-        "..##.#####.##.." +
-        "....##.#.##...." +
-        "...##..#..##..." +
-        "......###......" +
-        ".......#.......",
-
-        ".......#......." +
-        "......###......" +
-        ".......#......." +
-        ".#....###....#." +
-        "###...###...###" +
-        ".#...#####...#." +
-        ".##.###.###.##." +
-        ".#####...#####." +
-        "..#####.#####.." +
-        "..###########.." +
-        "..##..###..##.." +
-        "...#########..." +
-        "..............." +
-        "...#########..." +
-        "...#########...",
-
-        "#.............#" +
-        "#.............#" +
-        "##....#.#....##" +
-        "##...#####...##" +
-        "###..#####..###" +
-        ".#############." +
-        ".#############." +
-        "..##.#####.##.." +
-        "...#..###..#..." +
-        "...##..#..##..." +
-        "....#######...." +
-        "....###.###...." +
-        ".....##.##....." +
-        ".....#.#.#....." +
-        ".......#.......",
-    ];
+    static readonly Lazy<stbtt_vertex[][]> Outlines = new(() => [Load("HolyNation"), Load("UnitedCities"), Load("ShekKingdom")]);
 
     /// <summary>
     /// Prefix only a recognized badge.
@@ -75,11 +30,47 @@ static class BadgeGlyphs
     internal static string Prefix(int style) => (style & 3) is > 0 and var badge ? char.ConvertFromUtf32(First + badge - 1) + " " : "";
 
     /// <summary>
-    /// Supply the atlas with the coverage mask for one badge.
+    /// Each bundled SVG has one filled path with space-separated absolute M, L, Q and Z commands and integer coordinates.
     /// </summary>
-    internal static void Copy(int code, Span<byte> pixels)
+    static stbtt_vertex[] Load(string name)
     {
-        string mask = Masks[code - First];
-        for (int i = 0; i < pixels.Length; i++) pixels[i] = mask[i] == '#' ? byte.MaxValue : (byte)0;
+        using var stream = typeof(BadgeGlyphs).Assembly.GetManifestResourceStream("Badges." + name + ".svg")!;
+        var path = XElement.Load(stream).Elements().Single();
+        string[] tokens = path.Attribute("d")!.Value.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
+        int i = 0;
+        short Coordinate() => short.Parse(tokens[i++], CultureInfo.InvariantCulture);
+
+        List<stbtt_vertex> outline = [];
+        stbtt_vertex start = default;
+        while (i < tokens.Length)
+        {
+            string command = tokens[i++];
+            var point = command switch
+            {
+                "M" => start = new() { type = STBTT_vmove, x = Coordinate(), y = Coordinate() },
+                "L" => new() { type = STBTT_vline, x = Coordinate(), y = Coordinate() },
+                "Q" => new() { type = STBTT_vcurve, cx = Coordinate(), cy = Coordinate(), x = Coordinate(), y = Coordinate() },
+                "Z" => new stbtt_vertex { type = STBTT_vline, x = start.x, y = start.y },
+                _ => throw new InvalidDataException(name + ".svg: unsupported path command " + command),
+            };
+            outline.Add(point);
+        }
+
+        return [.. outline];
+    }
+
+    /// <summary>
+    /// Render at the requested font size straight into the glyph atlas coverage buffer, with SVG's downward Y axis.
+    /// </summary>
+    internal static unsafe void Rasterize(int code, int size, Span<byte> pixels)
+    {
+        var outline = Outlines.Value[code - First];
+        float scale = size / Side;
+        fixed (byte* data = pixels[..(size * size)])
+        fixed (stbtt_vertex* points = outline)
+        {
+            var bitmap = new stbtt__bitmap { pixels = data, w = size, h = size, stride = size };
+            stbtt_Rasterize(&bitmap, 0.15f, points, outline.Length, scale, scale, 0, 0, 0, 0, 0, null, false);
+        }
     }
 }

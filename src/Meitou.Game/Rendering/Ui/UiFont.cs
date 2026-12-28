@@ -460,15 +460,15 @@ internal sealed unsafe class UiFont : IDisposable
     /// </summary>
     Glyph Badge(int codePoint)
     {
-        const int side = BadgeGlyphs.Side;
-        if (!Pack(_coverage, side, side, out int x, out int y)) return default;
+        int size = Math.Clamp((int)MathF.Round(LineHeight), 1, 64);
+        if (!Pack(_coverage, size, size, out int x, out int y)) return default;
 
-        Span<byte> pixels = stackalloc byte[side * side];
-        BadgeGlyphs.Copy(codePoint, pixels);
-        _coverage.Write(x, y, side, side, pixels);
+        Span<byte> pixels = stackalloc byte[size * size];
+        BadgeGlyphs.Rasterize(codePoint, size, pixels);
+        _coverage.Write(x, y, size, size, pixels);
 
-        float size = MathF.Max(1, MathF.Round(LineHeight * 0.83f));
-        return new Glyph(size + 1, 0, MathF.Round((LineHeight - size) / 2 - Baseline), size, size, (ushort)x, (ushort)y, side, side);
+        float offset = MathF.Round((LineHeight - size) / 2 - Baseline);
+        return new Glyph(size + 1, 0, offset, size, size, (ushort)x, (ushort)y, (ushort)size, (ushort)size);
     }
 
     /// <summary>
