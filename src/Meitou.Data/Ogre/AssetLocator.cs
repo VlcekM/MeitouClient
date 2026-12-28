@@ -226,15 +226,23 @@ public sealed class AssetLocator
     /// <c>_roughness</c>/<c>_gloss</c>, <c>_metallic</c>, plus <c>_metalness</c> only when paired with another PBR map so vanilla Kenshi's
     /// standalone <c>*_metalness</c> files never trigger PBR), plus optional <c>_emissive</c>.
     /// </summary>
-    public PbrSidecarSet? FindPbrSidecars(string? diffuseName)
+    public PbrSidecarSet? FindPbrSidecars(string? diffuseName) => FindPbrSidecars(diffuseName, null);
+
+    /// <summary>
+    /// Finds a sidecar compatible with a specified preset, or any preset if no layout was requested. Separate maps always pack to ORM.
+    /// </summary>
+    public PbrSidecarSet? FindPbrSidecars(string? diffuseName, string? requestedPreset)
     {
         if (string.IsNullOrWhiteSpace(diffuseName)) return null;
 
         foreach (var (suffix, preset) in PackedSidecars)
         {
+            if (requestedPreset is not null && requestedPreset != preset) continue;
             if (FindSidecar(diffuseName, suffix) is { } packed)
                 return new PbrSidecarSet(packed, preset, null, null, false, null, FindSidecar(diffuseName, "_emissive"));
         }
+
+        if (requestedPreset is not (null or "orm")) return null;
 
         string? ao = FindSidecar(diffuseName, "_ao") ?? FindSidecar(diffuseName, "_occlusion");
         string? rough = FindSidecar(diffuseName, "_roughness");

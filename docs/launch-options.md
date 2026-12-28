@@ -273,7 +273,7 @@ run lists none; only their managed wrapper assemblies are mapped).
 | `--studio-mask <path>` | texture path | none | External PBR mask texture (MEWA, ORM or RMA according to `--studio-layout`) for `--graphics-studio asset`. |
 | `--studio-orm <path>` | texture path | none | External standard ORM texture (`R` AO, `G` roughness, `B` metallic) for `--graphics-studio asset` (implies `--studio-layout orm`). |
 | `--studio-emissive <path>` | texture path | none | External RGB emissive texture for `--graphics-studio asset`. |
-| `--studio-layout <mode>` | `orm`, `arm`, `rma`, `mra`, `mewa`, `unity` | `orm` with `--studio-orm`, `mewa` with `--studio-mask`, else auto-sidecar | Selects PBR channel packing for `--graphics-studio asset`. |
+| `--studio-layout <mode>` | `orm`, `arm`, `rma`, `mra`, `mewa`, `unity` | `orm` with `--studio-orm`, `mewa` with `--studio-mask`, else auto-sidecar | Selects PBR channel packing for `--graphics-studio asset`. An explicit mask wins over sidecars. A layout alone can use matching sidecars. |
 | `--studio-compare` | | off | With `--graphics-studio asset`: places the asset side-by-side (left Vanilla, right PBR). |
 | `--duel [x,z]` | | dune crest | Plays a looping, scripted two-Samurai duel at sunset. Locks time to `22:00` and clear weather unless `--time` or `--weather` is passed. |
 | `--battle <n> <unit> <m> <unit> [rows]` | counts >= 1; `CHARACTER` or `ANIMAL_CHARACTER` name or ID | rows of `25` | Spawns two opposing NPC formations to fight each other. Press Backspace to restart. Incompatible with `--new-game`, `--load`, `--no-population`, `--duel`, and `--sandbox`. |

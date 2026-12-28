@@ -96,8 +96,6 @@ static class BuildingLodShaders
     {
         string f = Shaders.MeshFragment;
         f = WithInstanceInputs(f);
-        if (PbrMaterialMode.AnyObjectPbr)
-            f = f.Insert(f.IndexOf('\n') + 1, "#define OBJ_PBR_MASKS\n");
         if (worldOnly) f = f.Insert(f.IndexOf('\n') + 1, "#define OBJ_WORLD_ONLY\n");
         else f = WithStudio(f);
         f = WithDitherAndCut(f, solid, blended);
@@ -340,24 +338,70 @@ static class BuildingLodShaders
     /// </summary>
     static string WithGameLighting(string f)
     {
-        // The viewer's plain lighting is overwritten by the game sky's lighting: compute it only where it is used (the same values).
-        f = Literal(f, "uniform sampler2D uNormal;\n",
-            "uniform sampler2D uNormal;\nuniform sampler2D uMetal;\nuniform uint uMetalMap;\n"
-            + "#ifdef OBJ_PBR_MASKS\nuniform sampler2D uMetal2;\nuniform uint uMetalMap2;\nuniform sampler2D uEmissiveTex;\n"
-            + "uniform uint uEmissiveMap;\nuniform bool uIsPbr;\nuniform uint uPbrChannels;\nuniform bool uOpenGlNormals;\nuniform float uEmissiveMult;\n"
-            + "float pbrPick(vec4 m, uint code, float fallback)\n{\n"
-            + "    if (code == 0u) return fallback;\n"
-            + "    if (code == 9u) return 1.0 - fallback;\n"
-            + "    bool inv = code >= 5u;\n"
-            + "    uint ch = inv ? code - 5u : code - 1u;\n"
-            + "    float v = ch == 0u ? m.r : (ch == 1u ? m.g : (ch == 2u ? m.b : m.a));\n"
-            + "    return inv ? (1.0 - v) : v;\n}\n#endif\n");
-        f = Literal(f, "vec3 tn = decodeNormal(nm);",
-            "vec3 tn = decodeNormal(nm);\n                #ifdef OBJ_PBR_MASKS\n                if (uOpenGlNormals) tn.y = -tn.y;\n                #endif");
-        f = Literal(f, "if (uFogDistance > 0.0 && uAtmoParams.x > 0.5) colour = kenshiLight(albedo, n, v, glossLit, vWorld);\n", "");
-        // Compute room membership and unpack PBR masks (including ORM/RMA roughness) before the weather block so dust, wetness and terrain-object
-        // blend see true surface roughness and triplanar map features sample via world-space projection.
-        f = Literal(f, "float glossLit = gloss * uSpecular;", """
+        f = WithMaterialMaps(f);
+        f = WithRoomAndRoughness(f);
+        return WithSkyLighting(f);
+    }
+
+    /// <summary>
+    /// Map selectors and samplers. A DUAL material needs each diffuse alpha before the vertex blend for its own gloss and custom channels.
+    /// </summary>
+    static string WithMaterialMaps(string f)
+    {
+        f = Literal(f, "uniform sampler2D uNormal;", $$"""
+            uniform sampler2D uNormal;
+            uniform sampler2D uMetal;
+            uniform uint uMetalMap;
+            #ifdef OBJ_PBR_MASKS
+            uniform sampler2D uMetal2;
+            uniform uint uMetalMap2;
+            uniform sampler2D uEmissiveTex;
+            uniform uint uEmissiveMap;
+            uniform bool uIsPbr;
+            uniform uint uPbrChannels;
+            uniform uint uPbrChannels2;
+            uniform bool uOpenGlNormals;
+            uniform float uEmissiveMult;
+            {{PbrChannels.PickShader}}
+
+            HALF vec4 objectChannels(vec4 mask, bool hasMask, uint channels, float diffuseAlpha, float defaultGloss)
+            {
+                // Vanilla metalness maps use red, including a vanilla layer paired with a PBR one.
+                if (channels == 0u) return vec4(1.0, hasMask ? mask.r : 0.0, defaultGloss, 0.0);
+
+                return pbrValues(mask, hasMask, channels, diffuseAlpha, defaultGloss);
+            }
+            #endif
+            """);
+
+        if (!PbrMaterialMode.AnyObjectPbr) return f;
+
+        f = f.Insert(f.IndexOf('\n') + 1, "#define OBJ_PBR_MASKS\n");
+        f = Literal(f, "vec4 base = vec4(0.72, 0.72, 0.72, 1.0);", """
+            vec4 base = vec4(0.72, 0.72, 0.72, 1.0);
+            HALF vec2 layerAlpha = vec2(1.0);
+            """);
+        f = Literal(f, "if (uHasDual) base = mix(base, sampleMap(uDiffuse2, uv, n), blend);", """
+            if (uHasDual)
+            {
+                vec4 second = sampleMap(uDiffuse2, uv, n);
+                layerAlpha = vec2(base.a, second.a);
+                base = mix(base, second, blend);
+            }
+            """);
+        return Literal(f, "vec3 tn = decodeNormal(nm);", """
+            vec3 tn = decodeNormal(nm);
+            if (uOpenGlNormals) tn.y = -tn.y;
+            """);
+    }
+
+    /// <summary>
+    /// Compute room membership and unpack masks before the weather block so dust, wetness and terrain-object blend see true surface roughness.
+    /// Triplanar map features sample via world-space projection.
+    /// </summary>
+    static string WithRoomAndRoughness(string f)
+    {
+        return Literal(f, "float glossLit = gloss * uSpecular;", """
             giInterior = mod(floor(vInterior), 2.0) > 0.5;
             // A wall of the shell of a building whose inside is viewed (the instance's half, WorldObjectRenderer.Emit) that does not face the
             // building's middle is seen from the street, whatever hidden part hangs over it (a cornice, a jetty), and so is what faces up (a
@@ -379,53 +423,30 @@ static class BuildingLodShaders
             }
             if (atmoStreet) giInterior = false;
             #ifdef OBJ_PBR_MASKS
-            float pbrMetal = 0.0;
-            float pbrEmissive = 0.0;
-            float pbrAo = 1.0;
-            bool hasMask1 = uMetalMap != 0u;
-            bool hasMask2 = uHasDual && uMetalMap2 != 0u;
-            if (!uIsPbr)
+            bool hasMask = uMetalMap != 0u;
+            HALF vec4 raw = hasMask ? sampleMap(uMetal, uv, geometricNormal) : vec4(0.0);
+            HALF vec4 material = objectChannels(raw, hasMask, uPbrChannels, uHasDual ? layerAlpha.x : base.a, uHasDual ? layerAlpha.x : gloss);
+
+            if (uIsPbr && uHasDual)
             {
-                pbrMetal = hasMask1 ? sampleMap(uMetal, uv, geometricNormal).r : 0.0;
+                bool hasMask2 = uMetalMap2 != 0u;
+                HALF vec4 raw2 = hasMask2 ? sampleMap(uMetal2, uv, geometricNormal) : vec4(0.0);
+                material = mix(material, objectChannels(raw2, hasMask2, uPbrChannels2, layerAlpha.y, layerAlpha.y), blend);
             }
-            else
-            {
-                uint aoCode = uPbrChannels & 7u;
-                uint metalCode = (uPbrChannels >> 3u) & 7u;
-                uint glossCode = (uPbrChannels >> 6u) & 15u;
-                uint emCode = (uPbrChannels >> 10u) & 7u;
-                if (hasMask1 || hasMask2)
-                {
-                    vec4 raw1 = hasMask1 ? sampleMap(uMetal, uv, geometricNormal) : vec4(0.0, 0.0, 0.0, 1.0);
-                    float m1Ao = hasMask1 ? pbrPick(raw1, aoCode, 1.0) : 1.0;
-                    float m1Met = hasMask1 ? pbrPick(raw1, metalCode, 0.0) : 0.0;
-                    float m1Glo = hasMask1 ? pbrPick(raw1, glossCode, gloss) : (glossCode == 9u ? 1.0 - gloss : gloss);
-                    float m1Em = hasMask1 ? pbrPick(raw1, emCode, 0.0) : 0.0;
-                    if (uHasDual)
-                    {
-                        vec4 raw2 = hasMask2 ? sampleMap(uMetal2, uv, geometricNormal) : vec4(0.0, 0.0, 0.0, 1.0);
-                        pbrAo = mix(m1Ao, hasMask2 ? pbrPick(raw2, aoCode, 1.0) : 1.0, blend);
-                        pbrMetal = mix(m1Met, hasMask2 ? pbrPick(raw2, metalCode, 0.0) : 0.0, blend);
-                        gloss = clamp(mix(m1Glo, hasMask2 ? pbrPick(raw2, glossCode, gloss) : (glossCode == 9u ? 1.0 - gloss : gloss), blend), 0.0, 1.0);
-                        pbrEmissive = mix(m1Em, hasMask2 ? pbrPick(raw2, emCode, 0.0) : 0.0, blend);
-                    }
-                    else
-                    {
-                        pbrAo = m1Ao;
-                        pbrMetal = m1Met;
-                        gloss = clamp(m1Glo, 0.0, 1.0);
-                        pbrEmissive = m1Em;
-                    }
-                }
-                else if (glossCode == 9u)
-                {
-                    gloss = clamp(1.0 - gloss, 0.0, 1.0);
-                }
-            }
+
+            if (uIsPbr) gloss = clamp(material.z, 0.0, 1.0);
             #endif
             float glossLit = gloss * uSpecular;
             """);
-        f = Literal(f, """
+    }
+
+    /// <summary>
+    /// Compute the viewer's plain lighting only where the game sky's lighting does not replace it.
+    /// </summary>
+    static string WithSkyLighting(string f)
+    {
+        f = Literal(f, "if (uFogDistance > 0.0 && uAtmoParams.x > 0.5) colour = kenshiLight(albedo, n, v, glossLit, vWorld);", "");
+        return Literal(f, """
             vec3 l = normalize(uLightDir);
             vec3 v = normalize(uEye - vWorld);
             float diff = max(dot(n, l), 0.0);
@@ -441,8 +462,8 @@ static class BuildingLodShaders
             // The game's metalness map (objects.hlsl), or unified PBR mask (ORM / RMA / MEWA),
             // then the named metal textures (MetalTextures): what has no colour of its own; rust and paint are saturated.
             #ifdef OBJ_PBR_MASKS
-            atmoMetalness = pbrMetal;
-            atmoAo = pbrAo;
+            atmoMetalness = material.y;
+            atmoAo = material.x;
             bool runMetalHeuristic = (uSurface & 32u) != 0u && !uIsPbr;
             #else
             atmoMetalness = uMetalMap != 0u ? sampleMap(uMetal, uv, geometricNormal).r : 0.0;
@@ -478,8 +499,6 @@ static class BuildingLodShaders
             atmoAo = 1.0;
             #endif
             """);
-
-        return f;
     }
 
     /// <summary>
@@ -488,13 +507,13 @@ static class BuildingLodShaders
     static string WithEmissiveAndGhost(string f)
     {
         // An EMISSIVE material glows only while its building's lights are on (the instance's spare component carries 2 when they are off,
-        // WorldObjectRenderer.Emit). Under opt-in PBR mask mode, mask.g drives emissive on every object (modulated by lights-on when EMISSIVE).
+        // WorldObjectRenderer.Emit). A scalar selector overrides normal alpha even when a texel's emission is zero.
         f = Literal(f, "if (uEmissive) colour += albedo * (1.0 - nm.a) * 3.2;", """
             #ifdef OBJ_PBR_MASKS
             bool pbrLitOn = !uEmissive || floor(vInterior) < 1.5;
             if (uEmissiveMap != 0u && pbrLitOn) colour += sampleMap(uEmissiveTex, uv, geometricNormal).rgb * uEmissiveMult;
-            else if (uIsPbr) { if (pbrEmissive > 0.0 && pbrLitOn) colour += baseAlbedo * pbrEmissive * uEmissiveMult; }
-            else if (uEmissive && floor(vInterior) < 1.5) colour += albedo * (1.0 - nm.a) * 3.2;
+            else if (pbrLitOn && material.w > 0.0) colour += baseAlbedo * material.w * uEmissiveMult;
+            else if (pbrLitOn && uEmissive && !uIsPbr) colour += albedo * (1.0 - nm.a) * 3.2;
             #else
             if (uEmissive && floor(vInterior) < 1.5) colour += albedo * (1.0 - nm.a) * 3.2;
             #endif
@@ -682,10 +701,12 @@ static class BuildingLodShaders
         ["uMetal"] = "textures2D[max(pc.metalMap & 0xFFFFu, 1u) - 1u]",
         ["uMetal2"] = "textures2D[max(pc.metalMap >> 16u, 1u) - 1u]",
         ["uAlphaChannel"] = "(pc.alphaChannel & 3)",
+        ["uGreyChannel"] = "bitfieldExtract(pc.greyChannel, 0, 8)",
         ["uEmissiveMap"] = "(uint(pc.fadeMode) >> 16u)",
         ["uEmissiveTex"] = "textures2D[max(uint(pc.fadeMode) >> 16u, 1u) - 1u]",
         ["uIsPbr"] = "((pc.fadeMode & 8) != 0)",
-        ["uPbrChannels"] = "(uint(pc.alphaChannel) >> 16u)",
+        ["uPbrChannels"] = "(uint(pc.alphaChannel) >> 8u)",
+        ["uPbrChannels2"] = "(uint(pc.greyChannel) >> 8u)",
         ["uOpenGlNormals"] = "((pc.fadeMode & 32) != 0)",
         ["uEmissiveMult"] = "(float(pc.spare >> 24u) * (1.0 / 16.0))",
         // The scaffold grid (construction.dds): bits 8..23 of pc.spare hold its bindless index + 1 (WorldObjectRenderer.RecordDraws); read only
@@ -902,11 +923,11 @@ struct ObjectPush
     /// </summary>
     [System.Runtime.InteropServices.FieldOffset(44)] public int AlphaSource;
     /// <summary>
-    /// The channel holding the alpha (0-3).
+    /// The channel holding the alpha (0-3) in the low byte, then the first layer's <see cref="PbrChannels"/>.
     /// </summary>
     [System.Runtime.InteropServices.FieldOffset(48)] public int AlphaChannel;
     /// <summary>
-    /// The material's grey channel (-1: none).
+    /// The grey channel in the signed low byte (-1 for none), then the second layer's <see cref="PbrChannels"/>.
     /// </summary>
     [System.Runtime.InteropServices.FieldOffset(52)] public int GreyChannel;
     /// <summary>
@@ -927,7 +948,7 @@ struct ObjectPush
     [System.Runtime.InteropServices.FieldOffset(68)] public uint Normal2;
     /// <summary>
     /// 1: a distant town's per-vertex fade; 2: the interior cut (map features over a mask, a shadow pass's cut volumes); 4: terrain-object blend,
-    /// with bits 8..15 holding its band height in 1/16 world units.
+    /// 8: PBR in either layer, 32: OpenGL normals. Bits 8..15 hold the band height in 1/16 world units, bits 16..31 the emissive map index + 1.
     /// </summary>
     [System.Runtime.InteropServices.FieldOffset(72)] public int FadeMode;
     /// <summary>
@@ -951,7 +972,7 @@ struct ObjectPush
     /// </summary>
     [System.Runtime.InteropServices.FieldOffset(92)] public uint Triplanar;
     /// <summary>
-    /// The material is EMISSIVE (only with its normal map).
+    /// The material is EMISSIVE and its glow follows the building's lights.
     /// </summary>
     [System.Runtime.InteropServices.FieldOffset(96)] public uint Emissive;
     /// <summary>
@@ -959,12 +980,12 @@ struct ObjectPush
     /// </summary>
     [System.Runtime.InteropServices.FieldOffset(100)] public uint UseVertexColour;
     /// <summary>
-    /// The game's metalness map: its bindless index + 1 (0: none). Its slot held the wireframe switch, now bit 64 of <see cref="Spare"/>.
+    /// Two 16-bit metalness or mask map indices + 1 (0 for none). Its slot held the wireframe switch, now bit 64 of <see cref="Spare"/>.
     /// </summary>
     [System.Runtime.InteropServices.FieldOffset(104)] public uint MetalMap;
     /// <summary>
     /// The low byte: the <see cref="Sky.MeshSurface"/> flags and 64 the wireframe (or LOD debug: the flat colour only); above it the scaffold grid's
-    /// bindless index + 1 (0: not loaded).
+    /// bindless index + 1 (0: not loaded) and the high byte holds the emissive multiplier in sixteenths.
     /// </summary>
     [System.Runtime.InteropServices.FieldOffset(108)] public uint Spare;
     /// <summary>

@@ -104,7 +104,7 @@ collection and one entry is picked by val0 weight. Meitou: `WorldObjectLayout.Fa
 
 ### Unified PBR materials (zero-config sidecars and generic channel manifests)
 
-Meitou supports both zero-config standard PBR sidecar textures and arbitrary custom packed FCS masks through one canonical 16-bit channel
+Meitou supports both zero-config standard PBR sidecar textures and custom packed FCS masks through a 20-bit channel
 descriptor (`PbrChannels` / `PbrMaterialMode`) without altering vanilla Kenshi materials or vanilla shader SPIR-V budgets.
 
 1. **Zero-config PBR sidecars (auto-detected per asset, freely mixable inside any mod):**
@@ -117,21 +117,24 @@ descriptor (`PbrChannels` / `PbrMaterialMode`) without altering vanilla Kenshi m
        another PBR map so vanilla Kenshi's standalone `*_metalness` files never trigger PBR) — packed asynchronously into one ORM texture on load by
        `PbrTexturePack`. The cache budgets the generated RGBA8 mip chain and applies quality, streaming and memory-pressure limits.
        Unreadable companion maps are reported as missing textures.
-     - **Emissive (`*_emissive`, when paired with any PBR sidecar or non-wildcard manifest)**: full RGB emissive (`emissive.rgb * emissiveMult`,
+     - **Emissive (`*_emissive`, when paired with a PBR layout)**: full RGB emissive (`emissive.rgb * emissiveMult`,
        default `3.2`).
-   - Vanilla `color map` stays untouched for Kenshi faction dyeing. On character bodies, head UVs (`v ∈ [-1, 0]`) use dedicated head ORM/emissive
-     slots (`SlotHeadOrm`, `SlotHeadEmissive`).
+   - DUAL surfaces and character body/head UVs select their layouts independently. A wildcard mask supplies dye or skin tone.
+     Other layouts keep the vanilla `color map` for dyeing. A separate RGB map takes precedence over scalar emission.
 
 2. **Generic `meitou.materials.json` channel manifests (arbitrary custom packings for FCS slots):**
    - Optional file beside a `.mod` file:
      `{ "scope": "mod" | "all", "layout": "orm"|"arm"|"rma"|"mra"|"mewa"|"unity"|"vanilla", "channels": { "ao": "a", "metallic": "r", "roughness": "1-diffuse.a", "emissive": "g", "wildcard": "b" }, "normalSpace": "directx"|"opengl", "emissiveMult": 4.8 }`
      (also accepts legacy `"pbrMasks": "mod" | "all" | true` as an alias for `layout: "mewa"`).
    - `"channels"` accepts `r`, `g`, `b`, `a`, `1-r`..`1-a`, `diffuse.a`, `1-diffuse.a`, `0`, `1`, `none` for `ao`, `metallic`, `roughness` / `gloss`,
-     `emissive`, and `wildcard`. Built-in `"layout"` presets are shorthands for the same `PbrChannels` descriptor.
+     `emissive`, and `wildcard`. Roughness is inverted to gloss. Omitted selectors and `none` use full AO, diffuse alpha gloss and zero
+     metallic, emission and wildcard. Invalid or duplicate selectors reject the manifest with a warning.
    - Per-record FCS fields `pbr layout`, `pbr mask` (bool/int, alias for `mewa`), `normal space` (`"directx"` | `"opengl"`), and `emissive mult`
      (float) ([FCS fields](fcs-mod.md#fields-meitou-adds)).
    - Precedence: per-record FCS > explicit per-asset PBR sidecar > last-loaded active mod manifest on the material record (stat-only `ARMOUR` edits
      do not flip untouched vanilla `MATERIAL_SPECS_CLOTHING`) > `scope: "all"` / `--pbr-masks` > vanilla.
+     Explicit vanilla disables discovery. An explicit layout keeps its mask or fills an empty slot from matching sidecars
+     (RMA also accepts the older `*_orm` name). Explicit normal space and intensity survive layout changes.
    - All PBR modes skip Meitou's heuristic metal estimator, skip vanilla's `0.7`/`0.8` character darken, keep worn gloss active, and apply rough-metal
      GI irradiance fallback indoors/at night. `OBJ_PBR_MASKS` and `CHAR_PBR_MASKS` stay undefined when no PBR assets are loaded.
 

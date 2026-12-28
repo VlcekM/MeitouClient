@@ -2804,38 +2804,12 @@ internal sealed unsafe partial class CharacterRenderer : IDisposable
         Span<bool> has = stackalloc bool[CharacterShaders.Slots];
         for (int i = 0; i < CharacterShaders.Slots; i++) r.Tex[i] = Index(m.Tex[i], out has[i]);
         for (int i = CharacterShaders.Slots; i < CharacterShaders.TextureSlotCount; i++) r.Tex[i] = _textureStandIn;
-        bool colouriseAll = _colouriseAll && m.IsPlayer;
-        uint flags = MaterialFlags(m, has, colouriseAll);
-        uint vests = 0;
-        uint vestWildcard = 0;
-        uint vestMasks = 0;
-        uint vestPbrChannels = 0;
-        for (int i = 0; i < 3; i++)
-        {
-            int s = CharacterShaders.SlotVest + 3 * i;
-            if (has[s] && has[s + 1]) vests |= 1u << i;
-            if (m.VestColoured[i] && (!m.VestExempt[i] || colouriseAll) && has[s + 2]) flags |= CharacterShaders.Vest0Coloured << i;
-            if (m.VestPbr[i].HasWildcard)
-            {
-                vestWildcard |= 1u << (CharacterShaders.PbrVestWildcardShift + i);
-                if (vestPbrChannels == 0) vestPbrChannels = m.VestPbr[i].Packed;
-                if (has[s + 2]) vestMasks |= 1u << (CharacterShaders.PbrVestMaskShift + i);
-            }
-        }
 
-        r.Shading = m.Shading;
-        r.Flags = flags;
+        bool colouriseAll = _colouriseAll && m.IsPlayer;
         uint hook = (uint)Math.Clamp(m.SurfaceHook, 0, (int)CharacterSurfaceHooks.HookMask) << (int)CharacterSurfaceHooks.HookShift;
-        uint pbrBits = (m.PbrChannels.IsPbr ? CharacterShaders.IsPbrBit : 0u)
-            | (m.PbrChannels.HasWildcard ? CharacterShaders.PbrHasWildcardBit : 0u)
-            | (m.OpenGlNormals ? CharacterShaders.PbrOpenGlNormalsBit : 0u)
-            | vestWildcard | vestMasks
-            | (has[CharacterShaders.SlotOrm] ? CharacterShaders.HasOrmBit : 0u)
-            | (has[CharacterShaders.SlotEmissive] ? CharacterShaders.HasEmissiveMapBit : 0u)
-            | (has[CharacterShaders.SlotHeadOrm] ? CharacterShaders.HasHeadOrmBit : 0u)
-            | (has[CharacterShaders.SlotHeadEmissive] ? CharacterShaders.HasHeadEmissiveBit : 0u)
-            | (Frame.PbrMaterialMode.PackEmissiveMult7(m.EmissiveMult) << CharacterShaders.EmissiveMultShift);
-        r.VestCount = vests | hook | (m.Overlay ? CharacterSurfaceHooks.Overlay : 0) | pbrBits;
+        r.Shading = m.Shading;
+        r.Flags = MaterialFlags(m, has, colouriseAll);
+        r.VestCount = hook | (m.Overlay ? CharacterSurfaceHooks.Overlay : 0);
         r.AlphaThreshold = m.AlphaThreshold;
         r.ShirtColour = new Vector4(colouriseAll ? m.AllShirtColour : m.ShirtColour, m.GlossMult);
         r.SkinTone = new Vector4(m.SkinTone, has[CharacterShaders.SlotBlendNormal] ? m.MuscleBlend : 0);
@@ -2844,13 +2818,12 @@ internal sealed unsafe partial class CharacterRenderer : IDisposable
         r.HairMult = m.HairMult;
         r.BeardAlpha = m.BeardAlpha;
         r.DiffuseChannel = m.Shading == CharacterShaders.ShadeHair ? m.DiffuseChannel : m.Sheen;
-        r.AlphaChannel = m.Shading == CharacterShaders.ShadeHair
-            ? m.AlphaChannel
-            : new Vector4(m.AlphaChannel.X, m.AlphaChannel.Y,
-                BitConverter.UInt32BitsToSingle(vestPbrChannels),
-                BitConverter.UInt32BitsToSingle(m.PbrChannels.Packed));
+        r.AlphaChannel = m.AlphaChannel;
         r.Colour1 = m.Colour1;
         r.Colour2 = m.Colour2;
+
+        if (m.Shading != CharacterShaders.ShadeHair) WritePbr(m, has, ref r);
+        if (m.Shading == CharacterShaders.ShadeBody) WriteBody(m, has, colouriseAll, ref r);
 
         if (m.GearBlood)
         {
@@ -2859,6 +2832,80 @@ internal sealed unsafe partial class CharacterRenderer : IDisposable
             r.HairAlpha = m.Worn ? new Vector4(m.GearScale, 0, 0) : new Vector4(m.BladeAxis, 0);
             r.HairMult = new Vector4(m.BladeLow, m.BladeScale, m.SplatScale, 0);
         }
+    }
+
+    /// <summary>
+    /// The item or body's channel word is an exact integer in a float. Legacy MEWA flips only an unswizzled body normal.
+    /// </summary>
+    static void WritePbr(PartMaterial m, ReadOnlySpan<bool> has, ref CharacterMaterialRecord r)
+    {
+        r.AlphaChannel.W = m.PbrChannels.Packed;
+        r.VestCount |= PbrMaterialMode.PackEmissiveMult7(m.EmissiveMult) << CharacterShaders.EmissiveMultShift;
+        if (has[CharacterShaders.SlotOrm]) r.VestCount |= CharacterShaders.HasOrmBit;
+        if (has[CharacterShaders.SlotEmissive]) r.VestCount |= CharacterShaders.HasEmissiveMapBit;
+
+        bool swizzled = (r.Flags & CharacterShaders.NormalSwizzled) != 0;
+        if (m.OpenGlNormals || (m.LegacyMewaNormals && !swizzled)) r.VestCount |= CharacterShaders.PbrOpenGlNormalsBit;
+    }
+
+    /// <summary>
+    /// The head has its own mask, normal packing and emission. The body uses neither the hair cut-out threshold nor the dye channels
+    /// beyond the blood colour and blood UV scales. The look tint slot occupies AlphaChannel.X.
+    /// </summary>
+    static void WriteBody(PartMaterial m, ReadOnlySpan<bool> has, bool colouriseAll, ref CharacterMaterialRecord r)
+    {
+        var head = m.HeadPbrChannels ?? m.PbrChannels;
+        bool swizzled = !head.IsPbr || m.Tex[CharacterShaders.SlotHeadNormal] is { Swizzled: true };
+        bool greenUp = m.HeadPbrChannels is null ? m.OpenGlNormals : m.HeadOpenGlNormals;
+        bool legacy = m.HeadPbrChannels is null ? m.LegacyMewaNormals : m.HeadLegacyMewaNormals;
+        float emissive = m.HeadPbrChannels is null ? m.EmissiveMult : m.HeadEmissiveMult;
+
+        r.AlphaChannel.Y = head.Packed;
+        r.AlphaThreshold = PbrMaterialMode.PackEmissiveMult7(emissive) * 0.125f;
+        if (swizzled) r.VestCount |= CharacterShaders.HeadSwizzledBit;
+        if (greenUp || (legacy && !swizzled)) r.VestCount |= CharacterShaders.HeadOpenGlNormalsBit;
+        if (has[CharacterShaders.SlotHeadOrm]) r.VestCount |= CharacterShaders.HasHeadOrmBit;
+        if (has[CharacterShaders.SlotHeadEmissive]) r.VestCount |= CharacterShaders.HasHeadEmissiveBit;
+
+        // A wildcard without a sidecar reads the race's own mask. Never interpret a vanilla mask as PBR while a sidecar streams in.
+        if (m.PbrChannels.HasWildcard && m.Tex[CharacterShaders.SlotOrm] is null && has[CharacterShaders.SlotBodyMask])
+        {
+            r.Tex[CharacterShaders.SlotOrm] = r.Tex[CharacterShaders.SlotBodyMask];
+            r.VestCount |= CharacterShaders.HasOrmBit;
+        }
+
+        if (head.HasWildcard && m.Tex[CharacterShaders.SlotHeadOrm] is null && has[CharacterShaders.SlotHeadMask])
+        {
+            r.Tex[CharacterShaders.SlotHeadOrm] = r.Tex[CharacterShaders.SlotHeadMask];
+            r.VestCount |= CharacterShaders.HasHeadOrmBit;
+        }
+
+        WriteVests(m, has, colouriseAll, ref r);
+    }
+
+    /// <summary>
+    /// Each vest uses its own wildcard layout. The body reserves Colour2.XY for blood scales and can reuse the hair mip bias for three 7-bit intensities.
+    /// </summary>
+    static void WriteVests(PartMaterial m, ReadOnlySpan<bool> has, bool colouriseAll, ref CharacterMaterialRecord r)
+    {
+        r.AlphaChannel.Z = m.VestPbr[0].Channels.Packed;
+        r.Colour2.Z = m.VestPbr[1].Channels.Packed;
+        r.Colour2.W = m.VestPbr[2].Channels.Packed;
+        uint intensities = 0;
+
+        for (int i = 0; i < 3; i++)
+        {
+            int s = CharacterShaders.SlotVest + 3 * i;
+            if (has[s] && has[s + 1]) r.VestCount |= 1u << i;
+
+            bool wildcard = m.VestPbr[i].Channels.HasWildcard;
+            if (wildcard) intensities |= PbrMaterialMode.PackEmissiveMult7(m.VestPbr[i].EmissiveMult) << (7 * i);
+            if (has[s + 2] && wildcard) r.VestCount |= 1u << (CharacterShaders.PbrVestMaskShift + i);
+            if (m.VestColoured[i] && (!m.VestExempt[i] || colouriseAll) && (has[s + 2] || wildcard))
+                r.Flags |= CharacterShaders.Vest0Coloured << i;
+        }
+
+        r.HairColour.W = intensities;
     }
 
     /// <summary>
@@ -2880,7 +2927,8 @@ internal sealed unsafe partial class CharacterRenderer : IDisposable
         if (has[CharacterShaders.SlotBeardOverlay]) flags |= CharacterShaders.HasBeard;
         if (m.Tints.Count > 0) flags |= CharacterLookTints.Flag;
         if (m.ClipOnNormalAlpha && has[CharacterShaders.SlotNormal]) flags |= CharacterShaders.ClipNormalAlpha;
-        if (m.Dyed && (!m.DyeExempt || colouriseAll) && has[CharacterShaders.SlotColourMap]) flags |= CharacterShaders.Dyed;
+        if (m.Dyed && (!m.DyeExempt || colouriseAll) && (has[CharacterShaders.SlotColourMap] || m.PbrChannels.HasWildcard))
+            flags |= CharacterShaders.Dyed;
         if (m.Worn) flags |= CharacterShaders.Worn;
         if (m.Skin && SkinFor(m)) flags |= CharacterShaders.Skin;
         if (m.VertexColoured) flags |= CharacterShaders.VertexColoured;

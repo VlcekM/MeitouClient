@@ -880,7 +880,8 @@ static class GraphicsStudio
         float scale = MathF.Min(62f / height, (options.StudioCompare ? 38f : 62f) / maxHoriz);
         var centre = new Vector3((min.X + max.X) * 0.5f, min.Y, (min.Z + max.Z) * 0.5f);
 
-        PbrChannels channels = PbrChannels.TryParsePreset(options.StudioLayout, out var parsed)
+        bool explicitLayout = PbrChannels.TryParsePreset(options.StudioLayout, out var parsed);
+        PbrChannels channels = explicitLayout
             ? parsed
             : options.StudioOrm is not null
                 ? PbrChannels.Orm
@@ -897,8 +898,9 @@ static class GraphicsStudio
             Metal = maskTex,
             EmissiveMap = options.StudioEmissive,
             PbrChannels = channels,
-            OpenGlNormals = channels.HasWildcard,
-            EmissiveMult = PbrMaterialMode.DefaultEmissiveFor(channels),
+            ExplicitFcs = explicitLayout || maskTex is not null,
+            ExplicitVanilla = explicitLayout && !channels.IsPbr,
+            OpenGlNormals = channels == PbrChannels.Mewa,
             Alpha = options.StudioNormal is not null ? AlphaSource.NormalAlpha : AlphaSource.None,
             AlphaThreshold = options.StudioNormal is not null ? 0.5f : 0f,
             SpecularMult = 1f,
