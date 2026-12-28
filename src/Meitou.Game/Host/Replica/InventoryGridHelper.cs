@@ -3,6 +3,7 @@ using Meitou.Data.Characters;
 using Meitou.Data.Fcs;
 using Meitou.Data.Gameplay;
 using Meitou.Data.Gameplay.Bodies;
+using Meitou.Data.Gameplay.Construction;
 using Meitou.Simulation;
 using Meitou.Simulation.Bodies;
 using Meitou.Simulation.Items;
@@ -262,7 +263,8 @@ static class InventoryGridHelper
         if (into.Holder == ItemHolder.Site && section == "main")
         {
             var machine = shown.Machines.FirstOrDefault(m => m.Site == into.Site);
-            if (machine is { IsStorage: true } && db.Find(machine.Record) is { } siteRec && !StorageTakesByHand(siteRec, rec)) return false;
+            if (machine is { IsStorage: true } or { IsContainer: true } && db.Find(machine.Record) is { } siteRec
+                && !MachineData.TakesByHand(db, siteRec, rec.StringId, rec.Type)) return false;
         }
 
         return true;
@@ -277,33 +279,6 @@ static class InventoryGridHelper
 
         var state = (LimbState)((character.LimbBits >> (limbSlot * 2)) & 3);
         return state is LimbState.Stump or LimbState.Replaced;
-    }
-
-    /// <summary>
-    /// Whether a storage building record accepts <paramref name="item"/> by hand (mirrors <c>MachineData.TakesByHand</c>).
-    /// </summary>
-    public static bool StorageTakesByHand(GameRecord siteRec, GameRecord item)
-    {
-        var limit = siteRec.GetReferences("storage limit");
-        if (limit.Count > 0)
-        {
-            for (int i = 0; i < limit.Count; i++)
-                if (string.Equals(limit[i].TargetStringId, item.StringId, StringComparison.Ordinal)) return true;
-
-            return false;
-        }
-
-        var types = siteRec.GetReferences("storage item types");
-        if (types.Count > 0)
-        {
-            int itemType = (int)item.Type;
-            for (int i = 0; i < types.Count; i++)
-                if (types[i].Values.Value0 == itemType) return true;
-
-            return false;
-        }
-
-        return true;
     }
 
     #endregion

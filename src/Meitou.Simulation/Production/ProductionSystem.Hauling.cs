@@ -295,24 +295,31 @@ public sealed partial class ProductionSystem
     /// <summary>
     /// At the storage, where the character stands at <paramref name="at"/>: puts the carried output in (a machine target: into its inputs,
     /// <see cref="PutCarried"/>), or fetches (a "Hauling to" hauler, <see cref="HaulsTo"/>, and any at an automatic machine as an NPC worker's fetch
-    /// does, <see cref="FetchTownWants"/>; an operator what it went for, <see cref="FetchAt"/>); then the trip ends.
+    /// does, <see cref="FetchTownWants"/>; an operator what it went for, <see cref="FetchAt"/>); then the trip ends. A delivery the target had too
+    /// little room for goes straight on to the next storage or machine that takes the rest (<see cref="OutputStorage"/>), as row 87's <c>!89</c>
+    /// keeps an operator from its machine <paramref name="machine"/> at <paramref name="site"/> while it carries the machine's output and a storage
+    /// takes it (docs/game/buildings-production.md "State evaluators").
     /// </summary>
-    void HaulAt(World world, CharacterCold cold, Vector3 at, Machine machine, Machine store)
+    void HaulAt(World world, CharacterCold cold, Vector3 at, BuildSite site, Machine machine, Machine store)
     {
         var inv = cold.Inventory;
+        bool delivered = false;
         if (inv is not null && cold.HaulFetch is { } want)
         {
             if (machine.Data.IsAutomatic || HaulsTo(cold)) FetchTownWants(world, cold, at, machine, store, want, inv);
             else FetchAt(world, machine, store, want, inv);
         }
-        else if (inv is not null && store.Storage is null) PutCarried(inv, store, machine);
+        else if (inv is not null && store.Storage is null) delivered = PutCarried(inv, store, machine);
         else if (inv is not null && store.Storage is { } into)
         {
             foreach (var item in CarriedMade(inv, machine).ToList())
             {
                 if (!store.Data.Accepts(item.Record, item.Type)) continue;
                 inv.Remove(item);
-                if (into.Add(item)) continue;
+                int before = item.Quantity;
+                bool all = into.Add(item);
+                delivered |= all || item.Quantity < before;
+                if (all) continue;
 
                 // What the storage has no room for stays with the character.
                 if (!inv.Add(item)) world.GroundItems.Drop(item, store.Position, 0);
@@ -323,6 +330,7 @@ public sealed partial class ProductionSystem
         cold.HaulSite = null;
         cold.HaulFetch = null;
         world.Machines.Touch();
+        if (delivered && OutputStorage(world, site, machine, cold, at, RunningJobReach(cold)) is { } next) Go(cold, next, null);
     }
 
     /// <summary>

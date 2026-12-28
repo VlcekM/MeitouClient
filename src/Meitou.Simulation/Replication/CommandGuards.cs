@@ -123,12 +123,12 @@ internal static class CommandGuards
         PauseSite c => OwnSite(world, seat, c.Site) ? c : null,
         RenameSite c => c.Site.Length <= MaxKey && (c.Name is null || c.Name.Length <= RenameSite.MaxLength * 4) ? c : null,
         Trading.SetShopSign c => OwnSite(world, seat, c.Counter) && (c.Sign is null || c.Sign.Length <= MaxKey) ? c : null,
-        QueueCraft c => UsableSite(world, seat, c.Site) ? c : null,
-        EditCraftBill c => UsableSite(world, seat, c.Site) ? c : null,
-        AdjustCraftBill c => UsableSite(world, seat, c.Site) ? c : null,
-        CancelCraft c => UsableSite(world, seat, c.Site) ? c : null,
-        MoveCraft c => UsableSite(world, seat, c.Site) && c.Expected is not null ? c : null,
-        RepeatCrafts c => UsableSite(world, seat, c.Site) ? c : null,
+        QueueCraft c => CraftSite(world, seat, c.Site) ? c : null,
+        EditCraftBill c => CraftSite(world, seat, c.Site) ? c : null,
+        AdjustCraftBill c => CraftSite(world, seat, c.Site) ? c : null,
+        CancelCraft c => CraftSite(world, seat, c.Site) ? c : null,
+        MoveCraft c => CraftSite(world, seat, c.Site) && c.Expected is not null ? c : null,
+        RepeatCrafts c => CraftSite(world, seat, c.Site) ? c : null,
         SetMachinePower c => OwnSite(world, seat, c.Site) ? c : null,
         SetStorageShopStock c => OwnSite(world, seat, c.Site) ? c : null,
         ArrangeMachine c => UsableSite(world, seat, c.Site) || c.Site == seat.OpenContainer ? c : null,
@@ -192,6 +192,13 @@ internal static class CommandGuards
         world.Players.InnRentals.TenantOfSite(site) is >= 0 and var tenant
             ? seat.Faction.Index == tenant
             : OwnSite(world, seat, site) || world.Buildings.Find(site) is { } found && world.Players.MayUseSite(seat.Faction.Index, found);
+
+    /// <summary>
+    /// Whether <paramref name="site"/> is a bench <paramref name="seat"/>'s faction may order crafts at, the ones its Craft tab lists
+    /// (<see cref="Production.ProductionSystem.MayCraftAt(World, PlayerFaction, string)"/>).
+    /// </summary>
+    static bool CraftSite(World world, PlayerSeat seat, string site) =>
+        world.SystemOf<Production.ProductionSystem>()?.MayCraftAt(world, seat.Faction, site) ?? UsableSite(world, seat, site);
 
     /// <summary>
     /// Whether a planned building has a numeric position, rotation and size.

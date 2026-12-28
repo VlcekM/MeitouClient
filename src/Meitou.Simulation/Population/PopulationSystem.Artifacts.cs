@@ -259,7 +259,7 @@ public sealed partial class PopulationSystem
     /// Puts each artifact into a box: a drawn one among the first ones, else one of the others in a shuffled order. Returns the artifacts placed,
     /// each with its box.
     /// </summary>
-    static List<(ItemInstance Item, Locks.Fixture Box)> PutInBoxes(List<(int Lock, Locks.Fixture Box)> boxes, List<MadeArtifact> mine,
+    List<(ItemInstance Item, Locks.Fixture Box)> PutInBoxes(List<(int Lock, Locks.Fixture Box)> boxes, List<MadeArtifact> mine,
         BoostRandom rng, BoostRandom shuffler)
     {
         var placed = new List<(ItemInstance, Locks.Fixture)>();
@@ -267,7 +267,7 @@ public sealed partial class PopulationSystem
         foreach (var made in mine.OrderByDescending(m => m.Value))
         {
             int pick = rng.UniformInt(0, limit - 1);
-            if (boxes[pick].Box.Contents!.AddTo("main", made.Item)) placed.Add((made.Item, boxes[pick].Box));
+            if (PutInBox(boxes[pick].Box, made.Item)) placed.Add((made.Item, boxes[pick].Box));
             else if (OtherBox(boxes, pick, made.Item, shuffler) is { } other) placed.Add((made.Item, other));
 
             limit = Math.Min(limit * 2, boxes.Count);
@@ -277,20 +277,26 @@ public sealed partial class PopulationSystem
     }
 
     /// <summary>
-    /// The box <paramref name="item"/> went into when the drawn one (<paramref name="pick"/>) had no room: the others in a shuffled order; null when
+    /// The box <paramref name="item"/> went into when the drawn one (<paramref name="pick"/>) did not take it: the others in a shuffled order; null when
     /// none took it.
     /// </summary>
-    static Locks.Fixture? OtherBox(List<(int Lock, Locks.Fixture Box)> boxes, int pick, ItemInstance item, BoostRandom shuffler)
+    Locks.Fixture? OtherBox(List<(int Lock, Locks.Fixture Box)> boxes, int pick, ItemInstance item, BoostRandom shuffler)
     {
         var order = Enumerable.Range(0, boxes.Count).ToList();
         shuffler.Shuffle(order);
         foreach (int k in order)
         {
-            if (k != pick && boxes[k].Box.Contents!.AddTo("main", item)) return boxes[k].Box;
+            if (k != pick && PutInBox(boxes[k].Box, item)) return boxes[k].Box;
         }
 
         return null;
     }
+
+    /// <summary>
+    /// Puts the item in a box that takes it (<see cref="ContainerAccess.Takes"/>) and has room; false when it does not.
+    /// </summary>
+    bool PutInBox(Locks.Fixture box, ItemInstance item) =>
+        ContainerAccess.Takes(_data.Db, box, item) && box.Contents!.AddTo("main", item);
 
     /// <summary>
     /// Locks the containers that hold something.
@@ -372,7 +378,7 @@ public sealed partial class PopulationSystem
         if (blocked?.Invoke(target.Key) == true) return false;
 
         var boxes = StockBoxes(world, target, empty: false);
-        int taken = boxes.FindIndex(x => x.Box.Contents!.AddTo("main", item));
+        int taken = boxes.FindIndex(x => PutInBox(x.Box, item));
         if (taken < 0) return false;
 
         ItemCreatedObservers.ReportLoot(world, item, ItemCreatedPlace.Container, boxes[taken].Box.Id, site);

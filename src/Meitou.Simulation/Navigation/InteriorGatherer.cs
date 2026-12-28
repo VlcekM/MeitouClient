@@ -529,20 +529,36 @@ internal sealed partial class ZoneGeometryGatherer
     /// A door painter whose leaf stands outside the interior mask, swept toward the door's inner marker until it reaches <see cref="DoorHullDepth"/>
     /// into the mask (at most <see cref="DoorHullReach"/>). Unswept, such a door paints no cell of the interior, so the interior has no door polygons
     /// and no door join (docs/game/pathfinding.md, "Door painters"; Heft's bar, the Outpost s-III `47.16:241-Newwworld-INGAME`, leaf 2..3 outside its
-    /// hull). Unchanged when it reaches that deep already or the door has no markers.
+    /// hull). When the way of the markers does not lead there, since the record names the leaf's thickness as its <c>door navmesh axis</c> and the
+    /// markers stand beside the leaf, it is swept across the leaf instead (#4099). Unchanged when it reaches that deep already or neither way does.
     /// </summary>
     NavVolume ReachIntoHull(ZoneGeometry g, NavVolume painter, GameRecord door, PreparedShape shape, Matrix4x4 node)
     {
-        if (painter.Polygon.Any(p => InsideMask(g, p, -DoorHullDepth))
-                || !DoorMarkers(door, shape, node, out var behind, out var ahead))
-            return painter;
-        Vector2 b = new(behind.X, behind.Z), a = new(ahead.X, ahead.Z);
+        if (painter.Polygon.Any(p => InsideMask(g, p, -DoorHullDepth))) return painter;
+
+        if (DoorMarkers(door, shape, node, out var behind, out var ahead)
+                && SweepIntoHull(g, painter, new Vector2(behind.X, behind.Z), new Vector2(ahead.X, ahead.Z)) is { } swept)
+            return swept;
+
+        var centre = painter.Polygon.Aggregate(Vector2.Zero, (sum, p) => sum + p) / painter.Polygon.Length;
+        var across = NavDoorGeometry.Thinnest(painter.Polygon) * DoorHullReach;
+        return SweepIntoHull(g, painter, centre - across, centre + across) ?? painter;
+    }
+
+    /// <summary>
+    /// <paramref name="painter"/> swept from one of the points <paramref name="b"/> and <paramref name="a"/> on its two sides toward the one inside
+    /// the interior mask, or nearer its centre, until it reaches <see cref="DoorHullDepth"/> into the mask; null when that takes more than
+    /// <see cref="DoorHullReach"/>.
+    /// </summary>
+    static NavVolume? SweepIntoHull(ZoneGeometry g, NavVolume painter, Vector2 b, Vector2 a)
+    {
         Vector2 inward;
         if (g.InteriorPieces.Count > 0 && InsideMask(g, a, 0) != InsideMask(g, b, 0))
             inward = InsideMask(g, a, 0) ? a - b : b - a;
         else
             inward = DistanceToMaskCentre(g, a) < DistanceToMaskCentre(g, b) ? a - b : b - a;
-        if (inward.LengthSquared() < 1e-6f) return painter;
+        if (inward.LengthSquared() < 1e-6f) return null;
+
         inward = Vector2.Normalize(inward);
         for (float d = 1; d <= DoorHullReach; d++)
         {
@@ -551,7 +567,8 @@ internal sealed partial class ZoneGeometryGatherer
             var points = painter.Polygon.Concat(moved).Select(p => new Vector3(p.X, 0, p.Y)).ToList();
             return NavGeometry.Footprint(points, painter.YMin, painter.YMax, 0);
         }
-        return painter;
+
+        return null;
     }
 
     /// <summary>

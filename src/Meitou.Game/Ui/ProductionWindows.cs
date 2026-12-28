@@ -2047,8 +2047,8 @@ sealed class ProductionWindows(PlayerInterface player)
     }
 
     /// <summary>
-    /// The crafting benches the tab lists (<see cref="Simulation.WorldSnapshot.CraftStations"/>: the player's faction's, its allies' and those marked
-    /// for public use).
+    /// The crafting benches the tab lists (<see cref="Simulation.WorldSnapshot.CraftStations"/>: those the player's faction may order
+    /// crafts at).
     /// </summary>
     internal List<MachineSnapshot> CraftStations()
     {

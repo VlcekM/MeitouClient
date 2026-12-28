@@ -172,6 +172,7 @@ public static class BuildingSave
         var townOf = ReadTowns(save, reg, db, playerFactionId, playerIndex, population);
         var foreign = ForeignTownHands(save, states, playerFactionId, townOf);
         int made = 0;
+        var unsized = new List<BuildSite>();
         foreach (var zone in save.Zones.Values)
         {
             if (zone.BuildingList is not { } list) continue;
@@ -216,10 +217,12 @@ public static class BuildingSave
                 if (townBuilt) site.TownSiteIndex = townSiteIndex;
 
                 reg.Add(site);
+                if (FullSizeWalls.Unsized(db, site, state)) unsized.Add(site);
                 made++;
             }
         }
 
+        FullSizeWalls.Restore(reg, db, unsized);
         return made;
     }
 
@@ -285,6 +288,7 @@ public static class BuildingSave
     internal static BuildSite SiteFrom(string id, GameRecord record, Vector3 position, Quaternion rotation, FcsRecord state, int owner,
         SiteLinks links, TownData? levelTown = null, GameDatabase? db = null)
     {
+        if (db is not null) record = FullSizeWalls.Saved(db, record, state);
         var data = BuildingBuildData.From(record);
         var materials = new MaterialSlot[data.Materials.Count];
         for (int k = 0; k < materials.Length; k++)
@@ -859,7 +863,7 @@ public static class BuildingSave
         var state = records.GetOrAddState(site.Id + StateSuffix);
         var instance = records.GetOrAddInstance(site.Id);
         var at = site.Position;
-        instance.Target = site.Record;
+        instance.Target = StockBuildings.WithoutFullSize(site.Record);
 
         // Outdoor height above terrain; the parent pass supplies indoor height (docs/formats/save.md).
         instance.Position = at with { Y = at.Y - terrainY };
@@ -1061,6 +1065,7 @@ public static class BuildingSave
         if (site.EntryAccess is Data.Gameplay.AccessTier.Ally or Data.Gameplay.AccessTier.Coalition)
             state.Ints["meitou entry access"] = (int)site.EntryAccess;
         else state.Ints.Remove("meitou entry access");
+        if (db is not null) FullSizeWalls.Write(state, db, site.Record);
         var defaultUse = ConstructionSystem.DefaultUseAccess(db, db?.Find(site.Record));
         if (site.UseAccess != defaultUse && site.UseAccess != Data.Gameplay.AccessTier.Public)
             state.Ints["meitou use access"] = (int)site.UseAccess;

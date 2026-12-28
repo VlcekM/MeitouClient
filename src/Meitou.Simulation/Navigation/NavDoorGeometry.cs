@@ -141,7 +141,7 @@ public sealed class NavDoorGeometry(GameInstall install, GameDatabase db)
     /// The unit normal of the hull's side across which the hull is thinnest (the thinnest box of a convex outline has a side along one of its sides),
     /// signed so its larger component is positive; +X for a hull of fewer than two points. A tie keeps the first side.
     /// </summary>
-    static Vector2 Thinnest(Vector2[] hull)
+    internal static Vector2 Thinnest(Vector2[] hull)
     {
         var best = Vector2.UnitX;
         if (hull.Length < 2) return best;

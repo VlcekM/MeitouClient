@@ -94,19 +94,21 @@ public sealed partial class ProductionSystem
     CraftRecipe RecipeOf(Machine m, CraftOption option) => m.Data.Craft!.Recipe(_db, _constants, option, m.Data.Inputs);
 
     /// <summary>
-    /// The research of the human faction that owns the machine's building, the first's for a machine of none: what its crafts are unlocked by.
+    /// The research of the human faction that owns the machine's building, the first's for a machine of none.
     /// </summary>
     ResearchState BenchOwnerResearch(World world, Machine m) => world.Players.ResearchOf(Site(world, m)?.Owner ?? -1);
 
     /// <summary>
     /// Queues a craft (its count, up to <see cref="MaxCraftQueue"/>) when the bench offers it and the player can craft it, and binds the sections to
-    /// the first job.
+    /// the first job. The research of the faction that orders it counts, which its ITEMS list is made by (<see cref="CraftsView(World, PlayerFaction)"/>),
+    /// so an ally's bench makes what is listed there (#4163); its owner's counts too.
     /// </summary>
     void QueueCraft(World world, QueueCraft order)
     {
         if (world.Machines.Find(order.Site) is not { Craft: { } state, Data.Craft: { } bench } m) return;
-        var research = BenchOwnerResearch(world, m);
-        if (bench.Options.FirstOrDefault(o => o.Key == order.Option) is not { } option || !CanCraft(research, bench, option)) return;
+        if (bench.Options.FirstOrDefault(o => o.Key == order.Option) is not { } option) return;
+        if (!(world.Players.SeatOf(order) is { } seat && CanCraft(seat.Faction.Research, bench, option))
+            && !CanCraft(BenchOwnerResearch(world, m), bench, option)) return;
 
         int add = order.RowsToAdd(state.Queue.Count);
         if (add <= 0) return;
@@ -646,13 +648,13 @@ public sealed partial class ProductionSystem
     public IReadOnlyList<CraftStationView> CraftStationsView(World world) => CraftStationsView(world, world.Players.Factions[0]);
 
     /// <summary>
-    /// <see cref="CraftStationsView(World)"/> for <paramref name="faction"/>: its own stations and its allies'.
+    /// <see cref="CraftStationsView(World)"/> for <paramref name="faction"/>: the stations it may order crafts at (<see cref="MayCraftAt(World, PlayerFaction, string)"/>).
     /// </summary>
     public IReadOnlyList<CraftStationView> CraftStationsView(World world, PlayerFaction faction) => CraftStations.Of(world, faction);
 
     /// <summary>
     /// The site of a crafting machine's station while it stands: null for a machine whose site is gone and for a town building's that is destroyed.
-    /// Which faction lists it (the site's owner's, its allies', every one for a site marked for public use, <see cref="BuildSite.PublicUse"/>) is
+    /// Which faction lists it (<see cref="MayCraftAt(World, PlayerFaction, int, Data.Gameplay.AccessTier, int)"/>) is
     /// <see cref="CraftStationViews"/>'s to say.
     /// </summary>
     BuildSite? StandingStation(World world, Machine m)
@@ -704,6 +706,24 @@ public sealed partial class ProductionSystem
     /// whose machines the faction's windows list.
     /// </summary>
     internal bool IsFriendlyOwner(World world, PlayerFaction faction, int owner) => PlayerOrAlly(world, faction, owner);
+
+    /// <summary>
+    /// Whether <paramref name="faction"/> may order crafts at a bench of faction <paramref name="owner"/> whose use is open to
+    /// <paramref name="tier"/> and that is leased to faction <paramref name="tenant"/> (-1: to none): where it may use the site
+    /// (<see cref="PlayerRoster.MayUseSite(int, int, Data.Gameplay.AccessTier, int)"/>), and an NPC ally's, which has no access to set. The one
+    /// test for the stations its Craft tab lists and the orders a server takes; never ask the owner or the access alone for either.
+    /// </summary>
+    internal bool MayCraftAt(World world, PlayerFaction faction, int owner, Data.Gameplay.AccessTier tier, int tenant) =>
+        world.Players.MayUseSite(faction.Index, owner, tier, tenant)
+            || tenant < 0 && !world.Players.IsPlayed(owner) && IsFriendlyOwner(world, faction, owner);
+
+    /// <summary>
+    /// <see cref="MayCraftAt(World, PlayerFaction, int, Data.Gameplay.AccessTier, int)"/> for the bench of site <paramref name="site"/>, a town
+    /// building's included; false for none.
+    /// </summary>
+    internal bool MayCraftAt(World world, PlayerFaction faction, string site) =>
+        Site(world, site) is { } found
+            && MayCraftAt(world, faction, found.Owner, found.UseAccess, world.Players.InnRentals.TenantOfSite(found.Id));
 
     /// <summary>
     /// Every option of a crafting machine's bench with its recipe, whether it can be queued now and whether the ITEMS list shows it
