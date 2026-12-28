@@ -114,13 +114,18 @@ sealed class CraftBillStocks(ProductionSystem production)
     }
 
     /// <summary>
-    /// Keeps isolated machines together only when they share an owner and premises.
+    /// The settlement <paramref name="machine"/> counts in: its building's town, wherever in the building it stands. Keeps isolated machines together
+    /// only when they share an owner and premises.
     /// </summary>
     Settlement SettlementOf(World world, Machine machine)
     {
         var site = production.TrackedSite(world, machine, _pending);
-        if (site is { Town: > 0 }) return new(site.Owner, site.Town, null, null);
-        if (site is { LevelTown.Id: { } level }) return new(site.Owner, 0, level, null);
+        if (site is not null)
+        {
+            // Furniture of a loaded save names no town of its own: it is in its building's.
+            if (TownLookup.MemberKey(world.Buildings, site) is > 0 and var town) return new(site.Owner, town, null, null);
+            if ((site.LevelTown ?? world.Buildings.TownRoot(site).LevelTown) is { Id: { } level }) return new(site.Owner, 0, level, null);
+        }
 
         return new(site?.Owner ?? -1, 0, null, site?.Parent ?? machine.Site);
     }
