@@ -13,6 +13,36 @@ sealed class HubTickets(HubSettings settings, HubReplies replies)
     readonly TicketStore? _store = settings.TicketFile is { } path ? new(path, settings.Store) : null;
 
     /// <summary>
+    /// Whether this hub stores player tickets.
+    /// </summary>
+    public bool Enabled => _store is not null;
+
+    /// <summary>
+    /// Incremented whenever a ticket is created, resolved or acknowledged.
+    /// </summary>
+    public int Version { get; private set; }
+
+    /// <summary>
+    /// Returns every stored ticket oldest first, or null when the inbox is disabled or unreadable.
+    /// </summary>
+    public IReadOnlyList<SupportTicket>? All() => _store?.Load();
+
+    /// <summary>
+    /// Resolves an open ticket from the server's operator dashboard and refreshes online viewers.
+    /// </summary>
+    public SupportTicket? ResolveAsServer(IReadOnlyList<HubClient> clients, int id, string text)
+    {
+        if (_store is null || id <= 0) return null;
+
+        var saved = _store.Change(TicketAction.Resolve, ModerationActor.ServerId, ModerationActor.Server.Name, admin: true, id, text);
+        if (saved is null) return null;
+
+        Version++;
+        Publish(sender: null, clients, saved, TicketAction.Resolve);
+        return saved;
+    }
+
+    /// <summary>
     /// Rebuilds the visible page at join or after a role change.
     /// </summary>
     public void Refresh(HubClient client)
@@ -48,6 +78,7 @@ sealed class HubTickets(HubSettings settings, HubReplies replies)
             return;
         }
 
+        Version++;
         if (action == TicketAction.Submit) settings.Notify?.Invoke(new(saved.At, saved.Id, saved.Name, Reason: saved.Request));
         Publish(client, clients, saved, action);
     }
@@ -55,11 +86,14 @@ sealed class HubTickets(HubSettings settings, HubReplies replies)
     /// <summary>
     /// Refreshes the sender and viewers affected by the change without disturbing another moderator's selection.
     /// </summary>
-    void Publish(HubClient sender, IReadOnlyList<HubClient> clients, SupportTicket saved, TicketAction action)
+    void Publish(HubClient? sender, IReadOnlyList<HubClient> clients, SupportTicket saved, TicketAction action)
     {
-        if (action == TicketAction.Submit) sender.TicketId = saved.Id;
-        Show(sender, action == TicketAction.Read ? TicketResult.Update : TicketResult.Saved);
-        if (action == TicketAction.Read) return;
+        if (sender is not null)
+        {
+            if (action == TicketAction.Submit) sender.TicketId = saved.Id;
+            Show(sender, action == TicketAction.Read ? TicketResult.Update : TicketResult.Saved);
+            if (action == TicketAction.Read) return;
+        }
 
         foreach (var other in clients)
         {

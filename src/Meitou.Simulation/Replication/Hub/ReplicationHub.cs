@@ -100,6 +100,11 @@ public sealed class ReplicationHub : IDisposable
     World? _world;
 
     /// <summary>
+    /// Dedicated server support tickets.
+    /// </summary>
+    readonly HubTickets _tickets;
+
+    /// <summary>
     /// The clock at the last rate reading.
     /// </summary>
     long _ratesAt = Stopwatch.GetTimestamp();
@@ -116,16 +121,16 @@ public sealed class ReplicationHub : IDisposable
         _moderation = new HubModeration(_settings, _replies);
         var rules = new HubRules(_settings.RulesFile, _replies, _moderation);
         _host = new HubHost(_settings, _replies, _moderation);
-        var tickets = new HubTickets(_settings, _replies);
-        var admins = new HubAdmins(_settings, _replies) { Tickets = tickets };
+        _tickets = new HubTickets(_settings, _replies);
+        var admins = new HubAdmins(_settings, _replies) { Tickets = _tickets };
         _chat = new HubChat(_settings, _moderation, Stats);
         _chatChannels = new HubChatChannels(_settings, _moderation);
         _chat.Channels = _chatChannels;
         admins.ChatChannels = _chatChannels;
         _voice = new HubVoice(_settings, _moderation, _chat);
         _inbound = new HubInbound(_settings, Stats, new CommandWire(mods), _replies, _host, admins, _moderation, rules, _chat,
-            _chatChannels, _voice, tickets);
-        _joiner = new SeatJoiner(_settings, _replies, _moderation, rules, _chatChannels, tickets);
+            _chatChannels, _voice, _tickets);
+        _joiner = new SeatJoiner(_settings, _replies, _moderation, rules, _chatChannels, _tickets);
         int threads = Math.Max(1, Math.Max(_settings.EncodeThreads, _settings.FanOutThreads));
         _sendThreads = new ThreadScheduler("meitou-send", threads, Platform.LinuxAffinity.PinCurrentToSend);
         _sender = new HubSender(Stats, new FanOut(_settings, Stats, _sendThreads), _sendThreads, _settings);
@@ -330,6 +335,26 @@ public sealed class ReplicationHub : IDisposable
     /// Every warning, the newest first.
     /// </summary>
     public IReadOnlyList<HostWarning> Warnings => _moderation.Warnings();
+
+    /// <summary>
+    /// Whether this hub stores player tickets.
+    /// </summary>
+    internal bool TicketsEnabled => _tickets.Enabled;
+
+    /// <summary>
+    /// Incremented whenever a ticket is created, resolved or acknowledged.
+    /// </summary>
+    internal int TicketsVersion => _tickets.Version;
+
+    /// <summary>
+    /// Stored support tickets, oldest first, or null when disabled or unreadable.
+    /// </summary>
+    internal IReadOnlyList<SupportTicket>? Tickets => _tickets.All();
+
+    /// <summary>
+    /// Resolves an open ticket from the server's operator dashboard on the tick thread.
+    /// </summary>
+    internal SupportTicket? ResolveTicket(int id, string text) => _tickets.ResolveAsServer(_clients, id, text);
 
     /// <summary>
     /// Whether the identity <paramref name="playerId"/> is muted in the chat.

@@ -50,7 +50,9 @@ dialog input{width:100%;flex:auto}
 #tabs button:hover{color:var(--ink);background:#201c18}
 #ranges button:hover,#econRanges button:hover{color:var(--ink)}
 #tabs [aria-selected=true],#ranges [aria-pressed=true],#econRanges [aria-pressed=true]{color:var(--ink);background:#494542;border-color:#918b85}
-#unread{display:inline-block;width:3ch;margin-left:5px;font-variant-numeric:tabular-nums;font-weight:bold;color:#edb68d}
+#unread,#openTickets{display:inline-block;margin-left:5px;font-variant-numeric:tabular-nums;font-weight:bold;color:#edb68d}
+#unread{width:3ch}
+#openTickets:empty{display:none}
 #feedback{position:fixed;bottom:22px;left:50%;transform:translateX(-50%);max-width:90vw;max-height:30vh;overflow:auto;z-index:6;
     border:1px solid #795b42;background:#29211b;color:var(--ink);box-shadow:0 4px 24px #0008;padding:12px 20px;overflow-wrap:anywhere}
 .mapHead{display:flex;align-items:center;justify-content:space-between;margin-bottom:12px}
@@ -214,6 +216,32 @@ select{font:inherit;background:#0b0908;color:inherit;padding:9px;border:1px soli
 #moderation>div+div{border-top:1px solid #493e32;padding-top:16px}
 #bans,#warnings{flex:1;overflow:auto;max-height:340px}
 #warnings .unseen{color:#ed8873}
+#inbox{grid-template-columns:minmax(0,1fr) minmax(0,1.35fr);align-items:start}
+#ticketFilters{margin-bottom:10px}
+#ticketStatus{flex:none;padding:6px 8px}
+#ticketList{max-height:calc(100dvh - 210px);min-height:260px;overflow:auto;scrollbar-color:#51483e transparent;scrollbar-width:thin}
+#ticketList button{display:block;width:100%;text-align:left;background:none;border:0;border-top:1px solid #34302b;border-radius:4px;
+    padding:10px 8px;color:inherit;font-weight:400}
+#ticketList button:hover{background:#211b18}
+#ticketList button[aria-current=true]{background:#332a23;box-shadow:inset 0 0 0 1px #6e6559}
+#ticketList button[aria-current=true] strong{color:var(--ink)}
+.ticketHead{display:flex;align-items:baseline;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.ticketMeta{display:flex;align-items:center;gap:6px 10px;flex-wrap:wrap;margin-top:2px;color:var(--muted);font-size:12px}
+.ticketPreview{display:block;margin-top:4px;color:#cfc4ae;font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ticketPill{font-size:11px;font-weight:600;letter-spacing:.4px;text-transform:uppercase;padding:1px 6px;border-radius:3px;
+    border:1px solid var(--rim);color:var(--brass)}
+.ticketPill.resolved{color:var(--olive);border-color:#a8b77455}
+.ticketPill.unread{color:#ffab94;border-color:#ed887355}
+#ticketDetail{display:flex;flex-direction:column;gap:14px}
+#ticketDetail h3{font-size:12px;font-weight:600;letter-spacing:.8px;text-transform:uppercase;color:#cfc4ae;margin:0 0 6px}
+#ticketDetail .ticketBox{background:#100e0c;border:1px solid #37312b;border-radius:4px;padding:12px;
+    white-space:pre-wrap;overflow-wrap:anywhere;color:var(--ink)}
+#ticketDetail .ticketId{color:var(--muted);font-size:12px;user-select:all}
+#ticketReplyForm{display:flex;flex-direction:column;align-items:stretch;gap:8px}
+#ticketReply{width:100%;min-height:96px;resize:vertical;font:inherit;font-size:14px;padding:8px 11px;
+    border:1px solid #4b433b;border-radius:4px;background:#12110f;color:var(--ink)}
+#ticketReplyActions{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+#ticketError{color:#ff9883;font-size:13px}
 @media(max-width:1200px){#load .charts{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:980px){
     #liveStats,.grid,#operations{grid-template-columns:minmax(0,1fr)}
@@ -291,6 +319,7 @@ select{font:inherit;background:#0b0908;color:inherit;padding:9px;border:1px soli
         <button role="tab" id="tab-world" aria-controls="world" data-tr>Map</button>
         <button role="tab" id="tab-chat" aria-controls="messages" data-tr>Chat<span id="unread"></span></button>
         <button role="tab" id="tab-players" aria-controls="roster" data-tr>Players</button>
+        <button role="tab" id="tab-tickets" aria-controls="inbox" data-tr>Tickets<span id="openTickets"></span></button>
         <button role="tab" id="tab-history" aria-controls="events" data-tr>History</button>
         <button role="tab" id="tab-server" aria-controls="operations" data-tr>Server</button>
     </nav>
@@ -479,6 +508,21 @@ select{font:inherit;background:#0b0908;color:inherit;padding:9px;border:1px soli
         <div><h2 data-tr>Bans</h2><div id="bans"></div></div>
         <div><h2 id="warningsTitle" data-tr>Warnings</h2><div id="warnings"></div></div>
     </section>
+</div>
+<div class="grid" id="inbox" role="tabpanel" aria-labelledby="tab-tickets" hidden>
+    <section id="ticketQueue">
+        <div class="sectionHead"><h2 data-tr>Tickets</h2><small id="ticketCount"></small></div>
+        <form id="ticketFilters" role="search">
+            <select id="ticketStatus" aria-label="Ticket status">
+                <option value="open" data-tr>Open</option>
+                <option value="resolved" data-tr>Resolved</option>
+                <option value="all" data-tr>All</option>
+            </select>
+            <input id="findTicket" type="search" aria-label="Filter tickets" placeholder="Search tickets">
+        </form>
+        <div id="ticketList"></div>
+    </section>
+    <section id="ticketDetail"></section>
 </div>
 <div id="tip"></div>
 <div class="grid" id="operations" role="tabpanel" aria-labelledby="tab-server" hidden>
@@ -1636,12 +1680,258 @@ function showPlayers() {
 find("#playerFilters").onsubmit = event => event.preventDefault();
 find("#findPlayer").oninput = find("#findOnline").oninput = find("#presence").onchange = showPlayers;
 
+let ticketData = null, ticketVersion = "", selectedTicketId = 0, ticketSending = false, ticketRenderedKey = "";
+const ticketDrafts = new Map();
+
+function updateTickets(data) {
+    ticketData = data;
+    ticketVersion = String(data.version);
+    const badge = find("#openTickets");
+    badge.textContent = data.enabled && data.open > 0 ? num(data.open) : "";
+    renderTickets();
+}
+
+function ticketPill(label, cls = "") {
+    const pill = element("span", label);
+    pill.className = cls ? "ticketPill " + cls : "ticketPill";
+    return pill;
+}
+
+function ticketResponder(ticket) {
+    if (ticket.by === "server") return tr("Server");
+    return ticket.byName || ticket.by || tr("Unknown");
+}
+
+function filteredTickets() {
+    if (!ticketData?.items) return [];
+    const mode = find("#ticketStatus").value;
+    const query = find("#findTicket").value.trim().toLowerCase();
+    return ticketData.items.filter(ticket => {
+        const resolved = ticket.reply.length > 0;
+        if (mode === "open" && resolved) return false;
+        if (mode === "resolved" && !resolved) return false;
+        if (!query) return true;
+        return ("#" + ticket.id).includes(query)
+            || ticket.name.toLowerCase().includes(query)
+            || ticket.identity.toLowerCase().includes(query)
+            || ticket.request.toLowerCase().includes(query)
+            || ticket.reply.toLowerCase().includes(query);
+    });
+}
+
+function ticketRow(ticket) {
+    const resolved = ticket.reply.length > 0;
+    const button = document.createElement("button");
+    button.type = "button";
+    button.setAttribute("aria-current", ticket.id === selectedTicketId ? "true" : "false");
+    button.onclick = () => {
+        selectedTicketId = ticket.id;
+        renderTickets();
+    };
+
+    const head = document.createElement("div");
+    head.className = "ticketHead";
+    const title = element("strong", "#" + ticket.id + " · " + (ticket.name || ticket.identity));
+    const badge = resolved ? ticketPill(tr("Resolved"), "resolved") : ticketPill(tr("Open"));
+    head.append(title, badge);
+
+    const meta = document.createElement("div");
+    meta.className = "ticketMeta";
+    meta.append(element("time", new Date(ticket.at).toLocaleString(locale)));
+    if (resolved && !ticket.read) meta.append(ticketPill(tr("Unread"), "unread"));
+
+    const preview = element("span", ticket.request);
+    preview.className = "ticketPreview";
+    button.append(head, meta, preview);
+    return button;
+}
+
+function renderTicketDetail(ticket) {
+    const detail = find("#ticketDetail");
+    if (!ticketData) {
+        ticketRenderedKey = "loading";
+        detail.replaceChildren(element("small", tr("Loading tickets…")));
+        return;
+    }
+    if (!ticketData.enabled) {
+        ticketRenderedKey = "disabled";
+        detail.replaceChildren(element("small", tr("Tickets are not enabled on this server.")));
+        return;
+    }
+    if (!ticketData.available) {
+        ticketRenderedKey = "unavailable";
+        detail.replaceChildren(element("small", tr("Ticket history unavailable. Try again.")));
+        return;
+    }
+    if (!ticket) {
+        ticketRenderedKey = "empty";
+        detail.replaceChildren(element("small", tr("Select a ticket to view details.")));
+        return;
+    }
+
+    const key = [ticket.id, ticket.reply, ticket.read, ticket.resolved ?? "", ticket.byName, ticket.by].join("|");
+    if (key === ticketRenderedKey || ticketSending) return;
+    ticketRenderedKey = key;
+
+    const resolved = ticket.reply.length > 0;
+    const header = document.createElement("div");
+    const headRow = document.createElement("div");
+    headRow.className = "ticketHead";
+    headRow.append(
+        element("h2", tr("Ticket #{1}", num(ticket.id))),
+        resolved ? ticketPill(tr("Resolved"), "resolved") : ticketPill(tr("Open"))
+    );
+    const meta = document.createElement("div");
+    meta.className = "ticketMeta";
+    const who = element("strong", ticket.name || tr("Unknown"));
+    who.title = ticket.identity;
+    const idText = element("span", ticket.identity);
+    idText.className = "ticketId";
+    meta.append(who, idText, element("time", new Date(ticket.at).toLocaleString(locale)));
+    header.append(headRow, meta);
+
+    const reqSection = document.createElement("div");
+    const reqBox = element("div", ticket.request);
+    reqBox.className = "ticketBox";
+    reqSection.append(element("h3", tr("Request")), reqBox);
+
+    if (resolved) {
+        const replySection = document.createElement("div");
+        const replyBox = element("div", ticket.reply);
+        replyBox.className = "ticketBox";
+        const replyMeta = document.createElement("div");
+        replyMeta.className = "ticketMeta";
+        replyMeta.append(element("span", tr("Answered by {1}", ticketResponder(ticket))));
+        if (ticket.resolved) replyMeta.append(element("time", new Date(ticket.resolved).toLocaleString(locale)));
+        replyMeta.append(element("span", ticket.read ? tr("Read by player") : tr("Unread by player")));
+        replySection.append(element("h3", tr("Reply")), replyBox, replyMeta);
+        detail.replaceChildren(header, reqSection, replySection);
+        return;
+    }
+
+    const form = document.createElement("form");
+    form.id = "ticketReplyForm";
+    const label = element("label", tr("Reply and resolve"));
+    label.htmlFor = "ticketReply";
+    const input = document.createElement("textarea");
+    input.id = "ticketReply";
+    input.maxLength = 300;
+    input.rows = 4;
+    input.required = true;
+    input.placeholder = tr("Write a reply to resolve this ticket");
+    input.value = ticketDrafts.get(ticket.id) ?? "";
+
+    const actions = document.createElement("div");
+    actions.id = "ticketReplyActions";
+    const counter = element("small", num(input.value.length) + " / " + num(300));
+    const send = element("button", tr("Reply and resolve"));
+    send.type = "submit";
+    send.id = "ticketSend";
+    actions.append(counter, send);
+
+    const hint = element("small", tr("Replies close the ticket permanently. Line breaks are saved as spaces."));
+    const error = element("small", "");
+    error.id = "ticketError";
+    error.setAttribute("role", "status");
+
+    input.oninput = () => {
+        ticketDrafts.set(ticket.id, input.value);
+        counter.textContent = num(input.value.length) + " / " + num(300);
+        error.textContent = "";
+    };
+    form.onsubmit = event => {
+        event.preventDefault();
+        submitTicketReply(ticket, input, send, error);
+    };
+
+    form.append(label, input, actions, hint, error);
+    detail.replaceChildren(header, reqSection, form);
+}
+
+async function submitTicketReply(ticket, input, send, error) {
+    const text = input.value.trim();
+    if (ticketSending) return;
+    if (!text) {
+        error.textContent = tr("Reply cannot be empty.");
+        return;
+    }
+
+    ticketSending = true;
+    input.disabled = send.disabled = true;
+    error.textContent = "";
+    try {
+        const response = await fetch("/api/tickets/" + ticket.id + "/reply", {
+            method: "POST",
+            headers: {"Content-Type": "application/json", "X-Meitou": "admin"},
+            body: JSON.stringify({reply: text})
+        });
+        const body = await response.text();
+        if (response.ok) {
+            ticketDrafts.delete(ticket.id);
+            ticketSending = false;
+            ticketRenderedKey = "";
+            updateTickets(JSON.parse(body));
+            feedback(tr("Reply sent and ticket resolved."));
+            return;
+        }
+        let message = tr("Request failed ({1})", response.status);
+        try {
+            const parsed = JSON.parse(body);
+            if (parsed?.error) message = tr(parsed.error);
+        } catch {
+            // Keep the HTTP status message.
+        }
+        error.textContent = message;
+        if (response.status === 404 || response.status === 409) ticketVersion = "";
+    } catch {
+        error.textContent = tr("Server unreachable.");
+    } finally {
+        ticketSending = false;
+        input.disabled = send.disabled = false;
+    }
+}
+
+function renderTickets() {
+    if (!active("inbox")) return;
+
+    const list = filteredTickets();
+    const all = ticketData?.items ?? [];
+    find("#ticketCount").textContent = ticketData?.enabled && ticketData?.available
+        ? tr("{1} open", num(ticketData.open))
+        : "";
+
+    const kept = selectedTicketId ? all.find(t => t.id === selectedTicketId) : null;
+    const activeTicket = kept || list[0] || null;
+    selectedTicketId = activeTicket?.id ?? 0;
+
+    const empty = !ticketData
+        ? tr("Loading tickets…")
+        : !ticketData.enabled
+            ? tr("Tickets are not enabled on this server.")
+            : !ticketData.available
+                ? tr("Ticket history unavailable. Try again.")
+                : tr("No tickets found");
+    render("#ticketList", ticketData?.enabled && ticketData?.available ? list : [], ticketRow, empty);
+    renderTicketDetail(activeTicket);
+}
+
+find("#ticketFilters").onsubmit = event => event.preventDefault();
+find("#ticketStatus").onchange = () => {
+    selectedTicketId = 0;
+    renderTickets();
+};
+find("#findTicket").oninput = renderTickets;
+
 async function refresh() {
     const online = find("#online");
     try {
-        const tasks = [rcon("players --json"), request("/api/chat" + (newest ? "?latest=" + newest : ""))];
+        const tasks = [
+            rcon("players --json"),
+            request("/api/chat" + (newest ? "?latest=" + newest : "")),
+            request("/api/tickets" + (ticketVersion !== "" ? "?version=" + ticketVersion : ""))
+        ];
         if (active("roster")) tasks.push(rcon("bans --json"), rcon("warnings --json"));
-        const [players, chat, bans, warned] = await Promise.all(tasks);
+        const [players, chat, tickets, bans, warned] = await Promise.all(tasks);
         roster = JSON.parse(players);
         online.textContent = tr("{1} online", num(roster.filter(p => p.connected).length));
         online.dataset.state = "connected";
@@ -1650,6 +1940,7 @@ async function refresh() {
             warnings = JSON.parse(warned);
         }
         showPlayers();
+        if (tickets) updateTickets(JSON.parse(tickets));
         if (chat && (newest || !snapshot || chat !== "[]")) transcript(JSON.parse(chat));
     } catch {
         online.textContent = tr("Disconnected · retrying");
@@ -2785,6 +3076,7 @@ function openTab(tab, push = true) {
     window.scrollTo(0, 0);
     tip.style.display = "none";
     showPlayers();
+    if (active("inbox")) renderTickets();
     if (active("messages") && following) follow();
     if (active("overview")) drawLoad();
     if (active("economy")) loadEconomy();

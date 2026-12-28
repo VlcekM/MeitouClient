@@ -17,7 +17,7 @@ namespace Meitou.Game.Administration;
 /// Dedicated server dashboard. Only the frame thread reads the hub or runs operator commands.
 /// </summary>
 sealed class AdminSite(WebApplication app, ReplicationHub hub, AdminMap map, AdminProperty property, CharacterHistory history, ServerLoad load,
-    ServerLive live, EconomyMonitor? economy, AdminSaves saves) : IDisposable
+    ServerLive live, EconomyMonitor? economy, AdminSaves saves, AdminTickets tickets) : IDisposable
 {
     #region Hosting
 
@@ -45,9 +45,10 @@ sealed class AdminSite(WebApplication app, ReplicationHub hub, AdminMap map, Adm
         var live = new ServerLive(host, hub.Stats, workload);
         var chat = new AdminChat(hub);
         var saves = new AdminSaves(() => host.Saves.Busy() || host.Saves.RequestPending);
-        var site = new AdminSite(web, hub, map, property, history, load, live, host.ServerHub?.Economy, saves);
+        var tickets = new AdminTickets(hub);
+        var site = new AdminSite(web, hub, map, property, history, load, live, host.ServerHub?.Economy, saves, tickets);
 
-        site.MapRoutes(new OperatorLogin(password), chat);
+        site.MapRoutes(new OperatorLogin(password), chat, tickets);
         ListenFailure.Guard("admin", port, web.Start);
         hub.Published = chat.Record;
 
@@ -74,7 +75,7 @@ sealed class AdminSite(WebApplication app, ReplicationHub hub, AdminMap map, Adm
     /// <summary>
     /// Requires operator authentication for every route, including the page and its assets.
     /// </summary>
-    void MapRoutes(OperatorLogin login, AdminChat chat)
+    void MapRoutes(OperatorLogin login, AdminChat chat, AdminTickets tickets)
     {
         app.Use((context, next) => Authenticate(context, next, login));
         app.MapGet("/", Page);
@@ -82,6 +83,8 @@ sealed class AdminSite(WebApplication app, ReplicationHub hub, AdminMap map, Adm
         app.MapGet("/api/languages", AdminLanguages.ForBrowser);
         app.MapGet("/api/history", history.Search);
         app.MapGet("/api/chat", chat.Lines);
+        app.MapGet("/api/tickets", tickets.List);
+        app.MapPost("/api/tickets/{id:int}/reply", tickets.Reply);
         app.MapGet("/api/map.png", map.Image);
         app.MapGet("/api/locations", map.Locations);
         app.MapGet("/api/property", property.Groups);
@@ -136,6 +139,7 @@ sealed class AdminSite(WebApplication app, ReplicationHub hub, AdminMap map, Adm
     {
         hub.Published = null;
         history.Dispose();
+        tickets.Dispose();
         _pending.Writer.TryComplete();
         while (_pending.Reader.TryRead(out var item)) item.Reply.TrySetCanceled();
 
@@ -199,6 +203,7 @@ sealed class AdminSite(WebApplication app, ReplicationHub hub, AdminMap map, Adm
         property.Update();
         load.Measure();
         live.Update();
+        tickets.Poll();
 
         for (int i = 0; i < 4 && _pending.Reader.TryRead(out var item); i++)
         {

@@ -16570,3 +16570,131 @@ msgstr "Rejoindre la faction"
 
 msgid "Join {1}? All your characters, cats, properties and research will be merged into this faction, and your current allies and coalition settings will be lost."
 msgstr "Rejoindre {1} ? Tous vos personnages, cats, propriétés et recherches seront fusionnés dans cette faction, et vos alliés et paramètres de coalition actuels seront perdus."
+
+msgctxt "admin"
+msgid "Tickets"
+msgstr "Tickets"
+
+msgctxt "admin"
+msgid "Ticket status"
+msgstr "Statut du ticket"
+
+msgctxt "admin"
+msgid "Open"
+msgstr "Ouvert"
+
+msgctxt "admin"
+msgid "Resolved"
+msgstr "Résolue"
+
+msgctxt "admin"
+msgid "All"
+msgstr "Tous"
+
+msgctxt "admin"
+msgid "Filter tickets"
+msgstr "Filtrer les tickets"
+
+msgctxt "admin"
+msgid "Search tickets"
+msgstr "Rechercher des tickets"
+
+msgctxt "admin"
+msgid "{1} open"
+msgstr "{1} ouvert(s)"
+
+msgctxt "admin"
+msgid "Unread"
+msgstr "Non lu"
+
+msgctxt "admin"
+msgid "Loading tickets…"
+msgstr "Chargement des tickets…"
+
+msgctxt "admin"
+msgid "Tickets are not enabled on this server."
+msgstr "Les tickets ne sont pas activés sur ce serveur."
+
+msgctxt "admin"
+msgid "Ticket history unavailable. Try again."
+msgstr "Historique des tickets indisponible. Réessayez."
+
+msgctxt "admin"
+msgid "Select a ticket to view details."
+msgstr "Sélectionnez un ticket pour afficher ses détails."
+
+msgctxt "admin"
+msgid "No tickets found"
+msgstr "Aucun ticket trouvé"
+
+msgctxt "admin"
+msgid "Ticket #{1}"
+msgstr "Ticket n° {1}"
+
+msgctxt "admin"
+msgid "Request"
+msgstr "Demande"
+
+msgctxt "admin"
+msgid "Reply"
+msgstr "Réponse"
+
+msgctxt "admin"
+msgid "Answered by {1}"
+msgstr "Répondu par {1}"
+
+msgctxt "admin"
+msgid "Read by player"
+msgstr "Lu par le joueur"
+
+msgctxt "admin"
+msgid "Unread by player"
+msgstr "Non lu par le joueur"
+
+msgctxt "admin"
+msgid "Reply and resolve"
+msgstr "Répondre et clore"
+
+msgctxt "admin"
+msgid "Write a reply to resolve this ticket"
+msgstr "Rédigez une réponse pour clore ce ticket"
+
+msgctxt "admin"
+msgid "Replies close the ticket permanently. Line breaks are saved as spaces."
+msgstr "Les réponses ferment définitivement le ticket. Les sauts de ligne sont enregistrés comme des espaces."
+
+msgctxt "admin"
+msgid "Reply sent and ticket resolved."
+msgstr "Réponse envoyée et ticket clos."
+
+msgctxt "admin"
+msgid "Invalid ticket number."
+msgstr "Numéro de ticket invalide."
+
+msgctxt "admin"
+msgid "Invalid reply payload."
+msgstr "Données de réponse invalides."
+
+msgctxt "admin"
+msgid "Reply cannot be empty."
+msgstr "La réponse ne peut pas être vide."
+
+msgctxt "admin"
+msgid "Reply is too long."
+msgstr "La réponse est trop longue."
+
+msgctxt "admin"
+msgid "Server busy. Try again."
+msgstr "Serveur occupé. Réessayez."
+
+msgctxt "admin"
+msgid "Ticket not found."
+msgstr "Ticket introuvable."
+
+msgctxt "admin"
+msgid "This ticket has already been resolved."
+msgstr "Ce ticket a déjà été résolu."
+
+msgctxt "admin"
+msgid "Could not save reply."
+msgstr "Impossible d’enregistrer la réponse."

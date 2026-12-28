@@ -17360,3 +17360,131 @@ msgstr "加入派系"
 
 msgid "Join {1}? All your characters, cats, properties and research will be merged into this faction, and your current allies and coalition settings will be lost."
 msgstr "要加入 {1} 吗？你的所有角色、开币、房产与研究都将并入该派系，且你当前的盟友与联盟设置将会丢失。"
+
+msgctxt "admin"
+msgid "Tickets"
+msgstr "工单"
+
+msgctxt "admin"
+msgid "Ticket status"
+msgstr "工单状态"
+
+msgctxt "admin"
+msgid "Open"
+msgstr "待处理"
+
+msgctxt "admin"
+msgid "Resolved"
+msgstr "已解决"
+
+msgctxt "admin"
+msgid "All"
+msgstr "全部"
+
+msgctxt "admin"
+msgid "Filter tickets"
+msgstr "筛选工单"
+
+msgctxt "admin"
+msgid "Search tickets"
+msgstr "搜索工单"
+
+msgctxt "admin"
+msgid "{1} open"
+msgstr "{1} 个待处理"
+
+msgctxt "admin"
+msgid "Unread"
+msgstr "未读"
+
+msgctxt "admin"
+msgid "Loading tickets…"
+msgstr "正在加载工单…"
+
+msgctxt "admin"
+msgid "Tickets are not enabled on this server."
+msgstr "此服务器未启用工单功能。"
+
+msgctxt "admin"
+msgid "Ticket history unavailable. Try again."
+msgstr "工单历史记录不可用，请重试。"
+
+msgctxt "admin"
+msgid "Select a ticket to view details."
+msgstr "选择一个工单以查看详情。"
+
+msgctxt "admin"
+msgid "No tickets found"
+msgstr "未找到工单"
+
+msgctxt "admin"
+msgid "Ticket #{1}"
+msgstr "工单 #{1}"
+
+msgctxt "admin"
+msgid "Request"
+msgstr "内容"
+
+msgctxt "admin"
+msgid "Reply"
+msgstr "回复"
+
+msgctxt "admin"
+msgid "Answered by {1}"
+msgstr "回复者：{1}"
+
+msgctxt "admin"
+msgid "Read by player"
+msgstr "玩家已读"
+
+msgctxt "admin"
+msgid "Unread by player"
+msgstr "玩家未读"
+
+msgctxt "admin"
+msgid "Reply and resolve"
+msgstr "回复并解决"
+
+msgctxt "admin"
+msgid "Write a reply to resolve this ticket"
+msgstr "输入回复以解决此工单"
+
+msgctxt "admin"
+msgid "Replies close the ticket permanently. Line breaks are saved as spaces."
+msgstr "回复会永久关闭该工单，换行符会保存为空格。"
+
+msgctxt "admin"
+msgid "Reply sent and ticket resolved."
+msgstr "回复已发送，工单已解决。"
+
+msgctxt "admin"
+msgid "Invalid ticket number."
+msgstr "无效的工单编号。"
+
+msgctxt "admin"
+msgid "Invalid reply payload."
+msgstr "无效的回复内容格式。"
+
+msgctxt "admin"
+msgid "Reply cannot be empty."
+msgstr "回复不能为空。"
+
+msgctxt "admin"
+msgid "Reply is too long."
+msgstr "回复过长。"
+
+msgctxt "admin"
+msgid "Server busy. Try again."
+msgstr "服务器繁忙，请重试。"
+
+msgctxt "admin"
+msgid "Ticket not found."
+msgstr "未找到工单。"
+
+msgctxt "admin"
+msgid "This ticket has already been resolved."
+msgstr "此工单已解决。"
+
+msgctxt "admin"
+msgid "Could not save reply."
+msgstr "无法保存回复。"

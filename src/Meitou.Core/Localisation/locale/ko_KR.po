@@ -16562,3 +16562,131 @@ msgstr "세력 합류"
 
 msgid "Join {1}? All your characters, cats, properties and research will be merged into this faction, and your current allies and coalition settings will be lost."
 msgstr "{1}에 합류하시겠습니까? 모든 캐릭터, 캣, 부동산 및 연구가 이 세력으로 통합되며, 현재 동맹과 연합 설정은 사라집니다."
+
+msgctxt "admin"
+msgid "Tickets"
+msgstr "티켓"
+
+msgctxt "admin"
+msgid "Ticket status"
+msgstr "티켓 상태"
+
+msgctxt "admin"
+msgid "Open"
+msgstr "열림"
+
+msgctxt "admin"
+msgid "Resolved"
+msgstr "처리 완료"
+
+msgctxt "admin"
+msgid "All"
+msgstr "전체"
+
+msgctxt "admin"
+msgid "Filter tickets"
+msgstr "티켓 필터"
+
+msgctxt "admin"
+msgid "Search tickets"
+msgstr "티켓 검색"
+
+msgctxt "admin"
+msgid "{1} open"
+msgstr "{1}건 열림"
+
+msgctxt "admin"
+msgid "Unread"
+msgstr "읽지 않음"
+
+msgctxt "admin"
+msgid "Loading tickets…"
+msgstr "티켓 불러오는 중…"
+
+msgctxt "admin"
+msgid "Tickets are not enabled on this server."
+msgstr "이 서버에서는 티켓이 비활성화되어 있습니다."
+
+msgctxt "admin"
+msgid "Ticket history unavailable. Try again."
+msgstr "티켓 기록을 불러올 수 없습니다. 다시 시도하세요."
+
+msgctxt "admin"
+msgid "Select a ticket to view details."
+msgstr "세부 내용을 볼 티켓을 선택하세요."
+
+msgctxt "admin"
+msgid "No tickets found"
+msgstr "티켓을 찾을 수 없습니다"
+
+msgctxt "admin"
+msgid "Ticket #{1}"
+msgstr "티켓 #{1}"
+
+msgctxt "admin"
+msgid "Request"
+msgstr "요청"
+
+msgctxt "admin"
+msgid "Reply"
+msgstr "답변"
+
+msgctxt "admin"
+msgid "Answered by {1}"
+msgstr "답변자: {1}"
+
+msgctxt "admin"
+msgid "Read by player"
+msgstr "플레이어 읽음"
+
+msgctxt "admin"
+msgid "Unread by player"
+msgstr "플레이어 읽지 않음"
+
+msgctxt "admin"
+msgid "Reply and resolve"
+msgstr "답변 후 처리 완료"
+
+msgctxt "admin"
+msgid "Write a reply to resolve this ticket"
+msgstr "이 티켓을 처리 완료할 답변을 입력하세요"
+
+msgctxt "admin"
+msgid "Replies close the ticket permanently. Line breaks are saved as spaces."
+msgstr "답변하면 티켓이 영구적으로 닫힙니다. 줄 바꿈은 공백으로 저장됩니다."
+
+msgctxt "admin"
+msgid "Reply sent and ticket resolved."
+msgstr "답변을 전송하고 티켓을 처리 완료했습니다."
+
+msgctxt "admin"
+msgid "Invalid ticket number."
+msgstr "잘못된 티켓 번호입니다."
+
+msgctxt "admin"
+msgid "Invalid reply payload."
+msgstr "잘못된 답변 데이터입니다."
+
+msgctxt "admin"
+msgid "Reply cannot be empty."
+msgstr "답변을 입력하세요."
+
+msgctxt "admin"
+msgid "Reply is too long."
+msgstr "답변이 너무 깁니다."
+
+msgctxt "admin"
+msgid "Server busy. Try again."
+msgstr "서버가 혼잡합니다. 다시 시도하세요."
+
+msgctxt "admin"
+msgid "Ticket not found."
+msgstr "티켓을 찾을 수 없습니다."
+
+msgctxt "admin"
+msgid "This ticket has already been resolved."
+msgstr "이 티켓은 이미 처리 완료되었습니다."
+
+msgctxt "admin"
+msgid "Could not save reply."
+msgstr "답변을 저장할 수 없습니다."

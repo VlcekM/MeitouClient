@@ -16578,3 +16578,131 @@ msgstr "Вступить во фракцию"
 
 msgid "Join {1}? All your characters, cats, properties and research will be merged into this faction, and your current allies and coalition settings will be lost."
 msgstr "Вступить в {1}? Все ваши персонажи, каты, недвижимость и исследования будут объединены с этой фракцией, а текущие союзники и настройки коалиции будут потеряны."
+
+msgctxt "admin"
+msgid "Tickets"
+msgstr "Обращения"
+
+msgctxt "admin"
+msgid "Ticket status"
+msgstr "Статус обращения"
+
+msgctxt "admin"
+msgid "Open"
+msgstr "Открытые"
+
+msgctxt "admin"
+msgid "Resolved"
+msgstr "Решено"
+
+msgctxt "admin"
+msgid "All"
+msgstr "Все"
+
+msgctxt "admin"
+msgid "Filter tickets"
+msgstr "Фильтр обращений"
+
+msgctxt "admin"
+msgid "Search tickets"
+msgstr "Поиск обращений"
+
+msgctxt "admin"
+msgid "{1} open"
+msgstr "Открыто: {1}"
+
+msgctxt "admin"
+msgid "Unread"
+msgstr "Не прочитано"
+
+msgctxt "admin"
+msgid "Loading tickets…"
+msgstr "Загрузка обращений…"
+
+msgctxt "admin"
+msgid "Tickets are not enabled on this server."
+msgstr "Обращения не включены на этом сервере."
+
+msgctxt "admin"
+msgid "Ticket history unavailable. Try again."
+msgstr "История обращений недоступна. Попробуйте снова."
+
+msgctxt "admin"
+msgid "Select a ticket to view details."
+msgstr "Выберите обращение для просмотра подробностей."
+
+msgctxt "admin"
+msgid "No tickets found"
+msgstr "Обращения не найдены"
+
+msgctxt "admin"
+msgid "Ticket #{1}"
+msgstr "Обращение #{1}"
+
+msgctxt "admin"
+msgid "Request"
+msgstr "Запрос"
+
+msgctxt "admin"
+msgid "Reply"
+msgstr "Ответ"
+
+msgctxt "admin"
+msgid "Answered by {1}"
+msgstr "Ответил: {1}"
+
+msgctxt "admin"
+msgid "Read by player"
+msgstr "Прочитано игроком"
+
+msgctxt "admin"
+msgid "Unread by player"
+msgstr "Не прочитано игроком"
+
+msgctxt "admin"
+msgid "Reply and resolve"
+msgstr "Ответить и закрыть"
+
+msgctxt "admin"
+msgid "Write a reply to resolve this ticket"
+msgstr "Напишите ответ, чтобы закрыть это обращение"
+
+msgctxt "admin"
+msgid "Replies close the ticket permanently. Line breaks are saved as spaces."
+msgstr "Ответ окончательно закрывает обращение. Переносы строк сохраняются как пробелы."
+
+msgctxt "admin"
+msgid "Reply sent and ticket resolved."
+msgstr "Ответ отправлен, обращение закрыто."
+
+msgctxt "admin"
+msgid "Invalid ticket number."
+msgstr "Неверный номер обращения."
+
+msgctxt "admin"
+msgid "Invalid reply payload."
+msgstr "Неверный формат ответа."
+
+msgctxt "admin"
+msgid "Reply cannot be empty."
+msgstr "Ответ не может быть пустым."
+
+msgctxt "admin"
+msgid "Reply is too long."
+msgstr "Ответ слишком длинный."
+
+msgctxt "admin"
+msgid "Server busy. Try again."
+msgstr "Сервер занят. Попробуйте снова."
+
+msgctxt "admin"
+msgid "Ticket not found."
+msgstr "Обращение не найдено."
+
+msgctxt "admin"
+msgid "This ticket has already been resolved."
+msgstr "Это обращение уже решено."
+
+msgctxt "admin"
+msgid "Could not save reply."
+msgstr "Не удалось сохранить ответ."

@@ -16562,3 +16562,131 @@ msgstr "勢力に参加"
 
 msgid "Join {1}? All your characters, cats, properties and research will be merged into this faction, and your current allies and coalition settings will be lost."
 msgstr "{1}に参加しますか？すべてのキャラクター、キャット、物件、研究がこの勢力に統合され、現在の同盟や連合の設定は失われます。"
+
+msgctxt "admin"
+msgid "Tickets"
+msgstr "チケット"
+
+msgctxt "admin"
+msgid "Ticket status"
+msgstr "チケットの状態"
+
+msgctxt "admin"
+msgid "Open"
+msgstr "未対応"
+
+msgctxt "admin"
+msgid "Resolved"
+msgstr "解決済み"
+
+msgctxt "admin"
+msgid "All"
+msgstr "すべて"
+
+msgctxt "admin"
+msgid "Filter tickets"
+msgstr "チケットを絞り込む"
+
+msgctxt "admin"
+msgid "Search tickets"
+msgstr "チケットを検索"
+
+msgctxt "admin"
+msgid "{1} open"
+msgstr "未対応 {1}"
+
+msgctxt "admin"
+msgid "Unread"
+msgstr "未読"
+
+msgctxt "admin"
+msgid "Loading tickets…"
+msgstr "チケットを読み込み中…"
+
+msgctxt "admin"
+msgid "Tickets are not enabled on this server."
+msgstr "このサーバーではチケットが無効です。"
+
+msgctxt "admin"
+msgid "Ticket history unavailable. Try again."
+msgstr "チケット履歴を取得できません。再試行してください。"
+
+msgctxt "admin"
+msgid "Select a ticket to view details."
+msgstr "詳細を見るチケットを選択してください。"
+
+msgctxt "admin"
+msgid "No tickets found"
+msgstr "チケットが見つかりません"
+
+msgctxt "admin"
+msgid "Ticket #{1}"
+msgstr "チケット #{1}"
+
+msgctxt "admin"
+msgid "Request"
+msgstr "内容"
+
+msgctxt "admin"
+msgid "Reply"
+msgstr "返信"
+
+msgctxt "admin"
+msgid "Answered by {1}"
+msgstr "回答者: {1}"
+
+msgctxt "admin"
+msgid "Read by player"
+msgstr "プレイヤー既読"
+
+msgctxt "admin"
+msgid "Unread by player"
+msgstr "プレイヤー未読"
+
+msgctxt "admin"
+msgid "Reply and resolve"
+msgstr "返信して解決済みにする"
+
+msgctxt "admin"
+msgid "Write a reply to resolve this ticket"
+msgstr "このチケットを解決するための返信を入力"
+
+msgctxt "admin"
+msgid "Replies close the ticket permanently. Line breaks are saved as spaces."
+msgstr "返信するとチケットは完全に閉じられます。改行はスペースとして保存されます。"
+
+msgctxt "admin"
+msgid "Reply sent and ticket resolved."
+msgstr "返信を送信し、チケットを解決済みにしました。"
+
+msgctxt "admin"
+msgid "Invalid ticket number."
+msgstr "無効なチケット番号です。"
+
+msgctxt "admin"
+msgid "Invalid reply payload."
+msgstr "無効な返信データです。"
+
+msgctxt "admin"
+msgid "Reply cannot be empty."
+msgstr "返信を入力してください。"
+
+msgctxt "admin"
+msgid "Reply is too long."
+msgstr "返信が長すぎます。"
+
+msgctxt "admin"
+msgid "Server busy. Try again."
+msgstr "サーバーが混雑しています。再試行してください。"
+
+msgctxt "admin"
+msgid "Ticket not found."
+msgstr "チケットが見つかりません。"
+
+msgctxt "admin"
+msgid "This ticket has already been resolved."
+msgstr "このチケットはすでに解決済みです。"
+
+msgctxt "admin"
+msgid "Could not save reply."
+msgstr "返信を保存できませんでした。"
