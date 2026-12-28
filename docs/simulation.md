@@ -1687,6 +1687,10 @@ fails the start. A point is in the zone when its zone cell's group is (`WeatherA
 - **Mutual war lifted.** `ClanShield` keeps nothing apart between two characters both standing in the zone (fight starts, target choices, orders on
   a character), nor from a site or carried body when the harmer stands in it (loot, locks, bashing, caging, the way into a building, Get dropped).
   An attack order from outside on a character inside still waits blocked.
+- **Asked again on the way.** What the shield would refuse is asked of a running order on every tick (`PlayerOrders.Shielded`): one whose walk
+  leaves the zone, or whose war ended, stops and waits blocked. A container's opening asks where the taker stands then (`ClanShield.ShieldsLoot`),
+  and so does every way to take an item out of a container, a machine or a body, by click, drag or swap (`ClanShield.KeepsGoods`, which also keeps
+  what a suspended base holds). **Observed** (older laptop, a million asks per kind of order): 0.01 to 0.1 microseconds an ask, nothing allocated.
 - **No war started.** Clans mode without mutual war: an Attack Unprovoked between two characters both in the zone declares no war
   (`Diplomacy.Provoke`), and a member may give it (`Diplomacy.WouldProvoke`).
 - **Shown.** `WorldRules.PvpZone` carries the groups' names (protocol 25); each player faction's war and peace lines on the Faction tab end with "PvP zone: {1}".

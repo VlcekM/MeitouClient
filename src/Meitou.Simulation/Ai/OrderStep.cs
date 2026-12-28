@@ -146,8 +146,8 @@ internal static class OrderStep
 
     /// <summary>
     /// Whether the order step asks for the character now, outside its think turn (the original's order step runs on every AI update): its front
-    /// not tried yet or its task ended.
+    /// not tried yet, its task ended, or the war rules keeping the character from it now (<see cref="PlayerOrders.Shielded"/>).
     /// </summary>
     public static bool Asks(World world, int slot, CharacterCold cold) =>
-        cold.OrderQueue.Front is { } f && (!f.Tried || f.Started && !PlayerOrders.Runs(world, slot, f));
+        cold.OrderQueue.Front is { } f && (!f.Tried || f.Started && (!PlayerOrders.Runs(world, slot, f) || PlayerOrders.Shielded(world, slot, f)));
 }
