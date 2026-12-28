@@ -939,15 +939,19 @@ public static class PlayerOrders
 
     /// <summary>
     /// Whether the front order leaves at this AI update (<see cref="PopDone"/>'s tests; serial, it records <see cref="OrderEntry.RowRuns"/>): the
-    /// decision step asks it of every character with a front on every tick it steps, as the original's order step runs on every AI update.
+    /// decision step asks it of every character with a front on every tick it steps, as the original's order step runs on every AI update. The
+    /// desire of Attack All (16) runs its finder over all the character senses, so it is asked only on the think's turn (<paramref name="turn"/>),
+    /// the engine's stand-in for one AI update (<see cref="DecisionSystem.ThinkSeconds"/>).
     /// </summary>
-    internal static bool PopsNow(World world, int slot) =>
-        world.Characters.Cold(slot)!.OrderQueue.Front is not null && Step(world, slot) is not null;
+    internal static bool PopsNow(World world, int slot, bool turn) =>
+        world.Characters.Cold(slot)!.OrderQueue.Front is { } front
+            && Step(world, slot, weighs: turn || front.Row != TaskType.AttackEnemies) is not null;
 
     /// <summary>
     /// The front's pop, if it leaves now: whether it ends its running task with it (the plan step's) or only leaves the queue (the order step's).
+    /// Without <paramref name="weighs"/> its desire is not asked.
     /// </summary>
-    static (OrderEntry Front, bool EndsTask)? Step(World world, int slot)
+    static (OrderEntry Front, bool EndsTask)? Step(World world, int slot, bool weighs = true)
     {
         var q = world.Characters.Cold(slot)!.OrderQueue;
         if (q.Front is not { } front || front.Started && !Runs(world, slot, front)) return null;
@@ -957,7 +961,7 @@ public static class PlayerOrders
             || FollowerSelfDefence.Ends(world, slot, front));
         if (ends) return (front, true);
 
-        bool leaves = OrderDesire.Of(world, slot, front) is <= 0 || !running && ListTests.OrderDone(world, slot, front, false);
+        bool leaves = weighs && OrderDesire.Of(world, slot, front) is <= 0 || !running && ListTests.OrderDone(world, slot, front, false);
         if (leaves) return (front, false);
 
         return null;

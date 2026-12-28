@@ -39,6 +39,18 @@ public sealed record AttackOrder(IReadOnlyList<CharacterId> Attackers, Character
     public bool Unprovoked { get; init; }
 
     /// <summary>
+    /// The player's Attack All (row 16 "Attacking enemies"): an order in each attacker's queue that fights the enemy its finder takes, one after
+    /// the other until it takes none. <see cref="Target"/> is the clicked enemy, which nobody has to fight.
+    /// </summary>
+    public bool All { get; init; }
+
+    /// <summary>
+    /// An order in a queue whose finder picked <see cref="Target"/> (16, 101, 248): the fight starts with the fighter itself in deep water too
+    /// (<see cref="CombatSystem.CanEngage"/>).
+    /// </summary>
+    internal bool Finder { get; init; }
+
+    /// <summary>
     /// The attackers' own fight on this target ended without a target choice and their goal asks it again (<c>AiSystem.SendFights</c>): the fight
     /// going on, so its start is no event.
     /// </summary>

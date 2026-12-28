@@ -481,7 +481,7 @@ public sealed partial class AiSystem
     /// refuses an imprisoned target (78) and needs it within 500 (41). The accessibility and readiness states (27, 59, 60, 90, 37, 69) are the
     /// engine's own checks.
     /// </summary>
-    static bool AttackRowBlocked(World world, int slot, CharacterId foe)
+    internal static bool AttackRowBlocked(World world, int slot, CharacterId foe)
     {
         var table = world.Characters;
         if (table.Cold(slot) is not { } me || !table.TryResolveNext(foe, out int f) || table.Cold(f) is not { } target)

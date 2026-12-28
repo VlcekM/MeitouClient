@@ -987,7 +987,7 @@ sealed class ContextMenuWindow(PlayerInterface player)
         if (hostile)
         {
             // Fighting back at someone attacking the squad is defence, not an assault on its faction (as the quick order).
-            verbs.Add(("Attack All", () => AttackAll(selection, target)));
+            verbs.Add(("Attack All", () => player.Say(new AttackOrder(selection, id) { Tick = player.Session.CommandTick, All = true })));
             verbs.Add(("Attack Target",
                 () => player.Say(new AttackOrder(selection, id) { Tick = player.Session.CommandTick, Picked = true, Defensive = target.FightsPlayer })));
             return;
@@ -1012,44 +1012,6 @@ sealed class ContextMenuWindow(PlayerInterface player)
         {
             // A plain 225 here: never Kidnap (FUN_1407a6bc0).
             verbs.Add(("Pick Up", () => player.Say(new PickUpOrder([], id) { Tick = player.Session.CommandTick })));
-        }
-    }
-
-    /// <summary>
-    /// How far from the clicked enemy Attack All looks for the others (an engine choice: the original's order 16 is "Attacking enemies", whose reach
-    /// is <b>Unknown</b>).
-    /// </summary>
-    const float AttackAllRadius = 800;
-
-    /// <summary>
-    /// Attack All (16, "Attacking enemies"; <b>engine</b> reading): every standing hostile character within <see cref="AttackAllRadius"/> of the
-    /// clicked one is a target, and each selected character attacks the nearest of them to itself.
-    /// </summary>
-    void AttackAll(IReadOnlyList<CharacterId> selection, CharacterSnapshot clicked)
-    {
-        var snapshot = player.Session.CurrentSnapshot;
-        var foes = snapshot.Characters
-            .Where(c => c.Id == clicked.Id
-                || player.PointerPanel.StandingHostile(c) && Vector3.Distance(c.Position, clicked.Position) <= AttackAllRadius)
-            .ToList();
-        if (foes.Count == 0) return;
-
-        var groups = new Dictionary<CharacterId, List<CharacterId>>();
-
-        foreach (var id in selection)
-        {
-            if (snapshot.Characters.FirstOrDefault(c => c.Id == id) is not { } mine) continue;
-            if (foes.MinBy(f => Vector3.DistanceSquared(f.Position, mine.Position)) is not { } foe) continue;
-
-            if (!groups.TryGetValue(foe.Id, out var list)) groups[foe.Id] = list = [];
-
-            list.Add(id);
-        }
-
-        foreach (var (foeId, attackers) in groups)
-        {
-            bool defensive = foes.First(f => f.Id == foeId).FightsPlayer;
-            player.Say(new AttackOrder(attackers, foeId) { Tick = player.Session.CommandTick, Defensive = defensive });
         }
     }
 

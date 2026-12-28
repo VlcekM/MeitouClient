@@ -573,8 +573,9 @@ public sealed partial class CombatSystem : ITickSystem, IStateHashed, ITaskOwner
         bool victimFighting = VictimFighting(table, order.Target);
         foreach (var id in order.Attackers)
         {
-            // The player's pick (row 5) is an order: it goes into the attacker's queue. Another fight (a reaction's, a goal's) starts at once.
-            if (order.Picked)
+            // The player's pick (row 5) and Attack All (row 16) are orders: they go into the attacker's queue. Another fight (a reaction's, a
+            // goal's) starts at once.
+            if (order.Picked || order.All)
             {
                 if (table.TryResolveNext(id, out int a))
                 {
@@ -584,11 +585,13 @@ public sealed partial class CombatSystem : ITickSystem, IStateHashed, ITaskOwner
                         world.Players.Sparring.Interrupt(world, this, a);
                     }
 
-                    var entry = new OrderEntry(order.Unprovoked ? TaskType.UnprovokedFocusedMeleeAttack : TaskType.FocusedMeleeAttack, this)
+                    var row = order.All ? TaskType.AttackEnemies
+                        : order.Unprovoked ? TaskType.UnprovokedFocusedMeleeAttack : TaskType.FocusedMeleeAttack;
+                    var entry = new OrderEntry(row, this)
                     {
                         Target = order.Target,
                         Seat = order.Seat,
-                        Detail = new PickedAttack(order, victimFighting, world.Tick),
+                        Detail = order.All ? null : new PickedAttack(order, victimFighting, world.Tick),
                     };
                     PlayerOrders.Give(world, a, entry, order.Queued);
                 }
@@ -681,14 +684,14 @@ public sealed partial class CombatSystem : ITickSystem, IStateHashed, ITaskOwner
 
     /// <summary>
     /// The fight of an Assault order (101, 248: <see cref="Ai.EngineOrders"/>, serial): the character in <paramref name="slot"/> attacks the member
-    /// its finder picked, the task's row the order's. False when it cannot fight.
+    /// its finder picked, the task's row the order's; also Attack All's. False when it cannot fight.
     /// </summary>
     internal bool EngageOrder(World world, int slot, CharacterId pick, TaskType row, string cause)
     {
         var table = world.Characters;
         Sync(table);
         var me = table.IdOf(slot);
-        var order = new AttackOrder([me], pick) { Tick = world.Tick, Source = TaskSource.Order, Cause = cause };
+        var order = new AttackOrder([me], pick) { Tick = world.Tick, Source = TaskSource.Order, Cause = cause, Finder = true };
 
         return Engage(world, table, me, order, (int)world.Tick, row);
     }
@@ -701,30 +704,11 @@ public sealed partial class CombatSystem : ITickSystem, IStateHashed, ITaskOwner
     bool Engage(World world, CharacterTable table, CharacterId attacker, AttackOrder order, int now, TaskType? ordered = null)
     {
         var target = order.Target;
-        if (!table.TryResolveNext(attacker, out int a) || !table.TryResolveNext(target, out int t) || a == t) return false;
+        if (!table.TryResolveNext(attacker, out int a) || !CanEngage(world, a, target, now, order.Picked, order.Defensive, order.Finder))
+            return false;
 
         var cold = table.Cold(a)!;
-        var tc = table.Cold(t)!;
-        if (cold.Fighter is null || cold.Stats is null || cold.Medical is null || cold.Race is null || tc.Medical is null) return false;
-        if (cold.Medical.Incapacitated || tc.Medical.Incapacitated) return false;
-
-        // a carried mate does not fight (a prisoner neither: rows 5, 13 and 16 are not registered for the imprisoned; it may still be attacked,
-        // engine choice)
-        if (!cold.CarriedBy.IsNone) return false;
-
-        // A fighter turns on no one it found no path to lately unless the player picked it (isPathImpossible in every finder's score,
-        // docs/game/combat.md "Target score"): a mate that is called in on a sighting or an attack and cannot reach the enemy (a cage, a locked room)
-        // would otherwise stand at the nearest spot for ever.
-        if (!order.Picked && PursuitSystem.PathImpossible(cold, target, now)) return false;
-
-        if (world.BossLeash.Refuses(cold, table.Next[a].Position, table.Next[t].Position)) return false;
-
-        // No melee row runs on a target in deep water, nor row 4 for a fighter in it (SwimBarred).
-        if (SwimBarred(cold, tc, order.Picked)) return false;
-
-        // A code mod may refuse the fight (docs/modding.md "Engagements").
-        if (!world.CombatEngageFilters.Allows(world, a, t, EngageKind.Start, order.Picked, order.Defensive)) return false;
-
+        int t = target.Slot;
         var (row, source) = ordered is { } own
             ? (own, TaskSource.Order)
             : order.Picked
@@ -743,13 +727,47 @@ public sealed partial class CombatSystem : ITickSystem, IStateHashed, ITaskOwner
     }
 
     /// <summary>
-    /// The event log's cause of a fight whose order gives none: the player's pick, else an attack order with no cause (the player's attack on all, a
-    /// battle or a tool's order).
+    /// Whether <see cref="Engage"/> starts the fight of the character in <paramref name="a"/> on <paramref name="target"/> now: also the check of the
+    /// orders whose finder picks whom they fight (16, 101, 248), so one that would be refused waits queued (its plan fails) and is not lost by a
+    /// start that starts nothing. Under those (<paramref name="finder"/>) a fighter in deep water itself may start, as such a fight goes on in it
+    /// (<see cref="FightSwimBarred"/>). A pure read; serial phases.
+    /// </summary>
+    internal static bool CanEngage(World world, int a, CharacterId target, long now, bool picked = false, bool defensive = false, bool finder = false)
+    {
+        var table = world.Characters;
+        if (!table.TryResolveNext(target, out int t) || a == t) return false;
+
+        var cold = table.Cold(a)!;
+        var tc = table.Cold(t)!;
+        if (cold.Fighter is null || cold.Stats is null || cold.Medical is null || cold.Race is null || tc.Medical is null) return false;
+        if (cold.Medical.Incapacitated || tc.Medical.Incapacitated) return false;
+
+        // a carried mate does not fight (a prisoner neither: rows 5, 13 and 16 are not registered for the imprisoned; it may still be attacked,
+        // engine choice)
+        if (!cold.CarriedBy.IsNone) return false;
+
+        // A fighter turns on no one it found no path to lately unless the player picked it (isPathImpossible in every finder's score,
+        // docs/game/combat.md "Target score"): a mate that is called in on a sighting or an attack and cannot reach the enemy (a cage, a locked room)
+        // would otherwise stand at the nearest spot for ever.
+        if (!picked && PursuitSystem.PathImpossible(cold, target, now)) return false;
+
+        if (world.BossLeash.Refuses(cold, table.Next[a].Position, table.Next[t].Position)) return false;
+
+        // No melee row runs on a target in deep water, nor row 4 for a fighter in it (SwimBarred).
+        if (SwimBarred(cold, tc, picked || finder)) return false;
+
+        // A code mod may refuse the fight (docs/modding.md "Engagements").
+        return world.CombatEngageFilters.Allows(world, a, t, EngageKind.Start, picked, defensive);
+    }
+
+    /// <summary>
+    /// The event log's cause of a fight whose order gives none: the player's pick, else an attack order with no cause (a battle's or
+    /// a tool's).
     /// </summary>
     static string DefaultCause(AttackOrder order) =>
         order.Picked
             ? "the player's order"
-            : "an attack order (the player's on all, a battle's or a tool's)";
+            : "an attack order (a battle's or a tool's)";
 
     /// <summary>
     /// Whether the victim is in melee combat mode, read before an order engages anyone (an attack on a fighting character is a lesser assault).
@@ -785,7 +803,7 @@ public sealed partial class CombatSystem : ITickSystem, IStateHashed, ITaskOwner
     int IOrderOwner.SaveKind(OrderEntry order) => order.Detail is PickedAttack { Sparring: false } or null ? 0 : -1;
 
     /// <summary>
-    /// The detail of a saved attack order: the pick rebuilt for 5 and 61; none for 4, an engine order's attack, and 16, a loaded entry's.
+    /// The detail of a saved attack order: the pick rebuilt for 5 and 61; none for 4, an engine order's attack, and 16, whose finder picks.
     /// </summary>
     object? IOrderOwner.LoadDetail(World world, CharacterId self, TaskType row, int kind, CharacterId target) =>
         row is TaskType.FocusedMeleeAttack or TaskType.UnprovokedFocusedMeleeAttack ? Picked(world, self, row, target) : null;
@@ -799,11 +817,11 @@ public sealed partial class CombatSystem : ITickSystem, IStateHashed, ITaskOwner
     /// <summary>
     /// The attack order (row 5) needs a target that is there, awake and has a body (else it leaves the queue), and an attacker able to fight: a
     /// fighter, awake, not carried (<see cref="Engage"/>), and a target out of deep water (row 5's list B, <see cref="SwimBarred"/>; the order
-    /// waits in the queue).
+    /// waits in the queue). Attack All (16) has a check of its own (<see cref="AggroSystem.AttackEntryCheck"/>).
     /// </summary>
     OrderCheck IOrderOwner.CanRun(World world, int slot, OrderEntry order)
     {
-        if (order.Row == TaskType.AttackEnemies) return world.SystemOf<AggroSystem>()?.AttackEntryCheck(world, slot) ?? OrderCheck.Blocked();
+        if (order.Row == TaskType.AttackEnemies) return world.SystemOf<AggroSystem>()?.AttackEntryCheck(world, slot, order) ?? OrderCheck.Blocked();
 
         var table = world.Characters;
         if (!table.TryResolveNext(order.Target, out int t) || t == slot || table.Cold(t)!.Medical is not { Incapacitated: false })
@@ -817,20 +835,41 @@ public sealed partial class CombatSystem : ITickSystem, IStateHashed, ITaskOwner
     }
 
     /// <summary>
-    /// A started attack order is planned again each update: its target gone into deep water ends the fight and the order waits queued until it is
-    /// out (row 5's list B, <see cref="SwimBarred"/>).
+    /// A started attack order is planned again each update: deep water that bars its fight ends the fight, and the order waits queued until it can
+    /// run again (<see cref="FightSwimBarred"/>).
     /// </summary>
-    bool IOrderOwner.StillHolds(World world, int slot, OrderEntry order)
-    {
-        if (order.Row == TaskType.AttackEnemies) return true;   // the fight is on the finder's pick, not on the saved hand
+    bool IOrderOwner.StillHolds(World world, int slot, OrderEntry order) => !FightSwimBarred(world, slot);
 
+    /// <summary>
+    /// Whether deep water bars the running fight of an order (the plan step's list B test, <see cref="SwimBarred"/>), read on the task's own target:
+    /// of 16, 101 and 248 the finder's pick, not the order's hand. Only a target in it does; a fighter that has to swim there goes on under any
+    /// order. Engine choice: 4, 16, 101 and 248 fight as row 4, whose list B is read to end the fight of a swimming fighter too (state 139), which was
+    /// not seen in the original; a squad sent across a river would stop in the middle of it.
+    /// </summary>
+    internal static bool FightSwimBarred(World world, int slot)
+    {
         var table = world.Characters;
-        return !table.TryResolveNext(order.Target, out int t) || !SwimBarred(table.Cold(slot)!, table.Cold(t), focused: true);
+        var cold = table.Cold(slot)!;
+        var target = cold.Running is { } run && table.TryResolveNext(run.Target, out int t) ? table.Cold(t) : null;
+        return SwimBarred(cold, target, focused: true);
     }
 
     /// <summary>
+    /// The melee row of the character's kind: 227 for an animal, 4 for anyone else (rows 4 and 227 are registered for those kinds only). The one
+    /// way to choose it.
+    /// </summary>
+    internal static TaskType MeleeRow(CharacterCold cold) =>
+        SquadRegistry.IsAnimal(cold) ? TaskType.MeleeAttackAnimal : TaskType.MeleeAttack;
+
+    /// <summary>
+    /// Attack All (16) is asked again when its fight ends, until its desire is 0 (<see cref="OrderDesire"/>: its finder takes nobody any more).
+    /// </summary>
+    bool IOrderOwner.Repeats(World world, int slot, OrderEntry order) => order.Row == TaskType.AttackEnemies;
+
+    /// <summary>
     /// Starts the attack order: the player's pick (5, 61) as it was given; an engine order's 4 Attacking (DA 29 outside the speaker's town) as a fight
-    /// of that row with the order's provenance; a loaded 16 entry as 4 on the enemy its finder picks now (row 16's effect 6 is 4's).
+    /// of that row with the order's provenance; 16 as the melee row (<see cref="MeleeRow"/>) on the enemy its finder
+    /// picks now (row 16's effect 6 is that row's).
     /// </summary>
     void IOrderOwner.Start(World world, int slot, OrderEntry order)
     {
@@ -839,7 +878,7 @@ public sealed partial class CombatSystem : ITickSystem, IStateHashed, ITaskOwner
         if (order.Row == TaskType.AttackEnemies)
         {
             if (world.SystemOf<AggroSystem>()?.AttackEntryPick(world, slot) is { IsNone: false } foe)
-                EngageOrder(world, slot, foe, TaskType.MeleeAttack, "a loaded attack order");
+                EngageOrder(world, slot, foe, MeleeRow(table.Cold(slot)!), "an order to attack all");
             return;
         }
 
