@@ -517,6 +517,11 @@ public sealed class SquadRegistry
     int _removals;
 
     /// <summary>
+    /// Recently removed ids for readers with independent cursors. A reader that missed a burst falls back to checking its own keys.
+    /// </summary>
+    readonly int[] _recentRemovals = new int[256];
+
+    /// <summary>
     /// Whether any squad has had its own squad AI options this session (<see cref="Squad.OwnOptions"/>; set by <see cref="SquadManagement"/> and
     /// the save reader, never cleared): until then <see cref="AnyOwnOptions"/> answers without a pass. Derived, not saved or hashed.
     /// </summary>
@@ -531,6 +536,18 @@ public sealed class SquadRegistry
     /// Monotonic counter bumped whenever a squad is removed.
     /// </summary>
     internal int Removals => _removals;
+
+    /// <summary>
+    /// Adds the ids removed since <paramref name="cursor"/> to the caller's candidates. False if the ring no longer covers the interval.
+    /// </summary>
+    internal bool TryRemovedSince(int cursor, HashSet<int> candidates)
+    {
+        if ((uint)(_removals - cursor) > _recentRemovals.Length) return false;
+
+        for (; cursor != _removals; cursor++) candidates.Add(_recentRemovals[(uint)cursor % _recentRemovals.Length]);
+
+        return true;
+    }
 
     /// <summary>
     /// Dense array of all squads in id order, published with release semantics for safe parallel reads.
@@ -743,6 +760,7 @@ public sealed class SquadRegistry
         if (!_byId.Remove(id, out var squad)) return false;
 
         _squads.Remove(id);
+        _recentRemovals[(uint)_removals % _recentRemovals.Length] = id;
         _removals++;
         FactionChanged(squad.Faction, null);
         SquadsChanged();

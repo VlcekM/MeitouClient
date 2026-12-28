@@ -62,16 +62,34 @@ public sealed class SquadMemory
         public uint Long, Short;
     }
 
-    /// <summary>
-    /// Orders character ids by slot, then generation.
-    /// </summary>
-    static int CompareIds(CharacterId a, CharacterId b) => a.Slot != b.Slot ? a.Slot.CompareTo(b.Slot) : a.Generation.CompareTo(b.Generation);
+    #region Tags
 
     /// <summary>
-    /// The entries per squad and character, sorted for the hash and save order.
+    /// The comparer shared by every squad's character map, preserving the hash and save order.
     /// </summary>
-    readonly SortedDictionary<(int Squad, CharacterId Who), Entry> _entries = new(Comparer<(int, CharacterId)>.Create((a, b) =>
-        a.Item1 != b.Item1 ? a.Item1.CompareTo(b.Item1) : CompareIds(a.Item2, b.Item2)));
+    static readonly IComparer<CharacterId> ById = Comparer<CharacterId>.Create(DialogueSystem.CompareIds);
+
+    /// <summary>
+    /// A squad's own entries plus the factions for which it has an entry or a TEMP_ALLY flag.
+    /// </summary>
+    sealed class Group
+    {
+        /// <summary>
+        /// Entries sorted for hashing, snapshots and save files.
+        /// </summary>
+        internal readonly SortedDictionary<CharacterId, Entry> Own = new(ById);
+
+        /// <summary>
+        /// Faction ordinals in snapshot order.
+        /// </summary>
+        internal readonly SortedSet<int> Factions = [];
+    }
+
+    /// <summary>
+    /// Keeping entries together lets an expiry, squad removal or platoon unload visit just that squad.
+    /// </summary>
+    readonly SortedDictionary<int, Group> _groups = [];
+
     /// <summary>
     /// The same entries hashed, for the lookups (the relation tests make several per pair of characters); the sorted map keeps the hash and
     /// save order.
@@ -90,38 +108,11 @@ public sealed class SquadMemory
     /// Squads holding a TEMP_ENEMY tag on someone: the aggro scan's gate (a derived index, not hashed).
     /// </summary>
     readonly SortedSet<int> _tempEnemySquads = [];
-    /// <summary>
-    /// The number of own entries (<see cref="_entries"/>) each squad holds, kept with them: what <see cref="Forget"/> compares with
-    /// <see cref="ForgetAbove"/> (a derived index, not hashed).
-    /// </summary>
-    readonly Dictionary<int, int> _counts = [];
-    /// <summary>
-    /// How many squads hold more than <see cref="ForgetAbove"/> own entries: <see cref="Forget"/> erases nothing while none does.
-    /// </summary>
-    int _crowded;
-    /// <summary>
-    /// At most the earliest time of an entry with short-term tags, own or a faction's (+infinity: none): lowered by every write
-    /// (<see cref="Noted"/>), made exact by each fade pass. No entry's tags can fade before this time's (<see cref="Due"/>), so <see cref="Age"/>
-    /// skips the pass until then.
-    /// </summary>
-    double _shortFloor = double.PositiveInfinity;
-    /// <summary>
-    /// Earliest possible time of a crowded squad's entry outside <see cref="_protected"/>. A squad crossing the threshold forces a fresh pass.
-    /// </summary>
-    double _entryFloor = double.PositiveInfinity;
-    /// <summary>
-    /// Overdue entries retained because their characters were played. Only these need another look before the next expiry.
-    /// </summary>
-    readonly List<(int Squad, CharacterId Who)> _protected = [];
-    /// <summary>
-    /// Removals collected before changing any squad's count. A crowded squad loses all its expired entries in the same pass.
-    /// </summary>
-    readonly List<(int Squad, CharacterId Who)> _forgotten = [];
 
     /// <summary>
     /// Whether the memory holds nothing that is hashed.
     /// </summary>
-    public bool IsEmpty => _entries.Count == 0 && _player.Count == 0 && _tempPlayerAlly.Count == 0;
+    public bool IsEmpty => _groups.Count == 0;
 
     /// <summary>
     /// The entry a lookup finds (<c>FUN_140673a90</c>): the squad's player entry for a player-faction character, else the character's own; null:
@@ -151,10 +142,12 @@ public sealed class SquadMemory
     public void Remember(World world, int squad, CharacterId who, int tag)
     {
         if (squad < 0 || (uint)tag > 31 || !world.Characters.TryResolveNext(who, out int s) || world.Characters.Cold(s) is not { } c) return;
-        var e = world.Players.OfCharacter(c) is { } human ? Get(_player, (human.Ordinal, squad)) : Own(squad, who);
+
+        var human = world.Players.OfCharacter(c);
+        var e = human is null ? Own(squad, who) : FactionEntry(squad, human.Ordinal);
         e.Long |= 1u << tag;
         e.Time = world.GameHours;
-        Noted(e);
+        Noted(squad, e, faction: human is not null);
     }
 
     /// <summary>
@@ -165,17 +158,19 @@ public sealed class SquadMemory
     {
         if (squad < 0 || (uint)tag > 31 || !world.Characters.TryResolveNext(who, out int s) || world.Characters.Cold(s) is not { } c) return;
         if (tag == MemoryTag.TempEnemy && world.Squads.Find(squad) is { } q && q.Faction == c.Faction) return;
+
         var e = Own(squad, who);
         e.Short |= 1u << tag;
         e.Time = world.GameHours;
-        Noted(e);
+        Noted(squad, e);
+
         if (tag == MemoryTag.TempEnemy) _tempEnemySquads.Add(squad);
         if (world.Players.OfCharacter(c) is not { } human) return;
-        if (tag == MemoryTag.TempAlly) _tempPlayerAlly.Add((human.Ordinal, squad));
+        if (tag == MemoryTag.TempAlly) SetAlly(squad, human.Ordinal);
         if (!_player.TryGetValue((human.Ordinal, squad), out var p)) return;
 
         p.Time = world.GameHours;
-        Noted(p);
+        Noted(squad, p, faction: true);
     }
 
     /// <summary>
@@ -200,8 +195,7 @@ public sealed class SquadMemory
     {
         if (squad < 0 || !_index.TryGetValue((squad, who), out var e) || (e.Short & tags) is not (not 0 and var held)) return;
         e.Short &= ~tags;
-        if ((held >> MemoryTag.TempEnemy & 1) != 0 && !_entries.Any(kv => kv.Key.Squad == squad && (kv.Value.Short >> MemoryTag.TempEnemy & 1) != 0))
-            _tempEnemySquads.Remove(squad);
+        if ((held >> MemoryTag.TempEnemy & 1) != 0) RecheckEnemies(squad);
     }
 
     /// <summary>
@@ -211,7 +205,8 @@ public sealed class SquadMemory
     public void ClearTempAlly(World world, int squad, CharacterId who)
     {
         if (world.Characters.TryResolveNext(who, out int s) && world.Characters.Cold(s) is { } c && world.Players.OfCharacter(c) is { } human)
-            _tempPlayerAlly.Remove((human.Ordinal, squad));
+            ClearAlly(squad, human.Ordinal);
+
         ClearShort(squad, who, MemoryTag.TempAlly);
     }
 
@@ -238,10 +233,11 @@ public sealed class SquadMemory
     List<CharacterId> Tagged(int squad, int tag)
     {
         List<CharacterId> tagged = [];
-        if (squad < 0 || (uint)tag > 31) return tagged;
+        if (squad < 0 || (uint)tag > 31 || !_groups.TryGetValue(squad, out var group)) return tagged;
 
-        foreach (var ((q, who), e) in _entries)
-            if (q == squad && (e.Short >> tag & 1) != 0) tagged.Add(who);
+        foreach (var (who, e) in group.Own)
+            if ((e.Short >> tag & 1) != 0) tagged.Add(who);
+
         return tagged;
     }
 
@@ -262,41 +258,24 @@ public sealed class SquadMemory
     /// </summary>
     public void Copy(int from, int to)
     {
-        foreach (var ((squad, who), e) in _entries.Where(kv => kv.Key.Squad == from).ToArray())
-            Store((to, who), new Entry { Time = e.Time, Long = e.Long, Short = e.Short });
-        foreach (var ((faction, squad), p) in _player.Where(kv => kv.Key.Squad == from).ToArray())
-            Noted(_player[(faction, to)] = new Entry { Time = p.Time, Long = p.Long, Short = p.Short });
-        foreach (var (faction, _) in _tempPlayerAlly.Where(f => f.Squad == from).ToArray()) _tempPlayerAlly.Add((faction, to));
+        if (from == to || !_groups.TryGetValue(from, out var group)) return;
+
+        foreach (var (who, e) in group.Own) Store((to, who), new Entry { Time = e.Time, Long = e.Long, Short = e.Short });
+
+        foreach (int faction in group.Factions)
+        {
+            if (_player.TryGetValue((faction, from), out var p))
+                StoreFaction(to, faction, new Entry { Time = p.Time, Long = p.Long, Short = p.Short });
+
+            if (_tempPlayerAlly.Contains((faction, from))) SetAlly(to, faction);
+        }
+
         if (_tempEnemySquads.Contains(from)) _tempEnemySquads.Add(to);
     }
 
-    /// <summary>
-    /// Short-term tags fade (<c>FUN_1406724e0</c>, the platoon slow step): an entry whose whole hours since its last write exceed
-    /// <see cref="FadeAfterHours"/> loses all its short tags; its long tags and time stay. The squad's player TEMP_ALLY flag is not touched. Then
-    /// <see cref="Forget"/>. Each tick, as the original; a pass whose rule can hold for no entry yet is skipped (<see cref="_shortFloor"/>,
-    /// <see cref="_crowded"/>, <see cref="_entryFloor"/>), so the outcome is that of a pass every tick.
-    /// </summary>
-    public void Age(World world)
-    {
-        List<int>? lost = null;
-        if (Due(world.GameHours, _shortFloor, FadeAfterHours)) Fade(world, ref lost);
-        if (_crowded > 0) Forget(world, ref lost);
+    #endregion
 
-        if (lost is not null) DropTempEnemies(lost);
-    }
-
-    /// <summary>
-    /// Takes the squads of <paramref name="lost"/> that hold no TEMP_ENEMY tag any more out of <see cref="_tempEnemySquads"/>.
-    /// </summary>
-    void DropTempEnemies(List<int> lost)
-    {
-        var holding = new HashSet<int>();
-        foreach (var (key, entry) in _entries)
-            if ((entry.Short >> MemoryTag.TempEnemy & 1) != 0) holding.Add(key.Squad);
-
-        foreach (int squad in lost)
-            if (!holding.Contains(squad)) _tempEnemySquads.Remove(squad);
-    }
+    #region Ageing
 
     /// <summary>
     /// The whole game hours after its last write past which an entry's short-term tags fade (<c>FUN_1406724e0</c>).
@@ -310,45 +289,71 @@ public sealed class SquadMemory
     const int ForgetAbove = 40, ForgetAfterHours = 48;
 
     /// <summary>
-    /// Whether the whole hours from <paramref name="time"/> to <paramref name="now"/> exceed <paramref name="hours"/>, the test of
-    /// <see cref="Fade"/> and <see cref="Forget"/>. Asked of a floor at most every entry's time, false means false for every entry: the difference
-    /// never grows as the time grows, and the conversion to whole hours saturates (.NET 9 on), so it never grows either.
+    /// Short-term tags to recheck, including faction entries.
     /// </summary>
-    static bool Due(double now, double time, int hours) => (int)(now - time) > hours;
+    readonly MemoryDeadlines _fade = new(FadeAfterHours);
 
     /// <summary>
-    /// The fade of <see cref="Age"/>: clears the short-term tags of every entry, own or a faction's, that is <see cref="Due"/>, noting each squad
-    /// that so lost a TEMP_ENEMY tag in <paramref name="lost"/>, drops faded tagless own entries for played-faction characters (whose long-term tags
-    /// live in <see cref="_player"/>), and sets <see cref="_shortFloor"/> to the earliest time of the tags left.
+    /// Crowded squads with potentially expiring entries.
     /// </summary>
-    void Fade(World world, ref List<int>? lost)
+    readonly MemoryDeadlines _forget = new(ForgetAfterHours);
+
+    /// <summary>
+    /// Overdue entries retained because their characters were played. Only these need another look before the next expiry.
+    /// </summary>
+    readonly HashSet<(int Squad, CharacterId Who)> _protected = [];
+
+    /// <summary>
+    /// Removals collected before changing any squad's count. A crowded squad loses all its expired entries in the same pass.
+    /// </summary>
+    readonly List<(int Squad, CharacterId Who)> _forgotten = [];
+
+    /// <summary>
+    /// Short-term tags fade (<c>FUN_1406724e0</c>, the platoon slow step): an entry whose whole hours since its last write exceed
+    /// <see cref="FadeAfterHours"/> loses all its short tags; its long tags and time stay. The squad's player TEMP_ALLY flag is not touched. Then
+    /// <see cref="Forget"/>. Each tick, as the original. The queues skip squads whose entries cannot be due yet.
+    /// </summary>
+    public void Age(World world)
     {
-        double floor = double.PositiveInfinity;
-        List<(int Squad, CharacterId Who)>? fadedPlayed = null;
-        foreach (var (key, e) in _entries)
-        {
-            if (e.Short != 0 && Due(world.GameHours, e.Time, FadeAfterHours))
-            {
-                if ((e.Short >> MemoryTag.TempEnemy & 1) != 0) (lost ??= []).Add(key.Squad);
-                e.Short = 0;
-                if (e.Long == 0 && Played(world, key.Who)) (fadedPlayed ??= []).Add(key);
-            }
+        while (_fade.TryTake(world.GameHours, out int squad)) Fade(world, squad);
 
-            if (e.Short != 0 && e.Time < floor) floor = e.Time;
+        Forget(world);
+    }
+
+    /// <summary>
+    /// Clears overdue short tags on both kinds of entry. Played characters with no long tags lose their own entry too. The player's shared
+    /// TEMP_ALLY flag is independent of the entry's short bits.
+    /// </summary>
+    void Fade(World world, int squad)
+    {
+        var group = _groups[squad];
+        foreach (var (who, entry) in group.Own)
+        {
+            if (FadeEntry(world, squad, entry) && entry.Long == 0 && Played(world, who)) _forgotten.Add((squad, who));
         }
 
-        if (fadedPlayed is not null)
+        foreach (int faction in group.Factions)
+            if (_player.TryGetValue((faction, squad), out var entry)) FadeEntry(world, squad, entry);
+
+        DropForgotten();
+        RecheckEnemies(squad);
+    }
+
+    /// <summary>
+    /// Fades an entry or includes its time in the squad's next deadline.
+    /// </summary>
+    bool FadeEntry(World world, int squad, Entry entry)
+    {
+        if (entry.Short == 0) return false;
+
+        if (!_fade.Due(world.GameHours, entry.Time))
         {
-            foreach (var key in fadedPlayed) Drop(key);
+            _fade.Note(squad, entry.Time);
+            return false;
         }
 
-        foreach (var e in _player.Values)
-        {
-            if (e.Short != 0 && Due(world.GameHours, e.Time, FadeAfterHours)) e.Short = 0;
-            if (e.Short != 0 && e.Time < floor) floor = e.Time;
-        }
-
-        _shortFloor = floor;
+        entry.Short = 0;
+        return true;
     }
 
     /// <summary>
@@ -356,62 +361,74 @@ public sealed class SquadMemory
     /// not one of the player's faction (or no longer resolves), all tags with it (<c>FUN_1406724e0</c> with <c>FUN_1409fdfe0</c>, <b>Verified</b>).
     /// A protected character leaving a played faction or disappearing can make an entry eligible on any tick.
     /// </summary>
-    void Forget(World world, ref List<int>? lost)
+    void Forget(World world)
     {
-        if (Due(world.GameHours, _entryFloor, ForgetAfterHours)) FindExpired(world);
-        else if (_protected.Count != 0) RecheckProtected(world);
-        else return;
-
-        foreach (var key in _forgotten)
+        RecheckProtected(world);
+        while (_forget.TryTake(world.GameHours, out int squad))
         {
-            if (_entries.TryGetValue(key, out var e) && (e.Short >> MemoryTag.TempEnemy & 1) != 0) (lost ??= []).Add(key.Squad);
-            Drop(key);
+            foreach (var (who, entry) in _groups[squad].Own)
+            {
+                if (!_forget.Due(world.GameHours, entry.Time))
+                {
+                    _forget.Note(squad, entry.Time);
+                    continue;
+                }
+
+                // Previously protected entries have already been checked, including any queued for removal this pass.
+                var key = (squad, who);
+                if (_protected.Contains(key)) continue;
+
+                if (Played(world, who)) _protected.Add(key);
+                else _forgotten.Add(key);
+            }
         }
+
+        DropForgotten();
+    }
+
+    /// <summary>
+    /// Recheck overdue played characters before discovering new expirations. A large batch of expired NPCs never enters this per-tick set.
+    /// </summary>
+    void RecheckProtected(World world)
+    {
+        if (_protected.Count == 0) return;
+
+        foreach (var key in _protected)
+        {
+            if (_groups[key.Squad].Own.Count <= ForgetAbove || !_forget.Due(world.GameHours, _index[key].Time))
+            {
+                // Refreshed, no longer crowded, or the clock went backwards. Use the actual time when eligible again.
+                Noted(key.Squad, _index[key]);
+                _protected.Remove(key);
+            }
+            else if (!Played(world, key.Who)) _forgotten.Add(key);
+        }
+    }
+
+    /// <summary>
+    /// Apply all removals only once the pass has decided them against the original counts.
+    /// </summary>
+    void DropForgotten()
+    {
+        foreach (var key in _forgotten) Drop(key);
 
         _forgotten.Clear();
     }
 
     /// <summary>
-    /// Separates overdue played entries from the next expiry so one protected memory cannot trigger a full scan every tick.
+    /// The squad may have lost its last TEMP_ENEMY flag.
     /// </summary>
-    void FindExpired(World world)
+    void RecheckEnemies(int squad)
     {
-        _protected.Clear();
-        _entryFloor = double.PositiveInfinity;
+        if (!_tempEnemySquads.Contains(squad)) return;
 
-        foreach (var (key, entry) in _entries)
+        if (_groups.TryGetValue(squad, out var group))
         {
-            if (_counts[key.Squad] <= ForgetAbove) continue;
-
-            if (!Due(world.GameHours, entry.Time, ForgetAfterHours))
-            {
-                if (entry.Time < _entryFloor) _entryFloor = entry.Time;
-
-                continue;
-            }
-
-            if (Played(world, key.Who)) _protected.Add(key);
-            else _forgotten.Add(key);
-        }
-    }
-
-    /// <summary>
-    /// Rechecks the same keys in order. A refresh or replacement already lowered the floor through <see cref="Noted"/>.
-    /// </summary>
-    void RecheckProtected(World world)
-    {
-        int kept = 0;
-        for (int i = 0; i < _protected.Count; i++)
-        {
-            var key = _protected[i];
-            if (!_index.TryGetValue(key, out var entry) || _counts[key.Squad] <= ForgetAbove) continue;
-            if (!Due(world.GameHours, entry.Time, ForgetAfterHours)) continue;
-
-            if (Played(world, key.Who)) _protected[kept++] = key;
-            else _forgotten.Add(key);
+            foreach (var entry in group.Own.Values)
+                if ((entry.Short >> MemoryTag.TempEnemy & 1) != 0) return;
         }
 
-        _protected.RemoveRange(kept, _protected.Count - kept);
+        _tempEnemySquads.Remove(squad);
     }
 
     /// <summary>
@@ -445,60 +462,58 @@ public sealed class SquadMemory
         return false;
     }
 
+    #endregion
+
+    #region Snapshots and removal
+
+    /// <summary>
+    /// Squads with newly added memories also need checking on the next prune, even if a mod added them after the squad disappeared.
+    /// </summary>
+    readonly HashSet<int> _pruneCandidates = [];
+
+    /// <summary>
+    /// Squad registry and removal count at the last prune.
+    /// </summary>
+    (SquadRegistry? Registry, int Cursor) _pruned;
+
     /// <summary>
     /// A squad's memory as plain data (null when it has none): what a platoon keeps while its squad is out of the world and what a save writes
     /// (<see cref="Saving.MemorySave"/>).
     /// </summary>
-    public SquadMemoryData? Snapshot(int squad)
-    {
-        if (squad < 0) return null;
-
-        SquadMemoryData? data = null;
-        int left = _counts.GetValueOrDefault(squad);
-        if (left > 0)
-        {
-            foreach (var ((q, who), e) in _entries)
-            {
-                if (q != squad) continue;
-
-                (data ??= new()).Entries.Add(new SquadMemoryData.Item(who, e.Time, e.Long, e.Short));
-                if (--left == 0) break;
-            }
-        }
-
-        foreach (int faction in FactionsOf(squad)) AddFaction(data ??= new(), faction, squad);
-
-        return data;
-    }
+    public SquadMemoryData? Snapshot(int squad) => squad >= 0 && _groups.TryGetValue(squad, out var group)
+        ? SnapshotOf(squad, group)
+        : null;
 
     /// <summary>
-    /// Every squad's <see cref="Snapshot"/> at once, by squad (a squad with nothing has none): one pass over the memory, where a
-    /// <see cref="Snapshot"/> per squad walks all of it each time. Each squad's data is what its <see cref="Snapshot"/> would be.
+    /// Every squad's <see cref="Snapshot"/> at once, by squad (a squad with nothing has none).
     /// </summary>
     internal Dictionary<int, SquadMemoryData> Snapshots()
     {
-        var all = new Dictionary<int, SquadMemoryData>();
-        foreach (var ((squad, who), e) in _entries)
-            if (squad >= 0) DataOf(all, squad).Entries.Add(new SquadMemoryData.Item(who, e.Time, e.Long, e.Short));
-
-        foreach (var (squad, faction) in SquadFactions()) AddFaction(DataOf(all, squad), faction, squad);
+        var all = new Dictionary<int, SquadMemoryData>(_groups.Count);
+        foreach (var (squad, group) in _groups)
+            if (squad >= 0) all.Add(squad, SnapshotOf(squad, group));
 
         return all;
     }
 
     /// <summary>
-    /// The squad's data in <paramref name="all"/>, made when it has none yet.
+    /// Freezes the squad's own characters in slot and generation order and the player entries in faction order.
     /// </summary>
-    static SquadMemoryData DataOf(Dictionary<int, SquadMemoryData> all, int squad)
+    SquadMemoryData SnapshotOf(int squad, Group group)
     {
-        if (!all.TryGetValue(squad, out var data)) all[squad] = data = new SquadMemoryData();
+        var data = new SquadMemoryData();
+        data.Entries.EnsureCapacity(group.Own.Count);
+        foreach (var (who, entry) in group.Own)
+            data.Entries.Add(new SquadMemoryData.Item(who, entry.Time, entry.Long, entry.Short));
+
+        foreach (int faction in group.Factions) AddFaction(data, faction, squad);
+
         return data;
     }
 
     /// <summary>
-    /// What the squad keeps for one human faction that holds an entry or a TEMP_ALLY flag for it (<see cref="FactionsOf"/>), into
-    /// <paramref name="data"/>: the first faction's as <see cref="SquadMemoryData.Player"/> and <see cref="SquadMemoryData.TempAlly"/>, any other's as
-    /// an item of <see cref="SquadMemoryData.Others"/>.
+    /// Adds the faction's entry and TEMP_ALLY flag to <paramref name="data"/>. The first uses <see cref="SquadMemoryData.Player"/> and
+    /// <see cref="SquadMemoryData.TempAlly"/>, others an item of <see cref="SquadMemoryData.Others"/>.
     /// </summary>
     void AddFaction(SquadMemoryData data, int faction, int squad)
     {
@@ -517,96 +532,34 @@ public sealed class SquadMemory
     }
 
     /// <summary>
-    /// Every (squad, human faction) pair of a squad not below 0 with an entry or a TEMP_ALLY flag for that faction, sorted by squad, then faction:
-    /// each squad's factions in <see cref="FactionsOf"/>'s order.
-    /// </summary>
-    SortedSet<(int Squad, int Faction)> SquadFactions()
-    {
-        var pairs = new SortedSet<(int Squad, int Faction)>();
-        foreach (var (faction, squad) in _player.Keys)
-            if (squad >= 0) pairs.Add((squad, faction));
-        foreach (var (faction, squad) in _tempPlayerAlly)
-            if (squad >= 0) pairs.Add((squad, faction));
-
-        return pairs;
-    }
-
-    /// <summary>
-    /// The human factions (by ordinal, in order) that hold an entry or a TEMP_ALLY flag for <paramref name="squad"/>.
-    /// </summary>
-    IEnumerable<int> FactionsOf(int squad)
-    {
-        var withEntry = _player.Keys.Where(k => k.Squad == squad).Select(k => k.Faction);
-        var withFlag = _tempPlayerAlly.Where(k => k.Squad == squad).Select(k => k.Faction);
-        return withEntry.Union(withFlag).Order();
-    }
-
-    /// <summary>
     /// Drops every memory entry and TEMP_ALLY flag for human faction ordinal <paramref name="ordinal"/> (used when a clan dissolves).
     /// </summary>
     public void DropFaction(int ordinal)
     {
-        foreach (var key in _player.Keys.Where(k => k.Faction == ordinal).ToArray()) _player.Remove(key);
-        _tempPlayerAlly.RemoveWhere(k => k.Faction == ordinal);
+        foreach (var key in _player.Keys.Where(k => k.Faction == ordinal).ToArray())
+        {
+            _player.Remove(key);
+            ClearAlly(key.Squad, ordinal);
+        }
+
+        foreach (var key in _tempPlayerAlly.Where(k => k.Faction == ordinal).ToArray()) ClearAlly(key.Squad, ordinal);
     }
 
     /// <summary>
     /// Drops all memory entries belonging to squads that no longer exist in <paramref name="world"/> (permanently despawned, wiped, discarded or
-    /// disbanded squads).
+    /// disbanded squads). Check every group on first use and after a gap in the removal history.
     /// </summary>
     internal void PruneRemovedSquads(World world)
     {
-        if (IsEmpty) return;
+        var registry = world.Squads;
+        if (_pruned.Registry != registry || !registry.TryRemovedSince(_pruned.Cursor, _pruneCandidates))
+            _pruneCandidates.UnionWith(_groups.Keys);
 
-        List<(int Squad, CharacterId Who)>? goneEntries = null;
-        foreach (var key in _entries.Keys)
-        {
-            if (world.Squads.Find(key.Squad) is null) (goneEntries ??= []).Add(key);
-        }
+        foreach (int id in _pruneCandidates)
+            if (registry.Find(id) is null) DropSquad(id);
 
-        if (goneEntries is not null)
-        {
-            foreach (var key in goneEntries) Drop(key);
-        }
-
-        List<(int Faction, int Squad)>? gonePlayer = null;
-        foreach (var key in _player.Keys)
-        {
-            if (world.Squads.Find(key.Squad) is null) (gonePlayer ??= []).Add(key);
-        }
-
-        if (gonePlayer is not null)
-        {
-            foreach (var key in gonePlayer) _player.Remove(key);
-        }
-
-        if (_tempPlayerAlly.Count > 0)
-        {
-            List<(int Faction, int Squad)>? goneAllies = null;
-            foreach (var key in _tempPlayerAlly)
-            {
-                if (world.Squads.Find(key.Squad) is null) (goneAllies ??= []).Add(key);
-            }
-
-            if (goneAllies is not null)
-            {
-                foreach (var key in goneAllies) _tempPlayerAlly.Remove(key);
-            }
-        }
-
-        if (_tempEnemySquads.Count > 0)
-        {
-            List<int>? goneEnemies = null;
-            foreach (int id in _tempEnemySquads)
-            {
-                if (world.Squads.Find(id) is null) (goneEnemies ??= []).Add(id);
-            }
-
-            if (goneEnemies is not null)
-            {
-                foreach (int id in goneEnemies) _tempEnemySquads.Remove(id);
-            }
-        }
+        _pruneCandidates.Clear();
+        _pruned = (registry, registry.Removals);
     }
 
     /// <summary>
@@ -615,12 +568,33 @@ public sealed class SquadMemory
     public SquadMemoryData? Take(int squad)
     {
         var data = Snapshot(squad);
-        if (data is null) return null;
-        foreach (var item in data.Entries) Drop((squad, item.Who));
-        foreach (var key in _player.Keys.Where(k => k.Squad == squad).ToArray()) _player.Remove(key);
-        _tempPlayerAlly.RemoveWhere(k => k.Squad == squad);
-        _tempEnemySquads.Remove(squad);
+        if (data is not null) DropSquad(squad);
+
         return data;
+    }
+
+    /// <summary>
+    /// Clears all derived indexes for a squad along with its tags.
+    /// </summary>
+    void DropSquad(int squad)
+    {
+        if (!_groups.Remove(squad, out var group)) return;
+
+        foreach (var who in group.Own.Keys)
+        {
+            _index.Remove((squad, who));
+            _protected.Remove((squad, who));
+        }
+
+        foreach (int faction in group.Factions)
+        {
+            _player.Remove((faction, squad));
+            _tempPlayerAlly.Remove((faction, squad));
+        }
+
+        _tempEnemySquads.Remove(squad);
+        _fade.Cancel(squad);
+        _forget.Cancel(squad);
     }
 
     /// <summary>
@@ -629,18 +603,32 @@ public sealed class SquadMemory
     public void Restore(int squad, SquadMemoryData? data)
     {
         if (squad < 0 || data is null) return;
+
         foreach (var item in data.Entries)
         {
             Store((squad, item.Who), new Entry { Time = item.Time, Long = item.Long, Short = item.Short });
             if ((item.Short >> MemoryTag.TempEnemy & 1) != 0) _tempEnemySquads.Add(squad);
         }
-        if (data.Player is { } p) Noted(_player[(0, squad)] = new Entry { Time = p.Time, Long = p.Long, Short = p.Short });
-        if (data.TempAlly) _tempPlayerAlly.Add((0, squad));
+
+        if (data.Player is { } p) StoreFaction(squad, 0, new Entry { Time = p.Time, Long = p.Long, Short = p.Short });
+        if (data.TempAlly) SetAlly(squad, 0);
+
         foreach (var other in data.Others)
         {
-            if (other.Entry is { } e) Noted(_player[(other.Faction, squad)] = new Entry { Time = e.Time, Long = e.Long, Short = e.Short });
-            if (other.TempAlly) _tempPlayerAlly.Add((other.Faction, squad));
+            if (other.Entry is { } e) StoreFaction(squad, other.Faction, new Entry { Time = e.Time, Long = e.Long, Short = e.Short });
+            if (other.TempAlly) SetAlly(squad, other.Faction);
         }
+    }
+
+    /// <summary>
+    /// Registers the squad on first use, including a squad holding only a TEMP_ALLY flag.
+    /// </summary>
+    Group GroupOf(int squad)
+    {
+        if (_groups.TryGetValue(squad, out var group)) return group;
+
+        _pruneCandidates.Add(squad);
+        return _groups[squad] = new Group();
     }
 
     /// <summary>
@@ -649,80 +637,101 @@ public sealed class SquadMemory
     /// </summary>
     Entry Own(int squad, CharacterId who)
     {
-        if (_index.TryGetValue((squad, who), out var e)) return e;
+        if (_index.TryGetValue((squad, who), out var entry)) return entry;
 
-        e = new Entry();
-        AddOwn((squad, who), e);
-        return e;
+        entry = new Entry();
+        Put((squad, who), entry);
+        return entry;
     }
 
     /// <summary>
     /// Puts a whole own entry at <paramref name="key"/>, in place of any there, and notes it (<see cref="Noted"/>).
     /// </summary>
-    void Store((int Squad, CharacterId Who) key, Entry e)
+    void Store((int Squad, CharacterId Who) key, Entry entry)
     {
-        if (_index.ContainsKey(key)) _entries[key] = _index[key] = e;
-        else AddOwn(key, e);
-
-        Noted(e);
+        Put(key, entry);
+        Noted(key.Squad, entry);
     }
 
     /// <summary>
-    /// Adds a new own entry at <paramref name="key"/> to both maps and counts it for its squad (<see cref="_counts"/>).
+    /// Updates both indexes. Crossing the crowding threshold makes all the squad's existing entries candidates at the next pass.
     /// </summary>
-    void AddOwn((int Squad, CharacterId Who) key, Entry e)
+    void Put((int Squad, CharacterId Who) key, Entry entry)
     {
-        _entries[key] = _index[key] = e;
-        Count(key.Squad, 1);
+        var own = GroupOf(key.Squad).Own;
+        int before = own.Count;
+        own[key.Who] = _index[key] = entry;
+        if (before == ForgetAbove && own.Count > before) _forget.Note(key.Squad, double.NegativeInfinity);
     }
 
     /// <summary>
-    /// Takes the own entry at <paramref name="key"/> out of both maps and its squad's count; nothing when there is none.
+    /// Drops one character's own entry from both indexes and the pending expiry checks.
     /// </summary>
     void Drop((int Squad, CharacterId Who) key)
     {
-        if (!_index.Remove(key)) return;
-
-        _entries.Remove(key);
-        Count(key.Squad, -1);
+        var group = _groups[key.Squad];
+        group.Own.Remove(key.Who);
+        _index.Remove(key);
+        _protected.Remove(key);
+        if (group.Own.Count <= ForgetAbove) _forget.Cancel(key.Squad);
+        if (group.Own.Count == 0 && group.Factions.Count == 0) DropSquad(key.Squad);
     }
 
     /// <summary>
-    /// Moves a squad's own entry count by <paramref name="by"/>, keeping <see cref="_crowded"/>; a count of 0 is dropped.
+    /// A short-term write can bring the next fade forward, a character's write in a crowded squad its next expiry check.
     /// </summary>
-    void Count(int squad, int by)
+    void Noted(int squad, Entry entry, bool faction = false)
     {
-        int before = _counts.GetValueOrDefault(squad);
-        int after = before + by;
-        if (after == 0) _counts.Remove(squad);
-        else _counts[squad] = after;
-
-        if (before <= ForgetAbove && after > ForgetAbove)
-        {
-            _crowded++;
-            _entryFloor = double.NegativeInfinity;
-        }
-        else if (before > ForgetAbove && after <= ForgetAbove) _crowded--;
+        if (entry.Short != 0) _fade.Note(squad, entry.Time);
+        if (!faction && _groups[squad].Own.Count > ForgetAbove) _forget.Note(squad, entry.Time);
     }
 
     /// <summary>
-    /// Lowers <see cref="_entryFloor"/> and, for an entry with short-term tags, <see cref="_shortFloor"/> to the time just written to
-    /// <paramref name="e"/> (own or a faction's): every write of a time or tag calls it, so each floor stays at most the time it stands for.
+    /// The faction entry, made when there is none.
     /// </summary>
-    void Noted(Entry e)
+    Entry FactionEntry(int squad, int faction)
     {
-        if (e.Time < _entryFloor) _entryFloor = e.Time;
-        if (e.Short != 0 && e.Time < _shortFloor) _shortFloor = e.Time;
+        if (_player.TryGetValue((faction, squad), out var entry)) return entry;
+
+        entry = new Entry();
+        StoreFaction(squad, faction, entry);
+        return entry;
     }
 
     /// <summary>
-    /// The entry of <paramref name="key"/> in <paramref name="map"/>, made when there is none.
+    /// Puts a faction entry including any short-term tags from a save or a split.
     /// </summary>
-    static Entry Get<TKey>(SortedDictionary<TKey, Entry> map, TKey key) where TKey : notnull
+    void StoreFaction(int squad, int faction, Entry entry)
     {
-        if (!map.TryGetValue(key, out var e)) map[key] = e = new Entry();
-        return e;
+        GroupOf(squad).Factions.Add(faction);
+        _player[(faction, squad)] = entry;
+        Noted(squad, entry, faction: true);
     }
+
+    /// <summary>
+    /// The TEMP_ALLY flag can exist independently of a faction entry.
+    /// </summary>
+    void SetAlly(int squad, int faction)
+    {
+        GroupOf(squad).Factions.Add(faction);
+        _tempPlayerAlly.Add((faction, squad));
+    }
+
+    /// <summary>
+    /// Removes the flag and any group that loses its final piece of information.
+    /// </summary>
+    void ClearAlly(int squad, int faction)
+    {
+        _tempPlayerAlly.Remove((faction, squad));
+        if (_player.ContainsKey((faction, squad)) || !_groups.TryGetValue(squad, out var group)) return;
+
+        group.Factions.Remove(faction);
+        if (group.Own.Count == 0 && group.Factions.Count == 0) DropSquad(squad);
+    }
+
+    #endregion
+
+    #region Hash
 
     /// <summary>
     /// Adds the entries, the player entries and the TEMP_ALLY squads in their sorted order to the world hash; nothing while empty.
@@ -731,14 +740,18 @@ public sealed class SquadMemory
     {
         if (IsEmpty) return;
         hasher.Add(0x4D656D6F);
-        foreach (var ((squad, who), e) in _entries)
+        foreach (var (squad, group) in _groups)
         {
-            hasher.Add(squad);
-            hasher.Add(who);
-            hasher.Add(e.Time);
-            hasher.Add((ulong)e.Long);
-            hasher.Add((ulong)e.Short);
+            foreach (var (who, e) in group.Own)
+            {
+                hasher.Add(squad);
+                hasher.Add(who);
+                hasher.Add(e.Time);
+                hasher.Add((ulong)e.Long);
+                hasher.Add((ulong)e.Short);
+            }
         }
+
         foreach (var ((faction, squad), e) in _player)
         {
             if (faction != 0) continue;
@@ -779,6 +792,8 @@ public sealed class SquadMemory
             hasher.Add(squad);
         }
     }
+
+    #endregion
 }
 
 /// <summary>
