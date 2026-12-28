@@ -1517,7 +1517,7 @@ public sealed partial class PopulationSystem : IStateHashed
     {
         if (id < 0) id = world.Platoons.NextId();
         ulong key = Rng.Mix(SeedSalts.CampaignSquad ^ (ulong)id << 8 ^ (ulong)inst.Faction << 40);
-        var plan = SquadFactory.Plan(_data.Db, template, _settings.SquadSizeMultiplier, world.Seed, key, States);
+        var plan = SquadFactory.Plan(_data.Db, template, _settings.SquadSizeMultiplier, world.Seed, key, StatesAgainst(world, inst.Enemy));
         if (plan.TotalMembers == 0) return null;
 
         var at = around;

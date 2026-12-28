@@ -1401,8 +1401,9 @@ the player has one and stands in it; requests (victory/loss chains, ally help) c
   In Clans, targeted dialogue and all campaigns (including visits and queued starts) see another clan's captures and kills as the NPC's
   initial alive state before evaluating [the record and its required value](game/factions-squads-towns.md#campaigns). The first capture records
   the carrier or cage owner. A player kill takes precedence. Release or revival clears attribution. An older player flag without a faction
-  implicates nobody. NPC-only events remain global unless the record requires player involvement. Untargeted speech, spawns, town overrides
-  and special leader availability use the shared world.
+  implicates nobody. NPC-only events remain global unless the record requires player involvement. The squads made for a campaign against a clan
+  are gated by that clan's answers too, so a raid that may start also has its men. Untargeted speech, other spawns, town overrides and special
+  leader availability use the shared world.
 - **Save**: WAR_SAVESTATE read and written with the original's keys (unknown keys kept; numbered keys past the new counts removed); a
   characterless campaign stand-in is written as a PLATOON with content file `platoon/` so `p<i>` resolves; a loaded campaign platoon travels.
   The phase, fight, arrival, announcement and carry clocks are Meitou keys ([WAR_SAVESTATE](formats/save.md#war_savestate-type-9-faction-campaigns)), so
