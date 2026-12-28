@@ -756,7 +756,7 @@ public sealed class ImpostorBakeJob : IDisposable
         (this._baker, this._source, this._meshes, this._size) = (baker, source, meshes, size);
         _main = baker.Resolve(source.Main);
         _leaves = source.Leaves is { } l && meshes.Leaves is not null ? baker.Resolve(l) : null;
-        _assembler = new ImpostorAssembler(size.Grid, size.FramePixels, size.Levels);
+        _assembler = new ImpostorAssembler(size.Grid, size.FramePixels, size.Levels) { SourceRowsTopDown = !baker.Gpu.RenderTargetsBottomUp };
         _lodBias = size.LodBias(meshes.Radius * source.MeanScale);
     }
 

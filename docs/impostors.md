@@ -16,7 +16,7 @@ coverage vote, preserving thin foliage; do not simply blend transparent mismatch
 
 BC1 albedo/1-bit coverage and BC5 full-sphere frame-normal; sample premultiplied colour then
 unpremultiply. Normal uploads one mip coarser; scalar mean gloss, no depth/parallax map.
-Rows bottom-first. Grid12, F=power-of-two ceil(screenDiameter/1.4),64..256, chain ends4px/frame.
+Rows bottom-first on both backends (Metal's bake readback is top-first; the assembler turns it over). Grid12, F=power-of-two ceil(screenDiameter/1.4),64..256, chain ends4px/frame.
 Small class radius>=2,triangles>=100 uses32px/grid12, transition4000*radius/48. Ordinary transition
 4000, large structures12000; ordinary large plants retain4000 transition but large visibility range.
 
@@ -81,7 +81,7 @@ Unavailable layouts/atlases and distance fade are separate pop-in causes. Previe
    | --- | --- |
    | magic | `"MIMP"` (u32) |
    | format version | i32, 2 |
-   | baker version | i32, 5 |
+   | baker version | i32, 6 |
    | grid | i32 |
    | frame pixels | i32 |
    | levels | i32 |
