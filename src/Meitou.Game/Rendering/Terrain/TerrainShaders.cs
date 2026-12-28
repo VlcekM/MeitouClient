@@ -3744,11 +3744,13 @@ static partial class TerrainShaders
     /// <summary>
     /// The split's test in the resolve's prelude (<see cref="ResolvePart"/>): the far side leaves a pixel out exactly where the march's own test
     /// (<c>uParallax > 0.0 &amp;&amp; distance &lt; uParallaxEnd</c>) holds; the near side keeps a unit more, so the two programs' rounding leaves
-    /// no pixel to neither. The near side is drawn last: where both shade a pixel, the full program's colour stays.
+    /// no pixel to neither. The near side is drawn last: where both shade a pixel, the full program's colour stays. Uses plain <c>discard;</c>
+    /// rather than <c>{ discard; return; }</c>, because an early return after demote here triggers <c>VK_ERROR_DEVICE_LOST</c> on NVIDIA Vulkan
+    /// drivers (#4114).
     /// </summary>
     static string ResolvePartTest(bool far) =>
         $"bool resolveNear = uParallax > 0.0 && length(vWorld - uEye) < uParallaxEnd + {(far ? "0.0" : "1.0")};\n"
-        + $"            if ({(far ? "resolveNear" : "!resolveNear")}) {{ discard; return; }}";
+        + $"            if ({(far ? "resolveNear" : "!resolveNear")}) discard;";
 
     /// <summary>
     /// <paramref name="f"/> with its point, normal and steps rebuilt from the prepass and the scene's depth instead of the rasteriser's.
