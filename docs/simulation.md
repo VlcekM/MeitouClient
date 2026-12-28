@@ -432,8 +432,11 @@ then queues a live zone for normal publication and repathing. Restarts resume fr
 cache file or built: `None`; `Towns` (default), the zones of each town (`WorldLevelData.TownZones` and the town's own zone) and, with `NavPrebakeTownRadius`
 (default 0), the land zones that many rings round them; `All`, those first, then every zone with land. The builder takes a zone a player's characters need
 before them (`NavBuildQueue`), so a pre-bake delays one by at most the three in flight; nothing is waited for at boot. It asks for no zone once the loaded
-ones reach the budget's low-water mark, and ends there with the rest of its plan left out (logged). A zone is land when any heightmap
-sample of it is at or above the water surface (`NavPrebakeZones.LandZones`; engine choice). **Observed** (2026-12-10, Ryzen 5600X, install's data): 2,982 land
+ones reach the budget's low-water mark, and ends there with the rest of its plan left out (logged). A menu-hosted server (`--stop-with-host`)
+defaults to `None` (`GameOptions.ServerSettings`; engine choice): it shares its machine with the host's own game and keeps every zone it loads, so
+its zones are made when a character first needs them, as in a single player's game; `--nav-prebake` on its command line still sets it (the Host game
+window passes none). A zone is land when any heightmap sample of it is at or above the water surface (`NavPrebakeZones.LandZones`; engine choice).
+**Observed** (2026-12-10, Ryzen 5600X, install's data): 2,982 land
 zones (the install has navtiles for 3,995, `seeds.def` seeds for 563), 388 town zones, 1,926 with radius 1, 2,772 with radius 2. **Observed** (headless
 `--server --new-game`, Release, `--nav-prebake towns`, 388 zones): from an empty cache 598 s (383 built, 1.5 s a zone) and 6.5 GB resident; again from the cache 21 s
 (54 ms a zone) and 4.6 GB resident, against 1.9 GB with `--nav-prebake none` (measured with a float height grid per polygon, 7.1 MB a zone; a cold build leaves ~1.9 GB more in the

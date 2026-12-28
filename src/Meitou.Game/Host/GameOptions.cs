@@ -611,7 +611,8 @@ sealed class GameOptions
     public bool Server;
     /// <summary>
     /// <c>--nav-prebake</c>: with <c>--server</c>, the zones whose navmesh is built or loaded at boot (<see cref="Simulation.ServerScaling.NavPrebake"/>);
-    /// null: the server settings' default.
+    /// null: the server settings' default, and none on a server the Host game window started (<see cref="StopWithHost"/>), which shares its
+    /// machine with the host's own game: its zones are made when a character first needs them, as in a single player's game.
     /// </summary>
     public Simulation.Navigation.NavPrebakeSet? NavPrebake;
     /// <summary>
@@ -1290,7 +1291,7 @@ sealed class GameOptions
           --net-loss <percent>       with --connect: test aid, holds that share of the messages back by a retransmission timeout
           --bots <n>                 with --connect: run n bot clients in this process, no world, no window (they move and select their characters)
           --bot-order <seconds>      with --bots: mean seconds between a bot's orders (default 6)
-          --nav-prebake <set>        with --server: build or load the navmesh of none, towns (the towns' zones) or all zones with land at boot (default towns)
+          --nav-prebake <set>        with --server: build or load the navmesh of none, towns (the towns' zones) or all zones with land at boot (default towns, none under --stop-with-host)
           --nav-background-rebuild <on|off>  dedicated server: use older compatible meshes during gradual rebuilds (default on)
           --nav-prebake-radius <n>   with --nav-prebake towns: also the land zones within n zones of a town's (default 0)
           --nav-zone-budget <n>      dedicated server: start reclaiming unused navmesh zones above n loaded zones (default based on memory)
@@ -2441,7 +2442,7 @@ sealed class GameOptions
             WarOpenReinforcements = WarOpenReinforcements,
             PvpZone = PvpZone,
             InteractionTime = InteractionTime,
-            NavPrebake = NavPrebake ?? defaults.NavPrebake,
+            NavPrebake = NavPrebake ?? (StopWithHost ? Simulation.Navigation.NavPrebakeSet.None : defaults.NavPrebake),
             NavPrebakeTownRadius = NavPrebakeRadius ?? defaults.NavPrebakeTownRadius,
             NavZoneBudget = StopWithHost ? Simulation.ServerScaling.NoNavZoneBudget : NavZoneBudget ?? defaults.NavZoneBudget,
             SendRate = SendRate ?? defaults.SendRate,

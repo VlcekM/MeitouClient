@@ -1034,7 +1034,8 @@ public sealed record ServerScaling
 
     /// <summary>
     /// The zones whose navmesh the server builds or loads in the background from boot, behind the zones the players need (<c>--nav-prebake</c>;
-    /// <see cref="NavPrebakeSet"/>). The pre-bake ends where the loaded zones reach the low-water mark of <see cref="NavZoneBudget"/>.
+    /// <see cref="NavPrebakeSet"/>). The pre-bake ends where the loaded zones reach the low-water mark of <see cref="NavZoneBudget"/>. A server
+    /// the Host game window started is given <see cref="NavPrebakeSet.None"/> unless the option says otherwise.
     /// </summary>
     public NavPrebakeSet NavPrebake { get; init; } = NavPrebakeSet.Towns;
 
