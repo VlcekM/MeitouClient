@@ -84,7 +84,8 @@ static class Leadership
             TransferOwnershipCommand transfer => transfer.Member,
             _ => ((SquadControlCommand)command).Member,
         };
-        if (players.Seat(member) is not { } other || other.Faction != seat.Faction || other == seat)
+        if (players.Seat(member) is not { } other || other.Faction != seat.Faction
+            || other == seat && command is not SquadControlCommand)
         {
             world.Post(command, Loc.Tr("That player is not another member of your faction."));
             return;
@@ -123,10 +124,7 @@ static class Leadership
     {
         var faction = recipient.Faction;
         var roles = faction.Roles;
-        string? previous = roles.Owner;
-        roles.Owner = recipient.MemberKey;
-        roles.Demote(recipient.MemberKey);
-        if (previous is not null && previous != recipient.MemberKey) roles.Promote(previous);
+        roles.HandOver(recipient.MemberKey, world.Players.MembersOf(faction, ClanMembership.IsPlayed(world, world.Players.Seats[0])));
 
         string message = owner is null
             ? Loc.Tr("{1} now owns the faction.", recipient.Name)
@@ -150,7 +148,7 @@ static class Leadership
     }
 
     /// <summary>
-    /// Lets <paramref name="member"/> control the faction's squad the command names, or not.
+    /// Lets <paramref name="member"/> (the owner too) control the faction's squad the command names, or not.
     /// </summary>
     static void Control(World world, PlayerSeat owner, PlayerSeat member, SquadControlCommand command)
     {

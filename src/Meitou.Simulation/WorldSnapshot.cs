@@ -2328,16 +2328,21 @@ public sealed record SquadView(int Id, string Name, IReadOnlyList<CharacterId> M
     public int OfflineControllers { get; init; }
 
     /// <summary>
+    /// Whether the faction's owner chose not to control the squad (<see cref="Player.FactionRoles.OwnerSteppedBack"/>).
+    /// </summary>
+    public bool OwnerSteppedBack { get; init; }
+
+    /// <summary>
     /// Whose each member is (brought on joining, or the faction's from before anyone joined it), in member order. Zero for unclaimed, -1 for the
     /// host's or those of a player without a seat, null when none are claimed.
     /// </summary>
     public IReadOnlyList<int>? JoinedWithSeats { get; init; }
 
     /// <summary>
-    /// Whether the player of <paramref name="seat"/>, of the squad's faction, may control it: its owner (<paramref name="owner"/>), else one the
-    /// squad is open to (<see cref="Controllers"/>).
+    /// Whether the player of <paramref name="seat"/>, of the squad's faction, may control it: its owner (<paramref name="owner"/>) unless they
+    /// stepped back from it (<see cref="OwnerSteppedBack"/>), else one the squad is open to (<see cref="Controllers"/>).
     /// </summary>
-    public bool ControlledBy(int seat, bool owner) => owner || Controllers is null || Controllers.Contains(seat);
+    public bool ControlledBy(int seat, bool owner) => owner ? !OwnerSteppedBack : Controllers is null || Controllers.Contains(seat);
 }
 
 /// <summary>

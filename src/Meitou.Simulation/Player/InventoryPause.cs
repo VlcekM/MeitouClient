@@ -68,7 +68,7 @@ public static class InventoryPause
         var table = world.Characters;
         var cold = table.Cold(slot)!;
 
-        if (!cold.IsPlayer || world.Squads.IsIndependent(cold.SquadId)) return;
+        if (!cold.IsPlayer || world.Squads.IsIndependent(cold.SquadId) || !seat.MayControl(cold.SquadId)) return;
 
         seat.Inspected = CharacterId.None;
         seat.Selection.Clear();

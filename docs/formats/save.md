@@ -755,7 +755,8 @@ has one; its purse is `meitou purse`. Each code mod's tag on the squad (`Squad.M
 A squad's [formation](../game/formations.md) (`Saving/FormationSave`): `meitou formation` (int: `FormationShape`, a value not known loads as a line),
 `meitou formation ahead` (bool) and `meitou formation gap` (float: 0 to 32), each only while not the default (Line, false, none).
 Who may control a human faction's squad ([ownership and leadership](../simulation.md#ownership-and-leadership), `Saving/SquadControlSave`): `meitou controlled`
-(bool) and `meitou controllers` (string: the member keys on its list, one per line; empty: the owner alone), only while the squad has a list.
+(bool) and `meitou controllers` (string: the member keys on its list, one per line; empty: the owner alone), only while the squad has a list;
+`meitou owner stepped back` (bool), only while the owner chose not to control the squad.
 
 ### Missing character records
 

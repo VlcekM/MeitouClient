@@ -201,25 +201,41 @@ sealed class ClanSection(PlayerInterface player)
     internal static bool OwnsFaction(WorldSnapshot snapshot) => RoleOf(snapshot, snapshot.Viewer.SeatId) == FactionRole.Owner;
 
     /// <summary>
-    /// Whether the viewer may control <paramref name="squad"/> of its faction: the host's seat and the owner always, any other player when the squad
-    /// is open to them. The one way for the interface to ask what the server's <c>PlayerSeat.MayControl</c> answers.
+    /// Whether the viewer may control <paramref name="squad"/> of its faction: the owner unless they stepped back from it, the host's
+    /// seat always when another player owns the faction, any other player when the squad is open to them. The one way for the interface to ask what
+    /// the server's <c>PlayerSeat.MayControl</c> answers.
     /// </summary>
     internal static bool ViewerControls(WorldSnapshot snapshot, SquadView squad)
     {
         int seat = snapshot.Viewer.SeatId;
-        return squad.ControlledBy(seat, seat == 0 || OwnsFaction(snapshot));
+        bool owns = OwnsFaction(snapshot);
+        return seat == 0 && !owns || squad.ControlledBy(seat, owns);
     }
 
     /// <summary>
-    /// The other players of the viewer's faction when the viewer owns it: the ones the squads' control ticks name (both UI styles); none otherwise.
+    /// The players the control ticks of <paramref name="squad"/> name (both UI styles) when the viewer owns the faction: the viewer, then the
+    /// faction's others; none otherwise. An owner alone in the faction has ticks only while the squad has offline controllers or they stepped back
+    /// from it, so they can take it up again.
     /// </summary>
-    internal static List<SeatListing> ControlMembers(WorldSnapshot snapshot)
+    internal static List<SeatListing> ControlMembers(WorldSnapshot snapshot, SquadView squad)
     {
         if (!OwnsFaction(snapshot)) return [];
 
         var viewer = snapshot.Viewer;
-        return [.. snapshot.Players.Where(p => p.Faction == viewer.Faction && p.Seat != viewer.SeatId)];
+
+        // The viewer first (true sorts last, so descending); the rest keep their order.
+        var members = snapshot.Players
+            .Where(p => p.Faction == viewer.Faction)
+            .OrderByDescending(p => p.Seat == viewer.SeatId)
+            .ToList();
+        return members.Count > 1 || squad.OfflineControllers > 0 || squad.OwnerSteppedBack ? members : [];
     }
+
+    /// <summary>
+    /// Whether <paramref name="member"/>, of the squad's faction, may control <paramref name="squad"/>: what their control tick shows.
+    /// </summary>
+    internal static bool MemberControls(SquadView squad, SeatListing member) =>
+        squad.ControlledBy(member.Seat, member.Role == FactionRole.Owner);
 
     /// <summary>
     /// Whether the viewer leads the faction for diplomacy and property transfers, matching the server's <c>Leadership.Leads</c>.

@@ -488,7 +488,7 @@ internal sealed class FactionViewCache(World world)
             var x = a[i];
             var y = b[i];
             if (x.Id != y.Id || x.Shape != y.Shape || x.LeaderAhead != y.LeaderAhead || x.Leader != y.Leader
-                || x.OfflineControllers != y.OfflineControllers
+                || x.OfflineControllers != y.OfflineControllers || x.OwnerSteppedBack != y.OwnerSteppedBack
                 || !string.Equals(x.Name, y.Name, StringComparison.Ordinal)
                 || !string.Equals(x.TemplateId, y.TemplateId, StringComparison.Ordinal)
                 || !SameIds(x.Members, y.Members)
