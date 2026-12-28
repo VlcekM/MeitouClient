@@ -444,11 +444,12 @@ public sealed partial class CombatSystem
         var table = world.Characters;
         var prev = table.Previous;
 
-        // Waking while sneaking it stays low (posture 1, docs/game/ragdolls.md "Staying low"); otherwise it stands. The serial pass gives the wake
-        // order (BodyOrders).
+        // Waking while sneaking it stays low (posture 1, docs/game/ragdolls.md "Staying low"); otherwise it stands, as an animal always does (the
+        // wake branch computes no posture for one, FUN_1405d00b0): staying low would leave it only the crippled repertoire, without the animals' own
+        // Staying close 289. The serial pass gives the wake order (BodyOrders).
         if (s.Down && !cold.Medical!.Incapacitated)
         {
-            cold.Medical.StayingLow = cold.Medical.WokenLow ?? Orders.Has(cold, CharacterOrders.Sneak);
+            cold.Medical.StayingLow = !CharacterFacts.Animal(cold) && (cold.Medical.WokenLow ?? Orders.Has(cold, CharacterOrders.Sneak));
             cold.Medical.WokenLow = null;
             cold.BodyEvents |= BodyEvents.Woke;
             BodyOrders.NoteEvent();
