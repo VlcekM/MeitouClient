@@ -1647,19 +1647,6 @@ public sealed partial class CaptiveSystem(PopulationData data, CombatSystem? com
     }
 
     /// <summary>
-    /// Whether a crop-eating job is at the farm <paramref name="site"/> already.
-    /// </summary>
-    internal bool IsFarmEaten(string site)
-    {
-        foreach (var job in _jobs)
-        {
-            if (job.Kind == CaptiveJobKind.EatCrops && job.Cage == site) return true;
-        }
-
-        return false;
-    }
-
-    /// <summary>
     /// Whether an eater of faction <paramref name="eater"/> raids the farms of faction <paramref name="owner"/>: its own faction does not coexist
     /// with it (<c>FUN_1408cb810</c> over <c>FUN_1406b23c0</c>, <b>Verified</b>: no relation is read, so neutral raptors eat too). Engine choice for
     /// two human factions, which the original lacks: a player's animal eats only the crops of a hostile one.

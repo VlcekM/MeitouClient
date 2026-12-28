@@ -1629,6 +1629,19 @@ public sealed class TownDutySystem(PopulationData data, PopulationSystem populat
     }
 
     /// <summary>
+    /// Whether the store has room for any carried item under this finder's rules.
+    /// </summary>
+    static bool StoresAny(Machine machine, List<ItemInstance> carried, bool loot)
+    {
+        foreach (var item in carried)
+        {
+            if (Stores(machine, item, loot)) return true;
+        }
+
+        return false;
+    }
+
+    /// <summary>
     /// Whether a player town's storage machine takes the loose stack: 184's acceptance (<see cref="ProductionSystem.StoresLoot"/>) for
     /// <paramref name="loot"/>, else the storage finder's (<see cref="ProductionSystem.Stores"/>), which reaches only a function 2 store
     /// (<see cref="Data.Gameplay.Construction.MachineData.IsStorageBuilding"/>).
@@ -1682,7 +1695,7 @@ public sealed class TownDutySystem(PopulationData data, PopulationSystem populat
         var bestRank = StoragePriority.Forbidden;
         if (search.PlayerTown > 0)
         {
-            foreach (var m in world.Machines.Stores)
+            foreach (var m in _foodStores.StorageFor(world, search.PlayerTown))
             {
                 if (Vector3.DistanceSquared(at, m.Position) > Production.ProductionSystem.JobRangeSq) continue;
                 if (world.Buildings.Find(m.Site) is not { Complete: true } site
@@ -1691,7 +1704,7 @@ public sealed class TownDutySystem(PopulationData data, PopulationSystem populat
 
                 float d = Vector3.DistanceSquared(at, site.Position);
                 if (d > Production.ProductionSystem.JobRangeSq || d >= bestD && !world.StorageMayOutrank(bestRank)) continue;
-                if (!carried.Any(i => Stores(m, i, loot))) continue;
+                if (!StoresAny(m, carried, loot)) continue;
 
                 var rank = world.StorageRank(cold, m.Site, StorageUse.Put, record);
                 if (Outranks(rank, d, bestD, bestRank) is { } better) (best, bestD, bestRank) = ((m.Site, Flat(site.Position)), d, better);

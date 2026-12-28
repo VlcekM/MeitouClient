@@ -194,7 +194,7 @@ internal sealed class CaptiveGoals(CaptiveSystem captives, PopulationData data)
             _looking = false;
             _bodies = null;
             _mouthfuls = null;
-            _farmsReady = false;
+            _farms.EndLook();
         }
 
         if (_prunedLifecycle == table.LifecycleVersion) return;
@@ -491,12 +491,7 @@ internal sealed class CaptiveGoals(CaptiveSystem captives, PopulationData data)
     /// <summary>
     /// Farms with food and no eater, in machine order within each player town.
     /// </summary>
-    readonly Dictionary<int, List<string>> _farms = [];
-
-    /// <summary>
-    /// Whether this pass has collected the farms. Neither stock nor jobs change while the finders look.
-    /// </summary>
-    bool _farmsReady;
+    readonly TownCropTargets _farms = new();
 
     /// <summary>
     /// Whether a pass of looks is in progress. A standalone <see cref="LookAt"/> uses live slots.
@@ -594,26 +589,9 @@ internal sealed class CaptiveGoals(CaptiveSystem captives, PopulationData data)
     }
 
     /// <summary>
-    /// The farms 232 can draw from in the player's town, collected on the first request of a pass or afresh for a standalone look.
+    /// The farms 232 can draw from in the player's town, collected on that town's first request of a pass or afresh for a standalone look.
     /// </summary>
-    internal IReadOnlyList<string>? Farms(World world, int town)
-    {
-        if (_farmsReady) return _farms.GetValueOrDefault(town);
-
-        foreach (var list in _farms.Values) list.Clear();
-        foreach (var machine in world.Machines.Steppable)
-        {
-            if (machine.Farm is not { } farm || !Production.ProductionSystem.HasFood(farm)) continue;
-            if (world.Buildings.Find(machine.Site) is not { Complete: true, Town: > 0 } site) continue;
-            if (captives.IsFarmEaten(machine.Site)) continue;
-
-            if (!_farms.TryGetValue(site.Town, out var sites)) _farms.Add(site.Town, sites = []);
-            sites.Add(machine.Site);
-        }
-
-        _farmsReady = _looking;
-        return _farms.GetValueOrDefault(town);
-    }
+    internal IReadOnlyList<string>? Farms(World world, int town) => _farms.Find(world, town, captives.Jobs, _looking);
 
     /// <summary>
     /// The slots a dog's chase finder tests, null (every slot) outside a look.

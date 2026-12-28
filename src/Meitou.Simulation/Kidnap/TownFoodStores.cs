@@ -1,3 +1,4 @@
+using System.Numerics;
 using Meitou.Simulation.Construction;
 using Meitou.Simulation.Population;
 using Meitou.Simulation.Production;
@@ -5,7 +6,29 @@ using Meitou.Simulation.Production;
 namespace Meitou.Simulation.Kidnap;
 
 /// <summary>
-/// The complete building inventories the server's town food finders can visit, filtered once per look for any food.
+/// Membership stamp shared by town food and crop searches. Item and crop state are read separately on each pass.
+/// </summary>
+internal readonly record struct TownMachineLayout(long Epoch, long Machines, long Layout)
+{
+    /// <summary>
+    /// Includes machine replacements and direct changes to site completion or membership.
+    /// </summary>
+    internal static TownMachineLayout Of(World world) => new(world.Epoch, world.Machines.Revision, world.Buildings.LayoutRevision);
+
+    /// <summary>
+    /// Release abandoned towns' lists after a layout change. Town numbers are not reused.
+    /// </summary>
+    internal static void Prune<T>(Dictionary<int, T> groups, Func<T, bool> empty)
+    {
+        foreach (var (town, group) in groups)
+        {
+            if (empty(group)) groups.Remove(town);
+        }
+    }
+}
+
+/// <summary>
+/// The server's town inventories in machine order. Food finders check contents once per look and stash finders use all storage in their own town.
 /// </summary>
 internal sealed class TownFoodStores
 {
@@ -17,12 +40,17 @@ internal sealed class TownFoodStores
     /// <summary>
     /// The world, machine set and building layout represented here.
     /// </summary>
-    (long World, long Machines, long Layout) _stamp;
+    TownMachineLayout _stamp;
 
     /// <summary>
     /// Complete building inventories in registry order with their own or their host's town number.
     /// </summary>
     readonly List<Store> _eligible = [];
+
+    /// <summary>
+    /// A player town's storage buildings for stashing loot or ditching goods, including empty stores.
+    /// </summary>
+    readonly Dictionary<int, List<Machine>> _storage = [];
 
     /// <summary>
     /// A search outside a town uses zone distance regardless of membership.
@@ -40,38 +68,80 @@ internal sealed class TownFoodStores
     readonly Dictionary<int, List<Store>> _outposts = [];
 
     /// <summary>
+    /// One bit per eligible machine, overwritten on each look because items can change without a layout edit.
+    /// </summary>
+    ulong[] _hasFood = [];
+
+    /// <summary>
+    /// The workers' inventory check, reused across looks.
+    /// </summary>
+    Action<int>? _scan;
+
+    /// <summary>
     /// Refreshes live contents once for all workers, including raw food for animals and races that eat it. The look moves no items.
     /// </summary>
     internal void Prepare(World world)
     {
-        if (!Current(world)) Index(world);
+        bool changed = !Current(world);
+        if (changed) Index(world);
+
+        int blocks = (_eligible.Count + ColumnBits.Word - 1) / ColumnBits.Word;
+        if (_hasFood.Length < blocks) _hasFood = new ulong[Math.Max(blocks, _hasFood.Length * 2)];
+
+        world.ParallelFor(blocks, World.ParallelFromJobs, _scan ??= ScanBlock);
 
         _all.Clear();
         _unassigned.Clear();
         foreach (var list in _outposts.Values) list.Clear();
 
-        foreach (var store in _eligible)
+        // Distance and priority ties go to the earlier machine. Merge hits in registry order regardless of worker completion order.
+        for (int block = 0; block < blocks; block++)
         {
-            if (store.Machine.Storage is not { } inventory) continue;
-            if (!TownDutySystem.HasFood(inventory, animal: true, race: null)) continue;
-
-            _all.Add(store);
-            if (store.Town <= 0)
-            {
-                _unassigned.Add(store);
-                continue;
-            }
-
-            if (!_outposts.TryGetValue(store.Town, out var stores)) _outposts.Add(store.Town, stores = []);
-
-            stores.Add(store);
+            for (ulong bits = _hasFood[block]; bits != 0; bits &= bits - 1)
+                Add(_eligible[block * ColumnBits.Word + BitOperations.TrailingZeroCount(bits)]);
         }
+
+        if (changed) TownMachineLayout.Prune(_outposts, static list => list.Count == 0);
+    }
+
+    /// <summary>
+    /// Tests up to one word of inventories on a worker. No storage hook runs in this pass.
+    /// </summary>
+    void ScanBlock(int block)
+    {
+        int start = block * ColumnBits.Word;
+        int end = Math.Min(start + ColumnBits.Word, _eligible.Count);
+        ulong bits = 0;
+        for (int i = start; i < end; i++)
+        {
+            if (_eligible[i].Machine.Storage is not { } inventory) continue;
+            if (TownDutySystem.HasFood(inventory, animal: true, race: null)) bits |= 1UL << (i - start);
+        }
+
+        _hasFood[block] = bits;
+    }
+
+    /// <summary>
+    /// Adds one candidate to the global list and the list for searches involving its town.
+    /// </summary>
+    void Add(Store store)
+    {
+        _all.Add(store);
+        if (store.Town <= 0)
+        {
+            _unassigned.Add(store);
+            return;
+        }
+
+        if (!_outposts.TryGetValue(store.Town, out var stores)) _outposts.Add(store.Town, stores = []);
+
+        stores.Add(store);
     }
 
     /// <summary>
     /// A serial retry after a layout change must use the live machine list.
     /// </summary>
-    internal bool Current(World world) => _stamp == (world.Epoch, world.Machines.Revision, world.Buildings.LayoutRevision);
+    internal bool Current(World world) => _stamp == TownMachineLayout.Of(world);
 
     /// <summary>
     /// Candidates in registry order. Buildings with no explicit town can belong to any town by position.
@@ -85,20 +155,38 @@ internal sealed class TownFoodStores
     }
 
     /// <summary>
+    /// Storage in one player town. Outside a current layout or with storage hooks the finder walks the live registry as usual.
+    /// </summary>
+    internal IReadOnlyList<Machine> StorageFor(World world, int town)
+    {
+        if (!Current(world) || world.StorageHooks.Active) return world.Machines.Stores;
+
+        return _storage.TryGetValue(town, out var machines) ? machines : [];
+    }
+
+    /// <summary>
     /// Virtual NPC machines have no registered building and cannot be food targets.
     /// </summary>
     void Index(World world)
     {
         _eligible.Clear();
-        _outposts.Clear();
+        foreach (var list in _storage.Values) list.Clear();
+
         foreach (var m in world.Machines.Inventories)
         {
             if (world.Buildings.Find(m.Site) is not { Complete: true } site) continue;
 
-            _eligible.Add(new Store(m, site, TownLookup.MemberKey(world.Buildings, site)));
+            int town = TownLookup.MemberKey(world.Buildings, site);
+            _eligible.Add(new Store(m, site, town));
+
+            if (town <= 0 || !m.IsStore) continue;
+            if (!_storage.TryGetValue(town, out var machines)) _storage.Add(town, machines = []);
+
+            machines.Add(m);
         }
 
-        _stamp = (world.Epoch, world.Machines.Revision, world.Buildings.LayoutRevision);
+        TownMachineLayout.Prune(_storage, static list => list.Count == 0);
+        _stamp = TownMachineLayout.Of(world);
     }
 
     /// <summary>
