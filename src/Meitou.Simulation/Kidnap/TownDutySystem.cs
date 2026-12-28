@@ -467,10 +467,10 @@ public sealed class TownDutySystem(PopulationData data, PopulationSystem populat
     }
 
     /// <summary>
-    /// The speed mode of a food, loot, stash, fetch or ditch run's walk: the act each plan ends in needs state 1 (rows 244, 284, 92 and 93,
-    /// <see cref="TaskDataTable"/>), which row 1 Moving gives, a <c>Task_Move</c> with no mode of its own. So a character of the player's faction
-    /// keeps its own mode (the HUD's speed selector) and anyone else moves as its move start leaves the mover (<see cref="MoveStart.Start"/>,
-    /// docs/game/pathfinding.md "Force speed").
+    /// The speed mode of a food, loot, stash, fetch or ditch run's walk and of a carrier's to a cage: the act each plan ends in needs state 1 (rows
+    /// 244, 284, 92, 93 and 108, <see cref="TaskDataTable"/>), which row 1 Moving gives, a <c>Task_Move</c> with no mode of its own. So a character
+    /// of the player's faction keeps its own mode (the HUD's speed selector) and anyone else moves as its move start leaves the mover
+    /// (<see cref="MoveStart.Start"/>, docs/game/pathfinding.md "Force speed").
     /// </summary>
     static byte ErrandMode(CharacterCold cold) => MoveStart.Start(cold);
 
@@ -1038,7 +1038,7 @@ public sealed class TownDutySystem(PopulationData data, PopulationSystem populat
             Member = ask.Id, Body = cold.Carrying, Faction = cold.Faction, Town = TownOf(world, ask.Slot), Kind = TownDutyKind.Cage, Target = cage.Id,
             Goal = Flat(cage.Position), Chosen = ask.Type, Planned = target,
         });
-        WalkToCage(world, ask.Slot, cage, ask.Type);
+        WalkToCage(world, ask.Slot, cage, ErrandMode(cold), ask.Type);
         return true;
     }
 
@@ -1171,7 +1171,7 @@ public sealed class TownDutySystem(PopulationData data, PopulationSystem populat
             Member = ask.Id, Body = prisoner, Faction = table.Cold(ask.Slot)!.Faction, Town = TownOf(world, ask.Slot), Kind = TownDutyKind.Confiscate,
             Target = cage.Id, Goal = goal, Chosen = ask.Type, Planned = target,
         });
-        WalkToCage(world, ask.Slot, cage, ask.Type, SpeedMode.Walk);
+        WalkToCage(world, ask.Slot, cage, SpeedMode.Walk, ask.Type);
         return true;
     }
 
@@ -2157,7 +2157,7 @@ public sealed class TownDutySystem(PopulationData data, PopulationSystem populat
     /// The walk to a cage, onto its floor (<see cref="MovementSystem.GoToFloor"/>): a flat goal would end under a cage on an upper storey, out of
     /// <see cref="FixtureRegistry.AtCage"/>'s height.
     /// </summary>
-    static void WalkToCage(World world, int g, Fixture cage, TaskType row, byte speed = SpeedMode.Free) =>
+    static void WalkToCage(World world, int g, Fixture cage, byte speed, TaskType row) =>
         TaskStart.Walk(world, g, FixtureRegistry.CageApproach(world, g, cage), speed, row, TaskSource.Goal);
 
     /// <summary>
