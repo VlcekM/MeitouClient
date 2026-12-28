@@ -33,7 +33,7 @@ static class SavedLimbs
     /// </summary>
     public static void Write(MedicalState state, SaveFile file, FcsRecord medical)
     {
-        var items = new SaveItem?[SaveLimbs.Slots];
+        SaveItem?[]? items = null;
         for (int slot = 0; slot < SaveLimbs.Slots; slot++)
         {
             if (state.LimbPart(slot) is not { Limb: LimbState.Replaced, Replacement: { } limb } p) continue;
@@ -43,6 +43,7 @@ static class SavedLimbs
             var item = p.ReplacementItem is { } i
                 ? SavedKit.FromItem(i)
                 : new SaveItem { BaseId = limb.StringId, Level = (int)MathF.Round(p.ReplacementQuality * 100) };
+            items ??= new SaveItem?[SaveLimbs.Slots];
             items[slot] = new SaveItem
             {
                 BaseId = item.BaseId,
@@ -61,6 +62,6 @@ static class SavedLimbs
             };
         }
 
-        SaveLimbs.Write(file, medical, state.LimbBits, items);
+        SaveLimbs.Write(file, medical, state.LimbBits, items ?? []);
     }
 }

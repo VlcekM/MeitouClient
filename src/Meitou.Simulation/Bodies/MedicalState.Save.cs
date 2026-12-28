@@ -53,41 +53,100 @@ public sealed partial class MedicalState
     public void WriteSave(IDictionary<string, float> floats, IDictionary<string, bool> bools, IDictionary<string, string> strings,
         IDictionary<string, int>? ints = null)
     {
-        bools["coma"] = Coma;
-        bools["dead"] = Dead;
-        bools["unconcious"] = Unconscious;
-        bools["incapacitated"] = Incapacitated;
+        Vitals.Write(floats, bools);
+        WriteParts(floats, strings, _parts, []);
+        if (ints is not null) WriteExtraLimbs(ints);
+    }
 
-        // Meitou-only (docs/formats/save.md "Limbs"): the original reads its keys by name, so it ignores this one.
-        if (Decapitated) bools[DecapitatedKey] = true;
-        floats["blood"] = Blood;
-        floats["bleeding"] = Bleeding;
-        floats["hung"] = Hunger;
-        floats["fed"] = Fed;
-        floats["KO"] = KoTimer;
-        for (int k = 0; k < Parts.Count; k++)
+    /// <summary>
+    /// The saved fields of a body part without references to its mutable health or template.
+    /// </summary>
+    internal readonly record struct SavedPart(string Sid, float Flesh, int Hit, float Bandage, float Rig, float Stun, float Wear,
+        float HitMult, float? ScriptBaseHp)
+    {
+        /// <summary>
+        /// Takes the part's values at the capture boundary.
+        /// </summary>
+        internal static SavedPart Of(HealthPart p) =>
+            new(p.Template.StringId, p.Flesh, p.HitWeight, p.Bandage, p.Rig, p.Stun, p.Wear, p.HitMult, p.ScriptBaseHp);
+    }
+
+    /// <summary>
+    /// Takes the body's vital signs and flags for the writer.
+    /// </summary>
+    internal SavedVitals Vitals => new(Coma, Dead, Unconscious, Incapacitated, Decapitated, Blood, Bleeding, Hunger, Fed, KoTimer);
+
+    /// <summary>
+    /// The body's own fields in the save, apart from the limbs.
+    /// </summary>
+    internal readonly record struct SavedVitals(bool Coma, bool Dead, bool Unconscious, bool Incapacitated, bool Decapitated,
+        float Blood, float Bleeding, float Hunger, float Fed, float KoTimer)
+    {
+        /// <summary>
+        /// Writes the flags and vital signs before the part values.
+        /// </summary>
+        internal void Write(IDictionary<string, float> floats, IDictionary<string, bool> bools)
         {
-            var p = Parts[k];
+            bools["coma"] = Coma;
+            bools["dead"] = Dead;
+            bools["unconcious"] = Unconscious;
+            bools["incapacitated"] = Incapacitated;
+
+            // Meitou-only (docs/formats/save.md "Limbs"): the original reads its keys by name, so it ignores this one.
+            if (Decapitated) bools[DecapitatedKey] = true;
+            floats["blood"] = Blood;
+            floats["bleeding"] = Bleeding;
+            floats["hung"] = Hunger;
+            floats["fed"] = Fed;
+            floats["KO"] = KoTimer;
+        }
+    }
+
+    /// <summary>
+    /// Writes extra limbs before the limb references and copies the per-part fields for the save writer.
+    /// </summary>
+    internal SavedPart[] FreezeParts(IDictionary<string, int> ints)
+    {
+        WriteExtraLimbs(ints);
+
+        var parts = new SavedPart[_parts.Length];
+        for (int k = 0; k < parts.Length; k++) parts[k] = SavedPart.Of(_parts[k]);
+        return parts;
+    }
+
+    /// <summary>
+    /// Writes the part fields in save order, from the live body during synchronous capture or its frozen values on the writer.
+    /// </summary>
+    internal static void WriteParts(IDictionary<string, float> floats, IDictionary<string, string> strings,
+        ReadOnlySpan<HealthPart> live, ReadOnlySpan<SavedPart> frozen)
+    {
+        int count = live.IsEmpty ? frozen.Length : live.Length;
+        for (int k = 0; k < count; k++)
+        {
+            var p = live.IsEmpty ? frozen[k] : SavedPart.Of(live[k]);
             var keys = k < PartKeys.Length ? PartKeys[k] : PartKeysOf(k);
             floats[keys.Flesh] = p.Flesh;
-            floats[keys.Hit] = p.HitWeight;
+            floats[keys.Hit] = p.Hit;
             floats[keys.Bandage] = p.Bandage;
             floats[keys.Rig] = p.Rig;
             floats[keys.Stun] = p.Stun;
             floats[keys.Wear] = p.Wear;
             floats[keys.HitMult] = p.HitMult;
-            strings[keys.Sid] = p.Template.StringId;
+            strings[keys.Sid] = p.Sid;
         }
 
-        WriteScriptBaseHp(floats);
-        if (ints is not null) WriteExtraLimbs(ints);
+        RemoveScriptBaseHp(floats);
+        for (int k = 0; k < count; k++)
+        {
+            var hp = live.IsEmpty ? frozen[k].ScriptBaseHp : live[k].ScriptBaseHp;
+            if (hp is { } value && float.IsFinite(value) && value > 0) floats[ScriptBaseHpKey + k] = value;
+        }
     }
 
     /// <summary>
-    /// Writes <c>meitou basehp&lt;k&gt;</c> (Meitou-only) for each part whose <see cref="HealthPart.ScriptBaseHp"/> is set, after pruning any
-    /// stale keys (including past <see cref="Parts"/> count after a race swap); allocates nothing when no such keys exist.
+    /// Removes stale script base HP keys, including indices beyond the current part count after a race swap.
     /// </summary>
-    void WriteScriptBaseHp(IDictionary<string, float> floats)
+    static void RemoveScriptBaseHp(IDictionary<string, float> floats)
     {
         List<string>? stale = null;
         foreach (string key in floats.Keys)
@@ -95,12 +154,6 @@ public sealed partial class MedicalState
 
         if (stale is not null)
             foreach (string key in stale) floats.Remove(key);
-
-        for (int k = 0; k < _parts.Length; k++)
-        {
-            if (_parts[k].ScriptBaseHp is { } scriptBase && float.IsFinite(scriptBase) && scriptBase > 0)
-                floats[ScriptBaseHpKey + k] = scriptBase;
-        }
     }
 
     /// <summary>

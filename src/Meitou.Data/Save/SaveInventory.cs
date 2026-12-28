@@ -362,9 +362,9 @@ public static class SaveInventory
     /// The INVENTORY_ITEM_STATE of an item: a copy of its <see cref="SaveItem.Source"/> when it has one (the keys the engine does not model kept),
     /// else the key set every real item record has (null handles, empty colour and uniform), with the modelled keys written over.
     /// </summary>
-    internal static FcsRecord ItemRecord(SaveItem item)
+    internal static FcsRecord ItemRecord(SaveItem item, PendingItemFields? pending = null)
     {
-        var r = RecordOf(item);
+        var r = RecordOf(item, pending);
         item.WrittenAs(r);
         return r;
     }
@@ -407,20 +407,34 @@ public static class SaveInventory
     /// <summary>
     /// The INVENTORY_ITEM_STATE keys of an item (<see cref="ItemRecord"/>), not linked to it.
     /// </summary>
-    static FcsRecord RecordOf(SaveItem item)
+    static FcsRecord RecordOf(SaveItem item, PendingItemFields? pending = null)
     {
         var r = new FcsRecord { Type = (int)FcsRecordType.InventoryItemState, Name = "0" };
-        ReserveItem(r, item.Source);
+
+        // Source records belong to the loaded game. Copy every unmodelled key before the simulation can resume.
         if (item.Source is { } s)
         {
+            ReserveItem(r, s);
             foreach (var (k, v) in s.Strings) r.Strings[k] = v;
             foreach (var (k, v) in s.Ints) r.Ints[k] = v;
             foreach (var (k, v) in s.Floats) r.Floats[k] = v;
             foreach (var (k, v) in s.Bools) r.Bools[k] = v;
             foreach (var (k, v) in s.Vector3S) r.Vector3S[k] = v;
         }
-        else
+
+        if (pending is null) WriteItemFields(r, item, item.Source is null);
+        else pending.Add(r, item, item.Source is null);
+        return r;
+    }
+
+    /// <summary>
+    /// Writes only the item's immutable values. The source keys, container links and record ids have already been captured.
+    /// </summary>
+    internal static void WriteItemFields(FcsRecord r, SaveItem item, bool fresh)
+    {
+        if (fresh)
         {
+            ReserveItem(r, null);
             r.Strings["uniform"] = "";
             r.Strings["color sid"] = "";
             Hand.Null.Write(r, "insideBuilding");
@@ -466,7 +480,6 @@ public static class SaveInventory
         else r.Bools.Remove(SaveItem.RotatedKey);
         SaveItem.WriteTags(r, item.ModTag);
         r.Bools["in inventory"] = true;
-        return r;
     }
 
     /// <summary>
@@ -520,7 +533,13 @@ public static class SaveInventory
     /// keeps its record's id and place in the file, so an inventory that did not change is written back the same. New records take the next numbers
     /// of the file, named by <paramref name="idOf"/>.
     /// </summary>
-    public static void Replace(SaveFile file, FcsRecord inventory, IReadOnlyList<SaveItem> items, Func<int, string> idOf)
+    public static void Replace(SaveFile file, FcsRecord inventory, IReadOnlyList<SaveItem> items, Func<int, string> idOf) =>
+        Replace(file, inventory, items, idOf, null);
+
+    /// <summary>
+    /// Rebuilds the inventory links and assigns record ids now, optionally saving the item field writes for the writer.
+    /// </summary>
+    internal static void Replace(SaveFile file, FcsRecord inventory, IReadOnlyList<SaveItem> items, Func<int, string> idOf, PendingItemFields? pending)
     {
         if (inventory.Instances.Count == 0 && items.Count == 0) return;
 
@@ -556,7 +575,7 @@ public static class SaveInventory
             int index = 0;
             foreach (var item in list)
             {
-                var r = Take(ItemRecord(item), item.Source?.StringId);
+                var r = Take(ItemRecord(item, pending), item.Source?.StringId);
                 state.Instances.Add(Link(++index, r.StringId));
                 if (item.Contents is { } contents && depth < 4)
                 {

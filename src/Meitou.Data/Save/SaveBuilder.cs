@@ -497,6 +497,7 @@ public sealed class SaveBuilder
     static FcsRecord AddState(SaveFile file, FcsInstance instance, FcsRecordType type, string recordName = "0")
     {
         var r = new FcsRecord { Type = (int)type, Name = recordName };
+        // The body writer reserves the STATS and MEDICAL_STATE tables when it fills them, off the tick thread for a server.
         ReserveState(r, type);
         AssignId(file, r, "");
         file.Records.Add(r);
@@ -513,8 +514,6 @@ public sealed class SaveBuilder
         switch (type)
         {
             case FcsRecordType.GamestateCharacter: r.Reserve(ints: 40, floats: 5, bools: 8, strings: 3); break;
-            case FcsRecordType.MedicalState: r.Reserve(ints: 2, floats: 56, bools: 5, strings: 8); break;
-            case FcsRecordType.Stats: r.Reserve(floats: 42); break;
             case FcsRecordType.CharacterAppearance: r.Reserve(floats: 44, bools: 2, strings: 5); break;
         }
     }
@@ -645,11 +644,17 @@ public sealed class SaveBuilder
     /// inventory keeps its record's id and place in the file (and a container its contents' state), so an inventory that did not change is written
     /// back the same.
     /// </summary>
-    public void SetInventory(SavePlatoon platoon, SaveCharacter character, IReadOnlyList<SaveItem> items)
+    public void SetInventory(SavePlatoon platoon, SaveCharacter character, IReadOnlyList<SaveItem> items) =>
+        SetInventory(platoon, character, items, null);
+
+    /// <summary>
+    /// Replaces the inventory, optionally holding back item fields until <see cref="PendingItemFields.Finish"/> runs.
+    /// </summary>
+    public void SetInventory(SavePlatoon platoon, SaveCharacter character, IReadOnlyList<SaveItem> items, PendingItemFields? pending)
     {
         var file = platoon.File ?? throw new InvalidOperationException("The platoon has no file.");
         var inventory = character.Inventory ?? throw new InvalidOperationException("The character has no INVENTORY_STATE.");
-        SaveInventory.Replace(file, inventory, items, n => $"{n}--INGAME");
+        SaveInventory.Replace(file, inventory, items, n => $"{n}--INGAME", pending);
     }
 
     #endregion

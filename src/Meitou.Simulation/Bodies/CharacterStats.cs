@@ -503,11 +503,28 @@ public sealed class CharacterStats
     /// </summary>
     public void WriteSave(IDictionary<string, float> floats)
     {
-        var written = _boostOriginal ?? _values;   // a boosted character is saved with the values it had before
-        for (int i = 1; i < StatsInfo.Count; i++)
-            if (StatsInfo.FieldName((StatsEnumerated)i) is { } name) floats[name] = written[i];
+        WriteBaseStats(floats, SaveValues);
         _modSkills?.WriteSave(floats);
         _effects?.WriteSave(floats);
+    }
+
+    /// <summary>
+    /// A boosted character saves its values before the boost.
+    /// </summary>
+    float[] SaveValues => _boostOriginal ?? _values;
+
+    /// <summary>
+    /// Takes the stored values for the save writer. Characters with mod skills or effects need their additional fields written in place.
+    /// </summary>
+    internal float[]? FreezeBaseStats() => _modSkills is null && _effects is null ? (float[])SaveValues.Clone() : null;
+
+    /// <summary>
+    /// Writes the game's named stats from live or frozen values, in the same order.
+    /// </summary>
+    internal static void WriteBaseStats(IDictionary<string, float> floats, float[] written)
+    {
+        for (int i = 1; i < StatsInfo.Count; i++)
+            if (StatsInfo.FieldName((StatsEnumerated)i) is { } name) floats[name] = written[i];
     }
 
     /// <summary>

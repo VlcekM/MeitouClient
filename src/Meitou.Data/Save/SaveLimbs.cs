@@ -48,6 +48,10 @@ public static class SaveLimbs
     public static void Write(SaveFile file, FcsRecord medical, int bits, IReadOnlyList<SaveItem?> items)
     {
         medical.Ints[Key] = bits;
+
+        // A body without fitted or previously saved prosthetics needs no record scan.
+        if (items.Count == 0 && medical.ReferencesOrNull?.ContainsKey(Key) != true) return;
+
         var old = medical.References.TryGetValue(Key, out var refs) ? refs.Select(x => x.TargetStringId).ToHashSet(StringComparer.Ordinal) : [];
         var kept = new Dictionary<string, FcsRecord>(StringComparer.Ordinal);
         var list = new List<FcsReference>();

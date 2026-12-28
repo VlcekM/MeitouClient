@@ -186,7 +186,11 @@ public static partial class SaveCapture
         world.BeginWorkerBurst();
         try
         {
-            var pass = s_memoryPass = new MemoryPass { SavedCharacter = world.Saved is { } saved ? saved.CharacterOf : null };
+            var pass = s_memoryPass = new MemoryPass
+            {
+                SavedCharacter = world.Saved is { } saved ? saved.CharacterOf : null,
+                Deferred = world.Settings.Server is not null && options.Bodies is null ? new DeferredCharacterFields() : null,
+            };
             SavedKit.OwnerNotes = pass.Owners;
             SavedKit.Factions = data.Factions;
 
@@ -425,6 +429,16 @@ public static partial class SaveCapture
     internal sealed class MemoryPass
     {
         /// <summary>
+        /// The server writer's character fields, or null when writing the fields in place.
+        /// </summary>
+        public DeferredCharacterFields? Deferred { get; init; }
+
+        /// <summary>
+        /// The independent batches from the platoon workers. Keep each batch intact to avoid copying its arrays during the tick.
+        /// </summary>
+        List<DeferredCharacterFields>? _batches;
+
+        /// <summary>
         /// The handle each character written got.
         /// </summary>
         public readonly Dictionary<CharacterId, Hand> Handles = [];
@@ -524,6 +538,7 @@ public static partial class SaveCapture
             TownOutposts = parent.TownOutposts,
             SavedCharacter = parent.SavedCharacter,
             Memories = parent.Memories,
+            Deferred = parent.Deferred is null ? null : new DeferredCharacterFields(),
         };
 
         /// <summary>
@@ -546,12 +561,25 @@ public static partial class SaveCapture
             if (local.JobTargets.Count > 0) JobTargets.AddRange(local.JobTargets);
             if (local.Owners.Count > 0) Owners.AddRange(local.Owners);
             if (local.NestTowns.Count > 0) NestTowns.AddRange(local.NestTowns);
+            if (local.Deferred is { } fields) (_batches ??= []).Add(fields);
+        }
+
+        /// <summary>
+        /// Expands the server's frozen fields before the writer links item owners and finishes the clan saves.
+        /// </summary>
+        public void FinishCharacterFields()
+        {
+            Deferred?.Finish();
+            if (_batches is null) return;
+
+            foreach (var batch in _batches) batch.Finish();
+            _batches.Clear();
         }
     }
 
     /// <summary>
     /// Runs independent per-platoon save jobs in parallel on <paramref name="world"/>'s workers (or serially when there is at most one job or a
-    /// custom <see cref="SaveCaptureOptions.Bodies"/> callback is set), isolating thread-static capture state per job and merging results back in
+    /// custom <see cref="SaveCaptureOptions.Bodies"/> callback is set), isolating thread-static capture state per batch and merging results back in
     /// exact job order.
     /// </summary>
     static void RunPlatoonJobs<TJob>(World world, PopulationData data, SaveCaptureOptions options, Dictionary<string, RaceData?> races,
@@ -568,8 +596,15 @@ public static partial class SaveCapture
         // Pre-populate read-only squad memory snapshots once before workers read them.
         if (parentPass.Memories is null && MemoryOf(world) is { } memory) parentPass.Memories = memory.Snapshots();
 
-        var locals = new MemoryPass[jobs.Count];
-        world.ParallelFor(jobs.Count, i =>
+        // Amortize the pass and race cache across consecutive platoons, leaving multiple batches per worker for uneven squad sizes.
+        int batches = Math.Max(1, world.Settings.Threads) * 8;
+        int size = Math.Clamp(jobs.Count / batches, 1, 8);
+        var locals = new MemoryPass[(jobs.Count + size - 1) / size];
+        world.ParallelFor(locals.Length, RunBatch);
+
+        foreach (var local in locals) parentPass.MergeFrom(local);
+
+        void RunBatch(int i)
         {
             var prevPass = s_memoryPass;
             var prevOwners = SavedKit.OwnerNotes;
@@ -581,7 +616,9 @@ public static partial class SaveCapture
             SavedKit.Factions = data.Factions;
             try
             {
-                run(jobs[i], new Dictionary<string, RaceData?>(StringComparer.Ordinal));
+                var cache = new Dictionary<string, RaceData?>(StringComparer.Ordinal);
+                int end = Math.Min(jobs.Count, (i + 1) * size);
+                for (int j = i * size; j < end; j++) run(jobs[j], cache);
             }
             finally
             {
@@ -589,9 +626,7 @@ public static partial class SaveCapture
                 SavedKit.OwnerNotes = prevOwners;
                 SavedKit.Factions = prevFactions;
             }
-        });
-
-        for (int i = 0; i < locals.Length; i++) parentPass.MergeFrom(locals[i]);
+        }
     }
 
     /// <summary>
@@ -1421,7 +1456,7 @@ public static partial class SaveCapture
         var (stats, medical) = (id.IsNone ? null : options.Bodies?.Invoke(id)) ?? (null, null);
         stats ??= cold.Stats ?? link?.Stats;
         medical ??= cold.Medical ?? link?.Medical;
-        WriteBody(sc, cold.RecordId, stats, medical, isNew, data, races);
+        WriteBody(sc, cold.RecordId, stats, medical, isNew, data, races, cold.SaveFields is null ? s_memoryPass?.Deferred : null);
 
         // The code mods' fields of the STATS record, over the game's own keys (CharacterSaveFields).
         if (sc.Stats is { } fieldsStats) CharacterSaveFields.Write(fieldsStats, cold, CharacterSaveRecord.Stats);
@@ -1429,7 +1464,8 @@ public static partial class SaveCapture
         if (isNew || cold.LookEdited) WriteAppearance(sc, cold, data.Db, races, replace: !isNew);
 
         // What it carries and wears, as it is now; items read from a save keep their records' other keys.
-        if (cold.Inventory is { } inventory) builder.SetInventory(platoon, sc, SavedKit.FromInventory(inventory));
+        if (cold.Inventory is { } inventory)
+            builder.SetInventory(platoon, sc, SavedKit.FromInventory(inventory), s_memoryPass?.Deferred?.Items);
         if (!id.IsNone) s_memoryPass?.Handles[id] = sc.Handle;
         s_memoryPass?.ColdHandles[cold] = sc.Handle;
         return sc;
@@ -1616,13 +1652,13 @@ public static partial class SaveCapture
     /// Writes a character's stats and medical state into its records (a new character gets fresh ones).
     /// </summary>
     static void WriteBody(SaveCharacter sc, string recordId, CharacterStats? stats, MedicalState? medical, bool isNew, PopulationData data,
-        Dictionary<string, RaceData?> races)
+        Dictionary<string, RaceData?> races, DeferredCharacterFields? deferred)
     {
         if (stats is null && isNew) stats = new CharacterStats();
         if (stats is not null && sc.Stats is { } sr)
         {
-            stats.WriteSave(sr.Floats);
-            LegacyStats.Fill(sr, isNew ? WarriorSpiritOf(data.Db, recordId) : 0);
+            float spirit = isNew ? WarriorSpiritOf(data.Db, recordId) : 0;
+            DeferredCharacterFields.CaptureStats(sr, stats, spirit, deferred);
         }
 
         if (medical is null && isNew && RaceOf(recordId, data.Db, races) is { } race)
@@ -1630,7 +1666,7 @@ public static partial class SaveCapture
 
         if (medical is not null && sc.Medical is { } mr)
         {
-            medical.WriteSave(mr.Floats, mr.Bools, mr.Strings, mr.Ints);
+            DeferredCharacterFields.CaptureMedical(mr, medical, deferred);
             if (sc.Platoon.File is { } file) SavedLimbs.Write(medical, file, mr);
         }
     }
@@ -2079,7 +2115,7 @@ public static partial class SaveCapture
         // As it was when its platoon left the world.
         sc.Position = at;
         if (MathF.Abs(SaveRotation.Difference(m.Yaw, SaveRotation.YawOf(sc.Rotation))) >= 1e-4f) sc.Rotation = SaveRotation.OfYaw(m.Yaw);
-        WriteBody(sc, sc.RecordId, m.Stats, m.Medical, false, data, races);
+        WriteBody(sc, sc.RecordId, m.Stats, m.Medical, false, data, races, s_memoryPass?.Deferred);
         if (sc.GameState is { } g)
         {
             BountySave.Write(g, m.Bounties, data.Relations, clock, world.Tick, world.TickSeconds);
@@ -2088,7 +2124,8 @@ public static partial class SaveCapture
             Hand.Null.Write(g, "carrying");
         }
 
-        if (m.Inventory is { } inventory) builder.SetInventory(platoon, sc, SavedKit.FromInventory(inventory));
+        if (m.Inventory is { } inventory)
+            builder.SetInventory(platoon, sc, SavedKit.FromInventory(inventory), s_memoryPass?.Deferred?.Items);
     }
 
     /// <summary>

@@ -114,6 +114,7 @@ public sealed class PendingCapture
         if (_finished) throw new InvalidOperationException("The capture is finished already.");
 
         _finished = true;
+        _pass.FinishCharacterFields();
         WriteMemories();
 
         // Last, as the variables keep their data string ids, whose numbers no later record may count from.
