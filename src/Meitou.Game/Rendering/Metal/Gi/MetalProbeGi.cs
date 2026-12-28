@@ -513,7 +513,8 @@ internal sealed unsafe class MetalProbeGi : IProbeGi
         var g = _ctx.Globals;
         var sunLight = Read<Vector3>(g, "uAtmoSunLight");
         var lightDir = Read<Vector4>(g, "uAtmoLight");
-        float updateHysteresis = _lighting.Step(Hysteresis, Phases, sunLight, lightDir, out bool fast, out bool resetCache);
+        float updateHysteresis = _lighting.Step(Hysteresis, Phases, sunLight, lightDir, out bool fast, out bool resetCache,
+            lamps?.LightingChanged ?? false);
         (LightingFast, ResetCache) = (fast, resetCache);
 
         bool moved = PlaceGrids(eye, heights, interiorFocus);

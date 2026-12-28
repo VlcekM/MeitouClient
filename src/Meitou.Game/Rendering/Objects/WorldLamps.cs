@@ -229,6 +229,27 @@ internal sealed class WorldLamps : IDisposable
     public int InGrid { get; private set; }
 
     /// <summary>
+    /// True on a frame where nearby binned lamps were switched on/off or shifted sharply in total colour/power, so GI probes and the radiance cache
+    /// drop hysteresis and re-warm immediately instead of ghosting stale indoor light.
+    /// </summary>
+    public bool LightingChanged { get; private set; }
+
+    /// <summary>
+    /// Last frame's binned lamp summary for <see cref="LightingChanged"/>.
+    /// </summary>
+    bool _hadLampSample;
+
+    /// <summary>
+    /// Last frame's binned lamp count for <see cref="LightingChanged"/>.
+    /// </summary>
+    int _lastLampCount;
+
+    /// <summary>
+    /// Last frame's summed binned lamp radiance for <see cref="LightingChanged"/>.
+    /// </summary>
+    Vector3 _lastLampRadiance;
+
+    /// <summary>
     /// Whether any lamp binned in this frame's grid intersects <paramref name="frustum"/>.
     /// </summary>
     public bool AnyInFrustum(Vector4[] frustum)
@@ -641,22 +662,42 @@ internal sealed class WorldLamps : IDisposable
         if (objects is not null) objects.EmissiveDark ??= EmissiveDark;
         _grid = default;
         InGrid = 0;
+        LightingChanged = false;
         _emitters.Clear();
-        if (!Enabled) return;
+        if (!Enabled)
+        {
+            TrackLampChange(0, Vector3.Zero);
+            return;
+        }
 
         WorldLight[]? world = _world ?? LoadWorld();
         if (world is null) return;
 
         WorldLight[] lamps = _runtimeChanged || _lamps is null ? RebuildLamps(world) : _lamps;
         int count = lamps.Length + Moving.Count;
-        if (count == 0) return;
+        if (count == 0)
+        {
+            TrackLampChange(0, Vector3.Zero);
+            return;
+        }
 
         float x0 = MathF.Floor(eye.X / CellSize) * CellSize - Cells / 2 * CellSize;
         float z0 = MathF.Floor(eye.Z / CellSize) * CellSize - Cells / 2 * CellSize;
         CollectNear(eye, x0, z0, objects, daylight);
-        if (_near.Count == 0) return;
+        if (_near.Count == 0)
+        {
+            TrackLampChange(0, Vector3.Zero);
+            return;
+        }
 
         FillLampRows(objects);
+        var sumRadiance = Vector3.Zero;
+        for (int k = 0; k < _near.Count; k++)
+        {
+            var c = _dataValues[k * DataWidth + 1];
+            sumRadiance += new Vector3(c.X, c.Y, c.Z);
+        }
+        TrackLampChange(_near.Count, sumRadiance);
         if (!BinIntoCells(x0, z0))
         {
             _grid = default;
@@ -666,6 +707,17 @@ internal sealed class WorldLamps : IDisposable
         UploadGrid();
         _grid = new Vector4(x0, z0, CellSize, Cells);
         InGrid = _near.Count;
+    }
+
+    /// <summary>
+    /// Updates <see cref="LightingChanged"/> from this frame's binned lamp count and summed radiance.
+    /// </summary>
+    void TrackLampChange(int count, Vector3 sumRadiance)
+    {
+        float scale = MathF.Max(sumRadiance.Length(), _lastLampRadiance.Length());
+        LightingChanged = _hadLampSample && ((count == 0) != (_lastLampCount == 0)
+            || Vector3.Distance(sumRadiance, _lastLampRadiance) > 0.08f * scale + 0.05f);
+        (_hadLampSample, _lastLampCount, _lastLampRadiance) = (true, count, sumRadiance);
     }
 
     /// <summary>
@@ -1062,6 +1114,35 @@ internal sealed class WorldLamps : IDisposable
         }
 
         return true;
+    }
+
+    /// <summary>
+    /// Patches newly filled or resized lamp-tile placements from <see cref="Gi.LampTiles.Fill"/> into this frame's lamp-row texture before probes
+    /// and the scene read it, so a newly lit lamp uses its shadow tile on its first frame without flashing unshadowed.
+    /// </summary>
+    public void RefreshTiles()
+    {
+        if (Tiles is not { FilledLast: > 0 } shadows || InGrid == 0 || _lamps is null) return;
+
+        bool changed = false;
+        for (int k = 0; k < _near.Count; k++)
+        {
+            int lamp = _near[k].Lamp;
+            if (lamp >= _lamps.Length) continue;
+
+            var tile = shadows.TileOf(Lamp(lamp));
+            int slot = k * DataWidth + 4;
+            var cur = _dataValues[slot];
+            if (cur.Z == tile.X && cur.W == tile.Y) continue;
+
+            _dataValues[slot] = new Vector4(cur.X, cur.Y, tile.X, tile.Y);
+            changed = true;
+        }
+        if (!changed) return;
+
+        using var batch = _ctx.Uploads.Begin();
+        var rows = new PixelRect(0, 0, DataWidth, (uint)_near.Count);
+        batch.Write(_data[_slot], 0, 0, rows, MemoryMarshal.AsBytes(_dataValues.AsSpan(0, _near.Count * DataWidth)));
     }
 
     /// <summary>

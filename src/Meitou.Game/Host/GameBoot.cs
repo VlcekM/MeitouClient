@@ -57,6 +57,7 @@ sealed class GameBoot(GameHost host, NewGameStart? start) : IDisposable
         // made here, a step at a time with a loading frame between the steps (docs/engine.md "Loading").
         var simulation = Task.Run(() => BootSimulation(StartHeights(), interactive));
         CreateRenderer(display, interactive);
+        if (host.GameOptions.GraphicsStudio is not null) Scenarios.GraphicsStudio.Setup(host);
 
         host.Loader.LoadingStep("people");
         var (walkability, systems, constants) = host.Loader.AwaitLoading(simulation);
@@ -680,6 +681,11 @@ sealed class GameBoot(GameHost host, NewGameStart? start) : IDisposable
     /// </summary>
     void PlaceCamera(Vector3 target)
     {
+        if (host.GameOptions.GraphicsStudio is not null)
+        {
+            Scenarios.GraphicsStudio.PlaceCamera(host);
+            return;
+        }
         var yaw = (host.WorldOptions.Yaw ?? 30) * MathF.PI / 180;
         var pitch = (host.WorldOptions.Pitch ?? KenshiCamera.InitialPitchDegrees) * MathF.PI / 180;
         var distance = host.WorldOptions.Distance ?? KenshiCamera.InitialDistance;

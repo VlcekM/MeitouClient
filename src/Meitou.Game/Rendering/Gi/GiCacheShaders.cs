@@ -23,7 +23,7 @@ static class GiCacheShaders
     /// </summary>
     static readonly string ViewFields = $$"""
             vec4 vEye;      // xyz the eye, w the low target's divisor
-            vec4 vRight, vUp, vBack;
+            vec4 vRight, vUp, vBack;   // vRight.w and vUp.w carry the frame's clip-space jitter NDC (2 * JitterPixels / FullSize)
             vec4 vPlanes;   // xy the scene depth's near and far, zw tan(fov/2) * aspect, tan(fov/2) of the drawn window
             vec4 vSize;     // xy the low target, zw the render size
             vec4 vCells;    // x the finest cell, y cell size per unit of eye distance, z the eye distance the cache ends at, w where in a level the next one starts to blend in
@@ -45,9 +45,10 @@ static class GiCacheShaders
         struct Cell
         {
             vec4 light;     // rgb the mean of the ring's subsets, a how many of them there are / RING
-            vec4 point;     // xyz the cell's surface point (mean of its texels' positions), w how many frames it has been averaged over (up to 64)
+            vec3 point;     // xyz the cell's surface point (mean of its texels' positions)
+            uint smoothRgb; // E5B9G9R9 packed smoothed light written by Smooth (0: fall back to light.rgb)
             vec4 normal;    // xyz the surface normal (mean, unnormalised), w the cell's state (cellState)
-            ivec4 coord;    // xyz the cell, w level | axis << 8
+            ivec4 coord;    // xyz the cell, w level | (axis << 8) | (kept << 16)
         };
         const uint CAPACITY = MEITOU_CACHE_CAPACITY, WAYS = 8u, RING = {{GiCache.Ring}}u, NONE = 0xffffffffu;
         // A cell's state, 24 bits exact in a float: the ring's valid subsets as a bit mask (16; none: a new cell), how many traces running gave the
@@ -56,6 +57,23 @@ static class GiCacheShaders
         uint stateMask(float state) { return uint(state) & 0xffffu; }
         uint stateQuiet(float state) { return (uint(state) >> 16) & 15u; }
         uint stateNext(float state) { return uint(state) >> 20; }
+        // Shared exponent, 9 bits a channel (as E5B9G9R9): a subset's or smoothed cell's light in one word.
+        uint packLight(vec3 c)
+        {
+            c = clamp(c, vec3(0.0), vec3(65408.0));
+            float m = max(c.r, max(c.g, c.b));
+            if (m < 1.0 / 16384.0) return 0u;
+            int e = clamp(int(floor(log2(m))) + 1, -14, 16);
+            uvec3 q = uvec3(c * exp2(float(9 - e)) + 0.5);
+            if (max(q.r, max(q.g, q.b)) >= 512u && e < 16) { e++; q = uvec3(c * exp2(float(9 - e)) + 0.5); }
+            q = min(q, uvec3(511u));
+            return q.r | (q.g << 9) | (q.b << 18) | (uint(e + 15) << 27);
+        }
+        vec3 unpackLight(uint v)
+        {
+            if (v == 0u) return vec3(0.0);
+            return vec3(float(v & 511u), float((v >> 9) & 511u), float((v >> 18) & 511u)) * exp2(float(int(v >> 27) - 15 - 9));
+        }
 
         """;
 
@@ -85,12 +103,30 @@ static class GiCacheShaders
         // The first of the eight slots a key may take, and the key as stored (never 0, the empty slot).
         uint cacheBase(ivec3 c, int level, int axis) { return cacheHash(c, level, axis, 0x9e3779b9u) & (CAPACITY - WAYS); }
         uint cacheCheck(ivec3 c, int level, int axis) { return cacheHash(c, level, axis, 0x85ebca6bu) | 1u; }
-        // A cell's own number: its turn among the others and the shift of its rays. w its level and axis (Cell.coord).
+        // A cell's own number: its turn among the others and the shift of its rays. w holds level | (axis << 8) | (kept << 16), masked to level+axis.
         uint cellSeed(ivec4 coord)
         {
-            return cacheMix(uint(coord.x) * 73856093u ^ uint(coord.y) * 19349663u ^ uint(coord.z) * 83492791u ^ uint(coord.w));
+            return cacheMix(uint(coord.x) * 73856093u ^ uint(coord.y) * 19349663u ^ uint(coord.z) * 83492791u ^ uint(coord.w & 65535));
         }
         float cellSize(int level) { return vCells.x * exp2(float(level)); }
+        vec3 axisDirection(int axis)
+        {
+            int a = axis % 6;
+            vec3 d = vec3(0.0);
+            d[a >> 1] = (a & 1) == 0 ? 1.0 : -1.0;
+            return d;
+        }
+        // Tangential distance of a cell's mean surface point q from its cell boundaries, down-weighting thin boundary sliver cells against full
+        // coplanar neighbours.
+        float sliverWeight(vec3 q, ivec3 cCoord, float s, int normalAxis)
+        {
+            vec3 uCell = clamp(q / s - vec3(cCoord), 0.0, 1.0);
+            vec3 edgeDist = min(uCell, 1.0 - uCell);
+            float tanMargin = normalAxis == 0 ? min(edgeDist.y, edgeDist.z)
+                            : normalAxis == 1 ? min(edgeDist.x, edgeDist.z)
+                                              : min(edgeDist.x, edgeDist.y);
+            return max(smoothstep(0.0, 0.12, tanMargin), 0.02);
+        }
 
         """;
 
@@ -101,6 +137,7 @@ static class GiCacheShaders
     /// towards the diagonal), interiors apart.
     /// </summary>
     static readonly string Surface = DepthConvention.Glsl + $$"""
+        {{GiShaders.OctEncode}}
         {{GiShaders.OctDirection}}
         float depthAt(ivec2 px)
         {
@@ -110,7 +147,7 @@ static class GiCacheShaders
         vec3 positionAt(ivec2 px, float z)
         {
             vec2 ndc = (vec2(px) + 0.5) / vSize.zw * 2.0 - 1.0;
-            return vEye.xyz + (vRight.xyz * ndc.x * vPlanes.z + vUp.xyz * ndc.y * vPlanes.w - vBack.xyz) * z;
+            return vEye.xyz + (vRight.xyz * (ndc.x - vRight.w) * vPlanes.z + vUp.xyz * (ndc.y - vUp.w) * vPlanes.w - vBack.xyz) * z;
         }
         // On the side with the smaller step at an edge.
         vec3 sideStep(ivec2 px, vec3 p, ivec2 o)
@@ -175,10 +212,11 @@ static class GiCacheShaders
         }
         // False: nothing in the block takes the probes, or it is past the cache's end. A fillet texel is two: the ground's part at p along n,
         // and the face's (faceShare of its light) at pFace along nFace.
-        bool texelSurface(ivec2 low, out vec3 p, out vec3 n, out bool interior, out bool fillet, out vec3 pFace, out vec3 nFace, out float faceShare)
+        bool texelSurface(ivec2 low, out vec3 p, out vec3 n, out bool interior, out bool fillet, out vec3 pFace, out vec3 nFace, out float faceShare, out int pickedK)
         {
             pFace = nFace = vec3(0.0);
             faceShare = 0.0;
+            pickedK = 0;
             int div = int(vEye.w);
             ivec2 px = ivec2(-1);
             uvec4 surface = uvec4(0u);
@@ -189,7 +227,7 @@ static class GiCacheShaders
             {
                 ivec2 q = min(low * div + ivec2(k & 1, k >> 1) * (div - 1), ivec2(vSize.zw) - 1);
                 uvec4 s = texelFetch(uSurfaceTarget, q, 0);
-                if ((s.w & 256u) != 0u) { px = q; surface = s; }
+                if ((s.w & 256u) != 0u) { px = q; pickedK = k; surface = s; }
             }
             float z = px.x < 0 ? 0.0 : depthAt(px);
             if (z <= 0.0) return false;
@@ -226,7 +264,13 @@ static class GiCacheShaders
                 }
                 else p += flatN * stepOff;
             }
-            else n = flatN;
+            else
+            {
+                n = flatN;
+                // Nudge 2 mm along the surface normal into open air so flat walls/floors aligned with exact FinestCell (2.0) boundaries never
+                // split randomly across two parallel cell planes under floating-point depth reconstruction and Halton jitter.
+                p += n * 0.02;
+            }
             interior = (surface.w & 512u) != 0u;
             return true;
         }
@@ -252,9 +296,38 @@ static class GiCacheShaders
         """;
 
     /// <summary>
-    /// Once a frame, first: every cell no texel touched for <c>vFrame.y</c> frames (fewer as the table fills) gives its slot back, its
-    /// state emptied (a slot taken again reads as a new cell from its first touch); the list of this frame's cells empties. A cell left untouched for
-    /// a while, or whose surface moved, forgets that it had settled: what lights it may have changed.
+    /// Whether any moving object (<c>vMovers</c>) is within ray reach (<c>moverNear</c>) or directly touching (<c>moverTouch</c>) a cell of size
+    /// <c>s</c> at <c>p</c>, shared by <see cref="Evict"/>, <see cref="Touch"/> and <see cref="BuildTraceSource"/>.
+    /// </summary>
+    static readonly string MoverNear = $$"""
+        bool moverNear(vec3 p, float s)
+        {
+            float baseReach = max({{F(GiCache.Reach)}}, {{F(GiCache.ReachCells)}} * s) + s;
+            for (uint i = 0u; i < vMoverCount.x; i++)
+            {
+                // Cap per-mover wake-up reach by the mover's own scale so distant spinning windmills do not force far outdoor town cells to trace
+                // every frame, while indoor rooms (doors, baffles, orbs) still stay fully covered.
+                float reach = min(baseReach, max(8.0 * vMovers[i].w, 120.0));
+                if (distance(p, vMovers[i].xyz) < vMovers[i].w + reach) return true;
+            }
+            return false;
+        }
+        bool moverTouch(vec3 p, float s)
+        {
+            float margin = 1.5 * s;
+            for (uint i = 0u; i < vMoverCount.x; i++)
+                if (distance(p, vMovers[i].xyz) < vMovers[i].w + margin) return true;
+            return false;
+        }
+
+        """;
+
+    /// <summary>
+    /// Once a frame, first: every cell no texel touched for <c>vFrame.y</c> frames (fewer as the table fills; 1 frame on a lighting jump so
+    /// vanished fixtures and off-screen surfaces drop stale pre-cut radiance, 1 frame when touching a moving object, and 30 frames within ray reach
+    /// of one so jitter-occluded corner cells survive the 8-frame Halton cycle) gives its slot back, its state emptied (a slot taken again reads as
+    /// a new cell from its first touch); the list of this frame's cells empties. A cell left untouched for a while, or whose surface moved, forgets
+    /// that it had settled: what lights it may have changed.
     /// </summary>
     public static readonly string Evict = "#version 460\nlayout(local_size_x = 64) in;\n" + CellStruct + """
         layout(set = 0, binding = 0, std430) buffer Keys { uint keys[]; };
@@ -262,20 +335,28 @@ static class GiCacheShaders
         layout(set = 0, binding = 2, std430) buffer Control { uint control[]; };   // 0 this frame's cells, 1..3 the trace's dispatch, 4 the cells held
         layout(set = 0, binding = 3, std430) buffer Cells { Cell cells[]; };
         const uint UNSEEN = 16u;   // frames
-        """ + ViewBlock + """
+        """ + ViewBlock + Hashes + MoverNear + """
         void main()
         {
             uint slot = gl_GlobalInvocationID.x;
-            if (slot == 0u) control[0] = 0u;
+            if (slot == 0u) { control[0] = 0u; control[5] = 0u; }
             if (slot >= CAPACITY || keys[slot] == 0u) return;
             uint held = control[4], age = vFrame.y;
             if (held > CAPACITY / 2u) age = min(age, 120u);
             if (held > CAPACITY * 5u / 8u) age = min(age, 30u);
             uint unseen = vFrame.x - stamps[slot] / 2u;
+            if (unseen >= 2u && vMoverCount.x > 0u)
+            {
+                float s = cellSize(cells[slot].coord.w & 255);
+                vec3 cPos = (vec3(cells[slot].coord.xyz) + 0.5) * s;
+                if (moverTouch(cPos, s)) age = 1u;
+                else if (unseen >= 31u && moverNear(cPos, s)) age = 30u;
+            }
             if (unseen > age)
             {
                 keys[slot] = 0u;
                 cells[slot].normal.w = 0.0;
+                cells[slot].smoothRgb = 0u;
                 atomicAdd(control[4], 0xffffffffu);
                 return;
             }
@@ -283,6 +364,7 @@ static class GiCacheShaders
             if ((flags & 1u) != 0u || ((flags & 2u) != 0u && unseen > 4u))
             {
                 cells[slot].light = vec4(0.0);
+                cells[slot].smoothRgb = 0u;
                 cells[slot].normal.w = cellState(0u, 0u, stateNext(cells[slot].normal.w));
                 return;
             }
@@ -308,7 +390,9 @@ static class GiCacheShaders
         layout(set = 0, binding = 5, std430) buffer Cells { Cell cells[]; };
         layout(set = 0, binding = 6, std430) buffer Control { uint control[]; };
         layout(set = 0, binding = 7, std430) writeonly buffer Active { uint listed[]; };
-        """ + ViewBlock + Hashes + Surface + $$"""
+        layout(set = 0, binding = 9, std430) writeonly buffer Touched { uint touched[]; };
+        layout(set = 0, binding = 10, r32ui) uniform writeonly uimage2D uTexelCache;
+        """ + ViewBlock + Hashes + MoverNear + Surface + $$"""
         uint cacheInsert(ivec3 c, int level, int axis, out bool made)
         {
             made = false;
@@ -323,14 +407,6 @@ static class GiCacheShaders
             }
             return NONE;
         }
-        // Whether something that moves is within reach of the rays of a cell of size s at p.
-        bool moverNear(vec3 p, float s)
-        {
-            float reach = max({{F(GiCache.Reach)}}, {{F(GiCache.ReachCells)}} * s) + s;
-            for (uint i = 0u; i < vMoverCount.x; i++)
-                if (distance(p, vMovers[i].xyz) < vMovers[i].w + reach) return true;
-            return false;
-        }
         // Whether a cell is traced this frame. A new or just changed one always; the others every vFrame.w frames, their turn by their seed: a still scene's
         // rays give the same light again, so tracing each cell every frame only shortens how fast a change of light is followed. For the same reason
         // a cell whose traces keep giving the light it holds waits twice as long after every fourth, up to vFrame.z; not one with something moving
@@ -343,7 +419,17 @@ static class GiCacheShaders
             uint seed = cellSeed(coord), stride = vFrame.w | 1u;
             uint period = min(vFrame.w << (stateQuiet(state) >> 2), vFrame.z) | 1u;
             if ((vFrame.x + seed % period) % period == 0u) return true;
-            return period != stride && (vFrame.x + seed % stride) % stride == 0u && moverNear((vec3(coord.xyz) + 0.5) * s, s);
+            if (vMoverCount.x == 0u) return false;
+            int level = coord.w & 255;
+            bool indoorNear = ((coord.w >> 8) & 255) >= 6 && level <= 2;
+            bool strideDue = period != stride && (vFrame.x + seed % stride) % stride == 0u;
+            if (indoorNear || strideDue || level <= 1)
+            {
+                vec3 cPos = (vec3(coord.xyz) + 0.5) * s;
+                if ((indoorNear || strideDue) && moverNear(cPos, s)) return true;
+                if (level <= 1 && moverTouch(cPos, s)) return true;
+            }
+            return false;
         }
         // Whether the surface at p has moved out past the point its cell is traced from (a door the movers do not name).
         bool movedOut(uint slot, vec3 p, int axis, float s)
@@ -361,10 +447,11 @@ static class GiCacheShaders
             if (slot == NONE) return;
             if (made)
             {
-                cells[slot] = Cell(vec4(0.0), vec4(0.0), vec4(0.0), ivec4(c, level | (axis << 8)));
+                cells[slot] = Cell(vec4(0.0), vec3(0.0), 0u, vec4(0.0), ivec4(c, level | (axis << 8)));
                 atomicAdd(control[4], 1u);
             }
-            atomicMax(stamps[slot], vFrame.x * 2u + (!made && movedOut(slot, p, axis, s) ? 1u : 0u));
+            uint prevStamp = atomicMax(stamps[slot], vFrame.x * 2u + (!made && movedOut(slot, p, axis, s) ? 1u : 0u));
+            if (prevStamp / 2u != vFrame.x) touched[atomicAdd(control[5], 1u)] = slot;
             if (!made && !cellDue(slot, ivec4(c, level | (axis << 8)), s)) return;
             uvec3 q = uvec3(clamp(p / s - vec3(c), 0.0, 1.0) * 4095.0 + 0.5), m = uvec3((n * 0.5 + 0.5) * 4095.0 + 0.5);
             atomicAdd(sums[slot * 2u].x, q.x);
@@ -407,7 +494,20 @@ static class GiCacheShaders
             vec3 p, n, pFace, nFace;
             bool interior, fillet;
             float faceShare;
-            if (!texelSurface(low, p, n, interior, fillet, pFace, nFace, faceShare)) return;
+            int pickedK;
+            if (!texelSurface(low, p, n, interior, fillet, pFace, nFace, faceShare, pickedK))
+            {
+                imageStore(uTexelCache, low, uvec4(0u));
+                return;
+            }
+            uint packed = 1u | (uint(pickedK) << 1) | (interior ? 8u : 0u);
+            if (fillet) packed |= 16u;
+            else
+            {
+                uvec2 oct = uvec2(clamp(giOct(n) * 0.5 + 0.5, 0.0, 1.0) * 8191.0 + 0.5);
+                packed |= (oct.x << 5) | (oct.y << 18);
+            }
+            imageStore(uTexelCache, low, uvec4(packed, 0u, 0u, 0u));
             // Upright terrain-blend fillets project p downward toward the ground: let real ground pixels populate the +Y cells instead of
             // dragging cell centres into flared foundations or below displaced terrain, while Gather still interpolates from them. Always
             // populate the real face cell (pFace, nFace) on fillets so Gather can fall back to local traced face light when no +Y ground cell
@@ -418,7 +518,8 @@ static class GiCacheShaders
         """;
 
     /// <summary>
-    /// The trace's dispatch: one workgroup per cell listed this frame.
+    /// The trace's and smooth's indirect dispatches: one workgroup per cell listed for trace (<c>control[1..3]</c>) and one 64-thread workgroup per
+    /// 64 cells touched this frame for <see cref="Smooth"/> (<c>control[6..8]</c>).
     /// </summary>
     public const string Arguments = """
         #version 460
@@ -429,6 +530,9 @@ static class GiCacheShaders
             control[1] = control[0];
             control[2] = 1u;
             control[3] = 1u;
+            control[6] = (control[5] + 63u) / 64u;
+            control[7] = 1u;
+            control[8] = 1u;
         }
         """;
 
@@ -499,6 +603,7 @@ static class GiCacheShaders
         {{GiShaders.ProbeSampling}}
         {{GiShaders.HitFunctions}}
         {{Hashes}}
+        {{MoverNear}}
         """;
     }
 
@@ -538,7 +643,7 @@ static class GiCacheShaders
                     if (i == 0u)
                     {
                         vec3 traced = sumLight / float({{GiCache.RaysPerCell}});
-                        if (!warming) compareLight(unpackLight(ring[slot * RING + k]), traced, giDecode(cell.light.rgb), k, mask, quiet);
+                        if (!warming) updateQuiet(unpackLight(ring[slot * RING + k]), traced, giDecode(cell.light.rgb), mask, quiet);
                         ring[slot * RING + k] = packLight(traced);
                     }
                     mask |= 1u << k;
@@ -553,37 +658,13 @@ static class GiCacheShaders
                     if (i == 0u)
                     {
                         vec3 traced = partial[0] / float({{GiCache.RaysPerCell}});
-                        if (!warming) compareLight(unpackLight(ring[slot * RING + k]), traced, giDecode(cell.light.rgb), k, mask, quiet);
+                        if (!warming) updateQuiet(unpackLight(ring[slot * RING + k]), traced, giDecode(cell.light.rgb), mask, quiet);
                         ring[slot * RING + k] = packLight(traced);
                     }
                     mask |= 1u << k;
                     barrier();
             """;
         return $$"""
-        vec3 axisDirection(int axis)
-        {
-            int a = axis % 6;
-            vec3 d = vec3(0.0);
-            d[a >> 1] = (a & 1) == 0 ? 1.0 : -1.0;
-            return d;
-        }
-        // Shared exponent, 9 bits a channel (as E5B9G9R9): a subset's light in one word.
-        uint packLight(vec3 c)
-        {
-            c = clamp(c, vec3(0.0), vec3(65408.0));
-            float m = max(c.r, max(c.g, c.b));
-            if (m < 1.0 / 16384.0) return 0u;
-            int e = clamp(int(floor(log2(m))) + 1, -14, 16);
-            uvec3 q = uvec3(c * exp2(float(9 - e)) + 0.5);
-            if (max(q.r, max(q.g, q.b)) >= 512u && e < 16) { e++; q = uvec3(c * exp2(float(9 - e)) + 0.5); }
-            q = min(q, uvec3(511u));
-            return q.r | (q.g << 9) | (q.b << 18) | (uint(e + 15) << 27);
-        }
-        vec3 unpackLight(uint v)
-        {
-            if (v == 0u) return vec3(0.0);
-            return vec3(float(v & 511u), float((v >> 9) & 511u), float((v >> 18) & 511u)) * exp2(float(int(v >> 27) - 15 - 9));
-        }
         // Cosine-weighted about n; the basis is Duff et al.'s with y as its pole, continuous on everything that does not face straight down.
         vec3 cosineDirection(vec3 n, vec2 xi)
         {
@@ -691,46 +772,51 @@ static class GiCacheShaders
             return min(giBounceLight(colour, sun, ambient, lamps), giDecode(vec3(cacheReach.y)));
         }
 
-        // Subset k traced again, against what it held. Its light moved sharply from both its previous trace and the cell's mean (a lamp switched or a
-        // sudden sun): the cell drops its other subsets.
-        // Requiring both differences above ChangeShare + 0.015 linear prevents single-ray jitter or room-probe updates in dark interiors from wiping
-        // the 16-subset ring and blinking wall cells on a settled camera.
-        // Within SteadyShare of the mean of what it held, in a whole ring: one more quiet trace (cellDue); else, and while the sun moves fast, the count
-        // starts again. No fixed floor but the packed word's rounding: at night the exposure brings out any.
-        void compareLight(vec3 before, vec3 now, vec3 mean, uint k, inout uint mask, inout uint quiet)
+        // Subset k traced again, against what it held: tracks whether the cell is steady so settled cells can back off (cellDue).
+        // Per-cell ring wipes are intentionally avoided here: wiping mask on individual cells as a moving shadow sweeps across a wall caused single
+        // cells to jump 16 frames ahead of their neighbours as popping squares; global lamp/sun jumps clear all active cells in unison in Evict.
+        void updateQuiet(vec3 before, vec3 now, vec3 mean, uint mask, inout uint quiet)
         {
-            const vec3 lum = vec3(0.2126, 0.7152, 0.0722);
-            float m = dot(mean, lum);
-            float floorLin = (vMoverCount.y & 2u) != 0u ? 0.001 : 0.015;
-            float limit = {{F(GiCache.ChangeShare)}} * m + floorLin, moved = abs(dot(now - before, lum));
-            bool steady = mask == (1u << RING) - 1u && moved <= {{F(GiCache.SteadyShare)}} * m + 0.005 * dot(before, lum) && vFrame.z > vFrame.w;
+            vec3 dPrev = abs(now - before);
+            float m = max(mean.r, max(mean.g, mean.b));
+            float bMax = max(before.r, max(before.g, before.b));
+            float moved = max(dPrev.r, max(dPrev.g, dPrev.b));
+            bool fast = vFrame.z <= vFrame.w || (vMoverCount.y & 2u) != 0u;
+            bool steady = mask == (1u << RING) - 1u && moved <= {{F(GiCache.SteadyShare)}} * m + 0.005 * bMax && !fast;
             quiet = steady ? min(quiet + 1u, 15u) : 0u;
-            if ((mask & (1u << k)) != 0u && moved > limit && abs(dot(now - mean, lum)) > limit) mask = 0u;
         }
 
         {{partialDecl}}
-        // Ray i of subset k: a Fibonacci lattice of the subset's rays, shifted by the subset (R2) and by the cell; every subset is stratified, and they interleave.
-        vec2 rayPoint(uint i, uint k, vec2 shift)
+        // Ray i of subset k in cell c: a 32-ray Fibonacci lattice shifted by R2 over (k + 16 * spatialSub(c)), where spatialSub is a 4x4x4
+        // bit-reversed cell index (lo 2x2x2 parity + 8 * hi 2x2x2 block). Neighbouring 2x2x2 and 4x4 cell blocks span disjoint stratified
+        // directions (preventing both random white-noise clumping on thin rims and zero-shift ray starbursts on flat terrain).
+        uint spatialSub(ivec3 c)
+        {
+            uint x = uint(c.x) & 3u, y = uint(c.y) & 3u, z = uint(c.z) & 3u;
+            uint lo = (x & 1u) + (y & 1u) * 2u + (z & 1u) * 4u;
+            uint hi = (x >> 1u) + (y >> 1u) * 2u + (z >> 1u) * 4u;
+            return lo + hi * 8u;
+        }
+        vec2 rayPoint(uint i, uint k, uint sub)
         {
             vec2 lattice = vec2((float(i) + 0.5) / float({{GiCache.RaysPerCell}}), fract(float(i) * 0.6180339887));
-            return fract(lattice + fract(vec2(0.7548776662, 0.5698402910) * float(k)) + shift);
+            return fract(lattice + fract(vec2(0.7548776662, 0.5698402910) * float(k + sub * RING)));
         }
 
         void main()
         {
             {{cellSetup}}
             Cell cell = cells[slot];
-            uint seed = cellSeed(cell.coord);
-            uint mask = stateMask(cell.normal.w), quiet = stateQuiet(cell.normal.w), next = stateNext(cell.normal.w);
+            uint mask = stateMask(cell.normal.w), quiet = stateQuiet(cell.normal.w);
             // The cells listed are due (cellDue), each with the subset after the last it traced: its ring fills in order however long it waits between turns.
             // A new (or just changed) cell traces its first subsets at once; when zooming out or turning fast brings thousands of new cells in at once,
             // 2 a frame (reaching FirstSubsets in 2 frames).
-            int initSubsets = {{activeExpr}} > 4096u ? 2 : {{GiCache.FirstSubsets}};
+            int initSubsets = {{activeExpr}} > 8192u ? 2 : {{GiCache.FirstSubsets}};
             bool warming = bitCount(mask) < {{GiCache.FirstSubsets}};
             int subsets = warming ? initSubsets : 1;
 
             uvec4 a = sums[slot * 2u], b = sums[slot * 2u + 1u];
-            int level = cell.coord.w & 255, axis = cell.coord.w >> 8;
+            int level = cell.coord.w & 255, axis = (cell.coord.w >> 8) & 255;
             float s = cellSize(level), count = max(float(a.w), 1.0);
             // The surface point and normal: this frame's mean of the cell's texels, averaged over up to 64 frames.
             vec3 framePoint = (vec3(cell.coord.xyz) + vec3(a.xyz) / (4095.0 * count)) * s, frameMean = framePoint;
@@ -743,26 +829,54 @@ static class GiCacheShaders
                 framePoint[along >> 1] = (float(cell.coord[along >> 1]) + ((along & 1) == 0 ? outer : 1.0 - outer)) * s;
             }
             vec3 frameNormal = vec3(b.xyz) / (4095.0 * count) * 2.0 - 1.0;
-            float kept = cell.point.w;
+            float kept = float((cell.coord.w >> 16) & 127);
+            vec3 fnUnit = dot(frameNormal, frameNormal) > 1e-8 ? normalize(frameNormal) : axisDirection(axis);
+            vec3 oldUnit = dot(cell.normal.xyz, cell.normal.xyz) > 1e-8 ? normalize(cell.normal.xyz) : fnUnit;
+            float pointShift = kept > 0.0 ? distance(framePoint, cell.point) : 0.0;
+            float normalDot = dot(fnUnit, oldUnit);
+            bool touchingMover = vMoverCount.x > 0u && moverTouch(framePoint, s);
+            // Moving surfaces (cells touching a mover) snap immediately to this frame's surface point and normal instead of lagging behind a
+            // 64-frame average (which left origins inside moved solid geometry); static cells keep smooth 64-frame averaging so sub-pixel jitter on
+            // rocks and ruin corners never resets quiet backoff or re-triggers 4-subset warming.
+            bool snapGeom = touchingMover;
+            bool resetGeom = touchingMover && kept > 0.0 && (pointShift > 0.65 * s || normalDot < 0.70);
+            if (resetGeom)
+            {
+                mask = 0u;
+                quiet = 0u;
+                warming = true;
+                subsets = initSubsets;
+            }
+            else if (touchingMover && !warming)
+            {
+                subsets = 2;
+            }
             // Once a cell has averaged 32+ frames and this frame's surface point is within 5 % of a cell of the stored one, freeze sub-cell DLSS
             // jitter drift so rays keep leaving from the exact same origin on a settled camera; a moving surface (door, rotor) still pulls point.
-            bool settledPoint = kept >= 32.0 && distance(framePoint, cell.point.xyz) < 0.05 * s;
-            float w = settledPoint ? 0.0 : 1.0 / min(kept + 1.0, 64.0);
-            vec3 point = kept > 0.0 ? mix(cell.point.xyz, framePoint, w) : framePoint;
-            vec3 normalSum = kept > 0.0 ? mix(cell.normal.xyz, frameNormal, w) : frameNormal;
+            bool settledPoint = !snapGeom && kept >= 32.0 && distance(framePoint, cell.point) < 0.05 * s;
+            float w = snapGeom ? 1.0 : settledPoint ? 0.0 : 1.0 / min(kept + 1.0, 64.0);
+            vec3 point = kept > 0.0 && !snapGeom ? mix(cell.point, framePoint, w) : framePoint;
+            vec3 normalSum = kept > 0.0 && !snapGeom ? mix(cell.normal.xyz, frameNormal, w) : frameNormal;
+            if (snapGeom) kept = 0.0;
             vec3 n = dot(normalSum, normalSum) > 1e-8 ? normalize(normalSum) : axisDirection(axis);
             // Along the normal the point is the farthest texel's average, but never behind this frame's mean (with a small jitter deadband): a
             // surface that moves out (a door, a rotor's blade) leaves the average behind it, inside what moved, where every ray ends at once.
             point += n * max(dot(n, frameMean - point) - (settledPoint ? 0.01 * s : 0.0), 0.0);
-            // Off the surface by what the depth's precision and the traced geometry's difference from the drawn one call for.
-            vec3 world = point + n * (0.05 + distance(point, vEye.xyz) * 0.002);
+            // Off the surface by what the depth's precision and the traced geometry's difference from the drawn one call for, plus sagitta lift on
+            // curved surfaces (zero on flat faces where length(frameNormal) == 1) so convex cells do not start rays inside their own solid mesh.
+            float curveLift = 0.35 * s * sqrt(max(1.0 - dot(frameNormal, frameNormal), 0.0));
+            vec3 world = point + n * (0.05 + distance(point, vEye.xyz) * 0.002 + curveLift);
             // The plane may be tilted: twice its height here, and a margin.
         {{overlayCompute}}
-            vec2 shift = vec2(cacheMix(seed), cacheMix(seed ^ 0x68bc21ebu)) / 4294967296.0;
+            // Synchronise the subset index to the global frame phase (vFrame.x & 15) while stratifying ray directions across 4x4x4 neighbouring
+            // cells (spatialSub); odd turn periods still visit all 16 subsets since gcd(odd, 16) == 1.
+            uint phase = vFrame.x & (RING - 1u);
+            uint sub = spatialSub(cell.coord.xyz);
+            uint warmSkip = (warming && initSubsets == 2 && mask != 0u) ? 2u : 0u;
             for (int j = 0; j < subsets; j++)
             {
-                uint k = (next + uint(j)) % RING;
-                vec3 dir = cosineDirection(n, rayPoint(i, k, shift));
+                uint k = j == 0 ? phase : ((phase + RING - uint(j) - warmSkip) & (RING - 1u));
+                vec3 dir = cosineDirection(n, rayPoint(i, k, sub));
         {{reduceLoop}}
             }
             if (i != 0u) return;
@@ -770,9 +884,20 @@ static class GiCacheShaders
             for (uint k = 0u; k < RING; k++)
                 if ((mask & (1u << k)) != 0u) total += unpackLight(ring[slot * RING + k]);
             float valid = float(bitCount(mask));
-            cells[slot].light = vec4(giEncode(total / valid), valid / float(RING));
-            cells[slot].point = vec4(point, min(kept + 1.0, 64.0));
-            cells[slot].normal = vec4(normalSum, cellState(mask, quiet, (next + uint(subsets)) % RING));
+            vec3 meanLight = total / valid;
+            // Smooth updates in linear light to damp Monte Carlo variance: brand-new or jump-cleared cells (cell.light.a == 0) snap immediately,
+            // local resets damp raw 128-ray noise (0.70), global lighting jumps react quickly (0.75), mover-touching cells trace 2 subsets/frame
+            // with 0.30 EMA, and static cells tracing every frame near a mover use 0.20 EMA to eliminate single-frame corner/crevice shimmer.
+            if (cell.light.a > 0.0)
+            {
+                bool nearMover = !touchingMover && vMoverCount.x > 0u && moverNear(point, s);
+                float ema = warming ? 0.70 : vFrame.z <= vFrame.w ? 0.75 : touchingMover ? 0.30 : nearMover ? 0.20 : 0.40;
+                meanLight = mix(giDecode(cell.light.rgb), meanLight, ema);
+            }
+            cells[slot].light = vec4(giEncode(meanLight), valid / float(RING));
+            cells[slot].point = point;
+            cells[slot].coord.w = level | (axis << 8) | (int(min(kept + 1.0, 64.0)) << 16);
+            cells[slot].normal = vec4(normalSum, cellState(mask, quiet, (phase + 1u) & (RING - 1u)));
             sums[slot * 2u] = uvec4(0u);
             sums[slot * 2u + 1u] = uvec4(0u);
         }
@@ -798,6 +923,71 @@ static class GiCacheShaders
     }
 
     /// <summary>
+    /// World-space coplanar cell filter run between <see cref="Trace"/> and <see cref="Gather"/> via indirect dispatch over only cells touched this
+    /// frame (<c>touched</c> / <c>control[5]</c>): blends each cell with its four cardinal coplanar same-level, same-axis neighbours and packs the
+    /// result into <c>cells[slot].smoothRgb</c> (leaving <c>cells[slot].light</c> untouched so temporal EMA never diffuses recursively, and keeping
+    /// <see cref="Gather"/> on a single 64-byte cache line per cell with zero separate smoothed buffer).
+    /// </summary>
+    public static readonly string Smooth = "#version 460\nlayout(local_size_x = 64) in;\n" + CellStruct + """
+        layout(set = 0, binding = 0, std430) readonly buffer Keys { uint keys[]; };
+        layout(set = 0, binding = 1, std430) readonly buffer Control { uint control[]; };
+        layout(set = 0, binding = 2, std430) buffer Cells { Cell cells[]; };
+        layout(set = 0, binding = 4, std430) readonly buffer Touched { uint touched[]; };
+        """ + ViewBlock + Hashes + """
+        uint cacheFind(ivec3 c, int level, int axis)
+        {
+            uint base = cacheBase(c, level, axis), check = cacheCheck(c, level, axis);
+            for (uint k = 0u; k < WAYS; k++)
+                if (keys[base + k] == check) return base + k;
+            return NONE;
+        }
+
+        void main()
+        {
+            uint idx = gl_GlobalInvocationID.x;
+            if (idx >= control[5]) return;
+            uint slot = touched[idx];
+            if (slot >= CAPACITY || keys[slot] == 0u) return;
+            vec4 selfLight = cells[slot].light;
+            if (selfLight.a <= 0.0) { cells[slot].smoothRgb = 0u; return; }
+
+            ivec4 selfCoord = cells[slot].coord;
+            ivec3 coord = selfCoord.xyz;
+            int level = selfCoord.w & 255, axis = (selfCoord.w >> 8) & 255;
+            int normalAxis = (axis % 6) >> 1;
+            float s = cellSize(level);
+            vec3 p0 = cells[slot].point;
+            vec3 selfNormal = cells[slot].normal.xyz;
+            vec3 n0 = dot(selfNormal, selfNormal) > 1e-8 ? normalize(selfNormal) : axisDirection(axis);
+            ivec3 duVec = normalAxis == 0 ? ivec3(0, 1, 0) : ivec3(1, 0, 0);
+            ivec3 dvVec = normalAxis == 2 ? ivec3(0, 1, 0) : ivec3(0, 0, 1);
+
+            float selfW = max(sliverWeight(p0, coord, s, normalAxis), 0.15);
+            vec3 sum = selfLight.rgb * selfW;
+            float wSum = selfW;
+            float invPlane = 1.44269504 / (0.25 * s);
+            for (int k = 0; k < 4; k++)
+            {
+                ivec3 stepVec = (k & 2) == 0 ? duVec : dvVec;
+                ivec3 nc = coord + ((k & 1) == 0 ? stepVec : -stepVec);
+                uint nSlot = cacheFind(nc, level, axis);
+                if (nSlot == NONE) continue;
+                vec4 nl = cells[nSlot].light;
+                if (nl.a <= 0.0) continue;
+                vec3 np = cells[nSlot].point, nm = cells[nSlot].normal.xyz;
+                float plane = abs(dot(n0, np - p0));
+                if (plane > 0.35 * s) continue;
+                float nd = dot(nm, nm) > 1e-8 ? dot(n0, normalize(nm)) : 0.0;
+                if (nd < 0.88) continue;
+                float w = 0.85 * exp2(-plane * invPlane) * (nd * nd) * sliverWeight(np, nc, s, normalAxis) * min(nl.a * 8.0, 1.0);
+                sum += nl.rgb * w;
+                wSum += w;
+            }
+            cells[slot].smoothRgb = packLight(sum / wSum);
+        }
+        """;
+
+    /// <summary>
     /// Per low texel: the light of the cells round it, as the resolve takes it (rgb the light, a how much). Per level and axis it belongs to, the
     /// eight cells whose centres surround it, each weighted by its trilinear weight, its surface point's distance from the texel's tangent plane
     /// (half a cell: no light across a step or onto a parallel surface), its normal's agreement and how many of its ring's subsets it has; a: the
@@ -810,6 +1000,7 @@ static class GiCacheShaders
         layout(set = 0, binding = 2, std430) readonly buffer Keys { uint keys[]; };
         layout(set = 0, binding = 5, std430) readonly buffer Cells { Cell cells[]; };
         layout(set = 0, binding = 6, rgba16f) uniform writeonly image2D uOut;
+        layout(set = 0, binding = 10, r32ui) uniform readonly uimage2D uTexelCache;
         """ + ViewBlock + Hashes + Surface + $$"""
         uint cacheFind(ivec3 c, int level, int axis)
         {
@@ -826,28 +1017,42 @@ static class GiCacheShaders
             ivec3 i0 = ivec3(floor(g));
             vec3 f = g - vec3(i0);
             vec3 sum = vec3(0.0);
-            float reach = 0.0, total = 0.0, found = 0.0;
+            float reach = 0.0, total = 0.0, totalMatch = 0.0, found = 0.0;
+            int normalAxis = (axis % 6) >> 1;
+            float invHalfS = 1.44269504 / (0.5 * s);
             for (int k = 0; k < 8; k++)
             {
                 ivec3 o = ivec3(k & 1, (k >> 1) & 1, k >> 2);
-                uint slot = cacheFind(i0 + o, level, axis);
-                if (slot == NONE) continue;
-                vec4 l = cells[slot].light;
-                if (l.a <= 0.0) continue;
-                vec3 q = cells[slot].point.xyz, m = cells[slot].normal.xyz;
                 vec3 t = mix(1.0 - f, f, vec3(o));
+                float trilin = t.x * t.y * t.z;
+                if (trilin < 1e-4) continue;
+                ivec3 cCoord = i0 + o;
+                uint slot = cacheFind(cCoord, level, axis);
+                if (slot == NONE) continue;
+                Cell cell = cells[slot];
+                if (cell.light.a <= 0.0) continue;
+                vec3 rgb = cell.smoothRgb != 0u ? unpackLight(cell.smoothRgb) : cell.light.rgb;
+                vec3 q = cell.point, m = cell.normal.xyz;
                 float facing = dot(m, m) > 1e-8 ? max(dot(n, normalize(m)), 0.0) : 0.0, f2 = facing * facing, f4 = f2 * f2;
-                float w = t.x * t.y * t.z * exp(-abs(dot(n, q - p)) / (0.5 * s)) * f4 * f4;
-                sum += l.rgb * (w * l.a);
-                reach += t.x * t.y * t.z;
+                float baseW = trilin * exp2(-abs(dot(n, q - p)) * invHalfS) * f4;
+                // A wall or floor ending just past a world cell boundary leaves a thin sliver cell whose mean point sits right on the
+                // perpendicular seam and is only hit intermittently across low-res texels. Down-weight tangential sliver cells against full
+                // coplanar neighbours while keeping totalMatch intact so standalone thin poles never drop confidence or leak coarse probes.
+                float w = baseW * sliverWeight(q, cCoord, s, normalAxis);
+                // Reach full cell confidence at 2 subsets (64 coherent rays) so freshly reset/uncovered cells under large >8192 dispatches never
+                // drop below alpha 1.0 (leaking coarse probes through walls for 1 frame) and are never overpowered 4x-8x by stale 16-subset neighbours.
+                float c = min(cell.light.a * {{F((float)GiCache.Ring / 2f)}}, 1.0);
+                sum += rgb * (w * c);
+                reach += trilin;
                 total += w;
-                found += w * l.a;
+                totalMatch += baseW;
+                found += w * c;
             }
             if (found <= 1e-6) return;
             light += sum * (share / total);
             sure += found * (share / total);
             // Cells found only on another plane or facing away (their weights next to nothing against their trilinear ones) leave the texel to the probes.
-            match += share * clamp(found / (reach * {{F(GiCache.MatchFloor)}}), 0.0, 1.0);
+            match += share * clamp(totalMatch / (reach * {{F(GiCache.MatchFloor)}}), 0.0, 1.0);
         }
 
         // A texel's point p along n, weight of its light: its level and the next coarser one, its axis and the second nearest.
@@ -869,13 +1074,37 @@ static class GiCacheShaders
         {
             ivec2 low = ivec2(gl_GlobalInvocationID.xy);
             if (any(greaterThanEqual(low, ivec2(vSize.xy)))) return;
-            vec3 p, n, pFace, nFace;
-            bool interior, fillet;
-            float faceShare;
-            if (!texelSurface(low, p, n, interior, fillet, pFace, nFace, faceShare))
+            uint packed = imageLoad(uTexelCache, low).r;
+            if (packed == 0u)
             {
                 imageStore(uOut, low, vec4(0.0));
                 return;
+            }
+            vec3 p, n, pFace, nFace;
+            bool interior, fillet;
+            float faceShare;
+            if ((packed & 16u) != 0u)
+            {
+                int pickedK;
+                if (!texelSurface(low, p, n, interior, fillet, pFace, nFace, faceShare, pickedK))
+                {
+                    imageStore(uOut, low, vec4(0.0));
+                    return;
+                }
+            }
+            else
+            {
+                int div = int(vEye.w);
+                int k = int((packed >> 1) & 3u);
+                ivec2 px = min(low * div + ivec2(k & 1, k >> 1) * (div - 1), ivec2(vSize.zw) - 1);
+                float z = depthAt(px);
+                vec2 oct = vec2(float((packed >> 5) & 8191u), float((packed >> 18) & 8191u)) / 8191.0 * 2.0 - 1.0;
+                n = giOctDir(oct);
+                p = positionAt(px, z) + n * 0.02;
+                interior = (packed & 8u) != 0u;
+                fillet = false;
+                pFace = nFace = vec3(0.0);
+                faceShare = 0.0;
             }
             float d = distance(p, vEye.xyz);
             float fade = 1.0 - smoothstep(0.75 * vCells.z, vCells.z, d);
@@ -886,7 +1115,7 @@ static class GiCacheShaders
                 float sure = 0.0, match = 0.0;
                 gatherTexel(p, n, interior, 1.0, light, sure, match);
                 if (sure > 1e-6)
-                    result = vec4(light / sure, fade * match * clamp(sure * {{F((float)GiCache.Ring / GiCache.FirstSubsets)}}, 0.0, 1.0));
+                    result = vec4(light / sure, fade * match * clamp(sure, 0.0, 1.0));
             }
             else
             {
@@ -895,9 +1124,9 @@ static class GiCacheShaders
                 vec3 gLight = vec3(0.0), fLight = vec3(0.0);
                 float gSure = 0.0, gMatch = 0.0, fSure = 0.0, fMatch = 0.0;
                 if (faceShare < 0.98) gatherTexel(p, n, interior, 1.0, gLight, gSure, gMatch);
-                float gConf = gSure > 1e-6 ? gMatch * clamp(gSure * {{F((float)GiCache.Ring / GiCache.FirstSubsets)}}, 0.0, 1.0) : 0.0;
+                float gConf = gSure > 1e-6 ? gMatch * clamp(gSure, 0.0, 1.0) : 0.0;
                 if (faceShare > 0.02 || gConf < 0.99) gatherTexel(pFace, nFace, interior, 1.0, fLight, fSure, fMatch);
-                float fConf = fSure > 1e-6 ? fMatch * clamp(fSure * {{F((float)GiCache.Ring / GiCache.FirstSubsets)}}, 0.0, 1.0) : 0.0;
+                float fConf = fSure > 1e-6 ? fMatch * clamp(fSure, 0.0, 1.0) : 0.0;
                 vec3 gRgb = gSure > 1e-6 ? gLight / gSure : vec3(0.0);
                 vec3 fRgb = fSure > 1e-6 ? fLight / fSure : vec3(0.0);
                 float wG = (1.0 - faceShare) * gConf + faceShare * (1.0 - fConf) * gConf;

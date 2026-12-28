@@ -168,7 +168,8 @@ sealed class Bloom(PostProcess post)
     IEnumerable<Target2D> Targets() => _bloomDown.Concat(_bloomUp).OfType<Target2D>();
 
     /// <summary>
-    /// The pyramid for a scene of this size (again when it changed): R11G11B10 floats, as linear and unsigned as the light.
+    /// The pyramid for a scene of this size (again when it changed): RGBA16F half-floats (10-bit mantissa prevents 5/6-bit R11G11B10F banding
+    /// after gamma encoding and night exposure amplification across the 7-level pyramid).
     /// </summary>
     void Ensure(int w, int h, int levels)
     {
@@ -178,14 +179,14 @@ sealed class Bloom(PostProcess post)
         using var batch = post.Gpu.Uploads.Begin();
         for (int level = 1; level <= levels; level++)
         {
-            _bloomDown[level - 1] = post.Make(batch, BloomPlan.LevelSide(w, level), BloomPlan.LevelSide(h, level), InternalFormat.R11FG11FB10F,
+            _bloomDown[level - 1] = post.Make(batch, BloomPlan.LevelSide(w, level), BloomPlan.LevelSide(h, level), InternalFormat.Rgba16F,
                 TextureMinFilter.Linear, $"post bloom 1/{1 << level}");
         }
 
         // The coarsest level has no sum of its own (the first up pass reads it directly), except when it is level 2, the output.
         for (int level = 2; level <= Math.Max(levels - 1, 2); level++)
         {
-            _bloomUp[level - 2] = post.Make(batch, BloomPlan.LevelSide(w, level), BloomPlan.LevelSide(h, level), InternalFormat.R11FG11FB10F,
+            _bloomUp[level - 2] = post.Make(batch, BloomPlan.LevelSide(w, level), BloomPlan.LevelSide(h, level), InternalFormat.Rgba16F,
                 TextureMinFilter.Linear, $"post bloom sum 1/{1 << level}");
         }
     }

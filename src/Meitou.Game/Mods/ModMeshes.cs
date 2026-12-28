@@ -307,7 +307,7 @@ sealed class ModMeshHost
     internal void EndFrame()
     {
         PublishLamps();
-        if (_drawn.Count == 0 && _before.Count == 0 || Host is not { } host) return;
+        if (_drawn.Count == 0 && _before.Count == 0 || Host is not { } host || host.GameOptions.GraphicsStudio is not null) return;
 
         host.Gpu?.Objects?.Moving.Keep(_drawn);
         foreach (var key in _before)

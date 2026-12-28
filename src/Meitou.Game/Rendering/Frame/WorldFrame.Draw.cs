@@ -894,6 +894,7 @@ static partial class WorldFrame
         long cpu = GiDiagnostics.Now();
         var span = GiDiagnostics.Begin(ctx);
         lampTiles.Fill(gi, tileLamps);
+        tileLamps.RefreshTiles();
         GiDiagnostics.End(ctx, span, GiDiag.GpuLampTiles);
         GiDiagnostics.Lap(ref cpu, GiDiag.CpuLampTiles);
         StageClock.Sub("lamp tiles");

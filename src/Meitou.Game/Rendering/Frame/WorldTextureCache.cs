@@ -690,8 +690,9 @@ public sealed unsafe class WorldTextureCache : IDisposable
         _byNumber.Add(t);
         t.Number = (uint)_byNumber.Count;
 
-        // The game reduces texture fields to the bare file name (runtime-materials.md); a path still works.
-        t.Path = _assets.Find(Path.GetFileName(name.Replace('\\', '/'))) ?? _assets.Find(name);
+        // The game reduces texture fields to the bare file name (runtime-materials.md); a path (including an external test file) still works.
+        t.Path = (Path.IsPathRooted(name) && File.Exists(name)) ? name
+            : _assets.Find(Path.GetFileName(name.Replace('\\', '/'))) ?? _assets.Find(name);
         if (t.Path is null)
         {
             t.State = WorldTexture.Residency.Missing;
@@ -707,6 +708,46 @@ public sealed unsafe class WorldTextureCache : IDisposable
         }
 
         Start(t, lean: lean);
+        return t;
+    }
+
+    /// <summary>
+    /// Registers a 4×4 solid RGBA8 texture synchronously under <paramref name="name"/> so procedural studio scenes and GI ray tracing share the same
+    /// bindless texture path as loaded assets.
+    /// </summary>
+    public WorldTexture RegisterSolid(string name, byte r, byte g, byte b, byte a)
+    {
+        if (_cache.TryGetValue(name, out var existing) && existing.State == WorldTexture.Residency.Resident) return existing;
+
+        var t = existing ?? new WorldTexture { Owner = this, Name = name, Path = name, KeepAllMips = true, LastUsed = Environment.TickCount64 };
+        if (existing is null)
+        {
+            _cache[name] = t;
+            _byNumber.Add(t);
+            t.Number = (uint)_byNumber.Count;
+        }
+        t.KeepAllMips = true;
+        var pixels = new byte[4 * 4 * 4];
+        for (int i = 0; i < pixels.Length; i += 4)
+            (pixels[i], pixels[i + 1], pixels[i + 2], pixels[i + 3]) = (r, g, b, a);
+        int levels = FullChain(4, 4);
+        var desc = new TextureDesc(InternalFormat.Rgba8, 4, 4, levels,
+            Use: TextureUse.Sampled | TextureUse.TransferSrc | TextureUse.TransferDst, Name: name);
+        _gpu.EnsureFrame();
+        var texture = _gpu.Frame.PreFrame.CreateTexture(desc);
+        using (var batch = _gpu.Uploads.Begin())
+        {
+            batch.Write(texture, 0, 0, new PixelRect(0, 0, 4, 4), pixels);
+            batch.Commands.GenerateMips(texture);
+        }
+        t.FileWidth = 4;
+        t.FileHeight = 4;
+        t.QualityLevel = TextureQuality.LevelOf(Category);
+        t.CannotDrop = true;
+        t.Native = texture;
+        t.ViewLevels = levels;
+        t.ViewSwizzle = default;
+        Resident(t, ChainBytes(InternalFormat.Rgba8, 4, 4, levels));
         return t;
     }
 

@@ -55,22 +55,21 @@ static class LampShaders
         {
             return texelFetch(uLampTiles, corner + clamp(q, ivec2(0), ivec2(side - 1)), 0).r;
         }
-        // Whether a point at depth receiver gets past the blockers, filtered over a texel.
-        float lampTileLit(ivec2 corner, int side, vec2 st, float receiver)
+        // Whether a point at depth receiver gets past the blockers, bilinearly filtered over a texel using one hardware textureGather.
+        float lampTileLit(ivec2 corner, int side, vec2 st, float receiver, vec2 invAtlas)
         {
-            vec2 at = st - 0.5, base = floor(at), f = at - base;
-            ivec2 q = clamp(ivec2(base), ivec2(0), ivec2(side - 1)), r = clamp(ivec2(base) + 1, ivec2(0), ivec2(side - 1));
-            float l00 = step(receiver, texelFetch(uLampTiles, corner + ivec2(q.x, q.y), 0).r);
-            float l10 = step(receiver, texelFetch(uLampTiles, corner + ivec2(r.x, q.y), 0).r);
-            float l01 = step(receiver, texelFetch(uLampTiles, corner + ivec2(q.x, r.y), 0).r);
-            float l11 = step(receiver, texelFetch(uLampTiles, corner + ivec2(r.x, r.y), 0).r);
-            return mix(mix(l00, l10, f.x), mix(l01, l11, f.x), f.y);
+            vec2 at = st - 0.5;
+            vec2 base = clamp(floor(at), vec2(0.0), vec2(float(side - 2)));
+            vec2 f = clamp(at - base, vec2(0.0), vec2(1.0));
+            vec4 g = textureGather(uLampTiles, (vec2(corner) + base + 1.0) * invAtlas, 0);
+            vec4 l = step(vec4(receiver), g);
+            return mix(mix(l.w, l.z, f.x), mix(l.x, l.y, f.x), f.y);
         }
         float lampTileVisibility(int lamp, vec3 toLamp, float d, vec3 n)
         {
             vec4 t = texelFetch(uLightData, ivec2(4, lamp), 0);
             int side = int(abs(t.w));
-            if (side < 1) return 1.0;
+            if (side < 1) return t.w < 0.0 ? 0.0 : 1.0;
             vec4 m = texelFetch(uLightData, ivec2(5, lamp), 0);
             float reach = texelFetch(uLightData, ivec2(0, lamp), 0).w, radius = m.x;
             vec3 l = toLamp / max(d, 1e-4);
@@ -97,60 +96,59 @@ static class LampShaders
             float slopeStep = texelPerDepth * slope, invReach = 1.0 / reach, dInv = d * invReach, marginInv = margin * invReach;
             int place = int(t.z), row = place / 128;
             ivec2 corner = ivec2(place - row * 128, row) * LAMP_TILE_UNIT;
+            vec2 invAtlas = 1.0 / vec2(textureSize(uLampTiles, 0));
             vec2 st = uv * float(side);
             #if defined(LAMP_SKIN) || defined(LAMP_TILE_CHEAP)
             // A character's skin, a hit of the traced light: one filtered lookup. Small, busy surfaces that overlap by the dozen, a light blurred anyway.
-            return lampTileLit(corner, side, st, (d - margin - 2.0) * invReach);
+            return lampTileLit(corner, side, st, (d - margin - 2.0) * invReach, invAtlas);
             #endif
 
             // Is anything in the way of any part of the lamp, and how far off it: the region a blocker near the lamp can cover, read by a spiral.
             float search = clamp(radius / (texelPerDepth * max(0.1 * d, 15.0)), 1.5, 48.0);
-            // The count is a constant on purpose: with one that follows the search's size (fewer lookups for a far lamp's coarse tile) the spiral's
-            // cosines and sines are no longer folded at compile time, and every lit fragment paid 0.75 ms more a frame in a town.
+            // Constant tap count so the spiral's cosines and sines fold at compile time (variable count paid 0.75 ms more a frame in a town).
             float sum = 0.0, held = 0.0;
-            for (int k = 0; k < 48; k++)
+            for (int k = 0; k < 24; k++)
             {
-                float a = float(k) * 2.39996323, r = sqrt((float(k) + 0.5) / 48.0) * search;
+                float a = float(k) * 2.39996323, r = sqrt((float(k) + 0.5) / 24.0) * search;
                 vec2 p = st + vec2(cos(a), sin(a)) * r;
                 float v = lampTileAt(corner, side, ivec2(floor(p)));
-                if (v < 0.9999 && v < dInv / (1.0 + r * slopeStep) - marginInv) { sum += v; held += 1.0; }
+                if (v < 0.9999 && v < max(dInv / (1.0 + min(r * slopeStep, 0.25)) - marginInv, 0.0)) { sum += v; held += 1.0; }
             }
             if (held < 0.5) return 1.0;
             float blocker = sum / held * reach;
-            float spread = clamp(radius * max(d - blocker, 0.0) / max(blocker, 1.0) / texel, 1.5, 64.0);
-            // Every lookup of the search blocked, and the penumbra no wider than the search: the lamp's whole disc is hidden. The filter would read 16 to
-            // 256 more texels to say so, for every fragment in a building's shadow.
-            if (held > 47.5 && spread <= search) return 0.0;
+            // A blocker grazing the lamp source (e.g. a carried lantern brushing a pillar) cannot widen the PCSS spiral across solid walls or past a
+            // small fraction of a coarse octahedral tile.
+            float maxSpread = min(64.0, min(max(search * 1.5, 6.0), float(side) * 0.05));
+            float spread = clamp(radius * max(d - blocker, 0.0) / max(blocker, max(radius * 4.0, 6.0)) / texel, 1.5, maxSpread);
+            // Every lookup of the search blocked, and the penumbra no wider than the search: the lamp's whole disc is hidden.
+            if (held > 23.5 && spread <= search) return 0.0;
 
-            // The filter: a fixed spiral of lookups over the penumbra, more for a wide one.
+            // The filter: a fixed Vogel spiral of hardware textureGather bilinear lookups over the penumbra, more for a wide one.
             float lit = 0.0;
             if (spread < 2.5)
             {
-                // A narrow edge: a 12-tap Vogel spiral keeps close-up diagonal edges smooth without sawtooth steps (constant count so trig folds).
-                for (int k = 0; k < 12; k++)
+                for (int k = 0; k < 8; k++)
                 {
-                    float a = float(k) * 2.39996323, r = sqrt((float(k) + 0.5) / 12.0) * spread;
-                    lit += lampTileLit(corner, side, st + vec2(cos(a), sin(a)) * r, dInv / (1.0 + r * slopeStep) - marginInv);
+                    float a = float(k) * 2.39996323, r = sqrt((float(k) + 0.5) / 8.0) * spread;
+                    lit += lampTileLit(corner, side, st + vec2(cos(a), sin(a)) * r, max(dInv / (1.0 + min(r * slopeStep, 0.25)) - marginInv, 0.0), invAtlas);
                 }
-                return lit / 12.0;
+                return lit / 8.0;
             }
-            // A wide one: a spiral of filtered lookups (a single texel per lookup steps along the texels' grid, in plates at a close view).
-            // Two loops of constant counts, not one whose count follows the spread: the spiral's cosines and sines fold at compile time only then.
             if (spread > 8.0)
             {
-                for (int k = 0; k < 64; k++)
+                for (int k = 0; k < 32; k++)
                 {
-                    float a = float(k) * 2.39996323, r = sqrt((float(k) + 0.5) / 64.0) * spread;
-                    lit += lampTileLit(corner, side, st + vec2(cos(a), sin(a)) * r, dInv / (1.0 + r * slopeStep) - marginInv);
+                    float a = float(k) * 2.39996323, r = sqrt((float(k) + 0.5) / 32.0) * spread;
+                    lit += lampTileLit(corner, side, st + vec2(cos(a), sin(a)) * r, max(dInv / (1.0 + min(r * slopeStep, 0.25)) - marginInv, 0.0), invAtlas);
                 }
-                return lit / 64.0;
+                return lit / 32.0;
             }
-            for (int k = 0; k < 32; k++)
+            for (int k = 0; k < 16; k++)
             {
-                float a = float(k) * 2.39996323, r = sqrt((float(k) + 0.5) / 32.0) * spread;
-                lit += lampTileLit(corner, side, st + vec2(cos(a), sin(a)) * r, dInv / (1.0 + r * slopeStep) - marginInv);
+                float a = float(k) * 2.39996323, r = sqrt((float(k) + 0.5) / 16.0) * spread;
+                lit += lampTileLit(corner, side, st + vec2(cos(a), sin(a)) * r, max(dInv / (1.0 + min(r * slopeStep, 0.25)) - marginInv, 0.0), invAtlas);
             }
-            return lit / 32.0;
+            return lit / 16.0;
         }
 
         """;

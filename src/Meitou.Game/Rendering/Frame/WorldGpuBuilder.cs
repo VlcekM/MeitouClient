@@ -330,7 +330,13 @@ static class WorldGpuBuilder
     /// </summary>
     static void CreateLamps(GpuBuild b, WorldGpu gpu)
     {
-        if (b.Scene.Database is not { } lampDb || b.Scene.Heightmap is not { } lampMap) return;
+        if (b.Scene.Database is not { } lampDb) return;
+        if (b.Scene.Heightmap is not { } lampMap)
+        {
+            if (b.Scene.Objects is not null)
+                gpu.Lamps = new WorldLamps(b.Context, static () => []) { InteriorAllDay = b.Options.InteriorLamps };
+            return;
+        }
         var levels = LaidLevels(lampDb, b.Install);
 
         gpu.Lamps = new WorldLamps(b.Context, () => WorldLights.ForWorld(lampDb, levels.Value.Levels, lampMap.HeightAt, levels.Value.Layouts))

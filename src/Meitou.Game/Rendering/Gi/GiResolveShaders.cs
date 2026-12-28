@@ -1,10 +1,61 @@
 using System.Globalization;
+using System.Numerics;
+using System.Runtime.InteropServices;
 using System.Text.RegularExpressions;
 using Meitou.Data.World;
 using Meitou.Game.Rendering.Frame;
 using Meitou.Game.Rendering.Sky;
 
 namespace Meitou.Game.Rendering.Gi;
+
+/// <summary>
+/// Per-pass uniform block for <see cref="GiResolveShaders.Denoise"/> (precomputed camera ray basis and à-trous step).
+/// </summary>
+[StructLayout(LayoutKind.Sequential)]
+readonly struct GiDenoiseParams
+{
+    /// <summary>
+    /// Camera ray direction at pixel (0, 0) in <c>xyz</c> and low-target divisor in <c>w</c>.
+    /// </summary>
+    public readonly Vector4 Ray0;
+
+    /// <summary>
+    /// Camera ray step per +X full-resolution pixel in <c>xyz</c> and signed à-trous stride in <c>w</c> (positive: <c>+</c>, negative: <c>x</c>).
+    /// </summary>
+    public readonly Vector4 RayDX;
+
+    /// <summary>
+    /// Camera ray step per +Y full-resolution pixel in <c>xyz</c>.
+    /// </summary>
+    public readonly Vector4 RayDY;
+
+    /// <summary>
+    /// Low-target dimensions in <c>xy</c> and full render dimensions in <c>zw</c>.
+    /// </summary>
+    public readonly Vector4 Sizes;
+
+    /// <summary>
+    /// Creates a parameter block for <see cref="GiResolveShaders.Denoise"/>.
+    /// </summary>
+    GiDenoiseParams(Vector4 ray0, Vector4 rayDX, Vector4 rayDY, Vector4 sizes) =>
+        (Ray0, RayDX, RayDY, Sizes) = (ray0, rayDX, rayDY, sizes);
+
+    /// <summary>
+    /// Builds the precomputed ray basis for the given camera axes, tangents, sizes and stride (<paramref name="flipY"/> true for top-down Metal).
+    /// </summary>
+    public static GiDenoiseParams For(Vector3 right, Vector3 up, Vector3 back, Vector2 tan, int fullW, int fullH, int lowW, int lowH, int divisor,
+        float step, bool flipY = false)
+    {
+        float ndcX0 = 1f / fullW - 1f, ndcXStep = 2f / fullW;
+        float ndcY0 = flipY ? 1f - 1f / fullH : 1f / fullH - 1f;
+        float ndcYStep = flipY ? -2f / fullH : 2f / fullH;
+        Vector3 ray0 = right * (ndcX0 * tan.X) + up * (ndcY0 * tan.Y) - back;
+        Vector3 rayDX = right * (ndcXStep * tan.X);
+        Vector3 rayDY = up * (ndcYStep * tan.Y);
+        return new GiDenoiseParams(new Vector4(ray0, divisor), new Vector4(rayDX, step), new Vector4(rayDY, 0f),
+            new Vector4(lowW, lowH, fullW, fullH));
+    }
+}
 
 /// <summary>
 /// The GI resolve (docs/render-gi.md "Resolve"): the probes read once per pixel of a lower-resolution target after the scene instead of in every
@@ -162,6 +213,7 @@ static partial class GiResolveShaders
         in vec2 vUv;
         layout(location = 0) out vec4 fragColour;
         layout(location = 1) out vec4 fragSky;
+        layout(location = 2) out vec4 fragNormal;
         uniform usampler2D uAlbedo;
         uniform float uDiv;
 
@@ -169,18 +221,20 @@ static partial class GiResolveShaders
         {
             ivec2 base = ivec2(floor(gl_FragCoord.xy)) * int(uDiv);
             ivec2 px = ivec2(-1);
+            int pickedK = 0;
             uvec4 surface = uvec4(0u);
             for (int k = 0; k < 4 && px.x < 0; k++)
             {
                 ivec2 q = min(base + ivec2(k & 1, k >> 1) * (int(uDiv) - 1), ivec2(uFullSize) - 1);
                 uvec4 s = texelFetch(uAlbedo, q, 0);
-                if ((s.w & 256u) != 0u) { px = q; surface = s; }
+                if ((s.w & 256u) != 0u) { px = q; pickedK = k; surface = s; }
             }
             float z = px.x < 0 ? 0.0 : depthAt(px);
             if (z <= 0.0)
             {
                 fragColour = vec4(0.0);
                 fragSky = vec4(0.0);
+                fragNormal = vec4(0.5, 0.5, 0.5, 0.0);
                 return;
             }
             vec3 p = positionAt(px, z);
@@ -207,6 +261,7 @@ static partial class GiResolveShaders
             vec3 light = gi.rgb * share + atmoFarBounce(p, atmoAmbientMapAt(p).a, n.y) * unprobed;
             fragColour = vec4(light * transmittance, interior ? -z : z);
             fragSky = vec4(-(share + unprobed * (1.0 - giFarHemisphere(n.y))) * transmittance, interior ? -z : z);
+            fragNormal = vec4(n * 0.5 + 0.5, float(pickedK) / 3.0);
         }
         """;
 
@@ -312,15 +367,120 @@ static partial class GiResolveShaders
         """;
 
     /// <summary>
+    /// Edge-preserving alternating 5-tap (<c>+</c> / <c>x</c>) à-trous compute filter over the low GI resolve target (<c>uLow</c>): removes
+    /// cell-to-cell radiance cache variance along coplanar surfaces while stopping strictly on interior/exterior boundaries, normal discontinuities
+    /// (90° corners) and geometric plane-distance steps. Positive <c>rayDX.w</c> samples cardinal <c>+</c> pairs; negative <c>rayDX.w</c> samples
+    /// diagonal <c>x</c> pairs, cutting tap count in half while rotating 45° each octave. Opposite offsets at wide strides are paired with
+    /// <c>min(wPos, wNeg)</c> plus a tight luminance-guarded fallback so one-sided taps near silhouettes and corners never bias gradients or echo edges.
+    /// </summary>
+    public static readonly string Denoise = """
+        #version 460
+        layout(local_size_x = 8, local_size_y = 8) in;
+        layout(set = 0, binding = 0) uniform sampler2D uLow;
+        layout(set = 0, binding = 1) uniform sampler2D uLowNormal;
+        layout(set = 0, binding = 2, rgba16f) uniform writeonly image2D uDst;
+        layout(set = 0, binding = 3, std140) uniform Params
+        {
+            vec4 ray0;      // xyz ray at pixel (0,0), w divisor
+            vec4 rayDX;     // xyz ray step per +x pixel, w signed step (+ cardinal, - diagonal)
+            vec4 rayDY;     // xyz ray step per +y pixel
+            vec4 sizes;     // xy lowSize, zw fullSize
+        };
+
+        vec3 lowNormal(ivec2 coord, out ivec2 px)
+        {
+            vec4 g = texelFetch(uLowNormal, coord, 0);
+            int k = int(g.a * 3.0 + 0.5);
+            int div = int(ray0.w);
+            px = min(coord * div + ivec2(k & 1, k >> 1) * (div - 1), ivec2(sizes.zw) - 1);
+            return g.xyz * 2.0 - 1.0;
+        }
+
+        float sampleTap(ivec2 q, ivec2 maxCoord, bool interior, vec3 n0, float nr0, float nrX, float nrY, float np0, float invPlaneScale,
+            float centerLuma, out vec3 rgb, out float luma)
+        {
+            rgb = vec3(0.0);
+            luma = 0.0;
+            if (q.x < 0 || q.y < 0 || q.x > maxCoord.x || q.y > maxCoord.y) return 0.0;
+            vec4 t = texelFetch(uLow, q, 0);
+            if (t.a == 0.0 || (t.a < 0.0) != interior) return 0.0;
+            ivec2 px1;
+            vec3 n1 = lowNormal(q, px1);
+            float nd = max(dot(n0, n1), 0.0);
+            if (nd < 0.85) return 0.0;
+            float plane = abs((nr0 + float(px1.x) * nrX + float(px1.y) * nrY) * abs(t.a) - np0);
+            float n2 = nd * nd, n4 = n2 * n2, n8 = n4 * n4, n16 = n8 * n8;
+            luma = dot(t.rgb, vec3(0.2126, 0.7152, 0.0722));
+            float wLuma = exp2(-abs(luma - centerLuma) * 1.44269504 / max(0.90 * max(centerLuma, luma), 0.12));
+            rgb = t.rgb;
+            return exp2(-plane * invPlaneScale) * (n16 * n16) * wLuma;
+        }
+
+        void addPair(ivec2 coord, ivec2 d, ivec2 maxCoord, bool interior, vec3 n0, float nr0, float nrX, float nrY, float np0, float invPlaneScale,
+            float centerLuma, bool symmetric, inout vec3 sum, inout float total)
+        {
+            vec3 rgbPos, rgbNeg;
+            float lumaPos, lumaNeg;
+            float wPos = sampleTap(coord + d, maxCoord, interior, n0, nr0, nrX, nrY, np0, invPlaneScale, centerLuma, rgbPos, lumaPos);
+            float wNeg = sampleTap(coord - d, maxCoord, interior, n0, nr0, nrX, nrY, np0, invPlaneScale, centerLuma, rgbNeg, lumaNeg);
+            if (symmetric)
+            {
+                float wSym = min(wPos, wNeg);
+                float gPos = exp2(-abs(lumaPos - centerLuma) * 1.44269504 / max(0.20 * max(centerLuma, lumaPos), 0.04));
+                float gNeg = exp2(-abs(lumaNeg - centerLuma) * 1.44269504 / max(0.20 * max(centerLuma, lumaNeg), 0.04));
+                float wp = (wSym + (wPos - wSym) * 0.35 * gPos) * 0.1666667;
+                float wn = (wSym + (wNeg - wSym) * 0.35 * gNeg) * 0.1666667;
+                sum += rgbPos * wp + rgbNeg * wn;
+                total += wp + wn;
+            }
+            else
+            {
+                float wp = wPos * 0.1666667, wn = wNeg * 0.1666667;
+                sum += rgbPos * wp + rgbNeg * wn;
+                total += wp + wn;
+            }
+        }
+
+        void main()
+        {
+            ivec2 coord = ivec2(gl_GlobalInvocationID.xy);
+            ivec2 lowSize = ivec2(sizes.xy);
+            if (coord.x >= lowSize.x || coord.y >= lowSize.y) return;
+            vec4 center = texelFetch(uLow, coord, 0);
+            if (center.a == 0.0) { imageStore(uDst, coord, vec4(0.0)); return; }
+            bool interior = center.a < 0.0;
+            float z0 = abs(center.a);
+            ivec2 px0;
+            vec3 n0 = lowNormal(coord, px0);
+            float nr0 = dot(n0, ray0.xyz), nrX = dot(n0, rayDX.xyz), nrY = dot(n0, rayDY.xyz);
+            float np0 = (nr0 + float(px0.x) * nrX + float(px0.y) * nrY) * z0;
+            float invPlaneScale = 1.44269504 / max(0.012 * z0, 0.35);
+            float centerLuma = dot(center.rgb, vec3(0.2126, 0.7152, 0.0722));
+            float stepSigned = rayDX.w;
+            bool diag = stepSigned < 0.0;
+            int stepPx = int(abs(stepSigned));
+            bool symmetric = abs(stepSigned) > 2.5;
+            ivec2 maxCoord = lowSize - 1;
+            vec3 sum = center.rgb * 0.3333333;
+            float total = 0.3333333;
+            ivec2 d0 = diag ? ivec2(stepPx, stepPx) : ivec2(stepPx, 0);
+            ivec2 d1 = diag ? ivec2(stepPx, -stepPx) : ivec2(0, stepPx);
+            addPair(coord, d0, maxCoord, interior, n0, nr0, nrX, nrY, np0, invPlaneScale, centerLuma, symmetric, sum, total);
+            addPair(coord, d1, maxCoord, interior, n0, nr0, nrX, nrY, np0, invPlaneScale, centerLuma, symmetric, sum, total);
+            imageStore(uDst, coord, vec4(sum / total, center.a));
+        }
+        """;
+
+    /// <summary>
     /// The resolve over the scene (blend one, one; red, green and blue): per pixel that takes the probes, its four nearest low texels with their
-    /// bilinear weights divided by how far each one's depth is from this pixel's (relative): the probes' light, less the share of this pixel's own
-    /// sky ambient (as the lit fragment had it: its normal) that the probes replace, times the albedo.
+    /// bilinear weights weighted by depth and surface normal agreement (preventing half-res bleed across 90° corners): the probes' light, less the
+    /// share of this pixel's own sky ambient (as the lit fragment had it: its normal) that the probes replace, times the albedo.
     /// </summary>
     public static readonly string Apply = "#version 330 core\n" + AtmosphereShaders.Functions + Reconstruct + $$"""
         in vec2 vUv;
         out vec4 fragColour;
         uniform usampler2D uAlbedo;
-        uniform sampler2D uLow, uLowSky;
+        uniform sampler2D uLow, uLowSky, uLowNormal;
         uniform vec2 uLowSize;
         uniform float uDiv;
 
@@ -331,12 +491,53 @@ static partial class GiResolveShaders
             if ((surface.w & 256u) == 0u) discard;
             float z = depthAt(px);
             if (z <= 0.0) discard;
+            vec3 n = giOctDir(vec2(surface.xy) / 65535.0 * 2.0 - 1.0);
 
-        {{UpsamplePair}}
+            vec2 f = (vec2(px) + 0.5) / uDiv - 0.5;
+            ivec2 i0 = ivec2(floor(f));
+            vec2 w = f - vec2(i0);
+            vec3 add = vec3(0.0), kept = vec3(0.0), nearestAdd = vec3(0.0), nearestKept = vec3(0.0);
+            float total = 0.0, best = 1e9;
+            for (int k = 0; k < 4; k++)
+            {
+                ivec2 o = ivec2(k & 1, k >> 1);
+                ivec2 at = clamp(i0 + o, ivec2(0), ivec2(uLowSize) - 1);
+                vec4 t = texelFetch(uLow, at, 0);
+                if (t.a == 0.0 || (t.a < 0.0) != ((surface.w & 512u) != 0u)) continue;
+                vec3 s = texelFetch(uLowSky, at, 0).rgb;
+                float rel = abs(abs(t.a) - z) / z;
+                vec3 nTap = texelFetch(uLowNormal, at, 0).xyz * 2.0 - 1.0;
+                float nd = dot(n, nTap);
+                float nw = smoothstep(0.25, 0.70, nd);
+                float weight = (o.x == 1 ? w.x : 1.0 - w.x) * (o.y == 1 ? w.y : 1.0 - w.y) * nw / (rel + 0.01);
+                add += t.rgb * weight;
+                kept += s * weight;
+                total += weight;
+                float score = rel + (1.0 - max(nd, 0.0)) * 2.0;
+                if (score < best) { best = score; nearestAdd = t.rgb; nearestKept = s; }
+            }
+            if (total <= 1e-6 && best > 1.0)
+            {
+                // Thin edges between interior and exterior geometry can fall between low-res rows so all four bilinear taps face 90 deg away;
+                // search the 3x3 ring around i0 for a same-class, normal-aligned texel before falling back to a perpendicular face.
+                ivec2 center = clamp(ivec2(floor(f + 0.5)), ivec2(0), ivec2(uLowSize) - 1);
+                for (int dy = -1; dy <= 1; dy++)
+                    for (int dx = -1; dx <= 1; dx++)
+                    {
+                        ivec2 at = clamp(center + ivec2(dx, dy), ivec2(0), ivec2(uLowSize) - 1);
+                        vec4 t = texelFetch(uLow, at, 0);
+                        if (t.a == 0.0 || (t.a < 0.0) != ((surface.w & 512u) != 0u)) continue;
+                        float nd = dot(n, texelFetch(uLowNormal, at, 0).xyz * 2.0 - 1.0);
+                        if (nd < 0.70) continue;
+                        float rel = abs(abs(t.a) - z) / z;
+                        float score = rel + (1.0 - nd) * 2.0;
+                        if (score < best) { best = score; nearestAdd = t.rgb; nearestKept = texelFetch(uLowSky, at, 0).rgb; }
+                    }
+            }
+            if (total > 1e-6) { add /= total; kept /= total; } else { add = nearestAdd; kept = nearestKept; }
 
             if (total <= 1e-6 && best >= 1e9) discard;
             vec3 albedo = vec3(float(surface.z & 255u), float((surface.z >> 8) & 255u), float(surface.w & 255u)) / 255.0;
-            vec3 n = giOctDir(vec2(surface.xy) / 65535.0 * 2.0 - 1.0);
             vec3 sky = atmoIrradiance(n) * {{F(1 - KenshiLighting.DielectricSpecular)}} * atmoAmbientMapAt(positionAt(px, z)).rgb * uAtmoLight.w;
             fragColour = vec4(albedo * albedo * (add + sky * kept), 0.0);
         }

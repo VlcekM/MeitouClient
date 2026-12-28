@@ -529,7 +529,7 @@ internal sealed unsafe class GiProbes : IDisposable
     }
 
     /// <summary>
-    /// Tracks sudden sun/sky jumps and fast time acceleration across frames for <see cref="GiProbes"/> and <c>MetalProbeGi</c>: adapts probe
+    /// Tracks sudden sun/sky/lamp jumps and fast time acceleration across frames for <see cref="GiProbes"/> and <c>MetalProbeGi</c>: adapts probe
     /// per-update hysteresis, wakes sleeping/far probes during fast transitions, and signals when the radiance cache should drop stale history.
     /// </summary>
     internal struct LightingTracker
@@ -550,11 +550,13 @@ internal sealed unsafe class GiProbes : IDisposable
         int _fastFrames, _probeResetFrames;
 
         /// <summary>
-        /// Advances tracking for this frame's <paramref name="sunLight"/> and <paramref name="lightDir"/> (w = ambient environment factor),
-        /// returning the per-update probe hysteresis and setting <paramref name="fast"/> (probes wake at full cadence and radiance cache traces every
-        /// frame) and <paramref name="resetCache"/> (radiance cache drops stale cells on the jump frame and again once a full probe round completes).
+        /// Advances tracking for this frame's <paramref name="sunLight"/>, <paramref name="lightDir"/> (w = ambient environment factor) and optional
+        /// <paramref name="lampsChanged"/> signal, returning the per-update probe hysteresis and setting <paramref name="fast"/> (probes wake at full
+        /// cadence and radiance cache traces every frame) and <paramref name="resetCache"/> (radiance cache drops stale cells on the jump frame and
+        /// again once a full probe round completes).
         /// </summary>
-        public float Step(float baseHysteresis, int phases, Vector3 sunLight, Vector4 lightDir, out bool fast, out bool resetCache)
+        public float Step(float baseHysteresis, int phases, Vector3 sunLight, Vector4 lightDir, out bool fast, out bool resetCache,
+            bool lampsChanged = false)
         {
             var dir = new Vector3(lightDir.X, lightDir.Y, lightDir.Z);
             float env = lightDir.W;
@@ -566,7 +568,7 @@ internal sealed unsafe class GiProbes : IDisposable
             float envStep = had ? MathF.Abs(env - _lastEnv) / envScale : 0f;
             (_lastSun, _lastDir, _lastEnv) = (sunLight, dir, env);
 
-            bool jump = sunStep > 0.05f || dirStep > 0.002f || envStep > 0.05f;
+            bool jump = sunStep > 0.05f || dirStep > 0.002f || envStep > 0.05f || lampsChanged;
             int totalFast = Math.Max(phases * 4, GiCache.Ring + phases);
             if (jump)
             {
@@ -690,7 +692,8 @@ internal sealed unsafe class GiProbes : IDisposable
         var g = _ctx.Globals;
         var sunLight = Read<Vector3>(g, "uAtmoSunLight");
         var lightDir = Read<Vector4>(g, "uAtmoLight");
-        float updateHysteresis = _lighting.Step(Hysteresis, phases, sunLight, lightDir, out bool fast, out bool resetCache);
+        float updateHysteresis = _lighting.Step(Hysteresis, phases, sunLight, lightDir, out bool fast, out bool resetCache,
+            lamps?.LightingChanged ?? false);
         (LightingFast, ResetCache) = (fast, resetCache);
 
         bool moved = PlaceGrids(eye, heights, interiorFocus);

@@ -399,6 +399,7 @@ static class Program
                 + "(--battle-map sandbox is its flat floor).");
             return 2;
         }
+        if (game.GraphicsStudio is not null) return RunGraphicsStudio(install, game, rest, world, config, splash);
         if (game.Sandbox > 0 || game.Battle is not null && game.BattleFlat) return RunFlatSandbox(install, game, world, config, splash);
         if (game.TerrainSandbox is { } field && PlaceTerrainSandbox(game, field, rest, world) is { } terrainExit) return terrainExit;
         if (game.Duel && PlaceDuel(game, rest, world) is { } duelExit) return duelExit;
@@ -478,6 +479,39 @@ static class Program
         }
 
         return 1;
+    }
+
+    /// <summary>
+    /// Isolated Cornell Box GI and PBR test studio (<c>--graphics-studio</c>): an empty flat world with real objects, lamps, DDGI room probes,
+    /// hybrid GI and post-processing; runs the game and returns its exit code.
+    /// </summary>
+    static int RunGraphicsStudio(GameInstall install, GameOptions game, string[] rest, WorldOptions world, UserConfig config, SplashWindow? splash)
+    {
+        var dataPhase = new ModDataPhase(install, includeServerOnly: true, pluginsDirectory: game.EffectivePluginsDir());
+        var db = dataPhase.LoadData();
+        game.NoPopulation = true;
+        (world.NoTextures, world.NoObjects, world.NoFoliage, world.NoWater, world.NoFogFeatures,
+            world.WaterReflection, world.DistantZones) = (false, false, true, true, true, 0, 0);
+        world.NoParticles = true;
+        world.Clouds ??= 0;
+        world.Weather ??= "Default";
+        if (!rest.Contains("--time")) world.Hour = 0;   // midnight with planetshine off so 100% of Cornell Box light comes from studio lamps + GI
+        world.Planetshine = false;
+        world.NightAir = false;
+        world.InteriorGi = true;
+        world.InteriorLamps = true;
+        world.Post.LampShadows = true;
+        world.Post.GiHybrid = true;
+        world.Post.Ssr = true;
+        bool stress = game.GraphicsStudio == "stress";
+        world.Distance ??= stress ? Scenarios.GraphicsStudio.StressCameraDistance : Scenarios.GraphicsStudio.CameraDistance;
+        world.Pitch ??= 1f;
+        world.Yaw ??= 0f;
+        using var flat = WorldFrame.LoadFlat(world, db);
+        float studioTargetY = stress ? Scenarios.GraphicsStudio.StressCameraTargetY : Scenarios.GraphicsStudio.CameraTargetY;
+        flat.Focus = new Vector3(0, flat.FlatHeight + Scenarios.GraphicsStudio.FloorLift + studioTargetY, 0);
+        flat.Objects = Rendering.Objects.WorldObjects.Stage(install, db, []);
+        return RunGame(new GameHost(install, flat, new AssetLocator(install), world, game, config, null) { Splash = splash, DataPhase = dataPhase });
     }
 
     /// <summary>

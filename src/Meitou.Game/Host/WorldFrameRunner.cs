@@ -114,6 +114,7 @@ sealed class WorldFrameRunner(GameHost host)
         SyncAutoSlowshift();
         FeedFrameClocks();
         UpdateFrameEffects(aspect);
+        Scenarios.GraphicsStudio.UpdateFrame(host);
         host.FactionDyePreview.SyncFrame();
         host.CustomStartPreview.SyncFrame();
     }

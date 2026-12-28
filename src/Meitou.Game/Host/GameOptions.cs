@@ -906,6 +906,15 @@ sealed class GameOptions
     /// </summary>
     public bool SandboxAnimals;
     /// <summary>
+    /// <c>--graphics-studio [cornell|dynamic|stress]</c>: launches the isolated Cornell Box GI, dynamic GI and multi-room stress test studio.
+    /// </summary>
+    public string? GraphicsStudio;
+    /// <summary>
+    /// <c>--studio-time &lt;seconds&gt;</c>: locks or targets a specific animation time in <c>--graphics-studio dynamic</c> or <c>stress</c>
+    /// (null: live clock, or multi-phase capture under <c>--screenshot</c>).
+    /// </summary>
+    public double? StudioTime;
+    /// <summary>
     /// <c>--terrain-sandbox [x,z]</c>: the empty world round a flat spot whose ground is a field of tiles, one per ground texture
     /// (GroundRelief.FieldCentre).
     /// </summary>
@@ -1215,6 +1224,9 @@ sealed class GameOptions
           --sandbox-mode <list>      the sandbox hero's start, comma-separated: walk, run or free, a fixed speed in u/s, patrol (the 400-unit patrol), fight (the G key, with --sandbox 2), e.g. run,patrol (with --move-to or --screenshot)
           --sandbox-animals          the sandbox adds one animal of every race the ANIMAL_CHARACTER records use (the first record of each), in the rings; the log lists them
           --sandbox-races            the sandbox adds one character of every person race (the first CHARACTER record listing only that race) in rings round the pair, whatever n is; the log lists them
+          --pbr-masks                enable 4-channel PBR mask mode globally (R metal, G emissive, B wildcard, A AO)
+          --graphics-studio [mode]   isolated Cornell Box GI and PBR graphics test studio: cornell (default), dynamic, stress (12 duplicated rooms),
+                                     pbr (calibration spheres), or asset (with --studio-mesh, --studio-diffuse, --studio-normal, --studio-mask, --studio-compare)
           --terrain-sandbox [cliffs] [x,z]  the empty world round a flat spot (default the flattest found) whose ground is a field of 200-unit tiles, one per ground texture
                                      (cliffs: 100-unit tiles of every cliff texture on a 45-degree face),
                                      drawn with the whole ground relief (Tab sliders live); the tile under the camera is named at the top left
@@ -2619,6 +2631,15 @@ sealed class GameOptions
                 break;
             case "--sandbox-animals":
                 g.SandboxAnimals = true;
+                break;
+            case "--graphics-studio":
+                g.GraphicsStudio = "cornell";
+                if (i + 1 < args.Length && args[i + 1] is "cornell" or "dynamic" or "stress")
+                    g.GraphicsStudio = args[++i];
+                break;
+            case "--studio-time":
+                if (double.TryParse(Next(), NumberStyles.Float, CultureInfo.InvariantCulture, out double studioSec))
+                    g.StudioTime = studioSec;
                 break;
             case "--terrain-sandbox":
                 g.TerrainSandbox = TerrainSandboxSpot;

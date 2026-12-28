@@ -199,12 +199,26 @@ sealed class ScreenshotScenes(GameHost host)
             Use: TextureUse.ColourTarget | TextureUse.TransferSrc | TextureUse.Sampled, Name: "offscreen picture"));
         host.Gpu.Post!.Target = target;
         host.Gpu.Post.InstantAdaptation = true;
-        // a temporal upscaler converges first
-        for (int i = 0; i < host.Gpu.Post.WarmupFrames; i++)
+        // A temporal upscaler converges first; the graphics studio also runs enough frames for DDGI room probes and hybrid GI to settle.
+        bool animatedStudio = host.GameOptions.GraphicsStudio is "dynamic" or "stress";
+        if (animatedStudio && host.GameOptions.StudioTime is null)
         {
+            CaptureDynamicStudioSequence(display, context, target, w, h);
+            host.Player.DisposeUi();
+            host.TitleScreen.DisposeTitleScene();
+            host.Gpu.Dispose();
+            return 0;
+        }
+        int warmup = Math.Max(host.Gpu.Post.WarmupFrames, host.GameOptions.GraphicsStudio is not null ? 96 : 0);
+        double? dynamicTarget = animatedStudio ? host.GameOptions.StudioTime : null;
+        for (int i = 0; i < warmup; i++)
+        {
+            if (dynamicTarget is { } targetTime)
+                Scenarios.GraphicsStudio.OverrideTime = Math.Max(0.0, targetTime - (warmup - 1 - i) / 60.0);
             host.FrameRunner.DrawWorld(w, h);
             display.EndFrame();
         }
+        if (dynamicTarget is { } finalTime) Scenarios.GraphicsStudio.OverrideTime = finalTime;
 
         host.FrameRunner.DrawWorld(w, h);
         display.EndFrame();
@@ -243,6 +257,76 @@ sealed class ScreenshotScenes(GameHost host)
         host.TitleScreen.DisposeTitleScene();
         host.Gpu.Dispose();
         return 0;
+    }
+
+    /// <summary>
+    /// Runs the <c>--graphics-studio dynamic</c> scene continuously at 60 FPS and captures 4 key frames across moving geometry and sudden light
+    /// transitions (motion, 3 frames after sudden ceiling cut, settled after cut, and right after sudden cyan/magenta colour flip).
+    /// </summary>
+    void CaptureDynamicStudioSequence(VulkanDisplay display, GpuContext context, GpuTexture target, int w, int h)
+    {
+        string baseOut = host.WorldOptions.Screenshot!;
+        string dir = Path.GetDirectoryName(baseOut) ?? "";
+        string stem = Path.GetFileNameWithoutExtension(baseOut);
+        string ext = Path.GetExtension(baseOut);
+        const double dt = 1.0 / 60.0;
+
+        // When --scene-frames > 4 is passed, record a continuous 30 FPS frame sequence (2 × 60 FPS render steps per saved frame) for video analysis.
+        if (host.GameOptions.SceneFrames > 4)
+        {
+            int total = host.GameOptions.SceneFrames;
+            bool moveCamera = host.WorldOptions.OrbitStep != 0f;
+            for (int f = 0; f < total; f++)
+            {
+                for (int sub = 0; sub < 2; sub++)
+                {
+                    double stepTime = (f * 2 + sub) * dt;
+                    Scenarios.GraphicsStudio.OverrideTime = stepTime;
+                    if (moveCamera) Scenarios.GraphicsStudio.ApplyDynamicCamera(host, stepTime);
+                    host.FrameRunner.DrawWorld(w, h);
+                    display.EndFrame();
+                }
+                context.Finish();
+                string framePath = Path.Combine(dir, $"{stem}-{f:D4}{ext}");
+                FramebufferCapture.SavePng(context, target, framePath, w, h);
+            }
+            Console.WriteLine($"saved     {total} frames ({total / 30.0:0.0}s @ 30 FPS) to {Path.GetFullPath(dir)}");
+            Scenarios.GraphicsStudio.OverrideTime = null;
+            return;
+        }
+
+        (double Time, string Suffix, bool Primary)[] shots =
+        [
+            (2.90, "-01-motion", false),
+            (3.05, "-02-cut-3f", false),
+            (3.75, "-03-cut-settled", false),
+            (6.25, "-04-colorflip", true),
+        ];
+
+        double t = 0.0;
+        foreach (var (targetTime, suffix, primary) in shots)
+        {
+            while (t < targetTime - dt * 0.5)
+            {
+                t += dt;
+                Scenarios.GraphicsStudio.OverrideTime = t;
+                host.FrameRunner.DrawWorld(w, h);
+                display.EndFrame();
+            }
+            Scenarios.GraphicsStudio.OverrideTime = targetTime;
+            host.FrameRunner.DrawWorld(w, h);
+            display.EndFrame();
+            context.Finish();
+            string path = Path.Combine(dir, $"{stem}{suffix}{ext}");
+            FramebufferCapture.SavePng(context, target, path, w, h);
+            Console.WriteLine($"saved     {Path.GetFullPath(path)} (t={targetTime:0.00}s)");
+            if (primary)
+            {
+                FramebufferCapture.SavePng(context, target, baseOut, w, h);
+                Console.WriteLine($"saved     {Path.GetFullPath(baseOut)} (t={targetTime:0.00}s)");
+            }
+        }
+        Scenarios.GraphicsStudio.OverrideTime = null;
     }
 
     /// <summary>
@@ -305,7 +389,7 @@ sealed class ScreenshotScenes(GameHost host)
             if (host.GameOptions.TitlePreview) host.Player.Frontend.ShowTitle();
             else if (showPanel)
                 host.Player.ShowUiPanel(panelName is "hud-expanded" or "edited" ? null : panelName, panelName == "hud-expanded");
-            host.Player.Draw(overlay, w, h);
+            if (host.GameOptions.GraphicsStudio is null) host.Player.Draw(overlay, w, h);
             display.EndFrame();
             Thread.Sleep(5);
         }
@@ -317,7 +401,7 @@ sealed class ScreenshotScenes(GameHost host)
             if (host.GameOptions.TitlePreview) host.Player.Frontend.ShowTitle();
             else if (showPanel)
                 host.Player.ShowUiPanel(panelName is "hud-expanded" or "edited" ? null : panelName, panelName == "hud-expanded");
-            host.Player.Draw(overlay, w, h);
+            if (host.GameOptions.GraphicsStudio is null) host.Player.Draw(overlay, w, h);
             if (host.Sandbox.IsSandbox && !host.GameOptions.UiShowcase) host.Sandbox.DrawSandbox(overlay, w, h);
             if (host.Battle.IsBattle && !host.GameOptions.UiShowcase) host.Battle.DrawBattleCounter(overlay, w, h);
             PickCheck();
@@ -593,7 +677,7 @@ sealed class ScreenshotScenes(GameHost host)
                 host.CameraSync.UpdateView(w, h);
                 if (scene == "menu" && lead is not null && !host.Player.ContextMenuWindow.OpenSceneMenu(SceneMenus[f], lead.Position))
                     Console.WriteLine($"scene     menu {SceneMenus[f]}: none on screen");
-                host.Player.Draw(overlay, w, h);
+                if (host.GameOptions.GraphicsStudio is null) host.Player.Draw(overlay, w, h);
             }
             display.EndFrame();
             display.Context.Finish();
@@ -625,7 +709,7 @@ sealed class ScreenshotScenes(GameHost host)
                 host.FrameRunner.DrawWorld(w, h);
                 overlay.Target = target;
                 host.CameraSync.UpdateView(w, h);
-                host.Player.Draw(overlay, w, h);
+                if (host.GameOptions.GraphicsStudio is null) host.Player.Draw(overlay, w, h);
                 menu.Draw(w, h);
                 display.EndFrame();
                 Thread.Sleep(10);
@@ -699,7 +783,7 @@ sealed class ScreenshotScenes(GameHost host)
                 host.FrameRunner.DrawWorld(w, h);
                 overlay.Target = target;
                 host.CameraSync.UpdateView(w, h);
-                host.Player.Draw(overlay, w, h);
+                if (host.GameOptions.GraphicsStudio is null) host.Player.Draw(overlay, w, h);
                 menu.Draw(w, h);
                 display.EndFrame();
                 Thread.Sleep(10);

@@ -691,11 +691,16 @@ sealed unsafe class LampShadowPass : IDisposable
         EnsureLists(layout);
         EnsureSlices(w, h, half != 0);
         ulong listsSize = _lists.Size;
+        var targets = new PenumbraTargets(depth, surface, _sliceLost!, _sliceScratch!, _sliceFiltered!, w, h);
+        int round0Slices = Math.Min(layout.Slices, Math.Max(_layers.Count, 1));
         var cmd = (CommandList)_ctx.BeginNative("lamp shadows");
         cmd.BeginLabel("lamp shadows");
         cmd.Barrier(BarrierBatch.Full);
         Clear(cmd, sum, 0);
         Clear(cmd, light, 0);
+        Clear(cmd, targets.Raw, 0, -1, layers: round0Slices);
+        Clear(cmd, targets.Scratch, 0, -1, layers: round0Slices);
+        if (half != 0) Clear(cmd, targets.Filtered, 0, -1, layers: round0Slices);
         cmd.FillBuffer(_lists.Handle, 0, (ulong)layout.Rays * 4, 0);
         cmd.Barrier(BarrierBatch.Full);
 
@@ -704,7 +709,6 @@ sealed unsafe class LampShadowPass : IDisposable
         Classify(cmd, lamps, view, pyramid, layout);
         cmd.Barrier(BarrierBatch.Full);
 
-        var targets = new PenumbraTargets(depth, surface, _sliceLost!, _sliceScratch!, _sliceFiltered!, w, h);
         for (int round = 0; round < layout.Rounds; round++)
             TraceRound(cmd, scene, lamps, depth, surface, light, sum, targets, view, inverse, round, layout, listsSize, half != 0, sub);
 
@@ -798,12 +802,15 @@ sealed unsafe class LampShadowPass : IDisposable
 
         // Outside a lamp's cells its slice holds no receiver (green -1), not what the last round left there: the filter reads round a pixel, and
         // took another lamp's shadow in at a cell's edge (darker 64-pixel blocks beside a shadow). At half the size the result too: the light
-        // kernel reads the flags round a pixel, past its cell's edge. Only clear the slices actually used by this round.
-        int usedSlices = Math.Min(layout.Slices, Math.Max(_layers.Count - round * layout.Slices, 1));
-        Clear(cmd, targets.Raw, 0, -1, layers: usedSlices);
-        Clear(cmd, targets.Scratch, 0, -1, layers: usedSlices);
-        if (half) Clear(cmd, targets.Filtered, 0, -1, layers: usedSlices);
-        cmd.Barrier(BarrierBatch.Full);
+        // kernel reads the flags round a pixel, past its cell's edge. Round 0's slices were cleared alongside sum/light before Classify.
+        if (round > 0)
+        {
+            int usedSlices = Math.Min(layout.Slices, Math.Max(_layers.Count - round * layout.Slices, 1));
+            Clear(cmd, targets.Raw, 0, -1, layers: usedSlices);
+            Clear(cmd, targets.Scratch, 0, -1, layers: usedSlices);
+            if (half) Clear(cmd, targets.Filtered, 0, -1, layers: usedSlices);
+            cmd.Barrier(BarrierBatch.Full);
+        }
 
         // The rays over the round's list, the filter on their flags, then the lamps' light where the filtered flags are.
         var (raysProgram, raysPipeline) = half ? (_oneHalfProgram, _oneHalfPipeline) : (_oneProgram, _onePipeline);
@@ -965,16 +972,20 @@ sealed unsafe class LampShadowPass : IDisposable
     /// </summary>
     int GatherNearMovers(ref ClassifyParams parameters, WorldLight l, Vector3 eye)
     {
+        float source = MathF.Min(LampTiles.SourceRadius(l), 4f);
         int near = 0;
         foreach (var (centre, radius) in _movers)
         {
-            if (Vector3.Distance(centre, l.Position) > l.Radius + radius) continue;
+            float dist = Vector3.Distance(centre, l.Position);
+            if (dist > l.Radius + radius) continue;
 
+            float pad = dist < l.Radius ? source * (1f - dist / l.Radius) : 0f;
+            float padded = radius + pad;
             if (near < ClassifyMovers)
             {
                 var at = centre - eye;
                 int k = near * 4;
-                (parameters.Movers[k], parameters.Movers[k + 1], parameters.Movers[k + 2], parameters.Movers[k + 3]) = (at.X, at.Y, at.Z, radius);
+                (parameters.Movers[k], parameters.Movers[k + 1], parameters.Movers[k + 2], parameters.Movers[k + 3]) = (at.X, at.Y, at.Z, padded);
             }
 
             near++;
@@ -1011,15 +1022,22 @@ sealed unsafe class LampShadowPass : IDisposable
         // The movers' cells and the grass's are kept apart: the classification asks the movers only in theirs (the shadow boxes Cover finds) and the
         // grass only in its own; asked over the grass's whole reach, the movers' test kept 2.5 times the cells in a lit hall.
         uint[]? cells = null, grass = null;
+        float source = MathF.Min(LampTiles.SourceRadius(l), 4f);
         foreach (var (centre, radius) in _movers)
         {
-            // Cover's own first test, before its call: hundreds of lamps by a hundred movers.
+            // Cover's own first test, before its call: hundreds of lamps by a hundred movers. Pad close movers by the lamp's area-light
+            // source radius scaled by (1 - dist / reach) so close penumbra tails never clip against a 64x64 cell boundary without inflating
+            // distant town movers' masks.
             float reach = l.Radius + radius;
-            if (Vector3.DistanceSquared(centre, l.Position) > reach * reach) continue;
+            float distSq = Vector3.DistanceSquared(centre, l.Position);
+            if (distSq > reach * reach) continue;
+
+            float dist = MathF.Sqrt(distSq);
+            float padded = radius + (dist < l.Radius ? source * (1f - dist / l.Radius) : 0f);
 
             // Each mover apart: one whose shadow stays off the screen must not stretch the lamp's area across it.
             Vector4 own = new(float.MaxValue, float.MaxValue, float.MinValue, float.MinValue);
-            if (!Cover(l, centre, radius, view, toClip, ref own) || OffScreen(own, view.Size)) continue;
+            if (!Cover(l, centre, padded, view, toClip, ref own) || OffScreen(own, view.Size)) continue;
 
             box = new Vector4(MathF.Min(box.X, own.X), MathF.Min(box.Y, own.Y), MathF.Max(box.Z, own.Z), MathF.Max(box.W, own.W));
             MarkCells(cells ??= NextCells(), own, view.Size);

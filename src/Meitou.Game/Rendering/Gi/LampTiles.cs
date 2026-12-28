@@ -409,10 +409,20 @@ sealed unsafe class LampTiles : IDisposable
             && (!e.Ready || _frame - e.LastFilled >= (e.EyeDistance < NearRefillRange ? NearRefillFrames : FarRefillFrames)))
             _queue.Add(e);
 
-        if (!e.Ready) return default;
-
-        return new Vector2(Packed(e.X, e.Y), e.Oct ? -e.Size : e.Size);
+        return EntryTile(e);
     }
+
+    /// <summary>
+    /// The current atlas placement of <paramref name="l"/> after <see cref="Fill"/> (see <see cref="EntryTile"/>).
+    /// </summary>
+    public Vector2 TileOf(WorldLight l) => _entries.TryGetValue(l, out var e) ? EntryTile(e) : default;
+
+    /// <summary>
+    /// The atlas placement encoded for <c>uLightData</c>: positive/negative side when traced, <c>(0, -0.5)</c> when queued and still waiting for
+    /// its first fill (so <c>lampTileVisibility</c> holds it occluded instead of flashing unshadowed through walls), and <c>(0, 0)</c> past range.
+    /// </summary>
+    static Vector2 EntryTile(Entry e) =>
+        e.Ready ? new Vector2(Packed(e.X, e.Y), e.Oct ? -e.Size : e.Size) : e.Wanted > 0 ? new Vector2(0, -0.5f) : default;
 
     /// <summary>
     /// A carried lamp's tile: one of the slots traced whole this frame, first come (none past <see cref="MovingRange"/> or the slots).

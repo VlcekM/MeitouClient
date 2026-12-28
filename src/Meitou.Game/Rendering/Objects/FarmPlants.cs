@@ -80,7 +80,7 @@ sealed class FarmPlants(ObjectStreamer streamer)
             }
 
             inst.Centre = Vector3.Transform(gpu.Centre, t);
-            inst.Radius = gpu.Radius * new Vector3(t.M11, t.M12, t.M13).Length();
+            inst.Radius = gpu.Radius * LandmarkClass.Scale(t);
         }
     }
 

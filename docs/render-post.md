@@ -70,7 +70,7 @@ The Display page's "DLSS preset" (under Anti-aliasing/upscaling, shown only whil
 on Streamline, `FlagAutoExposure` on NGX, matching FSR's `EnableAutoExposure`). **Verified** (2026-12-10, RTX 4090, title screen, 2560×1440,
 DLSS 310 Preset K): passing Meitou's arithmetic-mean HDR exposure (`0.55 / adapted`, ~0.72 under a bright sky) under-exposed dark surfaces and
 made Preset K/J accumulate static 1-pixel white dots over 15–60 s (lower scales worsened it monotonically), while DLSS auto-exposure stayed clean
-over 60 s.
+over 60 s. **Observed** (RTX 4090, 1920×1080 DLAA, untextured smooth matte walls in `--graphics-studio cornell` / `dynamic`, both with GI on and `--faithful gi`): DLSS Preset K (and faintly Preset J) introduces an 8-pixel horizontal patch-boundary stripe pattern on low-contrast smooth gradients, while DLSS Presets L, M, E and F, TAA, FSR and native rendering show none.
 
 ## FSR 4
 
@@ -297,6 +297,7 @@ water plane fades out of the occlusion over the water's last 2 units along the r
 reversed on Vulkan, conventional on Metal; no shader hand-writes the mapping.
 SSAO: radius 6 units or 3 % of the distance, fade from 1600 to 6600 units, 8, 12 or 20 taps by the ambient occlusion quality (`PostOptions.SsaoTaps`,
 the same row as GTAO's, 12 at the default; the taps are a loop over the `uSsaoTaps` uniform, so one program serves all three, on Vulkan and Metal).
+Depth-rebuilt normals in SSAO and contact shadows orient toward the eye (`dot(n, -p) < 0`), not `+Z`: a wall parallel to the view axis has `n.z == 0`, so `n.z < 0` flipped the normal across Halton jitter phases and pulsed grazing wall creases every 8 render frames.
 `layer-merge`, `fog-half`, `shafts-half`, `layers-lean` combine shafts apply, placed fog and SSAO,
 using reduced targets plus depth-aware reconstruction/mask fallback. A texel that does not fit
 must use the full-resolution path. Over water it must fit by both distances, the plane's (where the shafts end)
@@ -621,7 +622,7 @@ and 3x3 tent ups `U_i = w_i L_i + tent(U_i+1)` into the 1/4 level. Weights for l
 0.41405, 0.21190, 0.10986, 0.10064, 0.04074, 0.12281 (sum 1; a missing level's weight goes to the
 coarsest). They are KenshiNative's fit to the eye's photopic PSF (Spencer et al. 1995) at a 45°
 fovY. The composite reads the 1/4 level through a 4-tap cubic B-spline (no square around small lights).
-R11G11B10 targets. **Observed** (Hub, 02:00, 1600x900, DLSS): a round halo centred on the lamp
+RGBA16F targets (10-bit mantissa prevents 5/6-bit R11G11B10F banding after gamma encoding and night exposure). **Observed** (Hub, 02:00, 1600x900, DLSS): a round halo centred on the lamp
 at 0.25, frame mean linear luminance within 2.5% of off; GPU 0.07 ms on the run's average.
 
 ## Camera effects order
