@@ -525,9 +525,10 @@ setting, the probe's single-player and clan digests, the bench's state hashes an
 of the character table (each a cache miss on `Cold(slot)`) or of every fixture, run again by each system. **Fixed:** the factions-met look of
 `PopulationSystem` runs on the workers (a gather of positions and factions, then 32 characters a job, then the serial meetings in character and slot order); the
 nearest-town query of the package cadence (`AiSystem.TownAt`) uses a grid of the town sites (`PopulationData.TownIndex`, ring search with a distance bound, ties by site
-order); the cages are kept as their own derived list (`FixtureRegistry.Cages`, dropped with the others) and `FindCage`, `AnyCage`, `CageSpots`, the warden, captive and
-first-aid cage checks and the arrest goals walk it, not every fixture, with `FindCage` skipping a cage whose weight cannot beat the best; the corpse look of `TownDutySystem`
-(fetch, ditch and census) gathers the bodies and cages once a pass (`CorpseCandidates`), and `ArrestGoals.Consider` tests the distance before the wanted check; the characters that pass a flag test
+order), and so does the nearest non-nest town of a building (`TownLookup.NearestKey` over `PopulationData.NonNestIndex`), which an idle player character's seat search
+asks of every seat past `SeatRange`; the cages are kept as their own derived list (`FixtureRegistry.Cages`, dropped with the others) and `FindCage`, `AnyCage`,
+`CageSpots`, the warden, captive and first-aid cage checks and the arrest goals walk it, not every fixture, with `FindCage` skipping a cage whose weight cannot
+beat the best; the corpse look of `TownDutySystem` (fetch, ditch and census) gathers the bodies and cages once a pass (`CorpseCandidates`), and `ArrestGoals.Consider` tests the distance before the wanted check; the characters that pass a flag test
 (a downed body for the body, kidnap and carry systems, a lootable body, a pick-up claim) are found by `SlotFinder` (from 4,096 slots, blocks of 512 on the workers, found
 slots handed back in ascending order; below that the caller scans inline, `World.ParallelFromJobs` = 8 jobs), and the system then works them serially exactly as its loop
 did; the first-aid needs of all characters are listed in a parallel pass. **Observed** (12 cores shared with other work, back to back, two runs each, base b4875ebee

@@ -4,8 +4,9 @@ using Meitou.Data.Gameplay;
 namespace Meitou.Simulation.Population;
 
 /// <summary>
-/// The placed towns that count as a town (not a nest marker or a null one) in a grid of cells, for the nearest-town question that
-/// <c>AiSystem.TownAt</c> asks for every character's look: the answer of a scan of every site, found by walking the cells outward from the point.
+/// The placed towns of some types in a grid of cells, for the nearest-town questions asked for every character's look (<c>AiSystem.TownAt</c>) and
+/// every seat of a search (<see cref="Construction.TownLookup.NearestKey"/>): the answer of a scan of every site, found by walking the cells outward
+/// from the point.
 /// Made for one state of the sites (<see cref="Version"/>: a replacement changes a site's type); derived, not saved or hashed.
 /// </summary>
 internal sealed class TownSiteIndex
@@ -38,9 +39,9 @@ internal sealed class TownSiteIndex
     readonly int _minX, _minY, _columns, _rows;
 
     /// <summary>
-    /// Indexes the sites that are towns, as <paramref name="version"/> stands.
+    /// Indexes the sites whose type <paramref name="counts"/> takes, as <paramref name="version"/> stands.
     /// </summary>
-    public TownSiteIndex(IReadOnlyList<TownSite> sites, int version)
+    public TownSiteIndex(IReadOnlyList<TownSite> sites, int version, Predicate<TownType> counts)
     {
         Version = version;
         _centres = new Vector2[sites.Count];
@@ -48,7 +49,7 @@ internal sealed class TownSiteIndex
         for (int i = 0; i < sites.Count; i++)
         {
             _centres[i] = new Vector2(sites[i].Position.X, sites[i].Position.Z);
-            if (sites[i].Town.Type is not (TownType.NestMarker or TownType.Null)) eligible.Add(i);
+            if (counts(sites[i].Town.Type)) eligible.Add(i);
         }
 
         if (eligible.Count == 0)
@@ -90,7 +91,7 @@ internal sealed class TownSiteIndex
 
     /// <summary>
     /// The site nearest <paramref name="at"/> by its centre's squared distance: its position in the sites list (the lowest of equal ones, as a scan
-    /// that keeps the first strictly nearer would find) and the distance; -1 when no site is a town.
+    /// that keeps the first strictly nearer would find) and the distance; -1 when no site counts.
     /// </summary>
     public (int Position, float D2) Nearest(Vector2 at)
     {

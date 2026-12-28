@@ -19,7 +19,8 @@ public static class TownLookup
 
     /// <summary>
     /// The nearest town to <paramref name="at"/> by horizontal distance: a player town's number, a town of the level data <c>-(index + 1)</c> (nests
-    /// excluded), 0 when the world has none. A tie goes to the player town, then to the lower index.
+    /// excluded), 0 when the world has none. A tie goes to the player town, then to the lower index. The seat search of an idle character asks it of
+    /// every seat, so the level's towns are looked up in a grid (<see cref="PopulationData.NonNestIndex"/>).
     /// </summary>
     public static int NearestKey(World world, Vector3 at)
     {
@@ -32,17 +33,10 @@ public static class TownLookup
             if (d < best) (found, best) = (t.Number, d);
         }
 
-        if (world.SystemOf<PopulationSystem>()?.Data.Sites is not { } sites) return found;
+        if (world.SystemOf<PopulationSystem>()?.Data is not { } data) return found;
 
-        foreach (var t in sites)
-        {
-            if (t.Town.Type is TownType.Nest or TownType.NestMarker) continue;
-
-            float d = Vector2.DistanceSquared(new Vector2(t.Position.X, t.Position.Z), here);
-            if (d < best) (found, best) = (-(t.Index + 1), d);
-        }
-
-        return found;
+        var (site, d2) = data.NonNestIndex.Nearest(here);
+        return site >= 0 && d2 < best ? -(data.Sites[site].Index + 1) : found;
     }
 
     /// <summary>

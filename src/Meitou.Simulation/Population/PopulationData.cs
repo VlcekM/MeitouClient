@@ -805,24 +805,39 @@ public sealed class PopulationData
     internal int SitesVersion => _siteFactionsVersion;
 
     /// <summary>
-    /// The placed towns in a grid for the nearest-town question (<see cref="TownSiteIndex"/>), made again when a site's town was replaced. The parallel
-    /// phases may ask: two threads at worst make it twice.
+    /// The placed towns but the nest markers and the null ones in a grid for the nearest-town question (<see cref="TownSiteIndex"/>), made again when
+    /// a site's town was replaced. The parallel phases may ask: two threads at worst make it twice.
     /// </summary>
-    internal TownSiteIndex TownIndex
-    {
-        get
-        {
-            var made = _townIndex;
-            if (made is not null && made.Version == _siteFactionsVersion) return made;
+    internal TownSiteIndex TownIndex =>
+        IndexOf(ref _townIndex, static type => type is not (TownType.NestMarker or TownType.Null));
 
-            return _townIndex = new TownSiteIndex(Sites, _siteFactionsVersion);
-        }
+    /// <summary>
+    /// <see cref="TownIndex"/> over the placed towns that are no nest, the null ones among them: the towns a building may belong to
+    /// (<see cref="Construction.TownLookup.NearestKey"/>).
+    /// </summary>
+    internal TownSiteIndex NonNestIndex =>
+        IndexOf(ref _nonNestIndex, static type => type is not (TownType.Nest or TownType.NestMarker));
+
+    /// <summary>
+    /// The index kept in <paramref name="kept"/>, made again when a site's town was replaced since.
+    /// </summary>
+    TownSiteIndex IndexOf(ref TownSiteIndex? kept, Predicate<TownType> counts)
+    {
+        var made = kept;
+        if (made is not null && made.Version == _siteFactionsVersion) return made;
+
+        return kept = new TownSiteIndex(Sites, _siteFactionsVersion, counts);
     }
 
     /// <summary>
     /// The last <see cref="TownIndex"/>.
     /// </summary>
     TownSiteIndex? _townIndex;
+
+    /// <summary>
+    /// The last <see cref="NonNestIndex"/>.
+    /// </summary>
+    TownSiteIndex? _nonNestIndex;
 
     /// <summary>
     /// The last answer of <see cref="PlacedSitesOwnedBy"/>.
