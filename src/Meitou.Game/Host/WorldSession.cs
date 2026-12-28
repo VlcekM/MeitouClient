@@ -446,7 +446,7 @@ public sealed class WorldSession : ClientSession
         // tick publishes; on a dedicated server (DeferPublish = true) HubSender publishes right before a send captures.
         int publishFrom = DeferPublish ? run : PublishPrevious ? run - 2 : run - 1;
         for (int i = 0; i < run; i++) SimulationTick(publish: i >= publishFrom, views: i == run - 1);
-        if (Simulation.IsPaused) World.ApplyPausedInterfaceCommands();
+        if (Simulation.IsPaused) RunPausedStep();
         ObserveWorkload(realSeconds);
         return n;
     }
@@ -492,8 +492,18 @@ public sealed class WorldSession : ClientSession
         EnsureNotRunning();
         if (!Simulation.IsPaused) return false;
         SettleAhead();
-        World.ApplyPausedInterfaceCommands();
+        RunPausedStep();
         return true;
+    }
+
+    /// <summary>
+    /// The paused interface step. A world with a collector (a server's, or one whose replay is recorded) hands on its sounds, floaters and messages
+    /// at a tick's end, so what was posted while paused is collected here.
+    /// </summary>
+    void RunPausedStep()
+    {
+        World.ApplyPausedInterfaceCommands();
+        World.EventCollector?.Sweep();
     }
 
     /// <summary>
