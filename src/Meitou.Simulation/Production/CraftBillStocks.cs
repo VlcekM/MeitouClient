@@ -3,8 +3,7 @@ using Meitou.Simulation.Construction;
 namespace Meitou.Simulation.Production;
 
 /// <summary>
-/// Groups the machines that can hold stock by the settlements with crafting bills. Only membership is cached. An input, output or stack
-/// quantity can change directly, even between two bill checks in the same tick.
+/// Groups machines by settlements with bills. Workers refresh totals before the tick thread visits benches in machine order.
 /// </summary>
 sealed class CraftBillStocks(ProductionSystem production)
 {
@@ -17,6 +16,16 @@ sealed class CraftBillStocks(ProductionSystem production)
     /// The benches with bills, in machine order so a change of recipe binds their sections in the same order as before grouping.
     /// </summary>
     readonly List<(Machine Bench, CraftStock Stock)> _benches = [];
+
+    /// <summary>
+    /// Independent jobs, largest machine lists first so one large settlement does not start after the rest.
+    /// </summary>
+    readonly List<CraftStock> _jobs = [];
+
+    /// <summary>
+    /// Cached worker action shared by successive stock checks.
+    /// </summary>
+    Action<int>? _recount;
 
     /// <summary>
     /// One count shared by every bench in the same settlement.
@@ -50,10 +59,15 @@ sealed class CraftBillStocks(ProductionSystem production)
             _stamp = stamp;
         }
 
-        foreach (var stock in _groups.Values) stock.Recount();
+        world.ParallelFor(_jobs.Count, World.ParallelFromJobs, _recount ??= Recount);
 
         return _benches;
     }
+
+    /// <summary>
+    /// Each worker owns a settlement, reads live quantities and touches only that settlement's cache.
+    /// </summary>
+    void Recount(int index) => _jobs[index].Recount();
 
     /// <summary>
     /// Queuing or cancelling the last bill can change the set of benches without changing any machine or site.
@@ -85,6 +99,7 @@ sealed class CraftBillStocks(ProductionSystem production)
     void Group(World world)
     {
         _benches.Clear();
+        _jobs.Clear();
         (_previous, _groups) = (_groups, _previous);
         _pending.Clear();
 
@@ -98,6 +113,7 @@ sealed class CraftBillStocks(ProductionSystem production)
                 stock = _previous.GetValueOrDefault(key) ?? new CraftStock(machine.Craft!.BillStock);
                 stock.Machines.Clear();
                 _groups.Add(key, stock);
+                _jobs.Add(stock);
             }
 
             _benches.Add((machine, stock));
@@ -111,6 +127,9 @@ sealed class CraftBillStocks(ProductionSystem production)
             if (!CraftStock.CanHoldStock(machine)) continue;
             if (_groups.TryGetValue(SettlementOf(world, machine), out var stock)) stock.Machines.Add(machine);
         }
+
+        if (_jobs.Count >= World.ParallelFromJobs)
+            _jobs.Sort(static (a, b) => b.Machines.Count.CompareTo(a.Machines.Count));
     }
 
     /// <summary>
