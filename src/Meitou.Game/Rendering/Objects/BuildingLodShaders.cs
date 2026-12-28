@@ -513,7 +513,7 @@ static class BuildingLodShaders
             bool pbrLitOn = !uEmissive || floor(vInterior) < 1.5;
             if (uEmissiveMap != 0u && pbrLitOn) colour += sampleMap(uEmissiveTex, uv, geometricNormal).rgb * uEmissiveMult;
             else if (pbrLitOn && material.w > 0.0) colour += baseAlbedo * material.w * uEmissiveMult;
-            else if (pbrLitOn && uEmissive && !uIsPbr) colour += albedo * (1.0 - nm.a) * 3.2;
+            else if (pbrLitOn && uEmissive && (uPbrChannels & 0xF000u) == 0u) colour += albedo * (1.0 - nm.a) * 3.2;
             #else
             if (uEmissive && floor(vInterior) < 1.5) colour += albedo * (1.0 - nm.a) * 3.2;
             #endif

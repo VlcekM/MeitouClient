@@ -972,11 +972,8 @@ static class CharacterShaders
 
                     if (flag(m.vestCount, {{HasEmissiveMapBit}}u))
                         emissiveRgb = TEXG(m.tex[{{SlotEmissive}}], uv, vUvGx, vUvGy).rgb * pbrEmMult;
-                    else
-                    {
-                        eyeGlow = values.w * pbrEmMult;
-                        if (eyeGlow == 0.0 && flag(f, {{Emissive}}u) && flag(f, 2u)) eyeGlow = (1.0 - nm.a) * 3.2;
-                    }
+                    else if ((pbrCh & 0xF000u) != 0u) eyeGlow = values.w * pbrEmMult;
+                    else if (flag(f, {{Emissive}}u) && flag(f, 2u)) eyeGlow = (1.0 - nm.a) * 3.2;
                 }
                 else
                 #endif

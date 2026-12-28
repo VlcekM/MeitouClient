@@ -3421,9 +3421,9 @@ public sealed unsafe partial class WorldObjectRenderer : IObjectSpace, IDisposab
         bool pbr = first.IsPbr || second.IsPbr;
         int grey = textured ? Math.Clamp(m?.GreyChannel ?? -1, -1, 3) : -1;
 
-        // Cut-outs and vanilla EMISSIVE use normal alpha even without tangents or normal-map lighting.
+        // Cut-outs and the legacy EMISSIVE fallback use normal alpha even without tangents or normal-map lighting.
         bool emissive = textured && (pbr || d.Normal != 0) && (m?.Emissive ?? false);
-        bool normalEmission = emissive && !pbr;
+        bool normalEmission = emissive && d.Normal != 0 && d.EmissiveTex == 0 && !first.HasMaskEmissive;
 
         ref var pc = ref d.Push;
         pc.HasNormal = normal || alpha == AlphaSource.NormalAlpha || normalEmission ? 1u : 0u;

@@ -3392,7 +3392,8 @@ internal sealed class CharacterContent : IDisposable
         m.Description = candidate?.Description ?? "untextured";
         BindItemMaps(m, pbr, candidate?.Diffuse, candidate?.Normal, candidate?.Metal, candidate?.SpecularMult ?? 1f);
 
-        m.ClipOnNormalAlpha = icon && candidate?.Normal is not null;
+        m.Emissive = candidate?.Emissive == true;
+        m.ClipOnNormalAlpha = icon && !m.Emissive && candidate?.Normal is not null;
         m.DoubleSided = candidate?.DoubleSided ?? false;
     }
 

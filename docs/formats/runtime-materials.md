@@ -121,6 +121,7 @@ descriptor (`PbrChannels` / `PbrMaterialMode`) without altering vanilla Kenshi m
        default `3.2`).
    - DUAL surfaces and character body/head UVs select their layouts independently. A wildcard mask supplies dye or skin tone.
      Other layouts keep the vanilla `color map` for dyeing. A separate RGB map takes precedence over scalar emission.
+     EMISSIVE materials use normal alpha only if neither source is specified. Zero scalar emission stays dark.
 
 2. **Generic `meitou.materials.json` channel manifests (arbitrary custom packings for FCS slots):**
    - Optional file beside a `.mod` file:
