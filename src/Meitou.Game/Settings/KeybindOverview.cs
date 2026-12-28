@@ -348,6 +348,31 @@ sealed class KeybindOverview(SettingsMenu menu)
     #region Details
 
     /// <summary>
+    /// Widths of the common assignment and binding buttons, and the optional sharing button.
+    /// </summary>
+    const float AssignmentButtonWidth = 194, ShareButtonWidth = 92;
+
+    /// <summary>
+    /// The left edge of the assignment button and the binding buttons underneath it.
+    /// </summary>
+    float AssignmentButtonX => menu.ContentWidth - SettingsCanvas.CardPadX - AssignmentButtonWidth;
+
+    /// <summary>
+    /// The left edge of the owner and context column.
+    /// </summary>
+    float OwnerX => menu.ContentWidth * 0.64f;
+
+    /// <summary>
+    /// Text widths of the action and owner columns, with the same padding as the settings rows.
+    /// </summary>
+    float ActionWidth => OwnerX - 2 * SettingsCanvas.CardPadX;
+
+    /// <summary>
+    /// The owner column's width before the binding button.
+    /// </summary>
+    float OwnerWidth => AssignmentButtonX - OwnerX - SettingsCanvas.CardPadX;
+
+    /// <summary>
     /// The displayed values and measured height of one assignment row.
     /// </summary>
     sealed record DetailRow(KeybindAssignment Assignment, string Label, string Hint, string Owner, string Context, float Height);
@@ -361,9 +386,7 @@ sealed class KeybindOverview(SettingsMenu menu)
         var usage = _model.Usage(selected);
         var canvas = menu.Canvas;
         float width = menu.ContentWidth;
-        DrawDetailsHeader(selected, usage, top);
-
-        float rowsTop = top + 37;
+        float rowsTop = DrawDetailsHeader(selected, usage, top) + SettingsCanvas.FeatureGap;
         menu.Viewport = canvas.C(0, rowsTop, width, menu.ViewportBottom - rowsTop);
         var assignments = Filter.Active
             ? _model.AllAssignments.Where(Filter.MatchesAssignment)
@@ -372,7 +395,8 @@ sealed class KeybindOverview(SettingsMenu menu)
             : _model.Assignments(selected).OrderByDescending(a => _model.IsInLayer(a, selected)).ThenBy(a => a.Binding?.Modifiers);
         var rows = assignments.Select(Describe).ToArray();
 
-        menu.MaxScroll = Math.Max(0, rows.Sum(r => r.Height + 4) * menu.Scale - menu.Viewport.Height);
+        float totalHeight = rows.Sum(r => r.Height) + Math.Max(0, rows.Length - 1) * SettingsCanvas.FeatureGap;
+        menu.MaxScroll = Math.Max(0, totalHeight * menu.Scale - menu.Viewport.Height);
         menu.Motion.AdvanceScroll();
         if (rows.Length == 0)
         {
@@ -384,39 +408,49 @@ sealed class KeybindOverview(SettingsMenu menu)
         foreach (var row in rows)
         {
             if (y + row.Height >= rowsTop && y < menu.ViewportBottom) DrawRow(row, selected, y);
-            y += row.Height + 4;
+            y += row.Height + SettingsCanvas.FeatureGap;
         }
     }
 
     /// <summary>
     /// The selected combination and its status, with reassignment or intentional sharing of an occupied key.
     /// </summary>
-    void DrawDetailsHeader(Binding selected, KeybindUsage usage, float top)
+    float DrawDetailsHeader(Binding selected, KeybindUsage usage, float top)
     {
         var canvas = menu.Canvas;
+        const float labelSize = SettingsCanvas.RowLabelSize, pad = SettingsCanvas.CardPadX, buttonHeight = SettingsCanvas.RowControlHeight;
         float width = menu.ContentWidth;
+        float height = SettingsCanvas.RowHeight(canvas.TextHeight("Mg", 0, labelSize), canvas.TextHeight("Mg", 0, SettingsCanvas.RowHintSize));
         bool assignable = usage != KeybindUsage.Locked && Takers(selected).Any();
         bool occupied = assignable && _model.Assignments(selected).Any(a => a.Binding == selected);
-        float right = assignable ? width - (occupied ? 308 : 210) : width;
-        float statusX = right - 160;
-        canvas.Surface(canvas.C(0, top, width, 31), "button");
+        float innerRight = width - pad;
+        float assignX = AssignmentButtonX;
+        float shareX = assignX - 4 - ShareButtonWidth;
+        float statusX = OwnerX;
+        float statusRight = assignable ? shareX - pad : innerRight;
+        float statusWidth = Math.Max(0, statusRight - statusX);
+        float titleRight = statusX - pad;
+        canvas.DrawGroupCard(canvas.C(0, top, width, height));
         if (Filter.Active)
         {
-            float keyX = 12 + canvas.TextWidth(Loc.Tr("Search results"), 16) + 16;
-            canvas.Text("Search results", canvas.C(12, top, keyX - 20, 31), 16, SettingsCanvas.LightInk);
-            canvas.Text(selected.DisplayName(), canvas.C(keyX, top, statusX - keyX - 12, 31), 16, SettingsCanvas.LightInk, translate: false);
+            float keyX = pad + canvas.TextWidth(Loc.Tr("Search results"), labelSize) + 16;
+            canvas.Text("Search results", canvas.C(pad, top, keyX - pad - 4, height), labelSize, SettingsCanvas.LightInk);
+            canvas.Text(selected.DisplayName(), canvas.C(keyX, top, titleRight - keyX, height), labelSize, SettingsCanvas.LightInk,
+                translate: false);
         }
-        else canvas.Text(selected.DisplayName(), canvas.C(12, top, statusX - 24, 31), 16, SettingsCanvas.LightInk, translate: false);
-        canvas.Text(UsageLabel(usage), canvas.C(statusX, top, right - statusX - 12, 31), 13, UsageInk(usage), "Right VCenter",
-            translate: false);
+        else canvas.Text(selected.DisplayName(), canvas.C(pad, top, titleRight - pad, height), labelSize, SettingsCanvas.LightInk, translate: false);
+        canvas.Text(UsageLabel(usage), canvas.C(statusX, top, statusWidth, height), 13, UsageInk(usage), "Left VCenter", translate: false);
         if (assignable)
         {
-            var button = canvas.C(right + 8, top + 3, 194, 25);
-            var anchor = canvas.C(width - 348, top + 3, 340, 25);
+            float buttonY = top + (height - buttonHeight) / 2;
+            var button = canvas.C(assignX, buttonY, AssignmentButtonWidth, buttonHeight);
+            var anchor = canvas.C(innerRight - 340, top, 340, height);
             canvas.Button("Assign a control", button, () => ChooseAction(selected, anchor));
             if (occupied)
-                canvas.Button("Share", canvas.C(width - 100, top + 3, 92, 25), () => ChooseAction(selected, anchor, share: true));
+                canvas.Button("Share", canvas.C(shareX, buttonY, ShareButtonWidth, buttonHeight), () => ChooseAction(selected, anchor, share: true));
         }
+
+        return top + height;
     }
 
     /// <summary>
@@ -461,12 +495,12 @@ sealed class KeybindOverview(SettingsMenu menu)
             ? Loc.Tr(SettingHints.BindingHint(action)) : "";
         string owner = assignment.Mod?.OwnerName ?? Loc.Tr("Meitou");
         string context = Context(action);
-        float width = menu.ContentWidth;
-        float actionWidth = width * 0.43f - 18;
-        float ownerWidth = width * 0.23f - 18;
-        float actionHeight = menu.Canvas.TextHeight(label, actionWidth, 15) + menu.Canvas.TextHeight(hint, actionWidth, 12) + 10;
-        float ownerHeight = menu.Canvas.TextHeight(owner, ownerWidth, 13) + menu.Canvas.TextHeight(context, ownerWidth, 12) + 10;
-        return new(assignment, label, hint, owner, context, Math.Max(48, Math.Max(actionHeight, ownerHeight)));
+        var canvas = menu.Canvas;
+        float actionHeight = SettingsCanvas.RowHeight(canvas.TextHeight(label, ActionWidth, SettingsCanvas.RowLabelSize),
+            hint.Length > 0 ? canvas.TextHeight(hint, ActionWidth, SettingsCanvas.RowHintSize) : null);
+        float ownerHeight = SettingsCanvas.RowHeight(canvas.TextHeight(owner, OwnerWidth, 13),
+            canvas.TextHeight(context, OwnerWidth, SettingsCanvas.RowHintSize));
+        return new(assignment, label, hint, owner, context, Math.Max(actionHeight, ownerHeight));
     }
 
     /// <summary>
@@ -484,7 +518,7 @@ sealed class KeybindOverview(SettingsMenu menu)
     }
 
     /// <summary>
-    /// An assignment's actual binding, its action and hint, then the owner and context; rows outside this layer stay visible but subdued.
+    /// An assignment's action and hint, owner and context, then its actual binding as the edit button; other layers stay visible but subdued.
     /// </summary>
     void DrawRow(DetailRow row, Binding selected, float y)
     {
@@ -495,41 +529,49 @@ sealed class KeybindOverview(SettingsMenu menu)
         var ink = row.Assignment.Conflict ? UsageInk(KeybindUsage.Conflict)
             : active ? UsageInk(row.Assignment.Mod is null ? KeybindUsage.Game : KeybindUsage.Mod) : SettingsCanvas.MainInk;
 
-        string binding = row.Assignment.Binding?.DisplayName() ?? Loc.Tr("Unbound");
-        canvas.Text(binding, canvas.C(12, y, width * 0.21f - 18, row.Height), 13, ink, clip: clip, translate: false);
-        DrawRowAction(row, width, y, ink);
-        DrawRowOwner(row, width, y, ink);
-        if (SettingsMenu.CanEditBinding(row.Assignment.Action))
-            canvas.Button("Edit", canvas.C(width * 0.87f, y + (row.Height - 26) / 2, width * 0.13f - 12, 26),
-                () => menu.BeginBinding(row.Assignment.Action, row.Assignment.Binding), clip: clip);
+        canvas.DrawFeatureCard(canvas.C(0, y, width, row.Height), clip);
+        DrawRowAction(row, y, ink);
+        DrawRowOwner(row, y, ink);
+        string binding = row.Assignment.Binding?.DisplayName() ?? "Unbound";
+        float buttonHeight = SettingsCanvas.RowControlHeight;
+        canvas.Button(binding, canvas.C(AssignmentButtonX, y + (row.Height - buttonHeight) / 2, AssignmentButtonWidth, buttonHeight),
+            () => menu.BeginBinding(row.Assignment.Action, row.Assignment.Binding), clip: clip,
+            disabled: !SettingsMenu.CanEditBinding(row.Assignment.Action));
     }
 
     /// <summary>
     /// The action label and (for built-in actions) its existing Controls hint.
     /// </summary>
-    void DrawRowAction(DetailRow row, float width, float y, Vector4 ink)
+    void DrawRowAction(DetailRow row, float y, Vector4 ink)
     {
         var canvas = menu.Canvas;
-        float x = width * 0.21f;
-        float w = width * 0.43f - 18;
-        float height = canvas.TextHeight(row.Label, w, 15);
-        canvas.Text(row.Label, canvas.C(x, y + 5, w, height), 15, ink, "Left Top", menu.Viewport, wrap: true, translate: false);
+        float x = SettingsCanvas.CardPadX;
+        float w = ActionWidth;
+        float height = canvas.TextHeight(row.Label, w, SettingsCanvas.RowLabelSize);
+        float top = y + SettingsCanvas.RowPadY;
+        canvas.Text(row.Label, canvas.C(x, top, w, height + 1), SettingsCanvas.RowLabelSize, ink, "Left Top", menu.Viewport,
+            wrap: true, translate: false);
         if (row.Hint.Length > 0)
-            canvas.Text(row.Hint, canvas.C(x, y + 5 + height, w, row.Height - 10 - height), 12, SettingsCanvas.MutedInk,
+        {
+            float hintHeight = canvas.TextHeight(row.Hint, w, SettingsCanvas.RowHintSize);
+            canvas.Text(row.Hint, canvas.C(x, top + height + 1, w, hintHeight + 1), SettingsCanvas.RowHintSize, SettingsCanvas.HintInk,
                 "Left Top", menu.Viewport, wrap: true, translate: false);
+        }
     }
 
     /// <summary>
     /// The owning mod or Meitou, with its context beneath it.
     /// </summary>
-    void DrawRowOwner(DetailRow row, float width, float y, Vector4 ink)
+    void DrawRowOwner(DetailRow row, float y, Vector4 ink)
     {
         var canvas = menu.Canvas;
-        float x = width * 0.64f;
-        float w = width * 0.23f - 18;
+        float x = OwnerX;
+        float w = OwnerWidth;
         float height = canvas.TextHeight(row.Owner, w, 13);
-        canvas.Text(row.Owner, canvas.C(x, y + 5, w, height), 13, ink, "Left Top", menu.Viewport, wrap: true, translate: false);
-        canvas.Text(row.Context, canvas.C(x, y + 5 + height, w, row.Height - 10 - height), 12, SettingsCanvas.MutedInk,
+        float top = y + SettingsCanvas.RowPadY;
+        canvas.Text(row.Owner, canvas.C(x, top, w, height + 1), 13, ink, "Left Top", menu.Viewport, wrap: true, translate: false);
+        float contextHeight = canvas.TextHeight(row.Context, w, SettingsCanvas.RowHintSize);
+        canvas.Text(row.Context, canvas.C(x, top + height + 1, w, contextHeight + 1), SettingsCanvas.RowHintSize, SettingsCanvas.HintInk,
             "Left Top", menu.Viewport, wrap: true, translate: false);
     }
 

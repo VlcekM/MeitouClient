@@ -51,17 +51,22 @@ sealed class SettingsCanvas(SettingsMenu menu)
     /// <summary>
     /// Clear, legible muted ink for one-line setting descriptions.
     /// </summary>
-    static readonly Vector4 HintInk = new(0.62f, 0.59f, 0.53f, 1);
+    internal static readonly Vector4 HintInk = new(0.62f, 0.59f, 0.53f, 1);
 
     /// <summary>
     /// Vertical breathing room inserted before each top-level feature card (except the first).
     /// </summary>
-    const float FeatureGap = 3;
+    internal const float FeatureGap = 3;
 
     /// <summary>
     /// Symmetric horizontal inner padding inside setting cards, the Look bar and the page title strip.
     /// </summary>
     internal const float CardPadX = 12;
+
+    /// <summary>
+    /// The standard setting row's vertical padding, label, hint and button sizes.
+    /// </summary>
+    internal const float RowPadY = 3, RowLabelSize = 14, RowHintSize = 12, RowControlHeight = 22;
 
     /// <summary>
     /// The brass ink (the Meitou mark).
@@ -544,10 +549,16 @@ sealed class SettingsCanvas(SettingsMenu menu)
     float RowHeight(SettingsMenu.Entry entry)
     {
         float indent = Indent(entry);
-        float label = TextHeight(Loc.Tr(entry.Label), Math.Max(80, LabelColumnWidth - indent), entry.Depth > 0 ? 13.5f : 14f);
-        if (entry.Hint.Length == 0) return Math.Max(28, label + 6);
-        return Math.Max(28, 3 + label + 1 + TextHeight(Loc.Tr(entry.Hint), HintWidth(entry), 12) + 3);
+        float label = TextHeight(Loc.Tr(entry.Label), Math.Max(80, LabelColumnWidth - indent), entry.Depth > 0 ? 13.5f : RowLabelSize);
+        float? hint = entry.Hint.Length > 0 ? TextHeight(Loc.Tr(entry.Hint), HintWidth(entry), RowHintSize) : null;
+        return RowHeight(label, hint);
     }
+
+    /// <summary>
+    /// Native setting row height from measured text, including the padding and optional hint.
+    /// </summary>
+    internal static float RowHeight(float labelHeight, float? hintHeight = null) =>
+        Math.Max(28, 2 * RowPadY + labelHeight + (hintHeight is { } hint ? 1 + hint : 0));
 
     /// <summary>
     /// A row's height with its picture.
@@ -559,12 +570,12 @@ sealed class SettingsCanvas(SettingsMenu menu)
     /// </summary>
     internal void DrawEntry(SettingsMenu.Entry entry, float y, bool lastInCard = true)
     {
-        float row = RowHeight(entry), buttonY = y + (row - 22) / 2;
+        float row = RowHeight(entry), buttonY = y + (row - RowControlHeight) / 2;
         DrawFeatureBand(entry, y, row, lastInCard);
         if (!lastInCard && entry.Depth > 0)
             Rect(C(CardPadX + 12, y + EntryHeight(entry) - 1, menu.ContentWidth - CardPadX * 2 - 12, 1), MainInk with { W = 0.08f }, menu.Viewport);
         DrawPicture(entry, y, row);
-        float indent = Indent(entry), labelSize = entry.Depth > 0 ? 13.5f : 14f;
+        float indent = Indent(entry), labelSize = entry.Depth > 0 ? 13.5f : RowLabelSize;
         float labelW = Math.Max(80, LabelColumnWidth - indent);
         string translatedLabel = Loc.Tr(entry.Label);
         float labelHeight = TextHeight(translatedLabel, labelW, labelSize);
@@ -605,9 +616,25 @@ sealed class SettingsCanvas(SettingsMenu menu)
             return;
         }
 
-        var card = C(0, y, menu.ContentWidth, EntryHeight(entry));
-        Rect(card, new(20 / 255f, 16 / 255f, 14 / 255f, 0.68f), menu.Viewport);
-        Frame(card, MainInk with { W = 0.12f }, menu.Viewport);
+        DrawFeatureCard(C(0, y, menu.ContentWidth, EntryHeight(entry)), menu.Viewport);
+    }
+
+    /// <summary>
+    /// The background and rim of a standalone settings row.
+    /// </summary>
+    internal void DrawFeatureCard(UiRect card, UiRect? clip = null)
+    {
+        Rect(card, new(20 / 255f, 16 / 255f, 14 / 255f, 0.68f), clip);
+        Frame(card, MainInk with { W = 0.12f }, clip);
+    }
+
+    /// <summary>
+    /// The background and rim of a settings feature group or one band within it.
+    /// </summary>
+    internal void DrawGroupCard(UiRect band, UiRect? clip = null, bool top = true, bool bottom = true)
+    {
+        Rect(band, GroupTint, clip);
+        Frame(band, GroupRim, clip, top: top, bottom: bottom);
     }
 
     /// <summary>
@@ -618,8 +645,7 @@ sealed class SettingsCanvas(SettingsMenu menu)
     {
         bool header = entry.Depth == 0;
         var band = C(0, y, menu.ContentWidth, header ? row : EntryHeight(entry));
-        Rect(band, GroupTint, menu.Viewport);
-        Frame(band, GroupRim, menu.Viewport, top: header, bottom: lastInCard);
+        DrawGroupCard(band, menu.Viewport, top: header, bottom: lastInCard);
 
         if (header && !lastInCard)
         {
@@ -656,7 +682,7 @@ sealed class SettingsCanvas(SettingsMenu menu)
             : entry.Changed ? Brass
             : entry.Depth == 0 ? LightInk
             : ChildInk;
-        Text(entry.Label, C(CardPadX + indent, y + 3, Math.Max(80, LabelColumnWidth - indent), entry.Hint.Length > 0 ? labelHeight + 1 : row - 6),
+        Text(entry.Label, C(CardPadX + indent, y + RowPadY, Math.Max(80, LabelColumnWidth - indent), entry.Hint.Length > 0 ? labelHeight + 1 : row - 2 * RowPadY),
             labelSize, nameInk, clip: menu.Viewport, wrap: labelWrap);
 
         // The restart tag at the column's right end, a guide's link and the impact left of it.
@@ -739,8 +765,8 @@ sealed class SettingsCanvas(SettingsMenu menu)
         if (entry.Hint.Length > 0)
         {
             float hintW = HintWidth(entry);
-            float hintHeight = TextHeight(Loc.Tr(entry.Hint), hintW, 12);
-            Text(entry.Hint, C(CardPadX + indent, y + 3 + labelHeight + 1, hintW, hintHeight + 1), 12, HintInkOf(entry),
+            float hintHeight = TextHeight(Loc.Tr(entry.Hint), hintW, RowHintSize);
+            Text(entry.Hint, C(CardPadX + indent, y + RowPadY + labelHeight + 1, hintW, hintHeight + 1), RowHintSize, HintInkOf(entry),
                 "Left Top", menu.Viewport, wrap: true);
         }
     }
