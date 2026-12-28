@@ -152,7 +152,8 @@ sealed class CraftStationViews(Func<World, Machine, BuildSite?> standing, Produc
     static (List<int> Places, List<CraftStationView> Views)? s_picked;
 
     /// <summary>
-    /// The stations <paramref name="faction"/> lists: its own, its allies' and those marked for public use (<see cref="BuildSite.PublicUse"/>).
+    /// The stations <paramref name="faction"/> lists: those it may order crafts at (its own, an NPC ally's and another clan's whose access is open to
+    /// it, <see cref="ProductionSystem.MayCraftAt(World, PlayerFaction, int, AccessTier, int)"/>).
     /// </summary>
     public IReadOnlyList<CraftStationView> Of(World world, PlayerFaction faction)
     {
@@ -180,8 +181,7 @@ sealed class CraftStationViews(Func<World, Machine, BuildSite?> standing, Produc
 
         foreach (var (group, members) in _groups)
         {
-            bool listed = world.Players.MayUseSite(faction.Index, group.Owner, group.Tier, group.Tenant) || production.IsFriendlyOwner(world, faction, group.Owner);
-            if (listed) places.AddRange(members);
+            if (production.MayCraftAt(world, faction, group.Owner, group.Tier, group.Tenant)) places.AddRange(members);
         }
 
         places.Sort();

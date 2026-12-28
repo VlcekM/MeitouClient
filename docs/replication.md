@@ -319,7 +319,7 @@ answer for any seat); `ISnapshotSource.Publish(world)` keeps its signature (its 
 | `MachinesVersion` | Public | the machines' view list, which changes only when a neutral view does |  |
 | `ContainerSections` | Seat | `ContainerSections.Published(world, seat)`: the sections of the containers the seat shows | neutral empty |
 | `Research` | Faction | `ProductionSystem.ResearchView(world, faction)` | on a server, the cost counts use the benches near every present seat of `faction` that sent a focus (`FactionFocusZones`) |
-| `CraftStations` | Faction | crafting machines of the faction, its allies and [public use](simulation.md#public-use) sites |  |
+| `CraftStations` | Faction | crafting machines the faction may order crafts at: its own, an NPC ally's and another clan's whose [access](simulation.md#public-use) is open to it |  |
 | `Crafts` | Faction | options of the stations in `CraftStations`, unlocked by the faction's research |  |
 | `Smiths` | Public | each crafting bench's smith |  |
 | `Epoch` | Public | `World.Epoch`: a counter of the worlds the process made | another value after a new game or a load |
@@ -482,8 +482,8 @@ Game assemblies.
    `ProspectOrder`, `DismissCommand`, `TakeOffShacklesOrder`, `ReadMapItem`, `ArrangeInventory`, `RotateItem`, `QuickMoveItem` (and its `Into`), `PutInMachine`, `TakeFromMachine`, `LiftItem`, `MoveJob`,
    `RemoveJob`, `EditCharacter` (also `AnyCharacter` cleared). With Item rotation off the server refuses both `RotateItem` and `RotateHeld`.
    A site the seat's faction does not own (`world.Buildings`) refuses `CancelSite`, `PauseSite` and
-   `SetMachinePower`; `QueueCraft`, `CancelCraft`, `MoveCraft`, `RepeatCrafts` and `ArrangeMachine` also pass on a site marked for
-   [public use](simulation.md#public-use), and `ArrangeMachine` on the seat's open container. Positions and rotations must be finite and within 1,000,000 (`MoveOrder` and its points, `FocusCommand`, `NewSquadCommand`,
+   `SetMachinePower`; `QueueCraft`, `CancelCraft`, `MoveCraft` and `RepeatCrafts` pass on every bench the faction's crafting stations list
+   (`ProductionSystem.MayCraftAt`), `ArrangeMachine` also on a site marked for [public use](simulation.md#public-use), and `ArrangeMachine` on the seat's open container. Positions and rotations must be finite and within 1,000,000 (`MoveOrder` and its points, `FocusCommand`, `NewSquadCommand`,
    `MoveBuilding`, each plan of `PlaceBuildings`); `PlaceBuildings` has at most 64 plans, `ShowContainers` 16 sites, `MoveCraft.Expected` is not null.
 4. **Tick clamp**: the command's tick is clamped to the world's current tick and `MaxTicksAhead` = 10 ticks (a third of a second at 30 ticks a second) after it. A tick at or before the world's is
    due at the next tick (`CommandQueue.TakeDue` takes every command at or before it), and in the paused interface step at once (it takes those at or before the world's tick: clamping up
