@@ -75,9 +75,11 @@ internal sealed class KidnapGoals(KidnapSystem kidnap, CarrySystem carry, Popula
                 || !AiSystem.WeighsGoal(world, s, TaskType.FinalKidnapperCageJob))
             {
                 _picks.Remove(s);
+                _holds.Remove(s);
                 continue;
             }
 
+            Weigh(world, s);
             _round.Take(s);
             any = true;
         }
@@ -89,6 +91,7 @@ internal sealed class KidnapGoals(KidnapSystem kidnap, CarrySystem carry, Popula
         }
 
         GoalPicks.Prune(table, _picks, static p => p.Id);
+        GoalPicks.Prune(table, _holds, static h => h.Id);
     }
 
     /// <summary>
@@ -181,13 +184,15 @@ internal sealed class KidnapGoals(KidnapSystem kidnap, CarrySystem carry, Popula
     /// 254's desire factor of the member's status town (<c>FUN_1405a1280</c>, <b>Verified</b>): in its squad's home town or nest the cage desire of an
     /// empty target (<c>FUN_1405a0f10</c>: 0 while the running package's mission town is set and is not this town,
     /// <see cref="TownDutySystem.OtherMissionTown"/>; else 1.0) times the free-cage finder (<c>FUN_1408d0d30</c>: 1.0 with a free cage it may use,
-    /// <see cref="KidnapSystem.HasCage"/>, else 0); anywhere else 1.0.
+    /// <see cref="KidnapSystem.HasCage"/>, else 0); anywhere else 1.0, or 0 with nowhere to take the victim
+    /// (<see cref="KidnapSystem.NowhereToTake"/>, engine choice).
     /// </summary>
     float TownFactor(World world, int slot, CharacterCold cold, Blackboard board)
     {
         var at = world.Characters.Next[slot].Position;
         var here = AiSystem.HeldStatusTown(data, world, cold, at);
-        if (here.IsNone || here != SquadTown.Home(world, cold.Ai!.Squad, board)) return 1;
+        var squad = cold.Ai!.Squad;
+        if (here.IsNone || here != SquadTown.Home(world, squad, board)) return kidnap.NowhereToTake(world, squad, board, at, cold) ? 0 : 1;
         if (TownDutySystem.OtherMissionTown(world, cold.SquadId, here)) return 0;
 
         return kidnap.HasCage(world, slot, at, cold) ? 1 : 0;
@@ -378,12 +383,19 @@ internal sealed class KidnapGoals(KidnapSystem kidnap, CarrySystem carry, Popula
     /// </summary>
     internal static bool CarriesOrMatesDo(World world, Squad squad, CharacterCold cold)
     {
-        if (!cold.Carrying.IsNone) return true;
+        return !cold.Carrying.IsNone || TwoCarry(world, squad, CharacterId.None);
+    }
 
+    /// <summary>
+    /// Whether two members of the squad, <paramref name="except"/> left out, carry someone.
+    /// </summary>
+    static bool TwoCarry(World world, Squad squad, CharacterId except)
+    {
         var table = world.Characters;
         int carriers = 0;
         foreach (var member in squad.Members)
         {
+            if (member == except) continue;
             if (table.IsAlive(member) && table.Cold(member.Slot) is { Carrying.IsNone: false } && ++carriers > 1) return true;
         }
 
@@ -471,6 +483,7 @@ internal sealed class KidnapGoals(KidnapSystem kidnap, CarrySystem carry, Popula
             world.PostAbout(victim, $"{world.ShownName(carrier, ShownPlace.Notice)} is carrying {world.ShownName(victim, ShownPlace.Notice)} away");
 
         _lifts[slot] = new Lift(act.Id, act.Victim, carrier.Faction);
+        Weigh(world, slot);
     }
 
     /// <summary>
@@ -511,6 +524,49 @@ internal sealed class KidnapGoals(KidnapSystem kidnap, CarrySystem carry, Popula
             world.PostAbout(victim,
                 $"{world.ShownName(victim, ShownPlace.Notice)} has been kidnapped by {World.ShownName(data.FactionRecord(lift.Faction))}");
         kidnap.Note(world, KidnapEventKind.Caged, lift.Carrier, lift.Victim, lift.Faction);
+    }
+
+    #endregion
+
+    #region Bodies held
+
+    /// <summary>
+    /// A carrier that weighs 254, and the body it carries where 254 wants a victim (<see cref="TownFactor"/>).
+    /// </summary>
+    readonly record struct Hold(CharacterId Id, CharacterId Body);
+
+    /// <summary>
+    /// The holds by the carrier's slot (hashed): weighed at the lift and at each look, a carrier's of a loaded game too.
+    /// </summary>
+    readonly SortedDictionary<int, Hold> _holds = [];
+
+    /// <summary>
+    /// Notes the body the member carries, one 254 takes (<see cref="KidnapSystem.IsVictimKind"/>), while 254 wants a victim where it stands; else
+    /// drops the note. Serial steps only.
+    /// </summary>
+    void Weigh(World world, int slot)
+    {
+        var table = world.Characters;
+        if (table.Cold(slot) is { Carrying.IsNone: false, Ai.Squad.Ai: { } board } cold
+            && table.TryResolveNext(cold.Carrying, out int body) && table.Cold(body) is { } carried && kidnap.IsVictimKind(carried, cold.Faction)
+            && TownFactor(world, slot, cold, board) > 0)
+            _holds[slot] = new Hold(world.Characters.IdOf(slot), cold.Carrying);
+        else
+            _holds.Remove(slot);
+    }
+
+    /// <summary>
+    /// Whether 254 would lift the body the member carries again, were it laid down: it is still down, 254 wants a victim there and no two squad
+    /// mates carry one. Parallel.
+    /// </summary>
+    internal bool WantsAgain(World world, int slot, CharacterCold cold)
+    {
+        var table = world.Characters;
+        if (!_holds.TryGetValue(slot, out var hold) || hold.Id != table.IdOf(slot) || hold.Body != cold.Carrying) return false;
+        if (cold.Ai is not { } mind) return false;
+        if (!table.IsAlive(hold.Body) || table.Cold(hold.Body.Slot) is not { Medical: { Dead: false, Incapacitated: true } }) return false;
+
+        return !TwoCarry(world, mind.Squad, hold.Id);
     }
 
     #endregion
@@ -557,7 +613,7 @@ internal sealed class KidnapGoals(KidnapSystem kidnap, CarrySystem carry, Popula
     /// </summary>
     internal void Hash(ref StateHasher hasher)
     {
-        if (_picks.Count == 0 && _acting.Count == 0 && _lifts.Count == 0) return;
+        if (_picks.Count == 0 && _acting.Count == 0 && _lifts.Count == 0 && _holds.Count == 0) return;
 
         hasher.Add(0x4B476F6C);   // "KGol"
         hasher.Add(_picks.Count);
@@ -572,6 +628,7 @@ internal sealed class KidnapGoals(KidnapSystem kidnap, CarrySystem carry, Popula
 
         HashActing(ref hasher);
         HashLifts(ref hasher);
+        HashHolds(ref hasher);
     }
 
     /// <summary>
@@ -601,6 +658,22 @@ internal sealed class KidnapGoals(KidnapSystem kidnap, CarrySystem carry, Popula
             hasher.Add(lift.Carrier);
             hasher.Add(lift.Victim);
             hasher.Add(lift.Faction);
+        }
+    }
+
+    /// <summary>
+    /// Adds the bodies held to the state hash, while there are any.
+    /// </summary>
+    void HashHolds(ref StateHasher hasher)
+    {
+        if (_holds.Count == 0) return;
+
+        hasher.Add(_holds.Count);
+        foreach (var (slot, hold) in _holds)
+        {
+            hasher.Add(slot);
+            hasher.Add(hold.Id);
+            hasher.Add(hold.Body);
         }
     }
 }

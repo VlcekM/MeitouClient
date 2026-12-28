@@ -284,7 +284,7 @@ public sealed partial class AiSystem
         /// Plans a goal; true (and the plan in <see cref="AiMind.Plan"/>) when it has one whose first step the engine carries out; a failed plan leaves
         /// the mind's plan as it was. A goal without a TaskData row is its own plan; one whose list A already holds is left out when its class's
         /// finished test agrees (the scorer's done test), but for the <paramref name="current"/> goal, which the scorer does not test. With
-        /// <paramref name="keepBody"/> a plan that begins by putting the carried body down (69) fails (<see cref="TierRungs.KeepsLeader"/>).
+        /// <paramref name="keepBody"/> a plan that begins by putting the carried body down (69) fails (<see cref="TierRungs.KeepsBody"/>).
         /// </summary>
         public bool TryPlan(AiGoal goal, float desire, bool current = false, bool keepBody = false)
         {
