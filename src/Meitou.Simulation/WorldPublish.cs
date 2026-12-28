@@ -1334,6 +1334,7 @@ public sealed partial class World
         s.WorkingShackles = cold?.Shackles is { Work: Locks.ShackleWork.Pick or Locks.ShackleWork.Cut };
         s.Engineering = cold is { SkillInUse: StatsEnumerated.Engineering } && cold.SkillInUseTick >= Tick - 1;
         s.InBed = cold is { InSomething: Locks.HeldState.Bed };
+        s.BedPosition = s.InBed && cold!.InWhat is { } bed ? Fixtures.Find(bed)?.Position : null;
         s.Imprisoned = cold is { InSomething: Locks.HeldState.Imprisoned };
         s.HeldFloor = Fixtures.HeldFloor(cold);
         s.CageOpen = cold is { InSomething: Locks.HeldState.Imprisoned, InWhat: { } heldIn }

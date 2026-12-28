@@ -1028,6 +1028,11 @@ public sealed class CharacterSnapshot
     [SnapshotBucket(SnapshotBucket.Public)]
     public bool InBed { get; internal set; }
     /// <summary>
+    /// Where the bed it lies in stands, which the camera looks at (<c>FUN_1405ce680</c>); null out of a bed or while that bed is not in the world.
+    /// </summary>
+    [SnapshotBucket(SnapshotBucket.Public)]
+    public Vector3? BedPosition { get; internal set; }
+    /// <summary>
     /// Held in a cage or restraint (<see cref="CharacterCold.InSomething"/>).
     /// </summary>
     [SnapshotBucket(SnapshotBucket.Public)]

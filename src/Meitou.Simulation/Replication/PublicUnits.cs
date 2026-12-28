@@ -304,6 +304,7 @@ internal static class PublicUnits
         CharacterUnit.Value("HeldFloor", static c => c.HeldFloor, static (c, v) => c.HeldFloor = v, static c => c.HeldFloor is null,
             static (a, b) => a.HeldFloor == b.HeldFloor),
         CharacterUnit.Value("Anchor", static c => c.Anchor, static (c, v) => c.Anchor = v, static c => c.Anchor is null),
+        CharacterUnit.Value("BedPosition", static c => c.BedPosition, static (c, v) => c.BedPosition = v, static c => c.BedPosition is null),
         CharacterUnit.Value("DrawnPose", static c => c.DrawnPose, static (c, v) => c.DrawnPose = v, static c => c.DrawnPose is null),
         CharacterUnit.Value("BoneMeshes", static c => c.BoneMeshes, static (c, v) => c.BoneMeshes = v, static c => c.BoneMeshes.Count == 0,
             static (a, b) => ReferenceEquals(a.BoneMeshes, b.BoneMeshes)),
