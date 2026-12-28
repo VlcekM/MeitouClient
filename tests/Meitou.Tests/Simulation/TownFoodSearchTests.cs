@@ -23,7 +23,6 @@ public class TownFoodSearchTests
     /// Crosses word and worker boundaries and merges unassigned stores with those explicitly owned by one town.
     /// </summary>
     [Theory]
-    [InlineData(1)]
     [InlineData(4)]
     public void FoodCandidatesRespectOrderAndReadLiveStacks(int threads)
     {

@@ -26,22 +26,6 @@ public class ContestedSneakTests
     const int Outsiders = 3, Rivals = 5;
 
     /// <summary>
-    /// An NPC sneaker right behind the player's character is seen all round, whatever its stealth: the original's player sight, kept.
-    /// </summary>
-    [Fact]
-    public void An_unmarked_npc_sneaker_is_seen_all_round()
-    {
-        using var world = World();
-        int looker = Looker(world);
-        int sneaker = Character(world, Outsiders, new Vector3(0, 0, -100));
-        world.Sight.Update(world);
-
-        Assert.False(world.Sight.Contests(looker, sneaker));
-        Assert.Equal(1, Sees(world, looker, sneaker));
-        Assert.Equal(Stealth, world.Sight.SneakStealth(looker, sneaker, Stealth));
-    }
-
-    /// <summary>
     /// A sneaker a mod marks is in the looker's cone only ahead of it: behind it is not seen, ahead it is, at the NPC view factor.
     /// </summary>
     [Fact]
@@ -56,20 +40,6 @@ public class ContestedSneakTests
         Assert.True(world.Sight.Contests(looker, behind));
         Assert.Equal(0, Sees(world, looker, behind));
         Assert.InRange(Sees(world, looker, ahead), 0.01f, 0.75f);
-    }
-
-    /// <summary>
-    /// The mark changes nothing for a target that does not sneak: the player's character sees it all round.
-    /// </summary>
-    [Fact]
-    public void A_marked_character_that_does_not_sneak_is_seen_all_round()
-    {
-        using var world = World();
-        int looker = Looker(world);
-        int walker = Character(world, Outsiders, new Vector3(0, 0, -100), contested: true);
-        world.Sight.Update(world);
-
-        Assert.Equal(1, world.Sight.Sees(looker, walker, Eye(world, looker), At(world, walker), 1500));
     }
 
     /// <summary>

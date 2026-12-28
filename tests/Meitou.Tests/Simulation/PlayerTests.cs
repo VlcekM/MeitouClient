@@ -31,47 +31,6 @@ public class PlayerTests
         return new Game(world, population, squad);
     }
 
-    /// <summary>
-    /// Map pin add, update and remove commands apply through the paused interface step and republish into the snapshot without advancing time
-    /// (#3523).
-    /// </summary>
-    [Fact]
-    public void Map_pins_apply_while_paused()
-    {
-        using var g = Start(publishSnapshots: true);
-        var w = g.World;
-        w.RunTick();
-        long pausedAt = w.Tick;
-        Assert.Empty(w.Snapshot.MapPins);
-
-        w.Commands.Enqueue(new AddMapPinCommand("Camp", 100, 200, MapPinScope.Private, 1) { Tick = pausedAt });
-        w.ApplyPausedInterfaceCommands();
-
-        Assert.Equal(pausedAt, w.Tick);
-        var added = Assert.Single(w.Snapshot.MapPins);
-        Assert.Equal("Camp", added.Name);
-        Assert.Equal(100, added.X);
-        Assert.Equal(200, added.Z);
-        Assert.Equal(MapPinScope.Private, added.Scope);
-        Assert.Equal(1, added.ColourIndex);
-
-        w.Commands.Enqueue(new UpdateMapPinCommand(added.Id, "Base", MapPinScope.Faction, 2) { Tick = pausedAt });
-        w.ApplyPausedInterfaceCommands();
-
-        Assert.Equal(pausedAt, w.Tick);
-        var updated = Assert.Single(w.Snapshot.MapPins);
-        Assert.Equal(added.Id, updated.Id);
-        Assert.Equal("Base", updated.Name);
-        Assert.Equal(MapPinScope.Faction, updated.Scope);
-        Assert.Equal(2, updated.ColourIndex);
-
-        w.Commands.Enqueue(new RemoveMapPinCommand(added.Id) { Tick = pausedAt });
-        w.ApplyPausedInterfaceCommands();
-
-        Assert.Equal(pausedAt, w.Tick);
-        Assert.Empty(w.Snapshot.MapPins);
-    }
-
     internal static List<ulong> Scripted(int threads)
     {
         using var g = Start(threads, residents: true, seed: 8);

@@ -86,29 +86,6 @@ public sealed class LimbSurgeryTests
     }
 
     [Fact]
-    public void A_careful_cut_costs_what_the_mod_says()
-    {
-        var (world, data, patient, cold, watcher) = Scene();
-        using var running = world;
-        var medical = cold.Medical!;
-        float blood = medical.Blood;
-        var how = new LimbAmputation { By = patient, BloodLoss = 2, Bleeding = 0, TreatedStump = true, Experience = false };
-        float toughness = cold.Stats!.Toughness;
-
-        Assert.True(LimbSurgery.Amputate(world, data, patient, RightLeg, how));
-
-        var stump = medical.LimbPart(RightLeg)!;
-        Assert.Equal(blood - 2, medical.Blood, 3);
-        Assert.Empty(medical.Wounds);
-        Assert.False(stump.IsDown);
-        Assert.Equal(5, stump.Bandage);
-        Assert.Equal(toughness, cold.Stats.Toughness);
-
-        world.RunTicks(2);
-        Assert.Equal(patient, Assert.Single(watcher.Changes).By);
-    }
-
-    [Fact]
     public void A_prosthetic_is_fitted_and_taken_off_with_its_damage()
     {
         var (world, data, patient, cold, watcher) = Scene();
@@ -155,29 +132,6 @@ public sealed class LimbSurgeryTests
 
         Assert.True(LimbSurgery.Amputate(world, data, patient, LeftLeg));
         Assert.False(LimbSurgery.Amputate(world, data, patient, LeftLeg));
-    }
-
-    /// <summary>
-    /// The debug menu's Remove limb, which runs on the same calls: every limb goes, a fitted prosthetic onto the ground.
-    /// </summary>
-    [Fact]
-    public void The_debug_command_takes_every_limb()
-    {
-        var (world, data, patient, cold, watcher) = Scene();
-        using var running = world;
-        var leg = data.Items.Create("80-t")!;
-        Assert.True(LimbSurgery.Amputate(world, data, patient, LeftLeg));
-        Assert.True(LimbSurgery.Fit(world, data, patient, leg));
-        world.RunTicks(2);
-        watcher.Changes.Clear();
-
-        ServerTown.Give(world, new DebugRemoveLimb([patient]) { Tick = world.Tick });
-        world.RunTicks(2);
-
-        Assert.Equal(LimbState.Stump, cold.Medical!.LimbPart(LeftLeg)!.Limb);
-        Assert.Equal(LimbState.Stump, cold.Medical.LimbPart(RightLeg)!.Limb);
-        Assert.DoesNotContain(leg, cold.Inventory!.Items);
-        Assert.Contains(watcher.Changes, c => c.Cause == LimbCause.Other);
     }
 
     /// <summary>

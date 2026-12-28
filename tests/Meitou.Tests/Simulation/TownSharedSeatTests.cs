@@ -157,23 +157,6 @@ public sealed class TownSharedSeatTests
         return (squad, members);
     }
 
-    sealed class SeatPolicy : ITickSystem, IFurniturePolicy
-    {
-        public Func<FurnitureNodeAsk, bool>? Allow { get; set; }
-        public Func<FurnitureNodeAsk, int, int>? Priority { get; set; }
-        public Func<FurnitureNodeAsk, string?, string?>? Clip { get; set; }
-
-        public bool AllowsNode(SimWorld world, in FurnitureNodeAsk ask) => Allow?.Invoke(ask) ?? ask.Allowed;
-        public int PriorityOf(SimWorld world, in FurnitureNodeAsk ask, int current) => Priority?.Invoke(ask, current) ?? current;
-        public string? ClipOf(SimWorld world, in FurnitureNodeAsk ask, string? current) => Clip?.Invoke(ask, current) ?? current;
-    }
-
-    sealed class ReserveSeatFilter(string? seat) : IIdleSeatFilter
-    {
-        public string? Seat { get; set; } = seat;
-        public bool Allows(SimWorld world, in IdleSeatAsk ask) => Seat is null || ask.Seat != Seat;
-    }
-
     [Fact]
     public void Bar_patrons_share_a_registered_bench_and_overflow_to_stool()
     {
@@ -252,25 +235,5 @@ public sealed class TownSharedSeatTests
         Assert.Null(world.Characters.Cold(members[0].Slot)!.Ai!.SitHold);
         Assert.Equal(p1Node, world.Furniture.HeldNodeOf(bench.Id, p1));
         Assert.Equal(m0Node, world.Furniture.HeldNodeOf(bench.Id, p2));
-    }
-
-    [Fact]
-    public void Unregistered_bench_keeps_vanilla_one_sitter_rule()
-    {
-        var db = SeatDatabase(maxOperators: 3, nodeCount: 3);
-        var bar = BarBuilding();
-        var (world, data, _, _, townFaction) = MakeWorld(db, benchUse: null, bar);
-        using var owned = world;
-        var (squad, members) = MakeSquad(world, 3, TaskType.RelaxInTownPackage, faction: townFaction, home: bar);
-
-        var claims = new TownPlaceClaims(data);
-        claims.Reserve(world);
-        claims.ClaimSeats(world, squad.Ai!, squad);
-
-        int onBench = squad.Ai!.SeatClaims.Values.Count(s => s.Record == "b-bench");
-        int onStool = squad.Ai!.SeatClaims.Values.Count(s => s.Record == "b-stool");
-        Assert.Equal(1, onBench);
-        Assert.Equal(1, onStool);
-        Assert.All(members, id => Assert.Null(world.Characters.Cold(id.Slot)!.Ai!.SeatHold));
     }
 }

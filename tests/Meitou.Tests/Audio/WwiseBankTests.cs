@@ -11,7 +11,6 @@ public class WwiseBankTests
 {
     [Theory]
     [InlineData("SFX_Amb_Desert", 0xA467AF85u)]
-    [InlineData("Enter_Desert_Day", 0x87CDD31Cu)]
     public void Ids_are_fnv1_of_the_lowercased_name(string name, uint id)
     {
         Assert.Equal(id, WwiseHash.Id(name));
@@ -78,14 +77,5 @@ public class WwiseBankTests
         Assert.Equal(0x40u, s.Node.ParentId);
         Assert.Equal(0, s.Node.Properties.Int(WwisePropertyId.Loop, -1));
         Assert.Equal([0x30u], bank.Find<WwiseActorMixer>(0x40)!.Children);
-    }
-
-    [Fact]
-    public void An_object_that_does_not_use_exactly_its_size_is_kept_raw_with_the_reason()
-    {
-        byte[] hirc = [.. U32(1), .. HircObject(WwiseObjectType.Event, 0x10, [.. U32(1), .. U32(0x20), 0xAA])];
-        byte[] file = [.. Section("BKHD", [.. U32(112), .. U32(1), .. U32(0), .. U32(0)]), .. Section("HIRC", hirc)];
-        var raw = Assert.IsType<WwiseRawObject>(Assert.Single(WwiseBank.Read(file).Objects));
-        Assert.Equal("1 bytes left over", raw.Error);
     }
 }

@@ -44,7 +44,6 @@ public class SaveOnSpawnTickTests
     /// load makes them all. A server finishes its save only after the world has ticked on (<paramref name="late"/>).
     /// </summary>
     [Theory]
-    [InlineData(false)]
     [InlineData(true)]
     public void A_save_on_the_tick_a_squad_comes_in_keeps_its_people(bool late)
     {

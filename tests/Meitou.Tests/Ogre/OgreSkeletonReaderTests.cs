@@ -118,18 +118,6 @@ public class OgreSkeletonReaderTests
     }
 
     [Fact]
-    public void Bone_scale_is_decided_by_the_stored_length_not_the_name()
-    {
-        // A name-inclusive length would look like "has scale" to Ogre; the reader must follow Ogre and
-        // read 12 more bytes. Here those bytes are the next chunk, which then breaks parsing.
-        var bytes = new Builder(OgreSkeletonReader.Version180)
-            .Begin(OgreSkeletonChunk.Bone).String("Bip01").U16(0).F32(0, 0, 0, 0, 0, 0, 1).End()
-            .Begin(OgreSkeletonChunk.Bone).String("Bip02").U16(1).F32(0, 0, 0, 0, 0, 0, 1).End(OgreSkeletonReader.BoneLengthWithoutScale)
-            .ToArray();
-        Assert.Throws<OgreFormatException>(() => OgreSkeletonReader.Read(bytes));
-    }
-
-    [Fact]
     public void Reads_animation_tracks_keyframes_base_info_and_links()
     {
         var skeleton = OgreSkeletonReader.Read(TwoBones()

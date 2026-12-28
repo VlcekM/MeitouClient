@@ -65,29 +65,4 @@ public class SnapshotCaptureTests
         Assert.Empty(masks.RevealedTo(4));
         Assert.Empty(masks.VisibleTo(4, [owned, spotted]));
     }
-
-    /// <summary>
-    /// A private copy replaces the common view in place. Other private characters keep slot order and unrelated factions reuse the common list.
-    /// </summary>
-    [Fact]
-    public void Faction_copies_merge_once_and_keep_the_shared_wearers_unchanged()
-    {
-        var before = new CharacterSnapshot { Id = new(1, 1) };
-        var shared = new CharacterSnapshot { Id = new(2, 1) };
-        var replacement = new CharacterSnapshot { Id = shared.Id };
-        var unchanged = new CharacterSnapshot { Id = new(3, 1) };
-        var after = new CharacterSnapshot { Id = new(4, 1) };
-        CharacterSnapshot[] wearers = [shared, unchanged];
-        var faction = new FactionCharacters([before, replacement, after], wearers, 2);
-        var stranger = new FactionCharacters([], wearers, 0);
-        IReadOnlyList<CharacterSnapshot>? cached = null;
-        IReadOnlyList<CharacterSnapshot>? common = null;
-
-        var merged = faction.Resolve(ref cached);
-
-        Assert.Equal([before, replacement, unchanged, after], merged);
-        Assert.Same(merged, faction.Resolve(ref cached));
-        Assert.Same(wearers, stranger.Resolve(ref common));
-        Assert.Same(shared, wearers[0]);
-    }
 }

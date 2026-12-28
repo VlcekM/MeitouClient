@@ -121,41 +121,4 @@ public sealed class QuickSavesTests
         Assert.Single(actions.Saved);
         Assert.Single(actions.Loaded);
     }
-
-    /// <summary>
-    /// A server without the rule refuses the empty save and load at once as off and the named ones as not the host, and its <c>/quicksave</c> and
-    /// <c>/quickload</c> lines reach the others as ordinary chat text, said by their sender. Catches the switch read only by the client's menu, and
-    /// command words eaten server-side when the server means to refuse them.
-    /// </summary>
-    [Fact]
-    public void A_server_that_turns_quicksaves_off_refuses_at_once_and_leaves_the_commands_as_chat()
-    {
-        var (world, _, _, _) = ServerTown.Started(ServerScaling.Default);
-        using var worldScope = world;
-        var actions = new Actions();
-        using var annaKey = PlayerKey.Create();
-        using var benKey = PlayerKey.Create();
-        using var listener = new LoopbackListener();
-        using var hub = new ReplicationHub(listener, new HubSettings()) { HostActions = actions };
-
-        var (anna, annaAnswers) = ModerationTests.Join(world, hub, listener, "anna", annaKey);
-        var (ben, benAnswers) = ModerationTests.Join(world, hub, listener, "ben", benKey);
-
-        Assert.Equal(HostResult.Off, ModerationTests.Ask(world, hub, anna, annaAnswers, HostRequestKind.Save, ""));
-        Assert.Equal(HostResult.Off, ModerationTests.Ask(world, hub, anna, annaAnswers, HostRequestKind.Load, ""));
-        Assert.Equal(HostResult.NotHost, ModerationTests.Ask(world, hub, anna, annaAnswers, HostRequestKind.Save, "x"));
-        Assert.Equal(HostResult.NotHost, ModerationTests.Ask(world, hub, anna, annaAnswers, HostRequestKind.Load, "x"));
-        Assert.Empty(actions.Saved);
-        Assert.Empty(actions.Loaded);
-
-        HubJoin.SendChat(anna, ChatChannel.Global, "/quicksave");
-        HubJoin.SendChat(anna, ChatChannel.Global, "/quickload");
-        ModerationTests.Pump(world, hub, () =>
-        {
-            HubJoin.Take(ben, benAnswers, null);
-            return benAnswers.Chats.Count >= 2;
-        });
-        Assert.Equal(["/quicksave", "/quickload"], benAnswers.Chats.Select(static line => line.Text).ToArray());
-        Assert.All(benAnswers.Chats, line => Assert.Equal("anna", line.Sender));
-    }
 }

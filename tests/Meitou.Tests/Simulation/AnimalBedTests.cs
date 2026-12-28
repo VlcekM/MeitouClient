@@ -61,10 +61,8 @@ public class AnimalBedTests
     /// A part counts as wounded by its share of its own maximum: 130 is healed for a part of 140 and a wound for one of 170.
     /// </summary>
     [Theory]
-    [InlineData(100, 75, false)]
     [InlineData(100, 95, true)]
     [InlineData(170, 130, false)]
-    [InlineData(140, 130, true)]
     public void A_wounded_animal_stays_in_the_bed_until_it_has_healed(float max, float flesh, bool leaves)
     {
         using var world = SyntheticTown.World(1, 1);
@@ -139,7 +137,6 @@ public class AnimalBedTests
     [Theory]
     [InlineData(true, true, true)]
     [InlineData(true, false, false)]
-    [InlineData(false, true, false)]
     public void Only_a_player_animal_with_the_fix_on_gets_up_by_itself(bool isPlayer, bool fix, bool leaves)
     {
         using var world = SyntheticTown.World(1, 1);

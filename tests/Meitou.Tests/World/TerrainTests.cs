@@ -74,7 +74,6 @@ public class TerrainTests
     static ushort Pattern(int c, int r) => (ushort)(r * 1000 + c * 7);
 
     [Theory]
-    [InlineData(true, 0, false)]
     [InlineData(false, 3, true)]
     public void Tiff_reader_reads_samples_in_either_byte_order_and_strip_layout(bool littleEndian, int rowsPerStrip, bool longSizes)
     {

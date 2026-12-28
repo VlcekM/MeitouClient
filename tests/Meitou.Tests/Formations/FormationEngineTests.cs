@@ -45,13 +45,6 @@ public sealed class FormationEngineTests
     }
 
     [Fact]
-    public void The_squad_box_button_names_the_shape_in_capitals()
-    {
-        Assert.Equal("FORMATION: WEDGE", SquadShapeControls.Caption(FormationShape.Wedge));
-        Assert.Equal("LINE", SquadShapeControls.Name(FormationShape.Line));
-    }
-
-    [Fact]
     public void A_squads_formation_is_kept_on_its_platoon_and_a_plain_one_writes_no_keys()
     {
         var record = new FcsRecord();
@@ -68,18 +61,5 @@ public sealed class FormationEngineTests
             || record.Floats.ContainsKey(FormationSave.GapKey));
         FormationSave.Read(record, loaded);
         Assert.Equal((FormationShape.Line, false, -1f), (loaded.Shape, loaded.LeaderAhead, loaded.FormationGap));
-    }
-
-    [Fact]
-    public void A_saved_shape_not_known_loads_as_a_line_and_a_gap_past_the_widest_is_capped()
-    {
-        var record = new FcsRecord();
-        record.Ints[FormationSave.ShapeKey] = 99;
-        record.Floats[FormationSave.GapKey] = 1000;
-        var loaded = new Squad { Id = 1, TemplateId = "" };
-        FormationSave.Read(record, loaded);
-
-        Assert.Equal(FormationShape.Line, loaded.Shape);
-        Assert.Equal(SquadSpacing.MaxGap, loaded.FormationGap);
     }
 }

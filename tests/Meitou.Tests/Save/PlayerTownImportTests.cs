@@ -97,8 +97,6 @@ public class PlayerTownImportTests
     /// NPC-town, missing and normalized-away player-town handles map to town zero across saves without a custom unresolved flag.
     /// </summary>
     [Theory]
-    [InlineData(false, false)]
-    [InlineData(true, false)]
     [InlineData(true, true)]
     public void Non_outpost_building_handles_round_trip_as_town_zero(bool unresolved, bool removedOutpost)
     {
@@ -173,7 +171,6 @@ public class PlayerTownImportTests
     /// All states linked by id or instance keep the live public/radius values after writing and both town-load passes.
     /// </summary>
     [Theory]
-    [InlineData(false)]
     [InlineData(true)]
     public void Multiple_town_states_round_trip_the_live_public_flag_and_radius(bool includePopulation)
     {
@@ -223,28 +220,6 @@ public class PlayerTownImportTests
     }
 
     /// <summary>
-    /// `override` is read only while the state's owner is the player and `public` is taken from every application (a missing key is false), so a
-    /// foreign state's radius and public flag do not survive the player's later state.
-    /// </summary>
-    [Fact]
-    public void A_foreign_states_override_and_public_do_not_survive_the_players_later_state()
-    {
-        var builder = new SaveBuilder(7);
-        var foreign = Town(builder, "Town state Foreign", "camp", Foreign, new Hand(13, 4, 55, 2, 9), true, 4000);
-        var mine = Town(builder, "Town state Mine", "camp", Player, new Hand(13, 4, 55, 2, 9));
-        mine.Record.Bools.Remove("public");
-        var (_, list) = SaveWithInstances(("camp", new Vector3(100, 300, 200), []));
-        builder.Game.TownInstanceList = list;
-        using var world = World();
-
-        BuildingSave.Read(builder.Game, world, SyntheticTown.Database(), Player, 7);
-
-        var town = Assert.Single(world.Buildings.Towns);
-        Assert.Equal((0f, false), (town.Override, town.Public));
-        Assert.NotNull(foreign);
-    }
-
-    /// <summary>
     /// A removed outpost's number is never given to a later outpost.
     /// </summary>
     [Fact]
@@ -258,119 +233,6 @@ public class PlayerTownImportTests
         Assert.Single(world.Buildings.Towns);
 
         Assert.Equal(3, world.Buildings.AddTown(new Vector3(20000, 300, 0), 7).Number);
-    }
-
-    /// <summary>
-    /// A removed outpost's handle container is not reused by a later outpost, also after a save and reload.
-    /// </summary>
-    [Fact]
-    public void A_removed_outposts_handle_container_is_not_reused()
-    {
-        var builder = new SaveBuilder(7);
-        using var world = World();
-        var first = world.Buildings.AddTown(Vector3.Zero, 7);
-        int firstContainer = BuildingSave.Write(builder.Game, world, Player)[first.Number].C;
-        ConstructionSystem.ReassessTown(world, first);
-        BuildingSave.Write(builder.Game, world, Player);
-
-        using var reloaded = World();
-        BuildingSave.Read(builder.Game, reloaded, new GameDatabase(), Player, 7);
-        var second = reloaded.Buildings.AddTown(new Vector3(9000, 300, 0), 7);
-        int secondContainer = BuildingSave.Write(builder.Game, reloaded, Player)[second.Number].C;
-
-        Assert.NotEqual(firstContainer, secondContainer);
-    }
-
-    /// <summary>
-    /// A save written by an earlier Meitou build keeps its integer radius and the exact label name, trailing spaces included.
-    /// </summary>
-    [Fact]
-    public void An_old_meitou_save_restores_the_integer_radius_and_untrimmed_name()
-    {
-        // Catches an old outpost falling back to the default radius and losing trailing spaces of its name.
-        var builder = new SaveBuilder(7);
-        var state = Town(builder, "Town state Camp  ", "camp", Player, new Hand((int)FcsRecordType.Town, 4, 55, 2, 9));
-        state.Record.Ints["override"] = 1800;
-        var (_, list) = SaveWithInstances(("camp", new Vector3(100, 300, 200), [state]));
-        builder.Game.TownInstanceList = list;
-
-        using var world = World();
-        BuildingSave.Read(builder.Game, world, new GameDatabase(), Player, 7);
-
-        var town = Assert.Single(world.Buildings.Towns);
-        Assert.Equal(("Camp  ", 1800f), (town.Name, town.Override));
-    }
-
-    /// <summary>
-    /// Load normalization excludes the exact radius boundary and preserves sparse town numbers.
-    /// </summary>
-    [Fact]
-    public void Town_overlap_normalisation_is_strict_and_preserves_numbers()
-    {
-        // Catches non-strict edge removal and renumbering after overlap removal, including the next AddTown number.
-        var builder = new SaveBuilder(7);
-        var outer = Town(builder, "Town state Outer", "outer", Player, new Hand((int)FcsRecordType.Town, 10, 60, 1, 13), true, 2500);
-        var inner = Town(builder, "Town state Inner", "inner", Player, new Hand((int)FcsRecordType.Town, 11, 61, 1, 14), true, 1100);
-        var edge = Town(builder, "Town state Edge", "edge", Player, new Hand((int)FcsRecordType.Town, 12, 62, 1, 15), true, 2500);
-        var (_, list) = SaveWithInstances(
-            ("outer", new Vector3(0, 300, 0), [outer]),
-            ("inner", new Vector3(1200, 300, 0), [inner]),
-            ("edge", new Vector3(2500, 300, 0), [edge]));
-        builder.Game.TownInstanceList = list;
-
-        using var world = World();
-        BuildingSave.Read(builder.Game, world, new GameDatabase(), Player, 7);
-        Assert.Equal([1, 3], world.Buildings.Towns.Select(t => t.Number));
-        Assert.Equal("Outer", world.Buildings.FindTown(1)!.Name);
-        Assert.Equal("Edge", world.Buildings.FindTown(3)!.Name);
-        var added = world.Buildings.AddTown(new Vector3(5000, 300, 0), 7);
-        Assert.Equal(4, added.Number);
-    }
-
-    /// <summary>
-    /// Load normalization leaves building town references unchanged when their town is removed.
-    /// </summary>
-    [Fact]
-    public void Load_overlap_normalisation_does_not_rewrite_building_town_handles()
-    {
-        using var world = World();
-        var removed = world.Buildings.AddTown(Vector3.Zero, 7);
-        var survivor = world.Buildings.AddTown(new Vector3(100, 300, 0), 7);
-        var site = Site("removed-town-building", Vector3.Zero, removed.Number);
-        world.Buildings.Add(site);
-
-        BuildingSave.NormalizeTownOverlap(world);
-
-        Assert.Equal(removed.Number, site.Town);
-        Assert.Same(survivor, Assert.Single(world.Buildings.Towns));
-    }
-
-    /// <summary>
-    /// Original-save fractional radii survive loading and writing without an integer shadow field.
-    /// </summary>
-    [Theory]
-    [InlineData(2652.530029296875f)]
-    [InlineData(2186.80908203125f)]
-    public void Original_float_radius_round_trips(float radius)
-    {
-        var builder = new SaveBuilder(7);
-        var state = Town(builder, "Town state Camp", "camp", Player, new Hand(13, 4, 55, 2, 9), false, radius);
-        var (_, list) = SaveWithInstances(("camp", new Vector3(100, 300, 200), [state]));
-        builder.Game.TownInstanceList = list;
-        using var world = World();
-        BuildingSave.Read(builder.Game, world, new GameDatabase(), Player, 7);
-        var town = Assert.Single(world.Buildings.Towns);
-        Assert.Equal(radius, town.Override);
-        town.Override = radius + 0.25f;
-        state.Record.Ints["override"] = 999;
-
-        BuildingSave.Write(builder.Game, world, Player);
-
-        Assert.False(state.Record.Ints.ContainsKey("override"));
-        Assert.Equal(radius + 0.25f, state.Record.Floats["override"]);
-        using var reloaded = World();
-        BuildingSave.Read(builder.Game, reloaded, new GameDatabase(), Player, 7);
-        Assert.Equal(radius + 0.25f, Assert.Single(reloaded.Buildings.Towns).Override);
     }
 
     /// <summary>

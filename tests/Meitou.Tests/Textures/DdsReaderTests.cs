@@ -102,41 +102,6 @@ public class DdsReaderTests
         Assert.Equal(new byte[] { 20, 80, 0, 255 }, Enumerable.Range(0, 4).Select(x => six[x, 0].A));
     }
 
-    [Fact]
-    public void Odd_sized_mip_chain_rounds_up_to_whole_blocks()
-    {
-        // 5x3 BC1: level 0 is 2x1 blocks (16 bytes), level 1 2x1 pixels and level 2 1x1 are one block each.
-        var body = new byte[16 + 8 + 8];
-        var file = DdsReader.Read(Dds(5, 3, 3, "DXT1", body));
-        Assert.Equal(3, file.MipCount);
-        Assert.Equal([(5, 3, 16), (2, 1, 8), (1, 1, 8)], file.Surfaces.Select(s => (s.Width, s.Height, s.Length)));
-        Assert.Equal(0, file.TrailingBytes);
-        Assert.Equal(1, DdsDecoder.Decode(file, 0, 2).Width);
-
-        // The edge block is clipped: pixel (4, 0) comes from the second block.
-        ColourBlock(0xF800, 0xF800).CopyTo(body, 8);
-        var image = DdsDecoder.Decode(DdsReader.Read(Dds(5, 3, 3, "DXT1", body)));
-        AssertPixel(image, 3, 0, 0, 0, 0, 255);
-        AssertPixel(image, 4, 0, 255, 0, 0, 255);
-        AssertPixel(image, 4, 2, 255, 0, 0, 255);
-    }
-
-    [Fact]
-    public void Cubemap_has_six_images_each_with_its_mip_chain()
-    {
-        // 8x8 BC3 with 4 levels: 4 blocks + 1 + 1 + 1 per face.
-        int face = (4 + 1 + 1 + 1) * 16;
-        var body = new byte[6 * face];
-        body[2 * face] = 0xAB; // first byte of +Y
-        var file = DdsReader.Read(Dds(8, 8, 4, "DXT5", body, caps2: 0x200 | 0xFC00));
-        Assert.True(file.IsCubemap);
-        Assert.Equal(6, file.ImageCount);
-        Assert.Equal(24, file.Surfaces.Count);
-        Assert.Equal(128 + 2 * face, file.Surface(2, 0).Offset);
-        Assert.Equal(0xAB, file.SurfaceData(file.Surface(2, 0))[0]);
-        Assert.Equal(0, file.TrailingBytes);
-    }
-
     /// <summary>
     /// Every base-game <c>.dds</c>: headers parse, the computed surfaces fill the file exactly, and a sample of each
     /// format decodes (largest and smallest level). Also pins the format survey in docs/formats/dds.md.

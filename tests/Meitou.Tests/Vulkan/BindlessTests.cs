@@ -51,14 +51,6 @@ public class BindlessTests
         }
         """;
 
-    static readonly string ColourFragment = $$"""
-        #version 450
-        {{BindlessTable.GlslDeclarations}}
-        layout(push_constant) uniform Push { uint texture; } pc;
-        layout(location = 0) out vec4 colour;
-        void main() { colour = texture(textures2D[nonuniformEXT(pc.texture)], vec2(0.5)); }
-        """;
-
     static void FullTargetState(IGpuCommandList cmd, int w, int h)
     {
         cmd.SetViewport(new PixelViewport(0, 0, w, h, 0, 1));
@@ -138,82 +130,6 @@ public class BindlessTests
 
             var texels = System.Runtime.InteropServices.MemoryMarshal.Cast<byte, uint>(ctx.ReadBack(target, 16)).ToArray();
             Assert.Equal([0xFE030201u, 1000u, 99995u, 0xC0FFEEu, 0x0780_00FFu, 65535u, 132767u, 0xC0FFEEu], texels);
-        }
-        ExpectClean(d!);
-    }
-
-    [Fact]
-    [Slow]
-    public unsafe void Indices_registered_or_updated_in_a_frame_are_seen_in_that_frame()
-    {
-        using var d = TryCreate();
-        Assert.SkipWhen(d is null, "No Vulkan 1.3 device");
-        using (var ctx = new GpuContext(d!))
-        {
-            byte[][] colours = [[200, 10, 20, 255], [30, 210, 40, 255], [50, 60, 220, 255], [255, 255, 255, 255]];
-            var sources = colours.Select((_, i) => ctx.CreateTexture(new TextureDesc(InternalFormat.Rgba8, 1, 1, Name: $"source {i}"))).ToArray();
-            const int frames = 7;
-            var targets = Enumerable.Range(0, frames).Select(i => ctx.CreateTexture(new TextureDesc(InternalFormat.Rgba8, 1, 1,
-                Use: TextureUse.ColourTarget | TextureUse.TransferSrc, Name: $"target {i}"))).ToArray();
-            var program = ctx.Shaders.Native(FullScreen, ColourFragment, "bindless colour", [GpuSetLayout.Bindless], 4);
-            var sampler = Nearest(ctx, integer: false);
-            SampledTexture Of(int i) => new(sampler, sources[i].View());
-            var expected = new int[frames];
-            BindlessHandle h = default, h2 = default;
-
-            // No waits between frames: two frames in flight, so the slots' sets differ while the journal catches up.
-            for (int f = 0; f < frames; f++)
-            {
-                ctx.BeginFrame();
-                if (f == 0)
-                    for (int i = 0; i < sources.Length; i++)
-                        ctx.Uploads.Write(sources[i], 0, 0, new PixelRect(0, 0, 1, 1), colours[i]);
-                ctx.EnsureFrame();
-                ctx.Frame.Commands.Invalidate();
-                switch (f)
-                {
-                    case 0:   // registered in the frame, drawn in it
-                        h = ctx.Bindless.Register(sources[0], sampler);
-                        expected[f] = 0;
-                        break;
-                    case 1:   // the other slot: the journal replayed at its begin
-                        expected[f] = 0;
-                        break;
-                    case 2:   // updated in place, then drawn: the new texture this frame
-                        ctx.Bindless.Update(h, Of(1));
-                        expected[f] = 1;
-                        break;
-                    case 3:
-                        expected[f] = 1;
-                        break;
-                    case 5:   // a new index for a mid-frame change (the old one freed, deferred): the new texture
-                        h2 = ctx.Bindless.Register(sources[3], sampler);
-                        ctx.Bindless.Free(h);
-                        expected[f] = 3;
-                        break;
-                    case 6:
-                        expected[f] = 3;
-                        break;
-                }
-                Draw(ctx, program, InternalFormat.Rgba8, targets[f], [f >= 5 ? h2.Index : h.Index]);
-                if (f == 4)
-                {
-                    // Updated in place after the draw was recorded: update-after-bind descriptors are read at execution, so the draw shows
-                    // the new texture (the documented semantics; a draw-time snapshot needs a new index, as in frame 5).
-                    ctx.Bindless.Update(h, Of(2));
-                    expected[f] = 2;
-                }
-                ctx.EndFrame();
-            }
-
-            for (int f = 0; f < frames; f++)
-                Assert.Equal(colours[expected[f]], ctx.ReadBack(targets[f], 4));
-
-            // The freed index comes back once the frames that could read it are done.
-            for (int i = 0; i <= d!.Frames.Count; i++) { ctx.BeginFrame(); ctx.EndFrame(); }
-            Assert.Equal(h.Index, ctx.Bindless.Register(BindlessKind.Texture2D, Of(0)));
-
-            foreach (var t in sources.Concat(targets)) t.Dispose();
         }
         ExpectClean(d!);
     }

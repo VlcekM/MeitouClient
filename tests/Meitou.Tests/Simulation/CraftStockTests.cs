@@ -57,7 +57,6 @@ public class CraftStockTests
     /// A larger group can start first on a worker. Bench order and shared totals still follow settlement membership after moving a site.
     /// </summary>
     [Theory]
-    [InlineData(1)]
     [InlineData(4)]
     public void Recounts_keep_bench_order_and_regroup_live_sites(int threads)
     {

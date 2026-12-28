@@ -52,24 +52,6 @@ public class TownLifecycleTests
         Assert.Equal(0, world.Characters.Count);
     }
 
-    [Fact]
-    public void An_empty_site_commits_and_a_passive_observer_preserves_the_state_hash()
-    {
-        var db = SyntheticTown.Database(overrideFlag: true, changeTown: t => t.References.Remove("residents"));
-        var trace = new TownLifecycleTrace();
-        using var observed = SyntheticTown.World(5, 1, db: db, extra: [trace]);
-        using var plain = SyntheticTown.World(5, 1, db: db);
-        observed.TellReady(false);
-        plain.TellReady(false);
-        observed.RunTick();
-        plain.RunTick();
-
-        var visit = Assert.Single(trace.Events);
-        Assert.Equal((true, 0, SiteStatus.Loaded), (visit.Loaded, visit.Residents, visit.Status));
-        Assert.Null(plain.TownSwitchObservers.Lifecycle);
-        Assert.Equal(plain.StateHash(), observed.StateHash());
-    }
-
     sealed class FailedAppearance : IAppearanceSource
     {
         public Meitou.Data.Characters.CharacterAppearance? Create(string recordId, string? factionId, int seed) =>

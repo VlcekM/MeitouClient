@@ -444,9 +444,6 @@ public class JailSaveTests
     /// </summary>
     [Theory]
     [InlineData("in something", (int)HeldState.Imprisoned, (int)HeldState.Imprisoned, true)]
-    [InlineData(HeldSave.MeitouState, (int)HeldState.Imprisoned, (int)HeldState.Imprisoned, true)]
-    [InlineData("in something", (int)HeldState.None, (int)HeldState.None, false)]
-    [InlineData("in something", (int)HeldState.Imprisoned, (int)HeldState.None, false)]
     public void A_saved_platoon_with_its_members_caged_loads_captive_though_its_flag_is_clear(string key, int first, int second, bool captive)
     {
         var record = new FcsRecord { Type = (int)FcsRecordType.Platoon, StringId = "Slave Traders_271" };

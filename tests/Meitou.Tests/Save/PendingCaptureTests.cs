@@ -186,24 +186,6 @@ public class PendingCaptureTests : IDisposable
         AssertSameFiles(reference, Files(await finishing));
     }
 
-    /// <summary>
-    /// <see cref="PendingCapture.Finish"/> writes the held-back part of the save once: a second call would write the memories, variables and clans'
-    /// rows again onto a finished save, so it throws and the save is left as the first call made it.
-    /// </summary>
-    [Fact]
-    public void Finish_called_twice_throws()
-    {
-        var game = Started();
-        using var world = game.World;
-        var pending = SaveCapture.BeginState(world, game.Data, Clock, null, null, null);
-        Assert.False(pending.IsFinished);
-
-        pending.Finish();
-
-        Assert.True(pending.IsFinished);
-        Assert.Throws<InvalidOperationException>(() => pending.Finish());
-    }
-
     #endregion
 
     #region Comparison

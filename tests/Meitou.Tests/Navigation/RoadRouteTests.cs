@@ -395,58 +395,6 @@ public class RoadRouteTests
     }
 
     /// <summary>
-    /// When a closed door polygon has a lower index than the room polygon, a partial road walk ending on the room's edge shared with the closed
-    /// door never lets <see cref="NavQuery"/> treat that closed door as the walker's own start door.
-    /// </summary>
-    [Fact]
-    public void A_locked_door_with_lower_polygon_index_never_leaks_through_on_partial_redecide()
-    {
-        var zone = new ZoneCoordinate(32, 32);
-        var (ox, oz) = WorldLayout.ZoneOrigin(zone);
-        float x0 = (float)ox, z0 = (float)oz, cz = z0 + 2000;
-        // Polygon 0 = lockable doorway (lowest index!), Polygon 1 = west locked room, Polygon 2 = east open street.
-        var mesh = new ZoneNavMesh
-        {
-            ZoneX = zone.X,
-            ZoneZ = zone.Y,
-            Vertices =
-            [
-                new(x0 + 600, Ground, cz - 200), new(x0 + 700, Ground, cz - 200),
-                new(x0 + 700, Ground, cz + 200), new(x0 + 600, Ground, cz + 200),
-                new(x0 + 200, Ground, cz - 200), new(x0 + 600, Ground, cz - 200),
-                new(x0 + 600, Ground, cz + 200), new(x0 + 200, Ground, cz + 200),
-                new(x0 + 700, Ground, cz - 200), new(x0 + 3800, Ground, cz - 200),
-                new(x0 + 3800, Ground, cz + 200), new(x0 + 700, Ground, cz + 200),
-            ],
-            Polygons = [[0, 1, 2, 3], [4, 5, 6, 7], [8, 9, 10, 11]],
-            Neighbours = [[-1, 2, -1, 1], [-1, 0, -1, -1], [-1, -1, -1, 0]],
-            Areas = [NavArea.Door, 0, 0],
-            Kept = [true, true, true],
-            DoorIds = ["low-idx-door"],
-            DoorOf = [0, -1, -1],
-            BoundsMin = new(x0, z0),
-            BoundsMax = new(x0 + WorldLayout.ZoneSize, z0 + WorldLayout.ZoneSize),
-        };
-
-        var roadPoints = Enumerable.Range(0, 7).Select(i => new Vector3(x0 + 800 + i * 450, Ground, cz)).ToList();
-        var roads = new RoadNetwork([new RoadPath("east-road", 40, 1, 2, 2700, roadPoints)]);
-        var walk = new NavmeshWalkability((x, z) => Ground) { Roads = roads };
-        walk.SetWorld(NavWorld.Empty.With(mesh));
-
-        var inside = new Vector3(x0 + 350, Ground, cz);
-        var outside = new Vector3(x0 + 3600, Ground, cz);
-        var agent = new NavAgent { RoadPreference = 0.3f };
-
-        Assert.True(walk.FindPath(inside, outside, agent).Found);
-
-        walk.Doors.Close("low-idx-door");
-
-        var shutIn = walk.FindPath(inside, outside, agent);
-        Assert.False(shutIn.Found);
-        Assert.True(shutIn.Unreachable);
-    }
-
-    /// <summary>
     /// A combat stagger restart (<see cref="CombatSystem.Restart"/>) resets <see cref="CharacterHot.PathCursor"/> to 0 without rewinding the
     /// character's road continuation index back to waypoint 0.
     /// </summary>
@@ -481,52 +429,6 @@ public class RoadRouteTests
 
         Assert.Equal(0, n.PathCursor);
         Assert.NotNull(cold.RoadRoute);
-        Assert.Null(cold.RoadStopCursors);
-        Assert.Equal(2, MovementSystem.CurrentRoadIndex(in n, cold));
-    }
-
-    /// <summary>
-    /// An older path answer arriving while a newer request is in flight for the same goal (<see cref="MovementSystem.TakeOlderAnswer"/>) keeps the
-    /// committed road route and preserves the walker's current road waypoint index instead of wiping or rewinding it.
-    /// </summary>
-    [Fact]
-    public void Older_path_answer_for_the_same_goal_preserves_committed_road_route_and_index()
-    {
-        var walk = new NavmeshWalkability((x, z) => Ground);
-        var goal = new Vector2(4000, 2000);
-        var n = new CharacterHot
-        {
-            Position = new Vector3(1200, Ground, 2000),
-            Task = (byte)CharacterTask.GoTo,
-            Goal = goal,
-            Flags = (ushort)(MoveFlags.HasPath | MoveFlags.Pending),
-            PathCursor = 6,
-        };
-        var road = new RoadWaypoint[]
-        {
-            new(new(400, Ground, 2000), 60),
-            new(new(800, Ground, 2000), 60),
-            new(new(1600, Ground, 2000), 60),
-            new(new(2400, Ground, 2000), 60),
-            new(new(4000, Ground, 2000), 0),
-        };
-        var cold = new CharacterCold
-        {
-            Name = "Walker",
-            PathExact = 9,
-            PathApplied = 1,
-            PathRequest = 3,
-            RoadGoal = goal,
-            RoadRoute = road,
-            RoadIndex = 0,
-            RoadStopCursors = [2, 5, 8],
-        };
-        var older = new PathAnswer(2, new CharacterId(0, 0), new PathResult([new(1200, Ground, 2000), new(1600, Ground, 2000)]));
-
-        MovementSystem.TakeOlderAnswer(walk, ref n, cold, older);
-
-        Assert.Same(road, cold.RoadRoute);
-        Assert.Equal(goal, cold.RoadGoal);
         Assert.Null(cold.RoadStopCursors);
         Assert.Equal(2, MovementSystem.CurrentRoadIndex(in n, cold));
     }

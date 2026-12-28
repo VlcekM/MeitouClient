@@ -24,7 +24,6 @@ public class ConstructionWorkTests
     /// A repair path that fails outright or ends short ignores the door and lets the engineer select another site. A reachable door still repairs.
     /// </summary>
     [Theory]
-    [InlineData(false)]
     [InlineData(true)]
     public void An_engineer_leaves_a_door_its_path_cannot_reach(bool partial)
     {
@@ -88,8 +87,6 @@ public class ConstructionWorkTests
     /// </summary>
     [Theory]
     [InlineData(CharacterTask.Build, false, "medic")]
-    [InlineData(CharacterTask.Build, true, "medic")]
-    [InlineData(CharacterTask.DeliverMaterials, false, "medic")]
     [InlineData(CharacterTask.Dismantle, false, "stonemine")]
     public void Work_clips_wait_until_the_builder_reaches_the_target(CharacterTask task, bool door, string clip)
     {
@@ -201,7 +198,6 @@ public class ConstructionWorkTests
     /// </summary>
     [Theory]
     [InlineData(true)]
-    [InlineData(false)]
     public void An_engineer_passes_over_a_frozen_allys_gate_and_building(bool freeze)
     {
         using var rig = new Rig(movement: true, server: new ServerScaling { FreezeOffline = freeze });

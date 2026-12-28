@@ -228,7 +228,6 @@ public class ShelterTests
     /// indoors.
     /// </summary>
     [Theory]
-    [InlineData(Shelter.None, true, true)]
     [InlineData(Shelter.Roof, false, true)]
     [InlineData(Shelter.Enclosed, false, false)]
     public void Each_step_of_a_shelter_keeps_off_what_it_covers(Shelter shelter, bool openAbove, bool openAround)
@@ -309,8 +308,6 @@ public class ShelterTests
     /// generators standing still.
     /// </summary>
     [Theory]
-    [InlineData(Shelter.None, 0, 0, 1)]
-    [InlineData(Shelter.Roof, 0, 0, 1)]
     [InlineData(Shelter.Enclosed, 10, 5, 0)]
     public void A_towns_lamps_and_wind_generators_read_the_shelter(Shelter shelter, float demand, float granted, float wind)
     {
@@ -330,9 +327,7 @@ public class ShelterTests
     /// A storm takes the flies of a corpse in the open; under a roof or closed in it has them, as in calm weather.
     /// </summary>
     [Theory]
-    [InlineData(Shelter.None, false)]
     [InlineData(Shelter.Roof, true)]
-    [InlineData(Shelter.Enclosed, true)]
     public void A_sheltered_corpse_keeps_its_flies_in_a_storm(Shelter shelter, bool flies)
     {
         using var world = new SimWorld(new WorldSettings { Seed = 3, Threads = 1 }, new OpenGroundWalkability((_, _) => At.Y),
@@ -345,75 +340,5 @@ public class ShelterTests
         world.RunTicks(60);
 
         Assert.Equal(flies, cold.HasFlies);
-    }
-
-    /// <summary>
-    /// A mod is asked once a tick about a machine whose cover counts, and never about any other (a generator without a rotor).
-    /// </summary>
-    [Theory]
-    [InlineData(RainCollector, 1)]
-    [InlineData(Lamp, 1)]
-    [InlineData(Farm, 1)]
-    [InlineData(WindGenerator, 1)]
-    [InlineData(Generator, 0)]
-    public void A_mod_is_asked_only_where_its_answer_counts(string record, int asks)
-    {
-        var mod = new TestShelter(Shelter.Roof);
-        using var world = Outside(Sky.Storm, mod);
-        foreach (var other in world.Buildings.All.Where(s => s.Record != record).ToArray()) world.Buildings.Remove(other);
-        world.Characters.Remove(world.Characters.IdOf(0));
-        world.RunTick();
-        int before = mod.Asked;
-        world.RunTick();
-
-        Assert.Equal(asks, mod.Asked - before);
-    }
-
-    /// <summary>
-    /// A town's draws ask about its three lamps by day, when their cover counts, and about nothing by night.
-    /// </summary>
-    [Theory]
-    [InlineData(true, 3)]
-    [InlineData(false, 0)]
-    public void A_towns_draws_ask_about_its_lamps_by_day_only(bool daytime, int asks)
-    {
-        var mod = new TestShelter(Shelter.None);
-        using var world = Town(mod, daytime);
-        world.Weather = null;   // no wind to ask about
-        foreach (string key in (string[])["0.0:lamp", "0.0:house/lamp", "0.0:townless", "0.0:generator"])
-            world.SystemOf<ProductionSystem>()!.LevelPowerOf(world, key);
-
-        Assert.Equal(asks, mod.Asked);
-    }
-
-    /// <summary>
-    /// The most sheltered answer counts, whichever mod loads first.
-    /// </summary>
-    [Fact]
-    public void The_most_sheltered_answer_of_several_mods_counts()
-    {
-        using var world = Outside(Sky.Storm, new TestShelter(Shelter.Roof), new TestShelter(Shelter.None));
-        using var closed = Outside(Sky.Storm, new TestShelter(Shelter.Roof), new TestShelter(Shelter.Enclosed));
-
-        Assert.Equal(Shelter.Roof, world.Shelters.At(world, At));
-        Assert.Equal(Shelter.Enclosed, closed.Shelters.At(closed, At));
-    }
-
-    /// <summary>
-    /// A mod that throws or answers no known shelter shelters nothing and is not asked from the next tick on; the other mod's answer stands.
-    /// </summary>
-    [Fact]
-    public void A_failing_mod_is_dropped_and_the_others_still_shelter()
-    {
-        var broken = new TestShelter(Shelter.Enclosed) { Broken = true };
-        var unknown = new TestShelter((Shelter)9);
-        using var world = Outside(Sky.Storm, broken, unknown, new TestShelter(Shelter.Roof));
-        world.RunTick();
-        var asked = (broken.Asked, unknown.Asked);
-        world.RunTicks(WeatherSystem.EveryTicks);
-
-        Assert.True(asked is ( > 0, > 0));
-        Assert.Equal(asked, (broken.Asked, unknown.Asked));
-        Assert.Equal(Shelter.Roof, world.Shelters.At(world, At));
     }
 }

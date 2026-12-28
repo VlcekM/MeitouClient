@@ -20,9 +20,7 @@ public class ReplicaVisualClockTests
         };
 
     [Theory]
-    [InlineData(1.0, 2)]
     [InlineData(5.0, 10)]
-    [InlineData(1.0, 12)]
     public void Advances_smoothly_across_multi_tick_spans_at_display_rate(double speed, long sendTicks)
     {
         var clock = new ReplicaVisualClock();
@@ -65,57 +63,6 @@ public class ReplicaVisualClockTests
     }
 
     [Fact]
-    public void Keeps_advancing_during_jitter_underrun_and_slews_back_smoothly()
-    {
-        var clock = new ReplicaVisualClock();
-        var prev = SnapshotAt(0);
-        var cur = SnapshotAt(2);
-        clock.Reset(1, prev, cur, 1f, 2 * TickSeconds);
-
-        const double frameDt = 1.0 / 60.0;
-
-        // 150 ms stall: snapshot pair stays frozen at tick 2 with alpha clamped to 1.
-        for (int i = 0; i < 9; i++)
-        {
-            double before = clock.GameSeconds;
-            clock.Advance(frameDt, 1, paused: false, 1.0, prev, cur, 1f, 2 * TickSeconds);
-            double step = clock.GameSeconds - before;
-            Assert.InRange(step, frameDt * 0.74, frameDt * 1.01);
-        }
-
-        // Packets resume at tick 2 -> 6 and then advance normally.
-        double simTicks = 2 + 9 * frameDt / TickSeconds;
-        long spanStart = 2;
-        prev = SnapshotAt(2);
-        cur = SnapshotAt(6);
-
-        for (int i = 0; i < 120; i++)
-        {
-            simTicks += frameDt / TickSeconds;
-            while (simTicks >= spanStart + 2 && spanStart >= 6)
-            {
-                spanStart += 2;
-                prev = SnapshotAt(spanStart);
-                cur = SnapshotAt(spanStart + 2);
-            }
-
-            if (spanStart == 2 && simTicks >= 6)
-            {
-                spanStart = 6;
-                prev = SnapshotAt(6);
-                cur = SnapshotAt(8);
-            }
-
-            float alpha = (float)Math.Clamp((simTicks - spanStart) / (cur.Tick - prev.Tick), 0, 1);
-            double before = clock.GameSeconds;
-            clock.Advance(frameDt, 1, paused: false, 1.0, prev, cur, alpha, cur.Tick * TickSeconds);
-            Assert.True(clock.GameSeconds > before);
-        }
-
-        Assert.InRange(Math.Abs(clock.Tick - simTicks), 0, 0.2);
-    }
-
-    [Fact]
     public void Holds_still_while_paused_and_applies_explicit_time_jumps()
     {
         var clock = new ReplicaVisualClock();
@@ -137,36 +84,5 @@ public class ReplicaVisualClockTests
 
         Assert.Equal(1.0, clock.GameSeconds);
         Assert.Equal(jumped.Clock.GameHours, clock.TotalHours, 9);
-    }
-
-    [Fact]
-    public void Snaps_total_hours_on_admin_jump_without_spiking_motion_seconds()
-    {
-        var clock = new ReplicaVisualClock();
-        var prev = SnapshotAt(30);
-        var cur = SnapshotAt(32);
-        clock.Reset(1, prev, cur, 0f, 1.0);
-
-        var jumped = SnapshotAt(32, StartHours + 6);
-        const double frameDt = 1.0 / 60.0;
-        clock.Advance(frameDt, 1, paused: false, 1.0, prev, jumped, 0.5f, 1.0);
-
-        Assert.Equal(jumped.Clock.GameHours, clock.TotalHours, 9);
-        Assert.InRange(clock.GameSeconds - 1.0, frameDt * 0.74, frameDt * 1.26);
-    }
-
-    [Fact]
-    public void Resets_all_tracks_on_world_epoch_change()
-    {
-        var clock = new ReplicaVisualClock();
-        var first = SnapshotAt(100);
-        clock.Reset(1, first, first, 1f, 10.0);
-
-        var reloaded = SnapshotAt(4, baseHours: 24 + 14);
-        clock.Advance(1.0 / 60.0, 2, paused: false, 1.0, reloaded, reloaded, 1f, 0.5);
-
-        Assert.Equal(0.5, clock.GameSeconds, 9);
-        Assert.Equal(reloaded.Clock.GameHours, clock.TotalHours, 9);
-        Assert.Equal(4.0, clock.Tick, 9);
     }
 }

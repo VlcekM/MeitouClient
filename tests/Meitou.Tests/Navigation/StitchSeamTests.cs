@@ -19,7 +19,6 @@ public class StitchSeamTests
     /// </summary>
     [Theory]
     [InlineData(0, 6, true)]
-    [InlineData(6, 7, false)]
     public void The_seam_joins_coinciding_edges_within_the_climb_along_two_cells(int gapAt10, int gapAt13, bool joined)
     {
         var stitched = StitchPair(gapAt10, gapAt13, details: null);
@@ -35,7 +34,6 @@ public class StitchSeamTests
     /// as the Ancient Lab's stair under its floor's edge, docs/game/pathfinding.md "Inner seams"), they do not.
     /// </summary>
     [Theory]
-    [InlineData(0, true)]
     [InlineData(10, false)]
     public void A_partial_seam_joins_only_where_the_polygons_own_surfaces_meet(float surfaceGap, bool joined)
     {

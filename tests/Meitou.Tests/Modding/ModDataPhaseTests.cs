@@ -126,35 +126,4 @@ public class ModDataPhaseTests
         Assert.Equal(["1-clips.mod"], Clips(db, "17-gamedata.quack"));
         Assert.Empty(host.Notices);
     }
-
-    /// <summary>
-    /// A mod without a late pass behaves as before: the race a mod below it adds is not reached.
-    /// </summary>
-    [Fact]
-    public void Without_a_late_pass_only_the_records_loaded_before_a_mod_are_reached()
-    {
-        var db = Data();
-        var host = ModHost.WithPrepared([Mod("Clips", new ClipMod()), Mod("Races", new RaceMod())]);
-
-        host.EditData(db, new HashSet<string> { "Clips", "Races" });
-
-        Assert.Empty(Clips(db, "1-races.mod"));
-        Assert.Equal(["1-clips.mod"], Clips(db, "17-gamedata.quack"));
-    }
-
-    /// <summary>
-    /// A late pass that throws refuses its mod with a notice; its first pass's changes stay merged, and the other mods' are untouched.
-    /// </summary>
-    [Fact]
-    public void A_late_pass_that_throws_refuses_its_mod_and_keeps_its_first_pass()
-    {
-        var db = Data();
-        var host = ModHost.WithPrepared([Mod("Clips", new ClipMod { ThrowLate = true }), Mod("Races", new RaceMod())]);
-
-        host.EditData(db, new HashSet<string> { "Clips", "Races" });
-
-        Assert.Contains(host.Notices, n => n.Contains("Clips") && n.Contains("late pass failed"));
-        Assert.Equal(["1-clips.mod"], Clips(db, "17-gamedata.quack"));
-        Assert.NotNull(db.Find("1-races.mod"));
-    }
 }

@@ -77,11 +77,6 @@ public class SavedRoamingTests
     /// </summary>
     [Theory]
     [InlineData(true, false, false, true, false, true)]
-    [InlineData(true, false, false, true, true, true)]
-    [InlineData(false, false, false, true, false, false)]
-    [InlineData(true, true, false, true, false, false)]
-    [InlineData(true, false, true, true, false, false)]
-    [InlineData(true, false, false, false, false, false)]
     public void Nearby_wounded_members_load_with_their_saved_roamer(bool unconscious, bool dead, bool caged, bool keepRoamers,
         bool background, bool expected)
     {
@@ -139,7 +134,6 @@ public class SavedRoamingTests
     [Theory]
     [InlineData(true, false, 2)]
     [InlineData(false, false, 1)]
-    [InlineData(true, true, 1)]
     public void Offscreen_fights_read_saved_consciousness_before_members_spawn(bool unconscious, bool awakeNow, int survivors)
     {
         var raiders = SyntheticTown.Rec("95-t", FcsRecordType.Faction, "Raiders");

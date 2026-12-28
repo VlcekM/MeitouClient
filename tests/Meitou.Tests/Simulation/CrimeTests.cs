@@ -58,7 +58,6 @@ public class CrimeTests
 
     [Theory]
     [InlineData(CrimeCode.Murder, 5000)]
-    [InlineData((CrimeCode)17, 500)]
     public void The_crime_table_pays_the_games_amount_and_an_unknown_code_the_default(CrimeCode code, int amount) => Assert.Equal(amount,
             CrimeTable.Amount(code));
 

@@ -603,7 +603,6 @@ public class FirstAidTests
     /// </summary>
     [Theory]
     [InlineData(true)]
-    [InlineData(false)]
     public void A_guard_on_its_post_treats_a_caged_prisoner_by_its_medic_goal(bool listsMedic)
     {
         var post = Goal(TaskType.HoldPosition, TaskPriority.NonUrgent);

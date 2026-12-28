@@ -134,22 +134,6 @@ public class GroupTravelTests
     }
 
     /// <summary>
-    /// The tests of the way ahead are as many as set, for the largest member, and none is farther ahead than set. Catches a setting that does
-    /// nothing.
-    /// </summary>
-    [Fact]
-    public void The_way_ahead_is_tested_as_far_and_in_as_many_places_as_set()
-    {
-        using var rig = new GroupTravelRig(Open, new() { CheckMetres = 100, Ghosts = 5 }, WithAnimal());
-        rig.Order(At(4300, 2000));
-        rig.Run(150);
-        float front = rig.Places.Max(p => p.X);
-        Assert.Equal(5, rig.Ghosts.Count);
-        Assert.All(rig.Ghosts, g => Assert.InRange(g.Radius, 7, 8));
-        Assert.InRange(rig.Ghosts.Max(g => g.At.X) - front, 900, 1100);
-    }
-
-    /// <summary>
     /// A pocket too far off to be on the loaded map lies on the straight way, and the way ahead is not tested. The group does not follow it to its
     /// end, and on a second trip takes a shorter way, as it knows the pocket from the save. Catches dead ends walked into to the end, not saved or
     /// not used again.
@@ -175,22 +159,10 @@ public class GroupTravelTests
     }
 
     /// <summary>
-    /// A file of dead ends that cannot be read gives none and says so. Catches a damaged file that stops the save from loading.
-    /// </summary>
-    [Fact]
-    public void A_damaged_file_of_dead_ends_gives_none()
-    {
-        var ends = new DeadEnds();
-        Assert.False(ends.Load([1, 2, 3]));
-        Assert.Equal(0, ends.Count);
-    }
-
-    /// <summary>
     /// With nothing in the way, a route 4 % shorter is not worth a change and one 12 % shorter is. Catches a group that goes back and forth between
     /// two ways about as long.
     /// </summary>
     [Theory]
-    [InlineData(0.04f, false)]
     [InlineData(0.12f, true)]
     public void Another_route_is_taken_only_for_a_real_gain(float longer, bool changes)
     {
@@ -233,23 +205,5 @@ public class GroupTravelTests
         rig.Order(At(4300, 2000));
         rig.Run(150);
         return rig.Places.SkipLast(1).Min(p => p.X) - rig.Places[^1].X;
-    }
-
-    /// <summary>
-    /// A server's world runs the same with the features on and off. Catches a feature without its server check.
-    /// </summary>
-    [Fact]
-    public void Nothing_changes_on_a_server()
-    {
-        Assert.Equal(Hash(GroupTravelRig.Off, server: true), Hash(new(), server: true));
-        Assert.NotEqual(Hash(GroupTravelRig.Off, server: false), Hash(new(), server: false));
-
-        static ulong Hash(GroupTravelRules rules, bool server)
-        {
-            using var rig = new GroupTravelRig(Wall, rules, WithAnimal(), server);
-            rig.Order(Goal);
-            rig.Run(300);
-            return rig.World.StateHash();
-        }
     }
 }

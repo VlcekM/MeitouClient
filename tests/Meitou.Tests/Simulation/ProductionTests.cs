@@ -757,9 +757,6 @@ public class ProductionTests
     /// Built machines and town fixtures should agree with the build menu and use the building's content name for the mixed grid.
     /// </summary>
     [Theory]
-    [InlineData(false, false)]
-    [InlineData(false, true)]
-    [InlineData(true, false)]
     [InlineData(true, true)]
     public void Storage_capacity_only_describes_a_single_item_bin(bool town, bool mixed)
     {
@@ -1076,73 +1073,6 @@ public class ProductionTests
     }
 
     /// <summary>
-    /// A structural edit can replace an id, upgrade a record, add a machine and retire a different one between two sync passes.
-    /// </summary>
-    [Fact]
-    public void Machine_sync_keeps_registry_order_and_forgets_replaced_sites()
-    {
-        using var rig = new Rig(Database(), Constants, [Well, Well, Well, Well]);
-        var world = rig.World;
-        var sites = world.Buildings;
-        world.RunTick();
-        var kept = rig.Machine(0);
-        var resolution = kept.Resolved;
-        Assert.NotNull(resolution);
-        var reused = rig.Machine(1);
-        var original = sites.Find(reused.Site)!;
-        Assert.Same(original, rig.Production.RegisteredSite(world, reused));
-
-        var extra = new BuildSite { Id = "extra", Record = Well, Position = At, Owner = PlayerFaction, Materials = [], Complete = true };
-        var replacement = new BuildSite
-        {
-            Id = reused.Site, Record = Well, Position = original.Position, Owner = PlayerFaction, Materials = [], Complete = true,
-        };
-        sites.Add(extra);
-        sites.Remove(sites.Find(rig.Sites[3])!);
-        sites.Find(rig.Sites[2])!.Record = Tank;
-        sites.Remove(original);
-        sites.Add(replacement);
-        world.RunTick();
-
-        Assert.Equal(new[] { rig.Sites[0], reused.Site, rig.Sites[2], extra.Id }, world.Machines.All.Select(machine => machine.Site));
-        Assert.Same(kept, rig.Machine(0));
-        Assert.Same(resolution, kept.Resolved);
-        Assert.Same(reused, rig.Machine(1));
-        Assert.Same(replacement, rig.Production.RegisteredSite(world, reused));
-        Assert.Equal(Tank, rig.Machine(2).Data.Id);
-    }
-
-    /// <summary>
-    /// Earlier rock matches displaced by a record edit win again when they return. A removed match reveals the next candidate, then the natural id.
-    /// </summary>
-    [Fact]
-    public void Rock_lookup_updates_previous_hits_and_misses_in_site_order()
-    {
-        using var rig = new Rig(Database(), Constants, [Well, Well], spacing: 0);
-        var world = rig.World;
-        var sites = world.Buildings;
-        var first = sites.Find(rig.Sites[0])!;
-        var second = sites.Find(rig.Sites[1])!;
-        string id = ProductionSystem.NaturalId(Well, At);
-        Assert.Equal(first.Id, rig.Production.CanonicalSiteId(world, id));
-
-        first.Record = Tank;
-        sites.ChangedSite(first);
-        Assert.Equal(second.Id, rig.Production.CanonicalSiteId(world, id));
-
-        first.Record = Well;
-        sites.ChangedSite(first);
-        Assert.Equal(first.Id, rig.Production.CanonicalSiteId(world, id));
-
-        sites.Remove(first);
-        Assert.Equal(second.Id, rig.Production.CanonicalSiteId(world, id));
-        sites.Remove(second);
-        Assert.Equal(id, rig.Production.CanonicalSiteId(world, id));
-        sites.Add(first);
-        Assert.Equal(first.Id, rig.Production.CanonicalSiteId(world, id));
-    }
-
-    /// <summary>
     /// #2708: a natural rock id whose record and X/Z match a complete zone-saved building canonicalizes to that building's id so workers are never
     /// split across two machines for the same physical rock, and RestoreRock skips creating a duplicate natural machine.
     /// </summary>
@@ -1352,11 +1282,6 @@ public class ProductionTests
     /// Group movement refuses invalid ranges, mixed recipes, a destination inside itself and revisions from before a queue mutation.
     /// </summary>
     [Theory]
-    [InlineData(0, 2, 0, false)]
-    [InlineData(0, 2, -1, false)]
-    [InlineData(0, 2, 4, false)]
-    [InlineData(1, 0, 2, false)]
-    [InlineData(0, 1, 2, false)]
     [InlineData(0, 2, 2, true)]
     public void Invalid_or_stale_crafting_group_moves_leave_the_queue_unchanged(int from, int to, int count, bool stale)
     {

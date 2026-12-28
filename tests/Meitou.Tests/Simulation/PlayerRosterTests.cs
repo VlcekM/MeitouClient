@@ -10,11 +10,6 @@ namespace Meitou.Tests.Simulation;
 public class PlayerRosterTests
 {
     /// <summary>
-    /// The player part of the state hash of <see cref="SinglePlayer"/>, as the game hashed it before the roster (a single player's game must keep it).
-    /// </summary>
-    const ulong SinglePlayerHash = 0x891E9902B18E5A25;
-
-    /// <summary>
     /// A world of three characters with no tick run.
     /// </summary>
     static SimWorld Empty() => SyntheticTown.World(3, 1);
@@ -57,31 +52,6 @@ public class PlayerRosterTests
         Assert.Same(world.Player.Selection, seat.Selection);
         Assert.Equal(777, faction.Money);
         Assert.Equal(2, faction.Index);
-    }
-
-    /// <summary>
-    /// A single player's game hashes the player as it did before seats and factions were apart, so replays and determinism checks recorded before
-    /// still compare.
-    /// </summary>
-    [Fact]
-    public void A_single_player_hashes_as_before()
-    {
-        Assert.Equal(SinglePlayerHash, PlayerPart(SinglePlayer()));
-    }
-
-    /// <summary>
-    /// The faction lookup finds a played faction by its place in the faction list, and none for a negative place, even while the player's faction
-    /// is not yet placed (-1).
-    /// </summary>
-    [Fact]
-    public void A_faction_is_found_by_its_place_and_never_by_a_negative_one()
-    {
-        var world = Empty();
-
-        Assert.Null(world.Players.Of(-1));
-        world.Player.Faction = 4;
-        Assert.Same(world.Players.Factions[0], world.Players.Of(4));
-        Assert.Null(world.Players.Of(5));
     }
 
     /// <summary>

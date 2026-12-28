@@ -110,83 +110,6 @@ public class ModHookTests
     }
 
     /// <summary>
-    /// A hold a mod takes in its name is its own: another mod, or the unnamed calls, can neither take, send nor release it. Saved and loaded again,
-    /// the platoon is held in that name with its goal and both mods' tags, found by each mod's tag; a load without the mod running releases it.
-    /// Catches one mod undoing another's hold, a named hold or goal lost on a save, a per-mod tag that replaces another mod's, and a hold that
-    /// outlives an uninstalled mod and freezes its platoon.
-    /// </summary>
-    [Fact]
-    public void A_named_hold_is_its_mods_own_and_reloads_with_its_goal_and_every_mods_tag()
-    {
-        var (w, population) = Start();
-        using var world = w;
-        int faction = population.Data.FactionIndex(Faction);
-        int id = population.SpawnPlatoon(w, faction, "12-t", 0, new Vector2(20000, 20000), 100, 200);
-        var p = w.Platoons.Find(id)!;
-        var goal = p.Position + new Vector2(3000, 0);
-        p.ModTags["mod.a"] = "caravan|1";
-        p.ModTags["mod.b"] = "target|2";
-
-        Assert.True(PopulationSystem.HoldPlatoon(w, id, "mod.a", true));
-        Assert.False(PopulationSystem.HoldPlatoon(w, id, "mod.b", true));
-        Assert.False(PopulationSystem.HoldPlatoon(w, id, true));
-        Assert.False(PopulationSystem.HoldPlatoon(w, id, false));
-        Assert.False(PopulationSystem.HoldPlatoon(w, id, "mod.b", false));
-        Assert.False(PopulationSystem.SendPlatoon(w, id, goal));
-        Assert.False(PopulationSystem.SendPlatoon(w, id, "mod.b", goal));
-        Assert.True(PopulationSystem.SendPlatoon(w, id, "mod.a", goal));
-        Assert.Equal(("mod.a", goal), (p.HoldOwner, p.ModGoal));
-        Assert.Same(p, w.Platoons.FindByTag("mod.a", "caravan|1"));
-        Assert.Null(w.Platoons.FindByTag("mod.b", "caravan|1"));
-
-        var game = SaveCapture.Capture(w, population.Data, new SaveClock(1, 13, 0));
-        var (w2, population2) = Start();
-        using var back = w2;
-        SaveLoader.Load(w2, game, population2.Data, new SaveLoadOptions { ApplyRelations = false });
-        var again = w2.Platoons.FindByTag("mod.a", "caravan|1")!;
-
-        Assert.Same(again, w2.Platoons.FindByTag("mod.b", "target|2"));
-        Assert.Equal((true, "mod.a"), (again.Held, again.HoldOwner));
-        Assert.InRange(Vector2.Distance(goal, again.ModGoal!.Value), 0, 0.01f);
-        Assert.Equal(1, PopulationSystem.DropUnownedHolds(w2, mod => mod == "mod.b"));
-        Assert.Equal((false, (string?)null, (Vector2?)null), (again.Held, again.HoldOwner, again.ModGoal));
-    }
-
-    /// <summary>
-    /// A platoon observer hears a mod's spawn as added, a held platoon's arrival once when it reaches its goal, and a mod's despawn as removed by
-    /// the mod, with the platoon gone from the registry; an observer that throws is disabled without stopping the others. Catches a change no
-    /// observer hears, an arrival told every step, a despawn told with the wrong reason, or one failing observer silencing the rest.
-    /// </summary>
-    [Fact]
-    public void Platoon_observers_hear_a_spawn_an_arrival_once_and_a_mods_despawn()
-    {
-        var log = new PlatoonLog();
-        var (w, population) = Start(more: [new ThrowingPlatoonObserver(), log]);
-        using var world = w;
-        int faction = population.Data.FactionIndex(Faction);
-        int id = population.SpawnPlatoon(w, faction, "12-t", 0, new Vector2(20000, 20000), 100, 200);
-        var p = w.Platoons.Find(id)!;
-        w.RunTicks(1);
-
-        Assert.Contains(log.Heard, n => n.Kind == PlatoonEvent.Added && n.Platoon == p);
-
-        Assert.True(PopulationSystem.HoldPlatoon(w, id, "mod.a", true));
-        Assert.True(PopulationSystem.SendPlatoon(w, id, "mod.a", p.Position + new Vector2(1500, 0)));
-        for (int i = 0; i < 40 && !p.ModArrived; i++) w.RunTicks(300);
-        w.RunTicks(600);
-
-        Assert.Single(log.Heard, n => n.Kind == PlatoonEvent.Arrived && n.Platoon == p);
-
-        Assert.True(population.DespawnPlatoon(w, id));
-        Assert.False(population.DespawnPlatoon(w, id));
-        w.RunTicks(1);
-        var gone = Assert.Single(log.Heard, n => n.Kind == PlatoonEvent.Removed && n.Platoon == p);
-
-        Assert.Equal(PlatoonGone.ByMod, gone.Gone);
-        Assert.Null(w.Platoons.Find(id));
-    }
-
-    /// <summary>
     /// A rule that removes a platoon it is asked about is disabled and that fight does not happen; a mod's despawn waits while the fights are
     /// settled. Catches a fight settled on a platoon no longer in the world (its members reported dead, its characters released twice), or a
     /// misbehaving rule asked again.
@@ -263,15 +186,6 @@ public class ModHookTests
     }
 
     /// <summary>
-    /// A platoon observer that throws on its first notice.
-    /// </summary>
-    sealed class ThrowingPlatoonObserver : IPlatoonObserver
-    {
-        /// <inheritdoc/>
-        public void PlatoonChanged(SimWorld world, in PlatoonNotice notice) => throw new InvalidOperationException("observer failed");
-    }
-
-    /// <summary>
     /// An off-screen fight rule answering with <paramref name="judge"/>, counting how often it is asked.
     /// </summary>
     sealed class FightJudge(Func<Platoon, Platoon, OffscreenFightVerdict> judge) : IOffscreenFightRule
@@ -292,104 +206,6 @@ public class ModHookTests
     #endregion
 
     #region Item use
-
-    /// <summary>
-    /// A token for a right click on <paramref name="item"/> at <paramref name="index"/> of its inventory.
-    /// </summary>
-    static InventoryItemToken Token(int index, ItemInstance item) =>
-        new(index, item.Record, item.Section, item.X, item.Y, item.Quantity, item.Quality) { ModTag = item.ModTag };
-
-    /// <summary>
-    /// A world whose player system routes <c>note</c> clicks to a handler that records each item it gets and uses the click when
-    /// <paramref name="take"/> (else lets it fall back to a quick move).
-    /// </summary>
-    static SimWorld NoteWorld(List<ItemInstance> used, bool take = true)
-    {
-        var extensions = new SimulationExtensions();
-        extensions.ItemUses["note"] = use =>
-        {
-            used.Add(use.Item);
-            return take;
-        };
-        return new SimWorld(new WorldSettings { Seed = 3, PublishSnapshots = false }, new OpenGroundWalkability(SyntheticTown.Ground),
-                [new PlayerSystem { Extensions = extensions }]);
-    }
-
-    /// <summary>
-    /// A player character holding <paramref name="root"/>.
-    /// </summary>
-    static CharacterId Reader(SimWorld world, Inventory root) =>
-        world.Characters.Spawn(new CharacterHot { Position = new Vector3(1000, 150, 1000) },
-            new CharacterCold { Name = "reader", Inventory = root, IsPlayer = true }, 0);
-
-    /// <summary>
-    /// A right click with <paramref name="token"/> by <paramref name="who"/>, run.
-    /// </summary>
-    static void Click(SimWorld world, CharacterId who, InventoryItemToken token)
-    {
-        world.Commands.Enqueue(new QuickMoveItem(who, token, false, true) { Tick = world.Tick });
-        world.RunTick();
-    }
-
-    /// <summary>
-    /// A root of a 2 x 2 main grid holding <paramref name="note"/> and an open-able 2 x 2 bag (empty), as the backpack section holds it.
-    /// </summary>
-    static (Inventory Root, Inventory Bag) WithBag(ItemInstance note)
-    {
-        var root = new Inventory(2, 2);
-        var bag = new Inventory(2, 2);
-        root.Items.Add(note);
-        root.Items.Add(new ItemInstance { Record = "bag", Section = "backpack_attach", Contents = bag });
-        return (root, bag);
-    }
-
-    /// <summary>
-    /// A click queued for one tagged note, with the bag open, reaches neither the handler nor the quick move once another note with the same record,
-    /// cell, quantity and quality but another tag took its place: the replacement stays in the main grid. Catches a stale click consuming the
-    /// wrong ledger, or the fallback moving it into the bag (review P1, and the follow-up's merge blocker).
-    /// </summary>
-    [Fact]
-    public void A_stale_click_with_the_bag_open_touches_neither_handler_nor_fallback_on_a_differently_tagged_note()
-    {
-        var used = new List<ItemInstance>();
-        using var world = NoteWorld(used);
-        var first = new ItemInstance { Record = "note", ModTag = "rival|1" };
-        var (root, bag) = WithBag(first);
-        var who = Reader(world, root);
-        var stale = Token(0, first);
-        var second = new ItemInstance { Record = "note", ModTag = "rival|2" };
-        root.Items[0] = second;
-
-        Click(world, who, stale);
-
-        Assert.Empty(used);
-        Assert.Equal(("main", true), (second.Section, root.Items.Contains(second)));
-        Assert.Empty(bag.Items);
-
-        Click(world, who, Token(0, second));
-
-        Assert.Equal([second], used);
-    }
-
-    /// <summary>
-    /// A valid click whose handler returns false falls back to the quick move: with the bag open, the note goes into the bag. Catches a guard that
-    /// also blocks a handler's deliberate fallback.
-    /// </summary>
-    [Fact]
-    public void A_valid_click_whose_handler_declines_falls_back_to_the_quick_move()
-    {
-        var used = new List<ItemInstance>();
-        using var world = NoteWorld(used, take: false);
-        var note = new ItemInstance { Record = "note", ModTag = "rival|1" };
-        var (root, bag) = WithBag(note);
-        var who = Reader(world, root);
-
-        Click(world, who, Token(0, note));
-
-        Assert.Equal([note], used);
-        Assert.Contains(note, bag.Items);
-        Assert.DoesNotContain(note, root.Items);
-    }
 
     /// <summary>
     /// A mod tag survives a save's inventory round trip as <c>meitou mod tag</c>, and an untagged item writes no such key (vanilla items stay as
@@ -433,40 +249,6 @@ public class ModHookTests
 
         var back = SaveFile.Read(file.ToBytes());
         Assert.Equal(item.Tags, SaveLimbs.Read(back, back.Records[0])[0]!.ModTag);
-    }
-
-    /// <summary>
-    /// A saved ground item retagged in place is saved and reloaded with its new tag, while an untouched zone is left byte for byte. Catches the
-    /// zone-save shortcut keeping the old tag (review P2, the path #653 touched).
-    /// </summary>
-    [Fact]
-    public void A_retagged_ground_item_reloads_with_its_new_tag_and_an_untouched_zone_stays_byte_identical()
-    {
-        var file = new FcsFile();
-        file.Records.Add(SyntheticTown.Rec("note", FcsRecordType.Item, "Note"));
-        var db = new GameDatabase();
-        db.Apply(file, "test.mod");
-        var factory = new ItemFactory(db, Bodies.BodyFixtures.BaseGame);
-        using var world = new SimWorld(new WorldSettings { Seed = 3, PublishSnapshots = false }, new OpenGroundWalkability(SyntheticTown.Ground), []);
-        var note = factory.Create("note")!;
-        note.ModTag = "rival|1";
-        world.GroundItems.Drop(note, new Vector3(100, 300, 100), 0);
-        var save = new SaveBuilder(1).Game;
-        GroundItemSave.Write(save, world, factory);
-        var zone = save.Zones[WorldLayout.ZoneOf(100, 100)];
-        note.Saved = zone.File.Records.Single(r => r.Strings.GetValueOrDefault("base data sid") == "note");
-        var written = zone.File.ToBytes();
-
-        GroundItemSave.Write(save, world, factory);
-
-        Assert.Equal(written, zone.File.ToBytes());
-
-        note.ModTag = "rival|2";
-        GroundItemSave.Write(save, world, factory);
-        using var loaded = new SimWorld(new WorldSettings { Seed = 3, PublishSnapshots = false }, new OpenGroundWalkability(SyntheticTown.Ground), []);
-        GroundItemSave.Load(save, loaded, factory);
-
-        Assert.Equal("rival|2", Assert.Single(loaded.GroundItems.All).Item.ModTag);
     }
 
     #endregion

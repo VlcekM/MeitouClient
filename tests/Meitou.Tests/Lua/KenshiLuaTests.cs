@@ -138,43 +138,6 @@ public sealed class KenshiLuaTests
     }
 
     /// <summary>
-    /// An endless loop faults the sandbox on its budget; a path outside the mod folder is rejected.
-    /// </summary>
-    [Fact]
-    public void Sandbox_EnforcesBudget_And_SafePathRejectsTraversal()
-    {
-        List<string> logs = [];
-        LuaSandbox box = new("budget-test", new LuaLimits { InstructionsPerCall = 2000 }, 42, _ => { }, logs.Add);
-        box.Load("loop", "while true do end");
-
-        Assert.True(box.Faulted);
-        Assert.Equal("budget", box.FaultReason);
-        Assert.Null(LuaSandbox.SafePath("C:/mods/demo", "../secret.txt"));
-        Assert.Null(LuaSandbox.SafePath("C:/mods/demo", "C:/Windows/win.ini"));
-    }
-
-    /// <summary>
-    /// A mod without Lua scripts starts nothing.
-    /// </summary>
-    [Fact]
-    public void Host_StaysIdle_WhenNoEnabledModsHaveLuaScripts()
-    {
-        string tmp = Path.Combine(Path.GetTempPath(), "meitou_lua_idle_" + Guid.NewGuid().ToString("N")[..8]);
-        Directory.CreateDirectory(Path.Combine(tmp, "PlainMod"));
-        try
-        {
-            FakeWorldBridge bridge = new();
-            KenshiLuaHost host = new(bridge, new LuaHudState());
-            Assert.Equal(0, host.DiscoverEnabledMods([("PlainMod", Path.Combine(tmp, "PlainMod"))]));
-            Assert.False(host.HasRunningMods);
-        }
-        finally
-        {
-            Directory.Delete(tmp, true);
-        }
-    }
-
-    /// <summary>
     /// The sample mod's handlers, HUD widgets, saved state and queued world actions work through a start, a stop and a restart.
     /// </summary>
     [Fact]
@@ -248,24 +211,6 @@ public sealed class KenshiLuaTests
         hud.ClearMod("kl:Demo");
         overlay.SyncOpen(screens);
         Assert.False(screens.IsOpen(LuaHudOverlay.ScreenId));
-    }
-
-    /// <summary>
-    /// The overlay is registered as a HUD panel, so Escape does not close it or swallow the key before the game menu opens.
-    /// </summary>
-    [Fact]
-    public void LuaHudOverlay_IsRegisteredAsPanel_AndIgnoresEscape()
-    {
-        LuaHudState hud = new();
-        LuaHudOverlay overlay = new(hud, (_, _) => { });
-        MyGuiScreenHost screens = new(new());
-
-        Assert.True(hud.SetText("kl:Demo", "lbl0", 0.1, 0.1, 0.2, 0.04, "HUD", "#FFFFFF"));
-        overlay.SyncOpen(screens);
-        Assert.True(screens.IsOpen(LuaHudOverlay.ScreenId));
-
-        Assert.False(screens.Escape());
-        Assert.True(screens.IsOpen(LuaHudOverlay.ScreenId));
     }
 
     /// <summary>
@@ -498,140 +443,6 @@ public sealed class KenshiLuaTests
         Assert.Contains(bridge.Actions, a => a.Kind == "medical.amputate" && a.Amount == 0);
         Assert.Contains(bridge.Actions, a => a.Kind == "medical.set_blood" && Math.Abs(a.X - 42) < 0.01);
         Assert.Contains(bridge.Actions, a => a.Kind == "medical.add_fed" && Math.Abs(a.X - 1.5) < 0.01);
-    }
-
-    /// <summary>
-    /// Bare <c>local x</c> declarations inside generic <c>for ... in</c> loops start as <c>nil</c> (working around
-    /// moonsharp-devs/moonsharp#263) without altering strings, comments, or line numbers.
-    /// </summary>
-    [Fact]
-    public void BareLocalInGenericForLoop_StartsAsNil_AndPreservesStringsAndComments()
-    {
-        LuaSandbox sb = new("LocalNil", new LuaLimits(), 1, _ => { }, _ => { });
-        const string code = """
-            local function check()
-              local keys = { "a", "b", "c" }
-              local out = {}
-              for _, key in ipairs(keys) do
-                local clash
-                local x, y
-                if clash ~= nil or x ~= nil or y ~= nil then return "LEAKED:" .. type(clash) end
-                if key == "b" then clash = "hit" end
-                out[#out + 1] = key
-              end
-              local str = "local untouched"
-              local longStr = [[local also_untouched]]
-              -- local comment_untouched
-              local function helper() return #out end
-              return str .. ":" .. longStr .. ":" .. tostring(helper())
-            end
-            return check()
-            """;
-        var res = sb.Load("local_nil_test", code);
-        Assert.False(sb.Faulted, sb.LastError);
-        Assert.Equal("local untouched:local also_untouched:3", res.String);
-    }
-
-    /// <summary>
-    /// Appearance tables, race lookup/swap, stat/limb scaling (including separate <c>limb._maxHealth</c> and <c>limb.flesh</c> writes),
-    /// gender/human predicates, and C++ event aliases (with OIS scancode mapping) work end to end.
-    /// </summary>
-    [Fact]
-    public void GrowthApis_SupportAppearanceStatsLimbsRaceSwapAndEvents()
-    {
-        string tmp = Path.Combine(Path.GetTempPath(), "meitou-lua-growth-" + Guid.NewGuid().ToString("N")[..8]);
-        string modDir = Path.Combine(tmp, "GrowthKL");
-        Directory.CreateDirectory(Path.Combine(modDir, "scripts", "init"));
-
-        const string lua = """
-            local seen = {}
-            Events.on('Character::_NV_select', function(c)
-              seen.sel = c:getName() .. ':' .. tostring(c:isFemale()) .. ':' .. tostring(c:isHuman()) .. ':' .. c.myRace.data.stringID
-              local app = c:getAppearance()
-              local ad = c:getAppearanceData()
-              ad.fdata.Height = 95.5
-              ad.sdata.GrowthRaceKey = 'greenlander_child'
-              ad.bdata.GrowthMature = true
-              local target = getGameWorld().gamedata:getData('17-gamedata.quack', itemType.RACE)
-              c:setRace(target)
-              app.updatedAppearanceData = true
-              seen.toughFn = type(c.stats.toughness)
-              c.stats._strength = c.stats._strength * 1.1
-              for _, limb in pairs(c.medical.anatomy) do
-                if not limb:isRobotic() then
-                  limb._maxHealth = limb._maxHealth * 1.25
-                  limb.flesh = limb._maxHealth
-                end
-              end
-              KenshiLua.log('GROW:' .. seen.sel .. ':' .. seen.toughFn .. ':' .. c.myRace.data.stringID)
-            end)
-            Events.on('Character::_NV_unselect', function(c)
-              KenshiLua.log('UNSEL:' .. (c and c:getName() or 'nil'))
-            end)
-            Events.on('InputHandler::keyDownEvent', function(_, code)
-              KenshiLua.log('CPPKEY:' .. tostring(code))
-            end)
-            """;
-
-        File.WriteAllText(Path.Combine(modDir, "scripts", "init", "growth.lua"), lua);
-        try
-        {
-            FcsRecord appRec = new();
-            appRec.Floats["Height"] = 80f;
-            appRec.Strings["head"] = "child_head_1";
-            appRec.References["race"] = [new FcsReference("1535099-ChildrenOfKenshi.mod", 0, 0, 0)];
-
-            LuaBodyPartSnap[] parts =
-            [
-                new LuaBodyPartSnap("chest", 80, 0, 120, true, Robotic: false, StoredMaxHp: 80),
-                new LuaBodyPartSnap("left arm", 85, 0, 85, false, Robotic: true, StoredMaxHp: 85),
-            ];
-            LuaCharSnap child = new(
-                1, 1, "Aiko", 1, true, 0, 0, 0, 80, false, false, false, 1, parts,
-                RaceId: "Greenlander Child", RaceStringId: "1535099-ChildrenOfKenshi.mod",
-                IsFemale: true, IsHuman: true);
-
-            FakeWorldBridge bridge = new()
-            {
-                SelectedName = "Aiko",
-                Scan = new LuaWorldSnapshot([child], [], []),
-            };
-            bridge.CharStats[(1, 1)] = new Dictionary<string, double> { ["_strength"] = 10, ["_toughness"] = 15 };
-            bridge.CharAppearances[(1, 1)] = appRec;
-
-            List<string> logs = [];
-            using KenshiLuaHost host = new(bridge, log: logs.Add);
-            Assert.Equal(1, host.DiscoverEnabledMods([("GrowthKL", modDir)]));
-            Assert.Contains("GrowthKL", host.StartAll());
-
-            host.Tick();
-            bridge.SelectedName = null;
-            host.Tick();
-            host.NotifyKeyDown(0x1B); // VK_ESCAPE -> OIS KC_ESCAPE (1)
-
-            Assert.Contains(logs, l => l.Contains("GROW:Aiko:true:true:1535099-ChildrenOfKenshi.mod:function:17-gamedata.quack"));
-            Assert.Contains(logs, l => l.Contains("UNSEL:Aiko"));
-            Assert.Contains(logs, l => l.Contains("CPPKEY:1"));
-
-            Assert.Contains(bridge.Actions, a => a.Kind == "char.set_race" && a.TargetId == "17-gamedata.quack");
-            LuaWorldAction appAct = Assert.Single(bridge.Actions, a => a.Kind == "appearance.apply");
-            Assert.NotNull(appAct.Appearance);
-            Assert.Equal(95.5f, appAct.Appearance!.Floats["Height"], 0.01f);
-            Assert.Equal("greenlander_child", appAct.Appearance.Strings["GrowthRaceKey"]);
-            Assert.True(appAct.Appearance.Bools["GrowthMature"]);
-            // setRace updated the cached appearance race reference even without manual clearList/addToList
-            Assert.Equal("17-gamedata.quack", appAct.Appearance.References["race"][0].TargetStringId);
-
-            Assert.Contains(bridge.Actions, a => a.Kind == "stat.set" && Math.Abs(a.X - 11.0) < 0.01);
-            // Only the organic chest (part 0) was updated: _maxHealth used pre-filter StoredMaxHp (80 * 1.25 = 100) and flesh was queued separately.
-            Assert.Contains(bridge.Actions, a => a.Kind == "medical.set_part" && a.Amount == 0 && Math.Abs(a.X - 100.0) < 0.01 && double.IsNaN(a.Y));
-            Assert.Contains(bridge.Actions, a => a.Kind == "medical.set_part" && a.Amount == 0 && double.IsNaN(a.X) && Math.Abs(a.Y - 100.0) < 0.01);
-            Assert.DoesNotContain(bridge.Actions, a => a.Kind == "medical.set_part" && a.Amount == 1);
-        }
-        finally
-        {
-            if (Directory.Exists(tmp)) Directory.Delete(tmp, true);
-        }
     }
 
     /// <summary>

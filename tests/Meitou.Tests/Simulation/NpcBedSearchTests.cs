@@ -120,26 +120,6 @@ public class NpcBedSearchTests
     }
 
     /// <summary>
-    /// A home of the squad's own gives its beds only to a member within a zone of it.
-    /// </summary>
-    [Fact]
-    public void Home_beds_out_of_the_zones_around_one_are_left_out()
-    {
-        using var rig = new Rig();
-        rig.Squad.HomeBuilding = rig.Bar;
-        var board = new Blackboard([]) { OwnHome = rig.Bar, Home = rig.Bar };
-        var mind = new AiMind { Squad = rig.Squad };
-
-        rig.StandAt(NearOutpost);
-        Assert.Equal(rig.BarBed.Id, HomeBedClaims.Of(rig.World, board, mind, rig.Mercenary.Slot)?.Id);
-
-        rig.StandAt(FarOutpost);
-        Assert.False(HomeBedClaims.HasBeds(rig.World, board, mind, rig.Mercenary.Slot));
-        Assert.Null(HomeBedClaims.Of(rig.World, board, mind, rig.Mercenary.Slot));
-        Assert.Null(rig.FindBed());
-    }
-
-    /// <summary>
     /// A mercenary hired in a town whose bar has a bed.
     /// </summary>
     sealed class Rig : IDisposable

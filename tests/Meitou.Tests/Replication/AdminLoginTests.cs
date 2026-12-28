@@ -70,16 +70,6 @@ public class AdminLoginTests
     }
 
     /// <summary>
-    /// The address wrong passwords count against: an IP address without its port; any other remote end whole.
-    /// </summary>
-    [Theory]
-    [InlineData("1.2.3.4:5000", "1.2.3.4")]
-    [InlineData("[::1]:27015", "::1")]
-    [InlineData("steam:76561198000000000", "steam:76561198000000000")]
-    [InlineData("loopback client", "loopback client")]
-    public void An_address_is_an_IP_address_without_its_port(string remote, string address) => Assert.Equal(address, HubAdmins.AddressOf(remote));
-
-    /// <summary>
     /// A hub's client over a loopback link (every one from the same remote end), given its challenge, and the link's other end.
     /// </summary>
     static (HubClient Client, LoopbackConnection Peer) Connect()

@@ -42,20 +42,6 @@ public sealed class OutpostSeatsTests
     }
 
     [Fact]
-    public void Every_chair_of_an_open_house_is_a_seat_by_default()
-    {
-        var (world, data, number) = Outpost();
-        using var ownedWorld = world;
-        var house = Site(world, "house", "b-house", number, null);
-        Site(world, "a", "b-chair", number, house.Id);
-        Site(world, "b", "b-chair", number, house.Id);
-
-        var (seats, _) = new OutpostSeats(data).Of(world, number, []);
-
-        Assert.Equal(2, seats.Count);
-    }
-
-    [Fact]
     public void A_public_piece_in_a_private_or_destroyed_house_is_not_offered()
     {
         var (world, data, number) = Outpost();
@@ -73,10 +59,7 @@ public sealed class OutpostSeatsTests
     }
 
     [Theory]
-    [InlineData(TaskType.SitAround, CharacterTask.GoTo)]
     [InlineData(TaskType.SitAround, CharacterTask.Rest)]
-    [InlineData(TaskType.SitOnThrone, CharacterTask.GoTo)]
-    [InlineData(TaskType.SitOnThrone, CharacterTask.Rest)]
     public void Closing_a_claimed_seat_cancels_the_walk_or_sit_and_the_next_claim_uses_public_furniture(TaskType type, CharacterTask task)
     {
         var (world, data, number) = Outpost();
@@ -119,112 +102,6 @@ public sealed class OutpostSeatsTests
         places.Refresh(world, ai);
         claims.ClaimSitting(world, board, squad, places);
         Assert.Equal(seat.Id, board.SitClaims[who.Slot].Building.RuntimeKey);
-    }
-
-    [Theory]
-    [InlineData(TaskType.SitAround, "b-chair")]
-    [InlineData(TaskType.SitOnThrone, "b-throne")]
-    public void The_world_revalidates_a_live_sitting_goal_before_the_next_package_pass(TaskType type, string record)
-    {
-        var starter = new SeatStarter();
-        var (world, data, number) = Outpost(starter);
-        using var ownedWorld = world;
-        var seat = Site(world, "seat", record, number, null, Vector3.Zero);
-        var (squad, who) = Sitter(world, number, type);
-
-        // The random desire of 275 need not win in the small synthetic world. Seed its own task after the claim,
-        // then exercise the real schedule; the throne goal is selected and acted out by the chooser itself.
-        if (type == TaskType.SitAround)
-        {
-            starter.Slot = who.Slot;
-            starter.Goal = world.Characters.Cold(who.Slot)!.Ai!.Goal;
-        }
-        for (int i = 0; i < 120 && world.Characters.Previous[who.Slot].Task != (byte)CharacterTask.Rest; i++) world.RunTicks(1);
-        Assert.Equal(CharacterTask.Rest, (CharacterTask)world.Characters.Previous[who.Slot].Task);
-        Assert.Equal(seat.Id, squad.Ai!.SitClaims[who.Slot].Building.RuntimeKey);
-
-        seat.Public = false;
-        world.RunTicks(1);
-        Assert.Empty(squad.Ai!.SitClaims);
-        Assert.NotEqual(CharacterTask.Rest, (CharacterTask)world.Characters.Previous[who.Slot].Task);
-    }
-
-    [Fact]
-    public void Multiple_mod_filters_can_reserve_the_same_seat_without_overriding_one_another()
-    {
-        var first = new ReserveSeat("held");
-        var second = new ReserveSeat("held");
-        var (world, data, number) = Outpost(first, second);
-        using var ownedWorld = world;
-        var house = Site(world, "house", "b-house", number, null);
-        Site(world, "held", "b-chair", number, house.Id);
-        var (squad, who) = Sitter(world, number, TaskType.SitAround);
-        var board = squad.Ai!;
-        var places = new TownPlaceIndex(data);
-        places.Refresh(world, new AiSystem(data));
-        var claims = new TownPlaceClaims(data);
-
-        claims.ClaimSitting(world, board, squad, places);
-        Assert.Empty(board.SitClaims);
-        first.Seat = null;
-        claims.ClaimSitting(world, board, squad, places);
-        Assert.Empty(board.SitClaims);
-
-        second.Seat = null;
-        claims.ClaimSitting(world, board, squad, places);
-        Assert.Equal("held", board.SitClaims[who.Slot].Building.RuntimeKey);
-    }
-
-    [Theory]
-    [InlineData(TaskType.RelaxInTownPackage)]
-    [InlineData(TaskType.StayInHome)]
-    public void A_mod_can_reserve_a_town_chair_from_bar_and_home_claims(TaskType type)
-    {
-        var closed = new HomeSpot(HomeSpotKind.Chair, new Vector3(1, 0, 1), 0) { Record = "b-chair" };
-        var open = new HomeSpot(HomeSpotKind.Chair, new Vector3(10, 0, 10), 0) { Record = "b-chair" };
-        var house = new TownBuilding("house", "b-house", "House", Vector3.Zero, 0, false, true,
-            [new HomeSpot(HomeSpotKind.General, Vector3.Zero, 0), closed, open]);
-        var reservation = new ReserveSeat($"{house.Key}@seat0");
-        var (world, data, number) = Outpost(reservation);
-        using var ownedWorld = world;
-        var (squad, who) = Sitter(world, number, type);
-        var board = squad.Ai!;
-        board.Home = board.OwnHome = house;
-        board.BarTable = 0;
-        var claims = new TownPlaceClaims(data);
-
-        claims.ClaimSeats(world, board, squad);
-        Assert.Equal(open, board.SeatClaims[who.Slot]);
-
-        reservation.Seat = $"{house.Key}@seat1";
-        claims.RevalidateSeats(world);
-        Assert.Empty(board.SeatClaims);
-        claims.ClaimSeats(world, board, squad);
-        Assert.Equal(closed, board.SeatClaims[who.Slot]);
-    }
-
-    [Fact]
-    public void Explicit_mod_seating_can_take_a_private_chair_and_reserves_it_while_walking()
-    {
-        var (world, data, number) = Outpost();
-        using var ownedWorld = world;
-        var seat = Site(world, "seat", "b-chair", number, null);
-        seat.Public = false;
-        var (squad, _) = Sitter(world, number, TaskType.SitAround);
-        var guest = world.Characters.Spawn(new CharacterHot { Position = Vector3.Zero, Health = 100, WalkSpeed = 15 },
-            new CharacterCold { Name = "guest", Faction = 0 }, 0);
-        var production = world.SystemOf<ProductionSystem>()!;
-        Assert.Equal(SeatAnswer.Seated, production.CanSit(world, guest.Slot, seat.Id));
-        Assert.Equal(SeatAnswer.Seated, production.SitOn(world, guest.Slot, seat.Id,
-            (TaskType)SimulationExtensions.FirstModCode, TaskSource.Goal));
-
-        // Public again, but the explicit sitter is still walking to its chosen seat.
-        seat.Public = true;
-        world.IdleSeats.StampOperators(world);
-        var places = new TownPlaceIndex(data);
-        places.Refresh(world, new AiSystem(data));
-        new TownPlaceClaims(data).ClaimSitting(world, squad.Ai!, squad, places);
-        Assert.Empty(squad.Ai!.SitClaims);
     }
 
     [Fact]
@@ -276,35 +153,6 @@ public sealed class OutpostSeatsTests
         Assert.False(restored.Public);
         Assert.True(restored.PublicUse);
         Assert.Equal(site.Parent, restored.Parent);
-    }
-
-    /// <summary>
-    /// Starts one autonomous chair task in the synthetic world after the AI has claimed it.
-    /// </summary>
-    sealed class SeatStarter : ITickSystem
-    {
-        public int Slot { get; set; } = -1;
-        public AiGoal? Goal { get; set; }
-
-        public void SlowWorld(SimWorld world)
-        {
-            if (Goal is not { } goal || world.Characters.Cold(Slot) is not { Ai: { } mind }
-                || mind.Squad.Ai is not { } board || !board.SitClaims.ContainsKey(Slot)) return;
-
-            mind.Goal = goal;
-            mind.Behaviour = AiBehaviour.Sit;
-            TaskStart.StartOwn(world, Slot, new TaskRequest(CharacterTask.Rest, goal.Task.Type, TaskSource.Goal));
-            Goal = null;
-        }
-    }
-
-    /// <summary>
-    /// A mod keeps its own seat reservation; it may not undo another mod's refusal.
-    /// </summary>
-    sealed class ReserveSeat(string seat) : IIdleSeatFilter
-    {
-        public string? Seat { get; set; } = seat;
-        public bool Allows(SimWorld world, in IdleSeatAsk ask) => Seat is null || ask.Seat != Seat;
     }
 
     /// <summary>

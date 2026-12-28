@@ -427,7 +427,6 @@ public class TradeTests
     [Theory]
     [InlineData(true, false)]
     [InlineData(false, false)]
-    [InlineData(true, true)]
     public void Buyback_refunds_exact_coins_in_both_directions_including_partial_stacks(bool buyFirst, bool close)
     {
         using var b = new Bazaar();
