@@ -624,7 +624,7 @@ sealed class GameOptions
     /// </summary>
     public int? SimThreads;
     /// <summary>
-    /// <c>--pin-cores</c>: with <c>--server</c>, whether Linux hybrid CPU core pinning is enabled (<see cref="Simulation.ServerScaling.PinCores"/>);
+    /// <c>--pin-cores</c>: with <c>--server</c>, whether Linux AMD or hybrid CPU pinning is enabled (<see cref="Simulation.ServerScaling.PinCores"/>);
     /// null: the default (on for dedicated servers).
     /// </summary>
     public bool? PinCores;
@@ -1211,8 +1211,8 @@ sealed class GameOptions
           --nav-prebake-radius <n>   with --nav-prebake towns: also the land zones within n zones of a town's (default 0)
           --ragdoll-proxy <on|off>   with --server: a whole-body ragdoll is one root body on the server, limbs and carried bodies are the replicas' own (default on)
           --animation-proxy <on|off> with --server: lightweight animation proxy on the server, multi-layer blending on replicas (default on)
-          --sim-threads <n>          with --server: fixed simulation thread count (default: P-core count when pinned, else cores - 2, max 16)
-          --pin-cores <on|off>       with --server: pin tick and simulation workers to P-cores and background threads to E-cores on Linux hybrid CPUs (default on)
+          --sim-threads <n>          with --server: fixed simulation thread count (default: P-core count on pinned hybrid CPUs, else cores - 2, max 16)
+          --pin-cores <on|off>       with --server: reserve a tick core on Linux AMD and hybrid CPUs (default on)
           --huge-pages <on|off>      with --server: paced background MADV_COLLAPSE huge-page promotion on Linux (default on)
           --ui <faithful|meitou>      UI mode, independent of graphics; also available in the settings (default meitou; --low-end: faithful)
           --ui-showcase              with --screenshot: capture HUD, inventory, stats, map, menus, a trade with the nearest trader and a conversation in either UI mode

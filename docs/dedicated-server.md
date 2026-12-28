@@ -96,6 +96,11 @@ In Clans, `raidScaling` selects `"outposts"` (default), `"tier"` or `"off"` inde
 **Admin pause shortcut** defaults off on dedicated servers. Set `"adminPauseKey": true` or pass `--admin-pause-key on` to enable the pause binding
 (Space by default) for logged-in admins. They can still click the HUD pause button or Shift+click to force a pause.
 
+**CPU pinning** defaults on for dedicated Linux servers. Set `"pinCores": false` or pass `--pin-cores off` to disable it.
+On AMD with at least two allowed physical cores, the tick thread runs on the first logical CPU of the last core in Linux sibling order.
+Other server threads share the remaining cores, excluding the tick core's SMT siblings. The automatic simulation thread count stays unchanged.
+On hybrid CPUs the tick gets a P-core, workers and send threads share the other P-cores, and background work uses E-cores.
+
 **Slowshift** defaults on. Set `"slowshift": false` or pass `--slowshift off` to keep 30 simulation steps per game second under load.
 The dedicated host targets 15 after three seconds above 33.3 ms of smoothed work per tick and tries 30 again after three seconds below 26.7 ms.
 Both marks are divided by the speed (16.7 and 13.3 ms at 2x), as twice the steps fall due there.

@@ -1100,14 +1100,13 @@ public sealed record ServerScaling
     public const int ReservedCores = 2;
 
     /// <summary>
-    /// The simulation threads, or null (the default) to take the hybrid P-core count when core pinning is active, else all cores but
+    /// The simulation threads, or null (the default) to take the P-core count on pinned hybrid CPUs, else all cores but
     /// <see cref="ReservedCores"/>, at most <see cref="MaxAutoThreads"/>.
     /// </summary>
     public int? Threads { get; init; }
 
     /// <summary>
-    /// Pins the tick thread to a dedicated P-core, simulation workers and send threads to the remaining P-cores and background threads to E-cores on
-    /// Linux hybrid CPUs (default true on dedicated servers).
+    /// Reserves a tick core on Linux AMD and hybrid CPUs (default true on dedicated servers). Hybrid CPUs also separate background work onto E-cores.
     /// </summary>
     public bool PinCores { get; init; } = true;
 
@@ -1119,7 +1118,7 @@ public sealed record ServerScaling
 
     /// <summary>
     /// The simulation threads of a server on <paramref name="cores"/> cores (<see cref="Threads"/>, else <see cref="Platform.LinuxAffinity.RecommendedSimThreads"/>
-    /// when pinning is active, else all but <see cref="ReservedCores"/>), at least 1.
+    /// on pinned hybrid CPUs, else all but <see cref="ReservedCores"/>), at least 1.
     /// </summary>
     public int ThreadsFor(int cores) =>
         Math.Max(1, Threads ?? Platform.LinuxAffinity.RecommendedSimThreads ?? Math.Min(cores - ReservedCores, MaxAutoThreads));

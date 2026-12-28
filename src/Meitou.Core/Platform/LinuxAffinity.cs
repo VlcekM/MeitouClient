@@ -4,9 +4,8 @@ using System.Runtime.InteropServices;
 namespace Meitou.Platform;
 
 /// <summary>
-/// Linux thread CPU affinity planner for hybrid servers (P-cores + E-cores): reserves one physical P-core exclusively for the simulation tick thread,
-/// gives simulation workers and the hub's send threads (encoding, fan-out) the remaining P-cores, and routes background threads (pathfinding,
-/// navmesh building, gate labelling, the thread pool, huge-page collapse) to the E-cores. Safe no-op on non-Linux hosts or CPUs without a hybrid layout.
+/// Linux dedicated server affinity. The tick thread gets one physical core. On AMD all other threads share the remaining cores.
+/// On hybrid CPUs simulation and send threads use the other P-cores and background work runs on E-cores.
 /// </summary>
 public static partial class LinuxAffinity
 {
@@ -38,23 +37,22 @@ public static partial class LinuxAffinity
     static ulong[]? s_originalMask;
 
     /// <summary>
-    /// Recommended simulation thread count when hybrid pinning is active (the number of physical P-cores, e.g. 6 on a 6P+8E CPU); null otherwise.
+    /// Hybrid CPUs use their physical P-core count. AMD retains the normal automatic simulation thread count.
     /// </summary>
     public static int? RecommendedSimThreads => s_enabled ? s_plan?.PhysicalPCores : null;
 
     /// <summary>
-    /// Logical CPUs available to the background workers under hybrid pinning, or null when their affinity is unrestricted.
+    /// Logical CPUs available to the background workers under pinning, or null when their affinity is unrestricted.
     /// </summary>
     public static int? BackgroundCpuCount => s_enabled ? s_plan?.BackgroundCpus.Length : null;
 
     /// <summary>
-    /// Whether hybrid core pinning is active on this host.
+    /// Whether core pinning is active on this host.
     /// </summary>
     public static bool Active => s_enabled && s_plan is not null;
 
     /// <summary>
-    /// Detects Linux hybrid P-core / E-core topology (intersected with the container's allowed cpuset) and activates core pinning when
-    /// <paramref name="enabled"/> is true and at least 2 P-cores and 1 E-core are available.
+    /// When <paramref name="enabled"/>, detect the CPU layout within the process's allowed CPU set and enable a supported plan.
     /// </summary>
     public static void Configure(bool enabled)
     {
@@ -71,8 +69,9 @@ public static partial class LinuxAffinity
         s_enabled = plan is not null;
         if (plan is not null)
         {
+            string layout = plan.PhysicalPCores is { } count ? $"{count} P-cores" : "AMD";
             Console.WriteLine($"affinity  pinning active: tick=[{FormatCpus(plan.TickCpus)}] workers=[{FormatCpus(plan.WorkerCpus)}] "
-                + $"bg=[{FormatCpus(plan.BackgroundCpus)}] ({plan.PhysicalPCores} P-cores)");
+                + $"bg=[{FormatCpus(plan.BackgroundCpus)}] ({layout})");
         }
     }
 
@@ -91,7 +90,7 @@ public static partial class LinuxAffinity
     #region Pinning
 
     /// <summary>
-    /// Pins the calling thread to the dedicated tick P-core (or restores the original mask when pinning is disabled).
+    /// Pins the calling thread to the dedicated tick core (or restores the original mask when pinning is disabled).
     /// </summary>
     public static void PinCurrentToTick()
     {
@@ -100,8 +99,7 @@ public static partial class LinuxAffinity
     }
 
     /// <summary>
-    /// Pins the calling simulation worker thread (<paramref name="workerIndex"/>) to the worker P-cores (preferring one physical P-core group per
-    /// worker when the count matches, else the shared worker P-core set).
+    /// Pins worker <paramref name="workerIndex"/> to a physical P-core on hybrid CPUs or the shared worker set on AMD.
     /// </summary>
     public static void PinCurrentToWorker(int workerIndex)
     {
@@ -111,13 +109,12 @@ public static partial class LinuxAffinity
     }
 
     /// <summary>
-    /// Pins the calling send thread (encoding, fan-out) to the workers' P-cores, any of them: a send runs beside the ticks, and the workers leave
-    /// each core's second hardware thread free.
+    /// Pins the calling send thread (encoding, fan-out) to the shared worker set.
     /// </summary>
     public static void PinCurrentToSend() => PinCurrent(static plan => plan.WorkerMask);
 
     /// <summary>
-    /// Pins the calling background thread (pathfinding, navmesh, gate labels, huge pages) to the E-cores.
+    /// Pins the calling background thread (pathfinding, navmesh, gate labels, huge pages) to the background set.
     /// </summary>
     public static void PinCurrentToBackground() => PinCurrent(static plan => plan.BackgroundMask);
 
@@ -147,7 +144,7 @@ public static partial class LinuxAffinity
     static int s_watching;
 
     /// <summary>
-    /// Starts the thread that keeps the tick thread's P-core free: a Linux thread starts with the CPUs of the one that started it, so the thread
+    /// Starts the thread that keeps the tick thread's core free: a Linux thread starts with the CPUs of the one that started it, so the thread
     /// pool's, the network's and the runtime's threads begun by the tick thread (<paramref name="tickThread"/>) would share its core.
     /// </summary>
     static void WatchStrays(int tickThread)
@@ -158,8 +155,7 @@ public static partial class LinuxAffinity
     }
 
     /// <summary>
-    /// Moves threads other than <paramref name="tickThread"/> found on the tick CPUs in two looks in a row to the E-cores. Not at the first look: a
-    /// thread just started may be about to pin itself.
+    /// Move strays to the background set after two checks, giving new threads time to pin themselves. Skip <paramref name="tickThread"/>.
     /// </summary>
     static void MoveStrays(int tickThread)
     {
@@ -175,7 +171,7 @@ public static partial class LinuxAffinity
             now.Clear();
             foreach (int thread in ThreadIds())
             {
-                if (thread == tickThread || !HasMask(thread, plan.TickMask)) continue;
+                if (thread == tickThread || !IsStray(thread, plan)) continue;
 
                 if (seen.Contains(thread)) SchedSetAffinity(thread, CpuSetBytes, plan.BackgroundMask);
                 else now.Add(thread);
@@ -219,12 +215,15 @@ public static partial class LinuxAffinity
     }
 
     /// <summary>
-    /// Whether <paramref name="thread"/> may run on exactly the CPUs of <paramref name="mask"/>; false when it is gone.
+    /// A thread can inherit the tick mask. On AMD also move runtime threads started before pinning with the original unrestricted mask.
     /// </summary>
-    static bool HasMask(int thread, ulong[] mask)
+    static bool IsStray(int thread, CpuPlan plan)
     {
         var current = new ulong[CpuSetWords];
-        return SchedGetAffinity(thread, CpuSetBytes, current) >= 0 && current.AsSpan().SequenceEqual(mask);
+        if (SchedGetAffinity(thread, CpuSetBytes, current) != 0) return false;
+        if (current.AsSpan().SequenceEqual(plan.TickMask)) return true;
+
+        return plan.PhysicalPCores is null && current.AsSpan().SequenceEqual(s_originalMask);
     }
 
     #endregion
@@ -232,10 +231,10 @@ public static partial class LinuxAffinity
     #region Topology
 
     /// <summary>
-    /// Detected hybrid CPU partition plan.
+    /// Allowed CPUs by role. Only hybrid CPUs use a P-core count and per-worker masks.
     /// </summary>
     sealed record CpuPlan(
-        int PhysicalPCores,
+        int? PhysicalPCores,
         int[] TickCpus,
         int[] WorkerCpus,
         int[] BackgroundCpus,
@@ -245,12 +244,12 @@ public static partial class LinuxAffinity
         ulong[] BackgroundMask);
 
     /// <summary>
-    /// Reads Linux sysfs hybrid topology (<c>cpu_core</c> / <c>cpu_atom</c>) filtered by <paramref name="allowedMask"/> and partitions it into tick,
-    /// worker and background sets; returns null on non-hybrid or insufficient-core hosts.
+    /// Read Linux topology within <paramref name="allowedMask"/>. Leave unsupported hosts unrestricted.
     /// </summary>
     static CpuPlan? DetectPlan(ulong[]? allowedMask)
     {
         if (allowedMask is null) return null;
+        if (IsAmd()) return AmdPlan(allowedMask);
 
         var pCpus = FilterAllowed(ReadCpuList("/sys/devices/cpu_core/cpus"), allowedMask);
         var eCpus = FilterAllowed(ReadCpuList("/sys/devices/cpu_atom/cpus"), allowedMask);
@@ -281,9 +280,38 @@ public static partial class LinuxAffinity
     }
 
     /// <summary>
+    /// CPUID leaf zero spells AuthenticAMD in EBX, EDX and ECX, four little-endian characters per register.
+    /// </summary>
+    static bool IsAmd()
+    {
+        if (!System.Runtime.Intrinsics.X86.X86Base.IsSupported) return false;
+
+        var (_, ebx, ecx, edx) = System.Runtime.Intrinsics.X86.X86Base.CpuId(0, 0);
+        return ebx == 0x68747541 && edx == 0x69746E65 && ecx == 0x444D4163;
+    }
+
+    /// <summary>
+    /// Reserve the last allowed physical core, running the tick on its first CPU. Keep its SMT siblings out of the shared pool.
+    /// </summary>
+    static CpuPlan? AmdPlan(ulong[] allowedMask)
+    {
+        var online = ReadCpuList("/sys/devices/system/cpu/online");
+        var allowed = FilterAllowed(online, allowedMask);
+        var groups = GroupByPhysicalCore(allowed, requireTopology: true);
+        if (groups.Count < 2) return null;
+
+        var reserved = groups[^1];
+        int[] tick = [reserved[0]];
+        int[] shared = [.. allowed.Except(reserved)];
+        var mask = BuildMask(shared);
+
+        return new CpuPlan(null, tick, shared, shared, BuildMask(tick), mask, [], mask);
+    }
+
+    /// <summary>
     /// Groups <paramref name="cpus"/> by physical core using <c>/sys/devices/system/cpu/cpuN/topology/thread_siblings_list</c>.
     /// </summary>
-    static List<int[]> GroupByPhysicalCore(List<int> cpus)
+    static List<int[]> GroupByPhysicalCore(List<int> cpus, bool requireTopology = false)
     {
         var allowed = new HashSet<int>(cpus);
         var seen = new HashSet<int>();
@@ -293,6 +321,8 @@ public static partial class LinuxAffinity
             if (!seen.Add(cpu)) continue;
 
             var siblings = ReadCpuList($"/sys/devices/system/cpu/cpu{cpu}/topology/thread_siblings_list");
+            if (requireTopology && !siblings.Contains(cpu)) return [];
+
             var group = new List<int> { cpu };
             foreach (int sib in siblings)
             {
