@@ -78,6 +78,7 @@ sealed class ServerGcMonitor
         if (threshold <= 0 || info.HeapSizeBytes < threshold) return;
 
         _lastGen2 = now;
+        Console.WriteLine(FormattableString.Invariant($"gc        requesting background collection at {info.HeapSizeBytes} bytes, threshold {threshold}"));
         GC.Collect(GC.MaxGeneration, GCCollectionMode.Forced, blocking: false, compacting: false);
         _gen2Count = GC.CollectionCount(2);
     }

@@ -69,7 +69,14 @@ sealed class ServerNavBudget
     /// </summary>
     public static ServerNavBudget For(ServerScaling server)
     {
-        if (server.NavZoneBudget is { } set) return new ServerNavBudget(set);
+        if (server.NavZoneBudget is { } set)
+        {
+            var configured = new ServerNavBudget(set);
+            if (!configured.Unlimited)
+                Console.WriteLine($"navmesh   zone budget {set} (configured), batches drop to {configured.LowWater}");
+
+            return configured;
+        }
 
         long available = GC.GetGCMemoryInfo().TotalAvailableMemoryBytes;
         var budget = new ServerNavBudget(ServerScaling.NavZoneBudgetFor(available));

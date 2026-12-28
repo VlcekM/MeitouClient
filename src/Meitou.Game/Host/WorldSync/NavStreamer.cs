@@ -399,7 +399,7 @@ sealed class NavStreamer(GameHost host)
             _gateLabelling = null;
         }
 
-        if (_relabelGates && _gateLabelling is null && RelabelDue())
+        if (_relabelGates && _gateLabelling is null && RelabelDue(navSystem))
         {
             _relabelGates = false;
             _lastLabelling = Stopwatch.GetTimestamp();
@@ -422,8 +422,11 @@ sealed class NavStreamer(GameHost host)
     /// <see cref="ServerRelabelSeconds"/> on a server), so fast single-player passes stay immediate while slow passes never thrash back-to-back as
     /// zones stream in.
     /// </summary>
-    bool RelabelDue() =>
-        Stopwatch.GetElapsedTime(_lastLabelling).TotalSeconds >= Math.Max(Server is null ? 0 : ServerRelabelSeconds, 2 * _labellingSeconds);
+    bool RelabelDue(NavSystem nav)
+    {
+        double usual = Math.Max(Server is null ? 0 : ServerRelabelSeconds, 2 * _labellingSeconds);
+        return Stopwatch.GetElapsedTime(_lastLabelling).TotalSeconds >= nav.BackgroundBudget.RelabelInterval(usual, _gateRegions is not null);
+    }
 
     #endregion
 }

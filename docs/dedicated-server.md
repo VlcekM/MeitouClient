@@ -67,6 +67,11 @@ and two per parallel job. The line's form:
 <HH:mm:ss> tickprof  <ticks> ticks, <ms> ms a tick; phases: <phase> <ms>, ...; systems: <system> <ms>, ...; slow world: <system> <ms>, ...; parts: <part> <ms>, ...
 ```
 
+**Observed** in `ServerLoopProfile`. A dedicated server also logs `loopprof` for windows with steps. Work in ms per step includes intervening
+control frames and excludes limiter sleep. Gaps measure time between completed batches including sleep. Only work is divided by the step count.
+`pausedMs` is total GC pause time in the window, `allocatedMB` process-wide allocation and `at` the matching load sample's Unix second.
+`gcprof` reports the latest blocking and background full collections when their indices change. The monitor logs its own collection requests separately.
+
 A port the server cannot open (the hub's, `--rcon-port` or `--admin-port`: taken by another server or program, reserved, or refused by Steam) is
 logged as one line, `hub       cannot listen:`, `rcon      cannot listen:` or `admin     cannot listen:` and the reason, and the run ends with exit
 code 8.
@@ -81,6 +86,9 @@ or a number. Its options are put on the command line ahead of the given ones and
 gives is skipped, so the command line wins. A switch set in the file cannot be turned off from the command line. An unknown key, a wrong value or
 a file that is not JSON (comments and trailing commas are allowed) ends the start with exit code 2. A server the Host game window starts
 (`--stop-with-host`) does not read it. In the image, `--listen 27015` is always given, so the file's `listen` is skipped.
+
+**Player limit** (`maxPlayers`, `--max-players`) defaults to 0 for unlimited seats. Dedicated UDP and TCP servers accept limits
+up to 500. Steam and menu-hosted games clamp explicit limits to 200. [Queue and handshake slots](replication.md#transport-and-fan-out) are extra.
 
 **Adaptive patrol spawns** default on in Clans and Co-op. When no sampled spot meets the normal player clearance, wild patrols can
 [spawn closer](simulation.md#off-screen-tier) away from cameras. Set `"adaptivePatrolSpawns": false` or pass `--adaptive-patrol-spawns off`
@@ -102,12 +110,13 @@ Other server threads share the remaining cores, excluding the tick core's SMT si
 On hybrid CPUs the tick gets a P-core, workers and send threads share the other P-cores, and background work uses E-cores.
 
 **Slowshift** defaults on. Set `"slowshift": false` or pass `--slowshift off` to keep 30 simulation steps per game second under load.
-The dedicated host targets 15 after three seconds above 33.3 ms of smoothed work per tick and tries 30 again after three seconds below 26.7 ms.
+Set `"slowshift": "always"` or pass `--slowshift always` to keep 15 steps per game second. Admission still slows under measured overload.
+In automatic mode the dedicated host targets 15 after three seconds above 33.3 ms of smoothed work per tick and tries 30 again after three seconds below 26.7 ms.
 Both marks are divided by the speed (16.7 and 13.3 ms at 2x), as twice the steps fall due there.
 Each 15 Hz step advances 1/15 game second. A standing 2x vote is reconsidered immediately and can run at up to 30 steps per real second.
 See [server scaling](simulation.md#server-scaling) for recovery after a failed attempt.
 
-**Adaptive send rate** defaults on, independent of slowshift. Below 15 simulation ticks per real second the server sends two updates every
+**Adaptive send rate** defaults on. Under [pressure on the 15 TPS budget](replication.md#transport-and-fan-out) the server sends two updates every
 three ticks, about 10 updates per second near 15 TPS and 8 at 12 TPS. A lower `sendRate` still limits sends. Set `"adaptiveSendRate": false`
 or pass `--adaptive-send-rate off` to use only the usual send deadlines. This leaves simulation speed and pause controls unchanged.
 
@@ -116,10 +125,13 @@ On first load, a readable mesh must match the file format, zone coordinates and 
 Changes to the builder, settings or shared game data trigger a background refresh. Paths may follow outdated collision geometry until it finishes.
 Set it to `false` to require a current mesh on first load.
 
+Set `"navZoneBudget": 3072` or `--nav-zone-budget 3072` to hold the [navmesh eviction threshold](simulation.md#server-scaling) at 3,072 zones
+across heap sizes. Omit it for automatic sizing. Zones still needed by players or routes stay loaded even above the threshold.
+
 Keys: `listen`, `listenBind`, `transport`, `playerMode`, `maxPlayers`, `joinRate`, `maxQueue`, `public`, `serverName`, `publicPort`, `publicHost`,
 `pauseWhenEmpty`, `adminPauseKey`, `releaseNormalSpeed`, `slowshift`, `sendRate`, `adaptiveSendRate`, `motd`, `freezeOffline`,
 `allowNonLatinNames`, `noOfflineRaids`, `adaptivePatrolSpawns`, `raidBudget`, `noOfflineBreakIns`, `localRaidSpawns`, `raidScaling`, `noOfflineWar`, `offlineCagesOpen`, `forceCameraLeash`, `noCameraLeash`, `freeBuildingMoves`, `localHiddenSlots`, `sharedHiddenSlots`, `dyeAllGear`, `mutualWar`, `pvpZone`, `learnInPlace`,
-`interactionTime`, `navPrebake`, `navPrebakeRadius`, `navBackgroundRebuild`, `ragdollProxy`, `animationProxy`, `simThreads`, `pinCores`, `hugePages`, `vendorRespawn`, `dailyRestock`,
+`interactionTime`, `navPrebake`, `navPrebakeRadius`, `navZoneBudget`, `navBackgroundRebuild`, `ragdollProxy`, `animationProxy`, `simThreads`, `pinCores`, `hugePages`, `vendorRespawn`, `dailyRestock`,
 `dailyNpcWages`, `npcShoppingAllowance`, `npcConsumePurchases`, `npcPriceCeiling` ([NPC shopping](simulation.md#npc-shopping)),
 `marketOrderExpiry`, `hideUnfundedBuyOrders`, `suspendAbandonedShops` ([player market cleanup](simulation.md#player-market-cleanup)),
 `outpostUpkeep` (a string of four daily prices in tier order, e.g. `"250,500,1000,2000"`, or `0` to disable),

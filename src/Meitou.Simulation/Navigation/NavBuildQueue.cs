@@ -113,6 +113,15 @@ internal sealed class NavBuildQueue
         _ranking is { Server: true } ranking && ranking.OccupiedOrAwaited(zone) && !live.Contains(zone);
 
     /// <summary>
+    /// Zones the next player steps or a player's town need, including rebuilds under those players. Background throttling leaves these alone.
+    /// </summary>
+    internal bool PlayerDemand(ZoneCoordinate zone)
+    {
+        var ranking = _ranking;
+        return ranking.OccupiedOrAwaited(zone) || ranking.Towns.Contains(zone) || ranking.Soon.Contains(zone);
+    }
+
+    /// <summary>
     /// Whether a missing player mesh is queued or already being loaded. Only requested zones can hold up background work.
     /// </summary>
     public bool PlayersWaiting(NavWorld live)

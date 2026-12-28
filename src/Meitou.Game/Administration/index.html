@@ -2323,8 +2323,8 @@ function tiers(c) {
 
 function showCadence(t, work) {
     const box = find("#cadence");
-    box.hidden = !work;
-    if (!work) return;
+    box.hidden = !work || work.fixedCadence;
+    if (box.hidden) return;
 
     const {reduced, slowshiftEnabled, thresholdMs, settleSeconds, pendingSeconds} = work;
     const mode = t.slowshift ? tr("Slowshift")

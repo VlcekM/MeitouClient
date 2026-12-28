@@ -4,6 +4,7 @@ using Meitou.Game.DevTools;
 using Meitou.Game.Scenarios;
 using Meitou.Join;
 using Meitou.Online;
+using Meitou.Simulation.Replication.Hub;
 using Meitou.Simulation.Replication.Transport;
 
 namespace Meitou.Game.Host;
@@ -615,6 +616,11 @@ sealed class GameOptions
     public int? NavPrebakeRadius;
 
     /// <summary>
+    /// <c>--nav-zone-budget</c> sets the dedicated server's navmesh eviction threshold in zones. Null uses the runtime memory budget.
+    /// </summary>
+    public int? NavZoneBudget;
+
+    /// <summary>
     /// Whether a dedicated server uses compatible meshes with stale stamps while it replaces them in the background.
     /// </summary>
     public bool NavBackgroundRebuild = true;
@@ -663,7 +669,7 @@ sealed class GameOptions
     public int? SendRate;
 
     /// <summary>
-    /// <c>--adaptive-send-rate</c> controls the dedicated server's two sends per three ticks below 15 ticks per second.
+    /// <c>--adaptive-send-rate</c> controls the dedicated server's two sends per three ticks under pressure on the 15 TPS budget.
     /// </summary>
     public bool? AdaptiveSendRate;
     /// <summary>
@@ -688,6 +694,27 @@ sealed class GameOptions
     /// <c>--max-queue</c>: with <c>--listen</c>, max proven clients waiting in the login queue (0: reject when full; null: dedicated server default).
     /// </summary>
     public int? MaxQueue;
+
+    /// <summary>
+    /// Proven logins that can wait for admission. Uncapped hosted games have no queue by default.
+    /// </summary>
+    internal int QueueSlots => MaxQueue ?? (!StopWithHost || MaxPlayers > 0 ? HubSettings.DefaultMaxQueue : 0);
+
+    /// <summary>
+    /// Connections reserved for queued players and new handshakes.
+    /// </summary>
+    internal int PendingSlots => QueueSlots + HubSettings.HandshakeSlots;
+
+    /// <summary>
+    /// All connections the hub accepts, including pending logins. Zero leaves the total unlimited.
+    /// </summary>
+    internal int ClientLimit => MaxPlayers > 0 ? MaxPlayers + PendingSlots : 0;
+
+    /// <summary>
+    /// Keep the usual UDP ceiling unless it would exclude a configured player, queue or handshake slot.
+    /// </summary>
+    internal int UdpLimit => ClientLimit > 0 ? Math.Max(HubSettings.ConnectionLimit, ClientLimit) : 0;
+
     /// <summary>
     /// <c>--public</c>: with <c>--listen</c> over UDP, the server asks Meitou's service to put it on the public server list
     /// (<see cref="ServerListing"/>, docs/replication.md "Server list").
@@ -724,9 +751,10 @@ sealed class GameOptions
     public bool? ReleaseNormalSpeed;
 
     /// <summary>
-    /// Whether a dedicated server halves the simulation rate under sustained load. Enabled unless explicitly disabled.
+    /// When to use the 15 Hz clock on a dedicated server. Omission selects automatic switching.
     /// </summary>
-    public bool? Slowshift;
+    public SlowshiftMode? Slowshift;
+
     /// <summary>
     /// <c>--rcon-port</c>: with <c>--listen</c> and <c>MEITOU_RCON_PASSWORD</c>, the TCP port the Source RCON listener accepts on; null: disabled.
     /// </summary>
@@ -1145,9 +1173,9 @@ sealed class GameOptions
           --utf8-names               file and mod names as UTF-8 on Windows too, as on Linux and macOS (multiplayer sessions across systems)
           --server                   the world scales as a dedicated server's for many players (with --no-gpu; docs/simulation.md "Server scaling")
           --listen <port>            with --server --no-gpu: accept replica clients on this port, over UDP unless --transport says otherwise (docs/replication.md "Transport and fan-out")
-          --slowshift <on|off>       dedicated server: switch to 15 ticks per game second under sustained load (default on)
+          --slowshift <on|off|always> dedicated server: use 15 ticks per game second under load (on, default), never (off) or always
           --send-rate <n>            with --listen: target sends to clients per second (default 15)
-          --adaptive-send-rate <on|off>  dedicated server: send twice per three ticks below 15 ticks per second (default on)
+          --adaptive-send-rate <on|off>  dedicated server: send twice per three ticks under pressure on the 15 TPS budget (default on)
           --freeze-offline           Suspend offline factions and protect their characters and buildings.
           --local-raid-spawns [on|off]  Spawn raids outside player outposts after the countdown (default on in clans only).
           --raid-scaling <outposts|tier|off>  Clans: scale raid size by outpost count (default), by target tier or leave it unchanged.
@@ -1231,7 +1259,7 @@ sealed class GameOptions
           --moderation-webhook <url|outbox>  Send bans and warnings to Discord or a local bot.
           --player-mode <coop|clans> with --listen: the seats' mode before the first client joins (default: as the world is)
           --stop-with-host           with --listen: end the server when its host (MEITOU_HOST_TOKEN) has gone (the Host game dialog starts servers so)
-          --max-players <n>          with --listen: the most players at once, the host among them (default 0: no limit)
+          --max-players <n>          with --listen: up to 500 on dedicated UDP/TCP, 200 on Steam or hosted games (default 0: no limit)
           --join-rate <n>            with --listen: max players admitted from the login queue per second (default 2 on dedicated, 0: unlimited)
           --max-queue <n>            with --listen: max players waiting in the login queue (default 64 on dedicated, 0: reject when full)
           --public                   with --listen over UDP: put the server on the public server list (its address becomes public)
@@ -1255,6 +1283,7 @@ sealed class GameOptions
           --nav-prebake <set>        with --server: build or load the navmesh of none, towns (the towns' zones) or all zones with land at boot (default towns)
           --nav-background-rebuild <on|off>  dedicated server: use older compatible meshes during gradual rebuilds (default on)
           --nav-prebake-radius <n>   with --nav-prebake towns: also the land zones within n zones of a town's (default 0)
+          --nav-zone-budget <n>      dedicated server: start reclaiming unused navmesh zones above n loaded zones (default based on memory)
           --ragdoll-proxy <on|off>   with --server: a whole-body ragdoll is one root body on the server, limbs and carried bodies are the replicas' own (default on)
           --animation-proxy <on|off> with --server: lightweight animation proxy on the server, multi-layer blending on replicas (default on)
           --sim-threads <n>          with --server: fixed simulation thread count (default: P-core count on pinned hybrid CPUs, else cores - 2, max 16)
@@ -1453,7 +1482,15 @@ sealed class GameOptions
     /// </summary>
     static void CheckNetwork(GameOptions g)
     {
+        // The transport and host flags can follow --max-players.
+        int limit = g.StopWithHost || Steamworks.SteamTransports.Wanted(g) ? HubSettings.MostPlayers : HubSettings.MostDedicatedPlayers;
+        g.MaxPlayers = Math.Clamp(g.MaxPlayers, 0, limit);
+
         if (g.Listen is not null && !g.Server) throw new ArgumentException("--listen needs --server");
+
+        if (g.NavZoneBudget is not null && (!g.Server || g.StopWithHost))
+            throw new ArgumentException("--nav-zone-budget requires a dedicated server");
+
         if (g.PluginsDir is not null && !g.Server) throw new ArgumentException("--plugins-dir needs --server");
         if (g.PluginsDir is not null && string.IsNullOrWhiteSpace(g.PluginsDir))
             throw new ArgumentException("--plugins-dir needs a directory path or 'off'");
@@ -1900,6 +1937,24 @@ sealed class GameOptions
             case "--motd":
                 g.Motd = Next();
                 break;
+            default:
+                return ParseConnectionOption(g, a, args, ref index);
+        }
+
+        index = i;
+        return true;
+    }
+
+    /// <summary>
+    /// Listener, admission, transport and client options, including the join links accepted in place of a flag.
+    /// </summary>
+    static bool ParseConnectionOption(GameOptions g, string a, string[] args, ref int index)
+    {
+        int i = index;
+        string Next() => NextValue(args, ref i, a);
+
+        switch (a)
+        {
             case "--listen":
                 g.Listen = int.Parse(Next(), CultureInfo.InvariantCulture);
                 break;
@@ -1919,7 +1974,7 @@ sealed class GameOptions
                 g.StopWithHost = true;
                 break;
             case "--max-players":
-                g.MaxPlayers = Math.Clamp(int.Parse(Next(), CultureInfo.InvariantCulture), 0, Simulation.Replication.Hub.HubSettings.MostPlayers);
+                g.MaxPlayers = int.Parse(Next(), CultureInfo.InvariantCulture);
                 break;
             case "--join-rate":
                 g.JoinRate = ParseJoinRate(Next());
@@ -1946,7 +2001,13 @@ sealed class GameOptions
                 g.AdminPauseKey = ParseOnOff(Next(), "--admin-pause-key");
                 break;
             case "--slowshift":
-                g.Slowshift = ParseOnOff(Next(), "--slowshift");
+                g.Slowshift = Next() switch
+                {
+                    "on" => SlowshiftMode.Auto,
+                    "off" => SlowshiftMode.Off,
+                    "always" => SlowshiftMode.Always,
+                    _ => throw new ArgumentException("--slowshift must be on, off or always"),
+                };
                 break;
             case "--release-normal-speed":
                 g.ReleaseNormalSpeed = ParseOnOff(Next(), "--release-normal-speed");
@@ -2356,8 +2417,9 @@ sealed class GameOptions
             InteractionTime = InteractionTime,
             NavPrebake = NavPrebake ?? defaults.NavPrebake,
             NavPrebakeTownRadius = NavPrebakeRadius ?? defaults.NavPrebakeTownRadius,
-            NavZoneBudget = StopWithHost ? Simulation.ServerScaling.NoNavZoneBudget : defaults.NavZoneBudget,
+            NavZoneBudget = StopWithHost ? Simulation.ServerScaling.NoNavZoneBudget : NavZoneBudget ?? defaults.NavZoneBudget,
             SendRate = SendRate ?? defaults.SendRate,
+            FixedSlowshift = Slowshift == SlowshiftMode.Always,
             AdaptiveSendRate = !StopWithHost && (AdaptiveSendRate ?? defaults.AdaptiveSendRate),
             RootProxy = RagdollProxy ?? defaults.RootProxy,
             AnimationProxy = AnimationProxy ?? defaults.AnimationProxy,
@@ -2512,6 +2574,24 @@ sealed class GameOptions
             case "--utf8-names":
                 g.Utf8Names = true;
                 break;
+            default:
+                return ParseServerStartOption(g, a, args, ref index);
+        }
+
+        index = i;
+        return true;
+    }
+
+    /// <summary>
+    /// Server startup, navigation and worker options. Returns false for other arguments.
+    /// </summary>
+    static bool ParseServerStartOption(GameOptions g, string a, string[] args, ref int index)
+    {
+        int i = index;
+        string Next() => NextValue(args, ref i, a);
+
+        switch (a)
+        {
             case "--server":
                 g.Server = true;
                 break;
@@ -2523,6 +2603,13 @@ sealed class GameOptions
                 break;
             case "--nav-prebake-radius":
                 g.NavPrebakeRadius = Math.Max(0, int.Parse(Next(), CultureInfo.InvariantCulture));
+                break;
+            case "--nav-zone-budget":
+                if (!int.TryParse(Next(), NumberStyles.None, CultureInfo.InvariantCulture, out int zones)
+                    || zones is <= 0 or Simulation.ServerScaling.NoNavZoneBudget)
+                    throw new ArgumentException($"--nav-zone-budget must be from 1 to {Simulation.ServerScaling.NoNavZoneBudget - 1}");
+
+                g.NavZoneBudget = zones;
                 break;
             case "--ragdoll-proxy":
                 g.RagdollProxy = ParseOnOff(Next(), "--ragdoll-proxy");

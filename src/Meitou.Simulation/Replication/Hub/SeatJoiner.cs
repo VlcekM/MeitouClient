@@ -96,7 +96,9 @@ sealed class SeatJoiner(HubSettings settings, HubReplies replies, HubModeration 
         if (_queued.Count == 0) return;
 
         long now = Stopwatch.GetTimestamp();
-        bool busy = overloaded || world.ReduceBackgroundWork || world.TickSeconds > world.Settings.TickSeconds;
+        // A fixed 15 Hz clock alone says nothing about spare time. The host still reports actual overload.
+        bool shifted = world.Settings.Server?.FixedSlowshift != true && world.TickSeconds > world.Settings.TickSeconds;
+        bool busy = overloaded || world.ReduceBackgroundWork || shifted;
         double rate = settings.JoinRate > 0 ? (busy ? Math.Min(settings.JoinRate, BusyJoinRate) : settings.JoinRate) : 0;
         double interval = rate > 0 ? 1.0 / rate : 0;
         bool rateReady = interval <= 0 || _lastAdmitAt == 0 || Stopwatch.GetElapsedTime(_lastAdmitAt, now).TotalSeconds >= interval;

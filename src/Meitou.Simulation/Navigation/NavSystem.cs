@@ -84,6 +84,11 @@ public sealed class NavSystem : IDisposable
     }
 
     /// <summary>
+    /// Optional work allowed by the dedicated loop's last measurement.
+    /// </summary>
+    internal NavBackgroundBudget BackgroundBudget => _service.BackgroundBudget;
+
+    /// <summary>
     /// The walkability to hand to the simulation: the loaded zones' navmesh, the open-ground stand-in elsewhere and the long-range grid.
     /// </summary>
     public NavmeshWalkability Walkability { get; }

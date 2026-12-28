@@ -46,7 +46,7 @@ public sealed record HubSettings
     internal int MaxUnseated { get; init; }
 
     /// <summary>
-    /// Default transport ceiling for the largest configurable roster, queue and handshakes.
+    /// Default transport ceiling for a hosted roster, the largest queue and handshake slots.
     /// </summary>
     internal const int ConnectionLimit = MostPlayers + MostQueue + HandshakeSlots;
 
@@ -63,9 +63,14 @@ public sealed record HubSettings
     public int MaxPlayers { get; init; }
 
     /// <summary>
-    /// The highest <see cref="MaxPlayers"/> a server is given (<c>--max-players</c>, the Host window).
+    /// The largest explicit player limit in the Host window and on Steam. Also bounds pending logins when seats are unlimited.
     /// </summary>
     public const int MostPlayers = 200;
+
+    /// <summary>
+    /// The largest explicit player limit on a dedicated UDP or TCP server.
+    /// </summary>
+    internal const int MostDedicatedPlayers = 500;
 
     /// <summary>
     /// The default dedicated-server login admission rate, in players per second (<c>--join-rate</c>).

@@ -176,6 +176,13 @@ population's build thread (`ISightSource.Prepare`) before it is registered. Duri
 The navmesh queue is ranked at most every 0.1 s (`NavBuildQueue.ServerRankSeconds`).
 A tick published again, after a command in a paused game, remakes all of these (`World.RepeatedPublish`).
 
+**Observed** in `SiteChanges`. Locks, turrets, machines and sight consume structural building changes independently in registry order.
+A new registry, missed journal entries or an unlocalized rebuild require a full refresh. Progress-only touches remain separate.
+
+**Observed** in `NavBackgroundBudget`. On dedicated servers at 82.5% of the current step budget, automatic distant builds use one worker,
+pre-baking allows one outstanding zone and at most one submission per second, and stale cache refreshes wait four seconds between starts.
+Existing gate labels allow five more seconds of coalescing. Player demand retains priority. Below 75% or on pause the restrictions lift.
+
 **Lookups that do not grow with the world** (both modes, same answers). A finder that only takes what stands in its character's town walks that town's
 containers, cages, stores and machines (`TownAreaIndex`, emptied when one is added, removed or moved). A wall's pieces are indexed by wall
 (`BuildingRegistry.PiecesOf`), and a tick's path requests go to the path threads together (`PathService.BeginBatch`).
@@ -356,13 +363,13 @@ items' owners, the variables and the clans' sidecar are built by `Finish` on the
 the clan-owned slave rows, the slave-list flags, copies of the squads' memories). **Observed** (same bench, steady rounds 5-7 of one run; the tick thread's pause
 before / after, ms): about 2,200 characters 236-242 / 231-236 (the tail is 5.5-6 ms, the freeze 0.5-1.5), about 12,200 characters 743-775 / 718-745 (tail 25-30, freeze
 1-2.5). Where the pause goes (same rounds): about 2,200 characters buildings 44, NPC platoons 155, player and clan squads 6, wild 2, wars 0.5 (up to 20 and 40 at
-load); about 12,200 characters buildings 50-70, NPC platoons 165-170, player and clan squads 470-505, wild 4-14, wars 9-20. Stage 2 (wars, wild) and the stages before it
-are not converted: the wild squads, NPC platoons and player squads write characters from live `CharacterCold` state (stats, medical state, inventory, bounties, jobs,
-orders, held and carry state), the world's sight map and fixtures, and none of those types has a copy; a copy is 16-18 ms for the shallow `CharacterCold` alone
-at 12,200 characters. **Verified** (probe `EQ`, a check of the probe, not a repo test): the files written (SHA of each, 650 files at 2,200 characters, 1,900 at
+load); about 12,200 characters buildings 50-70, NPC platoons 165-170, player and clan squads 470-505, wild 4-14, wars 9-20. **Verified** (probe `EQ`, a check of the probe, not a repo test): the files written (SHA of each, 650 files at 2,200 characters, 1,900 at
 12,200, 109 for the single-player fixture) are identical between a synchronous capture at tick T and a capture frozen at T whose `Finish` ran after 40 more ticks
 and after the probe changed the relations, money, variables, slave marks, names, memories and founded a clan (strict), and with `Finish` running on a worker while
 the world ticked (live); the control, a synchronous capture after the same changes, differs (21 clans against 20, other money).
+
+**Verified** by `DeferredCharacterFieldsTests`. The server freezes base stats, body parts and inventory field values before resuming simulation.
+The writer expands the detached fields before linking owners. **Observed** in `SaveCapture`. Stats with mod overlays still write synchronously.
 
 The stages that stay on the tick thread (everything but the tail) were made cheaper by allocating less and doing each per-character step once; no byte changes. The pause is
 memory-bound, not a single hot spot: a capture of about 12,200 characters allocated 403 MiB (16 KiB per character in `SaveBuilder.AddCharacter` alone), all of it live
@@ -386,11 +393,13 @@ repeatable across processes) captured by the build before and the build after wr
 keeps a left zone's mesh `NavCacheSeconds` (120), at most `NavCacheZones` (60) zones, and drops the rest in one republish of the whole mesh. With
 `Settings.Server` set those two limits do not apply. The streamer loads the zones the population has active (`PopulationSystem.ActiveZones`, the requested
 ones: NPCs are active only there, `World.MarkDormant`) and those the long routes lead into (`RouteZones`), marks them wanted every frame, reads no camera
-itself, and keeps a left zone until the **zone budget** is passed. **Zone budget** (`ServerNavBudget`): `GCMemoryInfo.TotalAvailableMemoryBytes` / 3 / 3 MiB
-zones (`ServerScaling.NavMemoryParts`, `NavZoneBytes`: the 2.5 MB a zone below, rounded up), logged at the first frame; 2,048 zones for 18 GiB, 2,730 for
-24 GiB. That figure is the GC's heap hard limit where one is in force, else the machine's memory (**Observed**, .NET 11.0.101, a probe process outside a
+itself, and keeps a left zone until it exceeds the **zone budget** (`ServerNavBudget`, `--nav-zone-budget`).
+The default is `GCMemoryInfo.TotalAvailableMemoryBytes` / 3 / 3 MiB zones (`ServerScaling.NavMemoryParts`, `NavZoneBytes` round up from 2.5 MB a zone).
+The first frame logs the budget. Automatic sizing gives 2,048 zones for 18 GiB and 2,730 for 24 GiB.
+Available memory is the GC's heap hard limit where one is in force, else the machine's memory (**Observed**, .NET 11.0.101, a probe process outside a
 container: `DOTNET_GCHeapHardLimit` of 1 GiB reports 1 GiB, `DOTNET_GCHeapHardLimitPercent` 50 half the machine's 34.2 GB, neither set 34.2 GB, each before
-the first collection as after one). No budget, so no drop ever: the runtime gives no figure, or the Host game window started the server (`--stop-with-host`). Every 5 s (`CheckSeconds`),
+the first collection as after one). A menu-hosted server (`--stop-with-host`) keeps all zones, as does automatic sizing without a memory figure.
+Every 5 s (`CheckSeconds`),
 unless a batch is still being dropped, the loaded zones nobody wanted yet (the pre-bake's) are entered as last wanted now, and with more zones loaded than the
 budget one batch drops the longest-unwanted down to the low-water mark, an eighth of the budget under it (`Band`: 32 to 128 zones, `MinBatch`, `MaxBatch`).
 Only zones unwanted for 300 s (`UnwantedSeconds`) are dropped: never one wanted now, however far past the budget the wanted ones are (#1646: a wanted zone
@@ -523,7 +532,7 @@ together (slice 0 0.6): spreading costs nothing in total. The probe's state hash
 **Serial slow world** (`FactionsMet`, `SlotFinder`, `TownSiteIndex`, `FixtureRegistry.Cages`; every change **exactly** behaviour-equivalent and always on: no `ServerScaling`
 setting, the probe's single-player and clan digests, the bench's state hashes and the `known` digests at 20 seats are unchanged). The slow world's passes were full scans
 of the character table (each a cache miss on `Cold(slot)`) or of every fixture, run again by each system. **Fixed:** the factions-met look of
-`PopulationSystem` runs on the workers (a gather of positions and factions, then 32 characters a job, then the serial meetings in character and slot order); the
+`PopulationSystem` runs on the workers (two characters per job reading packed faction ids, then the serial meetings in character and slot order); the
 nearest-town query of the package cadence (`AiSystem.TownAt`) uses a grid of the town sites (`PopulationData.TownIndex`, ring search with a distance bound, ties by site
 order), and so does the nearest non-nest town of a building (`TownLookup.NearestKey` over `PopulationData.NonNestIndex`), which an idle player character's seat search
 asks of every seat past `SeatRange`; the cages are kept as their own derived list (`FixtureRegistry.Cages`, dropped with the others) and `FindCage`, `AnyCage`,
@@ -572,7 +581,12 @@ Town proposals share occupied destinations and searchable prisoners. Servers wit
 once per look. Each character checks its own diet and access in registry order, including stores with no assigned town.
 Cage searches share cages in registration order by the union of the two search discs,
 invalidated by fixture changes. Permissions, ignore lists, occupants and reservations are checked live.
-`SquadMemory.Forget` rechecks overdue played characters separately so they cannot keep the next full expiry scan due.
+`SquadMemory` schedules fade and crowded-memory expiry by squad and rechecks overdue played characters separately each tick.
+`WildSquadSites` indexes wild sites by squad in site order. `PlatoonSlices` reuses the server's ordered slices until registry membership changes.
+The registry retains 256 squad removals for targeted pruning, with a full check for a reader that missed removals.
+`SquadGoals` still publishes every source at each query. Unchanged claims reuse an immutable index of workers by target.
+`TownFoodStores` checks inventories in parallel blocks and merges in machine order. Crop candidates keep town membership across
+looks but recheck edible crops and current reservations.
 
 **Slow turns** (**Engine**). On servers, `SlowTurnIndex` batches the periods requested last tick into one worker pass when enough slots are due for scanning.
 `World.SlowTurns` fills new periods and newly added slots on demand. Systems share the ordered turns but check live eligibility at their own place in the tick.
@@ -661,7 +675,7 @@ each item only reads shared state and writes its own entry, and everything order
 bodies) stays in a serial pass in the original order. So far: the roaming stand-ins ([population](#population)) and the ragdoll
 look (`RagdollSystem.PrepareAll`, 32 slots a job: each slot's wanted parts, a carried body's hang from its carrier's animation, and the pins'
 animated pose of a ragdoll keeping its mask), whose builds, budgets, pins and tiles then run serially in slot order; the factions-met look
-(`FactionsMet`: a pass gathering every slot's position and faction, then 32 characters on their turn a job, each listing the factions its side
+(`FactionsMet`: two characters on their turn per job reading the position and faction columns, each listing the factions its side
 does not know yet; the sides meet them serially in character and slot order); the first-aid needs of every character (`FirstAidSystem.BeginSweep`,
 256 slots a job, then the needy listed in slot order); the status towns of the spotting pass (`ArrestSystem.UpdateStatusTowns`, 256 slots a job: each
 character's town from its own place and held town, `AiSystem.StatusTownAt`, which the parallel think asks too, written to its own record; the nests' and owned
@@ -3523,7 +3537,9 @@ crafting benches, generators and batteries. Facts: [production](game/buildings-p
 [farming](game/buildings-production.md#farming), [research](game/buildings-production.md#research), [power](game/buildings-production.md#power).
 - **Reuse across ticks** (engine choice). `SeatFacings` groups targets by parent or outdoor town in placement order, original tables first.
   `BuildingRegistry.LayoutRevision` covers structural edits, moves and direct property changes. Grid membership also tracks machine order,
-  site resolution, town centres, rentals and frozen owners. Power, weather and fuel still step every tick. `OperatorArrivals` reuses a stopped
+  site resolution, town centres, rentals and frozen owners. Independent towns share power in parallel and publish totals in town order.
+  Between shares only batteries integrate the last grants. Weather and fuel still step every tick. Job rounds count operators by site,
+  with a live scan for training dummies that also accept pretend users. `OperatorArrivals` reuses a stopped
   worker's successful use-node check only for matching geometry, reach, navmesh and door state.
 - **Machines** (`Production/Machines.cs`, data `Construction/MachineData.cs`). A machine is made when a player site completes
   or loads (complete or not), a fuel generator's or battery's when placed (switched off until completion), and dropped with the site; its items fall on the ground. It holds:
@@ -3581,7 +3597,8 @@ crafting benches, generators and batteries. Facts: [production](game/buildings-p
   each finished craft back at its end. Crafts no research lists are always available.
   **Engine**. For [crafting bills](game/buildings-production.md#meitou-crafting-bills), `CraftBillStocks` groups stock sources only for
   settlements with bills. It reuses membership until the benches, machines, sites, layout or ownership change. Each refresh counts live
-  quantities before any bench rebinds its inputs. Benches share the settlement's published totals until a count changes.
+  quantities before any bench rebinds its inputs. Independent settlement jobs apply quantity differences to uncapped totals and rebuild
+  when stack membership or order changes. Benches share published totals until a count changes.
 - **Research repeats.** A `repeats` research can be done repeats+1 times, each paid at `cost x repeat mult^n`.
 - **Power** (`ProductionSystem.Power.cs`). Generators (fuelled or wind), batteries and consumers are machines; each
   town (sites grouped by `Town`, 0 included) shares power as the [original](game/buildings-production.md#power) after the

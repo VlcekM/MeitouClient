@@ -49,7 +49,7 @@ static class ServerConfigFile
         ("--local-hidden-slots", false), ("--shared-hidden-slots", false), ("--dye-all-gear", true),
         ("--allow-non-latin-names", false),
         ("--mutual-war", false), ("--pvp-zone", true), ("--learn-in-place", false), ("--interaction-time", true), ("--nav-prebake", true),
-        ("--nav-prebake-radius", true), ("--nav-background-rebuild", true),
+        ("--nav-prebake-radius", true), ("--nav-zone-budget", true), ("--nav-background-rebuild", true),
         ("--ragdoll-proxy", true), ("--animation-proxy", true), ("--sim-threads", true),
         ("--pin-cores", true), ("--huge-pages", true), ("--vendor-respawn", true),
         ("--daily-restock", false), ("--per-player-vendor-cats", false),

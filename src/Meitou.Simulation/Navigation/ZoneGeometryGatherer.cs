@@ -199,7 +199,13 @@ internal sealed partial class ZoneGeometryGatherer : IDisposable
     /// Gathers the zone. <paramref name="buildingHash"/> is <see cref="BuildingHash"/> of the zone when the caller has it already (it is the cache
     /// key), so that it is not computed twice and the gather stands on the terrain patches the hash was taken with.
     /// </summary>
-    public ZoneGeometry Gather(ZoneCoordinate zone, float margin = DefaultMargin, uint? buildingHash = null)
+    public ZoneGeometry Gather(ZoneCoordinate zone, float margin = DefaultMargin, uint? buildingHash = null) =>
+        Gather(zone, serialFoliage: false, margin, buildingHash);
+
+    /// <summary>
+    /// A restricted background worker does the same placement on its own thread instead of dispatching another parallel loop.
+    /// </summary>
+    internal ZoneGeometry Gather(ZoneCoordinate zone, bool serialFoliage, float margin = DefaultMargin, uint? buildingHash = null)
     {
         if (buildingHash is null) TakeTerrain();
 
@@ -215,7 +221,7 @@ internal sealed partial class ZoneGeometryGatherer : IDisposable
         var sw = Stopwatch.StartNew();
 
         // Foliage placement is the long pole: it runs on the pool while the terrain and buildings are gathered here.
-        var foliageTask = IncludeFoliage ? Task.Run(() => _foliage.Of(FoliageRing(zone))) : null;
+        var foliageTask = IncludeFoliage && !serialFoliage ? Task.Run(() => _foliage.Of(FoliageRing(zone))) : null;
         AddTerrain(g);
         double terrain = sw.Elapsed.TotalMilliseconds;
         sw.Restart();
@@ -226,6 +232,7 @@ internal sealed partial class ZoneGeometryGatherer : IDisposable
         sw.Restart();
 
         if (foliageTask is not null) AddFoliage(g, foliageTask.GetAwaiter().GetResult());
+        else if (IncludeFoliage) AddFoliage(g, _foliage.Of(FoliageRing(zone), serial: true));
 
         Phases = (terrain, buildings, sw.Elapsed.TotalMilliseconds);
         sw.Restart();

@@ -166,7 +166,12 @@ internal sealed class FoliageObstacles : IDisposable
     /// <summary>
     /// The obstacle list of a zone's foliage, placed once and kept (neighbouring zones share their rings), placed in parallel for the missing ones.
     /// </summary>
-    public FoliageObstacle[][] Of(IReadOnlyList<ZoneCoordinate> zones)
+    public FoliageObstacle[][] Of(IReadOnlyList<ZoneCoordinate> zones) => Of(zones, serial: false);
+
+    /// <summary>
+    /// Places missing zones in the caller when a busy server needs the other workers.
+    /// </summary>
+    internal FoliageObstacle[][] Of(IReadOnlyList<ZoneCoordinate> zones, bool serial)
     {
         UseTowns(_runtime?.FoliageTowns ?? PlayerFoliageTowns.None);
         UseTerrain(_terrain?.Current ?? TerrainPatches.Empty);
@@ -188,8 +193,15 @@ internal sealed class FoliageObstacles : IDisposable
         LoadCatalog();
         if (_overlayTiles.Count > MaxOverlayTiles) TrimOverlayTiles(zones);
 
-        var options = NavBuildScheduler.Options(Math.Min(missing.Count, Environment.ProcessorCount - 1));
-        Parallel.ForEach(missing, options, i => lists[i] = PlaceFoliageZone(zones[i]));
+        void Place(int i) => lists[i] = PlaceFoliageZone(zones[i]);
+
+        if (serial) missing.ForEach(Place);
+        else
+        {
+            var options = NavBuildScheduler.Options(Math.Min(missing.Count, Environment.ProcessorCount - 1));
+            Parallel.ForEach(missing, options, Place);
+        }
+
         return lists;
     }
 

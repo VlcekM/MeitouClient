@@ -1172,7 +1172,12 @@ public sealed record ServerScaling
     public int SendRate { get; init; } = DefaultSendRate;
 
     /// <summary>
-    /// Below 15 actual ticks per second, allow two replication sends per three simulation ticks.
+    /// Keep a dedicated server at 15 ticks per game second independently of measured work.
+    /// </summary>
+    internal bool FixedSlowshift { get; init; }
+
+    /// <summary>
+    /// Under pressure on the 15 TPS budget, allow two replication sends per three simulation ticks.
     /// </summary>
     public bool AdaptiveSendRate { get; init; } = true;
 

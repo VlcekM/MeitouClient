@@ -200,12 +200,23 @@ internal sealed class NavMeshService : IDisposable
     public bool Covered { get; set; } = true;
 
     /// <summary>
+    /// Current server loop pressure for speculative jobs and automatic build parallelism.
+    /// </summary>
+    internal NavBackgroundBudget BackgroundBudget { get; } = new();
+
+    /// <summary>
+    /// An automatic background build runs serially under pressure. Recheck before tile work in case a player arrived during gathering.
+    /// </summary>
+    bool SerialBuild(ZoneCoordinate zone) => BackgroundBudget.Limited && !Covered && Settings.Threads == 0 && !_queue.PlayerDemand(zone);
+
+    /// <summary>
     /// In play a build gets a quarter of the CPUs. A missing player mesh on a server can use a third, leaving room for the second build and
     /// simulation. Under hybrid pinning only increase the share if the background CPUs have room for it.
     /// </summary>
     NavBuildSettings BuildSettings(ZoneCoordinate zone)
     {
         if (Covered || Settings.Threads > 0) return Settings;
+        if (SerialBuild(zone)) return Settings with { Threads = 1 };
 
         int cores = Environment.ProcessorCount;
         int threads = Math.Max(1, cores / 4);
@@ -547,7 +558,7 @@ internal sealed class NavMeshService : IDisposable
         if (cached is not null) return (cached, NavMeshOrigin.Cache);
 
         _queue.Enter(zone, NavBuildStep.Gathering);
-        var geometry = gatherer.Gather(zone, buildingHash: hash);
+        var geometry = gatherer.Gather(zone, buildingHash: hash, serialFoliage: SerialBuild(zone));
 
         _queue.Enter(zone, NavBuildStep.Building);
         var mesh = BuildMesh(gatherer, geometry, zone);

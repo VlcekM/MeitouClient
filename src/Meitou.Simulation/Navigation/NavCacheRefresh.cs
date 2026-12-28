@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using Meitou.Data.World;
 
 namespace Meitou.Simulation.Navigation;
@@ -61,12 +62,16 @@ internal sealed class NavCacheRefresh(NavMeshService service, NavBuildQueue queu
             Console.WriteLine($"navmesh   background rebuild: {total} older zone(s)");
             using var gatherer = service.CreateGatherer();
             int refreshed = 0;
+            long last = Stopwatch.GetTimestamp();
             while (remaining.Count > 0 && !_stop.Wait(PauseMilliseconds))
             {
-                if (service.PlayersWaiting) continue;
+                double elapsed = Stopwatch.GetElapsedTime(last).TotalSeconds;
+                if (!service.BackgroundBudget.RefreshDue(elapsed) || service.PlayersWaiting) continue;
 
                 var zone = queue.NextRefresh(remaining, service.Walkability.World);
                 if (Refresh(gatherer, zone)) refreshed++;
+
+                last = Stopwatch.GetTimestamp();
             }
 
             Console.WriteLine($"navmesh   background rebuild: replaced {refreshed} of {total} zone(s), {remaining.Count} unprocessed");
@@ -104,7 +109,7 @@ internal sealed class NavCacheRefresh(NavMeshService service, NavBuildQueue queu
         {
             if (!service.Cache.IsStale(zone, currentStamp.Value, out uint hash) || gatherer.BuildingHash(zone) != hash) return false;
 
-            var geometry = gatherer.Gather(zone, buildingHash: hash);
+            var geometry = gatherer.Gather(zone, buildingHash: hash, serialFoliage: service.BackgroundBudget.Limited);
             var settings = service.Settings with { Threads = 1 };
             var mesh = NavMeshPipeline.BuildZone(gatherer, geometry, settings, out _);
 

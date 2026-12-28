@@ -50,6 +50,11 @@ sealed class NavPrebaker
     readonly Stopwatch _watch = new();
 
     /// <summary>
+    /// When the last batch was submitted, so a busy server can space out speculative work.
+    /// </summary>
+    long _submitted;
+
+    /// <summary>
     /// Whether the pre-bake has nothing left to do (or was never asked for).
     /// </summary>
     public bool Finished { get; private set; } = true;
@@ -81,10 +86,14 @@ sealed class NavPrebaker
             return;
         }
 
-        if (_running.Count == InFlight || nav.PlayersWaiting) return;
+        int limit = nav.BackgroundBudget.PrebakeLimit(InFlight, Stopwatch.GetElapsedTime(_submitted).TotalSeconds);
+        if (_running.Count >= limit || nav.PlayersWaiting) return;
 
-        while (_running.Count < InFlight && HasRoom(nav, mostLoaded) && _todo!.TryDequeue(out var zone))
+        while (_running.Count < limit && HasRoom(nav, mostLoaded) && _todo!.TryDequeue(out var zone))
+        {
             _running.Add(nav.LoadZone(zone));
+            _submitted = Stopwatch.GetTimestamp();
+        }
     }
 
     /// <summary>
