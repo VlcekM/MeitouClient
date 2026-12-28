@@ -3214,6 +3214,12 @@ msgstr "Cascatas de sombra (Meitou)"
 msgid "Landmark distance (Meitou)"
 msgstr "Distância dos marcos (Meitou)"
 
+msgid "Skylink from afar"
+msgstr "Skylink de longe"
+
+msgid "Show the Ashland Skylink, the cable into the sky above the Ashlands, from across the map. Off: only nearby, as in the original."
+msgstr "Mostra o Ashland Skylink, o cabo que sobe ao céu sobre as Terras Cinzentas, de qualquer ponto do mapa. Desligado: só de perto, como no original."
+
 msgid "Distant towns (zones)"
 msgstr "Cidades distantes (zonas)"
 

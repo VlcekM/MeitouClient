@@ -30,7 +30,9 @@ Hub, TAA off): Faithful matches the build without the switch within run-to-run n
 object meshes 98 → 50 MB. About 115 ns per vertex on the decode thread.
 
 Faithful uses researched object/part distances; Meitou `reach` extends size-aware ranges and
-distant landmarks/towns. Distant town stand-ins fade separately from real parts. Source/manual
+distant landmarks/towns. The Ashland Skylink, a landmark seen from half the map, has a switch of its own (`WorldFrame.SkylinkSlider`, on by
+default): off, or with landmarks drawn no farther than other objects, it is drawn and traced only within the Faithful object distance of its
+foot (engine choice). Distant town stand-ins fade separately from real parts. Source/manual
 and generated levels use projected demand with stable transitions. Do not treat a shorter part
 range as an accidental renderer limit: it can be original fidelity. Visibility/depth/shadow/
 reflection and streaming residency need consistent bounds.

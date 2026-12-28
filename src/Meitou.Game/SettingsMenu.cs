@@ -1184,7 +1184,7 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
             _ when WorldFrame.HighCloudSliders.Contains(label) => SwitchOn("High Altitude Clouds"),
             WorldFrame.WaterClaritySlider or WorldFrame.FarWaterClaritySlider or WorldFrame.WaterClearDistanceSlider or WorldFrame.WaveScaleSlider
                 or WorldFrame.WaterGridSlider or WorldFrame.WaterOceanSlider => SwitchOn("Water"),
-            WorldFrame.LandmarkDistanceSlider => SwitchOn("Draw distances"),
+            WorldFrame.LandmarkDistanceSlider or WorldFrame.SkylinkSlider => SwitchOn("Draw distances"),
             WorldFrame.FoliageLodSlider => SwitchOn("Foliage levels"),
             WorldFrame.LargeFoliageRangeSlider or WorldFrame.MediumFoliageRangeSlider
                 or WorldFrame.SmallFoliageRangeSlider => SwitchOn("Foliage ranges"),

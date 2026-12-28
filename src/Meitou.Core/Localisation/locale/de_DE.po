@@ -1923,6 +1923,12 @@ msgstr "Wahrzeichenentfernung"
 msgid "Landmark distance (Meitou)"
 msgstr "Wahrzeichenentfernung (Meitou)"
 
+msgid "Skylink from afar"
+msgstr "Skylink aus der Ferne"
+
+msgid "Show the Ashland Skylink, the cable into the sky above the Ashlands, from across the map. Off: only nearby, as in the original."
+msgstr "Den Ashland Skylink, das Kabel in den Himmel über den Aschlanden, quer über die Karte anzeigen. Aus: nur in der Nähe, wie im Original."
+
 msgid "Language"
 msgstr "Sprache"
 

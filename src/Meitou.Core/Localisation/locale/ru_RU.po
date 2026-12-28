@@ -1929,6 +1929,12 @@ msgstr "Дальность ориентиров"
 msgid "Landmark distance (Meitou)"
 msgstr "Дальность ориентиров (Meitou)"
 
+msgid "Skylink from afar"
+msgstr "Скайлинк издалека"
+
+msgid "Show the Ashland Skylink, the cable into the sky above the Ashlands, from across the map. Off: only nearby, as in the original."
+msgstr "Показывать Скайлинк, трос, уходящий в небо над Пепельными землями, через всю карту. Выкл.: только вблизи, как в оригинале."
+
 msgid "Language"
 msgstr "Язык"
 
