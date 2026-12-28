@@ -239,7 +239,9 @@ static partial class GiResolveShaders
             }
             vec3 p = positionAt(px, z);
             vec3 n = giOctDir(vec2(surface.xy) / 65535.0 * 2.0 - 1.0);
-            vec3 v = normalize(uGiEye - p);
+            vec3 toEye = uGiEye - p;
+            float eyeLen = length(toEye);
+            vec3 v = eyeLen > 1e-5 ? toEye / eyeLen : n;
             bool interior = (surface.w & 512u) != 0u;
             float cacheTrust = 0.0;
             vec4 gi = giIrradiance(p, n, v, interior);
@@ -259,8 +261,13 @@ static partial class GiResolveShaders
             float unprobed = interior ? 0.0 : max(uGiParams.y - share, 0.0);
             vec3 transmittance = atmoTransmittance(uGiEye, p);
             vec3 light = gi.rgb * share + atmoFarBounce(p, atmoAmbientMapAt(p).a, n.y) * unprobed;
-            fragColour = vec4(light * transmittance, interior ? -z : z);
-            fragSky = vec4(-(share + unprobed * (1.0 - giFarHemisphere(n.y))) * transmittance, interior ? -z : z);
+            vec3 outLight = light * transmittance;
+            if (any(isnan(outLight)) || any(isinf(outLight))) outLight = vec3(0.0);
+            outLight = clamp(outLight, vec3(0.0), vec3(65000.0));
+            vec3 outSky = -(share + unprobed * (1.0 - giFarHemisphere(n.y))) * transmittance;
+            if (any(isnan(outSky)) || any(isinf(outSky))) outSky = vec3(0.0);
+            fragColour = vec4(outLight, interior ? -z : z);
+            fragSky = vec4(clamp(outSky, vec3(-65000.0), vec3(65000.0)), interior ? -z : z);
             fragNormal = vec4(n * 0.5 + 0.5, float(pickedK) / 3.0);
         }
         """;
@@ -288,6 +295,8 @@ static partial class GiResolveShaders
 
         string taken = $$"""
                 vec4 cached = texelFetch(uGiCache, ivec2(floor(gl_FragCoord.xy)), 0);
+                if (any(isnan(cached)) || any(isinf(cached))) cached = vec4(0.0);
+                cached = vec4(clamp(cached.rgb, vec3(0.0), vec3(65000.0)), clamp(cached.a, 0.0, 1.0));
                 vec4 gi;
                 if (cached.a >= 1.0)
                 {
@@ -403,16 +412,17 @@ static partial class GiResolveShaders
             luma = 0.0;
             if (q.x < 0 || q.y < 0 || q.x > maxCoord.x || q.y > maxCoord.y) return 0.0;
             vec4 t = texelFetch(uLow, q, 0);
-            if (t.a == 0.0 || (t.a < 0.0) != interior) return 0.0;
+            if (isnan(t.a) || isinf(t.a) || t.a == 0.0 || (t.a < 0.0) != interior || any(isnan(t.rgb)) || any(isinf(t.rgb))) return 0.0;
             ivec2 px1;
             vec3 n1 = lowNormal(q, px1);
             float nd = max(dot(n0, n1), 0.0);
             if (nd < 0.85) return 0.0;
             float plane = abs((nr0 + float(px1.x) * nrX + float(px1.y) * nrY) * abs(t.a) - np0);
             float n2 = nd * nd, n4 = n2 * n2, n8 = n4 * n4, n16 = n8 * n8;
-            luma = dot(t.rgb, vec3(0.2126, 0.7152, 0.0722));
+            vec3 clamped = clamp(t.rgb, vec3(0.0), vec3(65000.0));
+            luma = dot(clamped, vec3(0.2126, 0.7152, 0.0722));
             float wLuma = exp2(-abs(luma - centerLuma) * 1.44269504 / max(0.90 * max(centerLuma, luma), 0.12));
-            rgb = t.rgb;
+            rgb = clamped;
             return exp2(-plane * invPlaneScale) * (n16 * n16) * wLuma;
         }
 
@@ -447,7 +457,9 @@ static partial class GiResolveShaders
             ivec2 lowSize = ivec2(sizes.xy);
             if (coord.x >= lowSize.x || coord.y >= lowSize.y) return;
             vec4 center = texelFetch(uLow, coord, 0);
-            if (center.a == 0.0) { imageStore(uDst, coord, vec4(0.0)); return; }
+            if (isnan(center.a) || isinf(center.a) || center.a == 0.0) { imageStore(uDst, coord, vec4(0.0)); return; }
+            bool centerFinite = !(any(isnan(center.rgb)) || any(isinf(center.rgb)));
+            vec3 centerRgb = centerFinite ? clamp(center.rgb, vec3(0.0), vec3(65000.0)) : vec3(0.0);
             bool interior = center.a < 0.0;
             float z0 = abs(center.a);
             ivec2 px0;
@@ -455,19 +467,22 @@ static partial class GiResolveShaders
             float nr0 = dot(n0, ray0.xyz), nrX = dot(n0, rayDX.xyz), nrY = dot(n0, rayDY.xyz);
             float np0 = (nr0 + float(px0.x) * nrX + float(px0.y) * nrY) * z0;
             float invPlaneScale = 1.44269504 / max(0.012 * z0, 0.35);
-            float centerLuma = dot(center.rgb, vec3(0.2126, 0.7152, 0.0722));
+            float centerLuma = dot(centerRgb, vec3(0.2126, 0.7152, 0.0722));
             float stepSigned = rayDX.w;
             bool diag = stepSigned < 0.0;
             int stepPx = int(abs(stepSigned));
             bool symmetric = abs(stepSigned) > 2.5;
             ivec2 maxCoord = lowSize - 1;
-            vec3 sum = center.rgb * 0.3333333;
-            float total = 0.3333333;
+            float centerW = centerFinite ? 0.3333333 : 0.0;
+            vec3 sum = centerRgb * centerW;
+            float total = centerW;
             ivec2 d0 = diag ? ivec2(stepPx, stepPx) : ivec2(stepPx, 0);
             ivec2 d1 = diag ? ivec2(stepPx, -stepPx) : ivec2(0, stepPx);
             addPair(coord, d0, maxCoord, interior, n0, nr0, nrX, nrY, np0, invPlaneScale, centerLuma, symmetric, sum, total);
             addPair(coord, d1, maxCoord, interior, n0, nr0, nrX, nrY, np0, invPlaneScale, centerLuma, symmetric, sum, total);
-            imageStore(uDst, coord, vec4(sum / total, center.a));
+            vec3 outRgb = total > 1e-6 ? sum / total : vec3(0.0);
+            if (any(isnan(outRgb)) || any(isinf(outRgb))) outRgb = vec3(0.0);
+            imageStore(uDst, coord, vec4(clamp(outRgb, vec3(0.0), vec3(65000.0)), center.a));
         }
         """;
 
@@ -503,8 +518,9 @@ static partial class GiResolveShaders
                 ivec2 o = ivec2(k & 1, k >> 1);
                 ivec2 at = clamp(i0 + o, ivec2(0), ivec2(uLowSize) - 1);
                 vec4 t = texelFetch(uLow, at, 0);
-                if (t.a == 0.0 || (t.a < 0.0) != ((surface.w & 512u) != 0u)) continue;
+                if (isnan(t.a) || isinf(t.a) || t.a == 0.0 || (t.a < 0.0) != ((surface.w & 512u) != 0u) || any(isnan(t.rgb)) || any(isinf(t.rgb))) continue;
                 vec3 s = texelFetch(uLowSky, at, 0).rgb;
+                if (any(isnan(s)) || any(isinf(s))) continue;
                 float rel = abs(abs(t.a) - z) / z;
                 vec3 nTap = texelFetch(uLowNormal, at, 0).xyz * 2.0 - 1.0;
                 float nd = dot(n, nTap);
@@ -526,12 +542,14 @@ static partial class GiResolveShaders
                     {
                         ivec2 at = clamp(center + ivec2(dx, dy), ivec2(0), ivec2(uLowSize) - 1);
                         vec4 t = texelFetch(uLow, at, 0);
-                        if (t.a == 0.0 || (t.a < 0.0) != ((surface.w & 512u) != 0u)) continue;
+                        if (isnan(t.a) || isinf(t.a) || t.a == 0.0 || (t.a < 0.0) != ((surface.w & 512u) != 0u) || any(isnan(t.rgb)) || any(isinf(t.rgb))) continue;
+                        vec3 s = texelFetch(uLowSky, at, 0).rgb;
+                        if (any(isnan(s)) || any(isinf(s))) continue;
                         float nd = dot(n, texelFetch(uLowNormal, at, 0).xyz * 2.0 - 1.0);
                         if (nd < 0.70) continue;
                         float rel = abs(abs(t.a) - z) / z;
                         float score = rel + (1.0 - nd) * 2.0;
-                        if (score < best) { best = score; nearestAdd = t.rgb; nearestKept = texelFetch(uLowSky, at, 0).rgb; }
+                        if (score < best) { best = score; nearestAdd = t.rgb; nearestKept = s; }
                     }
             }
             if (total > 1e-6) { add /= total; kept /= total; } else { add = nearestAdd; kept = nearestKept; }
@@ -539,7 +557,9 @@ static partial class GiResolveShaders
             if (total <= 1e-6 && best >= 1e9) discard;
             vec3 albedo = vec3(float(surface.z & 255u), float((surface.z >> 8) & 255u), float(surface.w & 255u)) / 255.0;
             vec3 sky = atmoIrradiance(n) * {{F(1 - KenshiLighting.DielectricSpecular)}} * atmoAmbientMapAt(positionAt(px, z)).rgb * uAtmoLight.w;
-            fragColour = vec4(albedo * albedo * (add + sky * kept), 0.0);
+            vec3 applied = albedo * albedo * (add + sky * kept);
+            if (any(isnan(applied)) || any(isinf(applied))) discard;
+            fragColour = vec4(applied, 0.0);
         }
         """;
 }
