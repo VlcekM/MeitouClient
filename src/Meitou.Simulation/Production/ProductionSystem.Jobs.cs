@@ -1538,13 +1538,15 @@ public sealed partial class ProductionSystem
 
     /// <summary>
     /// <see cref="OutputStuck"/> of a full bench: with AutoHaul the operator takes its finished items into its own inventory when no storage takes
-    /// them (<see cref="FitsPack"/>), else the first one has to go to a storage (#762).
+    /// them (<see cref="FitsPack"/>) and it waits for none (<see cref="WaitsForStorage"/>), else the first one has to go to a storage (#762).
     /// </summary>
     JobStuck? BenchStuck(World world, BuildSite site, CraftState craft, CharacterCold cold, HaulReach? reach = null)
     {
-        if (Settings.AutoHaul && cold.Inventory is { } inv && FitsPack(craft, inv)) return null;
+        var done = craft.Done is [var first, ..] ? first : null;
+        bool waits = done is not null && WaitsForStorage(world, site, cold, done);
+        if (!waits && Settings.AutoHaul && cold.Inventory is { } inv && FitsPack(craft, inv)) return null;
 
-        return Unhauled(world, site, cold, craft.Done is [var done, ..] ? done : null, reach);
+        return Unhauled(world, site, cold, done, reach);
     }
 
     /// <summary>
@@ -1654,7 +1656,7 @@ public sealed partial class ProductionSystem
         if (!o.Full) return null;
 
         var one = _items.Create(o.Recipe.Item, 1);
-        if (CarriesUnstored(world, cold, one, m)) return null;
+        if (CarriesUnstored(world, site, cold, one, m)) return null;
 
         return Unhauled(world, site, cold, one, reach);
     }
@@ -1664,11 +1666,34 @@ public sealed partial class ProductionSystem
     /// (<see cref="World.CarryUnstoredOutput"/>, Meitou, with AutoHaul): a unit fits its inventory or backpack. The game's take moves only what
     /// the town's storages take, so its operator stands idle at the full machine (#2428). At a machine <paramref name="m"/> whose goods the Loot
     /// window would mark as stolen (<see cref="TheftMark"/>) the switch changes nothing: an operator's take is never a crime, so it would empty a
-    /// lived-in house's machine for free (engine choice).
+    /// lived-in house's machine for free (engine choice). Nor does it for an operator that waits for a storage (<see cref="WaitsForStorage"/>).
     /// </summary>
-    bool CarriesUnstored(World world, CharacterCold cold, ItemInstance? one, Machine m) =>
+    bool CarriesUnstored(World world, BuildSite site, CharacterCold cold, ItemInstance? one, Machine m) =>
         world.CarryUnstoredOutput && Settings.AutoHaul && one is not null && cold.Inventory is { } inv && inv.HasRoomFor(one)
-        && (TheftMark(world, TownGoods(m.Site), cold) ?? StolenMark.None) == StolenMark.None;
+        && (TheftMark(world, TownGoods(m.Site), cold) ?? StolenMark.None) == StolenMark.None
+        && !WaitsForStorage(world, site, cold, one);
+
+    /// <summary>
+    /// Whether an operator leaves <paramref name="item"/> in the full machine or bench at <paramref name="site"/> when no storage has room for it
+    /// (<see cref="World.CarryUnstoredOutput"/>, Meitou): its job list has a "Hauling to" job (124), within the storage finder's range of the
+    /// machine, for a storage or machine that takes the item once it has room (<see cref="AcceptsOutput"/>). The assigned job says the item has
+    /// somewhere to go, so the operator keeps its inventory free and its list passes on to the next job. The job check (<see cref="NoWork"/>) and
+    /// the take (<see cref="StartHaul"/>) both ask this, or the job would start and end over and over.
+    /// </summary>
+    bool WaitsForStorage(World world, BuildSite site, CharacterCold cold, ItemInstance item)
+    {
+        if (!world.CarryUnstoredOutput) return false;
+
+        string? own = world.Machines.Find(site.Id)?.Data.Id;
+        foreach (var job in cold.Jobs)
+        {
+            if (job.Type != TaskType.OperateStorage || job.Site is not { } id || id == site.Id) continue;
+            if (Site(world, id) is not { Complete: true } target || !InFinderRange(target.Position, site.Position)) continue;
+            if (world.Machines.Find(id) is { } store && AcceptsOutput(store, own, item)) return true;
+        }
+
+        return false;
+    }
 
     /// <summary>
     /// Why the operator cannot haul a unit <paramref name="one"/> of a full output or bench away (null: it can): only with AutoHaul (else the

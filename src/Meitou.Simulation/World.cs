@@ -1095,7 +1095,8 @@ public sealed partial class World : IDisposable
     /// A player's operator at a full mine, farm or machine whose output no storage takes carries it in its own inventory and works on until that is
     /// full (Advanced settings, Meitou, on by default there; <see cref="Production.ProductionSystem"/>'s unstored take); off, it stands idle at the
     /// full machine, as the game does (#2428, docs/game/buildings-production.md "Hauling"), and always at another faction's machine whose goods are
-    /// stolen when taken by hand. A world starts with the game's rule until the host sets the switch from the settings.
+    /// stolen when taken by hand. On, an operator with a "Hauling to" job for a storage or machine that takes the output, but is full, leaves the
+    /// output where it is, at a crafting bench too. A world starts with the game's rule until the host sets the switch from the settings.
     /// </summary>
     public bool CarryUnstoredOutput { get; set; }
     /// <summary>

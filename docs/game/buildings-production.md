@@ -1861,6 +1861,9 @@ finder's inputs in list order for a "Hauling to" job (an operator's only the emp
   Not at another faction's machine whose goods the Loot window would mark as stolen (`TheftMark`: one in a house somebody lives in): there the
   operator stands idle as in the game, since his take is no crime and the switch would empty the house for free (engine choice). A town's
   outdoor mine marks nothing, so the switch holds there.
+  With the switch on, an operator with a 124 job, within the finder's range of the machine, for a storage or machine that takes the item but is
+  full leaves the output where it is, at a crafting bench too, and its list passes on (`ProductionSystem.WaitsForStorage`,
+  [optional fixes](../optional-fixes.md#workers-fill-up-while-their-storage-is-full)).
 - **Fuel generators**: automatic with `consumes` (Small Generator, Generator II: Fuel 10, rate 100), so 152 Auto-Haul, with Shift 152 plus 124
   (Generator class slot 131, [ui-input](ui-input.md#building-picking-and-selection)). Meitou: `MachineData.IsFuelGenerator` makes them `Operable`
   and `IsHauledAutomatic`; wind generators and batteries get no verb. A generator has no output, so 152's finder finds nothing there (**Verified**,

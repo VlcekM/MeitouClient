@@ -90,7 +90,7 @@ public sealed partial class ProductionSystem
         int before = output.Count;
         var target = StorageFor(world, site, unit, cold, at, reach);
         if (target is not null) TakeOutput(m, unit.Record, TakeCount(world, cold, at, m, unit, target, before), inv);
-        else if (!autoHaul && CarriesUnstored(world, cold, unit, m)) TakeOutput(m, unit.Record, before, inv);
+        else if (!autoHaul && CarriesUnstored(world, site, cold, unit, m)) TakeOutput(m, unit.Record, before, inv);
 
         return output.Count != before;
     }
@@ -98,12 +98,13 @@ public sealed partial class ProductionSystem
     /// <summary>
     /// An operator's take at a bench full on its first craft: with a storage that takes the first finished item (#762) that item up to the target's
     /// count (<see cref="TakeCount"/>), and the leftovers of its unused sections with it (<see cref="TakeRidOf"/>); with none it keeps what it takes
-    /// (<see cref="TakeToPack"/>). True when anything moved.
+    /// (<see cref="TakeToPack"/>), or takes nothing while it waits for one (<see cref="WaitsForStorage"/>). True when anything moved.
     /// </summary>
     bool TakeFullBench(World world, CharacterCold cold, Inventory inv, Vector3 at, BuildSite site, Machine m, Player.HaulReach? reach = null)
     {
         if (m.Craft is not { Done: [var done, ..] } craft || !CraftFull(craft)) return false;
-        if (StorageFor(world, site, done, cold, at, reach) is not { } target) return TakeToPack(world, cold, inv, at, m, craft);
+        if (StorageFor(world, site, done, cold, at, reach) is not { } target)
+            return !WaitsForStorage(world, site, cold, done) && TakeToPack(world, cold, inv, at, m, craft);
 
         int count = TakeCount(world, cold, at, m, done, target, DoneCount(craft, done.Record));
         if (TakeListed(world, cold, inv, m, null, done.Record, count) == 0) return false;
@@ -827,10 +828,20 @@ public sealed partial class ProductionSystem
     /// </summary>
     static bool TakesOutput(Machine m, string? own, ItemInstance item)
     {
-        if (!m.IsPutTarget) return false;
-        if (m.Data.IsStorage) return m.Storage is { } grid && m.Data.Accepts(item.Record, item.Type) && Fits(grid, item);
+        if (!AcceptsOutput(m, own, item)) return false;
 
-        return m.Data.Id != own && InputTakes(m, item.Record);
+        return m.Data.IsStorage ? m.Storage is { } grid && Fits(grid, item) : InputTakes(m, item.Record);
+    }
+
+    /// <summary>
+    /// <see cref="TakesOutput"/> without the room: whether the storage or machine takes <paramref name="item"/> when it is not full.
+    /// </summary>
+    static bool AcceptsOutput(Machine m, string? own, ItemInstance item)
+    {
+        if (!m.IsPutTarget) return false;
+        if (m.Data.IsStorage) return m.Storage is not null && m.Data.Accepts(item.Record, item.Type);
+
+        return m.Data.Id != own && Array.Exists(m.Inputs, i => i.Rate > 0 && i.Takes(item.Record));
     }
 
     /// <summary>

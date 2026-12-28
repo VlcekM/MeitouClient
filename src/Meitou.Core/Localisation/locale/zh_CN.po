@@ -7444,8 +7444,8 @@ msgstr "Faithful（与游戏相同）：工人每趟只把农场、矿井或机�
 msgid "Workers carry what no storage takes"
 msgstr "没有仓库收的产出由工人自己带着"
 
-msgid "Faithful, as in the game: a worker stops at a full farm, mine or machine when no storage takes its output. Meitou: it carries the output and keeps working until its inventory is full."
-msgstr "Faithful（与游戏相同）：如果没有仓库收农场、矿井或机器的产出，工人会在已满的设施前停工。Meitou：工人自己带着产出继续干活，直到背包装满。"
+msgid "Faithful, as in the game: a worker stops at a full farm, mine or machine when no storage takes its output. Meitou: it carries the output and keeps working until its inventory is full. A worker with a hauling job for a storage or machine that takes the output leaves it there while that is full, and goes on to its next job."
+msgstr "Faithful（与游戏相同）：如果没有仓库收农场、矿井或机器的产出，工人会在已满的设施前停工。Meitou：工人自己带着产出继续干活，直到背包装满。如果工人有搬运任务，且目标仓库或机器接收该产出但已满，工人会把产出留在原处，转去做下一项工作。"
 
 msgid "Stats & Vitals"
 msgstr "属性与体征"
