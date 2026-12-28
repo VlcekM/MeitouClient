@@ -158,7 +158,7 @@ sealed class DiscordAlerts : IDisposable
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.NonBacktracking);
 
     /// <summary>
-    /// Ticket alerts contain no player data. Suppress link previews only on moderation messages with user-supplied text.
+    /// Formats a ticket embed or plain-text moderation notice with mentions disabled.
     /// </summary>
     object WebhookBody(ServerNotice notice)
     {
@@ -168,12 +168,25 @@ sealed class DiscordAlerts : IDisposable
         var ticket = new
         {
             title = FormattableString.Invariant($"New ticket #{notice.TicketId}"),
-            description = "Log in with **F10**, then open **Esc → Tickets** to reply in game.",
+            description = TicketDescription(notice),
             color = 0xD6A54A,
             footer = new { text = PrivateText.Replace(_server, "[redacted]") },
             timestamp = notice.At.ToUniversalTime(),
         };
         return new { embeds = new[] { ticket }, allowed_mentions = mentions };
+    }
+
+    /// <summary>
+    /// Builds the ticket embed body with sanitized player name and request text.
+    /// </summary>
+    static string TicketDescription(ServerNotice notice)
+    {
+        const string replyHint = "Log in with **F10**, then open **Esc → Tickets** to reply in game.";
+        string player = notice.Player.Length == 0 ? "Unknown player" : Plain(notice.Player);
+        string request = Plain(notice.Reason);
+        if (request.Length == 0) return replyHint;
+
+        return $"**{player}:** {request}\n\n{replyHint}";
     }
 
     /// <summary>

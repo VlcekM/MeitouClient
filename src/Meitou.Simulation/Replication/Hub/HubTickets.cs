@@ -48,7 +48,7 @@ sealed class HubTickets(HubSettings settings, HubReplies replies)
             return;
         }
 
-        if (action == TicketAction.Submit) settings.Notify?.Invoke(new(saved.At, saved.Id));
+        if (action == TicketAction.Submit) settings.Notify?.Invoke(new(saved.At, saved.Id, saved.Name, Reason: saved.Request));
         Publish(client, clients, saved, action);
     }
 

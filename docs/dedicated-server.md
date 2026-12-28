@@ -180,8 +180,8 @@ can read answers after reconnecting. The server keeps the latest ten tickets per
 **Observed** in `DiscordAlerts`. Both destinations are optional and independent. Give each a Discord incoming webhook URL for a
 staff-only text channel in `meitou.server.json`. Treat URLs as secrets. Prefer the file because launch arguments can appear in process lists.
 
-- `ticketWebhook` (`--ticket-webhook`) sends a Discord embed with the ticket number, server name, timestamp and in-game reply instructions.
-  The request and answer stay on the server.
+- `ticketWebhook` (`--ticket-webhook`) sends a Discord embed with the ticket number, player name, sanitized request text, server name,
+  timestamp and in-game reply instructions. Replies stay on the server. Mentions are disabled.
 - `moderationWebhook` (`--moderation-webhook`) sends successful bans and warnings with the player, actor, reason and ban length.
   Web administration and RCON actions show the server as actor. Mentions and link previews are disabled.
 
