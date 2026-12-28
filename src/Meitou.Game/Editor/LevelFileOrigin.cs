@@ -11,10 +11,19 @@ namespace Meitou.Game.Editor;
 public sealed record LevelFileOrigin(string File, IReadOnlyList<string> ChangedBy)
 {
     /// <summary>
-    /// The files that define and change <paramref name="record"/>; translation files are left out.
+    /// The files that define and change <paramref name="record"/>; translation files and self-references are left out. Null when the record has no
+    /// defining file.
     /// </summary>
-    public static LevelFileOrigin OfRecord(GameDatabase db, GameRecord record) =>
-        new(record.DefinedBy, [.. record.ModifiedBy.Where(file => !db.Translations.Contains(file)).Distinct()]);
+    public static LevelFileOrigin? OfRecord(GameDatabase db, GameRecord record)
+    {
+        if (string.IsNullOrEmpty(record.DefinedBy)) return null;
+
+        var changedBy = record.ModifiedBy
+            .Where(file => !db.Translations.Contains(file) && !string.Equals(file, record.DefinedBy, StringComparison.OrdinalIgnoreCase))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToArray();
+        return new(record.DefinedBy, changedBy);
+    }
 
     /// <summary>
     /// The line of a placement's files. A later file that lists the placement may hold it unchanged (saved again with its zone), so it is named as

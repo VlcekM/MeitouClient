@@ -536,7 +536,9 @@ sealed class LevelTransformWindow(PlayerInterface player, LevelEditorPanel panel
         }
 
         b.Text[line] = text;
-        b.Properties[line] = new Dictionary<string, string>(Tip(text + "\n" + tip)) { ["Ellipsize"] = "true" };
+        var props = Tip(text + "\n" + tip);
+        props["Ellipsize"] = "true";
+        b.Properties[line] = props;
     }
 
     /// <summary>
