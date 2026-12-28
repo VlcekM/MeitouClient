@@ -375,7 +375,8 @@ public sealed partial class PopulationSystem
         // One that has not moved has not left, wherever in the town it stood: at a gate or in a house past the reach, which a stand-in cannot test
         // with the town out of the world. Slaves are moved in the serial pass (FollowMasters).
         bool moved = p.Position != from || p.MasterPlatoon >= 0;
-        if (moved && p.Stay is { } stay && (!p.Wild || p.ModDrafted) && LeftTown(world, stay.Town, p.Position)) p.Stay = stay.OnTheRoad;
+        if (moved && p.Stay is { } stay && (!p.Wild || p.ModDrafted) && LeftTown(world, stay.Town, p.Position))
+            p.Stay = stay.OnTheRoad;
     }
 
     /// <summary>
@@ -1561,7 +1562,8 @@ public sealed partial class PopulationSystem
         // keeps its characters' places.
         var anchor = p.Stored?.Anchor ?? p.Saved?.Anchor;
         bool travelled = anchor is not { } a || Vector2.DistanceSquared(a, p.Position) > 1;
-        if (travelled && !TownBound(world, p) && (!p.Wild || p.ModDrafted)) p.Position = ActivationSpot(world.Walkability, p.Position);
+        if (travelled && !TownBound(world, p) && (!p.Wild || p.ModDrafted))
+            p.Position = ActivationSpot(world.Walkability, p.Position);
 
         ulong seed = world.Seed;
         var position = p.Position;

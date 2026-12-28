@@ -1398,8 +1398,8 @@ public sealed partial class PopulationSystem : IStateHashed
     /// with no home, as a save's homeless squad has, its characters untouched; from then on it is kept off screen as a mod's spawn is
     /// (<see cref="Platoon.ModSpawned"/>) and never put back in a sector. A save's homeless squad has its platoon already, which becomes the mod's.
     /// Returns the platoon's id, again for a squad drafted before. Else -1, with nothing changed: a character not in the world, a squad that is not
-    /// a loaded sector's homeless one (a town's, a nest's, a roaming or campaign's platoon, members split off another squad) or is still being made, one a mod may not take
-    /// (<see cref="Draftable"/>), the parallel phase, and while the off-screen fights are settled. Serial phases only.
+    /// a loaded sector's homeless one (a town's, a nest's, a roaming or campaign's platoon, members split off another squad) or is still being made,
+    /// one a mod may not take (<see cref="Draftable"/>), the parallel phase, and while the off-screen fights are settled. Serial phases only.
     /// </summary>
     public int DraftSquad(World world, CharacterId member)
     {
@@ -1413,7 +1413,9 @@ public sealed partial class PopulationSystem : IStateHashed
 
         if (own is not null)
         {
-            if (own is not { State: PlatoonState.Loaded, Saved.Wild: WildKind.Sector, Campaign: null } || SplitOff(own)) return -1;
+            if (own is not { State: PlatoonState.Loaded, Saved.Wild: WildKind.Sector, Campaign: null, Origin: < 0, Pinned: false, Dead: false }
+                || SplitOff(own))
+                return -1;
 
             own.ModSpawned = true;
             return own.Id;
@@ -1434,8 +1436,11 @@ public sealed partial class PopulationSystem : IStateHashed
     bool Draftable(World world, Squad squad, Platoon? own)
     {
         if (squad.SlaveCreated || own is { SlaveCreated: true }) return false;   // a load marks the platoon only
-        if (squad.Faction < 0 || _data.IsPlayerFaction(world, squad.Faction) || Occupying(squad)) return false;
-        if (!squad.Members.Any(m => Living(world, m) && world.Characters.Cold(m.Slot) is { } c && !IsCaptive(world, c))) return false;
+        if ((uint)squad.Faction >= (uint)_data.Factions.Count || _data.IsPlayerFaction(world, squad.Faction) || Occupying(squad))
+            return false;
+        if (!squad.Members.Any(m => Living(world, m) && world.Characters.Cold(m.Slot) is { } c && !IsCaptive(world, c)))
+            return false;
+
         return !squad.Members.Any(m => Living(world, m) && world.Characters.Cold(m.Slot) is { SlaveState: 1 }) && !HasSlaves(world, squad, own);
     }
 
@@ -1447,13 +1452,19 @@ public sealed partial class PopulationSystem : IStateHashed
     bool HasSlaves(World world, Squad squad, Platoon? own)
     {
         foreach (var other in world.Squads.All)
-            if (other.Id != squad.Id && other.Members.Any(m => Living(world, m) && Obeys(world.Characters.Cold(m.Slot)))) return true;
+        {
+            if (other.Id != squad.Id && other.Members.Any(m => Living(world, m) && Obeys(world.Characters.Cold(m.Slot))))
+                return true;
+        }
 
         foreach (var stored in StoredSquads(world))
             if (stored.Members.Any(m => Obeys(m.Cold))) return true;
 
         foreach (var p in world.Platoons.All)
-            if (p is { State: not PlatoonState.Loaded, Stored: null, Saved: { } sp } && sp.Members.Any(ObeysInSave)) return true;
+        {
+            if (p is { State: not PlatoonState.Loaded, Stored: null, Saved: { } sp } && sp.Members.Any(ObeysInSave))
+                return true;
+        }
 
         return false;
 

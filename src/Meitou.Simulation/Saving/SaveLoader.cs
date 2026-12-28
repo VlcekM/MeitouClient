@@ -1243,7 +1243,8 @@ public static class SaveLoader
         if (platoon.Record.Vector3S.ContainsKey(SavedPlatoon.GuestAnchorKey))
         {
             // A version that does not know it leaves the key on a squad that has come back since, whose characters then stand at the platoon's place.
-            if (platoon.Characters.Count(c => Nearer(c.Position, place, anchor)) * 2 > platoon.Characters.Count) anchor = place;
+            if (platoon.Characters.Count(c => Nearer(c.Position, place, anchor)) * 2 > platoon.Characters.Count)
+                anchor = place;
         }
         else if (context.MeitouWritten && hasCharacters && DivergedWildAnchor(platoon, place) is { } repaired)
         {
