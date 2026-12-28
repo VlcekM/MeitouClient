@@ -1267,7 +1267,12 @@ public sealed class SightMap
     /// when the map holds no room for it.
     /// </summary>
     internal bool NearRoomOfSite(Construction.BuildSite site, Vector3 at, float margin) =>
-        RoomOfSite(site) is >= 0 and var room && _rooms[room].Volume.Contains(at, margin);
+        RoomOfSite(site) is >= 0 and var room && NearRoom(room, at, margin);
+
+    /// <summary>
+    /// Whether <paramref name="at"/> lies in <paramref name="room"/> (<see cref="PlaceAt"/>), widened by <paramref name="margin"/>.
+    /// </summary>
+    internal bool NearRoom(int room, Vector3 at, float margin) => _rooms[room].Volume.Contains(at, margin);
 
     /// <summary>
     /// The rule of <see cref="InRoomOfSite(Construction.BuildSite, int)"/> for a site in the place <paramref name="own"/>, in a building or not.

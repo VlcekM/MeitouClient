@@ -242,6 +242,8 @@ rule above once stopped): the worker walked round through the door and worked th
 storage (**Verified**: every Building slot `FUN_14059c6d0` asks is the same function in the vtables of `CraftingBuilding`, `StorageBuilding` and
 `UseableStuff`), so a machine inside a building with fewer than two use nodes is not worked through its wall either, nor is a site built
 (`SiteReach.ThroughWall`, engine choice: the worker stands in the room, within 2 of it at the machine's height, or on a building's floor).
+The same holds for townspeople, at a workplace (`AiSystem.AtWorkplace`) and at a workstation or training dummy of their home
+(`AiSystem.ReachesPiece`): one outside the wall walks onto the spot inside rather than to within the reach of it.
 A rock's operator walks to the original's point above (`ProductionSystem.RockGoal`: `RefitSnap` with cube 150 and extent 10 where the
 walkability knows its faces, else the closest walkable point in X/Z) and faces the rock's bounds centre (a rock's origin can lie off its pile).
 It has arrived within 10 (20 once stopped) of its mesh's footprint (the convex hull of its vertices as the instance places them, seen from
