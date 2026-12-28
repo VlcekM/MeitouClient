@@ -11183,8 +11183,8 @@ msgstr "寝袋の回復ボーナスに掛ける倍率（ゲーム本来は1）�
 msgid "Vendor respawn"
 msgstr "店主の再配置"
 
-msgid "A town shop whose vendor is dead, caged or carried off for a game day gets a new one."
-msgstr "店主が死亡、檻の中、または連れ去られたままゲーム内で1日経った町の店に、新しい店主が来ます。"
+msgid "A town shop whose vendor is dead, caged or carried off for this many game hours gets a new one (0: never)."
+msgstr "店主が死亡、檻の中、または連れ去られたままこのゲーム内時間が経った町の店に、新しい店主が来ます（0: なし）。"
 
 msgid "Daily restock"
 msgstr "毎日の再入荷"

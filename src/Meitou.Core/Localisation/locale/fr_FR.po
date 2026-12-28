@@ -11187,8 +11187,8 @@ msgstr "Multiplicateur du bonus de guérison d'un sac de couchage (le jeu : 1)."
 msgid "Vendor respawn"
 msgstr "Réapparition des vendeurs"
 
-msgid "A town shop whose vendor is dead, caged or carried off for a game day gets a new one."
-msgstr "Une boutique de ville dont le vendeur est mort, en cage ou enlevé depuis un jour de jeu en reçoit un nouveau."
+msgid "A town shop whose vendor is dead, caged or carried off for this many game hours gets a new one (0: never)."
+msgstr "Une boutique de ville dont le vendeur est mort, en cage ou enlevé depuis ce nombre d'heures de jeu en reçoit un nouveau (0 : jamais)."
 
 msgid "Daily restock"
 msgstr "Réapprovisionnement quotidien"

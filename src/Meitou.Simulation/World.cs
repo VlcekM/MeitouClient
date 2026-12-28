@@ -827,9 +827,15 @@ public sealed partial class World : IDisposable
     public bool LearnInPlace => Settings.Server?.LearnInPlace == true;
     /// <summary>
     /// The server's vendor respawn (<c>--vendor-respawn</c>, Meitou, off by default; docs/simulation.md "Vendor respawn"): a town shop without its
-    /// vendor for a game day gets a new one (<see cref="Population.ShopVendorRespawn"/>); off, a lost vendor stays lost, as in the game.
+    /// vendor for <see cref="VendorRespawnHours"/> gets a new one (<see cref="Population.ShopVendorRespawn"/>); off, a lost vendor stays lost, as in
+    /// the game.
     /// </summary>
-    public bool VendorRespawn => Settings.Server?.VendorRespawn == true;
+    public bool VendorRespawn => VendorRespawnHours > 0;
+
+    /// <summary>
+    /// How many game hours a town shop goes without its vendor before a new one comes (<see cref="ServerScaling.VendorRespawnHours"/>; 0: off).
+    /// </summary>
+    public double VendorRespawnHours => Settings.Server?.VendorRespawnHours ?? 0;
     /// <summary>
     /// The server's daily restock (<c>--daily-restock</c>, Meitou, off by default; docs/simulation.md "Daily restock"): NPC shops restock
     /// at midnight (<see cref="Trading.TradeSystem"/>); off, from each fill, as in the game.

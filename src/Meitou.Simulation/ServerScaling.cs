@@ -138,10 +138,20 @@ public sealed record ServerScaling
     public bool LearnInPlace { get; init; }
 
     /// <summary>
-    /// A town shop whose vendor has been dead, held captive or out of its squad for a game day gets a new one, and the old one trades no more
-    /// (<c>--vendor-respawn</c>; docs/simulation.md "Vendor respawn").
+    /// Whether vendor respawn is enabled (<see cref="VendorRespawnHours"/> greater than 0). Setting <c>true</c> uses
+    /// <see cref="Population.ShopVendorRespawn.GoneHours"/>.
     /// </summary>
-    public bool VendorRespawn { get; init; }
+    public bool VendorRespawn
+    {
+        get => VendorRespawnHours > 0;
+        init => VendorRespawnHours = value ? (float)Population.ShopVendorRespawn.GoneHours : 0;
+    }
+
+    /// <summary>
+    /// A town shop whose vendor has been dead, held captive or out of its squad for this many game hours gets a new one, and the old one trades no
+    /// more (<c>--vendor-respawn</c>; docs/simulation.md "Vendor respawn"). From 0 (off) to <see cref="MaxRespawnHours"/>.
+    /// </summary>
+    public float VendorRespawnHours { get; init; }
 
     /// <summary>
     /// NPC traders restock at midnight and the trader window shows the time left (<c>--daily-restock</c>; docs/simulation.md "Daily restock").

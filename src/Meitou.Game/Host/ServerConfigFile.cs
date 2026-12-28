@@ -51,7 +51,7 @@ static class ServerConfigFile
         ("--mutual-war", false), ("--pvp-zone", true), ("--learn-in-place", false), ("--interaction-time", true), ("--nav-prebake", true),
         ("--nav-prebake-radius", true), ("--nav-background-rebuild", true),
         ("--ragdoll-proxy", true), ("--animation-proxy", true), ("--sim-threads", true),
-        ("--pin-cores", true), ("--huge-pages", true), ("--vendor-respawn", false),
+        ("--pin-cores", true), ("--huge-pages", true), ("--vendor-respawn", true),
         ("--daily-restock", false), ("--per-player-vendor-cats", false),
         ("--daily-npc-wages", false), ("--npc-shopping-allowance", true), ("--npc-consume-purchases", false),
         ("--npc-price-ceiling", true), ("--market-order-expiry", true), ("--hide-unfunded-buy-orders", false),
@@ -304,6 +304,11 @@ static class ServerConfigFile
             or "--nav-background-rebuild";
         if (onOff && value is JsonValue toggle && toggle.TryGetValue(out bool enabled))
             return [option, enabled ? "on" : "off"];
+
+        if (option == "--vendor-respawn" && value is JsonValue vendorToggle && vendorToggle.TryGetValue(out bool vendorEnabled))
+            return [option, vendorEnabled
+                ? Simulation.Population.ShopVendorRespawn.GoneHours.ToString(System.Globalization.CultureInfo.InvariantCulture)
+                : "0"];
 
         if (entry.TakesValue) return [option, Text(file, key, value)];
         if (value is JsonValue v && v.TryGetValue(out bool on)) return on ? [option] : [];

@@ -11993,8 +11993,8 @@ msgstr "睡袋治疗加成所乘的倍数（游戏原版：1）。"
 msgid "Vendor respawn"
 msgstr "商贩重生"
 
-msgid "A town shop whose vendor is dead, caged or carried off for a game day gets a new one."
-msgstr "城镇商店的商贩死亡、被关押或被带走满一个游戏日后，会来一位新商贩。"
+msgid "A town shop whose vendor is dead, caged or carried off for this many game hours gets a new one (0: never)."
+msgstr "城镇商店的商贩死亡、被关押或被带走达到这么多游戏小时后，会来一位新商贩（0：从不）。"
 
 msgid "Daily restock"
 msgstr "每日补货"

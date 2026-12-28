@@ -11146,8 +11146,8 @@ msgstr "На що множиться бонус загоєння спальни�
 msgid "Vendor respawn"
 msgstr "Відродження торговців"
 
-msgid "A town shop whose vendor is dead, caged or carried off for a game day gets a new one."
-msgstr "Міська крамниця, чий торговець мертвий, ув'язнений чи викрадений протягом ігрового дня, отримує нового."
+msgid "A town shop whose vendor is dead, caged or carried off for this many game hours gets a new one (0: never)."
+msgstr "Міська крамниця, чий торговець мертвий, ув'язнений чи викрадений стільки ігрових годин, отримує нового (0: ніколи)."
 
 msgid "Daily restock"
 msgstr "Щоденне поповнення"

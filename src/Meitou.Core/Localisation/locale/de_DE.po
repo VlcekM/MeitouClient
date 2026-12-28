@@ -11181,8 +11181,8 @@ msgstr "Womit der Heilbonus eines Schlafsacks multipliziert wird (das Spiel: 1).
 msgid "Vendor respawn"
 msgstr "Händler kehren zurück"
 
-msgid "A town shop whose vendor is dead, caged or carried off for a game day gets a new one."
-msgstr "Ein Laden in einer Stadt, dessen Händler einen Spieltag lang tot, eingesperrt oder verschleppt ist, bekommt einen neuen."
+msgid "A town shop whose vendor is dead, caged or carried off for this many game hours gets a new one (0: never)."
+msgstr "Ein Laden in einer Stadt, dessen Händler so viele Spielstunden lang tot, eingesperrt oder verschleppt ist, bekommt einen neuen (0: nie)."
 
 msgid "Daily restock"
 msgstr "Tägliches Auffüllen"

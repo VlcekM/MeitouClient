@@ -137,10 +137,20 @@ sealed class GameOptions
     public bool LearnInPlace { get; set; }
 
     /// <summary>
-    /// A town shop without its vendor for a game day gets a new one (<c>--vendor-respawn</c>, with <c>--server</c>;
-    /// <see cref="Simulation.ServerScaling.VendorRespawn"/>).
+    /// Whether vendor respawn is enabled (<see cref="VendorRespawnHours"/> greater than 0). Setting <c>true</c> uses
+    /// <see cref="Simulation.Population.ShopVendorRespawn.GoneHours"/>.
     /// </summary>
-    public bool VendorRespawn { get; set; }
+    public bool VendorRespawn
+    {
+        get => VendorRespawnHours > 0;
+        set => VendorRespawnHours = value ? (float)Simulation.Population.ShopVendorRespawn.GoneHours : 0;
+    }
+
+    /// <summary>
+    /// A town shop without its vendor for this many game hours gets a new one (<c>--vendor-respawn [hours]</c>, with <c>--server</c>;
+    /// <see cref="Simulation.ServerScaling.VendorRespawnHours"/>); 0: off.
+    /// </summary>
+    public float VendorRespawnHours { get; set; }
 
     /// <summary>
     /// Traders restock at midnight, and the trader window shows when (<c>--daily-restock</c>,
@@ -1161,7 +1171,7 @@ sealed class GameOptions
           --global-chat-opt-out      with --listen: allow players to opt out of built-in Global chat (announcements still reach everyone)
           --mutual-war               with --listen: a war needs both factions to declare it; factions not at war cannot attack or rob each other
           --learn-in-place           Blueprints and maps are read where they lie, for the reader's faction, and never move (docs/game/loot-recovery.md).
-          --vendor-respawn           with --server: a town shop whose vendor is dead, held or gone for a game day gets a new one (docs/simulation.md)
+          --vendor-respawn [hours]   with --server: a town shop whose vendor is dead, held or gone for that many game hours gets a new one (0-2400, bare flag: 12, default 0)
           --daily-restock            with --server: traders restock at midnight each game day (docs/simulation.md)
           --daily-npc-wages          with --server: top up NPC shopping squads to their wage once per game day
           --npc-shopping-allowance <cats>  with --server: daily budget for unwaged NPC shopping squads (default 2000, 0 disables)
@@ -1647,7 +1657,9 @@ sealed class GameOptions
                 g.LearnInPlace = true;
                 break;
             case "--vendor-respawn":
-                g.VendorRespawn = true;
+                g.VendorRespawnHours = HasOptionalValue(args, i)
+                    ? ParseRespawnHours(Next(), a)
+                    : (float)Simulation.Population.ShopVendorRespawn.GoneHours;
                 break;
             case "--daily-restock":
                 g.DailyRestock = true;
@@ -2272,7 +2284,7 @@ sealed class GameOptions
             SharedHiddenSlots = SharedHiddenSlots,
             DyeAllGearOverride = DyeAllGear,
             LearnInPlace = LearnInPlace,
-            VendorRespawn = VendorRespawn,
+            VendorRespawnHours = VendorRespawnHours,
             DailyRestock = DailyRestock,
             DailyNpcWages = DailyNpcWages,
             NpcShoppingAllowanceOverride = NpcShoppingAllowance,

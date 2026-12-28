@@ -11603,8 +11603,8 @@ msgstr "Por quanto o bônus de cura de um saco de dormir é multiplicado (o jogo
 msgid "Vendor respawn"
 msgstr "Reaparecimento de vendedores"
 
-msgid "A town shop whose vendor is dead, caged or carried off for a game day gets a new one."
-msgstr "Uma loja de cidade cujo vendedor está morto, enjaulado ou foi levado há um dia de jogo recebe um novo."
+msgid "A town shop whose vendor is dead, caged or carried off for this many game hours gets a new one (0: never)."
+msgstr "Uma loja de cidade cujo vendedor está morto, enjaulado ou foi levado há este número de horas de jogo recebe um novo (0: nunca)."
 
 msgid "Daily restock"
 msgstr "Reabastecimento diário"

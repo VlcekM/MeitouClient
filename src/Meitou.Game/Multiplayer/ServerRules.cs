@@ -237,9 +237,9 @@ static class ServerRules
         Number("--interaction-time", ServerRuleScope.Both, ServerScaling.MinInteractionTime, ServerScaling.MaxInteractionTime, "1",
             Loc.Mark("Lock picking time"), Loc.Mark("How long picking and cutting locks take, as a multiple of the game's time."))
             with { Category = ServerRuleCategory.Server, BaseGame = "1" },
-        Switch("--vendor-respawn", ServerRuleScope.Both, Loc.Mark("Vendor respawn"),
-            Loc.Mark("A town shop whose vendor is dead, caged or carried off for a game day gets a new one."))
-            with { Category = ServerRuleCategory.World, BaseGame = "" },
+        Hours("--vendor-respawn", ServerRuleScope.Both, ServerScaling.MaxRespawnHours, "0", Loc.Mark("Vendor respawn"),
+            Loc.Mark("A town shop whose vendor is dead, caged or carried off for this many game hours gets a new one (0: never)."))
+            with { Category = ServerRuleCategory.World, BaseGame = "0" },
         Switch("--daily-restock", ServerRuleScope.Both, Loc.Mark("Daily restock"),
             Loc.Mark("Traders restock at midnight each game day.")) with { Category = ServerRuleCategory.Economy, BaseGame = "" },
         Number("--boss-attack-slots", ServerRuleScope.Both, 0, Simulation.Combat.CombatSystem.MaxAttackSlots, "1", Loc.Mark("Attackers per boss"),
@@ -604,6 +604,8 @@ static class ServerRules
         // Older switch files stored "true" for explicit opt-in.
         if (settings.Rules.GetValueOrDefault("localRaidSpawns") == On) settings.Rules["localRaidSpawns"] = "on";
         if (settings.Rules.GetValueOrDefault("noCameraLeash") == On) settings.Rules["noCameraLeash"] = "on";
+        if (settings.Rules.GetValueOrDefault("vendorRespawn") == On)
+            settings.Rules["vendorRespawn"] = Simulation.Population.ShopVendorRespawn.GoneHours.ToString(CultureInfo.InvariantCulture);
 
         Adopt(settings, "--freeze-offline", settings.FreezeOffline ? On : "");
         if (settings.Rules.GetValueOrDefault("noOfflineRaids") == On) settings.Rules["noOfflineRaids"] = "on";

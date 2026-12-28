@@ -11191,8 +11191,8 @@ msgstr "На сколько умножается бонус лечения сп�
 msgid "Vendor respawn"
 msgstr "Возрождение торговцев"
 
-msgid "A town shop whose vendor is dead, caged or carried off for a game day gets a new one."
-msgstr "Городская лавка, чей торговец игровые сутки мёртв, сидит в клетке или унесён, получает нового."
+msgid "A town shop whose vendor is dead, caged or carried off for this many game hours gets a new one (0: never)."
+msgstr "Городская лавка, чей торговец столько игровых часов мёртв, сидит в клетке или унесён, получает нового (0: никогда)."
 
 msgid "Daily restock"
 msgstr "Ежедневное пополнение"

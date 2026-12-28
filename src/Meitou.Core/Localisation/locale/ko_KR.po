@@ -11183,8 +11183,8 @@ msgstr "침낭의 회복 보너스에 곱하는 값(게임 기본값: 1)."
 msgid "Vendor respawn"
 msgstr "상인 재등장"
 
-msgid "A town shop whose vendor is dead, caged or carried off for a game day gets a new one."
-msgstr "상인이 죽거나 갇히거나 끌려간 채 게임 시간으로 하루가 지난 마을 상점에 새 상인이 옵니다."
+msgid "A town shop whose vendor is dead, caged or carried off for this many game hours gets a new one (0: never)."
+msgstr "상인이 죽거나 갇히거나 끌려간 채 이만큼의 게임 시간이 지난 마을 상점에 새 상인이 옵니다(0: 안 함)."
 
 msgid "Daily restock"
 msgstr "매일 재입고"
