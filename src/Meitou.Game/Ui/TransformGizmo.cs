@@ -23,9 +23,14 @@ sealed record GizmoSubject(Vector3 Origin, Action<Vector3> Move, Func<float>? Ya
     public Quaternion Frame { get; init; } = Quaternion.Identity;
 
     /// <summary>
-    /// Whether the arrows are shown (the level editor shows them in its POSITION mode only).
+    /// Whether the arrows are shown (the level editor shows them in its POSITION and SCALE modes).
     /// </summary>
     public bool Arrows { get; init; } = true;
+
+    /// <summary>
+    /// Whether the arrows draw cube/box end caps (SCALE mode) instead of triangular arrowheads (POSITION mode).
+    /// </summary>
+    public bool ScaleCaps { get; init; }
 
     /// <summary>
     /// The subject's orientation; with it (and <see cref="SetOrientation"/>) the gizmo shows a ring about each axis of <see cref="Frame"/>.
@@ -470,8 +475,8 @@ sealed class TransformGizmo
     };
 
     /// <summary>
-    /// Draws the gizmo of <paramref name="subject"/> over the picture (nothing when it has none): the rings, then the arrows with their heads; the
-    /// handle under the pointer, or being dragged, is lit and thicker.
+    /// Draws the gizmo of <paramref name="subject"/> over the picture (nothing when it has none): the rings, then the arrows with their heads (or
+    /// scale box caps in <see cref="GizmoSubject.ScaleCaps"/> mode); the handle under the pointer, or being dragged, is lit and thicker.
     /// </summary>
     public void Draw(DebugOverlay o, PlayerInterface view, GizmoSubject? subject, Vector2 pointer)
     {
@@ -480,6 +485,17 @@ sealed class TransformGizmo
         float u = Unit(view);
         for (int r = 0; r < _rings.Length; r++) DrawRing(o, RingHandles[r], _rings[r], u);
         for (int k = 0; k < 3; k++) Arrow(o, GizmoHandle.X + k, u, _tips[k]);
+        if (_subject!.ScaleCaps) DrawScaleOrigin(o, u);
+    }
+
+    /// <summary>
+    /// Small centre square drawn in <see cref="GizmoSubject.ScaleCaps"/> mode to distinguish the scale gizmo from the position gizmo at a glance.
+    /// </summary>
+    void DrawScaleOrigin(DebugOverlay o, float u)
+    {
+        float half = 4.5f * u;
+        DrawQuad(o, _origin, Vector2.UnitX, Vector2.UnitY, half + u, new Vector4(0, 0, 0, 0.55f));
+        DrawQuad(o, _origin, Vector2.UnitX, Vector2.UnitY, half, new Vector4(0.95f, 0.92f, 0.84f, 0.9f));
     }
 
     /// <summary>
@@ -494,7 +510,7 @@ sealed class TransformGizmo
     }
 
     /// <summary>
-    /// One arrow: a stroke from near the origin to its tip, and a head.
+    /// One arrow: a stroke from near the origin to its tip, capped with a triangular head (POSITION) or a filled box cap (SCALE).
     /// </summary>
     void Arrow(DebugOverlay o, GizmoHandle handle, float u, Vector2 tip)
     {
@@ -507,12 +523,37 @@ sealed class TransformGizmo
         var way = Vector2.Normalize(toward);
         var side = new Vector2(-way.Y, way.X);
         var from = _origin + way * Math.Min(ArrowStart * u, toward.Length() * 0.4f);
+        if (_subject!.ScaleCaps)
+        {
+            float boxHalf = (lit ? 6.5f : 5.2f) * u;
+            var center = tip - way * boxHalf;
+            var neck = center - way * boxHalf;
+            o.Line(from.X, from.Y, neck.X, neck.Y, (lit ? 6 : 4.5f) * u, dark);
+            o.Line(from.X, from.Y, neck.X, neck.Y, (lit ? 3.5f : 2.5f) * u, colour);
+            DrawQuad(o, center, way, side, boxHalf + u, dark);
+            DrawQuad(o, center, way, side, boxHalf, colour);
+            return;
+        }
+
         float head = (lit ? 15 : 12) * u, half = (lit ? 6.5f : 5) * u;
-        var neck = tip - way * head;
-        o.Line(from.X, from.Y, neck.X, neck.Y, (lit ? 6 : 4.5f) * u, dark);
-        o.Line(from.X, from.Y, neck.X, neck.Y, (lit ? 3.5f : 2.5f) * u, colour);
-        o.Triangle(tip + way * u, neck + side * (half + u), neck - side * (half + u), dark);
-        o.Triangle(tip, neck + side * half, neck - side * half, colour);
+        var arrowNeck = tip - way * head;
+        o.Line(from.X, from.Y, arrowNeck.X, arrowNeck.Y, (lit ? 6 : 4.5f) * u, dark);
+        o.Line(from.X, from.Y, arrowNeck.X, arrowNeck.Y, (lit ? 3.5f : 2.5f) * u, colour);
+        o.Triangle(tip + way * u, arrowNeck + side * (half + u), arrowNeck - side * (half + u), dark);
+        o.Triangle(tip, arrowNeck + side * half, arrowNeck - side * half, colour);
+    }
+
+    /// <summary>
+    /// Draws a filled square centred at <paramref name="center"/> aligned to orthonormal screen axes <paramref name="u"/> and <paramref name="v"/>.
+    /// </summary>
+    static void DrawQuad(DebugOverlay o, Vector2 center, Vector2 u, Vector2 v, float half, Vector4 colour)
+    {
+        var a = center - u * half - v * half;
+        var b = center + u * half - v * half;
+        var c = center + u * half + v * half;
+        var d = center - u * half + v * half;
+        o.Triangle(a, b, c, colour);
+        o.Triangle(a, c, d, colour);
     }
 
     #endregion

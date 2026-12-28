@@ -272,11 +272,13 @@ public sealed partial class World
             or Dialogue.EndConversation or Dialogue.ConfirmCharacterTrade or Dialogue.CloseCharacterTrade
             or Construction.PlaceBuildings or Construction.CancelSite or Construction.ConfirmDismantle or Construction.PauseSite
             or Construction.DismantleStashCommand
-            or Construction.RenameSite or Trading.SetShopSign or Construction.MoveBuilding
+            or Construction.RenameSite or Trading.SetShopSign or Construction.MoveBuilding or Construction.DebugMoveBuilding
             or Construction.DebugPlacePlayerBuildings or Construction.DebugRemovePlayerBuilding
             or Editing.EditCharacter or Editing.FinishCreation or Editing.InPlayEditorOpened
             or Locks.ToggleDoorsOrder or Locks.ToggleDoorLocksOrder or DebugGiveItem or DebugPlaceItem or DebugAnimalAge
+            or DebugPlaceBuilding or DebugClearBuilding or DebugSetRoads
             or Ground.SetTerrainPatch or Ground.RemoveTerrainPatch or Ground.SetMapPatch or Ground.RemoveMapPatch or Ground.SetMapOrigin
+            or Ground.DebugSetMapFeatureZones or Ground.DebugSetFogVolumes
             or Scripting.ScriptCommand;
 
     /// <summary>

@@ -115,7 +115,22 @@ public sealed class HoverOutlineRenderer : IDisposable
                     fragColour = vec4(seen * uColour.a, uColour.a);
                     return;
                 }
-                if (uThrough == 2 || hidden) discard;
+                if (uThrough == 2)
+                {
+                    vec3 maskCol = texelFetch(uMask, p, 0).rgb;
+                    if (hidden)
+                    {
+                        vec3 seen = mix(maskCol, uColour.rgb, 0.45);
+                        float a = uColour.a * 0.22;
+                        fragColour = vec4(seen * a, a);
+                        return;
+                    }
+                    vec3 seen = mix(maskCol, uColour.rgb, 0.14);
+                    float a = uColour.a * 0.58;
+                    fragColour = vec4(seen * a, a);
+                    return;
+                }
+                if (hidden) discard;
                 float a = uColour.a * 0.11;
                 fragColour = vec4(uColour.rgb * a, a);
                 return;

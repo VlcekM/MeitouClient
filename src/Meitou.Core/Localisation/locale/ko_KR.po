@@ -16490,3 +16490,7 @@ msgstr "서버가 내비메시를 다시 생성하는 동안 캐릭터가 대기
 
 msgid "Your character is dormant while the navmesh is being built. Please wait."
 msgstr "내비메시를 생성하는 동안 캐릭터가 대기 상태입니다. 잠시 기다려 주세요."
+
+
+msgid "Gizmo axis"
+msgstr "기즈모 축"

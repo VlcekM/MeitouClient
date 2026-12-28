@@ -226,7 +226,7 @@ public sealed unsafe partial class WorldObjectRenderer
         entry.Base = [.. entry.Parts.Where(p => !p.Interior)];
         entry.Anchor = _eyeNow;
         var at = Matrix4x4.CreateTranslation(entry.Anchor);
-        entry.Instances = [.. entry.Base.Select(p => _streamer.MakeLoose(p with { Transform = p.Transform * at }))];
+        entry.Instances = [.. entry.Base.Select(p => _streamer.MakeLoose(p with { Transform = p.Transform * at }, inWorld: false))];
     }
 
     /// <summary>

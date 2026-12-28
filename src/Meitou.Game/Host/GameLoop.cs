@@ -2181,6 +2181,7 @@ sealed class GameLoop(GameHost host)
 
         var list = host.Config.BuildingOutline ? host.Player.BuildingSelection.OutlinedBuildings(hover: pointerWorld) : [];
         host.Player.Build.Gizmo.AddOutlines(host.Player.Build, list);
+        host.Player.LevelEditorPanel.AddOutlines(list);
         host.Modding.AppendModOutlines(list);
         return list;
     }

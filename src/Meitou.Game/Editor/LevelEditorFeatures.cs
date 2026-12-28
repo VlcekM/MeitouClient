@@ -2,6 +2,7 @@ using System.Numerics;
 using Meitou.Data.Fcs;
 using Meitou.Data.World;
 using Meitou.Game.Rendering.Objects;
+using Meitou.Simulation.Ground;
 
 namespace Meitou.Game.Editor;
 
@@ -25,6 +26,11 @@ sealed class LevelEditorFeatures(GameHost host, LevelEditorHost editor)
     readonly Dictionary<string, (ZoneCoordinate Zone, MapFeature Feature)> _keyed = new(StringComparer.Ordinal);
 
     /// <summary>
+    /// The original unedited base-file zone and pose of each keyed feature (null for features placed in this session or unmatched in base data).
+    /// </summary>
+    readonly Dictionary<string, (ZoneCoordinate Zone, MapFeature Feature)?> _origins = new(StringComparer.Ordinal);
+
+    /// <summary>
     /// The number the next key takes.
     /// </summary>
     int _nextKey;
@@ -40,29 +46,85 @@ sealed class LevelEditorFeatures(GameHost host, LevelEditorHost editor)
     internal static bool IsFeature(string key) => key.StartsWith(KeyPrefix, StringComparison.Ordinal);
 
     /// <summary>
-    /// The key of a feature, the same for one that has a key already.
+    /// The key of a feature, the same for one that has a key already. When <paramref name="isNew"/> is false, resolves the feature's unedited base
+    /// origin so REVERT and the state line (<c>CHANGED</c> vs <c>NEW</c>) work even across saves and multiplayer.
     /// </summary>
-    string KeyOf(ZoneCoordinate zone, MapFeature feature)
+    string KeyOf(ZoneCoordinate zone, MapFeature feature, bool isNew = false)
     {
         foreach (var (known, at) in _keyed)
             if (ReferenceEquals(at.Feature, feature)) return known;
 
         string key = KeyPrefix + _nextKey++;
         _keyed[key] = (zone, feature);
+        _origins[key] = isNew ? null : FindOriginal(zone, feature);
         return key;
     }
 
     /// <summary>
-    /// Where the feature of <paramref name="key"/> stands, for the Transform window; null when it is gone. Features come from no layer, so it has
-    /// no state and nothing to revert.
+    /// Finds the original unedited base <c>features.dat</c> entry corresponding to <paramref name="feature"/> in <paramref name="zone"/> (exact
+    /// match first, then same slot index with matching record id for previously edited features); null when newly placed.
+    /// </summary>
+    (ZoneCoordinate Zone, MapFeature Feature)? FindOriginal(ZoneCoordinate zone, MapFeature feature)
+    {
+        var original = File.OriginalIn(zone);
+        foreach (var orig in original)
+            if (ReferenceEquals(orig, feature) || orig == feature) return (zone, orig);
+
+        var current = File.In(zone);
+        int index = FindFeature(current, feature);
+        if (index >= 0 && index < original.Count && original[index].StringId == feature.StringId)
+            return (zone, original[index]);
+
+        return null;
+    }
+
+    /// <summary>
+    /// Minimum and maximum allowed per-axis scale for a map feature edited in the level editor.
+    /// </summary>
+    internal const float MinScale = 0.05f, MaxScale = 100f;
+
+    /// <summary>
+    /// Where the feature of <paramref name="key"/> stands, for the Transform window; null when it is gone. Base features show <c>CHANGED</c> and
+    /// enable <c>REVERT</c> once moved, rotated or scaled; newly placed features show <c>NEW</c>.
     /// </summary>
     internal LevelTransform? Inspect(string key)
     {
         if (!_keyed.TryGetValue(key, out var at)) return null;
 
-        var (_, f) = at;
+        var (zone, f) = at;
         string name = host.Scene.Database?.Find(f.StringId)?.Name ?? f.StringId;
-        return new(name, f.StringId, f.Position, f.Rotation, LevelObjectState.None, CanRevert: false);
+        var origin = _origins.GetValueOrDefault(key);
+        LevelObjectState state;
+        bool canRevert;
+        if (origin is null)
+        {
+            state = LevelObjectState.New;
+            canRevert = false;
+        }
+        else
+        {
+            bool changed = zone != origin.Value.Zone || f != origin.Value.Feature;
+            state = changed ? LevelObjectState.Changed : LevelObjectState.None;
+            canRevert = changed;
+        }
+
+        return new(name, f.StringId, f.Position, f.Rotation, state, CanRevert: canRevert) { Scale = f.Scale };
+    }
+
+    /// <summary>
+    /// The feature placement currently stored under <paramref name="key"/>; null when gone.
+    /// </summary>
+    internal MapFeature? SnapshotOf(string key) => _keyed.TryGetValue(key, out var at) ? at.Feature : null;
+
+    /// <summary>
+    /// Returns the renderer placement id (<c>"feature {zone} {index}"</c>) and unclipped floor for outlining the selected feature; null when gone.
+    /// </summary>
+    internal (string PlacementId, float Floor)? OutlineOf(string key)
+    {
+        if (!_keyed.TryGetValue(key, out var at)) return null;
+
+        int index = FindFeature(File.In(at.Zone), at.Feature);
+        return index >= 0 ? ($"feature {at.Zone} {index}", float.NegativeInfinity) : null;
     }
 
     #endregion
@@ -75,14 +137,16 @@ sealed class LevelEditorFeatures(GameHost host, LevelEditorHost editor)
     const float BarePick = 15;
 
     /// <summary>
-    /// The nearest feature of the loaded zones the ray meets within <paramref name="reach"/>, by its collision; null for none.
+    /// The nearest feature of the loaded zones (or nearby zones on a server replica) the ray meets within <paramref name="reach"/>, by its
+    /// collision; null for none.
     /// </summary>
     internal string? Pick((Vector3 Origin, Vector3 Direction) ray, float reach)
     {
         if (host.Scene.Objects is not { } objects) return null;
 
         (ZoneCoordinate Zone, MapFeature Feature)? best = null;
-        foreach (var zone in host.LocalWorld?.LoadedZones ?? [])
+        IEnumerable<ZoneCoordinate> zones = host.LocalWorld?.LoadedZones ?? ZonesNear(ray.Origin);
+        foreach (var zone in zones)
         {
             foreach (var feature in File.In(zone))
             {
@@ -93,6 +157,22 @@ sealed class LevelEditorFeatures(GameHost host, LevelEditorHost editor)
         }
 
         return best is { } hit ? KeyOf(hit.Zone, hit.Feature) : null;
+    }
+
+    /// <summary>
+    /// The 5×5 grid of in-bounds zones round <paramref name="origin"/> (covering <c>FeatureReach</c> on a replica without a local world).
+    /// </summary>
+    static IEnumerable<ZoneCoordinate> ZonesNear(Vector3 origin)
+    {
+        var centre = WorldLayout.ZoneOf(origin.X, origin.Z);
+        for (int dy = -2; dy <= 2; dy++)
+        {
+            for (int dx = -2; dx <= 2; dx++)
+            {
+                var zone = new ZoneCoordinate(centre.X + dx, centre.Y + dy);
+                if (zone.IsInsideGrid) yield return zone;
+            }
+        }
     }
 
     /// <summary>
@@ -121,14 +201,25 @@ sealed class LevelEditorFeatures(GameHost host, LevelEditorHost editor)
     internal string? Place(string record, Vector3 at) => Add(new MapFeature(record, at, Vector3.One, Quaternion.Identity));
 
     /// <summary>
-    /// A copy of the feature of <paramref name="key"/> where it stands (a drag with Ctrl held leaves it behind); null when there is none.
+    /// Places an exact <see cref="MapFeature"/> (used by undo/redo); its key, or null outside the map.
     /// </summary>
-    internal bool Copy(string key)
-    {
-        if (!_keyed.TryGetValue(key, out var at)) return false;
+    internal string? PlaceExact(MapFeature feature) => Add(feature with { });
 
-        Change(at.Zone, [.. File.In(at.Zone), at.Feature with { }]);
-        return true;
+    /// <summary>
+    /// A copy of the feature of <paramref name="key"/> where it stands (a drag with Ctrl held leaves it behind); false when there is none.
+    /// </summary>
+    internal bool Copy(string key) => Duplicate(key) is not null;
+
+    /// <summary>
+    /// Creates a copy of the feature of <paramref name="key"/> where it stands and returns the copy's key; null when there is none.
+    /// </summary>
+    internal string? Duplicate(string key)
+    {
+        if (!_keyed.TryGetValue(key, out var at)) return null;
+
+        var copy = at.Feature with { };
+        Commit([new MapFeatureZoneEdit(at.Zone, [.. File.In(at.Zone), copy])]);
+        return KeyOf(at.Zone, copy, isNew: true);
     }
 
     /// <summary>
@@ -140,30 +231,45 @@ sealed class LevelEditorFeatures(GameHost host, LevelEditorHost editor)
         if (!zone.IsInsideGrid) return null;
 
         editor.LevelEditsFollowWorld();
-        Change(zone, [.. File.In(zone), feature]);
-        return KeyOf(zone, feature);
+        Commit([new MapFeatureZoneEdit(zone, [.. File.In(zone), feature])]);
+        return KeyOf(zone, feature, isNew: true);
     }
 
     /// <summary>
-    /// Stands the feature of <paramref name="key"/> elsewhere; in another zone's list when it was moved over the edge, with the original's message.
-    /// Null when it is gone or the place is outside the map.
+    /// Reverts the feature of <paramref name="key"/> back to its original base <c>features.dat</c> zone, position, rotation and scale; null when
+    /// it was newly placed or is gone.
     /// </summary>
-    internal string? Move(string key, Vector3 position, Quaternion rotation)
+    internal string? Revert(string key)
+    {
+        if (!_keyed.ContainsKey(key) || !_origins.TryGetValue(key, out var origin) || origin is not { } orig) return null;
+
+        return Move(key, orig.Feature.Position, orig.Feature.Rotation, orig.Feature.Scale);
+    }
+
+    /// <summary>
+    /// Stands the feature of <paramref name="key"/> elsewhere (with optional <paramref name="scale"/>); in another zone's list when it was moved
+    /// over the edge, with the original's message. Null when it is gone or the place is outside the map.
+    /// </summary>
+    internal string? Move(string key, Vector3 position, Quaternion rotation, Vector3? scale = null)
     {
         if (!_keyed.TryGetValue(key, out var at)) return null;
 
         var zone = WorldLayout.ZoneOf(position.X, position.Z);
         if (!zone.IsInsideGrid) return null;
 
-        var moved = at.Feature with { Position = position, Rotation = Quaternion.Normalize(rotation) };
+        var nextScale = scale is { } s && float.IsFinite(s.X) && float.IsFinite(s.Y) && float.IsFinite(s.Z)
+            ? Vector3.Clamp(s, new(MinScale), new(MaxScale))
+            : at.Feature.Scale;
+        var moved = at.Feature with { Position = position, Rotation = Quaternion.Normalize(rotation), Scale = nextScale };
         if (zone == at.Zone)
         {
-            Change(zone, File.In(zone).Select(f => ReferenceEquals(f, at.Feature) ? moved : f));
+            Commit([new MapFeatureZoneEdit(zone, ReplaceFeature(File.In(zone), at.Feature, moved))]);
         }
         else
         {
-            Change(at.Zone, File.In(at.Zone).Where(f => !ReferenceEquals(f, at.Feature)));
-            Change(zone, [.. File.In(zone), moved]);
+            var oldList = RemoveFeature(File.In(at.Zone), at.Feature);
+            IReadOnlyList<MapFeature> newList = [.. File.In(zone), moved];
+            Commit([new MapFeatureZoneEdit(at.Zone, oldList), new MapFeatureZoneEdit(zone, newList)]);
             host.Player.Notice($"Feature changed zones: {at.Zone} -> {zone}");
         }
 
@@ -178,17 +284,61 @@ sealed class LevelEditorFeatures(GameHost host, LevelEditorHost editor)
     {
         if (!_keyed.Remove(key, out var at)) return false;
 
-        Change(at.Zone, File.In(at.Zone).Where(f => !ReferenceEquals(f, at.Feature)));
+        _origins.Remove(key);
+        Commit([new MapFeatureZoneEdit(at.Zone, RemoveFeature(File.In(at.Zone), at.Feature))]);
         return true;
     }
 
     /// <summary>
-    /// Gives a zone its new features and has everything made from them made again.
+    /// Applies edited zone lists locally for instant feedback and enqueues <see cref="DebugSetMapFeatureZones"/> so singleplayer saves and
+    /// multiplayer replication stay authoritative.
     /// </summary>
-    void Change(ZoneCoordinate zone, IEnumerable<MapFeature> features)
+    void Commit(IReadOnlyList<MapFeatureZoneEdit> zones)
     {
-        File.Set(zone, [.. features]);
-        Changed(zone);
+        foreach (var edit in zones)
+        {
+            File.Set(edit.Zone, edit.Features);
+            Changed(edit.Zone);
+        }
+
+        host.Session.Enqueue(new DebugSetMapFeatureZones(zones) { Tick = host.Session.CommandTick });
+    }
+
+    /// <summary>
+    /// Finds the index of <paramref name="target"/> in <paramref name="list"/> (exact reference match first, then value equality).
+    /// </summary>
+    static int FindFeature(IReadOnlyList<MapFeature> list, MapFeature target)
+    {
+        for (int i = 0; i < list.Count; i++)
+            if (ReferenceEquals(list[i], target)) return i;
+        for (int i = 0; i < list.Count; i++)
+            if (list[i] == target) return i;
+        return -1;
+    }
+
+    /// <summary>
+    /// Returns a copy of <paramref name="list"/> with <paramref name="before"/> replaced by <paramref name="after"/>.
+    /// </summary>
+    static IReadOnlyList<MapFeature> ReplaceFeature(IReadOnlyList<MapFeature> list, MapFeature before, MapFeature after)
+    {
+        int index = FindFeature(list, before);
+        var copy = list.ToList();
+        if (index >= 0) copy[index] = after;
+        else copy.Add(after);
+        return copy;
+    }
+
+    /// <summary>
+    /// Returns a copy of <paramref name="list"/> without <paramref name="target"/>.
+    /// </summary>
+    static IReadOnlyList<MapFeature> RemoveFeature(IReadOnlyList<MapFeature> list, MapFeature target)
+    {
+        int index = FindFeature(list, target);
+        if (index < 0) return [.. list];
+
+        var copy = list.ToList();
+        copy.RemoveAt(index);
+        return copy;
     }
 
     /// <summary>
@@ -225,11 +375,22 @@ sealed class LevelEditorFeatures(GameHost host, LevelEditorHost editor)
     internal byte[] Whole() => File.Write();
 
     /// <summary>
+    /// Drops the session's selection keys when the world changes (the shared feature file itself is synchronized from the snapshot by
+    /// <c>BuildingSync</c>).
+    /// </summary>
+    internal void ClearKeys()
+    {
+        _keyed.Clear();
+        _origins.Clear();
+    }
+
+    /// <summary>
     /// A world replaced: its edits leave the file, which outlives the world.
     /// </summary>
     internal void Forget()
     {
         _keyed.Clear();
+        _origins.Clear();
         foreach (var zone in File.Restore()) Changed(zone);
     }
 

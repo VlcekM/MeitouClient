@@ -218,6 +218,8 @@ public static partial class SaveCapture
             game.TerrainPatches = world.Terrain.Write();
             game.DeadEnds = world.DeadEnds.Write();
             game.MapPatches = world.Maps.Write();
+            if (world.MapFeatures.Write() is { } features) game.LevelEditorFiles["features.dat"] = features;
+            if (world.FogVolumes.Write() is { } fog) game.LevelEditorFiles["fogfeatures.dat"] = fog;
             game.LootRecovery = SaveLootRecovery.Write(world.LootRecovery.Write());
             HouseMarketSave.Capture(world, data, game);
 

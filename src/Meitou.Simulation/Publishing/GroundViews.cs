@@ -139,6 +139,31 @@ internal sealed class GroundViews(World world)
     /// </summary>
     public long MapPatchesRevision => world.Maps.Revision;
 
+    /// <summary>
+    /// The map feature zone overrides in force (<see cref="Ground.WorldMapFeatures.Edits"/>).
+    /// </summary>
+    public IReadOnlyList<MapFeatureZoneEdit> MapFeatureEdits => world.MapFeatures.Edits;
+
+    /// <summary>
+    /// How often the map feature zone overrides changed (<see cref="WorldSnapshot.MapFeatureEditsRevision"/>).
+    /// </summary>
+    public long MapFeatureEditsRevision => world.MapFeatures.Revision;
+
+    /// <summary>
+    /// The fog volume overrides in force (<see cref="Ground.WorldFogVolumes.Edits"/>); empty while unedited.
+    /// </summary>
+    public IReadOnlyList<FogFeature> FogVolumeEdits => world.FogVolumes.Edits ?? [];
+
+    /// <summary>
+    /// Whether <see cref="FogVolumeEdits"/> overrides the install's <c>fogfeatures.dat</c>.
+    /// </summary>
+    public bool FogVolumeEditsActive => world.FogVolumes.Any;
+
+    /// <summary>
+    /// How often the fog volume overrides changed (<see cref="WorldSnapshot.FogVolumeEditsRevision"/>).
+    /// </summary>
+    public long FogVolumeEditsRevision => world.FogVolumes.Revision;
+
     #endregion
 
     #region Navmesh shapes

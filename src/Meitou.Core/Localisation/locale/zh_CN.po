@@ -17288,3 +17288,7 @@ msgstr "服务器正在重建导航网格，您的角色暂时处于休眠状态
 
 msgid "Your character is dormant while the navmesh is being built. Please wait."
 msgstr "正在生成导航网格，您的角色暂时处于休眠状态，请稍候。"
+
+
+msgid "Gizmo axis"
+msgstr "操作轴方向"

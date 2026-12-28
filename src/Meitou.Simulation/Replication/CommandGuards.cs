@@ -134,6 +134,7 @@ internal static class CommandGuards
         ArrangeMachine c => UsableSite(world, seat, c.Site) || c.Site == seat.OpenContainer ? c : null,
         PlaceBuildings c => c.Plans.Count <= MaxPlans && c.Plans.All(SoundPlan) ? c : null,
         MoveBuilding c => Sound(c.Position) && Sound(c.Rotation) ? c : null,
+        DebugMoveBuilding c => Sound(c.Position) && Sound(c.Rotation) ? c : null,
         Factions.NewSquadCommand c => Sound(c.At) ? c : null,
         FocusCommand c => Sound(c.Position) ? c : null,
         ShowContainers c => c.Sites.Count <= MaxContainers ? c : null,

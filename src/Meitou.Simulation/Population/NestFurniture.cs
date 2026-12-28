@@ -496,6 +496,148 @@ public sealed class NestBuildings
     }
 
     /// <summary>
+    /// Moves every resident-nest piece, debris mesh, loot drop and home furniture spot belonging to <paramref name="fromHome"/> rigidly from
+    /// (<paramref name="oldPos"/>, <paramref name="oldRot"/>) to (<paramref name="newPos"/>, <paramref name="newRot"/>), re-keying them to
+    /// <paramref name="toHome"/> when the home moved across zones. Returns the moved pieces with their owner faction and camp key so the caller
+    /// can re-register their fixtures.
+    /// </summary>
+    public List<(NestPiece Piece, int Owner, int Camp)> MoveHome(string fromHome, string toHome, Vector3 oldPos, Quaternion oldRot,
+        Vector3 newPos, Quaternion newRot)
+    {
+        var moved = new List<(NestPiece Piece, int Owner, int Camp)>();
+        var deltaRot = Quaternion.Normalize(NormalizeOrIdentity(newRot) * Quaternion.Inverse(NormalizeOrIdentity(oldRot)));
+        bool changed = false;
+
+        foreach (int campKey in _camps.Keys.ToList())
+        {
+            var camp = _camps[campKey];
+            changed |= MoveHomePieces(camp, campKey, fromHome, toHome, oldPos, newPos, deltaRot, moved);
+            changed |= MoveHomeMeshes(camp.Layout.Meshes, fromHome, toHome, oldPos, newPos, deltaRot);
+            changed |= MoveHomeDrops(camp.Layout.Drops, fromHome, toHome, oldPos, newPos, deltaRot);
+            changed |= MoveHomeFurniture(campKey, camp, fromHome, toHome, oldPos, newPos, deltaRot);
+        }
+
+        if (changed) Changed();
+        return moved;
+    }
+
+    /// <summary>
+    /// Moves a camp's pieces owned by <paramref name="fromHome"/> rigidly and appends them to <paramref name="moved"/>.
+    /// </summary>
+    static bool MoveHomePieces(Camp camp, int campKey, string fromHome, string toHome, Vector3 oldPos, Vector3 newPos, Quaternion deltaRot,
+        List<(NestPiece Piece, int Owner, int Camp)> moved)
+    {
+        bool changed = false;
+        var pieces = camp.Layout.Pieces;
+        for (int i = 0; i < pieces.Count; i++)
+        {
+            var p = pieces[i];
+            if (!string.Equals(p.Home, fromHome, StringComparison.Ordinal)) continue;
+
+            var updated = p with
+            {
+                Position = newPos + Vector3.Transform(p.Position - oldPos, deltaRot),
+                Rotation = Quaternion.Normalize(deltaRot * NormalizeOrIdentity(p.Rotation)),
+                Home = toHome,
+            };
+            pieces[i] = updated;
+            moved.Add((updated, camp.Owner, campKey));
+            changed = true;
+        }
+
+        return changed;
+    }
+
+    /// <summary>
+    /// Moves a camp's debris meshes owned by <paramref name="fromHome"/> rigidly.
+    /// </summary>
+    static bool MoveHomeMeshes(List<NestMesh> meshes, string fromHome, string toHome, Vector3 oldPos, Vector3 newPos, Quaternion deltaRot)
+    {
+        bool changed = false;
+        for (int i = 0; i < meshes.Count; i++)
+        {
+            var m = meshes[i];
+            if (!string.Equals(m.Home, fromHome, StringComparison.Ordinal)) continue;
+
+            meshes[i] = m with
+            {
+                Position = newPos + Vector3.Transform(m.Position - oldPos, deltaRot),
+                Yaw = RotateYaw(m.Yaw, deltaRot),
+                Home = toHome,
+            };
+            changed = true;
+        }
+
+        return changed;
+    }
+
+    /// <summary>
+    /// Moves a camp's loot drops owned by <paramref name="fromHome"/> rigidly.
+    /// </summary>
+    static bool MoveHomeDrops(List<NestDrop> drops, string fromHome, string toHome, Vector3 oldPos, Vector3 newPos, Quaternion deltaRot)
+    {
+        bool changed = false;
+        for (int i = 0; i < drops.Count; i++)
+        {
+            var d = drops[i];
+            if (!string.Equals(d.Home, fromHome, StringComparison.Ordinal)) continue;
+
+            drops[i] = d with
+            {
+                Position = newPos + Vector3.Transform(d.Position - oldPos, deltaRot),
+                Yaw = RotateYaw(d.Yaw, deltaRot),
+                Home = toHome,
+            };
+            changed = true;
+        }
+
+        return changed;
+    }
+
+    /// <summary>
+    /// Moves a camp's home furniture spots for <paramref name="fromHome"/> rigidly and re-keys them to <paramref name="toHome"/>.
+    /// </summary>
+    bool MoveHomeFurniture(int campKey, Camp camp, string fromHome, string toHome, Vector3 oldPos, Vector3 newPos, Quaternion deltaRot)
+    {
+        if (!camp.Furniture.TryGetValue(fromHome, out var spots)) return false;
+
+        var updated = new List<HomeSpot>(spots.Count);
+        foreach (var s in spots) updated.Add(TransformSpot(s, oldPos, newPos, deltaRot));
+
+        var nextFurniture = new Dictionary<string, List<HomeSpot>>(camp.Furniture, StringComparer.Ordinal);
+        nextFurniture.Remove(fromHome);
+        nextFurniture[toHome] = updated;
+        _camps[campKey] = camp with { Furniture = nextFurniture };
+        _furniture.Remove(fromHome);
+        _furniture[toHome] = updated;
+        return true;
+    }
+
+    /// <summary>
+    /// Rigid-transforms one <see cref="HomeSpot"/> around (<paramref name="oldPos"/> -&gt; <paramref name="newPos"/>, <paramref name="deltaRot"/>).
+    /// </summary>
+    static HomeSpot TransformSpot(HomeSpot spot, Vector3 oldPos, Vector3 newPos, Quaternion deltaRot) => spot with
+    {
+        Position = newPos + Vector3.Transform(spot.Position - oldPos, deltaRot),
+        Yaw = RotateYaw(spot.Yaw, deltaRot),
+        PlacementYaw = RotateYaw(spot.PlacementYaw, deltaRot),
+        FaithfulYaw = RotateYaw(spot.FaithfulYaw, deltaRot),
+        Marker = spot.Marker is { } m ? newPos + Vector3.Transform(m - oldPos, deltaRot) : null,
+        Rotation = spot.Rotation is { } r ? Quaternion.Normalize(deltaRot * NormalizeOrIdentity(r)) : null,
+    };
+
+    /// <summary>
+    /// Rotates a simulation yaw (0 along +Z, turning towards +X) by <paramref name="deltaRot"/>.
+    /// </summary>
+    static float RotateYaw(float yaw, Quaternion deltaRot) =>
+        TownBuildings.YawOf(deltaRot * SimRotation.AroundAxis(Vector3.UnitY, yaw));
+
+    /// <summary>
+    /// Normalises <paramref name="q"/> or returns <see cref="Quaternion.Identity"/> when degenerate.
+    /// </summary>
+    static Quaternion NormalizeOrIdentity(Quaternion q) => q.LengthSquared() > 1e-6f ? Quaternion.Normalize(q) : Quaternion.Identity;
+
+    /// <summary>
     /// The pieces standing in every camp but <paramref name="camp"/> (what a new layout of that camp's placement ray may meet besides its own).
     /// </summary>
     public IEnumerable<NestPiece> PiecesBesides(int camp) => _camps
