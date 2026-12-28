@@ -45,6 +45,16 @@ public sealed class BotClient : IDisposable
     readonly Random _random;
 
     /// <summary>
+    /// The bot index distributes new characters across the server's offered starting towns.
+    /// </summary>
+    readonly int _index;
+
+    /// <summary>
+    /// Creation already confirmed, while its acknowledgement is still in flight.
+    /// </summary>
+    CharacterId _confirmed = CharacterId.None;
+
+    /// <summary>
     /// The mean seconds between orders.
     /// </summary>
     readonly double _orderEvery;
@@ -107,6 +117,7 @@ public sealed class BotClient : IDisposable
     public BotClient(IConnection connection, string playerId, IWireRecords records, int seed, double orderEvery = 6)
     {
         _link = new ReplicaLink(connection, playerId, records);
+        _index = seed;
         _random = new Random(seed);
         _orderEvery = orderEvery;
         _nextOrder = orderEvery * _random.NextDouble();
@@ -151,14 +162,32 @@ public sealed class BotClient : IDisposable
         if (_link.State != LinkState.Seated || _link.Assembler?.Current is not { } snapshot) return;
 
         if (!_askedForEvents) _askedForEvents = _link.SendSeatInterest(WantedInterest);
-        var mine = OwnCharacters(snapshot);
-        if (mine.Count > 0 && now >= _nextInterest) SendInterest(now, mine);
-        if (mine.Count > 0 && now >= _nextOrder) Order(now, mine);
+        if (!snapshot.Viewer.Starter.IsNone) ConfirmCreation(snapshot);
+        else if (now >= _nextInterest || now >= _nextOrder)
+        {
+            var mine = OwnCharacters(snapshot);
+            if (mine.Count > 0 && now >= _nextInterest) SendInterest(now, mine);
+            if (mine.Count > 0 && now >= _nextOrder) Order(now, mine);
+        }
+
         if (now >= _nextKeepAlive)
         {
             _link.SendKeepAlive();
             _nextKeepAlive = now + KeepAliveEvery;
         }
+    }
+
+    /// <summary>
+    /// Confirm the default squad as the editor does. A seated character still in creation cannot participate in the simulation.
+    /// </summary>
+    void ConfirmCreation(WorldSnapshot snapshot)
+    {
+        var viewer = snapshot.Viewer;
+        if (_confirmed == viewer.Starter) return;
+
+        int town = Math.Abs(_index % Math.Max(1, viewer.SpawnTowns.Count));
+        var finish = new Editing.FinishCreation { Tick = _link.Assembler!.Tick, SpawnTown = town };
+        if (_link.SendCommand(finish)) _confirmed = viewer.Starter;
     }
 
     /// <summary>
@@ -217,8 +246,7 @@ public sealed class BotClient : IDisposable
         var ids = mine.Select(c => c.Id).ToList();
 
         _link.SendCommand(new SelectCommand(ids) { Tick = tick });
-        _link.SendCommand(new MoveOrder(ids, RandomTarget(mine[0].Position)) { Tick = tick });
-        Orders++;
+        if (_link.SendCommand(new MoveOrder(ids, RandomTarget(mine[0].Position)) { Tick = tick })) Orders++;
     }
 
     /// <summary>

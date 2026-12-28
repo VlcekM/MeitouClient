@@ -5,7 +5,7 @@ using Meitou.Simulation.Replication.Transport;
 namespace Meitou.Simulation.Replication.Bots;
 
 /// <summary>
-/// Many <see cref="BotClient"/>s in one process (docs/replication.md "Transport and fan-out", "Bots"): the bots connect one by one, then a few threads
+/// Many <see cref="BotClient"/>s in one process (docs/replication.md "Transport and fan-out", "Bots"): as bots connect one by one, a few threads
 /// each take a share of them through their turns at about 30 a second, until the run's time is up or it is cancelled.
 /// </summary>
 public sealed class BotSwarm : IDisposable
@@ -43,7 +43,7 @@ public sealed class BotSwarm : IDisposable
     public BotClient Add(IConnection connection, string playerId, IWireRecords records, double orderEvery = 6)
     {
         var bot = new BotClient(connection, playerId, records, _bots.Count, orderEvery);
-        _bots.Add(bot);
+        lock (_bots) _bots.Add(bot);
         return bot;
     }
 
@@ -70,32 +70,57 @@ public sealed class BotSwarm : IDisposable
     /// Runs the bots until <paramref name="duration"/> has passed (forever for null) or <paramref name="cancel"/> is cancelled, writing a line to
     /// <paramref name="log"/> every few seconds.
     /// </summary>
-    public void Run(TimeSpan? duration, CancellationToken cancel, Action<string> log)
-    {
-        var clock = Stopwatch.StartNew();
-        var workers = Enumerable.Range(0, _threads).Select(i => Task.Run(() => RunSlice(i, clock, duration, cancel))).ToArray();
-        double nextLog = LogEvery;
-        while (!cancel.IsCancellationRequested && (duration is null || clock.Elapsed < duration) && !Task.WaitAll(workers, 100))
-        {
-            if (clock.Elapsed.TotalSeconds < nextLog) continue;
+    public void Run(TimeSpan? duration, CancellationToken cancel, Action<string> log) => Run(() => true, duration, cancel, log);
 
-            nextLog += LogEvery;
-            log(Summary(clock.Elapsed.TotalSeconds));
+    /// <summary>
+    /// Answer challenges while the remaining bots connect. Waiting for the last transport before pumping the first can exceed the server's
+    /// join timeout. Count the requested duration from the end of connection setup.
+    /// </summary>
+    internal bool Run(Func<bool> connect, TimeSpan? duration, CancellationToken cancel, Action<string> log)
+    {
+        using var stop = CancellationTokenSource.CreateLinkedTokenSource(cancel);
+        var clock = Stopwatch.StartNew();
+        var workers = Enumerable.Range(0, _threads).Select(i => Task.Run(() => RunSlice(i, clock, stop.Token))).ToArray();
+        try
+        {
+            if (!connect()) return false;
+
+            var connected = clock.Elapsed;
+            double nextLog = connected.TotalSeconds + LogEvery;
+            while (!cancel.IsCancellationRequested && (duration is null || clock.Elapsed - connected < duration))
+            {
+                if (Task.WaitAny(workers, 100) >= 0) break;
+                if (clock.Elapsed.TotalSeconds < nextLog) continue;
+
+                nextLog += LogEvery;
+                log(Summary(clock.Elapsed.TotalSeconds));
+            }
+        }
+        finally
+        {
+            stop.Cancel();
+            Task.WaitAll(workers);
         }
 
-        Task.WaitAll(workers, TimeSpan.FromSeconds(5));
         log(Summary(clock.Elapsed.TotalSeconds));
+        return true;
     }
 
     /// <summary>
-    /// One thread's rounds over its bots (every <see cref="_threads"/>th one from <paramref name="slice"/>).
+    /// Each worker owns every <see cref="_threads"/>th bot from <paramref name="slice"/>. The connecting thread only appends.
     /// </summary>
-    void RunSlice(int slice, Stopwatch clock, TimeSpan? duration, CancellationToken cancel)
+    void RunSlice(int slice, Stopwatch clock, CancellationToken cancel)
     {
-        var mine = _bots.Where((_, i) => i % _threads == slice).ToList();
-        while (!cancel.IsCancellationRequested && (duration is null || clock.Elapsed < duration))
+        List<BotClient> mine = [];
+        int next = slice;
+        while (!cancel.IsCancellationRequested)
         {
             double start = clock.Elapsed.TotalSeconds;
+            lock (_bots)
+            {
+                for (; next < _bots.Count; next += _threads) mine.Add(_bots[next]);
+            }
+
             foreach (var bot in mine) bot.Step(start);
 
             double rest = RoundSeconds - (clock.Elapsed.TotalSeconds - start);
@@ -110,17 +135,47 @@ public sealed class BotSwarm : IDisposable
     {
         var links = _bots.Select(b => b.Link).ToList();
         int seated = links.Count(l => l.State == LinkState.Seated);
-        int rejected = links.Count(l => l.State == LinkState.Rejected);
+        var rejected = links.Where(l => l.State == LinkState.Rejected).ToList();
         int closed = links.Count(l => l.State == LinkState.Closed);
         long frames = links.Sum(l => l.FramesApplied);
         double kb = links.Sum(l => (double)l.BytesReceived) / 1024;
         double applyMs = links.Sum(l => l.ApplyMs);
         return string.Create(System.Globalization.CultureInfo.InvariantCulture,
-            $"bots {seated} seated, {rejected} refused, {closed} closed of {links.Count}; {frames} frames ({frames / Math.Max(seconds, 1):0.0}/s), "
+            $"bots {seated} seated, {rejected.Count} refused, {closed} closed of {links.Count}; {frames} frames ({frames / Math.Max(seconds, 1):0.0}/s), "
             + $"{kb / Math.Max(seconds, 1) / Math.Max(links.Count, 1):0.0} KB/s a bot, {applyMs / Math.Max(frames, 1):0.000} ms a frame to apply, "
             + $"{links.Sum(l => l.FramesFailed)} failed, {_bots.Sum(b => b.Orders)} orders, {_bots.Sum(b => b.EventsSeen)} events, "
-            + $"worst frame gap {_bots.Select(b => b.TakeWorstFrameGapMs()).DefaultIfEmpty(0).Max():0} ms");
+            + $"worst frame gap {_bots.Select(b => b.TakeWorstFrameGapMs()).DefaultIfEmpty(0).Max():0} ms, "
+            + $"{_bots.Count(b => b.Orders > 0)} ordered{Rejections(rejected)}");
     }
+
+    /// <summary>
+    /// Only known categories. Arbitrary server messages, moderation reasons and player identities stay out of the summary.
+    /// </summary>
+    static string Rejections(List<ReplicaLink> rejected)
+    {
+        if (rejected.Count == 0) return "";
+
+        var counts = rejected.GroupBy(Reason).OrderBy(g => g.Key, StringComparer.Ordinal).Select(g => $"{g.Key}={g.Count()}");
+        return ", refusals " + string.Join(" ", counts);
+    }
+
+    /// <summary>
+    /// A fixed label for each admission failure a swarm can diagnose.
+    /// </summary>
+    static string Reason(ReplicaLink link) => link.RejectReason switch
+    {
+        HubProtocol.ServerFullRefusal => "full",
+        HubProtocol.LoginQueueFullRefusal => "queueFull",
+        HubProtocol.PasswordRequiredRefusal or HubProtocol.WrongPasswordRefusal or HubProtocol.PasswordLockedOutRefusal => "password",
+        "no hello" => "helloTimeout",
+        "no proof of the player key" => "proofTimeout",
+        "no seat could be made" => "seatTimeout",
+        "too many unreadable messages" => "badMessages",
+        "the player key's proof is wrong" => "badProof",
+        "the mods are not the server's" => "mods",
+        "the client's commands are not the server's (another game version)" => "schema",
+        _ => "other",
+    };
 
     #endregion
 }

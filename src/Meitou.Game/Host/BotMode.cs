@@ -35,23 +35,25 @@ static class BotMode
         Data.World.HeightmapRepair.Configure(install, UserConfig.Load(readOnly: true).FixGround);
         var db = new Modding.ModDataPhase(install, includeServerOnly: false).LoadData();
         Replica.ModParityLocal.Of(install, db);
-        using var swarm = new BotSwarm(Math.Clamp(Environment.ProcessorCount / 2, 1, 4));
-        if (!Connect(swarm, options, address, new DatabaseRecords(db))) return 3;
+        // At 400 clients and 15 frames/s, four workers saturate at 0.67 ms per replica frame.
+        int workers = Math.Clamp(Environment.ProcessorCount / 2, 1, 8);
+        using var swarm = new BotSwarm(Math.Min(options.Bots, workers));
 
         using var cancel = new CancellationTokenSource();
         using var term = PosixSignalRegistration.Create(PosixSignal.SIGTERM, context => Stop(context, cancel));
         using var interrupt = PosixSignalRegistration.Create(PosixSignal.SIGINT, context => Stop(context, cancel));
         TimeSpan? duration = options.QuitAfter is { } seconds ? TimeSpan.FromSeconds(seconds) : null;
-        swarm.Run(duration, cancel.Token, line => Console.WriteLine(line));
-        return 0;
+        bool Join() => Connect(swarm, options, address, new DatabaseRecords(db), cancel.Token);
+
+        return swarm.Run(Join, duration, cancel.Token, Console.WriteLine) ? 0 : 3;
     }
 
     /// <summary>
     /// Connects <c>--bots</c> bots, one every <see cref="ConnectGap"/>; false when none connected.
     /// </summary>
-    static bool Connect(BotSwarm swarm, GameOptions options, TransportAddress address, IWireRecords records)
+    static bool Connect(BotSwarm swarm, GameOptions options, TransportAddress address, IWireRecords records, CancellationToken cancel)
     {
-        for (int i = 0; i < options.Bots; i++)
+        for (int i = 0; i < options.Bots && !cancel.IsCancellationRequested; i++)
         {
             try
             {

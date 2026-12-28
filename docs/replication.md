@@ -1070,7 +1070,8 @@ is reused on reconnect, closing the old connection and taking the new name. A gu
 `PlayerId` and `PlayerName` (clan id a free `clan_<n>`, clan name the name cut to 32 characters, the start the game was begun with) as seat 0 (docs/simulation.md "Players": in `SharedCoop` the seat plays the player faction, in `FreeClans` a clan is founded and started for it), and seats the client once the roster has it,
 except that the host's connection ("Host and join") on a world loaded from a save names the player faction as its clan id, so in `FreeClans` too the host plays the save's own party
 as it stands, with no creation (a binding from an earlier session still wins);
-replying with the `Welcome`. A client not seated within `JoinTimeout` (15 s outside recovery) of its proof is rejected. With `HubSettings.MaxPlayers` above 0 (`--max-players`, the Host window's *Max players*, at most `MostPlayers` 200), a client other than the host's is rejected
+replying with the `Welcome`. A client not seated within `JoinTimeout` (15 s outside recovery) of its proof is rejected. With a positive
+[player limit](dedicated-server.md#server-config) (`HubSettings.MaxPlayers`), a client other than the host's is rejected
 ("the server is full") when that many other players (members seated, waiting for recovery or with a seat requested) are already in, its own identity left out: a reconnect
 takes its seat back while its dropped connection still holds it, and two new players in one pump cannot both take the last place. The replica shows the refusal and does not
 retry. With a player limit the hub caps all connections at that limit plus the queue limit and 16 handshake slots.
@@ -1101,7 +1102,10 @@ at most once per new published tick, targeting `ServerScaling.SendRate` updates 
 `HubSender` uses monotonic deadlines, carries fractional lateness into the next interval and drops missed intervals after a stall.
 It starts the schedule up to half a tick early to tolerate scheduler jitter around a tick boundary.
 With [adaptive sending](dedicated-server.md#server-config), `SendCadence` measures tick progress over intervals of at least one real second.
-Below 15 TPS, if two sends per three ticks would reduce the configured rate, it skips every third tick when the preceding tick was sent.
+**Observed** in `SendCadence`. A dedicated loop estimates full-rate work per step from measured work plus the mean publish and capture
+cost for each skipped tick. It reserves a third of that mean, capped at 6.67 ms. At 66.67 ms including reserve it skips every third tick
+following a send if that would lower the configured rate. Three consecutive samples at or below 60 ms restore normal sends.
+Without loop timings the threshold is below 15 actual ticks per second.
 A frame covering multiple ticks needs no extra skip. Pauses, loading holds, an empty hub and world changes reset the measurement.
 A manually stepped world without a host clock uses simulation seconds. Under [sustained load](simulation.md#server-scaling) the dedicated host
 services the hub after each 1x tick. For a due send the hub takes the capture of the publish on the tick thread
@@ -1129,7 +1133,7 @@ The send must not touch the world once `Encode` returns: its lazy keyframes are 
 
 **Capture and encode** (**Engine**; `ReplicationCapture`, `ReplicationSend.Encode(capture, previous, newEpoch, parallelFor)`). What the tick thread does for a send is its capture: the
 `ReplicationParts` of the last publish with the public machines, their sites and zones frozen, the parts of the factions and seats in play,
-the seat membership for details and the stealth masks (`StealthMasks.Find` reads the sneakers' watcher lists). The world's workers fill the characters the seats
+seat membership and the watcher lists for sneakers. The encoder builds the visibility index and groups seat details by faction. The world's workers fill the characters the seats
 and factions single out ([Per-seat publish](#per-seat-publish)). The encoder groups published characters by zone on demand and calculates each faction's
 visible sneakers, details and nearby zones from captured data. It reads no live world state for these calculations. All the zone, spatial, global and overlay streams, their deltas against the send before and the tables are made from the capture by the job on a worker, through the thread pool on at most
 `HubSettings.EncodeThreads` threads (default half the processors, 1 to 8), the hub's own (`meitou-send`, shared with the fan-out) and not the thread pool's, beside the next ticks. What the encode reads that a tick changes is the snapshot ring's character objects: a buffer of the ring
@@ -1150,7 +1154,8 @@ seat, KB/s the socket took, queued bytes, restarts and stride. The game logs one
 
 **Bots** (`BotClient`, `BotSwarm`; `--connect <host:port> --bots <n>`): n links in one process, no world; each decodes frames with `ReplicaAssembler`, looks at its first character (an interest message
 when it moved over 400 units), asks for the sounds, blood, sparks, floaters and notices streams (a seat interest message) once seated and counts the events it decodes (`EventsSeen`), and every few seconds (`--bot-order`, default 6) selects its characters and orders them to a random place 80 to 500 units from the first. Bots are named `bot-0000`
-and on; each link has a key of its own, so a restarted run takes new seats. A bot needs the game data (the records frames name), so the install and its mods load.
+and on. Each link has a key of its own, so a restarted run takes new seats. Bots confirm character creation, rotating through the
+offered spawn towns. The [local server benchmark](server-bench.md) waits for every bot to send a movement order. A bot needs the game data (the records frames name), so the install and its mods load.
 
 ### Pacing
 
@@ -1199,7 +1204,8 @@ acknowledging for `DisconnectTimeout` (10 s) is disconnected before its queue re
 acknowledged message or datagram left the queue while bytes are held, `BytesSent` the acknowledged bytes. UDP has no flow control to slow the peer, so a connection whose received messages wait over `MaxInboundBytes` (16 MiB) or that gets one over 8 MiB
 closes. `ByteBudget` is also the count of `MessageQueue` (the TCP and loopback queues).
 
-**Lifecycle.** A request carries the key `Meitou.Replication` (another program is refused) and is refused over `MaxConnections` when above 0 (default 716, the largest player and queue limits plus handshake slots).
+**Lifecycle.** A request carries the key `Meitou.Replication` (another program is refused) and is refused over `MaxConnections` when above 0.
+Capped servers raise the default of 716 to fit the configured seats, queue and 16 handshake slots when needed (up to 1,016).
 `UdpConnection.ConnectAsync` tries for `ConnectTimeout` (5 s) and throws
 `TimeoutException` (no answer), `IOException` (refused) or `SocketException` (unknown name); `Transports.IsConnectFailure` names these. The library pings every `PingInterval` (1 s) and drops a peer silent for
 `DisconnectTimeout` (10 s): `CloseReason` "timed out" (the hub's own `IdleTimeout`, 60 s, counts messages, and the replica's keep-alive every 5 s feeds it). `Close(reason)` stops sends, waits up to `CloseGrace` (2 s)

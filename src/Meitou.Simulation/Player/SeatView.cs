@@ -236,56 +236,8 @@ public sealed record SeatView
     /// <summary>
     /// The view of <paramref name="seat"/> and its faction in <paramref name="roster"/>; <paramref name="factionId"/> is the faction's string id.
     /// </summary>
-    internal static SeatView Of(PlayerSeat seat, string factionId, PlayerRoster roster, long tick = 0, Meitou.Data.GameDatabase? db = null)
-    {
-        var faction = seat.Faction;
-
-        return new SeatView
-        {
-            SeatId = seat.Id,
-            Faction = faction.Index,
-            FactionId = factionId,
-            FactionName = faction.FactionName,
-            FactionTag = faction.FactionTag,
-            Mode = roster.Mode,
-            Invites = roster.Invites.Involving(seat.Id),
-            NoPlayerShops = roster.Exchange.Disabled,
-            Exchange = roster.Exchange.View(seat),
-            PropertyOffers = roster.Offers.Involving(faction.Index),
-            PeaceOffers = roster.Peace.Involving(faction.Index),
-            SparringEnabled = roster.Sparring.Enabled,
-            CarryOffers = roster.Sparring.Banners(roster.CarryOffers.Involving(faction.Index), faction.Index),
-            CoalitionInvites = roster.Coalitions.InvitesForReadOnly(faction.Index, tick),
-            CoalitionInvitesSent = roster.Coalitions.InvitesSentByReadOnly(faction.Index, tick),
-            WarProposals = roster.Wars.ProposalsForReadOnly(faction.Index, tick),
-            WarPeaceOffers = roster.Wars.PeaceOffersForReadOnly(faction.Index, tick),
-            WarJoinRequests = roster.Wars.JoinRequestsForReadOnly(faction.Index, tick),
-            DismantleStash = faction.DismantleStash.View(db),
-            Exists = faction.Exists,
-            Money = faction.Money,
-            InCreation = faction.InCreation,
-            Starter = seat.Starter,
-            SpawnTowns = seat.SpawnTowns?.Names ?? [],
-            CreationMembers = seat.CreationMembers ?? (IReadOnlyList<CharacterId>)[],
-            NobodyLeft = faction.NobodyLeft,
-            CreationRaces = faction.CreationRaces,
-            InstantMove = faction.InstantMove,
-            StatsTo1000 = faction.StatsTo1000,
-            AutoHeal = faction.AutoHeal,
-            OnePunch = faction.OnePunch,
-            NoStumble = faction.NoStumble,
-            FastBuild = faction.FastBuild,
-            FastCraft = faction.FastCraft,
-            FreeBuild = faction.FreeBuild,
-            HideName = seat.HideName,
-            ControlNpcs = seat.ControlNpcs,
-            Guard = faction.Guard,
-            GuardRadius = faction.GuardRadius,
-            GuardAnimals = faction.GuardAnimals,
-            BanditsLoot = faction.BanditsLoot,
-            MapsRead = faction.MapsRead,
-        };
-    }
+    internal static SeatView Of(PlayerSeat seat, string factionId, PlayerRoster roster, long tick = 0, Meitou.Data.GameDatabase? db = null) =>
+        OfOrKeep(seat, factionId, roster, tick, 0, null, db);
 
     /// <summary>
     /// Returns <paramref name="kept"/> directly when every scalar and sequence matches the current <paramref name="seat"/> state, avoiding per-tick
@@ -306,6 +258,7 @@ public sealed record SeatView
         var warPeaceOffers = roster.Wars.PeaceOffersForReadOnly(faction.Index, tick);
         var warJoinRequests = roster.Wars.JoinRequestsForReadOnly(faction.Index, tick);
         var dismantleStash = faction.DismantleStash.View(db);
+        IReadOnlyList<string> spawnTowns = seat.SpawnTowns?.Names ?? [];
         IReadOnlyList<CharacterId> creationMembers = seat.CreationMembers ?? [];
 
         if (kept is not null)
@@ -345,6 +298,7 @@ public sealed record SeatView
                 && kept.Money == faction.Money
                 && kept.InCreation == faction.InCreation
                 && kept.Starter == seat.Starter
+                && ReferenceEquals(kept.SpawnTowns, spawnTowns)
                 && ReferenceEquals(kept.CreationMembers, creationMembers)
                 && kept.NobodyLeft == faction.NobodyLeft
                 && ReferenceEquals(kept.CreationRaces, faction.CreationRaces)
@@ -404,6 +358,7 @@ public sealed record SeatView
             Money = faction.Money,
             InCreation = faction.InCreation,
             Starter = seat.Starter,
+            SpawnTowns = spawnTowns,
             CreationMembers = creationMembers,
             NobodyLeft = faction.NobodyLeft,
             CreationRaces = faction.CreationRaces,
