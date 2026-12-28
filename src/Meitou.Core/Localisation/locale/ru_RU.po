@@ -16922,3 +16922,81 @@ msgstr "Другие фракции всегда видят ваше снаря�
 
 msgid "Blueprints and maps are read where they lie and stay there for the next faction."
 msgstr "Чертежи и карты читаются на месте и остаются там для следующей фракции."
+
+msgid "/hub opens the restoration board."
+msgstr "/hub открывает доску восстановления."
+
+msgid "/titles opens chat badges."
+msgstr "/titles открывает значки чата."
+
+msgid "Select a carrier in The Hub. Only leaders can spend clan funds."
+msgstr "Выберите носильщика в Хабе. Только лидеры могут тратить деньги клана."
+
+msgid "{1} clans"
+msgstr "Кланов {1}"
+
+msgid "Donate up to {1} × {2}?"
+msgstr "Пожертвовать до {1} × {2}?"
+
+msgid "Inquisitor"
+msgstr "Инквизитор"
+
+msgid "Noble"
+msgstr "Дворянин"
+
+msgid "Unbroken"
+msgstr "Несломленный"
+
+msgid "Name color"
+msgstr "Цвет имени"
+
+msgid "Hide badge"
+msgstr "Скрыть значок"
+
+msgid "Daily renewal"
+msgstr "Ежедневное продление"
+
+msgid "Survive a victorious defense of your outpost."
+msgstr "Отразите налёт на свой аванпост и выживите."
+
+msgid "Holy Nation +50. No Skeletons or fitted prosthetics in the clan."
+msgstr "Святая Нация +50. В клане не должно быть скелетов и персонажей с протезами."
+
+msgid "Give {1} to the Slave Traders for free? Bring another recruit and stand near a slave trader."
+msgstr "Бесплатно отдать {1} работорговцам? Подойдите к работорговцу с ещё одним бойцом."
+
+msgid "The Hub has reached tier {1}."
+msgstr "Хаб достиг уровня {1}."
+
+msgid "The Hub received {1} × {2}."
+msgstr "Хаб получил {1} × {2}."
+
+msgid "Tier {1} · {2} guards · {3} homes · {4} merchants"
+msgstr "Уровень {1} · Стража {2} · Дома {3} · Торговцы {4}"
+
+msgid "Veteran"
+msgstr "Ветеран"
+
+msgid "Distinguished Veteran"
+msgstr "Заслуженный ветеран"
+
+msgid "Awarded by a server admin."
+msgstr "Присвоено администратором сервера."
+
+msgid "Rented faction title."
+msgstr "Арендованный титул фракции."
+
+msgid "This title sets the name color."
+msgstr "Этот титул определяет цвет имени."
+
+msgid "The player chose this name color."
+msgstr "Игрок сам выбрал цвет имени."
+
+msgid "Title updated."
+msgstr "Титул обновлён."
+
+msgid "A new title is available in /titles."
+msgstr "В меню /titles доступен новый титул."
+
+msgid "/granttitle or /revoketitle <veteran|distinguished-veteran> <player>"
+msgstr "/granttitle или /revoketitle <veteran|distinguished-veteran> <игрок>"

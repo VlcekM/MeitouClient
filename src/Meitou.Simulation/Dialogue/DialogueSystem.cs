@@ -329,6 +329,12 @@ public sealed partial class DialogueSystem : ITickSystem, IStateHashed, IDialogu
     readonly CharacterTrading _characterTrading;
 
     /// <summary>
+    /// Confirmed noble charter donation. The normal sale consequences apply without paying the seller.
+    /// </summary>
+    internal void DonateRecruit(World world, CharacterCold recruit, CharacterCold trader, CharacterId customer) =>
+        _characterTrading.Sell(world, recruit, trader, customer);
+
+    /// <summary>
     /// The speakers following their targets while they talk (DA_FOLLOW_WHILE_TALKING).
     /// </summary>
     readonly TalkFollowers _followers;

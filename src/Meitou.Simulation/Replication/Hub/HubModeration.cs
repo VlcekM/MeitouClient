@@ -4,6 +4,7 @@ using Meitou.Simulation.Construction;
 using Meitou.Simulation.Factions;
 using Meitou.Simulation.Player;
 using Meitou.Simulation.Population;
+using Meitou.Simulation.Progression;
 using Meitou.Simulation.Replication.Protocol;
 
 namespace Meitou.Simulation.Replication.Hub;
@@ -152,7 +153,7 @@ sealed class HubModeration(HubSettings settings, HubReplies replies)
     /// </summary>
     public static bool Moderates(HostRequestKind kind) =>
         kind is HostRequestKind.Kick or HostRequestKind.Ban or HostRequestKind.Unban or HostRequestKind.Mute or HostRequestKind.Unmute
-            or HostRequestKind.Warn;
+            or HostRequestKind.Warn or HostRequestKind.GrantTitle or HostRequestKind.RevokeTitle;
 
     /// <summary>
     /// Carries out the moderation request <paramref name="kind"/> of <paramref name="actor"/> (authorized by the caller) with <paramref name="text"/>.
@@ -165,8 +166,36 @@ sealed class HubModeration(HubSettings settings, HubReplies replies)
         HostRequestKind.Mute => Mute(world, clients, actor, text),
         HostRequestKind.Unmute => Unmute(actor, text),
         HostRequestKind.Warn => Warn(world, clients, actor, text),
+        HostRequestKind.GrantTitle => Award(world, clients, actor, text, true),
+        HostRequestKind.RevokeTitle => Award(world, clients, actor, text, false),
         _ => HostResult.BadText,
     };
+
+    /// <summary>
+    /// Only resolve unambiguous connected names or an explicit player identity. Never persist an award under a display name.
+    /// </summary>
+    static HostResult Award(World world, IReadOnlyList<HubClient> clients, ModerationActor actor, string text, bool grant)
+    {
+        if (!world.Projects.TitlesEnabled(world)) return HostResult.BadText;
+        var parts = text.Split(' ', 2, StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
+        if (parts.Length != 2) return HostResult.BadText;
+
+        int badge = parts[0].ToLowerInvariant() switch
+        {
+            "veteran" => ChatBadge.Veteran,
+            "distinguished-veteran" => ChatBadge.Distinguished,
+            _ => 0,
+        };
+        if (badge == 0) return HostResult.BadText;
+
+        string? identity = JoinProof.IsIdentity(parts[1]) ? parts[1] : HubChat.FindSeatedByName(clients, parts[1])?.PlayerId;
+        if (identity is null || !JoinProof.IsIdentity(identity)) return HostResult.NoSuchPlayer;
+
+        world.Projects.SetAward(identity, badge, grant);
+        string action = grant ? "granted" : "revoked";
+        Console.WriteLine($"hub       {actor.Name} {action} {parts[0]} for {JoinProof.Short(identity)}");
+        return HostResult.Ok;
+    }
 
     /// <summary>
     /// Disconnects every connection of the identity <paramref name="playerId"/> and refuses it for <see cref="KickFor"/>.

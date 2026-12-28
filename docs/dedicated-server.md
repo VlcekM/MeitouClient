@@ -128,7 +128,7 @@ Set it to `false` to require a current mesh on first load.
 Set `"navZoneBudget": 3072` or `--nav-zone-budget 3072` to hold the [navmesh eviction threshold](simulation.md#server-scaling) at 3,072 zones
 across heap sizes. Omit it for automatic sizing. Zones still needed by players or routes stay loaded even above the threshold.
 
-Keys: `listen`, `listenBind`, `transport`, `playerMode`, `maxPlayers`, `joinRate`, `maxQueue`, `public`, `serverName`, `publicPort`, `publicHost`,
+Keys: [`clanProgression`, `hubRestoration`, `chatTitles`, `hubCosts`](#clans-progression), `listen`, `listenBind`, `transport`, `playerMode`, `maxPlayers`, `joinRate`, `maxQueue`, `public`, `serverName`, `publicPort`, `publicHost`,
 `pauseWhenEmpty`, `adminPauseKey`, `releaseNormalSpeed`, `slowshift`, `sendRate`, `adaptiveSendRate`, `motd`, `freezeOffline`,
 `allowNonLatinNames`, `noOfflineRaids`, `adaptivePatrolSpawns`, `raidBudget`, `noOfflineBreakIns`, `localRaidSpawns`, `raidScaling`, `noOfflineWar`, `offlineCagesOpen`, `forceCameraLeash`, `noCameraLeash`, `freeBuildingMoves`, `localHiddenSlots`, `sharedHiddenSlots`, `dyeAllGear`, `mutualWar`, `pvpZone`, `learnInPlace`,
 `interactionTime`, `navPrebake`, `navPrebakeRadius`, `navZoneBudget`, `navBackgroundRebuild`, `ragdollProxy`, `animationProxy`, `simThreads`, `pinCores`, `hugePages`, `vendorRespawn`, `dailyRestock`,
@@ -160,6 +160,55 @@ New clans inherit the starting faction?s bandit looting setting. Saved clans kee
 **Verified** (2026-12-13, a `--server --no-gpu` start in an empty working directory): the file's options applied (its `listen` and `maxPlayers` opened the
 hub's port with that limit); `--listen` and `--interaction-time` on the command line replaced the file's keys, an out-of-range file value among them; an unknown key
 and a string for a switch ended the start with exit code 2; with `--stop-with-host` the file was not read.
+
+### Clans progression
+
+**Engine** (Meitou only, `Simulation/Progression`). The running world must be Clans. Set `clanProgression` to true to opt in.
+`hubRestoration` and `chatTitles` default on behind that switch and can be disabled independently. Restart to apply changes.
+
+```json
+{
+  "playerMode": "clans",
+  "clanProgression": true,
+  "hubRestoration": true,
+  "chatTitles": true,
+  "hubCosts": {
+    "1": { "cats": 100000, "580-gamedata.base": 12000, "42159-gamedata.base": 4000 },
+    "2": { "cats": 250000, "580-gamedata.base": 24000, "42159-gamedata.base": 8000 },
+    "3": { "cats": 450000, "580-gamedata.base": 36000, "42159-gamedata.base": 16000 },
+    "4": { "cats": 750000, "580-gamedata.base": 54000, "42159-gamedata.base": 28000 },
+    "5": { "cats": 1450000, "580-gamedata.base": 74000, "42159-gamedata.base": 44000 }
+  }
+}
+```
+
+The example shows the defaults. Omit `hubCosts` to use them. Each supplied tier **replaces its whole bill**. Keys are `cats` or
+inventory record IDs from the active load order, including mods. Use up to 64 nonnegative integer quantities with at least one positive.
+For example, `"hubCosts": {"2":{"42159-gamedata.base":500}}` charges just 500 Iron Plates at tier II.
+Unfinished quotas keep delivered counts by ID. Funded construction keeps its deadline. Completed tiers stay complete.
+
+**Verified** by looking up the records in the base game load order with `GameDatabase`. Building Materials use `580-gamedata.base`,
+Iron Plates use `42159-gamedata.base`, CPU Unit uses `43394-changes_otto.mod` and The Hub uses `18919-Newwworld.mod`.
+
+- `/hub` shows the next tier's bill. Select a carrier in The Hub and pick an amount. Materials come from that character's inventory and bags.
+  Leaders can pay cats from clan funds. The server caps each delivery at the balance still required.
+- A funded tier takes 24 real hours. Each tier extends the eastern wall, moves the outer gate, furnishes the streets and adds
+  five homes for sale on clear plots. The build exclusion radius grows by 10% of the original per tier.
+  The project also repairs vacant sale ruins where available. Clan ownership and the normal house cap still apply.
+  Public buildings stay off the market. Tiers III–V broaden the next shop restock.
+
+| Tier | Added guard target | New homes (total) | Public building | Street additions |
+|---|---:|---:|---|---|
+| I | 6 | 5 | Watchtower | Torches, bench, stall and water tank |
+| II | 12 | 10 | Barracks | Training yard |
+| III | 20 | 15 | Materials shop | Market stalls |
+| IV | 30 | 20 | Hospital | Shaded seating and water |
+| V | 40 | 25 | Mechanical shop | Wind generator and stalls |
+
+- `/titles` opens [chat badges](replication.md#chat-badges). Disabling a module freezes its timers and cancels automatic rental renewal
+  for disabled titles. Completed homes and spawned NPCs stay in the world. The server stops new deliveries and staffing while restoration is off.
+  The save keeps the ledger in `meitou-house-market.json` under `projects`. The server rebuilds public buildings from the tier
+  before restoring squads. The platoon's `meitou project home` links staff to their building across restarts.
 
 ### Server database
 
@@ -377,6 +426,8 @@ frame thread. The web console runs the same commands:
 - `say <text...>`: announces to every player in chat and on screen (admins in game can also type `/announce <text>` or `/say <text>`)
 - `tell <player|identity> <text...>` (alias `whisper`): sends a private server message to one online player in chat and on screen (not published to the dashboard chat transcript)
 - `channels [--json] | add <name> [--default] [--no-opt-out] [--invite-only] [--password <pw>] | set <name> [--default on|off] [--opt-out on|off] [--invite-only on|off] [--password <pw>|off] | delete <name> | allow-players <on|off> | global-opt-out <on|off> | reload`: lists or manages persistent custom chat channels and Global chat opt-out in the [server database](#server-database)
+- `granttitle <veteran|distinguished-veteran> <player|identity>` and `revoketitle` with the same arguments manage permanent
+  [chat awards](replication.md#chat-badges) when Clans titles are enabled. In-game admins use the same commands with a leading slash.
 - `kick <player|identity>`, `ban <player|identity> <minutes|0> [reason...] [--no-ip | --ip <address>]`, `unban <player|identity|ip>`, `mute <player|identity>`, `unmute <player|identity>`, `warn <player|identity> <reason...>`: accepts `key_...`/`steam_...` or an unambiguous player name (quote names with spaces); `ban` bans by both identity and IP by default (`--no-ip` for identity only, `--ip <address>` for an explicit IP) and `unban` also accepts a banned IP; a warning is shown to the player at once, or when they next join, until they type "I understand" ([moderation](replication.md#moderation))
 - `unstuck <player|identity> [character|--all] [--release]`: immediately relocates a player's selected, named or all living characters to the nearest safe walkable spot outside foreign player towns (`--release` also frees imprisoned characters, including orphaned holds whose cage is gone)
 - `save [name]`: saves (default: `quicksave`) and waits until written to disk before replying

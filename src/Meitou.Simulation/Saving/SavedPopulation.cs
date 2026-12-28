@@ -109,6 +109,12 @@ public sealed class SavedPlatoon
     /// Set on platoons Meitou writes with the town they belong to now as <c>basetown</c> (replacement-aware, as the original's).
     /// </summary>
     public const string BaseTownKey = "meitou basetown";
+
+    /// <summary>
+    /// Stable key of a civic building created at runtime, which has no original level handle.
+    /// </summary>
+    internal const string ProjectHomeKey = "meitou project home";
+
     /// <summary>
     /// Set on a platoon a code mod moved to its town as a guest (<see cref="Platoon.Guest"/>); its <c>basetown</c> and <c>hometown</c> name the host
     /// town, so the game reads it as one of that town's.
@@ -917,6 +923,9 @@ internal static class SavedCharacters
     public static Meitou.Data.World.TownBuilding? SavedHome(World world, SavedPlatoon sp, TownSite site)
     {
         if (world.Saved is not { } context || site.Buildings.Count == 0) return null;
+
+        if (sp.Source.Record.Strings.TryGetValue(SavedPlatoon.ProjectHomeKey, out var key))
+            return site.Buildings.FirstOrDefault(b => b.Key == key && Progression.HubDistrict.IsPublic(b));
 
         var h = Hand.Read(sp.Source.Record, "homebuilding");
         if (h.IsNull || h.Type != (int)FcsRecordType.Building) return null;

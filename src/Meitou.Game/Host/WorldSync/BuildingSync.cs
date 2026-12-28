@@ -657,7 +657,7 @@ sealed class BuildingSync(GameHost host)
         var snapshot = host.Session.CurrentSnapshot;
         int player = snapshot.Viewer.Faction;
         var outposts = snapshot.Outposts;
-        var sites = data is null ? snapshot.Sites : null;
+        var sites = snapshot.Sites;
         var treaties = snapshot.Treaties;
         var coalitions = snapshot.Coalitions;
         bool clans = snapshot.Viewer.Mode == Simulation.Player.PlayerMode.FreeClans;
@@ -682,7 +682,7 @@ sealed class BuildingSync(GameHost host)
             });
         }
         foreach (var site in data?.Sites ?? []) towns.Add(new PlacementTown(site.Town, new Vector2(site.Position.X, site.Position.Z)));
-        if (sites is not null)
+        if (data is null)
             towns.AddRange(ReplicaTowns(sites).Select(t => new PlacementTown(t.Town, new Vector2(t.Site.Position.X, t.Site.Position.Z))));
 
         _placementTowns = (data, player, outposts, sites, treaties, coalitions, clans, towns);
@@ -699,7 +699,12 @@ sealed class BuildingSync(GameHost host)
 
         for (int i = 0; i < sites.Count; i++)
         {
-            if (db.Find(sites[i].Id) is { Type: Data.Fcs.FcsRecordType.Town } record) yield return (i, sites[i], Data.Gameplay.TownData.From(record));
+            var site = sites[i];
+            if (db.Find(site.Id) is not { Type: Data.Fcs.FcsRecordType.Town } record) continue;
+
+            var town = Data.Gameplay.TownData.From(record);
+            if (site.RadiusMultiplier > 0) town = town with { TownRadiusMult = site.RadiusMultiplier };
+            yield return (i, site, town);
         }
     }
 

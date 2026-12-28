@@ -17321,3 +17321,81 @@ msgstr "Outras facções sempre veem seu equipamento. Com ambas as opções desl
 
 msgid "Blueprints and maps are read where they lie and stay there for the next faction."
 msgstr "Plantas e mapas são lidos onde estão e permanecem lá para a próxima facção."
+
+msgid "/hub opens the restoration board."
+msgstr "/hub abre o quadro de reconstrução."
+
+msgid "/titles opens chat badges."
+msgstr "/titles abre os emblemas do chat."
+
+msgid "Select a carrier in The Hub. Only leaders can spend clan funds."
+msgstr "Selecione um carregador no Hub. Só líderes podem gastar fundos do clã."
+
+msgid "{1} clans"
+msgstr "Clãs {1}"
+
+msgid "Donate up to {1} × {2}?"
+msgstr "Doar até {1} × {2}?"
+
+msgid "Inquisitor"
+msgstr "Inquisidor"
+
+msgid "Noble"
+msgstr "Nobre"
+
+msgid "Unbroken"
+msgstr "Inabalável"
+
+msgid "Name color"
+msgstr "Cor do nome"
+
+msgid "Hide badge"
+msgstr "Ocultar emblema"
+
+msgid "Daily renewal"
+msgstr "Renovação diária"
+
+msgid "Survive a victorious defense of your outpost."
+msgstr "Defenda seu posto com sucesso e sobreviva."
+
+msgid "Holy Nation +50. No Skeletons or fitted prosthetics in the clan."
+msgstr "Nação Sagrada +50. Nenhum esqueleto ou prótese equipada no clã."
+
+msgid "Give {1} to the Slave Traders for free? Bring another recruit and stand near a slave trader."
+msgstr "Entregar {1} de graça aos escravistas? Aproxime-se de um escravista com outro recruta."
+
+msgid "The Hub has reached tier {1}."
+msgstr "O Hub atingiu o nível {1}."
+
+msgid "The Hub received {1} × {2}."
+msgstr "O Hub recebeu {1} × {2}."
+
+msgid "Tier {1} · {2} guards · {3} homes · {4} merchants"
+msgstr "Nível {1} · {2} guardas · {3} casas · {4} comerciantes"
+
+msgid "Veteran"
+msgstr "Veterano"
+
+msgid "Distinguished Veteran"
+msgstr "Veterano condecorado"
+
+msgid "Awarded by a server admin."
+msgstr "Concedido por um administrador do servidor."
+
+msgid "Rented faction title."
+msgstr "Título de facção alugado."
+
+msgid "This title sets the name color."
+msgstr "Este título define a cor do nome."
+
+msgid "The player chose this name color."
+msgstr "O jogador escolheu esta cor para o nome."
+
+msgid "Title updated."
+msgstr "Título atualizado."
+
+msgid "A new title is available in /titles."
+msgstr "Há um novo título em /titles."
+
+msgid "/granttitle or /revoketitle <veteran|distinguished-veteran> <player>"
+msgstr "/granttitle ou /revoketitle <veteran|distinguished-veteran> <jogador>"

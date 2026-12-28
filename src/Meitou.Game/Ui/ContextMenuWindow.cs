@@ -88,6 +88,11 @@ sealed class ContextMenuWindow(PlayerInterface player)
         /// caged character's own rows beside its cage's (<see cref="CharacterMenu"/>); null for none.
         /// </summary>
         public ContextMenu? Beside { get; init; }
+
+        /// <summary>
+        /// Width requested by rows with prices and progress counters.
+        /// </summary>
+        internal float MinimumWidth { get; init; } = 200;
     }
 
     /// <summary>
@@ -1287,7 +1292,7 @@ sealed class ContextMenuWindow(PlayerInterface player)
     {
         if (OpenMenu is not { } menu) return;
 
-        float w = MathF.Max(200, player.Width * 0.125f);
+        float w = MathF.Min(player.Width, MathF.Max(menu.MinimumWidth, player.Width * 0.125f));
         float x = Math.Clamp(menu.At.X + 12, 0, Math.Max(0, player.Width - w));
         if (menu.Verbs.Count > 0) AddMenuPanel(controls, menu, x, w, "context-", "");
         if (menu.Beside is { Verbs.Count: > 0 } beside) AddMenuPanel(controls, beside, x - w, w, "context-beside-", BesideRow);

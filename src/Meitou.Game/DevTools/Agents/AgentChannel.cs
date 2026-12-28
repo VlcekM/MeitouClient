@@ -993,6 +993,13 @@ sealed class AgentChannel(GameHost host)
             return;
         }
 
+        if (args[0] is "hub" or "titles" && host.Player.Viewer.Projects is { } projects)
+        {
+            new Multiplayer.ProjectMenu(host.Player, projects).Open("/" + args[0]);
+            PrintData(con, JsonSerializer.Serialize(projects));
+            return;
+        }
+
         string[] parts = args[0].Split(':', 2);
         if (!parts[0].Equals("settings", StringComparison.OrdinalIgnoreCase))
         {

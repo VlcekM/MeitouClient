@@ -141,6 +141,7 @@ public static class SaveLoader
         var bySource = new Dictionary<SaveCharacter, CharacterId>();
         var assembly = new CharacterAssembly(data);
         LoadTowns(world, save, data, context);
+        world.Projects.RestoreDistrict(world, data);
         TownTwins.Make(world, data);   // the twins the save does not hold, and the radius of those it does
         LoadPlatoons(world, save, data, options, loaded, playerIndex, races, parts, bySource, assembly, context);
         ChristmasOutfitSave.Restore(world, bySource);
@@ -1023,10 +1024,11 @@ public static class SaveLoader
     }
 
     /// <summary>
-    /// Whether a saved platoon is a town's resident: it names a BUILDING as its <c>homebuilding</c>.
+    /// Whether a saved platoon is a town's resident: it names a BUILDING as its <c>homebuilding</c> or a project home.
     /// </summary>
     static bool IsResident(SavePlatoon platoon) =>
-        Hand.Read(platoon.Record, "homebuilding") is { IsNull: false, Type: (int)FcsRecordType.Building };
+        platoon.Record.Strings.ContainsKey(SavedPlatoon.ProjectHomeKey)
+        || Hand.Read(platoon.Record, "homebuilding") is { IsNull: false, Type: (int)FcsRecordType.Building };
 
     /// <summary>
     /// The placed town site the platoon's <c>hometown</c> handle names; -1 when it names none.

@@ -1943,6 +1943,7 @@ public static partial class SaveCapture
         if (hand is null && !p.MovedOut && !lostToMod && !world.Fixtures.IsEmptied(old.Key)) return;
 
         var oldHand = Hand.Read(record, "homebuilding");
+        record.Strings.Remove(SavedPlatoon.ProjectHomeKey);
         (hand ?? Hand.Null).Write(record, "homebuilding");
         WriteOwned(record, oldHand, hand);
         if (hand is null && (p.MovedOut || !lostToMod)) record.Bools["persistent"] = false;
@@ -1964,6 +1965,7 @@ public static partial class SaveCapture
         record.Bools[SavedPlatoon.BaseTownKey] = true;
         if (game.Towns.FirstOrDefault(t => !t.IsNest && t.Instance == host.InstanceId) is { Handle.IsNull: false } town)
             town.Handle.Write(record, "hometown");
+        record.Strings.Remove(SavedPlatoon.ProjectHomeKey);
         Hand.Null.Write(record, "homebuilding");
 
         // In the world, its members are written where they stand.
@@ -2649,7 +2651,10 @@ public static partial class SaveCapture
             // Its town and home building by handle, as the original names them (docs/formats/save.md "NPC platoons").
             if (_townHands.TryGetValue(site.InstanceId, out var townHand)) townHand.Write(record, "hometown");
             if (homeBuilding is { } home && HomeHandle(_game, home) is { } homeHand) homeHand.Write(record, "homebuilding");
-            if (homeBuilding is not null) NameResidents(record, homeBuilding, templateId);
+            if (homeBuilding is null) return;
+
+            if (Progression.HubDistrict.IsPublic(homeBuilding)) record.Strings[SavedPlatoon.ProjectHomeKey] = homeBuilding.Key;
+            NameResidents(record, homeBuilding, templateId);
         }
 
         /// <summary>
@@ -2866,11 +2871,19 @@ public static partial class SaveCapture
         {
             if (!buildings.TryGetValue(b, out var state))
             {
-                if (levels is null || !world.Fixtures.HasContents(b) && !world.HomeRefill.Runs(b)) continue;
+                if (!world.Fixtures.HasContents(b) && !world.HomeRefill.Runs(b)) continue;
 
-                placements ??= levels.Buildings().GroupBy(p => p.Key, StringComparer.Ordinal).ToDictionary(g => g.Key, g => g.First(),
-                    StringComparer.Ordinal);
-                if (!placements.TryGetValue(b, out var placement) || AddPlacedState(game, placement, levels) is not { } added) continue;
+                // Civic shops have no level entry. Their live placement owns the same container state as a level shop.
+                var building = world.Fixtures.PropertyBuilding(b);
+                if (building is null || !Progression.HubDistrict.IsPublic(building) || building.Resolved?.Placement is not { } placement)
+                {
+                    if (levels is null) continue;
+                    placements ??= levels.Buildings().GroupBy(p => p.Key, StringComparer.Ordinal)
+                        .ToDictionary(g => g.Key, g => g.First(), StringComparer.Ordinal);
+                    if (!placements.TryGetValue(b, out placement)) continue;
+                }
+
+                if (AddPlacedState(game, placement, levels) is not { } added) continue;
 
                 buildings[b] = state = added;
             }

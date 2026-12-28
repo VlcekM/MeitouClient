@@ -52,7 +52,7 @@ sealed class TownBuildingContents
     /// from a named layout the data has (none named, or one the data lacks, loads nothing); a ruin holds none, as destroying it clears them
     /// (docs/game/buildings-production.md "Ruined by residents").
     /// </summary>
-    public static TownBuildingContents Lay(GameDatabase db, BuildingLayouts layouts, ResolvedBuilding resolved, GameRecord state,
+    public static TownBuildingContents Lay(GameDatabase db, BuildingLayouts layouts, ResolvedBuilding resolved, GameRecord? state,
         Dictionary<string, bool> beds, Dictionary<string, GameRecord?> functions)
     {
         var c = new TownBuildingContents();

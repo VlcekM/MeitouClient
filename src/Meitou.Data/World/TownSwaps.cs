@@ -68,6 +68,23 @@ public sealed class TownSwaps(GameDatabase db, WorldLevelData levels, BuildingLa
     sealed record BuilderCache(int Revision, TownBuildingBuilder Builder, Dictionary<string, Dictionary<string, TownBuilding>> Skipped);
 
     /// <summary>
+    /// Ground beneath a town extension, from the same terrain source as the level buildings.
+    /// </summary>
+    public float GroundAt(float x, float z) => terrainHeight(x, z);
+
+    /// <summary>
+    /// Resolve a new placement with the town's layout and fixture readers. Do not assign it to a different town.
+    /// </summary>
+    public TownBuilding? Addition(string town, BuildingPlacement placement)
+    {
+        lock (_gate)
+        {
+            var made = Made().Builder.Build(placement);
+            return made?.Town == town ? made.Value.Building : null;
+        }
+    }
+
+    /// <summary>
     /// Makes ready what the first swap needs, for a worker of the boot: made by that swap, it would hold up its tick.
     /// </summary>
     public void Warm()

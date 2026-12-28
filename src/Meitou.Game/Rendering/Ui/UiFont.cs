@@ -434,6 +434,7 @@ internal sealed unsafe class UiFont : IDisposable
         // join or restyle its emoji have no glyph.
         if (codePoint < 0x20 || !_faithful && codePoint is >= 0x200B and <= 0x200F or 0xFEFF or >= 0xFE00 and <= 0xFE0F) return default;
         if (UiEmoji.IsSequencePart(codePoint)) return default;
+        if ((uint)(codePoint - BadgeGlyphs.First) < Simulation.Progression.ChatBadge.Distinguished) return Badge(codePoint);
         uint index;
         lock (FreeTypeFace.Gate) index = Index(codePoint);
         if (index != 0) return ForIndex(index, phase);
@@ -452,6 +453,22 @@ internal sealed unsafe class UiFont : IDisposable
         }
 
         return ForIndex(Substitute(), phase);
+    }
+
+    /// <summary>
+    /// Rented chat emblems use the same coverage atlas, baseline and tint as the neighboring name on both graphics backends.
+    /// </summary>
+    Glyph Badge(int codePoint)
+    {
+        int size = Math.Clamp((int)MathF.Round(LineHeight), 1, 64);
+        if (!Pack(_coverage, size, size, out int x, out int y)) return default;
+
+        Span<byte> pixels = stackalloc byte[size * size];
+        BadgeGlyphs.Rasterize(codePoint, size, pixels);
+        _coverage.Write(x, y, size, size, pixels);
+
+        float offset = MathF.Round((LineHeight - size) / 2 - Baseline);
+        return new Glyph(size + 1, 0, offset, size, size, (ushort)x, (ushort)y, (ushort)size, (ushort)size);
     }
 
     /// <summary>

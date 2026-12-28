@@ -30,6 +30,11 @@ sealed record ChatEntry(ChatChannel? Channel, string Sender, string SenderTag, s
     public bool PlainAdminName { get; init; }
 
     /// <summary>
+    /// Server-selected badge in the low three bits and palette index above.
+    /// </summary>
+    public byte BadgeStyle { get; init; }
+
+    /// <summary>
     /// Whether the sender carried a Meitou-grade weapon when they said it (<see cref="ChatLine.HasMeitou"/>).
     /// </summary>
     public bool HasMeitou { get; init; }
@@ -183,6 +188,11 @@ sealed class ChatLog(Action<string> announce)
     bool _guided;
 
     /// <summary>
+    /// Admin title syntax in help and rejected requests.
+    /// </summary>
+    internal static string TitleUsage => Loc.Tr("/granttitle or /revoketitle <veteran|distinguished-veteran> <player>");
+
+    /// <summary>
     /// The serial of the last server answer looked at by <see cref="TakeQuickAnswer"/>.
     /// </summary>
     int _shownAnswer;
@@ -255,7 +265,17 @@ sealed class ChatLog(Action<string> announce)
         _shownAnswer = reply.Serial;
         if (reply.Result == HostResult.Soon) return;
 
-        if (reply.Kind == HostRequestKind.Save)
+        if (reply.Kind is HostRequestKind.GrantTitle or HostRequestKind.RevokeTitle)
+        {
+            Notice(reply.Result switch
+            {
+                HostResult.Ok => Loc.Tr("Title updated."),
+                HostResult.NoSuchPlayer => Loc.Tr("That player is not connected."),
+                HostResult.NotAdmin => Loc.Tr("Only the server's host and its admins can do this."),
+                _ => TitleUsage,
+            });
+        }
+        else if (reply.Kind == HostRequestKind.Save)
         {
             if (_askedSave == 0) return;
 
@@ -481,6 +501,7 @@ sealed class ChatLog(Action<string> announce)
         return new ChatEntry(line.Channel, sender, line.SenderTag, text, Stopwatch.GetTimestamp())
         {
             IsAdmin = line.IsAdmin,
+            BadgeStyle = line.BadgeStyle,
             PlainAdminName = line.PlainAdminName,
             HasMeitou = line.HasMeitou,
             IsServer = server,

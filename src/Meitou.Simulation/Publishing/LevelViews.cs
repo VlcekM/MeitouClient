@@ -24,7 +24,13 @@ public sealed record LevelBuildingState(string Key, int Site, int Owner, bool De
 /// <param name="Name">The town's name (its replacement's when it has one).</param>
 /// <param name="Position">Where the town is.</param>
 /// <param name="Secret">The town is <c>secret</c>: its owner is not shown before it is explored.</param>
-public readonly record struct SiteView(string Id, string Name, System.Numerics.Vector3 Position, bool Secret);
+public readonly record struct SiteView(string Id, string Name, System.Numerics.Vector3 Position, bool Secret)
+{
+    /// <summary>
+    /// Live multiplier for the build exclusion radius, including funded town extensions.
+    /// </summary>
+    public float RadiusMultiplier { get; init; }
+}
 
 /// <summary>
 /// The level buildings' state of a world as its publish shows it: made again when what it is made from changes (the towns' building lists, the
@@ -71,7 +77,10 @@ internal sealed class LevelViews(World world)
 
         _made = made;
         Revision++;
-        _sites = [.. data.Sites.Select(static s => new SiteView(s.Town.Id, s.Town.Name, s.Position, s.Town.IsSecret))];
+        _sites = [.. data.Sites.Select(static s => new SiteView(s.Town.Id, s.Town.Name, s.Position, s.Town.IsSecret)
+        {
+            RadiusMultiplier = s.Town.TownRadiusMult,
+        })];
         return _states = Make(data);
     }
 

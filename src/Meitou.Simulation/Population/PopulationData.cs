@@ -316,6 +316,11 @@ public sealed record TownSite(int Index, TownData Record, Vector3 Position, Zone
     public TownData Town { get; private set; } = Record;
 
     /// <summary>
+    /// Set a project's absolute radius multiplier from the original record. Reused population data must start the next world at the original size.
+    /// </summary>
+    internal void SetRadiusMultiplier(float multiplier) => Town = Town with { TownRadiusMult = multiplier };
+
+    /// <summary>
     /// The <c>override town</c> that took the town's place (docs/game/factions-squads-towns.md "Town overrides"; saved as <c>replacementTown</c>);
     /// null: none.
     /// </summary>
@@ -875,7 +880,8 @@ public sealed class PopulationData
     {
         foreach (var s in Sites)
         {
-            if (s.Replacement is not null || s.UnknownReplacement is not null) SetReplacement(s.Index, null);
+            if (s.Replacement is not null || s.UnknownReplacement is not null || s.Town.TownRadiusMult != s.Record.TownRadiusMult)
+                SetReplacement(s.Index, null);
         }
 
         Guests.Clear();
@@ -967,6 +973,15 @@ public sealed class PopulationData
             if (!targets.TryGetValue(zone, out var ofZone)) targets[zone] = ofZone = new(StringComparer.Ordinal);
             return ofZone;
         }
+    }
+
+    /// <summary>
+    /// Refresh the published town limits even if all the building plots were blocked.
+    /// </summary>
+    internal void ResizeTown(TownSite site, float multiplier)
+    {
+        site.SetRadiusMultiplier(multiplier);
+        Interlocked.Increment(ref _buildingsRevision);
     }
 
     /// <summary>

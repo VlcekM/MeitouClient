@@ -258,6 +258,11 @@ sealed class TooltipRuntime(PlayerInterface player)
         {
             var c = controls[i];
 
+            // Chat text deliberately passes clicks through (NeedMouse=false). Only its painted name runs respond to hover.
+            if (c.Name == Multiplayer.FaithfulChatPanel.LinesBox && c.Bounds.Contains(player.Mouse.X, player.Mouse.Y)
+                && c.Clip?.Contains(player.Mouse.X, player.Mouse.Y) != false && player.ChatPanel.NameTip(c) is { } tip)
+                return c with { Properties = Merged(c.Properties, UiTooltips.TextProperties(tip)) };
+
             if (CarriesTooltip(c) && MyGuiPresentation.Under(c, player.Mouse.X, player.Mouse.Y)) return c;
         }
 

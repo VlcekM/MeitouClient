@@ -272,6 +272,16 @@ public enum HostRequestKind : byte
     /// the new settings (<see cref="ServerMessage.WorldSettings"/>).
     /// </summary>
     WorldSettings = 16,
+
+    /// <summary>
+    /// Add a permanent cosmetic award. The text is the title key and a player name or identity.
+    /// </summary>
+    GrantTitle = 17,
+
+    /// <summary>
+    /// Remove one award with the same arguments as GrantTitle.
+    /// </summary>
+    RevokeTitle = 18,
 }
 
 /// <summary>
@@ -759,6 +769,11 @@ public sealed record ChatLine(ChatChannel Channel, string Sender, string SenderT
     public bool PlainAdminName { get; init; }
 
     /// <summary>
+    /// Server-selected badge in the low three bits and palette index above.
+    /// </summary>
+    public byte BadgeStyle { get; init; }
+
+    /// <summary>
     /// Whether the sender had a Meitou-grade weapon in any of their characters' inventories when the hub delivered the line (when the server's
     /// Meitou chat highlight is on); the chat shows the name in yellow with a tooltip explaining why.
     /// </summary>
@@ -1062,8 +1077,11 @@ public static class HubProtocol
     /// Version 150 sends <see cref="CharacterSnapshot.JobsStuck"/>, <see cref="CharacterSnapshot.HeldFloor"/> and
     /// <see cref="WorldSnapshot.TownBuildingConditions"/>, which had no bucket and so never reached a client.
     /// Version 151 adds <see cref="CharacterSnapshot.BedPosition"/>.
+    /// Version 152 adds the Clans progression seat view, command 309 and one server-selected chat style byte.
+    /// Version 153 adds permanent title awards, two moderation requests and a third badge ID bit.
+    /// Version 154 sends the active town radius multiplier in each published site.
     /// </summary>
-    public const int Version = 151;
+    public const int Version = 154;
 
     /// <summary>
     /// Refusal reason when the server has reached <see cref="Hub.HubSettings.MaxPlayers"/>.
@@ -1536,6 +1554,7 @@ public static class HubProtocol
         writer.WriteString(line.Text);
         int flags = (line.IsAdmin ? 1 : 0) | (line.HasMeitou ? 2 : 0) | (line.IsAnnouncement ? 4 : 0) | (line.MayTranslate ? 8 : 0);
         writer.WriteByte((byte)(flags | (line.PlainAdminName ? 16 : 0)));
+        writer.WriteByte(line.BadgeStyle);
         writer.WriteCharacterId(line.Speaker);
         if (line.Channel == ChatChannel.Custom)
         {
@@ -1563,6 +1582,7 @@ public static class HubProtocol
         {
             IsAdmin = (flags & 1) != 0,
             PlainAdminName = (flags & 16) != 0,
+            BadgeStyle = reader.ReadByte(),
             HasMeitou = (flags & 2) != 0,
             IsAnnouncement = (flags & 4) != 0,
             MayTranslate = (flags & 8) != 0,

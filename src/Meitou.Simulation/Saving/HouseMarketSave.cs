@@ -44,6 +44,7 @@ public static class HouseMarketSave
         game.InnLeases.Clear();
         game.InnLeases.AddRange(innLeases);
         game.ShopCounters.Clear();
+        game.ClanProjects = world.Projects.Capture();
         game.ShopCounters.AddRange(world.Players.Exchange.Snapshot(world, data));
         game.PropertyUpkeep = world.Players.Upkeep.Snapshot(world, data);
     }
@@ -62,6 +63,7 @@ public static class HouseMarketSave
         world.Players.Reclaims.Restore(data, game.HouseDeeds, game.HouseReclaims);
         world.Players.Leases.Restore(data, game.HouseLeases);
         world.Players.InnRentals.Restore(data, game.InnRates, game.InnLinks, game.InnLeases);
+        world.Projects.Load(game.ClanProjects);
         world.Players.Exchange.Restore(world, data, game.ShopCounters);
         world.Players.Upkeep.Restore(world, data, game.PropertyUpkeep);
         if (game.HouseListings.Count == 0) return;

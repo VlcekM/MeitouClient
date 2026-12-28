@@ -548,7 +548,7 @@ sealed class CharacterTrading(DialogueSystem system, PopulationData data)
     /// relations toward the player's faction: the slaver's +4, the sold one's own -4; it obeys the slaver's squad (job 187) and is chained
     /// (<see cref="Chain"/>).
     /// </summary>
-    void Sell(World world, CharacterCold c, CharacterCold slaver, CharacterId customer)
+    internal void Sell(World world, CharacterCold c, CharacterCold slaver, CharacterId customer)
     {
         Locks.FixtureRegistry.Enslave(world, c, slaver.Faction, slaver.SquadId);
         Chain(c);

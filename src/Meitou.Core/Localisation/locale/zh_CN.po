@@ -17704,3 +17704,81 @@ msgstr "其他派系始终能看到你的装备。两项均关闭时，他们会
 
 msgid "Blueprints and maps are read where they lie and stay there for the next faction."
 msgstr "蓝图和地图可在原地阅读并留在原处供下一个派系使用。"
+
+msgid "/hub opens the restoration board."
+msgstr "/hub 打开重建公告板。"
+
+msgid "/titles opens chat badges."
+msgstr "/titles 打开聊天徽章。"
+
+msgid "Select a carrier in The Hub. Only leaders can spend clan funds."
+msgstr "在枢纽城选择搬运者。只有首领可以动用氏族资金。"
+
+msgid "{1} clans"
+msgstr "{1} 个氏族"
+
+msgid "Donate up to {1} × {2}?"
+msgstr "最多捐献 {1} × {2}？"
+
+msgid "Inquisitor"
+msgstr "审判官"
+
+msgid "Noble"
+msgstr "贵族"
+
+msgid "Unbroken"
+msgstr "不屈者"
+
+msgid "Name color"
+msgstr "名字颜色"
+
+msgid "Hide badge"
+msgstr "隐藏徽章"
+
+msgid "Daily renewal"
+msgstr "每日续租"
+
+msgid "Survive a victorious defense of your outpost."
+msgstr "成功守卫自己的前哨站并活下来。"
+
+msgid "Holy Nation +50. No Skeletons or fitted prosthetics in the clan."
+msgstr "圣国关系达到 +50。氏族中不能有骨人或装配义肢的成员。"
+
+msgid "Give {1} to the Slave Traders for free? Bring another recruit and stand near a slave trader."
+msgstr "将 {1} 无偿交给奴隶商人？请带上另一名新兵，站在奴隶商人附近。"
+
+msgid "The Hub has reached tier {1}."
+msgstr "枢纽城已升至 {1} 级。"
+
+msgid "The Hub received {1} × {2}."
+msgstr "枢纽城收到 {1} × {2}。"
+
+msgid "Tier {1} · {2} guards · {3} homes · {4} merchants"
+msgstr "第 {1} 级 · {2} 名守卫 · {3} 栋房屋 · {4} 名商人"
+
+msgid "Veteran"
+msgstr "老兵"
+
+msgid "Distinguished Veteran"
+msgstr "功勋老兵"
+
+msgid "Awarded by a server admin."
+msgstr "由服务器管理员授予。"
+
+msgid "Rented faction title."
+msgstr "租用的阵营头衔。"
+
+msgid "This title sets the name color."
+msgstr "此头衔决定了名字的颜色。"
+
+msgid "The player chose this name color."
+msgstr "此名字颜色由玩家自行选择。"
+
+msgid "Title updated."
+msgstr "头衔已更新。"
+
+msgid "A new title is available in /titles."
+msgstr "可在 /titles 中选择新头衔。"
+
+msgid "/granttitle or /revoketitle <veteran|distinguished-veteran> <player>"
+msgstr "/granttitle 或 /revoketitle <veteran|distinguished-veteran> <玩家>"

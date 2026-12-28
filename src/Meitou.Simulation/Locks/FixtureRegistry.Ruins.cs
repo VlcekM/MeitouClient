@@ -534,6 +534,19 @@ public sealed partial class FixtureRegistry
     }
 
     /// <summary>
+    /// Add furnished municipal buildings through the same overlay that registers town swaps and publishes them to clients and navigation.
+    /// </summary>
+    internal void ExtendTown(World world, PopulationData data, int site, List<TownBuilding> buildings, Predicate<TownBuilding> retire)
+    {
+        if (buildings.Count == 0) return;
+
+        var was = data.StockOf(site);
+        var now = was with { Standing = [.. was.Standing.Where(b => !retire(b)), .. buildings] };
+        TakeStock(world, data, site, was, now, static _ => false);
+        if (IsRegistered(site)) Bind(world);
+    }
+
+    /// <summary>
     /// Town <paramref name="site"/>'s buildings after a swap: the changed ones listed for the host (<see cref="Ruins"/>) and, in a registered town,
     /// registered anew; <paramref name="drop"/> says whether a saved state goes with the old building. Their keys.
     /// </summary>
