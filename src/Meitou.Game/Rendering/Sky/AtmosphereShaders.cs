@@ -989,7 +989,13 @@ static class AtmosphereShaders
             #endif
             #if defined(OBJ_PBR_MASKS) || defined(CHAR_PBR_MASKS)
             envDiffuse *= atmoAo;
+            #ifdef GI_IN_SHADER
             specularOcclusion *= atmoAo;
+            #else
+            // When SSR runs (GI_BITS & 2), SsrShaders.Apply subtracts 1.0 * sky assuming un-attenuated sky in the base pass; multiplying here
+            // would double-subtract into negative specular in occluded crevices.
+            if ((GI_BITS & 2) == 0) specularOcclusion *= atmoAo;
+            #endif
             #endif
             // A code mod's post pass reads the surfaces' normals (uGiParams.z bit 32, docs/modding.md "Post passes"): a fragment that stored none
             // above (no resolve, no reflections, or one that reads the probes itself) stores its own, and nothing else.
@@ -1000,11 +1006,19 @@ static class AtmosphereShaders
                 float nv = clamp(dot(v, n), 0.0, 1.0);
                 vec3 dominant = mix(n, reflect(-v, n), gloss * (sqrt(gloss) + roughness));
                 envSpecular = kenshiEnvBrdf(gloss, nv, specColour) * atmoSkyReflection(dominant, gloss, am.rgb, env, atmoPuddle, world) * specularOcclusion;
-                #if defined(CHAR_PBR_MASKS) && defined(GI_IN_SHADER) && !defined(LIGHTING_NO_PROBES)
-                if (useGi && atmoMetalness > 0.0)
+                #if (defined(CHAR_PBR_MASKS) || defined(OBJ_PBR_MASKS)) && !defined(LIGHTING_NO_PROBES)
+                if (useGi && atmoMetalness > 0.0
+                #ifndef GI_IN_SHADER
+                    && (GI_BITS & 2) == 0
+                #endif
+                )
                 {
                     float roughMetal = atmoMetalness * (1.0 - smoothstep(0.25, 0.65, gloss));
-                    vec3 giSpec = kenshiEnvBrdf(gloss, nv, specColour) * (envDiffuse / max(fresnelDiffuse, 0.04));
+                    vec3 giIrr = envDiffuse;
+                    #ifndef GI_IN_SHADER
+                    if ((GI_BITS & 1) != 0) giIrr *= specularOcclusion;
+                    #endif
+                    vec3 giSpec = kenshiEnvBrdf(gloss, nv, specColour) * (giIrr / max(fresnelDiffuse, 0.04));
                     envSpecular = mix(envSpecular, max(envSpecular, giSpec), roughMetal);
                 }
                 #endif

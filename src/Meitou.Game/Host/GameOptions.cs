@@ -931,11 +931,23 @@ sealed class GameOptions
     /// </summary>
     public string? StudioNormal;
     /// <summary>
-    /// <c>--studio-mask &lt;path&gt;</c>: external 4-channel PBR mask texture (R metal, G emissive, B wildcard, A AO) for the asset inspector.
+    /// <c>--studio-mask &lt;path&gt;</c>: external PBR mask texture (MEWA, ORM or RMA according to <see cref="StudioLayout"/>) for the asset inspector.
     /// </summary>
     public string? StudioMask;
     /// <summary>
-    /// <c>--studio-compare</c>: places the studio asset side-by-side (left Vanilla, right PBR Mask).
+    /// <c>--studio-orm &lt;path&gt;</c>: external standard ORM texture (R AO, G roughness, B metallic) for the asset inspector (implies layout <c>orm</c>).
+    /// </summary>
+    public string? StudioOrm;
+    /// <summary>
+    /// <c>--studio-emissive &lt;path&gt;</c>: external RGB emissive texture for the asset inspector.
+    /// </summary>
+    public string? StudioEmissive;
+    /// <summary>
+    /// <c>--studio-layout &lt;orm|mewa|rma&gt;</c>: explicit PBR channel packing for the asset inspector.
+    /// </summary>
+    public string? StudioLayout;
+    /// <summary>
+    /// <c>--studio-compare</c>: places the studio asset side-by-side (left Vanilla, right PBR).
     /// </summary>
     public bool StudioCompare;
     /// <summary>
@@ -2681,6 +2693,16 @@ sealed class GameOptions
                 break;
             case "--studio-mask":
                 g.StudioMask = Next();
+                break;
+            case "--studio-orm":
+                g.StudioOrm = Next();
+                g.StudioLayout ??= "orm";
+                break;
+            case "--studio-emissive":
+                g.StudioEmissive = Next();
+                break;
+            case "--studio-layout":
+                g.StudioLayout = Next();
                 break;
             case "--studio-compare":
                 g.StudioCompare = true;

@@ -1386,6 +1386,16 @@ sealed class ObjectPartMaterial(SurfaceMaterial? material, WorldTexture? diffuse
     public uint Metal2 => MetalMap2?.Key ?? 0;
 
     /// <summary>
+    /// Optional separate RGB emissive map (<c>*_emissive</c> sidecar or explicit override).
+    /// </summary>
+    public WorldTexture? EmissiveMap { get; init; }
+
+    /// <summary>
+    /// The RGB emissive map's key (0: none, or not resident yet).
+    /// </summary>
+    public uint EmissiveTex => EmissiveMap?.Key ?? 0;
+
+    /// <summary>
     /// The diffuse map's key (0: none, or not resident yet).
     /// </summary>
     public uint Diffuse => diffuse?.Key ?? 0;
@@ -1440,6 +1450,7 @@ sealed class ObjectPartMaterial(SurfaceMaterial? material, WorldTexture? diffuse
         normal2?.Offer(need);
         MetalMap?.Offer(need);
         MetalMap2?.Offer(need);
+        EmissiveMap?.Offer(need);
     }
 
     /// <summary>
@@ -1454,6 +1465,7 @@ sealed class ObjectPartMaterial(SurfaceMaterial? material, WorldTexture? diffuse
         normal2?.OfferNow(need);
         MetalMap?.OfferNow(need);
         MetalMap2?.OfferNow(need);
+        EmissiveMap?.OfferNow(need);
     }
 
     /// <summary>
@@ -1461,7 +1473,7 @@ sealed class ObjectPartMaterial(SurfaceMaterial? material, WorldTexture? diffuse
     /// </summary>
     public bool TexturesSettled =>
         WorldTexture.Settled(diffuse) && WorldTexture.Settled(normal) && WorldTexture.Settled(diffuse2) && WorldTexture.Settled(normal2)
-        && WorldTexture.Settled(MetalMap) && WorldTexture.Settled(MetalMap2);
+        && WorldTexture.Settled(MetalMap) && WorldTexture.Settled(MetalMap2) && WorldTexture.Settled(EmissiveMap);
 }
 
 /// <summary>
@@ -1495,6 +1507,6 @@ sealed class ObjectMaterialSet(ObjectPartMaterial[] parts)
     /// </summary>
     public void Touch()
     {
-        foreach (var p in parts) _ = (p.Diffuse, p.Normal, p.Diffuse2, p.Normal2, p.Metal, p.Metal2);
+        foreach (var p in parts) _ = (p.Diffuse, p.Normal, p.Diffuse2, p.Normal2, p.Metal, p.Metal2, p.EmissiveTex);
     }
 }

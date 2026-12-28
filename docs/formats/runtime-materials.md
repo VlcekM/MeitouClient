@@ -102,29 +102,33 @@ collection and one entry is picked by val0 weight. Meitou: `WorldObjectLayout.Fa
 | Farm plants | FUN_1400e70a0 | `FarmPlants` | 0, plus shared parameters `FarmParams<n>` (`plantData`); the template's own fragment program stays (flags 0 replace nothing): `Object_DoubleSided_Coloured_FP`, TRANSPARENCY and COLOURING (DX11 `DOUBLESIDED2`, which `objects.hlsl` never tests; GLSL `DOUBLESIDED`), so any `material type` is cut out and two-sided; `threshold` is still set from `alpha threshold` (**Verified**, `foliage.material`, `objects.program`, FUN_140841a50) |
 | Inventory icons (render to texture) | FUN_140846060 | `RTTIcons_Base`, `RTTIcons_Coloured` (mesh with vertex colours) or `RTTIcons_DXT5N` (one item kind, 0x11) | 0x10 if ItemShader is DOUBLE_SIDED |
 
-### Opt-in 4-channel PBR masks
+### Unified PBR materials (ORM sidecars and packed FCS masks)
 
-Meitou supports an opt-in 3-texture metallic-gloss PBR layout (`PbrMaterialMode`) without altering vanilla Kenshi materials or vanilla shader
-SPIR-V budgets. Enabled via:
+Meitou supports both zero-config standard PBR sidecar textures and opt-in packed FCS masks through one canonical PBR lighting path
+(`PbrMaterialMode`) without altering vanilla Kenshi materials or vanilla shader SPIR-V budgets.
 
-- Per-mod manifest `meitou.materials.json` beside the mod's `.mod` file: `{ "pbrMasks": "mod" | "all", "emissiveMult": 4.8 }` (`"mod"` or
-  `true` opts in records defined/modified by that mod; `"all"` opts in all loaded materials for total-conversion overhauls).
-- Per-record FCS fields `pbr mask` (bool/int) and `emissive mult` (float, default `4.8`) on `MATERIAL_SPEC`, `MATERIAL_SPECS_CLOTHING`,
-  `MATERIAL_SPECS_WEAPON`, `MAP_FEATURES`, `FOLIAGE_MESH`, `ARMOUR` or `RACE` ([FCS fields](fcs-mod.md#fields-meitou-adds)).
-- Global session flag `--pbr-masks`.
+1. **Zero-config standard PBR sidecars (`*_orm` + optional `*_emissive`):**
+   - For any diffuse `<stem>.<ext>` (falling back to stripping `_diffuse`, `_basecolor`, `_albedo`, `_diff`, `_dif` or `_d`), Meitou checks
+     `AssetLocator.Configured` in memory for `<stem>_orm.{dds,png,tga}` (requiring `sidecarRank >= diffuseRank` so an earlier mod's sidecar never
+     attaches to a later mod's vanilla override).
+   - **ORM (`*_orm`)**: `R` baked AO, `G` roughness (`gloss = (1 - G) * specular mult`), `B` metallic, `A` ignored (safe for BC1/opaque BC7; do not
+     compress ORM as BC4 or BC5).
+   - **Emissive (`*_emissive`, when paired with `*_orm` or an ORM/RMA manifest)**: full RGB emissive (`emissive.rgb * emissiveMult`, default `3.2`).
+   - Vanilla `color map` stays untouched for Kenshi faction dyeing. On character bodies, head UVs (`v ∈ [-1, 0]`) use dedicated head ORM/emissive
+     slots (`SlotHeadOrm`, `SlotHeadEmissive`).
 
-Channel layout:
-
-- **Base (`texture map`)**: `RGB` albedo, `A` gloss (`1 - roughness`; active on worn armour too, multiplied by `specular mult`).
-- **Normal (`normal map`)**: `RGB` tangent-space normal (DirectX on objects/buildings; unswizzled OpenGL green-flipped on PBR armour and character bodies/vests), `A` opacity/cutout.
-- **Mask (`metalness map` / `metalness map 2` on objects and weapons; `color map` bound even undyed on armour, vests and icons; `body_mask` / `head_mask` on characters)**:
-  - `R`: metallic (`[0, 1]`; skips Meitou's heuristic metal estimator on PBR records; rough metallic surfaces below SSR's gloss ramp receive GI irradiance fallback so rough steel indoors/at night never turns black).
-  - `G`: emissive intensity (`baseAlbedo * G * emissiveMult`, gated by lights-on when the material also carries `EMISSIVE`).
-  - `B`: wildcard — armour 2-tone dye (`< 0.5` selects `color1` at `B * 2`, `>= 0.5` selects `color2` at `(B - 0.5) * 2`), vest dye mask, character skin-tone mask, or building height.
-  - `A`: baked ambient occlusion (scales indirect diffuse, GI resolve and IBL specular occlusion; defaults to `1.0` when unbound).
-
-Shader paths are compiled behind `#ifdef OBJ_PBR_MASKS` and `#ifdef CHAR_PBR_MASKS` (scanned once when `GameDatabase` loads, before shader
-precompilation), keeping vanilla SPIR-V instruction and texture-sample counts unchanged.
+2. **Opt-in packed FCS masks (`meitou.materials.json`, FCS fields, or `--pbr-masks`):**
+   - Per-mod manifest `meitou.materials.json` beside a `.mod` file:
+     `{ "scope": "mod" | "all", "layout": "orm" | "rma" | "mewa" | "vanilla", "normalSpace": "directx" | "opengl", "emissiveMult": 4.8 }`
+     (also accepts legacy `"pbrMasks": "mod" | "all" | true` as an alias for `layout: "mewa"`).
+   - Layouts: `orm` (`R` AO, `G` roughness, `B` metallic), `rma` (`R` roughness, `G` metallic, `B` AO), `mewa` (`R` metallic, `G` monochrome
+     emissive × base albedo, `B` wildcard — armour 2-tone dye split at `0.5`, vest dye, character skin-tone mask or building height — `A` baked AO,
+     gloss in `Diffuse.a`).
+   - Per-record FCS fields `pbr layout` (`"orm"` | `"rma"` | `"mewa"` | `"vanilla"`), `pbr mask` (bool/int, alias for `mewa`), `normal space`
+     (`"directx"` | `"opengl"`), and `emissive mult` (float) ([FCS fields](fcs-mod.md#fields-meitou-adds)).
+   - Precedence: per-record FCS > last-loaded active mod manifest > `scope: "all"` / `--pbr-masks` > auto-detected `*_orm` sidecar > vanilla.
+   - All PBR modes skip Meitou's heuristic metal estimator, skip vanilla's `0.7`/`0.8` character darken, keep worn gloss active, and apply rough-metal
+     GI irradiance fallback indoors/at night. `OBJ_PBR_MASKS` and `CHAR_PBR_MASKS` stay undefined when no PBR assets are loaded.
 
 ## Evidence index
 

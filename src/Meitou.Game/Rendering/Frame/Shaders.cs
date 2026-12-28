@@ -686,6 +686,10 @@ static class Shaders
                     uint fbM1 = pc.metalMap & 0xFFFFu, fbM2 = pc.metalMap >> 16u;
                     if (fbM1 > 0u) recordTexSlot(fbM1 - 1u, fbReq);
                     if (uHasDual && fbM2 > 0u) recordTexSlot(fbM2 - 1u, fbReq);
+                    #ifdef OBJ_PBR_MASKS
+                    uint fbEm = uint(pc.fadeMode) >> 16u;
+                    if (fbEm > 0u) recordTexSlot(fbEm - 1u, fbReq);
+                    #endif
                     #endif
                 }
             }

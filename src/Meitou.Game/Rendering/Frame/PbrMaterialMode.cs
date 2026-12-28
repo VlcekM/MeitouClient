@@ -1,15 +1,79 @@
-using System.Globalization;
 using System.Text.Json;
 using Meitou.Content;
 using Meitou.Data;
 using Meitou.Data.Fcs;
+using Meitou.Data.Ogre;
 
 namespace Meitou.Game.Rendering.Frame;
 
 /// <summary>
-/// Opt-in 4-channel PBR mask interpretation for modded materials: <c>R</c> metalness, <c>G</c> emissive, <c>B</c> wildcard (building height,
-/// armour two-tone dye split at 0.5, character skin-tone mask or vest dye), <c>A</c> baked ambient occlusion (default 1 when unbound). Vanilla
-/// records leave this off so original texture channels and SPIR-V shader budgets stay untouched.
+/// PBR channel packing interpreted by Meitou's unified material shaders (<see cref="PbrMaterialMode"/>). Values match the 2-bit GPU shader codes.
+/// </summary>
+public enum PbrLayout : byte
+{
+    /// <summary>
+    /// Standard vanilla Kenshi material channels (diffuse alpha gloss, optional single-channel metalness, R/G dye mask).
+    /// </summary>
+    None = 0,
+
+    /// <summary>
+    /// Standard glTF / Substance / Unreal ORM packing: R = baked AO, G = roughness (gloss = 1 - G), B = metallic, A ignored; optional separate
+    /// RGB emissive map (<c>*_emissive</c>). Vanilla <c>color map</c> stays untouched for faction dyeing.
+    /// </summary>
+    Orm = 1,
+
+    /// <summary>
+    /// Compact 4-channel Kenshi FCS mask packing: R = metallic, G = emissive (monochrome × base albedo), B = wildcard (armour two-tone dye split
+    /// at 0.5, character skin-tone mask, vest dye or building height), A = baked AO; gloss stays in diffuse alpha.
+    /// </summary>
+    Mewa = 2,
+
+    /// <summary>
+    /// Alternate RMA packing: R = roughness, G = metallic, B = baked AO, A ignored (unpacked via 1-instruction swizzle into ORM).
+    /// </summary>
+    Rma = 3,
+}
+
+/// <summary>
+/// Tangent-space normal map green-channel polarity.
+/// </summary>
+public enum NormalSpace : byte
+{
+    /// <summary>
+    /// DirectX green-down convention (vanilla Kenshi default).
+    /// </summary>
+    DirectX = 0,
+
+    /// <summary>
+    /// OpenGL green-up convention (flips tangent-space Y when decoding).
+    /// </summary>
+    OpenGl = 1,
+}
+
+/// <summary>
+/// Resolved PBR configuration for one material record.
+/// </summary>
+public readonly record struct PbrMaterialSpec(
+    PbrLayout Layout,
+    NormalSpace Normals,
+    float EmissiveMult,
+    bool ExplicitVanilla = false)
+{
+    /// <summary>
+    /// Vanilla Kenshi default (no manifest or FCS override; eligible for auto-detected <c>*_orm</c> sidecars).
+    /// </summary>
+    public static readonly PbrMaterialSpec Default = new(PbrLayout.None, NormalSpace.DirectX, PbrMaterialMode.DefaultRgbEmissiveMult);
+
+    /// <summary>
+    /// Whether this material uses a PBR mask layout.
+    /// </summary>
+    public bool IsPbr => Layout != PbrLayout.None;
+}
+
+/// <summary>
+/// Unified PBR material discovery and configuration: supports zero-config standard <c>*_orm</c> + <c>*_emissive</c> sidecars alongside opt-in
+/// packed FCS masks via <c>meitou.materials.json</c>, per-record FCS fields, or <c>--pbr-masks</c>. Vanilla Kenshi leaves all PBR shader paths
+/// compiled out (<see cref="AnyObjectPbr"/> and <see cref="AnyCharacterPbr"/> false) so vanilla SPIR-V budgets stay untouched.
 /// </summary>
 public static class PbrMaterialMode
 {
@@ -17,14 +81,20 @@ public static class PbrMaterialMode
 
     /// <summary>
     /// Optional per-mod material manifest file beside a mod's <c>.mod</c> file:
-    /// <c>{ "pbrMasks": "mod" | "all", "emissiveMult": 4.8 }</c>.
+    /// <c>{ "scope": "mod" | "all", "layout": "orm" | "rma" | "mewa" | "vanilla", "normalSpace": "directx" | "opengl", "emissiveMult": 4.8 }</c>
+    /// (also accepts the legacy <c>"pbrMasks": "mod" | "all" | true</c> alias for <c>layout: "mewa"</c>).
     /// </summary>
     public const string ManifestFile = "meitou.materials.json";
 
     /// <summary>
-    /// Default emissive multiplier applied to a PBR mask's green channel (matches Kindrad's shader config; vanilla <c>EMISSIVE</c> uses 3.2).
+    /// Default emissive multiplier for <see cref="PbrLayout.Mewa"/> monochrome emissive masks (Kindrad config: 4.8).
     /// </summary>
     public const float DefaultEmissiveMult = 4.8f;
+
+    /// <summary>
+    /// Default emissive multiplier for separate RGB <c>*_emissive</c> textures (matches vanilla Kenshi's HDR <c>EMISSIVE</c> scale: 3.2).
+    /// </summary>
+    public const float DefaultRgbEmissiveMult = 3.2f;
 
     /// <summary>
     /// JSON options allowing comments and trailing commas in <see cref="ManifestFile"/>.
@@ -32,17 +102,27 @@ public static class PbrMaterialMode
     static readonly JsonDocumentOptions JsonOptions = new() { CommentHandling = JsonCommentHandling.Skip, AllowTrailingCommas = true };
 
     /// <summary>
-    /// Active mod names whose <see cref="ManifestFile"/> opted their own records (<c>"pbrMasks": "mod"</c> or <c>true</c>) into PBR masks.
+    /// Parsed manifest entry for one mod.
     /// </summary>
-    static readonly HashSet<string> PbrMods = new(StringComparer.Ordinal);
+    readonly record struct ModManifest(PbrLayout Layout, NormalSpace? Normals, float? EmissiveMult, bool ExplicitVanilla);
 
     /// <summary>
-    /// Backing flag for <see cref="AnyObjectPbr"/> (set during database scan or studio setup before world shaders compile).
+    /// Active mod name -> per-mod material manifest (<c>"scope": "mod"</c>).
+    /// </summary>
+    static readonly Dictionary<string, ModManifest> ModManifests = new(StringComparer.Ordinal);
+
+    /// <summary>
+    /// Last-loaded total-conversion manifest (<c>"scope": "all"</c>), if any.
+    /// </summary>
+    static ModManifest? s_globalManifest;
+
+    /// <summary>
+    /// Backing flag for <see cref="AnyObjectPbr"/> (set during startup scan or studio setup before world shaders compile).
     /// </summary>
     static bool s_anyObjectPbr;
 
     /// <summary>
-    /// Backing flag for <see cref="AnyCharacterPbr"/> (set during database scan before character shaders compile).
+    /// Backing flag for <see cref="AnyCharacterPbr"/> (set during startup scan before character shaders compile).
     /// </summary>
     static bool s_anyCharacterPbr;
 
@@ -53,35 +133,19 @@ public static class PbrMaterialMode
     static GameDatabase? s_database;
 
     /// <summary>
-    /// Whether any active mod's <see cref="ManifestFile"/> requested total-conversion PBR mode (<c>"pbrMasks": "all"</c>).
-    /// </summary>
-    static bool s_manifestGlobal;
-
-    /// <summary>
-    /// Global session override (<c>--pbr-masks</c>): treats every loaded material as using the 4-channel PBR mask convention.
+    /// Global session override (<c>--pbr-masks</c>): treats every loaded material as using the 4-channel <see cref="PbrLayout.Mewa"/> mask layout.
     /// </summary>
     public static bool Global { get; set; }
 
     /// <summary>
-    /// Effective emissive multiplier compiled into PBR mask shaders (<c>PBR_EMISSIVE_MULT</c>; defaults to <see cref="DefaultEmissiveMult"/>).
-    /// </summary>
-    public static float EmissiveMult { get; private set; } = DefaultEmissiveMult;
-
-    /// <summary>
     /// Whether any loaded world object, building, map feature, weapon or studio material uses PBR masks (gates <c>#define OBJ_PBR_MASKS</c>).
     /// </summary>
-    internal static bool AnyObjectPbr => Global || s_manifestGlobal || s_anyObjectPbr;
+    internal static bool AnyObjectPbr => Global || (s_globalManifest is { Layout: not PbrLayout.None }) || s_anyObjectPbr;
 
     /// <summary>
     /// Whether any loaded character, worn armour, vest, weapon or icon material uses PBR masks (gates <c>#define CHAR_PBR_MASKS</c>).
     /// </summary>
-    internal static bool AnyCharacterPbr => Global || s_manifestGlobal || s_anyCharacterPbr;
-
-    /// <summary>
-    /// GLSL define line for <c>PBR_EMISSIVE_MULT</c>.
-    /// </summary>
-    internal static string EmissiveMultDefine =>
-        $"#define PBR_EMISSIVE_MULT {EmissiveMult.ToString("0.0####", CultureInfo.InvariantCulture)}\n";
+    internal static bool AnyCharacterPbr => Global || (s_globalManifest is { Layout: not PbrLayout.None }) || s_anyCharacterPbr;
 
     /// <summary>
     /// Marks that object shaders must compile <c>OBJ_PBR_MASKS</c> (used by graphics studio modes before world shaders build).
@@ -89,46 +153,71 @@ public static class PbrMaterialMode
     internal static void MarkObjectPbr() => s_anyObjectPbr = true;
 
     /// <summary>
-    /// Marks that character shaders must compile <c>CHAR_PBR_MASKS</c>.
+    /// Marks that character shaders must compile <c>CHAR_PBR_MASKS</c> (used before character shaders build).
     /// </summary>
     internal static void MarkCharacterPbr() => s_anyCharacterPbr = true;
+
+    /// <summary>
+    /// Default emissive multiplier for <paramref name="layout"/>.
+    /// </summary>
+    public static float DefaultEmissiveFor(PbrLayout layout) => layout == PbrLayout.Mewa ? DefaultEmissiveMult : DefaultRgbEmissiveMult;
+
+    /// <summary>
+    /// Quantizes an emissive multiplier into 8 bits (<c>1/16</c> steps, range <c>0..15.9375</c>) for <c>ObjectPush.Spare</c> bits 24..31.
+    /// </summary>
+    public static uint PackEmissiveMult8(float mult) => (uint)Math.Clamp((int)MathF.Round(mult * 16f), 0, 255);
+
+    /// <summary>
+    /// Quantizes an emissive multiplier into 7 bits (<c>1/8</c> steps, range <c>0..15.875</c>) for <c>CharMaterial.vestCount</c> bits 25..31.
+    /// </summary>
+    public static uint PackEmissiveMult7(float mult) => (uint)Math.Clamp((int)MathF.Round(mult * 8f), 0, 127);
 
     #endregion
 
     #region Discovery and queries
 
     /// <summary>
-    /// Scans active mod <see cref="ManifestFile"/> descriptors and <paramref name="db"/> once at load time (before world or character shader
-    /// compilation) so <see cref="AnyObjectPbr"/> and <see cref="AnyCharacterPbr"/> are known ahead of <see cref="WorldShaderPrecompile"/>.
+    /// Scans active mod <see cref="ManifestFile"/> descriptors, <paramref name="db"/> records, and <c>*_orm</c> sidecars in
+    /// <see cref="GameResources.For"/> once at load time (before world or character shader compilation) so <see cref="AnyObjectPbr"/> and
+    /// <see cref="AnyCharacterPbr"/> are final ahead of <see cref="WorldShaderPrecompile"/>.
     /// </summary>
     public static void Configure(GameInstall? install, GameDatabase? db)
     {
-        PbrMods.Clear();
+        ModManifests.Clear();
+        s_globalManifest = null;
         s_database = db;
-        s_manifestGlobal = false;
         s_anyObjectPbr = false;
         s_anyCharacterPbr = false;
-        EmissiveMult = DefaultEmissiveMult;
 
-        if (install is not null) LoadModManifests(install);
+        if (install is not null)
+        {
+            LoadModManifests(install);
+            if (HasAnyOrmSidecar(GameResources.For(install)))
+            {
+                s_anyObjectPbr = true;
+                s_anyCharacterPbr = true;
+            }
+        }
+
         if (db is null) return;
 
-        if (Global || s_manifestGlobal)
+        if (Global || s_globalManifest is { Layout: not PbrLayout.None })
         {
             s_anyObjectPbr = true;
             s_anyCharacterPbr = true;
             return;
         }
 
+        if (s_anyObjectPbr && s_anyCharacterPbr) return;
+
         foreach (var record in db.Records.Values)
         {
-            if (!IsPbrMask(record)) continue;
+            if (!Resolve(record).IsPbr) continue;
 
             switch (record.Type)
             {
                 case FcsRecordType.MaterialSpec:
                 case FcsRecordType.MapFeatures:
-                case FcsRecordType.FoliageMesh:
                     s_anyObjectPbr = true;
                     break;
                 case FcsRecordType.Race:
@@ -147,28 +236,128 @@ public static class PbrMaterialMode
     }
 
     /// <summary>
-    /// Whether <paramref name="record"/> opts into the 4-channel PBR mask layout (via <see cref="Global"/>, an active mod's
-    /// <see cref="ManifestFile"/>, or an FCS <c>pbr mask</c> field on the record).
+    /// Resolves the PBR configuration for <paramref name="record"/> with precedence: per-record FCS field &gt; last-loaded active mod manifest &gt;
+    /// global (<c>scope: "all"</c> / <c>--pbr-masks</c>) &gt; <see cref="PbrMaterialSpec.Default"/> (eligible for auto-detected <c>*_orm</c>
+    /// sidecars).
     /// </summary>
-    public static bool IsPbrMask(GameRecord? record)
+    public static PbrMaterialSpec Resolve(GameRecord? record)
     {
-        if (Global || s_manifestGlobal) return true;
-        if (record is null) return false;
-        if (record.GetBool("pbr mask") || record.GetInt("pbr mask") != 0) return true;
-        if (PbrMods.Count == 0 || s_database is null) return false;
+        // 1. Per-record FCS fields take highest priority (including explicit opt-out via "pbr layout" = "vanilla").
+        if (record is not null)
+        {
+            if (TryReadFcsLayout(record, out var fcsLayout, out bool fcsVanilla))
+            {
+                NormalSpace normals = TryReadFcsNormalSpace(record) ?? NormalSpace.DirectX;
+                float mult = record.GetFloat("emissive mult", DefaultEmissiveFor(fcsLayout));
+                return new PbrMaterialSpec(fcsLayout, normals, mult, fcsVanilla);
+            }
+        }
 
-        var mods = s_database.ModsOf(record);
-        for (int i = 0; i < mods.Count; i++)
-            if (PbrMods.Contains(mods[i])) return true;
+        // 2. Active mod manifests in reverse load order (last-loaded mod that touched this record wins).
+        if (record is not null && ModManifests.Count > 0 && s_database is not null)
+        {
+            var mods = s_database.ModsOf(record);
+            for (int i = mods.Count - 1; i >= 0; i--)
+            {
+                if (!ModManifests.TryGetValue(mods[i], out var manifest)) continue;
+                float mult = record.GetFloat("emissive mult", manifest.EmissiveMult ?? DefaultEmissiveFor(manifest.Layout));
+                return new PbrMaterialSpec(manifest.Layout, manifest.Normals ?? NormalSpace.DirectX, mult, manifest.ExplicitVanilla);
+            }
+        }
+
+        // 3. Total-conversion manifest ("scope": "all") or CLI --pbr-masks.
+        if (s_globalManifest is { } global)
+        {
+            float mult = record?.GetFloat("emissive mult", global.EmissiveMult ?? DefaultEmissiveFor(global.Layout))
+                ?? global.EmissiveMult ?? DefaultEmissiveFor(global.Layout);
+            return new PbrMaterialSpec(global.Layout, global.Normals ?? NormalSpace.DirectX, mult, global.ExplicitVanilla);
+        }
+
+        if (Global)
+        {
+            float mult = record?.GetFloat("emissive mult", DefaultEmissiveMult) ?? DefaultEmissiveMult;
+            return new PbrMaterialSpec(PbrLayout.Mewa, NormalSpace.DirectX, mult);
+        }
+
+        return PbrMaterialSpec.Default;
+    }
+
+    /// <summary>
+    /// Whether <paramref name="record"/> opts into a PBR mask layout (convenience wrapper around <see cref="Resolve"/>).
+    /// </summary>
+    public static bool IsPbrMask(GameRecord? record) => Resolve(record).IsPbr;
+
+    /// <summary>
+    /// Parses a PBR layout name (<c>"orm"</c>, <c>"rma"</c>, <c>"mewa"</c>, <c>"vanilla"</c>/<c>"none"</c>).
+    /// </summary>
+    public static bool TryParseLayout(string? text, out PbrLayout layout)
+    {
+        layout = PbrLayout.None;
+        if (string.IsNullOrWhiteSpace(text)) return false;
+
+        switch (text.Trim().ToLowerInvariant())
+        {
+            case "orm":
+                layout = PbrLayout.Orm;
+                return true;
+            case "mewa":
+                layout = PbrLayout.Mewa;
+                return true;
+            case "rma":
+                layout = PbrLayout.Rma;
+                return true;
+            case "vanilla":
+            case "none":
+                layout = PbrLayout.None;
+                return true;
+            default:
+                return false;
+        }
+    }
+
+    /// <summary>
+    /// Whether any indexed file in <paramref name="resources"/> is a standard <c>*_orm</c> PBR sidecar texture.
+    /// </summary>
+    static bool HasAnyOrmSidecar(OgreScriptResources resources) =>
+        resources.AnyFile(static name =>
+            name.EndsWith("_orm.dds", StringComparison.OrdinalIgnoreCase)
+            || name.EndsWith("_orm.png", StringComparison.OrdinalIgnoreCase)
+            || name.EndsWith("_orm.tga", StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>
+    /// Reads an explicit per-record FCS PBR layout (<c>pbr layout</c> string or <c>pbr mask</c> bool/int).
+    /// </summary>
+    static bool TryReadFcsLayout(GameRecord record, out PbrLayout layout, out bool explicitVanilla)
+    {
+        layout = PbrLayout.None;
+        explicitVanilla = false;
+        string? layoutStr = record.GetString("pbr layout");
+        if (!string.IsNullOrWhiteSpace(layoutStr) && TryParseLayout(layoutStr, out layout))
+        {
+            explicitVanilla = layout == PbrLayout.None;
+            return true;
+        }
+
+        if (record.GetBool("pbr mask") || record.GetInt("pbr mask") != 0)
+        {
+            layout = PbrLayout.Mewa;
+            return true;
+        }
 
         return false;
     }
 
     /// <summary>
-    /// The emissive multiplier for a PBR-masked <paramref name="record"/> (<c>emissive mult</c> field, or <see cref="EmissiveMult"/>).
+    /// Reads an optional per-record FCS <c>normal space</c> override (<c>"opengl"</c> or <c>"directx"</c>).
     /// </summary>
-    public static float EmissiveMultOf(GameRecord? record) =>
-        record?.GetFloat("emissive mult", EmissiveMult) ?? EmissiveMult;
+    static NormalSpace? TryReadFcsNormalSpace(GameRecord record)
+    {
+        string? text = record.GetString("normal space");
+        if (string.IsNullOrWhiteSpace(text)) return null;
+        if (text.Equals("opengl", StringComparison.OrdinalIgnoreCase)) return NormalSpace.OpenGl;
+        if (text.Equals("directx", StringComparison.OrdinalIgnoreCase)) return NormalSpace.DirectX;
+        return null;
+    }
 
     /// <summary>
     /// Reads <see cref="ManifestFile"/> from each active mod folder in <paramref name="install"/>'s load order.
@@ -202,23 +391,65 @@ public static class PbrMaterialMode
             var root = doc.RootElement;
             if (root.ValueKind != JsonValueKind.Object) return;
 
-            if (root.TryGetProperty("pbrMasks", out var pbr))
+            bool isAll = false;
+            bool hasLayout = false;
+            var layout = PbrLayout.None;
+
+            // Legacy alias: { "pbrMasks": "mod" | "all" | true } -> layout = mewa.
+            if (root.TryGetProperty("pbrMasks", out var legacy))
             {
-                if (pbr.ValueKind == JsonValueKind.True)
-                    PbrMods.Add(modName);
-                else if (pbr.ValueKind == JsonValueKind.String)
+                if (legacy.ValueKind == JsonValueKind.True)
                 {
-                    string mode = pbr.GetString() ?? "";
-                    if (mode.Equals("all", StringComparison.OrdinalIgnoreCase)) s_manifestGlobal = true;
-                    else if (mode.Equals("mod", StringComparison.OrdinalIgnoreCase)) PbrMods.Add(modName);
+                    layout = PbrLayout.Mewa;
+                    hasLayout = true;
+                }
+                else if (legacy.ValueKind == JsonValueKind.String)
+                {
+                    string mode = legacy.GetString() ?? "";
+                    if (mode.Equals("all", StringComparison.OrdinalIgnoreCase))
+                    {
+                        isAll = true;
+                        layout = PbrLayout.Mewa;
+                        hasLayout = true;
+                    }
+                    else if (mode.Equals("mod", StringComparison.OrdinalIgnoreCase))
+                    {
+                        layout = PbrLayout.Mewa;
+                        hasLayout = true;
+                    }
                 }
             }
 
+            if (root.TryGetProperty("scope", out var scope) && scope.ValueKind == JsonValueKind.String)
+                isAll = scope.GetString()?.Equals("all", StringComparison.OrdinalIgnoreCase) ?? false;
+
+            if (root.TryGetProperty("layout", out var layoutProp) && layoutProp.ValueKind == JsonValueKind.String
+                && TryParseLayout(layoutProp.GetString(), out var parsed))
+            {
+                layout = parsed;
+                hasLayout = true;
+            }
+
+            NormalSpace? normals = null;
+            if (root.TryGetProperty("normalSpace", out var normProp) && normProp.ValueKind == JsonValueKind.String)
+            {
+                string ns = normProp.GetString() ?? "";
+                if (ns.Equals("opengl", StringComparison.OrdinalIgnoreCase)) normals = NormalSpace.OpenGl;
+                else if (ns.Equals("directx", StringComparison.OrdinalIgnoreCase)) normals = NormalSpace.DirectX;
+            }
+
+            float? emissiveMult = null;
             if (root.TryGetProperty("emissiveMult", out var mult) && mult.ValueKind == JsonValueKind.Number
                 && mult.TryGetSingle(out float v) && float.IsFinite(v) && v >= 0f)
             {
-                EmissiveMult = v;
+                emissiveMult = v;
             }
+
+            if (!hasLayout && normals is null && emissiveMult is null) return;
+
+            var manifest = new ModManifest(layout, normals, emissiveMult, hasLayout && layout == PbrLayout.None);
+            if (isAll) s_globalManifest = manifest;
+            else ModManifests[modName] = manifest;
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException)
         {

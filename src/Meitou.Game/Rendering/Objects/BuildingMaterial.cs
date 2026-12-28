@@ -23,7 +23,7 @@ static class BuildingMaterial
     {
         int type = spec.GetInt("material type");
         bool alpha = type is 1 or 2;
-        bool pbr = Frame.PbrMaterialMode.IsPbrMask(spec);
+        var pbr = Frame.PbrMaterialMode.Resolve(spec);
         return new SurfaceMaterial
         {
             Description = $"{spec.Type} '{spec.Name}' (building material, " +
@@ -34,8 +34,10 @@ static class BuildingMaterial
             Normal2 = type == 3 ? Tex(spec, "normal map 2") : null,
             Metal = Tex(spec, "metalness map"),
             Metal2 = type == 3 ? Tex(spec, "metalness map 2") : null,
-            PbrMask = pbr,
-            EmissiveMult = pbr ? Frame.PbrMaterialMode.EmissiveMultOf(spec) : 3.2f,
+            PbrLayout = pbr.Layout,
+            ExplicitVanilla = pbr.ExplicitVanilla,
+            OpenGlNormals = pbr.Normals == Frame.NormalSpace.OpenGl,
+            EmissiveMult = pbr.EmissiveMult,
             Alpha = alpha ? AlphaSource.NormalAlpha : AlphaSource.None,
             AlphaThreshold = alpha ? spec.GetInt("alpha threshold", 128) / 255f : 0,
             DoubleSided = type == 2,
@@ -54,15 +56,17 @@ static class BuildingMaterial
     /// </summary>
     public static SurfaceMaterial FromFarmSpec(GameRecord spec)
     {
-        bool pbr = Frame.PbrMaterialMode.IsPbrMask(spec);
+        var pbr = Frame.PbrMaterialMode.Resolve(spec);
         return new SurfaceMaterial
         {
             Description = $"{spec.Type} '{spec.Name}' (farm plants)",
             Diffuse = Tex(spec, "texture map") ?? "white.dds",
             Normal = Tex(spec, "normal map"),
             Metal = Tex(spec, "metalness map"),
-            PbrMask = pbr,
-            EmissiveMult = pbr ? Frame.PbrMaterialMode.EmissiveMultOf(spec) : 3.2f,
+            PbrLayout = pbr.Layout,
+            ExplicitVanilla = pbr.ExplicitVanilla,
+            OpenGlNormals = pbr.Normals == Frame.NormalSpace.OpenGl,
+            EmissiveMult = pbr.EmissiveMult,
             Alpha = AlphaSource.NormalAlpha,
             AlphaThreshold = spec.GetInt("alpha threshold", 128) / 255f,
             DoubleSided = true,

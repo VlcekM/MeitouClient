@@ -97,7 +97,7 @@ static class BuildingLodShaders
         string f = Shaders.MeshFragment;
         f = WithInstanceInputs(f);
         if (PbrMaterialMode.AnyObjectPbr)
-            f = f.Insert(f.IndexOf('\n') + 1, "#define OBJ_PBR_MASKS\n" + PbrMaterialMode.EmissiveMultDefine);
+            f = f.Insert(f.IndexOf('\n') + 1, "#define OBJ_PBR_MASKS\n");
         if (worldOnly) f = f.Insert(f.IndexOf('\n') + 1, "#define OBJ_WORLD_ONLY\n");
         else f = WithStudio(f);
         f = WithDitherAndCut(f, solid, blended);
@@ -343,11 +343,13 @@ static class BuildingLodShaders
         // The viewer's plain lighting is overwritten by the game sky's lighting: compute it only where it is used (the same values).
         f = Literal(f, "uniform sampler2D uNormal;\n",
             "uniform sampler2D uNormal;\nuniform sampler2D uMetal;\nuniform uint uMetalMap;\n"
-            + "#ifdef OBJ_PBR_MASKS\nuniform sampler2D uMetal2;\nuniform uint uMetalMap2;\nuniform bool uPbrMask;\nuniform bool uOpenGlNormals;\n#endif\n");
+            + "#ifdef OBJ_PBR_MASKS\nuniform sampler2D uMetal2;\nuniform uint uMetalMap2;\nuniform sampler2D uEmissiveTex;\n"
+            + "uniform uint uEmissiveMap;\nuniform uint uPbrMode;\nuniform bool uOpenGlNormals;\nuniform float uEmissiveMult;\n#endif\n");
         f = Literal(f, "vec3 tn = decodeNormal(nm);",
             "vec3 tn = decodeNormal(nm);\n                #ifdef OBJ_PBR_MASKS\n                if (uOpenGlNormals) tn.y = -tn.y;\n                #endif");
         f = Literal(f, "if (uFogDistance > 0.0 && uAtmoParams.x > 0.5) colour = kenshiLight(albedo, n, v, glossLit, vWorld);\n", "");
-        // Compute room membership before the weather block so terrain-object blend never creeps onto opened interior floors.
+        // Compute room membership and unpack PBR masks (including ORM/RMA roughness) before the weather block so dust, wetness and terrain-object
+        // blend see true surface roughness and triplanar map features sample via world-space projection.
         f = Literal(f, "float glossLit = gloss * uSpecular;", """
             giInterior = mod(floor(vInterior), 2.0) > 0.5;
             // A wall of the shell of a building whose inside is viewed (the instance's half, WorldObjectRenderer.Emit) that does not face the
@@ -369,6 +371,36 @@ static class BuildingLodShaders
                 atmoStreet = shellFace.y > 0.5 && shell < 0.6 || (abs(shellFace.y) <= 0.5 && dot(shellFace.xz, vToAxis) <= 0.3 * length(vToAxis));
             }
             if (atmoStreet) giInterior = false;
+            #ifdef OBJ_PBR_MASKS
+            float pbrMetal = 0.0;
+            float pbrEmissive = 0.0;
+            float pbrAo = 1.0;
+            bool hasMask1 = uMetalMap != 0u;
+            bool hasMask2 = uHasDual && uMetalMap2 != 0u;
+            if (uPbrMode == 0u)
+            {
+                pbrMetal = hasMask1 ? sampleMap(uMetal, uv, geometricNormal).r : 0.0;
+            }
+            else if (hasMask1 || hasMask2)
+            {
+                vec4 pbrDef = uPbrMode == 2u ? vec4(0.0, 0.0, 0.0, 1.0) : (uPbrMode == 3u ? vec4(1.0 - gloss, 0.0, 1.0, 1.0) : vec4(1.0, 1.0 - gloss, 0.0, 1.0));
+                vec4 rawMask = hasMask1 ? sampleMap(uMetal, uv, geometricNormal) : pbrDef;
+                if (uHasDual) rawMask = mix(rawMask, hasMask2 ? sampleMap(uMetal2, uv, geometricNormal) : pbrDef, blend);
+                if (uPbrMode == 2u)
+                {
+                    pbrMetal = rawMask.r;
+                    pbrEmissive = rawMask.g;
+                    pbrAo = rawMask.a;
+                }
+                else
+                {
+                    vec3 orm = uPbrMode == 3u ? rawMask.brg : rawMask.rgb;
+                    pbrAo = orm.r;
+                    gloss = clamp(1.0 - orm.g, 0.0, 1.0);
+                    pbrMetal = orm.b;
+                }
+            }
+            #endif
             float glossLit = gloss * uSpecular;
             """);
         f = Literal(f, """
@@ -384,16 +416,14 @@ static class BuildingLodShaders
             """, """
             vec3 v = normalize(uEye - vWorld);
             vec3 colour;
-            // The game's metalness map (objects.hlsl), or opt-in 4-channel PBR mask (R metal, G emissive, B height, A baked AO),
+            // The game's metalness map (objects.hlsl), or unified PBR mask (ORM / RMA / MEWA),
             // then the named metal textures (MetalTextures): what has no colour of its own; rust and paint are saturated.
             #ifdef OBJ_PBR_MASKS
-            vec4 pbrMask = uMetalMap != 0u ? texture(uMetal, uv) : vec4(0.0, 0.0, 0.0, 1.0);
-            if (uHasDual && uMetalMap2 != 0u) pbrMask = mix(pbrMask, texture(uMetal2, uv), blend);
-            atmoMetalness = pbrMask.r;
-            atmoAo = uPbrMask ? pbrMask.a : 1.0;
-            bool runMetalHeuristic = (uSurface & 32u) != 0u && !uPbrMask;
+            atmoMetalness = pbrMetal;
+            atmoAo = pbrAo;
+            bool runMetalHeuristic = (uSurface & 32u) != 0u && uPbrMode == 0u;
             #else
-            atmoMetalness = uMetalMap != 0u ? texture(uMetal, uv).r : 0.0;
+            atmoMetalness = uMetalMap != 0u ? sampleMap(uMetal, uv, geometricNormal).r : 0.0;
             bool runMetalHeuristic = (uSurface & 32u) != 0u;
             #endif
             if (runMetalHeuristic)
@@ -439,7 +469,9 @@ static class BuildingLodShaders
         // WorldObjectRenderer.Emit). Under opt-in PBR mask mode, mask.g drives emissive on every object (modulated by lights-on when EMISSIVE).
         f = Literal(f, "if (uEmissive) colour += albedo * (1.0 - nm.a) * 3.2;", """
             #ifdef OBJ_PBR_MASKS
-            if (uPbrMask) { if (pbrMask.g > 0.0 && (!uEmissive || floor(vInterior) < 1.5)) colour += baseAlbedo * pbrMask.g * PBR_EMISSIVE_MULT; }
+            bool pbrLitOn = !uEmissive || floor(vInterior) < 1.5;
+            if (uEmissiveMap != 0u && pbrLitOn) colour += sampleMap(uEmissiveTex, uv, geometricNormal).rgb * uEmissiveMult;
+            else if (uPbrMode == 2u) { if (pbrEmissive > 0.0 && pbrLitOn) colour += baseAlbedo * pbrEmissive * uEmissiveMult; }
             else if (uEmissive && floor(vInterior) < 1.5) colour += albedo * (1.0 - nm.a) * 3.2;
             #else
             if (uEmissive && floor(vInterior) < 1.5) colour += albedo * (1.0 - nm.a) * 3.2;
@@ -506,7 +538,7 @@ static class BuildingLodShaders
             uniform sampler2D uScaffold;
             vec4 scaffoldGrid(vec2 uv)
             {
-                if ((uSurface >> 8u) != 0u) return texture(uScaffold, uv * vScaffoldTiling);
+                if (((uSurface >> 8u) & 0xFFFFu) != 0u) return texture(uScaffold, uv * vScaffoldTiling);
                 float cell = 0.12;
                 bool onGrid = gridLine(vWorld.y * cell) < 0.06 || gridLine((vWorld.x + vWorld.z) * cell) < 0.06 || gridLine((vWorld.x - vWorld.z) * cell) < 0.06;
                 return vec4(0.35, 0.3, 0.25, onGrid ? 1.0 : 0.0);
@@ -627,11 +659,14 @@ static class BuildingLodShaders
         ["uMetalMap2"] = "(pc.metalMap >> 16u)",
         ["uMetal"] = "textures2D[max(pc.metalMap & 0xFFFFu, 1u) - 1u]",
         ["uMetal2"] = "textures2D[max(pc.metalMap >> 16u, 1u) - 1u]",
-        ["uPbrMask"] = "((pc.fadeMode & 8) != 0)",
-        ["uOpenGlNormals"] = "((pc.fadeMode & 16) != 0)",
-        // The scaffold grid (construction.dds): the push spare's upper bits hold its bindless index + 1 (WorldObjectRenderer.RecordDraws); read only
-        // when not 0.
-        ["uScaffold"] = "textures2D[max(pc.spare >> 8u, 1u) - 1u]",
+        ["uEmissiveMap"] = "(uint(pc.fadeMode) >> 16u)",
+        ["uEmissiveTex"] = "textures2D[max(uint(pc.fadeMode) >> 16u, 1u) - 1u]",
+        ["uPbrMode"] = "((uint(pc.fadeMode) >> 3u) & 3u)",
+        ["uOpenGlNormals"] = "((pc.fadeMode & 32) != 0)",
+        ["uEmissiveMult"] = "(float(pc.spare >> 24u) * (1.0 / 16.0))",
+        // The scaffold grid (construction.dds): bits 8..23 of pc.spare hold its bindless index + 1 (WorldObjectRenderer.RecordDraws); read only
+        // when not 0 (bits 24..31 carry quantized emissiveMult).
+        ["uScaffold"] = "textures2D[max((pc.spare >> 8u) & 0xFFFFu, 1u) - 1u]",
         // Read only under uHasHead (never): any valid bindless entry.
         ["uHeadDiffuse"] = "textures2D[pc.diffuse]",
         ["uHeadNormal"] = "textures2D[pc.normal]",

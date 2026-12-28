@@ -185,7 +185,7 @@ static class GraphicsStudio
                     BuildPbrSpheres(placed, transforms, materials, tex, synthetic, baseY);
                     break;
                 case "asset":
-                    BuildAssetShowcase(host.GameOptions, placed, transforms, materials, synthetic, baseY);
+                    BuildAssetShowcase(host.GameOptions, host.Assets, placed, transforms, materials, synthetic, baseY);
                     break;
                 case "dynamic":
                     BuildDynamicShowcase(placed, transforms, materials, synthetic, baseY);
@@ -338,6 +338,10 @@ static class GraphicsStudio
         tex.RegisterSolid($"{Key}/emitter-albedo", 255, 252, 244, 12);
         tex.RegisterSolid($"{Key}/emitter-normal", 128, 128, 255, 0);
         tex.RegisterSolid($"{Key}/pbr-ao-dark-mask", 0, 0, 0, 48);
+        tex.RegisterSolid($"{Key}/pbr-orm-ao-dark", 48, 243, 0, 255);
+        tex.RegisterSolid($"{Key}/pbr-orm-charcoal", 28, 30, 34, 255);
+        tex.RegisterSolid($"{Key}/pbr-orm-matte", 255, 220, 0, 255);
+        tex.RegisterSolid($"{Key}/pbr-rgb-emissive", 255, 118, 24, 255);
         tex.RegisterSolid($"{Key}/pbr-emissive-mask", 0, 140, 0, 255);
         tex.RegisterSolid($"{Key}/pedestal", 92, 92, 96, 36);
         tex.RegisterSolid($"{Key}/cyan", 20, 215, 240, 12);
@@ -756,36 +760,36 @@ static class GraphicsStudio
     }
 
     /// <summary>
-    /// Places a 5×2 PBR calibration sphere grid (dielectric vs metal across gloss 0.05..0.96) plus AO and emissive reference blocks inside the
-    /// Cornell Box.
+    /// Places a 5×2 standard ORM PBR calibration sphere grid (dielectric vs metal across roughness 0.95..0.04 with opaque diffuse alpha) plus
+    /// coexisting ORM AO, ORM + RGB emissive, and MEWA emissive reference blocks inside the Cornell Box.
     /// </summary>
     static void BuildPbrSpheres(List<PlacedMesh> placed, List<Matrix4x4> transforms, Dictionary<string, SurfaceMaterial> materials,
         WorldTextureCache tex, GameRecord synthetic, float baseY)
     {
         float[] glossSteps = [0.05f, 0.28f, 0.52f, 0.76f, 0.96f];
         const float radius = 6.2f;
+        tex.RegisterSolid($"{Key}/pbr-orm-albedo-dielectric", 212, 212, 212, 255);
+        tex.RegisterSolid($"{Key}/pbr-orm-albedo-metal", 224, 214, 198, 255);
         for (int row = 0; row < 2; row++)
         {
             bool metal = row == 1;
             float y = baseY + (metal ? 32f : 60f);
             byte metalByte = metal ? (byte)255 : (byte)0;
-            string maskName = $"{Key}/pbr-mask-m{row}";
-            tex.RegisterSolid(maskName, metalByte, 0, 0, 255);
+            string diffName = metal ? $"{Key}/pbr-orm-albedo-metal" : $"{Key}/pbr-orm-albedo-dielectric";
 
             for (int col = 0; col < glossSteps.Length; col++)
             {
                 float x = (col - 2) * 16.5f;
-                byte glossByte = (byte)Math.Clamp((int)MathF.Round(glossSteps[col] * 255f), 0, 255);
-                string diffName = $"{Key}/pbr-diff-r{row}-c{col}";
-                if (metal) tex.RegisterSolid(diffName, 224, 214, 198, glossByte);
-                else tex.RegisterSolid(diffName, 212, 212, 212, glossByte);
+                byte roughByte = (byte)Math.Clamp((int)MathF.Round((1f - glossSteps[col]) * 255f), 0, 255);
+                string ormName = $"{Key}/pbr-orm-r{row}-c{col}";
+                tex.RegisterSolid(ormName, 255, roughByte, metalByte, 255);
 
                 var mat = new SurfaceMaterial
                 {
-                    Description = $"PBR Sphere {(metal ? "Metal" : "Dielectric")} g={glossSteps[col]:0.00}",
+                    Description = $"ORM Sphere {(metal ? "Metal" : "Dielectric")} r={1f - glossSteps[col]:0.00}",
                     Diffuse = diffName,
-                    Metal = maskName,
-                    PbrMask = true,
+                    Metal = ormName,
+                    PbrLayout = PbrLayout.Orm,
                     SpecularMult = 1f,
                 };
                 AddPart(placed, transforms, materials, synthetic, $"{Key}/sphere", $"{Key}/sphere-r{row}-c{col}",
@@ -793,41 +797,59 @@ static class GraphicsStudio
             }
         }
 
-        // Baked AO and emissive reference blocks on the floor: left AO = 1.0, centre PBR mask.g emissive teal, right AO = 0.19.
+        // Floor reference blocks: AO 1.0 baseline, ORM + separate RGB emissive (orange glow on charcoal), MEWA emissive (G=0.55 cyan), ORM AO 0.19.
         AddBox(placed, transforms, materials, synthetic, $"{Key}/ao-full",
-            new Vector3(-22f, baseY + 6f, 18f), new Vector3(12f, 12f, 12f), 12f * MathF.PI / 180f,
+            new Vector3(-30f, baseY + 6f, 18f), new Vector3(11f, 11f, 11f), 14f * MathF.PI / 180f,
             MatteMaterial("AO 1.0", $"{Key}/white"));
-        AddBox(placed, transforms, materials, synthetic, $"{Key}/pbr-emissive",
-            new Vector3(0f, baseY + 6f, 18f), new Vector3(12f, 12f, 12f), 0f,
+        AddBox(placed, transforms, materials, synthetic, $"{Key}/orm-rgb-emissive",
+            new Vector3(-10f, baseY + 6f, 18f), new Vector3(11f, 11f, 11f), 6f * MathF.PI / 180f,
             new SurfaceMaterial
             {
-                Description = "PBR Emissive G=0.55",
+                Description = "ORM + RGB Emissive",
+                Diffuse = $"{Key}/pbr-orm-charcoal",
+                Metal = $"{Key}/pbr-orm-matte",
+                EmissiveMap = $"{Key}/pbr-rgb-emissive",
+                PbrLayout = PbrLayout.Orm,
+                EmissiveMult = 2.5f,
+                SpecularMult = 1f,
+            });
+        AddBox(placed, transforms, materials, synthetic, $"{Key}/pbr-emissive",
+            new Vector3(10f, baseY + 6f, 18f), new Vector3(11f, 11f, 11f), -6f * MathF.PI / 180f,
+            new SurfaceMaterial
+            {
+                Description = "MEWA Emissive G=0.55",
                 Diffuse = $"{Key}/cyan",
                 Metal = $"{Key}/pbr-emissive-mask",
-                PbrMask = true,
+                PbrLayout = PbrLayout.Mewa,
+                EmissiveMult = PbrMaterialMode.DefaultEmissiveMult,
                 SpecularMult = 1f,
             });
         AddBox(placed, transforms, materials, synthetic, $"{Key}/ao-dark",
-            new Vector3(22f, baseY + 6f, 18f), new Vector3(12f, 12f, 12f), -12f * MathF.PI / 180f,
+            new Vector3(30f, baseY + 6f, 18f), new Vector3(11f, 11f, 11f), -14f * MathF.PI / 180f,
             new SurfaceMaterial
             {
-                Description = "AO 0.19",
+                Description = "ORM AO 0.19",
                 Diffuse = $"{Key}/white",
-                Metal = $"{Key}/pbr-ao-dark-mask",
-                PbrMask = true,
+                Metal = $"{Key}/pbr-orm-ao-dark",
+                PbrLayout = PbrLayout.Orm,
                 SpecularMult = 1f,
             });
     }
 
     /// <summary>
-    /// Loads external <c>.mesh</c> files and PBR textures from <paramref name="options"/> into the Cornell Box, auto-fitted onto a pedestal (or
-    /// side-by-side Vanilla vs PBR Mask when <see cref="GameOptions.StudioCompare"/> is set).
+    /// Loads external or install <c>.mesh</c> files and PBR textures (ORM, RMA or MEWA) from <paramref name="options"/> into the Cornell Box,
+    /// auto-fitted onto a pedestal (or side-by-side Vanilla vs PBR when <see cref="GameOptions.StudioCompare"/> is set).
     /// </summary>
-    static void BuildAssetShowcase(GameOptions options, List<PlacedMesh> placed, List<Matrix4x4> transforms,
+    static void BuildAssetShowcase(GameOptions options, AssetLocator assets, List<PlacedMesh> placed, List<Matrix4x4> transforms,
         Dictionary<string, SurfaceMaterial> materials, GameRecord synthetic, float baseY)
     {
-        var meshPaths = options.StudioMeshes;
-        if (meshPaths.Count == 0)
+        var resolvedMeshes = new List<string>();
+        foreach (string raw in options.StudioMeshes)
+        {
+            string? found = File.Exists(raw) ? raw : assets.Find(raw);
+            if (found is not null) resolvedMeshes.Add(found);
+        }
+        if (resolvedMeshes.Count == 0)
         {
             BuildCornellBoxes(placed, transforms, materials, synthetic, baseY);
             return;
@@ -835,9 +857,8 @@ static class GraphicsStudio
 
         // Compute combined bounds across all mesh parts so multi-part armour sets (torso + pants + boots) stay aligned and fit the room.
         Vector3 min = new(float.MaxValue), max = new(float.MinValue);
-        foreach (string path in meshPaths)
+        foreach (string path in resolvedMeshes)
         {
-            if (!File.Exists(path)) continue;
             using var mesh = OgreMeshReader.ReadFile(path, pool: false);
             if (mesh.Bounds is { } b && b.Max.X >= b.Min.X)
             {
@@ -859,15 +880,25 @@ static class GraphicsStudio
         float scale = MathF.Min(62f / height, (options.StudioCompare ? 38f : 62f) / maxHoriz);
         var centre = new Vector3((min.X + max.X) * 0.5f, min.Y, (min.Z + max.Z) * 0.5f);
 
+        PbrLayout layout = PbrMaterialMode.TryParseLayout(options.StudioLayout, out var parsed)
+            ? parsed
+            : options.StudioOrm is not null
+                ? PbrLayout.Orm
+                : options.StudioMask is not null
+                    ? PbrLayout.Mewa
+                    : PbrLayout.None;
+        string? maskTex = options.StudioOrm ?? options.StudioMask;
         var pedestalMat = MatteMaterial("Studio Pedestal", $"{Key}/pedestal");
         var pbrMat = new SurfaceMaterial
         {
-            Description = "Studio Asset (PBR Mask)",
+            Description = $"Studio Asset ({layout})",
             Diffuse = options.StudioDiffuse,
             Normal = options.StudioNormal,
-            Metal = options.StudioMask,
-            PbrMask = true,
-            OpenGlNormals = true,
+            Metal = maskTex,
+            EmissiveMap = options.StudioEmissive,
+            PbrLayout = layout,
+            OpenGlNormals = layout == PbrLayout.Mewa,
+            EmissiveMult = PbrMaterialMode.DefaultEmissiveFor(layout),
             Alpha = options.StudioNormal is not null ? AlphaSource.NormalAlpha : AlphaSource.None,
             AlphaThreshold = options.StudioNormal is not null ? 0.5f : 0f,
             SpecularMult = 1f,
@@ -878,7 +909,8 @@ static class GraphicsStudio
             Diffuse = options.StudioDiffuse,
             Normal = options.StudioNormal,
             Metal = null,
-            PbrMask = false,
+            PbrLayout = PbrLayout.None,
+            ExplicitVanilla = true,
             OpenGlNormals = false,
             Alpha = options.StudioNormal is not null ? AlphaSource.NormalAlpha : AlphaSource.None,
             AlphaThreshold = options.StudioNormal is not null ? 0.5f : 0f,
@@ -892,11 +924,8 @@ static class GraphicsStudio
                 new Vector3(x, baseY + pedestalH * 0.5f, 0), new Vector3(26f, pedestalH, 26f), 0, pedestalMat);
             var xf = Matrix4x4.CreateTranslation(-centre) * Matrix4x4.CreateScale(scale) * Matrix4x4.CreateRotationY(yawRad)
                 * Matrix4x4.CreateTranslation(x, baseY + pedestalH, 0);
-            for (int i = 0; i < meshPaths.Count; i++)
-            {
-                if (!File.Exists(meshPaths[i])) continue;
-                AddPart(placed, transforms, materials, synthetic, meshPaths[i], $"{Key}/asset-{tag}-{i}", xf, mat);
-            }
+            for (int i = 0; i < resolvedMeshes.Count; i++)
+                AddPart(placed, transforms, materials, synthetic, resolvedMeshes[i], $"{Key}/asset-{tag}-{i}", xf, mat);
         }
 
         if (options.StudioCompare)

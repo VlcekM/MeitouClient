@@ -2807,20 +2807,32 @@ internal sealed unsafe partial class CharacterRenderer : IDisposable
         bool colouriseAll = _colouriseAll && m.IsPlayer;
         uint flags = MaterialFlags(m, has, colouriseAll);
         uint vests = 0;
+        uint vestMewa = 0;
         uint vestMasks = 0;
         for (int i = 0; i < 3; i++)
         {
             int s = CharacterShaders.SlotVest + 3 * i;
             if (has[s] && has[s + 1]) vests |= 1u << i;
             if (m.VestColoured[i] && (!m.VestExempt[i] || colouriseAll) && has[s + 2]) flags |= CharacterShaders.Vest0Coloured << i;
-            if (m.PbrMask && has[s + 2]) vestMasks |= 1u << (CharacterShaders.PbrVestMaskShift + i);
+            if (m.VestPbr[i] == Frame.PbrLayout.Mewa)
+            {
+                vestMewa |= 1u << (CharacterShaders.PbrVestMewaShift + i);
+                if (has[s + 2]) vestMasks |= 1u << (CharacterShaders.PbrVestMaskShift + i);
+            }
         }
 
         r.Shading = m.Shading;
         r.Flags = flags;
         uint hook = (uint)Math.Clamp(m.SurfaceHook, 0, (int)CharacterSurfaceHooks.HookMask) << (int)CharacterSurfaceHooks.HookShift;
-        r.VestCount = vests | hook | (m.Overlay ? CharacterSurfaceHooks.Overlay : 0)
-            | (m.PbrMask ? CharacterShaders.PbrMaskVestBit | vestMasks : 0);
+        uint pbrBits = ((uint)m.PbrLayout << CharacterShaders.PbrModeShift)
+            | (m.OpenGlNormals ? CharacterShaders.PbrOpenGlNormalsBit : 0u)
+            | vestMewa | vestMasks
+            | (has[CharacterShaders.SlotOrm] ? CharacterShaders.HasOrmBit : 0u)
+            | (has[CharacterShaders.SlotEmissive] ? CharacterShaders.HasEmissiveMapBit : 0u)
+            | (has[CharacterShaders.SlotHeadOrm] ? CharacterShaders.HasHeadOrmBit : 0u)
+            | (has[CharacterShaders.SlotHeadEmissive] ? CharacterShaders.HasHeadEmissiveBit : 0u)
+            | (Frame.PbrMaterialMode.PackEmissiveMult7(m.EmissiveMult) << CharacterShaders.EmissiveMultShift);
+        r.VestCount = vests | hook | (m.Overlay ? CharacterSurfaceHooks.Overlay : 0) | pbrBits;
         r.AlphaThreshold = m.AlphaThreshold;
         r.ShirtColour = new Vector4(colouriseAll ? m.AllShirtColour : m.ShirtColour, m.GlossMult);
         r.SkinTone = new Vector4(m.SkinTone, has[CharacterShaders.SlotBlendNormal] ? m.MuscleBlend : 0);

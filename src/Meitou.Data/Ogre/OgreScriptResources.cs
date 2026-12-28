@@ -42,6 +42,12 @@ public sealed class OgreScriptResources
     readonly Dictionary<string, Dictionary<string, string>> _exact = new(StringComparer.Ordinal);
 
     /// <summary>
+    /// Bare name (case-insensitive) -> registration order rank of the location that last registered it; used by sidecar discovery so an earlier
+    /// mod's PBR sidecar never attaches to a later mod's vanilla texture override.
+    /// </summary>
+    readonly Dictionary<string, int> _ranks = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>
     /// resources.cfg folder relative to data/ -> group (later sections overwrite earlier ones); used to place mod folders.
     /// </summary>
     readonly Dictionary<string, string> _folderGroups = new(StringComparer.OrdinalIgnoreCase);
@@ -168,8 +174,9 @@ public sealed class OgreScriptResources
         result.Locations.Add(new OgreResourceLocation("General", "FileSystem", Path.GetFullPath(directory)));
         foreach (var file in Files(directory, "*", SearchOption.AllDirectories))
         {
-            index.TryAdd(Path.GetFileName(file), file);
-            exactIndex.TryAdd(Path.GetFileName(file), file);
+            string name = Path.GetFileName(file);
+            if (index.TryAdd(name, file)) result._ranks.TryAdd(name, 0);
+            exactIndex.TryAdd(name, file);
         }
         return result;
     }
@@ -204,6 +211,21 @@ public sealed class OgreScriptResources
     /// Whether <paramref name="group"/> itself has <paramref name="name"/> (Ogre's <c>resourceExists(group, name)</c>, no other group searched).
     /// </summary>
     public bool Contains(string name, string group) => _groups.TryGetValue(group, out var index) && Lookup(group, index, name) is not null;
+
+    /// <summary>
+    /// Registration-order rank of the location that last registered <paramref name="name"/> (case-insensitive), or -1 when absent.
+    /// </summary>
+    public int RankOf(string name) => _ranks.TryGetValue(name, out int rank) ? rank : -1;
+
+    /// <summary>
+    /// Whether any indexed file name matches <paramref name="predicate"/> (in-memory scan, no disk I/O).
+    /// </summary>
+    public bool AnyFile(Func<string, bool> predicate)
+    {
+        foreach (var name in _ranks.Keys)
+            if (predicate(name)) return true;
+        return false;
+    }
 
     /// <summary>
     /// The resource group a file of the index belongs to (the first, in ordinal order, whose index maps its bare name to this path), or
@@ -253,13 +275,16 @@ public sealed class OgreScriptResources
             return;
         }
         location = location with { Path = existing };
+        int rank = Locations.Count;
         Locations.Add(location);
         if (!_exact.TryGetValue(location.Group, out var exactIndex))
             _exact[location.Group] = exactIndex = new(StringComparer.Ordinal);
         foreach (var file in Files(location.Path, "*", SearchOption.TopDirectoryOnly))
         {
-            index[Path.GetFileName(file)] = file;
-            exactIndex[Path.GetFileName(file)] = file;
+            string name = Path.GetFileName(file);
+            index[name] = file;
+            exactIndex[name] = file;
+            _ranks[name] = rank;
         }
     }
 

@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using Meitou.Game.Rendering.Gpu;
 
@@ -58,6 +59,8 @@ internal sealed class CharacterMaterialTable : IDisposable
     /// </summary>
     public CharacterMaterialTable(IGpuContext gpu)
     {
+        if (Unsafe.SizeOf<CharacterMaterialRecord>() != CharacterMaterialRecord.Size)
+            throw new InvalidOperationException($"CharacterMaterialRecord size mismatch: {Unsafe.SizeOf<CharacterMaterialRecord>()} != {CharacterMaterialRecord.Size}");
         this._gpu = gpu;
         _buffer = DeviceBuffer.Create(gpu, (ulong)_host.Length * CharacterMaterialRecord.Size, BufferUse.Storage, "character materials");
     }
