@@ -25,9 +25,15 @@ internal sealed class MetalStage : IDisposable
     /// </summary>
     readonly string _msl, _entry, _name;
     /// <summary>
-    /// The fast-math override of the compile options (<c>MEITOU_METAL_FAST_MATH</c>); null leaves Metal's default.
+    /// The fast-math override of the compile options (<c>MEITOU_METAL_FAST_MATH</c>); null leaves Metal's default (fast-math on, unless
+    /// <see cref="_strictMath"/> disables it for this stage).
     /// </summary>
     readonly bool? _fastMath;
+    /// <summary>
+    /// Whether this stage requires strict math (<c>FastMathEnabled = false</c> when <see cref="_fastMath"/> is unset) to preserve NaN/Inf guards
+    /// or GLSL <c>precise</c> (<c>NoContraction</c>) arithmetic.
+    /// </summary>
+    readonly bool _strictMath;
     /// <summary>
     /// Set by whoever takes the compile (a worker or the first caller of <see cref="Function"/>): 0 until then.
     /// </summary>
@@ -62,9 +68,9 @@ internal sealed class MetalStage : IDisposable
     /// A stage of the program <paramref name="name"/> whose MSL is <paramref name="msl"/> and entry point <paramref name="entry"/>, handed to the
     /// workers.
     /// </summary>
-    public MetalStage(MTLDevice device, string msl, string entry, string name, bool? fastMath)
+    public MetalStage(MTLDevice device, string msl, string entry, string name, bool? fastMath, bool strictMath)
     {
-        (_device, _msl, _entry, _name, _fastMath) = (device, msl, entry, name, fastMath);
+        (_device, _msl, _entry, _name, _fastMath, _strictMath) = (device, msl, entry, name, fastMath, strictMath);
         MetalStageCompiler.Enqueue(this);
     }
 
@@ -103,7 +109,11 @@ internal sealed class MetalStage : IDisposable
             long ticks = Stopwatch.GetTimestamp() - started;
             Interlocked.Add(ref s_compileTicks, ticks);
             if (MetalPipelines.Trace)
-                Console.WriteLine($"metal     library {_name} compiled in {ticks * 1000.0 / Stopwatch.Frequency:0.0} ms ({_msl.Length / 1024} KB of MSL)");
+            {
+                double ms = ticks * 1000.0 / Stopwatch.Frequency;
+                string math = (_fastMath ?? !_strictMath) ? "" : ", strict math";
+                Console.WriteLine($"metal     library {_name} compiled in {ms:0.0} ms ({_msl.Length / 1024} KB of MSL{math})");
+            }
             _done.Set();
         }
     }
@@ -116,6 +126,7 @@ internal sealed class MetalStage : IDisposable
         NSError error = default;
         var options = new MTLCompileOptions();
         if (_fastMath is { } fast) options.FastMathEnabled = fast;
+        else if (_strictMath) options.FastMathEnabled = false;
 
         // An invariant position (GLSL "invariant gl_Position", the characters' vertex program) holds only with the option: the pipelines that share
         // the stage then compute it alike whatever their fragment programs read. Not for the others: it limits the compiler's optimisations.

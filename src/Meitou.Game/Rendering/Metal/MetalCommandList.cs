@@ -574,14 +574,15 @@ public sealed class MetalCommandList : IGpuCommandList
         }
 
         var slots = program.NeutralSets[set].Slots;
+        bool legacy = program.Model == ShaderModel.Legacy;
 
         foreach (var binding in bindings)
         {
             foreach (var slot in slots)
             {
                 if (slot.Binding != binding.Slot) continue;
-                if (slot.Stages.HasFlag(GpuStage.Vertex)) BindSlot(isVertex: true, set, slot, binding);
-                if (slot.Stages.HasFlag(GpuStage.Fragment)) BindSlot(isVertex: false, set, slot, binding);
+                if (slot.Stages.HasFlag(GpuStage.Vertex)) BindSlot(isVertex: true, set, slot, binding, legacy);
+                if (slot.Stages.HasFlag(GpuStage.Fragment)) BindSlot(isVertex: false, set, slot, binding, legacy);
             }
         }
 
@@ -622,10 +623,14 @@ public sealed class MetalCommandList : IGpuCommandList
     /// <summary>
     /// Binds one slot of a program's resources onto its stage's table at the slot's flattened index.
     /// </summary>
-    void BindSlot(bool isVertex, uint set, in GpuSlot slot, in GpuBinding binding)
+    void BindSlot(bool isVertex, uint set, in GpuSlot slot, in GpuBinding binding, bool legacy)
     {
+        // Legacy fragment set-0 bindings carry LegacyFragmentBase (32) in reflection so they stay disjoint from vertex set-0 bindings in
+        // LegacyProgram's flat list; shift them back to 0 to match the fragment MSL's 0-based binding table.
+        uint localBinding = legacy && !isVertex && set == 0 ? checked(slot.Binding - MetalShaderLayout.LegacyFragmentBase) : slot.Binding;
+
         // Metal's one binding table per stage: the slot's flattened index (MetalShaderLayout.Flatten, the MSL's own numbers).
-        uint index = MetalShaderLayout.Flatten(slot.Kind, slot.Stages, set, slot.Binding);
+        uint index = MetalShaderLayout.Flatten(slot.Kind, isVertex ? GpuStage.Vertex : GpuStage.Fragment, set, localBinding);
 
         switch (binding.Kind)
         {

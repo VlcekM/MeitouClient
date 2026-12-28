@@ -204,17 +204,18 @@ internal sealed class MetalProgram : IDisposable
 
 /// <summary>
 /// The programs the engine's shaders compile to, on Metal: the engine's own compiler (shaderc) makes the
-/// SPIR-V (the fragment stage's bindings at 0 — Metal's stages have their own binding tables, so the
-/// Vulkan scheme's 32 offset is not needed), spirv-cross translates it to MSL in process, and Metal
-/// compiles the source.
+/// SPIR-V (keeping Vulkan's 32 fragment binding base so legacy vertex and fragment set-0 bindings stay
+/// disjoint, then shifting legacy fragment set-0 bindings back to 0 before MSL translation), spirv-cross
+/// translates it to MSL in process, and Metal compiles the source.
 /// </summary>
 public sealed class MetalShaders : IGpuShaders
 {
     #region Programs
 
     /// <summary>
-    /// Diagnostic A/B: Metal's fast-math compile option (<c>MEITOU_METAL_FAST_MATH</c>). Unset (null) leaves Metal's default (which is fast math on);
-    /// 1 and 0 force it on or off. The default must not be changed until the terrain and scene pictures have been compared.
+    /// Diagnostic A/B: Metal's fast-math compile option (<c>MEITOU_METAL_FAST_MATH</c>). Unset (null) leaves Metal's default (fast-math on,
+    /// except for stages that require strict math via <see cref="MetalShaderLayout.NeedsStrictMath"/>); 1 and 0 force it on or off for every
+    /// stage.
     /// </summary>
     static readonly bool? FastMath = Environment.GetEnvironmentVariable("MEITOU_METAL_FAST_MATH") switch
     {
@@ -246,11 +247,12 @@ public sealed class MetalShaders : IGpuShaders
     }
 
     /// <summary>
-    /// The compiler the programs go through: Metal's own options (per-stage bindings at 0, no cache shared with Vulkan's; no
-    /// <c>DepthReversed</c>: Metal's scene depth is conventional).
+    /// The compiler the programs go through: Metal's own options (fragment binding base <see cref="MetalShaderLayout.LegacyFragmentBase"/> so
+    /// legacy vertex and fragment set-0 bindings stay disjoint in <see cref="LegacyProgram"/>, shifted back to 0 before MSL translation; no cache
+    /// shared with Vulkan's; no <c>DepthReversed</c>: Metal's scene depth is conventional).
     /// </summary>
     public GlslProgramCompiler Compiler { get; } =
-        new(new ShaderCompileOptions { FragmentBindingBase = 0, UseDiskCache = false, HalfPrecision = true });
+        new(new ShaderCompileOptions { FragmentBindingBase = MetalShaderLayout.LegacyFragmentBase, UseDiskCache = false, HalfPrecision = true });
 
     /// <summary>
     /// The backend's identity of a program handle (the internals resolve through this).
@@ -266,8 +268,7 @@ public sealed class MetalShaders : IGpuShaders
         // then both stages' bindings flatten onto Metal's one table per stage (the vertex stage's blocks above the vertex buffers).
         byte[] v = SpirvPatch.RemapBindings(c.Vertex.DefaultBlock is null ? c.VertexSpirv : SpirvPatch.MoveDefaultBlock(c.VertexSpirv, 0),
             MetalShaderLayout.VertexBlockBase, 0, MetalShaderLayout.SetStride);
-        byte[] f = SpirvPatch.RemapBindings(c.Fragment.DefaultBlock is null ? c.FragmentSpirv : SpirvPatch.MoveDefaultBlock(c.FragmentSpirv, 1), 0, 0,
-            MetalShaderLayout.SetStride);
+        byte[] f = RemapLegacyFragment(c.FragmentSpirv, c.Fragment.DefaultBlock is not null);
 
         if (Environment.GetEnvironmentVariable("MEITOU_METAL_DUMP") is { } dir)
         {
@@ -308,18 +309,25 @@ public sealed class MetalShaders : IGpuShaders
             File.WriteAllText(Path.Combine(dump, $"{name}.vert.msl"), vertexMsl);
             File.WriteAllText(Path.Combine(dump, $"{name}.frag.msl"), fragmentMsl);
         }
-        var program = new MetalProgram(info, Stage(vertexMsl, "vertex_main", name), vertexMsl, Stage(fragmentMsl, "fragment_main", name),
+        var program = new MetalProgram(info, Stage(v, vertexMsl, "vertex_main", name), vertexMsl, Stage(f, fragmentMsl, "fragment_main", name),
             fragmentMsl, false);
         if (BiasFreeSource(fragmentGlsl) is { } biasFree)
         {
             var b = Compiler.Compile(vertexGlsl, biasFree);
-            var spirv = b.Fragment.DefaultBlock is null ? b.FragmentSpirv : SpirvPatch.MoveDefaultBlock(b.FragmentSpirv, 1);
-            byte[] bf = SpirvPatch.RemapBindings(spirv, 0, 0, MetalShaderLayout.SetStride);
+            byte[] bf = RemapLegacyFragment(b.FragmentSpirv, b.Fragment.DefaultBlock is not null);
             program.BiasFreeFragment = BiasFreeStage(bf, fragmentMsl, null, name);
         }
         _programs.Add(program);
         return new GpuProgram(info.Index, info);
     }
+
+    /// <summary>
+    /// Moves a legacy fragment stage's default block to set 1 (binding 1) and shifts its set-0 bindings down by
+    /// <see cref="MetalShaderLayout.LegacyFragmentBase"/> onto Metal's 0-based fragment tables.
+    /// </summary>
+    static byte[] RemapLegacyFragment(byte[] spirv, bool hasDefaultBlock) =>
+        SpirvPatch.RemapBindings(hasDefaultBlock ? SpirvPatch.MoveDefaultBlock(spirv, 1) : spirv, 0, 0, MetalShaderLayout.SetStride,
+            MetalShaderLayout.LegacyFragmentBase);
 
     /// <summary>
     /// <paramref name="fragmentGlsl"/> without the shadow casters' bias write (<see cref="Shadows.ShadowShaders.CasterDepthWrite"/>), keeping its
@@ -345,7 +353,7 @@ public sealed class MetalShaders : IGpuShaders
             Console.WriteLine($"metal     {name}: the caster stage without its bias write binds other resources; it keeps the write");
             return null;
         }
-        return Stage(msl, "fragment_main", name + " bias-free");
+        return Stage(spirv, msl, "fragment_main", name + " bias-free");
     }
 
     /// <summary>
@@ -388,7 +396,7 @@ public sealed class MetalShaders : IGpuShaders
             File.WriteAllText(Path.Combine(dump, $"{name}.comp.msl"), t.Msl);
         }
 
-        var program = new MetalProgram(info, Stage(t.Msl, "compute_main", name), t.Msl, LocalSize(glsl))
+        var program = new MetalProgram(info, Stage(t.Code, t.Msl, "compute_main", name), t.Msl, LocalSize(glsl))
         {
             SamplerSlots = t.SamplerSlots, PlainBindings = t.PlainBindings,
         };
@@ -454,7 +462,7 @@ public sealed class MetalShaders : IGpuShaders
             File.WriteAllText(Path.Combine(dump, $"{name}.vert.msl"), vertexMsl);
             File.WriteAllText(Path.Combine(dump, $"{name}.frag.msl"), fragmentMsl);
         }
-        var program = new MetalProgram(info, Stage(vertexMsl, "vertex_main", name), vertexMsl, Stage(fragmentMsl, "fragment_main", name),
+        var program = new MetalProgram(info, Stage(v, vertexMsl, "vertex_main", name), vertexMsl, Stage(f, fragmentMsl, "fragment_main", name),
             fragmentMsl, bindless);
         if (BiasFreeSource(fs) is { } biasFree)
         {
@@ -542,10 +550,12 @@ public sealed class MetalShaders : IGpuShaders
     }
 
     /// <summary>
-    /// A stage of the program <paramref name="name"/>: its MSL compiles into a library in the background (with the fast-math override); the
-    /// stage's entry point throws Metal's error when it did not compile, or when the MSL has no <paramref name="entry"/>.
+    /// A stage of the program <paramref name="name"/>: its MSL compiles into a library in the background (with the fast-math override, or strict
+    /// math when <paramref name="spirv"/>/<paramref name="msl"/> require it); the stage's entry point throws Metal's error when it did not
+    /// compile, or when the MSL has no <paramref name="entry"/>.
     /// </summary>
-    MetalStage Stage(string msl, string entry, string name) => new(_device, msl, entry, name, FastMath);
+    MetalStage Stage(byte[] spirv, string msl, string entry, string name) =>
+        new(_device, msl, entry, name, FastMath, MetalShaderLayout.NeedsStrictMath(spirv, msl));
 
     #endregion
 }

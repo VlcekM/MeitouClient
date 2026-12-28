@@ -49,7 +49,7 @@ static class BuildingLodShaders
             out vec2 vToAxis;
             #define uModel mat4(vec4(aInstance0.xyz, 0.0), vec4(aInstance1.xyz, 0.0), vec4(aInstance2.xyz, 0.0), vec4(aInstance3.xyz, 1.0))
             """);
-        // invariant: the ground band pass (WorldObjectRenderer.RecordBand) draws a part again next to another fragment stage and tests depth EQUAL.
+        // invariant: the ground band pass (WorldObjectRenderer.PrepareBand) draws a part again next to another fragment stage and tests depth EQUAL.
         v = Replace(v, @"void\s+main\s*\(\s*\)\s*\{", """
             invariant gl_Position;
             void main()
@@ -756,7 +756,7 @@ static class BuildingLodShaders
     }
 
     /// <summary>
-    /// The ground band pass's program (WorldObjectRenderer.RecordBand; docs/render-objects.md "Terrain-object blend"): the full colour program, drawn
+    /// The ground band pass's program (WorldObjectRenderer.PrepareBand; docs/render-objects.md "Terrain-object blend"): the full colour program, drawn
     /// again over a part the scene drew with the program without the band, keeping only the band's pixels. A pixel out of every band's reach leaves
     /// at once by the band's own first test, one the band leaves bare after it, so only the band pays for its code.
     /// </summary>
@@ -817,7 +817,7 @@ static class BuildingLodShaders
     const float BandClipMargin = 4;
 
     /// <summary>
-    /// The band pass's vertex shader (WorldObjectRenderer.RecordBand) where the device clips by distance (<see cref="IGpuContext.HasClipDistance"/>):
+    /// The band pass's vertex shader (WorldObjectRenderer.PrepareBand) where the device clips by distance (<see cref="IGpuContext.HasClipDistance"/>):
     /// <see cref="VertexNative"/> clipped to <c>bandSpan</c> over the ground under each vertex, <see cref="BandClipMargin"/> to spare, so the
     /// rasteriser drops the upper walls and roofs before <see cref="BandNative"/>'s first test runs. Depth uses <c>SceneCompare</c> with a 2-ULP
     /// viewer bias so clipped triangles pass without losing occlusion against closer geometry.

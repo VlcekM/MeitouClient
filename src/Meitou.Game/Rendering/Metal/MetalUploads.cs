@@ -131,6 +131,11 @@ public sealed class MetalUploads : IGpuUploads
     internal sealed unsafe class MetalUploadBatch : IGpuUploadBatch
     {
         /// <summary>
+        /// Staging reservation alignment in bytes: satisfies every Metal pixel and compressed block size up to 16 bytes
+        /// (<c>BC2</c>/<c>BC3</c>/<c>BC5</c>/<c>BC7</c> and <c>RGBA32*</c>).
+        /// </summary>
+        internal const ulong StagingAlign = 16;
+        /// <summary>
         /// The context the textures, buffers and staging come from.
         /// </summary>
         readonly MetalContext _ctx;
@@ -268,21 +273,28 @@ public sealed class MetalUploads : IGpuUploads
         }
 
         /// <summary>
+        /// Rounds <paramref name="offset"/> up to the next <see cref="StagingAlign"/>-byte boundary.
+        /// </summary>
+        internal static ulong AlignOffset(ulong offset) => (offset + StagingAlign - 1) & ~(StagingAlign - 1);
+
+        /// <summary>
         /// The staging room for <paramref name="bytes"/> more (a grown buffer when the current is full).
         /// </summary>
         MTLBuffer Reserve(int bytes, out ulong offset)
         {
-            // Buffer-to-texture copies require a 4-byte-aligned source offset, and the staging ring mixes
-            // texture rows (R16 height slabs) with buffer writes.
-            ulong aligned = (_stagingUsed + 3) & ~3UL;
-            if (aligned > _stagingSize || _stagingSize - aligned < (ulong)bytes)
+            // Metal's buffer-to-texture copy requires sourceOffset to be a multiple of the destination pixel or block
+            // size (up to 16 bytes for BC2/BC3/BC5/BC7 and RGBA32*). Align every reservation to 16 bytes so mixed buffer
+            // and texture uploads in one staging buffer satisfy every format.
+            ulong aligned = AlignOffset(_stagingUsed);
+            if (_staging.NativePtr == IntPtr.Zero || aligned > _stagingSize || _stagingSize - aligned < (ulong)bytes)
             {
                 // The blits already recorded in this batch still name the old buffer: keep it until the command completes.
                 if (_staging.NativePtr != IntPtr.Zero) _ctx.RetireUpload(_command, _staging, string.Join(", ", _written));
 
                 // Many small batches (foliage meshes, textures) live until their command completes; a 1 MB floor each
                 // made the first foliage frame allocate several GB. Grow only to what this batch actually writes.
-                _stagingSize = Math.Max((ulong)bytes + 3, _stagingSize == 0 ? 64 << 10 : _stagingSize * 2);
+                ulong needed = AlignOffset((ulong)bytes);
+                _stagingSize = Math.Max(needed, _stagingSize == 0 ? 64 << 10 : _stagingSize * 2);
                 _staging = _ctx.Device.NewBuffer(_stagingSize, MTLResourceOptions.ResourceStorageModeShared);
                 _stagingUsed = 0;
                 aligned = 0;

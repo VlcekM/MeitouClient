@@ -61,10 +61,18 @@ Three facts about the translation:
 - **One library per stage.** spirv-cross names both stages' entry point `main0` and their
   interface structs `main0_out`, so two stages in one source collide: the vertex function comes
   from one library, the fragment function from the other.
+- **Selective strict math (`MetalShaderLayout.NeedsStrictMath`, `MetalStage.Make`).** Metal enables
+  fast-math (`-ffast-math` / `-ffinite-math-only`) by default, which folds `isnan()`/`isinf()` to
+  `false` and contracts GLSL `precise` (`NoContraction`, which spirv-cross drops from MSL) into FMA.
+  `MetalStage` disables `FastMathEnabled` only for stages whose SPIR-V carries `OpIsNan`/`OpIsInf`
+  or `OpDecorate ... NoContraction` or whose MSL calls `isnan(`/`isinf(`, keeping fast-math on for
+  hot world shaders that do not use them (`MEITOU_METAL_FAST_MATH=0|1` overrides every stage).
 
-On Metal the stages have their own binding tables, so the Vulkan scheme (the fragment stage's
-bindings at 32, to keep them apart from the vertex stage's) is not needed: the fragment stage's
-bindings start at 0.
+On Metal the stages have their own binding tables, so the fragment stage's MSL bindings start at 0.
+`MetalShaders.Compiler` still compiles legacy programs with Vulkan's 32 fragment binding base
+(`MetalShaderLayout.LegacyFragmentBase`) so vertex and fragment set-0 slots stay disjoint in
+`LegacyProgram`'s flat binding list, then shifts fragment set-0 bindings back down to 0 in the
+fragment SPIR-V (`MetalShaders.RemapLegacyFragment`) and in `MetalCommandList.BindSlot`.
 
 ### Half precision
 
@@ -223,7 +231,7 @@ operation a later pass needs first throws (`InvalidOperationException` naming it
   set's slots bind straight onto the encoder at the SPIR-V binding numbers (the MSL is compiled
   with `MslEnableDecorationBinding`), so no argument buffer exists yet and none is needed - a
   texture at [[texture(n)]], its sampler at [[sampler(n)]], a block at [[buffer(n)]] per stage.
-- The services: `MetalShaders` (the engine's compiler, fragment bindings at 0; the MSL per stage),
+- The services: `MetalShaders` (the engine's compiler, legacy fragment set 0 shifted from 32 back to 0 for MSL; the MSL per stage),
   `MetalPipelines` (an `MTLRenderPipelineState` per description; depth clip mode is the *encoder's*
   on Metal, set when the pipeline binds), `MetalSamplers` (Metal's sampler has no LOD bias; the
   description's is applied at bind, as clamps), `MetalUploads` (a batch is its own command buffer:
@@ -878,8 +886,11 @@ other composite passes stay as the options set them. Where the picture is as lar
   push at `(30)`. Argument-buffer structs lay members out by declaration; **the buffer is padded to 16 bytes**.
 - Metal facts found on the way: a new render encoder has no pipeline state (reset the filter in `BeginRendering`);
   a depth-only pipeline skips colour slot 0; a sub-rectangle upload needs the destination level's full row stride
-  (the batch repacks); disabled GL attributes use a repeating 16-byte dummy array (stride 16), not stride 0;
-  non-indexed draws take `firstVertex`/`baseInstance`; BC5 is 16 bytes a block.
+  (the batch repacks); `MTLBlitCommandEncoder.copyFromBuffer` requires `sourceOffset` to be a multiple of the
+  destination pixel or block size (up to 16 bytes for `BC2`/`BC3`/`BC5`/`BC7` and `RGBA32*`), so
+  `MetalUploadBatch.Reserve` aligns every staging reservation to 16 bytes; disabled GL attributes use a repeating
+  16-byte dummy array (stride 16), not stride 0; non-indexed draws take `firstVertex`/`baseInstance`; BC5 is
+  16 bytes a block, `Rgba16`/`Rgba16Ui` 8 bytes a texel.
 - **Storage buffers flatten like uniform blocks.** `SpirvPatch.RemapBindings` must shift SPIR-V StorageClass
   **12** (`StorageBuffer`), not 11 (`Image`): the character skin/morph buffers stayed at `[[id(6)]]`/`[[id(8)]]`
   while the runtime looked for 21/23, so every skinned vertex collapsed to a point. The corrected class makes the

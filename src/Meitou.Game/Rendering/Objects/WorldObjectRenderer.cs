@@ -54,7 +54,7 @@ public sealed unsafe partial class WorldObjectRenderer : IObjectSpace, IDisposab
     readonly Dictionary<(bool Solid, bool GroundBlend, bool Feedback, LightingMode Lighting), ReflectedProgram> _colourVariants = [];
 
     /// <summary>
-    /// The ground band pass's programs by lighting mode (<see cref="RecordBand"/>, <see cref="BuildingLodShaders.BandNative(LightingMode)"/>).
+    /// The ground band pass's programs by lighting mode (<see cref="PrepareBand"/>, <see cref="BuildingLodShaders.BandNative(LightingMode)"/>).
     /// </summary>
     readonly Dictionary<LightingMode, ReflectedProgram> _bandVariants = [];
 
@@ -3474,7 +3474,7 @@ public sealed unsafe partial class WorldObjectRenderer : IObjectSpace, IDisposab
 
         // The fully visible draws of a colour pass use the program without a discard (own segment, own pipelines per part). Every colour draw uses
         // the NO_GROUND_BLEND variant: the ground band's code held the whole part at its register pressure (+0.68 ms at the Hub, RTX 3060 Laptop at
-        // 1080p, with no band pixel), so the band is drawn after in a pass of its own (RecordBand).
+        // 1080p, with no band pixel), so the band is drawn after in a pass of its own (PrepareBand).
         bool colourPass = !_depthPass && !wire;
         var solidProg = SolidProg(fbActive);
         int solidSegment = colourPass ? SegmentId(fbActive ? 7 : 4, solidProg.P, targets, state) : 0;
@@ -3524,16 +3524,19 @@ public sealed unsafe partial class WorldObjectRenderer : IObjectSpace, IDisposab
             };
         }
         job.Count = _drawCount;
+
+        // Prepare the band job before submitting the main job: Gpu.Record releases the job (synchronously on Metal, on a worker on Vulkan).
+        DrawJob? band = colourPass ? PrepareBand(job, targets, state) : null;
         Gpu.Record(label, job);
-        if (colourPass) RecordBand(job, targets, state);
+        if (band is not null) Gpu.Record("objects band", band);
     }
 
     /// <summary>
-    /// The ground band pass (docs/render-objects.md "Terrain-object blend"): the colour draws whose parts take the band (push <c>fadeMode</c> bit 4)
-    /// drawn again with <see cref="BuildingLodShaders.BandNative"/>, depth EQUAL without writing it, over what <paramref name="main"/> drew: the
-    /// band's pixels take the full program's colour, the others keep the one without the band, which is the same there.
+    /// Prepares the ground band pass job (docs/render-objects.md "Terrain-object blend"): the colour draws whose parts take the band (push
+    /// <c>fadeMode</c> bit 4) drawn again with <see cref="BuildingLodShaders.BandNative"/>, depth EQUAL without writing it, over what
+    /// <paramref name="main"/> draws. Returns null when no draw takes the band.
     /// </summary>
-    void RecordBand(DrawJob main, PassTargets targets, DrawState state)
+    DrawJob? PrepareBand(DrawJob main, PassTargets targets, DrawState state)
     {
         LightingMode mode = _colourFaulted ? LightingMode.Lean : LeanLighting.Mode;
         if (!_bandVariants.TryGetValue(mode, out var bandProg)) _bandVariants[mode] = bandProg = NewBandProgram(mode);
@@ -3559,11 +3562,12 @@ public sealed unsafe partial class WorldObjectRenderer : IObjectSpace, IDisposab
             draw.Elements = new GpuBufferBinding(n.Elements.Buffer, n.Elements.Offset + (ulong)part.Offset[d.Level] * 4);
             job.Draws[job.Count++] = draw;
         }
-        if (job is not null) Gpu.Record("objects band", job);
+
+        return job;
     }
 
     /// <summary>
-    /// The ground band pass's job (<see cref="RecordBand"/>): <paramref name="main"/>'s frame and instance rows, no feedback.
+    /// The ground band pass's job (<see cref="PrepareBand"/>): <paramref name="main"/>'s frame and instance rows, no feedback.
     /// </summary>
     DrawJob BandJob(DrawJob main, PassTargets targets, DrawState state, ReflectedProgram prog)
     {
