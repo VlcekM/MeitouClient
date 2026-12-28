@@ -760,7 +760,7 @@ sealed class MultiplayerDialog(PlayerInterface player)
             return;
         }
 
-        ConnectTo(server.Entry.Address, rememberAddress: false, passwordRequired: server.Info.PasswordRequired);
+        ConnectTo(server.Entry.Endpoint, rememberAddress: false, server.Info.PasswordRequired, server.Entry.Address);
     }
 
     /// <summary>
@@ -772,7 +772,7 @@ sealed class MultiplayerDialog(PlayerInterface player)
     /// Validates the player name and <paramref name="typed"/> address, remembers the server and connects in this game (<see cref="Joins"/>),
     /// prompting for a password first when <paramref name="passwordRequired"/> is set.
     /// </summary>
-    void ConnectTo(string typed, bool rememberAddress, bool passwordRequired = false)
+    void ConnectTo(string typed, bool rememberAddress, bool passwordRequired = false, string? listedAddress = null)
     {
         if (!TakeName(out string name)) return;
 
@@ -783,6 +783,8 @@ sealed class MultiplayerDialog(PlayerInterface player)
         }
 
         if (rememberAddress) Settings.Address = typed.Trim();
+        if (listedAddress is not null) request = request with { Display = listedAddress };
+
         Settings.Remember(request.Display);
         SaveSettings?.Invoke();
         if (passwordRequired)

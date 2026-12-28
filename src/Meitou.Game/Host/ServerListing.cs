@@ -27,6 +27,11 @@ sealed class ServerListing : IDisposable
     readonly int _port;
 
     /// <summary>
+    /// Optional hostname for the service to verify with each listing.
+    /// </summary>
+    readonly string? _publicHost;
+
+    /// <summary>
     /// The link to the service, over IPv4.
     /// </summary>
     readonly HttpClient _http = ServerList.NewAnnounceClient();
@@ -59,9 +64,15 @@ sealed class ServerListing : IDisposable
     /// <summary>
     /// Starts listing the server reached on UDP <paramref name="port"/>.
     /// </summary>
-    public ServerListing(int port)
+    public ServerListing(int port) : this(port, null) { }
+
+    /// <summary>
+    /// Starts listing the UDP port with an optional hostname.
+    /// </summary>
+    public ServerListing(int port, string? publicHost)
     {
         _port = port;
+        _publicHost = publicHost;
         _ = Task.Run(Run);
     }
 
@@ -97,7 +108,7 @@ sealed class ServerListing : IDisposable
     {
         try
         {
-            Report(await ServerList.AnnounceAsync(_http, _port, _stop.Token).ConfigureAwait(false));
+            Report(await ServerList.AnnounceAsync(_http, _port, _publicHost, _stop.Token).ConfigureAwait(false));
         }
         catch (Exception e) when (e is HttpRequestException or JsonException || (e is TaskCanceledException && !_stop.IsCancellationRequested))
         {

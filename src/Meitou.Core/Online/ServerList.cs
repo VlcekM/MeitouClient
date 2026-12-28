@@ -54,7 +54,7 @@ public static class ServerList
         Parse(await http.GetStringAsync(Endpoint, cancel).ConfigureAwait(false));
 
     /// <summary>
-    /// The servers of the list's JSON, <c>{"servers": [{host, port, name, version, protocol, mode, players, maxPlayers, modsHash, modCount}]}</c>:
+    /// The directory keeps a numeric host even when it also advertises a verified DNS name in <c>publicHost</c>:
     /// an entry whose host is no IPv4 address or whose port is out of range is left out, and every text is cleaned (<see cref="ServerText"/>).
     /// </summary>
     public static IReadOnlyList<ServerEntry> Parse(string json)
@@ -91,7 +91,7 @@ public static class ServerList
         {
             PasswordRequired = passwordRequired,
         };
-        return new ServerEntry(address!.ToString(), port, info);
+        return new ServerEntry(address!.ToString(), port, info) { PublicHost = ServerAddresses.DnsName(Text(row, "publicHost")) };
     }
 
     /// <summary>
@@ -125,9 +125,16 @@ public static class ServerList
     /// <see cref="AnnounceSeconds"/> to stay listed: the service asks the server what it is (<see cref="ServerQuery"/>) and lists what it answered.
     /// Throws as <see cref="FetchAsync"/> does when the service cannot be reached or refuses the request.
     /// </summary>
-    public static async Task<ListingAnswer> AnnounceAsync(HttpClient http, int port, CancellationToken cancel = default)
+    public static Task<ListingAnswer> AnnounceAsync(HttpClient http, int port, CancellationToken cancel = default) =>
+        AnnounceAsync(http, port, null, cancel);
+
+    /// <summary>
+    /// Requests an optional DNS name alongside the observed public IP. Only normalized DNS characters enter the JSON.
+    /// </summary>
+    public static async Task<ListingAnswer> AnnounceAsync(HttpClient http, int port, string? publicHost, CancellationToken cancel)
     {
-        string body = "{\"port\":" + port.ToString(CultureInfo.InvariantCulture) + "}";
+        string field = ServerAddresses.DnsName(publicHost) is { } name ? ",\"publicHost\":\"" + name + "\"" : "";
+        string body = "{\"port\":" + port.ToString(CultureInfo.InvariantCulture) + field + "}";
         using var content = new StringContent(body, Encoding.UTF8, "application/json");
         using var response = await http.PostAsync(Endpoint, content, cancel).ConfigureAwait(false);
         response.EnsureSuccessStatusCode();

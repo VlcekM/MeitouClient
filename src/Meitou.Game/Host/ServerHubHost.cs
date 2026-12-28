@@ -193,7 +193,7 @@ sealed class ServerHubHost : IDisposable
             _positions = new PlayerPositionHistory();
             _economy = new Administration.EconomyMonitor();
         }
-        if (options.Public) _listing = new ServerListing(options.PublicPort ?? port);
+        if (options.Public) _listing = new ServerListing(options.PublicPort ?? port, options.PublicHost);
     }
 
     /// <summary>

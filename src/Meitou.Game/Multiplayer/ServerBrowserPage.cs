@@ -134,7 +134,7 @@ sealed class ServerBrowserPage(MultiplayerDialog dialog, PlayerInterface player)
     /// <summary>
     /// Whether <paramref name="server"/> is marked as a favorite.
     /// </summary>
-    internal bool IsFavorite(ScannedServer server) => dialog.Settings.IsFavorite(server.Entry.Address);
+    internal bool IsFavorite(ScannedServer server) => server.Entry.IsFavorite(dialog.Settings.IsFavorite);
 
     #endregion
 
@@ -154,7 +154,7 @@ sealed class ServerBrowserPage(MultiplayerDialog dialog, PlayerInterface player)
             if (ReferenceEquals(_rows.From, servers) && same) return _rows.Rows;
 
             var rows = ServerScan.Arrange(servers, search, HideFull, HideOtherBuilds, Joinable, FavoritesOnly,
-                IsFavorite, s => dialog.Settings.LastJoinedUtc(s.Entry.Address), _sort);
+                IsFavorite, LastJoinedUtc, _sort);
             _rows = (servers, search, HideFull, HideOtherBuilds, FavoritesOnly, _sort, _revision, rows);
 
             return _rows.Rows;
@@ -199,10 +199,15 @@ sealed class ServerBrowserPage(MultiplayerDialog dialog, PlayerInterface player)
     }
 
     /// <summary>
+    /// Also recognize joins made before the server advertised a DNS name.
+    /// </summary>
+    DateTime? LastJoinedUtc(ScannedServer server) => server.Entry.LastJoined(dialog.Settings.LastJoinedUtc);
+
+    /// <summary>
     /// Relative time since <paramref name="server"/> was last joined (e.g. "3h ago"), or "-" when never joined.
     /// </summary>
     internal string LastJoinedText(ScannedServer server) =>
-        ServerAge.TimeAgo(dialog.Settings.LastJoinedUtc(server.Entry.Address), DateTime.UtcNow, (text, args) => Loc.Tr(text, args));
+        ServerAge.TimeAgo(LastJoinedUtc(server), DateTime.UtcNow, (text, args) => Loc.Tr(text, args));
 
     #endregion
 
@@ -238,7 +243,10 @@ sealed class ServerBrowserPage(MultiplayerDialog dialog, PlayerInterface player)
     {
         if (address.Length == 0) return;
 
-        dialog.Settings.ToggleFavorite(address);
+        var entry = Rows.FirstOrDefault(row => row.Entry.Address == address)?.Entry;
+        if (entry is null) return;
+
+        entry.ToggleFavorite(dialog.Settings.IsFavorite, dialog.Settings.ToggleFavorite);
         _revision++;
         dialog.SaveSettings?.Invoke();
     }
@@ -300,7 +308,7 @@ sealed class ServerBrowserPage(MultiplayerDialog dialog, PlayerInterface player)
 
         string selected = SelectedAddress;
         bool hasSelection = selected.Length > 0;
-        BindToggleAction(b, FavoriteButton, Loc.Tr("Favorite"), hasSelection && dialog.Settings.IsFavorite(selected), hasSelection);
+        BindToggleAction(b, FavoriteButton, Loc.Tr("Favorite"), SelectedServer is { } server && IsFavorite(server), hasSelection);
         BindList(b);
     }
 
@@ -351,7 +359,7 @@ sealed class ServerBrowserPage(MultiplayerDialog dialog, PlayerInterface player)
     UiListItem Row(ScannedServer server)
     {
         bool favorite = IsFavorite(server);
-        string rawName = MyGuiColours.Literal(server.Info.Name);
+        string rawName = MyGuiColours.Literal(server.DisplayName);
         if (server.Info.PasswordRequired) rawName = Loc.Tr("[Password] {1}", rawName);
         string name = favorite ? Loc.Tr("[*] {1}", rawName) : rawName;
 
@@ -361,7 +369,7 @@ sealed class ServerBrowserPage(MultiplayerDialog dialog, PlayerInterface player)
         string playersKey = rank + (99999 - server.Info.Players).ToString("D5", CultureInfo.InvariantCulture);
         string modsKey = rank + server.Info.ModCount.ToString("D5", CultureInfo.InvariantCulture);
         string pingKey = rank + (server.PingMs < 0 ? 99999 : server.PingMs).ToString("D5", CultureInfo.InvariantCulture);
-        var lastUtc = dialog.Settings.LastJoinedUtc(server.Entry.Address);
+        var lastUtc = LastJoinedUtc(server);
         string joinedKey = rank + (lastUtc is { } u
             ? (DateTime.MaxValue.Ticks - u.Ticks).ToString("D20", CultureInfo.InvariantCulture)
             : "99999999999999999999");

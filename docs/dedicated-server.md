@@ -46,7 +46,9 @@ docker run -d --name meitou --restart unless-stopped -p 27015:27015/udp \
 names it there. The list service asks the server on its UDP port from the internet before it lists it, so the port must be published
 (`-p 27015:27015/udp`) and open in the host's firewall. When the published port is not 27015, name it: `-p 28000:27015/udp` needs
 `--public-port 28000`. The log says `listing   listed as <address>` or why not (`listing   not listed: ...`), once per change. The server's
-address is public while it is listed; `docker stop` leaves it listed for up to 3 minutes.
+IPv4 stays public even with `--public-host play.example.com` (`"publicHost": "play.example.com"`). Use a DNS-only A record
+pointing to the announcing server. A missing or mismatched name falls back to IP.
+`docker stop` leaves the listing visible for up to 3 minutes.
 
 ## Log
 
@@ -109,7 +111,8 @@ On first load, a readable mesh must match the file format, zone coordinates and 
 Changes to the builder, settings or shared game data trigger a background refresh. Paths may follow outdated collision geometry until it finishes.
 Set it to `false` to require a current mesh on first load.
 
-Keys: `listen`, `listenBind`, `transport`, `playerMode`, `maxPlayers`, `joinRate`, `maxQueue`, `public`, `serverName`, `publicPort`, `pauseWhenEmpty`, `adminPauseKey`, `releaseNormalSpeed`, `slowshift`, `sendRate`, `adaptiveSendRate`, `motd`, `freezeOffline`,
+Keys: `listen`, `listenBind`, `transport`, `playerMode`, `maxPlayers`, `joinRate`, `maxQueue`, `public`, `serverName`, `publicPort`, `publicHost`,
+`pauseWhenEmpty`, `adminPauseKey`, `releaseNormalSpeed`, `slowshift`, `sendRate`, `adaptiveSendRate`, `motd`, `freezeOffline`,
 `allowNonLatinNames`, `noOfflineRaids`, `adaptivePatrolSpawns`, `raidBudget`, `noOfflineBreakIns`, `localRaidSpawns`, `raidScaling`, `noOfflineWar`, `offlineCagesOpen`, `forceCameraLeash`, `noCameraLeash`, `freeBuildingMoves`, `localHiddenSlots`, `sharedHiddenSlots`, `dyeAllGear`, `mutualWar`, `pvpZone`, `learnInPlace`,
 `interactionTime`, `navPrebake`, `navPrebakeRadius`, `navBackgroundRebuild`, `ragdollProxy`, `animationProxy`, `simThreads`, `pinCores`, `hugePages`, `vendorRespawn`, `dailyRestock`,
 `dailyNpcWages`, `npcShoppingAllowance`, `npcConsumePurchases`, `npcPriceCeiling` ([NPC shopping](simulation.md#npc-shopping)),

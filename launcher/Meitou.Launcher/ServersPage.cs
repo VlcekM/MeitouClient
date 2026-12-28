@@ -163,6 +163,8 @@ public sealed class ServersPage : UserControl
     /// </summary>
     internal void RememberServer(string address)
     {
+        var entry = _scan?.Servers.FirstOrDefault(server => server.Entry.Endpoint == address)?.Entry;
+        address = entry?.Address ?? address;
         _recent[address] = DateTime.UtcNow;
         var settings = GameSettings.Load();
         settings.RememberMultiplayerServer(address);
@@ -289,13 +291,18 @@ public sealed class ServersPage : UserControl
     }
 
     /// <summary>
-    /// Toggles favorite state for <paramref name="address"/>, persists it and refreshes rows.
+    /// Toggles favorite state for <paramref name="entry"/>, persists it and refreshes rows.
     /// </summary>
-    void ToggleFavorite(string address)
+    void ToggleFavorite(ServerEntry entry)
     {
-        if (!_favorites.Remove(address)) _favorites.Add(address);
+        entry.ToggleFavorite(_favorites.Contains, Toggle);
         SaveUserState();
         ShowServers();
+
+        void Toggle(string address)
+        {
+            if (!_favorites.Remove(address)) _favorites.Add(address);
+        }
     }
 
     #endregion
@@ -328,7 +335,8 @@ public sealed class ServersPage : UserControl
     /// <summary>
     /// When <paramref name="server"/> was last joined (UTC), or null if never joined.
     /// </summary>
-    DateTime? LastJoinedUtc(ScannedServer server) => _recent.TryGetValue(server.Entry.Address, out var utc) ? utc : null;
+    DateTime? LastJoinedUtc(ScannedServer server) =>
+        server.Entry.LastJoined(address => _recent.TryGetValue(address, out var utc) ? utc : null);
 
     /// <summary>
     /// The line beside the title: that the list is being read, why it could not be, or how many servers and players it has.
@@ -400,7 +408,7 @@ public sealed class ServersPage : UserControl
         bool fav = IsFavorite(server);
         var mods = new ServerMods(server);
         var grid = new Grid { ColumnDefinitions = new ColumnDefinitions(Columns), Margin = new(12, 5) };
-        grid.Children.Add(RowIcons(server.Entry.Address, fav));
+        grid.Children.Add(RowIcons(server.Entry, fav));
 
         var name = NameCell(server);
         grid.Children.Add(name);
@@ -422,10 +430,10 @@ public sealed class ServersPage : UserControl
     /// <summary>
     /// Favorite toggle in column 0.
     /// </summary>
-    StackPanel RowIcons(string address, bool favorite)
+    StackPanel RowIcons(ServerEntry entry, bool favorite)
     {
         var panel = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4, VerticalAlignment = VerticalAlignment.Center };
-        panel.Children.Add(IconToggle(StarGeometry, favorite, favorite ? Tr("Remove favorite") : Tr("Favorite"), () => ToggleFavorite(address)));
+        panel.Children.Add(IconToggle(StarGeometry, favorite, favorite ? Tr("Remove favorite") : Tr("Favorite"), () => ToggleFavorite(entry)));
         Grid.SetColumn(panel, 0);
         return panel;
     }
@@ -438,7 +446,7 @@ public sealed class ServersPage : UserControl
         var text = new TextBlock
         {
             Classes = { "name" },
-            Text = server.Info.Name,
+            Text = server.DisplayName,
             VerticalAlignment = VerticalAlignment.Center,
             TextTrimming = TextTrimming.CharacterEllipsis,
         };
@@ -507,7 +515,7 @@ public sealed class ServersPage : UserControl
     /// <summary>
     /// Favorites lead every sort and supply the favorites filter.
     /// </summary>
-    bool IsFavorite(ScannedServer server) => _favorites.Contains(server.Entry.Address);
+    bool IsFavorite(ScannedServer server) => server.Entry.IsFavorite(_favorites.Contains);
 
     /// <summary>
     /// Click the count or info glyph to read the server's load order in a dismissible popup.

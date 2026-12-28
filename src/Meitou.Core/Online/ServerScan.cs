@@ -90,6 +90,11 @@ public sealed record ScannedServer(ServerEntry Entry, ServerInfo Info, int PingM
     public const int NotAsked = -1, NoAnswer = -2;
 
     /// <summary>
+    /// The name and advertised DNS address as shown in both browsers.
+    /// </summary>
+    public string DisplayName => Entry.PublicHost is null ? Info.Name : string.Concat(Info.Name, "  (", Entry.Address, ")");
+
+    /// <summary>
     /// Whether the server has as many players as it seats.
     /// </summary>
     public bool IsFull => Info.MaxPlayers > 0 && Info.Players >= Info.MaxPlayers;
@@ -361,7 +366,8 @@ public sealed class ServerScan(HttpClient http)
     /// </summary>
     static bool Matches(ScannedServer server, string search) => search.Length == 0
         || server.Info.Name.Contains(search, StringComparison.OrdinalIgnoreCase)
-        || server.Entry.Address.Contains(search, StringComparison.OrdinalIgnoreCase);
+        || server.Entry.Address.Contains(search, StringComparison.OrdinalIgnoreCase)
+        || server.Entry.Endpoint.Contains(search, StringComparison.OrdinalIgnoreCase);
 
     #endregion
 }

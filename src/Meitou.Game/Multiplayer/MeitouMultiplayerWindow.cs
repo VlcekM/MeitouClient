@@ -910,7 +910,7 @@ internal sealed class MeitouMultiplayerWindow
             bool fav = page.IsFavorite(server);
             var (favHov, _, favClick, _, _) = canvas.Input.Interact(KitMotion.Id(ServerFavScope, i), favR,
                 fav ? Loc.Tr("Remove favorite") : Loc.Tr("Favorite"));
-            var (rowHov, _, rowClick, rowDbl, _) = canvas.Input.Interact(KitMotion.Id(ServerRowScope, i), bodyR, null, focusable: true);
+            var (rowHov, _, rowClick, rowDbl, _) = canvas.Input.Interact(KitMotion.Id(ServerRowScope, i), bodyR, server.Entry.Address, focusable: true);
 
             DrawServerRowFrame(canvas, rowR, selected, rowHov || favHov, fav, s);
             DrawStarIcon(canvas.Renderer, favR, fav ? canvas.Tokens.BrassLight : favHov ? canvas.Tokens.Main : canvas.Tokens.GreyedBright with { W = 0.55f }, fav, s);
@@ -967,7 +967,7 @@ internal sealed class MeitouMultiplayerWindow
         var restColour = joinable ? t.BrassLight : t.GreyedBright with { W = 0.6f };
         string[] cells =
         [
-            server.Info.Name, server.PlayersText, Loc.Tr(server.ModeCaption), page.ModsText(server), server.Info.Version,
+            server.DisplayName, server.PlayersText, Loc.Tr(server.ModeCaption), page.ModsText(server), server.Info.Version,
             page.LastJoinedText(server), server.PingText,
         ];
         DrawServerCells(canvas, rowR, cells, 12f * s, nameColour, restColour, server.Info.PasswordRequired, s);

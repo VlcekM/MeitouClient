@@ -3,6 +3,7 @@ using System.Runtime.InteropServices;
 using Meitou.Game.DevTools;
 using Meitou.Game.Scenarios;
 using Meitou.Join;
+using Meitou.Online;
 using Meitou.Simulation.Replication.Transport;
 
 namespace Meitou.Game.Host;
@@ -691,6 +692,11 @@ sealed class GameOptions
     /// (a container's published port, a router's forwarded one); null: the <c>--listen</c> port.
     /// </summary>
     public int? PublicPort;
+
+    /// <summary>
+    /// Optional DNS name to advertise alongside the verified server address.
+    /// </summary>
+    public string? PublicHost;
     /// <summary>
     /// <c>--pause-when-empty</c>: with <c>--listen</c>, the server's clock stops while no player is connected and runs again when one joins.
     /// </summary>
@@ -1184,6 +1190,7 @@ sealed class GameOptions
           --max-queue <n>            with --listen: max players waiting in the login queue (default 64 on dedicated, 0: reject when full)
           --public                   with --listen over UDP: put the server on the public server list (its address becomes public)
           --server-name <text>       with --listen: the server's name in the server browser, up to 48 characters (default "Meitou server")
+          --public-host <name>       with --public: DNS name resolving to this server's public IPv4 address
           --public-port <port>       with --public: the UDP port players reach the server on, when it is not the --listen one
           --pause-when-empty         with --listen: stop the clock while no player is connected
           --admin-pause-key <on|off> with --listen: allow admins to toggle pause by keyboard (default off on dedicated servers)
@@ -1366,13 +1373,17 @@ sealed class GameOptions
 
     /// <summary>
     /// The public server list's options: <c>--public</c> and <c>--server-name</c> need <c>--listen</c>, <c>--public</c> the UDP transport (the list
-    /// service asks the server on its UDP port) and <c>--public-port</c> needs <c>--public</c>.
+    /// service asks the server on its UDP port) and both <c>--public-port</c> and <c>--public-host</c> need <c>--public</c>.
     /// </summary>
     static void CheckListing(GameOptions g)
     {
         bool lists = g.Public || g.ServerName is not null;
         if (lists && g.Listen is null) throw new ArgumentException("--public and --server-name need --listen <port>");
         if (g.Public && g.Transport is "tcp" or "steam") throw new ArgumentException("--public needs the UDP transport (--transport udp)");
+        if (g.PublicHost is not null && !g.Public) throw new ArgumentException("--public-host needs --public");
+        if (g.PublicHost is not null && ServerAddresses.DnsName(g.PublicHost) is null)
+            throw new ArgumentException("--public-host needs a fully qualified DNS name without a port");
+
         if (g.PublicPort is not null && !g.Public) throw new ArgumentException("--public-port needs --public");
         if (g.PublicPort is <= 0 or >= 65536) throw new ArgumentException("--public-port must be 1-65535");
     }
@@ -1873,6 +1884,9 @@ sealed class GameOptions
                 break;
             case "--server-name":
                 g.ServerName = Next();
+                break;
+            case "--public-host":
+                g.PublicHost = Next();
                 break;
             case "--public-port":
                 g.PublicPort = int.Parse(Next(), CultureInfo.InvariantCulture);

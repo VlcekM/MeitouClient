@@ -7,9 +7,9 @@ using Meitou.Online;
 namespace Meitou.Services;
 
 /// <summary>
-/// A server's request to be listed: the UDP port it is reached on. Its address is the request's.
+/// The public UDP port and optional DNS name. The source IP always comes from the request.
 /// </summary>
-sealed record ServerAnnounce(int Port);
+sealed record ServerAnnounce(int Port, string? PublicHost = null);
 
 /// <summary>
 /// The answer to <see cref="ServerAnnounce"/>: whether the server is listed, under which address, or why not (<c>unreachable</c>, <c>ipv6</c>,
@@ -21,7 +21,8 @@ sealed record ServerListed(bool Listed, string? Address, string? Reason);
 /// One server of <c>GET /servers</c>: where it is and what it answered last.
 /// </summary>
 sealed record ServerRow(
-    string Host, int Port, string Name, string Version, int Protocol, string Mode, int Players, int MaxPlayers, string ModsHash, int ModCount);
+    string Host, int Port, string Name, string Version, int Protocol, string Mode, int Players, int MaxPlayers, string ModsHash, int ModCount,
+    string? PublicHost);
 
 /// <summary>
 /// <c>GET /servers</c>.
@@ -36,7 +37,7 @@ sealed record ServersBlocked(int Removed);
 /// <summary>
 /// The public server list (docs/replication.md "Server list"), kept in memory: a server is listed under the address its request came from once
 /// it answered the service's own question on its UDP port (<see cref="ServerPing"/>), with what it answered, and stays while it asks again.
-/// Nothing a request's body says of the server is believed but the port.
+/// A DNS name is optional and must resolve exclusively to the address that sent the request.
 /// </summary>
 sealed class Servers(Store store, ILogger<Servers> log)
 {
@@ -80,7 +81,7 @@ sealed class Servers(Store store, ILogger<Servers> log)
     /// <summary>
     /// The listed servers, each with when it answered last.
     /// </summary>
-    readonly Dictionary<(string Host, int Port), (ServerInfo Info, DateTimeOffset At)> _listed = new();
+    readonly Dictionary<(string Host, int Port), (ServerInfo Info, string? PublicHost, DateTimeOffset At)> _listed = new();
 
     /// <summary>
     /// The addresses kept off the list (the store's, read at the start).
@@ -101,7 +102,7 @@ sealed class Servers(Store store, ILogger<Servers> log)
     /// Lists the server at <paramref name="ip"/> (the request's address) and UDP <paramref name="port"/> when it answers the service's question,
     /// with what it answered; a listed server that no longer answers leaves the list.
     /// </summary>
-    public async Task<ServerListed> Announce(string ip, int port, CancellationToken cancel)
+    public async Task<ServerListed> Announce(string ip, int port, string? publicHost, CancellationToken cancel)
     {
         if (Ipv4(ip) is not { } address) return new(false, null, "ipv6");
 
@@ -116,22 +117,49 @@ sealed class Servers(Store store, ILogger<Servers> log)
         if (!_probes.Wait(0)) return new(false, null, "full");
 
         ServerAnswer? answer;
+        string? verified;
         try
         {
             answer = await ServerPing.AskAsync(new IPEndPoint(address, port), AnswerWait, Questions, cancel);
+            verified = answer is null ? null : await VerifyName(publicHost, address, cancel);
         }
         finally
         {
             _probes.Release();
         }
 
-        return Record(host, port, answer);
+        return Record(host, port, answer, verified);
+    }
+
+    /// <summary>
+    /// Only resolve names for responsive public servers. A missing, ambiguous or stale A record leaves a working IPv4 listing.
+    /// The final dot prevents local search suffixes from changing the name under verification.
+    /// </summary>
+    static async Task<string?> VerifyName(string? publicHost, IPAddress source, CancellationToken cancel)
+    {
+        if (ServerAddresses.DnsName(publicHost) is not { } name) return null;
+
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancel);
+        timeout.CancelAfter(AnswerWait);
+        try
+        {
+            var addresses = await Dns.GetHostAddressesAsync(name + ".", AddressFamily.InterNetwork, timeout.Token);
+            return addresses.Length > 0 && addresses.All(source.Equals) ? name : null;
+        }
+        catch (SocketException)
+        {
+            return null;
+        }
+        catch (OperationCanceledException) when (!cancel.IsCancellationRequested)
+        {
+            return null;
+        }
     }
 
     /// <summary>
     /// Rechecks capacity and blocks after the probe, when other announcements may have finished first.
     /// </summary>
-    ServerListed Record(string host, int port, ServerAnswer? answer)
+    ServerListed Record(string host, int port, ServerAnswer? answer, string? publicHost)
     {
         lock (_gate)
         {
@@ -144,9 +172,23 @@ sealed class Servers(Store store, ILogger<Servers> log)
             if (Refusal(host, port) is { } reason) return new(false, null, reason);
 
             if (!_listed.ContainsKey((host, port))) log.LogInformation("Listed {Host}:{Port}", host, port);
-            _listed[(host, port)] = (answer.Info, DateTimeOffset.UtcNow);
+            if (publicHost is not null) ClearPreviousName(publicHost, host, port);
+            _listed[(host, port)] = (answer.Info, publicHost, DateTimeOffset.UtcNow);
 
-            return new(true, $"{host}:{port}", null);
+            return new(true, $"{publicHost ?? host}:{port}", null);
+        }
+    }
+
+    /// <summary>
+    /// During an IP migration the previous address may still be listed for three minutes. Keep its IP row distinct.
+    /// </summary>
+    void ClearPreviousName(string name, string host, int port)
+    {
+        foreach (var (key, value) in _listed)
+        {
+            if (key.Port != port || key.Host == host || value.PublicHost != name) continue;
+
+            _listed[key] = (value.Info, null, value.At);
         }
     }
 
@@ -191,7 +233,7 @@ sealed class Servers(Store store, ILogger<Servers> log)
             var rows = _listed
                 .OrderByDescending(s => s.Value.Info.Players)
                 .ThenBy(s => s.Value.Info.Name, StringComparer.OrdinalIgnoreCase)
-                .Select(s => Row(s.Key.Host, s.Key.Port, s.Value.Info))
+                .Select(s => Row(s.Key.Host, s.Key.Port, s.Value.Info, s.Value.PublicHost))
                 .ToList();
             byte[] json = JsonSerializer.SerializeToUtf8Bytes(new ServerListBody(rows), ServicesJson.Default.ServerListBody);
             _built = (json, now);
@@ -215,8 +257,8 @@ sealed class Servers(Store store, ILogger<Servers> log)
     /// <summary>
     /// A server's row of the list.
     /// </summary>
-    static ServerRow Row(string host, int port, ServerInfo info) =>
-        new(host, port, info.Name, info.Version, info.Protocol, info.Mode, info.Players, info.MaxPlayers, info.ModsHash, info.ModCount);
+    static ServerRow Row(string host, int port, ServerInfo info, string? publicHost) =>
+        new(host, port, info.Name, info.Version, info.Protocol, info.Mode, info.Players, info.MaxPlayers, info.ModsHash, info.ModCount, publicHost);
 
     /// <summary>
     /// <paramref name="ip"/> as an IPv4 address (an IPv4-mapped IPv6 one as its IPv4 address); null for anything else: a UDP listener is IPv4.

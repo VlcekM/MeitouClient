@@ -165,7 +165,7 @@ static void MapServers(WebApplication app)
     app.MapPost("/servers", async (HttpContext ctx, ServerAnnounce body, Servers servers) =>
     {
         return body.Port is > 0 and < 65536
-            ? Results.Ok(await servers.Announce(ClientAddress.Of(ctx), body.Port, ctx.RequestAborted))
+            ? Results.Ok(await servers.Announce(ClientAddress.Of(ctx), body.Port, body.PublicHost, ctx.RequestAborted))
             : Results.BadRequest(new Refused("port must be 1-65535"));
     }).RequireRateLimiting("servers");
     app.MapDelete("/servers/{port:int}", (HttpContext ctx, int port, Servers servers) =>

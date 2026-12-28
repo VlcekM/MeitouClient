@@ -27,6 +27,27 @@ static class ServerAddresses
     ];
 
     /// <summary>
+    /// A fully qualified ASCII DNS name with no port, URL syntax, IP literals or single-label search names.
+    /// </summary>
+    public static string? DnsName(string? name)
+    {
+        if (name is null || name.Length is 0 or > 254) return null;
+        if (name.EndsWith('.')) name = name[..^1];
+        if (name.Length > 253 || !name.Contains('.') || IPAddress.TryParse(name, out _)) return null;
+
+        foreach (string label in name.Split('.'))
+        {
+            if (label.Length is 0 or > 63 || label[0] == '-' || label[^1] == '-') return null;
+            if (label.Any(c => !char.IsAsciiLetterOrDigit(c) && c != '-')) return null;
+        }
+
+        string suffix = name[(name.LastIndexOf('.') + 1)..].ToLowerInvariant();
+        if (suffix is "local" or "localhost" or "internal" || !suffix.Any(char.IsAsciiLetter)) return null;
+
+        return name.ToLowerInvariant();
+    }
+
+    /// <summary>
     /// Whether a public listing may send a UDP query to this address.
     /// </summary>
     public static bool Public(IPAddress address) =>

@@ -2324,16 +2324,20 @@ worker), `Replication/Transport/UdpHost.cs` and `QueryBudget.cs`, `Meitou.Game/H
 - **Reader** (`ServerPing`): a plain UDP socket per question; the answer must come from the asked address with the nonce; the round trip is
   the ping. Texts are cleaned as they are read (`ServerText`): a name loses control, format, private-use and unassigned characters, runs of
   white space become one space, and it is cut to 48 characters; the Faithful list writes its `#` as `##`.
-- **Service** (`Servers`, in memory): `POST /servers {port}` asks to list the server at the request's address (never a body's) and that UDP
-  port; the service asks the server itself (twice, 1.5 s each) and lists what it answered, so nothing a request says of a server is believed
-  but its port, and a server that cannot be reached from the internet is not listed. Answer `{listed, address, reason}`, reason
+- **Service** (`Servers`, in memory): `POST /servers {port, publicHost?}` asks to list the server at the request's address (never a body's) and that UDP
+  port. The service asks the server itself (twice, 1.5 s each) and lists only servers that answer.
+  Answer `{listed, address, reason}`, reason
   `unreachable`, `ipv6` (the request came over IPv6; a UDP listener is IPv4), `blocked` or `full` (8 servers per address,
   2,000 total, 64 simultaneous probes). Both service and browser exclude special-use, private, multicast and reserved IPv4
   destinations from public listings. See [client IP trust](feedback.md#reports-service). A server asks
   again every 60 s and is dropped 3 minutes after its last answered request; `DELETE /servers/{port}` from the same address removes it.
-  `GET /servers` is `{servers: [{host, port, name, version, protocol, mode, players, maxPlayers, modsHash, modCount}]}`, most players first,
+  `GET /servers` is `{servers: [{host, publicHost, port, name, version, protocol, mode, players, maxPlayers, modsHash, modCount}]}`, most players first,
   built at most every 2 s. 120 requests per address per 10 minutes. Admin: `POST` and `DELETE /admin/servers/block/{ip}` keep an address off
   the list (table `server_block`) and let it back.
+- **DNS** (`--public-host`). After the UDP probe, the service checks the fully qualified ASCII name on each announcement.
+  Only A answers matching the source IPv4 qualify. Otherwise the listing uses the IP alone. The wire `host` stays numeric for older clients.
+  Both browsers show and search the optional `publicHost`, probe and join the verified IP, and remember the name with port for favorites
+  and recent joins across IP changes. Existing IP entries still match the current endpoint.
 - **Listing** (`ServerListing`, `--public`): a worker asks the service over IPv4 at the start and every 60 s with `--public-port`, else the
   `--listen` port, logs `listing   listed as <address>` or `listing   not listed: <why>` when the answer changes, and removes the server
   from the list when it stops. A hosted game's server (`--stop-with-host`) also tells its host alone in the chat, once seated and once per
