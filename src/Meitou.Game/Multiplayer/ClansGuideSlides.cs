@@ -65,8 +65,8 @@ static class ClansGuideSlides
         return
         [
             new(SlideAssets[0].Id, SlideAssets[0].ResourceName, SlideAssets[0].TextureKey,
-                Loc.Tr("Clans & Squads"),
-                Loc.Tr("Each player leads their own faction ({1} characters per player on this server). Use the Clan tab to invite players, promote leaders, or split off with selected characters; delegate per-squad control in Squads.", cap),
+                Loc.Tr("Factions & Squads"),
+                Loc.Tr("Each player leads their own faction ({1} characters per player on this server). Use the Members tab under Faction to invite players into your faction (sharing Cats, bases, research, and squads with per-squad control), promote leaders, or split off into a new faction.", cap),
                 SlideAssets[0].WikiPath),
             new(SlideAssets[1].Id, SlideAssets[1].ResourceName, SlideAssets[1].TextureKey,
                 Loc.Tr("Trade, Shops & Market"),
@@ -81,8 +81,8 @@ static class ClansGuideSlides
                 OutpostsGuide(rules),
                 SlideAssets[3].WikiPath),
             new(SlideAssets[4].Id, SlideAssets[4].ResourceName, SlideAssets[4].TextureKey,
-                Loc.Tr("Coalitions & PvP"),
-                Loc.Tr("Form Coalitions on the Faction tab to share allies, building repairs, Coalition chat, map pins, and boss loot claims; hold Alt and drag to drop world pings. Declare war or peace in Factions (Mutual War needs both sides; PvP zones allow open combat), or right-click a friendly player to spar or offer a consensual pick-up."),
+                Loc.Tr("Allies, Coalitions & PvP"),
+                Loc.Tr("Separate factions keep their own Cats, bases, and research. Offer a permanent Alliance in Relations for lasting cooperation, Ally-tier access, and allied map pins; or form a temporary Coalition for multi-faction groups with Coalition chat (/c), live map pips, Alt+drag world pings, Coalition-tier access, and shared boss loot claims. Both pull into wars together (Mutual War needs both sides; PvP zones allow open combat). Right-click a friendly player to spar or offer a consensual pick-up."),
                 SlideAssets[4].WikiPath),
             new(SlideAssets[5].Id, SlideAssets[5].ResourceName, SlideAssets[5].TextureKey,
                 Loc.Tr("Bosses"),
@@ -97,8 +97,8 @@ static class ClansGuideSlides
                 Loc.Tr("On logout, characters leave at once in towns or your base, or after a combat timer elsewhere; servers can freeze offline factions, block offline raids and wars, and open offline cages. Game speed is voted, cameras default to faction leash, and servers can enable town recovery, daily restock, per-player vendor Cats, learn-in-place blueprints, and loot or nest respawns."),
                 SlideAssets[7].WikiPath),
             new(SlideAssets[8].Id, SlideAssets[8].ResourceName, SlideAssets[8].TextureKey,
-                Loc.Tr("Unstuck & Clan Restart"),
-                Loc.Tr("Type /unstuck in chat to move selected characters out of terrain or another player's outpost to the nearest safe spot. If wiped out or starting over, use Restart Clan in the pause menu to found a fresh faction."),
+                Loc.Tr("Unstuck & Faction Restart"),
+                Loc.Tr("Type /unstuck in chat to move selected characters out of terrain or another player's outpost to the nearest safe spot. If wiped out or starting over, use Restart in the pause menu to found a fresh faction."),
                 SlideAssets[8].WikiPath),
         ];
     }
@@ -128,7 +128,7 @@ static class ClansGuideSlides
         var lines = new List<string>(2);
         if (rules.OutpostUpkeep is { } prices) lines.Add(Ui.UpkeepEstimate.Schedule(prices));
 
-        lines.Add(Loc.Tr("Active player outposts pay daily upkeep by tier at midnight while online (no debt; check Plots -> Fee ledger). Standalone camp items, standalone furniture outside buildings or outposts, and empty build plans expire after 72 in-game hours once vacant, including containers and their contents. Dissolved clan ruins expire after 72 real hours if unclaimed, empty outposts are removed, and servers can auto-dismantle inactive solo factions' buildings into a claimable stash."));
+        lines.Add(Loc.Tr("Active player outposts pay daily upkeep by tier at midnight while online (no debt; check Plots -> Fee ledger). Standalone camp items, standalone furniture outside buildings or outposts, and empty build plans expire after 72 in-game hours once vacant, including containers and their contents. Dissolved faction ruins expire after 72 real hours if unclaimed, empty outposts are removed, and servers can auto-dismantle inactive solo factions' buildings into a claimable stash."));
 
         return string.Join("\n\n", lines);
     }

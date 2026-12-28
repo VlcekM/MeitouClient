@@ -123,7 +123,7 @@ sealed class ClanSection(PlayerInterface player)
             return leaveLines;
         }
 
-        var lines = new List<PlayerInterface.HudLine> { new(Loc.Tr("---Clan---"), "", PlayerInterface.GreyColour) };
+        var lines = new List<PlayerInterface.HudLine> { new(Loc.Tr("---Faction members---"), "", PlayerInterface.GreyColour) };
         lines.Add(new(Loc.Tr("Your faction"), FactionLabel(viewer.Faction)));
         AddMembers(lines, snapshot);
         AddPropertyOffers(lines, snapshot);
@@ -131,7 +131,7 @@ sealed class ClanSection(PlayerInterface player)
         boxes = BoxLines.None;
         if (viewer.Mode != PlayerMode.FreeClans)
         {
-            lines.Add(new(Loc.Tr("Clans need the free clans mode."), "", PlayerInterface.GreyColour));
+            lines.Add(new(Loc.Tr("Multiple player factions require Clans mode."), "", PlayerInterface.GreyColour));
             return lines;
         }
 
@@ -169,7 +169,7 @@ sealed class ClanSection(PlayerInterface player)
     {
         var viewer = snapshot.Viewer;
         bool owner = OwnsFaction(snapshot);
-        lines.Add(new(Loc.Tr("---Members---"), "", PlayerInterface.GreyColour));
+        lines.Add(new(Loc.Tr("---Players---"), "", PlayerInterface.GreyColour));
         foreach (var member in snapshot.Players.Where(p => p.Faction == viewer.Faction))
         {
             string label = PlayerLabel(member) + " | " + RoleName(member.Role);
@@ -191,7 +191,7 @@ sealed class ClanSection(PlayerInterface player)
                 Tooltip: Loc.Tr("Transfer faction ownership to this player; you become a leader.")));
             if (viewer.Mode == PlayerMode.FreeClans && member.Seat != 0)
                 lines.Add(new(BoxLabel, Loc.Tr("Kick"), Action: ActionPrefix + "kick:" + seat, ButtonWidth: 0.3f,
-                    Tooltip: Loc.Tr("Remove this player from your faction into a clan of their own.")));
+                    Tooltip: Loc.Tr("Remove this player from your faction into a new faction of their own.")));
         }
     }
 
@@ -250,7 +250,7 @@ sealed class ClanSection(PlayerInterface player)
         if (!ClanLeavePanel.CanLeave(snapshot)) return;
 
         lines.Add(new("", Loc.Tr("Leave faction"), Action: ActionPrefix + "leave",
-            Tooltip: Loc.Tr("Leave this faction and choose which characters to take into your new clan.")));
+            Tooltip: Loc.Tr("Leave this faction and choose which characters to take into a new faction of your own.")));
     }
 
     /// <summary>
@@ -264,7 +264,7 @@ sealed class ClanSection(PlayerInterface player)
 
         bool solo = IsSolo(snapshot);
         string acceptTip = solo
-            ? Loc.Tr("Join this faction and bring all your characters, cats, properties and research.")
+            ? Loc.Tr("Merge into this faction, combining all your characters, cats, properties and research (replaces your own allies and coalition).")
             : Loc.Tr("Choose which characters to bring into this faction.");
 
         lines.Add(new(Loc.Tr("---Invitations---"), "", PlayerInterface.GreyColour));
@@ -311,7 +311,7 @@ sealed class ClanSection(PlayerInterface player)
     void ConfirmSoloJoin(ClanInvite invite)
     {
         string body = Loc.Tr(
-            "Join {1}? All your characters, cats, properties and research will be merged into this faction, and your current allies and coalition settings will be lost.",
+            "Join {1}? All your characters, cats, properties and research will be merged into this faction, and your current allies and coalition settings will be lost. To keep your own faction, offer an alliance or form a coalition instead.",
             FactionLabel(invite.Faction));
         player.Confirm("Join faction", body, () => SendAccept(invite.From), yes: "Join", cancel: "Cancel");
     }
@@ -393,7 +393,9 @@ sealed class ClanSection(PlayerInterface player)
         string seat = other.Seat.ToString(CultureInfo.InvariantCulture);
         string action = (asked ? "withdraw:" : "invite:") + seat;
         lines.Add(new(label, asked ? Loc.Tr("Withdraw") : Loc.Tr("Invite"), Action: ActionPrefix + action, ButtonWidth: 0.3f,
-            Tooltip: asked ? Loc.Tr("Withdraw your pending invitation.") : null)
+            Tooltip: asked
+                ? Loc.Tr("Withdraw your pending invitation.")
+                : Loc.Tr("Invite this player to merge into your faction (shared cats, bases, research and squads). Use Allies or a Coalition to cooperate without merging."))
         {
             OfferRemaining = OfferCountdown.Remaining(player, expires, ClanInvites.LifeSeconds),
         });

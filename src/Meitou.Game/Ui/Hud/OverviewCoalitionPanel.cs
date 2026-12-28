@@ -159,7 +159,7 @@ internal sealed class OverviewCoalitionPanel
     float DrawFormCoalitionBlock(KitCanvas canvas, PlayerInterface player, bool leads, float x, float y, float w, float s)
     {
         float px = 12f * s;
-        string desc = Loc.Tr("Combine forces with other factions without merging bases or treaties. Coalition mates share tactical combat, medic/rescue AI, coalition chat, and live map pins.");
+        string desc = Loc.Tr("Group multiple separate factions temporarily without merging bases, cats, or research, and without permanent alliance treaties. Coalition mates share combat/medic aid, building repairs, Coalition chat (/c), live map pips, Alt+drag pings, Coalition-tier access, boss loot claims, and war call-ins, and can leave freely anytime.");
         var wrapped = WrapLines(canvas, desc, w, px);
         float lh = canvas.Renderer.LineHeight(px) + 2f * s;
         for (int i = 0; i < wrapped.Count; i++)

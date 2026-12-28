@@ -186,7 +186,7 @@ internal sealed class OverviewFactionTab
         float s)
     {
         var tabs = new List<(RightMode Mode, string Label)>(4) { (RightMode.Faction, Loc.Tr("Faction")) };
-        if (clanAvailable) tabs.Add((RightMode.Clan, Loc.Tr("Clan")));
+        if (clanAvailable) tabs.Add((RightMode.Clan, Loc.Tr("Members")));
 
         if (freeClans)
         {

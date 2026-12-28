@@ -17135,3 +17135,183 @@ msgstr "Guardas protegem lojas residentes"
 
 msgid "Town guards defend non-hostile resident shops of another faction (such as Skeleton Doctors in Mongrel and United Cities), witness crimes against them, answer their alarms, and neighbouring shops treat goods stolen from them as local. In the game, guards ignore them and neighbouring shops fence their goods at 100% chance."
 msgstr "Os guardas da cidade defendem lojas residentes não hostis de outra facção (como os Médicos Esqueleto em Mongrel e nas Cidades Unidas), testemunham crimes contra elas, respondem aos seus alarmes e lojas vizinhas tratam itens roubados delas como locais. No jogo, os guardas as ignoram e lojas vizinhas compram seus itens roubados com 100% de chance."
+
+msgid "{1} offers you {2}. Accept or decline on the Members tab."
+msgstr "{1} oferece {2} a você. Aceite ou recuse na aba Membros."
+
+msgid "The faction {1} is no more. What it owned lies abandoned for anyone to claim."
+msgstr "A facção {1} não existe mais. O que possuía ficou abandonado para quem quiser reivindicar."
+
+msgid "Separate player factions are only available in Clans mode."
+msgstr "Facções de jogadores separadas só estão disponíveis no modo Clãs."
+
+msgid "Select characters of your faction to found a new faction with."
+msgstr "Selecione personagens da sua facção para fundar uma nova facção."
+
+msgid "{1} founded the faction {2}."
+msgstr "{1} fundou a facção {2}."
+
+msgid "{1} left to found the faction {2}."
+msgstr "{1} saiu para fundar a facção {2}."
+
+msgid "Coalitions require Clans mode."
+msgstr "Coalizões exigem o modo Clãs."
+
+msgid "N-to-N wars require Clans mode."
+msgstr "Guerras multifacção exigem o modo Clãs."
+
+msgid "Factions & Squads"
+msgstr "Facções e esquadrões"
+
+msgid "Each player leads their own faction ({1} characters per player on this server). Use the Members tab under Faction to invite players into your faction (sharing Cats, bases, research, and squads with per-squad control), promote leaders, or split off into a new faction."
+msgstr "Cada jogador lidera sua própria facção ({1} personagens por jogador neste servidor). Use a aba Membros em Facção para convidar jogadores para sua facção (compartilhando Cats, bases, pesquisas e esquadrões com controle por esquadrão), promover líderes ou se separar em uma nova facção."
+
+msgid "Allies, Coalitions & PvP"
+msgstr "Aliados, coalizões e PvP"
+
+msgid "Separate factions keep their own Cats, bases, and research. Offer a permanent Alliance in Relations for lasting cooperation, Ally-tier access, and allied map pins; or form a temporary Coalition for multi-faction groups with Coalition chat (/c), live map pips, Alt+drag world pings, Coalition-tier access, and shared boss loot claims. Both pull into wars together (Mutual War needs both sides; PvP zones allow open combat). Right-click a friendly player to spar or offer a consensual pick-up."
+msgstr "Facções separadas mantêm seus próprios Cats, bases e pesquisas. Ofereça uma Aliança permanente em Relações para cooperação duradoura, acesso de nível Aliado e marcadores de mapa aliados; ou forme uma Coalizão temporária para grupos de várias facções com chat de Coalizão (/c), pontos ao vivo no mapa, pings no mundo com Alt+arrastar, acesso de nível Coalizão e direito compartilhado ao saque de chefes. Ambos entram juntos em guerras (Guerra mútua exige ambos os lados; zonas PvP permitem combate livre). Clique com o botão direito em um jogador amigável para treinar ou oferecer carregamento consensual."
+
+msgid "Unstuck & Faction Restart"
+msgstr "Destravar e reinício de facção"
+
+msgid "Type /unstuck in chat to move selected characters out of terrain or another player's outpost to the nearest safe spot. If wiped out or starting over, use Restart in the pause menu to found a fresh faction."
+msgstr "Digite /unstuck no chat para mover os personagens selecionados presos no terreno ou no posto avançado de outro jogador para o ponto seguro mais próximo. Se for dizimado ou quiser recomeçar, use Reiniciar no menu de pausa para fundar uma nova facção."
+
+msgid "Active player outposts pay daily upkeep by tier at midnight while online (no debt; check Plots -> Fee ledger). Standalone camp items, standalone furniture outside buildings or outposts, and empty build plans expire after 72 in-game hours once vacant, including containers and their contents. Dissolved faction ruins expire after 72 real hours if unclaimed, empty outposts are removed, and servers can auto-dismantle inactive solo factions' buildings into a claimable stash."
+msgstr "Postos avançados ativos de jogadores pagam manutenção diária por nível à meia-noite enquanto online (sem dívida; veja Terrenos -> Livro-caixa). Itens de acampamento isolados, móveis fora de construções ou postos e projetos vazios expiram após 72 horas de jogo sem uso, incluindo recipientes e seu conteúdo. Ruínas de facções dissolvidas expiram após 72 horas reais se não forem reivindicadas, postos vazios são removidos e servidores podem desmontar automaticamente construções de facções solo inativas em um depósito reivindicável."
+
+msgid "Welcome to Clans mode. Each player leads their own faction in a shared world, with shared factions, permanent allies, temporary coalitions, player shops, a global market, and property renting."
+msgstr "Bem-vindo ao modo Clãs. Cada jogador lidera sua própria facção em um mundo compartilhado, com facções compartilhadas, aliados permanentes, coalizões temporárias, lojas de jogadores, mercado global e aluguel de propriedades."
+
+msgid "Each player leads their own faction; the game runs at the slowest speed anyone votes for."
+msgstr "Cada jogador lidera sua própria facção; o jogo roda na menor velocidade votada por qualquer jogador."
+
+msgid "Group multiple separate factions temporarily without merging bases, cats, or research, and without permanent alliance treaties. Coalition mates share combat/medic aid, building repairs, Coalition chat (/c), live map pips, Alt+drag pings, Coalition-tier access, boss loot claims, and war call-ins, and can leave freely anytime."
+msgstr "Agrupe várias facções separadas temporariamente sem fundir bases, Cats ou pesquisas e sem tratados de aliança permanentes. Parceiros de coalizão compartilham auxílio médico e em combate, reparo de construções, chat de Coalizão (/c), pontos ao vivo no mapa, pings com Alt+arrastar, acesso de nível Coalizão, direito ao saque de chefes e chamados de guerra, podendo sair livremente quando quiserem."
+
+msgid "Members"
+msgstr "Membros"
+
+msgid "MEMBERS"
+msgstr "MEMBROS"
+
+msgid "---Faction members---"
+msgstr "---Membros da facção---"
+
+msgid "Multiple player factions require Clans mode."
+msgstr "Múltiplas facções de jogadores exigem o modo Clãs."
+
+msgid "---Players---"
+msgstr "---Jogadores---"
+
+msgid "Remove this player from your faction into a new faction of their own."
+msgstr "Remove este jogador da sua facção para uma nova facção própria."
+
+msgid "Leave this faction and choose which characters to take into a new faction of your own."
+msgstr "Saia desta facção e escolha quais personagens levar para sua própria nova facção."
+
+msgid "Merge into this faction, combining all your characters, cats, properties and research (replaces your own allies and coalition)."
+msgstr "Fundir-se a esta facção, juntando todos os seus personagens, Cats, propriedades e pesquisas (substitui seus aliados e coalizão atuais)."
+
+msgid "Join {1}? All your characters, cats, properties and research will be merged into this faction, and your current allies and coalition settings will be lost. To keep your own faction, offer an alliance or form a coalition instead."
+msgstr "Entrar em {1}? Todos os seus personagens, Cats, propriedades e pesquisas serão fundidos nesta facção, e seus aliados e configurações de coalizão atuais serão perdidos. Para manter sua própria facção, ofereça uma aliança ou forme uma coalizão."
+
+msgid "Invite this player to merge into your faction (shared cats, bases, research and squads). Use Allies or a Coalition to cooperate without merging."
+msgstr "Convide este jogador para se fundir à sua facção (Cats, bases, pesquisas e esquadrões compartilhados). Use Aliados ou uma Coalizão para cooperar sem se fundir."
+
+msgid "New faction name"
+msgstr "Nome da nova facção"
+
+msgid "Leave this faction with the picked characters and found your new faction."
+msgstr "Saia desta facção com os personagens escolhidos e funde sua nova facção."
+
+msgid "Invite this faction to your temporary coalition: share combat, Coalition chat (/c), live map pips, pings, Coalition-tier access, and boss loot claims without merging."
+msgstr "Convide esta facção para sua coalizão temporária: compartilhem combate, chat de Coalizão (/c), pontos ao vivo no mapa, pings, acesso de nível Coalizão e saque de chefes sem se fundir."
+
+msgid "End your permanent alliance with this faction and return to neutral."
+msgstr "Encerra sua aliança permanente com esta facção e retorna a neutro."
+
+msgid "Accept this permanent alliance. Keeps factions separate while sharing combat/medic aid, building repairs, Ally-tier access, allied outpost visibility, and allied map pins."
+msgstr "Aceite esta aliança permanente. Mantém as facções separadas enquanto compartilham auxílio médico e em combate, reparo de construções, acesso de nível Aliado, visibilidade de postos aliados e marcadores de mapa aliados."
+
+msgid "Offer a permanent alliance to this faction (both sides must accept). Keeps factions separate while sharing combat/medic aid, repairs, Ally-tier access, and war call-ins."
+msgstr "Ofereça uma aliança permanente a esta facção (ambos os lados precisam aceitar). Mantém as facções separadas enquanto compartilham auxílio médico e em combate, reparos, acesso de nível Aliado e chamados de guerra."
+
+msgid "Form a temporary multi-faction coalition without merging or permanent treaties: share combat, Coalition chat (/c), live map pips, pings, Coalition-tier access, and boss loot claims."
+msgstr "Forme uma coalizão temporária entre várias facções sem fusão nem tratados permanentes: compartilhem combate, chat de Coalizão (/c), pontos ao vivo no mapa, pings, acesso de nível Coalizão e saque de chefes."
+
+msgid "Abandoned by a faction nobody is left in. Claim it for your faction: a character of yours must be near it."
+msgstr "Abandonado por uma facção sem membros. Reivindique para a sua facção: um de seus personagens precisa estar por perto."
+
+msgid "Hostile factions see this gear. In PvP zones all other factions see it."
+msgstr "Facções hostis veem este equipamento. Em zonas PvP todas as outras facções o veem."
+
+msgid "The character leaves for good with everything it carries and becomes an NPC. To take your characters out of this faction, use Leave faction on the Members tab instead."
+msgstr "O personagem sai definitivamente com tudo o que carrega e vira um NPC. Para tirar seus personagens desta facção, use Sair da facção na aba Membros."
+
+msgid "Start a new faction? All your characters will die and leave corpses. The main faction and shared factions are spared."
+msgstr "Começar uma nova facção? Todos os seus personagens morrerão e deixarão corpos. A facção principal e as facções compartilhadas são poupadas."
+
+msgid "Are you really sure you want to restart your faction? This cannot be undone."
+msgstr "Tem certeza absoluta de que deseja reiniciar sua facção? Isso não pode ser desfeito."
+
+msgid "Freeze offline factions"
+msgstr "Congelar facções offline"
+
+msgid "A faction with no player online is suspended, its characters and buildings protected."
+msgstr "Uma facção sem jogadores online fica suspensa, com seus personagens e construções protegidos."
+
+msgid "No raids on offline factions"
+msgstr "Sem invasões a facções offline"
+
+msgid "Hostile raids do not target a faction with no player online."
+msgstr "Invasões hostis não miram em uma facção sem jogadores online."
+
+msgid "NPCs do not bash doors, gates or walls, or pick locks, to enter an offline faction's base."
+msgstr "NPCs não arrombam portas, portões ou muros, nem abrem fechaduras, para invadir a base de uma facção offline."
+
+msgid "Raids seek 50% more fighters per extra outpost the faction owns or per tier of the target, up to triple strength."
+msgstr "Invasões buscam 50% mais combatentes por posto avançado extra da facção ou por nível do alvo, até o triplo da força."
+
+msgid "No war on offline factions"
+msgstr "Sem guerra contra facções offline"
+
+msgid "Wars cannot be declared on a faction with no player online."
+msgstr "Não é possível declarar guerra a uma facção sem jogadores online."
+
+msgid "An offline faction's locked cages do not hold other players' characters."
+msgstr "As jaulas trancadas de uma facção offline não retêm personagens de outros jogadores."
+
+msgid "The biome groups where factions fight without a war, separated by commas; empty: Bast, off: none."
+msgstr "Grupos de biomas onde facções lutam sem guerra, separados por vírgulas; vazio: Bast, off: nenhum."
+
+msgid "Disable one-on-one sparring between factions."
+msgstr "Desativa o treino um contra um entre facções."
+
+msgid "A faction joins a war under way with only its own side's war leader approving."
+msgstr "Uma facção entra em uma guerra em andamento apenas com a aprovação do líder de guerra do seu próprio lado."
+
+msgid "The most factions in one coalition (0: no limit)."
+msgstr "Máximo de facções em uma coalizão (0: sem limite)."
+
+msgid "Trader money per faction"
+msgstr "Dinheiro de comerciantes por facção"
+
+msgid "Each faction trades with its own share of a trader's money."
+msgstr "Cada facção negocia com sua própria cota do dinheiro do comerciante."
+
+msgid "The most houses one faction may own or rent in a town (0: no limit)."
+msgstr "Máximo de casas que uma facção pode possuir ou alugar por cidade (0: sem limite)."
+
+msgid "A faction with no player online pays the daily upkeep of its houses and outposts too."
+msgstr "Uma facção sem jogadores online também paga a manutenção diária de suas casas e postos avançados."
+
+msgid "Hide gear for own faction only"
+msgstr "Ocultar equipamento só para a própria facção"
+
+msgid "Other factions always see your gear. With both options off, they see it in PvP zones or when hostile."
+msgstr "Outras facções sempre veem seu equipamento. Com ambas as opções desligadas, elas veem em zonas PvP ou quando hostis."
+
+msgid "Blueprints and maps are read where they lie and stay there for the next faction."
+msgstr "Plantas e mapas são lidos onde estão e permanecem lá para a próxima facção."

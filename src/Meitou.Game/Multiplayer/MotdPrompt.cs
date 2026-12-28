@@ -213,7 +213,7 @@ sealed class MotdPrompt(PlayerInterface player)
     /// Fallback text shown on the left side when a Clans server has no custom <c>--motd</c>.
     /// </summary>
     internal static string DefaultClansWelcome() =>
-        Loc.Tr("Welcome to Clans mode. Each player leads their own faction in a shared world, with player shops, a global market, property renting, and coalitions.");
+        Loc.Tr("Welcome to Clans mode. Each player leads their own faction in a shared world, with shared factions, permanent allies, temporary coalitions, player shops, a global market, and property renting.");
 
     /// <summary>
     /// Enables or disables a Faithful button and writes its caption.

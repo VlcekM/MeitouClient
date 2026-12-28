@@ -139,12 +139,12 @@ sealed class ClanLeavePanel(PlayerInterface player)
         {
             new(Loc.Tr("---Leave faction---"), "", PlayerInterface.GreyColour),
             new(Loc.Tr("Your faction"), player.ShownFactionName(snapshot.Viewer.Faction) ?? ""),
-            new(Loc.Tr("Clan name"), "", PlayerInterface.GreyColour),
+            new(Loc.Tr("New faction name"), "", PlayerInterface.GreyColour),
         };
 
         nameLine = lines.Count;
         lines.Add(new(ClanSection.BoxLabel, Loc.Tr("Confirm leave"), Action: prefix + "leave:confirm", ButtonWidth: ClanSection.ButtonShare,
-            Tooltip: Loc.Tr("Leave this faction with the picked characters and found your new clan.")));
+            Tooltip: Loc.Tr("Leave this faction with the picked characters and found your new faction.")));
         lines.Add(new(ClanSection.BoxLabel, Loc.Tr("Cancel"), Action: prefix + "leave:cancel", ButtonWidth: ClanSection.ButtonShare));
 
         AddCountLines(lines, context, prefix, accepting: false);

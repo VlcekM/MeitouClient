@@ -326,7 +326,7 @@ public sealed class WarRegistry
     {
         if (world.Players.Mode != PlayerMode.FreeClans)
         {
-            world.Post(command, Loc.Tr("N-to-N wars require the free clans mode."));
+            world.Post(command, Loc.Tr("N-to-N wars require Clans mode."));
             return;
         }
 

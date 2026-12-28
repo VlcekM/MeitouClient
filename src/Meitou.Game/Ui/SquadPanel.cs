@@ -635,7 +635,7 @@ sealed class SquadPanel(PlayerInterface player)
         if (shared)
         {
             question += "\n\n" + Loc.Tr("The character leaves for good with everything it carries and becomes an NPC. To take your characters "
-                + "out of this faction, use Leave faction on the Clan tab instead.");
+                + "out of this faction, use Leave faction on the Members tab instead.");
         }
 
         player.Confirm("Dismiss character", question,

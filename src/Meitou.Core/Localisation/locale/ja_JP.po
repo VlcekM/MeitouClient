@@ -16720,3 +16720,183 @@ msgstr "街の衛兵が常駐店舗を保護"
 
 msgid "Town guards defend non-hostile resident shops of another faction (such as Skeleton Doctors in Mongrel and United Cities), witness crimes against them, answer their alarms, and neighbouring shops treat goods stolen from them as local. In the game, guards ignore them and neighbouring shops fence their goods at 100% chance."
 msgstr "街の衛兵は他派閥の非敵対的な常駐店舗（モングレルや都市連合のスケルトン・ドクターなど）を防衛し、その店に対する犯罪を目撃・通報し、警報に応答します。また近隣の店はそこから盗まれた品を地元の品として扱います。元のゲームでは衛兵がそれらを無視し、近隣の店で100%の確率で売却できてしまいます。"
+
+msgid "{1} offers you {2}. Accept or decline on the Members tab."
+msgstr "{1} が {2} を譲渡しようとしています。メンバータブで承諾または拒否してください。"
+
+msgid "The faction {1} is no more. What it owned lies abandoned for anyone to claim."
+msgstr "派閥 {1} は消滅しました。残された所有物は放棄され、誰でも確保できます。"
+
+msgid "Separate player factions are only available in Clans mode."
+msgstr "個別のプレイヤー派閥はクランモードでのみ利用できます。"
+
+msgid "Select characters of your faction to found a new faction with."
+msgstr "新しい派閥を立ち上げる自派閥のキャラクターを選択してください。"
+
+msgid "{1} founded the faction {2}."
+msgstr "{1} が派閥 {2} を設立しました。"
+
+msgid "{1} left to found the faction {2}."
+msgstr "{1} が脱退し、派閥 {2} を設立しました。"
+
+msgid "Coalitions require Clans mode."
+msgstr "連合にはクランモードが必要です。"
+
+msgid "N-to-N wars require Clans mode."
+msgstr "多派閥戦争にはクランモードが必要です。"
+
+msgid "Factions & Squads"
+msgstr "派閥と部隊"
+
+msgid "Each player leads their own faction ({1} characters per player on this server). Use the Members tab under Faction to invite players into your faction (sharing Cats, bases, research, and squads with per-squad control), promote leaders, or split off into a new faction."
+msgstr "各プレイヤーは自分の派閥を率います（このサーバーではプレイヤーあたり {1} 人）。派閥内のメンバータブからプレイヤーを自派閥へ招待し（キャット・拠点・研究・部隊を共有し、部隊ごとの操作権を設定可能）、リーダーを昇格させたり、新しい派閥へ分離したりできます。"
+
+msgid "Allies, Coalitions & PvP"
+msgstr "同盟・連合・PvP"
+
+msgid "Separate factions keep their own Cats, bases, and research. Offer a permanent Alliance in Relations for lasting cooperation, Ally-tier access, and allied map pins; or form a temporary Coalition for multi-faction groups with Coalition chat (/c), live map pips, Alt+drag world pings, Coalition-tier access, and shared boss loot claims. Both pull into wars together (Mutual War needs both sides; PvP zones allow open combat). Right-click a friendly player to spar or offer a consensual pick-up."
+msgstr "別々の派閥はキャット・拠点・研究を個別に管理します。関係タブで恒久的な同盟を結ぶと、継続的な協力・同盟権限・同盟マップピンを共有できます。複数派閥で一時的な連合を組むと、連合チャット（/c）・リアルタイム位置表示・Alt+ドラッグのワールドピン・連合権限・ボス戦利品の共有権利が使えます。どちらも戦争に連動して参戦します（相互宣戦では双方の合意が必要、PvP エリアでは自由戦闘）。友好プレイヤーを右クリックするとスパーリングや合意の上での担ぎ上げを提案できます。"
+
+msgid "Unstuck & Faction Restart"
+msgstr "スタック解除と派閥リスタート"
+
+msgid "Type /unstuck in chat to move selected characters out of terrain or another player's outpost to the nearest safe spot. If wiped out or starting over, use Restart in the pause menu to found a fresh faction."
+msgstr "チャットに /unstuck と入力すると、選択中のキャラクターを地形のスタックや他プレイヤーの拠点から最寄りの安全な場所へ移動させます。全滅したときややり直したいときは、ポーズメニューの「リスタート」から新しい派閥を立ち上げられます。"
+
+msgid "Active player outposts pay daily upkeep by tier at midnight while online (no debt; check Plots -> Fee ledger). Standalone camp items, standalone furniture outside buildings or outposts, and empty build plans expire after 72 in-game hours once vacant, including containers and their contents. Dissolved faction ruins expire after 72 real hours if unclaimed, empty outposts are removed, and servers can auto-dismantle inactive solo factions' buildings into a claimable stash."
+msgstr "活動中のプレイヤー拠点はオンライン時、毎日深夜にティア別の維持費を支払います（負債なし。土地 -> 収支台帳で確認）。単独のキャンプ設備、建物や拠点外の家具、空の建設予定は無人になってからゲーム内72時間で中身ごと消滅します。消滅した派閥の廃墟は未確保のまま現実時間72時間で消え、空の拠点は撤去されます。サーバー設定により非アクティブなソロ派閥の建物は確保可能な保管物へ自動解体されます。"
+
+msgid "Welcome to Clans mode. Each player leads their own faction in a shared world, with shared factions, permanent allies, temporary coalitions, player shops, a global market, and property renting."
+msgstr "クランモードへようこそ。共有ワールドで各プレイヤーが自分の派閥を率い、共有派閥、恒久同盟、一時的な連合、プレイヤーショップ、グローバル市場、物件賃貸を利用できます。"
+
+msgid "Each player leads their own faction; the game runs at the slowest speed anyone votes for."
+msgstr "各プレイヤーが自分の派閥を率います。ゲーム速度は誰かが投票した最も遅い速度になります。"
+
+msgid "Group multiple separate factions temporarily without merging bases, cats, or research, and without permanent alliance treaties. Coalition mates share combat/medic aid, building repairs, Coalition chat (/c), live map pips, Alt+drag pings, Coalition-tier access, boss loot claims, and war call-ins, and can leave freely anytime."
+msgstr "拠点・キャット・研究を統合せず、恒久的な同盟条約も結ばずに複数の派閥を一時的にまとめます。連合メンバーは戦闘・治療支援、建物修理、連合チャット（/c）、リアルタイム位置表示、Alt+ドラッグのピン、連合権限、ボス戦利品の権利、戦争への参戦を共有し、いつでも自由に脱退できます。"
+
+msgid "Members"
+msgstr "メンバー"
+
+msgid "MEMBERS"
+msgstr "メンバー"
+
+msgid "---Faction members---"
+msgstr "---派閥メンバー---"
+
+msgid "Multiple player factions require Clans mode."
+msgstr "複数のプレイヤー派閥にはクランモードが必要です。"
+
+msgid "---Players---"
+msgstr "---プレイヤー---"
+
+msgid "Remove this player from your faction into a new faction of their own."
+msgstr "このプレイヤーを自派閥から除名し、独立した新派閥へ移します。"
+
+msgid "Leave this faction and choose which characters to take into a new faction of your own."
+msgstr "この派閥を離れ、新しい自分の派閥へ連れて行くキャラクターを選びます。"
+
+msgid "Merge into this faction, combining all your characters, cats, properties and research (replaces your own allies and coalition)."
+msgstr "この派閥に統合し、キャラクター・キャット・所有物件・研究をすべて合流させます（現在の同盟と連合設定は失われます）。"
+
+msgid "Join {1}? All your characters, cats, properties and research will be merged into this faction, and your current allies and coalition settings will be lost. To keep your own faction, offer an alliance or form a coalition instead."
+msgstr "{1} に合流しますか？すべてのキャラクター・キャット・物件・研究がこの派閥に統合され、現在の同盟と連合設定は失われます。自分の派閥を残したい場合は、代わりに同盟を提案するか連合を組んでください。"
+
+msgid "Invite this player to merge into your faction (shared cats, bases, research and squads). Use Allies or a Coalition to cooperate without merging."
+msgstr "このプレイヤーを自派閥への合流に招待します（キャット・拠点・研究・部隊を共有）。統合せずに協力したい場合は同盟か連合を使ってください。"
+
+msgid "New faction name"
+msgstr "新しい派閥名"
+
+msgid "Leave this faction with the picked characters and found your new faction."
+msgstr "選んだキャラクターを連れてこの派閥を離れ、新しい派閥を設立します。"
+
+msgid "Invite this faction to your temporary coalition: share combat, Coalition chat (/c), live map pips, pings, Coalition-tier access, and boss loot claims without merging."
+msgstr "この派閥を一時的な連合に招待します。統合せずに戦闘支援、連合チャット（/c）、リアルタイム位置表示、ピン、連合権限、ボス戦利品の権利を共有します。"
+
+msgid "End your permanent alliance with this faction and return to neutral."
+msgstr "この派閥との恒久同盟を破棄し、中立に戻ります。"
+
+msgid "Accept this permanent alliance. Keeps factions separate while sharing combat/medic aid, building repairs, Ally-tier access, allied outpost visibility, and allied map pins."
+msgstr "この恒久同盟を承諾します。派閥は別のまま、戦闘・治療支援、建物修理、同盟権限、同盟拠点の表示、同盟マップピンを共有します。"
+
+msgid "Offer a permanent alliance to this faction (both sides must accept). Keeps factions separate while sharing combat/medic aid, repairs, Ally-tier access, and war call-ins."
+msgstr "この派閥に恒久同盟を提案します（双方の承諾が必要）。派閥は別のまま、戦闘・治療支援、修理、同盟権限、戦争への参戦を共有します。"
+
+msgid "Form a temporary multi-faction coalition without merging or permanent treaties: share combat, Coalition chat (/c), live map pips, pings, Coalition-tier access, and boss loot claims."
+msgstr "統合や恒久条約なしで複数派閥の一時的な連合を組みます。戦闘支援、連合チャット（/c）、リアルタイム位置表示、ピン、連合権限、ボス戦利品の権利を共有します。"
+
+msgid "Abandoned by a faction nobody is left in. Claim it for your faction: a character of yours must be near it."
+msgstr "誰も残っていない派閥に放棄された物件です。自派閥のキャラクターを近づけて確保してください。"
+
+msgid "Hostile factions see this gear. In PvP zones all other factions see it."
+msgstr "敵対派閥にはこの装備が見えます。PvP エリアでは他のすべての派閥に見えます。"
+
+msgid "The character leaves for good with everything it carries and becomes an NPC. To take your characters out of this faction, use Leave faction on the Members tab instead."
+msgstr "このキャラクターは所持品ごと永久に離脱して NPC になります。派閥から自分のキャラクターを連れて抜けるには、メンバータブの「派閥を離れる」を使ってください。"
+
+msgid "Start a new faction? All your characters will die and leave corpses. The main faction and shared factions are spared."
+msgstr "新しい派閥でやり直しますか？あなたのキャラクターは全員死亡して遺体が残ります。メイン派閥と共有派閥は影響を受けません。"
+
+msgid "Are you really sure you want to restart your faction? This cannot be undone."
+msgstr "本当に派閥をリスタートしますか？この操作は取り消せません。"
+
+msgid "Freeze offline factions"
+msgstr "オフライン派閥の凍結"
+
+msgid "A faction with no player online is suspended, its characters and buildings protected."
+msgstr "オンラインのプレイヤーがいない派閥は停止され、キャラクターと建物が保護されます。"
+
+msgid "No raids on offline factions"
+msgstr "オフライン派閥への襲撃無効"
+
+msgid "Hostile raids do not target a faction with no player online."
+msgstr "敵対的な襲撃はオンラインのプレイヤーがいない派閥を標的にしません。"
+
+msgid "NPCs do not bash doors, gates or walls, or pick locks, to enter an offline faction's base."
+msgstr "NPC はオフライン派閥の拠点に入るために扉・門・壁を破壊したり開錠したりしません。"
+
+msgid "Raids seek 50% more fighters per extra outpost the faction owns or per tier of the target, up to triple strength."
+msgstr "襲撃は派閥の追加拠点ごと、または標的のティアごとに戦闘員を50%増員し、最大3倍まで強化されます。"
+
+msgid "No war on offline factions"
+msgstr "オフライン派閥への宣戦禁止"
+
+msgid "Wars cannot be declared on a faction with no player online."
+msgstr "オンラインのプレイヤーがいない派閥には宣戦布告できません。"
+
+msgid "An offline faction's locked cages do not hold other players' characters."
+msgstr "オフライン派閥の施錠された檻は他プレイヤーのキャラクターを拘束しません。"
+
+msgid "The biome groups where factions fight without a war, separated by commas; empty: Bast, off: none."
+msgstr "宣戦布告なしで派閥同士が戦えるバイオーム群をカンマ区切りで指定します（空欄: Bast、off: なし）。"
+
+msgid "Disable one-on-one sparring between factions."
+msgstr "派閥間の1対1スパーリングを無効にします。"
+
+msgid "A faction joins a war under way with only its own side's war leader approving."
+msgstr "進行中の戦争への参戦を、自陣営の戦争指導者の承認のみで許可します。"
+
+msgid "The most factions in one coalition (0: no limit)."
+msgstr "1つの連合に参加できる最大派閥数（0: 無制限）。"
+
+msgid "Trader money per faction"
+msgstr "派閥ごとの商人資金"
+
+msgid "Each faction trades with its own share of a trader's money."
+msgstr "各派閥が商人の所持金をそれぞれ個別に利用して取引します。"
+
+msgid "The most houses one faction may own or rent in a town (0: no limit)."
+msgstr "1つの街で1派閥が所有・賃借できる建物の最大数（0: 無制限）。"
+
+msgid "A faction with no player online pays the daily upkeep of its houses and outposts too."
+msgstr "オンラインのプレイヤーがいない派閥も建物や拠点の日次維持費を支払います。"
+
+msgid "Hide gear for own faction only"
+msgstr "自派閥のみ装備非表示"
+
+msgid "Other factions always see your gear. With both options off, they see it in PvP zones or when hostile."
+msgstr "他派閥には常に装備が見えます。両方の設定がオフの場合、PvP エリア内か敵対時に見えます。"
+
+msgid "Blueprints and maps are read where they lie and stay there for the next faction."
+msgstr "設計図や地図はその場で読まれ、次の派閥のために元の場所へ残ります。"

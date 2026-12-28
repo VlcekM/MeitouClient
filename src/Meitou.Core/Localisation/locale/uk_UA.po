@@ -16724,3 +16724,183 @@ msgstr "Міська варта захищає місцеві крамниці"
 
 msgid "Town guards defend non-hostile resident shops of another faction (such as Skeleton Doctors in Mongrel and United Cities), witness crimes against them, answer their alarms, and neighbouring shops treat goods stolen from them as local. In the game, guards ignore them and neighbouring shops fence their goods at 100% chance."
 msgstr "Міська варта захищає неворожі постійні крамниці інших фракцій (як-от лікарів-скелетів у Монгрелі та Об'єднаних містах), фіксує злочини проти них і реагує на їхні тривоги, а сусідні крамниці вважають викрадені в них товари місцевими. У грі варта їх ігнорує, а сусідні крамниці скуповують їхні крадені товари зі 100% шансом."
+
+msgid "{1} offers you {2}. Accept or decline on the Members tab."
+msgstr "{1} пропонує вам {2}. Прийміть або відхиліть на вкладці «Учасники»."
+
+msgid "The faction {1} is no more. What it owned lies abandoned for anyone to claim."
+msgstr "Фракція {1} припинила існування. Її майно залишилося покинутим і доступним кожному."
+
+msgid "Separate player factions are only available in Clans mode."
+msgstr "Окремі фракції гравців доступні лише в режимі «Клани»."
+
+msgid "Select characters of your faction to found a new faction with."
+msgstr "Виберіть персонажів своєї фракції, щоб заснувати нову фракцію."
+
+msgid "{1} founded the faction {2}."
+msgstr "{1} заснував(ла) фракцію {2}."
+
+msgid "{1} left to found the faction {2}."
+msgstr "{1} пішов(ла), щоб заснувати фракцію {2}."
+
+msgid "Coalitions require Clans mode."
+msgstr "Коаліції потребують режиму «Клани»."
+
+msgid "N-to-N wars require Clans mode."
+msgstr "Багатосторонні війни потребують режиму «Клани»."
+
+msgid "Factions & Squads"
+msgstr "Фракції та загони"
+
+msgid "Each player leads their own faction ({1} characters per player on this server). Use the Members tab under Faction to invite players into your faction (sharing Cats, bases, research, and squads with per-squad control), promote leaders, or split off into a new faction."
+msgstr "Кожен гравець очолює власну фракцію ({1} персонажів на гравця на цьому сервері). На вкладці «Учасники» в розділі «Фракція» можна запрошувати гравців у свою фракцію (спільні коти, бази, дослідження й загони з контролем по загонах), призначати лідерів або відокремитися в нову фракцію."
+
+msgid "Allies, Coalitions & PvP"
+msgstr "Союзники, коаліції та PvP"
+
+msgid "Separate factions keep their own Cats, bases, and research. Offer a permanent Alliance in Relations for lasting cooperation, Ally-tier access, and allied map pins; or form a temporary Coalition for multi-faction groups with Coalition chat (/c), live map pips, Alt+drag world pings, Coalition-tier access, and shared boss loot claims. Both pull into wars together (Mutual War needs both sides; PvP zones allow open combat). Right-click a friendly player to spar or offer a consensual pick-up."
+msgstr "Окремі фракції зберігають власних котів, бази й дослідження. Запропонуйте постійний союз у «Відносинах» для тривалої співпраці, доступу рівня союзника та союзних позначок на мапі; або створіть тимчасову коаліцію для об'єднання кількох фракцій із чатом коаліції (/c), живими позначками на мапі, пінгами через Alt+перетягування, доступом рівня коаліції та спільним правом на здобич босів. Обидва варіанти разом вступають у війни (для «Взаємної війни» потрібна згода обох сторін; у зонах PvP бій вільний). ПКМ по дружньому гравцю: спаринг або пропозиція підняти."
+
+msgid "Unstuck & Faction Restart"
+msgstr "Вихід із застрягання та перезапуск фракції"
+
+msgid "Type /unstuck in chat to move selected characters out of terrain or another player's outpost to the nearest safe spot. If wiped out or starting over, use Restart in the pause menu to found a fresh faction."
+msgstr "Введіть /unstuck у чаті, щоб перемістити вибраних персонажів із рельєфу або чужого аванпосту до найближчого безпечного місця. Якщо вас знищили або ви хочете почати заново, виберіть «Перезапуск» у меню паузи, щоб заснувати нову фракцію."
+
+msgid "Active player outposts pay daily upkeep by tier at midnight while online (no debt; check Plots -> Fee ledger). Standalone camp items, standalone furniture outside buildings or outposts, and empty build plans expire after 72 in-game hours once vacant, including containers and their contents. Dissolved faction ruins expire after 72 real hours if unclaimed, empty outposts are removed, and servers can auto-dismantle inactive solo factions' buildings into a claimable stash."
+msgstr "Активні аванпости гравців сплачують щоденне утримання за рівнем опівночі, доки хтось у мережі (без боргів; див. «Ділянки» -> «Журнал платежів»). Окремі таборові предмети, меблі поза будівлями й аванпостами та порожні будівельні плани зникають через 72 ігрові години простою разом із контейнерами та вмістом. Руїни розпущених фракцій зникають через 72 реальні години, якщо їх не забрати, порожні аванпости видаляються, а сервер може автоматично розбирати споруди неактивних одиночних фракцій у схованку, яку можна забрати."
+
+msgid "Welcome to Clans mode. Each player leads their own faction in a shared world, with shared factions, permanent allies, temporary coalitions, player shops, a global market, and property renting."
+msgstr "Ласкаво просимо до режиму «Клани». Кожен гравець очолює власну фракцію у спільному світі зі спільними фракціями, постійними союзниками, тимчасовими коаліціями, крамницями гравців, спільним ринком та орендою нерухомості."
+
+msgid "Each player leads their own faction; the game runs at the slowest speed anyone votes for."
+msgstr "Кожен гравець очолює власну фракцію; гра триває на найнижчій швидкості, за яку хтось проголосував."
+
+msgid "Group multiple separate factions temporarily without merging bases, cats, or research, and without permanent alliance treaties. Coalition mates share combat/medic aid, building repairs, Coalition chat (/c), live map pips, Alt+drag pings, Coalition-tier access, boss loot claims, and war call-ins, and can leave freely anytime."
+msgstr "Тимчасово об'єднайте кілька окремих фракцій без злиття баз, котів і досліджень та без постійних союзних договорів. Учасники коаліції ділять бойову й медичну допомогу, ремонт будівель, чат коаліції (/c), живі позначки на мапі, пінги Alt+перетягуванням, доступ рівня коаліції, права на здобич босів і залучення до воєн, і можуть вільно вийти будь-коли."
+
+msgid "Members"
+msgstr "Учасники"
+
+msgid "MEMBERS"
+msgstr "УЧАСНИКИ"
+
+msgid "---Faction members---"
+msgstr "---Учасники фракції---"
+
+msgid "Multiple player factions require Clans mode."
+msgstr "Кілька фракцій гравців потребують режиму «Клани»."
+
+msgid "---Players---"
+msgstr "---Гравці---"
+
+msgid "Remove this player from your faction into a new faction of their own."
+msgstr "Вилучити цього гравця з вашої фракції до його власної нової фракції."
+
+msgid "Leave this faction and choose which characters to take into a new faction of your own."
+msgstr "Покиньте цю фракцію та виберіть персонажів, яких заберете у свою нову фракцію."
+
+msgid "Merge into this faction, combining all your characters, cats, properties and research (replaces your own allies and coalition)."
+msgstr "Об'єднатися з цією фракцією, передавши всіх персонажів, котів, нерухомість і дослідження (замінює ваших союзників і коаліцію)."
+
+msgid "Join {1}? All your characters, cats, properties and research will be merged into this faction, and your current allies and coalition settings will be lost. To keep your own faction, offer an alliance or form a coalition instead."
+msgstr "Приєднатися до {1}? Усі ваші персонажі, коти, нерухомість і дослідження зіллються з цією фракцією, а поточні союзники й налаштування коаліції будуть втрачені. Щоб зберегти власну фракцію, запропонуйте союз або створіть коаліцію."
+
+msgid "Invite this player to merge into your faction (shared cats, bases, research and squads). Use Allies or a Coalition to cooperate without merging."
+msgstr "Запросіть цього гравця об'єднатися з вашою фракцією (спільні коти, бази, дослідження та загони). Використовуйте союзників або коаліцію для співпраці без злиття."
+
+msgid "New faction name"
+msgstr "Назва нової фракції"
+
+msgid "Leave this faction with the picked characters and found your new faction."
+msgstr "Покиньте цю фракцію з вибраними персонажами та заснуйте нову фракцію."
+
+msgid "Invite this faction to your temporary coalition: share combat, Coalition chat (/c), live map pips, pings, Coalition-tier access, and boss loot claims without merging."
+msgstr "Запросіть цю фракцію до тимчасової коаліції: спільний бій, чат коаліції (/c), живі позначки на мапі, пінги, доступ рівня коаліції та здобич босів без злиття."
+
+msgid "End your permanent alliance with this faction and return to neutral."
+msgstr "Розірвати постійний союз із цією фракцією та повернутися до нейтралітету."
+
+msgid "Accept this permanent alliance. Keeps factions separate while sharing combat/medic aid, building repairs, Ally-tier access, allied outpost visibility, and allied map pins."
+msgstr "Прийняти цей постійний союз. Фракції лишаються окремими, але ділять бойову й медичну допомогу, ремонт будівель, доступ рівня союзника, видимість союзних аванпостів і союзні позначки на мапі."
+
+msgid "Offer a permanent alliance to this faction (both sides must accept). Keeps factions separate while sharing combat/medic aid, repairs, Ally-tier access, and war call-ins."
+msgstr "Запропонувати постійний союз цій фракції (потрібна згода обох сторін). Фракції лишаються окремими, але ділять бойову й медичну допомогу, ремонт, доступ рівня союзника та вступ у війни."
+
+msgid "Form a temporary multi-faction coalition without merging or permanent treaties: share combat, Coalition chat (/c), live map pips, pings, Coalition-tier access, and boss loot claims."
+msgstr "Створити тимчасову коаліцію кількох фракцій без злиття й постійних договорів: спільний бій, чат коаліції (/c), живі позначки на мапі, пінги, доступ рівня коаліції та права на здобич босів."
+
+msgid "Abandoned by a faction nobody is left in. Claim it for your faction: a character of yours must be near it."
+msgstr "Покинуто фракцією, в якій нікого не лишилося. Заберіть для своєї фракції: ваш персонаж має бути поруч."
+
+msgid "Hostile factions see this gear. In PvP zones all other factions see it."
+msgstr "Ворожі фракції бачать це спорядження. У зонах PvP його бачать усі інші фракції."
+
+msgid "The character leaves for good with everything it carries and becomes an NPC. To take your characters out of this faction, use Leave faction on the Members tab instead."
+msgstr "Персонаж іде назавжди з усім, що несе, і стає НІП. Щоб забрати своїх персонажів із цієї фракції, скористайтеся «Покинути фракцію» на вкладці «Учасники»."
+
+msgid "Start a new faction? All your characters will die and leave corpses. The main faction and shared factions are spared."
+msgstr "Почати нову фракцію? Усі ваші персонажі загинуть і залишать тіла. Основна та спільні фракції не постраждають."
+
+msgid "Are you really sure you want to restart your faction? This cannot be undone."
+msgstr "Ви справді впевнені, що хочете перезапустити свою фракцію? Це не можна скасувати."
+
+msgid "Freeze offline factions"
+msgstr "Заморожувати офлайн-фракції"
+
+msgid "A faction with no player online is suspended, its characters and buildings protected."
+msgstr "Фракція без гравців у мережі призупиняється, її персонажі та споруди захищені."
+
+msgid "No raids on offline factions"
+msgstr "Без рейдів на офлайн-фракції"
+
+msgid "Hostile raids do not target a faction with no player online."
+msgstr "Ворожі рейди не нападають на фракцію без гравців у мережі."
+
+msgid "NPCs do not bash doors, gates or walls, or pick locks, to enter an offline faction's base."
+msgstr "НІП не ламають двері, брами й стіни та не зламують замки, щоб потрапити на базу офлайн-фракції."
+
+msgid "Raids seek 50% more fighters per extra outpost the faction owns or per tier of the target, up to triple strength."
+msgstr "Рейди збирають на 50% більше бійців за кожен додатковий аванпост фракції або за рівень цілі, аж до потрійної сили."
+
+msgid "No war on offline factions"
+msgstr "Без воєн проти офлайн-фракцій"
+
+msgid "Wars cannot be declared on a faction with no player online."
+msgstr "Не можна оголосити війну фракції без гравців у мережі."
+
+msgid "An offline faction's locked cages do not hold other players' characters."
+msgstr "Замкнені клітки офлайн-фракції не утримують персонажів інших гравців."
+
+msgid "The biome groups where factions fight without a war, separated by commas; empty: Bast, off: none."
+msgstr "Групи біомів, де фракції б'ються без війни, через кому; порожньо: Bast, off: немає."
+
+msgid "Disable one-on-one sparring between factions."
+msgstr "Вимикає спаринг сам на сам між фракціями."
+
+msgid "A faction joins a war under way with only its own side's war leader approving."
+msgstr "Фракція приєднується до поточної війни лише зі схвалення лідера своєї сторони."
+
+msgid "The most factions in one coalition (0: no limit)."
+msgstr "Найбільше фракцій в одній коаліції (0: без обмежень)."
+
+msgid "Trader money per faction"
+msgstr "Гроші торговців на фракцію"
+
+msgid "Each faction trades with its own share of a trader's money."
+msgstr "Кожна фракція торгує власною часткою грошей торговця."
+
+msgid "The most houses one faction may own or rent in a town (0: no limit)."
+msgstr "Найбільше будинків, якими одна фракція може володіти або орендувати в місті (0: без обмежень)."
+
+msgid "A faction with no player online pays the daily upkeep of its houses and outposts too."
+msgstr "Фракція без гравців у мережі також сплачує щоденне утримання будинків і аванпостів."
+
+msgid "Hide gear for own faction only"
+msgstr "Ховати спорядження лише для своєї фракції"
+
+msgid "Other factions always see your gear. With both options off, they see it in PvP zones or when hostile."
+msgstr "Інші фракції завжди бачать ваше спорядження. Якщо обидві опції вимкнено, вони бачать його в зонах PvP або при ворожості."
+
+msgid "Blueprints and maps are read where they lie and stay there for the next faction."
+msgstr "Креслення та карти читаються на місці й залишаються там для наступної фракції."

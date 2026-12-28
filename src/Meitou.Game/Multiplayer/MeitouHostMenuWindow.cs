@@ -148,7 +148,7 @@ internal sealed class MeitouHostMenuWindow
         if (chosen != current) menu.SetMode(ModeAt(chosen));
 
         string meaning = current == 1
-            ? Loc.Tr("Each player can found a clan of their own; the game runs at the slowest speed anyone votes for.")
+            ? Loc.Tr("Each player leads their own faction; the game runs at the slowest speed anyone votes for.")
             : Loc.Tr("Everyone plays one faction; the game runs at the slowest speed anyone picks.");
         if (!menu.MayChoose(PlayerMode.SharedCoop)) meaning += " " + Loc.Tr(HostMenuWindow.ClansStayText);
 

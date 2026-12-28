@@ -16720,3 +16720,183 @@ msgstr "마을 경비병이 입주 상점 보호"
 
 msgid "Town guards defend non-hostile resident shops of another faction (such as Skeleton Doctors in Mongrel and United Cities), witness crimes against them, answer their alarms, and neighbouring shops treat goods stolen from them as local. In the game, guards ignore them and neighbouring shops fence their goods at 100% chance."
 msgstr "마을 경비병이 다른 세력의 비적대적 입주 상점(몽그렐과 연합 도시의 스켈레톤 의사 등)을 방어하고, 이들에 대한 범죄를 목격하며 경보에 대응합니다. 또한 이웃 상점은 거기서 훔친 물건을 같은 마을의 물건으로 취급합니다. 원작에서는 경비병이 이를 무시하고 이웃 상점이 100% 확률로 장물을 매입합니다."
+
+msgid "{1} offers you {2}. Accept or decline on the Members tab."
+msgstr "{1} 세력이 {2} 양도를 제안했습니다. 구성원 탭에서 수락하거나 거절하세요."
+
+msgid "The faction {1} is no more. What it owned lies abandoned for anyone to claim."
+msgstr "{1} 세력이 해체되었습니다. 남겨진 소유물은 누구나 점유할 수 있도록 방치됩니다."
+
+msgid "Separate player factions are only available in Clans mode."
+msgstr "개별 플레이어 세력은 클랜 모드에서만 사용할 수 있습니다."
+
+msgid "Select characters of your faction to found a new faction with."
+msgstr "새 세력을 세울 현재 세력의 캐릭터를 선택하세요."
+
+msgid "{1} founded the faction {2}."
+msgstr "{1} 님이 {2} 세력을 창설했습니다."
+
+msgid "{1} left to found the faction {2}."
+msgstr "{1} 님이 떠나 {2} 세력을 창설했습니다."
+
+msgid "Coalitions require Clans mode."
+msgstr "연합은 클랜 모드에서만 사용할 수 있습니다."
+
+msgid "N-to-N wars require Clans mode."
+msgstr "다자간 전쟁은 클랜 모드에서만 사용할 수 있습니다."
+
+msgid "Factions & Squads"
+msgstr "세력 및 분대"
+
+msgid "Each player leads their own faction ({1} characters per player on this server). Use the Members tab under Faction to invite players into your faction (sharing Cats, bases, research, and squads with per-squad control), promote leaders, or split off into a new faction."
+msgstr "각 플레이어는 자신의 세력을 이끕니다(이 서버에서는 플레이어당 캐릭터 {1}명). 세력 안의 구성원 탭에서 다른 플레이어를 초대해 세력을 합치고(캣, 거점, 연구, 분대별 제어 권한 공유), 지도자를 승격하거나 새 세력으로 독립할 수 있습니다."
+
+msgid "Allies, Coalitions & PvP"
+msgstr "동맹, 연합 및 PvP"
+
+msgid "Separate factions keep their own Cats, bases, and research. Offer a permanent Alliance in Relations for lasting cooperation, Ally-tier access, and allied map pins; or form a temporary Coalition for multi-faction groups with Coalition chat (/c), live map pips, Alt+drag world pings, Coalition-tier access, and shared boss loot claims. Both pull into wars together (Mutual War needs both sides; PvP zones allow open combat). Right-click a friendly player to spar or offer a consensual pick-up."
+msgstr "별도의 세력은 각자의 캣, 거점, 연구를 따로 유지합니다. 관계 목록에서 영구 동맹을 맺으면 지속적인 협력, 동맹 등급 접근 권한, 동맹 지도 핀을 공유합니다. 임시 연합을 결성하면 여러 세력이 함께 묶여 연합 채팅(/c), 실시간 지도 표시, Alt+드래그 월드 핑, 연합 등급 접근 권한, 보스 전리품 공동 소유권을 누릴 수 있습니다. 동맹과 연합 모두 전쟁에 함께 참전합니다(상호 전쟁에서는 양측 합의 필요, PvP 구역은 자유 전투). 우호 플레이어를 우클릭해 대련하거나 합의된 업기를 제안할 수 있습니다."
+
+msgid "Unstuck & Faction Restart"
+msgstr "끼임 탈출 및 세력 재시작"
+
+msgid "Type /unstuck in chat to move selected characters out of terrain or another player's outpost to the nearest safe spot. If wiped out or starting over, use Restart in the pause menu to found a fresh faction."
+msgstr "채팅에 /unstuck 을 입력하면 지형이나 다른 플레이어의 전초기지에 갇힌 선택 캐릭터를 가장 가까운 안전 지점으로 이동시킵니다. 전멸했거나 처음부터 다시 시작하려면 일시정지 메뉴의 재시작으로 새 세력을 창설하세요."
+
+msgid "Active player outposts pay daily upkeep by tier at midnight while online (no debt; check Plots -> Fee ledger). Standalone camp items, standalone furniture outside buildings or outposts, and empty build plans expire after 72 in-game hours once vacant, including containers and their contents. Dissolved faction ruins expire after 72 real hours if unclaimed, empty outposts are removed, and servers can auto-dismantle inactive solo factions' buildings into a claimable stash."
+msgstr "활성 플레이어 전초기지는 접속 중 자정마다 등급별 일일 유지비를 지불합니다(부채 없음, 부지 -> 수입·지출 장부 확인). 단독 야영 물품, 건물이나 전초기지 밖의 가구, 빈 건축 계획은 비워진 뒤 게임 시간 72시간이 지나면 보관함과 내용물까지 함께 만료됩니다. 해체된 세력의 폐허는 점유되지 않으면 실제 시간 72시간 뒤 만료되며 빈 전초기지는 제거되고, 서버는 비활성 1인 세력의 건물을 회수 가능한 보관함으로 자동 해체할 수 있습니다."
+
+msgid "Welcome to Clans mode. Each player leads their own faction in a shared world, with shared factions, permanent allies, temporary coalitions, player shops, a global market, and property renting."
+msgstr "클랜 모드에 오신 것을 환영합니다. 공유 월드에서 각 플레이어가 자신의 세력을 이끌며 공동 세력, 영구 동맹, 임시 연합, 플레이어 상점, 전역 시장, 부동산 임대를 이용할 수 있습니다."
+
+msgid "Each player leads their own faction; the game runs at the slowest speed anyone votes for."
+msgstr "각 플레이어가 자신의 세력을 이끌며, 게임은 누군가 투표한 가장 느린 속도로 진행됩니다."
+
+msgid "Group multiple separate factions temporarily without merging bases, cats, or research, and without permanent alliance treaties. Coalition mates share combat/medic aid, building repairs, Coalition chat (/c), live map pips, Alt+drag pings, Coalition-tier access, boss loot claims, and war call-ins, and can leave freely anytime."
+msgstr "거점, 캣, 연구를 합치거나 영구 동맹 조약을 맺지 않고 여러 세력을 일시적으로 묶습니다. 연합 구성원은 전투 및 치료 지원, 건물 수리, 연합 채팅(/c), 실시간 지도 표시, Alt+드래그 핑, 연합 등급 접근 권한, 보스 전리품 소유권, 전쟁 참전을 공유하며 언제든 자유롭게 탈퇴할 수 있습니다."
+
+msgid "Members"
+msgstr "구성원"
+
+msgid "MEMBERS"
+msgstr "구성원"
+
+msgid "---Faction members---"
+msgstr "---세력 구성원---"
+
+msgid "Multiple player factions require Clans mode."
+msgstr "복수 플레이어 세력은 클랜 모드에서만 사용할 수 있습니다."
+
+msgid "---Players---"
+msgstr "---플레이어---"
+
+msgid "Remove this player from your faction into a new faction of their own."
+msgstr "이 플레이어를 현재 세력에서 내보내 별도의 새 세력으로 독립시킵니다."
+
+msgid "Leave this faction and choose which characters to take into a new faction of your own."
+msgstr "이 세력을 떠나 새 세력으로 데려갈 캐릭터를 선택합니다."
+
+msgid "Merge into this faction, combining all your characters, cats, properties and research (replaces your own allies and coalition)."
+msgstr "이 세력에 합류하여 모든 캐릭터, 캣, 부동산, 연구를 통합합니다(기존 동맹과 연합 설정은 대체됩니다)."
+
+msgid "Join {1}? All your characters, cats, properties and research will be merged into this faction, and your current allies and coalition settings will be lost. To keep your own faction, offer an alliance or form a coalition instead."
+msgstr "{1} 세력에 합류하시겠습니까? 모든 캐릭터, 캣, 부동산 및 연구가 이 세력으로 통합되며 기존 동맹과 연합 설정은 사라집니다. 자신의 세력을 유지하려면 대신 동맹을 제안하거나 연합을 결성하세요."
+
+msgid "Invite this player to merge into your faction (shared cats, bases, research and squads). Use Allies or a Coalition to cooperate without merging."
+msgstr "이 플레이어를 현재 세력으로 초대해 통합합니다(캣, 거점, 연구, 분대 공유). 통합하지 않고 협력하려면 동맹이나 연합을 이용하세요."
+
+msgid "New faction name"
+msgstr "새 세력 이름"
+
+msgid "Leave this faction with the picked characters and found your new faction."
+msgstr "선택한 캐릭터와 함께 이 세력을 떠나 새 세력을 창설합니다."
+
+msgid "Invite this faction to your temporary coalition: share combat, Coalition chat (/c), live map pips, pings, Coalition-tier access, and boss loot claims without merging."
+msgstr "이 세력을 임시 연합에 초대합니다. 통합 없이 전투 지원, 연합 채팅(/c), 실시간 지도 표시, 핑, 연합 등급 접근 권한, 보스 전리품 소유권을 공유합니다."
+
+msgid "End your permanent alliance with this faction and return to neutral."
+msgstr "이 세력과의 영구 동맹을 종료하고 중립 상태로 돌아갑니다."
+
+msgid "Accept this permanent alliance. Keeps factions separate while sharing combat/medic aid, building repairs, Ally-tier access, allied outpost visibility, and allied map pins."
+msgstr "이 영구 동맹을 수락합니다. 세력을 따로 유지하면서 전투 및 치료 지원, 건물 수리, 동맹 등급 접근 권한, 동맹 전초기지 표시, 동맹 지도 핀을 공유합니다."
+
+msgid "Offer a permanent alliance to this faction (both sides must accept). Keeps factions separate while sharing combat/medic aid, repairs, Ally-tier access, and war call-ins."
+msgstr "이 세력에 영구 동맹을 제안합니다(양측 모두 수락해야 합니다). 세력을 따로 유지하면서 전투 및 치료 지원, 수리, 동맹 등급 접근 권한, 전쟁 참전을 공유합니다."
+
+msgid "Form a temporary multi-faction coalition without merging or permanent treaties: share combat, Coalition chat (/c), live map pips, pings, Coalition-tier access, and boss loot claims."
+msgstr "통합이나 영구 조약 없이 여러 세력의 임시 연합을 결성합니다. 전투 지원, 연합 채팅(/c), 실시간 지도 표시, 핑, 연합 등급 접근 권한, 보스 전리품 소유권을 공유합니다."
+
+msgid "Abandoned by a faction nobody is left in. Claim it for your faction: a character of yours must be near it."
+msgstr "남은 인원이 없는 세력이 버리고 간 소유물입니다. 내 세력 캐릭터가 가까이 있을 때 점유할 수 있습니다."
+
+msgid "Hostile factions see this gear. In PvP zones all other factions see it."
+msgstr "적대 세력은 이 장비를 볼 수 있습니다. PvP 구역에서는 다른 모든 세력에게 보입니다."
+
+msgid "The character leaves for good with everything it carries and becomes an NPC. To take your characters out of this faction, use Leave faction on the Members tab instead."
+msgstr "이 캐릭터는 소지품을 모두 가진 채 영구히 떠나 NPC가 됩니다. 이 세력에서 캐릭터를 데리고 나가려면 구성원 탭의 '세력 떠나기'를 사용하세요."
+
+msgid "Start a new faction? All your characters will die and leave corpses. The main faction and shared factions are spared."
+msgstr "새 세력으로 시작하시겠습니까? 모든 캐릭터가 사망하고 시신이 남습니다. 주 세력과 공동 세력은 영향을 받지 않습니다."
+
+msgid "Are you really sure you want to restart your faction? This cannot be undone."
+msgstr "정말로 세력을 재시작하시겠습니까? 이 작업은 되돌릴 수 없습니다."
+
+msgid "Freeze offline factions"
+msgstr "오프라인 세력 동결"
+
+msgid "A faction with no player online is suspended, its characters and buildings protected."
+msgstr "접속 중인 플레이어가 없는 세력은 정지되며 캐릭터와 건물이 보호됩니다."
+
+msgid "No raids on offline factions"
+msgstr "오프라인 세력 습격 방지"
+
+msgid "Hostile raids do not target a faction with no player online."
+msgstr "적대적 습격이 접속 중인 플레이어가 없는 세력을 표적으로 삼지 않습니다."
+
+msgid "NPCs do not bash doors, gates or walls, or pick locks, to enter an offline faction's base."
+msgstr "NPC가 오프라인 세력의 거점에 침입하기 위해 문, 성문, 성벽을 부수거나 자물쇠를 따지 않습니다."
+
+msgid "Raids seek 50% more fighters per extra outpost the faction owns or per tier of the target, up to triple strength."
+msgstr "습격대는 세력이 보유한 추가 전초기지당 또는 대상 등급당 전투원을 50% 더 모아 최대 3배 규모까지 커집니다."
+
+msgid "No war on offline factions"
+msgstr "오프라인 세력 선전포고 금지"
+
+msgid "Wars cannot be declared on a faction with no player online."
+msgstr "접속 중인 플레이어가 없는 세력에는 선전포고할 수 없습니다."
+
+msgid "An offline faction's locked cages do not hold other players' characters."
+msgstr "오프라인 세력의 잠긴 감옥은 다른 플레이어의 캐릭터를 가둬 두지 않습니다."
+
+msgid "The biome groups where factions fight without a war, separated by commas; empty: Bast, off: none."
+msgstr "선전포고 없이 세력 간 전투가 가능한 바이옴 그룹을 쉼표로 구분해 지정합니다(비움: Bast, off: 없음)."
+
+msgid "Disable one-on-one sparring between factions."
+msgstr "세력 간 일대일 대련을 비활성화합니다."
+
+msgid "A faction joins a war under way with only its own side's war leader approving."
+msgstr "진행 중인 전쟁에 자기 진영 전쟁 지도자의 승인만으로 합류할 수 있습니다."
+
+msgid "The most factions in one coalition (0: no limit)."
+msgstr "한 연합에 속할 수 있는 최대 세력 수(0: 제한 없음)."
+
+msgid "Trader money per faction"
+msgstr "세력별 상인 자금"
+
+msgid "Each faction trades with its own share of a trader's money."
+msgstr "각 세력이 상인 자금을 각자의 몫으로 따로 거래합니다."
+
+msgid "The most houses one faction may own or rent in a town (0: no limit)."
+msgstr "한 마을에서 한 세력이 소유하거나 임대할 수 있는 최대 건물 수(0: 제한 없음)."
+
+msgid "A faction with no player online pays the daily upkeep of its houses and outposts too."
+msgstr "접속 중인 플레이어가 없는 세력도 건물과 전초기지의 일일 유지비를 지불합니다."
+
+msgid "Hide gear for own faction only"
+msgstr "자신의 세력에만 장비 숨기기"
+
+msgid "Other factions always see your gear. With both options off, they see it in PvP zones or when hostile."
+msgstr "다른 세력에게는 항상 장비가 보입니다. 두 옵션이 모두 꺼져 있으면 PvP 구역이거나 적대 관계일 때 보입니다."
+
+msgid "Blueprints and maps are read where they lie and stay there for the next faction."
+msgstr "설계도와 지도는 그 자리에서 읽히며 다음 세력을 위해 원래 자리에 남습니다."

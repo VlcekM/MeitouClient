@@ -553,7 +553,7 @@ sealed class InventoryLayout(PlayerInterface player)
             props[UiTooltips.Size] = "2";
             props[UiTooltips.KeyPrefix + "0"] = tip;
             string warning = rules.PvpHiddenSlots
-                ? Loc.Tr("Hostile clans see this gear. In PvP zones all other clans see it.")
+                ? Loc.Tr("Hostile factions see this gear. In PvP zones all other factions see it.")
                 : Loc.Tr("Only applies to your own view; other players still see it.");
             props[UiTooltips.KeyPrefix + "1"] = "#777777" + warning;
         }

@@ -79,7 +79,7 @@ sealed class ClanTab(PlayerInterface player)
     static MyGuiWidget TabItem()
     {
         // The caption stays English in the layout, as the original tabs' do; the tab button and the window's caption translate it where shown.
-        var properties = new Dictionary<string, string> { ["Caption"] = "CLAN" };
+        var properties = new Dictionary<string, string> { ["Caption"] = "MEMBERS" };
         var place = new UiRect(0, 0.0501433f, 1, 0.948424f);
 
         return Widget("TabItem", TabName, "", "Stretch", place, properties, [Frame(ClanPanel, 0), Frame(LeavePanel, 0.51f)]);

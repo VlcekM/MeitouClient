@@ -288,7 +288,7 @@ public sealed class CoalitionRegistry
     {
         if (world.Players.Mode != PlayerMode.FreeClans)
         {
-            world.Post(command, Loc.Tr("Coalitions require the free clans mode."));
+            world.Post(command, Loc.Tr("Coalitions require Clans mode."));
             return;
         }
 

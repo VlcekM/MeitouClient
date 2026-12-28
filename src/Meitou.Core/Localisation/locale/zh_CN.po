@@ -17518,3 +17518,183 @@ msgstr "城镇守卫保护常驻商店"
 
 msgid "Town guards defend non-hostile resident shops of another faction (such as Skeleton Doctors in Mongrel and United Cities), witness crimes against them, answer their alarms, and neighbouring shops treat goods stolen from them as local. In the game, guards ignore them and neighbouring shops fence their goods at 100% chance."
 msgstr "城镇守卫会保护其他非敌对派系的常驻商店（如蒙格勒和联合城市的骨人医生），目击针对它们的犯罪并响应其警报，附近商店也会将从它们处偷来的物品视为本地赃物。在原版游戏中，守卫会无视它们，附近商店也会以100%的概率收购其赃物。"
+
+msgid "{1} offers you {2}. Accept or decline on the Members tab."
+msgstr "{1} 向你提议转让 {2}。请在“成员”标签页中接受或拒绝。"
+
+msgid "The faction {1} is no more. What it owned lies abandoned for anyone to claim."
+msgstr "派系 {1} 已解散。其留下的资产已荒废，任何人都可以认领。"
+
+msgid "Separate player factions are only available in Clans mode."
+msgstr "独立玩家派系仅在氏族模式下可用。"
+
+msgid "Select characters of your faction to found a new faction with."
+msgstr "选择本派系的角色以建立新派系。"
+
+msgid "{1} founded the faction {2}."
+msgstr "{1} 建立了派系 {2}。"
+
+msgid "{1} left to found the faction {2}."
+msgstr "{1} 离开并建立了派系 {2}。"
+
+msgid "Coalitions require Clans mode."
+msgstr "联军需要氏族模式。"
+
+msgid "N-to-N wars require Clans mode."
+msgstr "多方战争需要氏族模式。"
+
+msgid "Factions & Squads"
+msgstr "派系与小队"
+
+msgid "Each player leads their own faction ({1} characters per player on this server). Use the Members tab under Faction to invite players into your faction (sharing Cats, bases, research, and squads with per-squad control), promote leaders, or split off into a new faction."
+msgstr "每位玩家领导自己的派系（本服每位玩家上限 {1} 名角色）。在派系下的“成员”标签页中可邀请玩家加入你的派系（共享猫币、基地、科技及按小队分配控制权的小队）、晋升领袖或拆分建立新派系。"
+
+msgid "Allies, Coalitions & PvP"
+msgstr "盟友、联军与 PvP"
+
+msgid "Separate factions keep their own Cats, bases, and research. Offer a permanent Alliance in Relations for lasting cooperation, Ally-tier access, and allied map pins; or form a temporary Coalition for multi-faction groups with Coalition chat (/c), live map pips, Alt+drag world pings, Coalition-tier access, and shared boss loot claims. Both pull into wars together (Mutual War needs both sides; PvP zones allow open combat). Right-click a friendly player to spar or offer a consensual pick-up."
+msgstr "独立派系各自保留猫币、基地与科技。在“关系”中提议永久同盟可获得长期协作、盟友级权限与同盟地图标记；组建临时联军则可联合多个派系，共享联军频道（/c）、实时地图位置、Alt+拖拽世界信号、联军级权限与首领战利品归属权。两者都会共同卷入战争（双向宣战需双方同意；PvP 区域允许自由交战）。右键点击友好玩家可发起切磋或提议经同意的扛起。"
+
+msgid "Unstuck & Faction Restart"
+msgstr "脱离卡死与重置派系"
+
+msgid "Type /unstuck in chat to move selected characters out of terrain or another player's outpost to the nearest safe spot. If wiped out or starting over, use Restart in the pause menu to found a fresh faction."
+msgstr "在聊天中输入 /unstuck 可将选中角色从地形卡死处或其他玩家的据点移至最近的安全点。若全灭或想重新开始，可在暂停菜单中使用“重新开始”来建立新派系。"
+
+msgid "Active player outposts pay daily upkeep by tier at midnight while online (no debt; check Plots -> Fee ledger). Standalone camp items, standalone furniture outside buildings or outposts, and empty build plans expire after 72 in-game hours once vacant, including containers and their contents. Dissolved faction ruins expire after 72 real hours if unclaimed, empty outposts are removed, and servers can auto-dismantle inactive solo factions' buildings into a claimable stash."
+msgstr "活跃的玩家据点在在线时于每日午夜按等级缴纳维护费（不欠债，可在地块 -> 收支明细中查看）。独立营地物品、建筑或据点外的独立家具以及空建造蓝图在无人使用 72 游戏小时后会连同容器及其中物品一并过期。解散派系的废墟若无人认领会在 72 现实小时后过期，空据点会被移除，服务器也可自动将不活跃单人派系的建筑拆解为可认领的物资堆。"
+
+msgid "Welcome to Clans mode. Each player leads their own faction in a shared world, with shared factions, permanent allies, temporary coalitions, player shops, a global market, and property renting."
+msgstr "欢迎来到氏族模式。每位玩家在共享世界中领导自己的派系，支持共享派系、永久同盟、临时联军、玩家商店、全服市场和房产租赁。"
+
+msgid "Each player leads their own faction; the game runs at the slowest speed anyone votes for."
+msgstr "每位玩家领导自己的派系；游戏速度按所有人投票中的最慢速度运行。"
+
+msgid "Group multiple separate factions temporarily without merging bases, cats, or research, and without permanent alliance treaties. Coalition mates share combat/medic aid, building repairs, Coalition chat (/c), live map pips, Alt+drag pings, Coalition-tier access, boss loot claims, and war call-ins, and can leave freely anytime."
+msgstr "在不合并基地、猫币或科技，也不缔结永久同盟条约的前提下，将多个独立派系临时编组。联军成员共享战斗与医疗支援、建筑修理、联军频道（/c）、实时地图位置、Alt+拖拽信号、联军级权限、首领战利品归属和战争参战，并可随时自由退出。"
+
+msgid "Members"
+msgstr "成员"
+
+msgid "MEMBERS"
+msgstr "成员"
+
+msgid "---Faction members---"
+msgstr "---派系成员---"
+
+msgid "Multiple player factions require Clans mode."
+msgstr "多玩家派系需要氏族模式。"
+
+msgid "---Players---"
+msgstr "---玩家---"
+
+msgid "Remove this player from your faction into a new faction of their own."
+msgstr "将该玩家移出你的派系，使其独立建立新派系。"
+
+msgid "Leave this faction and choose which characters to take into a new faction of your own."
+msgstr "离开当前派系，并选择要带入自己新派系的角色。"
+
+msgid "Merge into this faction, combining all your characters, cats, properties and research (replaces your own allies and coalition)."
+msgstr "并入该派系，合并你所有的角色、猫币、房产与科技（将替换你原有的盟友和联军设置）。"
+
+msgid "Join {1}? All your characters, cats, properties and research will be merged into this faction, and your current allies and coalition settings will be lost. To keep your own faction, offer an alliance or form a coalition instead."
+msgstr "加入 {1}？你的所有角色、猫币、房产和科技都将并入该派系，你当前的盟友和联军设置也会丢失。若想保留自己的派系，请改为提议同盟或组建联军。"
+
+msgid "Invite this player to merge into your faction (shared cats, bases, research and squads). Use Allies or a Coalition to cooperate without merging."
+msgstr "邀请该玩家并入你的派系（共享猫币、基地、科技和小队）。若不想合并而进行合作，请使用盟友或联军。"
+
+msgid "New faction name"
+msgstr "新派系名称"
+
+msgid "Leave this faction with the picked characters and found your new faction."
+msgstr "带着所选角色离开当前派系，建立你的新派系。"
+
+msgid "Invite this faction to your temporary coalition: share combat, Coalition chat (/c), live map pips, pings, Coalition-tier access, and boss loot claims without merging."
+msgstr "邀请该派系加入你的临时联军：无需合并即可共享战斗、联军频道（/c）、实时地图位置、信号、联军级权限和首领战利品归属。"
+
+msgid "End your permanent alliance with this faction and return to neutral."
+msgstr "解除与该派系的永久同盟并恢复中立。"
+
+msgid "Accept this permanent alliance. Keeps factions separate while sharing combat/medic aid, building repairs, Ally-tier access, allied outpost visibility, and allied map pins."
+msgstr "接受此永久同盟。派系保持独立，同时共享战斗与医疗支援、建筑修理、盟友级权限、盟友据点可见性和同盟地图标记。"
+
+msgid "Offer a permanent alliance to this faction (both sides must accept). Keeps factions separate while sharing combat/medic aid, repairs, Ally-tier access, and war call-ins."
+msgstr "向该派系提议永久同盟（需双方接受）。派系保持独立，同时共享战斗与医疗支援、修理、盟友级权限和战争参战。"
+
+msgid "Form a temporary multi-faction coalition without merging or permanent treaties: share combat, Coalition chat (/c), live map pips, pings, Coalition-tier access, and boss loot claims."
+msgstr "无需合并或缔结永久条约，组建多派系临时联军：共享战斗、联军频道（/c）、实时地图位置、信号、联军级权限和首领战利品归属。"
+
+msgid "Abandoned by a faction nobody is left in. Claim it for your faction: a character of yours must be near it."
+msgstr "由已无成员的派系遗弃。你的角色需在附近才能为你的派系认领。"
+
+msgid "Hostile factions see this gear. In PvP zones all other factions see it."
+msgstr "敌对派系会看到此装备。在 PvP 区域内，所有其他派系都能看到。"
+
+msgid "The character leaves for good with everything it carries and becomes an NPC. To take your characters out of this faction, use Leave faction on the Members tab instead."
+msgstr "该角色将带着身上所有物品永久离队并变为 NPC。若要带走你的角色离开本派系，请改用“成员”标签页中的“离开派系”。"
+
+msgid "Start a new faction? All your characters will die and leave corpses. The main faction and shared factions are spared."
+msgstr "建立新派系？你的所有角色都会死亡并留下尸体。主派系和共享派系不受影响。"
+
+msgid "Are you really sure you want to restart your faction? This cannot be undone."
+msgstr "你真的确定要重置你的派系吗？此操作无法撤销。"
+
+msgid "Freeze offline factions"
+msgstr "冻结离线派系"
+
+msgid "A faction with no player online is suspended, its characters and buildings protected."
+msgstr "没有玩家在线的派系将被暂停，其角色和建筑会受到保护。"
+
+msgid "No raids on offline factions"
+msgstr "禁止袭击离线派系"
+
+msgid "Hostile raids do not target a faction with no player online."
+msgstr "敌对袭击不会以没有玩家在线的派系为目标。"
+
+msgid "NPCs do not bash doors, gates or walls, or pick locks, to enter an offline faction's base."
+msgstr "NPC 不会破坏门、城门或城墙，也不会撬锁进入离线派系的基地。"
+
+msgid "Raids seek 50% more fighters per extra outpost the faction owns or per tier of the target, up to triple strength."
+msgstr "派系每多拥有一个据点或目标每提升一级，袭击就会多召集 50% 战力，最高可达三倍。"
+
+msgid "No war on offline factions"
+msgstr "禁止对离线派系宣战"
+
+msgid "Wars cannot be declared on a faction with no player online."
+msgstr "无法向没有玩家在线的派系宣战。"
+
+msgid "An offline faction's locked cages do not hold other players' characters."
+msgstr "离线派系上锁的笼子不会关押其他玩家的角色。"
+
+msgid "The biome groups where factions fight without a war, separated by commas; empty: Bast, off: none."
+msgstr "派系无需宣战即可交战的生态群组，用逗号分隔；留空为 Bast，off 为无。"
+
+msgid "Disable one-on-one sparring between factions."
+msgstr "禁用派系之间的一对一切磋。"
+
+msgid "A faction joins a war under way with only its own side's war leader approving."
+msgstr "派系只需己方战争领袖同意即可加入进行中的战争。"
+
+msgid "The most factions in one coalition (0: no limit)."
+msgstr "单个联军最多可容纳的派系数量（0：不限）。"
+
+msgid "Trader money per faction"
+msgstr "按派系独立商人资金"
+
+msgid "Each faction trades with its own share of a trader's money."
+msgstr "每个派系使用各自独立的商人资金份额进行交易。"
+
+msgid "The most houses one faction may own or rent in a town (0: no limit)."
+msgstr "单个派系在一座城镇中最多可拥有或租赁的房屋数量（0：不限）。"
+
+msgid "A faction with no player online pays the daily upkeep of its houses and outposts too."
+msgstr "没有玩家在线的派系同样需要支付房屋和据点的每日维护费。"
+
+msgid "Hide gear for own faction only"
+msgstr "仅对本派系隐藏装备"
+
+msgid "Other factions always see your gear. With both options off, they see it in PvP zones or when hostile."
+msgstr "其他派系始终能看到你的装备。两项均关闭时，他们会在 PvP 区域内或敌对时看到。"
+
+msgid "Blueprints and maps are read where they lie and stay there for the next faction."
+msgstr "蓝图和地图可在原地阅读并留在原处供下一个派系使用。"

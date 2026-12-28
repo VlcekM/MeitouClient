@@ -157,7 +157,7 @@ sealed class PropertyGifts(PlayerInterface player)
     /// </summary>
     static void AddClaimLine(PropertyListing listing, List<PlayerInterface.HudLine> stats)
     {
-        string tip = Loc.Tr("Abandoned by a clan nobody is left in. Claim it for your faction: a character of yours must be near it.")
+        string tip = Loc.Tr("Abandoned by a faction nobody is left in. Claim it for your faction: a character of yours must be near it.")
             + "\n\n" + PreviewText(listing.Preview);
         stats.Add(new(Loc.Tr("Abandoned:"), Loc.Tr("Claim"), PlayerInterface.MainColour, PlayerInterface.MainColour, tip, "meitou:" + ClaimAction,
             ButtonWidth: 0.4f));
