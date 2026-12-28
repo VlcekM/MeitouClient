@@ -149,6 +149,7 @@ public sealed class TownBuildingBuilder
         string gun = record.GetReferences("gun turret").Select(r => r.TargetStringId).FirstOrDefault() ?? "";
         var post = new TurretPost(resolved.Position, YawOf(b.Rotation), fn.GetFloat("use range", 10), gun, MountedOn(_instances, state))
         {
+            Rotation = UnitOf(b.Rotation),
             Floor = state?.GetInt("floornum") ?? 0,
             Contained = NamesBuilding(state, "isInsideBuilding") || NamesBuilding(state, "mounted"),
         };

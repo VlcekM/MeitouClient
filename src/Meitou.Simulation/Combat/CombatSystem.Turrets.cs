@@ -151,9 +151,7 @@ public sealed partial class CombatSystem
     /// </summary>
     public void MoveTurret(string key, Vector3 position, float yaw)
     {
-        if (!_turretManning.TryGet(key, out var t)) return;
-
-        (t.Position, t.Yaw, t.MountTriangles) = (position, yaw, null);
+        if (_turretManning.TryGet(key, out var t)) t.Stand(position, yaw, TurretRig.Upright(yaw));
     }
 
     #endregion
@@ -231,19 +229,19 @@ public sealed partial class CombatSystem
         float xpSeconds = world.FrameSeconds(dt);
         bool loaded = TurretReload(t, cold, dt, xpSeconds);
 
-        var (muzzle, _) = TurretRig.Barrel(t.Gun, t.Angles, t.Position, t.Yaw);
+        var (muzzle, _) = TurretRig.Barrel(t.Gun, t.Angles, t.Position, t.Rotation);
         if (loaded && target >= 0) t.Aim = AimPoint(muzzle, prev[target], world.Characters.Cold(target), gun.ShotSpeed);
 
         float rate = TurretFormulas.TurnRate(t.Efficiency, gun.AimSpeed, t.Gun.Damage * t.DamageMult);
         t.Worst = rate > 0 && t.Aim is { } aim && t.Gun.Parts.Count > 0
-            ? TurretRig.Turn(t.Gun.Parts, t.Angles, t.Position, t.Yaw, t.Gun.Scale, aim, rate * dt)
+            ? TurretRig.Turn(t.Gun.Parts, t.Angles, t.Position, t.Rotation, t.Gun.Scale, aim, rate * dt)
             : -99;
 
         // Meitou fix: the gunner faces along the barrel as it turns (after the production and AI steps, which face it toward the turret as the
         // game does); one a mod holds keeps facing the way the mod has it (CharacterCold.ModHold).
         if (GunnerFacesBarrel && cold.ModHold is null)
         {
-            var (_, heading) = TurretRig.Barrel(t.Gun, t.Angles, t.Position, t.Yaw);
+            var (_, heading) = TurretRig.Barrel(t.Gun, t.Angles, t.Position, t.Rotation);
             if (heading.X * heading.X + heading.Z * heading.Z > 1e-6f) table.Next[g].Yaw = StrictMathF.Atan2(heading.X, heading.Z);
         }
 
@@ -261,7 +259,7 @@ public sealed partial class CombatSystem
         t.Steady -= dt;
         if (t.Steady > 0) return;
 
-        var (from, forward) = TurretRig.Barrel(t.Gun, t.Angles, t.Position, t.Yaw);
+        var (from, forward) = TurretRig.Barrel(t.Gun, t.Angles, t.Position, t.Rotation);
         float reach = Vector3.Distance(from, t.Aim ?? prev[target].Position);
         if (TurretLineOfFire(world, t, g, target, from, forward * reach, cold.Faction, out var start) != 1) return;
 
@@ -285,7 +283,7 @@ public sealed partial class CombatSystem
         var met = FirstMet(world, g, from, from + seg, range);
         if (met.Ready && met.Building && OnMount(t, met))
         {
-            start = TurretRig.RecastFrom(t.Gun, t.Angles, t.Position, t.Yaw);
+            start = TurretRig.RecastFrom(t.Gun, t.Angles, t.Position, t.Rotation);
             met = FirstMet(world, g, start, start + seg, range);
         }
 
@@ -729,7 +727,7 @@ public sealed partial class CombatSystem
         });
         ShotAt(world, target, cold.Faction);
         TurretShotAlert(world, t, g, target);
-        var (muzzle, _) = TurretRig.Barrel(t.Gun, t.Angles, t.Position, t.Yaw);
+        var (muzzle, _) = TurretRig.Barrel(t.Gun, t.Angles, t.Position, t.Rotation);
         Sound(world, SoundKind.TurretShot, g, -1, muzzle, shootSound: gun.ShootSound, item: gun.StringId);
     }
 
