@@ -327,6 +327,7 @@ public static partial class SaveCapture
         var buildings = HeldSave.BuildingStates(game);
         WriteLocks(game, world, buildings, options.Levels);
         world.Fixtures.WriteResets(buildings);
+        world.Fixtures.WriteEndedRebuilds(data, buildings);
         world.Fixtures.WriteResidents(data, buildings);
         world.Fixtures.WriteOwners(data, buildings);
         world.Fixtures.WriteCustomNames(buildings);

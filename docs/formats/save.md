@@ -192,7 +192,10 @@ dropped from the others; 0 with `destroyed` true is a ruin a mod made. Bool `mei
 its saved `destroyed` false then holds, as a repair's does (`FixtureRegistry.SavedDestroyed`); dropped when it is ruined again. **Verified** by
 `TownBuildingDamageTests` (save/read round trips). The original ignores both keys.
 **Bought or taken over**: a level building a human faction bought or was given, in this session or an earlier one, is written with `destroyed` as it
-is now, also once it is back with its city: a town override can have stood it up since its record was written.
+is now, also once it is back with its city: a town override can have stood it up since its record was written. A rebuild site goes with the house to
+its city (Meitou bool `meitou town construction`, with `construction progress`, `is complete` and `<i>construction mats`), and a load makes it again
+for the city too, also in a replaced town (`FixtureRegistry.ChangedSince`). When a town override or a code mod sets the building's ruin state the site
+ends, and the next save has a finished building: the bool dropped, progress and materials full (`FixtureRegistry.WriteEndedRebuilds`).
 
 **Taken over** (Meitou bool `meitou taken over` on a GAMESTATE_BUILDING, absent: none): a code mod gave the player the building with its contents
 (`FixtureRegistry.TakeOverBuilding`, [modding](../modding.md) "Taking over buildings"). Written with the owner, door owners, `sell home` false and a null

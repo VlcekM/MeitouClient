@@ -134,7 +134,7 @@ public static class BuildingSave
     static bool IsPlayerBuilt(string instanceId, FcsRecord? state, string playerFactionId) =>
         state is not null
         && (state.Strings.GetValueOrDefault("owner faction ID") == playerFactionId || state.Bools.GetValueOrDefault(TownBuiltKey))
-        && !state.Bools.GetValueOrDefault("meitou town construction")
+        && !Locks.FixtureRegistry.HasRebuildSite(state)
         && BuildingRegistry.TryParseId(instanceId, out _, out _);
 
     #endregion

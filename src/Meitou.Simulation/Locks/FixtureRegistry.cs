@@ -1168,13 +1168,14 @@ public sealed partial class FixtureRegistry
     }
 
     /// <summary>
-    /// A building taken out of a town's list (<see cref="TownEdits.Clear"/>): its fixtures, property, public flag, room and lamps go; whoever lies in
-    /// its beds or sits in its cages is let out first (<see cref="LetAllOut"/>).
+    /// A building taken out of a town's list (<see cref="TownEdits.Clear"/>): its fixtures, property with its rebuild site, public flag, room and
+    /// lamps go; whoever lies in its beds or sits in its cages is let out first (<see cref="LetAllOut"/>).
     /// </summary>
     internal void RemoveBuilding(World world, string building)
     {
         LetAllOut(world, building);
         Unregister(world, building);
+        TakeSite(world, building);
 
         // A bought house also has a runtime placement in the renderer and navmesh until PublishedEmptied drops it.
         if (_properties.Remove(building, out var property))
