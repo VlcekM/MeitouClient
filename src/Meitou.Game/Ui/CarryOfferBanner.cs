@@ -295,7 +295,7 @@ sealed class CarryOfferBanner(PlayerInterface player)
                 BannerDeclineButton => declineName,
                 _ => c.Name + "#" + tag,
             };
-            controls.Add(c with { Name = name, Pickable = c.Name is BannerAcceptButton or BannerDeclineButton });
+            controls.Add(c with { Name = name, Pickable = c.Name is BannerRoot or BannerAcceptButton or BannerDeclineButton });
             if (c.Name != BannerRoot || remaining <= 0) continue;
 
             var r = c.Bounds;
