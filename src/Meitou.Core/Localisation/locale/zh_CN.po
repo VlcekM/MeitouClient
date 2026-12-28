@@ -15461,6 +15461,26 @@ msgid "Share of the 1x budget used by simulation alone"
 msgstr "仅模拟所用时间占 1 倍速时间预算的比例"
 
 msgctxt "admin"
+msgid "Loop work at 1x"
+msgstr "1 倍速循环占比"
+
+msgctxt "admin"
+msgid "Share of the 1x budget used by all main-thread loop work"
+msgstr "主线程全部循环工作占 1 倍速时间预算的比例"
+
+msgctxt "admin"
+msgid "1x headroom"
+msgstr "1 倍速余量"
+
+msgctxt "admin"
+msgid "Main-thread time left per tick before effective speed drops below 1x"
+msgstr "有效速度降至 1 倍速以下前每刻剩余的主线程时间"
+
+msgctxt "admin"
+msgid "Loop work at 1x: {1}%"
+msgstr "1 倍速循环占比：{1}%"
+
+msgctxt "admin"
 msgid "Ticks a second"
 msgstr "每秒刻数"
 

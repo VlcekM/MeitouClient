@@ -14654,6 +14654,26 @@ msgid "Share of the 1x budget used by simulation alone"
 msgstr "1배속 시간 예산 중 시뮬레이션에만 사용한 비율"
 
 msgctxt "admin"
+msgid "Loop work at 1x"
+msgstr "1배속 루프 처리"
+
+msgctxt "admin"
+msgid "Share of the 1x budget used by all main-thread loop work"
+msgstr "1배속 시간 예산 중 메인 스레드 루프 처리 전체가 사용한 비율"
+
+msgctxt "admin"
+msgid "1x headroom"
+msgstr "1배속 여유 시간"
+
+msgctxt "admin"
+msgid "Main-thread time left per tick before effective speed drops below 1x"
+msgstr "실효 속도가 1배속 아래로 떨어지기 전까지 틱당 남은 메인 스레드 시간"
+
+msgctxt "admin"
+msgid "Loop work at 1x: {1}%"
+msgstr "1배속 루프 처리: {1}%"
+
+msgctxt "admin"
 msgid "Ticks a second"
 msgstr "초당 틱 수"
 

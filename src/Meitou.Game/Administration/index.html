@@ -171,8 +171,10 @@ select{font:inherit;background:#0b0908;color:inherit;padding:9px;border:1px soli
 #load text{font-size:11px;fill:#b8ad9e;font-variant-numeric:tabular-nums}
 #load text.note{paint-order:stroke;stroke:var(--panel);stroke-width:4px;stroke-linejoin:round}
 #live .shift dd{color:var(--brass)}
+#live .over dd{color:#ff9883}
 .key{display:flex;align-items:center;flex-wrap:wrap;gap:6px 20px;margin:8px 0 14px;color:var(--muted);font-size:12px}
 .key span+span:before{display:inline-block;content:"";width:17px;border-bottom:2px dashed #d0b680;margin:0 7px 3px 0}
+.key span.limit:before{border-bottom-color:#ed8873}
 .key span:last-child:before{height:10px;width:10px;margin-bottom:0;border:1px solid #efad5577;background:#efad5533}
 #tip{position:fixed;display:none;pointer-events:none;z-index:3;background:#0b0908;border:1px solid #514539;padding:6px 10px;
     font-size:13px;line-height:1.45;max-width:95vw;overflow-wrap:anywhere;box-shadow:0 6px 16px #08060588}
@@ -330,7 +332,7 @@ select{font:inherit;background:#0b0908;color:inherit;padding:9px;border:1px soli
             <div class="plot" id="chatChart"></div>
         </figure>
     </div>
-    <div class="key"><span data-tr>10 s samples</span><span data-tr>Cadence threshold, 1x reference or send target</span><span data-tr>Slowshift</span></div>
+    <div class="key"><span data-tr>10 s samples</span><span data-tr>Cadence threshold, 1x reference or send target</span><span class="limit" data-tr>Budget at 1x</span><span data-tr>Slowshift</span></div>
 </section>
 <section id="live">
     <div id="liveStats"><small data-tr>Collecting live stats…</small></div>
@@ -1715,16 +1717,18 @@ function hourMinute(seconds) {
 
 // Each point represents the whole interval ending at its timestamp. Keep pauses as gaps in the tick line.
 function chartLines(points, x, y, top, bottom) {
-    let line = "", budget = "", shade = "", gap = true, budgetGap = true;
+    let line = "", budget = "", limit = "", shade = "", gap = true, budgetGap = true, limitGap = true;
     for (const p of points) {
         const left = x(p.start).toFixed(2), right = x(p.at).toFixed(2);
         if (p.shift) shade += "M" + left + " " + top + "H" + right + "V" + bottom + "H" + left + "Z";
         if (p.reference !== null) budget += (budgetGap ? "M" + left + " " : "V") + y(p.reference).toFixed(2) + "H" + right;
         budgetGap = p.reference === null;
+        if (p.limit !== null) limit += (limitGap ? "M" + left + " " : "V") + y(p.limit).toFixed(2) + "H" + right;
+        limitGap = p.limit === null;
         if (p.value !== null) line += (gap ? "M" + left + " " : "V") + y(p.value).toFixed(2) + "H" + right;
         gap = p.value === null;
     }
-    return {line, budget, shade};
+    return {line, budget, limit, shade};
 }
 
 // The top of a value axis: three steps of 1, 2 or 5 times a power of ten that hold the largest value.
@@ -1746,7 +1750,7 @@ function steps(from, to, width) {
 }
 
 // One chart: the points as a line over a value axis from zero, with the reference value drawn across and named by the note.
-function plot(host, points, note, label) {
+function plot(host, points, note, label, limitNote = "") {
     host.replaceChildren();
     if (!points.length) {
         host.append(element("small", tr("Collecting the first samples")));
@@ -1755,7 +1759,7 @@ function plot(host, points, note, label) {
 
     const width = host.clientWidth, height = 150, left = 34, right = 10, top = 10, bottom = 20;
     const from = points[0].start, to = Math.max(points[points.length - 1].at, from + 600);
-    const most = ceiling(Math.max(...points.map(p => Math.max(p.reference * 1.25, p.value ?? 0))));
+    const most = ceiling(Math.max(...points.map(p => Math.max((p.reference ?? 0) * 1.25, (p.limit ?? 0) * 1.25, p.value ?? 0))));
     const x = at => left + (at - from) / (to - from) * (width - left - right);
     const y = value => height - bottom - value / most * (height - top - bottom);
     const svg = shape("svg", {width, height, role: "img", "aria-label": label}, host);
@@ -1773,9 +1777,15 @@ function plot(host, points, note, label) {
     const paths = chartLines(points, x, y, top, height - bottom);
     shape("path", {d: paths.shade, fill: "#efad55", opacity: 0.16}, svg);
     shape("path", {d: paths.budget, fill: "none", stroke: "#d0b680", "stroke-dasharray": "4 3", "stroke-width": 1.3}, svg);
+    if (paths.limit) shape("path", {d: paths.limit, fill: "none", stroke: "#ed8873", "stroke-dasharray": "4 3", "stroke-width": 1.3}, svg);
     shape("path", {d: paths.line, fill: "none", stroke: "var(--series)", "stroke-width": 2, "stroke-linejoin": "round"}, svg);
     const first = points.find(p => p.reference !== null);
     if (first) shape("text", {x: left + 4, y: y(first.reference) - 5, class: "note"}, svg).textContent = note;
+    const firstLimit = points.find(p => p.limit !== null);
+    if (firstLimit && limitNote) {
+        const anchorY = y(firstLimit.limit) - 5;
+        shape("text", {x: width - right - 4, y: Math.max(top + 10, anchorY), "text-anchor": "end", class: "note", fill: "#ed8873"}, svg).textContent = limitNote;
+    }
 
     trackChart(svg, points, x, y, {left, top, width: width - left - right, height: height - bottom, from, to});
 }
@@ -1829,7 +1839,8 @@ function pointAt(point, event) {
         tr("Players: {1}", num(tick.players))
     ];
     if (work.value !== null) {
-        lines.unshift(tr("{1} ms loop work per tick", rate(work.value, 2)), tr("{1} ms cadence threshold", rate(work.reference, 2)));
+        const share = tick.reference > 0 ? [tr("Loop work at 1x: {1}%", num(100 * work.value / tick.reference))] : [];
+        lines.unshift(tr("{1} ms loop work per tick", rate(work.value, 2)), ...share, tr("{1} ms cadence threshold", rate(work.reference, 2)));
     }
     tip.replaceChildren(head, ...lines.map(text => element("div", text)));
     tip.style.display = "block";
@@ -1850,12 +1861,12 @@ function drawLoad() {
     load.pointers = [];
     const cutoff = (load.samples.at(-1)?.[0] ?? 0) - load.hours * 3600;
     const samples = load.samples.filter(row => row[0] > cutoff);
-    const series = (column, reference) => samples.map((row, i) => ({
+    const series = (column, reference, limit = () => null) => samples.map((row, i) => ({
         at: row[0], start: i ? samples[i - 1][0] : row[0] - load.every,
-        players: row[3], value: row[column], reference: reference(row), shift: row[4] > load.budget,
+        players: row[3], value: row[column], reference: reference(row), limit: limit(row), shift: row[4] > load.budget,
     }));
     load.points = {
-        work: series(6, row => row[7]),
+        work: series(6, row => row[7], row => row[4] !== null && (row[7] === null || Math.abs(row[4] - row[7]) > 0.01) ? row[4] : null),
         ticks: series(1, row => row[4]),
         sends: series(2, () => load.target),
         speed: series(5, () => 1),
@@ -1864,7 +1875,7 @@ function drawLoad() {
     const last = load.samples.at(-1);
     if (!load.hasLive) showRates(last?.[1], last?.[5], last?.[2], last?.[6]);
 
-    plot(find("#workChart"), load.points.work, tr("Cadence threshold"), tr("Smoothed loop work per tick and active threshold in milliseconds"));
+    plot(find("#workChart"), load.points.work, tr("Cadence threshold"), tr("Smoothed loop work per tick and active threshold in milliseconds"), tr("Budget at 1x"));
     plot(find("#tickChart"), load.points.ticks, tr("Budget at 1x"), tr("Simulation time per tick in milliseconds"));
     plot(find("#speedChart"), load.points.speed, "1x", tr("Game seconds advanced per real second"));
     plot(find("#sendsChart"), load.points.sends, tr("{1} a second", num(load.target, 2)), tr("Updates sent to the players a second"));
@@ -2115,16 +2126,37 @@ function clockTiles(t) {
     ];
 }
 
-function measurementTiles(t) {
-    const used = t.budgetMs ? num(100 * t.ms / t.budgetMs) + "%" : "\u2014";
-    const budget = tile("used", tr("Simulation at 1x"), used, "", tr("Share of the 1x budget used by simulation alone"));
-    budget.className = t.budgetMs && t.ms > t.budgetMs ? "shift" : "";
+function measurementTiles(t, work) {
+    const budget = t.budgetMs ?? (t.targetRate ? 1000 / t.targetRate : null);
+    const workMs = work?.workMs ?? null;
+    const used = t.budgetMs && t.ms !== null ? num(100 * t.ms / t.budgetMs) + "%" : "\u2014";
+    const simShare = tile("used", tr("Simulation at 1x"), used, "", tr("Share of the 1x budget used by simulation alone"));
+    simShare.className = t.budgetMs && t.ms > t.budgetMs ? "shift" : "";
+
+    const loopPct = budget && workMs !== null ? 100 * workMs / budget : null;
+    const loopShare = tile("loopUsed", tr("Loop work at 1x"), loopPct === null ? "\u2014" : num(loopPct) + "%", "",
+        tr("Share of the 1x budget used by all main-thread loop work"));
+    loopShare.className = loopPct === null ? "" : loopPct >= 100 ? "over" : loopPct >= 85 ? "shift" : "";
+
+    const headroomMs = budget && workMs !== null ? budget - workMs : null;
+    const headroom = tile("headroom", tr("1x headroom"), headroomMs === null ? "\u2014" : rate(headroomMs, 2),
+        headroomMs === null ? "" : tr("ms"), tr("Main-thread time left per tick before effective speed drops below 1x"));
+    headroom.className = headroomMs === null ? "" : headroomMs <= 0 ? "over" : headroomMs <= budget * 0.15 ? "shift" : "";
+
+    const effective = tile("effective", tr("Effective speed"), t.effectiveSpeed === null ? "..." : rate(t.effectiveSpeed, 2) + "x", "");
+    const targetSpeed = Math.min(1, t.speed);
+    effective.className = !t.paused && t.effectiveSpeed !== null && targetSpeed > 0
+        ? (t.effectiveSpeed < targetSpeed * 0.95 ? "over" : t.effectiveSpeed < targetSpeed * 0.99 ? "shift" : "")
+        : "";
+
     return [
         tile("tickMs", tr("Simulation / tick"), t.ms === null ? "\u2014" : rate(t.ms, 2), t.ms === null ? "" : tr("ms")),
         tile("ticks", tr("Ticks a second"), rate(t.perSecond, 1), ""),
-        tile("effective", tr("Effective speed"), t.effectiveSpeed === null ? "..." : rate(t.effectiveSpeed, 2) + "x", ""),
+        effective,
         tile("budget", tr("Mean budget at 1x"), t.budgetMs === null ? "\u2014" : rate(t.budgetMs, 2), t.budgetMs === null ? "" : tr("ms")),
-        budget,
+        simShare,
+        loopShare,
+        headroom,
     ];
 }
 
@@ -2190,7 +2222,7 @@ function drawLive(s) {
     if (t.at && t.at > (load.samples.at(-1)?.[0] ?? 0)) sample();
 
     const tick = w ? clockTiles(t) : loading("clock");
-    const measured = measurementTiles(t);
+    const measured = measurementTiles(t, s.workload);
     const lists = t.window ? [
         shares(tr("By phase"), t.window.phases, t.window.ms, phaseLabels),
         shares(tr("By system, the largest"), t.window.systems, t.window.ms),

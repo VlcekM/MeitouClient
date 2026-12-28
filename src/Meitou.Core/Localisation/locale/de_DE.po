@@ -14663,6 +14663,26 @@ msgid "Share of the 1x budget used by simulation alone"
 msgstr "Anteil des Zeitbudgets bei 1× für die reine Simulation"
 
 msgctxt "admin"
+msgid "Loop work at 1x"
+msgstr "Schleifenzeit bei 1×"
+
+msgctxt "admin"
+msgid "Share of the 1x budget used by all main-thread loop work"
+msgstr "Anteil des Zeitbudgets bei 1× für die gesamte Schleifenzeit im Hauptthread"
+
+msgctxt "admin"
+msgid "1x headroom"
+msgstr "Reserve bei 1×"
+
+msgctxt "admin"
+msgid "Main-thread time left per tick before effective speed drops below 1x"
+msgstr "Verbleibende Hauptthread-Zeit pro Tick, bevor das effektive Tempo unter 1× fällt"
+
+msgctxt "admin"
+msgid "Loop work at 1x: {1}%"
+msgstr "Schleifenzeit bei 1×: {1} %"
+
+msgctxt "admin"
 msgid "Ticks a second"
 msgstr "Ticks pro Sekunde"
 

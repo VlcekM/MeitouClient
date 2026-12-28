@@ -14659,6 +14659,26 @@ msgid "Share of the 1x budget used by simulation alone"
 msgstr "Частка бюджету часу за 1×, витрачена лише на симуляцію"
 
 msgctxt "admin"
+msgid "Loop work at 1x"
+msgstr "Цикл за 1×"
+
+msgctxt "admin"
+msgid "Share of the 1x budget used by all main-thread loop work"
+msgstr "Частка бюджету часу за 1×, витрачена на всю роботу головного потоку"
+
+msgctxt "admin"
+msgid "1x headroom"
+msgstr "Запас за 1×"
+
+msgctxt "admin"
+msgid "Main-thread time left per tick before effective speed drops below 1x"
+msgstr "Залишок часу головного потоку за такт до падіння ефективної швидкості нижче 1×"
+
+msgctxt "admin"
+msgid "Loop work at 1x: {1}%"
+msgstr "Цикл за 1×: {1}%"
+
+msgctxt "admin"
 msgid "Ticks a second"
 msgstr "Тіків за секунду"
 
