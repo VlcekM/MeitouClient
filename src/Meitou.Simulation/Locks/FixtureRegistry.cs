@@ -944,10 +944,10 @@ public sealed partial class FixtureRegistry
     #region Registration
 
     /// <summary>
-    /// How far outside the room's volume a character may stand and still be in it for <see cref="InStoreRoom"/> (engine choice: a walk to a use
-    /// node at the volume's edge stopped a unit outside it).
+    /// How far outside the room's volume a character may stand and still be in it for <see cref="InStoreRoom"/> and a worker of a player's
+    /// site (<see cref="Construction.SiteReach.ThroughWall"/>; engine choice: a walk to a use node at the volume's edge stopped a unit outside it).
     /// </summary>
-    const float StoreRoomMargin = 2;
+    internal const float StoreRoomMargin = 2;
 
     /// <summary>
     /// The node type of a bed's use node.

@@ -72,6 +72,23 @@ public static class SiteReach
     /// </summary>
     internal static bool OutdoorGround(BuildSite site) => (site.Parent is null || site.Outside) && site.Floor == 0;
 
+    /// <summary>
+    /// How far from a point its walkable face is looked for (<see cref="IWalkability.InteriorNear"/>; engine choice: a worker or a use node stands
+    /// on one).
+    /// </summary>
+    internal const float RoomFaceReach = 10;
+
+    /// <summary>
+    /// Whether a worker at <paramref name="at"/>, not in the room of the building holding <paramref name="site"/>
+    /// (<see cref="Perception.SightMap.InRoomOfSite(BuildSite, int)"/>), has its wall between them: it stands on no building's floor (a roof is
+    /// one) and outside the room also at the site's height, so the ground under a raised floor the navmesh lacks is not outside
+    /// (<see cref="Perception.SightMap.NearRoomOfSite"/>). Never for a site outside any building. Engine choice: the original's worker, within
+    /// reach of a bench through a house's wall, walked round to it by the door (docs/game/buildings-production.md "Work distance", #1180).
+    /// </summary>
+    internal static bool ThroughWall(World world, BuildSite site, Vector3 at) => InBuilding(site)
+        && !world.Sight.NearRoomOfSite(site, at with { Y = site.Position.Y }, Locks.FixtureRegistry.StoreRoomMargin)
+        && world.Walkability.InteriorNear(at, RoomFaceReach) is null;
+
     #endregion
 
     #region Work spot

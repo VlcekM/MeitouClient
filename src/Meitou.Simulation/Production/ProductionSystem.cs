@@ -699,12 +699,6 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
     public const string TurretClip = "combatstance";
 
     /// <summary>
-    /// How far from a point <see cref="SameRoom"/> looks for the walkable face under it (engine choice: a worker or a node stands on one).
-    /// </summary>
-    const float RoomFaceReach = 10;
-
-
-    /// <summary>
     /// Applies the player's commands: operating, turret and prospecting orders, the job lists, putting into and taking out of machines, research,
     /// crafts, power and furnaces, the camera focus.
     /// </summary>
@@ -1053,7 +1047,7 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
     /// the worker is within its reach.
     /// </summary>
     static bool SameRoom(IWalkability walk, Vector3 a, Vector3 b) =>
-        string.Equals(walk.InteriorNear(a, RoomFaceReach), walk.InteriorNear(b, RoomFaceReach), StringComparison.Ordinal);
+        string.Equals(walk.InteriorNear(a, SiteReach.RoomFaceReach), walk.InteriorNear(b, SiteReach.RoomFaceReach), StringComparison.Ordinal);
 
     /// <summary>
     /// Where a rock's operator at <paramref name="from"/> walks to (<c>getPosWithinChoppingRange</c> <c>FUN_14059bf30</c>, the foliage branch,
@@ -1380,7 +1374,8 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
         // The machine's use range (UseableStuff::getReachRange): from its position marker when it has use nodes (FUN_14059c6d0: the X/Z distance to
         // getPositionMarker), and for one inside a building from the same building's floor as that node (engine choice: the original's worker
         // pressed against the outside of a wall walked round through the door to a bench against the wall's inside, though within reach of its
-        // node, #1180); else from its footprint, which stands in for the original's touching the building.
+        // node, #1180); else from its footprint, which stands in for the original's touching the building, also never through a wall: the original
+        // has one arrival rule for a bench and a storage (each Building slot FUN_14059c6d0 asks is the same function for both).
         bool door = world.Fixtures.DoorsByBuilding[site.Id].Any();
         bool inside = SiteReach.InBuilding(site);
         var arrival = _arrivals.Check(world, slot, n, site, m, door, inside);
@@ -1399,7 +1394,7 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
         // The footprint hull only from the site's room (Perception.SightMap.InRoomOfSite, #2038).
         bool inRoom = world.Sight.InRoomOfSite(site, world.Sight.PlaceAt(n.Position));
         float gap = inRoom ? GapTo(site, n.Position) : SiteReach.Gap(null, site, n.Position);
-        if (!SiteReach.Within(n, gap, m.Data.UseRange)) return false;
+        if (!SiteReach.Within(n, gap, m.Data.UseRange) || !inRoom && SiteReach.ThroughWall(world, site, n.Position)) return false;
         return SiteReach.AtHeight(n, site, door) || OffFloor(world, n, site);
     }
 

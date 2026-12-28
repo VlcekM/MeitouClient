@@ -238,7 +238,10 @@ materials for four game hours. A player machine with two or more use nodes is me
 passed over), and its operator or hauler walks to that node; for a machine inside a building the worker must also stand on that building's
 floor, as the node does (`IWalkability.InteriorNear`, engine choice). **Observed** (original 1.0.68, #1180: a Copper Alloy Bench against a
 Storm House's inner wall, a worker on its operate job standing against the wall outside, about 33 from the nearest node, within the reach
-rule above once stopped): the worker walked round through the door and worked the bench from inside.
+rule above once stopped): the worker walked round through the door and worked the bench from inside. The arrival rule is one for a bench and a
+storage (**Verified**: every Building slot `FUN_14059c6d0` asks is the same function in the vtables of `CraftingBuilding`, `StorageBuilding` and
+`UseableStuff`), so a machine inside a building with fewer than two use nodes is not worked through its wall either, nor is a site built
+(`SiteReach.ThroughWall`, engine choice: the worker stands in the room, within 2 of it at the machine's height, or on a building's floor).
 A rock's operator walks to the original's point above (`ProductionSystem.RockGoal`: `RefitSnap` with cube 150 and extent 10 where the
 walkability knows its faces, else the closest walkable point in X/Z) and faces the rock's bounds centre (a rock's origin can lie off its pile).
 It has arrived within 10 (20 once stopped) of its mesh's footprint (the convex hull of its vertices as the instance places them, seen from

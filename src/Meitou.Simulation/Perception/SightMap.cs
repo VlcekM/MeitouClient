@@ -1263,6 +1263,13 @@ public sealed class SightMap
     }
 
     /// <summary>
+    /// Whether <paramref name="at"/> lies in the room of the building holding <paramref name="site"/>, widened by <paramref name="margin"/>; false
+    /// when the map holds no room for it.
+    /// </summary>
+    internal bool NearRoomOfSite(Construction.BuildSite site, Vector3 at, float margin) =>
+        RoomOfSite(site) is >= 0 and var room && _rooms[room].Volume.Contains(at, margin);
+
+    /// <summary>
     /// The rule of <see cref="InRoomOfSite(Construction.BuildSite, int)"/> for a site in the place <paramref name="own"/>, in a building or not.
     /// </summary>
     static bool InRoom(bool inside, int own, int place) => place == own || (inside ? own : place) < 0;

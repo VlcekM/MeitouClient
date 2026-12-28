@@ -1907,7 +1907,8 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
 
     /// <summary>
     /// Whether the worker is near enough its goal (<see cref="SiteReach.Within"/>): a site by its footprint, a ground item by its position (within
-    /// <see cref="PickUps.PickUpReach"/>, twice that once stopped); for a site also on its floor (<see cref="OnSiteFloor"/>).
+    /// <see cref="PickUps.PickUpReach"/>, twice that once stopped); for a site also on its floor (<see cref="OnSiteFloor"/>)
+    /// and not through its building's wall (<see cref="SiteReach.ThroughWall"/>).
     /// </summary>
     bool Arrived(World world, int slot, in CharacterHot n, (Vector3 At, BuildSite? Site, float Reach) goal)
     {
@@ -1915,8 +1916,10 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
             return SiteReach.Within(n, Vector2.Distance(new(n.Position.X, n.Position.Z), new(goal.At.X, goal.At.Z)), goal.Reach);
 
         // The footprint hull only from the site's room (Perception.SightMap.InRoomOfSite, #2038).
-        var edge = world.Sight.InRoomOfSite(site, world.Sight.LocationOf(slot)) ? Settings.EdgeGap : null;
-        return SiteReach.Within(n, SiteReach.Gap(edge, site, n.Position), goal.Reach) && OnSiteFloor(world, slot, n, site);
+        bool inRoom = world.Sight.InRoomOfSite(site, world.Sight.LocationOf(slot));
+        if (!SiteReach.Within(n, SiteReach.Gap(inRoom ? Settings.EdgeGap : null, site, n.Position), goal.Reach)) return false;
+
+        return OnSiteFloor(world, slot, n, site) && (inRoom || !SiteReach.ThroughWall(world, site, n.Position));
     }
 
     /// <summary>
