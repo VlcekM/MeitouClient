@@ -609,7 +609,7 @@ shows the first failing message in this order (**Verified** unless marked):
   exterior snap attachment records its parent while staying outside (`Outside` / `flags` bit 0) so it remains visible and lit outdoors when the
   house's interior is closed. The original sets that flag from a ray straight up from the ghost: nothing over it, or a building under it that is a
   ruin (`FUN_1404d72a0`, **Verified** by decompile, mask `0x8079e00`). Meitou: `GhostFloor.Outside`, by `GhostFloor.Covered` and
-  `GhostFloor.Destroyed`. While a ghost with a snap node type is held, the nodes of that type on player sites and owned buildings (all
+  `GhostFloor.Destroyed` (a town ruin the player repaired is none). While a ghost with a snap node type is held, the nodes of that type on player sites and owned buildings (all
   non-destroyed buildings in the level editor) show blue node spheres (`unit_sphere.mesh` scaled 5), and unsnapped placement fails with
   `NeedsSnapNode` unless the building has a `gun turret`. Resources (`is foliage`, e.g. Ore Drill -> Iron Resource) are not searched. A ghost over
   a raised walkable surface outside the rooms (a wall top, `InteriorView.SurfaceMoveHit`) stands on it level, with that height as its ground, and
