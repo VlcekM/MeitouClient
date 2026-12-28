@@ -203,6 +203,38 @@ public sealed partial class PopulationSystem
     bool RunsHeld(Platoon p) => RunsCaptured(p) || p.Package == SlaveOnlyPackage && SplitOff(p);
 
     /// <summary>
+    /// Whether <paramref name="squad"/> has the captured NPC package or the slave-only one as its current package. The platoon of a loaded save
+    /// notes one of its template's until it unloads.
+    /// </summary>
+    bool RunsHeldNow(Squad squad) =>
+        squad.Ai?.Current is { } running && (running.Id == SlaveOnlyPackage || running.Id == PackageNamed(CapturedPackage));
+
+    /// <summary>
+    /// Whether <paramref name="cold"/> is away from its squad: still in the one a captive or slave was split off into (<see cref="RunsHeld"/>), held
+    /// or not, or with most of its living squad mates in the world farther off than <see cref="RejoinDistanceSquared"/> (two taken together are
+    /// both away), or without any, or in a squad split off another, and outside its home town (engine choice). The server's rules that refit NPCs
+    /// wait until it is back.
+    /// </summary>
+    internal bool AwayFromSquad(World world, CharacterCold cold)
+    {
+        var table = world.Characters;
+        if (world.Squads.Find(cold.SquadId) is not { } squad || !table.TryResolveNext(cold.Id, out int slot)) return false;
+        var platoon = world.Platoons.Find(squad.PlatoonId);
+        if (platoon is not null && SplitOff(platoon))
+            return RunsHeld(platoon) || RunsHeldNow(squad) || !Crime.CrimeSystem.StandsInHomeTown(world, cold);
+
+        int near = 0, far = 0;
+        foreach (var id in squad.Members)
+        {
+            if (id == cold.Id || !table.TryResolveNext(id, out int mate) || table.Cold(mate) is not { Medical.Dead: false }) continue;
+            if (Vector3.DistanceSquared(table.Next[slot].Position, table.Next[mate].Position) < RejoinDistanceSquared) near++;
+            else far++;
+        }
+
+        return near + far > 0 ? far > near : !Crime.CrimeSystem.StandsInHomeTown(world, cold);
+    }
+
+    /// <summary>
     /// Takes member <paramref name="id"/> off the squad it is split from, which gets a new leader when it was the leader.
     /// </summary>
     static void Leave(World world, Squad squad, CharacterId id, CharacterCold cold)
