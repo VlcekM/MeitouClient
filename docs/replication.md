@@ -2340,6 +2340,7 @@ worker), `Replication/Transport/UdpHost.cs` and `QueryBudget.cs`, `Meitou.Game/H
   Only A answers matching the source IPv4 qualify. Otherwise the listing uses the IP alone. The wire `host` stays numeric for older clients.
   Both browsers show and search the optional `publicHost`, probe and join the verified IP, and remember the name with port for favorites
   and recent joins across IP changes. Existing IP entries still match the current endpoint.
+  The launcher and both game UIs show the official community shield only for the verified `play.cmp.martinvlcek.sk:27015`, regardless of server name.
 - **Listing** (`ServerListing`, `--public`): a worker asks the service over IPv4 at the start and every 60 s with `--public-port`, else the
   `--listen` port, logs `listing   listed as <address>` or `listing   not listed: <why>` when the answer changes, and removes the server
   from the list when it stops. A hosted game's server (`--stop-with-host`) also tells its host alone in the chat, once seated and once per

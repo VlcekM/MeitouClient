@@ -17325,3 +17325,6 @@ msgstr "此文件的关卡数据将该物体放置在此处。"
 
 msgid "The file that adds this type of object to the game."
 msgstr "此文件将该类物体加入游戏。"
+
+msgid "This is the official Meitou Community Server"
+msgstr "这是 Meitou 官方社区服务器。"

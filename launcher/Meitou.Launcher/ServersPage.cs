@@ -42,6 +42,12 @@ public sealed class ServersPage : UserControl
     static readonly Geometry LockGeometry = Geometry.Parse("M4.5,7 V5 A3.5,3.5 0 0 1 11.5,5 V7 M3,7 H13 V14 H3 Z");
 
     /// <summary>
+    /// Shield with a check cut out, matching the game's vector badge.
+    /// </summary>
+    static readonly Geometry ShieldGeometry = Geometry.Parse(
+        "M9,1 L16,3.5 V8 L15,11.5 L13,14 L9,17 L5,14 L3,11.5 L2,8 V3.5 Z M8,12 L13.5,6.5 L12,5 L8,9 L6,7 L4.5,8.5 Z");
+
+    /// <summary>
     /// Brass gold for an active star.
     /// </summary>
     static readonly IBrush ActiveIconBrush = SolidColorBrush.Parse("#d9b56e");
@@ -439,10 +445,14 @@ public sealed class ServersPage : UserControl
     }
 
     /// <summary>
-    /// Server name cell in column 1, prefixed with a padlock icon when the server requires a join password.
+    /// Keep the address tooltip on the name and reserve space for each badge before trimming the text.
     /// </summary>
     static Control NameCell(ScannedServer server)
     {
+        var panel = new DockPanel { Margin = new(0, 0, 10, 0), VerticalAlignment = VerticalAlignment.Center };
+        if (server.IsOfficial) panel.Children.Add(NameIcon(ShieldGeometry, 18, Tr(ScannedServer.OfficialTooltip), filled: true));
+        if (server.Info.PasswordRequired) panel.Children.Add(NameIcon(LockGeometry, 12, Tr("Password required"), filled: false));
+
         var text = new TextBlock
         {
             Classes = { "name" },
@@ -450,36 +460,39 @@ public sealed class ServersPage : UserControl
             VerticalAlignment = VerticalAlignment.Center,
             TextTrimming = TextTrimming.CharacterEllipsis,
         };
-        if (!server.Info.PasswordRequired)
-        {
-            text.Margin = new(0, 0, 10, 0);
-            ToolTip.SetTip(text, server.Entry.Address);
-            Grid.SetColumn(text, 1);
-            return text;
-        }
-
-        var lockIcon = new Avalonia.Controls.Shapes.Path
-        {
-            Data = LockGeometry,
-            Width = 12,
-            Height = 12,
-            Stretch = Stretch.Uniform,
-            Stroke = ActiveIconBrush,
-            StrokeThickness = 1.4,
-            VerticalAlignment = VerticalAlignment.Center,
-        };
-        ToolTip.SetTip(lockIcon, Tr("Password required"));
-        var panel = new StackPanel
-        {
-            Orientation = Orientation.Horizontal,
-            Spacing = 6,
-            Margin = new(0, 0, 10, 0),
-            VerticalAlignment = VerticalAlignment.Center,
-            Children = { lockIcon, text },
-        };
-        ToolTip.SetTip(panel, server.Entry.Address);
+        ToolTip.SetTip(text, server.Entry.Address);
+        panel.Children.Add(text);
         Grid.SetColumn(panel, 1);
+
         return panel;
+    }
+
+    /// <summary>
+    /// An icon before the server name with its own rectangular hover area, including the check cutout.
+    /// </summary>
+    static Control NameIcon(Geometry data, double size, string tooltip, bool filled)
+    {
+        var icon = new Avalonia.Controls.Shapes.Path
+        {
+            Data = data,
+            Width = size,
+            Height = size,
+            Stretch = Stretch.Uniform,
+            Fill = filled ? ActiveIconBrush : null,
+            Stroke = filled ? null : ActiveIconBrush,
+            StrokeThickness = filled ? 0 : 1.4,
+        };
+        var box = new Border
+        {
+            Child = icon,
+            Background = Brushes.Transparent,
+            Margin = new(0, 0, 6, 0),
+            VerticalAlignment = VerticalAlignment.Center,
+        };
+        DockPanel.SetDock(box, Dock.Left);
+        ToolTip.SetTip(box, tooltip);
+
+        return box;
     }
 
     /// <summary>

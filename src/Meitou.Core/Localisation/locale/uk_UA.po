@@ -16531,3 +16531,6 @@ msgstr "Файл, дані рівня якого розміщують тут ц�
 
 msgid "The file that adds this type of object to the game."
 msgstr "Файл, який додає до гри цей тип об’єкта."
+
+msgid "This is the official Meitou Community Server"
+msgstr "Це офіційний сервер спільноти Meitou."

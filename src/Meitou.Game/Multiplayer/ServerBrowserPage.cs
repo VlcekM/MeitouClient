@@ -354,6 +354,38 @@ sealed class ServerBrowserPage(MultiplayerDialog dialog, PlayerInterface player)
     }
 
     /// <summary>
+    /// Put the badge over the Faithful name cell after sorting and scrolling. Leave selection and double clicks with the row.
+    /// </summary>
+    internal void AddShield(List<UiControl> controls)
+    {
+        if (Rows.FirstOrDefault(server => server.IsOfficial) is not { } official) return;
+
+        int index = controls.FindIndex(IsNameCell);
+        if (index < 0) return;
+
+        var cell = controls[index];
+        var row = cell.Bounds;
+        float size = Math.Min(18 * player.UiScale, row.Height);
+        var bounds = new UiRect(row.X + 3 * player.UiScale, row.Y + (row.Height - size) / 2, size, size);
+        var props = new Dictionary<string, string>(cell.Properties)
+        {
+            ["TextPadding"] = new UiInsets(size + 5 * player.UiScale, 0, 0, 0).ToString(),
+        };
+        controls[index] = cell with { Properties = props };
+
+        var tip = new Dictionary<string, string>
+        {
+            [UiTooltips.Type] = "0",
+            [UiTooltips.Text] = Loc.Tr(ScannedServer.OfficialTooltip),
+        };
+        controls.Add(new("CommunityShield", ServerShield.ControlType, bounds, "", "", "", true, tip,
+            new(0.95f, 0.75f, 0.36f, 1), Pickable: false, Clip: cell.Clip));
+
+        bool IsNameCell(UiControl control) =>
+            control.Argument == official.Entry.Address && control.Name.StartsWith(ListName + "@column0-list@row", StringComparison.Ordinal);
+    }
+
+    /// <summary>
     /// The row of <paramref name="server"/>: its cells, and sort keys for each column (favorites before the others).
     /// </summary>
     UiListItem Row(ScannedServer server)

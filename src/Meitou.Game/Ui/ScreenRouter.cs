@@ -534,7 +534,9 @@ sealed class ScreenRouter(PlayerInterface player)
 
         if (id == Multiplayer.MultiplayerLayouts.DialogScreen)
         {
-            player.AdvancedOptions.AddAdvancedContent(controls, id);
+            if (player.MultiplayerDialog.Hosting) player.AdvancedOptions.AddAdvancedContent(controls, id);
+            else player.MultiplayerDialog.Browser.AddShield(controls);
+
             return true;
         }
 

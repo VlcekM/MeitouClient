@@ -973,16 +973,16 @@ internal sealed class MeitouMultiplayerWindow
             server.DisplayName, server.PlayersText, Loc.Tr(server.ModeCaption), page.ModsText(server), server.Info.Version,
             page.LastJoinedText(server), server.PingText,
         ];
-        DrawServerCells(canvas, rowR, cells, 12f * s, nameColour, restColour, server.Info.PasswordRequired, s);
+        DrawServerCells(canvas, rowR, cells, nameColour, restColour, server, s);
     }
 
     /// <summary>
-    /// A row's cells: the first (the name, with a padlock icon when <paramref name="passwordRequired"/>) from the left after the icon gutter, the
-    /// others each right-aligned in its column (<see cref="ServerColumns"/>), every text cut to its room.
+    /// The name follows the server badges. Other cells align to the right of their columns.
     /// </summary>
-    static void DrawServerCells(KitCanvas canvas, UiRect rowR, ReadOnlySpan<string> cells, float px, Vector4 nameColour, Vector4 restColour,
-        bool passwordRequired, float s)
+    static void DrawServerCells(KitCanvas canvas, UiRect rowR, ReadOnlySpan<string> cells, Vector4 nameColour, Vector4 restColour,
+        ScannedServer server, float s)
     {
+        float px = 12f * s;
         float lineH = canvas.Renderer.LineHeight(px), y = rowR.Y + (rowR.Height - lineH) * 0.5f, pad = 9f * s;
         var rects = ServerColumnRects(rowR, ServerIconGutter * s, pad, s);
         for (int i = 1; i < cells.Length; i++)
@@ -991,17 +991,35 @@ internal sealed class MeitouMultiplayerWindow
             canvas.DrawRightText(canvas.Renderer.FitText(cells[i], cellR.Width - 6f * s, px), new UiRect(cellR.X, y, cellR.Width, lineH), px, restColour);
         }
 
-        float nameX = rects[0].X, nameW = rects[0].Width;
-        if (passwordRequired)
+        var name = DrawNameIcons(canvas, rects[0], server, s);
+        canvas.Renderer.DrawText(canvas.Renderer.FitText(cells[0], name.Width, px), name.X, y, px, nameColour);
+    }
+
+    /// <summary>
+    /// Return the remaining name column. Hovering the shield changes the tooltip without taking the row's click.
+    /// </summary>
+    static UiRect DrawNameIcons(KitCanvas canvas, UiRect rowR, ScannedServer server, float s)
+    {
+        float nameX = rowR.X;
+        if (server.IsOfficial)
+        {
+            float size = 18f * s;
+            var badge = new UiRect(nameX, rowR.Y + (rowR.Height - size) * 0.5f, size, size);
+            ServerShield.Draw(badge, canvas.Tokens.BrassLight, canvas.Renderer.Triangle);
+            if (canvas.Input.Hovers(badge)) canvas.Input.SetTooltip(badge, Loc.Tr(ScannedServer.OfficialTooltip));
+
+            nameX += size + 5f * s;
+        }
+
+        if (server.Info.PasswordRequired)
         {
             float lockSize = 13f * s;
             var lockR = new UiRect(nameX, rowR.Y + (rowR.Height - lockSize) * 0.5f, lockSize, lockSize);
             DrawLockIcon(canvas.Renderer, lockR, canvas.Tokens.BrassLight, s);
             nameX += lockSize + 5f * s;
-            nameW = MathF.Max(16f * s, nameW - lockSize - 5f * s);
         }
 
-        canvas.Renderer.DrawText(canvas.Renderer.FitText(cells[0], nameW, px), nameX, y, px, nameColour);
+        return rowR with { X = nameX, Width = MathF.Max(0, rowR.Width - (nameX - rowR.X)) };
     }
 
     /// <summary>

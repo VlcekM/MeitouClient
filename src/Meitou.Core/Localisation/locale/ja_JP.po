@@ -16527,3 +16527,6 @@ msgstr "レベルデータでこのオブジェクトをここに配置してい
 
 msgid "The file that adds this type of object to the game."
 msgstr "この種類のオブジェクトをゲームに追加しているファイルです。"
+
+msgid "This is the official Meitou Community Server"
+msgstr "Meitouの公式コミュニティサーバーです。"

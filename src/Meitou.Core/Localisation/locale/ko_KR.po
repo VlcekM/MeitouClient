@@ -16527,3 +16527,6 @@ msgstr "레벨 데이터로 이 오브젝트를 여기에 배치한 파일입니
 
 msgid "The file that adds this type of object to the game."
 msgstr "이 종류의 오브젝트를 게임에 추가한 파일입니다."
+
+msgid "This is the official Meitou Community Server"
+msgstr "Meitou 공식 커뮤니티 서버입니다."

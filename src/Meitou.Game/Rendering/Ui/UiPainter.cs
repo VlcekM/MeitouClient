@@ -605,6 +605,13 @@ public sealed partial class UiPainter : IDisposable
             return;
         }
 
+        if (c.Type == Multiplayer.ServerShield.ControlType)
+        {
+            Multiplayer.ServerShield.Draw(b, c.Background with { W = c.Background.W * Alpha(c.Properties) }, _overlay.Triangle);
+            _overlay.Flush(width, height, clip, pass);
+            return;
+        }
+
         if (c.Type == SpeakerIconType)
         {
             PaintSpeakerIcon(c, b, clip, width, height, pass);

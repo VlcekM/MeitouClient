@@ -90,6 +90,16 @@ public sealed record ScannedServer(ServerEntry Entry, ServerInfo Info, int PingM
     public const int NotAsked = -1, NoAnswer = -2;
 
     /// <summary>
+    /// The tooltip for the community server shield, translated by each browser in its own language.
+    /// </summary>
+    public static readonly string OfficialTooltip = Loc.Mark("This is the official Meitou Community Server");
+
+    /// <summary>
+    /// Only the directory verifies this DNS name against the announcing IPv4. A server's own UDP answer cannot grant the shield.
+    /// </summary>
+    public bool IsOfficial => Entry.PublicHost == "play.cmp.martinvlcek.sk" && Entry.Port == 27015;
+
+    /// <summary>
     /// The name and advertised DNS address as shown in both browsers.
     /// </summary>
     public string DisplayName => Entry.PublicHost is null ? Info.Name : string.Concat(Info.Name, "  (", Entry.Address, ")");
