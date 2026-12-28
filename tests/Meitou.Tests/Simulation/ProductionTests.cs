@@ -255,7 +255,7 @@ public class ProductionTests
     }
 
     /// <summary>
-    /// A 1 x 1 chest storing only gadgets.
+    /// A 1 x 1 chest storing only gadgets, 10 of them.
     /// </summary>
     static FcsRecord GadgetChestBuilding()
     {
@@ -263,6 +263,7 @@ public class ProductionTests
         chest.Bools["has inventory"] = true;
         chest.Ints["storage size width"] = 1;
         chest.Ints["storage size height"] = 1;
+        chest.Floats["stackable bonus mult"] = 10;
         chest.References["limit inventory"] = [new FcsReference(Gadget, 0, 0, 0)];
         return chest;
     }
@@ -966,6 +967,29 @@ public class ProductionTests
         rig.World.RunTicks(100);
 
         Assert.Equal(assigned, rig.Count(worker, Gadget) == 0);
+    }
+
+    /// <summary>
+    /// Two haulers assigned to a chest with room for 3 more gadgets, each with a full bench to empty: the chest is filled and neither is left
+    /// holding a gadget, as each takes only what still fits beside the other's load.
+    /// </summary>
+    [Fact]
+    public void Two_haulers_to_one_nearly_full_storage_take_only_what_fits()
+    {
+        using var rig = new Rig(Database(), Constants, [Workshop, GadgetChest, Workshop], spacing: 100);
+        CharacterId[] haulers = [rig.Add(0, StatsEnumerated.Labouring, Unit), rig.Add(2, StatsEnumerated.Labouring, Unit)];
+        rig.World.RunTick();
+        var chest = rig.Machine(1).Storage!;
+        FillStorage(rig, 1, Gadget);
+        chest.Items[0].Quantity -= 3;
+        foreach (int bench in new[] { 0, 2 }) rig.Machine(bench).Craft!.Done.Add(rig.Items.Create(Gadget, 10)!);
+        int full = chest.Items.Sum(i => i.Quantity) + 3;
+        foreach (var hauler in haulers) AddJob(rig, hauler, Data.Gameplay.Ai.TaskType.OperateStorage, 1);
+        rig.World.RunTicks(1500);
+
+        Assert.Equal(full, chest.Items.Sum(i => i.Quantity));
+        Assert.Equal([0, 0], haulers.Select(h => rig.Count(h, Gadget)));
+        Assert.Equal(17, rig.Machine(0).Craft!.Done.Concat(rig.Machine(2).Craft!.Done).Sum(i => i.Quantity));
     }
 
     // ------------------------------------------------------------------ storage priorities

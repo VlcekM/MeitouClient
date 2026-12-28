@@ -1086,7 +1086,8 @@ public sealed partial class World : IDisposable
     public bool RotateItems { get; set; }
 
     /// <summary>
-    /// A player's worker taking a machine's output or a bench's finished items to a storage carries as many as the storage has room for (Advanced
+    /// A player's worker taking a machine's output, a bench's finished items or a loose stack to a storage carries as many as the storage has room
+    /// for beside the loads others are bringing it (<see cref="Production.HaulClaims"/>), so it is not left with units that do not fit (Advanced
     /// settings, Meitou, on by default; <see cref="Production.ProductionSystem"/>'s storage load); off, 5 per trip, as the game does
     /// (docs/game/buildings-production.md "NPC town machines").
     /// </summary>

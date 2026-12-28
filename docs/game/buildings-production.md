@@ -1808,8 +1808,10 @@ when a storage of the town takes ore, and none when nothing in the town wants it
 `TakeForHaul`) counts for the target it carries to (`ProductionSystem.TakeCount`): 5 for a storage, which is one of the count's candidates,
 else the machine's input room or the town's count when more, so a player's miner carries 5 ore per trip to a storage, not a full load, and a
 farmer 5 crops (#2085; each pass moves one unit, `FUN_14074ab30` splitting it off a stack, **Verified** by decompile). Meitou's "Haulers
-carry full loads" (Advanced settings, `World.FullHaulLoads`, on; Faithful off) takes as many as the storage has room for instead, at least 5
-(`ProductionSystem.StorageLoad`, #2099). A
+carry full loads" (Advanced settings, `World.FullHaulLoads`, on; Faithful off) takes as many as the storage has room for instead
+(`ProductionSystem.StorageLoad`, #2099), a loose stack included, beside the loads others are already bringing it (`HaulClaims`, read off their trips
+and inventories, so nothing is saved and a trip that ends frees its room); at a machine target, no more than the reachable targets together have
+room for (`RoomWithin`). So no worker is left holding units that did not fit. A
 fetch that takes nothing asks a
 replan (the failed flag `+0x26d`, handler `FUN_14050d080`); a walk that ended short also ignores the source for 20 s. The player's hauling fetch (`NearestSource`) walks the
 finder's inputs in list order for a "Hauling to" job (an operator's only the empty ones), takes storages before producers and skips the machine's own record; a producer counts with any of the item in its output, the one the fetcher operates too. Power share: a town machine that draws power works at a share of 1 (its draw is the frame's pseudo consumer, `NpcDraws`); only a layout's battery bank is a member of the frame. A resident staying home at a workstation of its house (221) operates that layout object's machine as a worker of 190 does (`HomePretenders`, [town goals](ai-tasks.md#town-goals)).
