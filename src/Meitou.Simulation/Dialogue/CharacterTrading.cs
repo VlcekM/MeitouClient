@@ -186,7 +186,7 @@ sealed class CharacterTrading(DialogueSystem system, PopulationData data)
             {
                 foreach (var id in squad.Members)
                 {
-                    if (table.TryResolveNext(id, out int m) && table.Cold(m) is { Medical.Dead: false, SlaveState: 0, Animal: null } mc
+                    if (table.TryResolveNext(id, out int m) && table.Cold(m) is { Medical.Dead: false } mc
                         && Vector3.Distance(table.Next[m].Position, table.Next[s].Position) <= SlaveSaleRange)
                     {
                         string name = world.ShownName(mc, ShownPlace.Window);
@@ -437,7 +437,7 @@ sealed class CharacterTrading(DialogueSystem system, PopulationData data)
     {
         CharacterTradeKind.AnimalBuying => !c.IsPlayer && c.Animal is not null,
         CharacterTradeKind.SlaveBuying => c.SlaveState == 1,
-        _ => c.IsPlayer && c.Faction == customer.Index && c.SlaveState == 0 && c.Animal is null,
+        _ => c.IsPlayer && c.Faction == customer.Index,
     };
 
     /// <summary>

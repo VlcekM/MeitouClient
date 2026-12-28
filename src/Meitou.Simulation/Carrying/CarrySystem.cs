@@ -429,7 +429,7 @@ public sealed partial class CarrySystem(GameConstants constants, BodyOptions opt
         if (!opener.IsNone && table.TryResolveNext(opener, out int o) && table.Cold(o) is { } openerCold)
         {
             own = SameHumanFaction(world, openerCold, target);
-            return CanBeLooted(target) || own || CanBePickpocketed(table, slot);
+            return CanBeLooted(target) || (own && target.Inventory is not null) || CanBePickpocketed(table, slot);
         }
 
         own = target.IsPlayer;
