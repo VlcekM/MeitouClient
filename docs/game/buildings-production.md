@@ -1098,7 +1098,10 @@ building, 300 on a stool or a partition, 120 on a fence).
   `Wall5.mesh` Z length 300.0, `Wall5_Section1.mesh` 47.5 vs `Wall4.mesh` 304.8, `Wall4_Section01.mesh` 47.6) and appear in 0 of 701 zone files, but
   leave `scale` at 1 instead of 0.85 (tiers III, IV and `Defensive Wall Ramp V` all use 0.85). Upgrading IV to V in place at scale 1 stretches each
   segment 45 units into the next and Z-fights (#4050). `StockBuildings` sets their `scale` to 0.85 when it lists them and leaves records claimed
-  by a mod's research or given another scale untouched.
+  by a mod's research or given another scale untouched. Lines built as tier V before v0.54.0 have their pieces 300 apart, so each changed record keeps
+  a copy at scale 1 (`<id>.FULLSIZE`, in no research or menu; ramps snap to it too) and `FullSizeWalls` loads those walls as it: a wall whose end meets the
+  next one only at full size, the wall that continues it, and the short pieces, connectors and wedges at its joints (#4113). A save names the game's
+  own record, with the size in a [Meitou key](../formats/save.md).
 - A building some research already lists, from a data file or a code mod's data phase, is left to that mod: nothing more lists it, nor anything of the
   table that refers to it unless that is a mod's unlock too; its copy is still made, so a save holding one keeps it.
 - Setting "Research town buildings" (Advanced, off by default, `World.StockBuildings`): off, the build menu, placement, wall pieces and upgrades leave

@@ -285,7 +285,7 @@ static class ClanBuildingSave
         var saved = new SaveClanSite
         {
             Id = site.Id,
-            Target = site.Record,
+            Target = StockBuildings.WithoutFullSize(site.Record),
             Position = site.Position,
             Rotation = site.Rotation,
             State = SaveKeys.Of(state),
@@ -378,12 +378,14 @@ static class ClanBuildingSave
         }
 
         var townOf = OutpostNumbers(world);
+        var unsized = new List<BuildSite>();
         foreach (var (clan, index) in restored)
         {
-            RestoreSites(world, data, clan, index, townOf);
+            RestoreSites(world, data, clan, index, townOf, unsized);
             RestoreRocks(world, clan, index, townOf);
         }
 
+        FullSizeWalls.Restore(world.Buildings, data.Db, unsized);
         BuildingSave.AttachWalls(world, data.Db);
         TownRefit.ClampInflatedOutposts(world, world.SystemOf<ConstructionSystem>());
         world.Machines.RecountPriorities();
@@ -425,9 +427,9 @@ static class ClanBuildingSave
     /// The clan's buildings, in its outposts, with their machines. Preserves <see cref="BuildSite.ForeignTown"/> / <see cref="BuildSite.InNoTown"/>
     /// from the <c>town</c> handle, recovers wilderness <c>NO_TOWN</c> sites from legacy clan saves that dropped it, and detaches foreign outdoor camp
     /// items erroneously joined to another clan's outpost (#3234). A <see cref="BuildSite.TownBuilt"/> house takes its level town back, the nearest
-    /// one in a save written without it (#3425).
+    /// one in a save written without it (#3425). Tier V walls saved without their size go into <paramref name="unsized"/>.
     /// </summary>
-    static void RestoreSites(World world, PopulationData data, SaveClan clan, int index, Dictionary<string, int> townOf)
+    static void RestoreSites(World world, PopulationData data, SaveClan clan, int index, Dictionary<string, int> townOf, List<BuildSite> unsized)
     {
         var production = world.SystemOf<ProductionSystem>();
         foreach (var saved in clan.Sites)
@@ -442,6 +444,7 @@ static class ClanBuildingSave
             var site = BuildingSave.SiteFrom(saved.Id, record, saved.Position, saved.Rotation, state, index, links, levelTown, data.Db);
             if (site.TownBuilt) site.TownSiteIndex = townSite;
             world.Buildings.Add(site);
+            if (FullSizeWalls.Unsized(data.Db, site, state)) unsized.Add(site);
             if (production is not null) RestoreMachine(world, production, data, site, state, saved.Items);
         }
     }

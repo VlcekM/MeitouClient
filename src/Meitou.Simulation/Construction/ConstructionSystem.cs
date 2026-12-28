@@ -1842,7 +1842,7 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
     /// <summary>
     /// A wall's start (its position) and end (position + rotation x (0, 0, link length)), as WallLine.Ends.
     /// </summary>
-    static (Vector3 Start, Vector3 End) LinkEnds(BuildingBuildData wall, BuildSite site)
+    internal static (Vector3 Start, Vector3 End) LinkEnds(BuildingBuildData wall, BuildSite site)
     {
         var rotation = SoundRotation(site.Rotation) ? Quaternion.Normalize(site.Rotation) : Quaternion.Identity;
         return (site.Position, site.Position + Vector3.Transform(new Vector3(0, 0, wall.LinkLength), rotation));

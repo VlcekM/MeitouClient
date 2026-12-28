@@ -1,6 +1,7 @@
 using System.Runtime.CompilerServices;
 using Meitou.Data;
 using Meitou.Data.Fcs;
+using Meitou.Data.Gameplay.Construction;
 
 namespace Meitou.Simulation.Construction;
 
@@ -46,9 +47,10 @@ public static class BuildingUpgrades
         db.Find(record)?.GetReferences("wall master") is [var master, ..] && UpgradeOf(db, master.TargetStringId) is { } up && unlocked(up);
 
     /// <summary>
-    /// The BUILDING that upgrades to <paramref name="record"/>, or null.
+    /// The BUILDING that upgrades to <paramref name="record"/>, or null. A full-size tier V wall takes its game record's.
     /// </summary>
-    public static string? DowngradeOf(GameDatabase db, string record) => Downgrades.GetValue(db, Build).GetValueOrDefault(record);
+    public static string? DowngradeOf(GameDatabase db, string record) =>
+        Downgrades.GetValue(db, Build).GetValueOrDefault(StockBuildings.WithoutFullSize(record));
 
     /// <summary>
     /// Builds the downgrade map: for each BUILDING its first <c>upgrades to</c> target maps back to it (the first such BUILDING wins).
