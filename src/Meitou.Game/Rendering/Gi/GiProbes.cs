@@ -443,11 +443,9 @@ internal sealed unsafe class GiProbes : IDisposable
         ]);
         _invalidatePipeline = _ctx.Pipelines.Get(new ComputePipelineDesc(_invalidateProgram, "gi probe invalidate"));
         Variant(Rays, false, false);
-        int rows = Grids * Columns * Layers;
-        _irradiance = ctx.CreateTexture(new TextureDesc(InternalFormat.Rgba16F, Columns * (IrradianceTexels + 2), rows * (IrradianceTexels + 2),
-            Use: TextureUse.Storage | TextureUse.Sampled | TextureUse.TransferDst | TextureUse.TransferSrc, Name: "gi probe irradiance"));
-        _distance = ctx.CreateTexture(new TextureDesc(InternalFormat.Rg16F, Columns * (DistanceTexels + 2), rows * (DistanceTexels + 2),
-            Use: TextureUse.Storage | TextureUse.Sampled | TextureUse.TransferDst, Name: "gi probe distance"));
+
+        _irradiance = CreateAtlas(InternalFormat.Rgba16F, IrradianceTexels, "gi probe irradiance", TextureUse.TransferSrc);
+        _distance = CreateAtlas(InternalFormat.Rg16F, DistanceTexels, "gi probe distance");
 
         // One per frame slot: the CPU writes the base heights of the frame being recorded while the one before may still read its own.
         _bases = new GpuTexture[_ctx.Device.Frames.Count];
@@ -458,20 +456,42 @@ internal sealed unsafe class GiProbes : IDisposable
         }
 
         _rays = DeviceBuffer.Create(_ctx, (ulong)GridProbes * MaxRays * 16, BufferUse.Storage, "gi probe rays");
-        _state = DeviceBuffer.Create(_ctx, (ulong)GridProbes * 16, BufferUse.Storage | BufferUse.TransferDst, "gi probe state");
+        _state = CreateClearedProbeBuffer("gi probe state");
+
         _lists = new BufferAllocation[_ctx.Device.Frames.Count];
         const BufferUsageFlags listUse = BufferUsageFlags.StorageBufferBit;
         for (int i = 0; i < _lists.Length; i++)
             _lists[i] = _ctx.Device.Allocator.CreateBuffer((ulong)GridProbes * 4, listUse, MemoryKind.Upload, "gi probe list");
+    }
 
-        // Every probe starts invalid (alpha 0: no surface reads it, no bounce sees it) and unplaced (state w 0: its first blend starts over).
-        var cmd = ctx.Device.BeginImmediate();
-        ctx.Device.Vk.CmdFillBuffer(cmd, ctx.Device.BufferAt(_state.Handle.Index), 0, _state.Size, 0);
+    /// <summary>
+    /// Clears a new atlas before the first trace. Zero irradiance alpha keeps surfaces and bounces from reading an unplaced probe.
+    /// </summary>
+    GpuTexture CreateAtlas(InternalFormat format, int texels, string name, TextureUse extra = default)
+    {
+        int side = texels + 2;
+        int rows = Grids * Columns * Layers;
+        var use = TextureUse.Storage | TextureUse.Sampled | TextureUse.TransferDst | extra;
+
+        // Keep the transition to GENERAL and the clear on the same list. An immediate clear would run before the frame submits the transition.
+        var cmd = _ctx.Frame.PreFrame;
+        var atlas = cmd.CreateTexture(new TextureDesc(format, Columns * side, rows * side, Use: use, Name: name));
         var clear = new ClearColorValue(0f, 0f, 0f, 0f);
         var range = new ImageSubresourceRange(ImageAspectFlags.ColorBit, 0, 1, 0, 1);
-        ctx.Device.Vk.CmdClearColorImage(cmd, ctx.Device.NativeImage(_irradiance), ImageLayout.General, &clear, 1, &range);
-        ctx.Device.Vk.CmdClearColorImage(cmd, ctx.Device.NativeImage(_distance), ImageLayout.General, &clear, 1, &range);
-        ctx.Device.EndImmediate(cmd);
+        _ctx.Device.Vk.CmdClearColorImage(cmd.Handle, _ctx.Device.NativeImage(atlas), ImageLayout.General, &clear, 1, &range);
+
+        return atlas;
+    }
+
+    /// <summary>
+    /// One zeroed vec4 per probe. State starts unplaced (w = 0 resets the first blend) and relocation starts at the grid position.
+    /// </summary>
+    DeviceBuffer CreateClearedProbeBuffer(string name)
+    {
+        var buffer = DeviceBuffer.Create(_ctx, (ulong)GridProbes * 16, BufferUse.Storage | BufferUse.TransferDst, name);
+        _ctx.Frame.PreFrame.FillBuffer(buffer.Handle, 0, buffer.Size, 0);
+
+        return buffer;
     }
 
     #endregion
@@ -1045,10 +1065,8 @@ internal sealed unsafe class GiProbes : IDisposable
     {
         if (_offsets is not null) return;
 
-        _offsets = DeviceBuffer.Create(_ctx, (ulong)GridProbes * 16, BufferUse.Storage | BufferUse.TransferDst, "gi probe offsets");
-        var cmd = _ctx.Device.BeginImmediate();
-        _ctx.Device.Vk.CmdFillBuffer(cmd, _ctx.Device.BufferAt(_offsets.Handle.Index), 0, _offsets.Size, 0);
-        _ctx.Device.EndImmediate(cmd);
+        _offsets = CreateClearedProbeBuffer("gi probe offsets");
+
         _publishProgram = _ctx.Shaders.Compute(GiShaders.ProbeOffsetPublish, "gi probe offset publish",
         [
             (0, DescriptorType.StorageBuffer), (1, DescriptorType.UniformBuffer), (2, DescriptorType.StorageImage), (3, DescriptorType.StorageBuffer),

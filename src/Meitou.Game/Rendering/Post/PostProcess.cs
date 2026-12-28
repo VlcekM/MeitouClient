@@ -133,24 +133,37 @@ public sealed unsafe partial class PostProcess : IDisposable, IWorldPostChain
         DisposeLampShadows();
         Hiz?.Dispose();
         _occlusion.Dispose();
+        DisposePasses();
+        _flowTexture?.Dispose();
+        _perturbationTexture?.Dispose();
+    }
+
+    /// <summary>
+    /// Releases the fullscreen passes, including those created on the first frame that needs them.
+    /// </summary>
+    void DisposePasses()
+    {
         foreach (var p in new FullscreenProgram[] { _luminancePass, _adaptPass, _compositePass, _fxaaPass, _hazePass,
                 _velocityPass, _cloudMotionPass, _taaPass, _fogPass, _particleDepthPass, _particleSoftDepthPass, _particleCompositePass,
                 _particleCoveragePass }) p.P.Dispose();
+
         _smaaPasses.Dispose();
         _smaaLookup.Dispose();
+        _contactPass?.P.Dispose();
+
         foreach (var pass in _giResolvePasses) pass?.P.Dispose();
+
         if (_giDenoiseProgram is { } denoise)
         {
             Gpu.Pipelines.Forget(denoise);
             Gpu.Shaders.Dispose(denoise);
         }
+
         _giApplyPass?.P.Dispose();
         _linearMergePass?.P.Dispose();
         _linearLight?.Dispose();
         _groundSidePass?.Dispose();
         _aoApplyPass?.P.Dispose();
-        _flowTexture?.Dispose();
-        _perturbationTexture?.Dispose();
     }
 
     #endregion

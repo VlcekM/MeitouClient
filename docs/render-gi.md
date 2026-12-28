@@ -68,6 +68,10 @@ changes. Invalidate relocated tiles before sampling; reset history for changed p
 Irradiance:8² octahedral texels plus border RGBA16F (alpha valid); distance moments:16² plus
 border RG16F. Seam borders copy opposite edges.
 
+**Verified** on Vulkan (RTX 4070, synchronization validation, High switched from GI off to Hybrid in the Hub).
+`GiProbes` records both atlases' transitions to `GENERAL` and their clears on `GpuFrame.PreFrame`, along with the state and offset fills.
+The frame barrier makes the zeros visible to the first trace. An immediate clear runs before the pending transition and sees an undefined layout.
+
 32 spherical-Fibonacci rays/probe with rotated directions; 64 with the "GI 64 probe rays" row (Graphics > Lighting > Indirect light,
 off at start). A miss sees the sky's light from its
 direction; hits combine albedo (terrain hits sample `uGiGround`, the biome ground map baked with `WorldColour * 1.2` to match far terrain albedo, rather than untinted `uWeatherGround`), shadowed sun, lamp light and previous probe irradiance.
