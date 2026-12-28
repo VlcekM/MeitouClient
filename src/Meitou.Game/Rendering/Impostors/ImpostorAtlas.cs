@@ -102,7 +102,7 @@ public sealed class ImpostorAtlas : IDisposable
     /// <summary>
     /// Bumped whenever the baker's output changes (shader, filtering, layout): part of the cache key and checked on load.
     /// </summary>
-    public const int BakerVersion = 5;
+    public const int BakerVersion = 6;
 
     /// <summary>
     /// The native block a read atlas's levels are slices of; null for a baked one.

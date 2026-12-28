@@ -61,6 +61,12 @@ public sealed class ImpostorAssembler
     double _glossWeight;
 
     /// <summary>
+    /// The rows handed to <see cref="AddRow(int, nint, nint, nint)"/> are top first (Metal's render targets:
+    /// <see cref="Gpu.IGpuContext.RenderTargetsBottomUp"/> false), and are turned over as they are read: the atlas's rows are always bottom first.
+    /// </summary>
+    public bool SourceRowsTopDown { get; init; }
+
+    /// <summary>
     /// An assembler for a <paramref name="grid"/> × <paramref name="grid"/> atlas of <paramref name="frame"/>-pixel frames with
     /// <paramref name="levels"/> levels, its maps taken from the pool when a finished bake of the same size left them.
     /// </summary>
@@ -98,7 +104,7 @@ public sealed class ImpostorAssembler
 
     /// <summary>
     /// One row of frames, three RGBA8 pictures (albedo, normal x 0.5 + 0.5, depth + gloss: only the gloss, in green, is used) of <c>grid x frame</c>
-    /// by <c>frame</c> pixels, rows bottom first, each the 2 x 2 box average of a picture rendered at twice the size with alpha 1 on covered samples
+    /// by <c>frame</c> pixels, rows bottom first (top first with <see cref="SourceRowsTopDown"/>), each the 2 x 2 box average of a picture rendered at twice the size with alpha 1 on covered samples
     /// and 0 elsewhere (the GPU's linear half-size blit): so alpha is the coverage and the colour is premultiplied by it.
     /// </summary>
     public unsafe void AddRow(int row, byte[] albedo, byte[] normal, byte[] depth)
@@ -378,9 +384,11 @@ public sealed class ImpostorAssembler
         double glossTotal = 0, glossCover = 0;
         for (int y = 0; y < f; y++)
         {
+            int sourceRow = SourceRowsTopDown ? f - 1 - y : y;
+
             for (int x = 0; x < f; x++)
             {
-                int p = y * f + x, o = (y * width + column * f + x) * 4;
+                int p = y * f + x, o = (sourceRow * width + column * f + x) * 4;
                 if (albedo[o + 3] == 0) continue;
 
                 float c = albedo[o + 3] / 255f, k = 1 / (255f * c);
