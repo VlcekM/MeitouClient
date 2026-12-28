@@ -4772,10 +4772,10 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
         if (board.BarWaits) _rules.RetryTable(board);
 
         // A contract that ended: its leader says the package's contract end talk to the employer (event 30, FUN_14026a110).
-        if (board.TakeEnded() is { Package.ContractEndTalk: { } talk, Target: var employer } && !squad.Leader.IsNone)
+        if (board.TakeEnded() is { Package: { ContractEndTalk: { } talk } ended, Target: var employer } && !squad.Leader.IsNone)
         {
             world.Defer(new Dialogue.DialogueEvent(squad.Leader, employer, Dialogue.DialogueSystem.ContractJobEnded, talk)
-                { Tick = world.Tick + 1 });
+                { Tick = world.Tick + 1, EndedContract = ended.Id });
         }
 
         board.Crowd.Clear();

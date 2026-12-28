@@ -58,7 +58,7 @@ public sealed partial class DialogueSystem
         if (tc is not null) GiveItems(world, line, target, tc);
         if (line.TriggerCampaigns.Count > 0) _population?.TriggerFromDialogue(world, me, c.Player, line.TriggerCampaigns);
         if (!RunActions(world, c, line, me, mc, target, tc)) return;
-        RunAiChanges(world, line, mc, target);
+        RunAiChanges(world, c, line, mc, target);
     }
 
     /// <summary>
@@ -151,13 +151,15 @@ public sealed partial class DialogueSystem
 
     /// <summary>
     /// Last, for a speaker squad outside the player's faction (<c>FUN_140273330</c>): change AI replaces its packages, then AI contract starts the
-    /// contract aimed at the target.
+    /// contract aimed at the target, but not the one whose end the line answers (<see cref="DialogueEvent.EndedContract"/>).
     /// </summary>
-    static void RunAiChanges(World world, DialogueNode line, CharacterCold? mc, CharacterId target)
+    static void RunAiChanges(World world, Conversation c, DialogueNode line, CharacterCold? mc, CharacterId target)
     {
+        string? ended = c.EndedContract;
+        c.EndedContract = null;
         if (mc is not { SquadId: >= 0 } || world.Players.IsHumanSide(mc)) return;
         if (line.ChangeAi is { } package) world.Defer(new ChangeAi(mc.SquadId, package) { Tick = world.Tick + 1 });
-        if (line.AiContract is { } contract)
+        if (line.AiContract is { } contract && contract.Package != ended)
             world.Defer(new StartContract(mc.SquadId, contract.Package, contract.Hours, target.IsNone ? null : target) { Tick = world.Tick + 1 });
     }
 
