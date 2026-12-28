@@ -434,6 +434,7 @@ Members of a record, class or struct (`RecordShape`):
 - Hand-written codecs (`WireCodecs.Register<T>`): `FcsRecord` (lazy tables and caches), `GameRecord` (written as its string id; the reader finds it through
   `WireReader.Records`, an `IWireRecords` over the replica's own game data, and throws for an id it does not have), `BonePose`, `ModifierTarget`, `InventoryItemToken` (a token made without `Tags` is told from
   one made with them, which `MarksOf` checks differently) and `TerrainPatch` and `MapPatch` (validated immutable grids, read through their constructor).
+- A codec depends on its type, the quantisation and the nullability annotations inside its use (`CodecKey`), never on which use was built first.
 - `WireSchema` describes every named codec as a line (its members in wire order) and hashes them; `CommandWire.SchemaHash` is that of every command, for the handshake.
 
 **Snapshot view types.** The types `WorldSnapshot` reaches (163 classes, records and structs with their Data types) all have a generic codec, and each round-trips with every

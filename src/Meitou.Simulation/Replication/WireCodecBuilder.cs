@@ -30,14 +30,14 @@ internal sealed class WireCodecBuilder
     {
         if (WireCodecs.CustomOf(type) is { } custom) return custom;
 
-        var key = new CodecKey(type, hint, false, type == typeof(string) && nullability?.ReadState == NullabilityState.NotNull);
+        var key = new CodecKey(type, hint, false, CodecKey.NotNullIn(type, nullability));
         if (WireCodecs.TryGetBuilt(key, out var built)) return built;
         if (_made.TryGetValue(key, out var made)) return made;
 
         RejectUnwritable(type, path);
         var shell = WireCodec.Shell(type);
         _made[key] = shell;
-        Fill(shell, hint, key.NotNull, nullability, path);
+        Fill(shell, hint, nullability, path);
         return shell;
     }
 
@@ -50,7 +50,7 @@ internal sealed class WireCodecBuilder
         bool mayBeNull = !type.IsValueType && type != typeof(string) && nullability?.ReadState != NullabilityState.NotNull;
         if (!mayBeNull) return core;
 
-        var key = new CodecKey(type, hint, true);
+        var key = new CodecKey(type, hint, true, CodecKey.NotNullIn(type, nullability));
         if (_made.TryGetValue(key, out var wrapper)) return wrapper;
 
         wrapper = WireCodec.Shell(type);
@@ -78,9 +78,10 @@ internal sealed class WireCodecBuilder
     /// <summary>
     /// Gives <paramref name="shell"/> its code by what its type is.
     /// </summary>
-    void Fill(WireCodec shell, WireHint hint, bool notNull, NullabilityInfo? nullability, string path)
+    void Fill(WireCodec shell, WireHint hint, NullabilityInfo? nullability, string path)
     {
         var type = shell.Type;
+        bool notNull = nullability?.ReadState == NullabilityState.NotNull;
         if (Nullable.GetUnderlyingType(type) is { } underlying) FillNullable(shell, underlying, hint, nullability, path);
         else if (WireSequences.ShapeOf(type) is { } shape) FillSequence(shell, shape, hint, nullability, path);
         else if (WireLeaves.Of(type, hint, path, notNull) is { } leaf) FillLeaf(shell, leaf);
@@ -106,11 +107,11 @@ internal sealed class WireCodecBuilder
     }
 
     /// <summary>
-    /// A <see cref="Nullable{T}"/> of <paramref name="underlying"/>.
+    /// A <see cref="Nullable{T}"/> of <paramref name="underlying"/>, whose own arguments <paramref name="nullability"/> already names.
     /// </summary>
     void FillNullable(WireCodec shell, Type underlying, WireHint hint, NullabilityInfo? nullability, string path)
     {
-        var inner = Resolve(underlying, hint, nullability?.GenericTypeArguments.FirstOrDefault(), path);
+        var inner = Resolve(underlying, hint, nullability, path);
         typeof(WireNullables).GetMethod(nameof(WireNullables.BuildValue))!.MakeGenericMethod(underlying).Invoke(null, [shell, inner]);
     }
 
@@ -157,14 +158,9 @@ internal sealed class WireCodecBuilder
     }
 
     /// <summary>
-    /// The codec of a member's type (without its <see cref="Nullable{T}"/>).
+    /// The codec of a member's type (without its <see cref="Nullable{T}"/>, whose <see cref="NullabilityInfo"/> names the arguments of the type in it).
     /// </summary>
-    WireCodec MemberCodec(RecordMember member, string path)
-    {
-        if (member.CoreType == member.Type) return Resolve(member.Type, member.Hint, member.Nullability, path);
-
-        return Resolve(member.CoreType, member.Hint, member.Nullability?.GenericTypeArguments.FirstOrDefault(), path);
-    }
+    WireCodec MemberCodec(RecordMember member, string path) => Resolve(member.CoreType, member.Hint, member.Nullability, path);
 
     #endregion
 }
