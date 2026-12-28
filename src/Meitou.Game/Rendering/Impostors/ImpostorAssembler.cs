@@ -104,8 +104,9 @@ public sealed class ImpostorAssembler
 
     /// <summary>
     /// One row of frames, three RGBA8 pictures (albedo, normal x 0.5 + 0.5, depth + gloss: only the gloss, in green, is used) of <c>grid x frame</c>
-    /// by <c>frame</c> pixels, rows bottom first (top first with <see cref="SourceRowsTopDown"/>), each the 2 x 2 box average of a picture rendered at twice the size with alpha 1 on covered samples
-    /// and 0 elsewhere (the GPU's linear half-size blit): so alpha is the coverage and the colour is premultiplied by it.
+    /// by <c>frame</c> pixels, rows bottom first (top first with <see cref="SourceRowsTopDown"/>), each the 2 x 2 box average of a picture rendered
+    /// at twice the size with alpha 1 on covered samples and 0 elsewhere (the GPU's linear half-size blit): so alpha is the coverage and the colour
+    /// is premultiplied by it.
     /// </summary>
     public unsafe void AddRow(int row, byte[] albedo, byte[] normal, byte[] depth)
     {

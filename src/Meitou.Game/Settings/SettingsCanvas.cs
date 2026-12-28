@@ -247,10 +247,11 @@ sealed class SettingsCanvas(SettingsMenu menu)
     /// A button with its hover fade and press offset; a hit is added when it is not clipped.
     /// </summary>
     internal void Button(string label, UiRect at, Action action, bool selected = false, bool primary = false, UiRect? clip = null,
-        float textInset = 0, bool uppercase = false, string? prefix = null, bool disabled = false)
+        float textInset = 0, bool uppercase = false, string? prefix = null, bool disabled = false, bool translate = true,
+        string? hoverId = null)
     {
         bool hovered = !disabled && at.Contains(menu.Pointer.X, menu.Pointer.Y) && (clip is null || clip.Value.Contains(menu.Pointer.X, menu.Pointer.Y));
-        float hover = disabled ? 0 : menu.Motion.Hover(label, hovered);
+        float hover = disabled ? 0 : menu.Motion.Hover(hoverId ?? label, hovered);
         var drawn = at with { Y = at.Y + (hovered && menu.PointerDown ? menu.Scale : 0) };
         bool pressed = hovered && menu.PointerDown;
         Surface(drawn, primary ? "primary" : "button", selected || pressed, false, clip);
@@ -263,7 +264,8 @@ sealed class SettingsCanvas(SettingsMenu menu)
 
         var ink = disabled ? MutedInk : primary && Meitou ? PaperInk.On(menu.Player) : Vector4.Lerp(MainInk, LightInk, selected ? 1 : hover);
         var textAt = new UiRect(drawn.X + 8 * menu.Scale, drawn.Y, drawn.Width - (16 + textInset) * menu.Scale, drawn.Height);
-        string caption = uppercase ? Loc.Tr(label).ToUpperInvariant() : Loc.Tr(label);
+        string text = translate ? Loc.Tr(label) : label;
+        string caption = uppercase ? text.ToUpperInvariant() : text;
         if (prefix is not null) caption = prefix + caption;
         Text(caption, textAt, primary ? 14 : 13, ink, "Center", clip, translate: false);
         if (!disabled && (clip is null || at.Intersect(clip.Value).Height >= at.Height - 1))
@@ -682,7 +684,8 @@ sealed class SettingsCanvas(SettingsMenu menu)
             : entry.Changed ? Brass
             : entry.Depth == 0 ? LightInk
             : ChildInk;
-        Text(entry.Label, C(CardPadX + indent, y + RowPadY, Math.Max(80, LabelColumnWidth - indent), entry.Hint.Length > 0 ? labelHeight + 1 : row - 2 * RowPadY),
+        float nameHeight = entry.Hint.Length > 0 ? labelHeight + 1 : row - 2 * RowPadY;
+        Text(entry.Label, C(CardPadX + indent, y + RowPadY, Math.Max(80, LabelColumnWidth - indent), nameHeight),
             labelSize, nameInk, clip: menu.Viewport, wrap: labelWrap);
 
         // The restart tag at the column's right end, a guide's link and the impact left of it.

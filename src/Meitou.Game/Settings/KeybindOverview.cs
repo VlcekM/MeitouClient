@@ -427,7 +427,7 @@ sealed class KeybindOverview(SettingsMenu menu)
         float assignX = AssignmentButtonX;
         float shareX = assignX - 4 - ShareButtonWidth;
         float statusX = OwnerX;
-        float statusRight = assignable ? shareX - pad : innerRight;
+        float statusRight = assignable ? (occupied ? shareX : assignX) - pad : innerRight;
         float statusWidth = Math.Max(0, statusRight - statusX);
         float titleRight = statusX - pad;
         canvas.DrawGroupCard(canvas.C(0, top, width, height));
@@ -532,11 +532,12 @@ sealed class KeybindOverview(SettingsMenu menu)
         canvas.DrawFeatureCard(canvas.C(0, y, width, row.Height), clip);
         DrawRowAction(row, y, ink);
         DrawRowOwner(row, y, ink);
-        string binding = row.Assignment.Binding?.DisplayName() ?? "Unbound";
+        string binding = row.Assignment.Binding?.DisplayName() ?? Loc.Tr("Unbound");
         float buttonHeight = SettingsCanvas.RowControlHeight;
         canvas.Button(binding, canvas.C(AssignmentButtonX, y + (row.Height - buttonHeight) / 2, AssignmentButtonWidth, buttonHeight),
             () => menu.BeginBinding(row.Assignment.Action, row.Assignment.Binding), clip: clip,
-            disabled: !SettingsMenu.CanEditBinding(row.Assignment.Action));
+            disabled: !SettingsMenu.CanEditBinding(row.Assignment.Action), translate: false,
+            hoverId: $"keybind:{row.Assignment.Action}:{binding}");
     }
 
     /// <summary>
