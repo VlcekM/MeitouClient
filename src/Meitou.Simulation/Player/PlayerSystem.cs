@@ -643,8 +643,8 @@ public sealed class PlayerSystem(PopulationData? data = null) : ITickSystem, ITa
 
     /// <summary>
     /// Whether <paramref name="seat"/> may select <paramref name="id"/>: a player character of a squad the player leads (not
-    /// <see cref="Squad.Independent"/>), and for a seat other than 0 one of its faction's (<see cref="PlayerSeat.MayOrder"/>); or any non-player
-    /// character when <see cref="PlayerSeat.ControlNpcs"/> is on.
+    /// <see cref="Squad.Independent"/>) and may control, and for a seat other than 0 one of its faction's (<see cref="PlayerSeat.MayOrder"/>); or any
+    /// non-player character when <see cref="PlayerSeat.ControlNpcs"/> is on.
     /// </summary>
     static bool Selectable(World world, PlayerSeat seat, CharacterId id)
     {
@@ -653,7 +653,7 @@ public sealed class PlayerSystem(PopulationData? data = null) : ITickSystem, ITa
         if (!c.IsPlayer) return seat.ControlNpcs;
         if (world.Squads.IsIndependent(c.SquadId)) return false;
 
-        return seat.Id == 0 || seat.MayOrder(table, id);
+        return seat.Id == 0 ? seat.MayControl(c.SquadId) : seat.MayOrder(table, id);
     }
 
     /// <summary>

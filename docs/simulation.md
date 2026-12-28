@@ -1704,8 +1704,10 @@ fails the start. A point is in the zone when its zone cell's group is (`WeatherA
   waits blocked with that message (`Leadership.Refusal` in `OrderQueue.CanRun`, the order carrying its seat), also when it was queued during a war that
   has since ended. Peace, withdrawing and declining stay open to every member.
 - **Squad control.** The owner lets each other member control each squad or not (`SquadControlCommand(squad, seat, allowed)`). A squad with no list is open
-  to every member; the first untick makes its list every member but that one, and a list holding every member again is dropped. The owner always controls
-  every squad, and seat 0 every squad as the world's own. `PlayerSeat.MayOrder` (orders, talk, trade, inventory, jobs, the command gate) and selection
+  to every member; the first untick makes its list every member but that one, and a list holding every member again is dropped. The owner controls
+  every squad except those they stepped back from (the command naming their own seat, `FactionRoles.OwnerSteppedBack`), and seat 0 every squad as the world's own,
+  but for those the host stepped back from as owner (commands code mods give as seat 0 included). Stepping back stops selection and orders only: the owner still
+  counts as attending the squad. It ends with ownership: a transfer keeps the former owner off those squads through their lists. `PlayerSeat.MayOrder` (orders, talk, trade, inventory, jobs, the command gate) and selection
   take only characters of squads the seat's player may control; the squad commands (rename, shape, delete, move a member, reorder, make active, dismiss)
   refuse a squad they may not control with a message; a seat's active squad is one it controls. Losing control drops the squad from that seat's selection.
   A player who leaves keeps their place on the lists, so they control what they did when they come back, without keeping the squad unattended while they are
@@ -1719,7 +1721,7 @@ fails the start. A point is in the zone when its zone cell's group is (`WeatherA
   leave picker (`ClanLeavePanel`) with an optional new clan name on the left and controllable squads and characters on the right (pre-picking squads
   delegated to the viewer, falling back to selected characters; characters selected by another present player are shown as in use; at most a squad's
   size, one staying behind); Found clan is merged into Leave faction and hidden when solo.
-  For the owner, each squad of the Meitou Squads tab has a strip of ticks, one per other player plus an `Offline ({1})` tick when unseated members are on its
+  For the owner, each squad of the Meitou Squads tab has a strip of ticks, one per player (the owner first) plus an `Offline ({1})` tick when unseated members are on its
   list (`OverviewSquadsTab`), and each faithful squad box a CONTROL button opening that list (`SquadControlList`); a squad the viewer may not control has its
   Select button off.
 

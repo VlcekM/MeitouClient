@@ -13,8 +13,8 @@ public sealed record FactionRoleCommand(int Member, bool Leader) : LeadershipCom
 
 /// <summary>
 /// The owner lets the player of seat <paramref name="Member"/>, of the same faction, control the faction's squad <paramref name="Squad"/>
-/// (<paramref name="Allowed"/>) or not. With <paramref name="Member"/> set to <see cref="OfflineMembers"/> and <paramref name="Allowed"/> false,
-/// removes all unseated offline members from the squad's control list.
+/// (<paramref name="Allowed"/>) or not; their own seat steps the owner back from the squad. With <paramref name="Member"/> set to
+/// <see cref="OfflineMembers"/> and <paramref name="Allowed"/> false, removes all unseated offline members from the squad's control list.
 /// </summary>
 public sealed record SquadControlCommand(int Squad, int Member, bool Allowed) : LeadershipCommand
 {

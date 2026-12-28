@@ -8783,6 +8783,12 @@ msgstr "Nur Anführer"
 msgid "Leave"
 msgstr "Verlassen"
 
+msgid "Let yourself control this squad."
+msgstr "Dich selbst diesen Trupp steuern lassen."
+
+msgid "You chose not to control this squad."
+msgstr "Du hast dich entschieden, diesen Trupp nicht zu steuern."
+
 msgid "Let {1} control this squad."
 msgstr "{1} diesen Trupp steuern lassen."
 

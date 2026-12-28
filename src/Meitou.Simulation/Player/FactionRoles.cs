@@ -18,7 +18,8 @@ public enum FactionRole : byte
     Leader = 1,
 
     /// <summary>
-    /// The owner: a leader who also promotes and demotes the others, picks who controls each squad and controls every squad.
+    /// The owner: a leader who also promotes and demotes the others, picks who controls each squad and controls every squad they did not step back
+    /// from.
     /// </summary>
     Owner = 2,
 }
@@ -26,7 +27,8 @@ public enum FactionRole : byte
 /// <summary>
 /// Who runs a human faction (docs/simulation.md "Ownership and leadership", <b>Engine</b>): its owner, its leaders and which players may control
 /// each of its squads. A player is named by their member key (<see cref="PlayerSeat.MemberKey"/>), so the roles outlive a seat and a load. A squad
-/// with no list is open to every member; the owner controls every squad whatever its list. Changed by <see cref="Factions.Leadership"/>.
+/// with no list is open to every member; the owner controls every squad whatever its list, except those they stepped back from. Changed by
+/// <see cref="Factions.Leadership"/>.
 /// </summary>
 public sealed class FactionRoles
 {
@@ -85,7 +87,31 @@ public sealed class FactionRoles
     internal void Forget(string key)
     {
         _leaders.Remove(key);
-        if (Owner == key) Owner = null;
+        if (Owner != key) return;
+
+        Owner = null;
+        _steppedBack.Clear();
+    }
+
+    /// <summary>
+    /// Makes <paramref name="next"/> the owner in place of the present one, who becomes a leader. The squads the former owner stepped back from stay
+    /// closed to them, by the squad's list (an open squad's starts as every member of <paramref name="members"/> but the two).
+    /// </summary>
+    internal void HandOver(string next, IReadOnlyList<string> members)
+    {
+        string? previous = Owner;
+        if (previous == next) return;
+
+        foreach (int squad in _steppedBack)
+        {
+            if (_squads.TryGetValue(squad, out var list)) list.RemoveAll(key => key == previous);
+            else _squads[squad] = [.. members.Where(m => m != previous && m != next)];
+        }
+
+        _steppedBack.Clear();
+        Owner = next;
+        Demote(next);
+        if (previous is not null) Promote(previous);
     }
 
     /// <summary>
@@ -136,6 +162,11 @@ public sealed class FactionRoles
     readonly Dictionary<int, List<string>> _squads = [];
 
     /// <summary>
+    /// The squads the owner chose not to control, by squad id; the present owner's alone.
+    /// </summary>
+    readonly HashSet<int> _steppedBack = [];
+
+    /// <summary>
     /// The squads with a list and the members on it, by squad id.
     /// </summary>
     internal IReadOnlyDictionary<int, List<string>> SquadLists => _squads;
@@ -146,18 +177,31 @@ public sealed class FactionRoles
     public IReadOnlyList<string>? ControllersOf(int squad) => _squads.GetValueOrDefault(squad);
 
     /// <summary>
-    /// Whether the player <paramref name="key"/> names may control squad <paramref name="squad"/>: the owner always, any member of an open squad, else
-    /// one on its list. Any thread.
+    /// Whether the owner chose not to control squad <paramref name="squad"/>. Any thread.
     /// </summary>
-    public bool MayControl(int squad, string key) => key == Owner || !_squads.TryGetValue(squad, out var list) || list.Contains(key);
+    public bool OwnerSteppedBack(int squad) => _steppedBack.Contains(squad);
+
+    /// <summary>
+    /// Whether the player <paramref name="key"/> names is the owner and chose not to control squad <paramref name="squad"/>. Any thread.
+    /// </summary>
+    internal bool SteppedBack(int squad, string key) => key == Owner && OwnerSteppedBack(squad);
+
+    /// <summary>
+    /// Whether the player <paramref name="key"/> names may control squad <paramref name="squad"/>: the owner unless they stepped back from it, any
+    /// member of an open squad, else one on its list. Any thread.
+    /// </summary>
+    public bool MayControl(int squad, string key) =>
+        key == Owner ? !OwnerSteppedBack(squad) : !_squads.TryGetValue(squad, out var list) || list.Contains(key);
 
     /// <summary>
     /// Lets the player <paramref name="key"/> control squad <paramref name="squad"/> or not. An open squad's list starts as every member of
-    /// <paramref name="members"/>; a list holding every member again opens the squad. False when nothing changed.
+    /// <paramref name="members"/>; a list holding every member again opens the squad. The owner steps back from the squad or takes it up again, its
+    /// list as it was. False when nothing changed.
     /// </summary>
     internal bool SetControl(int squad, string key, bool allowed, IReadOnlyList<string> members)
     {
         if (MayControl(squad, key) == allowed) return false;
+        if (key == Owner) return allowed ? _steppedBack.Remove(squad) : _steppedBack.Add(squad);
 
         if (!_squads.TryGetValue(squad, out var list)) _squads[squad] = list = [.. members.Where(m => m != Owner)];
 
@@ -185,10 +229,16 @@ public sealed class FactionRoles
     internal void RestoreControl(int squad, IEnumerable<string> keys) => _squads[squad] = [.. keys.Distinct()];
 
     /// <summary>
-    /// Drops the lists of the squads <paramref name="squads"/> no longer finds.
+    /// Puts back that the owner stepped back from <paramref name="squad"/>, as a save held it.
+    /// </summary>
+    internal void RestoreSteppedBack(int squad) => _steppedBack.Add(squad);
+
+    /// <summary>
+    /// Drops the lists of the squads <paramref name="squads"/> no longer finds, and the owner's stepping back from them.
     /// </summary>
     internal void PruneSquads(SquadRegistry squads)
     {
+        if (_steppedBack.Count > 0) _steppedBack.RemoveWhere(squad => squads.Find(squad) is null);
         if (_squads.Count == 0) return;
 
         List<int>? gone = null;
@@ -210,9 +260,10 @@ public sealed class FactionRoles
     internal bool LeadersChanged(string? usual) => Owner is not null && Owner != usual || _leaders.Count > 0;
 
     /// <summary>
-    /// Whether the roles say more than a single player's game does: <see cref="LeadersChanged"/>, or a squad list.
+    /// Whether the roles say more than a single player's game does: <see cref="LeadersChanged"/>, a squad list, or a squad
+    /// the owner stepped back from.
     /// </summary>
-    internal bool Changed(string? usual) => LeadersChanged(usual) || _squads.Count > 0;
+    internal bool Changed(string? usual) => LeadersChanged(usual) || _squads.Count > 0 || _steppedBack.Count > 0;
 
     /// <summary>
     /// Adds the roles when they say more than <paramref name="usual"/> owning the faction (<see cref="Changed"/>), so a single player's game hashes
@@ -231,6 +282,11 @@ public sealed class FactionRoles
             h.Add(squad);
             foreach (string key in list) h.Add(Rng.StableHash(key));
         }
+
+        if (_steppedBack.Count == 0) return;
+
+        h.Add(0x4261636B);
+        foreach (int squad in _steppedBack.Order()) h.Add(squad);
     }
 
     #endregion

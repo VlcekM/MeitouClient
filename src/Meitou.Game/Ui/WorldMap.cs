@@ -1934,7 +1934,7 @@ sealed class WorldMap(PlayerInterface player)
     /// <summary>
     /// The characters of the viewer's faction that are another player's: selected by another seat of the faction
     /// (<see cref="WorldSnapshot.SeatSelections"/>), or in a squad the faction delegated to other players without the viewer
-    /// (<see cref="SquadView.Controllers"/>). Empty in a single player's game.
+    /// (<see cref="SquadView.Controllers"/>) or the viewer stepped back from as its owner. Empty in a single player's game.
     /// </summary>
     HashSet<CharacterId> OthersCharacters()
     {
@@ -1946,9 +1946,11 @@ sealed class WorldMap(PlayerInterface player)
             if (selection.Seat != seat) others.UnionWith(selection.Selected);
         }
 
+        bool owns = ClanSection.OwnsFaction(snapshot);
         foreach (var squad in snapshot.PlayerSquads)
         {
-            if (squad.Controllers is { } controllers && !controllers.Contains(seat)) others.UnionWith(squad.Members);
+            bool steppedBack = owns && squad.OwnerSteppedBack;
+            if (steppedBack || squad.Controllers is { } controllers && !controllers.Contains(seat)) others.UnionWith(squad.Members);
         }
 
         return others;
