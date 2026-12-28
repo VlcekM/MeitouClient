@@ -1,5 +1,6 @@
 using System.Numerics;
 using Meitou.Data.World;
+using Meitou.Simulation.Movement;
 
 namespace Meitou.Simulation;
 
@@ -193,7 +194,8 @@ public interface IWalkability
     /// <summary>
     /// The height a character made at (<paramref name="x"/>, <paramref name="y"/>, <paramref name="z"/>) is seated at
     /// (docs/game/pathfinding.md "Made on the mesh"): the walkable surface of its column nearest <paramref name="y"/> in height, however far up or
-    /// down; null where it stands on one already, is over all of them or the column has none (it keeps its height).
+    /// down, but from a hill hidden inside a building its floor (<see cref="WalkableSpots.HiddenHillFloor"/>); null where it stands on one already,
+    /// is over all of them or the column has none (it keeps its height).
     /// </summary>
     float? SeatHeight(float x, float z, float y) => null;
 
@@ -354,10 +356,23 @@ public static class WalkableSpots
     /// The walkable surface at ground level at a spot: the one a character standing on the terrain there would stand on, or null where the only
     /// surfaces are far above the terrain (a ruin's raised floors, a rock's top, a wall's top). The original sets a wild spot on the terrain and snaps
     /// it to the navmesh from there (<c>FUN_1408f50d0</c>, <b>Verified</b>), so it starts on the surface nearest the terrain, not the highest (#731: a
-    /// beak thing made on a ruin's top floor).
+    /// beak thing made on a ruin's top floor). In a building sunk into a hill, whose terrain is hidden inside the room, its floor
+    /// (<see cref="HiddenHillFloor"/>).
     /// </summary>
-    public static float? GroundLevel(IWalkability walk, Vector2 p) =>
-        walk.TryStand(p.X, p.Y, walk.TerrainHeight(p.X, p.Y), out float y) ? y : null;
+    public static float? GroundLevel(IWalkability walk, Vector2 p)
+    {
+        float terrain = walk.TerrainHeight(p.X, p.Y);
+        return walk.TryStand(p.X, p.Y, terrain, out float y) ? y : HiddenHillFloor(walk, new Vector3(p.X, terrain, p.Y));
+    }
+
+    /// <summary>
+    /// The floor for one at <paramref name="at"/> when that is on the terrain where nobody can stand on it, a hill hidden inside a building (placed
+    /// there before the building's mesh was loaded, #4187): the building's lowest floor there (engine choice: nobody gets up there in the original,
+    /// so it has no rule for it; the surface nearest in height can be the roof). Null anywhere else.
+    /// </summary>
+    internal static float? HiddenHillFloor(IWalkability walk, Vector3 at) =>
+        MovementSystem.OnTerrain(walk, at) && !walk.TryStand(at.X, at.Z, at.Y, out float floor) && floor < at.Y
+            && walk.InteriorNear(at with { Y = floor }, MovementSystem.FloorSlack) is not null ? floor : null;
 
     /// <summary>
     /// Where a kept member of a stand-in that travelled <paramref name="delta"/> is made (docs/simulation.md, "Hand-off"): its kept spot moved along,

@@ -127,7 +127,7 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
 
         foreach (var command in commands)
         {
-            if (command is RepathCommand repath) Repath(table, repath);
+            if (command is RepathCommand repath) Repath(world, repath);
             else if (command is SandboxMovement sandbox) ApplySandbox(table, sandbox);
             else if (command is FollowOrder follow) GiveFollow(world, follow);
             else if (command is MoveOrder order) GiveMove(world, order);
@@ -546,10 +546,12 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
 
     /// <summary>
     /// <see cref="RepathCommand"/>: the walkers whose way leads through a zone whose mesh changed splice in the new part or ask for the whole way
-    /// again. Walkers with a request already in flight keep their queue place when specific zones go live and splice on arrival if needed.
+    /// again. Walkers with a request already in flight keep their queue place when specific zones go live and splice on arrival if needed. Those left
+    /// on a hill hidden inside a building while its mesh was missing are set on the floor, also when they stand still (<see cref="SeatOnFloor"/>).
     /// </summary>
-    void Repath(CharacterTable table, RepathCommand repath)
+    void Repath(World world, RepathCommand repath)
     {
+        var table = world.Characters;
         if (repath.Zones is { } batch && Paths.Pending > 0)
         {
             if (_pendingRepaths.Count >= MaxPendingRepaths) _pendingRepaths.RemoveAt(0);
@@ -559,8 +561,11 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
         for (int s = 0; s < table.Next.Length; s++)
         {
             ref var c = ref table.Next[s];
-            if (!c.Alive || !Walks(c.Task) || (c.Flags & (ushort)(MoveFlags.Pending | MoveFlags.HasPath)) == 0)
-                continue;
+            if (!c.Alive) continue;
+
+            if (repath.Zones is null || repath.Zones.Contains(WorldLayout.ZoneOf(c.Position.X, c.Position.Z)))
+                SeatOnFloor(world.Walkability, ref c, table.Cold(s)!);
+            if (!Walks(c.Task) || (c.Flags & (ushort)(MoveFlags.Pending | MoveFlags.HasPath)) == 0) continue;
 
             var cold = table.Cold(s)!;
             bool onRoad = HasRoadRoute(c, cold);
@@ -1185,6 +1190,8 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
     /// </summary>
     void SubmitPath(World world, int slot, ref CharacterHot next, CharacterCold cold)
     {
+        // From the height of a hill hidden inside a building the search would start outside.
+        SeatOnFloor(world.Walkability, ref next, cold);
         if (_groupRoutes.TakesOver(world, slot, ref next, cold)) return;
 
         // The goal's floor: the height the order was given at (a follower's leader on another storey), else the character's own (a wander or
@@ -3766,7 +3773,7 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
         // of a hole along its path (below). On multi-tick far/middle cadence steps, a single step up or down a gentle walkable hill can exceed
         // StandRise/StandDrop; step height along the segment in <= MaxStandStep hops before treating the step as blocked.
         if (!stands) stands = walk.TryStand(x, z, p.Position.Y, out y);
-        if (!stands && world.StepTicks(i) > 1) stands = TryStandAlong(walk, p.Position, x, z, out y);
+        if (!stands && world.StepTicks(i) > 1 && TryStandAlong(walk, p.Position, x, z, out float hopped)) (stands, y) = (true, hopped);
 
         // On its navmesh path, a drop or climb beyond the stand limits that the corridor itself takes (a stair top short of a floor's edge)
         // is stepped: the layer is looked for at the path's height there (docs/game/pathfinding.md "Heights").
@@ -4028,7 +4035,20 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
     /// Whether <paramref name="at"/> is on the terrain itself (within <see cref="OnTerrainSlack"/>), not on a building's floor, a stair or a
     /// walkway.
     /// </summary>
-    static bool OnTerrain(IWalkability walk, Vector3 at) => MathF.Abs(at.Y - walk.TerrainHeight(at.X, at.Z)) <= OnTerrainSlack;
+    internal static bool OnTerrain(IWalkability walk, Vector3 at) => MathF.Abs(at.Y - walk.TerrainHeight(at.X, at.Z)) <= OnTerrainSlack;
+
+    /// <summary>
+    /// Sets one that stands on a hill hidden inside a building on its floor (<see cref="WalkableSpots.HiddenHillFloor"/>). One that something else
+    /// holds in its place (a bed, a cage, a carrier, a mod) stays there, and so does one knocked out or dead: the ragdoll has its place, and it gets
+    /// up on the floor.
+    /// </summary>
+    static void SeatOnFloor(IWalkability walk, ref CharacterHot n, CharacterCold cold)
+    {
+        if (cold is not { InSomething: Locks.HeldState.None, CarriedBy.IsNone: true, Aboard: null, ModHold: null }) return;
+        if (cold.Medical is { Incapacitated: true }) return;
+
+        if (WalkableSpots.HiddenHillFloor(walk, n.Position) is { } floor) n.Position = n.Position with { Y = floor };
+    }
 
     /// <summary>
     /// Whether a walker at <paramref name="from"/> may cut a corner toward <paramref name="next"/> (<see cref="CanCut"/>): tested for twice its

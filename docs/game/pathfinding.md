@@ -204,7 +204,7 @@ Not modelled: a conscious ragdolled character (a stagger that ragdolls a limb or
 **Observed** (original 1.0.65 through the harness: the #1024 save with its knocked-out leader's saved position edited, his height read at load; floors are Meitou's mesh heights there): the face nearest in height in the column wins, up or down. Where the floors
 are 3682, 3705, 3765 and 3851, a saved 3720 loaded on 3705 and 3750 and 3762 on 3765 (the body lying 8 to 9 over the floor); where the only floor is 3855, saved heights 3500 (under the terrain), 3632 and 3700 loaded on it.
 Meitou (`SavedCharacters.Make`, `IWalkability.SeatHeight`): a character made from a save that stands on no surface (`StandRise` / `StandDrop`; a polygon within `EdgeTolerance` counts, engine choice: Meitou's walkers stand that far off an edge and would change floors at a load)
-is put on the column's surface nearest in height and its saved ragdoll is dropped; a column with no face keeps the saved position (no 30-unit snap), and so does a character over every face of its column
+is put on the column's surface nearest in height (from a hill hidden inside a building on its lowest floor, `HiddenHillFloor`, "Heights" below; engine choice) and its saved ragdoll is dropped; a column with no face keeps the saved position (no 30-unit snap), and so does a character over every face of its column
 (engine choice: the floors of a building the save or the world's state adds enter the mesh after its characters are made, and the ground under them would take it).
 A load seeds `NavSystem.Runtime` and `TerrainEditLayer.Shared` from the save (`SaveNavSeed`, `GameSaves.PrepareSaveNavmesh`) and waits for the mesh round the save's first player character before it makes the world, so the initial zone load hits the on-disk cache with the final building hash and the player's squad there is made on it; a character made where no mesh is loaded keeps its saved position.
 
@@ -1173,7 +1173,12 @@ edge beside the spot, more than `StandRise` off a character within `StandRise` o
 of it (engine choice; **Observed**, zone 33.28, scratch probe: by the foot of a walkable top at ~560 west of Black Desert City, ground 537, polygons
 at ~550, walkers at 7245, -13968 stopped and dropped their order). A polygon under the terrain, more than `StandRise` off a character standing on the terrain with no
 collision surface near it, takes the terrain however far it sags (engine choice; **Observed**, zone 19.34, `--probe -56752,9502`: a planar polygon spanning a
-hillside lies 31 under the ground, its height samples empty there, and the original's polygon 28 under it; the Hub-to-Squin walker stalled); with no layer in range, a
+hillside lies 31 under the ground, its height samples empty there, and the original's polygon 28 under it; the Hub-to-Squin walker stalled). None of this takes the
+terrain over an interior's polygon more than `StandRise` under it (`HiddenGround`): an interior's mesh holds no terrain, so that polygon is a floor and the terrain a hill
+hidden in the room (**Observed**, #4187, Bark's bar `51.8:154-`: floor at 174, terrain from 165 in the middle to 250 in the west; whoever stood on it before the mesh was
+there walked up and down through the air, and a squad from off screen would have been put on it). Whoever is up there is set on the
+lowest floor (`WalkableSpots.HiddenHillFloor`, engine choice: nobody gets there in the original) as it is made from a save, as the zone's mesh arrives (`RepathCommand`), also one
+standing still, and as it asks for a path (`SeatOnFloor`), so the search starts in the room and not outside at the hill's height. One knocked out or dead stays with its ragdoll. With no layer in range, a
 polygon within `EdgeTolerance` counts, its height put on the real surface as a layer's is (`SurfaceNear`), so a top beside the walker's floor more than `StandRise` over it
 is not taken (engine choice; **Observed**, #1587's save, `meitou-tools probe --nav`: over the sand along the outer side of a stair down a United Cities town wall, a walker
 at 1185 found only the stair polygon's edge, at 1195.7, and its plain snap took the parapet top at 1203.3; a patrolling policeman was lifted onto it and stood there for
