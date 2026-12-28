@@ -352,6 +352,24 @@ sealed class QualityTiers(SettingsMenu menu)
     }
 
     /// <summary>
+    /// Flips the switch <paramref name="mode"/> with <paramref name="flip"/> and takes along the sliders measured from its side
+    /// (<see cref="PresetSlider.Mode"/>): while they sit at a tier's values, they go to the same tier's on the new side, so Draw distances' Faithful
+    /// is the game's at Low or Ultra too. Sliders the player moved elsewhere stay.
+    /// </summary>
+    internal void KeepTier(string mode, Action flip)
+    {
+        var measured = PresetPairs().Where(x => x.Preset.Mode == mode).ToList();
+        int tier = CurrentPreset();
+        for (int t = 0; t < CustomPreset && tier == CustomPreset; t++)
+            if (measured.All(x => SameSliderPlace(x.Preset, x.Slider, t))) tier = t;
+
+        flip();
+        if (tier == CustomPreset) return;
+
+        foreach (var (preset, slider) in measured) slider.Set(PresetTarget(preset, slider, tier));
+    }
+
+    /// <summary>
     /// <paramref name="p"/>'s value at <paramref name="preset"/> from the slider's start value and range (<see cref="PresetTarget"/>, and the
     /// launcher's presets, <see cref="LauncherSchema"/>).
     /// </summary>
