@@ -24,6 +24,11 @@ public sealed record OutpostPrices(int Tier0, int Tier1, int Tier2, int Tier3)
     }
 
     /// <summary>
+    /// The schedule as <c>--outpost-upkeep</c> takes it.
+    /// </summary>
+    internal string Option => FormattableString.Invariant($"{Tier0},{Tier1},{Tier2},{Tier3}");
+
+    /// <summary>
     /// Price for one day, shared by settlement and the Plots estimate.
     /// </summary>
     internal int Daily(int tier) => tier switch

@@ -2020,22 +2020,24 @@ sealed class GameOptions
     }
 
     /// <summary>
-    /// Four whole-cat prices in ascending tier order, or a single zero to disable all tiers.
+    /// The prices of <c>--outpost-upkeep</c>'s <paramref name="value"/>; throws for one that is none.
     /// </summary>
-    static Simulation.OutpostPrices ParseOutpostUpkeep(string value)
+    static Simulation.OutpostPrices ParseOutpostUpkeep(string value) => ReadOutpostUpkeep(value)
+        ?? throw new ArgumentException("--outpost-upkeep expects four non-negative whole numbers separated by commas, or 0");
+
+    /// <summary>
+    /// Four whole-cat prices in ascending tier order, or a single zero to disable all tiers; null for any other text.
+    /// </summary>
+    internal static Simulation.OutpostPrices? ReadOutpostUpkeep(string value)
     {
         if (value == "0") return new(0, 0, 0, 0);
 
         string[] fields = value.Split(',', StringSplitOptions.TrimEntries);
         Span<int> prices = stackalloc int[4];
-        const string error = "--outpost-upkeep expects four non-negative whole numbers separated by commas, or 0";
-        if (fields.Length != prices.Length) throw new ArgumentException(error);
+        if (fields.Length != prices.Length) return null;
 
         for (int i = 0; i < fields.Length; i++)
-        {
-            if (!int.TryParse(fields[i], NumberStyles.None, CultureInfo.InvariantCulture, out prices[i]))
-                throw new ArgumentException(error);
-        }
+            if (!int.TryParse(fields[i], NumberStyles.None, CultureInfo.InvariantCulture, out prices[i])) return null;
 
         return new(prices[0], prices[1], prices[2], prices[3]);
     }

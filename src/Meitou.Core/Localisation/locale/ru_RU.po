@@ -16510,3 +16510,12 @@ msgstr "Ваш персонаж приостановлен, пока строи�
 
 msgid "Gizmo axis"
 msgstr "Ось гизмо"
+
+msgid "The cats an outpost pays each day at tiers 0, 1, 2 and 3: four whole numbers separated by commas (0: none)."
+msgstr "Сколько катов форпост платит в день на уровнях 0, 1, 2 и 3: четыре целых числа через запятую (0: нисколько)."
+
+msgid "Offline upkeep"
+msgstr "Содержание не в сети"
+
+msgid "A clan with no player online pays the daily upkeep of its houses and outposts too."
+msgstr "Клан без игроков в сети тоже платит ежедневное содержание домов и форпостов."

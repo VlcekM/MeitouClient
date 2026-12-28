@@ -17292,3 +17292,12 @@ msgstr "正在生成导航网格，您的角色暂时处于休眠状态，请稍
 
 msgid "Gizmo axis"
 msgstr "操作轴方向"
+
+msgid "The cats an outpost pays each day at tiers 0, 1, 2 and 3: four whole numbers separated by commas (0: none)."
+msgstr "前哨在 0、1、2、3 级时每天缴纳的开币：四个整数，用英文逗号分隔（0：无）。"
+
+msgid "Offline upkeep"
+msgstr "离线维护费"
+
+msgid "A clan with no player online pays the daily upkeep of its houses and outposts too."
+msgstr "没有玩家在线的氏族也要缴纳其房产和前哨的每日维护费。"

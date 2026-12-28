@@ -1845,7 +1845,7 @@ is untested beyond compilation (`-p:MeitouMetal=true`).
 **Engine.** Code: `src/Meitou.Game/Multiplayer/ServerRules.cs` (the table), `ServerRulesPage.cs`.
 
 `ServerRules.All` is the one table of the rules a game hosted from the title can set: each with its launch flag, kind (switch, number, text),
-range, the server's default and its scope. The Server rules page lists it, `ServerRules.Invalid` checks the numbers when Host is pressed (the
+range, the server's default and its scope. The Server rules page lists it, `ServerRules.Invalid` checks the numbers and the `outpostUpkeep` prices when Host is pressed (the
 page opens on the first bad one) and `ServerRules.Arguments` turns the set rules into the server's launch flags. Values are kept by the rule's
 `meitou.server.json` key under `multiplayer.rules` in `meitou.user.json` (a switch `"true"`, a number or text as typed; unset: the server's
 default). The keys older builds kept directly under `multiplayer` (`freezeOffline`, `noOfflineRaids`, `freeCamera`, `mutualWar`, `learnInPlace`,
@@ -1853,10 +1853,10 @@ default). The keys older builds kept directly under `multiplayer` (`freezeOfflin
 
 - **Both modes**: [`spawnTowns`](dedicated-server.md#server-config), `motd`, `noCameraLeash` ("Free camera"), `interactionTime`, `vendorRespawn`, `dailyRestock`,
   `bossRespawn`, `bossLeash`, `bossGuards`, `bossGuardRespawn`, `nestRespawn`, `lootRespawn`, `uniqueRespawn`, `barRecruitRespawn`, `barRecruitDespawn`, `npcRedress`, `blueprintRecovery`, `noTakeovers`, `npcRelationsChange`, `noBossAssassination`, `noRoadBuilding`, `releaseNormalSpeed`, `noVoice`, `voiceRadius`,
-  `noMeitouChatHighlight`, `noFeedbackSaves`, `localRaidSpawns`, [`logoutNearEnemies`](simulation.md#logging-off).
+  `noMeitouChatHighlight`, `noFeedbackSaves`, `localRaidSpawns`, `outpostUpkeep` (0 by default in Co-op), [`logoutNearEnemies`](simulation.md#logging-off).
 - **Clans only** (they act between factions of different players, of which co-op has one): `freezeOffline`, `noOfflineRaids`, `noOfflineBreakIns`, `raidScaling`, `noOfflineWar`, `offlineCagesOpen`,
   `mutualWar`, `pvpZone`, `noSparring`, `sparringXp`, `warOpenReinforcements`, `maxCoalitionFactions`, `bossLootClaimSeconds`, `perPlayerVendorCats`, `noLandlords`,
-  `reclaimNotice`, `maxHousesPerTown`, `noPlayerShops`, `localHiddenSlots`, `sharedHiddenSlots`, `chatLocalRadius`, `learnInPlace`. While the Host page's mode is
+  `reclaimNotice`, `maxHousesPerTown`, `offlineUpkeep`, `noPlayerShops`, `localHiddenSlots`, `sharedHiddenSlots`, `chatLocalRadius`, `learnInPlace`. While the Host page's mode is
   Co-op these are greyed, read "Clans only", keep their values and are not passed to the server. With a clans game's save selected (its clans
   file's mode, `MultiplayerDialog.SaveIsClans`) the Host page's mode is Clans and Co-op is greyed, as the game stays in clans.
 - **Not on the page**: the port, transport, mode, admin password and the character caps (the Host page has them), `pauseWhenEmpty`,

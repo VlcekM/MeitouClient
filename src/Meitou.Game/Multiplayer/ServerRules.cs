@@ -118,6 +118,11 @@ sealed record ServerRule(string Option, ServerRuleKind Kind, ServerRuleScope Sco
     public Func<double, bool>? Refused { get; init; }
 
     /// <summary>
+    /// Whether the server takes a text (null: any).
+    /// </summary>
+    public Func<string, bool>? TakesText { get; init; }
+
+    /// <summary>
     /// The value the server plays by without the option, as the box shows it while empty (empty: nothing to show).
     /// </summary>
     public string Default { get; init; } = "";
@@ -427,6 +432,19 @@ static class ServerRules
             ServerScaling.DefaultMaxHousesPerTown.ToString(CultureInfo.InvariantCulture), Loc.Mark("Houses per town"),
             Loc.Mark("The most houses one clan may own or rent in a town (0: no limit)."))
             with { Whole = true, Category = ServerRuleCategory.Economy, BaseGame = "0" },
+        new("--outpost-upkeep", ServerRuleKind.Text, ServerRuleScope.Both, Loc.Mark("Outpost upkeep"),
+            Loc.Mark("The cats an outpost pays each day at tiers 0, 1, 2 and 3: four whole numbers separated by commas (0: none)."))
+        {
+            Default = OutpostPrices.Clans.Option,
+            CoopDefault = "0",
+            BaseGame = "0",
+            TakesText = static value => Host.GameOptions.ReadOutpostUpkeep(value) is not null,
+            EffectiveValue = static (value, _) => Host.GameOptions.ReadOutpostUpkeep(value) is { Tier0: 0, Tier1: 0, Tier2: 0, Tier3: 0 } ? "0" : value,
+            Category = ServerRuleCategory.Economy,
+        },
+        Switch("--offline-upkeep", ServerRuleScope.Clans, Loc.Mark("Offline upkeep"),
+            Loc.Mark("A clan with no player online pays the daily upkeep of its houses and outposts too."))
+            with { Category = ServerRuleCategory.Economy },
         Switch("--no-player-shops", ServerRuleScope.Clans, Loc.Mark("No player shops"),
             Loc.Mark("Turns off buying from other players' shop counters and their orders.")) with { Category = ServerRuleCategory.Economy },
         Switch("--local-hidden-slots", ServerRuleScope.Clans, Loc.Mark("Hide gear for own clan only"),
@@ -614,19 +632,21 @@ static class ServerRules
     #region Hosting
 
     /// <summary>
-    /// The first rule of <paramref name="mode"/> whose kept number the server would refuse (not a number, out of its range, a fraction where it
-    /// takes none); null when every one is fine.
+    /// The first rule of <paramref name="mode"/> whose kept value the server would refuse (not a number, out of its range, a fraction where it
+    /// takes none, a text it cannot read); null when every one is fine.
     /// </summary>
     public static ServerRule? Invalid(MultiplayerSettings settings, string mode) =>
-        All.FirstOrDefault(rule => Applies(rule, mode) && rule.Kind == ServerRuleKind.Number && !Accepts(rule, Value(settings, rule)));
+        All.FirstOrDefault(rule => Applies(rule, mode) && !Accepts(rule, Value(settings, rule)));
 
     /// <summary>
-    /// Whether the server takes <paramref name="value"/> for the number <paramref name="rule"/>: empty (its own), or digits with at most a decimal
-    /// point (what the server's parse and this one read alike) within the rule's range.
+    /// Whether the server takes <paramref name="value"/> for <paramref name="rule"/>: empty (its own), a text the rule takes, or for a number
+    /// digits with at most a decimal point (what the server's parse and this one read alike) within the rule's range.
     /// </summary>
     static bool Accepts(ServerRule rule, string value)
     {
         if (value.Length == 0) return true;
+        if (rule.Kind != ServerRuleKind.Number) return rule.TakesText?.Invoke(value) != false;
+
         // A whole number is digits only: the server's integer parse refuses "5.0".
         var style = rule.Whole ? NumberStyles.None : NumberStyles.AllowDecimalPoint;
         if (!double.TryParse(value, style, CultureInfo.InvariantCulture, out double number)) return false;

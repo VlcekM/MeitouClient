@@ -16498,3 +16498,12 @@ msgstr "Ваш персонаж призупинений, поки будуєт�
 
 msgid "Gizmo axis"
 msgstr "Вісь маніпулятора"
+
+msgid "The cats an outpost pays each day at tiers 0, 1, 2 and 3: four whole numbers separated by commas (0: none)."
+msgstr "Скільки котів форпост сплачує щодня на рівнях 0, 1, 2 і 3: чотири цілі числа через кому (0: нічого)."
+
+msgid "Offline upkeep"
+msgstr "Утримання не в мережі"
+
+msgid "A clan with no player online pays the daily upkeep of its houses and outposts too."
+msgstr "Клан без жодного гравця в мережі теж сплачує щоденне утримання будинків і форпостів."

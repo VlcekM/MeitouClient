@@ -16494,3 +16494,12 @@ msgstr "내비메시를 생성하는 동안 캐릭터가 대기 상태입니다.
 
 msgid "Gizmo axis"
 msgstr "기즈모 축"
+
+msgid "The cats an outpost pays each day at tiers 0, 1, 2 and 3: four whole numbers separated by commas (0: none)."
+msgstr "전초기지가 0, 1, 2, 3등급에서 매일 내는 캣입니다. 정수 4개를 쉼표로 구분하세요(0: 없음)."
+
+msgid "Offline upkeep"
+msgstr "오프라인 유지비"
+
+msgid "A clan with no player online pays the daily upkeep of its houses and outposts too."
+msgstr "접속한 플레이어가 없는 클랜도 집과 전초기지의 일일 유지비를 냅니다."

@@ -16494,3 +16494,12 @@ msgstr "ナビメッシュを構築しているため、キャラクターは一
 
 msgid "Gizmo axis"
 msgstr "ギズモ軸"
+
+msgid "The cats an outpost pays each day at tiers 0, 1, 2 and 3: four whole numbers separated by commas (0: none)."
+msgstr "拠点がティア0、1、2、3で毎日支払うキャットです。整数4つを半角カンマで区切って入力します（0：なし）。"
+
+msgid "Offline upkeep"
+msgstr "オフライン中の維持費"
+
+msgid "A clan with no player online pays the daily upkeep of its houses and outposts too."
+msgstr "オンラインのプレイヤーがいないクランも、家と拠点の毎日の維持費を支払います。"

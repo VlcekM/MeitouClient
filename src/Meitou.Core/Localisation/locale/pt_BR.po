@@ -16909,3 +16909,12 @@ msgstr "Seu personagem está inativo enquanto a navmesh está sendo gerada. Agua
 
 msgid "Gizmo axis"
 msgstr "Eixo do gizmo"
+
+msgid "The cats an outpost pays each day at tiers 0, 1, 2 and 3: four whole numbers separated by commas (0: none)."
+msgstr "Os cats que um posto paga por dia nos níveis 0, 1, 2 e 3: quatro números inteiros separados por vírgulas (0: nenhum)."
+
+msgid "Offline upkeep"
+msgstr "Manutenção offline"
+
+msgid "A clan with no player online pays the daily upkeep of its houses and outposts too."
+msgstr "Um clã sem jogadores online também paga a manutenção diária de suas casas e postos."
