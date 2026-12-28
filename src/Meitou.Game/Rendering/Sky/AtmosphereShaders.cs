@@ -667,6 +667,7 @@ static class AtmosphereShaders
         {{EnvBrdfFunction}}
         float atmoMetalness = 0.0;   // the surface's metalness (a worn item's colour map blue, CharacterShaders), set before kenshiLight / stageLight; 0 dielectric
         float atmoMetalDiffuse = 0.0;   // how much of a metal's diffuse is kept (Meitou's estimated metal, kenshiLight)
+        float atmoAo = 1.0;   // baked ambient occlusion from a PBR mask's alpha channel (1.0 for vanilla materials; active only under OBJ_PBR_MASKS / CHAR_PBR_MASKS)
         vec3 atmoSurfaceNormal = vec3(0.0);   // the surface's own normal under its normal map (terrain, objects), set before kenshiLight; zero: none
         // The normal the indirect light (the sky's ambient, the probes and the radiance cache) takes where it is not n; zero: n. The ground's contact
         // heap
@@ -709,6 +710,10 @@ static class AtmosphereShaders
                 vec4 r = textureLod(uAtmoSpecular, dominant, (1.0 - gloss) * 7.0);
                 envSpecular = kenshiEnvBrdf(gloss, nv, specColour) * r.rgb * r.a * 10.0;
             }
+            #if defined(OBJ_PBR_MASKS) || defined(CHAR_PBR_MASKS)
+            envDiffuse *= atmoAo;
+            envSpecular *= atmoAo;
+            #endif
             vec3 lit = (albedo * (sunDiffuse + envDiffuse) + (sunSpecular + envSpecular) * specKeep) * 0.5;
             return hdr ? lit : clamp(lit, 0.0, 1.0);
         }
@@ -935,7 +940,11 @@ static class AtmosphereShaders
             if (useGi ? (giFlags & 3) != 0 : (giFlags & 2) != 0 || lampSurface)
             {
                 uvec2 o = uvec2((giOct(nInd) * 0.5 + 0.5) * 65535.0 + 0.5);
+                #ifdef OBJ_PBR_MASKS
+                uvec3 c = uvec3(sqrt(clamp(albedo * atmoAo, 0.0, 1.0)) * 255.0 + 0.5);
+                #else
                 uvec3 c = uvec3(sqrt(clamp(albedo, 0.0, 1.0)) * 255.0 + 0.5);
+                #endif
                 uint stored = c.b | (useGi || lampSurface ? 256u : 0u) | (giInterior ? 512u : 0u);
                 bool glossStored = (giFlags & 18) != 0;   // for the reflections and the traced lamps' highlights
                 if (glossStored) stored |= (uint(gloss * 62.0 + 0.5) + 1u) << 10;
@@ -978,6 +987,16 @@ static class AtmosphereShaders
                 envDiffuse = resolved;
             }
             #endif
+            #if defined(OBJ_PBR_MASKS) || defined(CHAR_PBR_MASKS)
+            envDiffuse *= atmoAo;
+            #ifdef GI_IN_SHADER
+            specularOcclusion *= atmoAo;
+            #else
+            // When SSR runs (GI_BITS & 2), SsrShaders.Apply subtracts 1.0 * sky assuming un-attenuated sky in the base pass; multiplying here
+            // would double-subtract into negative specular in occluded crevices.
+            if ((GI_BITS & 2) == 0) specularOcclusion *= atmoAo;
+            #endif
+            #endif
             // A code mod's post pass reads the surfaces' normals (uGiParams.z bit 32, docs/modding.md "Post passes"): a fragment that stored none
             // above (no resolve, no reflections, or one that reads the probes itself) stores its own, and nothing else.
             if ((GI_BITS & 32) != 0 && giAlbedoOut.xy == uvec2(0u)) giAlbedoOut.xy = uvec2((giOct(n) * 0.5 + 0.5) * 65535.0 + 0.5);
@@ -987,6 +1006,22 @@ static class AtmosphereShaders
                 float nv = clamp(dot(v, n), 0.0, 1.0);
                 vec3 dominant = mix(n, reflect(-v, n), gloss * (sqrt(gloss) + roughness));
                 envSpecular = kenshiEnvBrdf(gloss, nv, specColour) * atmoSkyReflection(dominant, gloss, am.rgb, env, atmoPuddle, world) * specularOcclusion;
+                #if (defined(CHAR_PBR_MASKS) || defined(OBJ_PBR_MASKS)) && !defined(LIGHTING_NO_PROBES)
+                if (useGi && atmoMetalness > 0.0
+                #ifndef GI_IN_SHADER
+                    && (GI_BITS & 2) == 0
+                #endif
+                )
+                {
+                    float roughMetal = atmoMetalness * (1.0 - smoothstep(0.25, 0.65, gloss));
+                    vec3 giIrr = envDiffuse;
+                    #ifndef GI_IN_SHADER
+                    if ((GI_BITS & 1) != 0) giIrr *= specularOcclusion;
+                    #endif
+                    vec3 giSpec = kenshiEnvBrdf(gloss, nv, specColour) * (giIrr / max(fresnelDiffuse, 0.04));
+                    envSpecular = mix(envSpecular, max(envSpecular, giSpec), roughMetal);
+                }
+                #endif
             }
             float glossTaken = dot(envSpecular, vec3(0.2126, 0.7152, 0.0722));
             #if defined(GI_IN_SHADER) && !defined(LIGHTING_NO_PROBES)
@@ -1021,9 +1056,14 @@ static class AtmosphereShaders
                 lampModel = vec4(0.0);
                 if (max(lampDiffuse.r, max(lampDiffuse.g, lampDiffuse.b)) > 0.0 || max(lampSpecular.r, max(lampSpecular.g, lampSpecular.b)) > 0.0)
                 {
-                    vec3 lampAlbedo = linear ? lightDecode(albedo) : albedo;
+                    #if defined(OBJ_PBR_MASKS) && !defined(GI_IN_SHADER)
+                    vec3 lampBase = albedo * atmoAo;
+                    #else
+                    vec3 lampBase = albedo;
+                    #endif
+                    vec3 lampAlbedo = linear ? lightDecode(lampBase) : lampBase;
                     if (linear) lampLinear = lampAlbedo * lampDiffuse + lampSpecular;
-                    else { lit += albedo * lampDiffuse + lampSpecular; }
+                    else { lit += lampBase * lampDiffuse + lampSpecular; }
                     lampDiffuseOut = dot(lampAlbedo * lampDiffuse, vec3(1.0 / 3.0));   // the channels' mean, not the luminance: LampShadowShaders.Apply
                     lampSpecularOut = dot(lampSpecular, vec3(0.2126, 0.7152, 0.0722));
                 }

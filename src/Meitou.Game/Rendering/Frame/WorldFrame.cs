@@ -55,6 +55,7 @@ static partial class WorldFrame
         if (o.Town is not null || !o.NoTextures || !o.NoObjects)
         {
             db = preloaded ?? loadData?.Invoke() ?? GameDatabase.Load(LoadOrder.FromInstall(install));
+            PbrMaterialMode.Configure(install, db);
             Console.WriteLine($"game data {db.Records.Count} records ({watch.ElapsedMilliseconds} ms)");
             LogIssues("game data", db.Issues);
             Title.DataLoadErrors.Log(db, install);

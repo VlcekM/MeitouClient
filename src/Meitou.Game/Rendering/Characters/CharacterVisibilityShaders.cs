@@ -105,7 +105,9 @@ static partial class CharacterVisibilityShaders
         string functions = body[..mainAt], main = body[mainAt..];
         string lightingCode = ResolveLighting(CharacterSurface.Lighting());
 
-        string text = "#version 450\n#define CHAR_WORLD_ONLY\n" + ByAddress + NativeShaders.Prelude(PushMembers) + "#define LAMP_SKIN\n"
+        string text = "#version 450\n#define CHAR_WORLD_ONLY\n"
+            + (PbrMaterialMode.AnyCharacterPbr ? "#define CHAR_PBR_MASKS\n" : "")
+            + ByAddress + NativeShaders.Prelude(PushMembers) + "#define LAMP_SKIN\n"
             + Globals(varyings) + CharacterSurface.Prototypes + lightingCode + CharacterShaders.Structs + CharacterShaders.Lookup + ResolveLookup
             + ResolveMacros + functions
             + "#define PROBING false\n" + main.Replace("void main()", "void vbShade()", StringComparison.Ordinal)

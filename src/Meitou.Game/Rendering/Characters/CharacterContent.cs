@@ -257,6 +257,11 @@ internal sealed class PartMaterial
     /// </summary>
     public bool[] VestExempt = new bool[3];
     /// <summary>
+    /// Per vest layer: resolved PBR channel packing (<see cref="Frame.PbrLayout"/>), independent of the wearer's race so vanilla vests on PBR
+    /// races keep vanilla channels.
+    /// </summary>
+    public Frame.PbrLayout[] VestPbr = new Frame.PbrLayout[3];
+    /// <summary>
     /// The body's colours: the shirt colour for vest colour masks (white without one), the shirt colour when <see cref="ItemColours.ColouriseAll"/>
     /// applies to this character, the skin tone and the hair colour.
     /// </summary>
@@ -275,6 +280,18 @@ internal sealed class PartMaterial
     /// A hair card's cut-out threshold, 0 to 1 (the attachment's <c>alpha rejection</c> / 255); 0 for the others.
     /// </summary>
     public float AlphaThreshold;
+    /// <summary>
+    /// PBR channel packing (<see cref="Frame.PbrLayout"/>) for this part (0 vanilla, 1 ORM, 2 MEWA, 3 RMA).
+    /// </summary>
+    public Frame.PbrLayout PbrLayout;
+    /// <summary>
+    /// Explicit OpenGL green-up normal flip requested by manifest or FCS field.
+    /// </summary>
+    public bool OpenGlNormals;
+    /// <summary>
+    /// Emissive intensity multiplier when PBR emissive is active (default <see cref="Frame.PbrMaterialMode.DefaultRgbEmissiveMult"/>).
+    /// </summary>
+    public float EmissiveMult = Frame.PbrMaterialMode.DefaultRgbEmissiveMult;
     /// <summary>
     /// Hair's attachment <c>specular</c>, or an item's gloss multiplier (an icon's material <c>specular mult</c>); 1 for the others.
     /// </summary>
@@ -2985,6 +3002,7 @@ internal sealed class CharacterContent : IDisposable
         string headChannelField = c.Female ? "head channel female" : "head channel";
         string headTextureField = c.Female ? "head texture female" : "head texture";
 
+        var pbr = Frame.PbrMaterialMode.Resolve(c.Race);
         var m = new PartMaterial
         {
             Shading = CharacterShaders.ShadeBody,
@@ -3004,6 +3022,9 @@ internal sealed class CharacterContent : IDisposable
             SkinDefault = CharacterRenderer.SkinByDefault(c.Race),
             Race = c.Race.StringId,
             Tints = c.Tints,
+            PbrLayout = pbr.Layout,
+            OpenGlNormals = pbr.Normals == Frame.NormalSpace.OpenGl,
+            EmissiveMult = pbr.EmissiveMult,
         };
 
         if (c.BodyTexture is null) WarnUntextured(c);
@@ -3011,10 +3032,12 @@ internal sealed class CharacterContent : IDisposable
         // Animal meshes put the mirrored half of the body at u 1..2 (goat, bull, beak thing: Observed, the meshes' texture coordinates), so their
         // textures repeat; a person's body texture has the transparent border (the head sits beside it at v -1..0). That Kenshi repeats them is an
         // engine reading (the animal material was not read).
-        m.Tex[CharacterShaders.SlotDiffuse] = Texture(c.BodyTexture, c.Animal is null);
-        m.Tex[CharacterShaders.SlotNormal] = Texture(c.BodyNormal, c.Animal is null);
+        bool bodyBorder = c.Animal is null;
+        string? headDiffuse = Tex(c.Head, "texture map");
+        m.Tex[CharacterShaders.SlotDiffuse] = Texture(c.BodyTexture, bodyBorder);
+        m.Tex[CharacterShaders.SlotNormal] = Texture(c.BodyNormal, bodyBorder);
         m.Tex[CharacterShaders.SlotBodyMask] = Texture(c.BodyMask, true);
-        m.Tex[CharacterShaders.SlotHeadDiffuse] = Texture(Tex(c.Head, "texture map"), true);
+        m.Tex[CharacterShaders.SlotHeadDiffuse] = Texture(headDiffuse, true);
         m.Tex[CharacterShaders.SlotHeadNormal] = Texture(Tex(c.Head, "normal map"), true);
         m.Tex[CharacterShaders.SlotHeadMask] = Texture(Tex(c.Head, "mask map"), true);
         m.Tex[CharacterShaders.SlotHairOverlay] = Texture(Tex(effectiveHair, headTextureField), true);
@@ -3028,9 +3051,11 @@ internal sealed class CharacterContent : IDisposable
             m.VestCount = i + 1;
             m.VestColoured[i] = layer.ColourMap is not null && layer.Colour is not null;
             m.VestExempt[i] = !layer.ForceDye && ItemColours.HasDontColorise(layer.Record);
+            m.VestPbr[i] = Frame.PbrMaterialMode.Resolve(layer.Record).Layout;
             m.Sheen[i] = ClothSheen(layer.Record);
         }
-        m.Swizzled = true;
+        ApplyBodySidecarPbr(m, c.BodyTexture, headDiffuse, bodyBorder, pbr.ExplicitVanilla);
+        m.Swizzled = m.PbrLayout == Frame.PbrLayout.None;
 
         // A robot body's metal share (the character's Metal shine, LookMetalShine) in the sheen's free w: a body has no plate of its own.
         if (m.Mechanical) m.Sheen.W = LookMetalShine.Share(c.Body?.Record);
@@ -3204,20 +3229,32 @@ internal sealed class CharacterContent : IDisposable
         // A weapon of a generated loadout: its manufacturer's model.
         if (part.Material is { Type: FcsRecordType.MaterialSpecsWeapon } model && Tex(model, "texture map") is { } modelTexture)
         {
+            var pbr = ResolveItemPbr(model, item);
             m.Description = $"MATERIAL_SPECS_WEAPON '{model.Name}' (loadout model)";
+            m.PbrLayout = pbr.Layout;
+            m.OpenGlNormals = pbr.Normals == Frame.NormalSpace.OpenGl;
+            m.EmissiveMult = pbr.EmissiveMult;
+            if (pbr.IsPbr) m.GlossMult = model.GetFloat("specular mult", 1f);
             m.Tex[CharacterShaders.SlotDiffuse] = Texture(modelTexture, false);
             m.Tex[CharacterShaders.SlotNormal] = Texture(Tex(model, "normal map"), false);
             SetMetalMap(m, Tex(model, "metalness map"));
+            ApplyItemSidecarPbr(m, modelTexture, pbr.ExplicitVanilla, model.GetFloat("specular mult", 1f));
             return m;
         }
 
         // Weapons and anything else: the resolver (weapon models of the manufacturers, own textures, script material).
         var candidate = loaded.FirstMaterialName is null ? null : _resolver.Candidates(path,
             new OgreSubMesh { MaterialName = loaded.FirstMaterialName }).FirstOrDefault();
+        var itemPbr = Frame.PbrMaterialMode.Resolve(item);
         m.Description = candidate?.Description ?? "untextured";
+        m.PbrLayout = candidate is { IsPbr: true } ? candidate.PbrLayout : itemPbr.Layout;
+        m.OpenGlNormals = candidate?.OpenGlNormals ?? (itemPbr.Normals == Frame.NormalSpace.OpenGl);
+        m.EmissiveMult = candidate is { IsPbr: true } ? candidate.EmissiveMult : itemPbr.EmissiveMult;
+        if (m.PbrLayout != Frame.PbrLayout.None && candidate is not null) m.GlossMult = candidate.SpecularMult;
         m.Tex[CharacterShaders.SlotDiffuse] = Texture(candidate?.Diffuse, false);
         m.Tex[CharacterShaders.SlotNormal] = Texture(candidate?.Normal, false);
         SetMetalMap(m, candidate?.Metal);
+        ApplyItemSidecarPbr(m, candidate?.Diffuse, candidate?.ExplicitVanilla ?? itemPbr.ExplicitVanilla, candidate?.SpecularMult ?? 1f);
         m.DoubleSided = candidate?.DoubleSided ?? false;
         return m;
     }
@@ -3279,19 +3316,41 @@ internal sealed class CharacterContent : IDisposable
     PartMaterial SpecMaterial(PartMaterial m, CharacterPart part, GameRecord item, GameRecord spec, bool worn)
     {
         var dye = part.Colour;
-        bool dyed = dye is not null && Tex(spec, "color map") is not null;
+        var pbr = ResolveItemPbr(spec, item);
+        string? diffuse = Tex(spec, "texture map");
+        string? colourMap = Tex(spec, "color map");
+        bool dyed = dye is not null && colourMap is not null;
         m.Description = $"{spec.Type} '{spec.Name}'" + (dyed ? $", dye '{dye!.Name}'" : "");
-        m.Tex[CharacterShaders.SlotDiffuse] = Texture(Tex(spec, "texture map"), false);
+        m.PbrLayout = pbr.Layout;
+        m.OpenGlNormals = pbr.Normals == Frame.NormalSpace.OpenGl;
+        m.EmissiveMult = pbr.EmissiveMult;
+        m.Tex[CharacterShaders.SlotDiffuse] = Texture(diffuse, false);
         m.Tex[CharacterShaders.SlotNormal] = Texture(Tex(spec, "normal map"), false);
         if (dyed)
         {
             // Paint factors (the colours' alpha): the item's record, not the material; 0 when unset (docs/characters.md "Clothing colours").
-            m.Tex[CharacterShaders.SlotColourMap] = Texture(Tex(spec, "color map"), false);
+            m.Tex[CharacterShaders.SlotColourMap] = Texture(colourMap, false);
             m.Dyed = true;
             m.DyeExempt = part.DyeEnabled != true && ItemColours.HasDontColorise(item);
             m.Colour1 = new Vector4(CharacterAppearance.Rgb(dye!.GetInt("color 1")), item.GetFloat("paint factor 1"));
             m.Colour2 = new Vector4(CharacterAppearance.Rgb(dye.GetInt("color 2")), item.GetFloat("paint factor 2"));
+            // MEWA packs metallic/emissive/AO into the same color map slot: keep MetalMap true so DyeExempt only suppresses dye tinting.
+            if (pbr.Layout == Frame.PbrLayout.Mewa) m.MetalMap = true;
         }
+        else if (pbr.Layout == Frame.PbrLayout.Mewa)
+        {
+            // MEWA armour binds its mask texture (color map or metalness map) even when undyed so metalness, emissive and AO still apply.
+            SetMetalMap(m, colourMap ?? Tex(spec, "metalness map"));
+        }
+        else if (pbr.Layout is Frame.PbrLayout.Orm or Frame.PbrLayout.Rma)
+        {
+            // Mode B ORM/RMA reads metalness map if set (never hijacking color map, leaving faction dyeing untouched); else sidecar fills SlotOrm.
+            SetMetalMap(m, Tex(spec, "metalness map"));
+        }
+
+        float specMult = spec.GetFloat("specular mult", 1f);
+        if (pbr.IsPbr) m.GlossMult = specMult;
+        ApplyItemSidecarPbr(m, diffuse, pbr.ExplicitVanilla, specMult);
 
         bool emissive = spec.Type == FcsRecordType.MaterialSpec && spec.GetInt("material type") == 4;
         m.Emissive = emissive;
@@ -3299,6 +3358,74 @@ internal sealed class CharacterContent : IDisposable
         m.DoubleSided = spec.GetInt("material type") == 2;
         SetOpacityMap(m, spec);
         return m;
+    }
+
+    /// <summary>
+    /// Resolves PBR configuration from <paramref name="spec"/> first, falling back to <paramref name="item"/> when the spec has no explicit
+    /// override.
+    /// </summary>
+    static Frame.PbrMaterialSpec ResolveItemPbr(GameRecord spec, GameRecord item)
+    {
+        var s = Frame.PbrMaterialMode.Resolve(spec);
+        return s.IsPbr || s.ExplicitVanilla ? s : Frame.PbrMaterialMode.Resolve(item);
+    }
+
+    /// <summary>
+    /// Binds auto-detected <c>*_orm</c> and <c>*_emissive</c> sidecars onto an item/icon <see cref="PartMaterial"/> without touching
+    /// <see cref="CharacterShaders.SlotColourMap"/> (so vanilla faction dyeing stays intact).
+    /// </summary>
+    void ApplyItemSidecarPbr(PartMaterial m, string? diffuse, bool explicitVanilla, float specMult)
+    {
+        if (explicitVanilla || diffuse is null || !Frame.PbrMaterialMode.AnyCharacterPbr) return;
+
+        if (m.PbrLayout == Frame.PbrLayout.None)
+        {
+            string? orm = _assets.FindSidecar(diffuse, "_orm");
+            if (orm is null) return;
+
+            m.PbrLayout = Frame.PbrLayout.Orm;
+            m.EmissiveMult = Frame.PbrMaterialMode.DefaultRgbEmissiveMult;
+            m.GlossMult = specMult;
+            m.Tex[CharacterShaders.SlotOrm] = Texture(orm, false);
+            if (_assets.FindSidecar(diffuse, "_emissive") is { } em)
+                m.Tex[CharacterShaders.SlotEmissive] = Texture(em, false);
+            return;
+        }
+
+        if (m.PbrLayout is Frame.PbrLayout.Orm or Frame.PbrLayout.Rma)
+        {
+            if (m.Tex[CharacterShaders.SlotOrm] is null && _assets.FindSidecar(diffuse, "_orm") is { } orm)
+                m.Tex[CharacterShaders.SlotOrm] = Texture(orm, false);
+            if (m.Tex[CharacterShaders.SlotEmissive] is null && _assets.FindSidecar(diffuse, "_emissive") is { } em)
+                m.Tex[CharacterShaders.SlotEmissive] = Texture(em, false);
+        }
+    }
+
+    /// <summary>
+    /// Binds auto-detected <c>*_orm</c> and <c>*_emissive</c> sidecars onto a character body and head (separate slots so the head's
+    /// <c>v ∈ [-1, 0]</c> UVs never sample the body's border-clamped map).
+    /// </summary>
+    void ApplyBodySidecarPbr(PartMaterial m, string? bodyDiffuse, string? headDiffuse, bool bodyBorder, bool explicitVanilla)
+    {
+        if (explicitVanilla || !Frame.PbrMaterialMode.AnyCharacterPbr) return;
+
+        string? bodyOrm = bodyDiffuse is null ? null : _assets.FindSidecar(bodyDiffuse, "_orm");
+        string? headOrm = headDiffuse is null ? null : _assets.FindSidecar(headDiffuse, "_orm");
+        if (m.PbrLayout == Frame.PbrLayout.None)
+        {
+            if (bodyOrm is null && headOrm is null) return;
+            m.PbrLayout = Frame.PbrLayout.Orm;
+            m.EmissiveMult = Frame.PbrMaterialMode.DefaultRgbEmissiveMult;
+        }
+
+        if (m.PbrLayout is not (Frame.PbrLayout.Orm or Frame.PbrLayout.Rma)) return;
+
+        if (bodyOrm is not null) m.Tex[CharacterShaders.SlotOrm] = Texture(bodyOrm, bodyBorder);
+        if (bodyDiffuse is not null && _assets.FindSidecar(bodyDiffuse, "_emissive") is { } bodyEm)
+            m.Tex[CharacterShaders.SlotEmissive] = Texture(bodyEm, bodyBorder);
+        if (headOrm is not null) m.Tex[CharacterShaders.SlotHeadOrm] = Texture(headOrm, true);
+        if (headDiffuse is not null && _assets.FindSidecar(headDiffuse, "_emissive") is { } headEm)
+            m.Tex[CharacterShaders.SlotHeadEmissive] = Texture(headEm, true);
     }
 
     /// <summary>
@@ -3363,31 +3490,55 @@ internal sealed class CharacterContent : IDisposable
         var m = new PartMaterial { Shading = CharacterShaders.ShadeItem, VertexColoured = loaded.Gpu.Parts[0].HasColours };
         if (spec is not null)
         {
+            var pbr = ResolveItemPbr(spec, item);
+            string? diffuse = Tex(spec, "texture map");
+            string? colourMap = Tex(spec, "color map");
             m.Description = $"icon {spec.Type} '{spec.Name}'";
-            m.GlossMult = spec.GetFloat("specular mult", 1);
-            m.Tex[CharacterShaders.SlotDiffuse] = Texture(Tex(spec, "texture map"), false);
+            m.PbrLayout = pbr.Layout;
+            m.OpenGlNormals = pbr.Normals == Frame.NormalSpace.OpenGl;
+            m.EmissiveMult = pbr.EmissiveMult;
+            float specMult = spec.GetFloat("specular mult", 1);
+            m.GlossMult = specMult;
+            m.Tex[CharacterShaders.SlotDiffuse] = Texture(diffuse, false);
             m.Tex[CharacterShaders.SlotNormal] = Texture(Tex(spec, "normal map"), false);
             m.ClipOnNormalAlpha = Tex(spec, "normal map") is not null;
             m.DoubleSided = spec.GetInt("material type") == 2;
             SetOpacityMap(m, spec);
-            if (dye is { Type: FcsRecordType.ColorData } && Tex(spec, "color map") is not null)
+            if (dye is { Type: FcsRecordType.ColorData } && colourMap is not null)
             {
                 m.Description += $", dye '{dye.Name}'";
-                m.Tex[CharacterShaders.SlotColourMap] = Texture(Tex(spec, "color map"), false);
+                m.Tex[CharacterShaders.SlotColourMap] = Texture(colourMap, false);
                 m.Dyed = true;
+                if (pbr.Layout == Frame.PbrLayout.Mewa) m.MetalMap = true;
 
                 // The icon's dye has no paint factor: the game's colour alpha is the COLOR_DATA's top byte, 0 in every record.
                 m.Colour1 = new Vector4(CharacterAppearance.Rgb(dye.GetInt("color 1")), 0);
                 m.Colour2 = new Vector4(CharacterAppearance.Rgb(dye.GetInt("color 2")), 0);
             }
+            else if (pbr.Layout == Frame.PbrLayout.Mewa)
+            {
+                SetMetalMap(m, colourMap ?? Tex(spec, "metalness map"));
+            }
+            else if (pbr.Layout is Frame.PbrLayout.Orm or Frame.PbrLayout.Rma)
+            {
+                SetMetalMap(m, Tex(spec, "metalness map"));
+            }
+
+            ApplyItemSidecarPbr(m, diffuse, pbr.ExplicitVanilla, specMult);
         }
         else
         {
             var candidate = loaded.FirstMaterialName is null ? null : _resolver.Candidates(path,
                 new OgreSubMesh { MaterialName = loaded.FirstMaterialName }).FirstOrDefault();
+            var itemPbr = Frame.PbrMaterialMode.Resolve(item);
             m.Description = candidate?.Description ?? "untextured";
+            m.PbrLayout = candidate is { IsPbr: true } ? candidate.PbrLayout : itemPbr.Layout;
+            m.OpenGlNormals = candidate?.OpenGlNormals ?? (itemPbr.Normals == Frame.NormalSpace.OpenGl);
+            m.EmissiveMult = candidate is { IsPbr: true } ? candidate.EmissiveMult : itemPbr.EmissiveMult;
+            if (m.PbrLayout != Frame.PbrLayout.None && candidate?.Metal is not null) SetMetalMap(m, candidate.Metal);
             m.Tex[CharacterShaders.SlotDiffuse] = Texture(candidate?.Diffuse, false);
             m.Tex[CharacterShaders.SlotNormal] = Texture(candidate?.Normal, false);
+            ApplyItemSidecarPbr(m, candidate?.Diffuse, candidate?.ExplicitVanilla ?? itemPbr.ExplicitVanilla, candidate?.SpecularMult ?? 1f);
             m.ClipOnNormalAlpha = candidate?.Normal is not null;
             m.DoubleSided = candidate?.DoubleSided ?? false;
         }

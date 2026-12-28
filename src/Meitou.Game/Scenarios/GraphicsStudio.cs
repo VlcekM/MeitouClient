@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Numerics;
 using Meitou.Data;
 using Meitou.Data.Fcs;
+using Meitou.Data.Ogre;
 using Meitou.Data.World;
 using Meitou.Game.Host;
 using Meitou.Game.Rendering.Frame;
@@ -10,10 +11,10 @@ using Meitou.Game.Rendering.Objects;
 namespace Meitou.Game.Scenarios;
 
 /// <summary>
-/// Isolated graphics and GI test studio (<c>--graphics-studio [cornell|dynamic|stress]</c>): builds real Cornell Box rooms (thick matte red, green
-/// and white slabs, emissive ceiling panels and real indoor ceiling lamps) over the engine's live Vulkan/Metal pipeline so DDGI room probes, hybrid
-/// GI color bleeding, traced lamp shadows, dynamic moving lights/occluders and SSR/ray-traced reflections can be tested interactively or via headless
-/// <c>--screenshot</c>.
+/// Isolated graphics, GI and PBR test studio (<c>--graphics-studio [cornell|pbr|asset|dynamic|stress]</c>): builds real Cornell Box rooms (thick
+/// matte red, green and white slabs, emissive ceiling panels and real indoor ceiling lamps) over the engine's live Vulkan/Metal pipeline so DDGI
+/// room probes, hybrid GI color bleeding, traced lamp shadows, dynamic moving lights/occluders, SSR/ray-traced reflections and opt-in 4-channel PBR
+/// masks can be tested interactively or via headless <c>--screenshot</c>.
 /// </summary>
 static class GraphicsStudio
 {
@@ -178,10 +179,21 @@ static class GraphicsStudio
         {
             BuildCornellRoom(placed, transforms, materials, synthetic, baseY, includeLightPanel: mode != "dynamic");
 
-            if (mode == "dynamic")
-                BuildDynamicShowcase(placed, transforms, materials, synthetic, baseY);
-            else
-                BuildCornellBoxes(placed, transforms, materials, synthetic, baseY);
+            switch (mode)
+            {
+                case "pbr":
+                    BuildPbrSpheres(placed, transforms, materials, tex, synthetic, baseY);
+                    break;
+                case "asset":
+                    BuildAssetShowcase(host.GameOptions, host.Assets, placed, transforms, materials, synthetic, baseY);
+                    break;
+                case "dynamic":
+                    BuildDynamicShowcase(placed, transforms, materials, synthetic, baseY);
+                    break;
+                default:
+                    BuildCornellBoxes(placed, transforms, materials, synthetic, baseY);
+                    break;
+            }
         }
 
         // Register the Cornell Box (or multi-room stress grid) as a real indoor volume so DDGI RoomGrid and traced indoor lamp shadows run
@@ -200,9 +212,18 @@ static class GraphicsStudio
         var lights = new List<WorldLight>();
         if (mode != "stress")
         {
-            lights.Add(new WorldLight(new Vector3(0, baseY + CeilingLampY, 0), new Vector3(1.0f, 0.97f, 0.92f), 1.55f, 260f,
+            lights.Add(new WorldLight(new Vector3(0, baseY + CeilingLampY, 0), new Vector3(1.0f, 0.97f, 0.92f), mode == "asset" ? 1.45f : 1.55f, 260f,
                 WorldLightType.Spot, -Vector3.UnitY, ceilingInner, ceilingOuter, 1, WorldLightEffect.None, WorldLightRule.WhenBuildingOn, true, 0,
                 $"{Key}:ceiling-lamp", Key, $"{Key}/light-panel"));
+        }
+        if (mode == "asset")
+        {
+            lights.Add(new WorldLight(new Vector3(-24f, baseY + 58f, Half - 6f), new Vector3(1.0f, 0.96f, 0.90f), 1.15f, 240f,
+                WorldLightType.Point, -Vector3.UnitZ, 0, 0, 1, WorldLightEffect.None, WorldLightRule.WhenBuildingOn, true, 0,
+                $"{Key}:front-key", Key, $"{Key}/light-panel"));
+            lights.Add(new WorldLight(new Vector3(26f, baseY + 42f, Half - 8f), new Vector3(0.86f, 0.92f, 1.0f), 0.65f, 220f,
+                WorldLightType.Point, -Vector3.UnitZ, 0, 0, 1, WorldLightEffect.None, WorldLightRule.WhenBuildingOn, true, 0,
+                $"{Key}:front-fill", Key, $"{Key}/light-panel"));
         }
 
         host.ActiveLamps?.SetRuntime(Key, lights);
@@ -316,6 +337,12 @@ static class GraphicsStudio
         tex.RegisterSolid($"{Key}/white", 220, 220, 220, 12);
         tex.RegisterSolid($"{Key}/emitter-albedo", 255, 252, 244, 12);
         tex.RegisterSolid($"{Key}/emitter-normal", 128, 128, 255, 0);
+        tex.RegisterSolid($"{Key}/pbr-ao-dark-mask", 0, 0, 0, 48);
+        tex.RegisterSolid($"{Key}/pbr-orm-ao-dark", 48, 243, 0, 255);
+        tex.RegisterSolid($"{Key}/pbr-orm-charcoal", 28, 30, 34, 255);
+        tex.RegisterSolid($"{Key}/pbr-orm-matte", 255, 220, 0, 255);
+        tex.RegisterSolid($"{Key}/pbr-rgb-emissive", 255, 118, 24, 255);
+        tex.RegisterSolid($"{Key}/pbr-emissive-mask", 0, 140, 0, 255);
         tex.RegisterSolid($"{Key}/pedestal", 92, 92, 96, 36);
         tex.RegisterSolid($"{Key}/cyan", 20, 215, 240, 12);
         tex.RegisterSolid($"{Key}/orange", 238, 122, 24, 12);
@@ -730,6 +757,186 @@ static class GraphicsStudio
                 WorldLightType.Point, -Vector3.UnitY, 0, 0, 1, WorldLightEffect.None, WorldLightRule.WhenBuildingOn, true, 0,
                 $"{Key}:moving-lamp", Key, $"{Key}/moving-lamp-orb"),
         ];
+    }
+
+    /// <summary>
+    /// Places a 5×2 standard ORM PBR calibration sphere grid (dielectric vs metal across roughness 0.95..0.04 with opaque diffuse alpha) plus
+    /// coexisting ORM AO, ORM + RGB emissive, and MEWA emissive reference blocks inside the Cornell Box.
+    /// </summary>
+    static void BuildPbrSpheres(List<PlacedMesh> placed, List<Matrix4x4> transforms, Dictionary<string, SurfaceMaterial> materials,
+        WorldTextureCache tex, GameRecord synthetic, float baseY)
+    {
+        float[] glossSteps = [0.05f, 0.28f, 0.52f, 0.76f, 0.96f];
+        const float radius = 6.2f;
+        tex.RegisterSolid($"{Key}/pbr-orm-albedo-dielectric", 212, 212, 212, 255);
+        tex.RegisterSolid($"{Key}/pbr-orm-albedo-metal", 224, 214, 198, 255);
+        for (int row = 0; row < 2; row++)
+        {
+            bool metal = row == 1;
+            float y = baseY + (metal ? 32f : 60f);
+            byte metalByte = metal ? (byte)255 : (byte)0;
+            string diffName = metal ? $"{Key}/pbr-orm-albedo-metal" : $"{Key}/pbr-orm-albedo-dielectric";
+
+            for (int col = 0; col < glossSteps.Length; col++)
+            {
+                float x = (col - 2) * 16.5f;
+                byte roughByte = (byte)Math.Clamp((int)MathF.Round((1f - glossSteps[col]) * 255f), 0, 255);
+                string ormName = $"{Key}/pbr-orm-r{row}-c{col}";
+                tex.RegisterSolid(ormName, 255, roughByte, metalByte, 255);
+
+                var mat = new SurfaceMaterial
+                {
+                    Description = $"ORM Sphere {(metal ? "Metal" : "Dielectric")} r={1f - glossSteps[col]:0.00}",
+                    Diffuse = diffName,
+                    Metal = ormName,
+                    PbrLayout = PbrLayout.Orm,
+                    SpecularMult = 1f,
+                };
+                AddPart(placed, transforms, materials, synthetic, $"{Key}/sphere", $"{Key}/sphere-r{row}-c{col}",
+                    Matrix4x4.CreateScale(radius) * Matrix4x4.CreateTranslation(x, y, -4f), mat);
+            }
+        }
+
+        // Floor reference blocks: AO 1.0 baseline, ORM + separate RGB emissive (orange glow on charcoal), MEWA emissive (G=0.55 cyan), ORM AO 0.19.
+        AddBox(placed, transforms, materials, synthetic, $"{Key}/ao-full",
+            new Vector3(-30f, baseY + 6f, 18f), new Vector3(11f, 11f, 11f), 14f * MathF.PI / 180f,
+            MatteMaterial("AO 1.0", $"{Key}/white"));
+        AddBox(placed, transforms, materials, synthetic, $"{Key}/orm-rgb-emissive",
+            new Vector3(-10f, baseY + 6f, 18f), new Vector3(11f, 11f, 11f), 6f * MathF.PI / 180f,
+            new SurfaceMaterial
+            {
+                Description = "ORM + RGB Emissive",
+                Diffuse = $"{Key}/pbr-orm-charcoal",
+                Metal = $"{Key}/pbr-orm-matte",
+                EmissiveMap = $"{Key}/pbr-rgb-emissive",
+                PbrLayout = PbrLayout.Orm,
+                EmissiveMult = 2.5f,
+                SpecularMult = 1f,
+            });
+        AddBox(placed, transforms, materials, synthetic, $"{Key}/pbr-emissive",
+            new Vector3(10f, baseY + 6f, 18f), new Vector3(11f, 11f, 11f), -6f * MathF.PI / 180f,
+            new SurfaceMaterial
+            {
+                Description = "MEWA Emissive G=0.55",
+                Diffuse = $"{Key}/cyan",
+                Metal = $"{Key}/pbr-emissive-mask",
+                PbrLayout = PbrLayout.Mewa,
+                EmissiveMult = PbrMaterialMode.DefaultEmissiveMult,
+                SpecularMult = 1f,
+            });
+        AddBox(placed, transforms, materials, synthetic, $"{Key}/ao-dark",
+            new Vector3(30f, baseY + 6f, 18f), new Vector3(11f, 11f, 11f), -14f * MathF.PI / 180f,
+            new SurfaceMaterial
+            {
+                Description = "ORM AO 0.19",
+                Diffuse = $"{Key}/white",
+                Metal = $"{Key}/pbr-orm-ao-dark",
+                PbrLayout = PbrLayout.Orm,
+                SpecularMult = 1f,
+            });
+    }
+
+    /// <summary>
+    /// Loads external or install <c>.mesh</c> files and PBR textures (ORM, RMA or MEWA) from <paramref name="options"/> into the Cornell Box,
+    /// auto-fitted onto a pedestal (or side-by-side Vanilla vs PBR when <see cref="GameOptions.StudioCompare"/> is set).
+    /// </summary>
+    static void BuildAssetShowcase(GameOptions options, AssetLocator assets, List<PlacedMesh> placed, List<Matrix4x4> transforms,
+        Dictionary<string, SurfaceMaterial> materials, GameRecord synthetic, float baseY)
+    {
+        var resolvedMeshes = new List<string>();
+        foreach (string raw in options.StudioMeshes)
+        {
+            string? found = File.Exists(raw) ? raw : assets.Find(raw);
+            if (found is not null) resolvedMeshes.Add(found);
+        }
+        if (resolvedMeshes.Count == 0)
+        {
+            BuildCornellBoxes(placed, transforms, materials, synthetic, baseY);
+            return;
+        }
+
+        // Compute combined bounds across all mesh parts so multi-part armour sets (torso + pants + boots) stay aligned and fit the room.
+        Vector3 min = new(float.MaxValue), max = new(float.MinValue);
+        foreach (string path in resolvedMeshes)
+        {
+            using var mesh = OgreMeshReader.ReadFile(path, pool: false);
+            if (mesh.Bounds is { } b && b.Max.X >= b.Min.X)
+            {
+                min = Vector3.Min(min, b.Min);
+                max = Vector3.Max(max, b.Max);
+            }
+            else
+            {
+                var model = Model.Build(mesh, null);
+                min = Vector3.Min(min, model.Min);
+                max = Vector3.Max(max, model.Max);
+            }
+        }
+        if (min.X > max.X) (min, max) = (Vector3.Zero, Vector3.One);
+
+        var size = max - min;
+        float height = MathF.Max(size.Y, 0.1f);
+        float maxHoriz = MathF.Max(MathF.Max(size.X, size.Z), 0.1f);
+        float scale = MathF.Min(62f / height, (options.StudioCompare ? 38f : 62f) / maxHoriz);
+        var centre = new Vector3((min.X + max.X) * 0.5f, min.Y, (min.Z + max.Z) * 0.5f);
+
+        PbrLayout layout = PbrMaterialMode.TryParseLayout(options.StudioLayout, out var parsed)
+            ? parsed
+            : options.StudioOrm is not null
+                ? PbrLayout.Orm
+                : options.StudioMask is not null
+                    ? PbrLayout.Mewa
+                    : PbrLayout.None;
+        string? maskTex = options.StudioOrm ?? options.StudioMask;
+        var pedestalMat = MatteMaterial("Studio Pedestal", $"{Key}/pedestal");
+        var pbrMat = new SurfaceMaterial
+        {
+            Description = $"Studio Asset ({layout})",
+            Diffuse = options.StudioDiffuse,
+            Normal = options.StudioNormal,
+            Metal = maskTex,
+            EmissiveMap = options.StudioEmissive,
+            PbrLayout = layout,
+            OpenGlNormals = layout == PbrLayout.Mewa,
+            EmissiveMult = PbrMaterialMode.DefaultEmissiveFor(layout),
+            Alpha = options.StudioNormal is not null ? AlphaSource.NormalAlpha : AlphaSource.None,
+            AlphaThreshold = options.StudioNormal is not null ? 0.5f : 0f,
+            SpecularMult = 1f,
+        };
+        var vanillaMat = new SurfaceMaterial
+        {
+            Description = "Studio Asset (Vanilla)",
+            Diffuse = options.StudioDiffuse,
+            Normal = options.StudioNormal,
+            Metal = null,
+            PbrLayout = PbrLayout.None,
+            ExplicitVanilla = true,
+            OpenGlNormals = false,
+            Alpha = options.StudioNormal is not null ? AlphaSource.NormalAlpha : AlphaSource.None,
+            AlphaThreshold = options.StudioNormal is not null ? 0.5f : 0f,
+            SpecularMult = 1f,
+        };
+
+        void PlaceFigure(string tag, float x, float yawRad, SurfaceMaterial mat)
+        {
+            const float pedestalH = 4f;
+            AddBox(placed, transforms, materials, synthetic, $"{Key}/pedestal-{tag}",
+                new Vector3(x, baseY + pedestalH * 0.5f, 0), new Vector3(26f, pedestalH, 26f), 0, pedestalMat);
+            var xf = Matrix4x4.CreateTranslation(-centre) * Matrix4x4.CreateScale(scale) * Matrix4x4.CreateRotationY(yawRad)
+                * Matrix4x4.CreateTranslation(x, baseY + pedestalH, 0);
+            for (int i = 0; i < resolvedMeshes.Count; i++)
+                AddPart(placed, transforms, materials, synthetic, resolvedMeshes[i], $"{Key}/asset-{tag}-{i}", xf, mat);
+        }
+
+        if (options.StudioCompare)
+        {
+            PlaceFigure("vanilla", -21f, 18f * MathF.PI / 180f, vanillaMat);
+            PlaceFigure("pbr", 21f, -18f * MathF.PI / 180f, pbrMat);
+        }
+        else
+        {
+            PlaceFigure("pbr", 0f, 15f * MathF.PI / 180f, pbrMat);
+        }
     }
 
     /// <summary>
