@@ -343,7 +343,7 @@ town not owned by the player that has a building in a zone made for the first ti
    destroyed (debug log "[Town] Artifact '<name>' has no building to be put in. Value: <v>").
 4. In each building given items, its containers are its interior objects of function 2, 9 or 13 with an inventory: each one's first section is emptied (items destroyed, unique ones
    too), and they are ordered by their lock's level, highest first. The building's items, highest value first, go one by one into a container picked by `uniform_int` among the
-   first 1, 2, 4, ... (doubling per item, at most all); one that does not fit tries the others in an order shuffled (MSVC 2010 `random_shuffle`) by a copy of the generator taken
+   first 1, 2, 4, ... (doubling per item, at most all); one its list or type refuses ([Storage](buildings-production.md)) or that does not fit tries the others in an order shuffled (MSVC 2010 `random_shuffle`) by a copy of the generator taken
    after step 3. Then each container holding something is locked. What is placed nowhere is destroyed.
 
 Ties (equal base values, item values or lock levels) and the order in which the buildings draw follow memory addresses.

@@ -1660,7 +1660,8 @@ type to equal `itemtype limit` (and the item in `limit inventory` when listed); 
 code 6 of `FUN_140713d20`) asks the inventory section (`FUN_14074bc30`), which the building gives type 7 "any" unless `itemtype limit` is WEAPON
 (Meitou reads it as the item being a weapon) (`FUN_140554530`), and a
 `limit inventory` list restricts it to the listed items. So a General Storage Chest (ITEM) takes armour and weapons by hand while haulers never fill
-it with them. Meitou: `MachineData.Accepts` (AI) and `TakesByHand` (player). 184 Ditching loot (`FUN_14059b040`) asks any `UseableStuff` (vfunc
+it with them. A town's container of either function has the same section, so a ruin's copper alloy storage takes nothing but its plates, from the player or from the
+[artifact](economy.md#artifacts) distribution (whose add is the section's, `FUN_14074c8b0`, **Verified**). Meitou: `MachineData.Accepts` (AI) and `TakesByHand` (player); for a container fixture `ContainerAccess.Takes`. 184 Ditching loot (`FUN_14059b040`) asks any `UseableStuff` (vfunc
 `0x300`), so a function 13 store answers by its own slot `0x4a0` `FUN_140296ee0`, the inventory's section test and room (`FUN_14074afa0`): it takes
 stolen goods of any type a player could put in (**Verified**, decompile; `MachineData.TakesLoot`, [184](ai-tasks.md)).
 

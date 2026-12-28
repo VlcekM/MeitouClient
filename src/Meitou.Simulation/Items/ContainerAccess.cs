@@ -21,7 +21,7 @@ public sealed record CloseContainer : SimCommand;
 /// <summary>
 /// Opening a container of a building's interior (docs/game/locks.md "Containers"): a character walks up to it, its inventory shows in a window
 /// beside the character's, and items are moved with <see cref="Production.PutInMachine"/> / <see cref="Production.TakeFromMachine"/> addressed by
-/// the fixture id. <b>Engine choices</b>: the reach, a locked one refusing. Any container takes what is put in, a shop's stock one too; taking
+/// the fixture id. <b>Engine choices</b>: the reach, a locked one refusing. A shop's stock container takes what is put in as any other (<see cref="Takes"/>); taking
 /// from another faction's is stealing (<see cref="Crime.CrimeSystem.Steal"/>).
 /// </summary>
 public static class ContainerAccess
@@ -403,6 +403,23 @@ public static class ContainerAccess
         cold = c;
         return f;
     }
+
+    /// <summary>
+    /// The one way to ask whether a container's grid takes an item, whoever puts it in: the section's own test of the original
+    /// (<c>FUN_14074bc30</c>, <b>Verified</b>), so a town's storage for one item takes only that one, as a player's
+    /// (<see cref="Data.Gameplay.Construction.MachineData.TakesByHand(Data.GameDatabase, Data.Fcs.GameRecord, string, Data.Fcs.FcsRecordType)"/>).
+    /// Never add to a building container's grid without it. True for a container whose record the data does not have.
+    /// </summary>
+    internal static bool Takes(Data.GameDatabase? db, Locks.Fixture container, ItemInstance item) =>
+        db?.Find(container.RecordId) is not { } record
+        || Data.Gameplay.Construction.MachineData.TakesByHand(db, record, item.Record, item.Type);
+
+    /// <summary>
+    /// <see cref="Takes(Data.GameDatabase, Locks.Fixture, ItemInstance)"/> for the container the player names by <paramref name="site"/>: true for
+    /// one a mod has, whose own rule alone decides (<see cref="IContainerSource.Refuses"/>).
+    /// </summary>
+    internal static bool Takes(World world, Data.GameDatabase? db, string site, Locks.Fixture container, ItemInstance item) =>
+        ContainerSources.Find(world, site) is not null || Takes(db, container, item);
 
     /// <summary>
     /// Whether the character in <paramref name="slot"/> moves items in and out of container <paramref name="site"/> at <paramref name="point"/> from

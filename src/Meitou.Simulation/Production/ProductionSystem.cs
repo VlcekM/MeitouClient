@@ -3979,8 +3979,8 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
     /// Put an item into a container's grid (<see cref="ContainerAccess.ContainerFor"/>): at a free cell, or with X below 0 where it first fits
     /// (<see cref="PutInMachine.Count"/> units); a bag or limb item is refused like the machine's, and a bag holding items by a bag on the ground
     /// (the original refuses it only into a CONTAINER's inventory; a building's grid takes it). A worn item re-dresses the character, so a weapon
-    /// put away leaves its hand (#761). Any container takes it, a building shop's stock one too, whose goods it then joins, as the original
-    /// (docs/game/locks.md "Containers"); its stolen mark as <see cref="PutInGrid"/>.
+    /// put away leaves its hand (#761). Any container that takes the item (<see cref="ContainerAccess.Takes"/>) gets it, a building shop's stock one too,
+    /// whose goods it then joins, as the original (docs/game/locks.md "Containers"); its stolen mark as <see cref="PutInGrid"/>.
     /// </summary>
     void PutInContainer(World world, Locks.Fixture container, CharacterCold cold, PutInMachine put)
     {
@@ -4000,6 +4000,11 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
         if (InventoryCommands.SlotRefusal(section, item) is { } refused)
         {
             if (refused.Length > 0) world.Post(put, refused);
+            return;
+        }
+        if (!ContainerAccess.Takes(world, _db, put.Site, container, item))
+        {
+            world.Post(put, "Invalid container type.");
             return;
         }
 
