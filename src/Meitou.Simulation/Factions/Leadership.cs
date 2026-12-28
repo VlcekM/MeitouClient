@@ -85,7 +85,7 @@ static class Leadership
             _ => ((SquadControlCommand)command).Member,
         };
         if (players.Seat(member) is not { } other || other.Faction != seat.Faction
-            || other == seat && command is not SquadControlCommand)
+            || other == seat && (command is not SquadControlCommand || seat.Faction.Roles.Owner != seat.MemberKey))
         {
             world.Post(command, Loc.Tr("That player is not another member of your faction."));
             return;

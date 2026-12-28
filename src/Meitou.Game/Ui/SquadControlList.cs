@@ -124,8 +124,14 @@ sealed class SquadControlList(PlayerInterface player)
             return;
         }
 
-        bool allowed = ClanSection.MemberControls(view, snapshot.Players.FirstOrDefault(p => p.Seat == seat));
-        player.Say(new SquadControlCommand(squad, seat, !allowed) { Tick = player.Session.CommandTick });
+        foreach (var member in snapshot.Players)
+        {
+            if (member.Seat != seat) continue;
+
+            bool allowed = ClanSection.MemberControls(view, member);
+            player.Say(new SquadControlCommand(squad, seat, !allowed) { Tick = player.Session.CommandTick });
+            return;
+        }
     }
 
     /// <summary>

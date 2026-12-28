@@ -484,7 +484,7 @@ public sealed class PlayerSeat
     {
         bool hadSelection = Selection.Count > 0;
         Selection.RemoveAll(c => !table.TryResolveKept(c, out int slot) || table.Cold(slot) is { } cold
-            && (squads.IsIndependent(cold.SquadId) || !MayControl(cold.SquadId)));
+            && (squads.IsIndependent(cold.SquadId) || cold.IsPlayer && !MayControl(cold.SquadId)));
         // Somebody stays selected (the original keeps one of the player's characters selected): when every selected one is gone or dead, the first
         // living one the player may control is.
         if (hadSelection && Faction.Exists && !Selection.Any(c => table.TryResolveKept(c, out int slot) && table.Cold(slot) is { DiedTick: < 0 }))

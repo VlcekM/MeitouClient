@@ -545,7 +545,7 @@ faction's place; applied by `Diplomacy` in the population's inputs, docs/simulat
 population's inputs, docs/simulation.md "Ownership and leadership"; protocol 20, offline controllers protocol 90): unguarded; the handler takes them only from
 the faction's owner (or seat 0). The snapshot shows each seat's role (`SeatListing.Role`), each squad's seated list as seat numbers (`SquadView.Controllers`,
 null: open to every player), and the count of unseated offline members on that list (`SquadView.OfflineControllers`),
-and whether the owner stepped back from the squad (`SquadView.OwnerSteppedBack`, protocol 151).
+and whether the owner stepped back from the squad (`SquadView.OwnerSteppedBack`, protocol 157).
 
 Remaining trust, as the handlers stand (the gate does not cover it): `EditCharacter.Paid` is taken as sent (a surgeon's dialogue takes the money before the editor opens, and the server has no record of it);
 `Kind = Recruit` remakes a character of the seat's with no cost; a site that `ProductionSystem.Site` finds somewhere other than `world.Buildings` (a seat, a natural resource, a town's dummy or work site) is
