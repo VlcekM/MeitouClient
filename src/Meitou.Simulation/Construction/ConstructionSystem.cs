@@ -3628,20 +3628,12 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
         // Stock can change before StartPick, so discard this search after the pick.
         MaterialSearch? sources = null;
 
-        // By index: Source registers the builder's town on first use (FixtureRegistry.TownCandidates), which adds its properties' construction
-        // sites to the registry mid-loop (a first tick after a load); they are appended and get looked at too.
-        var owned = reg.OwnedBy(owner);
-        for (int i = 0; i < owned.Count; i++)
-        {
-            var site = owned[i];
+        int known = reg.OwnedBy(owner).Count;
+        foreach (var site in WorkSites(world, owner)) WeighBuilding(world, slot, cold, site, ref sources, ref search);
 
-            if (site.NeedsWork && EngineerCandidate(world, cold, site))
-            {
-                WeighSite(world, slot, cold, site, ref sources, ref search);
-            }
-
-            WeighDoors(world, cold, world.Fixtures.DoorsOf(site), ref search);
-        }
+        // Source registers the builder's town on first use (FixtureRegistry.TownCandidates), which adds its properties' construction sites to the
+        // registry meanwhile (a first tick after a load); they are appended and get looked at too.
+        for (int i = known; i < reg.OwnedBy(owner).Count; i++) WeighBuilding(world, slot, cold, reg.OwnedBy(owner)[i], ref sources, ref search);
 
         // The town houses the faction owns are its buildings too; one that is a site was weighed above.
         foreach (var house in world.Fixtures.OwnedPropertyKeys(owner))
@@ -3657,10 +3649,8 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
             {
                 if (other.Index == owner || world.Offline.Frozen(other.Index)) continue;
 
-                var allySites = reg.OwnedBy(other.Index);
-                for (int i = 0; i < allySites.Count; i++)
+                foreach (var site in WorkSites(world, other.Index))
                 {
-                    var site = allySites[i];
                     bool canBuildSite = site.Complete
                         || TownLookup.MemberTown(world, site) is { } allyTown && world.Players.MayBuildInTown(world, allyTown, owner);
                     if (canBuildSite && site.NeedsWork && EngineerCandidate(world, cold, site))
@@ -3676,6 +3666,52 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
         }
 
         return (search.Best, search.Score);
+    }
+
+    /// <summary>
+    /// The faction's buildings with work on them or one of their doors, in registry order: listed once a tick (and again when a building or door came,
+    /// went or changed hands), as in a big outpost with many builders each one's pick would walk every building otherwise. One damaged after the listing is found
+    /// at the next tick.
+    /// </summary>
+    List<BuildSite> WorkSites(World world, int owner)
+    {
+        lock (_workSites)
+        {
+            var stamp = (world.Epoch, world.Tick, world.Buildings.RegisteredAccessRevision, world.Fixtures.IdsRevision);
+            if (_workStamp != stamp)
+            {
+                _workSites.Clear();
+                _workStamp = stamp;
+            }
+
+            if (_workSites.TryGetValue(owner, out var sites)) return sites;
+
+            sites = [];
+            var owned = world.Buildings.OwnedBy(owner);
+            for (int i = 0; i < owned.Count; i++)
+            {
+                if (owned[i].NeedsWork || Array.Exists(world.Fixtures.DoorsOf(owned[i]), DoorNeedsWork)) sites.Add(owned[i]);
+            }
+
+            _workSites.Add(owner, sites);
+            return sites;
+        }
+    }
+
+    /// <summary>
+    /// <see cref="WorkSites"/>'s lists by owner, and what they were made at. Derived: not saved, not hashed.
+    /// </summary>
+    readonly Dictionary<int, List<BuildSite>> _workSites = [];
+    (long Epoch, long Tick, long Buildings, long Fixtures) _workStamp;
+
+    /// <summary>
+    /// Weighs a building of the character's faction, when it needs work, and its doors.
+    /// </summary>
+    void WeighBuilding(World world, int slot, CharacterCold cold, BuildSite site, ref MaterialSearch? sources, ref EngineerSearch search)
+    {
+        if (site.NeedsWork && EngineerCandidate(world, cold, site)) WeighSite(world, slot, cold, site, ref sources, ref search);
+
+        WeighDoors(world, cold, world.Fixtures.DoorsOf(site), ref search);
     }
 
     /// <summary>

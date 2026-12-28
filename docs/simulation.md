@@ -555,6 +555,10 @@ senses drops and takes up the same enemies again at every look, so in a crowd ne
 i3 laptop on 2 threads, 600 ticks, back to back; ms a tick, median tick in brackets): an Attack All on 60 raiders, five runs each, 14.0 (11.8) -> 12.4 (10.0); the idle base 7.8 (6.3) and the
 base copied to 3,206 buildings on 13,685 x 11,613 units 15.3 (12.5), three runs each, unchanged within the noise.
 
+**Building work lists** (`ConstructionSystem.WorkSites`). Every builder's pick walked all buildings of its faction. The ones with work are now listed once a tick, by the first
+that asks. **Observed** (the copied base above, 126 builders, same laptop, four runs each, back to back): 15.8 -> 13.8 ms a tick; the idle base 8.2 and the Attack All 13.6,
+unchanged within the noise.
+
 **Serial decision look** (`DecisionSystem.Look`, **Observed** in the chooser and job sources). Production reuses the chooser's repertoire and
 switch checks and resolves a follow target once for eligibility and defence. Direct checks still validate the job. `OperatorsOf` checks potential
 operators in slot order. Chairs and haul sources use `MachineRegistry.Seats` and `Suppliers` in registry order. Hauling checks carried items once,
