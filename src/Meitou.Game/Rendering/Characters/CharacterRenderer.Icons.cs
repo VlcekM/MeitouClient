@@ -107,9 +107,15 @@ internal sealed unsafe partial class CharacterRenderer
     }
 
     /// <summary>
-    /// Shared supersampled scratch targets reused across all enhanced icons (grown on demand instead of allocating one per unsettled icon).
+    /// Shared supersampled scratch targets reused across all enhanced icons (grown on demand instead of allocating one per unsettled icon), given
+    /// back when no icon needs them (<see cref="IdleIconTargets"/>).
     /// </summary>
     GpuTexture? _iconLarge, _iconLargeDepth;
+
+    /// <summary>
+    /// When an icon was last drawn into <see cref="_iconLarge"/> (<see cref="Environment.TickCount64"/>).
+    /// </summary>
+    long _iconLargeUsedAt;
 
     /// <summary>
     /// <see cref="_iconLarge"/> sampled for <see cref="PreviewResolve"/>.
@@ -475,6 +481,30 @@ internal sealed unsafe partial class CharacterRenderer
 
             entry.Settled = true;
         }
+
+        IdleIconTargets();
+    }
+
+    /// <summary>
+    /// Releases the shared supersampled targets (48 MB once a bag and a long weapon were drawn) when no icon waits to be drawn: at once while video
+    /// memory is short, else after the portraits' <see cref="PortraitHdrIdleMs"/>.
+    /// </summary>
+    void IdleIconTargets()
+    {
+        if (_iconLarge is null || LiveIcon is not null || !_iconRequests.IsEmpty) return;
+        if (Guard?.Pressure != true && Environment.TickCount64 - _iconLargeUsedAt < PortraitHdrIdleMs) return;
+
+        DisposeIconTargets();
+    }
+
+    /// <summary>
+    /// Frees the shared supersampled targets.
+    /// </summary>
+    void DisposeIconTargets()
+    {
+        _iconLarge?.Dispose();
+        _iconLargeDepth?.Dispose();
+        (_iconLarge, _iconLargeDepth) = (null, null);
     }
 
     /// <summary>
@@ -584,14 +614,15 @@ internal sealed unsafe partial class CharacterRenderer
     /// </summary>
     void EnsureSharedIconTargets(int w, int h)
     {
+        _iconLargeUsedAt = Environment.TickCount64;
         int needW = w * IconSupersample, needH = h * IconSupersample;
         if (_iconLarge is not null && _iconLarge.Desc.Width >= needW && _iconLarge.Desc.Height >= needH) return;
 
         int targetW = Math.Max(w, _iconLarge is not null ? _iconLarge.Desc.Width / IconSupersample : 0);
         int targetH = Math.Max(h, _iconLarge is not null ? _iconLarge.Desc.Height / IconSupersample : 0);
-        _iconLarge?.Dispose();
-        _iconLargeDepth?.Dispose();
-        (_iconLarge, _iconLargeDepth, _iconLargeSampled) = PreviewResolve.Targets(Gpu, targetW, targetH, IconLook, "icon large shared");
+        DisposeIconTargets();
+        (_iconLarge, _iconLargeDepth, _iconLargeSampled) = PreviewResolve.Targets(Gpu, targetW, targetH, IconLook, "icon large shared",
+            streamed: true);
     }
 
     /// <summary>
@@ -602,9 +633,7 @@ internal sealed unsafe partial class CharacterRenderer
         foreach (var save in _iconSaves) save.Buffer.Dispose();
         _iconSaves.Clear();
         DisposeLiveIcon();
-        _iconLarge?.Dispose();
-        _iconLargeDepth?.Dispose();
-        (_iconLarge, _iconLargeDepth) = (null, null);
+        DisposeIconTargets();
         foreach (var entry in _icons.Values)
         {
             entry.Colour?.Dispose();

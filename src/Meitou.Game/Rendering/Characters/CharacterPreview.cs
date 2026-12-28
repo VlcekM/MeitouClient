@@ -133,18 +133,19 @@ internal sealed class PreviewResolve : IDisposable
 
     /// <summary>
     /// A half-float colour target and its depth for <paramref name="width"/> × <paramref name="height"/> destination pixels at
-    /// <paramref name="look"/>'s supersampling.
+    /// <paramref name="look"/>'s supersampling. <paramref name="streamed"/>: they come and go, so their memory is kept apart from the long-lived
+    /// targets' and goes back whole (<see cref="TextureDesc"/>).
     /// </summary>
     public static (GpuTexture Colour, GpuTexture Depth, SampledTexture Sampled) Targets(IGpuContext gpu, int width, int height, PreviewLook look,
-        string name)
+        string name, bool streamed = false)
     {
         int s = Math.Max(look.Supersample, 1);
         var colour = gpu.CreateTexture(new TextureDesc(InternalFormat.Rgba16F, width * s, height * s,
-            Use: TextureUse.Sampled | TextureUse.ColourTarget, Name: name));
+            Use: TextureUse.Sampled | TextureUse.ColourTarget, Name: name, Streamed: streamed));
 
         // Sampled: the studio's occlusion reads it (CharacterRenderer.Studio).
         var depth = gpu.CreateTexture(new TextureDesc(InternalFormat.DepthComponent24, width * s, height * s,
-            Use: TextureUse.DepthTarget | TextureUse.Sampled, Name: name + " depth"));
+            Use: TextureUse.DepthTarget | TextureUse.Sampled, Name: name + " depth", Streamed: streamed));
         var sampled = new SampledTexture(gpu.Samplers.Get(SamplerDesc.Clamped(TextureMinFilter.Nearest, TextureMagFilter.Nearest)), colour.View());
         return (colour, depth, sampled);
     }
