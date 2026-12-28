@@ -119,10 +119,12 @@ sealed class KeybindOverviewModel(InputBindings bindings)
     }
 
     /// <summary>
-    /// Whether the Controls editor or the host reserves the combination. Registered actions on it are still shown in the details.
+    /// Whether the Controls editor or the host keeps the combination from every action: not a modifier on its own that one
+    /// action takes (<see cref="SettingsMenu.LoneModifierAction"/>). Registered actions on it are still shown in the details.
     /// </summary>
     internal static bool IsLocked(Binding binding) =>
-        InputBindings.Reserved(binding) || InputBindings.HostKey(binding);
+        InputBindings.HostKey(binding)
+            || (InputBindings.Reserved(binding) && (binding.IsChord || SettingsMenu.LoneModifierAction(binding.Key) is null));
 
     /// <summary>
     /// Classifies the key from the active registry, not from defaults or guesses about a mod's private input callbacks.

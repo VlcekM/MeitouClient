@@ -22,6 +22,7 @@ Unsupported keys are disabled. Selecting a key or modifier combination shows reg
 The overview search matches action, key and owner names across all registered controls, including unbound actions, with matches on the selected key first.
 The category filter narrows the same results without hiding the keyboard. Edit and Assign a control reuse the binding editor's reserved-key and conflict checks,
 preserving other bindings; Share on an occupied key keeps its existing assignments and shows conflicts as warnings. Delete/Backspace removes a binding; Esc cancels.
+A modifier key on its own goes only to the action that has it by default (`SettingsMenu.LoneModifierAction`): Alt to Highlight, left Ctrl to Orbit.
 The assignment and sharing drop-downs have their own search field; long drop-downs share the settings scrollbar.
 **Observed** at 1600 × 900: Space lists both contexts, and direct rebinding preserves other bindings and persists.
 Metal runtime untested.

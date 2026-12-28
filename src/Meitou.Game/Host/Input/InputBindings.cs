@@ -579,7 +579,8 @@ public sealed class InputBindings
 
     /// <summary>
     /// Whether the settings keep <paramref name="binding"/> for themselves (Escape cancels a rebinding, F6 is the cinema's, the modifiers modify): no
-    /// code mod's action may take it. The Controls page makes an exception for Highlight on Alt.
+    /// code mod's action may take it. The Controls page makes an exception for the action that has a modifier on its own by default
+    /// (<see cref="SettingsMenu.LoneModifierAction"/>).
     /// </summary>
     public static bool Reserved(Binding binding) =>
         !binding.IsMouse

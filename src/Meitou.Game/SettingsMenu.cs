@@ -245,7 +245,7 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
         get;
         set
         {
-            _highlightAlt = null;
+            _loneModifier = null;
             _replacingBinding = null;
             field = value;
         }
@@ -257,9 +257,10 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
     Binding? _replacingBinding;
 
     /// <summary>
-    /// An Alt press while rebinding Highlight. Releasing it alone restores the original binding, another key makes a chord.
+    /// A press of a modifier the action being rebound takes on its own (<see cref="LoneModifierAction"/>). Releasing it alone binds it, another key
+    /// makes a chord.
     /// </summary>
-    Key? _highlightAlt;
+    Key? _loneModifier;
     /// <summary>
     /// The open drop-down; null when none.
     /// </summary>
@@ -2230,8 +2231,8 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
     /// </summary>
     void RebindKey(InputAction action, Key key)
     {
-        bool altAlone = (_heldModifiers & ~KeyModifiers.Alt) == 0 && IsHighlightAlt(action, key);
-        _highlightAlt = altAlone ? key : null;
+        var own = key is Key.LeftAlt or Key.RightAlt ? KeyModifiers.Alt : KeyModifiers.Ctrl;
+        _loneModifier = LoneModifierAction(key) == action && (_heldModifiers & ~own) == 0 ? key : null;
 
         if (key == Key.Escape) Rebinding = null;
         else if (key == Key.Delete || key == Key.Backspace)
@@ -2245,17 +2246,22 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
     }
 
     /// <summary>
-    /// The original Highlight binding can use either Alt key on its own.
+    /// The action that can take a modifier key on its own, the one it has by default: Highlight either Alt, Orbit the left Ctrl. Null for every
+    /// other key.
     /// </summary>
-    static bool IsHighlightAlt(InputAction action, Key key) =>
-        action == InputAction.Highlight && key is Key.LeftAlt or Key.RightAlt;
+    internal static InputAction? LoneModifierAction(Key key) => key switch
+    {
+        Key.LeftAlt or Key.RightAlt => InputAction.Highlight,
+        Key.LeftControl => InputAction.Orbit,
+        _ => null,
+    };
 
     /// <summary>
-    /// Complete a standalone Alt binding only if no chord key followed its press in this capture.
+    /// Complete a standalone modifier's binding only if no chord key followed its press in this capture.
     /// </summary>
     internal void KeyUp(Key key)
     {
-        if (Modal && Rebinding is { } action && _highlightAlt == key) SetBinding(action, key);
+        if (Modal && Rebinding is { } action && _loneModifier == key) SetBinding(action, key);
     }
 
     /// <summary>
@@ -2330,7 +2336,7 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
         if (binding.IsMouse && InputBindings.IsBuildMap(action)) return "Build keys take a key, not a mouse button. Choose a key, or Esc to cancel.";
         if (binding.IsMouse) return null;
 
-        if (!binding.IsChord && IsHighlightAlt(action, binding.Key)) return null;
+        if (!binding.IsChord && LoneModifierAction(binding.Key) == action) return null;
 
         bool reserved = InputBindings.Reserved(binding)
             || (binding.IsChord && InputBindings.HostChord(binding))
