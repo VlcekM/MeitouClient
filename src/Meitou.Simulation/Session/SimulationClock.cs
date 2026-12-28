@@ -139,6 +139,10 @@ public sealed class SimulationClock
     /// </summary>
     public bool LoadingHold { get; set; }
     /// <summary>
+    /// What a server's clock follows instead of its players' votes, for them to be told; it changes nothing here.
+    /// </summary>
+    public ClockHold Hold { get; set; }
+    /// <summary>
     /// No ticks run: a requested pause, the loading pause or speed 0.
     /// </summary>
     public bool IsPaused => RequestedPause || LoadingHold || _speed == 0;

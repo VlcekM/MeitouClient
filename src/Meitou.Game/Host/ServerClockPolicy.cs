@@ -81,7 +81,8 @@ sealed class ServerClockPolicy(bool pauseWhenEmpty, bool releaseNormalSpeed = fa
     /// <summary>
     /// Sets <paramref name="clock"/> from the present seats' requests in <paramref name="world"/> when they changed since the last call, first
     /// withdrawing any non-forced 1x vote whose faction has been out of combat for <see cref="NormalSpeedTimeoutSeconds"/> unpaused seconds; then
-    /// steps the speed down while a world tick of <paramref name="tickMs"/> (smoothed; 0: not measured) leaves nothing of it.
+    /// steps the speed down while a world tick of <paramref name="tickMs"/> (smoothed; 0: not measured) leaves nothing of it. Says on the clock
+    /// what it follows instead of the requests (<see cref="SimulationClock.Hold"/>).
     /// </summary>
     public void Apply(World world, SimulationClock clock, double dt = 0, double tickMs = 0)
     {
@@ -92,10 +93,12 @@ sealed class ServerClockPolicy(bool pauseWhenEmpty, bool releaseNormalSpeed = fa
             _operatorHeld = true;
             _load.Forget();
             Follow(held, clock);
+            clock.Hold = ClockHold.Operator;
             return;
         }
 
         if (_operatorHeld) LetGo(clock);
+        clock.Hold = ClockHold.None;
 
         if (PausedEmpty(world, clock)) return;
 
@@ -105,6 +108,7 @@ sealed class ServerClockPolicy(bool pauseWhenEmpty, bool releaseNormalSpeed = fa
         Follow(wanted, clock);
 
         _load.Apply(clock, tickMs, dt);
+        if (_load.Holds) clock.Hold = ClockHold.Load;
     }
 
     #endregion

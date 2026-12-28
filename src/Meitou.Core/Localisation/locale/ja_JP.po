@@ -8279,6 +8279,15 @@ msgstr "希望者: {1}"
 msgid "Speed forced by admin {1}"
 msgstr "管理者 {1} が速度を固定中"
 
+msgid "The server's owner has set the speed"
+msgstr "サーバーの所有者が速度を設定しています"
+
+msgid "The slowest speed asked for counts"
+msgstr "希望された中で最も遅い速度になります"
+
+msgid "The server is too busy to run faster than {1}x"
+msgstr "サーバーの負荷が高いため、{1}倍より速くできません"
+
 msgid "Shift+click: force it for everyone (again to release)"
 msgstr "Shift+クリック: 全員に固定 (もう一度で解除)"
 

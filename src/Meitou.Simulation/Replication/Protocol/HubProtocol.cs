@@ -1088,8 +1088,9 @@ public static class HubProtocol
     /// <see cref="Production.CraftBillSettings.StockGrade"/>, <see cref="Production.CraftBillSettings.ExactGrade"/>,
     /// <see cref="Production.CraftView.GradedStock"/>).
     /// Version 157 adds the squads a faction's owner chose not to control (<see cref="SquadView.OwnerSteppedBack"/>).
+    /// Version 158 adds <see cref="Session.ClockMode.Hold"/>.
     /// </summary>
-    public const int Version = 157;
+    public const int Version = 158;
 
     /// <summary>
     /// Refusal reason when the server has reached <see cref="Hub.HubSettings.MaxPlayers"/>.

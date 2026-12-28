@@ -9097,6 +9097,15 @@ msgstr "选择者：{1}"
 msgid "Speed forced by admin {1}"
 msgstr "管理员 {1} 已锁定速度"
 
+msgid "The server's owner has set the speed"
+msgstr "速度由服务器所有者设定"
+
+msgid "The slowest speed asked for counts"
+msgstr "以所选速度中最慢的为准"
+
+msgid "The server is too busy to run faster than {1}x"
+msgstr "服务器负载过高，无法快于 {1}x"
+
 msgid "Shift+click: force it for everyone (again to release)"
 msgstr "Shift+单击：为所有人锁定（再次单击解除）"
 

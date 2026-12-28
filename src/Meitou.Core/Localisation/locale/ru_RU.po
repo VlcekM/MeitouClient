@@ -8285,6 +8285,15 @@ msgstr "Просят: {1}"
 msgid "Speed forced by admin {1}"
 msgstr "Скорость задана админом {1}"
 
+msgid "The server's owner has set the speed"
+msgstr "Скорость задал владелец сервера"
+
+msgid "The slowest speed asked for counts"
+msgstr "Учитывается самая медленная из выбранных скоростей"
+
+msgid "The server is too busy to run faster than {1}x"
+msgstr "Сервер слишком загружен, чтобы идти быстрее {1}x"
+
 msgid "Shift+click: force it for everyone (again to release)"
 msgstr "Shift+щелчок: задать для всех (повторно, чтобы отменить)"
 

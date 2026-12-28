@@ -98,12 +98,13 @@ internal sealed class KitMotion
     }
 
     /// <summary>
-    /// Smooths a bar fill fraction (<c>0..1</c>) and returns both the smoothed fill and a brief lagging damage trail when the fill drops.
+    /// Smooths a dropping bar fill fraction (<c>0..1</c>) and returns both the smoothed fill and a brief lagging damage trail; a rising one, as
+    /// from healing, shows at once (#4227).
     /// </summary>
     public (float Fill, float Trail) BarWithTrail(ulong id, float target)
     {
         target = Math.Clamp(target, 0f, 1f);
-        float fill = Bar(id, target);
+        float fill = _values.TryGetValue(id, out float shown) && target > shown ? _values[id] = target : Bar(id, target);
 
         if (_snapBars || Instant || !_trails.TryGetValue(id, out float trail))
         {

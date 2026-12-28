@@ -1,3 +1,4 @@
+using Meitou.Game.Host;
 using Meitou.Localisation;
 using Meitou.Simulation.Player;
 using Meitou.Simulation.Session;
@@ -66,14 +67,38 @@ internal static class ClockVotes
         Forced(clock) is { } vote ? Loc.Tr("Speed forced by admin {1}", vote.Name) : null;
 
     /// <summary>
-    /// A speed button's tooltip lines: the admin who forces the clock (on every button), who asks for it (<paramref name="voters"/>) and, for an
-    /// admin who <paramref name="mayForce"/>, how to force it; null when none.
+    /// The tooltip line saying that the slowest vote counts (<see cref="ServerClockPolicy"/>); null while the players agree.
+    /// </summary>
+    static string? SlowestCounts(ClockView clock)
+    {
+        foreach (var vote in clock.Votes)
+        {
+            if (vote.Speed != clock.Votes[0].Speed) return Loc.Tr("The slowest speed asked for counts");
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// The tooltip line saying that the server runs slower than asked because of its load (<see cref="LoadSpeedLimit"/>); null when it does not.
+    /// </summary>
+    static string? HeldByLoad(ClockView clock) =>
+        clock is { IsPaused: false, Mode: { Hold: ClockHold.Load, Speed: var runs } }
+            ? Loc.Tr("The server is too busy to run faster than {1}x", runs)
+            : null;
+
+    /// <summary>
+    /// A speed button's tooltip lines: what sets the speed (on every button: the server's operator over everybody, else the admin who forces the
+    /// clock or that the slowest vote counts, and the server's load), who asks for it (<paramref name="voters"/>) and, for an admin who
+    /// <paramref name="mayForce"/>, how to force it; null when none.
     /// </summary>
     public static string? Tip(ClockView clock, List<string> voters, bool mayForce)
     {
+        bool ownerSet = clock.Mode.Hold == ClockHold.Operator;
         string?[] lines =
         [
-            ForcedBy(clock),
+            ownerSet ? Loc.Tr("The server's owner has set the speed") : ForcedBy(clock) ?? SlowestCounts(clock),
+            HeldByLoad(clock),
             voters.Count > 0 ? AskedBy(voters) : null,
             mayForce ? Loc.Tr("Shift+click: force it for everyone (again to release)") : null
         ];
