@@ -882,7 +882,8 @@ public sealed class AggroSystem(FactionRelations relations, AggroSettings? setti
         /// </summary>
         public IReadOnlyDictionary<int, int>? Pending;
         /// <summary>
-        /// An enemy-tagged character the look gathered as a new entry (-1: none), the replan trigger of a fighter the AI runs.
+        /// An enemy-tagged character the look gathered as a new entry and kept (-1: none; <see cref="NoteEnemy"/>), the replan trigger of a fighter the
+        /// AI runs.
         /// </summary>
         public int NewEnemy;
     }
@@ -991,7 +992,7 @@ public sealed class AggroSystem(FactionRelations relations, AggroSettings? setti
 
         // An NPC with a mind that senses a new enemy thinks again, and its squad mates with it (the sighting is shared): a replan trigger (engine
         // stand-in), whatever its goals; a fighter only in its own fight (in another, the AI weighs nothing but the run).
-        else if (scan.NewEnemy >= 0 && cold.Ai is not null && (cold.InCombat ? AiSystem.Holds(next[i], cold) : looks))
+        else if (scan.NewEnemy >= 0 && Holds(scan.Block, scan.NewEnemy) && cold.Ai is not null && (cold.InCombat ? AiSystem.Holds(next[i], cold) : looks))
             effects.Emit(i, scan.NewEnemy, SightEffect, Vector3.Distance(prev[i].Position, prev[scan.NewEnemy].Position));
     }
 
@@ -1580,8 +1581,7 @@ public sealed class AggroSystem(FactionRelations relations, AggroSettings? setti
         var e = new SenseEntry { Target = slot, Generation = s.Table.Previous[slot].Generation };
         Refresh(ref s, ref e, slot, c, seen, heard);
         Count(ref s, e, c);
-        Insert(s, at, e);
-        if (s.NewEnemy < 0 && IsEnemy(e)) s.NewEnemy = slot;
+        if (Insert(s, at, e)) NoteEnemy(ref s, e);
         return s.Gathered < cap;
     }
 
@@ -1694,7 +1694,7 @@ public sealed class AggroSystem(FactionRelations relations, AggroSettings? setti
         Count(ref s, e, c);
         bool kept = Insert(s, at, e, kin);
         enemy = IsEnemy(e);
-        if (s.NewEnemy < 0 && enemy) s.NewEnemy = slot;
+        if (kept) NoteEnemy(ref s, e);
 
         return !kept;
     }
@@ -1841,6 +1841,24 @@ public sealed class AggroSystem(FactionRelations relations, AggroSettings? setti
 
         list.Insert(at, e);
         return true;
+    }
+
+    /// <summary>
+    /// Notes an enemy the look sensed anew and kept as its <see cref="Scan.NewEnemy"/>: the first one the block still holds. One a full block does not
+    /// keep would be new again at every look, and nothing that thinks could read it.
+    /// </summary>
+    static void NoteEnemy(ref Scan s, in SenseEntry e)
+    {
+        if (IsEnemy(e) && (s.NewEnemy < 0 || !Holds(s.Block, s.NewEnemy))) s.NewEnemy = e.Target;
+    }
+
+    /// <summary>
+    /// Whether the block holds an entry of the character in <paramref name="slot"/>.
+    /// </summary>
+    static bool Holds(SenseBlock block, int slot)
+    {
+        int at = block.LowerBound(slot);
+        return at < block.EntryList.Count && block.EntryList[at].Target == slot;
     }
 
     /// <summary>
@@ -3294,13 +3312,15 @@ public sealed class AggroSystem(FactionRelations relations, AggroSettings? setti
     /// <summary>
     /// The looker's squad mates are asked to think, not to attack: a mate within twice its own range R of the target that has a mind and is not
     /// fighting thinks at the next tick (engine replan trigger); its attack goals read its own senses (<see cref="FindFoe"/>), which hold a player
-    /// squad's shared sightings (<see cref="SharedSightings"/>).
+    /// squad's shared sightings (<see cref="SharedSightings"/>). A squad is asked once in a look's turn, whoever of it sees what: in a fight somebody
+    /// of a big squad sights an enemy on every tick, and every mate would choose anew on every tick.
     /// </summary>
     void AskMates(World world, CharacterTable table, int slot, int target)
     {
         var squad = table.Cold(slot)!.SquadId >= 0 ? world.Squads.Find(table.Cold(slot)!.SquadId) : null;
-        if (squad is null) return;
+        if (squad is null || world.Tick < squad.SightingQuietUntil) return;
 
+        squad.SightingQuietUntil = world.Tick + world.Every(Settings.ScanEveryTicks);
         var at = table.Next[target].Position;
 
         foreach (var m in squad.Members)
