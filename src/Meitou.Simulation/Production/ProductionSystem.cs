@@ -2089,7 +2089,7 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
             if (!AtSiteCached(world, i, n, haul.Site, haul.Machine)) return;
 
             // The walk stops at the storage, as a hauler's does (StopWalk), so the walk back starts after the beat.
-            HaulAt(world, cold, n.Position, m, haul.Machine);
+            HaulAt(world, cold, n.Position, site, m, haul.Machine);
             StopWalk(ref n, cold);
             return;
         }
