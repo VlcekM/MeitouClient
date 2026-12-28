@@ -173,7 +173,7 @@ internal sealed class InspectorDock
     /// The character the bars show (<see cref="ShowSubject"/>): its id, whether its selected-only figures (<see cref="CharacterSnapshot.Hud"/>)
     /// are there yet, and the world, as a load can give the same id again.
     /// </summary>
-    KitMotion.ShownSubject<(CharacterId Lead, bool Hud, long World)> _shownLead;
+    KitMotion.ShownSubject<(CharacterId Lead, bool Hud, bool Current, long World)> _shownLead;
 
     /// <summary>
     /// The building the bars show (<see cref="ShowSubject"/>): its instance and the world.
@@ -288,7 +288,8 @@ internal sealed class InspectorDock
 
     /// <summary>
     /// Notes the dock's subject this frame, the building, else the lead character; true when it is newly shown, so its bars start at its own
-    /// figures (<see cref="KitMotion.SnapBars"/>). Called before the cached replay, so a replayed frame still counts as showing it.
+    /// figures (<see cref="KitMotion.SnapBars"/>). A replica shows a newly picked character's panels as they last came, so its figures count as newly
+    /// shown again when the server's come (#4227). Called before the cached replay, so a replayed frame still counts as showing it.
     /// </summary>
     bool ShowSubject(PlayerInterface player, BuildingSelection.SelectedBuilding? building, CharacterSnapshot? lead)
     {
@@ -300,7 +301,7 @@ internal sealed class InspectorDock
         }
 
         _shownBuilding.Hide();
-        return _shownLead.Show((lead!.Id, lead.Hud is not null, world));
+        return _shownLead.Show((lead!.Id, lead.Hud is not null, player.Session.PanelsAreCurrent(lead.Id), world));
     }
 
     /// <summary>

@@ -93,6 +93,12 @@ public abstract class ClientSession : ISessionView, IDisposable
     public virtual WorldSnapshot ServerSnapshot => CurrentSnapshot;
 
     /// <summary>
+    /// Whether the panels shown for a selected or inspected character (health, skills, meters) are the world's own. False on a replica while it still
+    /// shows them as they last came, until the server sends the newly picked character's (docs/replication.md "Responsiveness").
+    /// </summary>
+    internal virtual bool PanelsAreCurrent(CharacterId id) => true;
+
+    /// <summary>
     /// The link's latency as one line (the round trip and how far the picture is held back); null for a session with no link. The fps counter
     /// shows the round trip by itself (<see cref="RoundTripSeconds"/>).
     /// </summary>

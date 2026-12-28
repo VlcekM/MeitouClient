@@ -214,6 +214,11 @@ public sealed class ReplicaSession : ClientSession
     ReplicaFrame? _shown;
 
     /// <summary>
+    /// The shown snapshot before the seat's own commands were echoed on it: what the server selected and sent panels for.
+    /// </summary>
+    WorldSnapshot? _unechoed;
+
+    /// <summary>
     /// The latest pending move and its ping and send time.
     /// </summary>
     (MovePrediction Move, uint Ping, long SentAt)? _prediction;
@@ -248,6 +253,7 @@ public sealed class ReplicaSession : ClientSession
         var managed = _managementEcho.Apply(frame.Current);
         if (!ReferenceEquals(managed, frame.Current)) frame = frame with { Current = managed };
 
+        _unechoed = frame.Current;
         frame = _echo.Apply(frame, _details);
 
         var produced = _productionEcho.Apply(frame.Current);
@@ -571,6 +577,20 @@ public sealed class ReplicaSession : ClientSession
     /// The snapshot of the newest frame the server sent, without the echo and without the delay the picture is held back by.
     /// </summary>
     public override WorldSnapshot ServerSnapshot => _connection.Latest?.Current ?? _frame.Current;
+
+    /// <inheritdoc/>
+    internal override bool PanelsAreCurrent(CharacterId id)
+    {
+        _ = Shown;
+        // Without a command in flight the picture is the server's own frame.
+        if (!_echo.Active) return true;
+
+        var characters = _unechoed!.Characters;
+        for (int i = 0; i < characters.Count; i++)
+            if (characters[i].Id == id) return characters[i].Selected || characters[i].Inspected;
+
+        return true;
+    }
 
     /// <inheritdoc/>
     public override bool Predicts => true;
