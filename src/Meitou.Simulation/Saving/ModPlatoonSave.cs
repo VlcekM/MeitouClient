@@ -8,7 +8,8 @@ namespace Meitou.Simulation.Saving;
 /// A code mod's marks on a PLATOON record (engine keys, not in the original, which reads keys by name and ignores them; docs/formats/save.md
 /// "NPC platoons"): <c>meitou mod spawn</c> (a bool, only when set) and <c>meitou mod key</c> (its <see cref="Platoon.Key"/> in hex, so a stand-in
 /// that never loaded is planned again as the same squad) for a platoon <c>PopulationSystem.SpawnPlatoon</c> made, with <c>meitou mod cap</c> (an
-/// int, only when set: its <see cref="Platoon.MemberCap"/>), <c>meitou mod tag</c> (a
+/// int, only when set: its <see cref="Platoon.MemberCap"/>), the first two also for a squad <c>PopulationSystem.DraftSquad</c> drafted, with
+/// its <see cref="SavedPlatoon.GuestAnchorKey"/> while its characters are out of the world, <c>meitou mod tag</c> (a
 /// string, only when set) for <see cref="Platoon.ModTag"/>, one <c>meitou mod tag &lt;mod id&gt;</c> per mod for <see cref="Platoon.ModTags"/>
 /// (<see cref="ModTagSave"/>), and a hold a mod took in its name: <c>meitou mod hold</c> (the mod id), <c>meitou mod goal</c> (a point, Y 0),
 /// <c>meitou mod follow</c> (the followed character's lasting id in hex) and <c>meitou mod arrived</c> (a bool), each only when set.
@@ -68,6 +69,14 @@ public static class ModPlatoonSave
 
         if (platoon.ModTag.Length > 0) record.Strings[TagKey] = platoon.ModTag;
         else record.Strings.Remove(TagKey);
+
+        // Any other platoon's characters are left where they stood, as in the original; a guest's come along too.
+        if (platoon.ModDrafted)
+        {
+            if (platoon.State != PlatoonState.Loaded && (platoon.Stored?.Anchor ?? platoon.Saved?.Anchor) is { } anchor)
+                SaveCapture.WriteGuestAnchor(record, anchor);
+            else record.Vector3S.Remove(SavedPlatoon.GuestAnchorKey);
+        }
 
         ModTagSave.Write(record, platoon.ModTags);
         WriteHold(record, platoon);
