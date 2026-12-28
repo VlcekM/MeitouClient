@@ -116,11 +116,11 @@ static class MultiplayerLayouts
     }
 
     /// <summary>
-    /// A label: left aligned, wrapped standard text in the light ink, since it sits straight on the window's dark panel.
+    /// Light text on a dark panel. Leave short status lines unwrapped for horizontal alignment in both painters.
     /// </summary>
-    static string Label(string name, double x, double y, double w, double h, string align = "Left VCenter") =>
+    static string Label(string name, double x, double y, double w, double h, string align = "Left VCenter", bool wrap = true) =>
         Widget("TextBox", "Kenshi_TextboxStandardText", name, x, y, w, h,
-            "TextAlign", align, "WordWrap", "true", "TextColour", MyGuiColours.PanelInk);
+            "TextAlign", align, "WordWrap", wrap ? "true" : "false", "TextColour", MyGuiColours.PanelInk);
 
     /// <summary>
     /// A button of the game's own skin.
@@ -157,6 +157,36 @@ static class MultiplayerLayouts
     #endregion
 
     #region Windows
+
+    /// <summary>
+    /// A page of the live restoration bill, with donation limits on the same row as each resource.
+    /// </summary>
+    public static MyGuiLayout Hub()
+    {
+        var controls = new System.Text.StringBuilder();
+        controls.Append(Label("HubTarget", 0.035, 0.09, 0.93, 0.06, "Center", wrap: false));
+        controls.Append(Label("HubBonus", 0.035, 0.15, 0.93, 0.06, "Center", wrap: false));
+        controls.Append(Label("HubCarrier", 0.035, 0.22, 0.93, 0.07, "Center", wrap: false));
+        controls.Append(Label("HubQuantities", 0.55, 0.285, 0.414, 0.055, "Center", wrap: false));
+
+        for (int row = 0; row < HubWindow.PageSize; row++)
+        {
+            double top = 0.35 + row * 0.10;
+            controls.Append(Label("Milestone" + row, 0.04, top, 0.92, 0.085, "Center", wrap: false));
+            controls.Append(Label("Resource" + row, 0.035, top, 0.255, 0.06));
+            controls.Append(Label("Balance" + row, 0.29, top, 0.245, 0.06, "Right", wrap: false));
+            controls.Append(Widget("Widget", "Kenshi_ProgressBarEmptySkin", "Track" + row, 0.035, top + 0.063, 0.50, 0.015));
+            controls.Append(Widget("Widget", "Kenshi_ProgressBarFilledSkin", "Paid" + row, 0.035, top + 0.063, 0.50, 0.015));
+            for (int i = 0; i < HubWindow.Choices; i++)
+                controls.Append(Button(HubWindow.Button(row, i), 0.55 + i * 0.105, top, 0.099, 0.085));
+        }
+
+        controls.Append(Label("HubHint", 0.035, 0.735, 0.93, 0.10, "Center", wrap: false));
+        controls.Append(Button("PreviousPage", 0.035, 0.865, 0.2, 0.09));
+        controls.Append(Button("NextPage", 0.245, 0.865, 0.2, 0.09));
+        controls.Append(Button("CloseButton", 0.755, 0.865, 0.21, 0.09));
+        return MyGuiReader.ParseLayout(Window(0.65, 0.62, controls.ToString()));
+    }
 
     /// <summary>
     /// Shared support form. The request and answer use the space occupied by the editor in compose mode.

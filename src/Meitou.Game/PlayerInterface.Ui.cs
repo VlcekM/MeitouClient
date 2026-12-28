@@ -299,6 +299,7 @@ sealed partial class PlayerInterface
             AdvancedOptions.WithAdvancedPanel(Multiplayer.MultiplayerLayouts.Dialog(), advancedLayout), modal: true);
         FaithfulScreens.Register(Multiplayer.MultiplayerLayouts.HostScreen, Multiplayer.MultiplayerLayouts.HostMenu(), modal: true);
         FaithfulScreens.Register(Multiplayer.MultiplayerLayouts.PlayersScreen, Multiplayer.MultiplayerLayouts.Players(), modal: true);
+        FaithfulScreens.Register(Multiplayer.HubWindow.Screen, Multiplayer.MultiplayerLayouts.Hub(), modal: true);
         FaithfulScreens.Register(Multiplayer.TicketWindow.Screen, Multiplayer.MultiplayerLayouts.Tickets(), modal: true);
         FaithfulScreens.Register(Multiplayer.MultiplayerLayouts.MotdScreen, Multiplayer.MultiplayerLayouts.Motd(), modal: true);
         FaithfulScreens.Register(Multiplayer.MultiplayerLayouts.WarningScreen, Multiplayer.MultiplayerLayouts.Warning(), modal: true);

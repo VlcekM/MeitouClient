@@ -194,20 +194,27 @@ Iron Plates use `42159-gamedata.base`, CPU Unit uses `43394-changes_otto.mod` an
 - F10 → Tools → `/hub` lets an admin cycle tiers 0–5 with Left and Right. Changes affect the shared town and persist in saves.
   Each tier keeps its own contributions and remaining construction time. Lowering a tier preserves purchased homes.
   Default off; set `adminHubTier` to true or pass `--admin-hub-tier on` to show the control and allow admin tier changes.
-- `/hub` shows the next tier's bill. Select a carrier in The Hub and pick an amount. Materials come from that character's inventory and bags.
-  Leaders can pay cats from clan funds. The server caps each delivery at the balance still required.
-- A funded tier takes 24 real hours. Each tier extends the eastern wall, moves the outer gate, furnishes the streets and adds
-  five homes for sale on clear plots. The build exclusion radius grows by 10% of the original per tier.
-  The project also repairs vacant sale ruins where available. Clan ownership and the normal house cap still apply.
-  Public buildings stay off the market. Tiers III–V broaden the next shop restock.
+- Both HUDs show **Hub contributions** above the bottom-right controls when the camera and a living character you control
+  are in town. `/hub` opens the same dialog from anywhere. Select a local carrier, choose an amount and confirm.
+  The server takes materials from that character's inventory and bags. Only leaders can spend clan funds.
+  Each delivery is capped at the outstanding balance. A full bill starts 24 real hours of construction.
+- Each tier expands the build exclusion radius by 10% of its original size and adds 21 sale plots on clear ground.
+  The eastern terrace grows alongside the northern approach, ridge, valley and lower basin. Inner gates connect districts.
+  The project repairs vacant sale ruins where available. Clan ownership and the normal house cap still apply.
+  Public buildings stay off the market. From tier I, the town reserves surplus Small Shacks to keep them within 4%
+  of project housing, preserving existing deeds. The 105 plots include 64 Storm Houses, 13 L-Houses, 10 Watchtowers,
+  6 Bughouses, 4 Stephouses, 3 Longhouses, 2 Snailhouses, 2 Y-Houses and a Stationhouse. The western wall joins the
+  Stationhouse, with its entrance facing the street.
+- Each completed tier adds 10,000 Cats to resident vendors' trading balances, including per-player purses.
+  Tiers III–V also broaden the next shop restock.
 
-| Tier | Added guard target | New homes (total) | Public building | Street additions |
-|---|---:|---:|---|---|
-| I | 6 | 5 | Watchtower | Torches, bench, stall and water tank |
-| II | 12 | 10 | Barracks | Training yard |
-| III | 20 | 15 | Materials shop | Market stalls |
-| IV | 30 | 20 | Hospital | Shaded seating and water |
-| V | 40 | 25 | Mechanical shop | Wind generator and stalls |
+| Tier | Added guard target | New homes (total) | Cats per vendor (extra) | Public building |
+|---|---:|---:|---:|---|
+| I | 24 | 21 | 10,000 | Watchtower |
+| II | 48 | 42 | 20,000 | Barracks |
+| III | 78 | 63 | 30,000 | Materials shop |
+| IV | 114 | 84 | 40,000 | Hospital |
+| V | 150 | 105 | 50,000 | Mechanical shop |
 
 - `/titles` opens [chat badges](replication.md#chat-badges). Disabling a module freezes its timers and cancels automatic rental renewal
   for disabled titles. Completed homes and spawned NPCs stay in the world. The server stops new deliveries and staffing while restoration is off.

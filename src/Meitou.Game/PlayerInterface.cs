@@ -358,6 +358,11 @@ sealed partial class PlayerInterface(ClientSession session, Func<float, float, f
     internal Func<Data.GameDatabase?>? GameDb { get; set; }
 
     /// <summary>
+    /// The shared Hub restoration dialog and its in-town shortcut.
+    /// </summary>
+    internal Multiplayer.HubWindow HubWindow => field ??= new(this);
+
+    /// <summary>
     /// The Feedback and Admin help shortcuts in both UI styles and the feedback form.
     /// </summary>
     internal FeedbackPanel FeedbackPanel => field ??= new(this);
@@ -1084,6 +1089,7 @@ sealed partial class PlayerInterface(ClientSession session, Func<float, float, f
         BiomeBanner.PollBiome();
         PvpZoneBanner.Poll();
         TownShops.Poll();
+        HubWindow.Poll();
         foreach (string failure in MachineTranslationSetup.TakeFailureNotices()) Notice(failure, error: true);
         MessageRoller.PollNotice();
         Chat.Poll();

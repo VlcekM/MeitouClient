@@ -30,6 +30,17 @@ public readonly record struct SiteView(string Id, string Name, System.Numerics.V
     /// Live multiplier for the build exclusion radius, including funded town extensions.
     /// </summary>
     public float RadiusMultiplier { get; init; }
+
+    /// <summary>
+    /// Resolve the replica's town record with the server's current build and interaction radius.
+    /// </summary>
+    internal Data.Gameplay.TownData? Resolve(Data.GameDatabase db)
+    {
+        if (db.Find(Id) is not { Type: Data.Fcs.FcsRecordType.Town } record) return null;
+
+        var town = Data.Gameplay.TownData.From(record);
+        return RadiusMultiplier > 0 ? town with { TownRadiusMult = RadiusMultiplier } : town;
+    }
 }
 
 /// <summary>

@@ -16950,11 +16950,23 @@ msgstr "/hub öffnet die Aufbautafel."
 msgid "/titles opens chat badges."
 msgstr "/titles öffnet die Chatabzeichen."
 
+msgid "Construction ends {1}"
+msgstr "Bauende am {1}"
+
+msgid "Choose a donation amount"
+msgstr "Spendenmenge wählen"
+
+msgid "Hub contributions"
+msgstr "Beiträge für den Hub"
+
+msgid "+{1} Cats per vendor"
+msgstr "+{1} Cats pro Händler"
+
 msgid "Select a carrier in The Hub. Only leaders can spend clan funds."
 msgstr "Wähle einen Träger in The Hub. Nur Anführer können Clangeld ausgeben."
 
-msgid "{1} clans"
-msgstr "Clans {1}"
+msgid "Contributing clans {1}"
+msgstr "Beteiligte Clans {1}"
 
 msgid "Donate up to {1} × {2}?"
 msgstr "Bis zu {1} × {2} spenden?"
@@ -16992,8 +17004,8 @@ msgstr "The Hub hat Stufe {1} erreicht."
 msgid "The Hub received {1} × {2}."
 msgstr "The Hub erhielt {1} × {2}."
 
-msgid "Tier {1} · {2} guards · {3} homes · {4} merchants"
-msgstr "Stufe {1} · {2} Wachen · {3} Häuser · {4} Händler"
+msgid "Tier {1} · Guards {2} · Homes {3} · Merchants {4}"
+msgstr "Stufe {1} · Wachen {2} · Häuser {3} · Händler {4}"
 
 msgid "Veteran"
 msgstr "Veteran"

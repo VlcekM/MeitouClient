@@ -700,11 +700,7 @@ sealed class BuildingSync(GameHost host)
         for (int i = 0; i < sites.Count; i++)
         {
             var site = sites[i];
-            if (db.Find(site.Id) is not { Type: Data.Fcs.FcsRecordType.Town } record) continue;
-
-            var town = Data.Gameplay.TownData.From(record);
-            if (site.RadiusMultiplier > 0) town = town with { TownRadiusMult = site.RadiusMultiplier };
-            yield return (i, site, town);
+            if (site.Resolve(db) is { } town) yield return (i, site, town);
         }
     }
 

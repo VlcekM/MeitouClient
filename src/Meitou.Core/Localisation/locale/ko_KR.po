@@ -16947,11 +16947,23 @@ msgstr "/hub로 재건 게시판을 엽니다."
 msgid "/titles opens chat badges."
 msgstr "/titles로 채팅 휘장을 엽니다."
 
+msgid "Construction ends {1}"
+msgstr "건설 완료 예정 {1}"
+
+msgid "Choose a donation amount"
+msgstr "기부할 수량 선택"
+
+msgid "Hub contributions"
+msgstr "허브 기부"
+
+msgid "+{1} Cats per vendor"
+msgstr "상인당 +{1} 캣"
+
 msgid "Select a carrier in The Hub. Only leaders can spend clan funds."
 msgstr "허브에서 운반자를 선택하세요. 지도자만 클랜 자금을 쓸 수 있습니다."
 
-msgid "{1} clans"
-msgstr "클랜 {1}개"
+msgid "Contributing clans {1}"
+msgstr "기여한 클랜 수 {1}"
 
 msgid "Donate up to {1} × {2}?"
 msgstr "{2}을(를) 최대 {1}개 기부할까요?"
@@ -16989,7 +17001,7 @@ msgstr "허브가 {1}단계에 도달했습니다."
 msgid "The Hub received {1} × {2}."
 msgstr "허브에 {2} {1}개를 전달했습니다."
 
-msgid "Tier {1} · {2} guards · {3} homes · {4} merchants"
+msgid "Tier {1} · Guards {2} · Homes {3} · Merchants {4}"
 msgstr "{1}단계 · 경비병 {2}명 · 주택 {3}채 · 상인 {4}명"
 
 msgid "Veteran"

@@ -1,4 +1,5 @@
 using Meitou.Data.Gameplay;
+using Meitou.Data.World;
 using Meitou.Localisation;
 using Meitou.Simulation.Items;
 using Meitou.Simulation.Player;
@@ -14,7 +15,7 @@ sealed class HubWorks
     /// <summary>
     /// Original town record.
     /// </summary>
-    const string Hub = "18919-Newwworld.mod";
+    internal const string Hub = "18919-Newwworld.mod";
 
     /// <summary>
     /// Mercenary gate guard template.
@@ -207,8 +208,8 @@ sealed class HubWorks
         var template = SquadTemplate.From(record);
         if (template.IsUnique || template.Leader is null || template.Squad.Count == 0) return;
 
-        int needed = ProgressionView.Guards(tier);
-        needed -= population.LivingResidents(world, site, Watch);
+        int target = ProgressionView.Guards(tier);
+        int needed = target - population.LivingResidents(world, site, Watch);
         for (int post = 1; post <= 2 && needed > 0; post++)
         {
             if (_district.Hall(post) is not { } home || world.Fixtures.IsDestroyed(home)) continue;
@@ -219,7 +220,33 @@ sealed class HubWorks
             needed -= squad?.Members.Count ?? 0;
         }
 
-        if (needed > 0) population.SpawnBarSquad(world, site, WatchSquad(template, needed), (ulong)world.Tick);
+        if (needed > 0) PostWatch(world, population, site, template, needed, (target - needed) / 6);
+    }
+
+    /// <summary>
+    /// Separate squads can take independent posts instead of following one captain through the same gate.
+    /// </summary>
+    static void PostWatch(World world, PopulationSystem population, TownSite site, SquadTemplate template, int needed, int patrol)
+    {
+        var centre = new System.Numerics.Vector2(site.Position.X, site.Position.Z);
+        var posts = site.Buildings
+            .Where(b => b.IsGate && HubDistrict.IsPublic(b))
+            .Select(b => Ai.AiSystem.PostOf(world, b, centre)?.Posts)
+            .OfType<IReadOnlyList<HomeSpot>>()
+            .Where(p => p.Count > 0)
+            .ToArray();
+
+        while (needed > 0)
+        {
+            var gatePosts = posts.Length == 0 ? null : posts[patrol % posts.Length];
+            var gate = gatePosts?[patrol / posts.Length % gatePosts.Count].Position;
+            var watch = WatchSquad(template, Math.Min(needed, 6));
+            var squad = population.SpawnBarSquad(world, site, watch, (ulong)world.Tick + (ulong)patrol, gate);
+            if (squad is null || squad.Members.Count == 0) break;
+
+            needed -= squad.Members.Count;
+            patrol++;
+        }
     }
 
     /// <summary>
@@ -257,11 +284,16 @@ sealed class HubWorks
     }
 
     /// <summary>
+    /// Only resident shops of the active town receive project benefits.
+    /// </summary>
+    internal bool Serves(int site) => Available && _site?.Index == site;
+
+    /// <summary>
     /// Additional wares for the Hub's existing merchants. Lists come from the server's own load order.
     /// </summary>
     internal SquadTemplate Stock(World world, int site, SquadTemplate template, int tier)
     {
-        if (!Available || _site?.Index != site || world.SystemOf<PopulationSystem>() is not { } population) return template;
+        if (!Serves(site) || world.SystemOf<PopulationSystem>() is not { } population) return template;
         var vendors = template.Vendors.ToList();
         foreach (string id in Shops.Take(tier - 2))
         {
@@ -272,6 +304,12 @@ sealed class HubWorks
     }
 
     /// <summary>
+    /// The banner and the server use the same horizontal town boundary, including the project's radius increase.
+    /// </summary>
+    internal static bool InRange(System.Numerics.Vector3 point, System.Numerics.Vector3 centre, float radius) =>
+        Construction.ConstructionSystem.DistanceXzSquared(point, centre) <= radius * radius;
+
+    /// <summary>
     /// Recheck physical presence, ownership, bill and outstanding amount before consuming anything.
     /// </summary>
     internal void Give(World world, PopulationSystem population, ProjectLedger state, PlayerSeat seat, ProjectOrder order, long now)
@@ -279,8 +317,7 @@ sealed class HubWorks
         if (_site is null || !Available || state.Due != 0 || order.Selection != state.Tier || order.Value <= 0) return;
         if (!population.TownLoaded(_site.Index) || !TryActor(world, seat, order.Actor, out int slot)) return;
 
-        var delta = world.Characters.Next[slot].Position - _site.Position;
-        if (delta.X * delta.X + delta.Z * delta.Z > _site.Town.Radius * _site.Town.Radius) return;
+        if (!InRange(world.Characters.Next[slot].Position, _site.Position, _site.Town.Radius)) return;
 
         int index = Array.FindIndex(Costs, c => c.Id == order.Item);
         if (index < 0) return;

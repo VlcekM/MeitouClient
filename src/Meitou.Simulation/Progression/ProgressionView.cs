@@ -94,12 +94,17 @@ public sealed record ProgressionView(bool Hub, bool Titles, int Tier, long Due, 
     /// <summary>
     /// Cumulative gate watch target.
     /// </summary>
-    public static int Guards(int tier) => tier switch { 1 => 6, 2 => 12, 3 => 20, 4 => 30, 5 => 40, _ => 0 };
+    public static int Guards(int tier) => tier switch { 1 => 24, 2 => 48, 3 => 78, 4 => 114, 5 => 150, _ => 0 };
 
     /// <summary>
     /// Cumulative public housing target.
     /// </summary>
     public static int Homes(int tier) => tier is >= 1 and <= 5 ? tier * HubDistrict.HomesPerTier : 0;
+
+    /// <summary>
+    /// Extra trade cash per Hub vendor at the completed tier.
+    /// </summary>
+    internal static int VendorBonus(int tier) => tier * 10_000;
 
     /// <summary>
     /// Price for one day in cats.

@@ -16949,11 +16949,23 @@ msgstr "/hub abre el tablón de reconstrucción."
 msgid "/titles opens chat badges."
 msgstr "/titles abre las insignias del chat."
 
+msgid "Construction ends {1}"
+msgstr "Fin de la construcción el {1}"
+
+msgid "Choose a donation amount"
+msgstr "Elige cuánto donar"
+
+msgid "Hub contributions"
+msgstr "Aportaciones a El Núcleo"
+
+msgid "+{1} Cats per vendor"
+msgstr "+{1} cats por comerciante"
+
 msgid "Select a carrier in The Hub. Only leaders can spend clan funds."
 msgstr "Selecciona un porteador en El Nexo. Solo los líderes pueden gastar fondos del clan."
 
-msgid "{1} clans"
-msgstr "Clanes {1}"
+msgid "Contributing clans {1}"
+msgstr "Clanes participantes {1}"
 
 msgid "Donate up to {1} × {2}?"
 msgstr "¿Donar hasta {1} × {2}?"
@@ -16991,8 +17003,8 @@ msgstr "El Nexo ha alcanzado el nivel {1}."
 msgid "The Hub received {1} × {2}."
 msgstr "El Nexo recibió {1} × {2}."
 
-msgid "Tier {1} · {2} guards · {3} homes · {4} merchants"
-msgstr "Nivel {1} · {2} guardias · {3} casas · {4} comerciantes"
+msgid "Tier {1} · Guards {2} · Homes {3} · Merchants {4}"
+msgstr "Nivel {1} · Guardias {2} · Casas {3} · Comerciantes {4}"
 
 msgid "Veteran"
 msgstr "Veterano"

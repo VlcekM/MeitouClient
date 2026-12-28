@@ -8,7 +8,7 @@ using Meitou.Simulation.Population;
 namespace Meitou.Simulation.Progression;
 
 /// <summary>
-/// Furnishes the eastern terrace and extends the two returns from the old wall to the new outer gate.
+/// Furnishes the district roads and joins their gates to the terrain-following curtains.
 /// </summary>
 sealed class HubStreets(World world, TownSite site, TownSwaps swaps, List<TownBuilding> additions, int selected)
 {
@@ -20,43 +20,100 @@ sealed class HubStreets(World world, TownSite site, TownSwaps swaps, List<TownBu
     const string Torch = "42309-Newwworld.mod", Bench = "3461-otto.mod", StallA = "5248-TwoStorey.mod", StallB = "5251-TwoStorey.mod";
 
     /// <summary>
-    /// One cluster of street furniture per completed tier. Offsets leave the road and the shop approaches open.
+    /// One quarter turn along a street.
+    /// </summary>
+    const float Quarter = MathF.PI / 2;
+
+    /// <summary>
+    /// Keep a lane through the east gate at Z = -82 and run the cross streets between the shop fronts.
     /// </summary>
     internal void Furnish()
     {
-        Place("west-light", Torch, 713, -55);
-        Place("watch-light", Torch, 995, -360);
-        Place("watch-seat", Bench, 709, -137, 1.65f);
-        Place("watch-tent", StallB, 779, 512, -1.2f);
-        Place("watch-water", "12840-nodes_otto.mod", 801, 603);
+        FurnishRoads();
+        Place("west-light", Torch, 710, -30);
+        Place("watch-light", Torch, 934, -375);
+        Place("watch-seat", Bench, 710, -139, Quarter);
+        Place("watch-tent", StallB, 584, 430, -1.2f);
+        Place("watch-water", "12840-nodes_otto.mod", 620, 487);
         if (selected < 2) return;
 
-        Place("yard-light", Torch, 1050, 332);
-        Place("yard-dummy", "898-gamedata.base", 1135, 355, 0.3f);
-        Place("yard-dummy-b", "898-gamedata.base", 1140, 305, -0.3f);
-        Place("yard-bench", Bench, 1095, 335, 3.2f);
-        Place("yard-tank", "12840-nodes_otto.mod", 1235, 170);
+        Place("yard-light", Torch, 1216, 79);
+        Place("yard-dummy", "898-gamedata.base", 1212, 183, 0.3f);
+        Place("yard-dummy-b", "898-gamedata.base", 1212, 226, -0.3f);
+        Place("yard-bench", Bench, 1212, 325, Quarter);
+        Place("yard-tank", "12840-nodes_otto.mod", 1263, -300);
         if (selected < 3) return;
 
-        Place("market-light", Torch, 1395, -5);
-        Place("market-a", StallA, 1260, 76, 1.41f);
-        Place("market-b", StallB, 1370, 79, 1.57f);
-        Place("market-c", "5253-TwoStorey.mod", 1465, 77, 1.8f);
-        Place("market-seat", Bench, 1530, -57, -1.3f);
+        Place("market-light", Torch, 1300, -141);
+        Place("market-a", StallA, 1330, 245, Quarter);
+        Place("market-b", StallB, 1330, 312, Quarter);
+        Place("market-c", "5253-TwoStorey.mod", 1330, 379, Quarter);
+        Place("market-seat", Bench, 1360, 449, Quarter);
         if (selected < 4) return;
 
         Place("clinic-light", Torch, 1595, 125);
-        Place("clinic-shade", "18026-small_changes_otto.mod", 1637, 152, 1.7f);
-        Place("clinic-bench", Bench, 1637, 155, -1.4f);
-        Place("clinic-tank", "12840-nodes_otto.mod", 1554, 134);
-        Place("clinic-light-b", Torch, 1580, -355);
+        Place("clinic-shade", "18026-small_changes_otto.mod", 1579, 60, Quarter);
+        Place("clinic-bench", Bench, 1579, 60, -Quarter);
+        Place("clinic-tank", "12840-nodes_otto.mod", 1578, -290);
+        Place("clinic-light-b", Torch, 1600, 416);
         if (selected < 5) return;
 
-        Place("east-light", Torch, 2060, 338);
-        Place("east-tent", StallA, 1835, 366, -2.7f);
-        Place("east-tent-b", StallB, 2033, 380, -2.5f);
-        Place("east-light-b", Torch, 2050, 471);
-        Place("wind", "40636-Newwworld.mod", 1805, 565, 0.5f);
+        Place("east-light", Torch, 1905, 208);
+        Place("east-tent", StallA, 1880, 5, -Quarter);
+        Place("east-tent-b", StallB, 1870, -178, -Quarter);
+        Place("east-light-b", Torch, 1895, -131);
+        Place("wind", "40636-Newwworld.mod", 1930, 650, 0.5f);
+    }
+
+    /// <summary>
+    /// Regularly spaced street lanterns mark the edges of the lanes, leaving the middle free for traffic.
+    /// </summary>
+    void FurnishRoads()
+    {
+        Stop("approach", 482, -970);
+        Lanterns("square", -280, -1102, 245, 0, 3);
+        Lanterns("watch", 925, -148, 0, 215, 4);
+        Lanterns("ridge", 662, 1030, -20, 220, selected == 1 ? 1 : 3);
+        if (selected < 2) return;
+
+        Stop("heights", -585, 2580);
+        Lanterns("parade", 1020, -356, 265, 0, selected == 2 ? 1 : 2);
+        if (selected < 3) return;
+
+        Stop("valley", -1920, -630);
+        Lanterns("valley", -1912, -1110, 0, 228, 3);
+        Lanterns("arcade", -2100, -337, 177, 0, 3);
+        if (selected < 4) return;
+
+        Stop("crossing", -2610, 130);
+        Lanterns("crossing", -3170, 432, 210, 0, 3);
+        Lanterns("lower", -2235, -980, 0, 234, 2);
+        if (selected < 5) return;
+
+        Lanterns("basin", -2960, 1100, 0, 228, 4);
+        Lanterns("west", -2860, -1650, -98, 260, 4);
+        Place("basin-seat", Bench, -2980, 1410, -Quarter);
+        Place("basin-water", "12840-nodes_otto.mod", -2950, 1510);
+    }
+
+    /// <summary>
+    /// Each light keeps its key as the street grows.
+    /// </summary>
+    void Lanterns(string name, int x, int z, int dx, int dz, int count)
+    {
+        for (int i = 0; i < count; i++)
+            Place(name + "-lantern-" + i, "5332-gamedata.base", x + i * dx, z + i * dz);
+    }
+
+
+
+    /// <summary>
+    /// A bench and torch on the road.
+    /// </summary>
+    void Stop(string key, int x, int z)
+    {
+        Place(key + "-bench", Bench, x, z);
+        Place(key + "-light", Torch, x + 40, z);
     }
 
     /// <summary>
@@ -77,7 +134,7 @@ sealed class HubStreets(World world, TownSite site, TownSwaps swaps, List<TownBu
     /// <summary>
     /// Each new stretch moves the east gate. The original curtain and the gates across the two existing roads remain.
     /// </summary>
-    static readonly int[] Front = [0, 1040, 1320, 1580, 1850, 2150];
+    static readonly int[] Front = [0, 1060, 1330, 1645, 1970, 2290];
 
     /// <summary>
     /// Street furniture, gates and walls in the selected layout. Public halls have numeric keys and are managed separately.
@@ -104,9 +161,20 @@ sealed class HubStreets(World world, TownSite site, TownSwaps swaps, List<TownBu
     {
         if (construction.Data("2939-Walls2.mod") is not { } wall || construction.Data("2934-Walls2.mod") is not { } gate) return;
 
+        Terrace(construction, wall, gate);
+        Approach(construction, wall, gate);
+        if (selected >= 3) Valley(construction, wall, gate);
+        if (selected >= 4) Basin(construction, wall, gate);
+    }
+
+    /// <summary>
+    /// The east wall progressively moves outward. Its side gates become the entrances to the ridge and northern approach.
+    /// </summary>
+    void Terrace(ConstructionSystem construction, BuildingBuildData wall, BuildingBuildData gate)
+    {
         int tier = selected;
         var south = Gate("south", gate, 455, -582, Vector3.UnitX);
-        var north = Gate("north", gate, 772, 690, -Vector3.UnitX);
+        var north = Gate("north", gate, 767, 751, -Vector3.UnitX);
         Run("sw", wall, construction, Point(221, -318), south.Start);
         Run("nw", wall, construction, north.End, Point(343, 427));
 
@@ -114,8 +182,8 @@ sealed class HubStreets(World world, TownSite site, TownSwaps swaps, List<TownBu
         var upper = north.Start;
         for (int i = 1; i <= tier; i++)
         {
-            var nextLower = Point(Front[i], -578);
-            var nextUpper = Point(Front[i], i == 5 ? 525 : 745);
+            var nextLower = Point(Front[i], -620);
+            var nextUpper = Point(Front[i], 751);
             Run("s-" + i, wall, construction, lower, nextLower);
             Run("n-" + i, wall, construction, nextUpper, upper);
             lower = nextLower;
@@ -123,9 +191,80 @@ sealed class HubStreets(World world, TownSite site, TownSwaps swaps, List<TownBu
         }
 
         string face = "front-" + tier + "-";
-        var east = Gate(face + "gate", gate, Front[tier], tier == 5 ? 19 : -104, Vector3.UnitZ);
+        var east = Gate(face + "gate", gate, Front[tier], -190, Vector3.UnitZ);
         Run(face + "se", wall, construction, lower, east.Start);
         Run(face + "ne", wall, construction, east.End, upper);
+    }
+
+    /// <summary>
+    /// Keep the road clear between the old east gate and the road down to Rebel Base.
+    /// </summary>
+    void Approach(ConstructionSystem construction, BuildingBuildData wall, BuildingBuildData gate)
+    {
+        var pass = Gate("pass", gate, 410, -1170, Vector3.UnitX);
+        Curtain("bluff", wall, construction, Point(-366, -907), Point(-580, -1320), Point(-220, -1440), pass.Start);
+        Curtain("return", wall, construction, pass.End, Point(1240, -1210), Point(1360, -740), Point(1040, -620));
+    }
+
+    /// <summary>
+    /// The valley follows the western road below the original gate. Leave a second exit to the lower basin.
+    /// </summary>
+    void Valley(ConstructionSystem construction, BuildingBuildData wall, BuildingBuildData gate)
+    {
+        var upper = Gate("upper", gate, -1860, -1558, Vector3.UnitX);
+        var lower = Gate("lower", gate, -2320, 503, -Vector3.UnitX);
+        var road = Gate("road", gate, -1680, -65, Vector3.UnitZ);
+        Curtain("valley-east", wall, construction, upper.End, Point(-1150, -1490), Point(-1335, -710), road.Start);
+        Curtain("valley-road", wall, construction, road.End, Point(-2030, 390), lower.Start);
+        Curtain("valley-west", wall, construction, lower.End, Point(-2710, -515), Point(-2510, -1490), upper.Start);
+    }
+
+    /// <summary>
+    /// A gate through the dividing wall remains between the market road and the final southern block.
+    /// </summary>
+    void Basin(ConstructionSystem construction, BuildingBuildData wall, BuildingBuildData gate)
+    {
+        var middle = Gate("basin-inner", gate, -3010, 985, -Vector3.UnitX);
+        var west = Gate("basin-west", gate, -3690, 820, -Vector3.UnitZ);
+        var left = Point(-3560, 985);
+        var right = Point(-2530, 985);
+        Curtain("divide", wall, construction, right, middle.Start);
+        Curtain("divide-west", wall, construction, middle.End, left);
+        Curtain("basin-rim", wall, construction, left, west.Start);
+
+        if (selected == 4)
+        {
+            Curtain("basin-entry", wall, construction, west.End, Point(-3700, -210), Point(-2960, 32), Point(-2632, 75));
+        }
+        else WesternApproach(construction, wall, gate, west.End);
+
+        Curtain("basin-road", wall, construction, Point(-2320, 503), right);
+        if (selected < 5) return;
+
+        var exit = Gate("basin-exit", gate, -2590, 1500, Vector3.UnitZ);
+        Curtain("basin-east", wall, construction, right, exit.Start);
+        Curtain("basin-south", wall, construction, exit.End, Point(-2900, 2180), Point(-3510, 1730), left);
+    }
+
+    /// <summary>
+    /// The Stationhouse's rear wall closes the break between the two runs. Keep its entrance on the lantern side.
+    /// </summary>
+    void WesternApproach(ConstructionSystem construction, BuildingBuildData wall, BuildingBuildData gate, Vector3 start)
+    {
+        var pass = Gate("west-pass", gate, -2580, -1970, Vector3.UnitZ);
+        Curtain("station-south", wall, construction, start, Point(-3735, -232), Point(-3650, -392));
+        Curtain("station-north", wall, construction, Point(-3650, -705), Point(-3450, -1590), Point(-3035, -2250),
+            Point(-2620, -2245), pass.Start);
+        Run("station-road", wall, construction, pass.End, Point(-2510, -1490));
+    }
+
+    /// <summary>
+    /// Stable segment keys let an inner curtain keep its door states when another district opens.
+    /// </summary>
+    void Curtain(string key, BuildingBuildData wall, ConstructionSystem construction, params ReadOnlySpan<Vector3> corners)
+    {
+        for (int i = 1; i < corners.Length; i++)
+            Run(key + "-" + i, wall, construction, corners[i - 1], corners[i]);
     }
 
     /// <summary>

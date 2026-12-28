@@ -17745,11 +17745,23 @@ msgstr "/hub 打开重建公告板。"
 msgid "/titles opens chat badges."
 msgstr "/titles 打开聊天徽章。"
 
+msgid "Construction ends {1}"
+msgstr "预计于 {1} 建成"
+
+msgid "Choose a donation amount"
+msgstr "选择捐赠数量"
+
+msgid "Hub contributions"
+msgstr "枢纽镇捐赠"
+
+msgid "+{1} Cats per vendor"
+msgstr "每位商人的资金增加 {1} 开币"
+
 msgid "Select a carrier in The Hub. Only leaders can spend clan funds."
 msgstr "在枢纽城选择搬运者。只有首领可以动用氏族资金。"
 
-msgid "{1} clans"
-msgstr "{1} 个氏族"
+msgid "Contributing clans {1}"
+msgstr "参与贡献的氏族数 {1}"
 
 msgid "Donate up to {1} × {2}?"
 msgstr "最多捐献 {1} × {2}？"
@@ -17787,8 +17799,8 @@ msgstr "枢纽城已升至 {1} 级。"
 msgid "The Hub received {1} × {2}."
 msgstr "枢纽城收到 {1} × {2}。"
 
-msgid "Tier {1} · {2} guards · {3} homes · {4} merchants"
-msgstr "第 {1} 级 · {2} 名守卫 · {3} 栋房屋 · {4} 名商人"
+msgid "Tier {1} · Guards {2} · Homes {3} · Merchants {4}"
+msgstr "等级 {1} · 守卫 {2} 人 · 住宅 {3} 栋 · 商人 {4} 人"
 
 msgid "Veteran"
 msgstr "老兵"

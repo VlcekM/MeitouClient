@@ -104,6 +104,11 @@ public sealed partial class FixtureRegistry
     const string CustomNameKey = "meitou custom name";
 
     /// <summary>
+    /// Original shacks kept for municipal use as the Hub's residential districts expand.
+    /// </summary>
+    internal HashSet<string> MunicipalShacks { get; } = new(StringComparer.Ordinal);
+
+    /// <summary>
     /// The town properties by building key.
     /// </summary>
     readonly Dictionary<string, Property> _properties = new(StringComparer.Ordinal);
@@ -766,7 +771,7 @@ public sealed partial class FixtureRegistry
         if (player < 0 || !_properties.TryGetValue(building, out var p) || p.Owner < 0 || p.Owner == player || p.Purchased)
             return null;
 
-        if (Progression.HubDistrict.IsPublic(p.Building)) return null;
+        if (Progression.HubDistrict.IsPublic(p.Building) || MunicipalShacks.Contains(building)) return null;
 
         var data = p.Data;
         if (data.Sites[p.Site].Town.Type is not (TownType.Outpost or TownType.Town or TownType.Village)

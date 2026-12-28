@@ -45,7 +45,7 @@ internal sealed class MeitouMyGuiScreens
     /// Returns whether <paramref name="screenId"/> is rendered natively by this class in Meitou UI mode.
     /// </summary>
     public static bool HandlesScreen(string screenId) => screenId is "tutorials" or "feedback" or "leveleditor"
-        or Multiplayer.TicketWindow.Screen
+        or Multiplayer.TicketWindow.Screen or Multiplayer.HubWindow.Screen
         || screenId == TradeWindows.CharacterTradeScreen
         || screenId == DevTools.DebugCharactersLayout.Screen
         || screenId == DevTools.DebugItemsLayout.Screen
@@ -63,9 +63,10 @@ internal sealed class MeitouMyGuiScreens
     public static bool HandlesOverlayControl(UiControl c) => IsShortcut(c) || IsTutorialOverlay(c);
 
     /// <summary>
-    /// Both top-right shortcuts share the forged button style.
+    /// HUD shortcuts use the forged button painter.
     /// </summary>
-    static bool IsShortcut(UiControl c) => c.Name is FeedbackPanel.FeedbackButton or FeedbackPanel.AdminHelpButton;
+    static bool IsShortcut(UiControl c) => c.Name is FeedbackPanel.FeedbackButton or FeedbackPanel.AdminHelpButton
+        or Multiplayer.HubWindow.Banner;
 
     /// <summary>
     /// Whether <paramref name="c"/> belongs to the tutorial hint strip or popup (<see cref="DrawOverlays"/>).
@@ -176,7 +177,7 @@ internal sealed class MeitouMyGuiScreens
     }
 
     /// <summary>
-    /// Draw the top-right shortcuts above the other screens in the same positions used for input.
+    /// Draw the HUD shortcuts above the other screens in the same positions used for input.
     /// </summary>
     public bool DrawShortcuts(KitCanvas canvas, PlayerInterface player, IReadOnlyList<UiControl> controls, float baseScale)
     {
@@ -195,7 +196,9 @@ internal sealed class MeitouMyGuiScreens
             if (!IsShortcut(c) || MeitouPanelHelpers.TooSmall(c)) continue;
 
             canvas.Input.CoverWith(c);
-            DrawForgedButton(canvas, c, player.Mouse, canvas.Input.LeftDown, primary: false, danger: false, drawScale);
+            bool hub = c.Name == Multiplayer.HubWindow.Banner;
+            canvas.Scale = hub ? baseScale : drawScale;
+            DrawForgedButton(canvas, c, player.Mouse, canvas.Input.LeftDown, primary: hub, danger: false, canvas.Scale);
             drew = true;
         }
 
@@ -389,6 +392,11 @@ internal sealed class MeitouMyGuiScreens
             else if (c.Type == "TabControl")
             {
                 MeitouPanelHelpers.DrawWarmWell(canvas, c.Bounds, 4f);
+            }
+            else if (c.Skin is "Kenshi_ProgressBarEmptySkin" or "Kenshi_ProgressBarFilledSkin")
+            {
+                // MyGUI has already clipped the fill control to the paid fraction.
+                canvas.ProgressBar(0, c.Bounds, c.Skin == "Kenshi_ProgressBarEmptySkin" ? 0 : 1, smooth: false);
             }
             else if (c.Type == "Widget" && IsPanelWell(c))
             {

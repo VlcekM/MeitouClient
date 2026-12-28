@@ -901,8 +901,15 @@ public sealed class TradeSystem : ITickSystem, ITradeSource
     /// The cats <paramref name="shop"/> of <paramref name="squad"/> has for the trades of <paramref name="purse"/>: with the server's per-player
     /// vendor cats its share (<see cref="Shop.PurseFor"/>), else the squad's <see cref="Squad.Money"/>.
     /// </summary>
-    long ShopMoney(World world, Squad squad, Shop shop, PlayerFaction purse) =>
-        PerPlayerPurse(world, squad) ? shop.PurseFor(purse.Index, squad.Money) : squad.Money;
+    long ShopMoney(World world, Squad squad, Shop shop, PlayerFaction purse)
+    {
+        // The saved purse excludes the tier allowance. Trades can spend either part, including a player's private share.
+        int bonus = squad.TownOwn && !PlayersSquad(world, squad) ? world.Projects.VendorBonus(world, squad.Town) : 0;
+        long balance = squad.Money + bonus;
+        if (PerPlayerPurse(world, squad)) return shop.PurseFor(purse.Index, balance);
+
+        return Math.Max(0, balance);
+    }
 
     /// <summary>
     /// Pays <paramref name="amount"/> cats of a trade of <paramref name="purse"/> into <paramref name="shop"/> of <paramref name="squad"/>

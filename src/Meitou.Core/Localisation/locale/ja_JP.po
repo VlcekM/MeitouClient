@@ -16947,11 +16947,23 @@ msgstr "/hub で復興掲示板を開きます。"
 msgid "/titles opens chat badges."
 msgstr "/titles でチャットバッジを開きます。"
 
+msgid "Construction ends {1}"
+msgstr "建設完了予定 {1}"
+
+msgid "Choose a donation amount"
+msgstr "寄付する量を選択"
+
+msgid "Hub contributions"
+msgstr "ハブへの寄付"
+
+msgid "+{1} Cats per vendor"
+msgstr "商人1人につき +{1} キャット"
+
 msgid "Select a carrier in The Hub. Only leaders can spend clan funds."
 msgstr "ハブで運び手を選択してください。クランの資金を使えるのはリーダーだけです。"
 
-msgid "{1} clans"
-msgstr "クラン数 {1}"
+msgid "Contributing clans {1}"
+msgstr "貢献したクラン数 {1}"
 
 msgid "Donate up to {1} × {2}?"
 msgstr "{2}を最大{1}個寄付しますか？"
@@ -16989,8 +17001,8 @@ msgstr "ハブが段階{1}に到達しました。"
 msgid "The Hub received {1} × {2}."
 msgstr "ハブに{2}を{1}個届けました。"
 
-msgid "Tier {1} · {2} guards · {3} homes · {4} merchants"
-msgstr "段階{1}・衛兵{2}人・住宅{3}軒・商人{4}人"
+msgid "Tier {1} · Guards {2} · Homes {3} · Merchants {4}"
+msgstr "段階 {1} · 衛兵 {2}人 · 住宅 {3}軒 · 商人 {4}人"
 
 msgid "Veteran"
 msgstr "古参兵"

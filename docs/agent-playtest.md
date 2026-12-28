@@ -252,7 +252,7 @@ print one line every 5 s (seated, refused, closed, frames, KB/s a bot, failed fr
 | `treaty` | `treaty <faction id> <faction id> allied\|neutral\|war` |
 | `trade` | `trade \| trade open <trader id> \| trade buy\|sell <item name> [n] \| trade close` |
 | `ui-click` | `ui-click <label\|index> \| ui-click [--id <widgetId>] [--label <text>] [--screen <name>] [--index <n>]` |
-| `ui-open` | `ui-open settings[:<page>]` or `ui-open hub` / `ui-open titles` (Clans progression menu and private status) |
+| `ui-open` | `ui-open settings[:<page>]` or `ui-open hub` / `ui-open titles` (Clans contribution dialog or titles menu and private status) |
 | `ui-set` | `ui-set <label\|index> <0..1> \| ui-set [--id ..] [--label ..] [--screen ..] [--index ..] <0..1>` |
 | `ui-tree` | `ui-tree` |
 | `unequip` | `unequip <slot \| item name \| backpack> (backpack: destroyed with its contents, never dropped)` |

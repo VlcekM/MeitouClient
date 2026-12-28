@@ -257,7 +257,7 @@ sealed class FeedbackPanel(PlayerInterface player)
             $"""<MyGUI type="Layout"><Widget type="Button" skin="Kenshi_Button1" position_real="0.9 0 0.1 0.03" layer="Info" name="{FeedbackButton}"/></MyGUI>""");
         var feedback = layout.Roots[0];
 
-        return new(layout.Version, [feedback, feedback with { Name = AdminHelpButton }]);
+        return new(layout.Version, [feedback, feedback with { Name = AdminHelpButton }, feedback with { Name = Multiplayer.HubWindow.Banner }]);
     }
 
     /// <summary>
@@ -334,18 +334,20 @@ sealed class FeedbackPanel(PlayerInterface player)
         player.NativeMeitouHud && !player.TitleOpen && !player.FaithfulScreens.IsOpen("menu") && !player.CharacterEditor.EditorOpen;
 
     /// <summary>
-    /// Arrange the two independently visible shortcuts together. Neither belongs in a feedback screenshot.
+    /// Arrange the independently visible HUD shortcuts, omitting them from feedback screenshots.
     /// </summary>
     internal void AddShortcuts(List<UiControl> controls)
     {
         _feedbackButtonBounds = default;
         _adminHelpBounds = default;
+        player.HubWindow.Bounds = default;
         if (ButtonLayout is null || ShotWithoutMenus || player.FaithfulScreens.IsOpen(FeedbackScreen)) return;
 
         bool feedback = ShowFeedback();
         bool help = player.AdminHelpButtonInPlay && !player.TitleOpen && !player.CharacterEditor.EditorOpen
             && !player.ModalOpen && player.Tickets.Offered;
-        if (!feedback && !help) return;
+        bool hub = player.HubWindow.ShowBanner;
+        if (!feedback && !help && !hub) return;
 
         var anchor = ShortcutBounds(controls);
         var b = new UiBindings();
@@ -366,6 +368,9 @@ sealed class FeedbackPanel(PlayerInterface player)
             b.Actions[AdminHelpButton] = "admin-help";
         }
         else b.Hidden.Add(AdminHelpButton);
+
+        if (hub) player.HubWindow.BindBanner(b);
+        else b.Hidden.Add(Multiplayer.HubWindow.Banner);
 
         controls.AddRange(MyGuiPresentation.Arrange(ButtonLayout, player.Width, player.Height, b, player.UiResources.Layers));
     }
@@ -443,7 +448,8 @@ sealed class FeedbackPanel(PlayerInterface player)
         if (pressed is null || pressed != ShortcutAt(p)) return;
 
         player.InterfaceSounds.Sound("General_Click");
-        if (pressed == AdminHelpButton) player.Tickets.Open();
+        if (pressed == Multiplayer.HubWindow.Banner) player.HubWindow.Open();
+        else if (pressed == AdminHelpButton) player.Tickets.Open();
         else player.RaiseScreenAction(new(FeedbackScreen, FeedbackButton, "feedback-open"));
     }
 
@@ -453,6 +459,7 @@ sealed class FeedbackPanel(PlayerInterface player)
     string? ShortcutAt(System.Numerics.Vector2 p)
     {
         if (!player.UiVisible || player.NativeMeitouHud && player.HudComposer!.EditOverlay.Active) return null;
+        if (player.HubWindow.Bounds.Contains(p.X, p.Y)) return Multiplayer.HubWindow.Banner;
         if (_adminHelpBounds.Contains(p.X, p.Y)) return AdminHelpButton;
 
         return _feedbackButtonBounds.Contains(p.X, p.Y) ? FeedbackButton : null;

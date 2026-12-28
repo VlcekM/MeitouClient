@@ -6,7 +6,7 @@ using Meitou.Simulation.Population;
 namespace Meitou.Simulation.Progression;
 
 /// <summary>
-/// The eastern terrace beyond the gate. Offsets are relative to the Hub marker, with space between the rows for stairs and traffic.
+/// Residential districts and civic halls. Plot positions are offsets from the original Hub marker.
 /// </summary>
 sealed class HubDistrict
 {
@@ -16,60 +16,191 @@ sealed class HubDistrict
     internal const string Prefix = "hub-works-";
 
     /// <summary>
-    /// Stock house models used for the residential plots and the three shops.
+    /// Original project homes used this model. Existing deeds survive the upgrade.
     /// </summary>
-    const string Shack = "4092-TwoStorey.mod", Storm = "3384-TwoStorey.mod";
+    const string Shack = "4092-TwoStorey.mod";
+
+    /// <summary>
+    /// Housing models on the terraces and valley floor.
+    /// </summary>
+    const string Storm = "3384-TwoStorey.mod", Tower = "4104-D-TwoStorey.mod", Corner = "4014-TwoStorey.mod", Bug = "3795-TwoStorey.mod";
+
+    /// <summary>
+    /// Broad-fronted homes on the perimeter and at the ends of the lanes.
+    /// </summary>
+    const string Long = "4028-TwoStorey.mod", Step = "4063-TwoStorey.mod", Fork = "3809-TwoStorey.mod",
+        Shell = "4030-TwoStorey.mod", Station = "4078-D-TwoStorey.mod";
 
     /// <summary>
     /// Plots without an interior use the town house market. Furnished buildings belong to the town permanently.
     /// </summary>
-    readonly record struct Plot(int X, int Z, float Yaw, string Model, string Interior = "", string Exterior = "");
+    readonly record struct Plot(int X, int Z, float Yaw, string Model = Storm, (int X, int Z)? Legacy = null,
+        string Interior = "", string Exterior = "");
 
     /// <summary>
-    /// Number of new sale properties per tier, excluding the public building and any restored ruins.
+    /// Cardinal rotations in radians. Bughouse and L-House entrances face local +X, the other houses face +Z.
     /// </summary>
-    internal const int HomesPerTier = 5;
+    const float Quarter = MathF.PI / 2, Half = MathF.PI;
 
     /// <summary>
-    /// The public building comes first. The central lane and approaches between the blocks stay open.
+    /// Preserve the original six slots per tier (hall and five homes). New residential blocks follow all five old blocks in the ledger.
     /// </summary>
-    static readonly Plot[] Plots =
+    const int OriginalBlock = 6, AdditionalBlock = 16;
+
+    /// <summary>
+    /// Sale properties per tier, excluding the public building and any restored ruins.
+    /// </summary>
+    internal const int HomesPerTier = OriginalBlock - 1 + AdditionalBlock;
+
+    /// <summary>
+    /// The eastern ward, north approach, ridge roads, western valley and lower basin. Keep the saved slot order within each tier.
+    /// </summary>
+    static readonly Plot[][] Plots =
     [
-        new(870, -250, -1.6f, "4104-D-TwoStorey.mod", "Barracks", "Banners"),
-        new(882, -455, -1.3f, Shack),
-        new(840, -72, -1.75f, Shack),
-        new(823, 160, -1.5f, Shack),
-        new(870, 365, -1.6f, Storm),
-        new(924, 575, -1.4f, Shack),
+        [
+            new(825, -245, Quarter, Tower, null, "Barracks", "Banners"),
+            new(835, -480, Quarter, Legacy: (882, -455)),
+            new(815, 65, Quarter, Legacy: (840, -72)),
+            new(815, 280, Quarter, Legacy: (823, 160)),
+            new(772, 498, -Quarter, Legacy: (870, 365)),
+            new(591, 245, -Quarter, Legacy: (924, 575)),
 
-        new(1160, 555, 0.1f, "4028-TwoStorey.mod", "Barracks", "Barracks"),
-        new(1140, -448, -1.45f, Storm),
-        new(1160, -257, 1.5f, Shack),
-        new(1110, -83, -1.5f, Shack),
-        new(1110, 165, -1.35f, Storm),
-        new(1260, 320, 1.55f, Shack),
+            // North gate square.
+            new(-370, -1260, 0, Tower),
+            new(-96, -1325, -Quarter, Bug),
+            new(165, -1300, 0),
+            new(-200, -993, Half),
+            new(25, -993, Half),
+            new(250, -993, Half),
+            new(-60, -744, 0),
+            new(157, -744, 0),
+            new(374, -744, 0),
+            new(706, -836, -Quarter, Corner),
+            new(969, -847, 0),
+            new(1175, -1000, -Quarter, Tower),
 
-        new(1430, -235, 0, Storm, "General Shop", "Trader Sign"),
-        new(1430, -450, 1.45f, Storm),
-        new(1280, -42, -1.65f, Shack),
-        new(1445, 219, 3.1f, Storm),
-        new(1480, 413, 1.45f, Shack),
-        new(1455, 588, -1.5f, Shack),
+            // Houses face one another across the ridge lane.
+            new(545, 951, Quarter),
+            new(831, 952, -Quarter),
+            new(490, 1161, Quarter),
+            new(831, 1172, -Quarter),
+        ],
+        [
+            new(1160, 564, Half, Long, null, "Barracks", "Barracks"),
+            new(1115, -480, -Quarter, Legacy: (1140, -448)),
+            new(1115, -255, -Quarter, Legacy: (1160, -257)),
+            new(1090, 77, -Quarter, Legacy: (1110, -83)),
+            new(1105, 283, -Quarter, Legacy: (1110, 165)),
+            new(-1270, -1750, Quarter, Legacy: (1260, 320)),
 
-        new(1710, -35, -1.6f, Storm, "Hospital", "Hospital Sign"),
-        new(1690, -450, -1.4f, Storm),
-        new(1730, -255, 1.45f, Shack),
-        new(1810, 160, 1.5f, Shack),
-        new(1700, 345, -1.55f, Storm),
-        new(1685, 560, -1.6f, Shack),
+            // The ridge lane continues to the bend above the canyon.
+            new(485, 1371, Quarter),
+            new(831, 1392, -Quarter),
+            new(1112, 1455, 0, Bug),
+            new(1515, 1510, 0),
+            new(465, 1575, -Quarter),
+            new(749, 1660, Quarter, Corner),
+            new(1070, 1830, Half, Corner),
+            new(660, 1945, -Quarter),
+            new(847, 2100, Quarter),
+            new(995, 2320, -Quarter),
+            new(1050, 2545, -Quarter, Tower),
 
-        new(1950, -80, -1.5f, Storm, "Mechanical Shop", "Mechanical Sign"),
-        new(1940, -450, 1.5f, Storm),
-        new(1970, -255, -1.45f, Shack),
-        new(1990, 100, -1.6f, Shack),
-        new(1950, 284, -1.35f, Shack),
-        new(1900, 480, -1.75f, Shack),
+            // Heights courtyard.
+            new(-748, 2230, Quarter),
+            new(-410, 2240, Half, Corner),
+            new(-748, 2462, Quarter),
+            new(-435, 2510, -Quarter),
+            new(-610, 2790, Half, Tower),
+        ],
+        [
+            new(1440, -260, 0, Storm, null, "General Shop", "Trader Sign"),
+            new(1410, -480, -Quarter, Legacy: (1430, -450)),
+            new(1410, 80, Half, Legacy: (1280, -42)),
+            new(1497, 305, -Quarter, Legacy: (1445, 219)),
+            new(1510, 580, Half, Tower, Legacy: (1480, 413)),
+            new(-975, -1790, 0, Step, Legacy: (1455, 588)),
+
+            // Rows either side of the valley market.
+            new(-2030, -1280, 0, Corner),
+            new(-1580, -1285, Half, Corner),
+            new(-1305, -1310, 0, Tower),
+            new(-2060, -1000, Quarter),
+            new(-1580, -1000, -Quarter),
+            new(-1350, -1040, 0),
+            new(-2060, -779, Quarter),
+            new(-1800, -805, Quarter, Bug),
+            new(-1510, -761, -Quarter, Tower),
+            new(-2265, -494, 0, Long),
+            new(-1680, -482, 0),
+            new(-1920, -477, 0),
+            new(-2270, -170, Quarter),
+            new(-1980, -174, -Quarter),
+            new(-1630, -196, 0),
+            new(-1970, 103, 0, Corner),
+        ],
+        [
+            new(1730, -218, 0, Storm, null, "Hospital", "Hospital Sign"),
+            new(1710, -478, 0, Corner, Legacy: (1690, -450)),
+            new(-1960, -1760, 0, Long, Legacy: (1730, -255)),
+            new(1740, 90, Quarter, Legacy: (1810, 160)),
+            new(1707, 300, Quarter, Legacy: (1700, 345)),
+            new(1750, 540, Quarter, Legacy: (1685, 560)),
+
+            // Western edge of the valley.
+            new(-2360, -1210, Quarter, Tower),
+            new(-2400, -958, 0),
+            new(-2580, -708, Quarter),
+            new(-2620, -493, Quarter),
+            new(-2608, -189, 0, Corner),
+            new(-2410, 21, Quarter),
+            new(-2223, 226, 0),
+            new(-2435, 267, 0, Tower),
+
+            // Basin market and the approach to the inner gate.
+            new(-2660, 276, 0),
+            new(-3000, 239, 0, Long),
+            new(-3130, -540, -Quarter, Bug),
+            new(-2695, 553, Half),
+            new(-2925, 553, Half),
+            new(-3155, 553, Half),
+            new(-2730, 818, Quarter, Corner),
+            new(-3010, 756, 0),
+        ],
+        [
+            new(2020, 95, Half, Storm, null, "Mechanical Shop", "Mechanical Sign"),
+            new(2040, -455, Half, Corner, Legacy: (1940, -450)),
+            new(2020, -208, 0, Legacy: (1970, -255)),
+            new(2058, 415, -Quarter, Step, Legacy: (1990, 100)),
+            new(-2110, -2060, 0, Legacy: (1950, 284)),
+            new(-1530, -2025, Half, Bug, Legacy: (1900, 480)),
+
+            // The inner gate opens onto the lower street. Large houses line the western approach.
+            new(-3450, 502, 0, Corner),
+            new(-3600, -135, Quarter),
+            new(-2755, 1140, Half, Corner),
+            new(-3520, -550, Quarter, Station),
+            new(-3340, 1150, Quarter, Shell),
+            new(-2740, 1390, -Quarter),
+            new(-3300, -1115, Quarter, Step),
+            new(-3260, 1550, Quarter, Fork),
+            new(-2830, 1625, -Quarter),
+            new(-3190, -1535, Quarter, Fork),
+            new(-3140, 1830, Quarter),
+            new(-2860, 1840, -Quarter),
+            new(-2900, -1960, Quarter, Shell),
+            new(-2980, 2035, Half, Tower),
+            new(-3520, 185, Quarter, Step),
+            new(-3260, -72, -Quarter, Bug),
+        ],
     ];
+
+    /// <summary>
+    /// Persistent slot in the house market ledger, independent of how many plots could be built.
+    /// </summary>
+    static int Slot(int block, int index) => index < OriginalBlock
+        ? block * OriginalBlock + index
+        : Plots.Length * OriginalBlock + block * AdditionalBlock + index - OriginalBlock;
 
     /// <summary>
     /// Last completed layout applied to this world.
@@ -131,8 +262,40 @@ sealed class HubDistrict
             streets.Furnish();
             if (construction is not null) streets.Enclose(construction);
         }
+
         world.Fixtures.ExtendTown(world, data, site.Index, buildings, streets.Retire);
+        ReserveShacks(world, site, state);
         _applied = state.Tier;
+    }
+
+    /// <summary>
+    /// Keep Small Shacks within four percent of project housing. Count existing deeds first, including retained legacy project shacks.
+    /// </summary>
+    static void ReserveShacks(World world, TownSite site, ProjectLedger state)
+    {
+        var reserve = world.Fixtures.MunicipalShacks;
+        reserve.Clear();
+        if (state.Tier == 0) return;
+
+        int homes = 0, legacy = 0;
+        foreach (var b in world.Buildings.All)
+        {
+            if (!b.TownBuilt || b.TownSiteIndex != site.Index || b.Parent is not null) continue;
+            if (!HouseModel(b.Record)) continue;
+
+            homes++;
+            if (b.Record == Shack) legacy++;
+        }
+
+        int allowance = Math.Min(homes, state.Plots.Count) / 25 - legacy;
+        var shacks = site.Buildings.Where(b => b.BuildingId == Shack).OrderBy(b => b.Key, StringComparer.Ordinal).ToList();
+        allowance -= shacks.Count(b => world.Fixtures.OwnedByHuman(world, b.Key));
+
+        foreach (var b in shacks)
+        {
+            if (world.Fixtures.OwnedByHuman(world, b.Key)) continue;
+            if (allowance-- <= 0) reserve.Add(b.Key);
+        }
     }
 
     /// <summary>
@@ -143,48 +306,90 @@ sealed class HubDistrict
         Array.Clear(_halls, state.Tier + 1, _halls.Length - state.Tier - 1);
         if (construction is null) return;
 
-        int first = state.Tier * (HomesPerTier + 1);
-        foreach (int i in state.Plots.Where(i => i >= first && i < Plots.Length).ToArray())
+        for (int block = state.Tier; block < _applied; block++)
         {
-            var plot = Plots[i];
-            var at = site.Position + new Vector3(plot.X, 0, plot.Z);
-            var house = world.Buildings.All.FirstOrDefault(b => b.TownBuilt && b.TownSiteIndex == site.Index && b.Record == plot.Model
-                && ConstructionSystem.DistanceXz(b.Position, at) < 1);
-            if (house is not null && !construction.WithdrawHome(world, site, house)) continue;
-
-            state.Plots.Remove(i);
+            for (int i = 1; i < Plots[block].Length; i++)
+                WithdrawPlot(world, site, construction, state, block, i);
         }
     }
 
     /// <summary>
-    /// Plot indices persist in the project ledger. Only the public buildings need recreating on load.
+    /// Remove a vacant house on downgrade. Never replace a purchased or improved home.
+    /// </summary>
+    static void WithdrawPlot(World world, TownSite site, ConstructionSystem construction, ProjectLedger state, int block, int index)
+    {
+        int slot = Slot(block, index);
+        if (!state.Plots.Contains(slot)) return;
+
+        var plot = Plots[block][index];
+        var house = HomeAt(world, site, plot.X, plot.Z);
+        if (house is null && plot.Legacy is { } old) house = HomeAt(world, site, old.X, old.Z);
+
+        if (house is not null && !construction.WithdrawHome(world, site, house)) return;
+
+        state.Plots.Remove(slot);
+    }
+
+    /// <summary>
+    /// Housing types on the current and original plots.
+    /// </summary>
+    static bool HouseModel(string id) => id is Storm or Shack or Corner or Bug or Tower or Long or Step or Fork or Shell or Station;
+
+    /// <summary>
+    /// Match only project housing on the recorded lot, never an adjacent clan's construction.
+    /// </summary>
+    static BuildSite? HomeAt(World world, TownSite site, int x, int z)
+    {
+        var at = site.Position + new Vector3(x, 0, z);
+        return world.Buildings.All.FirstOrDefault(b => b.TownBuilt && b.TownSiteIndex == site.Index && b.Parent is null
+            && HouseModel(b.Record) && ConstructionSystem.DistanceXz(b.Position, at) < 1);
+    }
+
+    /// <summary>
+    /// Public buildings are recreated on load. The original housing slots may still contain smaller houses from an earlier save.
     /// </summary>
     List<TownBuilding> LayPlots(World world, TownSite site, TownSwaps swaps, ConstructionSystem? construction, ProjectLedger state)
     {
         var buildings = new List<TownBuilding>();
-        for (int i = 0; i < state.Tier * (HomesPerTier + 1); i++)
+        for (int block = 0; block < state.Tier; block++)
         {
-            var plot = Plots[i];
-            int tier = i / (HomesPerTier + 1) + 1;
-            bool house = plot.Interior.Length == 0;
-            if (house ? state.Plots.Contains(i) : _halls[tier] is not null) continue;
-
-            var at = SiteOf(swaps, site.Position, plot);
-            if (!Clear(world, site, at)) continue;
-
-            var rotation = Quaternion.CreateFromAxisAngle(Vector3.UnitY, plot.Yaw);
-            if (house)
+            int tier = block + 1;
+            var plots = Plots[block];
+            if (_halls[tier] is null && MakeHall(world, swaps, site, tier, plots[0]) is { } hall)
             {
-                if (construction?.AddTownHome(world, site, new(plot.Model, at, rotation)) == true) state.Plots.Add(i);
-                continue;
+                _halls[tier] = hall;
+                buildings.Add(hall);
             }
 
-            if (PublicBuilding(swaps, site, tier, plot, at, rotation) is not { } hall) continue;
-            _halls[tier] = hall;
-            buildings.Add(hall);
+            if (construction is null) continue;
+            for (int i = 1; i < plots.Length; i++)
+                LayHome(world, site, swaps, construction, state, block, i);
         }
 
         return buildings;
+    }
+
+    /// <summary>
+    /// A saved slot also prevents a demolished house from being reissued.
+    /// </summary>
+    void LayHome(World world, TownSite site, TownSwaps swaps, ConstructionSystem construction, ProjectLedger state, int block, int index)
+    {
+        int slot = Slot(block, index);
+        var plot = Plots[block][index];
+        if (state.Plots.Contains(slot))
+        {
+            if (_applied != 0 || plot.Legacy is not { } old) return;
+            if (HomeAt(world, site, old.X, old.Z) is not { Record: Shack } shack) return;
+            if (!construction.WithdrawHome(world, site, shack)) return;
+
+            state.Plots.Remove(slot);
+        }
+
+        var at = SiteOf(swaps, site.Position, plot);
+        if (!Clear(world, site, at)) return;
+
+        var rotation = Quaternion.CreateFromAxisAngle(Vector3.UnitY, plot.Yaw);
+        if (construction.AddTownHome(world, site, new(plot.Model, at, rotation))) state.Plots.Add(slot);
     }
 
     /// <summary>
@@ -194,7 +399,7 @@ sealed class HubDistrict
     {
         float x = centre.X + plot.X, z = centre.Z + plot.Z;
         float height = swaps.GroundAt(x, z);
-        int radius = plot.Model == Shack ? 45 : 70;
+        int radius = plot.Model is Storm or Tower ? 70 : 110;
         for (int dx = -radius; dx <= radius; dx += radius)
         {
             for (int dz = -radius; dz <= radius; dz += radius)
@@ -208,14 +413,18 @@ sealed class HubDistrict
     /// Preserve existing buildings on modified maps and older servers, including plots purchased by a clan.
     /// </summary>
     static bool Clear(World world, TownSite site, Vector3 at) =>
-        !site.Buildings.Any(b => !IsPublic(b) && ConstructionSystem.DistanceXz(b.Position, at) < 225)
+        !site.Buildings.Any(b => !IsPublic(b) && ConstructionSystem.DistanceXz(b.Position, at) < (b.IsWall ? 125 : 200))
         && !world.Buildings.All.Any(b => b.Parent is null && ConstructionSystem.DistanceXz(b.Position, at) < 160);
 
     /// <summary>
     /// Stable zone keys let a saved squad find its home again. Exclude these plots from the default resident assignment.
     /// </summary>
-    static TownBuilding? PublicBuilding(TownSwaps swaps, TownSite site, int tier, Plot plot, Vector3 at, Quaternion rotation)
+    static TownBuilding? MakeHall(World world, TownSwaps swaps, TownSite site, int tier, Plot plot)
     {
+        var at = SiteOf(swaps, site.Position, plot);
+        if (!Clear(world, site, at)) return null;
+
+        var rotation = Quaternion.CreateFromAxisAngle(Vector3.UnitY, plot.Yaw);
         var zone = WorldLayout.ZoneOf(at.X, at.Z);
         var placement = new BuildingPlacement(zone, Prefix + tier, plot.Model, new(at.X, 0, at.Z), rotation, null, at.Y)
         {

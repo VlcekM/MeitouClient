@@ -243,6 +243,9 @@ damaged one (`DoorView.Damaged`: progress below 1, not broken) Repair before Unl
 
 ## Doors
 
+- **Verified** against the intact base-game collision meshes with `BuildingFootprints.MeshDoors`. Door 0 faces local +X
+  on the Bughouse and L-House. It faces +Z on the Storm House, Longhouse, Watchtower, Y-House, Stephouse, Snailhouse
+  and Stationhouse. The Storm House and Snailhouse entrances are offset toward negative X.
 - Door object fields (**Verified**: save writer `DoorStuff` slot 148 / reader 149): `state` (+0x380: 0 closed, 1 open,
   2 opening, 3 closing; this is not the DoorState enum), `doa` open amount (+0x37c, 0..1), `broken` (+0x3ec), `gatecode` (+0x378, written only:
   the reader sets the code to -1, [gate codes](pathfinding.md#gate-codes)), `wants lock` (+0x384), and the lock (`lock lvl`, `locked`, `broken`,

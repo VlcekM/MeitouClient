@@ -959,14 +959,13 @@ public sealed partial class PopulationSystem
     /// <see cref="BarRecruitRespawn"/>), placed at a guard node or the town's centre as <see cref="AddBarSquads"/> places one. Null when the
     /// template plans no one. Serial.
     /// </summary>
-    internal Squad? SpawnBarSquad(World world, TownSite site, SquadTemplate template, ulong key)
+    internal Squad? SpawnBarSquad(World world, TownSite site, SquadTemplate template, ulong key, Vector3? post = null)
     {
         int townFaction = site.Town.Faction is { } fid ? _data.FactionIndex(fid) : -1;
         var townFactionRecord = townFaction >= 0 ? _data.FactionRecord(townFaction) : null;
         if (townFaction < 0 || _data.IsPlayerFaction(world, townFaction)) return null;
 
-        var guardNodes = TownGuardNodes.Of(_data.Db, site.Buildings, world.Walkability);
-        var spot = GuardSpot(guardNodes, world.Seed, key);
+        var spot = post ?? GuardSpot(TownGuardNodes.Of(_data.Db, site.Buildings, world.Walkability), world.Seed, key);
         var at = spot is { } node ? new Vector2(node.X, node.Z) : new Vector2(site.Position.X, site.Position.Z);
         var built = BuildOne(template, townFaction, townFactionRecord, key, world.Seed, at, siteIndex: site.Index,
             customizers: CustomizersOf(world), tick: world.Tick);

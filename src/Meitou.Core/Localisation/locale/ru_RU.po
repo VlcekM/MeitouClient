@@ -16963,11 +16963,23 @@ msgstr "/hub открывает доску восстановления."
 msgid "/titles opens chat badges."
 msgstr "/titles открывает значки чата."
 
+msgid "Construction ends {1}"
+msgstr "Завершение строительства {1}"
+
+msgid "Choose a donation amount"
+msgstr "Выберите размер взноса"
+
+msgid "Hub contributions"
+msgstr "Взносы на развитие Хаба"
+
+msgid "+{1} Cats per vendor"
+msgstr "+{1} катов у каждого торговца"
+
 msgid "Select a carrier in The Hub. Only leaders can spend clan funds."
 msgstr "Выберите носильщика в Хабе. Только лидеры могут тратить деньги клана."
 
-msgid "{1} clans"
-msgstr "Кланов {1}"
+msgid "Contributing clans {1}"
+msgstr "Участвующие кланы {1}"
 
 msgid "Donate up to {1} × {2}?"
 msgstr "Пожертвовать до {1} × {2}?"
@@ -17005,7 +17017,7 @@ msgstr "Хаб достиг уровня {1}."
 msgid "The Hub received {1} × {2}."
 msgstr "Хаб получил {1} × {2}."
 
-msgid "Tier {1} · {2} guards · {3} homes · {4} merchants"
+msgid "Tier {1} · Guards {2} · Homes {3} · Merchants {4}"
 msgstr "Уровень {1} · Стража {2} · Дома {3} · Торговцы {4}"
 
 msgid "Veteran"

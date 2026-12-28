@@ -223,6 +223,12 @@ sealed class ClanProjects
     }
 
     /// <summary>
+    /// A fixed addition to the vendor's trading balance. Never compounded by saves, tier changes or stock refreshes.
+    /// </summary>
+    internal int VendorBonus(World world, int site) =>
+        _state is { Tier: > 0 } state && Rules(world)?.Hub == true && _works.Serves(site) ? ProgressionView.VendorBonus(state.Tier) : 0;
+
+    /// <summary>
     /// Extra Hub inventory enters the ordinary restock, never a second fill of the same shop.
     /// </summary>
     internal Data.Gameplay.SquadTemplate Stock(World world, int site, Data.Gameplay.SquadTemplate template) =>
