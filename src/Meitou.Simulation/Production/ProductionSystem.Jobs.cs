@@ -503,9 +503,10 @@ public sealed partial class ProductionSystem
     }
 
     /// <summary>
-    /// Nearby chairs and suppliers, shared across workers until the layout changes.
+    /// The seats (<see cref="MachineRegistry.Seats"/>) within an idle character's walk (<see cref="FindSeat"/>), shared across workers until the
+    /// layout changes.
     /// </summary>
-    readonly MachineNeighborhood _chairs = new(SeatRange);
+    readonly MachineNeighborhood _chairs = new(MathF.Sqrt(ConstructionSystem.SourceRangeSquared));
 
     /// <summary>
     /// Supplier buckets cover the horizontal projection of the item finder's sphere.
@@ -523,7 +524,8 @@ public sealed partial class ProductionSystem
     readonly MachineNeighborhood _putTargetsInReach = new(MathF.Sqrt(ConstructionSystem.SourceRangeSquared));
 
     /// <summary>
-    /// How far (X/Z) from where it idles a character sits down on a chair (engine choice: the original's sitter looks in its home town only).
+    /// How far (X/Z) from where it idles a character sits down on a chair that is not of the player town it stands in, such as one in a bought
+    /// house (engine choice: the original's sitter looks in the player town it stands in only, <see cref="SeatTown"/>).
     /// </summary>
     public const float SeatRange = 600;
 
@@ -538,7 +540,7 @@ public sealed partial class ProductionSystem
     /// with the jobs switch on and not sneaking (the tail has no slave test); Sleep and Sit not while it holds position, carries someone or is selected. <see cref="SquadAi.Ditch"/>: carried items a
     /// storage or machine takes go there (242; only with no queued orders). <see cref="SquadAi.Sleep"/>: an injured character lies in the bed the bed search
     /// finds (153, whose target finder it is, <b>Verified</b>; <see cref="Locks.FixtureRegistry.FindBed"/>) until healed (then 257 gets it up).
-    /// <see cref="SquadAi.Sit"/>: a free chair (275). The one it is on is kept while it holds (a bed within
+    /// <see cref="SquadAi.Sit"/>: a free chair (275, <see cref="FindSeat"/>). The one it is on is kept while it holds (a bed within
     /// <see cref="Locks.FixtureRegistry.BedSearchRange"/>). Distances are from the character.
     /// </summary>
     internal (TaskType Type, string Site)? ImplicitPick(World world, int slot)
@@ -582,16 +584,81 @@ public sealed partial class ProductionSystem
         // around does (Ai.IdleSeatPolicy); the building's own flag is not asked, so the player's people still sit in their private houses.
         if ((options & SquadAi.Sit) != 0)
         {
+            CampaignTown? town = null;
             if (on == TaskType.SitAround && cold.OperateSite is { } seat && Site(world, seat) is { Public: true } kept
-                && Gap(kept.Position, at) <= SeatRange)
+                && SeatInReach(world, slot, cold, kept, at, ref town))
                 return (TaskType.SitAround, seat);
 
-            var seats = _chairs.Within(world, SiteStamp(world), world.Machines.Seats, at, world.Machines.SeatsRevision);
-            if (NearestSite(world, cold, at, SeatRange, seats, IsSeat, (s, m) => s.Public && Free(world, slot, cold, s, m)) is { } free)
-                return (TaskType.SitAround, free);
+            if (FindSeat(world, slot, cold, at, ref town) is { } free) return (TaskType.SitAround, free);
         }
 
         return null;
+    }
+
+    /// <summary>
+    /// The town whose seats an idle character takes wherever they stand in it: the one it stands in when its side owns it (275's finder
+    /// <c>FUN_1408caf00</c>, <b>Verified</b>: the character's current town, vfunc 0x78, owned by a player's faction); none otherwise.
+    /// </summary>
+    CampaignTown SeatTown(World world, int slot, CharacterCold cold)
+    {
+        if (_towns is not { } towns) return CampaignTown.None;
+
+        var town = Ai.AiSystem.StatusTownNow(towns, world, slot, cold);
+        return !town.IsNone && world.Players.SideOwns(cold, town.Owner(world, towns)) ? town : CampaignTown.None;
+    }
+
+    /// <summary>
+    /// Whether an idle character at <paramref name="at"/> goes to the seat <paramref name="site"/>: one of <paramref name="town"/>
+    /// (<see cref="SeatTown"/>; <c>FUN_1408cebe0</c> keeps the pieces whose town it is, <see cref="TownLookup.TownOf"/>, whatever their distance)
+    /// within the bound of a job's walk (<c>FUN_1405a3370</c>, docs/game/ai-tasks.md "Perma-jobs", Range), or any within <see cref="SeatRange"/>.
+    /// The town is asked for with the first seat it matters to (null before).
+    /// </summary>
+    bool SeatInReach(World world, int slot, CharacterCold cold, BuildSite site, Vector3 at, ref CampaignTown? town)
+    {
+        if (Gap(site.Position, at) <= SeatRange) return true;
+        if (!InFinderRange(site.Position, at)) return false;
+
+        var own = town ??= SeatTown(world, slot, cold);
+        return !own.IsNone && TownLookup.TownOf(world, site) == own;
+    }
+
+    /// <summary>
+    /// The seat an idle character sits down on (275's finder <c>FUN_1408caf00</c>, <b>Verified</b>): in reach (<see cref="SeatInReach"/>), one it
+    /// may use, open to the public itself, not one it just found no way to (<c>FUN_1405b0290</c>) and not taken by another, walkers to it included.
+    /// The nearest, ties to the lower site id (engine choice: the original takes the first of an arbitrary order). Null when there is none.
+    /// </summary>
+    string? FindSeat(World world, int slot, CharacterCold cold, Vector3 at, ref CampaignTown? town)
+    {
+        if (world.Machines.Seats.Count == 0) return null;
+
+        var seats = _chairs.WithinFor(world, SiteStamp(world), world.Machines.Seats, at, world.Players.OfCharacter(cold)?.Index ?? -1,
+            includeOpen: true, world.Machines.SeatsRevision);
+
+        // Outside a look round (the tick thread) the operators are counted once for this search, with the first seat that could do.
+        bool counted = false;
+        string? best = null;
+        float bestGap = float.MaxValue;
+        for (int k = 0; k < seats.Count; k++)
+        {
+            var m = seats[k];
+            if (Site(world, m) is not { Complete: true, Public: true } site) continue;
+
+            float gap = Gap(site.Position, at);
+            if (gap > bestGap || (gap == bestGap && string.CompareOrdinal(m.Site, best) > 0) || !SeatInReach(world, slot, cold, site, at, ref town))
+                continue;
+            if (!world.Players.MayUse(cold, site) || cold.IsUnreachable(site.Id, world.Tick)) continue;
+            if (_roundOperators is null)
+            {
+                BuildRoundOperators(world);
+                counted = true;
+            }
+            if (!Free(world, slot, cold, site, m)) continue;
+
+            (best, bestGap) = (m.Site, gap);
+        }
+
+        if (counted) _roundOperators = null;
+        return best;
     }
 
     /// <summary>

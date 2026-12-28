@@ -1929,8 +1929,9 @@ passing false: the failed flag's handler `FUN_14050d080`, `underMeleeAttack` `FU
     be its squad's home town (Ownerships `+0x30`) or owned by the squad's faction (`FUN_140621390`); a player-faction one needs a town owned by a player faction, with no home test.
   - Scan (only with no target yet; one already set keeps factor 1): the town's own furniture (Town vfunc `0x2c8` `FUN_1408d10f0`: the buildings of the town's registered zones
     whose town it is; not a 3x3 round the character) of mask 0x1020080 (TRAINING, CHAIR, THRONE), 0x1020000 without TRAINING when `FUN_140856bc0` is true (the faction has `+0x250`,
-    or the squad runs an AI contract whose mission employer is of the player's faction). Slot 0 of the finder (`FUN_1408cebe0`) keeps pieces the squad may use (`FUN_140621230`), not on the character's avoid set, with
-    a floor-reachability test; the first whose owner faction is the character's or the squad's and that no one else claimed (`FUN_1402690e0` < 1) is the target; none: 0.
+    or the squad runs an AI contract whose mission employer is of the player's faction). Slot 0 of the finder (`FUN_1408cebe0`) keeps pieces of the town the squad may use (`FUN_140621230`), not on the character's avoid set (`FUN_1405b0290`),
+    that take one more user (`couldIOperate`, vfunc `0x500`), with no test of the distance to the character (only an `isFoliage` building, `+0xc0`, has to stand
+    within 0.8 of the town's radius, `FUN_140926d50`); the first whose owner faction is the character's or the squad's and that no one else claimed (`FUN_1402690e0` < 1) is the target; none: 0.
     The list order is the zone map's (arbitrary).
   - Pieces: BF_CHAIR and BF_THRONE are sat on ("Chairs" below), BF_TRAINING (the dummy, function 7) is pretend-operated. 43's finder is the `Indoors` variant of the same class (vtable
     slot 5 `FUN_1408cbad0` lists the home's interior), so 43 takes training furniture and chairs but no throne (mask 0x2049a); 275's is the plain one, whose town scan also reaches furniture

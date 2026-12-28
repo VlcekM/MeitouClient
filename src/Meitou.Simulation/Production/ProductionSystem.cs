@@ -1688,7 +1688,7 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
         }
 
         if ((n.Flags & path) != 0) return;
-        if (cold.PathFailed)
+        if (cold.PathFailed || WalkEndedShort(in n, cold, m))
         {
             Impossible(world, i, cold, site);
             return;
@@ -1700,6 +1700,15 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
         n.Mode = MoveStart.Start(cold);
         n.TaskTime = PursuitSystem.RepathSeconds;
     }
+
+    /// <summary>
+    /// Whether the walk of an implicit sitter (275) followed its path to the end and stands short of the seat, which nothing leads to: impossible as
+    /// one with no path is (<c>FUN_14059c6d0</c>, <b>Verified</b>), so it takes another seat instead of standing there. Not one held at a
+    /// locked door on its way (<see cref="MoveFlags.OnItsWay"/>).
+    /// </summary>
+    static bool WalkEndedShort(in CharacterHot n, CharacterCold cold, Machine m) =>
+        IsSeat(m) && cold.OperateWalkSent && (n.Flags & (ushort)MoveFlags.OnItsWay) == 0
+        && cold.Running is { Implicit: true, Row: TaskType.SitAround };
 
     /// <summary>
     /// Finds a turret's gunner spot for its operator's walk the first time, and again while the one found lay on the open-ground stand-in of a zone
