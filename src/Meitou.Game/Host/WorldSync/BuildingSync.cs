@@ -1145,7 +1145,7 @@ sealed class BuildingSync(GameHost host)
     Building.GhostFloor GhostFloorOf(InteriorVolume room, int floor)
     {
         if (ShownBuildings.TryGetValue(room.PlacementId, out var shown) && shown.LevelPlacement is null)
-            return new(room.PlacementId, room.Footprint, floor);
+            return new(room.PlacementId, room.Footprint, floor) { Destroyed = shown.Destroyed };
         if (LevelOwners()?.TryGetValue(room.PlacementId, out var level) != true)
             return new(room.PlacementId, room.Footprint, floor, room.PlacementId) { OwnerNotReal = true };
 

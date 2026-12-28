@@ -760,7 +760,7 @@ internal sealed class BuildGizmo(PlayerInterface player)
         bool furniture = build.DataOf(site.Record) is { } data && IsFurnitureRecord(data, site.Parent);
         int floor = furniture ? _dragFloor?.Floor ?? site.Floor : site.Floor;
         string? parent = furniture ? _dragFloor?.Parent ?? site.Parent : site.Parent;
-        bool outside = furniture && _dragFloor is not null ? !_dragFloor.Covered : site.Outside;
+        bool outside = furniture && _dragFloor is not null ? _dragFloor.Outside : site.Outside;
         if (DragPosition != site.Position || DragRotation != site.Rotation || floor != site.Floor || parent != site.Parent || outside != site.Outside)
         {
             build.RecordSiteMove(site.Id, site.Position, site.Rotation, site.Floor, site.Parent, site.Outside,

@@ -763,7 +763,7 @@ sealed class BuildMode(PlayerInterface player)
         var nextBoxes = Boxes(old.Building, position, rotation);
         int nextFloor = floor?.Floor ?? old.Floor;
         string? nextParent = floor?.Parent ?? old.Parent;
-        bool nextOutside = floor is not null ? !floor.Covered : old.Outside;
+        bool nextOutside = floor is not null ? floor.Outside : old.Outside;
         BuildQueue[index] = new QueuedGhost(old.Building, position, rotation, nextFloor, nextHull, nextParent, nextOutside)
         {
             Boxes = nextBoxes,
@@ -1995,9 +1995,9 @@ sealed class BuildMode(PlayerInterface player)
     string? GhostParent => Ghost?.On?.Parent ?? _ghostSnappedOn?.Parent;
 
     /// <summary>
-    /// Whether the held building sits outside a covered interior (open roof or exterior snap attachment).
+    /// Whether the held building sits outside a covered interior (<see cref="GhostFloor.Outside"/>, or an exterior snap attachment).
     /// </summary>
-    bool GhostOutside => Ghost is { } g && (g.On is { Covered: false } || (g.On is null && _ghostSnappedOn is not null));
+    bool GhostOutside => Ghost is { } g && (g.On is { Outside: true } || (g.On is null && _ghostSnappedOn is not null));
 
     /// <summary>
     /// The preview at the cursor and any wall pieces along the current line.
