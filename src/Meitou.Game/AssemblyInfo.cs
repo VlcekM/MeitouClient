@@ -4,6 +4,11 @@ using System.Runtime.CompilerServices;
 [assembly: InternalsVisibleTo("meitou-viewer")]
 [assembly: InternalsVisibleTo("meitou-metal-host")]
 [assembly: InternalsVisibleTo("meitou-tools")]
+// Build mode and the headless simulation share wall placement. Preserve the existing public names for compiled mods.
+[assembly: TypeForwardedTo(typeof(Meitou.Game.Building.WallLine))]
+[assembly: TypeForwardedTo(typeof(Meitou.Game.Building.WallPiece))]
+[assembly: TypeForwardedTo(typeof(Meitou.Game.Building.WallSnap))]
+[assembly: TypeForwardedTo(typeof(Meitou.Game.Building.WallLink))]
 // The UI-free part of the mod contract lives in Meitou.Simulation (docs/modding.md "Assemblies"); mods built when it was in this assembly bind
 // through these forwards.
 [assembly: TypeForwardedTo(typeof(Meitou.Modding.GraphicsTab))]

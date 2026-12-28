@@ -2034,7 +2034,8 @@ name, the channel tooltip and Metal have not run against a live server; the cont
 
 ### Chat badges
 
-**Engine** (Meitou only). [Clans progression](dedicated-server.md#clans-progression) uses protocol 152. Seat command 309 requests a delivery,
+**Engine** (Meitou only). [Clans progression](dedicated-server.md#clans-progression) uses protocol 153. Published sites carry the live town radius multiplier for build limits.
+Seat command 309 requests a delivery,
 charter or style change. Only the current seat receives its `ProgressionView`. One byte after chat flags carries the server's emblem (low three bits)
 and color index. The HUD draws the icon before the unmodified name. Orange server, blue admin and yellow Meitou names retain priority.
 

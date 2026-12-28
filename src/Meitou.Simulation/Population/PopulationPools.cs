@@ -885,6 +885,36 @@ public sealed partial class PopulationSystem
     internal IReadOnlyList<int> TownSquads(int siteIndex) => siteIndex >= 0 && siteIndex < _states.Length ? _states[siteIndex].Squads : [];
 
     /// <summary>
+    /// Count a town's residents once, including pinned platoons restored from a save or a previous visit. Those can load after the town itself.
+    /// </summary>
+    internal int LivingResidents(World world, TownSite site, string template, string? home = null)
+    {
+        int count = 0;
+        var local = TownSquads(site.Index);
+        foreach (int id in local)
+        {
+            if (world.Squads.Find(id) is not { Dead: false } squad || squad.TemplateId != template) continue;
+            if (home is not null && squad.HomeBuilding?.Key != home) continue;
+
+            count += squad.Members.Count(m => Living(world, m));
+        }
+
+        foreach (var p in world.Platoons.All)
+        {
+            if (p.Origin != site.Index || p.TemplateId != template || p.Dead || !p.Pinned || p.Wild) continue;
+            bool loaded = p.State == PlatoonState.Loaded;
+            if (loaded && local.Contains(p.SquadId)) continue;
+
+            var building = loaded ? world.Squads.Find(p.SquadId)?.HomeBuilding : HomeOf(world, p, site);
+            if (home is not null && building?.Key != home) continue;
+
+            count += LivingOf(world, p);
+        }
+
+        return count;
+    }
+
+    /// <summary>
     /// One new pinned bar squad of <paramref name="template"/> in the loaded town at <paramref name="site"/> (the server's bar recruit respawn,
     /// <see cref="BarRecruitRespawn"/>), placed at a guard node or the town's centre as <see cref="AddBarSquads"/> places one. Null when the
     /// template plans no one. Serial.

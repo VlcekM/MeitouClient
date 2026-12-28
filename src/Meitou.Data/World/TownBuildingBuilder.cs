@@ -161,7 +161,7 @@ public sealed class TownBuildingBuilder
     /// What the building's layouts put in it; with no contents laid out (or no layouts or state) only whether it has <c>interior</c> parts.
     /// </summary>
     TownBuildingContents ContentsOf(ResolvedBuilding resolved, GameRecord? state) =>
-        _contents && _layouts is not null && state is not null
+        _contents && _layouts is not null && (state is not null || resolved.Placement.InteriorLayout is not null)
             ? TownBuildingContents.Lay(_db, _layouts, resolved, state, _beds, _functions)
             : new TownBuildingContents { Furnished = resolved.Record.GetReferences("interior").Count > 0 };
 

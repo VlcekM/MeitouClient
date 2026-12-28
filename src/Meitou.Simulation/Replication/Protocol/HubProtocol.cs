@@ -1078,8 +1078,9 @@ public static class HubProtocol
     /// <see cref="WorldSnapshot.TownBuildingConditions"/>, which had no bucket and so never reached a client.
     /// Version 151 adds the Clans progression seat view, command 309 and one server-selected chat style byte.
     /// Version 152 adds permanent title awards, two moderation requests and a third badge ID bit.
+    /// Version 153 sends the active town radius multiplier in each published site.
     /// </summary>
-    public const int Version = 152;
+    public const int Version = 153;
 
     /// <summary>
     /// Refusal reason when the server has reached <see cref="Hub.HubSettings.MaxPlayers"/>.

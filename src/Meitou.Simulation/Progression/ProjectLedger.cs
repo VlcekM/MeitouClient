@@ -31,6 +31,11 @@ sealed class ProjectLedger
     public HashSet<string> Homes { get; init; } = [];
 
     /// <summary>
+    /// Plots already built. A purchase, sale or demolition never authorizes a second construction on the same plot.
+    /// </summary>
+    public HashSet<int> Plots { get; init; } = [];
+
+    /// <summary>
     /// Wall clock when construction was suspended.
     /// </summary>
     public long HubPause { get; set; }

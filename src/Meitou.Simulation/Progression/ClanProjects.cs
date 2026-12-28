@@ -71,6 +71,14 @@ sealed class ClanProjects
     internal void Load(string? json) => _state = json is null ? null : JsonSerializer.Deserialize<ProjectLedger>(json);
 
     /// <summary>
+    /// Recreate the district after town overrides have loaded and before restoring its people.
+    /// </summary>
+    internal void RestoreDistrict(World world, PopulationData data)
+    {
+        if (_state is { Tier: > 0 } state && Rules(world)?.Hub == true) _works.Restore(world, data, state);
+    }
+
+    /// <summary>
     /// Only a player present for an actual defense of their own outpost qualifies.
     /// </summary>
     internal void RaidEnded(World world, RaidEnd raid)

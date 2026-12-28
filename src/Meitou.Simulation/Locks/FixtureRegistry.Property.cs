@@ -754,6 +754,8 @@ public sealed partial class FixtureRegistry
         if (player < 0 || !_properties.TryGetValue(building, out var p) || p.Owner < 0 || p.Owner == player || p.Purchased)
             return null;
 
+        if (Progression.HubDistrict.IsPublic(p.Building)) return null;
+
         var data = p.Data;
         if (data.Sites[p.Site].Town.Type is not (TownType.Outpost or TownType.Town or TownType.Village)
             || data.FactionOfSite(p.Site) == player || data.Relations.IsHostile(p.Owner, player)) return null;

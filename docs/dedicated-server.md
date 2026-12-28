@@ -192,12 +192,23 @@ Iron Plates use `42159-gamedata.base`, CPU Unit uses `43394-changes_otto.mod` an
 
 - `/hub` shows the next tier's bill. Select a carrier in The Hub and pick an amount. Materials come from that character's inventory and bags.
   Leaders can pay cats from clan funds. The server caps each delivery at the balance still required.
-- A funded tier takes 24 real hours. The five tiers target 4/6/8/12/16 guards and 0/2/2/5/7 restored houses.
-  Only available, unoccupied sale ruins are restored. Existing owners and the normal house cap are preserved.
-  Tiers III–V add material, medical and mechanical merchants and broaden the next building shop restock.
+- A funded tier takes 24 real hours. Each tier extends the eastern wall, moves the outer gate, furnishes the streets and adds
+  five homes for sale on clear plots. The build exclusion radius grows by 10% of the original per tier.
+  The project also repairs vacant sale ruins where available. Clan ownership and the normal house cap still apply.
+  Public buildings stay off the market. Tiers III–V broaden the next shop restock.
+
+| Tier | Added guard target | New homes (total) | Public building | Street additions |
+|---|---:|---:|---|---|
+| I | 6 | 5 | Watchtower | Torches, bench, stall and water tank |
+| II | 12 | 10 | Barracks | Training yard |
+| III | 20 | 15 | Materials shop | Market stalls |
+| IV | 30 | 20 | Hospital | Shaded seating and water |
+| V | 40 | 25 | Mechanical shop | Wind generator and stalls |
+
 - `/titles` opens [chat badges](replication.md#chat-badges). Disabling a module freezes its timers and cancels automatic rental renewal
   for disabled titles. Completed homes and spawned NPCs stay in the world. The server stops new deliveries and staffing while restoration is off.
-  The save keeps the ledger in `meitou-house-market.json` under `projects`.
+  The save keeps the ledger in `meitou-house-market.json` under `projects`. The server rebuilds public buildings from the tier
+  before restoring squads. The platoon's `meitou project home` links staff to their building across restarts.
 
 ### Server database
 

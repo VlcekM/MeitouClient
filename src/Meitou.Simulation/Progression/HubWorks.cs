@@ -29,7 +29,12 @@ sealed class HubWorks
     /// <summary>
     /// Whether the board is available.
     /// </summary>
-    internal bool Available => _site?.Town.Id == Hub;
+    internal bool Available => _site is { Replacement: null, UnknownReplacement: null } && _site.Record.Id == Hub;
+
+    /// <summary>
+    /// The new civic buildings and residential plots.
+    /// </summary>
+    readonly HubDistrict _district = new();
 
     /// <summary>
     /// Balances shared by all viewers. Replaced only on a payment or tier change.
@@ -50,6 +55,26 @@ sealed class HubWorks
     /// Last staffed tier. A newly unlocked tier can muster immediately.
     /// </summary>
     int _staffed;
+
+    /// <summary>
+    /// Who occupies a tier's public building.
+    /// </summary>
+    internal static string Tenant(int tier) => tier switch
+    {
+        1 or 2 => Watch,
+        // The materials list belongs to a roaming caravan. Use a resident trader with the Shop AI behind the counter.
+        3 => "1174-gamedata.base",
+        _ => Shops[tier - 3],
+    };
+
+    /// <summary>
+    /// Recreate the permanent buildings before saved platoons resolve their homes.
+    /// </summary>
+    internal void Restore(World world, PopulationData data, ProjectLedger state)
+    {
+        _site ??= data.Sites.FirstOrDefault(s => s.Record.Id == Hub);
+        if (Available) _district.Expand(world, data, _site!, state);
+    }
 
     /// <summary>
     /// Advance the funded bill and reconcile active NPCs only when their town is loaded.
@@ -77,11 +102,19 @@ sealed class HubWorks
             if (state.Due == 0 && Costs.All(c => c.Paid >= c.Target)) state.Due = now + 86400;
         }
 
-        if (state.Tier == 0 || !population.TownLoaded(_site.Index)) return;
+        if (state.Tier == 0) return;
+
+        _district.Expand(world, population.Data, _site, state);
+        if (!population.TownLoaded(_site.Index))
+        {
+            _staffed = 0;
+            return;
+        }
 
         RestoreHomes(world, population, state, _site);
         if (now < _nextWatch && _staffed == state.Tier) return;
 
+        if (!_district.FloorsReady(world)) return;
         _staffed = state.Tier;
 
         _nextWatch = now + 3600;
@@ -94,7 +127,7 @@ sealed class HubWorks
     /// </summary>
     static void RestoreHomes(World world, PopulationSystem population, ProjectLedger state, TownSite site)
     {
-        int target = ProgressionView.Homes(state.Tier);
+        int target = state.Tier switch { 2 or 3 => 2, 4 => 5, 5 => 7, _ => 0 };
         if (state.Homes.Count >= target) return;
 
         foreach (var b in site.Buildings)
@@ -111,64 +144,61 @@ sealed class HubWorks
     }
 
     /// <summary>
-    /// Count living guards before spawning a bounded reinforcement at a gate node.
+    /// Distribute the watch between the tower, barracks and existing town posts.
     /// </summary>
-    static void Muster(World world, PopulationSystem population, TownSite site, int tier)
+    void Muster(World world, PopulationSystem population, TownSite site, int tier)
     {
         if (population.Data.Db.Find(Watch) is not { } record) return;
         var template = SquadTemplate.From(record);
         if (template.IsUnique || template.Leader is null || template.Squad.Count == 0) return;
 
         int needed = ProgressionView.Guards(tier);
-        needed -= Living(world, population, site, Watch);
-        if (needed <= 0) return;
+        needed -= population.LivingResidents(world, site, Watch);
+        for (int post = 1; post <= 2 && needed > 0; post++)
+        {
+            if (_district.Hall(post) is not { } home || world.Fixtures.IsDestroyed(home)) continue;
+            int missing = 6 - population.LivingResidents(world, site, Watch, home.Key);
+            if (missing <= 0) continue;
 
-        var watch = template with
+            var squad = population.SpawnTownSquad(world, site, WatchSquad(template, Math.Min(missing, needed)), home);
+            needed -= squad?.Members.Count ?? 0;
+        }
+
+        if (needed > 0) population.SpawnBarSquad(world, site, WatchSquad(template, needed), (ulong)world.Tick);
+    }
+
+    /// <summary>
+    /// Reinforce only the vacant posts, counting the captain.
+    /// </summary>
+    static SquadTemplate WatchSquad(SquadTemplate template, int needed) =>
+        template with
         {
             DontMultiply = true,
             Squad = needed == 1 ? [] : [new RecordLink(template.Squad[0].Id, needed - 1, 100, 0)],
             Squad2 = [],
         };
-        population.SpawnBarSquad(world, site, watch, (ulong)world.Tick);
-    }
 
     /// <summary>
-    /// Traveling specialists use squad stock instead of taking a player-purchasable house.
+    /// Staff each specialist's own furnished shop. Its counters and containers hold the trade stock.
     /// </summary>
-    static void Merchants(World world, PopulationSystem population, TownSite site, int tier)
+    void Merchants(World world, PopulationSystem population, TownSite site, int tier)
     {
-        foreach (string id in Shops.Take(tier - 2))
+        for (int i = 3; i <= tier; i++)
         {
+            if (_district.Hall(i) is not { } home || world.Fixtures.IsDestroyed(home)) continue;
+            string id = Tenant(i);
             if (population.Data.Db.Find(id) is not { } record) continue;
             var shop = SquadTemplate.From(record);
             if (!shop.HasShop || shop.IsUnique || shop.Leader is null) continue;
-            if (Living(world, population, site, id) > 0) continue;
+            if (population.LivingResidents(world, site, id, home.Key) > 0) continue;
 
             var vendor = shop with
             {
                 Squad = [], Squad2 = [], Animals = [], Animals2 = [], Slaves = [], Prisoners = [],
                 ChooseFrom = [], NumRandomChars = 0, NumRandomCharsMax = 0, DontMultiply = true,
             };
-            population.SpawnBarSquad(world, site, vendor, (ulong)world.Tick ^ Rng.StableHash(id));
+            population.SpawnTownSquad(world, site, vendor, home);
         }
-    }
-
-    /// <summary>
-    /// Count registered living members, including loaded squads from previous visits.
-    /// </summary>
-    static int Living(World world, PopulationSystem population, TownSite site, string template)
-    {
-        int count = 0;
-        foreach (int id in population.TownSquads(site.Index))
-        {
-            if (world.Squads.Find(id) is not { } squad || squad.TemplateId != template) continue;
-            foreach (var member in squad.Members)
-            {
-                if (world.Characters.TryResolveNext(member, out int slot) && world.Characters.Cold(slot) is { Medical.Dead: false }) count++;
-            }
-        }
-
-        return count;
     }
 
     /// <summary>
@@ -180,7 +210,7 @@ sealed class HubWorks
         var vendors = template.Vendors.ToList();
         foreach (string id in Shops.Take(tier - 2))
         {
-            if (population.Data.Db.Find(id) is { } shop) vendors.AddRange(SquadTemplate.From(shop).Vendors);
+            if (id != template.Id && population.Data.Db.Find(id) is { } shop) vendors.AddRange(SquadTemplate.From(shop).Vendors);
         }
 
         return template with { Vendors = vendors, VendorsFillTotalAmount = template.VendorsFillTotalAmount + 50 * (tier - 2) };

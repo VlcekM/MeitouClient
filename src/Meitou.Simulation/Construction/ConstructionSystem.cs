@@ -130,7 +130,7 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
     /// <summary>
     /// The towns a placement is tested against.
     /// </summary>
-    readonly IReadOnlyList<PlacementTown> _towns;
+    IReadOnlyList<PlacementTown> _towns;
 
     /// <summary>
     /// The player faction's record id (empty: none).
@@ -741,6 +741,25 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
 
         if (normal.Count > 0) Settle(world, normal, faction, seat);
         if (townPlaced.Count > 0) AttachWalls(world.Buildings, Data, townPlaced);
+    }
+
+    /// <summary>
+    /// Rebuild the static town limits used to authorize construction after a town expands.
+    /// </summary>
+    internal void RefreshTowns()
+    {
+        if (_data is not null) _towns = TownsOf(_data);
+    }
+
+    /// <summary>
+    /// A completed, purchasable town house. An adjacent settlement cannot receive a project house.
+    /// </summary>
+    internal bool AddTownHome(World world, TownSite site, PlannedBuilding plan)
+    {
+        if (_data is null || NearestStaticTown(_data, plan.Position) != site.Index || Data(plan.Record) is not { } data) return false;
+
+        NewTownSite(world, plan, data, _data.FactionOfSite(site.Index), _data);
+        return true;
     }
 
     /// <summary>
