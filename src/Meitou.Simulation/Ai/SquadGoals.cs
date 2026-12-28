@@ -1,5 +1,3 @@
-using Meitou.Simulation.Factions;
-
 namespace Meitou.Simulation.Ai;
 
 /// <summary>
@@ -40,6 +38,11 @@ sealed class GoalSources : IHookHolder
     readonly SerialHooks<IGoalSource> _hooks = new(0x474F414C, "goal source");
 
     /// <summary>
+    /// External sources can ask about entries already published by earlier sources, before the book merges duplicates and old claims.
+    /// </summary>
+    internal bool ReadsDuringPublish { get; private set; }
+
+    /// <summary>
     /// Whether any source is asked.
     /// </summary>
     internal bool Active => _hooks.Active;
@@ -47,7 +50,16 @@ sealed class GoalSources : IHookHolder
     /// <summary>
     /// Registers <paramref name="system"/> when it is a source.
     /// </summary>
-    public void Register(ITickSystem system, int systemIndex) => _hooks.Register(system, systemIndex);
+    public void Register(ITickSystem system, int systemIndex)
+    {
+        if (system is not IGoalSource) return;
+
+        _hooks.Register(system, systemIndex);
+
+        // These four sources only append. Keep the in-progress list for any other source, including future engine sources.
+        if (system is not (FirstAid.FirstAidSystem or Carrying.CarrySystem or Production.ProductionSystem or Kidnap.CaptiveSystem))
+            ReadsDuringPublish = true;
+    }
 
     /// <summary>
     /// Adds the disabled sources to the world's state hash: a failed source publishes no more. Working sources add nothing.
@@ -80,15 +92,26 @@ sealed class GoalSources : IHookHolder
 /// The squads' goal list: the entries of each squad blackboard's list at +0x238 (worker, sub-target hand). Every finder that skips what a squad mate
 /// already works on asks it (<c>Blackboard::howManyGuysWorkingOnThisSubTarget</c>, <c>FUN_1402690e0</c>: the entries of the asker's squad whose
 /// worker is neither the asker nor the target and whose sub-target is the target; <c>isMySubTarget</c>, <c>FUN_140269190</c>: an entry of that worker
-/// with that target; <b>Verified</b>, docs/game/ai-tasks.md). Meitou keeps no stored list: each system that acts out work publishes its pairs
+/// with that target; <b>Verified</b>, docs/game/ai-tasks.md). Each system that acts out work publishes its pairs
 /// (<see cref="IGoalSource"/>) when a finder takes a snapshot, and the finder adds what it starts itself (<see cref="Add"/>).
 /// </summary>
 public sealed class SquadGoals
 {
     /// <summary>
-    /// The entries: the squad, the worker and the target.
+    /// All claims at the instant of this look. Shared as read-only by the look rounds and any later snapshots of the same claims.
     /// </summary>
-    readonly List<(int Squad, CharacterId Worker, GoalTarget Target)> _entries = [];
+    GoalWorkers? _snapshot;
+
+    /// <summary>
+    /// Claims this finder added, visible to it alone until the next snapshot. During publication, the contributions so far.
+    /// </summary>
+    GoalWorkers? _added;
+
+    /// <summary>
+    /// Whether only writing the book while the built-in sources publish.
+    /// </summary>
+    bool _bookOnly;
+
     /// <summary>
     /// The world's goal claims, refreshed by every pair <see cref="Add"/> records (null: none).
     /// </summary>
@@ -102,16 +125,13 @@ public sealed class SquadGoals
     {
         var book = world.Claims;
         book.Now = world.Tick;
-        var goals = new SquadGoals { _book = book };
+        var goals = new SquadGoals { _book = book, _bookOnly = !world.GoalSources.ReadsDuringPublish };
 
-        // The sources publish about the pairs the book holds from its last refresh and the snapshot is the book's live entries, so the list is
-        // sized for them once instead of growing pair by pair (a finder asks for a snapshot per character).
-        goals._entries.EnsureCapacity(book.Count);
+        // Sources still run on every look. A job may start, end or change its target between two checks in the same tick.
         world.GoalSources.Publish(world, goals);
-
-        goals._entries.Clear();
-        goals._entries.EnsureCapacity(book.Count);
-        goals._entries.AddRange(book.Live(world.Tick));
+        goals._bookOnly = false;
+        goals._added = null;
+        goals._snapshot = book.Live(world.Tick);
         return goals;
     }
 
@@ -122,7 +142,8 @@ public sealed class SquadGoals
     public void Add(int squad, CharacterId worker, GoalTarget target)
     {
         if (target.Body.IsNone && target.Place is null) return;
-        _entries.Add((squad, worker, target));
+
+        if (!_bookOnly) (_added ??= new GoalWorkers(0)).Add(squad, worker, target);
         _book?.Refresh(squad, worker, target);
     }
 
@@ -130,33 +151,23 @@ public sealed class SquadGoals
     /// How many other members of <paramref name="squad"/> work on <paramref name="target"/> (<c>FUN_1402690e0</c>): not the asker, nor the target
     /// itself.
     /// </summary>
-    public int Working(int squad, CharacterId asker, GoalTarget target)
-    {
-        int n = 0;
-        foreach (var (s, worker, t) in _entries)
-            if (s == squad && worker != asker && worker != target.Body && t == target) n++;
-        return n;
-    }
+    public int Working(int squad, CharacterId asker, GoalTarget target) => Count(squad, asker, target);
 
     /// <summary>
     /// How many workers of any squad work on <paramref name="target"/>: not the asker, nor the target itself. Engine only (the original's list is
     /// per squad, <see cref="Working"/>).
     /// </summary>
-    public int WorkingAny(CharacterId asker, GoalTarget target)
-    {
-        int n = 0;
-        foreach (var (_, worker, t) in _entries)
-            if (worker != asker && worker != target.Body && t == target) n++;
-        return n;
-    }
+    public int WorkingAny(CharacterId asker, GoalTarget target) => Count(null, asker, target);
+
+    /// <summary>
+    /// Count both the live claims and the finder's later additions, including duplicate additions as separate entries.
+    /// </summary>
+    int Count(int? squad, CharacterId asker, GoalTarget target) =>
+        (_snapshot?.Count(squad, asker, target) ?? 0) + (_added?.Count(squad, asker, target) ?? 0);
 
     /// <summary>
     /// Whether <paramref name="worker"/> itself works on <paramref name="target"/> (<c>FUN_140269190</c>).
     /// </summary>
-    public bool IsMine(CharacterId worker, GoalTarget target)
-    {
-        foreach (var (_, w, t) in _entries)
-            if (w == worker && t == target) return true;
-        return false;
-    }
+    public bool IsMine(CharacterId worker, GoalTarget target) =>
+        _snapshot?.Contains(worker, target) == true || _added?.Contains(worker, target) == true;
 }

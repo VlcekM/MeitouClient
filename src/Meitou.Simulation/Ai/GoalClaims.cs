@@ -1,4 +1,4 @@
-using Meitou.Simulation.Factions;
+using System.Runtime.InteropServices;
 
 namespace Meitou.Simulation.Ai;
 
@@ -19,6 +19,16 @@ public sealed class GoalClaims
     /// The entries by (worker, target): the squad and the tick at which the timer runs out.
     /// </summary>
     readonly Dictionary<(CharacterId Worker, GoalTarget Target), (int Squad, long Expires)> _map = [];
+    /// <summary>
+    /// Earliest possible expiry. Extending a timer can leave this early, which only costs one extra sweep.
+    /// </summary>
+    long _earliest = long.MaxValue;
+
+    /// <summary>
+    /// The live workers by target. Readers retain their snapshot across later refreshes, including changes in the same tick.
+    /// </summary>
+    GoalWorkers? _workers;
+
     /// <summary>
     /// A scratch list of the expired keys of <see cref="Live"/>.
     /// </summary>
@@ -41,18 +51,47 @@ public sealed class GoalClaims
     /// <summary>
     /// Gives the entry a full timer (made when absent).
     /// </summary>
-    internal void Refresh(int squad, CharacterId worker, GoalTarget target) => _map[(worker, target)] = (squad, Now + _ticks);
+    internal void Refresh(int squad, CharacterId worker, GoalTarget target)
+    {
+        ref var entry = ref CollectionsMarshal.GetValueRefOrAddDefault(_map, (worker, target), out bool found);
+        if (!found || entry.Squad != squad) _workers = null;
+
+        entry = (squad, Now + _ticks);
+        _earliest = Math.Min(_earliest, entry.Expires);
+    }
 
     /// <summary>
-    /// The entries whose timer has not run out at <paramref name="tick"/>; the others are dropped.
+    /// Reuse the index for all finders until a pair changes squad, appears or expires. A refreshed timer leaves the answers unchanged.
     /// </summary>
-    internal IEnumerable<(int Squad, CharacterId Worker, GoalTarget Target)> Live(long tick)
+    internal GoalWorkers Live(long tick)
     {
-        _expired.Clear();
+        if (_earliest < tick) Expire(tick);
+        if (_workers is not null) return _workers;
+
+        var workers = new GoalWorkers(_map.Count);
+        foreach (var (key, value) in _map) workers.Add(value.Squad, key.Worker, key.Target);
+
+        _workers = workers;
+        return workers;
+    }
+
+    /// <summary>
+    /// Drop claims strictly past the deadline and find the next time a sweep might remove anything.
+    /// </summary>
+    void Expire(long tick)
+    {
+        _earliest = long.MaxValue;
         foreach (var (key, value) in _map)
+        {
             if (value.Expires < tick) _expired.Add(key);
+            else _earliest = Math.Min(_earliest, value.Expires);
+        }
+
+        if (_expired.Count == 0) return;
+
+        _workers = null;
         foreach (var key in _expired) _map.Remove(key);
-        foreach (var (key, value) in _map) yield return (value.Squad, key.Worker, key.Target);
+        _expired.Clear();
     }
 
     /// <summary>
