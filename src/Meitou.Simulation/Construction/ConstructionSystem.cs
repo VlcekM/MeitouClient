@@ -324,7 +324,9 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
 
                 return Able(cold) ? OrderCheck.Run : OrderCheck.Blocked();
             case TaskType.Dismantle:
-                if (reg.Find(id) is not { LevelPlacement: null } doomed || !world.Players.IsPlayed(doomed.Owner)) return OrderCheck.Gone;
+                if (reg.Find(id) is not { LevelPlacement: null } doomed || !world.Players.IsPlayed(doomed.Owner)
+                    || !CanDismantleSite(world, doomed, cold))
+                    return OrderCheck.Gone;
 
                 // the builder says it (a bark), as the task's first update does
                 if (Blocker(reg, doomed) is { } refusal) return OrderCheck.Blocked(Loc.Tr(refusal));
@@ -3160,12 +3162,18 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
     }
 
     /// <summary>
+    /// Whether <paramref name="cold"/> may still dismantle <paramref name="site"/> (same owner, player-built, and not blocked by an active lease).
+    /// </summary>
+    static bool CanDismantleSite(World world, BuildSite site, CharacterCold cold) =>
+        site.Owner == WorkOwner(cold) && !site.TownBuilt && RentalRefusal(world, site.Id) is null;
+
+    /// <summary>
     /// One dismantler's step: a complete building first drops below its target, then the progress falls; at nothing the materials are refunded and
     /// the building goes with its mounted turrets.
     /// </summary>
     void DismantleStep(World world, int slot, CharacterCold cold, BuildSite site, float dt)
     {
-        if (world.Offline.Frozen(site.Owner)) return;
+        if (world.Offline.Frozen(site.Owner) || !CanDismantleSite(world, site, cold)) return;
 
         if (site.Complete)
         {

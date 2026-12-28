@@ -386,8 +386,11 @@ static class ClanMembership
         ForgetJoinedWith(world, seat);
         world.Players.MoveSeat(seat, target);
         world.Players.Invites.RemoveHeldBy(seat.Id);
-        BringMoney(world, seat, from, target);
-        if (wasSolo) MergeSoloAssets(world, data, seat, from, target);
+        if (wasSolo)
+        {
+            BringMoney(world, seat, from, target);
+            MergeSoloAssets(world, data, seat, from, target);
+        }
 
         var (brought, firstSquad) = JoinIntoTarget(world, data, target, movers);
         foreach (var id in brought) world.Characters.Cold(id.Slot)!.JoinedWith = seat.MemberKey;
@@ -526,7 +529,7 @@ static class ClanMembership
     /// </summary>
     static void BringMoney(World world, PlayerSeat seat, PlayerFaction from, PlayerFaction target)
     {
-        if (from == target || from.Money <= 0 || world.Players.SeatsOf(from) > 0) return;
+        if (from == target || from.Money <= 0 || world.Players.SeatsOf(from) > 0 || world.Players.HumanMembersOf(from) > 0) return;
 
         long money = from.Money;
         from.Money = 0;

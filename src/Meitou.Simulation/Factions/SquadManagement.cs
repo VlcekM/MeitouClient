@@ -1053,8 +1053,9 @@ public static class SquadManagement
         int from = source.Members.IndexOf(move.Character);
         if (from < 0) return;
         bool atMember = move.Index >= 0 && move.Index < target.Members.Count;
-        if (!move.Swap && source != target && target.Members.Count >= maxSize) return;
-        if (move.Swap && atMember)
+        bool swapping = move.Swap && atMember;
+        if (!swapping && source != target && target.Members.Count >= maxSize) return;
+        if (swapping)
         {
             var other = target.Members[move.Index];
             if (source == target)
